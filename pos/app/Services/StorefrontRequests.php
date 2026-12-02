@@ -186,6 +186,26 @@ final class StorefrontRequests
                 $summary['Preferred visit (UK local time)'] = $details['visit'] === 'walk-in' ? 'Walk-in' : $details['visit'];
             }
             $shopName = trim(preg_replace('/[[:cntrl:]]+/u', ' ', $shop->shop_name));
+            if ((int) $r->ra_shop_id === StorefrontTenant::shop()) {
+                try { $shopName = StorefrontTenant::publicProfile()['name'] ?: $shopName; } catch (\Throwable) {}
+            }
+            $kind = $r->kind;
+            $firstName = trim(strtok((string) $r->customer_name, ' ') ?: '');
+            $branchName = $shop->branch_name;
+            $title = match ($r->kind) {
+                'repair' => trim($details['brand'].' '.$details['model']).' '.$details['service'],
+                'sell' => trim($details['brand'].' '.$details['model']),
+                default => count($details['items']) === 1 ? $details['items'][0]['name'] : count($details['items']).' items',
+            };
+            $visitText = null;
+            if ($r->kind !== 'buy') {
+                if (($details['visit'] ?? '') === 'walk-in') {
+                    $visitText = 'Walk-in at the '.$branchName.' branch';
+                } else {
+                    $when = \DateTimeImmutable::createFromFormat('Y-m-d H:i', (string) ($details['visit'] ?? ''), new \DateTimeZone('Europe/London'));
+                    $visitText = $when ? $when->format('l, jS F \a\t G:i').', at the '.$branchName.' branch' : null;
+                }
+            }
             $location = array_filter([$shop->branch_name, $shop->address, $shop->city, $shop->postcode], fn($part) => trim((string) $part) !== '');
             $address = implode(', ', $location);
             $statusPage = (int) $r->ra_shop_id === StorefrontTenant::shop() ? StorefrontTenant::statusPage() : null;
@@ -220,7 +240,8 @@ final class StorefrontRequests
             $text[] = "\nSent by Repair Access for ".$shopName.'.';
             Mail::send(
                 ['html' => 'emails.storefront-confirmation', 'raw' => implode("\n", $text)],
-                compact('shopName', 'headline', 'reference', 'items', 'summary', 'next', 'address', 'phone', 'statusPage', 'shopMessage'),
+                compact('shopName', 'headline', 'reference', 'items', 'summary', 'next', 'address', 'phone', 'statusPage', 'shopMessage',
+                    'kind', 'firstName', 'branchName', 'title', 'visitText'),
                 fn($message) => $message->to($r->customer_email)->subject($subject)
             );
         } catch(\Throwable $e) {

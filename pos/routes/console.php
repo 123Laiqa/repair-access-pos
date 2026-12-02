@@ -90,3 +90,69 @@ Artisan::command('ra:catalogue-key-issue {shopId : Approved shop ID} {name : Cli
  $this->line('Bearer token: '.$token);
  return 0;
 })->purpose('Issue a shop-scoped catalogue:read token for W126');
+
+// Marketplaces: import orders and messages, push stock and prices, every 10 minutes.
+Artisan::command('ra:marketplaces-sync', function () {
+    $count = app(\App\Services\Marketplaces\Marketplaces::class)->syncAll();
+    $this->info("Synced {$count} marketplace connection(s).");
+})->purpose('Sync connected marketplace accounts');
+\Illuminate\Support\Facades\Schedule::command('ra:marketplaces-sync')->everyTenMinutes()->withoutOverlapping();
+
+// Test data for the test system: 4 trade-in conditions per shop, sample stock and repairs.
+// Everything is tagged so `--remove` deletes only test records.
+Artisan::command('ra:test-data {--shops=3,1 : Shop IDs} {--remove : Delete the test products, stock and repairs}', function () {
+    $db = \Illuminate\Support\Facades\DB::class;
+    $shops = array_filter(array_map('intval', explode(',', (string) $this->option('shops'))));
+    if ($this->option('remove')) {
+        foreach ($shops as $shop) {
+            $ids = $db::table('ra_products')->where('ra_shop_id', $shop)->where('sku', 'like', 'TEST-%')->pluck('id');
+            $db::table('ra_catalog_product_details')->where('ra_shop_id', $shop)->whereIn('product_id', $ids)->delete();
+            $db::table('ra_stocks')->where('ra_shop_id', $shop)->whereIn('ra_product_id', $ids)->delete();
+            $db::table('ra_stock_movements')->where('ra_shop_id', $shop)->whereIn('ra_product_id', $ids)->delete();
+            $db::table('ra_products')->whereIn('id', $ids)->whereNotExists(fn ($q) => $q->from('ra_sale_lines')->whereColumn('ra_sale_lines.ra_product_id', 'ra_products.id'))->delete();
+            $repairs = $db::table('ra_repairs')->where('ra_shop_id', $shop)->where('notes', '[TEST DATA]')->pluck('id');
+            $db::table('ra_repair_events')->whereIn('ra_repair_id', $repairs)->delete();
+            $db::table('ra_repairs')->whereIn('id', $repairs)->delete();
+        }
+        $this->info('Test products, stock and repairs removed. Conditions are kept (shops edit them).');
+        return;
+    }
+    $conditions = [
+        'Excellent' => ['Very minor signs of use', 'No dents or cracks', 'Battery health 90% or more', 'All functions working', 'Screen flawless'],
+        'Good' => ['Light scratches on body', 'No cracks on screen or back', 'Battery health 85% or more', 'All functions working'],
+        'Fair' => ['Visible scratches and small dents', 'No cracks on screen', 'Battery health 80% or more', 'All functions working'],
+        'Faulty' => ['Cracked screen or back glass', 'Or a fault such as camera, battery or charging', 'Powers on (we inspect in store)'],
+    ];
+    foreach ($shops as $shop) {
+        $owner = $db::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'owner')->where('ra_status', 'active')->value('id');
+        if (!$owner) { $this->warn("Shop $shop has no active owner; skipped."); continue; }
+        $existingNames = $db::table('ra_trade_conditions')->where('ra_shop_id', $shop)->pluck('name')->map(fn ($n) => mb_strtolower(trim($n)))->all();
+        $existing = 0;
+        foreach ($conditions as $name => $bullets) {
+            if (in_array(mb_strtolower($name), $existingNames, true)) { $existing++; continue; }
+            app(\App\Services\RaTradeConditions::class)->save($shop, $owner, ['name' => $name, 'bullets' => $bullets, 'scope_mode' => 'global', 'scopes' => [], 'active' => true]);
+        }
+        $branches = $db::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)->whereNull('deleted_at')->pluck('id');
+        $category = $db::table('ra_catalog_categories')->where('ra_shop_id', $shop)->where('channel', 'accessories')->where('active', 1)->value('id')
+            ?? $db::table('ra_catalog_categories')->insertGetId(['ra_shop_id' => $shop, 'name' => 'Accessories', 'channel' => 'accessories', 'active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        foreach ([['TEST-CABLE-USBC', 'TEST USB-C cable 1m', 999], ['TEST-CHARGER-20W', 'TEST 20W fast charger', 1999], ['TEST-CASE-IP15', 'TEST iPhone 15 clear case', 1499], ['TEST-GLASS-IP15', 'TEST iPhone 15 screen protector', 899]] as [$sku, $name, $price]) {
+            $id = $db::table('ra_products')->where('ra_shop_id', $shop)->where('sku', $sku)->value('id')
+                ?? $db::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'sku' => $sku, 'name' => $name, 'price_pence' => $price, 'cost_pence' => (int) ($price * 0.4),
+                    'trade_price_pence' => (int) ($price * 0.8), 'vat_bps' => 2000, 'is_active' => 1, 'publish_website' => 1, 'created_at' => now(), 'updated_at' => now()]);
+            $db::table('ra_catalog_product_details')->updateOrInsert(['ra_shop_id' => $shop, 'product_id' => $id], ['channel' => 'accessories', 'category_id' => $category, 'updated_at' => now(), 'created_at' => now()]);
+            foreach ($branches as $branch) {
+                $db::table('ra_stocks')->updateOrInsert(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $id], ['quantity' => 10, 'updated_at' => now(), 'created_at' => now()]);
+            }
+        }
+        $customer = $db::table('ra_customers')->where('ra_shop_id', $shop)->where('name', 'TEST Customer')->value('id')
+            ?? $db::table('ra_customers')->insertGetId(['ra_shop_id' => $shop, 'name' => 'TEST Customer', 'created_at' => now(), 'updated_at' => now()]);
+        if ($branches->isNotEmpty() && !$db::table('ra_repairs')->where('ra_shop_id', $shop)->where('notes', '[TEST DATA]')->exists()) {
+            foreach ([['Apple', 'iPhone 13', 'Cracked screen', 8999, 'in_progress'], ['Samsung', 'Galaxy S22', 'Battery drains fast', 5999, 'completed']] as [$brand, $model, $fault, $quote, $status]) {
+                $db::table('ra_repairs')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $branches->first(), 'ra_customer_id' => $customer, 'created_by' => $owner,
+                    'device_brand' => $brand, 'device_model' => $model, 'fault' => $fault, 'quote_pence' => $quote, 'status' => $status, 'notes' => '[TEST DATA]',
+                    'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        $this->info("Shop $shop: conditions ".(4 - $existing).' created ('.$existing.' already existed), 4 test products in '.$branches->count().' branch(es), test repairs ready.');
+    }
+})->purpose('Create (or --remove) test data for the test system');

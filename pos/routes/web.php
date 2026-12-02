@@ -216,3 +216,15 @@ require __DIR__.'/ra_retail_cart_lookup.php';
 
 // Shop owners register their customer website domains.
 require __DIR__.'/ra_website_domains.php';
+
+// Bulk percentage price changes for retail, trade, web and app prices.
+require __DIR__.'/ra_bulk_pricing.php';
+
+// Card terminals (SumUp, Worldpay) connected to checkout.
+require __DIR__.'/ra_card_terminals.php';
+
+// Marketplace connections (Back Market first; Shopify, eBay, Etsy, Amazon later).
+require __DIR__.'/ra_marketplaces.php';
+
+// Websites and apps sold to shops (super admin prices, platform Stripe).
+require __DIR__.'/ra_platform_store.php';

@@ -3,7 +3,10 @@ namespace App\Services;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use App\Support\RaRepairServiceIdentity as Identity;
-final class StorefrontCatalogue { public static function items(): array {
+final class StorefrontCatalogue {
+    /** "web" for the website, "app" for the customer app: the app uses its own price when one is set. */
+    public static string $channel = 'web';
+    public static function items(): array {
     // The shop comes from the website's domain; stock is the website's main branch.
     $shop = \App\Support\StorefrontTenant::shop();
     $branch = \App\Support\StorefrontTenant::branch();
@@ -31,7 +34,7 @@ final class StorefrontCatalogue { public static function items(): array {
         $m=$models->get($p->device_id);
         if ($p->channel==='buy' && !$m) continue;
         $compat=$links->get($p->id,collect())->pluck('device_id');
-        $items[]=['id'=>'stock-'.$p->id,'channel'=>$p->channel,'name'=>$p->name,'brand'=>$m->brand??$p->brand,'cat'=>$m->category??$p->category,'price'=>($p->website_price_pence ?? $p->price_pence)/100,'stock'=>(int)$p->quantity,'storage'=>$p->storage_gb?$p->storage_gb.'GB':'','colour'=>$p->colour,'grade'=>$p->condition,'compatibleDevices'=>$compat->map(fn($id)=>$models->get($id))->filter()->map(fn($device)=>[
+        $items[]=['id'=>'stock-'.$p->id,'channel'=>$p->channel,'name'=>$p->name,'brand'=>$m->brand??$p->brand,'cat'=>$m->category??$p->category,'price'=>((self::$channel==='app' ? ($p->app_price_pence ?? null) : null) ?? $p->website_price_pence ?? $p->price_pence)/100,'stock'=>(int)$p->quantity,'storage'=>$p->storage_gb?$p->storage_gb.'GB':'','colour'=>$p->colour,'grade'=>$p->condition,'compatibleDevices'=>$compat->map(fn($id)=>$models->get($id))->filter()->map(fn($device)=>[
             'id'=>(int)$device->id, 'name'=>$device->model, 'type'=>$device->category, 'brand'=>$device->brand,
         ])->values(),'universal'=>$compat->isEmpty(),'models'=>$compat->map(fn($id)=>$models->get($id)->model??null)->filter()->values()];
     }
