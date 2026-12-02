@@ -48,6 +48,8 @@ final class RaPlatformStore
     {
         $product = DB::table('ra_platform_products')->where('id', $productId)->where('active', 1)->first();
         abort_unless($product, 404);
+        $mode = \Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'business_mode') ? (DB::table('ra_shops')->where('id', $shop)->value('business_mode') ?: 'retail') : 'retail';
+        if ($mode !== 'both' && $product->audience !== $mode) throw ValidationException::withMessages(['store' => 'This product is for '.$product->audience.' businesses.']);
         if ($product->annual_fee_pence < 1 && $product->setup_fee_pence < 1) throw ValidationException::withMessages(['store' => 'This product has no price yet.']);
         $active = DB::table('ra_platform_subscriptions')->where('ra_shop_id', $shop)->where('ra_platform_product_id', $productId)->whereIn('status', ['active', 'past_due'])->exists();
         if ($active) throw ValidationException::withMessages(['store' => 'You already have this product.']);

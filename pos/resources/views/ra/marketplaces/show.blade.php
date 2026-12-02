@@ -2,6 +2,7 @@
 @section('title',$label)
 @section('topbar',$label)
 @section('content')
+<style>.form-grid>.btn,.form-grid>button{grid-column:1/-1;justify-self:start;width:auto}.ra-check{display:flex!important;align-items:center;gap:10px;font-weight:600;margin:4px 0}.ra-check input{width:18px!important;height:18px!important;margin:0;flex:none}</style>
 <div class="pagehead"><div><div class="eyebrow"><a href="{{ route('ra.marketplaces') }}">Marketplaces</a></div><h1>{{ $label }}</h1></div>
 @if($connection && $connection->enabled)<form method="POST" action="{{ route('ra.marketplaces.sync',$platform) }}">@csrf<button class="btn primary">Sync now</button></form>@endif</div>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
@@ -13,10 +14,10 @@
 <div class="field"><label>Marketplace</label><select name="region">@foreach($regions as $r)<option value="{{ $r }}" @selected(($connection->region??'uk')===$r)>{{ strtoupper($r) }}</option>@endforeach</select></div>
 <div class="field"><label>Stock from branch</label><select name="stock_branch_id"><option value="">All active branches</option>@foreach($branches as $b)<option value="{{ $b->id }}" @selected((int)($connection->stock_branch_id??0)===(int)$b->id)>{{ $b->name }}</option>@endforeach</select></div>
 <div class="field"><label>Price to send</label><select name="price_source">@foreach(['web'=>'Website price','retail'=>'Retail price','app'=>'App price','trade'=>'Trade price'] as $k=>$v)<option value="{{ $k }}" @selected(($connection->price_source??'web')===$k)>{{ $v }}</option>@endforeach</select></div>
-<label><input type="checkbox" name="sync_orders" value="1" @checked($connection->sync_orders ?? true)> Import orders</label>
-<label><input type="checkbox" name="sync_stock" value="1" @checked($connection->sync_stock ?? true)> Send POS stock</label>
-<label><input type="checkbox" name="sync_prices" value="1" @checked($connection->sync_prices ?? false)> Send POS prices</label>
-<label><input type="checkbox" name="sync_messages" value="1" @checked($connection->sync_messages ?? true)> Import customer messages</label>
+<label class="ra-check"><input type="checkbox" name="sync_orders" value="1" @checked($connection->sync_orders ?? true)> Import orders</label>
+<label class="ra-check"><input type="checkbox" name="sync_stock" value="1" @checked($connection->sync_stock ?? true)> Send POS stock</label>
+<label class="ra-check"><input type="checkbox" name="sync_prices" value="1" @checked($connection->sync_prices ?? false)> Send POS prices</label>
+<label class="ra-check"><input type="checkbox" name="sync_messages" value="1" @checked($connection->sync_messages ?? true)> Import customer messages</label>
 <button class="btn primary">{{ $connection && $connection->enabled ? 'Save' : 'Connect' }}</button></form>
 @if($connection && $connection->enabled)<form method="POST" action="{{ route('ra.marketplaces.disconnect',$platform) }}" style="margin-top:8px">@csrf<button class="btn">Switch off</button></form>@endif
 </details>

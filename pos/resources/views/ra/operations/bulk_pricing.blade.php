@@ -2,6 +2,7 @@
 @section('title','Bulk pricing')
 @section('topbar','Bulk pricing')
 @section('content')
+<style>.form-grid>.btn,.form-grid>button{grid-column:1/-1;justify-self:start;width:auto}.ra-check{display:flex!important;align-items:center;gap:10px;font-weight:600;margin:4px 0}.ra-check input{width:18px!important;height:18px!important;margin:0;flex:none}</style>
 @php $labels=['retail'=>'Retail (counter) price','trade'=>'Trade price','web'=>'Website price','app'=>'App price','cost'=>'Cost price']; @endphp
 <div class="pagehead"><div><div class="eyebrow">Products</div><h1>Bulk pricing</h1><p class="sub">Change many prices at once by a percentage. For example: trade price = retail price −20%, or app price = website price +5%. Narrow it down by device type, brand, model or category. Check the preview, then apply.</p></div></div>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
@@ -16,7 +17,7 @@
 <div class="field"><label for="bp-base">Start from</label><select id="bp-base" name="base" required>@foreach(['retail','trade','web','app','cost'] as $k)<option value="{{ $k }}" @selected(($input['base']??'retail')===$k)>{{ $labels[$k] }}</option>@endforeach</select></div>
 <div class="field"><label for="bp-pct">Change (%)</label><input id="bp-pct" name="percent" type="number" step="0.01" min="-90" max="500" required value="{{ $input['percent'] ?? '-20' }}"><small>Use a minus for lower, e.g. −20. Use plus for higher, e.g. 5.</small></div>
 <div class="field"><label for="bp-round">Rounding</label><select id="bp-round" name="rounding"><option value="none" @selected(($input['rounding']??'none')==='none')>None</option><option value="pound" @selected(($input['rounding']??'')==='pound')>Nearest £1</option><option value="99" @selected(($input['rounding']??'')==='99')>End in .99</option></select></div>
-<div class="field"><label><input type="checkbox" name="active_only" value="1" @checked($input['active_only']??false)> Active products only</label></div>
+<div class="field"><label class="ra-check"><input type="checkbox" name="active_only" value="1" @checked($input['active_only']??false)> Active products only</label></div>
 <button class="btn">Preview</button>
 </form></div>
 @if($preview!==null)

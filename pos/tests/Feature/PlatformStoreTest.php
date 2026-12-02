@@ -91,4 +91,23 @@ class PlatformStoreTest extends TestCase
         $this->postJson(route('ra.store.webhook'), ['type' => 'checkout.session.completed'], ['Stripe-Signature' => 't=1,v1=bad'])->assertStatus(400);
         $this->actingAs($this->owner())->get(route('ra.admin.store'))->assertForbidden();
     }
+
+    public function test_trade_and_both_shops_see_matching_products(): void
+    {
+        DB::table('ra_platform_products')->update(['active' => 1, 'annual_fee_pence' => 1000]);
+        $owner = $this->owner();
+        DB::table('ra_shops')->where('id', $owner->ra_shop_id)->update(['business_mode' => 'trade']);
+        $this->actingAs($owner)->get(route('ra.store'))->assertSee('Trade parts app')->assertDontSee('Retail customer app');
+        $retail = DB::table('ra_platform_products')->where('code', 'retail_app')->value('id');
+        $this->actingAs($owner)->post(route('ra.store.buy', $retail))->assertSessionHasErrors('store');
+        DB::table('ra_shops')->where('id', $owner->ra_shop_id)->update(['business_mode' => 'both']);
+        $this->actingAs($owner)->get(route('ra.store'))->assertSee('Trade parts app')->assertSee('Retail customer app');
+    }
+
+    public function test_registration_records_how_the_shop_sells(): void
+    {
+        $this->post(route('ra.register.submit'), ['shop_name' => 'Trade Co', 'name' => 'T', 'email' => 'trade@example.test', 'password' => 'a-long-password-123',
+            'password_confirmation' => 'a-long-password-123', 'business_mode' => 'both'])->assertRedirect();
+        $this->assertSame('both', DB::table('ra_shops')->where('name', 'Trade Co')->value('business_mode'));
+    }
 }

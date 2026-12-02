@@ -2,6 +2,7 @@
 @section('title','Repair QC and Handover #'.$ticket->id)
 @section('topbar','Repair quality check and handover')
 @section('content')
+<style>.form-grid>.btn,.form-grid>button{grid-column:1/-1;justify-self:start;width:auto}.ra-check{display:flex!important;align-items:center;gap:10px;font-weight:600;margin:4px 0}.ra-check input{width:18px!important;height:18px!important;margin:0;flex:none}</style>
 <div class="pagehead"><div><div class="eyebrow">RETAIL REPAIR · #RA-R{{ $ticket->id }}</div><h1>Quality check &amp; handover</h1><p class="sub">{{ $ticket->device_brand }} {{ $ticket->device_model }} · Status: {{ $ticket->status }}</p></div><div class="actions"><a class="btn light" href="{{ route('ra.repair_lifecycle.show',$ticket->id) }}">Lifecycle overview</a><a class="btn light" href="{{ route('ra.repairs.show',\App\Support\RaRepairSlug::key($ticket->id)) }}">Ticket details</a></div></div>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
 @if(!$ready)
@@ -32,8 +33,8 @@
 </select></label>
 <label>Paid by (when taking payment now)<select name="payment_method"><option value="">—</option><option value="cash" @selected(old('payment_method')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card (card machine)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer</option></select></label>
 <label>Notes / no-charge reason<textarea name="notes" maxlength="1000">{{ old('notes') }}</textarea></label>
-<label><input type="checkbox" name="identity_checked" value="1" required> I checked the recipient is the customer or their authorised representative</label>
-<label><input type="checkbox" name="confirmed" value="1" required> The device has been physically handed over</label>
+<label class="ra-check"><input type="checkbox" name="identity_checked" value="1" required> I checked the recipient is the customer or their authorised representative</label>
+<label class="ra-check"><input type="checkbox" name="confirmed" value="1" required> The device has been physically handed over</label>
 <button class="btn primary" type="submit">Record handover &amp; mark Collected</button>
 </form></div>
 @endif

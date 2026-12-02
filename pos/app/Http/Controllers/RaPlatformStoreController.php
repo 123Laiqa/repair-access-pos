@@ -12,7 +12,9 @@ final class RaPlatformStoreController extends RaOperationsController
     public function index(Request $request, RaPlatformStore $store)
     {
         $shop = $this->member($request, ['owner']);
-        return view('ra.platform_store', ['products' => $store->products(), 'subscriptions' => $store->subscriptions($shop)]);
+        $mode = \Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'business_mode') ? (DB::table('ra_shops')->where('id', $shop)->value('business_mode') ?: 'retail') : 'retail';
+        $audiences = $mode === 'both' ? ['retail', 'trade'] : [$mode];
+        return view('ra.platform_store', ['products' => $store->products()->whereIn('audience', $audiences), 'subscriptions' => $store->subscriptions($shop), 'mode' => $mode]);
     }
 
     public function buy(Request $request, int $id, RaPlatformStore $store)

@@ -2,6 +2,7 @@
 @section('title','Card terminals')
 @section('topbar','Card terminals')
 @section('content')
+<style>.form-grid>.btn,.form-grid>button{grid-column:1/-1;justify-self:start;width:auto}.ra-check{display:flex!important;align-items:center;gap:10px;font-weight:600;margin:4px 0}.ra-check input{width:18px!important;height:18px!important;margin:0;flex:none}</style>
 <div class="pagehead"><div><div class="eyebrow">Payments</div><h1>Card terminals</h1><p class="sub">Connect your card machine so the till sends the sale total straight to it. When the customer's card is approved, the sale is completed with that payment attached.</p></div></div>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice">{{ $errors->first() }}</div>@endif
@@ -24,8 +25,8 @@
 <div class="field"><label>Till reference</label><input name="pos_reference" value="{{ $s['pos_reference'] }}" maxlength="15"></div>
 <p class="tiny">Registered: {{ !empty($s['license_key']) ? 'yes' : 'not yet' }}</p>
 @endif
-<label><input type="checkbox" name="sandbox" value="1" @checked($s['sandbox'] ?? false)> Test (sandbox) mode</label>
-<label><input type="checkbox" name="active" value="1" @checked($t->active)> Switched on</label>
+<label class="ra-check"><input type="checkbox" name="sandbox" value="1" @checked($s['sandbox'] ?? false)> Test (sandbox) mode</label>
+<label class="ra-check"><input type="checkbox" name="active" value="1" @checked($t->active)> Switched on</label>
 <button class="btn">Save</button></form>
 @if($t->provider==='sumup')
 <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">
@@ -50,7 +51,7 @@
 <div class="field" data-for="worldpay" hidden><label>Worldpay paypoint reference</label><input name="paypoint_ref" maxlength="20"></div>
 <div class="field" data-for="worldpay" hidden><label>Till ID (6 letters/numbers)</label><input name="pos_id" maxlength="6"></div>
 <div class="field" data-for="worldpay" hidden><label>Till reference</label><input name="pos_reference" maxlength="15"></div>
-<label><input type="checkbox" name="sandbox" value="1"> Test (sandbox) mode</label>
+<label class="ra-check"><input type="checkbox" name="sandbox" value="1"> Test (sandbox) mode</label>
 <button class="btn primary">Add terminal</button></form>
 <p class="tiny">SumUp: create an API key and affiliate key in your SumUp developer settings, then pair the Solo reader using the code it shows. Worldpay: Worldpay gives you the paypoint reference and a till activation code.</p></div>
 <script>

@@ -111,15 +111,16 @@ class RaController extends Controller
             'shop_name' => 'required|string|max:160', 'name' => 'required|string|max:100',
             'email' => 'required|email|max:255|unique:users,email',
             'phone' => 'nullable|string|max:40',
-            'password' => 'required|string|min:12|confirmed'
+            'password' => 'required|string|min:12|confirmed',
+            'business_mode' => 'nullable|in:retail,trade,both'
         ]);
         DB::transaction(function () use ($data) {
             $shop = RaShop::create([
                 'name' => $data['shop_name'],
                 'slug' => Str::slug($data['shop_name']) . '-' . Str::lower(Str::random(6)),
                 'contact_email' => $data['email'], 'phone' => $data['phone'] ?? null,
-                'status' => 'pending'
-            ]);
+                'status' => 'pending',
+            ] + (\Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'business_mode') ? ['business_mode' => $data['business_mode'] ?? 'retail'] : []));
             User::create([
                 'name' => $data['name'], 'email' => $data['email'],
                 'password' => Hash::make($data['password']), 'ra_role' => 'owner',
