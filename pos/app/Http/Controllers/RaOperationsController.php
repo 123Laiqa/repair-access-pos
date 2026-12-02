@@ -703,6 +703,11 @@ class RaOperationsController extends Controller
             ]);
             if (!$split) DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>$data['payment_method'],
                 'amount_pence'=>$total,'created_at'=>now(),'updated_at'=>now()]);
+            // Card taken on a connected terminal (SumUp / Worldpay): the approved terminal payment must match this sale.
+            if ($request->filled('terminal_payment_id') && $stripeAttempt === null) {
+                app(\App\Services\RaCardTerminals::class)->attachToSale($shopId, (int) $branch->id,
+                    (int) $request->input('terminal_payment_id'), $saleId, $total, $data['payment_method'], $split);
+            }
             foreach($lines as $line){
                 $p=$line['product'];$unitId=null;
                 if($p->serialized){

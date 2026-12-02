@@ -1,0 +1,253 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Card terminals connected to the POS.
+ *
+ * SumUp (Solo readers, Cloud API): the server sends the amount to the reader and SumUp reports the result to a
+ * webhook; the result is always re-checked against SumUp's transactions API before it is trusted.
+ *
+ * Worldpay (IPS Cloud): Worldpay's protocol is a STOMP WebSocket opened by the till itself, so the browser talks to
+ * the terminal and reports the outcome here. Those results are recorded as reported by the till.
+ */
+final class RaCardTerminals
+{
+    public const PROVIDERS = ['sumup' => 'SumUp (Solo reader)', 'worldpay' => 'Worldpay (IPS Cloud)'];
+    private const SUMUP_API = 'https://api.sumup.com';
+
+    public function terminals(int $shop, bool $activeOnly = false)
+    {
+        return DB::table('ra_card_terminals')->where('ra_shop_id', $shop)->when($activeOnly, fn ($q) => $q->where('active', 1))
+            ->orderBy('name')->get();
+    }
+
+    public function terminal(int $shop, int $id): object
+    {
+        $t = DB::table('ra_card_terminals')->where('ra_shop_id', $shop)->where('id', $id)->first();
+        abort_unless($t, 404);
+        return $t;
+    }
+
+    public function settings(object $terminal): array
+    {
+        return json_decode(Crypt::decryptString($terminal->encrypted_settings), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** Public view of settings with secrets masked. */
+    public function maskedSettings(object $terminal): array
+    {
+        $s = $this->settings($terminal);
+        foreach (['api_key', 'affiliate_key', 'license_key'] as $secret) {
+            if (!empty($s[$secret])) $s[$secret] = '••••'.substr($s[$secret], -4);
+        }
+        return $s;
+    }
+
+    public function save(int $shop, int $actor, array $input, ?int $id = null): int
+    {
+        $provider = $input['provider'] ?? '';
+        if (!isset(self::PROVIDERS[$provider])) throw ValidationException::withMessages(['provider' => 'Choose SumUp or Worldpay.']);
+        $existing = $id ? $this->settings($this->terminal($shop, $id)) : [];
+        $fields = $provider === 'sumup'
+            ? ['api_key', 'merchant_code', 'affiliate_key', 'app_id', 'reader_id', 'sandbox']
+            : ['paypoint_ref', 'pos_id', 'pos_reference', 'license_key', 'publisher_id', 'sandbox'];
+        $settings = [];
+        foreach ($fields as $f) {
+            $value = $input[$f] ?? null;
+            $settings[$f] = is_string($value) && trim($value) !== '' ? trim($value) : ($existing[$f] ?? null);
+        }
+        $settings['sandbox'] = !empty($input['sandbox']);
+        if ($provider === 'sumup' && (!$settings['api_key'] || !$settings['merchant_code'])) {
+            throw ValidationException::withMessages(['api_key' => 'Enter the SumUp API key and merchant code.']);
+        }
+        if ($provider === 'worldpay' && (!$settings['paypoint_ref'] || !preg_match('/^[A-Za-z0-9_-]{1,20}$/', $settings['paypoint_ref']))) {
+            throw ValidationException::withMessages(['paypoint_ref' => 'Enter the Worldpay paypoint reference (up to 20 letters, numbers, - or _).']);
+        }
+        $settings['publisher_id'] ??= 'repair-access-'.$shop;
+        $row = ['ra_shop_id' => $shop, 'ra_branch_id' => $input['ra_branch_id'] ?? null, 'provider' => $provider,
+            'name' => mb_substr(trim((string) ($input['name'] ?? '')) ?: self::PROVIDERS[$provider], 0, 80),
+            'encrypted_settings' => Crypt::encryptString(json_encode($settings, JSON_THROW_ON_ERROR)),
+            'active' => !array_key_exists('active', $input) || !empty($input['active']), 'updated_at' => now()];
+        if ($id) {
+            DB::table('ra_card_terminals')->where('ra_shop_id', $shop)->where('id', $id)->update($row);
+        } else {
+            $id = DB::table('ra_card_terminals')->insertGetId($row + ['webhook_token' => Str::random(48), 'created_at' => now()]);
+        }
+        DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => 'terminal.saved',
+            'details' => json_encode(['terminal_id' => $id, 'provider' => $provider]), 'created_at' => now(), 'updated_at' => now()]);
+        return $id;
+    }
+
+    private function sumup(array $s)
+    {
+        return Http::withToken($s['api_key'])->acceptJson()->timeout(20)->baseUrl(self::SUMUP_API);
+    }
+
+    /** SumUp readers paired to the merchant account (also proves the key works). */
+    public function sumupReaders(object $terminal): array
+    {
+        $s = $this->settings($terminal);
+        $response = $this->sumup($s)->get('/v0.1/merchants/'.rawurlencode($s['merchant_code']).'/readers');
+        if (!$response->successful()) throw ValidationException::withMessages(['terminal' => 'SumUp did not accept these details (HTTP '.$response->status().').']);
+        DB::table('ra_card_terminals')->where('id', $terminal->id)->update(['last_checked_at' => now()]);
+        return array_map(fn ($r) => ['id' => $r['id'] ?? '', 'name' => $r['name'] ?? '', 'status' => $r['status'] ?? '',
+            'model' => $r['device']['model'] ?? ''], $response->json('items') ?? []);
+    }
+
+    /** Pair a Solo reader using the code it displays. */
+    public function sumupPair(int $shop, object $terminal, string $code, string $name): string
+    {
+        $s = $this->settings($terminal);
+        if (!preg_match('/^[A-Za-z0-9]{6,12}$/', $code)) throw ValidationException::withMessages(['pairing_code' => 'Enter the pairing code shown on the reader.']);
+        $response = $this->sumup($s)->post('/v0.1/merchants/'.rawurlencode($s['merchant_code']).'/readers', ['pairing_code' => strtoupper($code), 'name' => mb_substr($name ?: 'Till', 0, 64)]);
+        if (!$response->successful() || !$response->json('id')) throw ValidationException::withMessages(['pairing_code' => 'SumUp could not pair the reader (HTTP '.$response->status().').']);
+        $s['reader_id'] = $response->json('id');
+        DB::table('ra_card_terminals')->where('id', $terminal->id)->where('ra_shop_id', $shop)
+            ->update(['encrypted_settings' => Crypt::encryptString(json_encode($s, JSON_THROW_ON_ERROR)), 'updated_at' => now()]);
+        return $s['reader_id'];
+    }
+
+    /** Start a card payment on a terminal. SumUp: sends the amount to the reader. Worldpay: returns what the till needs. */
+    public function start(int $shop, int $branch, int $actor, int $terminalId, int $amount): array
+    {
+        if ($amount < 1 || $amount > 99999999) throw ValidationException::withMessages(['amount' => 'Enter an amount to charge.']);
+        $terminal = $this->terminal($shop, $terminalId);
+        abort_unless($terminal->active, 422, 'This terminal is switched off.');
+        abort_unless($terminal->ra_branch_id === null || (int) $terminal->ra_branch_id === $branch, 422, 'This terminal belongs to another branch.');
+        $reference = 'RA'.$shop.'T'.strtoupper(Str::random(16));
+        $id = DB::table('ra_terminal_payments')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_card_terminal_id' => $terminal->id,
+            'amount_pence' => $amount, 'reference' => $reference, 'status' => 'pending', 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
+        $s = $this->settings($terminal);
+        if ($terminal->provider === 'sumup') {
+            if (empty($s['reader_id'])) $this->fail($id, 'No Solo reader is paired to this terminal.');
+            $body = ['total_amount' => ['currency' => 'GBP', 'minor_unit' => 2, 'value' => $amount], 'description' => 'Repair Access sale '.$reference,
+                'return_url' => route('ra.terminals.sumup.webhook', $terminal->webhook_token)];
+            if (!empty($s['affiliate_key'])) $body['affiliate'] = array_filter(['app_id' => $s['app_id'] ?? null, 'key' => $s['affiliate_key'], 'foreign_transaction_id' => $reference]);
+            $response = $this->sumup($s)->post('/v0.1/merchants/'.rawurlencode($s['merchant_code']).'/readers/'.rawurlencode($s['reader_id']).'/checkout', $body);
+            if (!$response->successful()) $this->fail($id, 'The reader did not accept the payment (HTTP '.$response->status().'). Check it is switched on and online.');
+            $clientId = $response->json('data.client_transaction_id') ?? $response->json('client_transaction_id');
+            DB::table('ra_terminal_payments')->where('id', $id)->update(['provider_reference' => $clientId, 'updated_at' => now()]);
+            return ['id' => $id, 'provider' => 'sumup', 'status' => 'pending'];
+        }
+        return ['id' => $id, 'provider' => 'worldpay', 'status' => 'pending', 'reference' => $reference, 'worldpay' => [
+            'url' => ($s['sandbox'] ? 'wss://ws.muat.worldpaypp.com:443' : 'wss://ipscloud.worldpay.com:443').'/ipc-app/payment/'.rawurlencode($s['paypoint_ref']),
+            'licenseKey' => $s['license_key'] ?? null, 'publisherId' => $s['publisher_id'], 'amount' => $amount]];
+    }
+
+    private function fail(int $paymentId, string $reason): never
+    {
+        DB::table('ra_terminal_payments')->where('id', $paymentId)->update(['status' => 'failed', 'failure_reason' => $reason, 'updated_at' => now()]);
+        throw ValidationException::withMessages(['terminal' => $reason]);
+    }
+
+    public function payment(int $shop, int $id): object
+    {
+        $p = DB::table('ra_terminal_payments')->where('ra_shop_id', $shop)->where('id', $id)->first();
+        abort_unless($p, 404);
+        return $p;
+    }
+
+    /** SumUp webhook: never trust the body alone; re-check the transaction with SumUp. */
+    public function sumupWebhook(string $token, array $body): void
+    {
+        $terminal = DB::table('ra_card_terminals')->where('webhook_token', $token)->where('provider', 'sumup')->first();
+        if (!$terminal) return;
+        $clientId = $body['payload']['client_transaction_id'] ?? null;
+        if (!is_string($clientId) || $clientId === '') return;
+        $payment = DB::table('ra_terminal_payments')->where('ra_card_terminal_id', $terminal->id)->where('provider_reference', $clientId)->first();
+        if (!$payment || $payment->status !== 'pending') return;
+        $this->refreshSumup($terminal, $payment);
+    }
+
+    /** Ask SumUp for the transaction's real status. */
+    public function refreshSumup(object $terminal, object $payment): string
+    {
+        if (!$payment->provider_reference) return $payment->status;
+        $s = $this->settings($terminal);
+        $response = $this->sumup($s)->get('/v2.1/merchants/'.rawurlencode($s['merchant_code']).'/transactions', ['client_transaction_id' => $payment->provider_reference]);
+        if (!$response->successful()) return $payment->status;
+        $status = strtoupper((string) $response->json('status'));
+        $amount = (int) round(((float) $response->json('amount')) * 100);
+        $currency = strtoupper((string) $response->json('currency'));
+        $new = match ($status) {
+            'SUCCESSFUL' => ($amount === (int) $payment->amount_pence && $currency === 'GBP') ? 'successful' : 'failed',
+            'FAILED', 'CANCELLED' => 'failed',
+            default => 'pending',
+        };
+        if ($new !== 'pending') {
+            DB::table('ra_terminal_payments')->where('id', $payment->id)->where('status', 'pending')->update(['status' => $new,
+                'failure_reason' => $new === 'failed' ? ($status === 'SUCCESSFUL' ? 'Amount or currency did not match.' : 'Card payment '.strtolower($status).'.') : null,
+                'provider_payload' => json_encode(['status' => $status, 'transaction_code' => $response->json('transaction_code'), 'amount' => $response->json('amount')]),
+                'updated_at' => now()]);
+        }
+        return $new;
+    }
+
+    /** Current status, re-checking SumUp while it is still pending. */
+    public function status(int $shop, int $id): array
+    {
+        $p = $this->payment($shop, $id);
+        if ($p->status === 'pending') {
+            $terminal = $this->terminal($shop, (int) $p->ra_card_terminal_id);
+            if ($terminal->provider === 'sumup' && $p->created_at < now()->subSeconds(5)->toDateTimeString()) {
+                $this->refreshSumup($terminal, $p);
+                $p = $this->payment($shop, $id);
+            }
+        }
+        return ['id' => (int) $p->id, 'status' => $p->status, 'amount' => (int) $p->amount_pence, 'reason' => $p->failure_reason];
+    }
+
+    /** Worldpay: the till reports the result it received from Worldpay. */
+    public function worldpayResult(int $shop, int $id, array $result): array
+    {
+        return DB::transaction(function () use ($shop, $id, $result) {
+            $p = DB::table('ra_terminal_payments')->where('ra_shop_id', $shop)->where('id', $id)->lockForUpdate()->first();
+            abort_unless($p, 404);
+            $terminal = $this->terminal($shop, (int) $p->ra_card_terminal_id);
+            abort_unless($terminal->provider === 'worldpay', 422);
+            if ($p->status !== 'pending') return ['id' => $id, 'status' => $p->status];
+            $payment = collect($result['payments'] ?? [])->firstWhere('merchantTransactionReference', $p->reference);
+            $ok = $payment && ($payment['outcome'] ?? '') === 'succeeded' && (int) ($payment['value']['amount'] ?? -1) === (int) $p->amount_pence
+                && strtoupper((string) ($payment['value']['currencyCode'] ?? 'GBP')) === 'GBP';
+            DB::table('ra_terminal_payments')->where('id', $id)->update(['status' => $ok ? 'successful' : 'failed',
+                'failure_reason' => $ok ? null : mb_substr((string) ($payment['result'] ?? 'Card payment not approved.'), 0, 255),
+                'provider_reference' => $payment['gatewayTransactionReference'] ?? null,
+                'provider_payload' => json_encode(['reported_by_till' => true, 'payment' => $payment]), 'updated_at' => now()]);
+            return ['id' => $id, 'status' => $ok ? 'successful' : 'failed'];
+        });
+    }
+
+    public function cancel(int $shop, int $id): void
+    {
+        $p = $this->payment($shop, $id);
+        if ($p->status !== 'pending') return;
+        $terminal = $this->terminal($shop, (int) $p->ra_card_terminal_id);
+        if ($terminal->provider === 'sumup') {
+            $s = $this->settings($terminal);
+            if (!empty($s['reader_id'])) {
+                $this->sumup($s)->post('/v0.1/merchants/'.rawurlencode($s['merchant_code']).'/readers/'.rawurlencode($s['reader_id']).'/terminate');
+            }
+        }
+        DB::table('ra_terminal_payments')->where('id', $id)->where('status', 'pending')->update(['status' => 'cancelled', 'failure_reason' => 'Cancelled at the till.', 'updated_at' => now()]);
+    }
+
+    /** Called inside the sale transaction: the approved terminal payment must exactly match the sale. */
+    public function attachToSale(int $shop, int $branch, int $paymentId, int $saleId, int $total, string $method, bool $split): void
+    {
+        $p = DB::table('ra_terminal_payments')->where('ra_shop_id', $shop)->where('id', $paymentId)->lockForUpdate()->first();
+        if (!$p || $p->status !== 'successful' || $p->ra_sale_id !== null || (int) $p->ra_branch_id !== $branch) {
+            throw ValidationException::withMessages(['terminal_payment_id' => 'The card terminal payment is not approved or was already used.']);
+        }
+        if ($split || $method !== 'card_recorded' || (int) $p->amount_pence !== $total) {
+            throw ValidationException::withMessages(['terminal_payment_id' => 'The card terminal payment must be the full card payment for this sale.']);
+        }
+        DB::table('ra_terminal_payments')->where('id', $p->id)->update(['ra_sale_id' => $saleId, 'updated_at' => now()]);
+    }
+}

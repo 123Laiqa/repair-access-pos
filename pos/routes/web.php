@@ -219,3 +219,6 @@ require __DIR__.'/ra_website_domains.php';
 
 // Bulk percentage price changes for retail, trade, web and app prices.
 require __DIR__.'/ra_bulk_pricing.php';
+
+// Card terminals (SumUp, Worldpay) connected to checkout.
+require __DIR__.'/ra_card_terminals.php';
