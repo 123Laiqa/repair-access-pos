@@ -138,6 +138,6 @@ class CardTerminalTest extends TestCase
     public function test_checkout_shows_the_terminal_panel(): void
     {
         $this->sumupTerminal();
-        $this->actingAs($this->s['owner'])->get(route('ra.pos'))->assertOk()->assertSee('Send amount to terminal');
+        $this->actingAs($this->s['owner'])->get(route('ra.checkout'))->assertOk()->assertSee('Send amount to terminal');
     }
 }
