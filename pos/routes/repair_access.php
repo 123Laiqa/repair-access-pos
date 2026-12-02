@@ -6,9 +6,9 @@ Route::get('/', [Ra::class, 'home'])->name('ra.home');
 Route::middleware('guest')->group(function () {
     Route::get('/login', [Ra::class, 'loginForm'])->name('ra.login');
     Route::get('/auth/login', [Ra::class, 'loginForm'])->name('login');
-    Route::post('/login', [Ra::class, 'login'])->name('ra.login.submit');
+    Route::post('/login', [Ra::class, 'login'])->middleware('throttle:30,1')->name('ra.login.submit');
     Route::get('/register', [Ra::class, 'registerForm'])->name('ra.register');
-    Route::post('/register', [Ra::class, 'register'])->name('ra.register.submit');
+    Route::post('/register', [Ra::class, 'register'])->middleware('throttle:5,60')->name('ra.register.submit');
 });
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [Ra::class, 'logout'])->name('ra.logout');

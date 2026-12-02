@@ -220,6 +220,48 @@ final class StorefrontRequests
         }
         self::table()->where('id',$r->id)->update(['email_state'=>'accepted','email_sent_at'=>now()]);
     }
+    /** Hours an unpaid website collection order holds stock before it is cancelled automatically. */
+    public static function holdHours(): int
+    {
+        return max(1, (int) config('ra_storefront.order_hold_hours', 72));
+    }
+
+    /**
+     * Cancel pending website collection orders older than the hold period and return their stock.
+     * Each order is locked and re-checked so a sale completed at the counter in the meantime is never undone.
+     */
+    public static function expireStaleOrders(?\DateTimeInterface $now = null): int
+    {
+        $cutoff = \Illuminate\Support\Carbon::instance($now ?? now())->subHours(self::holdHours());
+        $expired = 0;
+        $ids = self::table()->where('ra_shop_id', self::SHOP)->where('kind', 'buy')->where('status', 'pending')
+            ->where('created_at', '<', $cutoff)->orderBy('id')->pluck('id');
+        foreach ($ids as $id) {
+            $expired += DB::transaction(function () use ($id, $cutoff) {
+                $request = self::table()->where('id', $id)->where('ra_shop_id', self::SHOP)->lockForUpdate()->first();
+                if (!$request || $request->kind !== 'buy' || $request->status !== 'pending' || $request->created_at >= $cutoff) {
+                    return 0;
+                }
+                $details = json_decode($request->details ?: '{}', true, 512, JSON_THROW_ON_ERROR);
+                foreach ($details['items'] ?? [] as $line) {
+                    if (self::stock((int) $line['product_id'])->where('ra_branch_id', $request->ra_branch_id)
+                        ->increment('quantity', (int) $line['qty'], ['updated_at' => now()]) !== 1) {
+                        throw new \RuntimeException('Stock record missing for expired order '.$request->reference);
+                    }
+                }
+                $details['expired_at'] = now()->toIso8601String();
+                $details['expiry_reason'] = 'Not collected within '.self::holdHours().' hours; stock returned automatically.';
+                self::table()->where('id', $request->id)->update(['status' => 'cancelled', 'reviewed_by' => null,
+                    'details' => json_encode($details, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+                DB::table('ra_audit_logs')->insert(['actor_id' => null, 'ra_shop_id' => $request->ra_shop_id,
+                    'action' => 'storefront.order_expired', 'details' => json_encode(['request_id' => $request->id, 'reference' => $request->reference]),
+                    'created_at' => now(), 'updated_at' => now()]);
+                return 1;
+            }, 3);
+        }
+        return $expired;
+    }
+
     public static function review(object $r,string $decision,int $user): void
     {
         DB::transaction(function () use ($r, $decision, $user) {

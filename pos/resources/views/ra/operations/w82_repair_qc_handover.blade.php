@@ -19,7 +19,21 @@
 <div class="card"><h2>2 · Approve latest passed QC</h2><p class="sub">A different staff member must approve the latest passed QC. An approval is immutable and can only be recorded once.</p><form method="post" action="{{ route('ra.w82.qc.approve',$ticket->id) }}">@csrf<label>Approval note</label><textarea name="notes" maxlength="1000" rows="2" style="width:100%"></textarea><button class="btn" type="submit">Approve latest QC</button></form></div>
 @endif
 @if($approval && !$handover && in_array(auth()->user()->ra_role,['owner','manager','cashier'],true) && in_array($ticket->status,['completed','collected'],true))
-<div class="card"><h2>3 · Physical handover — temporarily locked</h2><p>W84 safety policy: Handover recording is disabled until payment clearance and recipient authorization are independently verified. Do not treat Completed as proof of collection. No historical repairs are changed.</p></div>
+<div class="card"><h2>3 · Hand over to customer</h2>
+<p><b>Amount due:</b> £{{ number_format($due/100,2) }}
+@if($payingSale) — <span class="badge">Paid · sale #{{ $payingSale->id }}</span>@elseif($due>0) — <span class="badge">No covering sale linked yet</span>@endif</p>
+<form method="post" action="{{ route('ra.w82.handover',$ticket->id) }}" class="form-grid">@csrf
+<label>Recipient name<input name="receiver_name" required minlength="2" maxlength="160" value="{{ old('receiver_name') }}"></label>
+<label>Handover method<select name="method" required><option value="customer_collection">Customer collected in store</option><option value="authorized_representative">Authorised representative</option><option value="courier">Courier / delivery</option></select></label>
+<label>Payment<select name="payment_basis" required>
+<option value="paid_sale" @selected(old('payment_basis','paid_sale')==='paid_sale')>Paid — linked POS sale covers the amount due</option>
+@if($canRelease)<option value="no_charge" @selected(old('payment_basis')==='no_charge')>No charge (warranty / goodwill) — reason required</option>@endif
+</select></label>
+<label>Notes / no-charge reason<textarea name="notes" maxlength="1000">{{ old('notes') }}</textarea></label>
+<label><input type="checkbox" name="identity_checked" value="1" required> I checked the recipient is the customer or their authorised representative</label>
+<label><input type="checkbox" name="confirmed" value="1" required> The device has been physically handed over</label>
+<button class="btn primary" type="submit">Record handover &amp; mark Collected</button>
+</form></div>
 @endif
 <div class="card"><h2>QC audit trail</h2><div class="table-wrap"><table><thead><tr><th>Record</th><th>Result</th><th>Staff ID</th><th>Time</th></tr></thead><tbody>@forelse($checks as $check)<tr><td>#{{ $check->id }}</td><td>{{ $check->result }}</td><td>#{{ $check->recorded_by }}</td><td>{{ $check->created_at }}</td></tr>@empty<tr><td colspan="4">No QC tests recorded</td></tr>@endforelse</tbody></table></div></div>
 @endif

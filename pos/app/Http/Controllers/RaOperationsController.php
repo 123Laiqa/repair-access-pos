@@ -869,7 +869,7 @@ class RaOperationsController extends Controller
         abort_if(
             $data['status'] === 'collected',
             423,
-            'Collection must be completed through the verified handover workflow.'
+            'Use Quality check & handover on this repair to record collection.'
         );
 
         DB::transaction(function()use($request,$shopId,$id,$data){
