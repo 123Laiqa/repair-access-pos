@@ -1,0 +1,24 @@
+# Secrets and environment
+.env
+.env.*
+!.env.example
+# Dependencies / build
+/vendor/
+/node_modules/
+/public/build/
+/public/hot
+# Runtime
+/storage/*.key
+/storage/logs/
+/storage/framework/cache/
+/storage/framework/sessions/
+/storage/framework/views/
+error_log
+*.log
+.phpunit.result.cache
+# Backups and archives
+*.bak
+*backup*
+*.zip
+*.sql
+*.sql.gz
