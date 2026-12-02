@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // Repair Access's own Stripe account, used when shops buy websites and apps.
+    'platform_stripe' => [
+        'secret' => env('RA_PLATFORM_STRIPE_SECRET'),
+        'webhook_secret' => env('RA_PLATFORM_STRIPE_WEBHOOK_SECRET'),
+    ],
+
 ];

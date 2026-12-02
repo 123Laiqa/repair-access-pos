@@ -225,3 +225,6 @@ require __DIR__.'/ra_card_terminals.php';
 
 // Marketplace connections (Back Market first; Shopify, eBay, Etsy, Amazon later).
 require __DIR__.'/ra_marketplaces.php';
+
+// Websites and apps sold to shops (super admin prices, platform Stripe).
+require __DIR__.'/ra_platform_store.php';
