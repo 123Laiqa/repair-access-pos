@@ -85,7 +85,7 @@ return new class extends Migration
                 $table->timestamp('read_at')->nullable();
                 $table->timestamps();
                 $table->unique(['ra_shop_id', 'platform', 'external_message_id'], 'ra_mkt_msg_unique');
-                $table->index(['ra_shop_id', 'platform', 'external_thread_id']);
+                $table->index(['ra_shop_id', 'platform', 'external_thread_id'], 'ra_mkt_msg_thread_idx');
             });
         }
     }
