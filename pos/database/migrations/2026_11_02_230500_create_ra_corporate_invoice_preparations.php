@@ -1,0 +1,5 @@
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {public function up():void {Schema::create('ra_corporate_invoice_preparations',function(Blueprint $t){$t->id();$t->unsignedBigInteger('shop_id')->index();$t->unsignedBigInteger('batch_id')->unique();$t->unsignedBigInteger('draft_id')->unique();$t->string('internal_reference',40)->unique();$t->string('billing_name',180);$t->text('billing_address');$t->string('customer_reference',120)->nullable();$t->text('description');$t->string('currency',3)->default('GBP');$t->unsignedBigInteger('net_minor');$t->unsignedInteger('vat_rate_basis_points');$t->unsignedBigInteger('vat_minor');$t->unsignedBigInteger('gross_minor');$t->text('internal_note')->nullable();$t->string('status',32)->default('prepared_not_issued');$t->unsignedBigInteger('prepared_by');$t->timestamp('prepared_at');$t->timestamps();});}public function down():void {throw new RuntimeException('C16 financial preparation retention: manual audited rollback only');}};

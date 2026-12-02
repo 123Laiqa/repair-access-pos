@@ -1,0 +1,5 @@
+DirectoryIndex storefront-pos.html index.html
+RewriteEngine On
+RewriteRule ^storefront/account/(session|history|code|verify|claim|settings|logout)$ retail-session.php [END]
+RewriteRule ^(?:index\.html)?$ storefront-pos.html [END]
+RewriteRule ^(repair|buy|sell|accessories)(?:/index\.html|/)?$ /storefront-pos.html#/$1 [R=302,NE,L,QSD]

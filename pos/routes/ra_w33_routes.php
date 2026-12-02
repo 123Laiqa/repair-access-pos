@@ -1,0 +1,9 @@
+<?php
+\Illuminate\Support\Facades\Route::middleware('auth')->group(function(){
+ \Illuminate\Support\Facades\Route::get('/pos/wholesale/disputes',[\App\Http\Controllers\RaWholesaleDisputeController::class,'buyerIndex'])->name('ra.wholesale.disputes.buyer');
+ \Illuminate\Support\Facades\Route::post('/pos/wholesale/disputes/{id}',[\App\Http\Controllers\RaWholesaleDisputeController::class,'buyerStore'])->whereNumber('id')->name('ra.wholesale.disputes.open');
+ \Illuminate\Support\Facades\Route::get('/pos/wholesale/supplier/disputes',[\App\Http\Controllers\RaWholesaleDisputeController::class,'supplierIndex'])->name('ra.wholesale.disputes.supplier');
+ \Illuminate\Support\Facades\Route::post('/pos/wholesale/supplier/disputes/{id}',[\App\Http\Controllers\RaWholesaleDisputeController::class,'supplierRespond'])->whereNumber('id')->name('ra.wholesale.disputes.respond');
+ \Illuminate\Support\Facades\Route::get('/admin/wholesale/disputes',[\App\Http\Controllers\RaWholesaleDisputeController::class,'adminIndex'])->name('ra.wholesale.disputes.admin');
+ \Illuminate\Support\Facades\Route::post('/admin/wholesale/disputes/{id}',[\App\Http\Controllers\RaWholesaleDisputeController::class,'adminDecide'])->whereNumber('id')->name('ra.wholesale.disputes.decide');
+});

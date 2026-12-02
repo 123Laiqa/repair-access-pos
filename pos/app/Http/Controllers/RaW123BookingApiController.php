@@ -1,0 +1,93 @@
+<?php
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class RaW123BookingApiController extends Controller
+{
+    private function respond(array $body, int $status = 200) {
+        return response()->json($body, $status)->header('Cache-Control', 'no-store, private')->header('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function store(Request $request) {
+        $ipKey = 'ra_w123_ip:'.hash('sha256', (string) $request->ip());
+        if (RateLimiter::tooManyAttempts($ipKey, 60)) return $this->respond(['error'=>'Rate limit exceeded'],429);
+        RateLimiter::hit($ipKey, 60);
+        if (!Schema::hasTable('ra_api_clients') || !Schema::hasTable('ra_w123_booking_idempotency')) return $this->respond(['error'=>'API unavailable'],503);
+        $token = $request->bearerToken();
+        if (!is_string($token) || !preg_match('/^ra122_[A-Za-z0-9_-]{48}$/D', $token)) return $this->respond(['error'=>'Unauthorized'],401);
+        $client = DB::table('ra_api_clients')->where('token_hash',hash('sha256',$token))->whereNull('revoked_at')->first();
+        if (!$client || $client->scope !== 'bookings:write') return $this->respond(['error'=>'Unauthorized'],401);
+        $clientKey='ra_w123_client:'.$client->id;
+        if (RateLimiter::tooManyAttempts($clientKey, 30)) return $this->respond(['error'=>'Rate limit exceeded'],429);
+        RateLimiter::hit($clientKey, 60);
+        if (!DB::table('ra_shops')->where('id',$client->ra_shop_id)->where('status','approved')->exists()) return $this->respond(['error'=>'Forbidden'],403);
+        $data=$request->validate([
+            'external_booking_id'=>['required','string','max:120','regex:/^[A-Za-z0-9._:-]+$/'],
+            'branch_id'=>['required','integer','min:1'],
+            'customer_name'=>['required','string','max:160'],
+            'customer_phone'=>['required','string','max:40'],
+            'customer_email'=>['nullable','email','max:200'],
+            'device_brand'=>['required','string','max:100'],
+            'device_model'=>['required','string','max:130'],
+            'issue'=>['required','string','min:10','max:3000'],
+        ]);
+        $shopId=(int)$client->ra_shop_id;
+        $branchId=(int)$data['branch_id'];
+        if ($client->ra_branch_id!==null && (int)$client->ra_branch_id!==$branchId) return $this->respond(['error'=>'Branch not permitted'],403);
+        if (!DB::table('ra_branches')->where('id',$branchId)->where('ra_shop_id',$shopId)->where('is_active',1)->whereNull('deleted_at')->exists()) return $this->respond(['error'=>'Branch not permitted'],403);
+        $payload=[
+            'branch_id'=>$branchId,
+            'customer_name'=>trim($data['customer_name']),
+            'customer_phone'=>trim($data['customer_phone']),
+            'customer_email'=>isset($data['customer_email']) ? strtolower(trim($data['customer_email'])) : null,
+            'device_brand'=>trim($data['device_brand']),
+            'device_model'=>trim($data['device_model']),
+            'issue'=>trim($data['issue']),
+        ];
+        $fingerprint=hash('sha256',json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+        $externalId=$data['external_booking_id'];
+        // Unique (shop, external ID) protects concurrent retries; a conflicting payload returns 409.
+        $inserted=DB::table('ra_w123_booking_idempotency')->insertOrIgnore([
+            'ra_shop_id'=>$shopId,'external_booking_id'=>$externalId,'payload_hash'=>$fingerprint,
+            'request_id'=>null,'created_at'=>now(),'updated_at'=>now()
+        ]);
+        if ($inserted) {
+            try {
+                $result=DB::transaction(function () use ($shopId,$externalId,$fingerprint,$payload,$branchId) {
+                    $entry=DB::table('ra_w123_booking_idempotency')->where('ra_shop_id',$shopId)->where('external_booking_id',$externalId)->lockForUpdate()->first();
+                    if (!$entry || !hash_equals($entry->payload_hash,$fingerprint)) return ['conflict'=>true];
+                    if ($entry->request_id!==null) return ['id'=>$entry->request_id,'replayed'=>true];
+                    $reference='WEB-'.strtoupper(Str::random(12));
+                    $id=DB::table('ra_public_repair_requests')->insertGetId([
+                        'ra_shop_id'=>$shopId,'ra_branch_id'=>$branchId,'reference'=>$reference,
+                        'customer_name'=>$payload['customer_name'],'customer_phone'=>$payload['customer_phone'],
+                        'customer_email'=>$payload['customer_email'],'device_brand'=>$payload['device_brand'],
+                        'device_model'=>$payload['device_model'],'issue'=>$payload['issue'],
+                        'status'=>'pending','created_at'=>now(),'updated_at'=>now()
+                    ]);
+                    DB::table('ra_w123_booking_idempotency')->where('id',$entry->id)->update(['request_id'=>$id,'updated_at'=>now()]);
+                    return ['id'=>$id,'replayed'=>false,'reference'=>$reference];
+                },3);
+            } catch (\Throwable $e) {
+                // Never strand a newly claimed idempotency key after a failed booking insert.
+                DB::table('ra_w123_booking_idempotency')->where('ra_shop_id',$shopId)->where('external_booking_id',$externalId)->whereNull('request_id')->delete();
+                throw $e;
+            }
+        } else {
+            $entry=DB::table('ra_w123_booking_idempotency')->where('ra_shop_id',$shopId)->where('external_booking_id',$externalId)->first();
+            if (!$entry || !hash_equals($entry->payload_hash,$fingerprint)) return $this->respond(['error'=>'External booking ID already used for different details'],409);
+            if ($entry->request_id===null) return $this->respond(['error'=>'Booking in progress; retry shortly'],409);
+            $result=['id'=>$entry->request_id,'replayed'=>true];
+        }
+        if (!empty($result['conflict'])) return $this->respond(['error'=>'External booking ID conflict'],409);
+        $booking=DB::table('ra_public_repair_requests')->where('id',$result['id'])->where('ra_shop_id',$shopId)->first(['id','reference','status']);
+        if (!$booking) return $this->respond(['error'=>'Booking unavailable'],503);
+        return $this->respond(['data'=>['id'=>(int)$booking->id,'reference'=>$booking->reference,'status'=>$booking->status], 'meta'=>['replayed'=>(bool)$result['replayed']]],$result['replayed']?200:201);
+    }
+}

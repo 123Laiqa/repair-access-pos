@@ -1,0 +1,973 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\{RaBranch, RaShop, User};
+use Illuminate\Http\Request;
+use App\Services\StorefrontRequests;
+use App\Services\RaCustomerRecords;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Repair Access store operations. All shop-owned reads and writes are tenant scoped. */
+class RaOperationsController extends Controller
+{
+    private const REPAIR_STATUSES = [
+        'pending','diagnosing','waiting_approval','waiting_parts','in_progress','ready','completed','collected','cancelled'
+    ];
+
+    protected function member(Request $request, array $roles): int
+    {
+        $user = $request->user();
+        abort_unless($user && $user->ra_shop_id && $user->ra_status === 'active' &&
+            !$user->trashed() && in_array($user->ra_role, $roles, true), 403);
+        abort_unless(RaShop::whereKey($user->ra_shop_id)->where('status','approved')->exists(), 403);
+        return (int) $user->ra_shop_id;
+    }
+
+    protected function branches(Request $request, array $roles): \Illuminate\Support\Collection
+    {
+        $this->member($request, $roles);
+        return RaBranch::availableTo($request->user())->orderBy('name')->get();
+    }
+
+    protected function branch(Request $request, int $id, array $roles): RaBranch
+    {
+        $branches = $this->branches($request, $roles);
+        $branch = $branches->firstWhere('id',$id);
+        abort_unless($branch, 403, 'Branch is unavailable or not assigned to you.');
+        return $branch;
+    }
+
+    private function audit(Request $request, int $shopId, string $event, array $details = []): void
+    {
+        DB::table('ra_audit_logs')->insert([
+            'actor_id' => $request->user()->id, 'ra_shop_id' => $shopId,
+            'action' => $event, 'details' => json_encode($details),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    private function pence(string $value): int
+    {
+        $value = trim($value);
+        if (!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $value)) {
+            throw ValidationException::withMessages(['amount' => 'Enter a valid GBP amount with up to 2 decimal places.']);
+        }
+        [$pounds,$pennies] = array_pad(explode('.', $value), 2, '');
+        return ((int)$pounds * 100) + (int)str_pad($pennies,2,'0');
+    }
+
+    public function customers(Request $request)
+    {
+        $shopId = $this->member($request, ['owner','manager','cashier','technician']);
+        $q = DB::table('ra_customers')->where('ra_shop_id',$shopId);
+        $q->select('ra_customers.*');
+        $accountsReady = Schema::hasTable('ra_storefront_accounts');
+        if ($accountsReady) {
+            $q->selectSub(RaCustomerRecords::verifiedAccountForContact(), 'has_retail_account');
+        }
+        $canReadStorefront = $accountsReady && $request->user()->ra_role !== 'technician'
+            && Schema::hasTable('ra_storefront_account_claims') && Schema::hasTable('ra_storefront_requests');
+        $timeline = null;
+        $timelineCustomer = null;
+        if ($request->has('storefront_customer')) {
+            abort_unless($canReadStorefront, 403);
+            $customerId = $request->validate(['storefront_customer' => 'required|integer|min:1'])['storefront_customer'];
+            $match = DB::query()->fromSub($q->clone()->where('id', $customerId), 'contact')
+                ->whereNotNull('contact.has_retail_account');
+            $timelineCustomer = $match->clone()->first(['contact.name']);
+            abort_unless($timelineCustomer, 404);
+            $rows = StorefrontRequests::visibleTo($request->user())
+                ->whereExists(function ($claims) use ($match) {
+                    $claims->selectRaw('1')->from('ra_storefront_account_claims as claim')
+                        ->joinSub($match, 'matched', function ($join) {
+                            $join->on('matched.has_retail_account', '=', 'claim.storefront_account_id')
+                                ->on('matched.ra_shop_id', '=', 'claim.ra_shop_id');
+                        })->whereColumn('claim.ra_shop_id', 'ra_storefront_requests.ra_shop_id')
+                        ->whereColumn('claim.reference', 'ra_storefront_requests.reference')
+                        ->whereRaw('HEX(ra_storefront_requests.customer_email) = HEX(LOWER(TRIM(matched.email)))');
+                })->select(['reference','kind','status','total_pence','created_at']);
+            if (Schema::hasTable('ra_public_repair_requests')) {
+                $rows->selectSub(DB::table('ra_public_repair_requests as repair')->select('repair.status')
+                    ->where('ra_storefront_requests.kind', 'repair')
+                    ->whereColumn('repair.ra_shop_id', 'ra_storefront_requests.ra_shop_id')
+                    ->whereColumn('repair.ra_branch_id', 'ra_storefront_requests.ra_branch_id')
+                    ->whereColumn('repair.reference', 'ra_storefront_requests.reference')->limit(1), 'repair_status');
+            }
+            $timeline = $rows->orderByDesc('created_at')->orderByDesc('id')
+                ->simplePaginate(15, ['*'], 'history_page')->withQueryString();
+        }
+        $search = trim((string)$request->query('q',''));
+        if ($search !== '') $q->where(fn($sub) => $sub->where('name','like','%'.$search.'%')
+            ->orWhere('phone','like','%'.$search.'%')->orWhere('email','like','%'.$search.'%'));
+        return view('ra.operations.customers', [
+            'customers'=>$q->orderByDesc('id')->paginate(20)->withQueryString(), 'q'=>$search,
+            'timeline'=>$timeline, 'timelineCustomer'=>$timelineCustomer, 'canReadStorefront'=>$canReadStorefront,
+            'canEdit'=>app(\App\Services\RaCustomerRecords::class)->canManage($request)
+        ]);
+    }
+
+    public function createCustomer(Request $request)
+    {
+        $shopId = $this->member($request, ['owner','manager','cashier']);
+        $data = $request->validate([
+            'name'=>'required|string|max:160', 'phone'=>'nullable|string|max:40',
+            'email'=>'nullable|email|max:255', 'notes'=>'nullable|string|max:2000',
+            'address'=>'nullable|string|max:2000',
+        ]);
+        $result=app(\App\Services\RaCustomerRecords::class)->save($request,null,$data);
+        return redirect()->route('ra.customer-records.show',$result['customer_id'])
+            ->with('message',$result['replayed']?'This customer was already saved.':'Customer saved.');
+    }
+
+    public function updateCustomer(Request $request, int $id)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier']);
+        $data=$request->validate([
+            'name'=>'required|string|max:160','phone'=>'nullable|string|max:40',
+            'email'=>'nullable|email|max:255','notes'=>'nullable|string|max:2000',
+            'address'=>'nullable|string|max:2000',
+        ]);
+        abort_unless(DB::table('ra_customers')->where('id',$id)->where('ra_shop_id',$shopId)->exists(),404);
+        $result=app(\App\Services\RaCustomerRecords::class)->save($request,$id,$data);
+        return redirect()->route('ra.customer-records.show',$result['customer_id'])
+            ->with('message',$result['replayed']?'This customer update was already saved.':'Customer updated.');
+    }
+
+    public function products(Request $request)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier','technician']);
+        $canEdit=in_array($request->user()->ra_role,['owner','manager'],true);
+        // Same membership source used by Inventory: staff only sees assigned branches.
+        $branches=$this->branches($request,['owner','manager','cashier','technician']);
+        $visibleBranchIds=$branches->pluck('id')->all();
+        $q=DB::table('ra_products')->where('ra_shop_id',$shopId);
+        $search=trim((string)$request->query('q',''));
+        if($search!=='') $q->where(fn($sub)=>$sub->where('name','like','%'.$search.'%')
+            ->orWhere('sku','like','%'.$search.'%')->orWhere('barcode','like','%'.$search.'%'));
+        $products=$q->orderByDesc('id')->paginate(20)->withQueryString();
+        $stockQuery=DB::table('ra_stocks')->where('ra_shop_id',$shopId)
+            ->whereIn('ra_product_id',$products->pluck('id'));
+        if($request->user()->ra_role!=='owner') {
+            $stockQuery->whereIn('ra_branch_id',$visibleBranchIds);
+        }
+        $stockRows=$stockQuery->select('ra_product_id','ra_branch_id','quantity')->get();
+        $stocks=[];
+        $stockByBranch=[];
+        foreach($stockRows as $stockRow){
+            $productId=(int)$stockRow->ra_product_id;
+            $branchId=(int)$stockRow->ra_branch_id;
+            $quantity=(int)$stockRow->quantity;
+            $stocks[$productId]=($stocks[$productId]??0)+$quantity;
+            $stockByBranch[$productId][$branchId]=$quantity;
+        }
+        return view('ra.operations.products',compact('products','stocks','stockByBranch','search','canEdit','branches'));
+    }
+
+    private function productData(Request $request, int $shopId, ?int $id = null): array
+    {
+        $data=$request->validate([
+            'name'=>'required|string|max:180',
+            'sku'=>['required','string','max:100',Rule::unique('ra_products','sku')->where('ra_shop_id',$shopId)->ignore($id)],
+            'category'=>'nullable|string|max:100', 'barcode'=>'nullable|string|max:120',
+            'price'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/',
+            'website_price'=>['sometimes','nullable','numeric','gt:0','max:1000000','regex:/^\d{1,7}(?:\.\d{1,2})?$/D'],
+            'previous_website_price_pence'=>['sometimes','nullable','integer','min:1','max:100000000'],
+            'cost'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/',
+            'vat_bps'=>['required',Rule::in(['0','500','2000',0,500,2000])],
+            'serialized'=>'nullable|boolean','is_active'=>'nullable|boolean','publish_website'=>'nullable|boolean'
+        ]);
+        $product = [
+            'name'=>$data['name'], 'sku'=>trim($data['sku']), 'category'=>$data['category']??null,
+            'barcode'=>$data['barcode']??null, 'price_pence'=>$this->pence((string)$data['price']),
+            'cost_pence'=>$this->pence((string)$data['cost']), 'vat_bps'=>(int)$data['vat_bps'],
+            'serialized'=>$request->boolean('serialized'), 'is_active'=>$request->boolean('is_active'),
+            'publish_website'=>$request->boolean('publish_website'),
+        ];
+        if (array_key_exists('website_price', $data)) {
+            $product['website_price_pence'] = $data['website_price'] === null
+                ? null : $this->pence((string) $data['website_price']);
+        }
+        return $product;
+    }
+
+    public function createProduct(Request $request)
+    {
+        $shopId=$this->member($request,['owner','manager']);
+        $data=$this->productData($request,$shopId);
+        DB::transaction(function()use($request,$shopId,$data){
+            $id=DB::table('ra_products')->insertGetId($data+['ra_shop_id'=>$shopId,'created_at'=>now(),'updated_at'=>now()]);
+            $this->audit($request,$shopId,'product.created',['product_id'=>$id]);
+        });
+        return back()->with('message','Product created. Add stock under Inventory.');
+    }
+
+    public function updateProduct(Request $request,int $id)
+    {
+        $shopId=$this->member($request,['owner','manager']);
+        $data=$this->productData($request,$shopId,$id);
+        DB::transaction(function ()use($request,$shopId,$data,$id){
+            $p=DB::table('ra_products')->where('ra_shop_id',$shopId)->where('id',$id)->lockForUpdate()->first();
+            abort_unless($p,404);
+            if (array_key_exists('website_price_pence', $data)) {
+                $previous = $request->input('previous_website_price_pence');
+                $previous = $previous === null ? null : (int) $previous;
+                $current = $p->website_price_pence === null ? null : (int) $p->website_price_pence;
+                if ($previous !== $current && $data['website_price_pence'] !== $current) {
+                    throw ValidationException::withMessages(['website_price' => 'Another user changed the website price. Reload the product before saving.']);
+                }
+            }
+            if(\Illuminate\Support\Facades\Schema::hasTable('ra_accessory_junk') && DB::table('ra_accessory_junk')->where('ra_shop_id',$shopId)->where('product_id',$id)->exists()) throw ValidationException::withMessages(['product'=>'Restore this accessory from Junk before editing.']);
+            if((bool)$p->serialized !== (bool)$data['serialized']){
+                $everStock=DB::table('ra_stock_movements')->where('ra_shop_id',$shopId)->where('ra_product_id',$id)->exists();
+                $units=DB::table('ra_serial_units')->where('ra_shop_id',$shopId)->where('ra_product_id',$id)->exists();
+                $stock=DB::table('ra_stocks')->where('ra_shop_id',$shopId)->where('ra_product_id',$id)->where('quantity','>',0)->exists();
+                if($everStock||$units||$stock) throw ValidationException::withMessages(['serialized'=>'Cannot change serialized tracking once stock has been handled.']);
+            }
+            DB::table('ra_products')->where('id',$id)->where('ra_shop_id',$shopId)->update($data+['updated_at'=>now()]);
+            $this->audit($request,$shopId,'product.updated',['product_id'=>$id]);
+        });
+        return back()->with('message','Product updated.');
+    }
+
+    public function inventory(Request $request)
+    {
+        $shopId=$this->member($request,['owner','manager']);
+        $branches=$this->branches($request,['owner','manager']);
+        // Preserve shop-wide product master, but show staff only their authorised branch stock.
+        $visibleBranchIds=$branches->pluck('id')->all();
+        $rows=DB::table('ra_products as p')->where('p.ra_shop_id',$shopId)
+            ->leftJoin('ra_stocks as s', function($join)use($request,$shopId,$visibleBranchIds){
+                $join->on('s.ra_product_id','=','p.id')->where('s.ra_shop_id','=',$shopId);
+                if($request->user()->ra_role!=='owner')$join->whereIn('s.ra_branch_id',$visibleBranchIds);
+            })
+            ->leftJoin('ra_branches as b','b.id','=','s.ra_branch_id')
+            ->select('p.id','p.name','p.sku','p.serialized','b.name as branch','b.id as branch_id','s.quantity')
+            ->selectSub(function ($held) {
+                $held->from('ra_stripe_stock_reservations as r')
+                    ->whereColumn('r.ra_shop_id', 's.ra_shop_id')
+                    ->whereColumn('r.ra_branch_id', 's.ra_branch_id')
+                    ->whereColumn('r.ra_product_id', 's.ra_product_id')
+                    ->where('r.status', 'reserved')->selectRaw('COALESCE(SUM(r.quantity), 0)');
+            }, 'held_quantity')
+            ->orderBy('p.name')->orderBy('p.id')->orderBy('s.ra_branch_id')->paginate(50);
+        $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->orderBy('name')->get();
+        $movementQuery=DB::table('ra_stock_movements as m')->join('ra_products as p','p.id','=','m.ra_product_id')
+            ->join('ra_branches as b','b.id','=','m.ra_branch_id')
+            ->where('m.ra_shop_id',$shopId)->select('m.*','p.name as product','b.name as branch');
+        if($request->user()->ra_role!=='owner')$movementQuery->whereIn('m.ra_branch_id',$visibleBranchIds);
+        $movements=$movementQuery->latest('m.id')->limit(30)->get();
+        return view('ra.operations.inventory',compact('branches','rows','products','movements'));
+    }
+
+    public function adjustStock(Request $request)
+    {
+        $shopId=$this->member($request,['owner','manager']);
+        $data=$request->validate([
+            'branch_id'=>'required|integer','product_id'=>'required|integer',
+            'change'=>'required|integer|between:-10000,10000|not_in:0',
+            'serial'=>'nullable|string|max:120','reason'=>['required',Rule::in(['opening_stock','purchase','correction','damage','return'])],
+        ]);
+        $branch=$this->branch($request,(int)$data['branch_id'],['owner','manager']);
+        $this->recordStockAdjustment($request, $shopId, $branch, $data);
+        return back()->with('message','Stock movement recorded.');
+    }
+
+    protected function recordStockAdjustment(Request $request, int $shopId, RaBranch $branch, array $data): void
+    {
+        DB::transaction(function()use($request,$shopId,$branch,$data){
+            $p=DB::table('ra_products')->where('id',$data['product_id'])->where('ra_shop_id',$shopId)->lockForUpdate()->first();
+            abort_unless($p,404,'Product not found in your shop.');
+            $change=(int)$data['change'];
+            DB::table('ra_stocks')->insertOrIgnore(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
+                'ra_product_id'=>$p->id,'quantity'=>0,'created_at'=>now(),'updated_at'=>now()]);
+            $stock=DB::table('ra_stocks')->where('ra_shop_id',$shopId)->where('ra_branch_id',$branch->id)
+                ->where('ra_product_id',$p->id)->lockForUpdate()->first();
+            if (isset($data['expected_quantity']) && (int)$stock->quantity !== $data['expected_quantity']) {
+                throw ValidationException::withMessages(['change'=>'Stock changed after preview. Start a fresh import.']);
+            }
+            if($p->serialized){
+                if(abs($change)!==1) throw ValidationException::withMessages(['change'=>'Serialized stock: adjust one unit at a time (+1 or -1).']);
+                $serial=trim((string)($data['serial']??''));
+                if(!$serial) throw ValidationException::withMessages(['serial'=>'IMEI/serial is required for serialized stock.']);
+                if($change===1){
+                    if(DB::table('ra_serial_units')->where('ra_shop_id',$shopId)->where('serial',$serial)->exists()){
+                        throw ValidationException::withMessages(['serial'=>'This IMEI/serial already exists in your shop.']);
+                    }
+                    DB::table('ra_serial_units')->insert(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
+                        'ra_product_id'=>$p->id,'serial'=>$serial,'status'=>'in_stock','created_at'=>now(),'updated_at'=>now()]);
+                }else{
+                    $unit=DB::table('ra_serial_units')->where('ra_shop_id',$shopId)->where('ra_branch_id',$branch->id)
+                        ->where('ra_product_id',$p->id)->where('serial',$serial)->where('status','in_stock')->lockForUpdate()->first();
+                    if(!$unit) throw ValidationException::withMessages(['serial'=>'This available IMEI/serial was not found at that branch.']);
+                    DB::table('ra_serial_units')->where('id',$unit->id)->update(['status'=>'removed','updated_at'=>now()]);
+                }
+            }
+            // W141_SHARED_RESERVATION_GUARD: never consume stock held for an unreconciled online attempt.
+            if ($change < 0) {
+                $held = (int) DB::table('ra_stripe_stock_reservations')
+                    ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
+                    ->where('ra_product_id', $p->id)->where('status', 'reserved')
+                    ->sum('quantity');
+                if ((int) $stock->quantity + $change < $held) {
+                    throw ValidationException::withMessages(['change' => 'Cannot remove stock reserved for an online order.']);
+                }
+                if ($p->serialized && DB::table('ra_stripe_stock_reservations')
+                    ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
+                    ->where('ra_product_id', $p->id)->where('serial', $serial)
+                    ->where('status', 'reserved')->exists()) {
+                    throw ValidationException::withMessages(['serial' => 'This IMEI/serial is reserved for an online order.']);
+                }
+            }
+            if($stock->quantity+$change<0) throw ValidationException::withMessages(['change'=>'Insufficient stock to remove that quantity.']);
+            DB::table('ra_stocks')->where('id',$stock->id)->update(['quantity'=>$stock->quantity+$change,'updated_at'=>now()]);
+            DB::table('ra_stock_movements')->insert(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
+                'ra_product_id'=>$p->id,'user_id'=>$request->user()->id,'quantity_change'=>$change,
+                'reason'=>$data['reason'],'serial'=>$p->serialized?trim((string)$data['serial']):null,
+                'created_at'=>now(),'updated_at'=>now()]);
+            $this->audit($request,$shopId,'stock.adjusted',['product_id'=>$p->id,'branch_id'=>$branch->id,'change'=>$change]);
+        },3);
+    }
+
+    public function checkout(Request $request)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier']);
+        $branches=$this->branches($request,['owner','manager','cashier']);
+        $exchangeInput=$request->validate(['original_return_id'=>'nullable|integer|min:1','customer_id'=>'nullable|integer|min:1']);
+        $exchangeContext=null;
+        if (!empty($exchangeInput['original_return_id'])) {
+            $exchangeContext=app(\App\Services\RaRetailExchangeService::class)
+                ->preview($request,(int)$exchangeInput['original_return_id']);
+            if ($exchangeContext['existing_exchange_id']) {
+                return redirect()->route('ra.exchanges.show',$exchangeContext['existing_exchange_id']);
+            }
+            abort_unless($exchangeContext['eligible'],409,implode(' ', $exchangeContext['blockers']));
+            $branches=$branches->where('id',$exchangeContext['branch_id'])->values();
+        }
+        $channel = $request->query('channel');
+        $productQuery = DB::table('ra_products')->where('ra_shop_id',$shopId)->where('is_active',true);
+        if (in_array($channel, ['buy', 'accessories'], true)) {
+            $productQuery->whereIn('id', DB::table('ra_catalog_product_details')
+                ->where('ra_shop_id', $shopId)->where('channel', $channel)->select('product_id'));
+        }
+        $products = $productQuery->orderBy('name')->get();
+        // Checkout availability is limited to branches assigned to this user.
+        $checkoutStock=DB::table('ra_stocks')
+            ->where('ra_shop_id',$shopId)
+            ->whereIn('ra_branch_id',$branches->pluck('id')->all())
+            ->whereIn('ra_product_id',$products->pluck('id')->all())
+            ->where('quantity','>',0)
+            ->get(['ra_branch_id','ra_product_id','quantity'])
+            ->groupBy('ra_branch_id')
+            ->map(fn($rows)=>$rows->pluck('quantity','ra_product_id'))
+            ->toArray();
+
+        // Show sellable stock after active online reservations.
+        $reserved=DB::table('ra_stripe_stock_reservations')
+            ->where('ra_shop_id',$shopId)
+            ->whereIn('ra_branch_id',$branches->pluck('id')->all())
+            ->whereIn('ra_product_id',$products->pluck('id')->all())
+            ->where('status','reserved')
+            ->select('ra_branch_id','ra_product_id')
+            ->selectRaw('SUM(quantity) as held')
+            ->groupBy('ra_branch_id','ra_product_id')
+            ->get();
+
+        foreach($reserved as $row){
+            $branchId=$row->ra_branch_id;
+            $productId=$row->ra_product_id;
+            $physical=(int)($checkoutStock[$branchId][$productId]??0);
+            $checkoutStock[$branchId][$productId]=max(0,$physical-(int)$row->held);
+        }
+
+        $customers=DB::table('ra_customers')->where('ra_shop_id',$shopId)->orderBy('name')->limit(400)->get();
+        $selectedCustomerId=null;
+        if (!empty($exchangeInput['customer_id'])) {
+            $selectedCustomer=DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$exchangeInput['customer_id'])->first();
+            abort_unless($selectedCustomer,404,'Customer not found in your shop.');
+            abort_if($exchangeContext && (int)$exchangeContext['customer_id']!==(int)$selectedCustomer->id,
+                409,'A replacement sale keeps the original customer.');
+            $selectedCustomerId=(int)$selectedCustomer->id;
+            if (!$customers->contains('id',$selectedCustomerId)) $customers->push($selectedCustomer);
+        }
+        if ($exchangeContext && $exchangeContext['customer_id']) {
+            $customers=DB::table('ra_customers')->where('ra_shop_id',$shopId)
+                ->where('id',$exchangeContext['customer_id'])->get();
+            $selectedCustomerId=(int)$exchangeContext['customer_id'];
+        }
+        $salesQuery=DB::table('ra_sales as s')->join('ra_branches as b','b.id','=','s.ra_branch_id')
+            ->where('s.ra_shop_id',$shopId)->select('s.*','b.name as branch_name');
+        if($request->user()->ra_role!=='owner')$salesQuery->whereIn('s.ra_branch_id',$branches->pluck('id')->all());
+        $lastSales=$salesQuery->latest('s.id')->limit(10)->get();
+        // Each loaded checkout form owns a fresh opaque token. The database persists
+        // its completion atomically with the sale, not in the browser session.
+        $checkoutToken=(string)\Illuminate\Support\Str::uuid();
+        $stripeCheckoutAvailable = app(\App\Services\RaStripePaymentService::class)->creationAvailable($shopId);
+        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId'));
+    }
+
+    public function completeSale(Request $request)
+    {
+        return $this->recordSale($request);
+    }
+
+    // Called only after a scoped web collection has locked its immutable order snapshot.
+    public function completeReservedSale(Request $request, array $quotedPrices)
+    {
+        return $this->recordSale($request, $quotedPrices);
+    }
+
+    /** Shared saved-price/tax calculation; callers must hold the product locks. */
+    public function priceStripeCart(int $shopId, int $branchId, array $items, \Illuminate\Support\Collection $products): array
+    {
+        if (DB::transactionLevel() < 1) throw new \LogicException('Sale pricing requires a transaction.');
+        // P16: branch + legal entity eligibility is evaluated inside the sale transaction.
+        $branchTax=DB::table('ra_branch_tax_settings')->where('ra_shop_id',$shopId)
+            ->where('ra_branch_id',$branchId)->first();
+        $shopTax=DB::table('ra_tax_settings')->where('ra_shop_id',$shopId)->first();
+        $taxMode='legacy';
+        if($branchTax && $shopTax) {
+            if($branchTax->tax_treatment==='not_registered' &&
+                $branchTax->vat_registration_status==='unregistered' &&
+                $shopTax->vat_registration_status==='unregistered') $taxMode='unregistered';
+            elseif($branchTax->tax_treatment==='standard' &&
+                $branchTax->vat_registration_status==='registered' &&
+                $shopTax->vat_registration_status==='registered') $taxMode='standard';
+            elseif($branchTax->tax_treatment==='margin_preparation' &&
+                $branchTax->vat_registration_status==='registered' &&
+                $shopTax->vat_registration_status==='registered' &&
+                (bool)$shopTax->margin_scheme_enabled) $taxMode='margin_enabled';
+            elseif($branchTax->tax_treatment!=='pending_review' &&
+                $branchTax->vat_registration_status!=='pending_review')
+                throw ValidationException::withMessages(['items'=>'Branch VAT configuration conflicts with the registered legal entity. Sale blocked until reviewed.']);
+        }
+        $lines=[];$total=0;$vat=0;
+        foreach($items as $item){
+            $p=$products->get((int)$item['product_id']);
+            $qty=(int)$item['quantity'];
+            if($p->serialized && $qty!==1) throw ValidationException::withMessages(['items'=>'Serialized devices must be sold one unit per product row.']);
+            $line=$qty*(int)$p->price_pence;
+            if($line>999999999999) throw ValidationException::withMessages(['items'=>'Cart amount is too large.']);
+            // UK VAT-inclusive line price, integer arithmetic, rounded to nearest penny.
+            $rate=$taxMode==='unregistered'?0:(int)$p->vat_bps;
+            $lineVat=intdiv($line*$rate + intdiv(10000+$rate,2), 10000+$rate);
+            $serialValue=trim((string)($item['serial']??''));
+            $marginEvidence=null;$marginPence=0;
+            if($taxMode==='margin_enabled' && $p->serialized && $qty===1 && $serialValue!=='') {
+                $candidate=DB::table('ra_margin_evidence')->where('ra_shop_id',$shopId)
+                    ->where('ra_branch_id',$branchId)->where('ra_product_id',$p->id)
+                    ->where('serial',$serialValue)->where('eligibility_status','tax_approved')
+                    ->whereNull('ra_sale_line_id')->lockForUpdate()->first();
+                if($candidate) {
+                    app(\App\Services\RaMarginResaleEvidence::class)->assertSaleCandidate(
+                        $candidate,$shopId,(int)$branchId,(int)$p->id,$serialValue);
+                    if($candidate->supplier_type==='other_review' || $candidate->purchase_pence<1 ||
+                       ($candidate->proposed_sale_pence!==null && (int)$candidate->proposed_sale_pence!==$line))
+                        throw ValidationException::withMessages(['items'=>'Approved margin evidence conflicts with purchase/sale price.']);
+                    $marginPence=max(0,$line-(int)$candidate->purchase_pence);
+                    $lineVat=intdiv($marginPence+3,6); // positive VAT-inclusive 20% margin, penny rounding
+                    $rate=0; $marginEvidence=$candidate;
+                } elseif (DB::table('ra_margin_evidence')->where('ra_shop_id',$shopId)
+                    ->where('serial',$serialValue)
+                    ->where(function($query) {
+                        $query->whereNotNull('ra_sale_line_id')
+                            ->orWhere('eligibility_status','tax_approved');
+                    })->exists() || DB::table('ra_margin_sale_postings')
+                    ->where('ra_shop_id',$shopId)->where('serial',$serialValue)->exists()) {
+                    // A returned or transferred margin unit must not silently
+                    // become a standard-VAT sale because its original evidence
+                    // is already consumed or belongs to another branch.
+                    throw ValidationException::withMessages([
+                        'items'=>'This IMEI/serial has previous margin evidence that is not available for this sale. Ask the owner to review its tax evidence before resale.',
+                    ]);
+                }
+            }
+            $total+=$line; $vat+=$lineVat;
+            $lines[]=['product'=>$p,'qty'=>$qty,'line'=>$line,'vat'=>$lineVat,
+                'rate'=>$rate,'margin_evidence'=>$marginEvidence,'margin_pence'=>$marginPence,
+                'serial'=>$serialValue];
+        }
+        return compact('lines', 'total', 'vat', 'taxMode');
+    }
+
+    /** Internal verified-payment entry; deliberately has no HTTP route. */
+    public function completeStripeSale(int $attemptId): int
+    {
+        abort_unless(DB::transactionLevel() > 0, 409, 'Verified payment posting requires a transaction.');
+        $attempt = DB::table('ra_stripe_payment_attempts')->where('id', $attemptId)->lockForUpdate()->first();
+        abort_unless($attempt && $attempt->status === 'verified_paid' && $attempt->verified_at
+            && $attempt->stripe_checkout_session_id && $attempt->stripe_payment_intent_id
+            && $attempt->ra_sale_id === null, 409, 'The payment is not ready for posting.');
+        app(\App\Services\RaStripePaymentService::class)->assertMode($attempt->mode);
+        $snapshot = app(\App\Services\RaStripeCartSnapshot::class)->read($attempt);
+        $user = User::where('id', $snapshot['user_id'])->where('ra_shop_id', $snapshot['shop_id'])->first();
+        abort_unless($user, 409, 'The payment operator must be reviewed before posting.');
+        $internal = Request::create('/internal/verified-stripe-sale', 'POST', [
+            'branch_id' => $snapshot['branch_id'], 'customer_id' => $snapshot['customer_id'],
+            'checkout_token' => $snapshot['posting_token'], 'payment_method' => 'stripe',
+            'items' => array_map(fn ($item) => ['product_id' => $item['product_id'],
+                'quantity' => $item['quantity'], 'serial' => $item['serial']], $snapshot['lines']),
+        ]);
+        $internal->setUserResolver(fn () => $user);
+        return $this->recordSale($internal, null, $attempt);
+    }
+
+    private function recordSale(Request $request, ?array $quotedPrices = null, ?object $stripeAttempt = null)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier']);
+        $data=$request->validate([
+            'branch_id'=>'required|integer','customer_id'=>'nullable|integer',
+            'original_return_id'=>'nullable|integer|min:1',
+            'checkout_token'=>'required|uuid',
+            'payment_method'=>['required',Rule::in($stripeAttempt === null
+                ? ($quotedPrices === null ? ['cash','card_recorded','bank_transfer_recorded','split_recorded'] : ['cash','card_recorded','bank_transfer_recorded'])
+                : ['stripe'])],
+            'tenders'=>'sometimes|array|max:10','allow_balance_due'=>'sometimes|boolean',
+            'tendered'=>'nullable|regex:/^\d{1,8}(\.\d{1,2})?$/',
+            'items'=>'required|array|min:1|max:'.($quotedPrices===null ? 20 : 30),
+            'items.*.product_id'=>'required|integer',
+            'items.*.quantity'=>'required|integer|min:1|max:100',
+            'items.*.serial'=>'nullable|string|max:120',
+        ]);
+        $split = $data['payment_method'] === 'split_recorded';
+        $allowBalanceDue = $request->boolean('allow_balance_due');
+        $tenderService = app(\App\Services\RaRetailTenderService::class);
+        $normalizedTenders = $split ? $tenderService->normalize($data['tenders'] ?? []) : [];
+        if (!$split && (!empty($data['tenders']) || $allowBalanceDue)) {
+            throw ValidationException::withMessages(['tenders'=>'Choose split payments to record multiple payments or an outstanding balance.']);
+        }
+        if (($quotedPrices !== null || $stripeAttempt !== null) && ($request->exists('tenders') || $request->exists('allow_balance_due'))) {
+            throw ValidationException::withMessages(['tenders'=>'Website collection and verified card checkout require their original full-payment flow.']);
+        }
+        $originalReturnId=isset($data['original_return_id']) ? (int)$data['original_return_id'] : null;
+        if ($originalReturnId !== null && $quotedPrices !== null) {
+            throw ValidationException::withMessages(['original_return_id'=>'Record a replacement at the counter, separately from a website collection.']);
+        }
+        $branch=$this->branch($request,(int)$data['branch_id'],['owner','manager','cashier']);
+        $customerId=$data['customer_id']??null;
+        if($customerId && !DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$customerId)->exists()){
+            throw ValidationException::withMessages(['customer_id'=>'Customer not found in your shop.']);
+        }
+        $items=array_values($data['items']);
+        $ids=array_map(fn($i)=>(int)$i['product_id'],$items);
+        if(count($ids)!==count(array_unique($ids))){
+            throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart.']);
+        }
+        // A repeated POST with the same token and same payload returns the *original*
+        // receipt, even if its stock is now sold. Reusing a token for different input
+        // is rejected rather than silently accepting a changed sale.
+        $checkoutPayload=[
+            'branch_id'=>(int)$branch->id,
+            'customer_id'=>$customerId ? (int)$customerId : null,
+            'payment_method'=>$data['payment_method'],
+            'tendered'=>$data['payment_method']==='cash' ? trim((string)($data['tendered']??'')) : null,
+            'items'=>array_map(function($item){
+                return ['product_id'=>(int)$item['product_id'],
+                    'quantity'=>(int)$item['quantity'],
+                    'serial'=>trim((string)($item['serial']??''))];
+            },$items),
+        ];
+        // Keep the exact historical hash for ordinary checkout replays.
+        if ($originalReturnId !== null) $checkoutPayload['original_return_id']=$originalReturnId;
+        if ($split) { $checkoutPayload['tenders']=$normalizedTenders; $checkoutPayload['allow_balance_due']=$allowBalanceDue; }
+        $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService){
+            // The unique shop/token key serializes concurrent duplicate requests.
+            // Both idempotency reservation and sale commit occur in this transaction.
+            $token=$data['checkout_token'];
+            $created=DB::table('ra_checkout_requests')->insertOrIgnore([
+                'ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
+                'user_id'=>$request->user()->id,
+                'token'=>$token,'request_hash'=>$checkoutHash,
+                'created_at'=>now(),'updated_at'=>now(),
+            ]);
+            $attempt=DB::table('ra_checkout_requests')->where('ra_shop_id',$shopId)
+                ->where('token',$token)->lockForUpdate()->first();
+            if(!$attempt) throw ValidationException::withMessages([
+                'checkout_token'=>'Could not reserve this checkout. Refresh and try again.'
+            ]);
+            if(!hash_equals($attempt->request_hash,$checkoutHash) ||
+                (int)$attempt->user_id!==(int)$request->user()->id ||
+                (int)$attempt->ra_branch_id!==(int)$branch->id){
+                throw ValidationException::withMessages([
+                    'checkout_token'=>'This checkout form was already used for different details. Refresh the Checkout page.'
+                ]);
+            }
+            if($attempt->ra_sale_id){
+                $prior=DB::table('ra_sales')->where('id',$attempt->ra_sale_id)
+                    ->where('ra_shop_id',$shopId)->where('ra_branch_id',$branch->id)->first();
+                if(!$prior) throw ValidationException::withMessages([
+                    'checkout_token'=>'Original checkout cannot be verified. Contact the shop owner.'
+                ]);
+                return ['id'=>(int)$prior->id,'replayed'=>true];
+            }
+            if(!$created) throw ValidationException::withMessages([
+                'checkout_token'=>'Checkout is already being processed. Wait before retrying.'
+            ]);
+            $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->whereIn('id',$ids)
+                ->where('is_active',true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if($products->count()!==count($ids)) throw ValidationException::withMessages(['items'=>'One or more products are not available.']);
+            $exchangeContext=$originalReturnId !== null
+                ? app(\App\Services\RaRetailExchangeService::class)->lockForCheckout(
+                    $request,$shopId,(int)$branch->id,$customerId ? (int)$customerId : null,$originalReturnId)
+                : null;
+            if ($quotedPrices !== null) {
+                foreach ($products as $id => $product) {
+                    if (!isset($quotedPrices[$id]) || !is_int($quotedPrices[$id]) || $quotedPrices[$id] < 0) {
+                        throw ValidationException::withMessages(['items'=>'The collection price could not be verified.']);
+                    }
+                    // Change only the in-memory product used to build this receipt and VAT lines.
+                    $product->price_pence = $quotedPrices[$id];
+                }
+            }
+            $priced = $stripeAttempt === null
+                ? $this->priceStripeCart($shopId, (int) $branch->id, $items, $products)
+                : app(\App\Services\RaStripeCartSnapshot::class)->postingLines($stripeAttempt, $products);
+            $lines = $priced['lines']; $total = $priced['total']; $vat = $priced['vat'];
+            if($total<=0) throw ValidationException::withMessages(['items'=>'A sale must have a positive total.']);
+            if($total>999999999999) throw ValidationException::withMessages(['items'=>'Cart total is too large.']);
+            $tenderPlan = null;
+            $paid = $total;
+            if ($split) {
+                $tenderPlan = $tenderService->plan($normalizedTenders, $total, $allowBalanceDue);
+                if ($tenderPlan['balance_due_pence'] > 0) {
+                    abort_unless(in_array($request->user()->ra_role, ['owner','manager'], true), 403,
+                        'Only an owner or manager can authorize a customer balance due.');
+                    $accountCustomer = $customerId ? DB::table('ra_customers')->where('ra_shop_id',$shopId)
+                        ->where('id',$customerId)->sharedLock()->first(['name']) : null;
+                    if (!$accountCustomer || trim((string)$accountCustomer->name) === '') {
+                        throw ValidationException::withMessages(['customer_id'=>'Select a customer with a recorded name before completing a sale with a balance due.']);
+                    }
+                    if ($exchangeContext !== null) {
+                        throw ValidationException::withMessages(['tenders'=>'Collect the full replacement price separately; a linked replacement cannot leave a balance due.']);
+                    }
+                }
+                $paid = $tenderPlan['applied_pence'];
+                $tendered = $tenderPlan['received_pence'];
+                $change = $tenderPlan['change_pence'];
+            } else {
+                $tendered=$data['payment_method']==='cash' ? $this->pence((string)($data['tendered']??'')) : $total;
+                if($tendered<$total) throw ValidationException::withMessages(['tendered'=>'Amount tendered must cover the sale total.']);
+                $change = $tendered-$total;
+            }
+            $stocks=[];
+            foreach($products->keys()->sort()->values() as $id){
+                DB::table('ra_stocks')->insertOrIgnore(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
+                    'ra_product_id'=>$id,'quantity'=>0,'created_at'=>now(),'updated_at'=>now()]);
+                $stocks[$id]=DB::table('ra_stocks')->where('ra_shop_id',$shopId)
+                    ->where('ra_branch_id',$branch->id)->where('ra_product_id',$id)->lockForUpdate()->first();
+            }
+            foreach($lines as $line){
+                $p=$line['product'];
+                // W141_SHARED_RESERVATION_GUARD: POS may sell only unreserved branch stock.
+                $held = (int) DB::table('ra_stripe_stock_reservations')
+                    ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
+                    ->where('ra_product_id', $p->id)->where('status', 'reserved')
+                    ->sum('quantity');
+                if ((int) $stocks[$p->id]->quantity - $held < $line['qty']) {
+                    throw ValidationException::withMessages(['items' => 'Insufficient unreserved stock for '.$p->name.' at this branch.']);
+                }
+                if ($p->serialized && $line['serial'] !== '' && DB::table('ra_stripe_stock_reservations')
+                    ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
+                    ->where('ra_product_id', $p->id)->where('serial', $line['serial'])
+                    ->where('status', 'reserved')->exists()) {
+                    throw ValidationException::withMessages(['items' => 'IMEI/serial is reserved for an online order.']);
+                }
+                if($stocks[$p->id]->quantity<$line['qty']) throw ValidationException::withMessages(['items'=>'Insufficient stock for '.$p->name.' at this branch.']);
+                if($p->serialized){
+                    if($line['serial']==='') throw ValidationException::withMessages(['items'=>'Enter the IMEI/serial for '.$p->name.'.']);
+                    $unit=DB::table('ra_serial_units')->where('ra_shop_id',$shopId)
+                        ->where('ra_branch_id',$branch->id)->where('ra_product_id',$p->id)
+                        ->where('serial',$line['serial'])->where('status','in_stock')->lockForUpdate()->first();
+                    if(!$unit) throw ValidationException::withMessages(['items'=>'IMEI/serial not available for '.$p->name.'.']);
+                }
+            }
+            $saleId=DB::table('ra_sales')->insertGetId([
+                'ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,'ra_customer_id'=>$customerId,
+                'user_id'=>$request->user()->id,'subtotal_pence'=>$total-$vat,
+                'vat_pence'=>$vat,'total_pence'=>$total,'paid_pence'=>$paid,
+                'tendered_pence'=>$tendered,'change_pence'=>$change,
+                'payment_method'=>$data['payment_method'],'status'=>'completed',
+                'created_at'=>now(),'updated_at'=>now()
+            ]);
+            if (!$split) DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>$data['payment_method'],
+                'amount_pence'=>$total,'created_at'=>now(),'updated_at'=>now()]);
+            foreach($lines as $line){
+                $p=$line['product'];$unitId=null;
+                if($p->serialized){
+                    $unit=DB::table('ra_serial_units')->where('ra_shop_id',$shopId)
+                        ->where('ra_branch_id',$branch->id)->where('ra_product_id',$p->id)
+                        ->where('serial',$line['serial'])->where('status','in_stock')->lockForUpdate()->first();
+                    $unitId=$unit->id;
+                    DB::table('ra_serial_units')->where('id',$unitId)->update(['status'=>'sold','ra_sale_id'=>$saleId,'updated_at'=>now()]);
+                }
+                $saleLineId=DB::table('ra_sale_lines')->insertGetId(['ra_sale_id'=>$saleId,'ra_product_id'=>$p->id,
+                    'ra_serial_unit_id'=>$unitId,'product_name'=>$p->name,'sku'=>$p->sku,
+                    'quantity'=>$line['qty'],'unit_pence'=>$p->price_pence,'line_pence'=>$line['line'],
+                    'vat_bps'=>$line['rate'],'vat_pence'=>$line['vat'],'created_at'=>now(),'updated_at'=>now()]);
+                if($line['margin_evidence']) {
+                    $ev=$line['margin_evidence'];
+                    $changed=DB::table('ra_margin_evidence')->where('id',$ev->id)
+                        ->where('ra_shop_id',$shopId)->where('eligibility_status','tax_approved')
+                        ->whereNull('ra_sale_line_id')->update(['ra_sale_line_id'=>$saleLineId,'updated_at'=>now()]);
+                    if($changed!==1) throw ValidationException::withMessages(['items'=>'Margin evidence was used in another sale.']);
+                    DB::table('ra_margin_sale_postings')->insert(['ra_shop_id'=>$shopId,
+                        'ra_branch_id'=>$branch->id,'ra_sale_id'=>$saleId,'ra_sale_line_id'=>$saleLineId,
+                        'ra_margin_evidence_id'=>$ev->id,'serial'=>$line['serial'],
+                        'purchase_pence'=>$ev->purchase_pence,'sale_pence'=>$line['line'],
+                        'margin_pence'=>$line['margin_pence'],'vat_pence'=>$line['vat'],
+                        'created_at'=>now(),'updated_at'=>now()]);
+                }
+                DB::table('ra_stocks')->where('id',$stocks[$p->id]->id)->decrement('quantity',$line['qty'],['updated_at'=>now()]);
+                DB::table('ra_stock_movements')->insert(['ra_shop_id'=>$shopId,
+                    'ra_branch_id'=>$branch->id,'ra_product_id'=>$p->id,'ra_sale_id'=>$saleId,
+                    'user_id'=>$request->user()->id,'quantity_change'=>-$line['qty'],'reason'=>'sale',
+                    'serial'=>$p->serialized?$line['serial']:null,'created_at'=>now(),'updated_at'=>now()]);
+            }
+            DB::table('ra_checkout_requests')->where('id',$attempt->id)
+                ->whereNull('ra_sale_id')->update(['ra_sale_id'=>$saleId,'updated_at'=>now()]);
+            if ($stripeAttempt !== null) {
+                $consumed = DB::table('ra_stripe_stock_reservations')
+                    ->where('ra_stripe_payment_attempt_id', $stripeAttempt->id)
+                    ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
+                    ->where('status', 'consuming')->update(['status' => 'consumed', 'updated_at' => now()]);
+                abort_unless($consumed === count($lines), 409, 'The paid stock hold could not be consumed exactly once.');
+            }
+            if ($split) $tenderService->recordInitial($shopId, $saleId, (int)$request->user()->id, $token, $tenderPlan);
+            \App\Support\RaRetailCashLedger::recordSale($shopId, $saleId, $request->user()->id);
+            app(\App\Services\RaRetailDocuments::class)->recordSale($shopId, $saleId);
+            if ($exchangeContext !== null) {
+                app(\App\Services\RaRetailExchangeService::class)->recordReplacement($request,$exchangeContext,$saleId);
+            }
+            $this->audit($request,$shopId,'sale.completed',['sale_id'=>$saleId,'total_pence'=>$total]);
+            return ['id'=>$saleId,'replayed'=>false];
+        },3);
+        if ($stripeAttempt !== null) return (int) $saleResult['id'];
+        return redirect()->route('ra.sales.show',$saleResult['id'])->with('message',
+            $saleResult['replayed'] ? 'This sale was already recorded; showing the original receipt.'
+                : 'Sale completed and inventory updated.');
+    }
+
+    public function receipt(Request $request, int $id)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier']);
+        $sale=DB::table('ra_sales as s')->join('ra_branches as b','b.id','=','s.ra_branch_id')
+            ->where('s.ra_shop_id',$shopId)->where('s.id',$id)
+            ->select('s.*','b.name as branch_name','b.address as branch_address','b.phone as branch_phone')->first();
+        abort_unless($sale,404);
+        // Non-owners may read historical receipts only for branches they belong to.
+        // Do not rely on UI links: protect direct receipt URLs as well.
+        if($request->user()->ra_role!=='owner'){
+            $assigned=DB::table('ra_branch_user')->where('ra_shop_id',$shopId)
+                ->where('ra_branch_id',$sale->ra_branch_id)
+                ->where('user_id',$request->user()->id)->exists();
+            abort_unless($assigned,403);
+        }
+        $lines=DB::table('ra_sale_lines as l')->leftJoin('ra_serial_units as u','u.id','=','l.ra_serial_unit_id')
+            ->where('l.ra_sale_id',$sale->id)->select('l.*','u.serial as imei_serial')->orderBy('l.id')->get();
+        $marginPostings=DB::table('ra_margin_sale_postings')->where('ra_shop_id',$shopId)
+            ->where('ra_sale_id',$sale->id)->pluck('vat_pence','ra_sale_line_id');
+        $customerVat=$lines->sum(function($l)use($marginPostings){
+            return $marginPostings->has($l->id)?0:(int)$l->vat_pence;
+        });
+        $shop=DB::table('ra_shops')->where('id',$shopId)->first();
+        $customer=$sale->ra_customer_id ? DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$sale->ra_customer_id)->first():null;
+        $document=app(\App\Services\RaRetailDocuments::class)->saleForDisplay($shopId,$id);
+        $retailExchanges=DB::table('ra_retail_exchanges')->where('ra_shop_id',$shopId)
+            ->where('ra_branch_id',$sale->ra_branch_id)
+            ->where(fn($query)=>$query->where('original_sale_id',$id)->orWhere('replacement_sale_id',$id))
+            ->orderBy('id')->get(['id','original_sale_id','replacement_sale_id','ra_sale_return_id']);
+        return view('ra.operations.receipt',compact('sale','lines','shop','customer','marginPostings','customerVat','document','retailExchanges'));
+    }
+
+    public function repairs(Request $request)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier','technician']);
+        $branches=$this->branches($request,['owner','manager','cashier','technician']);
+        $branchIds=$branches->pluck('id');
+        $q=DB::table('ra_repairs as r')->join('ra_branches as b','b.id','=','r.ra_branch_id')
+            ->join('ra_customers as c','c.id','=','r.ra_customer_id')
+            ->where('r.ra_shop_id',$shopId)->whereIn('r.ra_branch_id',$branchIds)
+            ->select('r.*','b.name as branch_name','c.name as customer_name');
+        if($request->user()->ra_role==='technician')$q->where('r.assigned_to',$request->user()->id);
+        if(in_array($request->query('status'),self::REPAIR_STATUSES,true))$q->where('r.status',$request->query('status'));
+        // Release 1.5: search within the caller's permitted shop/branch records only.
+        $search = trim((string) $request->query('q', ''));
+        if ($search !== '') {
+            $search = mb_substr($search, 0, 100);
+            $term = '%'.addcslashes($search, '%_\\').'%';
+            $q->where(function ($sub) use ($term, $search) {
+                $sub->where('r.device_brand', 'like', $term)
+                    ->orWhere('r.device_model', 'like', $term)
+                    ->orWhere('r.fault', 'like', $term)
+                    ->orWhere('c.name', 'like', $term);
+                if (preg_match('/^(?:#?RA-R)?(\d+)$/i', $search, $match)) {
+                    $sub->orWhere('r.id', (int) $match[1]);
+                }
+            });
+        }
+        $repairs=$q->orderByDesc('r.id')->paginate(20)->withQueryString();
+        $customers=DB::table('ra_customers')->where('ra_shop_id',$shopId)->orderBy('name')->get();
+        $technicians=DB::table('users')->where('ra_shop_id',$shopId)->where('ra_role','technician')
+            ->where('ra_status','active')->whereNull('deleted_at')->orderBy('name')->get();
+        return view('ra.operations.repairs',compact('repairs','branches','customers','technicians')+[
+            'statuses'=>self::REPAIR_STATUSES,
+            'canCreate'=>in_array($request->user()->ra_role,['owner','manager','cashier'],true)
+        ]);
+    }
+
+    private function validateAssignee(int $shopId,int $branchId,?int $userId): void
+    {
+        if(!$userId)return;
+        $match=DB::table('users as u')->join('ra_branch_user as x','x.user_id','=','u.id')
+            ->where('u.ra_shop_id',$shopId)->where('u.id',$userId)->where('u.ra_role','technician')
+            ->where('u.ra_status','active')->whereNull('u.deleted_at')->where('x.ra_shop_id',$shopId)
+            ->where('x.ra_branch_id',$branchId)->exists();
+        if(!$match) throw ValidationException::withMessages(['assigned_to'=>'Assign an active technician who belongs to this branch.']);
+    }
+
+    public function createRepair(Request $request)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier']);
+        $data=$request->validate([
+            'branch_id'=>'required|integer','customer_id'=>'required|integer',
+            'device_brand'=>'required|string|max:100','device_model'=>'required|string|max:130',
+            'imei_serial'=>'nullable|string|max:120','fault'=>'required|string|max:3000',
+            'notes'=>'nullable|string|max:3000','quote'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/',
+            'assigned_to'=>'nullable|integer','due_date'=>'nullable|date|after_or_equal:today',
+        ]);
+        $branch=$this->branch($request,(int)$data['branch_id'],['owner','manager','cashier']);
+        abort_unless(DB::table('ra_customers')->where('id',$data['customer_id'])->where('ra_shop_id',$shopId)->exists(),422,'Customer does not belong to your shop.');
+        $this->validateAssignee($shopId,$branch->id,$data['assigned_to']??null);
+        DB::transaction(function()use($request,$shopId,$branch,$data){
+            $id=DB::table('ra_repairs')->insertGetId([
+                'ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,'ra_customer_id'=>$data['customer_id'],
+                'created_by'=>$request->user()->id,'assigned_to'=>$data['assigned_to']??null,
+                'device_brand'=>$data['device_brand'],'device_model'=>$data['device_model'],
+                'imei_serial'=>$data['imei_serial']??null,'fault'=>$data['fault'],
+                'notes'=>$data['notes']??null,'quote_pence'=>$this->pence((string)$data['quote']),
+                'status'=>'pending','due_date'=>$data['due_date']??null,'created_at'=>now(),'updated_at'=>now(),
+            ]);
+            DB::table('ra_repair_events')->insert(['ra_repair_id'=>$id,'user_id'=>$request->user()->id,
+                'old_status'=>null,'new_status'=>'pending','note'=>'Ticket created',
+                'created_at'=>now(),'updated_at'=>now()]);
+            $this->audit($request,$shopId,'repair.created',['repair_id'=>$id]);
+        });
+        return redirect()->route('ra.repairs')->with('message','Repair ticket created.');
+    }
+
+    public function updateRepairStatus(Request $request, int $id)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier','technician']);
+        $data=$request->validate(['status'=>['required',Rule::in(self::REPAIR_STATUSES)],'note'=>'nullable|string|max:2000']);
+
+        // W84: Collection requires the dedicated verified handover workflow.
+        abort_if(
+            $data['status'] === 'collected',
+            423,
+            'Collection must be completed through the verified handover workflow.'
+        );
+
+        DB::transaction(function()use($request,$shopId,$id,$data){
+            $ticket=DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$shopId)->lockForUpdate()->first();
+            abort_unless($ticket,404);
+            $this->branch($request,(int)$ticket->ra_branch_id,['owner','manager','cashier','technician']);
+            if($request->user()->ra_role==='technician')abort_unless((int)$ticket->assigned_to===(int)$request->user()->id,403);
+            if($ticket->status===$data['status'])throw ValidationException::withMessages(['status'=>'Choose a different status to record a change.']);
+            DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$shopId)->update([
+                'status'=>$data['status'],'updated_at'=>now()
+            ]);
+            DB::table('ra_repair_events')->insert(['ra_repair_id'=>$id,'user_id'=>$request->user()->id,
+                'old_status'=>$ticket->status,'new_status'=>$data['status'],
+                'note'=>$data['note']??null,'created_at'=>now(),'updated_at'=>now()]);
+            $this->audit($request,$shopId,'repair.status_changed',['repair_id'=>$id,'from'=>$ticket->status,'to'=>$data['status']]);
+        });
+        return back()->with('message','Repair status updated.');
+    }
+
+    public function updateRepairTechnician(Request $request, int $id)
+    {
+        $shopId = $this->member($request, ['owner','manager','cashier']);
+        $data = $request->validate([
+            'assigned_to' => 'nullable|integer|min:1',
+            'note' => 'nullable|string|max:500',
+        ]);
+
+        DB::transaction(function () use ($request, $shopId, $id, $data) {
+            $ticket = DB::table('ra_repairs')->where('ra_shop_id', $shopId)
+                ->where('id', $id)->lockForUpdate()->first();
+            abort_unless($ticket, 404);
+            $this->branch($request, (int)$ticket->ra_branch_id, ['owner','manager','cashier']);
+
+            $newId = isset($data['assigned_to']) ? (int)$data['assigned_to'] : null;
+            $oldId = $ticket->assigned_to ? (int)$ticket->assigned_to : null;
+            $this->validateAssignee($shopId, (int)$ticket->ra_branch_id, $newId);
+            if ($oldId === $newId) {
+                throw ValidationException::withMessages([
+                    'assigned_to' => 'Choose a different technician or Unassigned queue.',
+                ]);
+            }
+
+            $names = DB::table('users')->where('ra_shop_id', $shopId)
+                ->whereIn('id', array_values(array_filter([$oldId, $newId])))
+                ->pluck('name', 'id');
+            $oldName = $oldId ? ($names[$oldId] ?? ('Staff ID #'.$oldId)) : 'Unassigned queue';
+            $newName = $newId ? ($names[$newId] ?? ('Staff ID #'.$newId)) : 'Unassigned queue';
+            $eventNote = 'Technician assignment: '.$oldName.' → '.$newName;
+            $extra = trim((string)($data['note'] ?? ''));
+            if ($extra !== '') $eventNote .= ' | Note: '.$extra;
+
+            DB::table('ra_repairs')->where('ra_shop_id', $shopId)->where('id', $id)
+                ->update(['assigned_to' => $newId, 'updated_at' => now()]);
+            DB::table('ra_repair_events')->insert([
+                'ra_repair_id' => $id,
+                'user_id' => $request->user()->id,
+                'old_status' => $ticket->status,
+                'new_status' => $ticket->status,
+                'note' => $eventNote,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->audit($request, $shopId, 'repair.technician_changed', [
+                'repair_id' => $id, 'from' => $oldId, 'to' => $newId,
+            ]);
+        });
+        return back()->with('message', 'Technician assignment updated.');
+    }
+
+    public function repairDetail(Request $request,int $id)
+    {
+        $shopId=$this->member($request,['owner','manager','cashier','technician']);
+        $ticket=DB::table('ra_repairs as r')->join('ra_customers as c','c.id','=','r.ra_customer_id')
+            ->join('ra_branches as b','b.id','=','r.ra_branch_id')->where('r.ra_shop_id',$shopId)
+            ->where('r.id',$id)->select('r.*','c.name as customer_name','c.phone as customer_phone','b.name as branch_name')->first();
+        abort_unless($ticket,404);
+        $this->branch($request,(int)$ticket->ra_branch_id,['owner','manager','cashier','technician']);
+        if($request->user()->ra_role==='technician')abort_unless((int)$ticket->assigned_to===(int)$request->user()->id,403);
+        $events=DB::table('ra_repair_events as e')->leftJoin('users as u','u.id','=','e.user_id')
+            ->where('e.ra_repair_id',$id)->orderBy('e.id')->select('e.*','u.name as user_name')->get();
+        $assignedTechnician = $ticket->assigned_to
+            ? DB::table('users')->where('ra_shop_id', $shopId)
+                ->where('id', $ticket->assigned_to)->value('name')
+            : null;
+        $canAssignTechnician = in_array($request->user()->ra_role, ['owner','manager','cashier'], true);
+        $technicians = collect();
+        if ($canAssignTechnician) {
+            $technicians = DB::table('users as u')
+                ->join('ra_branch_user as x', 'x.user_id', '=', 'u.id')
+                ->where('u.ra_shop_id', $shopId)
+                ->where('u.ra_role', 'technician')
+                ->where('u.ra_status', 'active')
+                ->whereNull('u.deleted_at')
+                ->where('x.ra_shop_id', $shopId)
+                ->where('x.ra_branch_id', (int)$ticket->ra_branch_id)
+                ->select('u.id', 'u.name')->distinct()->orderBy('u.name')->get();
+        }
+        return view('ra.operations.repair_detail', compact('ticket','events','technicians','assignedTechnician','canAssignTechnician')
+            + ['statuses' => self::REPAIR_STATUSES]);
+    }
+}

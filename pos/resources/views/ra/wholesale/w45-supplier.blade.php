@@ -1,0 +1,13 @@
+@extends('ra.layout')
+@section('title','Supplier Payment Terms Proposals')
+@section('content')
+<div style="max-width:1100px;margin:auto"><div class="eyebrow">W45 / SUPPLIER</div><h1>Wholesale Payment Terms Proposals</h1><p style="color:#64748b">Discuss proposed methods/timing for accepted nonbinding enquiries. No payment link, collection, credit approval, VAT invoice, settlement or legal obligation is created.</p>
+@if(session('success'))<div class="notice success">{{session('success')}}</div>@endif @if(session('error'))<div class="notice error">{{session('error')}}</div>@endif @if($errors->any())<div class="notice error">{{implode(' ', $errors->all())}}</div>@endif
+@forelse($orders as $o)<section class="card" style="margin:14px 0"><h2>#{{$o->id}} · {{$o->product_name}}</h2><p>Buyer: {{$o->buyer_name}} · Qty {{$o->quantity}} · Indicative £{{number_format((float)$o->indicative_total,2)}} · Terms: <b>{{$o->terms_status ?? 'Not proposed'}}</b></p>
+@if(!$o->proposal_id)<form method="POST" action="{{route('ra.wholesale.terms.propose',$o->id)}}">@csrf
+<label>Proposed payment method<select name="payment_method" required><option value="bank_transfer">Bank transfer outside platform</option><option value="card_external">Card outside platform</option><option value="cash_on_collection">Cash on collection</option><option value="other_external">Other / discuss outside platform</option></select></label>
+<label>Proposed timing<select name="payment_timing" required><option value="before_dispatch">Before dispatch</option><option value="on_collection">On collection</option><option value="net_7">Net 7 (subject to separate agreement)</option><option value="net_30">Net 30 (subject to separate agreement)</option><option value="discuss_offline">Discuss outside platform</option></select></label>
+<label>Explanation / conditions<textarea name="supplier_note" rows="3" minlength="10" maxlength="700" required placeholder="Proposal for discussion; do not include bank details or personal payment data"></textarea></label><button class="btn btn-primary" type="submit">Record proposed terms</button></form>
+@else<p>Method: {{str_replace('_',' ',$o->payment_method)}} · Timing: {{str_replace('_',' ',$o->payment_timing)}}</p><p>{{$o->supplier_note}}</p>@if($o->buyer_note)<p>Buyer acknowledgement: {{$o->buyer_note}}</p>@endif @endif</section>
+@empty<section class="card">No accepted supplier enquiries yet.</section>@endforelse {{$orders->links()}}</div>
+@endsection

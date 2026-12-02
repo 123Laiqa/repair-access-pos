@@ -1,0 +1,14 @@
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up(): void {
+  Schema::table('ra_sale_refunds',function(Blueprint $t){$t->foreignId('completed_by')->nullable()->constrained('users')->nullOnDelete();$t->string('settlement_reference',160)->nullable();$t->text('settlement_evidence')->nullable();});
+  Schema::create('ra_credit_notes',function(Blueprint $t){$t->id();$t->foreignId('ra_shop_id')->constrained('ra_shops');$t->foreignId('ra_branch_id')->constrained('ra_branches');$t->foreignId('ra_sale_id')->constrained('ra_sales');$t->foreignId('ra_sale_return_id')->constrained('ra_sale_returns');$t->foreignId('ra_sale_refund_id')->unique()->constrained('ra_sale_refunds');$t->unsignedBigInteger('total_pence');$t->unsignedBigInteger('vat_pence');$t->unsignedBigInteger('net_pence');$t->timestamp('issued_at');$t->timestamps();$t->index(['ra_shop_id','issued_at']);});
+  Schema::create('ra_return_inspections',function(Blueprint $t){$t->id();$t->foreignId('ra_shop_id')->constrained('ra_shops');$t->foreignId('ra_sale_return_line_id')->unique()->constrained('ra_sale_return_lines');$t->foreignId('inspected_by')->nullable()->constrained('users')->nullOnDelete();$t->string('disposition',25);$t->string('condition',30);$t->text('notes')->nullable();$t->timestamps();});
+  Schema::create('ra_sale_voids',function(Blueprint $t){$t->id();$t->foreignId('ra_shop_id')->constrained('ra_shops');$t->foreignId('ra_sale_id')->unique()->constrained('ra_sales');$t->foreignId('requested_by')->nullable()->constrained('users')->nullOnDelete();$t->string('status',30)->default('pending');$t->text('reason');$t->string('reversal_reference',160)->nullable();$t->timestamps();});
+  Schema::create('ra_cash_sessions',function(Blueprint $t){$t->id();$t->foreignId('ra_shop_id')->constrained('ra_shops');$t->foreignId('ra_branch_id')->constrained('ra_branches');$t->foreignId('opened_by')->nullable()->constrained('users')->nullOnDelete();$t->foreignId('closed_by')->nullable()->constrained('users')->nullOnDelete();$t->string('status',20)->default('open');$t->unsignedBigInteger('opening_pence');$t->bigInteger('expected_pence')->nullable();$t->unsignedBigInteger('counted_pence')->nullable();$t->bigInteger('variance_pence')->nullable();$t->timestamp('opened_at');$t->timestamp('closed_at')->nullable();$t->text('closing_notes')->nullable();$t->timestamps();$t->index(['ra_shop_id','ra_branch_id','status']);});
+ }
+ public function down(): void {Schema::dropIfExists('ra_cash_sessions');Schema::dropIfExists('ra_sale_voids');Schema::dropIfExists('ra_return_inspections');Schema::dropIfExists('ra_credit_notes');Schema::table('ra_sale_refunds',function(Blueprint $t){$t->dropConstrainedForeignId('completed_by');$t->dropColumn(['settlement_reference','settlement_evidence']);});}
+};

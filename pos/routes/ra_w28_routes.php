@@ -1,0 +1,9 @@
+<?php
+\Illuminate\Support\Facades\Route::middleware('auth')->group(function(){
+ \Illuminate\Support\Facades\Route::get('/pos/wholesale/orders',[\App\Http\Controllers\RaWholesaleOrderController::class,'buyerIndex'])->name('ra.wholesale.orders.buyer');
+ \Illuminate\Support\Facades\Route::post('/pos/wholesale/orders',[\App\Http\Controllers\RaWholesaleOrderController::class,'buyerStore'])->name('ra.wholesale.orders.store');
+ \Illuminate\Support\Facades\Route::post('/pos/wholesale/orders/{id}/cancel',[\App\Http\Controllers\RaWholesaleOrderController::class,'buyerCancel'])->whereNumber('id')->name('ra.wholesale.orders.cancel');
+ \Illuminate\Support\Facades\Route::get('/pos/wholesale/supplier/orders',[\App\Http\Controllers\RaWholesaleOrderController::class,'supplierIndex'])->name('ra.wholesale.orders.supplier');
+ \Illuminate\Support\Facades\Route::post('/pos/wholesale/supplier/orders/{id}/decision',[\App\Http\Controllers\RaWholesaleOrderController::class,'supplierDecide'])->whereNumber('id')->name('ra.wholesale.orders.decide');
+ \Illuminate\Support\Facades\Route::get('/admin/wholesale/orders',[\App\Http\Controllers\RaWholesaleOrderController::class,'adminIndex'])->name('ra.wholesale.orders.admin');
+});

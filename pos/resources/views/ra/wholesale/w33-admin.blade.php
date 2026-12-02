@@ -1,0 +1,8 @@
+@extends('ra.layout')
+@section('title','Wholesale Dispute Oversight')
+@section('content')
+<div style="max-width:1100px;margin:auto"><div class="eyebrow">W33 / SUPERADMIN</div><h1>Wholesale Dispute Oversight</h1><p style="color:#64748b">Administrative review only. Decisions do not issue refunds, invoices, credit notes, warehouse movements or return labels.</p>
+@if(session('success'))<div class="notice success">{{session('success')}}</div>@endif @if(session('error'))<div class="notice error">{{session('error')}}</div>@endif
+@forelse($rows as $o)@if($o->dispute_id)<section class="card" style="margin:15px 0"><h2>#{{$o->id}} · {{$o->product_name}}</h2><p>Buyer: {{$o->buyer_name}} · Supplier: {{$o->supplier_name}} · Status: <b>{{str_replace('_',' ',ucfirst($o->dispute_status))}}</b></p><p>Reason: {{$o->reason}} · {{$o->buyer_note}}</p>@if($o->supplier_note)<p>Supplier response: {{$o->supplier_note}}</p>@endif @if($o->admin_note)<p>Admin note: {{$o->admin_note}}</p>@endif
+@if(in_array($o->dispute_status,['open','supplier_responded']))<form method="POST" action="{{route('ra.wholesale.disputes.decide',$o->dispute_id)}}">@csrf<label>Decision<select name="decision"><option value="manual_followup_required">Manual follow-up required</option><option value="closed_no_action">Close (no action)</option></select></label><label>Decision note<textarea name="admin_note" rows="3" minlength="8" maxlength="2000" required></textarea></label><button class="btn btn-primary">Record decision</button></form>@endif</section>@endif @empty<section class="card">No accepted enquiries.</section>@endforelse {{$rows->links()}}</div>
+@endsection
