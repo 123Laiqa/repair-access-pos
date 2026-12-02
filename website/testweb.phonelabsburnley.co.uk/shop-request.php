@@ -9,11 +9,13 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 function respond(int $code,array $data): never { http_response_code($code);echo json_encode($data,JSON_INVALID_UTF8_SUBSTITUTE);exit; }
 if ($_SERVER['REQUEST_METHOD']!=='POST') {header('Allow: POST');respond(405,['error'=>'Use the shop form.']);}
-if (($_SERVER['HTTP_ORIGIN']??'')!=='https://testweb.phonelabsburnley.co.uk' || !str_starts_with($_SERVER['CONTENT_TYPE']??'','application/json')) respond(403,['error'=>'Use the shop form.']);
+$host=strtolower((string)($_SERVER['HTTP_HOST']??''));
+if ($host==='' || ($_SERVER['HTTP_ORIGIN']??'')!=='https://'.$host || !str_starts_with($_SERVER['CONTENT_TYPE']??'','application/json')) respond(403,['error'=>'Use the shop form.']);
 try {
     require '/home/phonelabs/repair-access/vendor/autoload.php';
     $app=require '/home/phonelabs/repair-access/bootstrap/app.php';
     $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    if(!\App\Support\StorefrontTenant::resolveHost($host)) respond(404,['error'=>'This website is not set up yet.']);
     $limit='storefront-ip:'.hash('sha256',$_SERVER['REMOTE_ADDR']??'unknown');
     if(RateLimiter::tooManyAttempts($limit,45)) respond(429,['error'=>'Too many requests. Please try again in a minute.']);
     RateLimiter::hit($limit,60);
@@ -24,9 +26,9 @@ try {
     if(($data['action']??null)==='status') {
         $ref=$data['ref']??'';$email=$data['email']??'';
         if(!is_string($ref)||!is_string($email)||strlen($email)>200||strlen($ref)>32) respond(422,['error'=>'Check the reference and email.']);
-        $r=Store::table()->where('ra_shop_id',Store::SHOP)->where('ra_branch_id',Store::BRANCH)->where('reference',strtoupper(trim($ref)))->where('customer_email',strtolower(trim($email)))->first();
+        $r=Store::table()->where('ra_shop_id',Store::shop())->where('reference',strtoupper(trim($ref)))->where('customer_email',strtolower(trim($email)))->first();
         if(!$r) respond(404,['error'=>'No matching reference and email.']);
-        $state=$r->kind==='repair'?DB::table('ra_public_repair_requests')->where('ra_shop_id',Store::SHOP)->where('ra_branch_id',Store::BRANCH)->where('reference',$r->reference)->value('status'):$r->status;
+        $state=$r->kind==='repair'?DB::table('ra_public_repair_requests')->where('ra_shop_id',$r->ra_shop_id)->where('ra_branch_id',$r->ra_branch_id)->where('reference',$r->reference)->value('status'):$r->status;
         respond(200,['status'=>$state,'ref'=>$r->reference]);
     }
     respond(200,Store::submit($data));

@@ -25,6 +25,10 @@ return new class extends Migration
                 $table->boolean('identity_checked')->default(false)->after('amount_due_pence');
             }
         });
+        // Quality check is optional: a handover may be recorded without a QC approval.
+        Schema::table('ra_repair_handovers', function (Blueprint $table) {
+            $table->unsignedBigInteger('ra_repair_qc_approval_id')->nullable()->change();
+        });
     }
 
     public function down(): void

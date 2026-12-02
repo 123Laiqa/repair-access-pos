@@ -16,7 +16,7 @@ final class RetailMobileController
         $items = StorefrontCatalogue::items();
         return response()->json([
             'items' => $items,
-            'homeSections' => StorefrontHomeSections::publicSections(StorefrontRequests::SHOP, $items),
+            'homeSections' => StorefrontHomeSections::publicSections(StorefrontRequests::shop(), $items),
         ]);
     }
 

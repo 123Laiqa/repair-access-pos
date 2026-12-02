@@ -37,8 +37,9 @@ class RaW82RepairQcHandoverController extends Controller
         }
         $due=$this->amountDue($ticket);
         $payingSale=$ready?$this->payingSale($ticket,$due):null;
+        $outstanding=$ready?max(0,$due-$this->paidPence($ticket)):$due;
         $canRelease=$this->canApprove($r);
-        return view('ra.operations.w82_repair_qc_handover',compact('ticket','ready','checks','approval','handover','due','payingSale','canRelease'));
+        return view('ra.operations.w82_repair_qc_handover',compact('ticket','ready','checks','approval','handover','due','payingSale','canRelease','outstanding'));
     }
     public function record(Request $r,int $id)
     {
@@ -78,13 +79,13 @@ class RaW82RepairQcHandoverController extends Controller
         return (int) $ticket->quote_pence + (int) ($ticket->fulfilment_charge_pence ?? 0);
     }
 
-    /** Linked POS sales for this repair that are completed, not voided and together cover the amount due. */
-    private function payingSale(object $ticket, int $due): ?object
+    /** Completed, non-voided POS sales linked to this repair. */
+    private function linkedSales(object $ticket): \Illuminate\Support\Collection
     {
         if (!Schema::hasTable('ra_repair_sale_links')) {
-            return null;
+            return collect();
         }
-        $sales = DB::table('ra_repair_sale_links as l')
+        return DB::table('ra_repair_sale_links as l')
             ->join('ra_sales as s', function ($join) {
                 $join->on('s.id', '=', 'l.ra_sale_id')->on('s.ra_shop_id', '=', 'l.ra_shop_id');
             })
@@ -95,29 +96,80 @@ class RaW82RepairQcHandoverController extends Controller
                 $v->from('ra_sale_voids as v')->whereColumn('v.ra_sale_id', 's.id')
                     ->whereColumn('v.ra_shop_id', 's.ra_shop_id')->where('v.status', '!=', 'rejected');
             }))
-            ->orderBy('s.id')
+            ->orderBy('s.id')->distinct()
             ->get(['s.id', 's.total_pence']);
-        if ($sales->isEmpty() || (int) $sales->sum('total_pence') < $due) {
-            return null;
+    }
+
+    /** Amount already paid through linked sales. */
+    private function paidPence(object $ticket): int
+    {
+        return (int) $this->linkedSales($ticket)->sum('total_pence');
+    }
+
+    /** First linked sale when linked sales cover the amount due (kept for the page badge). */
+    private function payingSale(object $ticket, int $due): ?object
+    {
+        $sales = $this->linkedSales($ticket);
+        return ($sales->isNotEmpty() && (int) $sales->sum('total_pence') >= $due) ? $sales->first() : null;
+    }
+
+    /** Per-shop non-stock product used to record repair payments taken at collection. */
+    private function repairServiceProduct(int $shopId): object
+    {
+        $sku = 'RA-REPAIR-SERVICE';
+        $product = DB::table('ra_products')->where('ra_shop_id', $shopId)->where('sku', $sku)->lockForUpdate()->first();
+        if (!$product) {
+            DB::table('ra_products')->insert(['ra_shop_id' => $shopId, 'sku' => $sku, 'name' => 'Repair service', 'price_pence' => 0,
+                'vat_bps' => 2000, 'serialized' => 0, 'is_active' => 0, 'publish_website' => 0, 'created_at' => now(), 'updated_at' => now()]);
+            $product = DB::table('ra_products')->where('ra_shop_id', $shopId)->where('sku', $sku)->lockForUpdate()->first();
         }
-        return $sales->first();
+        return $product;
+    }
+
+    /** Record the outstanding repair balance as a completed POS sale linked to the repair. Caller holds the transaction. */
+    private function takePayment(Request $r, object $t, int $amount, string $method): int
+    {
+        $product = clone $this->repairServiceProduct((int) $t->ra_shop_id);
+        $product->price_pence = $amount;
+        $product->serialized = 0;
+        $product->name = 'Repair #RA-R'.$t->id.' — '.trim($t->device_brand.' '.$t->device_model);
+        $priced = app(RaOperationsController::class)->priceStripeCart((int) $t->ra_shop_id, (int) $t->ra_branch_id,
+            [['product_id' => $product->id, 'quantity' => 1]], collect([$product->id => $product]));
+        $line = $priced['lines'][0];
+        $saleId = DB::table('ra_sales')->insertGetId(['ra_shop_id' => $t->ra_shop_id, 'ra_branch_id' => $t->ra_branch_id,
+            'ra_customer_id' => $t->ra_customer_id, 'user_id' => $r->user()->id, 'subtotal_pence' => $priced['total'] - $priced['vat'],
+            'vat_pence' => $priced['vat'], 'total_pence' => $priced['total'], 'paid_pence' => $priced['total'], 'tendered_pence' => $priced['total'],
+            'change_pence' => 0, 'payment_method' => $method, 'status' => 'completed', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_payments')->insert(['ra_sale_id' => $saleId, 'method' => $method, 'amount_pence' => $priced['total'],
+            'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_sale_lines')->insert(['ra_sale_id' => $saleId, 'ra_product_id' => $product->id, 'ra_serial_unit_id' => null,
+            'product_name' => $product->name, 'sku' => $product->sku, 'quantity' => 1, 'unit_pence' => $amount, 'line_pence' => $line['line'],
+            'vat_bps' => $line['rate'], 'vat_pence' => $line['vat'], 'created_at' => now(), 'updated_at' => now()]);
+        // A repair has at most one linked sale (unique link). If a deposit sale is already linked, this balance
+        // sale is referenced from the handover record instead.
+        if (!DB::table('ra_repair_sale_links')->where('ra_repair_id', $t->id)->exists()) DB::table('ra_repair_sale_links')->insert(['ra_shop_id' => $t->ra_shop_id, 'ra_branch_id' => $t->ra_branch_id, 'ra_repair_id' => $t->id,
+            'ra_sale_id' => $saleId, 'linked_by' => $r->user()->id, 'evidence_reference' => 'HANDOVER-'.$t->id,
+            'reason' => 'Repair balance taken at collection', 'created_at' => now(), 'updated_at' => now()]);
+        return $saleId;
     }
 
     public function handover(Request $r,int $id)
     {
-        // W84 replacement: handover requires a completed ticket, an approved QC, a named recipient with
-        // identity confirmed, and either a linked POS sale covering the amount due or an owner/manager
-        // recorded no-charge reason (warranty/goodwill). Recording the handover marks the repair Collected.
+        // Handover rules: ticket Completed; recipient named and identity checked; repair paid — by linked POS
+        // sales, by taking the balance now at the counter, or released without charge by an owner/manager with
+        // a reason. Quality check is optional, but a failed latest QC blocks handover. Marks the repair Collected.
         $ticket=$this->ticket($r,$id);abort_unless($this->canHandover($r),403);abort_unless($this->ready(),503);
         $d=$r->validate([
             'receiver_name'=>'required|string|min:2|max:160',
             'method'=>'required|in:customer_collection,authorized_representative,courier',
-            'payment_basis'=>'required|in:paid_sale,no_charge',
+            'payment_basis'=>'required|in:paid_sale,pay_now,no_charge',
+            'payment_method'=>'required_if:payment_basis,pay_now|nullable|in:cash,card_recorded,bank_transfer_recorded',
             'notes'=>'nullable|string|max:1000|required_if:payment_basis,no_charge',
             'identity_checked'=>'accepted',
             'confirmed'=>'accepted',
         ],[
             'notes.required_if'=>'Explain why no payment is due (for example warranty or goodwill).',
+            'payment_method.required_if'=>'Choose how the customer is paying.',
             'identity_checked.accepted'=>'Confirm you checked the recipient is the customer or their authorised representative.',
         ]);
         if ($d['payment_basis']==='no_charge') {
@@ -129,24 +181,32 @@ class RaW82RepairQcHandoverController extends Controller
             abort_unless($t->status==='completed',422,'Ticket must be completed before handover.');
             abort_unless(!DB::table('ra_repair_handovers')->where('ra_repair_id',$id)->exists(),409,'Handover already recorded.');
             $approval=DB::table('ra_repair_qc_approvals')->where('ra_shop_id',$t->ra_shop_id)->where('ra_branch_id',$t->ra_branch_id)->where('ra_repair_id',$id)->first();
-            abort_unless($approval,422,'QC approval is required before handover.');
+            if (!$approval) {
+                $latestQc=DB::table('ra_repair_qc_checks')->where('ra_shop_id',$t->ra_shop_id)->where('ra_repair_id',$id)->orderByDesc('id')->first();
+                abort_if($latestQc && $latestQc->result==='fail',422,'The latest quality check failed. Record a passing check before handover.');
+            }
             $due=$this->amountDue($t);
+            $outstanding=max(0,$due-$this->paidPence($t));
             $sale=null;
             if ($d['payment_basis']==='paid_sale') {
-                $sale=$this->payingSale($t,$due);
-                abort_unless($sale,422,'Link a completed POS sale covering £'.number_format($due/100,2).' to this repair before handover, or record a no-charge reason.');
+                abort_unless($outstanding===0,422,'£'.number_format($outstanding/100,2).' is still unpaid. Take payment now, link the sale, or record a no-charge reason.');
+                $sale=$this->linkedSales($t)->first();
+            } elseif ($d['payment_basis']==='pay_now') {
+                abort_unless($outstanding>0,422,'This repair is already paid. Choose "Already paid".');
+                $sale=(object)['id'=>$this->takePayment($r,$t,$outstanding,$d['payment_method'])];
             }
-            $row=['ra_shop_id'=>$t->ra_shop_id,'ra_branch_id'=>$t->ra_branch_id,'ra_repair_id'=>$id,'ra_repair_qc_approval_id'=>$approval->id,'handed_over_by'=>$r->user()->id,'receiver_name'=>$d['receiver_name'],'method'=>$d['method'],'notes'=>$d['notes']??null,'created_at'=>now(),'updated_at'=>now()];
+            $row=['ra_shop_id'=>$t->ra_shop_id,'ra_branch_id'=>$t->ra_branch_id,'ra_repair_id'=>$id,'ra_repair_qc_approval_id'=>$approval->id??null,'handed_over_by'=>$r->user()->id,'receiver_name'=>$d['receiver_name'],'method'=>$d['method'],'notes'=>$d['notes']??null,'created_at'=>now(),'updated_at'=>now()];
             if (Schema::hasColumn('ra_repair_handovers','payment_basis')) {
                 $row+=['payment_basis'=>$d['payment_basis'],'ra_sale_id'=>$sale->id??null,'amount_due_pence'=>$due,'identity_checked'=>true];
             }
             DB::table('ra_repair_handovers')->insert($row);
             DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$t->ra_shop_id)->update(['status'=>'collected','updated_at'=>now()]);
+            $paymentNote=match($d['payment_basis']){'paid_sale'=>'already paid'.($sale?' (sale #'.$sale->id.')':''),'pay_now'=>'paid £'.number_format($outstanding/100,2).' at collection (sale #'.$sale->id.')',default=>'no charge: '.$d['notes']};
             DB::table('ra_repair_events')->insert(['ra_repair_id'=>$id,'user_id'=>$r->user()->id,'old_status'=>$t->status,'new_status'=>'collected',
-                'note'=>'Handed over to '.$d['receiver_name'].' ('.str_replace('_',' ',$d['method']).'); '.($d['payment_basis']==='paid_sale'?'paid by sale #'.$sale->id:'no charge: '.$d['notes']),
+                'note'=>'Handed over to '.$d['receiver_name'].' ('.str_replace('_',' ',$d['method']).'); '.$paymentNote,
                 'created_at'=>now(),'updated_at'=>now()]);
             DB::table('ra_audit_logs')->insert(['actor_id'=>$r->user()->id,'ra_shop_id'=>$t->ra_shop_id,'action'=>'repair.handed_over',
-                'details'=>json_encode(['repair_id'=>$id,'payment_basis'=>$d['payment_basis'],'sale_id'=>$sale->id??null,'amount_due_pence'=>$due]),'created_at'=>now(),'updated_at'=>now()]);
+                'details'=>json_encode(['repair_id'=>$id,'payment_basis'=>$d['payment_basis'],'sale_id'=>$sale->id??null,'amount_due_pence'=>$due,'qc_approved'=>(bool)$approval]),'created_at'=>now(),'updated_at'=>now()]);
         },3);
         return redirect()->route('ra.w82.qc.show',$id)->with('message','Handover recorded and repair marked Collected.');
     }

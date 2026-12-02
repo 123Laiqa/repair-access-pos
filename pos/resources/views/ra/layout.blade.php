@@ -363,6 +363,7 @@
                     <a href="{{ route('ra.repair.settings') }}" class="nav-link {{ request()->routeIs('ra.repair.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Repair Methods</a>
                     @if(auth()->user()->ra_role === 'owner')
                     <a data-ra-counter-settings href="{{ route('ra.counter.settings') }}" class="nav-link {{ request()->routeIs('ra.counter.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Counter Preferences</a>
+                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.domains'))<a href="{{ route('ra.website.domains') }}" class="nav-link {{ request()->routeIs('ra.website.domains*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Domains</a>@endif
                     @endif
                 @endif
                 <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>

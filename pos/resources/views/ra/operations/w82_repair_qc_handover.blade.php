@@ -18,17 +18,19 @@
 @if(!$approval && $checks->isNotEmpty() && $checks->first()->result==='pass' && in_array(auth()->user()->ra_role,['owner','manager'],true) && !in_array($ticket->status,['cancelled','collected'],true))
 <div class="card"><h2>2 · Approve latest passed QC</h2><p class="sub">A different staff member must approve the latest passed QC. An approval is immutable and can only be recorded once.</p><form method="post" action="{{ route('ra.w82.qc.approve',$ticket->id) }}">@csrf<label>Approval note</label><textarea name="notes" maxlength="1000" rows="2" style="width:100%"></textarea><button class="btn" type="submit">Approve latest QC</button></form></div>
 @endif
-@if($approval && !$handover && in_array(auth()->user()->ra_role,['owner','manager','cashier'],true) && in_array($ticket->status,['completed','collected'],true))
+@if(!$handover && in_array(auth()->user()->ra_role,['owner','manager','cashier'],true) && $ticket->status==='completed')
 <div class="card"><h2>3 · Hand over to customer</h2>
-<p><b>Amount due:</b> £{{ number_format($due/100,2) }}
-@if($payingSale) — <span class="badge">Paid · sale #{{ $payingSale->id }}</span>@elseif($due>0) — <span class="badge">No covering sale linked yet</span>@endif</p>
+<p><b>Repair price:</b> £{{ number_format($due/100,2) }} · <b>Still to pay:</b> £{{ number_format($outstanding/100,2) }}
+@if(!$approval) · <span class="badge">Quality check not approved (optional)</span>@endif</p>
 <form method="post" action="{{ route('ra.w82.handover',$ticket->id) }}" class="form-grid">@csrf
 <label>Recipient name<input name="receiver_name" required minlength="2" maxlength="160" value="{{ old('receiver_name') }}"></label>
 <label>Handover method<select name="method" required><option value="customer_collection">Customer collected in store</option><option value="authorized_representative">Authorised representative</option><option value="courier">Courier / delivery</option></select></label>
 <label>Payment<select name="payment_basis" required>
-<option value="paid_sale" @selected(old('payment_basis','paid_sale')==='paid_sale')>Paid — linked POS sale covers the amount due</option>
+@if($outstanding>0)<option value="pay_now" @selected(old('payment_basis','pay_now')==='pay_now')>Take £{{ number_format($outstanding/100,2) }} now</option>@endif
+<option value="paid_sale" @selected(old('payment_basis',$outstanding>0?'pay_now':'paid_sale')==='paid_sale')>Already paid (linked POS sale)</option>
 @if($canRelease)<option value="no_charge" @selected(old('payment_basis')==='no_charge')>No charge (warranty / goodwill) — reason required</option>@endif
 </select></label>
+<label>Paid by (when taking payment now)<select name="payment_method"><option value="">—</option><option value="cash" @selected(old('payment_method')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card (card machine)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer</option></select></label>
 <label>Notes / no-charge reason<textarea name="notes" maxlength="1000">{{ old('notes') }}</textarea></label>
 <label><input type="checkbox" name="identity_checked" value="1" required> I checked the recipient is the customer or their authorised representative</label>
 <label><input type="checkbox" name="confirmed" value="1" required> The device has been physically handed over</label>

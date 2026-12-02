@@ -83,7 +83,7 @@ class StorefrontInboxController extends Controller
         abort_if($request->user()->ra_role==='cashier',403);
         if($action==='retry_email') Store::email($r,true);
         else DB::transaction(function()use($request,$id,$action){
-            $r=$this->scope($request)->where('id',$id)->lockForUpdate()->first();abort_unless($r && $r->ra_shop_id==Store::SHOP && $r->ra_branch_id==Store::BRANCH,404);
+            $r=$this->scope($request)->where('id',$id)->lockForUpdate()->first();abort_unless($r,404);
             Store::review($r,$action,$request->user()->id);
         },3);
         return back()->with('status','Website request updated.');
@@ -102,7 +102,7 @@ class StorefrontInboxController extends Controller
 
         return DB::transaction(function () use ($request,$id,$payment) {
             $row=$this->scope($request)->where('id',$id)->where('kind','buy')
-                ->where('ra_shop_id', Store::SHOP)->where('ra_branch_id',Store::BRANCH)->lockForUpdate()->first();
+                ->lockForUpdate()->first();
             abort_unless($row,404);
             $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
             if ($row->status==='collected' && isset($details['collection_sale_id'])) {

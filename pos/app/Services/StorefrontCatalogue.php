@@ -4,9 +4,9 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use App\Support\RaRepairServiceIdentity as Identity;
 final class StorefrontCatalogue { public static function items(): array {
-    // Fixed to the same shop and branch as the existing 5G Connect Buy feed.
-    $shop = 3;
-    $branch = 4;
+    // The shop comes from the website's domain; stock is the website's main branch.
+    $shop = \App\Support\StorefrontTenant::shop();
+    $branch = \App\Support\StorefrontTenant::branch();
     $available = DB::table('ra_shops')->where('id',$shop)->where('status','approved')->exists()
         && DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch)->where('is_active',1)->exists();
     if (!$available) throw new RuntimeException('Shop unavailable');
@@ -67,10 +67,10 @@ final class StorefrontCatalogue { public static function items(): array {
     public static function selectedTradeOffer(string $publicId): ?array
     {
         if (!preg_match('/^sell-([1-9][0-9]{0,17})$/D', $publicId, $matches)) return null;
-        $shop = StorefrontRequests::SHOP;
+        $shop = StorefrontRequests::shop();
         $offers = app(RaTradeConditions::class)->publishedOffers($shop, (int)$matches[1], true);
         if (!$offers || !DB::table('ra_shops')->where('id',$shop)->where('status','approved')->exists()
-            || !DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',StorefrontRequests::BRANCH)->where('is_active',true)->exists()) {
+            || !DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',StorefrontRequests::branch())->where('is_active',true)->exists()) {
             return null;
         }
         return self::tradeItem(reset($offers));

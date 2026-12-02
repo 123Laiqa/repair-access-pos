@@ -13,8 +13,7 @@ use Illuminate\Support\Str;
 
 final class StorefrontAccountController
 {
-    // These routes serve the existing single-shop pilot. The client never selects a tenant.
-    private const SHOP = StorefrontRequests::SHOP;
+    // The shop comes from the website's domain (or the customer app's configured shop). The client never selects a tenant.
     private const CHALLENGE = 'retail.challenge';
     private const ACCOUNT = 'retail.account';
 
@@ -31,7 +30,7 @@ final class StorefrontAccountController
     public function start(Request $request): JsonResponse
     {
         $email = strtolower(trim($request->validate(['email' => 'required|email:rfc|max:200'])['email']));
-        $key = 'retail-send:'.self::SHOP.':'.hash('sha256', $email);
+        $key = 'retail-send:'.StorefrontRequests::shop().':'.hash('sha256', $email);
         abort_if(RateLimiter::tooManyAttempts($key, 3), 429);
         RateLimiter::hit($key, 900);
         $code = (string)random_int(10000000, 99999999);
@@ -56,7 +55,7 @@ final class StorefrontAccountController
         abort_if(RateLimiter::increment($attempts, 600) > 5, 429);
         abort_unless(hash_equals($pending['digest'], hash_hmac('sha256', $pending['id'].$code, config('app.key'))), 422);
         abort_unless(Cache::add($attempts.':used', true, 600), 422);
-        $identity = ['ra_shop_id' => self::SHOP, 'email' => $pending['email']];
+        $identity = ['ra_shop_id' => StorefrontRequests::shop(), 'email' => $pending['email']];
         DB::table('ra_storefront_accounts')->insertOrIgnore($identity + ['verified_at' => now()]);
         $account = DB::table('ra_storefront_accounts')->where($identity)->firstOrFail();
         $request->session()->forget(self::CHALLENGE);
@@ -76,10 +75,10 @@ final class StorefrontAccountController
     public function linkReference(object $account, string $ref): void
     {
         DB::transaction(function () use ($account, $ref) {
-            $record = StorefrontRequests::table()->where('ra_shop_id', self::SHOP)
+            $record = StorefrontRequests::table()->where('ra_shop_id', StorefrontRequests::shop())
                 ->where('customer_email', $account->email)->where('reference', $ref)->lockForUpdate()->first(['reference']);
             abort_unless($record, 404);
-            $identity = ['ra_shop_id' => self::SHOP, 'reference' => $record->reference];
+            $identity = ['ra_shop_id' => StorefrontRequests::shop(), 'reference' => $record->reference];
             $claims = DB::table('ra_storefront_account_claims');
             $claims->insertOrIgnore($identity + ['storefront_account_id' => $account->id]);
             abort_unless($claims->where($identity)->where('storefront_account_id', $account->id)->exists(), 404);
@@ -111,10 +110,10 @@ final class StorefrontAccountController
 
     private function linkedReceipts(object $account): \Illuminate\Database\Query\Builder
     {
-        return StorefrontRequests::table()->where('ra_shop_id', self::SHOP)
+        return StorefrontRequests::table()->where('ra_shop_id', StorefrontRequests::shop())
             ->where('customer_email', $account->email)
             ->whereIn('reference', DB::table('ra_storefront_account_claims')->select('reference')
-                ->where('ra_shop_id', self::SHOP)->where('storefront_account_id', $account->id));
+                ->where('ra_shop_id', StorefrontRequests::shop())->where('storefront_account_id', $account->id));
     }
 
     private function refreshRepairStatuses(object $account, \Illuminate\Support\Collection $receipts): void
@@ -128,7 +127,7 @@ final class StorefrontAccountController
                         ->on('receipt.ra_shop_id', '=', 'repair.ra_shop_id')
                         ->on('receipt.ra_branch_id', '=', 'repair.ra_branch_id');
                 })
-                ->where('receipt.ra_shop_id', self::SHOP)
+                ->where('receipt.ra_shop_id', StorefrontRequests::shop())
                 ->where('receipt.customer_email', $account->email)
                 ->whereIn('receipt.reference', $repairs->pluck('reference'))
                 ->pluck('repair.status', 'receipt.reference');
@@ -146,7 +145,7 @@ final class StorefrontAccountController
         ]);
         $name = trim($data['display_name'] ?? '');
         DB::table('ra_storefront_accounts')->where('id', $account->id)
-            ->where('ra_shop_id', self::SHOP)
+            ->where('ra_shop_id', StorefrontRequests::shop())
             ->update(['display_name' => $name === '' ? null : $name]);
         return $this->reply(['saved' => true]);
     }
@@ -167,7 +166,7 @@ final class StorefrontAccountController
 
     private function customerAccount(Request $request): ?object
     {
-        return DB::table('ra_storefront_accounts')->where('ra_shop_id', self::SHOP)
+        return DB::table('ra_storefront_accounts')->where('ra_shop_id', StorefrontRequests::shop())
             ->where('id', $request->session()->get(self::ACCOUNT))->first();
     }
 

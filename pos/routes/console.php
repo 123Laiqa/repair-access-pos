@@ -90,11 +90,3 @@ Artisan::command('ra:catalogue-key-issue {shopId : Approved shop ID} {name : Cli
  $this->line('Bearer token: '.$token);
  return 0;
 })->purpose('Issue a shop-scoped catalogue:read token for W126');
-
-// Release stock held by website collection orders that were never collected.
-Artisan::command('ra:storefront-expire-orders', function () {
-    $count = \App\Services\StorefrontRequests::expireStaleOrders();
-    $this->info("Expired {$count} uncollected website order(s).");
-})->purpose('Cancel uncollected website orders past the hold period and return their stock');
-
-\Illuminate\Support\Facades\Schedule::command('ra:storefront-expire-orders')->hourly()->withoutOverlapping();

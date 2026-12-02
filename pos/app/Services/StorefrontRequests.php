@@ -7,15 +7,14 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use App\Support\StorefrontTenant;
 
 final class StorefrontRequests
 {
-    public const SHOP = 3;
-    public const BRANCH = 4;
-    // The pilot lookup endpoint serves only these persisted shop and branch IDs.
-    private const STATUS_PAGES = [
-        3 => [4 => 'https://testweb.phonelabsburnley.co.uk/#/status'],
-    ];
+    /** Shop the current storefront request belongs to (resolved from the website's domain). */
+    public static function shop(): int { return StorefrontTenant::shop(); }
+    /** The website's main branch: online-shop stock and collection orders. */
+    public static function branch(): int { return StorefrontTenant::branch(); }
     public static function table() { return DB::table('ra_storefront_requests'); }
     public static function visibleTo(?\App\Models\User $user): \Illuminate\Database\Query\Builder
     {
@@ -45,7 +44,17 @@ final class StorefrontRequests
             'condition_id'=>'sometimes|integer|min:1','offer_version'=>'sometimes|regex:/^[a-f0-9]{64}$/D',
             'payout'=>['required_if:type,sell',Rule::in(['cash','bank','credit'])],
             'visit'=>'required_unless:type,buy|string|max:20',
+            'branch'=>'sometimes|nullable|integer|min:1',
         ])->validate();
+        // Online-shop orders always use the website's main branch (its stock is what the catalogue shows).
+        // Repair and trade-in visits may choose any active branch of the same shop.
+        $branch = self::branch();
+        if ($d['type'] !== 'buy' && !empty($d['branch'])) {
+            if (!StorefrontTenant::branches()->contains('id', (int) $d['branch'])) self::reject('Choose one of our branches.');
+            $branch = (int) $d['branch'];
+        }
+        unset($d['branch']);
+        $shop = self::shop();
         $d['email']=strtolower(trim($d['email']));
         if ($d['type']!=='buy' && ($d['visit']??'')!=='walk-in') {
             $visit=\DateTimeImmutable::createFromFormat('!Y-m-d H:i',$d['visit'],new \DateTimeZone('Europe/London'));
@@ -53,13 +62,13 @@ final class StorefrontRequests
                 self::reject('Select a future visit time within the next 60 days.');
         }
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
-        $record=DB::transaction(function () use($d,$fingerprint) {
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
-            $new=self::table()->insertOrIgnore(['ra_shop_id'=>self::SHOP,'ra_branch_id'=>self::BRANCH,
+            $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
                 'customer_name'=>$d['name'],'customer_email'=>$d['email'],'customer_phone'=>$d['phone'],
                 'details'=>'{}','created_at'=>now(),'updated_at'=>now()]);
-            $r=self::table()->where('ra_shop_id',self::SHOP)->where('request_key',$d['key'])->lockForUpdate()->first();
+            $r=self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->lockForUpdate()->first();
             if (!$r || !hash_equals($r->fingerprint,$fingerprint)) self::reject('Start a new request for these changed details.');
             if (!$new) return $r;
             $recipientKey='storefront-receipts:'.hash('sha256',$d['email']);
@@ -70,7 +79,7 @@ final class StorefrontRequests
                 usort($lines,fn($a,$b)=>intval(substr($a['id'],6))<=>intval(substr($b['id'],6)));
                 foreach($lines as $line) {
                     $id=intval(substr($line['id'],6));
-                    $product=DB::table('ra_products')->where('ra_shop_id',self::SHOP)->where('id',$id)->lockForUpdate()->first();
+                    $product=DB::table('ra_products')->where('ra_shop_id',$shop)->where('id',$id)->lockForUpdate()->first();
                     if ($product && $product->serialized && (int)$line['qty']>1) {
                         self::reject('Order one unit of each serial-tracked product per collection request. Use separate requests for additional units.');
                     }
@@ -100,7 +109,7 @@ final class StorefrontRequests
                     if (!$service) self::reject('This service is no longer available for this model.');
                     $total=(int)round($service[1]*100);
                     $details['service']=$service[0];
-                    DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>self::SHOP,'ra_branch_id'=>self::BRANCH,
+                    DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                         'reference'=>$reference,'customer_name'=>$r->customer_name,'customer_phone'=>$r->customer_phone,'customer_email'=>$r->customer_email,
                         'device_brand'=>$p['brand'],'device_model'=>$p['name'],'issue'=>$service[0].' | Preferred UK visit: '.$d['visit'].' | '.($details['notes']),
                         'status'=>'pending','created_at'=>now(),'updated_at'=>now()]);
@@ -125,7 +134,7 @@ final class StorefrontRequests
         $record=self::table()->find($record->id);
         return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state];
     }
-    public static function stock(int $id) { return DB::table('ra_stocks')->where('ra_shop_id',self::SHOP)->where('ra_branch_id',self::BRANCH)->where('ra_product_id',$id); }
+    public static function stock(int $id, ?int $shop = null, ?int $branch = null) { return DB::table('ra_stocks')->where('ra_shop_id',$shop ?? self::shop())->where('ra_branch_id',$branch ?? self::branch())->where('ra_product_id',$id); }
     private static function reject(string $text): never { throw ValidationException::withMessages(['request'=>$text]); }
     public static function email(object $r,bool $retry=false): void
     {
@@ -179,7 +188,7 @@ final class StorefrontRequests
             $shopName = trim(preg_replace('/[[:cntrl:]]+/u', ' ', $shop->shop_name));
             $location = array_filter([$shop->branch_name, $shop->address, $shop->city, $shop->postcode], fn($part) => trim((string) $part) !== '');
             $address = implode(', ', $location);
-            $statusPage = self::STATUS_PAGES[(int) $r->ra_shop_id][(int) $r->ra_branch_id] ?? null;
+            $statusPage = (int) $r->ra_shop_id === StorefrontTenant::shop() ? StorefrontTenant::statusPage() : null;
             $reference = $r->reference;
             $phone = $shop->phone;
             $headline = $kind.' received';
@@ -220,60 +229,18 @@ final class StorefrontRequests
         }
         self::table()->where('id',$r->id)->update(['email_state'=>'accepted','email_sent_at'=>now()]);
     }
-    /** Hours an unpaid website collection order holds stock before it is cancelled automatically. */
-    public static function holdHours(): int
-    {
-        return max(1, (int) config('ra_storefront.order_hold_hours', 72));
-    }
-
-    /**
-     * Cancel pending website collection orders older than the hold period and return their stock.
-     * Each order is locked and re-checked so a sale completed at the counter in the meantime is never undone.
-     */
-    public static function expireStaleOrders(?\DateTimeInterface $now = null): int
-    {
-        $cutoff = \Illuminate\Support\Carbon::instance($now ?? now())->subHours(self::holdHours());
-        $expired = 0;
-        $ids = self::table()->where('ra_shop_id', self::SHOP)->where('kind', 'buy')->where('status', 'pending')
-            ->where('created_at', '<', $cutoff)->orderBy('id')->pluck('id');
-        foreach ($ids as $id) {
-            $expired += DB::transaction(function () use ($id, $cutoff) {
-                $request = self::table()->where('id', $id)->where('ra_shop_id', self::SHOP)->lockForUpdate()->first();
-                if (!$request || $request->kind !== 'buy' || $request->status !== 'pending' || $request->created_at >= $cutoff) {
-                    return 0;
-                }
-                $details = json_decode($request->details ?: '{}', true, 512, JSON_THROW_ON_ERROR);
-                foreach ($details['items'] ?? [] as $line) {
-                    if (self::stock((int) $line['product_id'])->where('ra_branch_id', $request->ra_branch_id)
-                        ->increment('quantity', (int) $line['qty'], ['updated_at' => now()]) !== 1) {
-                        throw new \RuntimeException('Stock record missing for expired order '.$request->reference);
-                    }
-                }
-                $details['expired_at'] = now()->toIso8601String();
-                $details['expiry_reason'] = 'Not collected within '.self::holdHours().' hours; stock returned automatically.';
-                self::table()->where('id', $request->id)->update(['status' => 'cancelled', 'reviewed_by' => null,
-                    'details' => json_encode($details, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
-                DB::table('ra_audit_logs')->insert(['actor_id' => null, 'ra_shop_id' => $request->ra_shop_id,
-                    'action' => 'storefront.order_expired', 'details' => json_encode(['request_id' => $request->id, 'reference' => $request->reference]),
-                    'created_at' => now(), 'updated_at' => now()]);
-                return 1;
-            }, 3);
-        }
-        return $expired;
-    }
-
     public static function review(object $r,string $decision,int $user): void
     {
         DB::transaction(function () use ($r, $decision, $user) {
-            $request = self::table()->where('id',$r->id)->where('ra_shop_id',self::SHOP)
-                ->where('ra_branch_id',self::BRANCH)->lockForUpdate()->first();
+            $request = self::table()->where('id',$r->id)->where('ra_shop_id',$r->ra_shop_id)
+                ->where('ra_branch_id',$r->ra_branch_id)->lockForUpdate()->first();
             if (!$request || $request->status !== 'pending' || $request->kind === 'repair') return;
             if ($decision !== 'cancelled' && !($request->kind === 'sell' && $decision === 'at_counter')) {
                 self::reject('Use Complete collection to take payment and record the sale.');
             }
             if ($request->kind === 'buy') {
                 foreach (json_decode($request->details,true,512,JSON_THROW_ON_ERROR)['items'] as $line) {
-                    if (self::stock($line['product_id'])->increment('quantity',$line['qty'],['updated_at'=>now()]) !== 1) {
+                    if (self::stock($line['product_id'],(int)$request->ra_shop_id,(int)$request->ra_branch_id)->increment('quantity',$line['qty'],['updated_at'=>now()]) !== 1) {
                         throw new \RuntimeException('Stock record missing');
                     }
                 }

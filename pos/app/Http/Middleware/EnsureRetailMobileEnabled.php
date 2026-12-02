@@ -13,12 +13,13 @@ final class EnsureRetailMobileEnabled
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // This pilot uses the same fixed tenant and branch as the existing storefront.
-        $shop = StorefrontRequests::SHOP;
+        // The customer app uses the configured fallback shop and branch.
+        \App\Support\StorefrontTenant::use(\App\Support\StorefrontTenant::fallbackShop(), \App\Support\StorefrontTenant::fallbackBranch());
+        $shop = StorefrontRequests::shop();
         $available = DB::table('ra_shops as shop')
             ->join('ra_branches as branch', 'branch.ra_shop_id', '=', 'shop.id')
             ->where('shop.id', $shop)->where('shop.status', 'approved')
-            ->where('branch.id', StorefrontRequests::BRANCH)->where('branch.is_active', true)
+            ->where('branch.id', StorefrontRequests::branch())->where('branch.is_active', true)
             ->whereNull('branch.deleted_at')->exists();
 
         if (!$available || !RaShopFeatures::allows($shop, 'retail-customer-app')) {

@@ -127,16 +127,92 @@ class RaRepairHandoverTest extends TestCase
         $this->actingAs($s['owner'])->post(route('ra.w82.handover', $repair), $form)->assertSessionHasErrors('identity_checked');
     }
 
-    public function test_incomplete_or_unapproved_repairs_cannot_be_handed_over(): void
+    public function test_incomplete_repairs_cannot_be_handed_over(): void
     {
         $s = $this->shop('incomplete');
         $inProgress = $this->repair($s, status: 'in_progress');
         $this->paySale($s, $inProgress, 5000);
         $this->actingAs($s['owner'])->post(route('ra.w82.handover', $inProgress), $this->form())->assertStatus(422);
+    }
 
-        $noQc = $this->repair($s, qcApproved: false);
-        $this->paySale($s, $noQc, 5000);
-        $this->actingAs($s['owner'])->post(route('ra.w82.handover', $noQc), $this->form())->assertStatus(422);
+    public function test_quality_check_is_optional(): void
+    {
+        $s = $this->shop('noqc');
+        $repair = $this->repair($s, qcApproved: false);
+        $this->paySale($s, $repair, 5000);
+
+        $this->actingAs($s['cashier'])->post(route('ra.w82.handover', $repair), $this->form())->assertRedirect();
+        $this->assertSame('collected', DB::table('ra_repairs')->where('id', $repair)->value('status'));
+        $this->assertNull(DB::table('ra_repair_handovers')->where('ra_repair_id', $repair)->value('ra_repair_qc_approval_id'));
+    }
+
+    public function test_a_failed_latest_quality_check_blocks_handover(): void
+    {
+        $s = $this->shop('failqc');
+        $repair = $this->repair($s, qcApproved: false);
+        $this->paySale($s, $repair, 5000);
+        DB::table('ra_repair_qc_checks')->insert(['ra_shop_id' => $s['shop']->id, 'ra_branch_id' => $s['branch'], 'ra_repair_id' => $repair,
+            'recorded_by' => $s['owner']->id, 'result' => 'fail', 'checks' => '{}', 'notes' => 'Screen flickers', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($s['owner'])->post(route('ra.w82.handover', $repair), $this->form())->assertStatus(422);
+    }
+
+    public function test_payment_can_be_taken_at_collection(): void
+    {
+        $s = $this->shop('paynow');
+        $repair = $this->repair($s, quote: 6000);
+
+        $this->actingAs($s['cashier'])->post(route('ra.w82.handover', $repair),
+            $this->form(['payment_basis' => 'pay_now', 'payment_method' => 'card_recorded']))->assertRedirect();
+
+        $this->assertSame('collected', DB::table('ra_repairs')->where('id', $repair)->value('status'));
+        $handover = DB::table('ra_repair_handovers')->where('ra_repair_id', $repair)->first();
+        $sale = DB::table('ra_sales')->find($handover->ra_sale_id);
+        $this->assertSame('pay_now', $handover->payment_basis);
+        $this->assertSame(6000, (int) $sale->total_pence);
+        $this->assertSame(1000, (int) $sale->vat_pence);
+        $this->assertSame('card_recorded', $sale->payment_method);
+        $this->assertSame('completed', $sale->status);
+        $this->assertSame(6000, (int) DB::table('ra_payments')->where('ra_sale_id', $sale->id)->value('amount_pence'));
+        $this->assertTrue(DB::table('ra_repair_sale_links')->where('ra_repair_id', $repair)->where('ra_sale_id', $sale->id)->exists());
+        $product = DB::table('ra_products')->where('ra_shop_id', $s['shop']->id)->where('sku', 'RA-REPAIR-SERVICE')->first();
+        $this->assertSame(0, (int) $product->is_active);
+        $this->assertSame(0, (int) $product->publish_website);
+    }
+
+    public function test_paying_at_collection_only_charges_the_remaining_balance(): void
+    {
+        $s = $this->shop('deposit');
+        $repair = $this->repair($s, quote: 8000);
+        $this->paySale($s, $repair, 2000);
+
+        $this->actingAs($s['cashier'])->post(route('ra.w82.handover', $repair),
+            $this->form(['payment_basis' => 'pay_now', 'payment_method' => 'cash']))->assertRedirect();
+
+        $saleId = DB::table('ra_repair_handovers')->where('ra_repair_id', $repair)->value('ra_sale_id');
+        $this->assertSame(6000, (int) DB::table('ra_sales')->where('id', $saleId)->value('total_pence'));
+    }
+
+    public function test_paying_at_collection_needs_a_payment_method(): void
+    {
+        $s = $this->shop('paymethod');
+        $repair = $this->repair($s);
+        $this->actingAs($s['cashier'])->post(route('ra.w82.handover', $repair), $this->form(['payment_basis' => 'pay_now']))
+            ->assertSessionHasErrors('payment_method');
+    }
+
+    public function test_unregistered_vat_shop_charges_no_vat(): void
+    {
+        $s = $this->shop('novat');
+        DB::table('ra_tax_settings')->insert(['ra_shop_id' => $s['shop']->id, 'vat_registration_status' => 'unregistered', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_branch_tax_settings')->insert(['ra_shop_id' => $s['shop']->id, 'ra_branch_id' => $s['branch'], 'tax_treatment' => 'not_registered',
+            'vat_registration_status' => 'unregistered', 'created_at' => now(), 'updated_at' => now()]);
+        $repair = $this->repair($s, quote: 6000);
+
+        $this->actingAs($s['owner'])->post(route('ra.w82.handover', $repair),
+            $this->form(['payment_basis' => 'pay_now', 'payment_method' => 'cash']))->assertRedirect();
+        $saleId = DB::table('ra_repair_handovers')->where('ra_repair_id', $repair)->value('ra_sale_id');
+        $this->assertSame(0, (int) DB::table('ra_sales')->where('id', $saleId)->value('vat_pence'));
     }
 
     public function test_handover_cannot_be_recorded_twice(): void
