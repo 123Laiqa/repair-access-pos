@@ -222,3 +222,6 @@ require __DIR__.'/ra_bulk_pricing.php';
 
 // Card terminals (SumUp, Worldpay) connected to checkout.
 require __DIR__.'/ra_card_terminals.php';
+
+// Marketplace connections (Back Market first; Shopify, eBay, Etsy, Amazon later).
+require __DIR__.'/ra_marketplaces.php';

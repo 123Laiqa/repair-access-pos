@@ -366,6 +366,7 @@
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.domains'))<a href="{{ route('ra.website.domains') }}" class="nav-link {{ request()->routeIs('ra.website.domains*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Domains</a>@endif
                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.pricing.bulk'))<a href="{{ route('ra.pricing.bulk') }}" class="nav-link {{ request()->routeIs('ra.pricing.bulk*') ? 'active' : '' }}"><span class="nav-icon">%</span> Bulk Pricing</a>@endif
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.terminals'))<a href="{{ route('ra.terminals') }}" class="nav-link {{ request()->routeIs('ra.terminals*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Card Terminals</a>@endif
+                    @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.marketplaces'))<a href="{{ route('ra.marketplaces') }}" class="nav-link {{ request()->routeIs('ra.marketplaces*') ? 'active' : '' }}"><span class="nav-icon">🛒</span> Marketplaces</a>@endif
                     @endif
                 @endif
                 <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>

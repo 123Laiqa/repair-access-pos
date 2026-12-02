@@ -90,3 +90,10 @@ Artisan::command('ra:catalogue-key-issue {shopId : Approved shop ID} {name : Cli
  $this->line('Bearer token: '.$token);
  return 0;
 })->purpose('Issue a shop-scoped catalogue:read token for W126');
+
+// Marketplaces: import orders and messages, push stock and prices, every 10 minutes.
+Artisan::command('ra:marketplaces-sync', function () {
+    $count = app(\App\Services\Marketplaces\Marketplaces::class)->syncAll();
+    $this->info("Synced {$count} marketplace connection(s).");
+})->purpose('Sync connected marketplace accounts');
+\Illuminate\Support\Facades\Schedule::command('ra:marketplaces-sync')->everyTenMinutes()->withoutOverlapping();
