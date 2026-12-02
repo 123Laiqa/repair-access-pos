@@ -13,6 +13,7 @@ final class RetailMobileController
 {
     public function catalogue(): JsonResponse
     {
+        StorefrontCatalogue::$channel = 'app';
         $items = StorefrontCatalogue::items();
         return response()->json([
             'items' => $items,
@@ -30,6 +31,7 @@ final class RetailMobileController
             throw ValidationException::withMessages(['email' => 'Use the email address verified for this account.']);
         }
         $input['email'] = $account->email;
+        StorefrontCatalogue::$channel = 'app';
         // A retry of the same request also repairs a link if the response was interrupted.
         $receipt = StorefrontRequests::submit($input);
         $accounts->linkReference($account, $receipt['ref']);

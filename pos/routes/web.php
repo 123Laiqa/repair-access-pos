@@ -216,3 +216,6 @@ require __DIR__.'/ra_retail_cart_lookup.php';
 
 // Shop owners register their customer website domains.
 require __DIR__.'/ra_website_domains.php';
+
+// Bulk percentage price changes for retail, trade, web and app prices.
+require __DIR__.'/ra_bulk_pricing.php';

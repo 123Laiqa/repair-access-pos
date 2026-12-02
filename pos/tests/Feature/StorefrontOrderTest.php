@@ -111,4 +111,16 @@ class StorefrontOrderTest extends TestCase
 
 
 
+
+    public function test_the_app_uses_its_own_price_and_the_website_does_not(): void
+    {
+        DB::table('ra_products')->where('id', $this->product)->update(['website_price_pence' => 1400, 'app_price_pence' => 1300]);
+        try {
+            \App\Services\StorefrontCatalogue::$channel = 'app';
+            $this->assertEquals(13.0, collect(\App\Services\StorefrontCatalogue::items())->firstWhere('id', 'stock-'.$this->product)['price']);
+        } finally {
+            \App\Services\StorefrontCatalogue::$channel = 'web';
+        }
+        $this->assertEquals(14.0, collect(\App\Services\StorefrontCatalogue::items())->firstWhere('id', 'stock-'.$this->product)['price']);
+    }
 }

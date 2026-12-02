@@ -177,6 +177,8 @@ class RaOperationsController extends Controller
             'price'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'website_price'=>['sometimes','nullable','numeric','gt:0','max:1000000','regex:/^\d{1,7}(?:\.\d{1,2})?$/D'],
             'previous_website_price_pence'=>['sometimes','nullable','integer','min:1','max:100000000'],
+            'trade_price'=>['sometimes','nullable','numeric','gt:0','max:1000000','regex:/^\d{1,7}(?:\.\d{1,2})?$/D'],
+            'app_price'=>['sometimes','nullable','numeric','gt:0','max:1000000','regex:/^\d{1,7}(?:\.\d{1,2})?$/D'],
             'cost'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'vat_bps'=>['required',Rule::in(['0','500','2000',0,500,2000])],
             'serialized'=>'nullable|boolean','is_active'=>'nullable|boolean','publish_website'=>'nullable|boolean'
@@ -191,6 +193,11 @@ class RaOperationsController extends Controller
         if (array_key_exists('website_price', $data)) {
             $product['website_price_pence'] = $data['website_price'] === null
                 ? null : $this->pence((string) $data['website_price']);
+        }
+        foreach (['trade_price' => 'trade_price_pence', 'app_price' => 'app_price_pence'] as $field => $column) {
+            if (array_key_exists($field, $data) && \Illuminate\Support\Facades\Schema::hasColumn('ra_products', $column)) {
+                $product[$column] = $data[$field] === null ? null : $this->pence((string) $data[$field]);
+            }
         }
         return $product;
     }
