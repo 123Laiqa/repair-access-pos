@@ -371,6 +371,7 @@
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.store'))<a href="{{ route('ra.store') }}" class="nav-link {{ request()->routeIs('ra.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online Platforms</a>@endif
                     @endif
                 @endif
+                @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
                 <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>
                 @if(auth()->user()->ra_role === 'owner')
                     <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>

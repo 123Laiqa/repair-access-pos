@@ -228,3 +228,6 @@ require __DIR__.'/ra_marketplaces.php';
 
 // Websites and apps sold to shops (super admin prices, platform Stripe).
 require __DIR__.'/ra_platform_store.php';
+
+// Soft Access CRM: My Business Services portal.
+require __DIR__.'/ra_business_services.php';
