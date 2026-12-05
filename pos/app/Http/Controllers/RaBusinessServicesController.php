@@ -21,7 +21,10 @@ final class RaBusinessServicesController extends RaOperationsController
         $me = $crm->get($u, 'me');
         $services = $me['ok'] ? $crm->get($u, 'services', ['per_page' => 50]) : $me;
         $tickets = $me['ok'] ? $crm->get($u, 'tickets', ['per_page' => 30]) : $me;
-        return response()->view('ra.business.index', ['me' => $me, 'services' => $services, 'tickets' => $tickets,
+        $assets = $me['ok'] ? $crm->get($u, 'assets', ['per_page' => 20]) : $me;
+        $metrics = $me['ok'] ? $crm->get($u, 'metrics', ['per_page' => 6]) : $me;
+        $invoices = $me['ok'] && ($me['data']['user']['all_branches'] ?? false) ? $crm->get($u, 'invoices', ['per_page' => 12]) : ['ok' => false, 'data' => [], 'stale' => false, 'error' => 'not_owner', 'status' => 0, 'synced_at' => null];
+        return response()->view('ra.business.index', ['me' => $me, 'services' => $services, 'tickets' => $tickets, 'assets' => $assets, 'metrics' => $metrics, 'invoices' => $invoices,
             'categories' => self::CATEGORIES, 'idem' => (string) Str::uuid()])->header('Cache-Control', 'private, no-store');
     }
 
@@ -58,6 +61,28 @@ final class RaBusinessServicesController extends RaOperationsController
         $res = $crm->post($request->user(), 'tickets/' . $ref . '/replies', $data);
         if (!$res['ok']) return back()->withInput()->withErrors(['crm' => $this->message($res['error'])]);
         return back()->with('message', 'Your reply was sent.');
+    }
+
+    public function approval(Request $request, RaCrmPortal $crm, int $asset)
+    {
+        $this->member($request, ['owner', 'manager']);
+        abort_unless($crm->configured(), 404);
+        $res = $crm->get($request->user(), 'assets/' . $asset);
+        if (!$res['ok'] && $res['status'] === 404) abort(404);
+        return response()->view('ra.business.approval', ['asset' => $res])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function decide(Request $request, RaCrmPortal $crm, int $asset, int $version)
+    {
+        $this->member($request, ['owner', 'manager']);
+        abort_unless($crm->configured(), 404);
+        $data = $request->validate(['decision' => 'required|in:approved,changes_requested', 'comment' => 'nullable|required_if:decision,changes_requested|string|max:5000']);
+        $res = $crm->post($request->user(), "assets/{$asset}/versions/{$version}/decisions", $data);
+        if (!$res['ok']) {
+            $msg = $res['status'] === 409 ? 'A newer version was uploaded since you opened this page. Please look at the latest one.' : $this->message($res['error']);
+            return back()->withInput()->withErrors(['crm' => $msg]);
+        }
+        return redirect()->route('ra.business')->with('message', $data['decision'] === 'approved' ? "Approved version {$version}. Thank you!" : 'Your changes were sent to Soft Access.');
     }
 
     private function message(?string $code): string

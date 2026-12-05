@@ -14,6 +14,16 @@
 <td>{{ ($s['branch'] ?? null) ?? 'Whole business' }}</td><td>{{ ($s['renews_on'] ?? null) ? \Illuminate\Support\Carbon::parse(($s['renews_on'] ?? null))->format('d M Y') : '—' }}</td></tr>@endforeach
 </tbody></table>@endif</div>
 
+@if($assets['ok'] && !empty($assets['data']))
+<div class="card"><h2>Work for you to check</h2>
+@include('ra.business._status', ['res' => $assets])
+<table class="table"><thead><tr><th>Item</th><th>Type</th><th>Status</th><th></th></tr></thead><tbody>
+@foreach($assets['data'] as $a) @continue(!is_array($a) || !isset($a['id'], $a['title']))
+<tr><td>{{ $a['title'] }}@if($a['branch'] ?? null)<div class="tiny">{{ $a['branch'] }}</div>@endif</td><td>{{ $a['type'] ?? '' }} {{ ($a['channel'] ?? null) ? '· ' . $a['channel'] : '' }}</td><td><span class="badge">{{ $a['status'] ?? '' }}</span></td>
+<td>@if($a['awaiting_decision_on_version'] ?? null)<a class="btn primary" href="{{ route('ra.business.approval', $a['id']) }}">Review v{{ $a['awaiting_decision_on_version'] }}</a>@else<a href="{{ route('ra.business.approval', $a['id']) }}">View</a>@endif</td></tr>
+@endforeach</tbody></table></div>
+@endif
+
 <div class="card"><h2>Ask Soft Access for something</h2>
 @error('crm')<div class="notice" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">{{ $message }}</div>@enderror
 <form method="post" action="{{ route('ra.business.store') }}">@csrf
@@ -38,5 +48,26 @@
 </tbody></table>
 @elseif($tickets['ok'])<p class="sub">You haven't raised any requests yet.</p>@endif
 </div>
+
+@if($metrics['ok'] && !empty($metrics['data']))
+<div class="card"><h2>Results</h2>
+@include('ra.business._status', ['res' => $metrics])
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+@foreach($metrics['data'] as $m) @continue(!is_array($m) || !isset($m['source']))
+<div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px"><b>{{ $m['source'] }}</b><div class="tiny">{{ \Illuminate\Support\Carbon::parse($m['period_start'] ?? 'now')->format('d M') }} – {{ \Illuminate\Support\Carbon::parse($m['period_end'] ?? 'now')->format('d M Y') }}</div>
+@foreach(($m['metrics'] ?? []) as $k => $v)<div style="display:flex;justify-content:space-between"><span>{{ ucfirst(str_replace('_', ' ', $k)) }}</span><b>{{ $v === null ? 'not available' : rtrim(rtrim(number_format((float) $v, 2), '0'), '.') }}</b></div>@endforeach
+<div class="tiny" style="margin-top:6px">{{ ($m['origin'] ?? '') === 'manual' ? 'Entered by Soft Access' : 'Synced' }}{{ ($m['synced_at'] ?? null) ? ' · ' . \Illuminate\Support\Carbon::parse($m['synced_at'])->timezone('Europe/London')->format('d M H:i') : '' }}</div></div>
+@endforeach</div></div>
+@endif
+
+@if($invoices['ok'] && !empty($invoices['data']))
+<div class="card"><h2>Soft Access invoices</h2>
+@include('ra.business._status', ['res' => $invoices])
+<table class="table"><thead><tr><th>Invoice</th><th>Issued</th><th>Due</th><th>Status</th><th style="text-align:right">Total</th><th style="text-align:right">Left to pay</th></tr></thead><tbody>
+@foreach($invoices['data'] as $i) @continue(!is_array($i) || !isset($i['number']))
+<tr><td>{{ $i['number'] }}</td><td>{{ $i['issue_date'] ?? '' }}</td><td>{{ $i['due_date'] ?? '' }}</td><td><span class="badge">{{ $i['status'] ?? '' }}</span></td>
+<td style="text-align:right">£{{ number_format(((int) ($i['total'] ?? 0)) / 100, 2) }}</td><td style="text-align:right">£{{ number_format(((int) ($i['balance'] ?? 0)) / 100, 2) }}</td></tr>
+@endforeach</tbody></table></div>
+@endif
 @endif
 @endsection

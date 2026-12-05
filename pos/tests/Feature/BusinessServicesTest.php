@@ -109,4 +109,20 @@ class BusinessServicesTest extends TestCase
         Http::fake(['crm.test/*' => Http::response(['error' => ['code' => 'portal_disabled']], 403)]);
         $this->actingAs($this->owner)->get('/pos/business-services')->assertOk()->assertSee('turned off for this shop');
     }
+
+    public function test_approval_page_and_exact_version_decision(): void
+    {
+        $this->configure();
+        $asset = ['data' => ['id' => 5, 'title' => 'Black Friday banner', 'type' => 'banner', 'channel' => 'instagram', 'status' => 'waiting for your approval', 'awaiting_decision_on_version' => 2,
+            'versions' => [['number' => 2, 'text' => 'NEW caption', 'file_url' => null, 'decisions' => []], ['number' => 1, 'text' => 'old', 'decisions' => [['by' => 'Owner A (shop)', 'decision' => 'changes_requested', 'comment' => 'bigger']]]], 'publications' => []]];
+        Http::fake([
+            'crm.test/api/v1/portal/assets/5' => Http::response($asset),
+            'crm.test/api/v1/portal/assets/5/versions/2/decisions' => Http::sequence()->push(['error' => ['code' => 'conflict']], 409)->push(['data' => []], 201),
+        ]);
+        $this->actingAs($this->owner)->get('/pos/business-services/approvals/5')->assertOk()->assertSee('NEW caption')->assertSee('Approve version 2');
+        $this->actingAs($this->owner)->from('/pos/business-services/approvals/5')->post('/pos/business-services/approvals/5/versions/2', ['decision' => 'changes_requested'])->assertSessionHasErrors('comment');
+        $this->actingAs($this->owner)->from('/pos/business-services/approvals/5')->post('/pos/business-services/approvals/5/versions/2', ['decision' => 'approved'])->assertSessionHasErrors('crm');
+        $this->actingAs($this->owner)->post('/pos/business-services/approvals/5/versions/2', ['decision' => 'approved'])->assertRedirect(route('ra.business'));
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/assets/5/versions/2/decisions') && $r['decision'] === 'approved');
+    }
 }
