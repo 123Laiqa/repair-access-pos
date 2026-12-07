@@ -88,7 +88,7 @@ final class RaDedicatedStorefront
 
     public static function isCustomerPath(Request $request): bool
     {
-        if ($request->is('/', 'index.html', 'storefront-pos.html', 'shop-catalogue.php', 'shop-request.php', 'retail-account.js', 'storefront/account/*')) {
+        if ($request->is('/', 'index.html', 'storefront-pos.html', 'shop-catalogue.php', 'shop-postcode.php', 'shop-request.php', 'retail-account.js', 'storefront/account/*')) {
             return true;
         }
         return preg_match('~^(repair|buy|sell|accessories)(?:/index\.html)?$~D', $request->path()) === 1;
