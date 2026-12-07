@@ -23,6 +23,27 @@ final class RaPlatformStore
         return new StripeClient($secret);
     }
 
+    /** True when Soft Access's own Stripe account is configured (agency/platform billing, separate from shop checkout). */
+    public function ready(): bool
+    {
+        return self::$stripeFactory !== null || (bool) config('services.platform_stripe.secret');
+    }
+
+    /** Business Growth Centre: one monthly subscription for the accepted agreement's priced lines. */
+    public function growthCheckout(object $agreement, string $successUrl, string $cancelUrl): string
+    {
+        $lines = array_values(array_filter(json_decode($agreement->lines, true), fn ($l) => !$l['quote_only']));
+        abort_if(!$lines, 422);
+        $items = array_map(fn ($l) => ['quantity' => 1, 'price_data' => ['currency' => 'gbp', 'unit_amount' => (int) $l['price_pence'], 'recurring' => ['interval' => 'month'],
+            'product_data' => ['name' => $l['service_name'] . ' — ' . $l['mode_name']]]], $lines);
+        $meta = ['ra_growth_agreement_id' => (string) $agreement->id, 'ra_shop_id' => (string) $agreement->ra_shop_id];
+        $session = $this->stripe()->checkout->sessions->create(['mode' => 'subscription', 'line_items' => $items, 'success_url' => $successUrl, 'cancel_url' => $cancelUrl,
+            'client_reference_id' => 'growth-' . $agreement->id, 'metadata' => $meta, 'subscription_data' => ['metadata' => $meta]],
+            ['idempotency_key' => $agreement->idempotency_key]);
+        DB::table('ra_growth_agreements')->where('id', $agreement->id)->update(['stripe_session_id' => $session->id, 'updated_at' => now()]);
+        return $session->url;
+    }
+
     public function products(bool $activeOnly = true)
     {
         return DB::table('ra_platform_products')->when($activeOnly, fn ($q) => $q->where('active', 1))->orderBy('sort')->get();
@@ -89,6 +110,7 @@ final class RaPlatformStore
 
     public function handle(string $type, array $object): void
     {
+        if ($this->handleGrowth($type, $object)) return;
         if ($type === 'checkout.session.completed') {
             $id = (int) ($object['metadata']['ra_platform_subscription_id'] ?? $object['client_reference_id'] ?? 0);
             $row = DB::table('ra_platform_subscriptions')->where('id', $id)->where('stripe_session_id', $object['id'] ?? '')->first();
@@ -112,5 +134,30 @@ final class RaPlatformStore
             default => [],
         };
         if ($update) DB::table('ra_platform_subscriptions')->where('id', $row->id)->update($update + ['updated_at' => now()]);
+    }
+
+    /** Growth agreements: verified Stripe events move the agreement; replays change nothing twice. */
+    private function handleGrowth(string $type, array $object): bool
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('ra_growth_agreements')) return false;
+        if ($type === 'checkout.session.completed' && isset($object['metadata']['ra_growth_agreement_id'])) {
+            $row = DB::table('ra_growth_agreements')->where('id', (int) $object['metadata']['ra_growth_agreement_id'])->where('stripe_session_id', $object['id'] ?? '')->first();
+            if ($row && ($object['payment_status'] ?? '') === 'paid' && $row->status !== 'active') {
+                DB::table('ra_growth_agreements')->where('id', $row->id)->update(['status' => 'active', 'stripe_subscription_id' => $object['subscription'] ?? null, 'crm_status' => 'pending', 'updated_at' => now()]);
+                DB::table('ra_audit_logs')->insert(['actor_id' => null, 'ra_shop_id' => $row->ra_shop_id, 'action' => 'growth.paid', 'details' => json_encode(['agreement' => $row->id]), 'created_at' => now(), 'updated_at' => now()]);
+            }
+            return true;
+        }
+        $sub = $object['subscription'] ?? (str_starts_with($type, 'customer.subscription.') ? ($object['id'] ?? null) : null);
+        if (!$sub) return false;
+        $row = DB::table('ra_growth_agreements')->where('stripe_subscription_id', $sub)->first();
+        if (!$row) return false;
+        $status = match ($type) {
+            'invoice.paid' => 'active', 'invoice.payment_failed' => 'payment_failed', 'customer.subscription.deleted' => 'cancelled',
+            'customer.subscription.updated' => ['active' => 'active', 'past_due' => 'payment_failed', 'unpaid' => 'payment_failed', 'canceled' => 'cancelled'][$object['status'] ?? ''] ?? null,
+            default => null,
+        };
+        if ($status && $status !== $row->status) DB::table('ra_growth_agreements')->where('id', $row->id)->update(['status' => $status, 'crm_status' => 'pending', 'updated_at' => now()]);
+        return true;
     }
 }

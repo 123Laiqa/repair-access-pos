@@ -25,6 +25,7 @@ final class RaShopFeatures
         'retail-wholesale' => ['name' => 'Wholesale marketplace', 'description' => 'Wholesale product/order and supplier tools.'],
         'retail-website' => ['name' => 'Website management', 'description' => 'Shop website, content, domains and merchandising settings.'],
         'retail-hardware' => ['name' => 'Hardware integrations', 'description' => 'Counter scanner, printer and hardware settings.'],
+        'growth-centre' => ['name' => 'Business Growth Centre', 'description' => 'Choose Soft Access services (AI Plan, Human Plan or AI + Human Plan), see prices and agreements, and request work. Available when your plan includes it.'],
         'retail-vat' => ['name' => 'VAT controls', 'description' => 'VAT review, VAT settings and branch VAT screens. Switching off hides and locks these controls only: your saved tax settings keep applying to sales, and past invoices keep their tax.'],
         'royal-mail' => [
             'name' => 'Royal Mail Click & Drop',
@@ -66,7 +67,7 @@ final class RaShopFeatures
         'Sales & Stock' => ['retail-checkout', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'retail-stock', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'retail-hardware'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
-        'Marketplace' => ['retail-wholesale'],
+        'Marketplace' => ['retail-wholesale', 'growth-centre'],
         'Customer Services' => ['retail-customers', 'retail-support'],
     ];
 

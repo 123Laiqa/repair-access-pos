@@ -16,3 +16,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/customer-services', [\App\Http\Controllers\RaHubController::class, 'customerServices'])->name('ra.hub.customer_services');
     Route::get('/pos/daily-tips', [\App\Http\Controllers\RaHubController::class, 'tips'])->name('ra.hub.tips');
 });
+
+// Business Growth Centre (feature growth-centre).
+Route::middleware('auth')->group(function () {
+    Route::get('/pos/growth', [\App\Http\Controllers\RaGrowthController::class, 'index'])->name('ra.growth');
+    Route::post('/pos/growth/review', [\App\Http\Controllers\RaGrowthController::class, 'review'])->name('ra.growth.review');
+    Route::post('/pos/growth/accept', [\App\Http\Controllers\RaGrowthController::class, 'accept'])->middleware('throttle:10,1')->name('ra.growth.accept');
+    Route::get('/admin/growth', [\App\Http\Controllers\RaGrowthController::class, 'adminIndex'])->name('ra.admin.growth');
+    Route::post('/admin/growth/services/{key}', [\App\Http\Controllers\RaGrowthController::class, 'adminService'])->name('ra.admin.growth.service');
+    Route::post('/admin/growth/offers', [\App\Http\Controllers\RaGrowthController::class, 'adminOffer'])->name('ra.admin.growth.offer');
+});

@@ -50,7 +50,9 @@ class RaHubController extends Controller
             self::card('Buy Parts & Accessories', 'Wholesale parts and accessories from approved suppliers.', 'ra.wholesale.catalogue.browse', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Manage Features'),
             self::card('Buy Phones', 'Wholesale phones from approved sellers.', 'ra.wholesale.marketplace.home', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Manage Features'),
             self::card('Book Trade Repair', 'Send a repair to an approved trade repair provider.', 'ra.trade.directory', [], ($f['retail-trade']['enabled'] && $u->ra_role === 'owner') ? null : 'Trade repairs are switched off or need the shop owner'),
-            self::card('Website & Marketing Services', 'Websites, marketing and support from Soft Access, and your requests.', 'ra.business', [], $portal ? null : 'Not connected yet — contact Soft Access to switch on your services portal'),
+            ($f['growth-centre']['enabled'] ?? false) && $u->ra_role === 'owner'
+                ? self::card('Website & Marketing Services', 'Choose AI, Human or AI + Human plans for marketing and website services.', 'ra.growth')
+                : self::card('Website & Marketing Services', 'Websites, marketing and support from Soft Access, and your requests.', 'ra.business', [], $portal ? null : 'Not connected yet — contact Soft Access to switch on your services portal'),
         ];
         return view('ra.hubs.cards', ['title' => 'Marketplace', 'intro' => 'Buy stock, book trade repairs and request website and marketing services. Wholesale purchases are kept separate from your retail sales.', 'cards' => $cards]);
     }
