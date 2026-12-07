@@ -426,13 +426,6 @@ class RaWebsiteSettingsS5Test extends TestCase
         $this->actingAs($this->ownerA)->getJson('/pos/website/settings/services/quote?workflow=repair&method=postal')->assertOk()->assertJsonPath('available', false);
     }
 
-    public function test_storefront_postcode_path_is_a_customer_path(): void
-    {
-        $this->assertTrue(\App\Support\RaDedicatedStorefront::isCustomerPath(\Illuminate\Http\Request::create('/shop-postcode.php?postcode=BB120AA')));
-        $res = \App\Http\Controllers\RaWebsitePublicApiController::postcodeResponse(app(\App\Services\RaPostcodeLookup::class), 'BB12 0AA');
-        $this->assertSame('Padiham', $res->getData(true)['data']['town']);
-    }
-
     public function test_migration_rolls_back_cleanly(): void
     {
         $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();

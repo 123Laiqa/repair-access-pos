@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 use App\Models\RaBranch;
 use App\Models\RaShop;
+use App\Support\RaStockLocationHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -46,7 +47,7 @@ class RaStockControlsController extends Controller {
   $products=DB::table('ra_products')->where('ra_shop_id',$shop)->orderBy('name')->get();
   $counts=DB::table('ra_stock_counts as c')->join('ra_products as p',fn($j)=>$j->on('p.id','=','c.ra_product_id')->on('p.ra_shop_id','=','c.ra_shop_id'))->where('c.ra_shop_id',$shop)->whereIn('c.ra_branch_id',$ids)->select('c.*','p.name as product')->orderByDesc('c.id')->paginate(35,['*'],'counts_page',$pages['counts_page']??1)->appends($pages)->fragment('stock-count-history');
   $transfers=DB::table('ra_stock_transfers as t')->join('ra_products as p',fn($j)=>$j->on('p.id','=','t.ra_product_id')->on('p.ra_shop_id','=','t.ra_shop_id'))->where('t.ra_shop_id',$shop)->where(function($q)use($ids){$q->whereIn('t.source_branch_id',$ids)->orWhereIn('t.destination_branch_id',$ids);})->select('t.*','p.name as product')->orderByDesc('t.id')->paginate(35,['*'],'transfers_page',$pages['transfers_page']??1)->appends($pages)->fragment('stock-transfer-history');
-  $branchNames=DB::table('ra_branches')->where('ra_shop_id',$shop)->pluck('name','id');
+  $branchNames=RaStockLocationHistory::forShop($shop)->pluck('name','id');
   // Preserve the existing recorded-stock basis: collection holds are already
   // deducted from quantity, while Stripe reservations remain separate.
   $low=DB::table('ra_stock_thresholds as t')

@@ -564,5 +564,79 @@
         @yield('content')
     </div></main>
 @endauth
+<style>
+    #ra-navigation .nav-link[aria-current="page"] {
+        color: #174e9a;
+        background: #e4efff;
+        box-shadow: inset 3px 0 #246ee9;
+        font-weight: 750;
+    }
+</style>
+<script>
+(() => {
+    const sidebar = document.getElementById('ra-sidebar');
+    const navigation = document.getElementById('ra-navigation');
+    if (!sidebar || !navigation) return;
+
+    const current = new URL(location.href);
+    const normalizePath = path => path.replace(/\/+$/, '') || '/';
+    const currentPath = normalizePath(current.pathname);
+    const candidates = [...navigation.querySelectorAll('a.nav-link[href]')]
+        .map(link => ({link, url: new URL(link.href, current)}))
+        .filter(({url}) => url.origin === current.origin && (!url.hash || url.hash === current.hash))
+        .map(({link, url}) => {
+            const path = normalizePath(url.pathname);
+            const params = [...url.searchParams];
+            if (!params.every(([key, value]) => current.searchParams.getAll(key).includes(value))) return null;
+            if (path === currentPath) return {link, score: 10000 + params.length};
+            if (path !== '/' && !params.length && currentPath.startsWith(path + '/')) return {link, score: path.length};
+            return null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.score - a.score);
+    const selected = candidates[0]?.link;
+    if (selected) {
+        navigation.querySelectorAll('a.nav-link[aria-current="page"]').forEach(link => {
+            if (link !== selected) link.removeAttribute('aria-current');
+        });
+        selected.setAttribute('aria-current', 'page');
+        for (let ancestor = selected.parentElement; ancestor && ancestor !== navigation; ancestor = ancestor.parentElement) {
+            if (ancestor.tagName === 'DETAILS') ancestor.open = true;
+        }
+    }
+
+    const key = 'repair-access.sidebar-scroll';
+    function saveScroll() {
+        if (!sidebar.clientHeight) return;
+        try { sessionStorage.setItem(key, String(sidebar.scrollTop)); } catch (_) { }
+    }
+    function revealSelected() {
+        if (!selected || !sidebar.clientHeight) return;
+        const bounds = sidebar.getBoundingClientRect();
+        const item = selected.getBoundingClientRect();
+        if (item.top < bounds.top) sidebar.scrollTop += item.top - bounds.top - 12;
+        else if (item.bottom > bounds.bottom) sidebar.scrollTop += item.bottom - bounds.bottom + 12;
+    }
+    function restoreScroll() {
+        if (!sidebar.clientHeight) return;
+        try { sidebar.scrollTop = Number(sessionStorage.getItem(key)) || 0; } catch (_) { }
+        revealSelected();
+    }
+    navigation.addEventListener('click', event => {
+        if (event.target.closest('a.nav-link[href]')) saveScroll();
+    });
+    window.addEventListener('pagehide', saveScroll);
+    window.addEventListener('pageshow', restoreScroll);
+    requestAnimationFrame(restoreScroll);
+
+    const dialog = navigation.ownerDocument.getElementById('ra-nav-dialog');
+    dialog?.addEventListener('toggle', () => {
+        if (!dialog.open || !selected || !dialog.contains(selected)) return;
+        const bounds = dialog.getBoundingClientRect();
+        const item = selected.getBoundingClientRect();
+        if (item.top < bounds.top || item.bottom > bounds.bottom) selected.scrollIntoView({block: 'nearest'});
+    });
+})();
+</script>
 </body>
 </html>

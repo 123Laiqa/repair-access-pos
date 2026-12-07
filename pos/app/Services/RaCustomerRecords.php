@@ -231,6 +231,12 @@ final class RaCustomerRecords
             $customers = $this->customers($shop, true);
             $customer = $id ? $customers->firstWhere('id', $id) : null;
             abort_if($id && !$customer, 404);
+            if ($customer && Schema::hasTable('ra_counter_walk_in_customers')
+                && DB::table('ra_counter_walk_in_customers')->where('ra_shop_id', $shop)
+                    ->where('ra_customer_id', $id)->exists()) {
+                throw ValidationException::withMessages(['customer_id' =>
+                    'This Walk-in customer is shared across anonymous bookings. Create a named customer record to save personal details.']);
+            }
             if ($customer && !empty($options['customer_version'])
                 && !hash_equals($this->customerVersion($customer), $options['customer_version'])) {
                 throw ValidationException::withMessages(['customer_version' => 'This customer changed. Reload the record before saving.']);
