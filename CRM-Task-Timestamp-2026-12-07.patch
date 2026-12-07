@@ -1,0 +1,56 @@
+From ee7db795f0e98663598907edd36e35fb71fb6bea Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 22:36:11 +0500
+Subject: [PATCH] Use the CRM application clock for chat drafts
+
+---
+ crm/app/Models/ChatMessage.php            | 14 ++++++++++++++
+ crm/tests/Feature/ChatTaskActionsTest.php | 11 +++++++++++
+ 2 files changed, 25 insertions(+)
+ create mode 100644 crm/app/Models/ChatMessage.php
+
+diff --git a/crm/app/Models/ChatMessage.php b/crm/app/Models/ChatMessage.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..57428d6e9ce3954bf11e3fa0a29e7e30f852c954
+--- /dev/null
++++ b/crm/app/Models/ChatMessage.php
+@@ -0,0 +1,14 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class ChatMessage extends Model
++{
++    public const UPDATED_AT = null;
++    protected $fillable = ['chat_conversation_id', 'role', 'body', 'intent', 'payload'];
++    protected $casts = ['payload' => 'array', 'created_at' => 'datetime'];
++
++    public function conversation() { return $this->belongsTo(ChatConversation::class, 'chat_conversation_id'); }
++}
+diff --git a/crm/tests/Feature/ChatTaskActionsTest.php b/crm/tests/Feature/ChatTaskActionsTest.php
+index 6f5284a1274f2c5edc38ba0405ab61839fbe5f99..bc3c8c5dc8b000c15d7b7396ca2d2789435e2584 100644
+--- a/crm/tests/Feature/ChatTaskActionsTest.php
++++ b/crm/tests/Feature/ChatTaskActionsTest.php
+@@ -152,6 +152,17 @@ class ChatTaskActionsTest extends TestCase
+         $this->assertDatabaseHas('tickets', ['subject' => 'Edited website request', 'source' => 'chat']);
+     }
+ 
++    public function test_a_fresh_action_uses_the_application_clock_for_expiry(): void
++    {
++        $this->travel(6)->hours();
++        $actor = $this->staff('Time zone test staff');
++        $client = Client::create(['legal_name' => 'Test Clock Client', 'account_owner_id' => $actor->id]);
++        $this->actingAs($actor);
++        $draft = $this->draft('add note for Test Clock Client: Check the fresh draft');
++        $this->assertTrue(ChatMessage::findOrFail($draft)->created_at->isSameSecond(now()));
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft, 'summary' => 'Check the fresh draft'])->assertOk();
++    }
++
+     public function test_flag_off_hides_the_assistant_and_confirmation_route(): void
+     {
+         Setting::put('feature.free_chat', 'off');
+-- 
+2.56.1
+
