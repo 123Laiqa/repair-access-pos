@@ -11,6 +11,8 @@
         <div class="field"><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
         <button class="btn" type="submit" style="width:100%;margin-top:10px">Sign in securely →</button>
     </form>
+    @if(session('message'))<p class="notice">{{ session('message') }}</p>@endif
+    <p class="footnote"><a href="{{ route('ra.password.request') }}">Forgot your password?</a></p>
     @if($portal !== 'operator' && !\App\Support\RaDedicatedStorefront::brandedStaff(request()))
     <p class="footnote">New shopkeeper? <a href="{{ route('ra.register') }}">Apply for your free POS</a></p>
     @endif

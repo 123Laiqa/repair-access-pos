@@ -435,11 +435,11 @@ class RaWebsiteSettingsS5Test extends TestCase
 
     public function test_migration_rolls_back_cleanly(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 4])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--path' => ['database/migrations/2026_12_06_100000_website_settings_s1_s5.php', 'database/migrations/2026_12_06_110000_add_town_tariffs.php']])->assertSuccessful();
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('ra_town_tariffs'));
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('ra_distance_bands'));
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('ra_branches', 'about_html'));
-        $this->artisan('migrate')->assertSuccessful();
+        $this->artisan('migrate', ['--path' => ['database/migrations/2026_12_06_100000_website_settings_s1_s5.php', 'database/migrations/2026_12_06_110000_add_town_tariffs.php']])->assertSuccessful();
         $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('ra_distance_bands'));
     }
 }

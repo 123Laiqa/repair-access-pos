@@ -391,6 +391,7 @@
                 @endif
                 @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
                 <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.support_access'))<a href="{{ route('ra.support_access') }}" class="nav-link {{ request()->routeIs('ra.support_access*') ? 'active' : '' }}"><span class="nav-icon">⚿</span> Support Access</a>@endif
                 @if(auth()->user()->ra_role === 'owner')
                     <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
                 @endif
@@ -470,6 +471,7 @@
                             @if($orderAlertsEnabled)
                             <button hidden type="button" data-order-sound class="btn light small" aria-pressed="false">Website order sound</button>
                             @endif
+                            @unless(auth()->user()->ra_support_grant_id)<a href="{{ route('ra.account.emails') }}">Sign-in &amp; security</a>@endunless
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>

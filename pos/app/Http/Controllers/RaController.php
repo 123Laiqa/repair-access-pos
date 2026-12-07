@@ -84,6 +84,11 @@ class RaController extends Controller
     {
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
         $key = 'ra-login:' . Str::lower($data['email']) . ':' . $request->ip();
+        // A confirmed extra sign-in address signs in to the same account (same password and authenticator).
+        if (!\App\Models\User::whereRaw('lower(email) = ?', [Str::lower($data['email'])])->exists()) {
+            $alias = \App\Http\Controllers\RaAccountController::userFor($data['email']);
+            if ($alias) $data['email'] = $alias->email;
+        }
         if (RateLimiter::tooManyAttempts($key, 5)) {
             return back()->withErrors(['email' => 'Too many attempts. Please try again later.']);
         }
@@ -100,8 +105,10 @@ class RaController extends Controller
             Auth::logout();
             return back()->withErrors(['email' => 'Account is disabled.']);
         }
+        if ($request->user()->ra_support_grant_id) { Auth::logout(); return back()->withErrors(['email' => 'Invalid credentials.']); } // support identities only enter via an approved handoff
         RateLimiter::clear($key);
         $request->session()->regenerate();
+        $request->session()->forget('ra_mfa_passed');
         if (RaDedicatedStorefront::brandedStaff($request)) return $this->home($request);
         return redirect()->route('ra.home');
     }
