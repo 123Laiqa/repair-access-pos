@@ -16,13 +16,19 @@
 <div class="field"><label for="add-price">Shop service price (£) *</label><input id="add-price" inputmode="decimal" placeholder="45.00" maxlength="11"></div></div>
 <div class="actions"><button type="button" id="save-add" class="btn">Save & choose repair</button><button type="button" class="btn soft" id="cancel-add">Cancel</button></div><p id="add-error" role="alert" class="tiny" style="color:#b43737"></p>
 </div></div>
-<div class="card"><h2>Confirm the job</h2><form method="POST" action="{{ route('ra.fast_repair.create') }}" id="booking">@csrf<input type="hidden" name="service_id" id="service-id" value="{{ old('service_id') }}">
+<div class="card"><h2>Confirm the job</h2><form method="POST" action="{{ route('ra.fast_repair.create') }}" id="booking">@csrf
+<input type="hidden" name="counter_booking_key" value="{{ old('counter_booking_key', (string) \Illuminate\Support\Str::uuid()) }}"><input type="hidden" name="service_id" id="service-id" value="{{ old('service_id') }}">
 <div class="form-grid">
 <div class="field"><label for="branch-select">Branch *</label><select name="branch_id" id="branch-select" required>@foreach($branches as $b)<option value="{{ $b->id }}" @selected((string)old('branch_id',(string)(($preferences['default_branch_id'] && $branches->contains('id',(int)$preferences['default_branch_id'])) ? $preferences['default_branch_id'] : $branches->first()->id))===(string)$b->id)>{{ $b->name }}</option>@endforeach</select></div>
-<div class="field"><label for="customer">Existing customer (or add name below)</label><select id="customer" name="customer_id"><option value="">New customer</option>@foreach($customers as $c)<option value="{{ $c->id }}" @selected((string)old('customer_id')===(string)$c->id)>{{ $c->name }}{{ $c->phone?' — '.$c->phone:'' }}</option>@endforeach</select></div>
+<div class="field"><label for="customer">Existing customer (or add name below)</label><select id="customer" name="customer_id"><option value="">New customer</option>@foreach($customers as $c)<option value="{{ $c->id }}" data-email="{{ $c->email }}" data-contact="{{ route('ra.customer-records.show',$c->id) }}#customer-email" @selected((string)old('customer_id')===(string)$c->id)>{{ $c->name }}{{ $c->phone?' — '.$c->phone:'' }}</option>@endforeach</select></div>
 <div class="field"><label for="customer-name">New customer name</label><input id="customer-name" name="customer_name" maxlength="160" value="{{ old('customer_name') }}" placeholder="Required if no existing customer"></div>
 <div class="field"><label for="customer-phone">Phone (optional)</label><input id="customer-phone" name="customer_phone" maxlength="40" value="{{ old('customer_phone') }}" placeholder="Customer contact"></div>
-<div class="field"><label for="customer-email">New customer email (optional)</label><input type="email" id="customer-email" name="customer_email" maxlength="254" autocomplete="email" value="{{ old('customer_email') }}" placeholder="name@example.com"><small class="field-help">Saved only when creating a new customer. Email updates need separate customer consent.</small></div>
+<div class="field"><label for="customer-email">Customer email for this booking (optional)</label><input type="email" id="customer-email" name="customer_email" maxlength="254" autocomplete="email" value="{{ old('customer_email') }}" placeholder="name@example.com"><small class="field-help">Confirm the address with the customer. <a id="booking-contact" hidden>Review customer email</a></small></div>
+<div class="field full">
+<input type="hidden" name="booking_email_receipt" value="0">
+<label><input type="checkbox" name="booking_email_receipt" value="1" @checked((bool)old('booking_email_receipt',$receiptDefault)) style="width:auto"> Email one booking confirmation to the address above</label>
+<label><input id="booking-status-email" type="checkbox" name="repair_status_consent" value="1" style="width:auto"> The customer agrees to email updates about this repair</label>
+</div>
 @if($preferences['show_technician'])
 <div class="field"><label for="technician">Technician (optional)</label><select id="technician" name="assigned_to"><option value="">Unassigned queue</option>@foreach($technicians as $t)<option value="{{ $t->id }}" @selected((string)old('assigned_to')===(string)$t->id)>{{ $t->name }}</option>@endforeach</select><small class="field-help">Only technicians assigned to this branch are accepted.</small></div>
 @endif
@@ -89,6 +95,16 @@ $('save-add').addEventListener('click',async()=>{let button=$('save-add'),err=$(
  const data=await res.json();if(!res.ok)throw Error(Object.values(data.errors||{}).flat().join(' ')||data.message||'Could not add repair.');
  $('add-panel').style.display='none';select(data);$('search').value=data.device_model+' '+data.repair_name;await lookup();
  }catch(e){err.textContent=e.message}finally{button.disabled=false}});
+const customerSelect=$('customer'), contact=$('booking-contact'), email=$('customer-email'), statusChoice=$('booking-status-email');
+function showContactLink(){
+ const option=customerSelect.selectedOptions[0]; contact.hidden=!option?.dataset.contact;
+ if(!contact.hidden) contact.href=option.dataset.contact;
+}
+showContactLink();
+customerSelect.addEventListener('change',()=>{
+ email.value=customerSelect.selectedOptions[0]?.dataset.email||''; statusChoice.checked=false; showContactLink();
+});
+email.addEventListener('input',()=>{statusChoice.checked=false});
 $('booking').addEventListener('submit',e=>{if(!selected||!$('mode').value){e.preventDefault();alert('Select a repair and an active repair method.');return}
  if(!$('customer').value&&!$('customer-name').value.trim()){e.preventDefault();$('customer-name').focus();alert('Enter a customer name or select an existing customer.')}});
 renderModes();if($('search').value.trim())lookup();

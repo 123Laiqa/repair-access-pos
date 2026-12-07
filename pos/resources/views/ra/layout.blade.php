@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
+<head><meta charset="utf-8">
+    
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f9ff">
     <title>@yield('title', 'Overview') · Repair Access</title>
@@ -87,6 +87,7 @@
         .ra-nav-group[open]>summary{color:#1974da;background:#f3f8ff}
         .ra-nav-group .nav-link{margin-left:7px;font-size:12px}
     .counter-actions{display:grid;gap:6px;margin:12px 0}.counter-actions a{display:block;padding:9px 12px;border-left:4px solid #1472bd;border-radius:6px;background:#e8f2ff;color:#143f67;font-weight:700;line-height:1.35}.counter-actions a:nth-child(2){border-color:#177a59;background:#eaf6ef;color:#21533f}.counter-actions a:nth-child(3){border-color:#7454a1;background:#f3eff8;color:#52346e}.counter-actions a:nth-child(4){border-color:#ac690c;background:#fff3dc;color:#6e460a}.page .counter-actions{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.counter-actions a:hover,.counter-actions a:focus-visible{text-decoration:underline}.sidebar .counter-action{border-left:4px solid #348ac4;background:#edf5fc;color:#234561}.sidebar .counter-action:nth-of-type(2){border-color:#258862;background:#edf8f2}.sidebar .counter-action:nth-of-type(3){border-color:#8962af;background:#f6f0fa}.sidebar .counter-action:nth-of-type(4){border-color:#c37b22;background:#fff4e0}.sidebar .counter-action:hover,.sidebar .counter-action:focus-visible{text-decoration:underline}</style>
+@includeIf('ra.partials.frontend_site_theme')
 </head>
 <body>
 @auth
@@ -106,7 +107,9 @@
             <div class="nav-label">Workspace</div>
             @if(auth()->user()->ra_role === 'super_admin')
                 <a href="{{ route('ra.admin') }}" class="nav-link {{ request()->routeIs('ra.admin') ? 'active' : '' }}"><span class="nav-icon">◫</span> Overview & Shops</a>
+                    <a href="{{ route('ra.master.manage') }}" class="nav-link {{ request()->routeIs('ra.master.manage') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">▦</span> Catalogue</a>
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.store'))<a href="{{ route('ra.admin.store') }}" class="nav-link {{ request()->routeIs('ra.admin.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online platform prices</a>@endif
+                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.frontend'))<a href="{{ route('ra.admin.frontend') }}" class="nav-link {{ request()->routeIs('ra.admin.frontend*') ? 'active' : '' }}"><span class="nav-icon">◎</span> Shop POS addresses</a>@endif
                 <!-- RA_W272_OVERVIEW_FIRST -->
     <div class="nav-label">Wholesale Marketplace</div>
     <a href="{{ route('ra.wholesale.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.admin*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Applications</a>
@@ -235,6 +238,8 @@
                 @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true))
                     @include('ra.counter-shortcuts', ['sidebar' => true])
                     <a href="{{ route('ra.hardware') }}" class="nav-link {{ request()->routeIs('ra.hardware') ? 'active' : '' }}"><span class="nav-icon">▤</span> Hardware & Printing</a>
+                    <!-- RA_UNIVERSAL_HARDWARE_NAV_20261202 -->
+                    <a href="{{ route('ra.hardware.universal.index') }}" class="nav-link {{ request()->routeIs('ra.hardware.universal.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Universal Hardware Settings</a>
                     <a href="{{ route('ra.returns.index') }}" class="nav-link {{ request()->routeIs('ra.returns.*', 'ra.financial.refund.*') ? 'active' : '' }}"><span class="nav-icon">↩</span> Returns &amp; Refunds</a>
                     <a href="{{ route('ra.invoices.index') }}" class="nav-link {{ request()->routeIs('ra.invoices.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Invoices &amp; Payments</a>
                     <a href="{{ route('ra.financial') }}" class="nav-link {{ request()->routeIs('ra.financial*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Financial</a>
@@ -297,7 +302,7 @@
                         <a href="{{ route('ra.trade.mine') }}" class="nav-link {{ request()->routeIs('ra.trade.mine*', 'ra.trade.services.*') ? 'active' : '' }}"><span class="nav-icon">◇</span> Offer Trade Repairs</a>
                     @endif
                 @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && Route::has('ra.corporate.index'))
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && Route::has('ra.corporate.index') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-corporate'))
                     <div class="nav-label">Corporate Repairs</div>
                     <a href="{{ route('ra.corporate.index') }}" class="nav-link {{ request()->routeIs('ra.corporate.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Corporate Accounts & Batches</a>                    @if(Route::has('ra.corporate.finance.register'))<a href="{{ route('ra.corporate.finance.register') }}" class="nav-link {{ request()->routeIs('ra.corporate.finance.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Finance Register</a>@endif
                                     @if(Route::has('ra.corporate.workload'))
@@ -365,12 +370,15 @@
                     @if(auth()->user()->ra_role === 'owner')
                     <a data-ra-counter-settings href="{{ route('ra.counter.settings') }}" class="nav-link {{ request()->routeIs('ra.counter.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Counter Preferences</a>
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.domains'))<a href="{{ route('ra.website.domains') }}" class="nav-link {{ request()->routeIs('ra.website.domains*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Domains</a>@endif
+                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.branch_repairs'))<a href="{{ route('ra.website.branch_repairs') }}" class="nav-link {{ request()->routeIs('ra.website.branch_repairs*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Branch Repair Settings</a><a href="{{ route('ra.website.fulfilment') }}" class="nav-link"><span class="nav-icon">⚙</span> Collection and UK Delivery</a>@endif
+                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.repair-offers'))<a href="{{ route('ra.website.repair-offers') }}" class="nav-link {{ request()->routeIs('ra.website.repair-offers*') ? 'active' : '' }}"><span class="nav-icon">＋</span> Repair booking offers</a>@endif
                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.pricing.bulk'))<a href="{{ route('ra.pricing.bulk') }}" class="nav-link {{ request()->routeIs('ra.pricing.bulk*') ? 'active' : '' }}"><span class="nav-icon">%</span> Bulk Pricing</a>@endif
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.terminals'))<a href="{{ route('ra.terminals') }}" class="nav-link {{ request()->routeIs('ra.terminals*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Card Terminals</a>@endif
                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.marketplaces'))<a href="{{ route('ra.marketplaces') }}" class="nav-link {{ request()->routeIs('ra.marketplaces*') ? 'active' : '' }}"><span class="nav-icon">🛒</span> Marketplaces</a>@endif
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.store'))<a href="{{ route('ra.store') }}" class="nav-link {{ request()->routeIs('ra.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online Platforms</a>@endif
                     @endif
                 @endif
+                @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
                 <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>
                 @if(auth()->user()->ra_role === 'owner')
                     <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>

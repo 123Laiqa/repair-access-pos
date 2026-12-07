@@ -15,6 +15,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // W123: exclude only the stateless booking API POST from web CSRF.
         $middleware->validateCsrfTokens(except: ['api/v1/bookings']);
+        $middleware->prepend(\App\Http\Middleware\RaPortalBoundary::class);
+        $middleware->web(append: [
+            \App\Http\Middleware\RaPortalSessionActor::class,
+            \App\Http\Middleware\RaRetailFeatureGate::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

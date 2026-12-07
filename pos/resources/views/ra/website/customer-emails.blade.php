@@ -11,11 +11,19 @@
 @foreach($rows as $kind => $row)
 @php($recover = old('kind') === $kind)
 <section class="card"><h2>{{ $labels[$kind] }}</h2>
+@if($kind==='quote')<p>The owner can send a saved revision from its preview or email a new quotation at issue.</p>@endif
+@if($kind==='support')<p>Send a verified account holder a sign-in reminder when staff reply to their ticket. The ticket subject and reply stay in the customer account.</p>@endif
+@if($kind==='dispatch')<p>Email the recorded tracking reference when staff dispatch a website delivery order.</p>@endif
+@if($kind==='invoice')<p>Send an invoice summary when a website collection order has a linked POS sale and an issued invoice.</p>@endif
+@if($kind==='refund')<p>Send the refunded amount after staff record settlement and the linked credit note for a website collection order.</p>@endif
 @if($kind==='buy')<p>Applies to device and accessory collection orders.</p>@endif
 <form method="POST" action="{{ route('ra.website.customer-emails.update',$kind) }}">
 @csrf @method('PUT')
 <input type="hidden" name="kind" value="{{ $kind }}"><input type="hidden" name="revision" value="{{ $recover ? old('revision') : $row['revision'] }}">
 <label><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($recover ? old('enabled') : $row['enabled'])> Send this confirmation</label>
+@if($kind==='quote')
+<label><input type="hidden" name="issue_on_save" value="0"><input type="checkbox" name="issue_on_save" value="1" @checked($recover ? old('issue_on_save') : ($row['issue_on_save'] ?? false))> Email quotations when issued</label>
+@endif
 <p><label for="prefix-{{ $kind }}">Subject prefix (optional)</label><br>
 <input id="prefix-{{ $kind }}" name="subject_prefix" maxlength="70" value="{{ $recover ? old('subject_prefix') : $row['subject_prefix'] }}"></p>
 <p><label for="message-{{ $kind }}">Message from your shop (optional)</label><br>

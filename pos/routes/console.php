@@ -156,3 +156,7 @@ Artisan::command('ra:test-data {--shops=3,1 : Shop IDs} {--remove : Delete the t
         $this->info("Shop $shop: conditions ".(4 - $existing).' created ('.$existing.' already existed), 4 test products in '.$branches->count().' branch(es), test repairs ready.');
     }
 })->purpose('Create (or --remove) test data for the test system');
+
+\Illuminate\Support\Facades\Schedule::command('ra:process-support-replies')->everyMinute()->withoutOverlapping(5);
+\Illuminate\Support\Facades\Schedule::command('ra:process-storefront-financial-notices')->everyMinute()->withoutOverlapping(5);
+\Illuminate\Support\Facades\Schedule::command('ra:process-issued-repair-quotes')->everyMinute()->withoutOverlapping(5);

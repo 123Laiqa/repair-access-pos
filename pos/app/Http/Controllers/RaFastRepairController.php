@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\RaCounterBookingEmail;
 use App\Models\{RaBranch, RaShop};
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -262,7 +263,8 @@ class RaFastRepairController extends Controller
             ->whereNotNull('device_type_id')->whereNotNull('device_brand_id')->orderBy('model')
             ->get(['id','model','brand','device_type_id','device_brand_id']);
         $repairTypes=DB::table('ra_repair_type_names')->orderBy('name')->get(['id','name']);
-        return view('ra.operations.quick_repair',compact('branches','customers','technicians','modes','preferences','deviceTypes','deviceBrands','deviceModels','repairTypes')+['names'=>self::NAMES]);
+        $receiptDefault = RaCounterBookingEmail::receiptDefault($shop);
+        return view('ra.operations.quick_repair',compact('receiptDefault','branches','customers','technicians','modes','preferences','deviceTypes','deviceBrands','deviceModels','repairTypes')+['names'=>self::NAMES]);
     }
 
     public function quickCreate(Request $request)
@@ -270,6 +272,8 @@ class RaFastRepairController extends Controller
         $shop=$this->shop($request,['owner','manager','cashier']);
         $data=$request->validate([
             'branch_id'=>'required|integer','service_id'=>'required|integer',
+            'counter_booking_key'=>'required_if:booking_email_receipt,1|required_if:repair_status_consent,1|nullable|uuid',
+            'booking_email_receipt'=>'nullable|boolean','repair_status_consent'=>'nullable|boolean',
             'customer_id'=>'nullable|integer', 'customer_name'=>'nullable|string|max:160',
             'customer_phone'=>'nullable|string|max:40', 'customer_email'=>'nullable|email:rfc|max:254',
             'assigned_to'=>'nullable|integer','fulfilment_mode'=>['required',Rule::in(self::MODES)],
@@ -300,6 +304,9 @@ class RaFastRepairController extends Controller
             if(!$match)throw ValidationException::withMessages(['assigned_to'=>'This technician is not active in the selected branch.']);
         }
         $ticketId=DB::transaction(function()use($request,$shop,$branch,$data,$service,$customerId,$technicianId){
+            $key = $data['counter_booking_key'] ?? null;
+            $fingerprint = hash('sha256',json_encode([$request->user()->id,$data],JSON_THROW_ON_ERROR));
+            if ($key && ($original=RaCounterBookingEmail::replay($shop,$key,$fingerprint)) !== null) return $original;
             $method=DB::table('ra_repair_mode_settings')->where('ra_shop_id',$shop)
                 ->where('ra_branch_id',$branch->id)->where('mode',$data['fulfilment_mode'])
                 ->where('enabled',true)->lockForUpdate()->first();
@@ -319,6 +326,7 @@ class RaFastRepairController extends Controller
                 ])['customer_id'];
             }
             $ticketId=DB::table('ra_repairs')->insertGetId([
+                'counter_booking_key'=>$key,'counter_booking_hash'=>$key ? $fingerprint : null,
                 'ra_shop_id'=>$shop,'ra_branch_id'=>$branch->id,'ra_customer_id'=>$customerId,
                 'ra_repair_service_id'=>$service->id,'created_by'=>$request->user()->id,
                 'assigned_to'=>$technicianId?:null,'device_brand'=>$service->device_brand,
@@ -328,9 +336,13 @@ class RaFastRepairController extends Controller
                 'fulfilment_mode'=>$method->mode,'fulfilment_charge_pence'=>$method->charge_pence,
                 'status'=>'pending','created_at'=>now(),'updated_at'=>now(),
             ]);
-            DB::table('ra_repair_events')->insert(['ra_repair_id'=>$ticketId,'user_id'=>$request->user()->id,
+            $eventId=DB::table('ra_repair_events')->insertGetId(['ra_repair_id'=>$ticketId,'user_id'=>$request->user()->id,
                 'old_status'=>null,'new_status'=>'pending','note'=>'Fast counter booking: '.self::NAMES[$method->mode],
                 'created_at'=>now(),'updated_at'=>now()]);
+            if (!empty($data['booking_email_receipt']) || !empty($data['repair_status_consent'])) {
+                $shopName=(string)DB::table('ra_shops')->where('id',$shop)->value('name');
+                RaCounterBookingEmail::capture($request,$shop,(int)$branch->id,$customerId,$ticketId,$eventId,$data,$shopName);
+            }
             $this->audit($request,$shop,'repair.fast_created',['repair_id'=>$ticketId,'service_id'=>$service->id,
                 'method'=>$method->mode,'charge_pence'=>$method->charge_pence]);
             return $ticketId;

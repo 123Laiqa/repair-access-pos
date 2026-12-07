@@ -3,7 +3,7 @@
 @section('topbar', 'Manage Features')
 @section('content')
 <h1>Manage Features</h1>
-<p class="sub">Choose what your shop uses. You can return here to turn a feature back on.</p>
+<p class="sub">Turn shop modules and their navigation on or off. Disabled pages also reject direct access. Records remain saved. Some essential setup screens stay available.</p>
 <div class="grid two">
 @foreach($features as $key => $feature)
     <section class="card">

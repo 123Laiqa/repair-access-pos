@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Controllers;
+use App\Support\RaRepairEvidenceAccess as Access;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,29 +23,17 @@ final class RaW94RepairInvoiceDraftController extends Controller {
    'Current quote needs independently reviewed W99 customer-approval evidence');
  }
 
- private function scoped(Request $req, int $id): object {
-  $u=$req->user();
-  abort_unless($u && $u->ra_shop_id && $u->ra_status==='active' && !$u->trashed() && in_array($u->ra_role,['owner','manager'],true),403);
-  $shop=(int)$u->ra_shop_id;
-  abort_unless(DB::table('ra_shops')->where('id',$shop)->where('status','approved')->exists(),403);
-  $r=DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$shop)->first();abort_unless($r,404);
-  $branch=(int)$r->ra_branch_id;
-  abort_unless(DB::table('ra_branches')->where('id',$branch)->where('ra_shop_id',$shop)->where('is_active',1)->exists(),403);
-  if($u->ra_role==='manager') abort_unless(DB::table('ra_branch_user')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)->where('user_id',$u->id)->exists(),403);
-  abort_unless(DB::table('ra_customers')->where('id',$r->ra_customer_id)->where('ra_shop_id',$shop)->exists(),409,'Repair customer scope mismatch');
-  return $r;
- }
  public function show(Request $request,int $id) {
-  $repair=$this->scoped($request,$id);
+  $repair=Access::repair($request,$id);
   $ready=Schema::hasTable('ra_repair_invoice_drafts');
   $draft=$ready? DB::table('ra_repair_invoice_drafts')->where('ra_shop_id',$repair->ra_shop_id)->where('ra_branch_id',$repair->ra_branch_id)->where('ra_repair_id',$id)->first() : null;
-  return view('ra.operations.w94_repair_invoice_draft',compact('repair','draft','ready'));
+  $canRecord=Access::canRecord($request->user());
+  return view('ra.operations.w94_repair_invoice_draft',compact('repair','draft','ready','canRecord'));
  }
  public function store(Request $request,int $id) {
   $u=$request->user();
-  // An owner may deliberately create a non-issued draft; no cashier/manager financial write.
-  abort_unless($u && $u->ra_role==='owner',403);
-  $repair=$this->scoped($request,$id);
+  $repair=Access::repair($request,$id);
+  abort_unless(Access::canRecord($u),403);
   abort_unless(Schema::hasTable('ra_repair_invoice_drafts'),503,'W94 targeted migration pending');
   $request->validate(['ack'=>['required','accepted']]);
   DB::transaction(function()use($repair,$u){

@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\RaStorefrontPageCopy;
+use App\Services\StorefrontCatalogue;
+use App\Services\StorefrontHomeSections;
+use App\Services\StorefrontRequests;
+use App\Services\WebsiteFulfilment;
+use App\Support\RaDedicatedStorefront;
+use App\Support\RaStaffPortalOrigin;
+use App\Support\StorefrontTenant;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+final class RaDedicatedStorefrontController extends Controller
+{
+    private function customer(Request $request): void
+    {
+        abort_unless($request->attributes->get(RaDedicatedStorefront::CUSTOMER) === true, 404);
+    }
+
+    private function profile(int $shop, array $copy): array
+    {
+        $profile = \App\Services\RaStorefrontPublicContact::profile($shop, StorefrontTenant::publicProfile());
+        $name = trim((string) $profile['name']);
+        $profile['name'] = $copy['brand_name'] ?? (strtolower($name) === 'phone fix zone' ? 'Phone Fix Zone' : $name);
+        return $profile + WebsiteFulfilment::profile($shop);
+    }
+
+    public function home(Request $request)
+    {
+        $this->customer($request);
+        $shop = RaDedicatedStorefront::shopId($request);
+        $copy = RaStorefrontPageCopy::forShop($shop);
+        $profile = $this->profile($shop, $copy);
+        $heading = $copy['headline'] ?? 'Life happens. Get connected again.';
+        $intro = $copy['intro'] ?? 'From cracked screens to battery problems, find the right service for your device.';
+        $canQuote = \Illuminate\Support\Facades\Route::has('storefront.repair-quotes.catalogue')
+            && \App\Services\ShopRepairQuotations::repairWebsiteEnabled($shop)
+            && \Illuminate\Support\Facades\Schema::hasTable(\App\Services\ShopRepairQuotations::OFFERS)
+            && \Illuminate\Support\Facades\Schema::hasTable(\App\Services\ShopRepairQuotations::HIDDEN)
+            && \App\Services\ShopRepairQuotations::publicOffers($shop)->exists();
+        $fields = ['profile'=>$profile, 'headline'=>$heading, 'intro'=>$intro, 'canQuote'=>$canQuote];
+        $nonce = base64_encode(random_bytes(24));
+        $template = file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
+        abort_if($template === false, 503);
+        return response(strtr($template, [
+            '__RA_NONCE__'=>$nonce,
+            '__RA_TITLE_HTML__'=>e($profile['name']),
+            '__RA_HEADING_HTML__'=>e($heading),
+            '__RA_INTRO_HTML__'=>e($intro),
+            '__RA_COPY_JSON__'=>json_encode($fields, JSON_THROW_ON_ERROR|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_INVALID_UTF8_SUBSTITUTE),
+            '__RA_TOKEN_HTML__'=>e($request->session()->token()),
+        ]))->header('Content-Type','text/html; charset=UTF-8')
+          ->header('X-Content-Type-Options','nosniff')
+          ->header('Referrer-Policy','strict-origin-when-cross-origin')
+          ->header('Content-Security-Policy',"script-src 'nonce-{$nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    }
+
+    public function journey(Request $request, string $journey)
+    {
+        $this->customer($request);
+        return redirect('https://'.RaStaffPortalOrigin::publicHost().'/#/'.$journey);
+    }
+
+    public function accountScript(Request $request)
+    {
+        $this->customer($request);
+        return response()->file(resource_path('views/ra/website/dedicated-account.js'), [
+            'Content-Type'=>'application/javascript; charset=UTF-8', 'X-Content-Type-Options'=>'nosniff',
+        ]);
+    }
+
+    public function catalogue(Request $request)
+    {
+        $this->customer($request);
+        $shop = RaDedicatedStorefront::shopId($request);
+        $items = StorefrontCatalogue::items(true);
+        return response()->json(['items'=>$items, 'homeSections'=>StorefrontHomeSections::publicSections($shop, $items),
+            'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))]);
+    }
+
+    public function submit(Request $request)
+    {
+        $this->customer($request);
+        abort_unless($request->headers->get('Origin') === 'https://'.RaStaffPortalOrigin::publicHost()
+            && $request->isJson(),403);
+        $sessionKey = 'public-pos-shop:'.hash('sha256', $request->session()->getId());
+        $originKey = 'public-pos-source:'.hash('sha256',(string)$request->ip());
+        if (RateLimiter::tooManyAttempts($sessionKey,45) || RateLimiter::tooManyAttempts($originKey,1200)) {
+            return response()->json(['error'=>'Too many requests. Please try again in a minute.'],429);
+        }
+        RateLimiter::hit($sessionKey,60);
+        RateLimiter::hit($originKey,60);
+        $raw = $request->getContent();
+        if (strlen($raw)>16384) {
+            return response()->json(['error'=>'Request too large.'],413);
+        }
+        $data = json_decode($raw,true);
+        if (!is_array($data)) {
+            return response()->json(['error'=>'Please check the form.'],422);
+        }
+        if (($data['action'] ?? null) === 'status') {
+            $ref = $data['ref'] ?? null;
+            $email = $data['email'] ?? null;
+            if (!is_string($ref) || !is_string($email) || strlen($ref)>32 || strlen($email)>200) {
+                return response()->json(['error'=>'Check the reference and email.'],422);
+            }
+            $row = StorefrontRequests::table()->where('ra_shop_id', StorefrontTenant::shop())
+                ->where('reference', strtoupper(trim($ref)))->where('customer_email', strtolower(trim($email)))->first();
+            if (!$row) {
+                return response()->json(['error'=>'No matching reference and email.'],404);
+            }
+            $status = $row->kind === 'repair'
+                ? DB::table('ra_public_repair_requests')->where('ra_shop_id',$row->ra_shop_id)
+                    ->where('ra_branch_id',$row->ra_branch_id)->where('reference',$row->reference)->value('status')
+                : $row->status;
+            return response()->json(['status'=>$status, 'ref'=>$row->reference]);
+        }
+        try {
+            return response()->json(StorefrontRequests::submit($data));
+        } catch (ValidationException $e) {
+            return response()->json(['error'=>collect($e->errors())->flatten()->first()],422);
+        } catch (Throwable $e) {
+            report($e);
+            return response()->json(['error'=>'Temporarily unavailable. Retry with the same details.'],503);
+        }
+    }
+}

@@ -579,3 +579,19 @@ Route::middleware(['auth', \App\Http\Middleware\RaRequireShopFeature::class.':ro
         Route::post('/refresh', 'refresh')->middleware('throttle:12,1')->name('tracking');
         Route::get('/label', 'label')->middleware('throttle:12,1')->name('label');
     });
+
+// Customer Support v1: POS staff inbox, separate from platform /support.
+Route::middleware('auth')->prefix('pos/customer-support')->controller(\App\Http\Controllers\RaCustomerSupportStaffController::class)->group(function () {
+    Route::get('/', 'index')->name('ra.customer-support.staff');
+    Route::get('{id}', 'show')->whereNumber('id')->name('ra.customer-support.staff.show');
+    Route::post('{id}/reply', 'reply')->whereNumber('id')->name('ra.customer-support.staff.reply');
+});
+
+// Public catalogue images on the shared staff gateway use the ordinary authenticated shop session.
+Route::get('/pos/published-catalogue/{shop}/{kind}/{filename}', \App\Http\Controllers\RaStaffPublishedCatalogueImageController::class)
+    ->middleware('auth')->whereNumber('shop')->where('kind', '[A-Za-z0-9_-]+')
+    ->where('filename', '[A-Za-z0-9_-]+\.(?i:jpe?g|png|webp)')->name('ra.staff.published_catalogue');
+
+require __DIR__.'/ra_dedicated_storefront.php';
+
+require __DIR__.'/shop-repair-quotations.php';

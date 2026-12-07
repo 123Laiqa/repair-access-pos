@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\Request;
+
+final class RaPortalHosts
+{
+    public const REQUEST_KEY = 'ra_portal';
+    public const STAFF = 'staff';
+    public const OPERATOR = 'operator';
+
+    public static function enabled(): bool
+    {
+        return config('ra_portals.enabled') === true;
+    }
+
+    public static function host(string $portal): string
+    {
+        return strtolower(trim((string) config('ra_portals.'.$portal.'_host')));
+    }
+
+    public static function purpose(Request $request): ?string
+    {
+        $staff = self::host(self::STAFF);
+        $operator = self::host(self::OPERATOR);
+        foreach ([$staff, $operator] as $domain) {
+            abort_unless(str_contains($domain, '.') && filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME), 503);
+        }
+        abort_if($staff === $operator, 503);
+
+        return match (strtolower($request->getHost())) {
+            $staff => self::STAFF,
+            $operator => self::OPERATOR,
+            default => null,
+        };
+    }
+
+    public static function allowsActor(?string $portal, object $user): bool
+    {
+        if ($portal === null) {
+            return true;
+        }
+        if ($user->ra_status !== 'active' || $user->trashed()) {
+            return false;
+        }
+        return $portal === self::OPERATOR
+            ? $user->ra_role === 'super_admin'
+            : (bool) $user->ra_shop_id && in_array($user->ra_role, ['owner', 'manager', 'cashier', 'technician'], true);
+    }
+
+    public static function reservedForPortal(string $domain): bool
+    {
+        // The origin, the original Phone Fix Zone address and every registered shop-branded POS address.
+        if (RaFrontendSites::reserved($domain)) {
+            return true;
+        }
+        if (!self::enabled()) {
+            return false;
+        }
+        foreach ([self::STAFF, self::OPERATOR] as $portal) {
+            if ($domain === StorefrontTenant::normalise(self::host($portal))) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

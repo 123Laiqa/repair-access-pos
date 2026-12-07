@@ -37,6 +37,7 @@ final class WebsiteCustomerEmailsController extends Controller
         abort_unless(isset(Receipts::KINDS[$kind]), 404);
         $input = $request->validate([
             'enabled' => ['required','boolean'], 'revision' => ['required','integer','min:0','max:2147483646'],
+            'issue_on_save' => ['sometimes','boolean'],
             'subject_prefix' => ['nullable','string','max:70','not_regex:/[[:cntrl:]<>]/u'],
             'message' => ['nullable','string','max:700','not_regex:/[<>\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u'],
         ]);

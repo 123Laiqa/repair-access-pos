@@ -2,21 +2,21 @@
 @section('title','Repair quote decision evidence')
 @section('topbar','Repair quote decision evidence')
 @section('content')
-<div class="page-head"><div><div class="eyebrow">RETAIL REPAIR #{{ $repair->id }}</div><h1>Customer quote decision — evidence review</h1><p class="muted">Staff-entered customer approval or decline, independently reviewed by another Owner.</p></div><a class="btn light" href="{{ route('ra.w91.repair_review.index') }}">Repair Review Hub</a></div>
+<div class="page-head"><div><div class="eyebrow">RETAIL REPAIR #{{ $repair->id }}</div><h1>Customer quote decision — evidence review</h1><p class="muted">An authorised cashier, manager or Owner records the customer’s approval or decline. A different Owner reviews the evidence.</p></div><a class="btn light" href="{{ route('ra.w91.repair_review.index') }}">Repair Review Hub</a></div>
 <div class="card"><h2>Internal evidence only — handover HOLD</h2><p>Quote: <strong>£{{ number_format(((int)$repair->quote_pence)/100,2) }}</strong>. Recording a decision does not create a customer digital signature, issue an invoice, capture a payment, approve an amount change or unlock W84 handover.</p>
 @if(!$ready)
 <p><strong>W99 migration pending.</strong> No records can be entered.</p>
 @else
 @if(session('success'))<p>{{ session('success') }}</p>@endif
 @if($errors->any())<p>{{ $errors->first() }}</p>@endif
-@if(auth()->user()->ra_role === 'owner')
+@if($canRecord)
 <h3>Record actual customer communication</h3><form method="POST" action="{{ route('ra.w99.quote_decision.record',$repair->id) }}">@csrf
 <label>Customer decision <select name="decision" required><option value="approved">Approved</option><option value="declined">Declined</option></select></label>
 <label>Evidence channel <select name="channel" required><option value="in_person">In person</option><option value="phone">Phone</option><option value="email">Email</option><option value="sms">SMS</option><option value="other">Other</option></select></label>
 <label>Genuine communication reference <input type="text" name="evidence_reference" minlength="5" maxlength="160" required></label>
 <label>Customer communication notes (20+ chars) <textarea name="evidence_note" minlength="20" maxlength="2000" required></textarea></label>
 <label><input type="checkbox" name="ack" value="1" required> I have reviewed actual customer communication. This is internal evidence, not electronic customer signature.</label>
-<button class="btn primary" type="submit">Record evidence for second-Owner review</button></form>
+<button class="btn primary" type="submit">Record evidence for independent Owner review</button></form>
 @endif
 @endif</div>
 <div class="card"><h2>Recorded evidence</h2>

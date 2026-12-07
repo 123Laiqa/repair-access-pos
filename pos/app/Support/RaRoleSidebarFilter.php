@@ -86,10 +86,26 @@ final class RaRoleSidebarFilter
         if (!$user) return '';
         $role=(string)($user->ra_role??'');
         $supplier=$role==='owner' && self::isSupplier((int)($user->ra_shop_id??0));
+        $retailStates = [];
+        if ($role !== 'super_admin' && !empty($user->ra_shop_id)) {
+            try { $retailStates = \App\Support\RaShopFeatures::states((int)$user->ra_shop_id); }
+            catch (\Throwable $e) { report($e); }
+        }
         $filtered=preg_replace_callback('~<a\b(?=[^>]*class=["\'][^"\']*\bnav-link\b)[^>]*>.*?</a>~is',
-            static function($m)use($role,$supplier,$user){
+            static function($m)use($role,$supplier,$user,$retailStates){
                 if (!preg_match('~\bhref=["\']([^"\']*)["\']~i', $m[0],$href)) return '';
                 $path=self::path($href[1]);
+                $feature = \App\Support\RaRetailFeatureMap::key($path);
+                if ($path === '/pos/catalog') {
+                    $query = (string)(parse_url(html_entity_decode($href[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), PHP_URL_QUERY) ?? '');
+                    parse_str($query, $params);
+                    $feature = ($params['tab'] ?? null) === 'intakes' ? 'retail-buyback' : 'retail-catalogue';
+                }
+                if ($path === '/pos/checkout') {
+                    parse_str((string)(parse_url(html_entity_decode($href[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), PHP_URL_QUERY) ?? ''), $params);
+                    if ($role !== 'super_admin' && ($params['channel'] ?? null) === 'accessories' && !($retailStates['retail-accessories']['enabled'] ?? false)) return '';
+                }
+                if ($role !== 'super_admin' && $feature !== null && !($retailStates[$feature]['enabled'] ?? false)) return '';
                 $module = RaW118ModuleAccess::pathKey($path);
                 if ($module !== null) return RaW118ModuleAccess::allows($user,$module)?$m[0]:'';
                 return self::allowed($path,$role,$supplier)?$m[0]:'';

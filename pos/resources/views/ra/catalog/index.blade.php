@@ -31,14 +31,27 @@
 @if($errors->any())<div class="ra-feedback" role="alert"><strong>Unable to save changes:</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 <div class="pagehead"><div><div class="eyebrow">STORE CATALOGUE</div><h1>Product Catalogue</h1><p class="sub">Choose one task. Add categories, models, repairs and products without a long form.</p></div><a class="btn light" href="{{ route('ra.products') }}">Products & Stock</a></div>
 <div class="ra-guide"><strong>Quick setup:</strong> Choose category → device/model → repair service or product. Successful saves take you to the next step. Use <strong>Manage Catalogue</strong> to edit, update or remove records.</div>
+@php
+    $raCatalogFlags = \App\Support\RaShopFeatures::states((int)auth()->user()->ra_shop_id);
+    $raShowCatalogue = $raCatalogFlags['retail-catalogue']['enabled'] ?? false;
+    $raShowBuyback = $raCatalogFlags['retail-buyback']['enabled'] ?? false;
+@endphp
+<style>
+@if(!$raShowCatalogue)
+.ra-panel:not([data-panel="intakes"]), .ra-tab:not([data-tab="intakes"]) { display: none!important; }
+@endif
+@if(!$raShowBuyback)
+.ra-panel[data-panel="intakes"], .ra-tab[data-tab="intakes"] { display: none!important; }
+@endif
+</style>
 <div class="ra-catalog-tabs" role="tablist" aria-label="Catalogue sections">
-<button type="button" class="ra-tab" data-tab="categories">Categories</button>
-<button type="button" class="ra-tab" data-tab="devices">Devices & Models</button>
-<button type="button" class="ra-tab" data-tab="repairs">Repair Types</button>
-<button type="button" class="ra-tab" data-tab="buy">Buy Products</button>
-<button type="button" class="ra-tab" data-tab="accessories">Accessories</button>
-<button type="button" class="ra-tab" data-tab="intakes">Customer Buyback</button>
-<button type="button" class="ra-tab" data-tab="manage">Manage Catalogue</button>
+@if($raShowCatalogue)<button type="button" class="ra-tab" data-tab="categories">Categories</button>@endif
+@if($raShowCatalogue)<button type="button" class="ra-tab" data-tab="devices">Devices & Models</button>@endif
+@if($raShowCatalogue)<button type="button" class="ra-tab" data-tab="repairs">Repair Types</button>@endif
+@if($raShowCatalogue)<button type="button" class="ra-tab" data-tab="buy">Buy Products</button>@endif
+@if($raShowCatalogue)<button type="button" class="ra-tab" data-tab="accessories">Accessories</button>@endif
+@if($raShowBuyback)<button type="button" class="ra-tab" data-tab="intakes">Customer Buyback</button>@endif
+@if($raShowCatalogue)<button type="button" class="ra-tab" data-tab="manage">Manage Catalogue</button>@endif
 </div>
 @if($canEdit)
 <section class="ra-panel" data-panel="categories" hidden><div class="ra-guide">Select Repairs, Buy or Accessories. Leave Parent Category empty for a main category; choose a main category to create a subcategory.</div><div class="card" id="categories"><h2>Categories & subcategories</h2><p class="tiny">Examples: Buy → Phones → Smartphones, Accessories → Audio → Earbuds, Repairs → Phones → Screen.</p><form method="POST" enctype="multipart/form-data" action="{{ route('ra.catalog.category') }}">@csrf
@@ -125,8 +138,12 @@
 <option value="{{ $value }}" @selected($buybackValue('payment_method', 'cash') === $value)>{{ $label }}</option>
 @endforeach
 </select></div>
+@if(config('ra_buyback.hold_until_verified',false))
+<div class="field full"><label>Signed seller declaration reference * <input name="seller_declaration_reference" required minlength="5" maxlength="160" value="{{ $buybackValue('seller_declaration_reference') }}"></label></div>
+<div class="field full"><label><input type="checkbox" name="seller_ownership_declared" value="1" required> Seller declared ownership and consent to sell (retain signed evidence)</label></div>
+@endif
 <div class="field full"><label for="intake-notes">Inspection / provenance notes</label><textarea id="intake-notes" name="notes" maxlength="2000">{{ $buybackValue('notes') }}</textarea></div>
-</div><button class="btn">Record buyback &amp; add serialised stock</button></form></div>
+</div><button class="btn">Record buyback{{ config('ra_buyback.hold_until_verified',false) ? ' for verification' : ' & add serialised stock' }}</button></form></div>
 <div class="card"><h2>Recent customer buybacks</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Product</th><th>Trade-in condition</th><th>Acquisition</th><th>Method</th></tr></thead><tbody>@forelse($intakes as $b)<tr><td>#{{ $b->id }}</td><td>{{ $b->product_name }}</td><td>{{ $b->trade_condition_name ?? '—' }}</td><td>£{{ number_format($b->acquisition_pence/100,2) }}</td><td>{{ str_replace('_',' ',$b->payment_method) }}</td></tr>@empty<tr><td colspan="5">No customer buybacks recorded.</td></tr>@endforelse</tbody></table></div></div>
 </section>
 <section class="ra-panel" data-panel="manage" hidden>
@@ -204,7 +221,7 @@
   if(status)status.textContent=`Showing ${visible} of ${total} records`;
  }
  search?.addEventListener('input',filterCatalogue);filterCatalogue();
- const valid=['categories','devices','repairs','buy','accessories','intakes','manage'];
+ const valid=Array.from(document.querySelectorAll('.ra-catalog-tabs [data-tab]')).map(b=>b.dataset.tab);
  const intakeCustomer=document.getElementById('intake-customer');
  const intakeFields=document.getElementById('intake-new-customer');
  intakeCustomer?.addEventListener('change',()=>{
@@ -259,7 +276,7 @@
   valuation.form.addEventListener('submit',event=>{if (restoringOffer) event.preventDefault();});
   loadConditions(valuation.dataset.previous);
  }
- const initialTab=@json(old('buyback_form') ? 'intakes' : null)||new URLSearchParams(location.search).get('tab')||location.hash.substring(1);show(valid.includes(initialTab)?initialTab:'categories');
+ const initialTab=@json(old('buyback_form') ? 'intakes' : null)||new URLSearchParams(location.search).get('tab')||location.hash.substring(1);show(valid.includes(initialTab)?initialTab:(valid[0]||'categories'));
 })();
 </script>
 @endsection

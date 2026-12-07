@@ -15,26 +15,33 @@
 @media(max-width:1100px){.counter-deck{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){.counter-deck{gap:8px}.counter-deck a{padding:12px}.counter-deck strong{font-size:16px}}
 </style>
+@php $raRetail = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id); @endphp
 @if(in_array(auth()->user()->ra_role,['owner','manager','cashier'],true))
 <nav class="counter-deck" aria-label="Counter shortcuts">
+    @if($raRetail['retail-repairs']['enabled'])
     <a href="{{ route('ra.fast_repair') }}" style="--ink:#12568d;--tint:#eaf4ff;--edge:#c7dced">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4 4 4-4a7 7 0 0 1-9 9l-6 6a2 2 0 0 1-3-3l6-6a7 7 0 0 1 8-9z"/></svg>
         <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Book Repair</strong><small>Book a customer device for repair.</small>
     </a>
-@if(in_array(auth()->user()->ra_role,['owner','manager'],true))
+    @endif
+@if(in_array(auth()->user()->ra_role,['owner','manager'],true) && $raRetail['retail-buyback']['enabled'])
     <a href="{{ route('ra.catalog.index',['tab'=>'intakes']) }}" style="--ink:#96500c;--tint:#fff2dd;--edge:#ead9be">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m-4-4 4 4 4-4M3 15v5h18v-5"/></svg>
         <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Device In</strong><small>Buy a device from a customer.</small>
     </a>
 @endif
+    @if($raRetail['retail-checkout']['enabled'])
     <a href="{{ route('ra.checkout') }}" style="--ink:#146b51;--tint:#e6f6ee;--edge:#c5e0d4">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M3 15v5h18v-5"/></svg>
         <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Device Out</strong><small>Sell a device at checkout.</small>
     </a>
+    @endif
+    @if($raRetail['retail-checkout']['enabled'] && $raRetail['retail-accessories']['enabled'])
     <a href="{{ route('ra.checkout',['channel'=>'accessories']) }}" style="--ink:#684492;--tint:#f3edfc;--edge:#ded1ef">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-4a8 8 0 0 1 16 0v4"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></svg>
         <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Buy Accessories</strong><small>Sell accessories at checkout.</small>
     </a>
+    @endif
 </nav>
 @endif
     <div class="pagehead"><div><div class="eyebrow">Shop Workspace</div><h1>Welcome to {{ $shop->name }}</h1><p class="sub">Your daily operations, team and branch management in one place.</p></div><span class="pill approved">Account approved</span></div>
@@ -52,18 +59,18 @@
         <div class="stat"><span class="stat-icon">♙</span><div class="label">Customers</div><strong>{{ $customerCount }}</strong><span class="hint">Shop-wide customer records</span></div>
     </div>
     <div class="card" style="margin-top:22px"><h2>Daily shop actions</h2><div class="quick">
-    @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier']))
+    @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier']) && $raRetail['retail-checkout']['enabled'])
         <a class="btn" href="{{ route('ra.checkout') }}">Open checkout →</a>
     @endif
-    @if(in_array(auth()->user()->ra_role,['owner','manager','cashier']))
+    @if(in_array(auth()->user()->ra_role,['owner','manager','cashier']) && $raRetail['retail-repairs']['enabled'])
     <a class="btn" href="{{ route('ra.fast_repair') }}">＋ New Repair Booking →</a>
     @endif
-    <a class="btn soft" href="{{ route('ra.repairs') }}">Repair tickets →</a>
-    <a class="btn soft" href="{{ route('ra.customers') }}">Customers →</a>
-    <a class="btn soft" href="{{ route('ra.products') }}">Products →</a>
+    @if($raRetail['retail-repairs']['enabled'])<a class="btn soft" href="{{ route('ra.repairs') }}">Repair tickets →</a>@endif
+    @if($raRetail['retail-customers']['enabled'])<a class="btn soft" href="{{ route('ra.customers') }}">Customers →</a>@endif
+    @if($raRetail['retail-catalogue']['enabled'])<a class="btn soft" href="{{ route('ra.products') }}">Products →</a>@endif
     @if(in_array(auth()->user()->ra_role, ['owner','manager']))
-        <a class="btn soft" href="{{ route('ra.inventory') }}">Inventory →</a>
-        <a class="btn soft" href="{{ route('ra.support') }}">Support →</a>
+        @if($raRetail['retail-stock']['enabled'])<a class="btn soft" href="{{ route('ra.inventory') }}">Inventory →</a>@endif
+        @if($raRetail['retail-support']['enabled'])<a class="btn soft" href="{{ route('ra.support') }}">Support →</a>@endif
     @endif
 </div><p class="tiny">Checkout records cash or card and bank payments already received through an external provider.</p></div>
 <div class="feature" style="margin-top:22px"><b>Build your shop workspace</b><p class="sub">Add locations, create staff access and set up your team before importing products and repairs.</p><div class="quick"><a href="{{ route('ra.branches') }}" class="btn">Manage branches →</a>@if(auth()->user()->ra_role === 'owner')<a href="{{ route('ra.staff') }}" class="btn soft">Manage staff →</a>@endif</div></div>

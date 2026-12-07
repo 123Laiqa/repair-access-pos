@@ -423,9 +423,9 @@ class RaOperationsController extends Controller
     }
 
     // Called only after a scoped web collection has locked its immutable order snapshot.
-    public function completeReservedSale(Request $request, array $quotedPrices)
+    public function completeReservedSale(Request $request, array $quotedPrices, ?int $postageId = null)
     {
-        return $this->recordSale($request, $quotedPrices);
+        return $this->recordSale($request, $quotedPrices, null, $postageId);
     }
 
     /** Shared saved-price/tax calculation; callers must hold the product locks. */
@@ -523,7 +523,7 @@ class RaOperationsController extends Controller
         return $this->recordSale($internal, null, $attempt);
     }
 
-    private function recordSale(Request $request, ?array $quotedPrices = null, ?object $stripeAttempt = null)
+    private function recordSale(Request $request, ?array $quotedPrices = null, ?object $stripeAttempt = null, ?int $postageId = null)
     {
         $shopId=$this->member($request,['owner','manager','cashier']);
         $data=$request->validate([
@@ -582,7 +582,7 @@ class RaOperationsController extends Controller
         if ($originalReturnId !== null) $checkoutPayload['original_return_id']=$originalReturnId;
         if ($split) { $checkoutPayload['tenders']=$normalizedTenders; $checkoutPayload['allow_balance_due']=$allowBalanceDue; }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -663,6 +663,7 @@ class RaOperationsController extends Controller
             }
             $stocks=[];
             foreach($products->keys()->sort()->values() as $id){
+                if ($postageId===(int)$id) continue;
                 DB::table('ra_stocks')->insertOrIgnore(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
                     'ra_product_id'=>$id,'quantity'=>0,'created_at'=>now(),'updated_at'=>now()]);
                 $stocks[$id]=DB::table('ra_stocks')->where('ra_shop_id',$shopId)
@@ -670,6 +671,10 @@ class RaOperationsController extends Controller
             }
             foreach($lines as $line){
                 $p=$line['product'];
+                if ($postageId===(int)$p->id) {
+                    if (!$quotedPrices || $p->serialized || $p->publish_website || $line['qty']!==1) throw ValidationException::withMessages(['items'=>'Check the saved delivery charge.']);
+                    continue;
+                }
                 // W141_SHARED_RESERVATION_GUARD: POS may sell only unreserved branch stock.
                 $held = (int) DB::table('ra_stripe_stock_reservations')
                     ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
@@ -734,6 +739,7 @@ class RaOperationsController extends Controller
                         'margin_pence'=>$line['margin_pence'],'vat_pence'=>$line['vat'],
                         'created_at'=>now(),'updated_at'=>now()]);
                 }
+                if ($postageId===(int)$p->id) continue;
                 DB::table('ra_stocks')->where('id',$stocks[$p->id]->id)->decrement('quantity',$line['qty'],['updated_at'=>now()]);
                 DB::table('ra_stock_movements')->insert(['ra_shop_id'=>$shopId,
                     'ra_branch_id'=>$branch->id,'ra_product_id'=>$p->id,'ra_sale_id'=>$saleId,

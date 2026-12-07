@@ -2,6 +2,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\{User, RaShop, RaBranch};
+use App\Support\RaPortalHosts;
+use App\Support\RaDedicatedStorefront;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth, DB, Hash, RateLimiter};
 use Illuminate\Support\Str;
@@ -62,6 +64,9 @@ class RaController extends Controller
 
     public function home(Request $request)
     {
+        if ($request->attributes->get(RaDedicatedStorefront::CUSTOMER) === true) {
+            return app(RaDedicatedStorefrontController::class)->home($request);
+        }
         if (!Auth::check()) return redirect()->route('ra.login');
         if ($request->user()->ra_status !== 'active') {
             Auth::logout();
@@ -82,7 +87,12 @@ class RaController extends Controller
         if (RateLimiter::tooManyAttempts($key, 5)) {
             return back()->withErrors(['email' => 'Too many attempts. Please try again later.']);
         }
-        if (!Auth::attempt($data)) {
+        $portal = $request->attributes->get(RaPortalHosts::REQUEST_KEY);
+        $valid = $portal === null
+            ? Auth::attempt($data)
+            : Auth::attemptWhen($data, fn (User $user) => RaPortalHosts::allowsActor($portal, $user)
+                && RaDedicatedStorefront::staffMaySignIn($request, $user));
+        if (!$valid) {
             RateLimiter::hit($key, 60);
             return back()->withErrors(['email' => 'Invalid credentials.'])->onlyInput('email');
         }
@@ -92,6 +102,7 @@ class RaController extends Controller
         }
         RateLimiter::clear($key);
         $request->session()->regenerate();
+        if (RaDedicatedStorefront::brandedStaff($request)) return $this->home($request);
         return redirect()->route('ra.home');
     }
 

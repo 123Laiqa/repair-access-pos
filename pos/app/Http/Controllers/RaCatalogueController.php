@@ -124,6 +124,8 @@ class RaCatalogueController extends Controller {
    'trade_valuation_id' => 'nullable|integer|min:1',
    'serial' => 'required|string|max:120', 'acquisition_price' => 'required|numeric|min:0|max:1000000',
    'payment_method' => 'required|in:cash,bank_transfer,other', 'notes' => 'nullable|string|max:2000',
+   'seller_ownership_declared' => config('ra_buyback.hold_until_verified',false) ? 'accepted' : 'nullable',
+   'seller_declaration_reference' => config('ra_buyback.hold_until_verified',false) ? 'required|string|min:5|max:160' : 'nullable|string|max:160',
   ]);
   $product = $this->scoped('ra_products', $shop, $d['product_id'], false);
   $detail = DB::table('ra_catalog_product_details')->where('ra_shop_id', $shop)->where('product_id', $product->id)->first();
@@ -135,6 +137,7 @@ class RaCatalogueController extends Controller {
   $records = app(RaCustomerRecords::class);
   try {
    DB::transaction(function () use ($r, $shop, $d, $product, $customerId, $serial, $contact, $records) {
+    $holdForReview = (bool) config('ra_buyback.hold_until_verified', false);
     $purchasePence=$this->money($d['acquisition_price']);
     $rate=null;
     if (isset($d['trade_valuation_id'])) {
@@ -160,11 +163,12 @@ class RaCatalogueController extends Controller {
     try {
      $unit = DB::table('ra_serial_units')->insertGetId([
       'ra_shop_id' => $shop, 'ra_branch_id' => $branch->id, 'ra_product_id' => $product->id,
-      'serial' => $serial, 'status' => 'in_stock', 'created_at' => now(), 'updated_at' => now(),
+      'serial' => $serial, 'status' => $holdForReview ? 'pending_verification' : 'in_stock', 'created_at' => now(), 'updated_at' => now(),
      ]);
     } catch (UniqueConstraintViolationException $exception) {
      throw ValidationException::withMessages(['serial' => 'IMEI or serial already exists in this shop.']);
     }
+    if (!$holdForReview) {
     $stockKey = ['ra_shop_id' => $shop, 'ra_branch_id' => $branch->id, 'ra_product_id' => $product->id];
     DB::table('ra_stocks')->insertOrIgnore($stockKey + ['quantity' => 0, 'created_at' => now(), 'updated_at' => now()]);
     DB::table('ra_stocks')->where($stockKey)->increment('quantity', 1, ['updated_at' => now()]);
@@ -172,13 +176,23 @@ class RaCatalogueController extends Controller {
      'user_id' => $r->user()->id, 'quantity_change' => 1, 'reason' => 'purchase', 'serial' => $serial,
      'created_at' => now(), 'updated_at' => now(),
     ]);
-    DB::table('ra_catalog_buy_intakes')->insert([
+    }
+    $intakeId=DB::table('ra_catalog_buy_intakes')->insertGetId([
      'ra_shop_id' => $shop, 'ra_branch_id' => $branch->id, 'product_id' => $product->id,
      'customer_id' => $customerId, 'created_by' => $r->user()->id, 'serial_unit_id' => $unit,
      'imei_serial' => $serial, 'acquisition_pence' => $purchasePence,
      'trade_valuation_id' => $rate->id ?? null, 'trade_condition_name' => $rate->condition_name ?? null,
-     'payment_method' => $d['payment_method'], 'notes' => $d['notes'] ?? null, 'created_at' => now(), 'updated_at' => now(),
+     'payment_method' => $d['payment_method'], 'status' => $holdForReview ? 'pending_verification' : 'recorded',
+     'notes' => $d['notes'] ?? null, 'created_at' => now(), 'updated_at' => now(),
     ]);
+    if ($holdForReview) {
+     DB::table('ra_buyback_release_evidence')->insert([
+      'ra_catalog_buy_intake_id'=>$intakeId,'ra_shop_id'=>$shop,'ra_branch_id'=>$branch->id,
+      'ra_serial_unit_id'=>$unit,'intake_actor_id'=>$r->user()->id,
+      'seller_ownership_declared'=>true,'seller_declaration_reference'=>trim($d['seller_declaration_reference']),
+      'status'=>'pending','created_at'=>now(),'updated_at'=>now(),
+     ]);
+    }
    }, 3);
   } catch (ValidationException $exception) {
    if ($newCustomer && isset($exception->errors()['duplicate_review']) && !$r->expectsJson()) {
@@ -191,7 +205,9 @@ class RaCatalogueController extends Controller {
    throw $exception;
   }
   return redirect()->route('ra.catalog.index', ['tab' => 'intakes'])
-   ->with('message', 'Customer buyback recorded and serialised unit added to branch stock.');
+   ->with('message', config('ra_buyback.hold_until_verified', false)
+    ? 'Customer buyback recorded for verification. Device is NOT available for sale.'
+    : 'Customer buyback recorded and serialised unit added to branch stock.');
  }
 
  // V1.9.2: tenant-scoped catalogue management. Never remove stock or transactional history.
@@ -227,6 +243,7 @@ class RaCatalogueController extends Controller {
   $shop=$this->shop($r,true);
   DB::transaction(function()use($shop,$id){
    app(RaTradeConditions::class)->guardCatalogueRemoval($shop,'model',$id,'device');
+   \App\Services\ShopRepairQuotations::guardModelRemoval($shop,$id);
    $this->scoped('ra_catalog_devices',$shop,$id,false);
    $used=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('device_id',$id)->exists()
       || DB::table('ra_catalog_repair_types')->where('ra_shop_id',$shop)->where('device_id',$id)->exists()

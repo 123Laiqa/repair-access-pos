@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Services\RaW82ReviewedInvoiceHandoverPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -35,11 +36,8 @@ class RaW82RepairQcHandoverController extends Controller
             $approval=DB::table('ra_repair_qc_approvals')->where('ra_shop_id',$ticket->ra_shop_id)->where('ra_repair_id',$id)->first();
             $handover=DB::table('ra_repair_handovers')->where('ra_shop_id',$ticket->ra_shop_id)->where('ra_repair_id',$id)->first();
         }
-        $due=$this->amountDue($ticket);
-        $payingSale=$ready?$this->payingSale($ticket,$due):null;
-        $outstanding=$ready?max(0,$due-$this->paidPence($ticket)):$due;
-        $canRelease=$this->canApprove($r);
-        return view('ra.operations.w82_repair_qc_handover',compact('ticket','ready','checks','approval','handover','due','payingSale','canRelease','outstanding'));
+        $due=RaW82ReviewedInvoiceHandoverPolicy::agreedTotal($ticket);
+        return view('ra.operations.w82_repair_qc_handover',compact('ticket','ready','checks','approval','handover','due'));
     }
     public function record(Request $r,int $id)
     {
@@ -73,12 +71,6 @@ class RaW82RepairQcHandoverController extends Controller
         },3);
         return redirect()->route('ra.w82.qc.show',$id)->with('message','QC approval recorded. No repair status changed.');
     }
-    /** Amount the customer owes for this repair: the agreed quote plus any delivery/fulfilment charge. */
-    private function amountDue(object $ticket): int
-    {
-        return (int) $ticket->quote_pence + (int) ($ticket->fulfilment_charge_pence ?? 0);
-    }
-
     /** Completed, non-voided POS sales linked to this repair. */
     private function linkedSales(object $ticket): \Illuminate\Support\Collection
     {
@@ -155,14 +147,17 @@ class RaW82RepairQcHandoverController extends Controller
 
     public function handover(Request $r,int $id)
     {
-        // Handover rules: ticket Completed; recipient named and identity checked; repair paid — by linked POS
-        // sales, by taking the balance now at the counter, or released without charge by an owner/manager with
-        // a reason. Quality check is optional, but a failed latest QC blocks handover. Marks the repair Collected.
+        // Collection requires the active switch and independently reviewed invoice, receipt, QC and identity evidence.
         $ticket=$this->ticket($r,$id);abort_unless($this->canHandover($r),403);abort_unless($this->ready(),503);
+        abort_unless(
+            config('ra_w143.w84_handover_enabled', false),
+            423,
+            'Repair handover is disabled until release authorization is enabled.'
+        );
         $d=$r->validate([
             'receiver_name'=>'required|string|min:2|max:160',
             'method'=>'required|in:customer_collection,authorized_representative,courier',
-            'payment_basis'=>'required|in:paid_sale,pay_now,no_charge',
+            'payment_basis'=>'required|in:verified_invoice',
             'payment_method'=>'required_if:payment_basis,pay_now|nullable|in:cash,card_recorded,bank_transfer_recorded',
             'notes'=>'nullable|string|max:1000|required_if:payment_basis,no_charge',
             'identity_checked'=>'accepted',
@@ -172,36 +167,29 @@ class RaW82RepairQcHandoverController extends Controller
             'payment_method.required_if'=>'Choose how the customer is paying.',
             'identity_checked.accepted'=>'Confirm you checked the recipient is the customer or their authorised representative.',
         ]);
-        if ($d['payment_basis']==='no_charge') {
-            abort_unless($this->canApprove($r),403,'Only an owner or manager can release a repair without payment.');
-        }
         DB::transaction(function()use($ticket,$r,$id,$d){
             $t=DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$ticket->ra_shop_id)->lockForUpdate()->first();
             abort_unless($t && (int)$t->ra_branch_id===(int)$ticket->ra_branch_id,409);
             abort_unless($t->status==='completed',422,'Ticket must be completed before handover.');
             abort_unless(!DB::table('ra_repair_handovers')->where('ra_repair_id',$id)->exists(),409,'Handover already recorded.');
+            // Recheck evidence inside locked transaction immediately before recording handover.
+            $policy = app(RaW82ReviewedInvoiceHandoverPolicy::class);
+            $policy->authorize($t);
+            $d['receiver_name'] = $policy->reviewedReceiver($t, $d['method'], $d['receiver_name']);
             $approval=DB::table('ra_repair_qc_approvals')->where('ra_shop_id',$t->ra_shop_id)->where('ra_branch_id',$t->ra_branch_id)->where('ra_repair_id',$id)->first();
             if (!$approval) {
                 $latestQc=DB::table('ra_repair_qc_checks')->where('ra_shop_id',$t->ra_shop_id)->where('ra_repair_id',$id)->orderByDesc('id')->first();
                 abort_if($latestQc && $latestQc->result==='fail',422,'The latest quality check failed. Record a passing check before handover.');
             }
-            $due=$this->amountDue($t);
-            $outstanding=max(0,$due-$this->paidPence($t));
-            $sale=null;
-            if ($d['payment_basis']==='paid_sale') {
-                abort_unless($outstanding===0,422,'£'.number_format($outstanding/100,2).' is still unpaid. Take payment now, link the sale, or record a no-charge reason.');
-                $sale=$this->linkedSales($t)->first();
-            } elseif ($d['payment_basis']==='pay_now') {
-                abort_unless($outstanding>0,422,'This repair is already paid. Choose "Already paid".');
-                $sale=(object)['id'=>$this->takePayment($r,$t,$outstanding,$d['payment_method'])];
-            }
+            $due=RaW82ReviewedInvoiceHandoverPolicy::agreedTotal($t);
+            $sale=null; // Reviewed invoice receipt evidence exists; no new tender or sale is fabricated.
             $row=['ra_shop_id'=>$t->ra_shop_id,'ra_branch_id'=>$t->ra_branch_id,'ra_repair_id'=>$id,'ra_repair_qc_approval_id'=>$approval->id??null,'handed_over_by'=>$r->user()->id,'receiver_name'=>$d['receiver_name'],'method'=>$d['method'],'notes'=>$d['notes']??null,'created_at'=>now(),'updated_at'=>now()];
             if (Schema::hasColumn('ra_repair_handovers','payment_basis')) {
                 $row+=['payment_basis'=>$d['payment_basis'],'ra_sale_id'=>$sale->id??null,'amount_due_pence'=>$due,'identity_checked'=>true];
             }
             DB::table('ra_repair_handovers')->insert($row);
             DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$t->ra_shop_id)->update(['status'=>'collected','updated_at'=>now()]);
-            $paymentNote=match($d['payment_basis']){'paid_sale'=>'already paid'.($sale?' (sale #'.$sale->id.')':''),'pay_now'=>'paid £'.number_format($outstanding/100,2).' at collection (sale #'.$sale->id.')',default=>'no charge: '.$d['notes']};
+            $paymentNote='issued invoice paid by independently reviewed receipt evidence';
             DB::table('ra_repair_events')->insert(['ra_repair_id'=>$id,'user_id'=>$r->user()->id,'old_status'=>$t->status,'new_status'=>'collected',
                 'note'=>'Handed over to '.$d['receiver_name'].' ('.str_replace('_',' ',$d['method']).'); '.$paymentNote,
                 'created_at'=>now(),'updated_at'=>now()]);

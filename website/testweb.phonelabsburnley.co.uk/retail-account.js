@@ -158,7 +158,7 @@
       const list = this.body.querySelector('ul');
       for (const row of data.requests) {
         const item = document.createElement('li');
-        const kind = {buy:'Collection order',sell:'Trade-in',repair:'Repair'}[row.kind] || 'Request';
+        const kind = {buy:'Shop order',sell:'Trade-in',repair:'Repair'}[row.kind] || 'Request';
         item.textContent = [kind, row.reference, recordedDate(row.created_at), String(row.status).replaceAll('_',' '),
           new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(row.total_pence/100)].filter(Boolean).join(' · ');
         list.append(item);

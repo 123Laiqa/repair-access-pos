@@ -3,6 +3,7 @@
 @section('topbar','Shared device catalogue')
 @section('content')
 <h1>Shared device catalogue</h1>
+<p><a href="{{ route('ra.master.available', ['pick' => 'model']) }}">Choose from master catalogue and view image options</a></p>
 <nav class="actions">@foreach(['opened'=>'Opened','all'=>'All'] as $key=>$label)<a class="btn {{ $view===$key?'':'light' }}" href="{{ route('ra.master.available',['view'=>$key,'q'=>request('q')]) }}">{{ $label }}</a>@endforeach</nav>
 <form method="GET" class="card"><input type="hidden" name="view" value="{{ $view }}"><label>Find model <input type="search" maxlength="150" name="q" value="{{ request('q') }}"></label> <button class="btn light">Search</button></form>
 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif

@@ -3,7 +3,7 @@
 @section('topbar','Website domains')
 @section('content')
 <style>.form-grid>.btn,.form-grid>button{grid-column:1/-1;justify-self:start;width:auto}.ra-check{display:flex!important;align-items:center;gap:10px;font-weight:600;margin:4px 0}.ra-check input{width:18px!important;height:18px!important;margin:0;flex:none}</style>
-<div class="pagehead"><div><div class="eyebrow">Customer website</div><h1>Website domains</h1><p class="sub">Your customer website shows your shop name, branches, products, repair prices and trade-in offers on every domain listed here. Online-shop stock and collection orders use the domain's main branch; customers can choose any active branch for repair and trade-in visits.</p></div></div>
+<div class="pagehead"><div><div class="eyebrow">Customer website</div><h1>Website domains</h1><p class="sub">Your customer website shows your shop name, branches, products, repair prices and trade-in offers on every domain listed here. Collection depends on stock at the selected branch. Manage repair availability and prices in <a href="{{ route('ra.website.branch_repairs') }}">Branch repair settings</a>. <a href="{{ route('ra.website.fulfilment') }}">Manage collection, trade-ins and UK delivery</a>.</p></div></div>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice">{{ $errors->first() }}</div>@endif
 <div class="card"><h2>Add a domain</h2>

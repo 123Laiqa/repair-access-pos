@@ -42,6 +42,10 @@ final class StorefrontTenant
     public static function resolveHost(?string $host): bool
     {
         $host = self::normalise((string) $host);
+        if (RaPortalHosts::reservedForPortal($host)) {
+            self::reset();
+            return false;
+        }
         $row = null;
         if ($host !== '' && Schema::hasTable('ra_storefront_domains')) {
             $row = DB::table('ra_storefront_domains')->where('domain', $host)->first();

@@ -132,6 +132,7 @@ require __DIR__.'/ra_k_sprint_routes.php';
 
 // W101 - Customer device registry (scoped)
 require __DIR__ . '/ra_w101_customer_devices.php';
+require __DIR__ . '/ra_buyback_verification_routes.php';
 
 // W102 repair condition intake
 require __DIR__ . '/ra_w102_intake.php';
@@ -228,3 +229,20 @@ require __DIR__.'/ra_marketplaces.php';
 
 // Websites and apps sold to shops (super admin prices, platform Stripe).
 require __DIR__.'/ra_platform_store.php';
+
+// Universal hardware preferences: additive, owner/manager scoped, no raw device commands.
+\Illuminate\Support\Facades\Route::get('/pos/hardware/setup', [\App\Http\Controllers\RaUniversalHardwareController::class, 'index'])->middleware('auth')->name('ra.hardware.universal.index');
+\Illuminate\Support\Facades\Route::post('/pos/hardware/setup', [\App\Http\Controllers\RaUniversalHardwareController::class, 'save'])->middleware('auth')->name('ra.hardware.universal.save');
+\Illuminate\Support\Facades\Route::get('/pos/hardware/setup/sample', [\App\Http\Controllers\RaUniversalHardwareController::class, 'sample'])->middleware('auth')->name('ra.hardware.universal.sample');
+
+// RA Repair Quote Email candidate (owner-only controller, explicit confirmation).
+\Illuminate\Support\Facades\Route::middleware(['web', 'auth'])->group(function () {
+    \Illuminate\Support\Facades\Route::get('pos/repair-quotes/{id}/versions/{version}/email', [\App\Http\Controllers\RaRepairQuoteEmailController::class, 'show'])->whereNumber('id')->whereNumber('version')->name('ra.quote_email.show');
+    \Illuminate\Support\Facades\Route::post('pos/repair-quotes/{id}/versions/{version}/email', [\App\Http\Controllers\RaRepairQuoteEmailController::class, 'send'])->whereNumber('id')->whereNumber('version')->name('ra.quote_email.send');
+});
+
+// Soft Access CRM: My Business Services portal.
+require __DIR__.'/ra_business_services.php';
+
+// Shop-branded POS addresses (super admin).
+require __DIR__.'/ra_frontend_sites.php';

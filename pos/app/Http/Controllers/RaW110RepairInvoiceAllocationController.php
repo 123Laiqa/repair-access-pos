@@ -7,13 +7,14 @@ use Illuminate\Support\Facades\Schema;
 /** Audited invoice-to-W95-evidence allocation. Not bank/PSP reconciliation, not a payment clearance. */
 final class RaW110RepairInvoiceAllocationController extends Controller {
  private function scope(Request $req,int $id):object {
-  $u=$req->user();abort_unless($u && $u->ra_shop_id && $u->ra_status==='active' && !$u->trashed() && in_array($u->ra_role,['owner','manager'],true),403);
+  $u=$req->user();abort_unless($u && $u->ra_shop_id && $u->ra_status==='active' && !$u->trashed() && in_array($u->ra_role,['owner','manager','cashier'],true),403);
   $shop=(int)$u->ra_shop_id;
+  abort_unless(\App\Support\RaShopFeatures::allows($shop,'retail-repairs'),403);
   abort_unless(DB::table('ra_shops')->where('id',$shop)->where('status','approved')->exists(),403);
   $r=DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$shop)->first();abort_unless($r,404);
   $branch=(int)$r->ra_branch_id;
   abort_unless(DB::table('ra_branches')->where('id',$branch)->where('ra_shop_id',$shop)->where('is_active',1)->exists(),403);
-  if($u->ra_role==='manager')abort_unless(DB::table('ra_branch_user')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)->where('user_id',$u->id)->exists(),403);
+  if($u->ra_role!=='owner')abort_unless(DB::table('ra_branch_user')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)->where('user_id',$u->id)->exists(),403);
   abort_unless(DB::table('ra_customers')->where('id',$r->ra_customer_id)->where('ra_shop_id',$shop)->exists(),409);
   return $r;
  }
@@ -41,10 +42,12 @@ final class RaW110RepairInvoiceAllocationController extends Controller {
   return view('ra.operations.w110_invoice_allocations',compact('repair','ready','invoice','receipts','entries','verified','pending','blocked'));
  }
  public function allocate(Request $req,int $id) {
-  $this->owner($req);$r=$this->scope($req,$id);abort_unless($this->ready(),503,'W110 migration pending');
+  $r=$this->scope($req,$id);
+  abort_unless($req->user()->ra_role==='owner' || config('ra_financial.actions_enabled',false),403);
+  abort_unless($this->ready(),503,'W110 migration pending');
   $v=$req->validate(['receipt_id'=>['required','integer','min:1'],'evidence_note'=>['required','string','min:12','max:500'],'ack'=>['required','accepted']]);
   DB::transaction(function()use($req,$r,$v){
-   $locked=DB::table('ra_repairs')->where('id',$r->id)->where('ra_shop_id',$r->ra_shop_id)->lockForUpdate()->first();abort_unless($locked && (int)$locked->ra_branch_id===(int)$r->ra_branch_id,409);
+   $locked=DB::table('ra_repairs')->where('id',$r->id)->where('ra_shop_id',$r->ra_shop_id)->lockForUpdate()->first();abort_unless($locked && (int)$locked->ra_branch_id===(int)$r->ra_branch_id && (int)$locked->ra_customer_id===(int)$r->ra_customer_id,409);
    $this->noPosSale($locked);
    $i=$this->invoice($locked);abort_unless($i && $i->status==='issued' && $i->currency==='GBP' && (int)$i->gross_pence>0,409,'A genuine W109 issued invoice is required');
    $receipt=DB::table('ra_repair_receipt_reviews')->where('id',$v['receipt_id'])->where('ra_shop_id',$r->ra_shop_id)->where('ra_branch_id',$r->ra_branch_id)->where('ra_repair_id',$r->id)->where('ra_repair_charge_authorization_id',$i->ra_repair_charge_authorization_id)->lockForUpdate()->first();
@@ -65,7 +68,7 @@ final class RaW110RepairInvoiceAllocationController extends Controller {
    $i=$this->invoice($locked);abort_unless($i && $i->status==='issued',409);
    $row=DB::table('ra_repair_invoice_allocations')->where('id',$entry)->where('ra_shop_id',$r->ra_shop_id)->where('ra_branch_id',$r->ra_branch_id)->where('ra_repair_id',$r->id)->where('ra_repair_issued_invoice_id',$i->id)->lockForUpdate()->first();abort_unless($row,404);
    abort_unless($row->status==='pending_review',409,'Allocation already reviewed');
-   abort_unless((int)$row->allocated_by!==(int)$req->user()->id,403,'Independent second Owner required');
+   abort_unless((int)$row->allocated_by!==(int)$req->user()->id,403,'The owner reviewing an allocation must be different from the staff member who requested it.');
    if($v['decision']==='accept'){
     $this->noPosSale($locked);
     $receipt=DB::table('ra_repair_receipt_reviews')->where('id',$row->ra_repair_receipt_review_id)->where('ra_shop_id',$r->ra_shop_id)->where('ra_branch_id',$r->ra_branch_id)->where('ra_repair_id',$r->id)->where('ra_repair_charge_authorization_id',$i->ra_repair_charge_authorization_id)->lockForUpdate()->first();

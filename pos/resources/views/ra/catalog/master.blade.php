@@ -3,6 +3,7 @@
 @section('topbar','Master catalogue & gallery')
 @section('content')
 <h1>Master catalogue &amp; gallery</h1>
+<p><a href="{{ route('ra.master.manage') }}">Back to catalogue sections</a></p>
 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
 <div class="card"><h2>Add catalogue entry</h2>
 <form action="{{ route('ra.master.save') }}" method="POST" enctype="multipart/form-data">@csrf
@@ -23,7 +24,7 @@ function filterParents(){
 }
 level.onchange=filterParents;filterParents();
 </script>
-<form method="get"><label>Search catalogue <input maxlength="150" name="q" value="{{ request('q') }}"></label> <button class="btn">Search</button></form><div class="card"><table><thead><tr><th>Entry</th><th>Gallery</th><th>Publish</th></tr></thead><tbody>
+<form method="get"><input type="hidden" name="section" value="all"><label>Search catalogue <input maxlength="150" name="q" value="{{ request('q') }}"></label> <button class="btn">Search</button></form><div class="card"><table><thead><tr><th>Entry</th><th>Gallery</th><th>Publish</th></tr></thead><tbody>
 @foreach($entries as $node)
 <tr><td>{{ $nodes->get($node->parent_id)?->name }}<br><strong>{{ $node->name }}</strong><br>{{ ucfirst($node->kind) }}</td>
 <td>@if($node->image_url)<img src="{{ $node->image_url }}" width="76" height="76" style="object-fit:contain" alt="{{ $node->name }}">@include('ra.catalog.master_credit')@endif

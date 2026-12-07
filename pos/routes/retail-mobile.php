@@ -23,3 +23,12 @@ Route::prefix('api/v1/retail')->middleware([EnsureRetailMobileEnabled::class, 't
 // Let a device clear its customer session even after the shop switches the app off.
 Route::post('api/v1/retail/account/logout', [StorefrontAccountController::class, 'logout'])
     ->middleware('throttle:90,1,retail-mobile-logout');
+
+// Customer Support v1: same verified session; mobile feature gate remains in force.
+Route::prefix('api/v1/retail/account/support')->middleware([\App\Http\Middleware\EnsureRetailMobileEnabled::class, 'throttle:30,1,retail-mobile-support'])
+    ->controller(\App\Http\Controllers\RaCustomerSupportController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'create');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::post('{id}/reply', 'reply')->whereNumber('id');
+    });
