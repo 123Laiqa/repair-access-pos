@@ -34,8 +34,8 @@
         <div class="field">
             <label for="stripe_sk">Secret Key</label>
             <input id="stripe_sk" type="password" name="secret_key"
-                   placeholder="sk_test_... or sk_live_..."
-                   autocomplete="new-password" spellcheck="false" required>
+                   placeholder="Leave blank to keep the saved secret key"
+                   autocomplete="new-password" spellcheck="false">
         </div>
         <div class="field">
             <label for="stripe_webhook">Webhook signing secret</label>

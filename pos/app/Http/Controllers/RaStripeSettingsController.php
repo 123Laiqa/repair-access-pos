@@ -50,7 +50,7 @@ class RaStripeSettingsController extends Controller
 
         $validator = Validator::make($request->all(), [
             'publishable_key' => 'required|string|max:255',
-            'secret_key' => 'required|string|max:500',
+            'secret_key' => 'nullable|string|max:500', // blank keeps the saved secret for this mode
             'webhook_secret' => 'nullable|string|max:500',
         ]);
         // Never flash payment secrets back into a session after validation.
@@ -58,11 +58,12 @@ class RaStripeSettingsController extends Controller
         $data = $validator->validated();
 
         $pk = trim($data['publishable_key']);
-        $sk = trim($data['secret_key']);
+        $sk = trim((string) ($data['secret_key'] ?? ''));
 
         $service = app(RaStripePaymentService::class);
         $mode = $service->apiKeyMode($pk, 'pk');
-        $secretMode = $service->apiKeyMode($sk, 'sk');
+        $keepSecret = $sk === '' && $mode !== null && DB::table('ra_stripe_settings')->where('ra_shop_id', $shop)->where('mode', $mode)->whereNotNull('secret_key_encrypted')->exists();
+        $secretMode = $keepSecret ? $mode : $service->apiKeyMode($sk, 'sk');
         $errors = [];
         if ($mode === null) $errors['publishable_key'] = 'Enter a complete pk_test_ or pk_live_ publishable key without spaces or control characters.';
         if ($secretMode === null) $errors['secret_key'] = 'Enter a complete sk_test_ or sk_live_ secret key supported by this installation.';
@@ -76,7 +77,7 @@ class RaStripeSettingsController extends Controller
         if ($errors) return $this->inputError($request, $errors);
         $data['webhook_secret'] = $webhook;
 
-        DB::transaction(function () use ($request, $shop, $mode, $pk, $sk, $data) {
+        DB::transaction(function () use ($request, $shop, $mode, $pk, $sk, $data, $keepSecret) {
             $existing = DB::table('ra_stripe_settings')
                 ->where('ra_shop_id', $shop)
                 ->where('mode', $mode)
@@ -84,13 +85,17 @@ class RaStripeSettingsController extends Controller
 
             $values = [
                 'publishable_key' => $pk,
-                'secret_key_encrypted' => Crypt::encryptString($sk),
                 'enabled' => false,
                 'updated_at' => now(),
             ];
+            if (!$keepSecret) $values['secret_key_encrypted'] = Crypt::encryptString($sk);
+            // Re-saving the same publishable key with a blank secret and no new webhook secret changes nothing,
+            // so the current enabled state is kept.
+            if ($keepSecret && $existing && $existing->publishable_key === $pk && empty($data['webhook_secret'])) $values['enabled'] = (bool) $existing->enabled;
             // Changing accounts/signing credentials underneath an unresolved
             // attempt would make its existing provider outcome unverifiable.
-            abort_if(DB::table('ra_stripe_payment_attempts')->where('ra_shop_id', $shop)->where('mode', $mode)
+            $credentialsChange = !$keepSecret || !$existing || $existing->publishable_key !== $pk || !empty($data['webhook_secret']);
+            abort_if($credentialsChange && DB::table('ra_stripe_payment_attempts')->where('ra_shop_id', $shop)->where('mode', $mode)
                 ->whereNotNull('snapshot_sha256')->whereNotIn('status', ['completed', 'expired_verified'])->exists(),
                 409, 'Reconcile the existing online payments before replacing payment credentials.');
             if (!empty($data['webhook_secret'])) {

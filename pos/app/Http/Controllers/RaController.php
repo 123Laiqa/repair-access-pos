@@ -285,6 +285,8 @@ class RaController extends Controller
         $data = $this->validateBranch($request);
         DB::transaction(function () use ($request, $data) {
             $branch = $this->shop($request)->branches()->create($data);
+            $shop = DB::table('ra_shops')->where('id', $branch->ra_shop_id)->lockForUpdate()->first();
+            if ($shop && !$shop->main_branch_id) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
             $this->audit($request->user()->id, $request->user()->ra_shop_id,
                 'branch.created', ['branch_id' => $branch->id]);
         });
@@ -308,6 +310,7 @@ class RaController extends Controller
     {
         $branch = $this->branchForOwner($request, $branchId);
         abort_if($branch->trashed(), 409);
+        if ($branch->is_active) app(\App\Services\RaWebsiteSettings::class)->assertNotMain((int) $branch->ra_shop_id, (int) $branch->id);
         DB::transaction(function () use ($request, $branch) {
             $branch->update(['is_active' => !$branch->is_active]);
             $this->audit($request->user()->id, $branch->ra_shop_id,
@@ -320,6 +323,7 @@ class RaController extends Controller
     {
         $branch = $this->branchForOwner($request, $branchId);
         abort_if($branch->trashed(), 409);
+        app(\App\Services\RaWebsiteSettings::class)->assertNotMain((int) $branch->ra_shop_id, (int) $branch->id);
         DB::transaction(function () use ($request, $branch) {
             $branch->is_active = false;
             $branch->save();

@@ -1,0 +1,62 @@
+@extends('ra.layout')
+@section('title','Services & charges')
+@section('topbar','Website settings')
+@section('content')
+<div class="ws">
+<div class="pagehead"><div><div class="eyebrow">Website management</div><h1>Services & charges</h1><p class="sub">Choose how customers can use each service, what it costs, and where you collect or visit.</p></div></div>
+@include('ra.website_settings._style')
+<form class="card" method="post" action="{{ route('ra.website.settings.services.save') }}">@csrf
+<h2>Service options</h2>
+<table><thead><tr><th>Service</th>@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<th>{{ $ml }}</th>@endforeach</tr></thead><tbody>
+@foreach(\App\Services\RaServiceQuote::WORKFLOWS as $w=>$wl)
+<tr><td>{{ $wl }}</td>@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<td>
+@if(isset($methods[$w][$m]))<label><input type="checkbox" aria-label="{{ $wl }} {{ $ml }}" name="methods[{{ $w }}][{{ $m }}][enabled]" value="1" @checked($methods[$w][$m]['enabled'])> On</label>
+<input type="hidden" name="methods[{{ $w }}][{{ $m }}][charge_enabled]" value="0"><label class="muted"><input type="checkbox" aria-label="Charge for {{ $wl }} {{ $ml }}" name="methods[{{ $w }}][{{ $m }}][charge_enabled]" value="1" @checked($methods[$w][$m]['charge_enabled'])> Charge</label>@else<span class="muted">—</span>@endif
+</td>@endforeach</tr>
+@endforeach
+</tbody></table>
+<h2>Named charges</h2>
+<table><thead><tr><th>Charge</th><th>Label shown to customers</th><th>Price (£)</th><th>Active</th></tr></thead><tbody>
+@foreach($charges as $c)
+<tr><td>{{ \App\Services\RaServiceQuote::CHARGES[$c['key']] }}</td><td><input type="text" maxlength="120" aria-label="{{ $c['key'] }} label" name="charges[{{ $c['key'] }}][label]" value="{{ $c['label'] }}"></td>
+<td><input type="text" inputmode="decimal" aria-label="{{ $c['key'] }} price" name="charges[{{ $c['key'] }}][price]" value="{{ number_format($c['price_pence']/100,2,'.','') }}"></td>
+<td><input type="checkbox" aria-label="{{ $c['key'] }} active" name="charges[{{ $c['key'] }}][active]" value="1" @checked($c['active'])></td></tr>
+@endforeach
+</tbody></table>
+<p class="muted">Sell-to-us charges are deducted from the offer; the customer is never charged.</p>
+<h2>Distance and area charges</h2>
+<div class="row"><label><input type="radio" name="distance_fee_mode" value="replace" @checked($feeMode==='replace')> Area/distance charge replaces the named charge</label>
+<label><input type="radio" name="distance_fee_mode" value="add" @checked($feeMode==='add')> Add it on top of the named charge</label></div>
+@foreach(\App\Services\RaServiceQuote::BOOKING_TYPES as $t=>$tl)
+<h3>{{ $tl }}</h3>
+<div class="grid"><div>
+<strong>Mileage bands</strong><p class="muted">From is included, To is not — except the last band, which includes its upper limit. Bands must not overlap.</p>
+<table><thead><tr><th>From (mi)</th><th>To (mi)</th><th>£</th></tr></thead><tbody>
+@foreach(array_pad($bands[$t], count($bands[$t])+3, null) as $i=>$b)
+<tr><td><input type="number" step="0.01" min="0" aria-label="Band {{ $i+1 }} from" name="bands[{{ $t }}][{{ $i }}][min]" value="{{ $b['min'] ?? '' }}"></td>
+<td><input type="number" step="0.01" min="0" aria-label="Band {{ $i+1 }} to" name="bands[{{ $t }}][{{ $i }}][max]" value="{{ $b['max'] ?? '' }}"></td>
+<td><input type="text" inputmode="decimal" aria-label="Band {{ $i+1 }} price" name="bands[{{ $t }}][{{ $i }}][price]" value="{{ isset($b) ? number_format($b['price_pence']/100,2,'.','') : '' }}"></td></tr>
+@endforeach
+</tbody></table></div><div>
+<strong>Postcode charges</strong><p class="muted">Area (BB), district (BB11) or sector (BB11 1). The most specific match wins over mileage.</p>
+<table><thead><tr><th>Postcode</th><th>£</th></tr></thead><tbody>
+@foreach(array_pad($tariffs[$t], count($tariffs[$t])+3, null) as $i=>$r)
+<tr><td><input type="text" aria-label="Postcode {{ $i+1 }}" name="tariffs[{{ $t }}][{{ $i }}][prefix]" value="{{ $r['prefix'] ?? '' }}"></td>
+<td><input type="text" inputmode="decimal" aria-label="Postcode {{ $i+1 }} price" name="tariffs[{{ $t }}][{{ $i }}][price]" value="{{ isset($r) ? number_format($r['price_pence']/100,2,'.','') : '' }}"></td></tr>
+@endforeach
+</tbody></table></div></div>
+@endforeach
+<button class="btn" type="submit">Save services</button>
+</form>
+<div class="card"><h2>Check a price</h2>
+<form id="qp" class="row"><select name="workflow" aria-label="Service">@foreach(\App\Services\RaServiceQuote::WORKFLOWS as $w=>$wl)<option value="{{ $w }}">{{ $wl }}</option>@endforeach</select>
+<select name="method" aria-label="Option">@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<option value="{{ $m }}">{{ $ml }}</option>@endforeach</select>
+<input type="text" name="postcode" placeholder="Postcode" aria-label="Postcode"><input type="number" step="0.1" name="miles" placeholder="Miles" aria-label="Miles"><button class="btn light" type="submit">Check</button></form>
+<p id="qr" role="status"></p></div>
+<script>
+document.getElementById('qp').addEventListener('submit',async e=>{e.preventDefault();const p=new URLSearchParams(new FormData(e.target));for(const[k,v]of[...p])if(!v)p.delete(k);
+const r=await fetch('{{ route('ra.website.settings.services.quote') }}?'+p,{headers:{Accept:'application/json'}});const j=await r.json();const o=document.getElementById('qr');
+o.textContent=r.ok?(j.available?'£'+(j.fee_pence/100).toFixed(2)+' — '+(j.snapshot.parts.map(x=>x.label).join(' + ')||'no charge'):j.reason):(j.message||'Check the details.');});
+</script>
+</div>
+@endsection
