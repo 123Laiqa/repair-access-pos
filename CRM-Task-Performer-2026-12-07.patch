@@ -1,0 +1,1220 @@
+From 19ee015665104c498acd13d3210a7ca845433340 Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 22:04:08 +0500
+Subject: [PATCH] Add a confirmed CRM task performer to guided chat
+
+---
+ crm/app/Http/Controllers/ChatController.php   | 169 ++++++++++++++
+ crm/app/Http/Controllers/ClientController.php | 129 +++++++++++
+ crm/app/Services/ChatTaskActions.php          | 186 +++++++++++++++
+ crm/app/Services/ClientActivityService.php    |  20 ++
+ crm/releases/2026-12-07-task-performer.json   |  49 ++++
+ crm/resources/views/admin/features.blade.php  |  13 ++
+ crm/resources/views/chat/index.blade.php      |  95 ++++++++
+ crm/resources/views/layout.blade.php          |  65 ++++++
+ crm/routes/web.php                            | 218 ++++++++++++++++++
+ crm/tests/Feature/ChatTaskActionsTest.php     | 185 +++++++++++++++
+ 10 files changed, 1129 insertions(+)
+ create mode 100644 crm/app/Http/Controllers/ChatController.php
+ create mode 100644 crm/app/Http/Controllers/ClientController.php
+ create mode 100644 crm/app/Services/ChatTaskActions.php
+ create mode 100644 crm/app/Services/ClientActivityService.php
+ create mode 100644 crm/releases/2026-12-07-task-performer.json
+ create mode 100644 crm/resources/views/admin/features.blade.php
+ create mode 100644 crm/resources/views/chat/index.blade.php
+ create mode 100644 crm/resources/views/layout.blade.php
+ create mode 100644 crm/routes/web.php
+ create mode 100644 crm/tests/Feature/ChatTaskActionsTest.php
+
+diff --git a/crm/app/Http/Controllers/ChatController.php b/crm/app/Http/Controllers/ChatController.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..ffd7ea0b0622cfe5c5f1f62cf756ff94841eb30c
+--- /dev/null
++++ b/crm/app/Http/Controllers/ChatController.php
+@@ -0,0 +1,169 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\AuditLog;
++use App\Models\ChatConversation;
++use App\Models\Client;
++use App\Models\Setting;
++use App\Services\ChatTaskActions;
++use App\Services\FreeChat;
++use App\Services\TicketService;
++use App\Services\WorkTaskService;
++use Illuminate\Database\QueryException;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\Rule;
++
++/** CRM free guided chat pilot (feature flag feature.free_chat). Zero paid API calls; writes only on confirmation. */
++class ChatController extends Controller
++{
++    private function guard(): void
++    {
++        abort_unless(FreeChat::enabled(), 404);
++    }
++
++    private function conversation(Request $r): ChatConversation
++    {
++        $id = (int) $r->session()->get('chat_conversation_id');
++        $c = $id ? ChatConversation::where('user_id', $r->user()->id)->find($id) : null;
++        // Pick up the person's own recent conversation (never anyone else's).
++        $c ??= ChatConversation::where('user_id', $r->user()->id)->where('updated_at', '>=', now()->subHours(12))->latest('updated_at')->first();
++        if ($c) $r->session()->put('chat_conversation_id', $c->id);
++        if (!$c) {
++            $c = ChatConversation::create(['user_id' => $r->user()->id, 'help_version' => config('crm_help.version')]);
++            $r->session()->put('chat_conversation_id', $c->id);
++        }
++        return $c;
++    }
++
++    public function show(Request $r)
++    {
++        $this->guard();
++        $c = $this->conversation($r);
++        return view('chat.index', ['messages' => $c->messages()->orderBy('id')->get(), 'version' => config('crm_help.version')]);
++    }
++
++    public function message(Request $r, FreeChat $chat, ChatTaskActions $actions)
++    {
++        $this->guard();
++        $data = $r->validate(['text' => 'required|string|max:2000']);
++        $c = $this->conversation($r);
++        $c->messages()->create(['role' => 'user', 'body' => $data['text']]);
++        $reply = $actions->preview($r->user(), $data['text']) ?? $chat->reply($r->user(), $data['text']);
++        $message = $c->messages()->create(['role' => 'assistant', 'body' => $reply['text'], 'intent' => $reply['intent'], 'payload' => $reply]);
++        if (isset($reply['action_draft'])) {
++            unset($reply['action_draft']['target_id'], $reply['action_draft']['expected']);
++            $reply['action_draft']['message_id'] = $message->id;
++        }
++        $c->touch();
++        return response()->json($reply);
++    }
++
++    /** Department chosen for a handoff, or a department picked for a draft. */
++    public function choose(Request $r, FreeChat $chat)
++    {
++        $this->guard();
++        $data = $r->validate(['action' => 'required|in:handoff', 'value' => ['required', Rule::in(array_values(FreeChat::departments()))]]);
++        $c = $this->conversation($r);
++        $label = array_search($data['value'], FreeChat::departments(), true);
++        $c->messages()->create(['role' => 'user', 'body' => $label]);
++        $reply = $chat->handoff($r->user(), $data['value']);
++        $c->messages()->create(['role' => 'assistant', 'body' => $reply['text'], 'intent' => $reply['intent'], 'payload' => $reply]);
++        return response()->json($reply);
++    }
++
++    public function confirm(Request $r, TicketService $tickets)
++    {
++        $this->guard();
++        $u = $r->user();
++        $data = $r->validate([
++            'client_id' => ['required', Rule::in(Client::query()->visibleTo($u)->pluck('id')->all())],
++            'category' => ['required', Rule::in(array_merge(array_values(FreeChat::departments()), config('crm.ticket.categories')))],
++            'priority' => ['required', Rule::in(array_keys(config('crm.ticket.priorities')))],
++            'subject' => 'required|string|max:190', 'description' => 'required|string|max:10000',
++            'assigned_user_id' => 'nullable|integer',
++            'idempotency_key' => 'required|uuid',
++        ], ['client_id.required' => 'Choose the client.', 'category.required' => 'Choose the department.']);
++        // A handoff can only go to someone who is actually available in that department.
++        $assignee = null;
++        if (!empty($data['assigned_user_id'])) {
++            $assignee = collect(FreeChat::availableStaff($data['category']))->firstWhere('id', (int) $data['assigned_user_id']);
++            abort_unless($assignee, 422, 'That person is no longer available. Leave it with the team queue.');
++        }
++        try {
++            [$ticket, $created] = $tickets->create($data + ['source' => 'chat'], $u);
++        } catch (QueryException $e) {
++            // Two confirms raced past the lookup: the unique key kept one; return it.
++            $ticket = \App\Models\Ticket::where('created_by_user_id', $u->id)->where('idempotency_key', $data['idempotency_key'])->firstOrFail();
++            $created = false;
++        }
++        if ($created && $assignee) $tickets->assign($ticket, $assignee->id, $ticket->team_id, $u);
++        if ($created) AuditLog::record('chat.ticket_confirmed', $ticket, ['conversation' => $r->session()->get('chat_conversation_id'), 'handoff_to' => $assignee?->id], $u);
++        $c = $this->conversation($r);
++        $text = ($created ? 'Done — ' : 'Already raised — ') . $ticket->reference() . ($assignee ? ' is with ' . $assignee->name . '.' : ' is in the ' . ($ticket->team?->name ?? 'support') . ' queue.');
++        $c->messages()->create(['role' => 'assistant', 'body' => $text, 'intent' => 'request.confirmed', 'payload' => ['reference' => $ticket->reference()]]);
++        return response()->json(['intent' => 'request.confirmed', 'text' => $text, 'reference' => $ticket->reference(), 'created' => $created,
++            'links' => [['label' => 'Open ' . $ticket->reference(), 'url' => route('tickets.show', $ticket)]]]);
++    }
++
++    public function confirmAction(Request $r, ChatTaskActions $actions, TicketService $tickets, WorkTaskService $work)
++    {
++        $this->guard();
++        $data = $r->validate(['message_id' => 'required|integer|min:1']);
++        $conversation = $this->conversation($r);
++        $actor = $r->user();
++
++        return response()->json(DB::transaction(function () use ($conversation, $data, $r, $actor, $actions, $tickets, $work) {
++            // The stored draft is the authority for the target and action. Lock it
++            // so a refresh or a repeated confirmation cannot perform it twice.
++            $message = $conversation->messages()->where('role', 'assistant')
++                ->where('intent', 'action.draft')->lockForUpdate()->findOrFail($data['message_id']);
++            $payload = $message->payload;
++            if (isset($payload['result'])) {
++                return $payload['result'];
++            }
++            abort_unless($message->created_at && $message->created_at->gte(now()->subMinutes(30)),
++                409, 'This draft expired. Ask for a new one.');
++            $result = $actions->execute($actor, $payload['action_draft'], $r->only([
++                'assigned_user_id', 'evidence_note', 'evidence_url', 'summary', 'due_on',
++            ]), $tickets, $work);
++            AuditLog::record('chat.action_confirmed', $result['subject'], [
++                'conversation_id' => $conversation->id,
++                'draft_message_id' => $message->id,
++                'action' => $payload['action_draft']['kind'],
++            ], $actor);
++            unset($result['subject']);
++            $message->update(['payload' => $payload + ['result' => $result]]);
++            $conversation->messages()->create(['role' => 'assistant', 'body' => $result['text'],
++                'intent' => $result['intent'], 'payload' => $result]);
++            $conversation->touch();
++
++            return $result;
++        }, 3));
++    }
++
++    public function reset(Request $r)
++    {
++        $this->guard();
++        $r->session()->forget('chat_conversation_id');
++        // Start fresh: older conversations stay stored but are no longer picked up automatically.
++        ChatConversation::where('user_id', $r->user()->id)->update(['updated_at' => now()->subDay()]);
++        return redirect()->route('chat');
++    }
++
++    // ---------- admin flag ----------
++
++    public function features(Request $r)
++    {
++        return view('admin.features', ['freeChat' => FreeChat::enabled()]);
++    }
++
++    public function toggle(Request $r)
++    {
++        $on = $r->boolean('free_chat');
++        Setting::put('feature.free_chat', $on ? 'on' : 'off', false, $r->user());
++        AuditLog::record('feature.free_chat', null, ['enabled' => $on], $r->user());
++        return back()->with('ok', 'CRM assistant ' . ($on ? 'switched on.' : 'switched off.'));
++    }
++}
+diff --git a/crm/app/Http/Controllers/ClientController.php b/crm/app/Http/Controllers/ClientController.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..435ff27c467f24e575e2caf01fd1979fa8315659
+--- /dev/null
++++ b/crm/app/Http/Controllers/ClientController.php
+@@ -0,0 +1,129 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\Activity;
++use App\Models\AuditLog;
++use App\Models\Client;
++use App\Models\ClientBranch;
++use App\Models\User;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\Rule;
++
++class ClientController extends Controller
++{
++    public function index(Request $r)
++    {
++        $q = Client::query()->visibleTo($r->user())->with('owner')->withCount(['branches', 'tickets as open_tickets_count' => fn ($t) => $t->whereIn('status', ['open', 'assigned', 'waiting', 'reopened'])]);
++        if ($s = trim((string) $r->query('q'))) $q->where(fn ($w) => $w->where('legal_name', 'like', "%$s%")->orWhere('trading_name', 'like', "%$s%"));
++        if ($st = $r->query('status')) $q->where('status', $st);
++        return view('clients.index', ['clients' => $q->orderBy('legal_name')->paginate(25)->withQueryString()]);
++    }
++
++    public function show(Request $r, Client $client)
++    {
++        $this->authorizeView($r->user(), $client);
++        $client->load(['owner', 'staff', 'branches', 'contacts.branch', 'services.branch', 'posMappings.installation', 'posMappings.branchMappings.branch']);
++        $u = $r->user();
++        $tickets = $client->tickets()->visibleTo($u)->with('assignee', 'branch')->latest('id')->limit(20)->get();
++        $activities = $client->activities()->with('actor')->limit(40)->get();
++        return view('clients.show', compact('client', 'tickets', 'activities') + ['staff' => User::where('status', 'active')->orderBy('name')->get()]);
++    }
++
++    public function create() { return view('clients.form', ['client' => new Client(), 'staff' => User::where('status', 'active')->orderBy('name')->get()]); }
++
++    public function store(Request $r)
++    {
++        $data = $this->validated($r);
++        $client = DB::transaction(function () use ($data, $r) {
++            $client = Client::create($data);
++            foreach (array_filter(array_map('trim', explode("\n", (string) $r->input('branches')))) as $b) {
++                $client->branches()->create(['name' => mb_substr($b, 0, 120)]);
++            }
++            Activity::create(['client_id' => $client->id, 'type' => 'client.created', 'summary' => 'Client record created', 'actor_user_id' => $r->user()->id, 'actor_label' => $r->user()->name]);
++            AuditLog::record('client.created', $client, $data);
++            return $client;
++        });
++        return redirect()->route('clients.show', $client)->with('ok', 'Client created.');
++    }
++
++    public function edit(Client $client) { return view('clients.form', ['client' => $client, 'staff' => User::where('status', 'active')->orderBy('name')->get()]); }
++
++    public function update(Request $r, Client $client)
++    {
++        $data = $this->validated($r);
++        $before = $client->only(array_keys($data));
++        $client->update($data);
++        $changes = array_filter($data, fn ($v, $k) => ($before[$k] ?? null) != $v, ARRAY_FILTER_USE_BOTH);
++        if ($changes) {
++            AuditLog::record('client.updated', $client, ['before' => array_intersect_key($before, $changes), 'after' => $changes]);
++            Activity::create(['client_id' => $client->id, 'type' => 'client.updated', 'summary' => 'Updated: ' . implode(', ', array_keys($changes)),
++                'actor_user_id' => $r->user()->id, 'actor_label' => $r->user()->name]);
++        }
++        return redirect()->route('clients.show', $client)->with('ok', 'Client saved.');
++    }
++
++    public function addBranch(Request $r, Client $client)
++    {
++        $data = $r->validate(['name' => 'required|string|max:120', 'address' => 'nullable|string|max:255', 'postcode' => 'nullable|string|max:16']);
++        $b = $client->branches()->create($data);
++        AuditLog::record('client.branch_added', $client, ['branch' => $b->name]);
++        return back()->with('ok', 'Branch added.');
++    }
++
++    public function addContact(Request $r, Client $client)
++    {
++        $data = $r->validate(['name' => 'required|string|max:120', 'job_title' => 'nullable|string|max:80', 'email' => 'nullable|email|max:190',
++            'phone' => 'nullable|string|max:40', 'preferred_channel' => ['nullable', Rule::in(['phone', 'email', 'whatsapp'])],
++            'client_branch_id' => ['nullable', Rule::exists('client_branches', 'id')->where('client_id', $client->id)],
++            'marketing_consent' => 'nullable|boolean']);
++        $data['marketing_consent'] = $r->boolean('marketing_consent');
++        $c = $client->contacts()->create($data);
++        AuditLog::record('client.contact_added', $client, ['contact' => $c->name]);
++        return back()->with('ok', 'Contact added.');
++    }
++
++    public function addService(Request $r, Client $client)
++    {
++        $data = $r->validate(['type' => ['required', Rule::in(config('crm.service_types'))], 'name' => 'required|string|max:150',
++            'status' => ['required', Rule::in(['pending', 'active', 'paused', 'ended'])], 'starts_on' => 'nullable|date', 'renews_on' => 'nullable|date',
++            'billing_cycle' => ['nullable', Rule::in(['one_off', 'monthly', 'yearly'])], 'domain' => 'nullable|string|max:190',
++            'client_branch_id' => ['nullable', Rule::exists('client_branches', 'id')->where('client_id', $client->id)]]);
++        $data['client_visible'] = $r->boolean('client_visible', true);
++        $s = $client->services()->create($data);
++        Activity::create(['client_id' => $client->id, 'subject_type' => get_class($s), 'subject_id' => $s->id, 'type' => 'service.added', 'visibility' => 'client',
++            'summary' => 'Service added: ' . $s->name, 'actor_user_id' => $r->user()->id, 'actor_label' => $r->user()->name]);
++        AuditLog::record('client.service_added', $client, ['service' => $s->name, 'type' => $s->type]);
++        return back()->with('ok', 'Service added.');
++    }
++
++    public function assignStaff(Request $r, Client $client)
++    {
++        $data = $r->validate(['user_id' => ['required', Rule::exists('users', 'id')], 'responsibility' => 'required|string|max:60']);
++        $client->staff()->syncWithoutDetaching([$data['user_id'] => ['responsibility' => $data['responsibility']]]);
++        AuditLog::record('client.staff_assigned', $client, $data);
++        return back()->with('ok', 'Staff assigned.');
++    }
++
++    public function logActivity(Request $r, Client $client, \App\Services\ClientActivityService $activities)
++    {
++        $this->authorizeView($r->user(), $client);
++        $data = $r->validate(['channel' => ['required', Rule::in(['call', 'email', 'whatsapp', 'meeting', 'note'])], 'summary' => 'required|string|max:5000',
++            'next_action' => 'nullable|string|max:190', 'next_action_due_at' => 'nullable|date']);
++        $activities->log($client, $r->user(), $data);
++        return back()->with('ok', 'Logged.');
++    }
++
++    private function authorizeView(User $u, Client $client): void
++    {
++        abort_unless(Client::query()->visibleTo($u)->whereKey($client->id)->exists(), 404);
++    }
++
++    private function validated(Request $r): array
++    {
++        return $r->validate(['legal_name' => 'required|string|max:190', 'trading_name' => 'nullable|string|max:190',
++            'status' => ['required', Rule::in(['prospect', 'onboarding', 'active', 'paused', 'ended'])],
++            'account_owner_id' => ['nullable', Rule::exists('users', 'id')], 'timezone' => 'required|timezone', 'notes' => 'nullable|string|max:5000']);
++    }
++}
+diff --git a/crm/app/Services/ChatTaskActions.php b/crm/app/Services/ChatTaskActions.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..76fa97073db252a3369afb94724a4239d5f2e93c
+--- /dev/null
++++ b/crm/app/Services/ChatTaskActions.php
+@@ -0,0 +1,186 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\Client;
++use App\Models\Ticket;
++use App\Models\User;
++use App\Models\WorkTask;
++use Illuminate\Support\Carbon;
++use Illuminate\Support\Facades\Validator;
++
++class ChatTaskActions
++{
++    public function preview(User $user, string $text): ?array
++    {
++        $text = trim($text);
++        if (preg_match('/^(?:please\s+)?assign\s+(?:ticket\s*(?:#\s*)?)?(?:T-)?(\d{1,9})(?:\s+to\s+(.+))?$/iu', $text, $m)) {
++            $ticket = Ticket::visibleTo($user)->find((int) $m[1]);
++            if (!$ticket || !$user->can_('tickets.assign')) {
++                return $this->unavailable();
++            }
++            $staff = User::where('status', 'active')->orderBy('name')->get(['id', 'name']);
++            $name = trim($m[2] ?? '');
++            $matching = $name === '' ? collect() : $staff->filter(fn (User $person) => mb_strtolower($person->name) === mb_strtolower($name));
++
++            return $this->draft('ticket.assign', $ticket->id, 'Assign '.$ticket->reference().' · '.$ticket->subject, [
++                'assignee_options' => $staff->map(fn (User $person) => ['id' => $person->id, 'name' => $person->name])->all(),
++                'assigned_user_id' => $matching->count() === 1 ? $matching->first()->id : null,
++            ], ['assignee' => $ticket->assigned_user_id, 'team' => $ticket->team_id]);
++        }
++
++        if (preg_match('/^(?:please\s+)?(start|resume|pause|finish|complete)\s+(?:work\s+)?task\s+#?(\d{1,9})(?:\s*:\s*(.+))?$/isu', $text, $m)) {
++            $task = WorkTask::visibleTo($user)->find((int) $m[2]);
++            if (!$task || !$this->canWork($user, $task)) {
++                return $this->unavailable();
++            }
++            $verb = match (strtolower($m[1])) {
++                'resume' => 'start',
++                'complete' => 'finish',
++                default => strtolower($m[1]),
++            };
++            if (!$this->supportsWorkState($verb, $task)) {
++                return ['intent' => 'action.unavailable', 'text' => 'That action is unavailable while the task is '.$task->status.'.'];
++            }
++            return $this->draft('work.'.$verb, $task->id, ucfirst($verb).' task #'.$task->id.' · '.$task->title, [
++                'evidence_note' => $m[3] ?? '',
++                'requires_evidence' => $verb === 'finish',
++            ], ['status' => $task->status, 'owner' => $task->owner_user_id, 'lead' => $task->lead_user_id]);
++        }
++
++        if (preg_match('/^(?:please\s+)?(?:add|log)\s+(?:a\s+)?(?:client\s+)?note\s+(?:for|on)\s+(.+?)\s*:\s*(.+)$/isu', $text, $m)) {
++            return $this->clientDraft($user, $m[1], $m[2], false);
++        }
++
++        if (preg_match('/^(?:please\s+)?(?:schedule|set|add)\s+(?:a\s+)?follow[ -]?up\s+for\s+(.+?)\s*:\s*(.+)$/isu', $text, $m)) {
++            return $this->clientDraft($user, $m[1], $m[2], true);
++        }
++
++        if (preg_match('/^(?:what can you do|show (?:available )?actions|help with tasks)[?.!]*$/i', $text)) {
++            return ['intent' => 'action.help', 'text' => 'I can help you find tickets and work, draft a support ticket, assign a ticket, start, pause or finish a work task, log an internal client note, and schedule a follow-up. Choose an example to see how to phrase it.',
++                'choices' => [
++                    ['label' => 'Assign a ticket', 'action' => 'say', 'value' => 'assign ticket T-123'],
++                    ['label' => 'Work on a task', 'action' => 'say', 'value' => 'start task #42'],
++                    ['label' => 'Show my tickets', 'action' => 'say', 'value' => 'my tickets'],
++                ],
++            ];
++        }
++
++        return null;
++    }
++
++    public function execute(User $user, array $draft, array $input, TicketService $tickets, WorkTaskService $work): array
++    {
++        return match ($draft['kind']) {
++            'ticket.assign' => $this->assignTicket($user, $draft, $input, $tickets),
++            'work.start', 'work.pause', 'work.finish' => $this->updateWork($user, $draft, $input, $work),
++            'client.note', 'client.follow_up' => $this->logClientActivity($user, $draft, $input),
++        };
++    }
++
++    private function assignTicket(User $user, array $draft, array $input, TicketService $tickets): array
++    {
++        abort_unless($user->can_('tickets.assign'), 403);
++        $ticket = Ticket::visibleTo($user)->lockForUpdate()->findOrFail($draft['target_id']);
++        abort_unless($ticket->assigned_user_id === $draft['expected']['assignee'] && $ticket->team_id === $draft['expected']['team'], 409, 'The assignment changed. Ask for a fresh draft.');
++        $data = Validator::make($input, ['assigned_user_id' => 'required|integer|min:1'])->validate();
++        $assignee = User::where('status', 'active')->find($data['assigned_user_id']);
++        abort_unless($assignee, 422, 'Choose an active staff member.');
++        if ($ticket->assigned_user_id !== $assignee->id) {
++            $tickets->assign($ticket, $assignee->id, $ticket->team_id, $user);
++        }
++
++        return $this->done($ticket->reference().' is assigned to '.$assignee->name.'.', 'Open ticket', route('tickets.show', $ticket), $ticket);
++    }
++
++    private function updateWork(User $user, array $draft, array $input, WorkTaskService $work): array
++    {
++        $task = WorkTask::visibleTo($user)->lockForUpdate()->findOrFail($draft['target_id']);
++        abort_unless($this->canWork($user, $task), 403);
++        $verb = substr($draft['kind'], 5);
++        abort_unless($this->supportsWorkState($verb, $task) && $task->status === $draft['expected']['status']
++            && $task->owner_user_id === $draft['expected']['owner'] && $task->lead_user_id === $draft['expected']['lead'],
++            409, 'The task changed. Ask for a fresh draft.');
++        $data = Validator::make($input, ['evidence_note' => 'nullable|string|max:5000', 'evidence_url' => 'nullable|url:https|max:500'])->validate();
++
++        match ($draft['kind']) {
++            'work.start' => $work->start($task, $user),
++            'work.pause' => $work->pause($task, $user),
++            'work.finish' => $work->finish($task, $user, $data['evidence_url'] ?? null, $data['evidence_note'] ?? null),
++        };
++
++        return $this->done('Task #'.$task->id.' is now '.str_replace('_', ' ', $task->status).'.', 'Open task', route('work.show', $task), $task);
++    }
++
++    private function logClientActivity(User $user, array $draft, array $input): array
++    {
++        $client = Client::visibleTo($user)->findOrFail($draft['target_id']);
++        $followUp = $draft['kind'] === 'client.follow_up';
++        $data = Validator::make($input, [
++            'summary' => 'required|string|max:5000',
++            'due_on' => $followUp ? 'required|date_format:Y-m-d' : 'nullable',
++        ])->validate();
++        $fields = ['channel' => 'note', 'summary' => $data['summary']];
++        if ($followUp) {
++            $date = Carbon::createFromFormat('!Y-m-d', $data['due_on'], config('crm.office_timezone'));
++            abort_if($date->lt(now(config('crm.office_timezone'))->startOfDay()), 422, 'Choose today or a future date.');
++            $fields['next_action'] = mb_strimwidth($data['summary'], 0, 190);
++            $fields['next_action_due_at'] = $date->utc();
++        }
++        $activity = app(ClientActivityService::class)->log($client, $user, $fields);
++
++        return $this->done(($followUp ? 'Follow-up scheduled for ' : 'Internal note added for ').$client->displayName().'.', 'Open client', route('clients.show', $client), $activity);
++    }
++
++    private function clientDraft(User $user, string $name, string $summary, bool $followUp): array
++    {
++        $name = trim($name);
++        $clients = Client::visibleTo($user)->where(function ($query) use ($name) {
++            if (preg_match('/^#(\d{1,9})$/D', $name, $m)) {
++                $query->whereKey((int) $m[1]);
++            } else {
++                $query->whereRaw('LOWER(trading_name) = ?', [mb_strtolower($name)])
++                    ->orWhereRaw('LOWER(legal_name) = ?', [mb_strtolower($name)]);
++            }
++        })->limit(2)->get();
++        if ($clients->count() !== 1) {
++            return ['intent' => 'action.unavailable', 'text' => 'Use the exact client name or the client number from its CRM page (for example #12).'];
++        }
++        $client = $clients->sole();
++        return $this->draft($followUp ? 'client.follow_up' : 'client.note', $client->id,
++            ($followUp ? 'Schedule a follow-up for ' : 'Add an internal note for ').$client->displayName(),
++            ['summary' => trim($summary), 'requires_date' => $followUp]);
++    }
++
++    private function draft(string $kind, int $target, string $heading, array $fields, array $expected = []): array
++    {
++        return ['intent' => 'action.draft', 'text' => $kind === 'work.start'
++            ? 'Review this action before confirming. Starting a task pauses your other running timer.'
++            : 'Review the CRM action before confirming.',
++            'action_draft' => ['kind' => $kind, 'target_id' => $target, 'heading' => $heading, 'expected' => $expected] + $fields];
++    }
++
++    private function done(string $message, string $label, string $url, \Illuminate\Database\Eloquent\Model $subject): array
++    {
++        return ['intent' => 'action.completed', 'text' => $message, 'links' => [['label' => $label, 'url' => $url]], 'subject' => $subject];
++    }
++
++    private function unavailable(): array
++    {
++        return ['intent' => 'action.unavailable', 'text' => 'That action is unavailable for this record with your current CRM access.'];
++    }
++
++    private function supportsWorkState(string $verb, WorkTask $task): bool
++    {
++        return match ($verb) {
++            'start' => in_array($task->status, ['todo', 'paused', 'blocked'], true),
++            'pause' => $task->status === 'in_progress',
++            'finish' => $task->isOpen() && $task->status !== 'review',
++        };
++    }
++
++    private function canWork(User $user, WorkTask $task): bool
++    {
++        return $task->owner_user_id === $user->id || $task->lead_user_id === $user->id || $user->can_('team.workload');
++    }
++}
+diff --git a/crm/app/Services/ClientActivityService.php b/crm/app/Services/ClientActivityService.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..0fb8c6f154c277582e901285491125dbfa74e432
+--- /dev/null
++++ b/crm/app/Services/ClientActivityService.php
+@@ -0,0 +1,20 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\Activity;
++use App\Models\Client;
++use App\Models\User;
++
++class ClientActivityService
++{
++    public function log(Client $client, User $actor, array $fields): Activity
++    {
++        return $client->activities()->create($fields + [
++            'type' => 'contact.'.$fields['channel'],
++            'visibility' => 'internal',
++            'actor_user_id' => $actor->id,
++            'actor_label' => $actor->name,
++        ]);
++    }
++}
+diff --git a/crm/releases/2026-12-07-task-performer.json b/crm/releases/2026-12-07-task-performer.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ab770778c88af84f539ee9976357e12f3048757
+--- /dev/null
++++ b/crm/releases/2026-12-07-task-performer.json
+@@ -0,0 +1,49 @@
++{
++  "files": {
++    "app/Http/Controllers/ChatController.php": {
++      "before": "e2a36c1c95b6260b2bc8dcf04541e447feeb9c58293b55ca630b3e93bcdc6ae2",
++      "after": "a8fe09ecad93e344f1681a9f8f4e74bc6d5add0d3a6e9aa85cf002a583edee42",
++      "production": true
++    },
++    "app/Http/Controllers/ClientController.php": {
++      "before": "05b35bbf433657b1319928aa9949b5cee7d50c9bb05d530069257ff8133ab25c",
++      "after": "01989804764f772c1a0340ff94d42a4a587ee2d5cdbb24f853ae6338d3916fe4",
++      "production": true
++    },
++    "app/Services/ChatTaskActions.php": {
++      "before": null,
++      "after": "47173c0012c68e1fb4ef4258c15f918fed61d3d7fbb331ba36a42534850428d0",
++      "production": true
++    },
++    "app/Services/ClientActivityService.php": {
++      "before": null,
++      "after": "aa09cad0e347295734cb65ece8f2f5a56d6bdbec0d993813887cfc1bdf22f063",
++      "production": true
++    },
++    "resources/views/admin/features.blade.php": {
++      "before": "b018a6547300887cf72b9dd329ba67228a0fe5be5376da26926f7fe4226a0025",
++      "after": "9258ac21b870c505469e7e0e42c101354e8354f8ff0cc9fc516fedf3d2f404c3",
++      "production": true
++    },
++    "resources/views/chat/index.blade.php": {
++      "before": "935c26ff1da7ca39d8050df133d4f0d4fa786a62e69c5d411e63d68db0d33356",
++      "after": "466f8354b7b0ad81d002c5bcf95c3f3a814b813b66b54979f5f45f8d6542e7f4",
++      "production": true
++    },
++    "resources/views/layout.blade.php": {
++      "before": "30c6ab3af9e15765708f08a0a91a2b47574a1a669948057b22fbd59ce01a7d64",
++      "after": "ad157c094ce5792590c8b54af2523db69d918dbd6a6a2f864e7069da6bd1599c",
++      "production": true
++    },
++    "routes/web.php": {
++      "before": "e8024c2fe2f5b02b1a63b3c2e508bb08db8583b855a607219af53e89cd5aca55",
++      "after": "67d8ec3708eac403d4fc18fd55243b83ad3d5eac74f93afbab7cf319116e820b",
++      "production": true
++    },
++    "tests/Feature/ChatTaskActionsTest.php": {
++      "before": null,
++      "after": "0fcdc8a833908c6c99389861eae74201baa58f668e140c75d16b36bbe4c0907e",
++      "production": false
++    }
++  }
++}
+diff --git a/crm/resources/views/admin/features.blade.php b/crm/resources/views/admin/features.blade.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8d5f9093477815e02d63d8898529441a823da27
+--- /dev/null
++++ b/crm/resources/views/admin/features.blade.php
+@@ -0,0 +1,13 @@
++@extends('layout')
++@section('title', 'Feature switches')
++@section('content')
++<h1>Feature switches</h1>
++<p class="sub">Pilot features stay off until you switch them on. Switching off hides them again straight away; nothing already saved is deleted.</p>
++<form class="card" method="post" action="{{ route('admin.features.toggle') }}">@csrf
++<h2>CRM assistant <span class="badge">{{ $freeChat ? 'on' : 'off' }}</span></h2>
++<p class="small">Guided chat for office staff: answers from the approved CRM help (version {{ config('crm_help.version') }}), checks tickets and tasks the person can already see, drafts tickets for them to confirm, and hands over to a colleague or a department queue. It makes no paid AI or other external calls.</p>
++<input type="hidden" name="free_chat" value="0">
++<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="free_chat" value="1" @checked($freeChat)> Show “CRM assistant” to office staff</label>
++<button class="btn" style="margin-top:10px">Save</button>
++</form>
++@endsection
+diff --git a/crm/resources/views/chat/index.blade.php b/crm/resources/views/chat/index.blade.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c045b5a4fe1fc99236756914abb9b971b9fc0f6
+--- /dev/null
++++ b/crm/resources/views/chat/index.blade.php
+@@ -0,0 +1,95 @@
++@extends('layout')
++@section('title', 'CRM assistant')
++@section('content')
++<style>
++.chat{max-width:760px}.msgs{display:flex;flex-direction:column;gap:10px;margin:12px 0;min-height:200px}
++.m{padding:10px 12px;border-radius:10px;max-width:85%;white-space:pre-wrap;line-height:1.4}.m.user{align-self:flex-end;background:#1e3a8a;color:#fff}.m.assistant{align-self:flex-start;background:#f1f5f9}
++.m a{color:inherit;text-decoration:underline}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{border:1px solid #cbd5e1;background:#fff;border-radius:16px;padding:4px 10px;cursor:pointer}
++.draft{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;margin-top:8px;white-space:normal}.draft label{display:block;font-weight:600;font-size:.85em;margin:6px 0 2px}.draft input,.draft select,.draft textarea{width:100%;box-sizing:border-box}
++.list{margin:6px 0 0;padding-left:18px}.err{color:#b91c1c;font-size:.9em}
++form.ask{display:flex;gap:8px}form.ask input{flex:1}
++</style>
++<div class="chat">
++<h1>CRM assistant</h1>
++<p class="sub">Ask how to use the CRM, find work you can access, or ask me to do a supported task. Review and confirm every change.</p>
++<div class="msgs" id="msgs" aria-live="polite">
++@foreach($messages as $m)<div class="m {{ $m->role }}">{{ $m->body }}</div>@endforeach
++@if($messages->isEmpty())<div class="m assistant">Hi {{ auth()->user()->name }} — what do you need? Try “what can you do”, “my tickets”, “assign ticket T-000012”, or “talk to a person”.</div>@endif
++</div>
++<form class="ask" id="ask"><label for="text" class="sr-only" style="position:absolute;left:-9999px">Message</label><input id="text" name="text" maxlength="2000" autocomplete="off" placeholder="Type your question" required><button class="btn">Send</button></form>
++<form method="post" action="{{ route('chat.reset') }}" style="margin-top:8px">@csrf<button class="btn ghost small">Start a new conversation</button></form>
++<p class="small muted">Help version {{ $version }}. Your conversation is visible to you and to administrators who can read the audit log.</p>
++</div>
++<script>
++(()=>{const csrf='{{ csrf_token() }}',msgs=document.getElementById('msgs');
++const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
++async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:JSON.stringify(body)});
++ const j=await r.json().catch(()=>({}));if(!r.ok){throw Object.assign(new Error(j.message||'Something went wrong'),{errors:j.errors})}return j;}
++function bubble(role,html){const d=document.createElement('div');d.className='m '+role;d.innerHTML=html;msgs.appendChild(d);d.scrollIntoView({block:'end'});return d;}
++function render(r){let h=esc(r.text);
++ if(r.tickets)h+='<ul class="list">'+r.tickets.map(t=>`<li><a href="${esc(t.url)}">${esc(t.reference)}</a> ${esc(t.subject)} — ${esc(t.status)}, ${esc(t.owner)}${t.due?', due '+esc(t.due):''}</li>`).join('')+'</ul>';
++ if(r.tasks)h+='<ul class="list">'+r.tasks.map(t=>`<li><a href="${esc(t.url)}">${esc(t.title)}</a> — ${esc(t.due)}. ${esc(t.next)}</li>`).join('')+'</ul>';
++ if(r.links)h+='<div class="chips">'+r.links.map(l=>`<a href="${esc(l.url)}">${esc(l.label)} →</a>`).join(' ')+'</div>';
++ const d=bubble('assistant',h);
++ if(r.choices&&!r.draft){const c=document.createElement('div');c.className='chips';r.choices.forEach(ch=>{const b=document.createElement('button');b.type='button';b.textContent=ch.label;
++  b.onclick=()=>{if(ch.action==='say')send(ch.value);else if(ch.action==='handoff')choose(ch.label,ch.value);};c.appendChild(b);});d.appendChild(c);}
++ if(r.draft)d.appendChild(draftForm(r.draft));
++ if(r.action_draft)d.appendChild(actionForm(r.action_draft));}
++function draftForm(dr){const f=document.createElement('form');f.className='draft';
++ const opt=(arr,sel)=>arr.map(o=>`<option value="${esc(o.v)}" ${String(o.v)===String(sel)?'selected':''}>${esc(o.l)}</option>`).join('');
++ f.innerHTML=`<label>Client</label><select name="client_id" required><option value="">Choose…</option>${opt(dr.clients.map(c=>({v:c.id,l:c.name})),dr.client_id)}</select>
++ <label>Department</label><select name="category" required><option value="">Choose…</option>${opt(Object.entries(dr.departments).map(([l,v])=>({v,l})),dr.category)}</select>
++ ${dr.assign_options?`<label>Send to</label><select name="assigned_user_id">${opt(dr.assign_options.map(p=>({v:p.id,l:p.name})),dr.assigned_user_id)}<option value="">The team queue</option></select>`:''}
++ <label>Priority</label><select name="priority">${opt(['low','normal','high','urgent'].map(p=>({v:p,l:p})),dr.priority)}</select>
++ <label>Subject</label><input name="subject" maxlength="190" required value="${esc(dr.subject)}">
++ <label>Details</label><textarea name="description" rows="4" required>${esc(dr.description)}</textarea>
++ <div class="err" role="alert"></div><button class="btn" style="margin-top:8px">Confirm and raise ticket</button>`;
++ f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');b.disabled=true;const fd=Object.fromEntries(new FormData(f));fd.idempotency_key=dr.idempotency_key;
++  try{const r=await post('{{ route('chat.confirm') }}',fd);f.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=true);b.textContent=r.reference;render(r);}
++  catch(err){b.disabled=false;f.querySelector('.err').textContent=err.errors?Object.values(err.errors).flat().join(' '):err.message;}};
++ return f;}
++function actionForm(draft) {
++ const f=document.createElement('form');f.className='draft';
++ const heading=document.createElement('strong');heading.textContent=draft.heading;f.appendChild(heading);
++ function field(labelText, control, name, value='') {
++  const label=document.createElement('label');label.textContent=labelText;label.appendChild(control);
++  control.name=name;if(value!==null)control.value=value;
++  f.appendChild(label);return control;
++ }
++ if(draft.assignee_options) {
++  const select=document.createElement('select');select.required=true;select.add(new Option('Choose an active staff member',''));
++  draft.assignee_options.forEach(person=>select.add(new Option(person.name,String(person.id))));
++  field('Assign to',select,'assigned_user_id',draft.assigned_user_id==null?'':String(draft.assigned_user_id));
++ }
++ if(draft.requires_evidence) {
++  field('Evidence note',document.createElement('textarea'),'evidence_note',draft.evidence_note).maxLength=5000;
++  const link=field('Evidence link',document.createElement('input'),'evidence_url');link.type='url';link.maxLength=500;
++ }
++ if(Object.hasOwn(draft,'summary')) {
++  const summary=field(draft.requires_date?'Follow-up details':'Internal note',document.createElement('textarea'),'summary',draft.summary);
++  summary.required=true;summary.maxLength=5000;
++ }
++ if(draft.requires_date) {
++  const date=field('Follow-up date',document.createElement('input'),'due_on');date.type='date';date.required=true;
++ }
++ const error=document.createElement('div');error.className='err';error.setAttribute('role','alert');f.appendChild(error);
++ const button=document.createElement('button');button.className='btn';button.type='submit';button.textContent='Confirm action';f.appendChild(button);
++ f.onsubmit=async event=>{
++  event.preventDefault();button.disabled=true;error.textContent='';
++  const body=Object.fromEntries(new FormData(f));body.message_id=draft.message_id;
++  try{
++   const reply=await post('{{ route('chat.confirm_action') }}',body);
++   f.querySelectorAll('input,select,textarea').forEach(control=>control.disabled=true);
++   button.textContent='Completed';render(reply);
++  } catch(e) {
++   button.disabled=false;error.textContent=e.errors?Object.values(e.errors).flat().join(' '):e.message;
++  }
++ };
++ return f;
++}
++async function send(text){bubble('user',esc(text));try{render(await post('{{ route('chat.message') }}',{text}))}catch(e){bubble('assistant',esc(e.message))}}
++async function choose(label,value){bubble('user',esc(label));try{render(await post('{{ route('chat.choose') }}',{action:'handoff',value}))}catch(e){bubble('assistant',esc(e.message))}}
++document.getElementById('ask').onsubmit=e=>{e.preventDefault();const i=document.getElementById('text');const t=i.value.trim();if(!t)return;i.value='';send(t);};
++})();
++</script>
++@endsection
+diff --git a/crm/resources/views/layout.blade.php b/crm/resources/views/layout.blade.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b8bfeca7dcc8dd6d4b2869bea228264a6ec6e33
+--- /dev/null
++++ b/crm/resources/views/layout.blade.php
+@@ -0,0 +1,65 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
++<title>@yield('title', 'Office') · Soft Access CRM</title>
++<link rel="stylesheet" href="{{ asset('css/crm.css') }}">
++</head>
++<body>
++@php($u = auth()->user())
++<div class="shell">
++  <nav class="side" aria-label="Main">
++    <div class="brand"><span>S</span> Soft Access <label for="nav-toggle" class="nav-btn">Menu</label></div>
++    <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Show menu">
++    <div class="nav-links">
++    <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'on' : '' }}">My workspace</a>
++    @if(\App\Services\FreeChat::enabled())<a href="{{ route('chat') }}" class="{{ request()->routeIs('chat') ? 'on' : '' }}">CRM assistant</a>@endif
++    @if($u->can_('leads.create') || $u->can_('leads.work') || $u->can_('leads.view_all'))
++    <h6>Sales</h6>
++    <a href="{{ route('leads.index') }}" class="{{ request()->routeIs('leads.*') ? 'on' : '' }}">Leads</a>
++    <a href="{{ route('leads.index', ['view' => 'callbacks']) }}">Callbacks due</a>
++    @endif
++    <h6>Clients</h6>
++    <a href="{{ route('clients.index') }}" class="{{ request()->routeIs('clients.*') ? 'on' : '' }}">Clients</a>
++    <a href="{{ route('onboarding.index') }}" class="{{ request()->routeIs('onboarding.*') ? 'on' : '' }}">Onboarding</a>
++    <h6>Delivery</h6>
++    @if($u->can_('tips.manage'))<a href="{{ route('tips.index') }}" class="{{ request()->routeIs('tips.*') ? 'on' : '' }}">Daily tips</a>@endif
++    <a href="{{ route('work.index') }}" class="{{ request()->routeIs('work.*') ? 'on' : '' }}">Recurring work</a>
++    <a href="{{ route('delivery.index') }}" class="{{ request()->routeIs('delivery.*') ? 'on' : '' }}">Deliverables</a>
++    <a href="{{ route('growth.index') }}" class="{{ request()->routeIs('growth.*') ? 'on' : '' }}">Ads, SEO &amp; social</a>
++    @if($u->can_('releases.work') || $u->can_('releases.qa') || $u->can_('releases.approve') || $u->can_('product.backlog'))<a href="{{ route('releases.index') }}" class="{{ request()->routeIs('releases.*') ? 'on' : '' }}">Releases</a>@endif
++    <h6>Support</h6>
++    <a href="{{ route('tickets.index', ['view' => 'mine']) }}" class="{{ request('view') === 'mine' ? 'on' : '' }}">My tickets</a>
++    <a href="{{ route('tickets.index') }}" class="{{ request()->routeIs('tickets.index') && request('view') !== 'mine' ? 'on' : '' }}">All tickets</a>
++    <a href="{{ route('tickets.create') }}">New ticket</a>
++    <a href="{{ route('renewals.index') }}" class="{{ request()->routeIs('renewals.*') ? 'on' : '' }}">Renewals</a>
++    <h6>Office</h6>
++    @if($u->can_('finance.view') || $u->can_('finance.manage') || $u->can_('finance.authorise'))<a href="{{ route('finance.index') }}" class="{{ request()->routeIs('finance.*') ? 'on' : '' }}">Finance</a>@endif
++    <a href="{{ route('hr.index') }}" class="{{ request()->routeIs('hr.*') ? 'on' : '' }}">People &amp; leave</a>
++    @if($u->can_('reports.view'))<a href="{{ route('reports.index') }}" class="{{ request()->routeIs('reports.*') ? 'on' : '' }}">Reports</a>@endif
++    @if($u->can_('admin.users') || $u->can_('admin.integrations') || $u->can_('admin.audit') || $u->can_('admin.payments') || $u->can_('admin.google_ads'))
++      <h6>Administration</h6>
++      @if($u->can_('admin.users'))<a href="{{ route('admin.users') }}" class="{{ request()->routeIs('admin.users') ? 'on' : '' }}">Staff &amp; roles</a>@endif
++      @if($u->can_('admin.integrations'))<a href="{{ route('admin.integrations') }}" class="{{ request()->routeIs('admin.integrations') ? 'on' : '' }}">POS connections</a>@endif
++      @if($u->can_('admin.payments'))<a href="{{ route('admin.payments') }}" class="{{ request()->routeIs('admin.payments') ? 'on' : '' }}">Card payments</a>@endif
++      @if($u->can_('admin.google_ads'))<a href="{{ route('admin.google_ads') }}" class="{{ request()->routeIs('admin.google_ads') ? 'on' : '' }}">Google Ads</a>@endif
++      @if($u->can_('admin.users'))<a href="{{ route('admin.features') }}" class="{{ request()->routeIs('admin.features') ? 'on' : '' }}">Feature switches</a>@endif
++      @if($u->can_('admin.audit'))<a href="{{ route('admin.audit') }}" class="{{ request()->routeIs('admin.audit') ? 'on' : '' }}">Audit log</a>@endif
++    @endif
++    </div>
++    <div class="me">
++      <div style="color:#fff">{{ $u->name }}</div>
++      <div>{{ collect($u->roles())->map(fn ($r) => config('crm.roles')[$r][0] ?? $r)->implode(', ') ?: 'No role' }}</div>
++      <div style="margin-top:6px"><a href="{{ route('security') }}" style="padding:0;display:inline;color:#93c5fd">Sign-in security</a></div>
++      <form method="post" action="{{ route('logout') }}" style="margin-top:8px">@csrf<button class="btn ghost sm">Sign out</button></form>
++    </div>
++  </nav>
++  <main>
++    @if(session('ok'))<div class="flash" role="status">{{ session('ok') }}</div>@endif
++    @if(session('error'))<div class="errors" role="alert"><div>{{ session('error') }}</div></div>@endif
++    @if($errors->any())<div class="errors" role="alert">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
++    @yield('content')
++  </main>
++</div>
++</body>
++</html>
+diff --git a/crm/routes/web.php b/crm/routes/web.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..212672644d514eda6a5f2840c4f31d7502136866
+--- /dev/null
++++ b/crm/routes/web.php
+@@ -0,0 +1,218 @@
++<?php
++
++use App\Http\Controllers\AdminController;
++use App\Http\Controllers\AuthController;
++use App\Http\Controllers\ClientController;
++use App\Http\Controllers\DashboardController;
++use App\Http\Controllers\FinanceController;
++use App\Http\Controllers\GoogleAdsController;
++use App\Http\Controllers\PaymentSettingsController;
++use App\Http\Controllers\HrController;
++use App\Http\Controllers\ReportController;
++use App\Http\Controllers\SecurityController;
++use App\Http\Controllers\DeliveryController;
++use App\Http\Controllers\GrowthController;
++use App\Http\Controllers\ReleaseController;
++use App\Http\Controllers\LeadController;
++use App\Http\Controllers\OnboardingController;
++use App\Http\Controllers\PasswordController;
++use App\Http\Controllers\TicketController;
++use Illuminate\Support\Facades\Route;
++
++// Where Stripe sends a client after paying (public, shows no invoice data).
++Route::get('/pay/thanks', [PaymentSettingsController::class, 'thanks']);
++Route::get('/pay/cancelled', [PaymentSettingsController::class, 'cancelled']);
++
++Route::middleware('guest')->group(function () {
++    Route::get('/login', [AuthController::class, 'show'])->name('login');
++    // Per-account limits live in AuthController; this per-IP cap allows a whole office behind one IP.
++    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:60,1');
++    Route::get('/forgot-password', [PasswordController::class, 'request'])->name('password.request');
++    Route::post('/forgot-password', [PasswordController::class, 'email'])->middleware('throttle:6,1')->name('password.email');
++    Route::get('/reset-password/{token}', [PasswordController::class, 'reset'])->name('password.reset');
++    Route::post('/reset-password', [PasswordController::class, 'update'])->name('password.update');
++    Route::get('/login/two-step', [AuthController::class, 'challenge'])->name('mfa.challenge');
++    Route::post('/login/two-step', [AuthController::class, 'verifyChallenge'])->middleware('throttle:20,1');
++});
++
++// Expiring, signed link handed to a verified shop through the portal API.
++Route::get('/portal-files/{version}', function (\App\Models\AssetVersion $version) {
++    abort_unless($version->sent_to_client_at && $version->file_path && \Illuminate\Support\Facades\Storage::disk('local')->exists($version->file_path), 404);
++    return \Illuminate\Support\Facades\Storage::disk('local')->download($version->file_path, $version->file_name);
++})->middleware('signed')->name('portal.file');
++
++Route::middleware('auth')->group(function () {
++    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
++    Route::get('/', DashboardController::class)->name('dashboard');
++    Route::get('/account/security', [SecurityController::class, 'show'])->name('security');
++    Route::post('/account/security/enable', [SecurityController::class, 'enable'])->name('security.enable');
++    Route::post('/account/security/disable', [SecurityController::class, 'disable'])->name('security.disable');
++    Route::post('/admin/users/{user}/reset-mfa', [SecurityController::class, 'reset'])->name('security.reset');
++
++    // Free guided chat pilot (feature flag, zero paid API calls).
++    Route::get('/chat', [\App\Http\Controllers\ChatController::class, 'show'])->name('chat');
++    Route::post('/chat/message', [\App\Http\Controllers\ChatController::class, 'message'])->middleware('throttle:60,1')->name('chat.message');
++    Route::post('/chat/choose', [\App\Http\Controllers\ChatController::class, 'choose'])->middleware('throttle:60,1')->name('chat.choose');
++    Route::post('/chat/confirm', [\App\Http\Controllers\ChatController::class, 'confirm'])->middleware('throttle:30,1')->name('chat.confirm');
++    Route::post('/chat/confirm-action', [\App\Http\Controllers\ChatController::class, 'confirmAction'])->middleware('throttle:30,1')->name('chat.confirm_action');
++    Route::post('/chat/reset', [\App\Http\Controllers\ChatController::class, 'reset'])->name('chat.reset');
++    Route::middleware('can.crm:admin.users')->group(function () {
++        Route::get('/admin/features', [\App\Http\Controllers\ChatController::class, 'features'])->name('admin.features');
++        Route::post('/admin/features', [\App\Http\Controllers\ChatController::class, 'toggle'])->name('admin.features.toggle');
++    });
++
++    Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
++    Route::get('/clients/new', [ClientController::class, 'create'])->middleware('can.crm:clients.create')->name('clients.create');
++    Route::post('/clients', [ClientController::class, 'store'])->middleware('can.crm:clients.create')->name('clients.store');
++    Route::get('/clients/{client}', [ClientController::class, 'show'])->name('clients.show');
++    Route::post('/clients/{client}/activities', [ClientController::class, 'logActivity'])->name('clients.activity');
++    Route::middleware('can.crm:clients.edit')->group(function () {
++        Route::get('/clients/{client}/edit', [ClientController::class, 'edit'])->name('clients.edit');
++        Route::put('/clients/{client}', [ClientController::class, 'update'])->name('clients.update');
++        Route::post('/clients/{client}/branches', [ClientController::class, 'addBranch'])->name('clients.branches');
++        Route::post('/clients/{client}/contacts', [ClientController::class, 'addContact'])->name('clients.contacts');
++        Route::post('/clients/{client}/services', [ClientController::class, 'addService'])->name('clients.services');
++        Route::post('/clients/{client}/staff', [ClientController::class, 'assignStaff'])->name('clients.staff');
++    });
++
++    Route::get('/leads', [LeadController::class, 'index'])->name('leads.index');
++    Route::middleware('can.crm:leads.create')->group(function () {
++        Route::post('/leads', [LeadController::class, 'store'])->name('leads.store');
++        Route::get('/leads/import', [LeadController::class, 'importForm'])->name('leads.import');
++        Route::get('/leads/import/template.csv', [LeadController::class, 'template'])->name('leads.import.template');
++        Route::post('/leads/import', [LeadController::class, 'importUpload'])->name('leads.import.upload');
++        Route::get('/leads/import/{import}', [LeadController::class, 'importShow'])->name('leads.import.show');
++        Route::post('/leads/import/{import}', [LeadController::class, 'importRun'])->name('leads.import.run');
++        Route::post('/leads/import/{import}/rows/{row}', [LeadController::class, 'importFix'])->whereNumber('row')->name('leads.import.fix');
++    });
++    Route::get('/leads/{lead}', [LeadController::class, 'show'])->name('leads.show');
++    Route::post('/leads/{lead}/assign', [LeadController::class, 'assign'])->name('leads.assign');
++    Route::post('/leads/{lead}/status', [LeadController::class, 'status'])->name('leads.status');
++    Route::post('/leads/{lead}/calls', [LeadController::class, 'call'])->name('leads.call');
++    Route::post('/leads/{lead}/suppress', [LeadController::class, 'suppress'])->name('leads.suppress');
++    Route::post('/leads/{lead}/quotes', [LeadController::class, 'storeQuote'])->name('leads.quote');
++    Route::post('/quotes/{quote}', [LeadController::class, 'quoteAction'])->name('quotes.action');
++
++    Route::get('/onboarding', [OnboardingController::class, 'index'])->name('onboarding.index');
++    Route::get('/onboarding/{project}', [OnboardingController::class, 'show'])->name('onboarding.show');
++    Route::post('/onboarding/{project}', [OnboardingController::class, 'update'])->name('onboarding.update');
++    Route::post('/onboarding/tasks/{task}/assign', [OnboardingController::class, 'assignTask'])->name('onboarding.assign');
++    Route::post('/onboarding/tasks/{task}/complete', [OnboardingController::class, 'complete'])->name('onboarding.complete');
++
++    Route::get('/delivery', [DeliveryController::class, 'index'])->name('delivery.index');
++    Route::post('/delivery', [DeliveryController::class, 'store'])->middleware('can.crm:assets.create,assets.client')->name('delivery.store');
++    Route::get('/delivery/{asset}', [DeliveryController::class, 'show'])->name('delivery.show');
++    Route::post('/delivery/{asset}/versions', [DeliveryController::class, 'version'])->middleware('can.crm:assets.create')->name('delivery.version');
++    Route::post('/delivery/{asset}/action', [DeliveryController::class, 'action'])->name('delivery.action');
++    Route::get('/delivery/versions/{version}/file', [DeliveryController::class, 'download'])->name('delivery.file');
++
++    Route::get('/growth', [GrowthController::class, 'index'])->name('growth.index');
++    Route::post('/growth/reports', [GrowthController::class, 'store'])->middleware('can.crm:metrics.record')->name('growth.store');
++    Route::post('/growth/spend', [GrowthController::class, 'requestSpend'])->middleware('can.crm:metrics.record')->name('growth.spend');
++    Route::post('/growth/spend/{spend}', [GrowthController::class, 'decideSpend'])->name('growth.spend.decide');
++
++    Route::middleware('can.crm:releases.work,releases.qa,releases.approve,product.backlog')->group(function () {
++        Route::get('/releases', [ReleaseController::class, 'index'])->name('releases.index');
++        Route::post('/releases', [ReleaseController::class, 'store'])->name('releases.store');
++        Route::get('/releases/{release}', [ReleaseController::class, 'show'])->name('releases.show');
++        Route::post('/releases/{release}', [ReleaseController::class, 'update'])->name('releases.update');
++        Route::post('/releases/{release}/move', [ReleaseController::class, 'move'])->name('releases.move');
++    });
++
++    Route::middleware('can.crm:finance.view,finance.manage,finance.authorise')->group(function () {
++        Route::get('/finance', [FinanceController::class, 'index'])->name('finance.index');
++        Route::get('/finance/invoices/{invoice}', [FinanceController::class, 'show'])->name('finance.show');
++        Route::post('/finance/invoices/{invoice}', [FinanceController::class, 'action'])->name('finance.action');
++        Route::post('/finance/invoices/{invoice}/pay-link', [PaymentSettingsController::class, 'payLink'])->middleware('throttle:20,1')->name('finance.paylink');
++    });
++    Route::middleware('can.crm:finance.manage')->group(function () {
++        Route::post('/finance/invoices', [FinanceController::class, 'store'])->name('finance.store');
++        Route::post('/finance/schedules', [FinanceController::class, 'storeSchedule'])->name('finance.schedules');
++        Route::post('/finance/schedules/{schedule}/toggle', [FinanceController::class, 'toggleSchedule'])->name('finance.schedules.toggle');
++        Route::post('/finance/run-recurring', [FinanceController::class, 'runRecurring'])->name('finance.recurring');
++        Route::post('/finance/expenses', [FinanceController::class, 'storeExpense'])->name('finance.expenses');
++    });
++
++    Route::middleware('can.crm:tips.manage')->group(function () {
++        Route::get('/tips', [\App\Http\Controllers\TipController::class, 'index'])->name('tips.index');
++        Route::post('/tips', [\App\Http\Controllers\TipController::class, 'save'])->name('tips.save');
++    });
++    Route::get('/work', [\App\Http\Controllers\WorkController::class, 'index'])->name('work.index');
++    Route::post('/work/generate', [\App\Http\Controllers\WorkController::class, 'generate'])->name('work.generate');
++    Route::get('/work/{task}', [\App\Http\Controllers\WorkController::class, 'show'])->name('work.show');
++    Route::post('/work/{task}/act', [\App\Http\Controllers\WorkController::class, 'act'])->name('work.act');
++    Route::post('/work/{task}/assign', [\App\Http\Controllers\WorkController::class, 'assign'])->name('work.assign');
++    Route::post('/work/{task}/correct', [\App\Http\Controllers\WorkController::class, 'correct'])->name('work.correct');
++
++    Route::post('/people/attendance/event', [\App\Http\Controllers\AttendanceController::class, 'event'])->name('attendance.event');
++    Route::get('/people/attendance', [\App\Http\Controllers\AttendanceController::class, 'review'])->name('attendance.review');
++    Route::get('/people/attendance/days/{day}', [\App\Http\Controllers\AttendanceController::class, 'day'])->name('attendance.day');
++    Route::post('/people/attendance/days/{day}/correct', [\App\Http\Controllers\AttendanceController::class, 'correct'])->name('attendance.correct');
++    Route::post('/people/attendance/days/{day}/approve', [\App\Http\Controllers\AttendanceController::class, 'approve'])->name('attendance.approve');
++    Route::get('/people/payroll', [\App\Http\Controllers\AttendanceController::class, 'payroll'])->name('attendance.payroll');
++
++    Route::get('/growth/ads/{client}', [\App\Http\Controllers\AdsOutcomesController::class, 'show'])->whereNumber('client')->name('ads.outcomes');
++    Route::post('/growth/ads/{client}/calls', [\App\Http\Controllers\AdsOutcomesController::class, 'logCall'])->whereNumber('client')->name('ads.calls');
++    Route::post('/growth/ads/{client}/calls/{call}/job', [\App\Http\Controllers\AdsOutcomesController::class, 'confirmJob'])->whereNumber('client')->name('ads.job');
++    Route::post('/growth/ads/{client}/spend', [\App\Http\Controllers\AdsOutcomesController::class, 'spend'])->whereNumber('client')->name('ads.spend');
++
++    Route::get('/people', [HrController::class, 'index'])->name('hr.index');
++    Route::post('/people/clock', [HrController::class, 'clock'])->name('hr.clock');
++    Route::post('/people/attendance', [HrController::class, 'correctAttendance'])->name('hr.attendance');
++    Route::post('/people/leave', [HrController::class, 'requestLeave'])->name('hr.leave');
++    Route::post('/people/leave/{leave}', [HrController::class, 'decideLeave'])->name('hr.leave.decide');
++    Route::post('/people/{user}/profile', [HrController::class, 'saveProfile'])->name('hr.profile');
++    Route::post('/people/commission/rules', [HrController::class, 'storeRule'])->name('hr.rules');
++    Route::post('/people/commission/rules/{rule}/approve', [HrController::class, 'approveRule'])->name('hr.rules.approve');
++    Route::post('/people/commission/calculate', [HrController::class, 'calculate'])->name('hr.commission');
++
++    Route::get('/renewals', [ReportController::class, 'renewals'])->name('renewals.index');
++    Route::post('/renewals/{service}', [ReportController::class, 'logRenewal'])->name('renewals.log');
++    Route::middleware('can.crm:reports.view')->group(function () {
++        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
++        Route::get('/reports/export/{what}', [ReportController::class, 'export'])->name('reports.export');
++    });
++
++    Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
++    Route::get('/tickets/new', [TicketController::class, 'create'])->name('tickets.create');
++    Route::post('/tickets', [TicketController::class, 'store'])->name('tickets.store');
++    Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
++    Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign'])->middleware('can.crm:tickets.assign')->name('tickets.assign');
++    Route::post('/tickets/{ticket}/status', [TicketController::class, 'status'])->name('tickets.status');
++    Route::post('/tickets/{ticket}/messages', [TicketController::class, 'message'])->name('tickets.message');
++    Route::post('/tickets/{ticket}/pos-access', [TicketController::class, 'requestPosAccess'])->middleware('throttle:10,1')->name('tickets.pos_access');
++    Route::post('/tickets/{ticket}/pos-access/{access}', [TicketController::class, 'posAccessAction'])->middleware('throttle:20,1')->name('tickets.pos_access.action');
++
++    Route::middleware('can.crm:admin.users')->group(function () {
++        Route::get('/admin/users', [AdminController::class, 'users'])->name('admin.users');
++        Route::post('/admin/users', [AdminController::class, 'storeUser'])->name('admin.users.store');
++        Route::put('/admin/users/{user}', [AdminController::class, 'updateUser'])->name('admin.users.update');
++        Route::post('/admin/users/{user}/status', [AdminController::class, 'setStatus'])->name('admin.users.status');
++    });
++    Route::middleware('can.crm:admin.integrations')->group(function () {
++        Route::get('/admin/integrations', [AdminController::class, 'integrations'])->name('admin.integrations');
++        Route::post('/admin/integrations/installations', [AdminController::class, 'storeInstallation'])->name('admin.installations.store');
++        Route::post('/admin/integrations/mappings', [AdminController::class, 'storeMapping'])->name('admin.mappings.store');
++        Route::post('/admin/integrations/mappings/{mapping}/branches', [AdminController::class, 'storeBranchMapping'])->name('admin.mappings.branches');
++        Route::post('/admin/integrations/mappings/{mapping}/portal', [AdminController::class, 'togglePortal'])->name('admin.mappings.portal');
++        Route::post('/admin/integrations/installations/{installation}/events', [AdminController::class, 'setEventsUrl'])->name('admin.installations.events');
++        Route::post('/admin/integrations/events/{event}/retry', [AdminController::class, 'retryEvent'])->name('admin.events.retry');
++    });
++    Route::middleware('can.crm:admin.payments')->group(function () {
++        Route::get('/admin/payments', [PaymentSettingsController::class, 'show'])->name('admin.payments');
++        Route::post('/admin/payments', [PaymentSettingsController::class, 'save'])->name('admin.payments.save');
++        Route::post('/admin/payments/test', [PaymentSettingsController::class, 'test'])->middleware('throttle:10,1')->name('admin.payments.test');
++        Route::post('/admin/payments/remove', [PaymentSettingsController::class, 'remove'])->name('admin.payments.remove');
++    });
++    Route::middleware('can.crm:admin.google_ads')->group(function () {
++        Route::get('/admin/google-ads', [GoogleAdsController::class, 'show'])->name('admin.google_ads');
++        Route::post('/admin/google-ads', [GoogleAdsController::class, 'save'])->name('admin.google_ads.save');
++        Route::post('/admin/google-ads/connect', [GoogleAdsController::class, 'connect'])->name('admin.google_ads.connect');
++        Route::get('/admin/google-ads/callback', [GoogleAdsController::class, 'callback'])->name('admin.google_ads.callback');
++        Route::post('/admin/google-ads/disconnect', [GoogleAdsController::class, 'disconnect'])->name('admin.google_ads.disconnect');
++        Route::post('/admin/google-ads/accounts', [GoogleAdsController::class, 'accounts'])->middleware('throttle:10,1')->name('admin.google_ads.accounts');
++        Route::post('/admin/google-ads/link', [GoogleAdsController::class, 'link'])->middleware('throttle:30,1')->name('admin.google_ads.link');
++        Route::post('/admin/google-ads/sync', [GoogleAdsController::class, 'sync'])->middleware('throttle:6,1')->name('admin.google_ads.sync');
++    });
++    Route::get('/admin/audit', [AdminController::class, 'audit'])->middleware('can.crm:admin.audit')->name('admin.audit');
++});
+diff --git a/crm/tests/Feature/ChatTaskActionsTest.php b/crm/tests/Feature/ChatTaskActionsTest.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f5284a1274f2c5edc38ba0405ab61839fbe5f99
+--- /dev/null
++++ b/crm/tests/Feature/ChatTaskActionsTest.php
+@@ -0,0 +1,185 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Activity;
++use App\Models\AuditLog;
++use App\Models\ChatMessage;
++use App\Models\Client;
++use App\Models\Setting;
++use App\Models\Ticket;
++use App\Models\User;
++use App\Models\WorkTask;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Foundation\Testing\TestCase;
++use Illuminate\Support\Facades\Http;
++use Illuminate\Support\Str;
++
++class ChatTaskActionsTest extends TestCase
++{
++    use RefreshDatabase;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['crm.mfa.enforce' => false]);
++        Http::preventStrayRequests();
++        Setting::put('feature.free_chat', 'on');
++    }
++
++    public function test_assignment_waits_for_confirmation_and_retries_do_not_write_again(): void
++    {
++        $manager = $this->staff('Test lead', 'support_lead');
++        $assignee = $this->staff('Test developer');
++        $client = Client::create(['legal_name' => 'Test East Shop']);
++        $ticket = $this->ticket($client);
++
++        $this->actingAs($manager)->get(route('chat'))->assertOk()->assertSee('CRM assistant');
++        $draft = $this->postJson(route('chat.message'), ['text' => 'assign ticket '.$ticket->reference().' to Test developer'])
++            ->assertOk()->assertJsonPath('action_draft.assigned_user_id', $assignee->id)->json('action_draft');
++        $this->assertNull($ticket->fresh()->assigned_user_id);
++        $payload = ['message_id' => $draft['message_id'], 'assigned_user_id' => $assignee->id];
++        $this->postJson(route('chat.confirm_action'), $payload)->assertOk()->assertJsonPath('intent', 'action.completed');
++        $this->postJson(route('chat.confirm_action'), $payload)->assertOk();
++
++        $this->assertSame($assignee->id, $ticket->fresh()->assigned_user_id);
++        $this->assertSame(1, AuditLog::where('action', 'chat.action_confirmed')->count());
++    }
++
++    public function test_a_draft_is_scoped_to_the_conversation_and_loses_access_when_role_is_revoked(): void
++    {
++        $manager = $this->staff('Test lead', 'support_lead');
++        $peer = $this->staff('Test other lead', 'support_lead');
++        $assignee = $this->staff('Test developer');
++        $ticket = $this->ticket(Client::create(['legal_name' => 'Test West Shop']));
++        $this->actingAs($manager);
++        $messageId = $this->draft('assign ticket '.$ticket->reference());
++        $payload = ['message_id' => $messageId, 'assigned_user_id' => $assignee->id];
++
++        $this->actingAs($peer)->postJson(route('chat.confirm_action'), $payload)->assertNotFound();
++        $manager->roleRows()->delete();
++        $this->actingAs($manager->fresh())->postJson(route('chat.confirm_action'), $payload)->assertForbidden();
++        $this->assertNull($ticket->fresh()->assigned_user_id);
++    }
++
++    public function test_a_changed_ticket_and_expired_draft_are_rejected(): void
++    {
++        $manager = $this->staff('Test lead', 'support_lead');
++        $one = $this->staff('Test developer one');
++        $two = $this->staff('Test developer two');
++        $ticket = $this->ticket(Client::create(['legal_name' => 'Test North Shop']));
++        $this->actingAs($manager);
++        $draft = $this->draft('assign ticket '.$ticket->reference());
++        $ticket->update(['assigned_user_id' => $one->id]);
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft, 'assigned_user_id' => $two->id])->assertConflict();
++        $freshDraft = $this->draft('assign ticket '.$ticket->reference());
++        ChatMessage::whereKey($freshDraft)->update(['created_at' => now()->subMinutes(31)]);
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $freshDraft, 'assigned_user_id' => $two->id])->assertConflict();
++        $this->assertSame($one->id, $ticket->fresh()->assigned_user_id);
++    }
++
++    public function test_internal_activity_and_follow_up_are_saved_on_the_visible_client_only(): void
++    {
++        $owner = $this->staff('Client account staff');
++        $client = Client::create(['legal_name' => 'Test Client A', 'account_owner_id' => $owner->id]);
++        $other = Client::create(['legal_name' => 'Test Client B']);
++        $this->actingAs($owner);
++        $this->postJson(route('chat.message'), ['text' => 'add note for #'.$other->id.': Never saved'])
++            ->assertOk()->assertJsonPath('intent', 'action.unavailable');
++
++        $draft = $this->draft('add note for Test Client A: Reviewed the public page');
++        $this->assertSame(0, Activity::count());
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft, 'summary' => 'Reviewed the public page'])->assertOk();
++
++        $draft = $this->draft('schedule follow-up for Test Client A: Review the next release');
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft, 'summary' => 'Review the next release'])->assertUnprocessable();
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft, 'summary' => 'Review the next release',
++            'due_on' => now(config('crm.office_timezone'))->addDays(2)->toDateString()])->assertOk();
++        $this->assertDatabaseHas('activities', ['client_id' => $client->id, 'visibility' => 'internal', 'next_action' => 'Review the next release']);
++        $this->assertSame(2, Activity::count());
++    }
++
++    public function test_work_task_uses_the_normal_timer_and_evidence_rules(): void
++    {
++        $owner = $this->staff('Task owner');
++        $client = Client::create(['legal_name' => 'Test Client']);
++        $task = WorkTask::create(['client_id' => $client->id, 'title' => 'Test work', 'kind' => 'other',
++            'owner_user_id' => $owner->id, 'due_at' => now()->addDay(), 'needs_review' => true]);
++        $this->actingAs($owner);
++        $draft = $this->draft('start work task #'.$task->id);
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft])->assertOk();
++        $this->assertSame('in_progress', $task->fresh()->status);
++        $this->assertSame(1, $task->entries()->whereNull('ended_at')->count());
++
++        $draft = $this->draft('complete task #'.$task->id);
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft])->assertUnprocessable();
++        $this->postJson(route('chat.confirm_action'), ['message_id' => $draft, 'evidence_note' => 'Test work checked.'])->assertOk();
++        $this->assertSame('review', $task->fresh()->status);
++        $this->assertSame(0, $task->entries()->whereNull('ended_at')->count());
++    }
++
++    public function test_guided_help_unknown_requests_and_handoff_remain_available(): void
++    {
++        $manager = $this->staff('Test manager', 'support_lead');
++        $this->actingAs($manager);
++        $this->postJson(route('chat.message'), ['text' => 'improt leads CSV'])->assertOk()
++            ->assertJsonPath('intent', 'help.import_leads');
++        $this->postJson(route('chat.message'), ['text' => 'zzzx qqqp'])->assertOk()
++            ->assertJsonPath('intent', 'unknown');
++        $this->postJson(route('chat.message'), ['text' => 'talk to a person'])->assertOk()
++            ->assertJsonPath('intent', 'handoff.choose');
++        $this->postJson(route('chat.choose'), ['action' => 'handoff', 'value' => 'billing'])->assertOk()
++            ->assertJsonPath('draft.category', 'billing');
++        $this->assertSame(0, Ticket::count());
++    }
++
++    public function test_a_chat_ticket_can_be_edited_before_confirmation_and_replayed(): void
++    {
++        $staff = $this->staff('Test staff');
++        $client = Client::create(['legal_name' => 'Test South Shop', 'account_owner_id' => $staff->id]);
++        $this->actingAs($staff);
++        $draft = $this->postJson(route('chat.message'), ['text' => 'raise a ticket for the website'])->assertOk()->json('draft');
++        $this->assertSame(0, Ticket::count());
++        $data = [
++            'client_id' => $client->id, 'category' => 'website', 'priority' => 'normal',
++            'subject' => 'Edited website request', 'description' => 'Synthetic acceptance test',
++            'idempotency_key' => $draft['idempotency_key'],
++        ];
++        $created = $this->postJson(route('chat.confirm'), $data)->assertOk()->assertJsonPath('created', true);
++        $this->postJson(route('chat.confirm'), $data)->assertOk()->assertJsonPath('created', false)
++            ->assertJsonPath('reference', $created->json('reference'));
++        $this->assertSame(1, Ticket::count());
++        $this->assertDatabaseHas('tickets', ['subject' => 'Edited website request', 'source' => 'chat']);
++    }
++
++    public function test_flag_off_hides_the_assistant_and_confirmation_route(): void
++    {
++        Setting::put('feature.free_chat', 'off');
++        $this->actingAs($this->staff('Test staff'));
++        $this->get(route('chat'))->assertNotFound();
++        $this->postJson(route('chat.confirm_action'), ['message_id' => 1])->assertNotFound();
++    }
++
++    private function staff(string $name, ?string $role = null): User
++    {
++        $user = User::create(['name' => $name, 'email' => Str::uuid().'@example.test',
++            'password' => Str::random(22), 'status' => 'active']);
++        if ($role) {
++            $user->roleRows()->create(['role' => $role]);
++        }
++
++        return $user;
++    }
++
++    private function ticket(Client $client): Ticket
++    {
++        return Ticket::create(['client_id' => $client->id, 'subject' => 'Website QA ticket',
++            'description' => 'Synthetic record', 'category' => 'website', 'source' => 'office']);
++    }
++
++    private function draft(string $text): int
++    {
++        return $this->postJson(route('chat.message'), ['text' => $text])->assertOk()
++            ->assertJsonPath('intent', 'action.draft')->json('action_draft.message_id');
++    }
++}
+-- 
+2.56.1
+
