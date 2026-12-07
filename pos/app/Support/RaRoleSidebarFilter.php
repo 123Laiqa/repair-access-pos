@@ -13,12 +13,12 @@ final class RaRoleSidebarFilter
         '/pos', '/pos/checkout', '/pos/repairs', '/pos/repairs/fast',
         '/pos/customers', '/pos/products', '/pos/repairs/notifications',
         '/pos/repair-notifications', '/pos/repair-quotes', '/pos/repair-board',
-        '/pos/hardware',
+        '/pos/hardware', '/pos/customer-services',
     ];
     private const STAFF = [
         '/pos', '/pos/repairs', '/pos/repairs/fast', '/pos/repair-requests',
         '/pos/online-repair-requests', '/pos/repair-board',
-        '/pos/repair-notifications', '/pos/customers',
+        '/pos/repair-notifications', '/pos/customers', '/pos/customer-services',
     ];
     private const MANAGER_DENY = [
         '/admin', '/pos/staff', '/pos/wholesale', '/pos/trade',
@@ -105,7 +105,9 @@ final class RaRoleSidebarFilter
                     parse_str((string)(parse_url(html_entity_decode($href[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), PHP_URL_QUERY) ?? ''), $params);
                     if ($role !== 'super_admin' && ($params['channel'] ?? null) === 'accessories' && !($retailStates['retail-accessories']['enabled'] ?? false)) return '';
                 }
-                if ($role !== 'super_admin' && $feature !== null && !($retailStates[$feature]['enabled'] ?? false)) return '';
+                // POS-02 wind-down: a switched-off Trade feature keeps its job history link.
+                $windDownHistory = $feature === 'retail-trade' && $path === '/pos/trade/jobs' && ($retailStates[$feature]['entitled'] ?? false);
+                if ($role !== 'super_admin' && $feature !== null && !($retailStates[$feature]['enabled'] ?? false) && !$windDownHistory) return '';
                 $module = RaW118ModuleAccess::pathKey($path);
                 if ($module !== null) return RaW118ModuleAccess::allows($user,$module)?$m[0]:'';
                 return self::allowed($path,$role,$supplier)?$m[0]:'';

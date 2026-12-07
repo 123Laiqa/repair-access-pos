@@ -25,6 +25,7 @@ final class RaShopFeatures
         'retail-wholesale' => ['name' => 'Wholesale marketplace', 'description' => 'Wholesale product/order and supplier tools.'],
         'retail-website' => ['name' => 'Website management', 'description' => 'Shop website, content, domains and merchandising settings.'],
         'retail-hardware' => ['name' => 'Hardware integrations', 'description' => 'Counter scanner, printer and hardware settings.'],
+        'retail-vat' => ['name' => 'VAT controls', 'description' => 'VAT review, VAT settings and branch VAT screens. Switching off hides and locks these controls only: your saved tax settings keep applying to sales, and past invoices keep their tax.'],
         'royal-mail' => [
             'name' => 'Royal Mail Click & Drop',
             'description' => 'Connect your shipping account to see its postal services. Switching this off pauses access and keeps your connection.',
@@ -58,6 +59,32 @@ final class RaShopFeatures
             'description' => 'Allow a connected website or app to read this shop’s catalogue with its approved catalogue key. Turning this off pauses new reads by those clients. API keys and existing records are kept.',
         ],
     ];
+
+    /** POS-01 groups, in display order. Every definition belongs to exactly one group. */
+    public const GROUPS = [
+        'Repairs' => ['retail-repairs', 'repair-packaging', 'retail-trade', 'retail-corporate'],
+        'Sales & Stock' => ['retail-checkout', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'retail-stock', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'retail-hardware'],
+        'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
+        'Delivery' => ['royal-mail'],
+        'Marketplace' => ['retail-wholesale'],
+        'Customer Services' => ['retail-customers', 'retail-support'],
+    ];
+
+    /** A feature only works while what it depends on is on. */
+    public const DEPENDS = [
+        'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'],
+        'repair-packaging' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'],
+        'website-order-alerts' => ['retail-website'], 'website-customer-receipts' => ['retail-website'], 'website-merchandising' => ['retail-website'],
+    ];
+
+    /** Features whose switch-off keeps existing work running (wind-down) rather than blocking every page. */
+    public const WIND_DOWN = ['retail-trade', 'retail-corporate'];
+
+    public static function groupOf(string $feature): string
+    {
+        foreach (self::GROUPS as $g => $keys) if (in_array($feature, $keys, true)) return $g;
+        return 'Other';
+    }
 
     public static function states(int $shop): array
     {

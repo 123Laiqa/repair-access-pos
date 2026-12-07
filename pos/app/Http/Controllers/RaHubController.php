@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\RaCrmPortal;
+use App\Support\RaShopFeatures;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+/** POS-03 destinations: Website Management, Marketplace, Customer Services and Free Daily Marketing Tips. */
+class RaHubController extends Controller
+{
+    private function member(Request $r, array $roles): object
+    {
+        $u = $r->user();
+        abort_unless($u && $u->ra_shop_id && $u->ra_status === 'active' && in_array($u->ra_role, $roles, true), 403);
+        return $u;
+    }
+
+    private static function card(string $title, string $text, ?string $route, array $params = [], ?string $off = null): array
+    {
+        $ok = $route && Route::has($route) && $off === null;
+        return ['title' => $title, 'text' => $ok ? $text : ($off ?? 'Not available yet'), 'url' => $ok ? route($route, $params) : null];
+    }
+
+    public function website(Request $r)
+    {
+        $this->member($r, ['owner']);
+        $cards = [
+            self::card('Site settings', 'Logo, favicon, social links, reviews banner and booking-copy emails.', 'ra.website.settings.site'),
+            self::card('Branches', 'Addresses, opening hours, maps and booking slots for each branch.', 'ra.website.settings.branches'),
+            self::card('Payments', 'Which payment methods customers can use for Buy and Repair.', 'ra.website.settings.payments'),
+            self::card('Services & charges', 'Service options, named charges, distance levels, towns and postcode charges.', 'ra.website.settings.services'),
+            self::card('Website domains', 'Domain names, website names and each domain’s main branch.', 'ra.website.domains'),
+            self::card('Branch repair settings', 'Which repairs each branch offers online and its prices.', 'ra.website.branch_repairs'),
+            self::card('Collection and UK delivery', 'Dispatch branch, Royal Mail tariff, excluded areas and eligible products.', 'ra.website.fulfilment'),
+            self::card('Repair booking offers', 'Offers shown during website repair booking.', 'ra.website.repair-offers'),
+            self::card('Buy homepage', 'Products in the homepage collections.', 'ra.website.home-sections'),
+            self::card('Customer emails', 'Confirmation emails customers receive.', 'ra.website.customer-emails'),
+        ];
+        return view('ra.hubs.cards', ['title' => 'Website Management', 'intro' => 'Everything that controls your shop website, in one place. Changes apply only to your shop.', 'cards' => $cards]);
+    }
+
+    public function marketplace(Request $r)
+    {
+        $u = $this->member($r, ['owner', 'manager']);
+        $f = RaShopFeatures::states((int) $u->ra_shop_id);
+        $portal = app(RaCrmPortal::class)->configured();
+        $cards = [
+            self::card('Buy Parts & Accessories', 'Wholesale parts and accessories from approved suppliers.', 'ra.wholesale.catalogue.browse', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Manage Features'),
+            self::card('Buy Phones', 'Wholesale phones from approved sellers.', 'ra.wholesale.marketplace.home', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Manage Features'),
+            self::card('Book Trade Repair', 'Send a repair to an approved trade repair provider.', 'ra.trade.directory', [], ($f['retail-trade']['enabled'] && $u->ra_role === 'owner') ? null : 'Trade repairs are switched off or need the shop owner'),
+            self::card('Website & Marketing Services', 'Websites, marketing and support from Soft Access, and your requests.', 'ra.business', [], $portal ? null : 'Not connected yet — contact Soft Access to switch on your services portal'),
+        ];
+        return view('ra.hubs.cards', ['title' => 'Marketplace', 'intro' => 'Buy stock, book trade repairs and request website and marketing services. Wholesale purchases are kept separate from your retail sales.', 'cards' => $cards]);
+    }
+
+    public function customerServices(Request $r)
+    {
+        $u = $this->member($r, ['owner', 'manager', 'cashier', 'technician', 'staff']);
+        $portal = app(RaCrmPortal::class)->configured() && in_array($u->ra_role, ['owner', 'manager'], true);
+        $cards = [
+            self::card('Chat with AI', '', null, [], 'Coming soon: the free help chat is being piloted with the Soft Access office first.'),
+            self::card('Raise a Ticket', 'Ask Soft Access for help: website/development, POS support, marketing or billing.', $portal ? 'ra.business' : 'ra.support', $portal ? [] : []),
+            self::card('My Tickets', 'Your tickets and the latest replies.', $portal ? 'ra.business' : 'ra.support'),
+        ];
+        return view('ra.hubs.cards', ['title' => 'Customer Services', 'intro' => 'Get help from Soft Access. Your tickets are tied to your shop and only people at your shop can see them.', 'cards' => $cards]);
+    }
+
+    public function tips(Request $r)
+    {
+        $u = $this->member($r, ['owner', 'manager']);
+        $portal = app(RaCrmPortal::class);
+        $res = $portal->configured() ? $portal->get($u, 'tips') : ['ok' => false, 'data' => null, 'error' => 'not_configured', 'stale' => false, 'synced_at' => null];
+        return view('ra.hubs.tips', ['res' => $res]);
+    }
+}

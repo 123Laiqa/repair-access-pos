@@ -29,7 +29,7 @@
 @media(max-width:610px){.ra-tab{flex:1 1 45%;text-align:center}}
 </style>
 @if($errors->any())<div class="ra-feedback" role="alert"><strong>Unable to save changes:</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-<div class="pagehead"><div><div class="eyebrow">STORE CATALOGUE</div><h1>Product Catalogue</h1><p class="sub">Choose one task. Add categories, models, repairs and products without a long form.</p></div><a class="btn light" href="{{ route('ra.products') }}">Products & Stock</a></div>
+<div class="pagehead"><div><div class="eyebrow">STORE CATALOGUE</div><h1>Product Catalogue</h1><p class="sub">Choose one task. Add categories, models, repairs and products without a long form.</p></div><div class="actions">@if(request('tab') === 'intakes')@include('ra.partials.manage_prices', ['context' => 'buyback'])@endif<a class="btn light" href="{{ route('ra.products') }}">Products & Stock</a></div></div>
 <div class="ra-guide"><strong>Quick setup:</strong> Choose category → device/model → repair service or product. Successful saves take you to the next step. Use <strong>Manage Catalogue</strong> to edit, update or remove records.</div>
 @php
     $raCatalogFlags = \App\Support\RaShopFeatures::states((int)auth()->user()->ra_shop_id);

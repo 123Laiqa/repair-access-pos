@@ -2,7 +2,7 @@
 @section('title','Fast Repair Booking')
 @section('topbar','Counter repair booking')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">Fast counter workflow</div><h1>New repair booking</h1><p class="sub">Find the device and repair, choose the customer, and book — all on one screen.</p></div><a href="{{ route('ra.repairs') }}" class="btn soft">All repair tickets →</a></div>
+<div class="pagehead"><div><div class="eyebrow">Fast counter workflow</div><h1>New repair booking</h1><p class="sub">Find the device and repair, choose the customer, and book — all on one screen.</p></div><div class="actions">@include('ra.partials.manage_prices', ['context' => 'repair'])<a href="{{ route('ra.repairs') }}" class="btn soft">All repair tickets →</a></div></div>
 @if($branches->isEmpty())<div class="notice error">Add an active branch before booking. <a href="{{ route('ra.branches') }}">Manage branches</a></div>@else
 <div class="card"><div class="form-grid"><div class="field full"><label for="search">Device model or repair issue</label><input id="search" type="search" placeholder="e.g. iPhone 17 Pro Max battery" autocomplete="off" autofocus aria-controls="results"><small class="field-help">Search your shop's repair price list. For a missing repair, use + Add New Repair below.</small></div></div>
 <div id="picked" class="notice" hidden></div><div id="results" aria-live="polite" style="min-height:45px"><p class="tiny">Start typing a device or fault.</p></div>

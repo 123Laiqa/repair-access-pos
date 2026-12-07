@@ -25,14 +25,36 @@ final class RaManageFeaturesController extends Controller
 
     public function index(Request $request)
     {
-        return view('ra.features.shop', ['features' => RaShopFeatures::states($this->shop($request))]);
+        $shop = $this->shop($request);
+        // Optional services shown in context (configured under Website settings → Services & charges).
+        $methods = DB::getSchemaBuilder()->hasTable('ra_workflow_service_methods')
+            ? DB::table('ra_workflow_service_methods')->where('ra_shop_id', $shop)->where('enabled', 1)->get(['workflow', 'method']) : collect();
+        $services = [
+            ['name' => 'Collection from the customer', 'on' => $methods->where('method', 'collection')->isNotEmpty(), 'where' => 'Website settings → Services & charges'],
+            ['name' => 'On-site appointments (fix at my address)', 'on' => $methods->where('method', 'on_site')->isNotEmpty(), 'where' => 'Website settings → Services & charges'],
+            ['name' => 'Postal service', 'on' => $methods->where('method', 'postal')->isNotEmpty(), 'where' => 'Website settings → Services & charges'],
+            ['name' => 'Instant courier delivery', 'on' => false, 'where' => 'Not available yet — courier connections are a later release'],
+        ];
+        return view('ra.features.shop', ['features' => RaShopFeatures::states($shop), 'services' => $services]);
     }
 
     public function preference(Request $request, string $feature)
     {
         $shop = $this->shop($request);
         abort_unless(isset(RaShopFeatures::DEFINITIONS[$feature]), 404);
-        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $data = $request->validate(['enabled' => ['required', 'boolean'], 'confirmed' => ['sometimes', 'boolean']]);
+        // POS-02: switching VAT controls off shows its effect first; it never changes tax on sales.
+        if ($feature === 'retail-vat' && !$data['enabled'] && !$request->boolean('confirmed')) {
+            return view('ra.features.vat_confirm', ['tax' => DB::table('ra_tax_settings')->where('ra_shop_id', $shop)->first(),
+                'branchTax' => DB::table('ra_branch_tax_settings')->where('ra_shop_id', $shop)->count()]);
+        }
+        // A feature others depend on cannot go off while they are on.
+        if (!$data['enabled']) {
+            $states = RaShopFeatures::states($shop);
+            $blocking = collect(RaShopFeatures::DEPENDS)->filter(fn ($deps, $k) => in_array($feature, $deps, true) && ($states[$k]['enabled'] ?? false))->keys()
+                ->map(fn ($k) => RaShopFeatures::DEFINITIONS[$k]['name'])->all();
+            if ($blocking) return redirect()->route('ra.features.shop')->withErrors(['feature' => 'Turn off ' . implode(', ', $blocking) . ' first; ' . (count($blocking) > 1 ? 'they depend' : 'it depends') . ' on this.']);
+        }
         DB::transaction(function () use ($shop, $feature, $data) {
             DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
             $enabled = (bool) $data['enabled'];
@@ -41,6 +63,8 @@ final class RaManageFeaturesController extends Controller
                 [['ra_shop_id' => $shop, 'feature' => $feature, 'enabled' => $enabled]],
                 ['ra_shop_id', 'feature'], ['enabled']
             );
+            DB::table('ra_audit_logs')->insert(['actor_id' => request()->user()->id, 'ra_shop_id' => $shop, 'action' => 'feature.preference_changed',
+                'details' => json_encode(['feature' => $feature, 'enabled' => (bool) $data['enabled']]), 'created_at' => now(), 'updated_at' => now()]);
         }, 3);
         return redirect()->route('ra.features.shop')->with('message', 'Feature preference saved.');
     }

@@ -3,7 +3,7 @@
 @section('topbar','Sell')
 @section('content')
 @include('ra.operations.partials.retail_nav', ['active' => 'sell'])
-<div class="pagehead"><div><div class="eyebrow">Shop counter</div><h1>{{ ['buy'=>'Sell a Device','accessories'=>'Sell Accessories'][(string)request()->string('channel')] ?? 'New sale' }}</h1><p class="sub">Choose a branch, add items, then record the payment.</p></div><details class="retail-tools"><summary>More tools</summary><div class="actions"><a href="{{ route('ra.storefront.inbox') }}" class="btn soft">Website collections</a><a href="{{ route('ra.stripe.payments.index') }}" class="btn soft">Online payments</a><a href="{{ route('ra.inventory') }}" class="btn soft">Stock levels</a></div></details></div>
+<div class="pagehead"><div><div class="eyebrow">Shop counter</div><h1>{{ ['buy'=>'Sell a Device','accessories'=>'Sell Accessories'][(string)request()->string('channel')] ?? 'New sale' }}</h1><p class="sub">Choose a branch, add items, then record the payment.</p></div>@include('ra.partials.manage_prices', ['context' => ['buy' => 'sale', 'accessories' => 'accessories'][(string) request()->string('channel')] ?? 'products'])<details class="retail-tools"><summary>More tools</summary><div class="actions"><a href="{{ route('ra.storefront.inbox') }}" class="btn soft">Website collections</a><a href="{{ route('ra.stripe.payments.index') }}" class="btn soft">Online payments</a><a href="{{ route('ra.inventory') }}" class="btn soft">Stock levels</a></div></details></div>
 @if($branches->isEmpty())<div class="notice error">No active, assigned branch. Ask your shop owner to create and assign one.</div>@endif
 @if($exchangeContext ?? null)
 <div class="notice"><strong>Replacement for Return #{{ $exchangeContext['return_id'] }}</strong><br>

@@ -21,6 +21,7 @@ final class RaRetailFeatureMap
         'retail-wholesale' => ['/pos/wholesale'],
         'retail-website' => ['/pos/website', '/pos/settings/website'],
         'retail-hardware' => ['/pos/hardware'],
+        'retail-vat' => ['/pos/tax-settings', '/pos/branch-tax-settings', '/pos/tax-review', '/pos/margin-preflight'],
     ];
 
     public static function key(string $path): ?string
