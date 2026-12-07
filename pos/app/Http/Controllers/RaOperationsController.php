@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\{RaBranch, RaShop, User};
+use App\Support\RaStockLocationHistory;
 use Illuminate\Http\Request;
 use App\Services\StorefrontRequests;
 use App\Services\RaCustomerRecords;
@@ -266,7 +267,8 @@ class RaOperationsController extends Controller
             ->orderBy('p.name')->orderBy('p.id')->orderBy('s.ra_branch_id')->paginate(50);
         $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->orderBy('name')->get();
         $movementQuery=DB::table('ra_stock_movements as m')->join('ra_products as p','p.id','=','m.ra_product_id')
-            ->join('ra_branches as b','b.id','=','m.ra_branch_id')
+            ->joinSub(RaStockLocationHistory::forShop($shopId), 'b', fn($join) => $join
+                ->on('b.id', '=', 'm.ra_branch_id')->on('b.ra_shop_id', '=', 'm.ra_shop_id'))
             ->where('m.ra_shop_id',$shopId)->select('m.*','p.name as product','b.name as branch');
         if($request->user()->ra_role!=='owner')$movementQuery->whereIn('m.ra_branch_id',$visibleBranchIds);
         $movements=$movementQuery->latest('m.id')->limit(30)->get();
@@ -998,7 +1000,12 @@ class RaOperationsController extends Controller
                 ->where('x.ra_branch_id', (int)$ticket->ra_branch_id)
                 ->select('u.id', 'u.name')->distinct()->orderBy('u.name')->get();
         }
-        return view('ra.operations.repair_detail', compact('ticket','events','technicians','assignedTechnician','canAssignTechnician')
+        $bookingLines = Schema::hasTable('ra_repair_booking_lines')
+            ? DB::table('ra_repair_booking_lines')->where('ra_shop_id', $shopId)
+                ->where('ra_branch_id', (int)$ticket->ra_branch_id)->where('ra_repair_id', $id)
+                ->orderBy('line_position')->get(['repair_name', 'price_pence'])
+            : collect();
+        return view('ra.operations.repair_detail', compact('ticket','events','technicians','assignedTechnician','canAssignTechnician','bookingLines')
             + ['statuses' => self::REPAIR_STATUSES]);
     }
 }

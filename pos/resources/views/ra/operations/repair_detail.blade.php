@@ -12,6 +12,11 @@
 <div class="grid two"><div class="card"><h2>Ticket details</h2><p><b>Status:</b> <span class="pill">{{ ucwords(str_replace('_',' ',$ticket->status)) }}</span></p><p><b>IMEI/serial:</b> {{ $ticket->imei_serial ?: 'Not recorded' }}</p><p><b>Issue:</b> {{ $ticket->fault }}</p><p><b>Quote:</b> £{{ number_format($ticket->quote_pence/100,2) }}</p>
 @if($ticket->fulfilment_mode)
 <div class="panel" style="margin:14px 0;padding:14px"><h3>Booking summary</h3>
+@if(($bookingLines ?? collect())->isNotEmpty())
+<div class="table-wrap"><table aria-label="Booked repairs"><thead><tr><th>Booked repair</th><th>Price at booking</th></tr></thead><tbody>
+@foreach($bookingLines as $line)<tr><td>{{ $line->repair_name }}</td><td>£{{ number_format($line->price_pence/100,2) }}</td></tr>@endforeach
+</tbody></table></div>
+@endif
 <p><b>Repair price:</b> £{{ number_format(max(0,$ticket->quote_pence-$ticket->fulfilment_charge_pence)/100,2) }}</p>
 <p><b>Method:</b> {{ ucwords(str_replace('_',' ',$ticket->fulfilment_mode)) }}</p>
 <p><b>Method charge:</b> £{{ number_format($ticket->fulfilment_charge_pence/100,2) }}</p>
