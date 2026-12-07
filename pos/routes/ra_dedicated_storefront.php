@@ -9,6 +9,7 @@ Route::controller(RaDedicatedStorefrontController::class)->group(function () {
     Route::get('/{journey}', 'journey')->whereIn('journey', ['repair','buy','sell','accessories']);
     Route::get('/{journey}/index.html', 'journey')->whereIn('journey', ['repair','buy','sell','accessories']);
     Route::get('/shop-catalogue.php','catalogue');
+    Route::get('/shop-postcode.php','postcode')->middleware('throttle:30,1');
     Route::post('/shop-request.php','submit');
     Route::get('/retail-account.js','accountScript');
 });

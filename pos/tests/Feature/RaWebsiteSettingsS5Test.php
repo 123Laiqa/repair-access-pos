@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -28,6 +29,18 @@ class RaWebsiteSettingsS5Test extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Http::preventStrayRequests();
+        // Synthetic postcodes.io responses: BB11 1AA = shop, BB12 0AA ~ 2 miles, BB18 5AA ~ 8.5 miles, PR1 1AA ~ 25 miles.
+        $pc = fn ($postcode, $lat, $lng, $district, $parish = null) => Http::response(['status' => 200, 'result' => ['postcode' => $postcode, 'latitude' => $lat, 'longitude' => $lng,
+            'admin_district' => $district, 'parish' => $parish ?? "$district, unparished area", 'admin_ward' => 'Test Ward', 'admin_county' => 'Lancashire', 'region' => 'North West', 'country' => 'England']]);
+        Http::fake([
+            'api.postcodes.io/postcodes/BB111AA' => $pc('BB11 1AA', 53.7890, -2.2400, 'Burnley'),
+            'api.postcodes.io/postcodes/BB120AA' => $pc('BB12 0AA', 53.8150, -2.2150, 'Burnley', 'Padiham'),
+            'api.postcodes.io/postcodes/BB185AA' => $pc('BB18 5AA', 53.9100, -2.1800, 'Pendle', 'Barnoldswick'),
+            'api.postcodes.io/postcodes/PR11AA' => $pc('PR1 1AA', 53.7590, -2.7000, 'Preston'),
+            'api.postcodes.io/postcodes/OL139ZZ' => Http::response('', 500),
+            'api.postcodes.io/*' => Http::response(['status' => 404, 'error' => 'Postcode not found'], 404),
+        ]);
         $shop = fn ($s) => DB::table('ra_shops')->insertGetId(['name' => "Synthetic $s", 'slug' => "synthetic-$s", 'contact_email' => "$s@example.test", 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
         $branch = fn ($shop, $n, $pc) => DB::table('ra_branches')->insertGetId(['ra_shop_id' => $shop, 'name' => $n, 'city' => 'Testtown', 'postcode' => $pc, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $this->shopA = $shop('a'); $this->shopB = $shop('b');
@@ -356,6 +369,52 @@ class RaWebsiteSettingsS5Test extends TestCase
         Carbon::setTestNow();
     }
 
+    // S-10b postcodes.io distance from the shop pin, "up to" price levels and manual town names
+    public function test_s10b_postcode_distance_levels_and_towns(): void
+    {
+        $q = app(RaServiceQuote::class); $site = app(RaWebsiteSettings::class);
+        // Shop pin comes from the branch postcode when no coordinates were typed.
+        $site->updateBranch($this->shopA, $this->a1, ['name' => 'Branch A1', 'postcode' => 'BB11 1AA']);
+        $b = DB::table('ra_branches')->find($this->a1);
+        $this->assertEqualsWithDelta(53.789, (float) $b->latitude, 0.0001);
+        $q->saveMethods($this->shopA, ['repair' => ['collection' => ['enabled' => 1]]]);
+        // The user's example: up to 3 miles free, up to 5 £10, up to 10 £15 (entered out of order).
+        $q->saveBands($this->shopA, 'collect_my_device', [['up_to' => '10', 'price' => '15'], ['up_to' => '3', 'price' => '0'], ['up_to' => '5', 'price' => '10'], ['up_to' => '', 'price' => '']]);
+        $this->assertSame([[0.0, 3.0], [3.0, 5.0], [5.0, 10.0]], array_map(fn ($b) => [$b['min'], $b['max']], $q->bands($this->shopA, 'collect_my_device')));
+        $fee = fn ($pc, $extra = []) => $q->quote($this->shopA, 'repair', 'collection', ['postcode' => $pc] + $extra);
+        $near = $fee('bb120aa');
+        $this->assertTrue($near['available']); $this->assertSame(0, $near['fee_pence']);
+        $this->assertSame('distance_band', $near['snapshot']['parts'][0]['type']);
+        $this->assertSame(1500, $fee('BB18 5AA')['fee_pence']);  // ~8.5 miles
+        $far = $fee('PR1 1AA');
+        $this->assertFalse($far['available']); $this->assertStringContainsString('outside', $far['reason']);
+        $this->assertStringContainsString('valid UK postcode', $fee('NOPE')['reason']);
+        $this->assertStringContainsString('outside', $fee('ZZ9 9ZZ')['reason']);           // real format, unknown postcode
+        $down = $fee('OL13 9ZZ');
+        $this->assertFalse($down['available']); $this->assertStringContainsString('try again', $down['reason']); // provider error is not "outside"
+        // Manual town names: customer-typed town, or the postcode's parish/district; town beats distance.
+        $q->saveTowns($this->shopA, 'collect_my_device', [['town' => 'Preston', 'price' => '25'], ['town' => 'Padiham', 'price' => '4'], ['town' => '', 'price' => '']]);
+        $this->assertSame(2500, $fee('PR1 1AA')['fee_pence']);
+        $this->assertSame(400, $fee('BB12 0AA')['fee_pence']);
+        $this->assertSame(2500, $q->quote($this->shopA, 'repair', 'collection', ['town' => '  preston '])['fee_pence']);
+        $this->expectNotFoundOrValidation(fn () => $q->saveTowns($this->shopA, 'collect_my_device', [['town' => 'Preston', 'price' => '1'], ['town' => 'PRESTON', 'price' => '2']]));
+        $this->expectNotFoundOrValidation(fn () => $q->saveBands($this->shopA, 'collect_my_device', [['up_to' => '5', 'price' => '1'], ['up_to' => '5', 'price' => '2']]));
+        $this->assertSame([], $q->towns($this->shopB, 'collect_my_device'));
+        // Website API postcode check.
+        $read = $this->token($this->shopA, 'branches:read');
+        $this->withHeaders(['Authorization' => 'Bearer '.$read])->getJson('/api/v1/website/postcode/BB120AA')->assertOk()->assertJsonPath('data.town', 'Padiham');
+        $this->withHeaders(['Authorization' => 'Bearer '.$read])->getJson('/api/v1/website/postcode/ZZ99ZZ')->assertNotFound();
+        $this->withHeaders(['Authorization' => 'Bearer '.$read])->getJson('/api/v1/website/postcode/OL139ZZ')->assertStatus(503);
+        // Admin save through the screen with levels and towns.
+        $this->actingAs($this->ownerA)->post('/pos/website/settings/services', [
+            'methods' => ['repair' => ['collection' => ['enabled' => 1]]],
+            'bands' => ['collect_my_device' => [['up_to' => '3', 'price' => '0'], ['up_to' => '6', 'price' => '8']]],
+            'towns' => ['collect_my_device' => [['town' => 'Nelson', 'price' => '12']]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([['town' => 'Nelson', 'price_pence' => 1200]], $q->towns($this->shopA, 'collect_my_device'));
+        $this->actingAs($this->ownerA)->get('/pos/website/settings/services')->assertOk()->assertSee('Shop pin')->assertSee('Nelson');
+    }
+
     public function test_admin_screens_render(): void
     {
         foreach (['/pos/website/settings/branches', '/pos/website/settings/branches/new', '/pos/website/settings/branches/'.$this->a1, '/pos/website/settings/services', '/pos/website/settings/payments', '/pos/website/settings/site'] as $url) {
@@ -369,7 +428,8 @@ class RaWebsiteSettingsS5Test extends TestCase
 
     public function test_migration_rolls_back_cleanly(): void
     {
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('ra_town_tariffs'));
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('ra_distance_bands'));
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('ra_branches', 'about_html'));
         $this->artisan('migrate')->assertSuccessful();

@@ -84,6 +84,15 @@ final class RaDedicatedStorefrontController extends Controller
             'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))]);
     }
 
+    /** Same-origin postcode check for the storefront address form (postcodes.io via the server). */
+    public function postcode(Request $request)
+    {
+        $this->customer($request);
+        $pc = (string) $request->query('postcode', '');
+        if (!preg_match('/^[A-Za-z0-9 ]{2,10}$/', $pc)) return response()->json(['error' => 'Enter a valid UK postcode.'], 422);
+        return \App\Http\Controllers\RaWebsitePublicApiController::postcodeResponse(app(\App\Services\RaPostcodeLookup::class), $pc);
+    }
+
     public function submit(Request $request)
     {
         $this->customer($request);

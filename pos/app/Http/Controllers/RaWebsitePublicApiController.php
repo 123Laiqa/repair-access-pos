@@ -55,10 +55,26 @@ class RaWebsitePublicApiController extends Controller
     public function quote(Request $request, RaServiceQuote $svc)
     {
         $c = $this->guard($request); if ($c instanceof \Illuminate\Http\JsonResponse) return $c;
-        $d = $request->validate(['workflow' => 'required|string|max:20', 'method' => 'required|string|max:20', 'postcode' => 'nullable|string|max:12',
+        $d = $request->validate(['workflow' => 'required|string|max:20', 'method' => 'required|string|max:20', 'postcode' => 'nullable|string|max:12', 'town' => 'nullable|string|max:80',
             'branch_id' => 'nullable|integer', 'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180']);
         $q = $svc->quote((int) $c->ra_shop_id, $d['workflow'], $d['method'], array_filter($d, fn ($v, $k) => $v !== null && !in_array($k, ['workflow', 'method'], true), ARRAY_FILTER_USE_BOTH));
         return $this->respond(['data' => ['available' => $q['available'], 'fee_pence' => $q['fee_pence'], 'reason' => $q['reason'], 'breakdown' => $q['snapshot']['parts'] ?? []]]);
+    }
+
+    /** Postcode check for the website address form: validates and returns area names and coordinates. */
+    public function postcode(Request $request, \App\Services\RaPostcodeLookup $lookup, string $postcode)
+    {
+        $c = $this->guard($request); if ($c instanceof \Illuminate\Http\JsonResponse) return $c;
+        return self::postcodeResponse($lookup, $postcode);
+    }
+
+    public static function postcodeResponse(\App\Services\RaPostcodeLookup $lookup, string $postcode)
+    {
+        $r = $lookup->lookup($postcode);
+        if ($r === false) return response()->json(['error' => 'Postcode check unavailable. Enter the address manually.'], 503)->header('Cache-Control', 'no-store');
+        if ($r === null) return response()->json(['error' => 'Postcode not found. Check it and try again.'], 404)->header('Cache-Control', 'no-store');
+        return response()->json(['data' => ['postcode' => $r['postcode'], 'town' => $r['town'], 'district' => $r['district'], 'county' => $r['county'], 'latitude' => $r['latitude'], 'longitude' => $r['longitude']]])
+            ->header('Cache-Control', 'public, max-age=86400')->header('X-Content-Type-Options', 'nosniff');
     }
 
     public function paymentMethods(Request $request, RaPaymentMethods $pay)

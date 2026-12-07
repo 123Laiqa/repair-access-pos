@@ -27,18 +27,26 @@
 <h2>Distance and area charges</h2>
 <div class="row"><label><input type="radio" name="distance_fee_mode" value="replace" @checked($feeMode==='replace')> Area/distance charge replaces the named charge</label>
 <label><input type="radio" name="distance_fee_mode" value="add" @checked($feeMode==='add')> Add it on top of the named charge</label></div>
+<p class="muted">Order used: postcode charges first, then your town names, then distance from the shop pin.
+@if($pin) Shop pin: {{ $mainName }} ({{ number_format($pin[0],5) }}, {{ number_format($pin[1],5) }}).@else <strong>No shop pin yet</strong> — add a postcode or coordinates to your main branch so distances can be worked out.@endif</p>
 @foreach(\App\Services\RaServiceQuote::BOOKING_TYPES as $t=>$tl)
 <h3>{{ $tl }}</h3>
 <div class="grid"><div>
-<strong>Mileage bands</strong><p class="muted">From is included, To is not — except the last band, which includes its upper limit. Bands must not overlap.</p>
-<table><thead><tr><th>From (mi)</th><th>To (mi)</th><th>£</th></tr></thead><tbody>
+<strong>Distance from the shop</strong><p class="muted">Price levels, e.g. up to 3 miles £0, up to 5 miles £10, up to 10 miles £15. Further than the last level is not covered.</p>
+<table><thead><tr><th>Up to (miles)</th><th>£</th></tr></thead><tbody>
 @foreach(array_pad($bands[$t], count($bands[$t])+3, null) as $i=>$b)
-<tr><td><input type="number" step="0.01" min="0" aria-label="Band {{ $i+1 }} from" name="bands[{{ $t }}][{{ $i }}][min]" value="{{ $b['min'] ?? '' }}"></td>
-<td><input type="number" step="0.01" min="0" aria-label="Band {{ $i+1 }} to" name="bands[{{ $t }}][{{ $i }}][max]" value="{{ $b['max'] ?? '' }}"></td>
-<td><input type="text" inputmode="decimal" aria-label="Band {{ $i+1 }} price" name="bands[{{ $t }}][{{ $i }}][price]" value="{{ isset($b) ? number_format($b['price_pence']/100,2,'.','') : '' }}"></td></tr>
+<tr><td><input type="number" step="0.1" min="0" aria-label="Level {{ $i+1 }} up to miles" name="bands[{{ $t }}][{{ $i }}][up_to]" value="{{ isset($b) ? rtrim(rtrim(number_format($b['max'],2,'.',''),'0'),'.') : '' }}"></td>
+<td><input type="text" inputmode="decimal" aria-label="Level {{ $i+1 }} price" name="bands[{{ $t }}][{{ $i }}][price]" value="{{ isset($b) ? number_format($b['price_pence']/100,2,'.','') : '' }}"></td></tr>
 @endforeach
 </tbody></table></div><div>
-<strong>Postcode charges</strong><p class="muted">Area (BB), district (BB11) or sector (BB11 1). The most specific match wins over mileage.</p>
+<strong>Town names</strong><p class="muted">Type the towns you cover and the price for each. Matched against the customer’s town and the area their postcode is in.</p>
+<table><thead><tr><th>Town</th><th>£</th></tr></thead><tbody>
+@foreach(array_pad($towns[$t], count($towns[$t])+3, null) as $i=>$r)
+<tr><td><input type="text" maxlength="80" aria-label="Town {{ $i+1 }}" name="towns[{{ $t }}][{{ $i }}][town]" value="{{ $r['town'] ?? '' }}"></td>
+<td><input type="text" inputmode="decimal" aria-label="Town {{ $i+1 }} price" name="towns[{{ $t }}][{{ $i }}][price]" value="{{ isset($r) ? number_format($r['price_pence']/100,2,'.','') : '' }}"></td></tr>
+@endforeach
+</tbody></table></div><div>
+<strong>Postcode charges</strong><p class="muted">Area (BB), district (BB11) or sector (BB11 1). The most specific match wins.</p>
 <table><thead><tr><th>Postcode</th><th>£</th></tr></thead><tbody>
 @foreach(array_pad($tariffs[$t], count($tariffs[$t])+3, null) as $i=>$r)
 <tr><td><input type="text" aria-label="Postcode {{ $i+1 }}" name="tariffs[{{ $t }}][{{ $i }}][prefix]" value="{{ $r['prefix'] ?? '' }}"></td>
@@ -51,7 +59,7 @@
 <div class="card"><h2>Check a price</h2>
 <form id="qp" class="row"><select name="workflow" aria-label="Service">@foreach(\App\Services\RaServiceQuote::WORKFLOWS as $w=>$wl)<option value="{{ $w }}">{{ $wl }}</option>@endforeach</select>
 <select name="method" aria-label="Option">@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<option value="{{ $m }}">{{ $ml }}</option>@endforeach</select>
-<input type="text" name="postcode" placeholder="Postcode" aria-label="Postcode"><input type="number" step="0.1" name="miles" placeholder="Miles" aria-label="Miles"><button class="btn light" type="submit">Check</button></form>
+<input type="text" name="postcode" placeholder="Postcode" aria-label="Postcode"><input type="text" name="town" placeholder="Town" aria-label="Town"><input type="number" step="0.1" name="miles" placeholder="Miles" aria-label="Miles"><button class="btn light" type="submit">Check</button></form>
 <p id="qr" role="status"></p></div>
 <script>
 document.getElementById('qp').addEventListener('submit',async e=>{e.preventDefault();const p=new URLSearchParams(new FormData(e.target));for(const[k,v]of[...p])if(!v)p.delete(k);

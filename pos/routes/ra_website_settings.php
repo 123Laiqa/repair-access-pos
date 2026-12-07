@@ -24,5 +24,6 @@ Route::prefix('api/v1/website')->group(function () {
     Route::get('/site', [Api::class, 'site'])->name('ra.api.v1.website.site');
     Route::get('/branches/{branchId}/slots', [Api::class, 'slots'])->whereNumber('branchId')->name('ra.api.v1.website.slots');
     Route::get('/quote', [Api::class, 'quote'])->name('ra.api.v1.website.quote');
+    Route::get('/postcode/{postcode}', [Api::class, 'postcode'])->where('postcode', '[A-Za-z0-9 ]{2,10}')->name('ra.api.v1.website.postcode');
     Route::get('/payment-methods', [Api::class, 'paymentMethods'])->name('ra.api.v1.website.payment_methods');
 });

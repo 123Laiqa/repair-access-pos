@@ -145,8 +145,11 @@ class RaWebsiteSettingsController extends Controller
         $shopId = $this->owner($request);
         $bands = collect(RaServiceQuote::BOOKING_TYPES)->mapWithKeys(fn ($l, $t) => [$t => $this->svc->bands($shopId, $t)])->all();
         $tariffs = collect(RaServiceQuote::BOOKING_TYPES)->mapWithKeys(fn ($l, $t) => [$t => $this->svc->tariffs($shopId, $t)])->all();
+        $towns = collect(RaServiceQuote::BOOKING_TYPES)->mapWithKeys(fn ($l, $t) => [$t => $this->svc->towns($shopId, $t)])->all();
         $feeMode = DB::table('ra_shops')->where('id', $shopId)->value('distance_fee_mode') ?: 'replace';
-        return $this->page('ra.website_settings.services', ['methods' => $this->svc->methods($shopId), 'charges' => $this->svc->charges($shopId), 'bands' => $bands, 'tariffs' => $tariffs, 'feeMode' => $feeMode]);
+        $pin = $this->svc->branchPin($shopId, null);
+        $mainName = DB::table('ra_branches')->where('id', $this->site->mainBranchId($shopId))->value('name');
+        return $this->page('ra.website_settings.services', ['methods' => $this->svc->methods($shopId), 'charges' => $this->svc->charges($shopId), 'bands' => $bands, 'tariffs' => $tariffs, 'towns' => $towns, 'feeMode' => $feeMode, 'pin' => $pin, 'mainName' => $mainName]);
     }
 
     public function saveServices(Request $request)
@@ -159,6 +162,7 @@ class RaWebsiteSettingsController extends Controller
             foreach (array_keys(RaServiceQuote::BOOKING_TYPES) as $t) {
                 $this->svc->saveBands($shopId, $t, (array) $request->input("bands.$t", []), $actor);
                 $this->svc->saveTariffs($shopId, $t, (array) $request->input("tariffs.$t", []), $actor);
+                $this->svc->saveTowns($shopId, $t, (array) $request->input("towns.$t", []), $actor);
             }
             $this->svc->setFeeMode($shopId, (string) $request->input('distance_fee_mode', 'replace'));
         });
@@ -168,8 +172,8 @@ class RaWebsiteSettingsController extends Controller
     public function previewQuote(Request $request)
     {
         $shopId = $this->owner($request);
-        $d = $request->validate(['workflow' => 'required|string', 'method' => 'required|string', 'postcode' => 'nullable|string|max:12', 'miles' => 'nullable|numeric|min:0|max:1000']);
-        return response()->json($this->svc->quote($shopId, $d['workflow'], $d['method'], array_filter(['postcode' => $d['postcode'] ?? null, 'miles' => $d['miles'] ?? null], fn ($v) => $v !== null)));
+        $d = $request->validate(['workflow' => 'required|string', 'method' => 'required|string', 'postcode' => 'nullable|string|max:12', 'town' => 'nullable|string|max:80', 'miles' => 'nullable|numeric|min:0|max:1000']);
+        return response()->json($this->svc->quote($shopId, $d['workflow'], $d['method'], array_filter(['postcode' => $d['postcode'] ?? null, 'town' => $d['town'] ?? null, 'miles' => $d['miles'] ?? null], fn ($v) => $v !== null)));
     }
 
     // ---------- public media ----------

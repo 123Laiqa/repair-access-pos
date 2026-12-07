@@ -110,6 +110,23 @@ class RaServiceQuote
     {
         if (!isset(self::BOOKING_TYPES[$type])) throw ValidationException::withMessages(['booking_type' => 'Unknown booking type.']);
         $clean = [];
+        // "Up to X miles" levels (the admin screen): each level starts where the previous one ends, from 0.
+        if (collect($bands)->contains(fn ($b) => is_array($b) && array_key_exists('up_to', $b))) {
+            $levels = [];
+            foreach ($bands as $i => $b) {
+                if (trim((string) ($b['up_to'] ?? '')) === '' && trim((string) ($b['price'] ?? '')) === '') continue;
+                $up = $b['up_to'] ?? null;
+                if (!is_numeric($up) || $up <= 0 || $up > self::MAX_BAND_MILES) throw ValidationException::withMessages(["bands.$i.up_to" => 'Enter a distance between 0 and '.self::MAX_BAND_MILES.' miles.']);
+                $levels[] = ['up_to' => round((float) $up, 2), 'price' => $b['price'] ?? '', 'i' => $i];
+            }
+            usort($levels, fn ($a, $b) => $a['up_to'] <=> $b['up_to']);
+            $bands = []; $prev = 0.0;
+            foreach ($levels as $l) {
+                if ($l['up_to'] <= $prev) throw ValidationException::withMessages(['bands' => "Each distance level must be different ({$l['up_to']} miles is listed twice)."]);
+                $bands[$l['i']] = ['min' => $prev, 'max' => $l['up_to'], 'price' => $l['price']];
+                $prev = $l['up_to'];
+            }
+        }
         foreach ($bands as $i => $b) {
             if (($b['min'] ?? '') === '' && ($b['max'] ?? '') === '' && ($b['price'] ?? '') === '') continue;
             $min = $b['min'] ?? null; $max = $b['max'] ?? null;
@@ -153,6 +170,53 @@ class RaServiceQuote
             foreach ($clean as $p => $price) DB::table('ra_postcode_tariffs')->insert(['ra_shop_id' => $shopId, 'booking_type' => $type, 'postcode_prefix' => $p, 'price_pence' => $price, 'created_at' => now(), 'updated_at' => now()]);
             $this->audit($actor, $shopId, 'website.postcode_tariffs_saved', ['booking_type' => $type, 'count' => count($clean)]);
         });
+    }
+
+    public function towns(int $shopId, string $type): array
+    {
+        return DB::table('ra_town_tariffs')->where('ra_shop_id', $shopId)->where('booking_type', $type)->orderBy('town')
+            ->get(['town', 'price_pence'])->map(fn ($t) => ['town' => $t->town, 'price_pence' => (int) $t->price_pence])->all();
+    }
+
+    public function saveTowns(int $shopId, string $type, array $rows, ?int $actor = null): void
+    {
+        if (!isset(self::BOOKING_TYPES[$type])) throw ValidationException::withMessages(['booking_type' => 'Unknown booking type.']);
+        $clean = [];
+        foreach ($rows as $i => $r) {
+            $town = trim(preg_replace('/\s+/', ' ', (string) ($r['town'] ?? '')));
+            if ($town === '' && trim((string) ($r['price'] ?? '')) === '') continue;
+            $key = RaPostcodeLookup::townKey($town);
+            if ($key === '' || mb_strlen($town) > 80) throw ValidationException::withMessages(["towns.$i.town" => 'Enter a town name.']);
+            if (isset($clean[$key])) throw ValidationException::withMessages(["towns.$i.town" => "$town is listed twice."]);
+            $clean[$key] = ['town' => $town, 'price_pence' => self::pence($r['price'] ?? '', "towns.$i.price")];
+        }
+        DB::transaction(function () use ($shopId, $type, $clean, $actor) {
+            DB::table('ra_town_tariffs')->where('ra_shop_id', $shopId)->where('booking_type', $type)->delete();
+            foreach ($clean as $key => $t) DB::table('ra_town_tariffs')->insert(['ra_shop_id' => $shopId, 'booking_type' => $type, 'town' => $t['town'], 'town_key' => $key, 'price_pence' => $t['price_pence'], 'created_at' => now(), 'updated_at' => now()]);
+            $this->audit($actor, $shopId, 'website.town_tariffs_saved', ['booking_type' => $type, 'count' => count($clean)]);
+        });
+    }
+
+    /** First configured town matching any candidate name (customer-entered town first, then postcode data). */
+    public function townFor(int $shopId, string $type, array $candidates): ?array
+    {
+        $keys = array_values(array_unique(array_filter(array_map([RaPostcodeLookup::class, 'townKey'], $candidates))));
+        if (!$keys) return null;
+        $rows = DB::table('ra_town_tariffs')->where('ra_shop_id', $shopId)->where('booking_type', $type)->whereIn('town_key', $keys)->get()->keyBy('town_key');
+        foreach ($keys as $k) if (isset($rows[$k])) return ['town' => $rows[$k]->town, 'price_pence' => (int) $rows[$k]->price_pence];
+        return null;
+    }
+
+    /** Branch pin: saved coordinates, else the branch postcode via postcodes.io. */
+    public function branchPin(int $shopId, ?int $branchId): ?array
+    {
+        $branchId ??= app(RaWebsiteSettings::class)->mainBranchId($shopId);
+        if (!$branchId) return null;
+        $b = DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', $branchId)->whereNull('deleted_at')->first();
+        if (!$b) return null;
+        if ($b->latitude !== null && $b->longitude !== null) return [(float) $b->latitude, (float) $b->longitude];
+        $loc = $b->postcode ? app(RaPostcodeLookup::class)->lookup($b->postcode) : null;
+        return is_array($loc) ? [$loc['latitude'], $loc['longitude']] : null;
     }
 
     public function setFeeMode(int $shopId, string $mode): void
@@ -210,21 +274,47 @@ class RaServiceQuote
         $type = self::bookingType($method);
         $distance = null;
         if ($type) {
-            $postcode = isset($ctx['postcode']) ? RaPostcode::format($ctx['postcode']) : null;
-            if (isset($ctx['postcode']) && !$postcode) return $no('Enter a valid UK postcode.');
-            $miles = isset($ctx['miles']) && is_numeric($ctx['miles']) ? (float) $ctx['miles'] : null;
-            if ($miles === null && isset($ctx['latitude'], $ctx['longitude'], $ctx['branch_id'])) {
-                $b = DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', (int) $ctx['branch_id'])->whereNull('deleted_at')->first();
-                if ($b && $b->latitude !== null) $miles = self::haversineMiles((float) $b->latitude, (float) $b->longitude, (float) $ctx['latitude'], (float) $ctx['longitude']);
-            }
-            $hasTariffs = DB::table('ra_postcode_tariffs')->where(['ra_shop_id' => $shopId, 'booking_type' => $type])->exists();
-            $hasBands = DB::table('ra_distance_bands')->where(['ra_shop_id' => $shopId, 'booking_type' => $type])->exists();
-            if ($postcode && ($t = $this->tariffFor($shopId, $type, $postcode))) {
+            $postcode = isset($ctx['postcode']) && $ctx['postcode'] !== '' ? RaPostcode::format($ctx['postcode']) : null;
+            if (isset($ctx['postcode']) && $ctx['postcode'] !== '' && !$postcode) return $no('Enter a valid UK postcode.');
+            $has = fn ($table) => DB::table($table)->where(['ra_shop_id' => $shopId, 'booking_type' => $type])->exists();
+            $hasTariffs = $has('ra_postcode_tariffs'); $hasTowns = $has('ra_town_tariffs'); $hasBands = $has('ra_distance_bands');
+            $loc = null; $providerDown = false;
+            $locate = function () use (&$loc, &$providerDown, $postcode) {
+                if ($loc === null && $postcode && !$providerDown) {
+                    $r = app(RaPostcodeLookup::class)->lookup($postcode);
+                    if ($r === false) $providerDown = true; else $loc = $r ?: [];
+                }
+                return $loc ?: null;
+            };
+            // 1. Postcode area / district / sector (most specific wins).
+            if ($postcode && $hasTariffs && ($t = $this->tariffFor($shopId, $type, $postcode))) {
                 $distance = ['type' => 'postcode_tariff', 'prefix' => $t['prefix'], 'label' => 'Area charge ('.$t['prefix'].')', 'price_pence' => $t['price_pence']];
-            } elseif ($miles !== null && ($band = $this->bandFor($shopId, $type, $miles))) {
-                $distance = ['type' => 'distance_band', 'miles' => $miles, 'band' => [$band['min'], $band['max']], 'label' => "Distance charge ({$miles} miles)", 'price_pence' => $band['price_pence']];
-            } elseif ($hasTariffs || $hasBands) {
-                return $no($miles === null && !$postcode ? 'Enter your postcode to check coverage.' : 'Sorry, this address is outside our service area.');
+            }
+            // 2. Town names the shop entered manually: the customer's own town first, then the postcode's area names.
+            if (!$distance && $hasTowns) {
+                $l = $locate();
+                $cands = [$ctx['town'] ?? null];
+                if ($l) array_push($cands, $l['town'], $l['parish'], $l['district'], $l['ward']);
+                if ($t = $this->townFor($shopId, $type, $cands)) $distance = ['type' => 'town_tariff', 'town' => $t['town'], 'label' => 'Area charge ('.$t['town'].')', 'price_pence' => $t['price_pence']];
+            }
+            // 3. Distance from the branch pin.
+            if (!$distance && $hasBands) {
+                $miles = isset($ctx['miles']) && is_numeric($ctx['miles']) ? (float) $ctx['miles'] : null;
+                if ($miles === null) {
+                    $to = isset($ctx['latitude'], $ctx['longitude']) ? [(float) $ctx['latitude'], (float) $ctx['longitude']] : (($l = $locate()) ? [$l['latitude'], $l['longitude']] : null);
+                    $pin = $to ? $this->branchPin($shopId, isset($ctx['branch_id']) ? (int) $ctx['branch_id'] : null) : null;
+                    if ($to && $pin) $miles = self::haversineMiles($pin[0], $pin[1], $to[0], $to[1]);
+                }
+                if ($miles !== null && ($band = $this->bandFor($shopId, $type, $miles))) {
+                    $distance = ['type' => 'distance_band', 'miles' => $miles, 'band' => [$band['min'], $band['max']], 'label' => "Distance charge ({$miles} miles)", 'price_pence' => $band['price_pence']];
+                } elseif ($miles !== null) {
+                    return $no('Sorry, this address is outside our service area.');
+                }
+            }
+            if (!$distance && ($hasTariffs || $hasTowns || $hasBands)) {
+                if ($providerDown) return $no('We could not check your postcode just now. Please try again in a moment or call the shop.');
+                if (!$postcode && empty($ctx['town']) && !isset($ctx['miles']) && !isset($ctx['latitude'])) return $no('Enter your postcode to check coverage.');
+                return $no('Sorry, this address is outside our service area.');
             }
         }
         $feeMode = DB::table('ra_shops')->where('id', $shopId)->value('distance_fee_mode') ?: 'replace';
