@@ -255,7 +255,10 @@ class RaController extends Controller
             ->whereIn('ra_branch_id',$branchIds)
             ->whereNotIn('status',['completed','collected','cancelled'])->count();
         $customerCount = DB::table('ra_customers')->where('ra_shop_id',$shop->id)->count();
-        return view('ra.pos', compact('shop','branchCount','staffCount','dailySalesPence','openRepairs','customerCount'));
+        $source = array_key_exists((string) $request->query('source'), \App\Services\RaTodayActivity::SOURCES) ? (string) $request->query('source') : 'all';
+        $today = in_array($request->user()->ra_role,['owner','manager','cashier'],true)
+            ? app(\App\Services\RaTodayActivity::class)->build((int) $shop->id, $branchIds->map(fn ($v) => (int) $v)->all(), $source) : null;
+        return view('ra.pos', compact('shop','branchCount','staffCount','dailySalesPence','openRepairs','customerCount','today'));
     }
 
     public function branches(Request $request)

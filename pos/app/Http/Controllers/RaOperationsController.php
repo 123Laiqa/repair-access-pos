@@ -253,7 +253,9 @@ class RaOperationsController extends Controller
                 if($request->user()->ra_role!=='owner')$join->whereIn('s.ra_branch_id',$visibleBranchIds);
             })
             ->leftJoin('ra_branches as b','b.id','=','s.ra_branch_id')
-            ->select('p.id','p.name','p.sku','p.serialized','b.name as branch','b.id as branch_id','s.quantity')
+            ->when(trim((string) $request->query('q')) !== '', fn ($q) => $q->where(fn ($w) => $w->where('p.sku', trim((string) $request->query('q')))
+                ->orWhere('p.barcode', trim((string) $request->query('q')))->orWhere('p.name', 'like', '%'.trim((string) $request->query('q')).'%')))
+            ->select('p.id','p.name','p.sku','p.serialized','b.name as branch','b.id as branch_id','s.quantity','s.id as stock_id','s.box_number','s.row_number')
             ->selectSub(function ($held) {
                 $held->from('ra_stripe_stock_reservations as r')
                     ->whereColumn('r.ra_shop_id', 's.ra_shop_id')
@@ -278,10 +280,19 @@ class RaOperationsController extends Controller
             'branch_id'=>'required|integer','product_id'=>'required|integer',
             'change'=>'required|integer|between:-10000,10000|not_in:0',
             'serial'=>'nullable|string|max:120','reason'=>['required',Rule::in(['opening_stock','purchase','correction','damage','return'])],
+            'box_number'=>'nullable|string|max:40','row_number'=>'nullable|string|max:40',
         ]);
         $branch=$this->branch($request,(int)$data['branch_id'],['owner','manager']);
         $this->recordStockAdjustment($request, $shopId, $branch, $data);
         return back()->with('message','Stock movement recorded.');
+    }
+
+    /** POS-05: optional Box / Row text, set only when entered (blank keeps the current value). */
+    private static function locationFields(array $data): array
+    {
+        $out = [];
+        foreach (['box_number', 'row_number'] as $k) if (isset($data[$k]) && trim((string) $data[$k]) !== '') $out[$k] = trim((string) $data[$k]);
+        return $out;
     }
 
     protected function recordStockAdjustment(Request $request, int $shopId, RaBranch $branch, array $data): void
@@ -306,7 +317,8 @@ class RaOperationsController extends Controller
                         throw ValidationException::withMessages(['serial'=>'This IMEI/serial already exists in your shop.']);
                     }
                     DB::table('ra_serial_units')->insert(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
-                        'ra_product_id'=>$p->id,'serial'=>$serial,'status'=>'in_stock','created_at'=>now(),'updated_at'=>now()]);
+                        'ra_product_id'=>$p->id,'serial'=>$serial,'status'=>'in_stock','created_at'=>now(),'updated_at'=>now()]
+                        + self::locationFields($data));
                 }else{
                     $unit=DB::table('ra_serial_units')->where('ra_shop_id',$shopId)->where('ra_branch_id',$branch->id)
                         ->where('ra_product_id',$p->id)->where('serial',$serial)->where('status','in_stock')->lockForUpdate()->first();
@@ -331,7 +343,8 @@ class RaOperationsController extends Controller
                 }
             }
             if($stock->quantity+$change<0) throw ValidationException::withMessages(['change'=>'Insufficient stock to remove that quantity.']);
-            DB::table('ra_stocks')->where('id',$stock->id)->update(['quantity'=>$stock->quantity+$change,'updated_at'=>now()]);
+            DB::table('ra_stocks')->where('id',$stock->id)->update(['quantity'=>$stock->quantity+$change,'updated_at'=>now()]
+                + (!$p->serialized ? self::locationFields($data) : []));
             DB::table('ra_stock_movements')->insert(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
                 'ra_product_id'=>$p->id,'user_id'=>$request->user()->id,'quantity_change'=>$change,
                 'reason'=>$data['reason'],'serial'=>$p->serialized?trim((string)$data['serial']):null,

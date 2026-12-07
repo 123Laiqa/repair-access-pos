@@ -415,6 +415,31 @@
                     </a>
                     <div class="topbar-title">@yield('topbar', 'Workspace')</div>
                 </div>
+                @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
+                <div class="ra-lookup-area" id="ra-lookup-area">
+                    <form class="ra-lookup-form" id="ra-lookup-form" role="search" action="{{ route('ra.lookup') }}">
+                        <label class="sr-only" for="ra-lookup-q">Search IMEI, SKU or product</label>
+                        <input id="ra-lookup-q" name="q" type="search" placeholder="Search IMEI, SKU or product" autocomplete="off" enterkeyhint="search" maxlength="120" required>
+                        <button type="submit">Search</button>
+                    </form>
+                    <section class="ra-lookup-results" id="ra-lookup-results" aria-labelledby="ra-lookup-title" hidden>
+                        <div class="ra-lookup-head"><h2 id="ra-lookup-title">Search results</h2><button type="button" id="ra-lookup-close" aria-label="Close search results">×</button></div>
+                        <p class="ra-lookup-summary" id="ra-lookup-summary" role="status" aria-live="polite"></p>
+                        <div id="ra-lookup-list"></div>
+                    </section>
+                </div>
+                @php($raBranches = \App\Support\RaActiveBranch::allowed(auth()->user()))
+                @php($raActive = \App\Support\RaActiveBranch::id(auth()->user()))
+                @if($raBranches->isNotEmpty())
+                <form class="ra-branch-chip" method="POST" action="{{ route('ra.active_branch') }}">@csrf
+                    <span class="ra-branch-mark" aria-hidden="true">{{ strtoupper(substr($raBranches->firstWhere('id', $raActive)->name ?? 'B', 0, 1)) }}</span>
+                    @if($raBranches->count() > 1)
+                    <label class="sr-only" for="ra-branch-select">Working branch</label>
+                    <select id="ra-branch-select" name="branch_id" onchange="this.form.submit()">@foreach($raBranches as $b)<option value="{{ $b->id }}" @selected($b->id === $raActive)>{{ $b->name }}</option>@endforeach</select>
+                    @else<span class="ra-branch-name">{{ $raBranches->first()->name }}</span>@endif
+                </form>
+                @endif
+                @endif
                 <div class="top-actions">
                     @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))
                     <a class="ra-bell" hidden aria-label="Repair notifications" title="Repair notifications">
@@ -564,5 +589,32 @@
         @yield('content')
     </div></main>
 @endauth
+<style>
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.ra-lookup-area{position:relative;flex:1;max-width:520px;min-width:0}
+.ra-lookup-form{display:flex;gap:6px}.ra-lookup-form input{flex:1;min-width:0;height:40px;border:1px solid var(--stroke,#d6e0ea);border-radius:10px;padding:0 12px;font-size:15px}
+.ra-lookup-form button{height:40px;border:0;border-radius:10px;background:#12568d;color:#fff;font-weight:700;padding:0 14px;cursor:pointer}
+.ra-lookup-results{position:absolute;top:46px;left:0;right:0;z-index:200;background:#fff;border:1px solid #d6e0ea;border-radius:12px;box-shadow:0 12px 30px #10264126;padding:12px;max-height:70vh;overflow:auto}
+.ra-lookup-head{display:flex;justify-content:space-between;align-items:center}.ra-lookup-head h2{font-size:15px;margin:0}.ra-lookup-head button{border:0;background:none;font-size:22px;cursor:pointer;line-height:1}
+.ra-lookup-summary{font-size:13px;color:#4c5e6b;margin:6px 0}.ra-lookup-item{display:block;border-top:1px solid #eef2f6;padding:9px 2px;color:inherit;text-decoration:none}.ra-lookup-item:hover{background:#f6f9fc}
+.ra-lookup-item b{display:block}.ra-lookup-item small{display:block;color:#4c5e6b}.ra-lookup-tag{display:inline-block;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;background:#eaf4ff;color:#12568d;margin-right:6px;text-transform:uppercase}
+.ra-branch-chip{display:flex;align-items:center;gap:7px;white-space:nowrap}.ra-branch-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#e6f6ee;color:#146b51;font-weight:800}
+.ra-branch-chip select{border:1px solid #d6e0ea;border-radius:9px;height:34px;max-width:150px}.ra-branch-name{font-weight:700}
+@media(max-width:800px){.topbar{flex-wrap:wrap;height:auto!important;padding-top:8px!important;padding-bottom:8px!important}.ra-lookup-area{order:3;flex-basis:100%;max-width:none}.ra-branch-chip select{max-width:110px}}
+</style>
+<script>
+(()=>{const f=document.getElementById('ra-lookup-form');if(!f)return;const q=document.getElementById('ra-lookup-q'),box=document.getElementById('ra-lookup-results'),list=document.getElementById('ra-lookup-list'),sum=document.getElementById('ra-lookup-summary');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function run(){const v=q.value.trim();if(!v)return;box.hidden=false;sum.textContent='Searching…';list.innerHTML='';
+ try{const r=await fetch(f.action+'?q='+encodeURIComponent(v),{headers:{Accept:'application/json'}});const j=await r.json();sum.textContent=j.summary||'';
+  list.innerHTML=(j.results||[]).map(x=>{const inner=`<span class="ra-lookup-tag">${esc(x.type)}</span><b>${esc(x.title)}</b><small>${[x.identifier,x.branch,x.status,x.reference].filter(Boolean).map(esc).join(' · ')}</small>${x.location?`<small>${esc(x.location)}</small>`:''}`;
+   return x.url?`<a class="ra-lookup-item" href="${esc(x.url)}">${inner}</a>`:`<div class="ra-lookup-item">${inner}</div>`}).join('');}
+ catch(e){sum.textContent='Search is unavailable right now. Try again.';}}
+f.addEventListener('submit',e=>{e.preventDefault();run();});
+document.getElementById('ra-lookup-close').addEventListener('click',()=>{box.hidden=true;q.focus();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden){box.hidden=true;}});
+document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('ra-lookup-area').contains(e.target))box.hidden=true;});
+})();
+</script>
 </body>
 </html>

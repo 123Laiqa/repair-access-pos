@@ -127,7 +127,7 @@
 <div class="field"><label for="intake-phone">Phone (optional)</label><input id="intake-phone" name="new_phone" type="tel" maxlength="40" value="{{ $buybackValue('new_phone') }}"></div>
 <div class="field"><label for="intake-email">Email (optional)</label><input id="intake-email" name="new_email" type="email" maxlength="255" value="{{ $buybackValue('new_email') }}"></div>
 </fieldset>
-<div class="field"><label for="intake-branch">Receiving branch *</label><select id="intake-branch" name="branch_id" required><option value="">Select branch</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected($buybackValue('branch_id') === (string)$branch->id)>{{ $branch->name }}</option>@endforeach</select></div>
+<div class="field"><label for="intake-branch">Receiving branch *</label><select id="intake-branch" name="branch_id" required><option value="">Select branch</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(($buybackValue('branch_id') ?: ($branches->contains('id',(int)request('branch')) ? (string)(int)request('branch') : '')) === (string)$branch->id)>{{ $branch->name }}</option>@endforeach</select></div>
 <div class="field"><label for="intake-serial">IMEI / serial *</label><input id="intake-serial" name="serial" required maxlength="120" value="{{ $buybackValue('serial') }}"></div>
 <div class="field"><label for="intake-valuation">Trade-in condition</label>
 <select id="intake-valuation" name="trade_valuation_id" data-previous="{{ $buybackValue('trade_valuation_id') }}" aria-describedby="intake-offer-help"><option value="">Enter an agreed price</option></select>

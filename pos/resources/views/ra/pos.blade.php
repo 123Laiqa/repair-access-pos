@@ -4,46 +4,49 @@
 @section('content')
 
 <style>
-.counter-deck{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 28px}
-.counter-deck a{display:flex;flex-direction:column;align-items:flex-start;position:relative;padding:18px;min-width:0;border:1px solid var(--edge);border-radius:16px;background:linear-gradient(145deg,white 12%,var(--tint));box-shadow:0 3px 9px #182f4810;color:#172e43}
-.counter-deck a:hover,.counter-deck a:focus-visible{border-color:var(--ink);box-shadow:0 4px 14px #182f4824}
-.counter-deck a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.counter-deck svg{width:40px;height:40px;box-sizing:border-box;padding:9px;color:var(--ink);background:var(--tint);border-radius:12px;margin-bottom:15px}
-.counter-deck .jump{position:absolute;right:18px;top:20px;width:18px;height:18px;color:var(--ink);display:block}
-.counter-deck .jump svg{display:block;width:18px;height:18px;padding:0;margin:0;background:transparent;border-radius:0;color:currentColor}
-.counter-deck strong{font-size:19px;line-height:1.25}.counter-deck small{font-size:13px;color:#4c5e6b;line-height:1.45;margin-top:5px}
-@media(max-width:1100px){.counter-deck{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:460px){.counter-deck{gap:8px}.counter-deck a{padding:12px}.counter-deck strong{font-size:16px}}
+/* POS-08 approved first screen (7 Dec 2026): three equal counter actions with room above and below. */
+.ra-first{padding:24px 0 40px;min-height:calc(100vh - 230px);display:flex;flex-direction:column;justify-content:center}
+.ra-first h1{margin:0 0 18px}
+.ra-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.ra-action{display:flex;gap:16px;align-items:center;min-height:132px;padding:22px;border:1px solid var(--edge);border-radius:18px;background:linear-gradient(145deg,#fff 12%,var(--tint));box-shadow:0 3px 9px #182f4810;color:#172e43;text-decoration:none}
+.ra-action:hover,.ra-action:focus-visible{border-color:var(--ink);box-shadow:0 6px 18px #182f4824}.ra-action:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.ra-action .ico{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:15px;background:var(--tint);color:var(--ink);font-size:30px;font-weight:700;line-height:1}
+.ra-action strong{display:block;font-size:22px;line-height:1.2}.ra-action small{display:block;font-size:14px;color:#4c5e6b;margin-top:5px}
+.ra-action.off{opacity:.55;pointer-events:none}.ra-action.off small{color:#8a2b2b}
+.ra-first .more{margin-top:26px;font-weight:700}
+@media(max-width:900px){.ra-actions{grid-template-columns:1fr;gap:10px}.ra-action{min-height:0;padding:14px 16px}.ra-action .ico{width:42px;height:42px;font-size:24px}.ra-action strong{font-size:18px}.ra-first{min-height:0;padding:16px 0 28px}}
 </style>
-@php $raRetail = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id); @endphp
-@if(in_array(auth()->user()->ra_role,['owner','manager','cashier'],true))
-<nav class="counter-deck" aria-label="Counter shortcuts">
-    @if($raRetail['retail-repairs']['enabled'])
-    <a href="{{ route('ra.fast_repair') }}" style="--ink:#12568d;--tint:#eaf4ff;--edge:#c7dced">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4 4 4-4a7 7 0 0 1-9 9l-6 6a2 2 0 0 1-3-3l6-6a7 7 0 0 1 8-9z"/></svg>
-        <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Book Repair</strong><small>Book a customer device for repair.</small>
-    </a>
-    @endif
-@if(in_array(auth()->user()->ra_role,['owner','manager'],true) && $raRetail['retail-buyback']['enabled'])
-    <a href="{{ route('ra.catalog.index',['tab'=>'intakes']) }}" style="--ink:#96500c;--tint:#fff2dd;--edge:#ead9be">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m-4-4 4 4 4-4M3 15v5h18v-5"/></svg>
-        <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Device In</strong><small>Buy a device from a customer.</small>
-    </a>
-@endif
-    @if($raRetail['retail-checkout']['enabled'])
-    <a href="{{ route('ra.checkout') }}" style="--ink:#146b51;--tint:#e6f6ee;--edge:#c5e0d4">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-4 4 4-4 4 4M3 15v5h18v-5"/></svg>
-        <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Device Out</strong><small>Sell a device at checkout.</small>
-    </a>
-    @endif
-    @if($raRetail['retail-checkout']['enabled'] && $raRetail['retail-accessories']['enabled'])
-    <a href="{{ route('ra.checkout',['channel'=>'accessories']) }}" style="--ink:#684492;--tint:#f3edfc;--edge:#ded1ef">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-4a8 8 0 0 1 16 0v4"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></svg>
-        <span class="jump" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Buy Accessories</strong><small>Sell accessories at checkout.</small>
-    </a>
-    @endif
-</nav>
-@endif
+@php
+    $raRetail = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id);
+    $raRole = auth()->user()->ra_role;
+    $raBranch = \App\Support\RaActiveBranch::id(auth()->user());
+    $raCounter = in_array($raRole, ['owner','manager','cashier'], true);
+    $raCards = [
+        ['title' => 'Stock In', 'text' => 'Add a device or accessory to stock.', 'ico' => '+', 'ink' => '#96500c', 'tint' => '#fff2dd', 'edge' => '#ead9be',
+         'ok' => in_array($raRole, ['owner','manager'], true) && $raRetail['retail-buyback']['enabled'], 'why' => $raRetail['retail-buyback']['enabled'] ? 'Owner or manager access needed' : 'Buy-from-customer is switched off',
+         'url' => route('ra.catalog.index', ['tab' => 'intakes', 'branch' => $raBranch])],
+        ['title' => 'Stock Out', 'text' => 'Find an item and start a sale.', 'ico' => '−', 'ink' => '#146b51', 'tint' => '#e6f6ee', 'edge' => '#c5e0d4',
+         'ok' => $raCounter && $raRetail['retail-checkout']['enabled'], 'why' => $raRetail['retail-checkout']['enabled'] ? 'Counter access needed' : 'Checkout is switched off',
+         'url' => route('ra.checkout', ['branch' => $raBranch])],
+        ['title' => 'Book Repair', 'text' => 'Start a repair for a walk-in customer.', 'ico' => '⚒', 'ink' => '#12568d', 'tint' => '#eaf4ff', 'edge' => '#c7dced',
+         'ok' => $raCounter && $raRetail['retail-repairs']['enabled'], 'why' => $raRetail['retail-repairs']['enabled'] ? 'Counter access needed' : 'Repairs are switched off',
+         'url' => route('ra.fast_repair', ['branch' => $raBranch])],
+    ];
+@endphp
+<section class="ra-first" aria-labelledby="ra-first-title">
+    <h1 id="ra-first-title">Overview</h1>
+    <div class="ra-actions" role="group" aria-label="Counter actions">
+    @foreach($raCards as $c)
+        <a class="ra-action {{ $c['ok'] ? '' : 'off' }}" href="{{ $c['ok'] ? $c['url'] : '#' }}" @unless($c['ok']) aria-disabled="true" tabindex="-1" @endunless style="--ink:{{ $c['ink'] }};--tint:{{ $c['tint'] }};--edge:{{ $c['edge'] }}">
+            <span class="ico" aria-hidden="true">{{ $c['ico'] }}</span>
+            <span><strong>{{ $c['title'] }}</strong><small>{{ $c['ok'] ? $c['text'] : $c['why'] }}</small></span>
+        </a>
+    @endforeach
+    </div>
+    <a href="#ra-today" class="more">View today’s bookings and sales ↓</a>
+</section>
+<div id="ra-today"></div>
+@if(isset($today))@include('ra.partials.today_bookings_sales', ['today' => $today])@endif
     <div class="pagehead"><div><div class="eyebrow">Shop Workspace</div><h1>Welcome to {{ $shop->name }}</h1><p class="sub">Your daily operations, team and branch management in one place.</p></div><span class="pill approved">Account approved</span></div>
     <div class="grid">
         <div class="stat"><span class="stat-icon">⌂</span><div class="label">Active branches</div><strong>{{ $branchCount }}</strong><span class="hint">Connected to your shop</span></div>
