@@ -1,0 +1,1668 @@
+diff --git a/crm/app/Http/Controllers/ChatController.php b/crm/app/Http/Controllers/ChatController.php
+index ffd7ea0b0622cfe5c5f1f62cf756ff94841eb30c..8dd363b9ab0a2e7ac20c003a65e8dd39d422b5ed 100644
+--- a/crm/app/Http/Controllers/ChatController.php
++++ b/crm/app/Http/Controllers/ChatController.php
+@@ -6,7 +6,10 @@ use App\Models\AuditLog;
+ use App\Models\ChatConversation;
+ use App\Models\Client;
+ use App\Models\Setting;
++use App\Models\User;
+ use App\Services\ChatTaskActions;
++use App\Services\ChatWorkflows;
++use App\Services\EmployeeDayPlanner;
+ use App\Services\FreeChat;
+ use App\Services\TicketService;
+ use App\Services\WorkTaskService;
+@@ -44,18 +47,25 @@ class ChatController extends Controller
+         return view('chat.index', ['messages' => $c->messages()->orderBy('id')->get(), 'version' => config('crm_help.version')]);
+     }
+ 
+-    public function message(Request $r, FreeChat $chat, ChatTaskActions $actions)
++    public function message(Request $r, FreeChat $chat, ChatTaskActions $actions, ChatWorkflows $workflows, EmployeeDayPlanner $planner)
+     {
+         $this->guard();
+-        $data = $r->validate(['text' => 'required|string|max:2000']);
++        $data = $r->validate(['text' => 'required|string|max:6000']);
+         $c = $this->conversation($r);
++        $reply = $planner->chat($r->user(), $data['text']) ?? $workflows->draft($r->user(), $data['text'])
++            ?? $actions->preview($r->user(), $data['text']) ?? $chat->reply($r->user(), $data['text']);
+         $c->messages()->create(['role' => 'user', 'body' => $data['text']]);
+-        $reply = $actions->preview($r->user(), $data['text']) ?? $chat->reply($r->user(), $data['text']);
+         $message = $c->messages()->create(['role' => 'assistant', 'body' => $reply['text'], 'intent' => $reply['intent'], 'payload' => $reply]);
+         if (isset($reply['action_draft'])) {
+             unset($reply['action_draft']['target_id'], $reply['action_draft']['expected']);
+             $reply['action_draft']['message_id'] = $message->id;
+         }
++        if (isset($reply['workflow_draft'])) {
++            $reply['workflow_draft'] = ['message_id' => $message->id, 'steps' => array_map(
++                fn ($step) => array_intersect_key($step, array_flip(['heading', 'detail', 'assignee_options', 'assigned_user_id', 'evidence_note', 'requires_evidence', 'summary', 'requires_date'])),
++                $reply['workflow_draft'],
++            )];
++        }
+         $c->touch();
+         return response()->json($reply);
+     }
+@@ -143,6 +153,32 @@ class ChatController extends Controller
+         }, 3));
+     }
+ 
++    public function confirmWorkflow(Request $r, ChatWorkflows $workflows, TicketService $tickets, WorkTaskService $work)
++    {
++        $this->guard();
++        $data = $r->validate(['message_id' => 'required|integer|min:1', 'steps' => 'sometimes|array|max:12',
++            'steps.*' => 'array:assigned_user_id,evidence_note,evidence_url,summary,due_on']);
++        $conversation = $this->conversation($r);
++
++        return response()->json(DB::transaction(function () use ($conversation, $data, $r, $workflows, $tickets, $work) {
++            $message = $conversation->messages()->where('role', 'assistant')->where('intent', 'workflow.draft')
++                ->lockForUpdate()->findOrFail($data['message_id']);
++            $payload = $message->payload;
++            if (isset($payload['result'])) {
++                return $payload['result'];
++            }
++            abort_unless($message->created_at && $message->created_at->gte(now()->subMinutes(30)), 409, 'This workflow expired. Request a new draft.');
++            $actor = User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
++            abort_unless($actor->isActive(), 403);
++            $result = $workflows->execute($actor, $payload['workflow_draft'], $data['steps'] ?? [], $tickets, $work, $message->id);
++            $message->update(['payload' => $payload + ['result' => $result]]);
++            $conversation->messages()->create(['role' => 'assistant', 'body' => $result['text'], 'intent' => $result['intent'], 'payload' => $result]);
++            $conversation->touch();
++
++            return $result;
++        }, 3));
++    }
++
+     public function reset(Request $r)
+     {
+         $this->guard();
+diff --git a/crm/app/Http/Controllers/DashboardController.php b/crm/app/Http/Controllers/DashboardController.php
+index dde678d3029a062c66e029b5713095bcadddc362..000e060cfa3b418db400c77d48d72810da652496 100644
+--- a/crm/app/Http/Controllers/DashboardController.php
++++ b/crm/app/Http/Controllers/DashboardController.php
+@@ -3,15 +3,18 @@
+ namespace App\Http\Controllers;
+ 
+ use App\Models\Client;
++use App\Models\EmployeeDayPlan;
+ use App\Models\Ticket;
+ use App\Models\User;
++use App\Services\EmployeeDayPlanner;
+ use Illuminate\Http\Request;
+ 
+ class DashboardController extends Controller
+ {
+-    public function __invoke(Request $r)
++    public function __invoke(Request $r, EmployeeDayPlanner $planner)
+     {
+         $u = $r->user();
++        $hasDayPlan = EmployeeDayPlan::where('user_id', $u->id)->where('work_date', now($planner->timezone($u))->toDateString())->exists();
+         $open = ['open', 'assigned', 'waiting', 'reopened'];
+         $mine = Ticket::with('client')->where('assigned_user_id', $u->id)->whereIn('status', $open)->orderBy('response_due_at')->limit(15)->get();
+         $visible = Ticket::query()->visibleTo($u)->whereIn('status', $open);
+@@ -26,7 +29,7 @@ class DashboardController extends Controller
+                 'overdue' => Ticket::where('assigned_user_id', $s->id)->whereIn('status', $open)->whereNull('first_responded_at')->where('response_due_at', '<', now())->count(),
+             ])->filter(fn ($w) => $w['open'] > 0)->sortByDesc('open')->values()
+             : collect();
+-        return view('dashboard', compact('mine', 'unassigned', 'overdue', 'clients', 'workload') + ['totals' => [
++        return view('dashboard', compact('mine', 'unassigned', 'overdue', 'clients', 'workload', 'hasDayPlan') + ['totals' => [
+             'open' => (clone $visible)->count(), 'overdue' => $overdue->count(), 'mine' => $mine->count(),
+         ]]);
+     }
+diff --git a/crm/app/Http/Controllers/EmployeeDayPlannerController.php b/crm/app/Http/Controllers/EmployeeDayPlannerController.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a59f970a38e757b5d3bd4e931bfb0310195ea3c
+--- /dev/null
++++ b/crm/app/Http/Controllers/EmployeeDayPlannerController.php
+@@ -0,0 +1,65 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\EmployeeDayPlan;
++use App\Models\WorkTask;
++use App\Services\EmployeeDayPlanner;
++use Carbon\CarbonImmutable;
++use Illuminate\Http\Request;
++
++final class EmployeeDayPlannerController extends Controller
++{
++    public function index(Request $request, EmployeeDayPlanner $planner)
++    {
++        $user = $request->user();
++        $timezone = $planner->timezone($user);
++        $now = CarbonImmutable::now($timezone);
++        $date = $request->validate(['date' => 'sometimes|date_format:Y-m-d'])['date'] ?? $now->toDateString();
++        $plan = EmployeeDayPlan::where('user_id', $user->id)->where('work_date', $date)->first();
++        $previous = $plan ?? EmployeeDayPlan::where('user_id', $user->id)->where('work_date', '<', $date)->latest('work_date')->first();
++        $blocks = $plan ? $plan->blocks()->whereNot('status', 'rescheduled')->where(function ($query) use ($user) {
++            $query->whereNull('source_key')->orWhere('source_key', 'like', 'personal:%')
++                ->orWhereHas('task', fn ($task) => $task->where('owner_user_id', $user->id));
++        })->orderBy('starts_at')->get() : collect();
++        $tasks = WorkTask::where('owner_user_id', $user->id)->whereIn('status', ['todo', 'in_progress', 'paused', 'blocked', 'review'])
++            ->orderBy('due_at')->limit(40)->get();
++        $done = $plan ? [] : ($previous?->blocks()->where('status', 'done')->pluck('source_key')->all() ?? []);
++        $personal = collect($previous?->settings['personal'] ?? [])->reject(fn ($item) => in_array('personal:'.substr(hash('sha256', $item['title']), 0, 24), $done, true))
++            ->map(fn ($item) => $item['title'].' | '.$item['minutes'])->implode("\n");
++        $unplanned = collect($plan?->settings['unscheduled'] ?? []);
++        $unplannedIds = $unplanned->filter(fn ($item) => str_starts_with($item['source_key'], 'task:'))
++            ->map(fn ($item) => (int) substr($item['source_key'], 5));
++        $ownedIds = WorkTask::where('owner_user_id', $user->id)->whereIn('id', $unplannedIds)->pluck('id')->all();
++        $unplanned = $unplanned->filter(fn ($item) => str_starts_with($item['source_key'], 'personal:') || in_array((int) substr($item['source_key'], 5), $ownedIds, true));
++
++        return view('planner.index', compact('timezone', 'now', 'date', 'plan', 'previous', 'blocks', 'tasks', 'personal', 'unplanned'));
++    }
++
++    public function store(Request $request, EmployeeDayPlanner $planner)
++    {
++        $data = $request->validate(['work_date' => 'required|date_format:Y-m-d', 'start_time' => 'required|date_format:H:i',
++            'shift_minutes' => 'required|integer|between:480,540', 'break_minutes' => 'required|integer|between:0,90',
++            'focus' => 'nullable|string|max:300', 'personal' => 'nullable|string|max:2200', 'revision' => 'required|integer|min:0']);
++        $plan = $planner->save($request->user(), $data);
++
++        return redirect()->route('planner.index', ['date' => $plan->work_date])->with('ok', 'Your day plan is ready.');
++    }
++
++    public function answer(Request $request, int $block, EmployeeDayPlanner $planner)
++    {
++        $data = $request->validate(['response' => 'required|in:done,more_time,blocked', 'minutes' => 'nullable|required_if:response,more_time|integer|between:5,240',
++            'note' => 'nullable|string|max:500', 'evidence_url' => 'nullable|url:https|max:500']);
++        $plan = $planner->answer($request->user(), $block, $data);
++
++        return redirect()->route('planner.index', ['date' => $plan->work_date])->with('ok', 'Check-in saved.');
++    }
++
++    public function reminders(Request $request, EmployeeDayPlanner $planner)
++    {
++        return response()->json($planner->reminders($request->user())->map(fn ($block) => [
++            'id' => $block->id, 'title' => $block->title, 'count' => $block->prompt_count,
++            'url' => route('planner.index', ['date' => $block->plan->work_date]).'#check-in-'.$block->id,
++        ]))->header('Cache-Control', 'private, no-store');
++    }
++}
+diff --git a/crm/app/Models/EmployeeDayBlock.php b/crm/app/Models/EmployeeDayBlock.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..1fbd746e8cb6770f133451c7e829ca7f021387d7
+--- /dev/null
++++ b/crm/app/Models/EmployeeDayBlock.php
+@@ -0,0 +1,17 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class EmployeeDayBlock extends Model
++{
++    protected $fillable = ['work_task_id', 'source_key', 'kind', 'title', 'starts_at', 'ends_at', 'status', 'next_prompt_at',
++        'prompted_at', 'prompt_count', 'answered_at', 'answer_note'];
++
++    protected $casts = ['starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime', 'next_prompt_at' => 'immutable_datetime',
++        'prompted_at' => 'immutable_datetime', 'answered_at' => 'immutable_datetime'];
++
++    public function plan() { return $this->belongsTo(EmployeeDayPlan::class, 'plan_id'); }
++    public function task() { return $this->belongsTo(WorkTask::class, 'work_task_id'); }
++}
+diff --git a/crm/app/Models/EmployeeDayPlan.php b/crm/app/Models/EmployeeDayPlan.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..ded6908cf944acab51711775e9a1cf1ef313ac54
+--- /dev/null
++++ b/crm/app/Models/EmployeeDayPlan.php
+@@ -0,0 +1,15 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class EmployeeDayPlan extends Model
++{
++    protected $fillable = ['user_id', 'work_date', 'timezone', 'starts_at', 'ends_at', 'break_minutes', 'revision', 'settings'];
++
++    protected $casts = ['starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime', 'settings' => 'array'];
++
++    public function blocks() { return $this->hasMany(EmployeeDayBlock::class, 'plan_id'); }
++    public function user() { return $this->belongsTo(User::class); }
++}
+diff --git a/crm/app/Services/ChatTaskActions.php b/crm/app/Services/ChatTaskActions.php
+index 76fa97073db252a3369afb94724a4239d5f2e93c..72e81bdf79c4635ac02cb06998d7c4cfa39bf412 100644
+--- a/crm/app/Services/ChatTaskActions.php
++++ b/crm/app/Services/ChatTaskActions.php
+@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
+ 
+ class ChatTaskActions
+ {
+-    public function preview(User $user, string $text): ?array
++    public function preview(User $user, string $text, array $plannedStatuses = []): ?array
+     {
+         $text = trim($text);
+         if (preg_match('/^(?:please\s+)?assign\s+(?:ticket\s*(?:#\s*)?)?(?:T-)?(\d{1,9})(?:\s+to\s+(.+))?$/iu', $text, $m)) {
+@@ -20,7 +20,7 @@ class ChatTaskActions
+                 return $this->unavailable();
+             }
+             $staff = User::where('status', 'active')->orderBy('name')->get(['id', 'name']);
+-            $name = trim($m[2] ?? '');
++            $name = trim(trim($m[2] ?? ''), '"');
+             $matching = $name === '' ? collect() : $staff->filter(fn (User $person) => mb_strtolower($person->name) === mb_strtolower($name));
+ 
+             return $this->draft('ticket.assign', $ticket->id, 'Assign '.$ticket->reference().' · '.$ticket->subject, [
+@@ -39,13 +39,14 @@ class ChatTaskActions
+                 'complete' => 'finish',
+                 default => strtolower($m[1]),
+             };
+-            if (!$this->supportsWorkState($verb, $task)) {
+-                return ['intent' => 'action.unavailable', 'text' => 'That action is unavailable while the task is '.$task->status.'.'];
++            $status = $plannedStatuses[$task->id] ?? $task->status;
++            if (!$this->supportsWorkState($verb, $status)) {
++                return ['intent' => 'action.unavailable', 'text' => 'That action is unavailable while the task is '.$status.'.'];
+             }
+             return $this->draft('work.'.$verb, $task->id, ucfirst($verb).' task #'.$task->id.' · '.$task->title, [
+                 'evidence_note' => $m[3] ?? '',
+                 'requires_evidence' => $verb === 'finish',
+-            ], ['status' => $task->status, 'owner' => $task->owner_user_id, 'lead' => $task->lead_user_id]);
++            ], ['status' => $status, 'owner' => $task->owner_user_id, 'lead' => $task->lead_user_id]);
+         }
+ 
+         if (preg_match('/^(?:please\s+)?(?:add|log)\s+(?:a\s+)?(?:client\s+)?note\s+(?:for|on)\s+(.+?)\s*:\s*(.+)$/isu', $text, $m)) {
+@@ -98,7 +99,7 @@ class ChatTaskActions
+         $task = WorkTask::visibleTo($user)->lockForUpdate()->findOrFail($draft['target_id']);
+         abort_unless($this->canWork($user, $task), 403);
+         $verb = substr($draft['kind'], 5);
+-        abort_unless($this->supportsWorkState($verb, $task) && $task->status === $draft['expected']['status']
++        abort_unless($this->supportsWorkState($verb, $task->status) && $task->status === $draft['expected']['status']
+             && $task->owner_user_id === $draft['expected']['owner'] && $task->lead_user_id === $draft['expected']['lead'],
+             409, 'The task changed. Ask for a fresh draft.');
+         $data = Validator::make($input, ['evidence_note' => 'nullable|string|max:5000', 'evidence_url' => 'nullable|url:https|max:500'])->validate();
+@@ -170,12 +171,12 @@ class ChatTaskActions
+         return ['intent' => 'action.unavailable', 'text' => 'That action is unavailable for this record with your current CRM access.'];
+     }
+ 
+-    private function supportsWorkState(string $verb, WorkTask $task): bool
++    private function supportsWorkState(string $verb, string $status): bool
+     {
+         return match ($verb) {
+-            'start' => in_array($task->status, ['todo', 'paused', 'blocked'], true),
+-            'pause' => $task->status === 'in_progress',
+-            'finish' => $task->isOpen() && $task->status !== 'review',
++            'start' => in_array($status, ['todo', 'paused', 'blocked'], true),
++            'pause' => $status === 'in_progress',
++            'finish' => !in_array($status, ['done', 'cancelled', 'review'], true),
+         };
+     }
+ 
+diff --git a/crm/app/Services/ChatWorkflows.php b/crm/app/Services/ChatWorkflows.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6acdc146b170d9680b1391afa9ce6bab33b42e1
+--- /dev/null
++++ b/crm/app/Services/ChatWorkflows.php
+@@ -0,0 +1,195 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\AuditLog;
++use App\Models\Client;
++use App\Models\Team;
++use App\Models\User;
++use App\Models\WorkTask;
++use App\Models\WorkTimeEntry;
++use Carbon\CarbonImmutable;
++use Illuminate\Database\UniqueConstraintViolationException;
++use Illuminate\Validation\ValidationException;
++use InvalidArgumentException;
++
++final class ChatWorkflows
++{
++    public function __construct(private CrmWorkflowInstructions $instructions, private ChatTaskActions $actions) {}
++
++    public function draft(User $actor, string $text): ?array
++    {
++        try {
++            $commands = $this->instructions->parse($text);
++        } catch (InvalidArgumentException $error) {
++            throw ValidationException::withMessages(['text' => $error->getMessage()]);
++        }
++        if ($commands === null) {
++            return null;
++        }
++
++        $steps = [];
++        $statuses = [];
++        $running = WorkTimeEntry::where('user_id', $actor->id)->whereNull('ended_at')->latest('id')->value('work_task_id');
++        $newTask = null;
++        foreach ($commands as $command) {
++            $step = match ($command['kind']) {
++                'team.create' => $this->teamDraft($actor, $command),
++                'task.create' => $this->taskDraft($actor, $command),
++                'task.previous' => $command + ['heading' => ucfirst($command['verb']).' the task created above', 'requires_evidence' => $command['verb'] === 'finish'],
++                default => $this->knownActionDraft($actor, $command['text'], $statuses),
++            };
++            if ($step['kind'] === 'task.create') {
++                $newTask = 'new-'.count($steps);
++                $statuses[$newTask] = 'todo';
++            }
++            if ($step['kind'] === 'task.previous' || str_starts_with($step['kind'], 'work.')) {
++                $target = $step['target_id'] ?? $newTask;
++                $verb = $step['verb'] ?? substr($step['kind'], 5);
++                $status = $statuses[$target] ?? $step['expected']['status'];
++                abort_if(($verb === 'pause' && $status !== 'in_progress') || ($verb === 'start' && $status === 'in_progress')
++                    || in_array($status, ['done', 'review'], true), 422, 'A task step cannot run in that order.');
++                if ($verb === 'start' && $running !== null && $running !== $target) {
++                    $statuses[$running] = 'paused';
++                }
++                $statuses[$target] = match ($verb) { 'start' => 'in_progress', 'pause' => 'paused', 'finish' => 'done' };
++                $running = $verb === 'start' ? $target : ($running === $target ? null : $running);
++            }
++            if ($step['kind'] === 'ticket.assign') {
++                abort_if(collect($steps)->contains(fn ($previous) => $previous['kind'] === 'ticket.assign' && $previous['target_id'] === $step['target_id']),
++                    422, 'Set one final assignee per ticket in a workflow.');
++            }
++            $steps[] = $step;
++        }
++
++        return ['intent' => 'workflow.draft', 'text' => 'Review the steps in order. If any step cannot run, the whole workflow is rolled back.', 'workflow_draft' => $steps];
++    }
++
++    public function execute(User $actor, array $steps, array $inputs, TicketService $tickets, WorkTaskService $work, int $draftId): array
++    {
++        $lines = [];
++        $links = [];
++        $newTask = null;
++        foreach ($steps as $index => $step) {
++            $input = $inputs[$index] ?? [];
++            if ($step['kind'] === 'team.create') {
++                $subject = $this->createTeam($actor, $step);
++                $result = ['text' => 'Created team '.$subject->name.'.', 'subject' => $subject,
++                    'links' => [['url' => route('admin.users'), 'label' => 'Staff & roles']]];
++            } elseif ($step['kind'] === 'task.create') {
++                $newTask = $this->createTask($actor, $step);
++                $result = ['text' => 'Created task #'.$newTask->id.' · '.$newTask->title.'.', 'subject' => $newTask,
++                    'links' => [['url' => route('work.show', $newTask), 'label' => 'Open task #'.$newTask->id]]];
++            } else {
++                $action = $step['kind'] === 'task.previous'
++                    ? $this->knownActionDraft($actor, $step['verb'].' task #'.$newTask->id, [])
++                    : $step;
++                $defaults = array_intersect_key($step, array_flip(['assigned_user_id', 'summary', 'evidence_note']));
++                $result = $this->actions->execute($actor, $action, $input + $defaults, $tickets, $work);
++            }
++            AuditLog::record('chat.workflow_step', $result['subject'], ['draft_message_id' => $draftId, 'step' => $index + 1, 'action' => $step['kind']], $actor);
++            $lines[] = ($index + 1).'. '.$result['text'];
++            $links = array_merge($links, $result['links']);
++        }
++
++        return ['intent' => 'workflow.completed', 'text' => "Workflow completed.\n".implode("\n", $lines), 'links' => $links];
++    }
++
++    private function knownActionDraft(User $actor, string $command, array $statuses): array
++    {
++        $reply = $this->actions->preview($actor, $command, $statuses);
++        abort_unless(isset($reply['action_draft']), 422, $reply['text'] ?? 'A command in the workflow is unsupported. Use a CRM action from the examples.');
++
++        return $reply['action_draft'];
++    }
++
++    private function teamDraft(User $actor, array $command): array
++    {
++        abort_unless($actor->can_('admin.users'), 403, 'Only staff who manage CRM users can create teams.');
++        $name = $command['name'];
++        $department = $command['department'] ?? ($actor->department ?: 'Operations');
++        abort_unless(mb_strlen($name) <= 100 && $department !== '' && mb_strlen($department) <= 60, 422, 'Check the team name and department length.');
++        $this->assertTeamNameAvailable($name);
++        $leader = isset($command['leader']) ? $this->staff($command['leader']) : null;
++        $members = collect($command['members'])->map(fn ($name) => $this->staff($name));
++        if ($leader) {
++            $members->push($leader);
++        }
++        $members = $members->unique('id')->values();
++
++        return ['kind' => 'team.create', 'heading' => 'Create '.$name.' · '.$department,
++            'detail' => ($leader ? 'Lead: '.$leader->name.'. ' : '').($members->isEmpty() ? 'No members selected.' : 'Members: '.$members->pluck('name')->join(', ').'.'),
++            'name' => $name, 'department' => $department, 'leader_id' => $leader?->id, 'member_ids' => $members->pluck('id')->all()];
++    }
++
++    private function createTeam(User $actor, array $step): Team
++    {
++        abort_unless($actor->can_('admin.users'), 403);
++        $this->assertTeamNameAvailable($step['name']);
++        $active = User::where('status', 'active')->whereIn('id', $step['member_ids'])->orderBy('id')->lockForUpdate()->get(['id']);
++        abort_unless($active->count() === count($step['member_ids']), 409, 'A team member is no longer active. Request a fresh workflow.');
++        try {
++            $team = Team::create(['name' => $step['name'], 'department' => $step['department'], 'leader_user_id' => $step['leader_id']]);
++        } catch (UniqueConstraintViolationException) {
++            abort(409, 'That team already exists.');
++        }
++        $team->users()->attach($step['member_ids']);
++
++        return $team;
++    }
++
++    private function assertTeamNameAvailable(string $name): void
++    {
++        abort_if(Team::whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists(), 409, 'That team already exists.');
++    }
++
++    private function taskDraft(User $actor, array $command): array
++    {
++        abort_unless($actor->can_('team.workload'), 403, 'A CRM work lead is required to create and assign work.');
++        abort_if($command['title'] === '' || mb_strlen($command['title']) > 190, 422, 'Enter a task title of up to 190 characters.');
++        $query = Client::visibleTo($actor);
++        $name = $command['client'];
++        $clients = (str_starts_with($name, '#') ? $query->whereKey((int) substr($name, 1)) : $query->where(fn ($q) => $q
++            ->whereRaw('lower(legal_name) = ?', [mb_strtolower($name)])->orWhereRaw('lower(trading_name) = ?', [mb_strtolower($name)])))->limit(2)->get();
++        abort_unless($clients->count() === 1, 422, 'Use the exact name or CRM number of a client you can access.');
++        $client = $clients->sole();
++        $owner = $command['assignee'] !== null ? $this->staff($command['assignee']) : $actor;
++        $timezone = config('crm.office_timezone');
++        $today = CarbonImmutable::today($timezone);
++        $requested = $command['due_on'] ?? 'tomorrow';
++        $dueDay = match (true) {
++            $requested === 'today' || $requested === strtolower($today->englishDayOfWeek) => $today,
++            $requested === 'tomorrow' => $today->addDay(),
++            preg_match('/^\d{4}-/', $requested) === 1 => CarbonImmutable::createFromFormat('!Y-m-d', $requested, $timezone),
++            default => $today->next(str_replace('next ', '', $requested)),
++        };
++        $date = $dueDay->toDateString();
++        $due = $dueDay->endOfDay();
++        abort_if($due->lt($today), 422, 'Choose today or a future task due date.');
++
++        return ['kind' => 'task.create', 'heading' => 'Create task · '.$command['title'],
++            'detail' => $client->displayName().' · '.$owner->name.' · due '.$date.' ('.$timezone.')',
++            'title' => $command['title'], 'client_id' => $client->id, 'owner_id' => $owner->id, 'due_at' => $due->utc()->toDateTimeString()];
++    }
++
++    private function createTask(User $actor, array $step): WorkTask
++    {
++        abort_unless($actor->can_('team.workload'), 403);
++        Client::visibleTo($actor)->lockForUpdate()->findOrFail($step['client_id']);
++        abort_unless(User::whereKey($step['owner_id'])->where('status', 'active')->lockForUpdate()->first(), 409, 'The task owner is no longer active.');
++        abort_if(CarbonImmutable::parse($step['due_at'], 'UTC')->isPast(), 409, 'The task deadline passed. Request a fresh workflow.');
++
++        return WorkTask::create(['client_id' => $step['client_id'], 'title' => $step['title'], 'kind' => 'other',
++            'owner_user_id' => $step['owner_id'], 'lead_user_id' => $actor->id, 'due_at' => $step['due_at'], 'status' => 'todo']);
++    }
++
++    private function staff(string $name): User
++    {
++        $query = User::where('status', 'active');
++        $staff = (str_starts_with($name, '#') ? $query->whereKey((int) substr($name, 1))
++            : $query->whereRaw('lower(name) = ?', [mb_strtolower($name)]))->limit(2)->get(['id', 'name']);
++        abort_unless($staff->count() === 1, 422, 'Use the exact name or CRM number of one active staff member.');
++
++        return $staff->sole();
++    }
++}
+diff --git a/crm/app/Services/CrmWorkflowInstructions.php b/crm/app/Services/CrmWorkflowInstructions.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f1aeea46f75e21075b123517e9a80b99c2aa99a
+--- /dev/null
++++ b/crm/app/Services/CrmWorkflowInstructions.php
+@@ -0,0 +1,107 @@
++<?php
++
++namespace App\Services;
++
++use InvalidArgumentException;
++
++final class CrmWorkflowInstructions
++{
++    /** Return an ordered list of instructions, or null for a normal chat message. */
++    public function parse(string $message): ?array
++    {
++        $message = trim($message);
++        $explicit = preg_match('/^(?:run (?:a |this )?|plan (?:a |this )?)workflow\s*:/iu', $message, $prefix);
++        if ($explicit) {
++            $message = trim(substr($message, strlen($prefix[0])));
++        }
++
++        // A separator inside double quotes belongs to the name or instruction text.
++        $action = '(?:please\h+)?(?:create|assign|start|resume|pause|finish|complete|add|log|schedule|set)\b';
++        $plainSeparator = $explicit ? '\\R+|\h*;\h*' : '(?:\R+\h*|\h*;\s*)(?=(?:\d+[.)]\h+|[-*]\h+)?'.$action.')';
++        $parts = preg_split('~"[^"\r\n]*"(*SKIP)(*F)|'.$plainSeparator.'|\h*,?\h*\b(?:and\h+)?then\h+(?='.$action.')~iu', $message);
++        $parts = array_values(array_filter(array_map(fn (string $part) => trim(preg_replace('/^\s*(?:\d+[.)]\h+|[-*]\h+)/', '', $part)), $parts), fn (string $part) => $part !== ''));
++        if (!$explicit && (!preg_match('~^'.$action.'~iu', $message) || (count($parts) <= 1 && !preg_match('/^(?:please\h+)?create\h+(?:a\h+)?(?:team|(?:work\h+)?task)\b/iu', $message)))) {
++            return null;
++        }
++        if ($parts === [] || count($parts) > 12 || strlen($message) > 6000 || substr_count($message, '"') % 2 !== 0) {
++            throw new InvalidArgumentException('Enter 1–12 commands. Keep names or text with separators inside matching double quotes.');
++        }
++
++        $steps = [];
++        $hasNewTask = false;
++        foreach ($parts as $part) {
++            $command = preg_replace('/^please\h+/iu', '', $part);
++            if (preg_match('/^create\h+(?:a\h+)?team\b/iu', $command)) {
++                $steps[] = $this->team($command);
++                continue;
++            }
++            if (preg_match('/^create\h+(?:a\h+)?(?:work\h+)?task\b/iu', $command)) {
++                $steps[] = $this->task($command);
++                $hasNewTask = true;
++                continue;
++            }
++            if (preg_match('/^(start|resume|pause|finish|complete)\h+(?:the\h+)?(?:last|previous)\h+(?:work\h+)?task(?:\h*:\h*(.+))?$/iu', $command, $match)) {
++                if (!$hasNewTask) {
++                    throw new InvalidArgumentException('Create a task earlier in the workflow or use its existing task number.');
++                }
++                $verb = match (strtolower($match[1])) {
++                    'resume' => 'start',
++                    'complete' => 'finish',
++                    default => strtolower($match[1]),
++                };
++                $steps[] = ['kind' => 'task.previous', 'verb' => $verb, 'evidence_note' => $match[2] ?? ''];
++                continue;
++            }
++
++            $steps[] = ['kind' => 'chat.action', 'text' => $part];
++        }
++
++        return $steps;
++    }
++
++    private function team(string $command): array
++    {
++        if (!preg_match('/^create\h+(?:a\h+)?team\h+(?:(?:called|named)\h+)?("[^"\r\n]+"|[^"\r\n]+?)(?:\h+in\h+("[^"\r\n]+"))?(?:\h+led\h+by\h+("[^"\r\n]+"|#[1-9][0-9]{0,8}))?(?:\h+with\h+(.+))?$/iu', $command, $match, PREG_UNMATCHED_AS_NULL)) {
++            throw new InvalidArgumentException('Use Create team "Website" in "Engineering" led by "Ali" with "Sara", "Mia".');
++        }
++
++        $name = $this->value($match[1]);
++        $members = $match[4] !== null ? preg_split('~"[^"\r\n]*"(*SKIP)(*F)|\h*,\h*(?:and\h+)?|\h+and\h+~iu', $match[4]) : [];
++        $members = array_map($this->value(...), $members);
++        if ($name === '' || preg_match('/^with\b/iu', $name) || in_array('', $members, true) || count($members) > 25) {
++            throw new InvalidArgumentException('Provide a team name and up to 25 existing staff names.');
++        }
++
++        return ['kind' => 'team.create', 'name' => $name, 'members' => $members]
++            + ($match[2] !== null ? ['department' => $this->value($match[2])] : [])
++            + ($match[3] !== null ? ['leader' => $this->value($match[3])] : []);
++    }
++
++    private function task(string $command): array
++    {
++        if (!preg_match('/^create\h+(?:a\h+)?(?:work\h+)?task\h+"([^"\r\n]+)"\h+for\h+client\h+("[^"\r\n]+"|#[1-9][0-9]{0,8})(?:\h+(?:and\h+)?assign\h+to\h+("[^"\r\n]+"|#[1-9][0-9]{0,8}))?(?:\h+due\h+(\d{4}-\d{2}-\d{2}|today|tomorrow|(?:next\h+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?$/iu', $command, $match, PREG_UNMATCHED_AS_NULL)) {
++            throw new InvalidArgumentException('Use Create task "Review site" for client #12 assign to "Ali" due Friday.');
++        }
++
++        $date = $match[4];
++        if ($date !== null && preg_match('/^\d{4}-/', $date)) {
++            [$year, $month, $day] = array_map('intval', explode('-', $date));
++            if (!checkdate($month, $day, $year)) {
++                throw new InvalidArgumentException('Choose a valid task due date.');
++            }
++        }
++
++        return [
++            'kind' => 'task.create',
++            'title' => $this->value($match[1]),
++            'client' => $this->value($match[2]),
++            'assignee' => $match[3] !== null ? $this->value($match[3]) : null,
++            'due_on' => $date !== null ? strtolower(preg_replace('/\h+/', ' ', $date)) : null,
++        ];
++    }
++
++    private function value(string $value): string
++    {
++        return trim(trim($value), '" ');
++    }
++}
+diff --git a/crm/app/Services/EmployeeDayPlanner.php b/crm/app/Services/EmployeeDayPlanner.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f3117037f6c307d12b9e5124849a0c32a29fae4
+--- /dev/null
++++ b/crm/app/Services/EmployeeDayPlanner.php
+@@ -0,0 +1,237 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\EmployeeDayBlock;
++use App\Models\EmployeeDayPlan;
++use App\Models\User;
++use App\Models\WorkTask;
++use App\Models\WorkTimeEntry;
++use Carbon\CarbonImmutable;
++use Illuminate\Support\Collection;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++final class EmployeeDayPlanner
++{
++    private const ACTIVE_TASK_STATES = ['todo', 'in_progress', 'paused'];
++
++    public function __construct(private EmployeeDaySchedule $schedule, private WorkTaskService $work) {}
++
++    public function timezone(User $user): string
++    {
++        try {
++            return (new \DateTimeZone($user->timezone ?: config('crm.office_timezone')))->getName();
++        } catch (\Exception) {
++            return config('crm.office_timezone');
++        }
++    }
++
++    public function chat(User $user, string $text): ?array
++    {
++        if (!preg_match("/^(?:please\\h+)?(?:plan my day|my daily plan|my day|show my plan|what(?:'s| is) next|what should i work on)(?:[?.!]+|\\h*:\\h*(.+))?$/iu", trim($text), $match)) {
++            return null;
++        }
++
++        $now = CarbonImmutable::now($this->timezone($user));
++        $plan = EmployeeDayPlan::where('user_id', $user->id)->where('work_date', $now->toDateString())->first();
++        $next = $plan?->blocks()->where('status', 'planned')->where('kind', 'work')->where('ends_at', '>', $now->utc())
++            ->where(fn ($q) => $q->where('source_key', 'like', 'personal:%')->orWhereHas('task', fn ($task) => $task
++                ->where('owner_user_id', $user->id)->whereIn('status', self::ACTIVE_TASK_STATES)))->orderBy('starts_at')->first();
++        $draft = $this->inputs($user, trim($match[1] ?? ''), [], []);
++        $suggestions = $this->schedule->plan($now->startOfMinute(), 480, 30, $draft);
++        $suggested = collect($suggestions['blocks'])->where('kind', 'task')->unique('task_id')->take(5)->pluck('title')->all();
++        $pending = $this->reminders($user)->count();
++        $message = $next ? 'Next on your plan: '.$next->title.' at '.$next->starts_at->setTimezone($plan->timezone)->format('H:i').'.'
++            : 'What are you planning to work on today? Start with your unfinished work or add your own priorities in My day.';
++        if ($suggested) {
++            $message .= "\nSuggested next work:\n• ".implode("\n• ", $suggested);
++        }
++        if ($pending) {
++            $message .= "\nYou have {$pending} work check-in(s) awaiting an answer.";
++        }
++
++        return ['intent' => 'planner.help', 'text' => $message, 'links' => [['label' => 'Open My day', 'url' => route('planner.index')]]];
++    }
++
++    public function save(User $user, array $data): EmployeeDayPlan
++    {
++        $timezone = $this->timezone($user);
++        $start = CarbonImmutable::createFromFormat('!Y-m-d H:i', $data['work_date'].' '.$data['start_time'], $timezone);
++        $end = $start->addRealMinutes((int) $data['shift_minutes']);
++        $now = CarbonImmutable::now('UTC')->startOfMinute();
++        if ($end <= $now || $start->format('H:i') !== $data['start_time']) {
++            throw ValidationException::withMessages(['start_time' => 'Choose a valid shift that still has working time left.']);
++        }
++        $personal = $this->personalItems($data['personal'] ?? '');
++
++        return DB::transaction(function () use ($user, $data, $timezone, $start, $end, $now, $personal) {
++            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
++            $plan = EmployeeDayPlan::where('user_id', $user->id)->where('work_date', $data['work_date'])->lockForUpdate()->first();
++            abort_unless((int) ($plan?->revision ?? 0) === (int) $data['revision'], 409, 'Your plan changed. Reload it before saving.');
++            if ($plan && $plan->starts_at < $now) {
++                abort_if($plan->starts_at != $start || $plan->ends_at != $end || $plan->break_minutes != $data['break_minutes'], 422,
++                    'An active shift keeps its start, end, and break. You can update the remaining work.');
++            }
++            $plan ??= new EmployeeDayPlan(['user_id' => $user->id, 'work_date' => $data['work_date']]);
++            $plan->fill(['timezone' => $timezone, 'starts_at' => $start->utc(), 'ends_at' => $end->utc(), 'break_minutes' => $data['break_minutes'],
++                'revision' => ($plan->revision ?? 0) + 1, 'settings' => ['focus' => trim($data['focus'] ?? ''), 'personal' => $personal,
++                    'extensions' => $plan->settings['extensions'] ?? []]])->save();
++            $this->rebuild($plan, $user, $now);
++
++            return $plan;
++        }, 3);
++    }
++
++    public function answer(User $user, int $blockId, array $data): EmployeeDayPlan
++    {
++        return DB::transaction(function () use ($user, $blockId, $data) {
++            $plan = EmployeeDayPlan::where('user_id', $user->id)->whereHas('blocks', fn ($query) => $query->whereKey($blockId))->lockForUpdate()->firstOrFail();
++            $block = $plan->blocks()->lockForUpdate()->findOrFail($blockId);
++            if ($block->status === $data['response']) {
++                return $plan;
++            }
++            $now = CarbonImmutable::now('UTC');
++            abort_unless($block->kind === 'work' && $block->status === 'planned' && $block->starts_at <= $now, 409, 'That work block is no longer available.');
++            $task = $block->work_task_id ? WorkTask::where('owner_user_id', $user->id)->lockForUpdate()->findOrFail($block->work_task_id) : null;
++            abort_if(str_starts_with($block->source_key, 'task:') && !$task, 409, 'This task no longer belongs to your plan.');
++            $response = $data['response'];
++            $note = trim($data['note'] ?? '');
++            abort_if($task && !$task->isOpen() && $response !== 'done', 409, 'The task has already been closed.');
++            if ($task && in_array($task->status, self::ACTIVE_TASK_STATES, true)) {
++                if ($response === 'done') {
++                    $this->work->finish($task, $user, $data['evidence_url'] ?? null, $note ?: null);
++                } elseif ($response === 'blocked') {
++                    $this->work->pause($task, $user, $note ?: 'Blocked at a daily check-in.');
++                }
++            }
++            $block->update(['status' => $response, 'answered_at' => $now, 'answer_note' => $note ?: null, 'next_prompt_at' => null]);
++
++            // This response replaces all unstarted segments of the same work item.
++            $plan->blocks()->where('source_key', $block->source_key)->where('status', 'planned')->where('id', '!=', $block->id)
++                ->update(['status' => 'rescheduled', 'next_prompt_at' => null]);
++            $settings = $plan->settings;
++            unset($settings['extensions'][$block->source_key]);
++            if ($response === 'more_time') {
++                $settings['extensions'][$block->source_key] = (int) $data['minutes'];
++            }
++            $plan->update(['settings' => $settings, 'revision' => $plan->revision + 1]);
++            if ($now < $plan->ends_at) {
++                $this->rebuild($plan, $user, $now->startOfMinute());
++            }
++
++            return $plan;
++        }, 3);
++    }
++
++    public function reminders(User $user): Collection
++    {
++        return EmployeeDayBlock::query()->with('plan')->whereHas('plan', fn ($q) => $q->where('user_id', $user->id))
++            ->where('status', 'planned')->whereNotNull('prompted_at')->where('ends_at', '>=', now()->subDay())
++            ->where(fn ($q) => $q->where('source_key', 'like', 'personal:%')->orWhereHas('task', fn ($t) => $t->where('owner_user_id', $user->id)->whereIn('status', self::ACTIVE_TASK_STATES)))
++            ->orderBy('ends_at')->limit(20)->get();
++    }
++
++    /** Publish in-app check-ins. Re-running the scheduler cannot send the same prompt again. */
++    public function promptDue(): int
++    {
++        $now = CarbonImmutable::now('UTC');
++        $count = 0;
++        EmployeeDayBlock::with(['plan.user', 'task'])->where('status', 'planned')->where('next_prompt_at', '<=', $now)
++            ->chunkById(100, function ($blocks) use ($now, &$count) {
++                foreach ($blocks as $block) {
++                    $guard = EmployeeDayBlock::whereKey($block->id)->where('status', 'planned')->where('next_prompt_at', '<=', $now);
++                    if (!$block->plan->user?->isActive() || (str_starts_with($block->source_key, 'task:')
++                        && (!$block->task || $block->task->owner_user_id !== $block->plan->user_id || !in_array($block->task->status, self::ACTIVE_TASK_STATES, true)))) {
++                        $guard->update(['status' => 'rescheduled', 'next_prompt_at' => null]);
++                        continue;
++                    }
++                    $next = $now->addMinutes(15);
++                    $count += $guard->update(['prompted_at' => $now, 'prompt_count' => $block->prompt_count + 1,
++                        'next_prompt_at' => $next <= $block->plan->ends_at ? $next : null]);
++                }
++            });
++
++        return $count;
++    }
++
++    private function rebuild(EmployeeDayPlan $plan, User $user, CarbonImmutable $now): void
++    {
++        $from = $now->max($plan->starts_at);
++        $current = $plan->blocks()->where('status', 'planned')->where('kind', 'work')->where('starts_at', '<', $from)->where('ends_at', '>', $from)->latest('ends_at')->first();
++        $from = $current ? $current->ends_at : $from;
++        $unfinished = $plan->blocks()->where('status', 'planned')->where('kind', 'work')->where('starts_at', '<', $from)->pluck('source_key')->all();
++        $excluded = array_merge($unfinished, $plan->blocks()->whereIn('status', ['done', 'blocked'])->pluck('source_key')->all());
++        $plan->blocks()->where('status', 'planned')->where('starts_at', '>=', $from)->update(['status' => 'rescheduled', 'next_prompt_at' => null]);
++        $plan->blocks()->where('status', 'planned')->whereIn('kind', ['break', 'open'])->where('starts_at', '<', $from)->where('ends_at', '>', $from)->update(['ends_at' => $from]);
++        if ($from >= $plan->ends_at) {
++            return;
++        }
++        $settings = $plan->settings;
++        $tasks = $this->inputs($user, $settings['focus'], $settings['extensions'], $settings['personal'], $excluded);
++        $indexed = array_column($tasks, 'source_key', 'id');
++        $breakStart = $plan->starts_at->addMinutes(intdiv((int) $plan->starts_at->diffInMinutes($plan->ends_at) - $plan->break_minutes, 2));
++        $break = $plan->break_minutes ? [$breakStart, $breakStart->addMinutes($plan->break_minutes)] : null;
++        $suggested = $this->schedule->fit($from, $plan->ends_at, $tasks, $break);
++        foreach ($suggested['blocks'] as $entry) {
++            $isWork = $entry['kind'] === 'task';
++            $taskId = $entry['task_id'] ?? null;
++            $plan->blocks()->create(['kind' => $isWork ? 'work' : $entry['kind'], 'source_key' => $isWork ? $indexed[$taskId] : null,
++                'work_task_id' => $taskId > 0 ? $taskId : null, 'title' => $entry['title'] ?? ($entry['kind'] === 'break' ? 'Break' : 'Available time'),
++                'starts_at' => $entry['starts_at'], 'ends_at' => $entry['ends_at'], 'next_prompt_at' => $isWork ? $entry['ends_at'] : null]);
++        }
++        $settings['unscheduled'] = array_map(fn ($task) => array_intersect_key($task, array_flip(['title', 'minutes', 'source_key'])), $suggested['unscheduled']);
++        $plan->update(['settings' => $settings]);
++    }
++
++    private function inputs(User $user, string $focus, array $extensions, array $personal, array $excluded = []): array
++    {
++        $work = WorkTask::where('owner_user_id', $user->id)->whereIn('status', self::ACTIVE_TASK_STATES)->orderBy('due_at')->limit(150)->get();
++        $recent = WorkTimeEntry::query()->join('work_tasks', 'work_tasks.id', '=', 'work_time_entries.work_task_id')
++            ->where('work_time_entries.user_id', $user->id)->where('work_tasks.status', 'done')->whereNotNull('work_time_entries.ended_at')
++            ->where('work_time_entries.minutes', '>', 0)->selectRaw('work_tasks.id, work_tasks.kind, work_tasks.template, sum(work_time_entries.minutes) as minutes')
++            ->groupBy('work_tasks.id', 'work_tasks.kind', 'work_tasks.template', 'work_tasks.completed_at')->orderByDesc('work_tasks.completed_at')->limit(80)->get()
++            ->groupBy(fn ($row) => $row->kind.'|'.$row->template);
++        $keywords = array_filter(preg_split('/[^\pL\pN]+/u', mb_strtolower($focus)), fn ($word) => mb_strlen($word) >= 3);
++        $tasks = [];
++        foreach ($work as $task) {
++            $key = 'task:'.$task->id;
++            if (in_array($key, $excluded, true)) {
++                continue;
++            }
++            $focusMatch = collect($keywords)->contains(fn ($term) => str_contains(mb_strtolower($task->title), $term));
++            $past = $task->due_at->lt(CarbonImmutable::now('UTC'));
++            $minutes = $this->schedule->estimateMinutes($extensions[$key] ?? null,
++                $recent->get($task->kind.'|'.$task->template, collect())->pluck('minutes')->map(fn ($n) => (int) $n)->all(), (int) $task->estimate_minutes ?: 45);
++            $tasks[] = ['id' => $task->id, 'source_key' => $key, 'title' => $task->title, 'minutes' => $minutes,
++                'due_at' => $task->due_at->toImmutable(), 'priority' => isset($extensions[$key]) ? 5 : ($focusMatch ? 3 : ($past || $task->status === 'in_progress' ? 2 : 1)),
++                'carryover' => $past || $task->status === 'paused'];
++        }
++        foreach ($personal as $index => $item) {
++            $key = 'personal:'.substr(hash('sha256', $item['title']), 0, 24);
++            if (!in_array($key, $excluded, true)) {
++                $tasks[] = ['id' => -1 - $index, 'source_key' => $key, 'title' => $item['title'], 'minutes' => $extensions[$key] ?? $item['minutes'],
++                    'due_at' => null, 'priority' => isset($extensions[$key]) ? 5 : 2, 'carryover' => false];
++            }
++        }
++
++        return $tasks;
++    }
++
++    private function personalItems(string $text): array
++    {
++        $items = [];
++        foreach (preg_split('/\R/u', trim($text), -1, PREG_SPLIT_NO_EMPTY) as $line) {
++            [$title, $minutes] = array_pad(array_map('trim', explode('|', $line, 2)), 2, '30');
++            if ($title === '' || mb_strlen($title) > 190 || !ctype_digit($minutes) || (int) $minutes < 5 || (int) $minutes > 240 || isset($items[$title])) {
++                throw ValidationException::withMessages(['personal' => 'Enter each extra task once, with an optional estimate of 5–240 minutes after |.']);
++            }
++            $items[$title] = ['title' => $title, 'minutes' => (int) $minutes];
++        }
++        if (count($items) > 10) {
++            throw ValidationException::withMessages(['personal' => 'Add up to ten extra tasks per day.']);
++        }
++
++        return array_values($items);
++    }
++}
+diff --git a/crm/app/Services/EmployeeDaySchedule.php b/crm/app/Services/EmployeeDaySchedule.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..136d25980282bae9d5c821371a41101df65a1f98
+--- /dev/null
++++ b/crm/app/Services/EmployeeDaySchedule.php
+@@ -0,0 +1,131 @@
++<?php
++
++namespace App\Services;
++
++use DateInterval;
++use DateTimeImmutable;
++use InvalidArgumentException;
++
++final class EmployeeDaySchedule
++{
++    /**
++     * @param list<array{id:int, title:string, minutes:int, priority:int, due_at:?DateTimeImmutable, carryover:bool}> $tasks
++     */
++    public function plan(DateTimeImmutable $start, int $shiftMinutes, int $breakMinutes, array $tasks): array
++    {
++        if ($shiftMinutes < 480 || $shiftMinutes > 540 || $breakMinutes < 0 || $breakMinutes > 90) {
++            throw new InvalidArgumentException('Choose an 8–9 hour shift and a break of up to 90 minutes.');
++        }
++
++        $end = $start->add(new DateInterval("PT{$shiftMinutes}M"));
++        $beforeBreak = intdiv($shiftMinutes - $breakMinutes, 2);
++        $breakStart = $start->add(new DateInterval("PT{$beforeBreak}M"));
++        $breakEnd = $breakStart->add(new DateInterval("PT{$breakMinutes}M"));
++
++        return $this->fit($start, $end, $tasks, $breakMinutes ? [$breakStart, $breakEnd] : null);
++    }
++
++    /**
++     * Fit work into a full shift or into the time left after a check-in.
++     *
++     * @param list<array{id:int, title:string, minutes:int, priority:int, due_at:?DateTimeImmutable, carryover:bool}> $tasks
++     * @param array{DateTimeImmutable, DateTimeImmutable}|null $break
++     */
++    public function fit(DateTimeImmutable $start, DateTimeImmutable $end, array $tasks, ?array $break = null): array
++    {
++        if ($start >= $end || ($break && ($break[0] >= $break[1] || $break[1] > $end))) {
++            throw new InvalidArgumentException('The schedule must end after it starts and include any remaining break.');
++        }
++
++        $scheduledIds = [];
++        foreach ($tasks as $task) {
++            if ($task['minutes'] < 1 || isset($scheduledIds[$task['id']])) {
++                throw new InvalidArgumentException('Each task needs a positive time estimate and must appear once.');
++            }
++            $scheduledIds[$task['id']] = true;
++        }
++
++        usort($tasks, fn (array $left, array $right) => $this->order($left, $end) <=> $this->order($right, $end));
++        $blocks = [];
++        $taskIndex = 0;
++        $cursor = $start;
++
++        if ($break && $break[1] > $cursor) {
++            if ($break[0] > $cursor) {
++                $this->fillWindow($cursor, $break[0], $tasks, $taskIndex, $blocks);
++            }
++            $breakStart = $break[0] > $cursor ? $break[0] : $cursor;
++            $blocks[] = $this->block('break', $breakStart, $break[1]);
++            $cursor = $break[1];
++        }
++        if ($cursor < $end) {
++            $this->fillWindow($cursor, $end, $tasks, $taskIndex, $blocks);
++        }
++
++        return ['blocks' => $blocks, 'unscheduled' => array_slice($tasks, $taskIndex)];
++    }
++
++    /** @param list<int> $recentMinutes */
++    public function estimateMinutes(?int $explicitMinutes, array $recentMinutes, int $fallback = 45): int
++    {
++        if ($explicitMinutes !== null && $explicitMinutes > 0) {
++            return $explicitMinutes;
++        }
++
++        $samples = array_slice(array_values(array_filter($recentMinutes, fn (int $minutes) => $minutes > 0)), 0, 10);
++        if (count($samples) < 3) {
++            return $fallback;
++        }
++
++        sort($samples, SORT_NUMERIC);
++        $middle = intdiv(count($samples), 2);
++        $median = count($samples) % 2 ? $samples[$middle] : ($samples[$middle - 1] + $samples[$middle]) / 2;
++
++        return (int) max(15, min(240, ceil($median / 5) * 5));
++    }
++
++    private function order(array $task, DateTimeImmutable $shiftEnd): array
++    {
++        $due = $task['due_at'];
++        $dueThisShift = $due !== null && $due <= $shiftEnd;
++
++        return [
++            $dueThisShift ? 0 : 1,
++            $dueThisShift ? $due->getTimestamp() : PHP_INT_MAX,
++            -$task['priority'],
++            $due?->getTimestamp() ?? PHP_INT_MAX,
++            $task['carryover'] ? 0 : 1,
++            $task['id'],
++        ];
++    }
++
++    private function fillWindow(DateTimeImmutable $from, DateTimeImmutable $to, array &$tasks, int &$taskIndex, array &$blocks): void
++    {
++        $cursor = $from;
++        while ($cursor < $to && isset($tasks[$taskIndex])) {
++            $available = intdiv($to->getTimestamp() - $cursor->getTimestamp(), 60);
++            if ($available < 1) {
++                break;
++            }
++
++            $task = $tasks[$taskIndex];
++            $minutes = min($task['minutes'], $available);
++            $finish = $cursor->add(new DateInterval("PT{$minutes}M"));
++            $blocks[] = $this->block('task', $cursor, $finish) + ['task_id' => $task['id'], 'title' => $task['title']];
++            $tasks[$taskIndex]['minutes'] -= $minutes;
++            if ($tasks[$taskIndex]['minutes'] === 0) {
++                $taskIndex++;
++            }
++            $cursor = $finish;
++        }
++
++        if ($cursor < $to) {
++            $blocks[] = $this->block('open', $cursor, $to);
++        }
++    }
++
++    private function block(string $kind, DateTimeImmutable $from, DateTimeImmutable $to): array
++    {
++        return ['kind' => $kind, 'starts_at' => $from, 'ends_at' => $to];
++    }
++}
+diff --git a/crm/database/migrations/2026_12_08_033000_create_employee_day_plans.php b/crm/database/migrations/2026_12_08_033000_create_employee_day_plans.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..e984ccb2b3b03cb1b12dc4f1c8e4191fc25b455f
+--- /dev/null
++++ b/crm/database/migrations/2026_12_08_033000_create_employee_day_plans.php
+@@ -0,0 +1,51 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('employee_day_plans', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
++            $table->date('work_date');
++            $table->string('timezone', 64);
++            $table->dateTime('starts_at');
++            $table->dateTime('ends_at');
++            $table->unsignedSmallInteger('break_minutes');
++            $table->unsignedInteger('revision')->default(1);
++            $table->json('settings');
++            $table->timestamps();
++            $table->unique(['user_id', 'work_date']);
++        });
++
++        Schema::create('employee_day_blocks', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('plan_id')->constrained('employee_day_plans')->cascadeOnDelete();
++            $table->foreignId('work_task_id')->nullable()->constrained()->nullOnDelete();
++            $table->string('source_key', 60)->nullable();
++            $table->string('kind', 12);
++            $table->string('title', 190);
++            $table->dateTime('starts_at');
++            $table->dateTime('ends_at');
++            $table->string('status', 16)->default('planned');
++            $table->dateTime('next_prompt_at')->nullable();
++            $table->dateTime('prompted_at')->nullable();
++            $table->unsignedSmallInteger('prompt_count')->default(0);
++            $table->dateTime('answered_at')->nullable();
++            $table->string('answer_note', 500)->nullable();
++            $table->timestamps();
++            $table->index(['status', 'next_prompt_at']);
++            $table->index(['plan_id', 'starts_at']);
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('employee_day_blocks');
++        Schema::dropIfExists('employee_day_plans');
++    }
++};
+diff --git a/crm/resources/views/chat/index.blade.php b/crm/resources/views/chat/index.blade.php
+index 3c045b5a4fe1fc99236756914abb9b971b9fc0f6..b512169f4bb05f2b7cfeffac696e570f5d514cc2 100644
+--- a/crm/resources/views/chat/index.blade.php
++++ b/crm/resources/views/chat/index.blade.php
+@@ -7,16 +7,23 @@
+ .m a{color:inherit;text-decoration:underline}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{border:1px solid #cbd5e1;background:#fff;border-radius:16px;padding:4px 10px;cursor:pointer}
+ .draft{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;margin-top:8px;white-space:normal}.draft label{display:block;font-weight:600;font-size:.85em;margin:6px 0 2px}.draft input,.draft select,.draft textarea{width:100%;box-sizing:border-box}
+ .list{margin:6px 0 0;padding-left:18px}.err{color:#b91c1c;font-size:.9em}
+-form.ask{display:flex;gap:8px}form.ask input{flex:1}
++form.ask{display:flex;gap:8px;align-items:start}form.ask textarea{flex:1;min-width:0}
++.workflow-steps{padding-left:1.4rem}.workflow-steps li{margin-bottom:.7rem}.workflow-steps fieldset{border:0;padding:.25rem 0;margin:0;min-width:0}
+ </style>
+ <div class="chat">
+ <h1>CRM assistant</h1>
+-<p class="sub">Ask how to use the CRM, find work you can access, or ask me to do a supported task. Review and confirm every change.</p>
++<p class="sub">Ask about your work, build a workflow, or plan your shift. Review and confirm changes before they run.</p>
++<details class="card"><summary>Workflow and planning examples</summary>
++    <p>Start task #42; pause task #42</p>
++    <p>Create team "Website" in "Engineering" led by "Ali" with "Sara", "Mia"; assign ticket T-123 to Sara</p>
++    <p>Create task "Review site" for client #12 assign to "Ali" due Friday; start the previous task</p>
++    <p>Plan my day: prioritise website reviews</p>
++</details>
+ <div class="msgs" id="msgs" aria-live="polite">
+ @foreach($messages as $m)<div class="m {{ $m->role }}">{{ $m->body }}</div>@endforeach
+ @if($messages->isEmpty())<div class="m assistant">Hi {{ auth()->user()->name }} — what do you need? Try “what can you do”, “my tickets”, “assign ticket T-000012”, or “talk to a person”.</div>@endif
+ </div>
+-<form class="ask" id="ask"><label for="text" class="sr-only" style="position:absolute;left:-9999px">Message</label><input id="text" name="text" maxlength="2000" autocomplete="off" placeholder="Type your question" required><button class="btn">Send</button></form>
++<form class="ask" id="ask"><label for="text" class="sr-only" style="position:absolute;left:-9999px">Message</label><textarea id="text" name="text" maxlength="6000" rows="2" placeholder="Type a question or list the steps to run" required></textarea><button class="btn">Send</button></form>
+ <form method="post" action="{{ route('chat.reset') }}" style="margin-top:8px">@csrf<button class="btn ghost small">Start a new conversation</button></form>
+ <p class="small muted">Help version {{ $version }}. Your conversation is visible to you and to administrators who can read the audit log.</p>
+ </div>
+@@ -34,7 +41,8 @@ function render(r){let h=esc(r.text);
+  if(r.choices&&!r.draft){const c=document.createElement('div');c.className='chips';r.choices.forEach(ch=>{const b=document.createElement('button');b.type='button';b.textContent=ch.label;
+   b.onclick=()=>{if(ch.action==='say')send(ch.value);else if(ch.action==='handoff')choose(ch.label,ch.value);};c.appendChild(b);});d.appendChild(c);}
+  if(r.draft)d.appendChild(draftForm(r.draft));
+- if(r.action_draft)d.appendChild(actionForm(r.action_draft));}
++ if(r.action_draft)d.appendChild(actionForm(r.action_draft));
++ if(r.workflow_draft)d.appendChild(workflowForm(r.workflow_draft));}
+ function draftForm(dr){const f=document.createElement('form');f.className='draft';
+  const opt=(arr,sel)=>arr.map(o=>`<option value="${esc(o.v)}" ${String(o.v)===String(sel)?'selected':''}>${esc(o.l)}</option>`).join('');
+  f.innerHTML=`<label>Client</label><select name="client_id" required><option value="">Choose…</option>${opt(dr.clients.map(c=>({v:c.id,l:c.name})),dr.client_id)}</select>
+@@ -48,13 +56,11 @@ function draftForm(dr){const f=document.createElement('form');f.className='draft
+   try{const r=await post('{{ route('chat.confirm') }}',fd);f.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=true);b.textContent=r.reference;render(r);}
+   catch(err){b.disabled=false;f.querySelector('.err').textContent=err.errors?Object.values(err.errors).flat().join(' '):err.message;}};
+  return f;}
+-function actionForm(draft) {
+- const f=document.createElement('form');f.className='draft';
+- const heading=document.createElement('strong');heading.textContent=draft.heading;f.appendChild(heading);
++function actionFields(container,draft) {
+  function field(labelText, control, name, value='') {
+   const label=document.createElement('label');label.textContent=labelText;label.appendChild(control);
+   control.name=name;if(value!==null)control.value=value;
+-  f.appendChild(label);return control;
++  container.appendChild(label);return control;
+  }
+  if(draft.assignee_options) {
+   const select=document.createElement('select');select.required=true;select.add(new Option('Choose an active staff member',''));
+@@ -72,6 +78,11 @@ function actionForm(draft) {
+  if(draft.requires_date) {
+   const date=field('Follow-up date',document.createElement('input'),'due_on');date.type='date';date.required=true;
+  }
++}
++function actionForm(draft) {
++ const f=document.createElement('form');f.className='draft';
++ const heading=document.createElement('strong');heading.textContent=draft.heading;f.appendChild(heading);
++ actionFields(f,draft);
+  const error=document.createElement('div');error.className='err';error.setAttribute('role','alert');f.appendChild(error);
+  const button=document.createElement('button');button.className='btn';button.type='submit';button.textContent='Confirm action';f.appendChild(button);
+  f.onsubmit=async event=>{
+@@ -87,6 +98,28 @@ function actionForm(draft) {
+  };
+  return f;
+ }
++function workflowForm(draft) {
++ const form=document.createElement('form');form.className='draft';
++ const list=document.createElement('ol');list.className='workflow-steps';form.appendChild(list);
++ const fields=draft.steps.map(step=>{
++  const row=document.createElement('li');list.appendChild(row);
++  const heading=document.createElement('strong');heading.textContent=step.heading;row.appendChild(heading);
++  if(step.detail){const detail=document.createElement('p');detail.textContent=step.detail;row.appendChild(detail);}
++  const controls=document.createElement('fieldset');actionFields(controls,step);if(controls.children.length)row.appendChild(controls);
++  return controls;
++ });
++ const error=document.createElement('p');error.className='err';error.setAttribute('role','alert');form.appendChild(error);
++ const button=document.createElement('button');button.className='btn';button.textContent='Run this workflow';form.appendChild(button);
++ form.onsubmit=async event=>{
++  event.preventDefault();button.disabled=true;error.textContent='';
++  const steps=fields.map(group=>Object.fromEntries([...group.querySelectorAll('[name]')].map(control=>[control.name,control.value])));
++  try{
++   const reply=await post('{{ route('chat.confirm_workflow') }}',{message_id:draft.message_id,steps});
++   fields.forEach(group=>group.disabled=true);button.textContent='Completed';render(reply);
++  }catch(failure){button.disabled=false;error.textContent=failure.errors?Object.values(failure.errors).flat().join(' '):failure.message;}
++ };
++ return form;
++}
+ async function send(text){bubble('user',esc(text));try{render(await post('{{ route('chat.message') }}',{text}))}catch(e){bubble('assistant',esc(e.message))}}
+ async function choose(label,value){bubble('user',esc(label));try{render(await post('{{ route('chat.choose') }}',{action:'handoff',value}))}catch(e){bubble('assistant',esc(e.message))}}
+ document.getElementById('ask').onsubmit=e=>{e.preventDefault();const i=document.getElementById('text');const t=i.value.trim();if(!t)return;i.value='';send(t);};
+diff --git a/crm/resources/views/dashboard.blade.php b/crm/resources/views/dashboard.blade.php
+index e3f74c2e4f23cf3497584567a1c5129920346f42..e3f1e10ab8ea6042265c82c5b05e92adedd19c09 100644
+--- a/crm/resources/views/dashboard.blade.php
++++ b/crm/resources/views/dashboard.blade.php
+@@ -3,6 +3,13 @@
+ @section('content')
+ <h1>Good {{ now()->timezone(config('crm.office_timezone'))->hour < 12 ? 'morning' : 'afternoon' }}, {{ strtok(auth()->user()->name, ' ') }}</h1>
+ <p class="sub">Your clients, tickets and what needs doing next.</p>
++@unless($hasDayPlan)
++<section class="card">
++    <h2>What will you work on today?</h2>
++    <p>Start with deadlines and unfinished tasks, then add your priorities for this shift.</p>
++    <a class="btn" href="{{ route('planner.index') }}">Plan my day</a>
++</section>
++@endunless
+ <div class="grid g3">
+   <div class="card stat"><span>Assigned to me</span><b>{{ $totals['mine'] }}</b></div>
+   <div class="card stat"><span>Open tickets I can see</span><b>{{ $totals['open'] }}</b></div>
+diff --git a/crm/resources/views/layout.blade.php b/crm/resources/views/layout.blade.php
+index 4b8bfeca7dcc8dd6d4b2869bea228264a6ec6e33..aa7770c37512e8ea784fa94315c221fb0c43c316 100644
+--- a/crm/resources/views/layout.blade.php
++++ b/crm/resources/views/layout.blade.php
+@@ -13,6 +13,7 @@
+     <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Show menu">
+     <div class="nav-links">
+     <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'on' : '' }}">My workspace</a>
++    <a href="{{ route('planner.index') }}" class="{{ request()->routeIs('planner.*') ? 'on' : '' }}">My day</a>
+     @if(\App\Services\FreeChat::enabled())<a href="{{ route('chat') }}" class="{{ request()->routeIs('chat') ? 'on' : '' }}">CRM assistant</a>@endif
+     @if($u->can_('leads.create') || $u->can_('leads.work') || $u->can_('leads.view_all'))
+     <h6>Sales</h6>
+@@ -55,11 +56,47 @@
+     </div>
+   </nav>
+   <main>
++    <aside id="day-reminders" class="flash" aria-label="Work check-ins" aria-live="polite" hidden></aside>
+     @if(session('ok'))<div class="flash" role="status">{{ session('ok') }}</div>@endif
+     @if(session('error'))<div class="errors" role="alert"><div>{{ session('error') }}</div></div>@endif
+     @if($errors->any())<div class="errors" role="alert">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
+     @yield('content')
+   </main>
+ </div>
++<script>
++(() => {
++    const panel = document.getElementById('day-reminders');
++    let rendered = '';
++    async function check() {
++        if (document.hidden) return;
++        try {
++            const response = await fetch(@json(route('planner.reminders')), {headers: {'Accept': 'application/json'}});
++            if (!response.ok) return;
++            const reminders = await response.json();
++            const version = reminders.map(reminder => `${reminder.id}:${reminder.count}`).join(',');
++            if (version === rendered) return;
++            rendered = version;
++            panel.replaceChildren();
++            panel.hidden = reminders.length === 0;
++            if (panel.hidden) return;
++            const intro = document.createElement('strong');
++            intro.textContent = 'Work check-in · Done, need more time, or blocked?';
++            const list = document.createElement('ul');
++            for (const reminder of reminders) {
++                const li = document.createElement('li');
++                const link = document.createElement('a');
++                link.href = reminder.url;
++                link.textContent = reminder.title;
++                li.append(link);
++                list.append(li);
++            }
++            panel.append(intro, list);
++        } catch { /* The next poll retries a transient error. */ }
++    }
++    document.addEventListener('visibilitychange', check);
++    check();
++    window.setInterval(check, 45000);
++})();
++</script>
+ </body>
+ </html>
+diff --git a/crm/resources/views/planner/index.blade.php b/crm/resources/views/planner/index.blade.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..191804b305d2b5742fab862a36de17eb5c964f1d
+--- /dev/null
++++ b/crm/resources/views/planner/index.blade.php
+@@ -0,0 +1,105 @@
++@extends('layout')
++@section('title', 'My day')
++@section('content')
++@php
++    $displayZone = $plan?->timezone ?? $timezone;
++    $planActive = $plan && $plan->starts_at->lt($now) && $plan->ends_at->gt($now);
++    $locked = $plan && $plan->ends_at->lte($now);
++    $shift = $previous ? (int) $previous->starts_at->diffInMinutes($previous->ends_at) : 510;
++@endphp
++<style>
++.day-grid{display:grid;grid-template-columns:minmax(16rem,22rem) minmax(0,1fr);gap:1rem;align-items:start}
++.day-form{display:grid;gap:.8rem}.day-form label,.day-check-in label{display:grid;gap:.25rem}
++.day-form input,.day-form textarea,.day-check-in input,.day-check-in select{width:100%}
++.day-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
++.day-list{list-style:none;margin:0;padding:0}.day-block{border-top:1px solid #dbe4ef;padding:.85rem 0;scroll-margin-top:1rem}
++.day-block header{display:flex;gap:.7rem;align-items:baseline;flex-wrap:wrap}.day-block time{font-variant-numeric:tabular-nums}
++.day-check-in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:.7rem 0 0}
++.day-check-in [hidden]{display:none}.day-check-in button{justify-self:start;align-self:end}
++@media(max-width:760px){.day-grid{grid-template-columns:1fr}.day-check-in{grid-template-columns:1fr}}
++</style>
++<h1>My day</h1>
++<p class="sub">Plan your shift around assigned work, deadlines, and breaks. Check in when each work block ends.</p>
++<div class="day-grid">
++    <div>
++        <section class="card" aria-labelledby="day-plan-title">
++            <h2 id="day-plan-title">{{ $locked ? 'Shift ended' : 'What will you work on?' }}</h2>
++            @if($locked)
++                <p>You can still answer any outstanding check-ins from this shift.</p>
++                <a href="{{ route('planner.index', ['date' => $now->toDateString()]) }}">Go to today</a>
++            @else
++                <form class="day-form" method="post" action="{{ route('planner.store') }}">
++                    @csrf
++                    <input type="hidden" name="revision" value="{{ $plan?->revision ?? 0 }}">
++                    <label>Work date <input name="work_date" type="date" value="{{ old('work_date', $date) }}" required @readonly($plan)></label>
++                    <div class="day-numbers">
++                        <label>Start <input name="start_time" type="time" value="{{ old('start_time', $previous?->starts_at?->setTimezone($displayZone)?->format('H:i') ?? '09:00') }}" required @readonly($planActive)></label>
++                        <label>Shift minutes <input name="shift_minutes" type="number" min="480" max="540" value="{{ old('shift_minutes', $shift) }}" required @readonly($planActive)></label>
++                        <label>Break minutes <input name="break_minutes" type="number" min="0" max="90" value="{{ old('break_minutes', $previous?->break_minutes ?? 45) }}" required @readonly($planActive)></label>
++                    </div>
++                    <p class="small muted">Shift length includes the break. Times use {{ $displayZone }}.</p>
++                    <label>Priorities for today <input name="focus" maxlength="300" value="{{ old('focus', $plan?->settings['focus'] ?? '') }}" placeholder="Client names or tasks to prioritise"></label>
++                    <label>Extra work <textarea name="personal" rows="4" maxlength="2200" placeholder="Review the handover | 30">{{ old('personal', $personal) }}</textarea></label>
++                    <p class="small muted">One item per line. Enter an optional estimate in minutes after <strong>|</strong>.</p>
++                    <button class="btn">{{ $plan ? 'Update remaining plan' : 'Build my plan' }}</button>
++                </form>
++            @endif
++        </section>
++        <section class="card" aria-labelledby="day-backlog-title">
++            <h2 id="day-backlog-title">My unfinished work</h2>
++            @forelse($tasks as $task)
++                <p><a href="{{ route('work.show', $task) }}">{{ $task->title }}</a><br><span class="small muted">{{ str_replace('_', ' ', $task->status) }} · due {{ $task->due_at->copy()->setTimezone($displayZone)->format('D j M, H:i') }}</span></p>
++            @empty
++                <p class="muted">You have no open assigned tasks.</p>
++            @endforelse
++        </section>
++    </div>
++    <section class="card" aria-labelledby="day-timeline-title">
++        <h2 id="day-timeline-title">{{ $plan ? \Carbon\CarbonImmutable::parse($date, $displayZone)->format('l j F') : 'Your timeline' }}</h2>
++        @if($plan)
++            <p class="sub">{{ $plan->starts_at->setTimezone($displayZone)->format('H:i') }}–{{ $plan->ends_at->setTimezone($displayZone)->format('H:i') }}</p>
++        @endif
++        <ol class="day-list">
++        @forelse($blocks as $block)
++            <li class="day-block" id="check-in-{{ $block->id }}">
++                <header><time datetime="{{ $block->starts_at->toIso8601String() }}">{{ $block->starts_at->setTimezone($displayZone)->format('H:i') }}</time>–<time datetime="{{ $block->ends_at->toIso8601String() }}">{{ $block->ends_at->setTimezone($displayZone)->format('H:i') }}</time>
++                @if($block->work_task_id)<a href="{{ route('work.show', $block->work_task_id) }}">{{ $block->title }}</a>@else<strong>{{ $block->title }}</strong>@endif
++                @if($block->status !== 'planned')<span class="small muted">{{ ucfirst(str_replace('_', ' ', $block->status)) }}</span>@endif</header>
++                @if($block->kind === 'work' && $block->status === 'planned' && $block->starts_at->lte($now))
++                    <p class="small muted">{{ $block->ends_at->lte($now) ? 'This time block has ended. How did it go?' : 'This time block is in progress.' }}</p>
++                    <form method="post" action="{{ route('planner.answer', $block->id) }}" class="day-check-in">
++                        @csrf
++                        <label>Progress <select name="response" required><option value="">Choose an update</option><option value="done">Done</option><option value="more_time">Need more time</option><option value="blocked">Blocked</option></select></label>
++                        <label data-extra>Extra minutes <input name="minutes" type="number" min="5" max="240" placeholder="30"></label>
++                        <label>{{ $block->work_task_id ? 'Update or evidence note' : 'Update note' }} <input name="note" maxlength="500"></label>
++                        @if($block->work_task_id)<label>Evidence link <input name="evidence_url" type="url" maxlength="500"></label>@endif
++                        <button class="btn ghost">Save check-in</button>
++                    </form>
++                @elseif($block->answer_note)
++                    <p class="small muted">{{ $block->answer_note }}</p>
++                @endif
++            </li>
++        @empty
++            <li class="muted">Build a plan to see when each task fits.</li>
++        @endforelse
++        </ol>
++        @if($unplanned->isNotEmpty())
++            <h3>Work that did not fit</h3>
++            <ul>@foreach($unplanned as $item)<li>{{ $item['title'] }} · {{ $item['minutes'] }} minutes remaining</li>@endforeach</ul>
++        @endif
++    </section>
++</div>
++<script>
++document.querySelectorAll('.day-check-in').forEach(form => {
++    const response = form.elements.response;
++    const extra = form.querySelector('[data-extra]');
++    function update() {
++        extra.hidden = response.value !== 'more_time';
++        form.elements.minutes.required = !extra.hidden;
++        form.elements.minutes.disabled = extra.hidden;
++    }
++    response.addEventListener('change', update);
++    update();
++});
++</script>
++@endsection
+diff --git a/crm/routes/console.php b/crm/routes/console.php
+index f35409cfc09b9ed2486371cd22daf27b761605d7..f3df364aa02ea459f37dfd419feb1832044bd8c8 100644
+--- a/crm/routes/console.php
++++ b/crm/routes/console.php
+@@ -42,6 +42,10 @@ Artisan::command('crm:attendance-close', function (\App\Services\AttendanceServi
+     $this->info("{$n} attendance day(s) summarised for {$day}.");
+ })->purpose('Summarise yesterday’s attendance and flag missing clock-outs');
+ 
++Artisan::command('crm:day-check-ins', function (\App\Services\EmployeeDayPlanner $planner) {
++    $this->info($planner->promptDue().' employee check-in(s) published.');
++})->purpose('Publish due in-app check-ins for employee day plans');
++
+ Artisan::command('crm:deliver-events', function (\App\Services\EventBus $bus) {
+     $r = $bus->deliver();
+     $this->info("Sent {$r['sent']}, failed {$r['failed']}.");
+@@ -60,3 +64,4 @@ Schedule::call(fn () => DB::table('portal_token_uses')->where('expires_at', '<',
+ Schedule::command('crm:google-ads-sync')->dailyAt('05:40')->withoutOverlapping();
+ Schedule::command('crm:work-tasks')->hourlyAt(7)->withoutOverlapping();
+ Schedule::command('crm:attendance-close')->dailyAt('02:15');
++Schedule::command('crm:day-check-ins')->everyMinute()->withoutOverlapping();
+diff --git a/crm/routes/web.php b/crm/routes/web.php
+index 212672644d514eda6a5f2840c4f31d7502136866..5d5628c8d7b100c2c8fae69bba8d6ee9c9d919c1 100644
+--- a/crm/routes/web.php
++++ b/crm/routes/web.php
+@@ -55,6 +55,7 @@ Route::middleware('auth')->group(function () {
+     Route::post('/chat/choose', [\App\Http\Controllers\ChatController::class, 'choose'])->middleware('throttle:60,1')->name('chat.choose');
+     Route::post('/chat/confirm', [\App\Http\Controllers\ChatController::class, 'confirm'])->middleware('throttle:30,1')->name('chat.confirm');
+     Route::post('/chat/confirm-action', [\App\Http\Controllers\ChatController::class, 'confirmAction'])->middleware('throttle:30,1')->name('chat.confirm_action');
++    Route::post('/chat/confirm-workflow', [\App\Http\Controllers\ChatController::class, 'confirmWorkflow'])->middleware('throttle:15,1')->name('chat.confirm_workflow');
+     Route::post('/chat/reset', [\App\Http\Controllers\ChatController::class, 'reset'])->name('chat.reset');
+     Route::middleware('can.crm:admin.users')->group(function () {
+         Route::get('/admin/features', [\App\Http\Controllers\ChatController::class, 'features'])->name('admin.features');
+@@ -137,6 +138,11 @@ Route::middleware('auth')->group(function () {
+         Route::get('/tips', [\App\Http\Controllers\TipController::class, 'index'])->name('tips.index');
+         Route::post('/tips', [\App\Http\Controllers\TipController::class, 'save'])->name('tips.save');
+     });
++    Route::get('/my-day', [\App\Http\Controllers\EmployeeDayPlannerController::class, 'index'])->name('planner.index');
++    Route::post('/my-day', [\App\Http\Controllers\EmployeeDayPlannerController::class, 'store'])->middleware('throttle:30,1')->name('planner.store');
++    Route::get('/my-day/reminders', [\App\Http\Controllers\EmployeeDayPlannerController::class, 'reminders'])->middleware('throttle:60,1')->name('planner.reminders');
++    Route::post('/my-day/blocks/{block}', [\App\Http\Controllers\EmployeeDayPlannerController::class, 'answer'])->whereNumber('block')->middleware('throttle:30,1')->name('planner.answer');
++
+     Route::get('/work', [\App\Http\Controllers\WorkController::class, 'index'])->name('work.index');
+     Route::post('/work/generate', [\App\Http\Controllers\WorkController::class, 'generate'])->name('work.generate');
+     Route::get('/work/{task}', [\App\Http\Controllers\WorkController::class, 'show'])->name('work.show');
+diff --git a/crm/tests/Feature/WorkflowsAndDayPlannerTest.php b/crm/tests/Feature/WorkflowsAndDayPlannerTest.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..e463ac083065133323a195aacefd7b17e1a940d2
+--- /dev/null
++++ b/crm/tests/Feature/WorkflowsAndDayPlannerTest.php
+@@ -0,0 +1,206 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\AuditLog;
++use App\Models\Client;
++use App\Models\EmployeeDayBlock;
++use App\Models\EmployeeDayPlan;
++use App\Models\Setting;
++use App\Models\Team;
++use App\Models\User;
++use App\Models\WorkTask;
++use App\Models\WorkTimeEntry;
++use App\Services\EmployeeDayPlanner;
++use Carbon\CarbonImmutable;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Foundation\Testing\TestCase;
++use Illuminate\Support\Facades\Http;
++
++class WorkflowsAndDayPlannerTest extends TestCase
++{
++    use RefreshDatabase;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['crm.mfa.enforce' => false, 'crm.office_timezone' => 'Europe/London']);
++        Http::preventStrayRequests();
++        Setting::put('feature.free_chat', 'on');
++        $this->travelTo(CarbonImmutable::parse('2026-12-08 03:50:00 UTC'));
++    }
++
++    public function test_admin_previews_creates_and_runs_a_team_workflow_once_in_order(): void
++    {
++        $admin = $this->staff('Team administrator', 'owner');
++        $lead = $this->staff('Synthetic lead');
++        $member = $this->staff('Synthetic team member');
++        $client = Client::create(['legal_name' => 'Synthetic workflow client']);
++        $this->actingAs($admin);
++        $message = $this->draft('Create team "Workflow QA" in "Engineering" led by "Synthetic lead" with "Synthetic team member"; '
++            .'Create task "Proof of concept" for client #'.$client->id.' assign to "Synthetic team member" due Friday; '
++            .'Start the previous task; Finish the previous task: Isolated evidence');
++        $this->assertDatabaseMissing('teams', ['name' => 'Workflow QA']);
++        $this->assertSame(0, WorkTask::count());
++
++        $first = $this->postJson(route('chat.confirm_workflow'), ['message_id' => $message])->assertOk()->assertJsonPath('intent', 'workflow.completed');
++        $this->postJson(route('chat.confirm_workflow'), ['message_id' => $message])->assertOk()->assertExactJson($first->json());
++        $team = Team::where('name', 'Workflow QA')->sole();
++        $this->assertSame('Engineering', $team->department);
++        $this->assertSame($lead->id, $team->leader_user_id);
++        $this->assertEqualsCanonicalizing([$lead->id, $member->id], $team->users()->pluck('users.id')->all());
++        $this->assertSame([], $member->roles());
++        $task = WorkTask::sole();
++        $this->assertSame($member->id, $task->owner_user_id);
++        $this->assertSame('2026-12-11', $task->due_at->toDateString());
++        $this->assertSame('done', $task->status);
++        $this->assertSame('Isolated evidence', $task->evidence_note);
++        $this->assertSame(1, $task->entries()->whereNotNull('ended_at')->count());
++        $this->assertCount(4, AuditLog::where('action', 'chat.workflow_step')->get());
++    }
++
++    public function test_failed_step_rolls_back_team_task_and_audit_records(): void
++    {
++        $admin = $this->staff('Team administrator', 'owner');
++        $client = Client::create(['legal_name' => 'Rollback client']);
++        $this->actingAs($admin);
++        $draft = $this->draft('Create team "Rollback team"; Create task "Review data" for client #'.$client->id.'; Finish the previous task');
++
++        $this->postJson(route('chat.confirm_workflow'), ['message_id' => $draft])->assertUnprocessable();
++        $this->assertDatabaseMissing('teams', ['name' => 'Rollback team']);
++        $this->assertSame(0, WorkTask::count());
++        $this->assertSame(0, AuditLog::where('action', 'chat.workflow_step')->count());
++        $this->postJson(route('chat.confirm_workflow'), ['message_id' => $draft, 'steps' => [[], [], ['evidence_note' => 'Reviewed.']]])->assertOk();
++        $this->assertSame('done', WorkTask::sole()->status);
++    }
++
++    public function test_workflow_permissions_and_confirmation_scope_are_rechecked(): void
++    {
++        $admin = $this->staff('Admin', 'owner');
++        $other = $this->staff('Other employee');
++        $this->actingAs($other)->postJson(route('chat.message'), ['text' => 'Create team "Restricted team"'])->assertForbidden();
++        $this->actingAs($admin);
++        $draft = $this->draft('Create team "Admin team" with "Other employee"');
++        $this->actingAs($other)->postJson(route('chat.confirm_workflow'), ['message_id' => $draft])->assertNotFound();
++        $admin->roleRows()->delete();
++        $this->actingAs($admin->fresh())->postJson(route('chat.confirm_workflow'), ['message_id' => $draft])->assertForbidden();
++        $this->assertDatabaseMissing('teams', ['name' => 'Admin team']);
++    }
++
++    public function test_multiple_existing_actions_observe_prior_task_states(): void
++    {
++        $employee = $this->staff('Employee');
++        $work = $this->work($employee, 'Existing work');
++        $this->actingAs($employee);
++        $draft = $this->draft('Start task #'.$work->id.' then Pause task #'.$work->id);
++        $this->postJson(route('chat.confirm_workflow'), ['message_id' => $draft])->assertOk();
++        $this->assertSame('paused', $work->fresh()->status);
++        $this->assertSame(1, $work->entries()->whereNotNull('ended_at')->count());
++    }
++
++    public function test_employee_gets_a_personal_shift_and_chat_suggests_only_their_work(): void
++    {
++        $employee = $this->staff('Employee');
++        $peer = $this->staff('Peer');
++        $mine = $this->work($employee, 'My priority report');
++        $this->work($peer, 'Peer private task');
++        $this->actingAs($employee)->get(route('dashboard'))->assertOk()->assertSee('Plan my day');
++        $this->actingAs($employee)->get(route('planner.index'))->assertOk()->assertSee('My priority report')->assertDontSee('Peer private task');
++        $this->postJson(route('chat.message'), ['text' => 'Plan my day: priority report'])->assertOk()->assertJsonPath('intent', 'planner.help')
++            ->assertSee('My priority report')->assertDontSee('Peer private task');
++        $this->savePlan(['personal' => 'Read the handover | 25']);
++        $plan = EmployeeDayPlan::sole();
++        $this->assertSame('Asia/Karachi', $plan->timezone);
++        $this->assertSame('04:00', $plan->starts_at->format('H:i'));
++        $this->assertSame('12:30', $plan->ends_at->format('H:i'));
++        $this->assertSame(1, $plan->blocks()->where('work_task_id', $mine->id)->count());
++        $this->assertSame(1, $plan->blocks()->where('kind', 'break')->count());
++        $this->get(route('planner.index'))->assertOk()->assertSee('Read the handover')->assertSee('09:00–17:30');
++        $this->post(route('planner.store'), $this->planInput())->assertConflict();
++        $this->actingAs($peer)->get(route('planner.index'))->assertOk()->assertDontSee('Read the handover');
++    }
++
++    public function test_planner_uses_only_the_employees_own_completed_work_to_adjust_estimates(): void
++    {
++        $employee = $this->staff('Employee');
++        $peer = $this->staff('Peer');
++        foreach ([40, 55, 60] as $minutes) {
++            $completed = $this->work($employee, 'Synthetic completed '.$minutes);
++            $completed->update(['status' => 'done', 'completed_at' => now()->subDay()]);
++            WorkTimeEntry::create(['work_task_id' => $completed->id, 'user_id' => $employee->id,
++                'started_at' => now()->subDay()->subMinutes($minutes), 'ended_at' => now()->subDay(), 'minutes' => $minutes]);
++        }
++        $other = $this->work($peer, 'Peer completed task');
++        $other->update(['status' => 'done', 'completed_at' => now()]);
++        WorkTimeEntry::create(['work_task_id' => $other->id, 'user_id' => $peer->id,
++            'started_at' => now()->subHours(4), 'ended_at' => now(), 'minutes' => 240]);
++        $task = $this->work($employee, 'New work with learned estimate');
++        $this->actingAs($employee);
++        $this->savePlan();
++        $block = EmployeeDayBlock::where('work_task_id', $task->id)->sole();
++        $this->assertSame(55, (int) $block->starts_at->diffInMinutes($block->ends_at));
++    }
++
++    public function test_check_in_repeats_then_replans_and_records_existing_task_completion(): void
++    {
++        $employee = $this->staff('Employee');
++        $peer = $this->staff('Peer');
++        $task = $this->work($employee, 'Time a CRM task');
++        $this->actingAs($employee);
++        $this->savePlan();
++        $first = EmployeeDayBlock::where('work_task_id', $task->id)->sole();
++        $planner = app(EmployeeDayPlanner::class);
++        $this->travelTo($first->ends_at);
++        $this->assertSame(1, $planner->promptDue());
++        $this->assertSame(0, $planner->promptDue());
++        $this->getJson(route('planner.reminders'))->assertOk()->assertJsonPath('0.count', 1);
++        $this->travelTo($first->ends_at->addMinutes(15));
++        $this->assertSame(1, $planner->promptDue());
++        $this->getJson(route('planner.reminders'))->assertJsonPath('0.count', 2);
++        $this->actingAs($peer)->getJson(route('planner.reminders'))->assertExactJson([]);
++        $this->post(route('planner.answer', $first), ['response' => 'done'])->assertNotFound();
++        $this->actingAs($employee)->post(route('planner.answer', $first), ['response' => 'more_time', 'minutes' => 25])->assertRedirect();
++        $this->assertSame('more_time', $first->fresh()->status);
++        $this->getJson(route('planner.reminders'))->assertExactJson([]);
++        $next = EmployeeDayBlock::where('work_task_id', $task->id)->where('status', 'planned')->sole();
++        $this->assertSame(25, (int) $next->starts_at->diffInMinutes($next->ends_at));
++        $this->travelTo($next->ends_at);
++        $this->assertSame(1, $planner->promptDue());
++        $this->post(route('planner.answer', $next), ['response' => 'done', 'note' => 'Checked and filed.'])->assertRedirect();
++        $this->assertSame('done', $task->fresh()->status);
++        $this->getJson(route('planner.reminders'))->assertExactJson([]);
++    }
++
++    private function staff(string $name, ?string $role = null): User
++    {
++        $user = User::create(['name' => $name, 'email' => str()->slug($name).'@example.test', 'password' => 'testing-only', 'status' => 'active', 'timezone' => 'Asia/Karachi']);
++        if ($role) {
++            $user->roleRows()->create(['role' => $role]);
++        }
++
++        return $user;
++    }
++
++    private function work(User $user, string $title): WorkTask
++    {
++        $client = Client::create(['legal_name' => 'Client for '.$title, 'account_owner_id' => $user->id]);
++
++        return WorkTask::create(['client_id' => $client->id, 'title' => $title, 'kind' => 'other', 'owner_user_id' => $user->id,
++            'due_at' => now()->addHours(4), 'estimate_minutes' => 30, 'status' => 'todo']);
++    }
++
++    private function draft(string $text): int
++    {
++        return $this->postJson(route('chat.message'), ['text' => $text])->assertOk()->assertJsonPath('intent', 'workflow.draft')->json('workflow_draft.message_id');
++    }
++
++    private function planInput(): array
++    {
++        return ['work_date' => '2026-12-08', 'start_time' => '09:00', 'shift_minutes' => 510, 'break_minutes' => 45, 'revision' => 0];
++    }
++
++    private function savePlan(array $extra = []): void
++    {
++        $this->post(route('planner.store'), $extra + $this->planInput())->assertRedirect(route('planner.index', ['date' => '2026-12-08']));
++    }
++}
+diff --git a/crm/tests/check-crm-upgrade.php b/crm/tests/check-crm-upgrade.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4963a89e38d2877bf06a6184db74d0cca89e982
+--- /dev/null
++++ b/crm/tests/check-crm-upgrade.php
+@@ -0,0 +1,77 @@
++<?php
++
++require __DIR__.'/../app/Services/CrmWorkflowInstructions.php';
++require __DIR__.'/../app/Services/EmployeeDaySchedule.php';
++
++use App\Services\CrmWorkflowInstructions;
++use App\Services\EmployeeDaySchedule;
++
++function verify(bool $condition, string $description): void
++{
++    if (!$condition) {
++        throw new RuntimeException($description);
++    }
++    echo "PASS: {$description}\n";
++}
++
++function rejects(Closure $operation): bool
++{
++    try {
++        $operation();
++    } catch (InvalidArgumentException) {
++        return true;
++    }
++
++    return false;
++}
++
++$parser = new CrmWorkflowInstructions;
++$steps = $parser->parse('Create team "Website and SEO" with "Ali, Jr.", Sara and "Aisha Noor" then assign ticket T-123 to Sara');
++verify($steps[0] === ['kind' => 'team.create', 'name' => 'Website and SEO', 'members' => ['Ali, Jr.', 'Sara', 'Aisha Noor']], 'one instruction captures the team and all members');
++verify($steps[1] === ['kind' => 'chat.action', 'text' => 'assign ticket T-123 to Sara'], 'existing chat commands retain order');
++
++$steps = $parser->parse(<<<'WORKFLOW'
++Run workflow:
++1. Create team "Support; East" with Mia and Ben
++2. Create task "Review ticket" for client #12 assign to "Mia" due 2026-12-11
++3. Start the previous task
++4. Finish last task: Review attached
++WORKFLOW);
++verify(array_column($steps, 'kind') === ['team.create', 'task.create', 'task.previous', 'task.previous'], 'numbered commands and dependencies retain order');
++verify($steps[0]['name'] === 'Support; East' && $steps[1]['due_on'] === '2026-12-11' && $steps[1]['client'] === '#12', 'quoted delimiters and task fields are preserved');
++verify($steps[3]['verb'] === 'finish' && $steps[3]['evidence_note'] === 'Review attached', 'task completion keeps its evidence');
++verify($parser->parse('my tickets') === null, 'ordinary chat remains available');
++verify($parser->parse('Add note for Test Client: Summary; additional info') === null, 'ordinary notes keep punctuation');
++verify(count($parser->parse("Start task #12;\nPause task #12")) === 2, 'commands separated by a semicolon and line break stay valid');
++verify(rejects(fn () => $parser->parse('Run workflow: start previous task')), 'references to a missing prior task are rejected');
++verify(rejects(fn () => $parser->parse('Create task "Review" for client #12 due 2026-02-30')), 'invalid calendar dates are rejected');
++verify(rejects(fn () => $parser->parse('Create team "Missing quote with Ali')), 'unfinished quotes are rejected');
++verify(rejects(fn () => $parser->parse('Run workflow: '.implode('; ', array_fill(0, 13, 'start task #12')))), 'a workflow has a bounded number of actions');
++
++$scheduler = new EmployeeDaySchedule;
++$start = new DateTimeImmutable('2026-12-08 09:00', new DateTimeZone('Asia/Karachi'));
++$task = fn (int $id, int $minutes, int $priority, ?DateTimeImmutable $due = null, bool $carry = false) => [
++    'id' => $id, 'title' => "Task {$id}", 'minutes' => $minutes, 'priority' => $priority, 'due_at' => $due, 'carryover' => $carry,
++];
++$plan = $scheduler->plan($start, 510, 45, [
++    $task(1, 240, 1, $start->setTime(13, 0)),
++    $task(2, 80, 9),
++    $task(3, 170, 5),
++]);
++$blocks = $plan['blocks'];
++verify(array_column($blocks, 'kind') === ['task', 'break', 'task', 'task', 'task'], 'a shift schedules priority work around its break');
++verify($blocks[0]['task_id'] === 1 && $blocks[2]['task_id'] === 1 && $blocks[3]['task_id'] === 2, 'due work starts first and resumes after its break');
++verify($blocks[0]['starts_at']->format('H:i') === '09:00' && end($blocks)['ends_at']->format('H:i') === '17:30', 'an 8½-hour shift ends in the employee time zone');
++verify(count($plan['unscheduled']) === 1 && $plan['unscheduled'][0]['minutes'] === 25, 'unallocated work is carried forward explicitly');
++
++$empty = $scheduler->plan($start, 480, 0, []);
++verify(count($empty['blocks']) === 1 && $empty['blocks'][0]['kind'] === 'open' && $empty['blocks'][0]['ends_at']->format('H:i') === '17:00', 'free capacity remains visible without inventing work');
++
++$replanned = $scheduler->fit($start->setTime(13, 55), $start->setTime(15, 0), [$task(1, 90, 3)], [$start->setTime(13, 30), $start->setTime(14, 0)]);
++verify($replanned['blocks'][0]['kind'] === 'break' && $replanned['blocks'][0]['starts_at']->format('H:i') === '13:55', 'replanning preserves the remaining part of a break');
++verify($replanned['unscheduled'][0]['minutes'] === 30, 'a longer task fits only in the remaining shift time');
++verify(rejects(fn () => $scheduler->plan($start, 470, 30, [])), 'full plans require 8–9 hour shifts');
++verify(rejects(fn () => $scheduler->plan($start, 480, 30, [$task(1, 90, 3), $task(1, 30, 1)])), 'the same task cannot be planned twice as separate inputs');
++verify($scheduler->estimateMinutes(70, [40, 55, 60]) === 70, 'an employee estimate takes precedence');
++verify($scheduler->estimateMinutes(null, [40, 55, 61, 300]) === 60, 'recent task durations improve estimates without external APIs');
++verify($scheduler->estimateMinutes(null, [40, 55]) === 45, 'a short history uses the fallback estimate');
