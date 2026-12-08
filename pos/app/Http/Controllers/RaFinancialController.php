@@ -427,6 +427,7 @@ class RaFinancialController extends Controller
     $tenderService->current($shop,(int)$sale->id,true);
     \App\Support\RaRetailCashLedger::recordRefund($shop,$id,$r->user()->id);
     app(\App\Services\RaLoyalty::class)->onRefundCompleted($shop, $id, (int) $r->user()->id);
+    app(\App\Services\RaStaffCommissions::class)->onRefundCompleted($shop, $id);
     $this->audit($r,$shop,'retail_account.refund_completed_manually',['refund_id'=>$id,
       'account_credit_id'=>$accountRefund->account_credit_id,'reference'=>$data['settlement_reference'],
       'external_confirmation_supplied'=>true,'additional_goods_credit_created'=>false]);
@@ -489,6 +490,7 @@ class RaFinancialController extends Controller
    \App\Support\RaRetailCashLedger::recordRefund($shop, $id, $r->user()->id);
    app(\App\Services\RaGiftCards::class)->restoreForRefund($shop, $id, (int) $r->user()->id);
    app(\App\Services\RaLoyalty::class)->onRefundCompleted($shop, $id, (int) $r->user()->id);
+   app(\App\Services\RaStaffCommissions::class)->onRefundCompleted($shop, $id);
    app(\App\Services\RaRetailDocuments::class)->recordCredit($shop,$creditId);
    \App\Services\StorefrontRefundNotice::queue((int) $shop, (int) $creditId);
    $this->audit($r,$shop,'sale_refund.completed_manually',['refund_id'=>$id,'credit_note_id'=>$creditId,'reference'=>$data['settlement_reference'],'external_confirmation_supplied'=>true]);

@@ -254,3 +254,4 @@ require __DIR__ . '/ra_stock_requests.php';
 require __DIR__ . '/ra_platform_billing.php';
 require __DIR__ . '/ra_gift_cards.php';
 require __DIR__ . '/ra_loyalty.php';
+require __DIR__ . '/ra_staff_commissions.php';

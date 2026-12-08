@@ -552,6 +552,7 @@ class RaOperationsController extends Controller
             'gift_card_rest_method'=>'nullable|in:cash,card_recorded,bank_transfer_recorded',
             'redeem_points'=>'nullable|required_if:payment_method,loyalty_points|integer|min:1|max:100000000',
             'rest_method'=>'nullable|in:cash,card_recorded,bank_transfer_recorded',
+            'sold_by_user_id'=>'nullable|integer|min:1',
             'tenders'=>'sometimes|array|max:10','allow_balance_due'=>'sometimes|boolean',
             'tendered'=>'nullable|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'items'=>'required|array|min:1|max:'.($quotedPrices===null ? 20 : 30),
@@ -621,9 +622,14 @@ class RaOperationsController extends Controller
             $checkoutPayload['gift_card']=\App\Services\RaGiftCards::hashCode($shopId,(string)$data['gift_card_code']);
             $checkoutPayload['gift_card_rest_method']=$restMethod;
         }
+        $soldBy = isset($data['sold_by_user_id']) ? (int)$data['sold_by_user_id'] : null;
+        if ($soldBy !== null) {
+            app(\App\Services\RaStaffCommissions::class)->assertSeller($shopId, (int)$branch->id, $soldBy);
+            $checkoutPayload['sold_by_user_id']=$soldBy;
+        }
         if ($loyaltyPay) { $checkoutPayload['redeem_points']=(int)$data['redeem_points']; $checkoutPayload['rest_method']=$restMethod; }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -834,6 +840,7 @@ class RaOperationsController extends Controller
             \App\Support\RaRetailCashLedger::recordSale($shopId, $saleId, $request->user()->id);
             if (($giftCard || $loyaltyPay) && $restMethod === 'cash') \App\Support\RaRetailCashLedger::recordSaleRemainderCash($shopId, $saleId, $rest, $request->user()->id);
             $loyalty->earnForSale($shopId, $saleId, (int)$request->user()->id);
+            app(\App\Services\RaStaffCommissions::class)->recordSale($shopId, $saleId, $soldBy);
             app(\App\Services\RaRetailDocuments::class)->recordSale($shopId, $saleId);
             if ($exchangeContext !== null) {
                 app(\App\Services\RaRetailExchangeService::class)->recordReplacement($request,$exchangeContext,$saleId);
