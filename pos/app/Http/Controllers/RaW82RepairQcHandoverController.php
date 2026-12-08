@@ -167,7 +167,14 @@ class RaW82RepairQcHandoverController extends Controller
             'payment_method.required_if'=>'Choose how the customer is paying.',
             'identity_checked.accepted'=>'Confirm you checked the recipient is the customer or their authorised representative.',
         ]);
-        DB::transaction(function()use($ticket,$r,$id,$d){
+        // Pickup code (switch on): checked first, in its own transaction, so wrong tries are counted.
+        $pickupCodes = app(\App\Services\RaRepairPickupCodes::class);
+        $pickupCode = null;
+        if ($pickupCodes->enabled((int) $ticket->ra_shop_id)) {
+            $r->validate(['pickup_code' => 'required|string|max:12'], ['pickup_code.required' => 'Enter the customer\'s pickup code.']);
+            $pickupCode = $pickupCodes->check($ticket, (string) $r->input('pickup_code'), $d['receiver_name']);
+        }
+        DB::transaction(function()use($ticket,$r,$id,$d,$pickupCodes,$pickupCode){
             $t=DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$ticket->ra_shop_id)->lockForUpdate()->first();
             abort_unless($t && (int)$t->ra_branch_id===(int)$ticket->ra_branch_id,409);
             abort_unless($t->status==='completed',422,'Ticket must be completed before handover.');
@@ -187,6 +194,7 @@ class RaW82RepairQcHandoverController extends Controller
             if (Schema::hasColumn('ra_repair_handovers','payment_basis')) {
                 $row+=['payment_basis'=>$d['payment_basis'],'ra_sale_id'=>$sale->id??null,'amount_due_pence'=>$due,'identity_checked'=>true];
             }
+            if ($pickupCode) $pickupCodes->consume((int) $pickupCode->id, $id, (int) $r->user()->id);
             DB::table('ra_repair_handovers')->insert($row);
             DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$t->ra_shop_id)->update(['status'=>'collected','updated_at'=>now()]);
             $paymentNote='issued invoice paid by independently reviewed receipt evidence';
