@@ -174,6 +174,28 @@ class RaPosOverviewLookupTest extends TestCase
         $this->actingAs($this->owner)->get('/pos?source=ebay')->assertOk()->assertSee('eBay is not connected');
     }
 
+    // POS-07: refunds completed today show once, under the original sale's source, and totals are net.
+    public function test_today_refunds_are_net_and_follow_the_original_source(): void
+    {
+        $sale = fn ($branch, $total) => DB::table('ra_sales')->insertGetId(['ra_shop_id' => $this->shopA, 'ra_branch_id' => $branch, 'user_id' => $this->owner->id,
+            'subtotal_pence' => $total, 'vat_pence' => 0, 'total_pence' => $total, 'paid_pence' => $total, 'change_pence' => 0, 'payment_method' => 'cash', 'status' => 'completed',
+            'created_at' => now()->subHours(2), 'updated_at' => now()]);
+        $s1 = $sale($this->a1, 10000); $s2 = $sale($this->a2, 4000);
+        $refund = fn ($saleId, $branch, $amount, $status, $at) => DB::table('ra_sale_refunds')->insert(['ra_shop_id' => $this->shopA, 'ra_branch_id' => $branch, 'ra_sale_id' => $saleId,
+            'created_by' => $this->owner->id, 'amount_pence' => $amount, 'method' => 'cash', 'status' => $status, 'reference' => 'RF-'.$saleId.$status, 'reason' => 'test',
+            'idempotency_key' => uniqid('', true), 'completed_at' => $at, 'created_at' => now(), 'updated_at' => now()]);
+        $refund($s1, $this->a1, 2500, 'completed', now()->subHour());
+        $refund($s1, $this->a1, 1000, 'pending', null);                                   // not completed: ignored
+        $refund($s2, $this->a2, 4000, 'completed', Carbon::parse('2026-12-06 22:00', 'Europe/London')->utc()); // yesterday
+        $t = app(RaTodayActivity::class)->build($this->shopA, [$this->a1, $this->a2]);
+        $this->assertSame(10000 + 4000 - 2500, $t['total_pence']);
+        $this->assertSame(2500, $t['refunds_pence']);
+        $this->assertSame(2, $t['sales_count']);
+        $row = collect($t['rows'])->firstWhere('status', 'Refund');
+        $this->assertSame(['in_store', -2500], [$row['source'], $row['amount_pence']]);
+        $this->assertSame(0, app(RaTodayActivity::class)->build($this->shopA, [$this->a2])['refunds_pence']);
+    }
+
     public function test_mask_and_normalise(): void
     {
         $this->assertSame('35111122223333 4' === '' ? '' : '351111222233334', RaLookupController::normalise('35-111122 2233334'));

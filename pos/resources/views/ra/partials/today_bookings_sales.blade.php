@@ -14,7 +14,7 @@
 <p class="notice">{{ \App\Services\RaTodayActivity::SOURCES[$today['source']] }} is not connected, so no orders are imported from it.</p>
 @endif
 <div class="table-wrap"><table><thead><tr><th>Source</th><th>Reference</th><th>Branch</th><th>Time</th><th>Status</th><th style="text-align:right">Amount</th></tr></thead><tbody>
-@forelse($today['rows'] as $row)<tr><td>{{ \App\Services\RaTodayActivity::SOURCES[$row['source']] }}</td><td>@if($row['url'])<a href="{{ $row['url'] }}">{{ $row['reference'] }}</a>@else{{ $row['reference'] }}@endif</td><td>{{ $row['branch'] }}</td><td>{{ $row['time'] }}</td><td>{{ $row['status'] }}</td><td style="text-align:right">£{{ number_format($row['amount_pence'] / 100, 2) }}</td></tr>
+@forelse($today['rows'] as $row)<tr><td>{{ \App\Services\RaTodayActivity::SOURCES[$row['source']] }}</td><td>@if($row['url'])<a href="{{ $row['url'] }}">{{ $row['reference'] }}</a>@else{{ $row['reference'] }}@endif</td><td>{{ $row['branch'] }}</td><td>{{ $row['time'] }}</td><td>{{ $row['status'] }}</td><td style="text-align:right">{{ $row['amount_pence'] < 0 ? '−' : '' }}£{{ number_format(abs($row['amount_pence']) / 100, 2) }}</td></tr>
 @empty<tr><td colspan="6" class="empty">No sales {{ $today['source'] === 'all' ? '' : 'from this source ' }}today.</td></tr>@endforelse
 </tbody></table></div>
 <h3 style="margin-top:18px">Today’s appointments and bookings</h3>

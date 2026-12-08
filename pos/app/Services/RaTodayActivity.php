@@ -47,6 +47,15 @@ class RaTodayActivity
                 'time' => Carbon::parse($r->created_at, 'UTC')->setTimezone(self::TZ)->format('H:i'), 'status' => 'Order ' . $r->status . ' (not yet a sale)',
                 'amount_pence' => (int) $r->total_pence, 'revenue' => false, 'url' => route('ra.storefront.inbox')]);
         }
+        // Refunds completed today: a minus row under the original sale's source, so totals are net, as in the till reports.
+        $refunds = DB::table('ra_sale_refunds')->where('ra_shop_id', $shopId)->whereIn('ra_branch_id', $branchIds)->where('status', 'completed')
+            ->whereBetween('completed_at', [$from, $to])->get();
+        $refundWeb = DB::table('ra_storefront_invoice_notices')->whereIn('sale_id', $refunds->pluck('ra_sale_id'))->pluck('sale_id')->flip();
+        foreach ($refunds as $f) {
+            $rows->push(['source' => $refundWeb->has($f->ra_sale_id) ? 'website' : 'in_store', 'reference' => 'Refund ' . ($f->reference ?: '#' . $f->id) . ' · Sale #' . $f->ra_sale_id,
+                'branch' => $branchNames[$f->ra_branch_id] ?? '—', 'time' => Carbon::parse($f->completed_at, 'UTC')->setTimezone(self::TZ)->format('H:i'),
+                'status' => 'Refund', 'amount_pence' => -(int) $f->amount_pence, 'revenue' => true, 'refund' => true, 'url' => route('ra.sales.show', $f->ra_sale_id)]);
+        }
         // Marketplace orders, once each.
         foreach (DB::table('ra_marketplace_orders')->where('ra_shop_id', $shopId)->whereBetween('ordered_at', [$from, $to])->orderBy('id')->get()
             ->unique(fn ($o) => $o->platform . '|' . $o->external_order_id) as $o) {
@@ -75,8 +84,9 @@ class RaTodayActivity
         $connections = DB::table('ra_marketplace_connections')->where('ra_shop_id', $shopId)->where('enabled', 1)->pluck('platform')->all();
         return [
             'date' => $date, 'source' => $source, 'rows' => $shown, 'counts' => $counts,
-            'total_pence' => (int) $rows->where('revenue', true)->sum('amount_pence'), 'sales_count' => $rows->where('revenue', true)->count(),
+            'total_pence' => (int) $rows->where('revenue', true)->sum('amount_pence'), 'sales_count' => $rows->where('revenue', true)->where('refund', '!=', true)->count(),
             'shown_total_pence' => (int) $shown->where('revenue', true)->sum('amount_pence'),
+            'refunds_pence' => (int) -$rows->where('refund', true)->sum('amount_pence'),
             'bookings' => $bookings->sortBy('time')->values(),
             'status' => ['website' => DB::table('ra_storefront_domains')->where('ra_shop_id', $shopId)->exists() ? 'connected' : 'not connected',
                 'app' => 'not connected', 'backmarket' => in_array('backmarket', $connections, true) ? 'connected' : 'not connected',
