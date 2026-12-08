@@ -220,4 +220,18 @@ class RaWebsiteSettingsS5GapsTest extends TestCase
         $m->up();
         $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('ra_booking_copy_deliveries'));
     }
+    // Stock requests: a warehouse never appears on, or takes bookings from, the public website
+    public function test_warehouse_is_hidden_from_public_site_and_bookings(): void
+    {
+        DB::table('ra_branches')->where('id', $this->a2)->update(['is_warehouse' => true]);
+        $ids = array_column(app(RaWebsiteSettings::class)->publicSite($this->shopA)['branches'] ?? [], 'id');
+        $this->assertContains($this->a1, $ids);
+        $this->assertNotContains($this->a2, $ids);
+        \App\Support\StorefrontTenant::use($this->shopA);
+        $this->assertNotContains($this->a2, \App\Support\StorefrontTenant::branches()->pluck('id')->map(fn ($v) => (int) $v)->all());
+        \App\Support\StorefrontTenant::reset();
+        $this->book($this->token($this->shopA, 'bookings:write'), 'ext-wh')->assertForbidden();
+        $this->assertSame(0, DB::table('ra_public_repair_requests')->count());
+        $this->book($this->token($this->shopA, 'bookings:write'), 'ext-a1-ok', ['branch_id' => $this->a1])->assertCreated();
+    }
 }

@@ -305,7 +305,7 @@ class RaWebsiteSettings
     /** Main branch for a domain: an active domain default branch overrides the shop main branch. */
     public function mainBranchId(int $shopId, ?string $domain = null): ?int
     {
-        $active = fn ($id) => $id && DB::table('ra_branches')->where('id', $id)->where('ra_shop_id', $shopId)->where('is_active', 1)->whereNull('deleted_at')->exists();
+        $active = fn ($id) => $id && \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('id', $id)->where('ra_shop_id', $shopId)->where('is_active', 1)->whereNull('deleted_at'))->exists();
         if ($domain) {
             $d = DB::table('ra_storefront_domains')->where('ra_shop_id', $shopId)->where('domain', strtolower($domain))->value('default_branch_id');
             if ($active($d)) return (int) $d;
@@ -331,7 +331,7 @@ class RaWebsiteSettings
         $shop = DB::table('ra_shops')->where('id', $shopId)->first();
         abort_unless($shop, 404);
         $mainId = $this->mainBranchId($shopId, $domain);
-        $branches = DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('is_active', 1)->whereNull('deleted_at')->orderBy('name')->get();
+        $branches = \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('is_active', 1)->whereNull('deleted_at'))->orderBy('name')->get();
         $fmt = fn ($b) => [
             'id' => (int) $b->id, 'name' => $b->name, 'is_main' => (int) $b->id === $mainId,
             'address_line1' => $b->address, 'address_line2' => $b->address_line2, 'city' => $b->city, 'postcode' => $b->postcode,

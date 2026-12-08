@@ -58,7 +58,8 @@ final class StorefrontRequests
         $prior=$delivery ? self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->first(['ra_branch_id']) : null;
         $branch=$delivery ? (int)($prior->ra_branch_id ?? WebsiteFulfilment::settings($shop)?->dispatch_branch_id) : (int)($d['branch'] ?? self::branch());
         // A retired branch can still own a receipt. New requests require an active branch below.
-        if (!DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch)->exists()) {
+        if (!DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch)->exists()
+            || (!$delivery && !$prior && !\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch))->exists())) {
             self::reject('Choose an active branch for this shop.');
         }
         unset($d['branch']);

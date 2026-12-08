@@ -159,5 +159,5 @@ In-POS only (sidebar badge and list). **No emails** in the first version.
 | Switches, warehouse flag, tables, request → approve → dispatch → receive, dispute settlement, in-transit totals, audit | **Built** — `RaStockRequests`, `/pos/stock-requests/*` (JSON), 13 tests |
 | A warehouse can never be the main branch | **Built** |
 | Screens (section 7) | **Blocked: needs an approved design.** The JSON endpoints are ready for them. |
-| Hide warehouses from the public website, booking forms and storefront branch pickers | **Next batch** — about 20 public branch lists need the filter; until then do not switch `stock-warehouses` on for a shop with a public website. |
+| Hide warehouses from the public website, booking forms, storefront branch pickers and shop APIs | **Built** — `RaPublicBranches`; a warehouse may still dispatch UK delivery orders and cannot be a website's default branch. |
 | Sidebar badge | With the screens. |

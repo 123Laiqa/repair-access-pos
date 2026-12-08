@@ -45,7 +45,7 @@ class RaW123BookingApiController extends Controller
         $shopId=(int)$client->ra_shop_id;
         $branchId=(int)$data['branch_id'];
         if ($client->ra_branch_id!==null && (int)$client->ra_branch_id!==$branchId) return $this->respond(['error'=>'Branch not permitted'],403);
-        if (!DB::table('ra_branches')->where('id',$branchId)->where('ra_shop_id',$shopId)->where('is_active',1)->whereNull('deleted_at')->exists()) return $this->respond(['error'=>'Branch not permitted'],403);
+        if (!\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('id',$branchId)->where('ra_shop_id',$shopId)->where('is_active',1)->whereNull('deleted_at'))->exists()) return $this->respond(['error'=>'Branch not permitted'],403);
         $payload=[
             'branch_id'=>$branchId,
             'customer_name'=>trim($data['customer_name']),

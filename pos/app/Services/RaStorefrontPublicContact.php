@@ -74,7 +74,7 @@ final class RaStorefrontPublicContact
 
     private static function branches(int $shop)
     {
-        $query = DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', true);
+        $query = \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', true));
         if (Schema::hasColumn('ra_branches', 'deleted_at')) $query->whereNull('deleted_at');
         return $query;
     }

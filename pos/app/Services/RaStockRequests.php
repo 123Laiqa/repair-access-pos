@@ -420,6 +420,11 @@ final class RaStockRequests
             if (!$b) throw new HttpException(404, 'Not found.');
             $main = (int) DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->value('main_branch_id');
             if ($warehouse && $main === $branch) throw ValidationException::withMessages(['branch' => 'The main branch cannot be a warehouse. Choose another main branch first.']);
+            foreach (['ra_frontend_sites', 'ra_storefront_domains'] as $t) {
+                if ($warehouse && \Illuminate\Support\Facades\Schema::hasTable($t) && DB::table($t)->where('ra_shop_id', $shop)->where('default_branch_id', $branch)->exists()) {
+                    throw ValidationException::withMessages(['branch' => 'A website uses this branch as its default branch. Choose another default first.']);
+                }
+            }
             DB::table('ra_branches')->where('id', $branch)->update(['is_warehouse' => $warehouse, 'updated_at' => now()]);
             $this->audit($shop, $u, 'stock.warehouse.'.($warehouse ? 'set' : 'unset'), ['branch_id' => $branch]);
         });

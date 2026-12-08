@@ -69,7 +69,7 @@ final class StorefrontTenant
         self::$shop = $shop;
         self::$domain = $domain;
         self::$displayName = null;
-        $branch ??= (int) DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)
+        $branch ??= (int) \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1))
             ->when(Schema::hasColumn('ra_branches', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))
             ->orderBy('id')->value('id');
         self::$branch = $branch ?: null;
@@ -106,7 +106,7 @@ final class StorefrontTenant
     /** Active branches customers can choose for repair and trade-in visits. */
     public static function branches(): \Illuminate\Support\Collection
     {
-        return DB::table('ra_branches')->where('ra_shop_id', self::shop())->where('is_active', 1)
+        return \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', self::shop())->where('is_active', 1))
             ->when(Schema::hasColumn('ra_branches', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))
             ->orderByRaw('id = ? desc', [self::branch()])->orderBy('id')
             ->get(['id', 'name', 'address', 'city', 'postcode', 'phone']);
