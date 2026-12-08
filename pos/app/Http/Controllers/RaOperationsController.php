@@ -546,10 +546,12 @@ class RaOperationsController extends Controller
             'original_return_id'=>'nullable|integer|min:1',
             'checkout_token'=>'required|uuid',
             'payment_method'=>['required',Rule::in($stripeAttempt === null
-                ? ($quotedPrices === null ? ['cash','card_recorded','bank_transfer_recorded','split_recorded','gift_card'] : ['cash','card_recorded','bank_transfer_recorded'])
+                ? ($quotedPrices === null ? ['cash','card_recorded','bank_transfer_recorded','split_recorded','gift_card','loyalty_points'] : ['cash','card_recorded','bank_transfer_recorded'])
                 : ['stripe'])],
             'gift_card_code'=>'nullable|required_if:payment_method,gift_card|string|max:40',
             'gift_card_rest_method'=>'nullable|in:cash,card_recorded,bank_transfer_recorded',
+            'redeem_points'=>'nullable|required_if:payment_method,loyalty_points|integer|min:1|max:100000000',
+            'rest_method'=>'nullable|in:cash,card_recorded,bank_transfer_recorded',
             'tenders'=>'sometimes|array|max:10','allow_balance_due'=>'sometimes|boolean',
             'tendered'=>'nullable|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'items'=>'required|array|min:1|max:'.($quotedPrices===null ? 20 : 30),
@@ -566,7 +568,15 @@ class RaOperationsController extends Controller
                 throw ValidationException::withMessages(['payment_method'=>'Take a linked replacement by cash, card or bank transfer.']);
             }
         }
-        $restMethod = $giftCard ? ($data['gift_card_rest_method'] ?? null) : null;
+        $loyaltyPay = $data['payment_method'] === 'loyalty_points';
+        $loyalty = app(\App\Services\RaLoyalty::class);
+        if ($loyaltyPay) {
+            $loyalty->requireOn($shopId);
+            if ($request->filled('original_return_id')) {
+                throw ValidationException::withMessages(['payment_method'=>'Take a linked replacement by cash, card or bank transfer.']);
+            }
+        }
+        $restMethod = $giftCard ? ($data['gift_card_rest_method'] ?? null) : ($loyaltyPay ? ($data['rest_method'] ?? null) : null);
         $allowBalanceDue = $request->boolean('allow_balance_due');
         $tenderService = app(\App\Services\RaRetailTenderService::class);
         $normalizedTenders = $split ? $tenderService->normalize($data['tenders'] ?? []) : [];
@@ -611,8 +621,9 @@ class RaOperationsController extends Controller
             $checkoutPayload['gift_card']=\App\Services\RaGiftCards::hashCode($shopId,(string)$data['gift_card_code']);
             $checkoutPayload['gift_card_rest_method']=$restMethod;
         }
+        if ($loyaltyPay) { $checkoutPayload['redeem_points']=(int)$data['redeem_points']; $checkoutPayload['rest_method']=$restMethod; }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -686,15 +697,19 @@ class RaOperationsController extends Controller
                 $paid = $tenderPlan['applied_pence'];
                 $tendered = $tenderPlan['received_pence'];
                 $change = $tenderPlan['change_pence'];
-            } elseif ($giftCard) {
-                // Lock the card now so the amount it covers cannot change before it is redeemed below.
-                $card = $giftCards->find($shopId, (string)$data['gift_card_code'], true);
-                if (!$card) throw ValidationException::withMessages(['gift_card_code'=>'Gift card not found.']);
-                $cardTake = min($total, (int)$card->balance_pence);
-                if ($cardTake <= 0) throw ValidationException::withMessages(['gift_card_code'=>'This gift card has no balance left.']);
+            } elseif ($giftCard || $loyaltyPay) {
+                if ($giftCard) {
+                    // Lock the card now so the amount it covers cannot change before it is redeemed below.
+                    $card = $giftCards->find($shopId, (string)$data['gift_card_code'], true);
+                    if (!$card) throw ValidationException::withMessages(['gift_card_code'=>'Gift card not found.']);
+                    $cardTake = min($total, (int)$card->balance_pence);
+                    if ($cardTake <= 0) throw ValidationException::withMessages(['gift_card_code'=>'This gift card has no balance left.']);
+                } else {
+                    $cardTake = $loyalty->quoteRedemption($shopId, $customerId ? (int)$customerId : null, (int)$data['redeem_points'], $total);
+                }
                 $rest = $total - $cardTake;
                 if ($rest > 0 && $restMethod === null) {
-                    throw ValidationException::withMessages(['gift_card_rest_method'=>'The card covers £'.number_format($cardTake/100,2)
+                    throw ValidationException::withMessages([($giftCard ? 'gift_card_rest_method' : 'rest_method')=>($giftCard ? 'The card' : 'The points').' cover'.($giftCard ? 's' : '').' £'.number_format($cardTake/100,2)
                         .'. Choose how the remaining £'.number_format($rest/100,2).' is paid.']);
                 }
                 if ($rest === 0) $restMethod = null;
@@ -760,6 +775,12 @@ class RaOperationsController extends Controller
                     'amount_pence'=>$cardTake,'created_at'=>now(),'updated_at'=>now()]);
                 if ($rest > 0) DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>$restMethod,
                     'amount_pence'=>$rest,'created_at'=>now(),'updated_at'=>now()]);
+            } elseif ($loyaltyPay) {
+                $loyalty->redeemForSale($shopId, (int)$customerId, $saleId, (int)$data['redeem_points'], (int)$request->user()->id);
+                DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>'loyalty_points',
+                    'amount_pence'=>$cardTake,'created_at'=>now(),'updated_at'=>now()]);
+                if ($rest > 0) DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>$restMethod,
+                    'amount_pence'=>$rest,'created_at'=>now(),'updated_at'=>now()]);
             } elseif (!$split) DB::table('ra_payments')->insert(['ra_sale_id'=>$saleId,'method'=>$data['payment_method'],
                 'amount_pence'=>$total,'created_at'=>now(),'updated_at'=>now()]);
             // Card taken on a connected terminal (SumUp / Worldpay): the approved terminal payment must match this sale.
@@ -811,7 +832,8 @@ class RaOperationsController extends Controller
             }
             if ($split) $tenderService->recordInitial($shopId, $saleId, (int)$request->user()->id, $token, $tenderPlan);
             \App\Support\RaRetailCashLedger::recordSale($shopId, $saleId, $request->user()->id);
-            if ($giftCard && $restMethod === 'cash') \App\Support\RaRetailCashLedger::recordSaleRemainderCash($shopId, $saleId, $rest, $request->user()->id);
+            if (($giftCard || $loyaltyPay) && $restMethod === 'cash') \App\Support\RaRetailCashLedger::recordSaleRemainderCash($shopId, $saleId, $rest, $request->user()->id);
+            $loyalty->earnForSale($shopId, $saleId, (int)$request->user()->id);
             app(\App\Services\RaRetailDocuments::class)->recordSale($shopId, $saleId);
             if ($exchangeContext !== null) {
                 app(\App\Services\RaRetailExchangeService::class)->recordReplacement($request,$exchangeContext,$saleId);

@@ -218,7 +218,7 @@ final class RaRetailCashLedger
     {
         self::requireTransaction();
         $sale = DB::table('ra_sales')->where('ra_shop_id', $shopId)->where('id', $saleId)->first();
-        abort_unless($sale && $sale->payment_method === 'gift_card' && $sale->status === 'completed', 409, 'Gift card sale is not completed.');
+        abort_unless($sale && in_array($sale->payment_method, ['gift_card', 'loyalty_points'], true) && $sale->status === 'completed', 409, 'Gift card sale is not completed.');
         if ($amount <= 0) return null;
         abort_unless($amount <= (int) $sale->paid_pence, 409, 'Cash part exceeds the sale.');
         return self::recordSource($shopId, (int) $sale->ra_branch_id, 'cash_sale', $saleId, $amount, $actorId ?? $sale->user_id,
