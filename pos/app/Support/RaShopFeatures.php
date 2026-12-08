@@ -67,6 +67,10 @@ final class RaShopFeatures
             'name' => 'Requests between branches',
             'description' => 'Let branches request stock from any other branch, not only the main branch or a warehouse. The branch that holds the stock approves.',
         ],
+        'sound-alerts' => [
+            'name' => 'Sound alerts',
+            'description' => 'Play a short sound for new website orders, repair updates, complaints and trade jobs. You set defaults for the shop and each branch; each person can mute or change their own. On-screen alerts work the same either way.',
+        ],
         'gift-cards' => [
             'name' => 'Gift cards',
             'description' => 'Sell and reload gift cards at the till and take them as payment. Any amount left stays on the card, and refunds for a gift card sale can go back to the card. Switching off stops new cards and redemptions; balances are kept.',
@@ -104,7 +108,7 @@ final class RaShopFeatures
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
-        'Customer Services' => ['retail-customers', 'retail-support'],
+        'Customer Services' => ['retail-customers', 'retail-support', 'sound-alerts'],
     ];
 
     /** A feature only works while what it depends on is on. */
@@ -116,7 +120,7 @@ final class RaShopFeatures
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures'];
+    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover
