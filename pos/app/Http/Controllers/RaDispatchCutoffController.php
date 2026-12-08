@@ -25,6 +25,15 @@ class RaDispatchCutoffController extends Controller
     public function index(Request $r)
     {
         [$shop, $branches] = $this->access->actor($r->user(), ['owner', 'manager']);
+        if (!$r->expectsJson()) {
+            return view('ra.extras.dispatch_cutoffs', [
+                'services' => RaDispatchCutoff::SERVICES, 'owner' => $r->user()->ra_role === 'owner',
+                'branches' => DB::table('ra_branches')->whereIn('id', $branches->all())->orderBy('name')->get(['id', 'name']),
+                'cutoffs' => DB::table('ra_dispatch_cutoffs')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->get()->keyBy(fn ($c) => $c->ra_branch_id.':'.$c->service),
+                'closures' => DB::table('ra_branch_closures')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)
+                    ->where('closed_on', '>=', now()->toDateString())->orderBy('closed_on')->get()->groupBy('ra_branch_id'),
+            ]);
+        }
         return response()->json([
             'services' => RaDispatchCutoff::SERVICES,
             'cutoffs' => DB::table('ra_dispatch_cutoffs')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->orderBy('ra_branch_id')->get(),

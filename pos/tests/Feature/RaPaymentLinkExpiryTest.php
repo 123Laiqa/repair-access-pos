@@ -78,4 +78,11 @@ class RaPaymentLinkExpiryTest extends TestCase
         DB::table('ra_shops')->where('id', $this->shop->id)->update(['payment_link_minutes' => 5000]);
         $this->assertSame(1380, app(RaStripePaymentService::class)->linkMinutes($this->shop->id));
     }
+
+    public function test_settings_page_shows_and_saves_the_link_lifetime(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/settings/stripe')->assertOk()->assertSee('How long payment links stay open')->assertSee('Currently: 45 minutes.');
+        $this->actingAs($this->owner)->post('/pos/stripe-settings/link-expiry', ['payment_link_minutes' => 120])->assertRedirect(route('ra.stripe.settings'));
+        $this->actingAs($this->owner)->get('/pos/settings/stripe')->assertSee('<option value="120" selected>2 hours</option>', false)->assertSee('Currently: 120 minutes.');
+    }
 }

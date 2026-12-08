@@ -3,7 +3,7 @@
 @section('topbar','Website settings')
 @section('content')
 <div class="ws">
-<div class="pagehead"><div><div class="eyebrow">Website management</div><h1>Services & charges</h1><p class="sub">Choose how customers can use each service, what it costs, and where you collect or visit.</p></div></div>
+<div class="pagehead"><div><div class="eyebrow">Website management</div><h1>Services & charges</h1><p class="sub">Choose how customers can use each service, what it costs, and where you collect or visit.</p></div>@if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.dispatch-cutoffs.index'))<div class="actions"><a class="btn soft" href="{{ route('ra.dispatch-cutoffs.index') }}">Dispatch cut-off times</a></div>@endif</div>
 @include('ra.website_settings._style')
 <form class="card" method="post" action="{{ route('ra.website.settings.services.save') }}">@csrf
 <h2>Service options</h2>

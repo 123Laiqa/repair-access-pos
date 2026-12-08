@@ -24,11 +24,32 @@
 <p><b>Agreed repair total:</b> £{{ number_format($due/100,2) }}
 @if(!$approval) · <span class="badge">QC and independent identity/receipt evidence required</span>@endif</p>
 <p>Collection requires an issued invoice and owner-reviewed payment evidence covering the agreed total.</p>
+@php
+  $pickupCodes = app(\App\Services\RaRepairPickupCodes::class);
+  $pickupOn = $pickupCodes->enabled((int) $ticket->ra_shop_id);
+  $pickup = $pickupOn ? $pickupCodes->status($ticket) : null;
+  $pickupLabels = ['active' => 'Active', 'expired' => 'Expired', 'used' => 'Used', 'replaced' => 'Replaced', 'locked' => 'Locked after too many wrong tries'];
+@endphp
+@if($pickupOn)
+<div class="panel" id="pc-panel" style="padding:16px;margin:12px 0"><h3>Pickup code</h3>
+<p class="tiny" id="pc-state">@if($pickup)Current code: {{ $pickupLabels[$pickup['status']] ?? $pickup['status'] }} · for {{ $pickup['collector_name'] }} · expires {{ \Carbon\Carbon::parse($pickup['expires_at'])->format('j M Y H:i') }}@if($pickup['failed_attempts']) · {{ $pickup['failed_attempts'] }} wrong {{ $pickup['failed_attempts'] === 1 ? 'try' : 'tries' }}@endif @else No pickup code issued yet. Issue one and give it to the customer before they collect. @endif</p>
+<form id="pc-issue" method="POST" action="{{ route('ra.pickup-code.issue', $ticket->id) }}" class="form-grid">@csrf
+<label>Name of the person collecting<input name="collector_name" maxlength="160" placeholder="Leave blank for the customer on the ticket"></label>
+<label>Valid for (hours)<input name="valid_hours" type="number" min="1" max="336" value="{{ \App\Services\RaRepairPickupCodes::DEFAULT_HOURS }}"></label>
+<button class="btn soft" type="submit">{{ $pickup ? 'Issue a new code' : 'Issue pickup code' }}</button>
+<p class="tiny" data-status role="status" aria-live="polite"></p>
+</form>
+<div id="pc-new" class="retail-next-step" hidden><p>Pickup code: <strong id="pc-new-code" style="font-family:monospace;font-size:20px;letter-spacing:2px"></strong></p><p class="tiny" id="pc-new-detail"></p><p class="tiny">Give this code to the collector now. It is not shown again. Issuing a new code cancels the old one.</p></div>
+</div>
+@include('ra.partials.json_form')
+<script>raJsonForm(document.getElementById('pc-issue'), j => { document.getElementById('pc-new').hidden = false; document.getElementById('pc-new-code').textContent = j.code; document.getElementById('pc-new-detail').textContent = 'For ' + j.collector_name + ', expires ' + new Date(j.expires_at).toLocaleString('en-GB') + (j.replaced ? '. The previous code no longer works.' : '.'); document.getElementById('pc-state').textContent = 'Current code: Active · for ' + j.collector_name; });</script>
+@endif
 <form method="post" action="{{ route('ra.w82.handover',$ticket->id) }}" class="form-grid">@csrf
 <label>Recipient name<input name="receiver_name" required minlength="2" maxlength="160" value="{{ old('receiver_name') }}"></label>
 <label>Handover method<select name="method" required><option value="customer_collection">Customer collected in store</option><option value="authorized_representative">Authorised representative</option><option value="courier">Courier / delivery</option></select></label>
 <label>Payment evidence<select name="payment_basis" required><option value="verified_invoice">Issued invoice / independently reviewed full payment allocation</option></select></label>
 
+@if($pickupOn)<label>Customer's pickup code<input name="pickup_code" required maxlength="12" inputmode="numeric" autocomplete="off" value=""><small class="field-help">The recipient name must match the name the code was issued for. After 5 wrong tries the code locks and a new one is needed.</small></label>@endif
 <label>Handover notes (optional)<textarea name="notes" maxlength="1000">{{ old('notes') }}</textarea></label>
 <label class="ra-check"><input type="checkbox" name="identity_checked" value="1" required> I checked the recipient is the customer or their authorised representative</label>
 <label class="ra-check"><input type="checkbox" name="confirmed" value="1" required> The device has been physically handed over</label>

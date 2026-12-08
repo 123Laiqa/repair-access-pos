@@ -8,7 +8,11 @@ window.raJsonForm = window.raJsonForm || function (form, onDone) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = {};
-    new FormData(form).forEach((v, k) => { if (k !== '_token' && v !== '') body[k] = v; });
+    new FormData(form).forEach((v, k) => {
+      if (k === '_token') return;
+      if (k.endsWith('[]')) { const n = k.slice(0, -2); (body[n] = body[n] || []).push(v); return; }
+      if (v !== '') body[k] = v;
+    });
     if (form.hasAttribute('data-idempotent')) { key = key || crypto.randomUUID(); body.idempotency_key = key; }
     const btn = form.querySelector('button[type=submit]'); if (btn) btn.disabled = true;
     say('Saving…');

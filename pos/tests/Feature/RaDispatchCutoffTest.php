@@ -94,4 +94,17 @@ class RaDispatchCutoffTest extends TestCase
         $this->actingAs($otherOwner)->getJson('/pos/dispatch-cutoffs/preview?branch_id='.$this->branch->id.'&service=royal_mail')->assertForbidden();
         $this->actingAs($this->owner)->postJson('/pos/dispatch-cutoffs', ['branch_id' => $this->branch->id, 'service' => 'royal_mail', 'cutoff_time' => '25:00', 'dispatch_weekdays' => [1]])->assertStatus(422);
     }
+
+    public function test_settings_page_saves_rules_and_preview_reads_local_time(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/dispatch-cutoffs')->assertOk()->assertSee('Dispatch cut-off times')->assertSee('Not set up yet.');
+        $this->actingAs($this->owner)->postJson('/pos/dispatch-cutoffs', ['branch_id' => $this->branch->id, 'service' => 'royal_mail', 'cutoff_time' => '15:00',
+            'dispatch_weekdays' => ['1', '2', '3', '4', '5'], 'timezone' => 'Europe/London', 'enabled' => '1'])->assertOk();
+        $this->actingAs($this->owner)->get('/pos/dispatch-cutoffs')->assertSee('value="15:00"', false);
+        // Monday 2 March 2026, 14:59 UK time (GMT) makes the cut-off; the form sends the zone name with the local time.
+        $this->actingAs($this->owner)->getJson('/pos/dispatch-cutoffs/preview?branch_id='.$this->branch->id.'&service=royal_mail&at='.urlencode('2026-03-02T14:59:00 Europe/London'))
+            ->assertOk()->assertJsonPath('dispatch_on', '2026-03-02')->assertJsonPath('made_cutoff', true);
+        $this->actingAs($this->owner)->getJson('/pos/dispatch-cutoffs/preview?branch_id='.$this->branch->id.'&service=royal_mail&at='.urlencode('2026-03-02T15:00:00 Europe/London'))
+            ->assertOk()->assertJsonPath('dispatch_on', '2026-03-03');
+    }
 }

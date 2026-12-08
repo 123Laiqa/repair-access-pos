@@ -106,4 +106,20 @@ class RaRepairPickupCodesTest extends TestCase
             'payment_basis' => 'verified_invoice', 'identity_checked' => '1', 'confirmed' => '1'])->assertStatus(422)->assertJsonValidationErrors('pickup_code');
         $this->assertSame('completed', DB::table('ra_repairs')->where('id', $this->repair)->value('status'));
     }
+
+    public function test_handover_screen_asks_for_the_code_only_when_switched_on(): void
+    {
+        $page = '/pos/repairs/'.$this->repair.'/qc-handover';
+        $off = $this->actingAs($this->owner)->get($page);
+        if ($off->isRedirect()) $off = $this->actingAs($this->owner)->get($off->headers->get('Location'));
+        $off->assertOk()->assertDontSee('name="pickup_code"', false)->assertDontSee('Issue pickup code');
+        $this->on();
+        $on = $this->actingAs($this->owner)->get($page);
+        if ($on->isRedirect()) $on = $this->actingAs($this->owner)->get($on->headers->get('Location'));
+        $on->assertOk()->assertSee('name="pickup_code"', false)->assertSee('Issue pickup code')->assertSee('No pickup code issued yet.');
+        $this->actingAs($this->owner)->postJson($this->url(), ['collector_name' => 'Pat Proxy'])->assertCreated();
+        $again = $this->actingAs($this->owner)->get($page);
+        if ($again->isRedirect()) $again = $this->actingAs($this->owner)->get($again->headers->get('Location'));
+        $again->assertSee('Current code: Active · for Pat Proxy')->assertSee('Issue a new code');
+    }
 }
