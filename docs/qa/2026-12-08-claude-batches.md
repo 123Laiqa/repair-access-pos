@@ -14,7 +14,27 @@ Live readiness is the separate "Live" column. No hostnames or customer data here
 | Super Admin Commissions & billing (platform Stripe) | 2988807 | 6 tests | Deployed; pages render on live; charging off; keys not yet entered |
 | CRM shop links | live data fix | — | Wrong links removed (backed up); Phone Labs client linked to its POS shop and branch; audited |
 | POS-01…POS-08 | existing | 11 tests (were already built) | — |
-| POS-07 refunds in today's totals | this batch | 1 test | Pending release |
+| POS-07 refunds in today's totals | ed49c2b | 1 test | Pending release |
+
+## CLAUDE.md backlog (12 items) — built, awaiting staging/live verification
+
+Every new feature has its own Manage features switch, **off by default**. Screens are
+JSON endpoints or small additions to existing pages until designs are approved.
+
+| Backlog item | Commit | Sandbox | Notes / blockers |
+|---|---|---|---|
+| Reloadable gift cards | fcb5f11 | 8 tests | Issue/reload, partial redemption, refund back to the card, retries safe, cash in till ledger |
+| Customer loyalty points | f638c58 | 6 tests | Earn per £, pay with points, reverse on money refunds, restore on points refunds |
+| Staff sales commissions | a800842 | 4 tests | Rate frozen at sale, returns adjust at original rate, per-employee period report |
+| Device diagnostics import | 5280ee1 | 5 tests | JSON/CSV; IMEI/serial match; unmatched needs confirmation; repeats flagged |
+| Signature on paired customer display | 921c94d | 4 tests | Device token pairing; bound to repair + quote version + terms hash; expiry/cancel refused. Display app screen needs design |
+| Repair pickup code | b37696f | 6 tests | 6-digit, expiring, single use, named collector, 5-try lock, reissue replaces |
+| Warranty period + claim assignee | 36c1614 | 2 tests | Coverage snapshot on claim; assignee must be branch staff |
+| PO expected delivery date | 3203068, 2a51833 | 2 tests | Nullable; shown on order, goods-received page and supplier document |
+| Supplier email cover note | 3203068 | 2 tests | Previewed, saved in dispatch snapshot hash, used on send and retry |
+| Shop-controlled payment link expiry | a0084e1 | 3 tests | 35 min–23 h (provider 30 min–24 h); default 45; existing links unchanged |
+| Marketing idea filters | 9dbd87c | 2 tests | POS side done. **Blocked on CRM:** tips need topic/channel/branch fields (CRM source not in a repo) |
+| Online order dispatch cut-off | b1bac4c | 5 tests | Branch-local cut-off, weekdays, closures, both 2026 UK clock changes. Storefront display needs design |
 
 ## Rollback
 
