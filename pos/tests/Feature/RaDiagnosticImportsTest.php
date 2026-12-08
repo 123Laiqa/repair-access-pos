@@ -98,4 +98,18 @@ class RaDiagnosticImportsTest extends TestCase
         DB::table('ra_feature_preferences')->where('ra_shop_id', $this->shop->id)->delete();
         $this->preview($this->report('333'))->assertForbidden();
     }
+
+    public function test_screen_lists_reports_attached_to_the_repair_and_is_linked_from_it(): void
+    {
+        $id = $this->preview($this->report())->assertOk()->json('import_id');
+        $this->actingAs($this->owner)->postJson('/pos/diagnostics/'.$id.'/attach', ['repair_id' => $this->repair])->assertOk();
+        $this->actingAs($this->owner)->get('/pos/diagnostics?repair='.$this->repair)->assertOk()
+            ->assertSee('Reports on repair RA-R'.$this->repair)->assertSee('Sample Diag')->assertSee('1 passed, 1 failed, 1 other')->assertSee('Rear focus');
+        $this->actingAs($this->owner)->get('/pos/diagnostics')->assertOk()->assertSee('Upload a report')->assertDontSee('Reports on repair');
+        $detail = $this->actingAs($this->owner)->get('/pos/repairs/'.$this->repair);
+        if ($detail->isRedirect()) $detail = $this->actingAs($this->owner)->get($detail->headers->get('Location'));
+        $detail->assertSee('Diagnostics reports');
+        DB::table('ra_feature_preferences')->where('ra_shop_id', $this->shop->id)->where('feature', 'repair-diagnostics')->update(['enabled' => false]);
+        $this->actingAs($this->owner)->get('/pos/diagnostics')->assertForbidden();
+    }
 }

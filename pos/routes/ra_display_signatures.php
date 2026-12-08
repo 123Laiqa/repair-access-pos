@@ -8,6 +8,7 @@ Route::middleware(['auth', 'throttle:60,1'])->prefix('pos/customer-displays')->n
     Route::get('/', [C::class, 'displays'])->name('index');
     Route::post('/pair', [C::class, 'pair'])->name('pair');
     Route::post('/{id}/revoke', [C::class, 'revoke'])->whereNumber('id')->name('revoke');
+    Route::get('/signatures/send', [C::class, 'send'])->name('signatures.send');
     Route::post('/signatures', [C::class, 'request'])->name('signatures.request');
     Route::get('/signatures/{id}', [C::class, 'show'])->whereNumber('id')->name('signatures.show');
     Route::post('/signatures/{id}/cancel', [C::class, 'cancel'])->whereNumber('id')->name('signatures.cancel');

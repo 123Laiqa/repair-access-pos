@@ -5,6 +5,13 @@
 <div class="pagehead"><div><div class="eyebrow">Repair #RA-R{{ $ticket->id }}</div><h1>{{ $ticket->device_brand }} {{ $ticket->device_model }}</h1><p class="sub">{{ $ticket->customer_name }} · {{ $ticket->customer_phone }} · {{ $ticket->branch_name }}</p></div><a href="{{ route('ra.repairs') }}" class="btn soft">All tickets</a> <a href="{{ route('ra.repair_lifecycle.show', $ticket->id) }}" class="btn light">Lifecycle overview</a>
 @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))
 <a href="{{ route('ra.w142.readiness.show', $ticket->id) }}" class="btn light">Readiness Diagnostic</a>
+@endif
+@php $raShopNow = (int) auth()->user()->ra_shop_id; @endphp
+@if(in_array(auth()->user()->ra_role, ['owner','manager','technician'], true) && app(\App\Services\RaDiagnosticImports::class)->enabled($raShopNow))
+<a href="{{ route('ra.diagnostics.index', ['repair' => $ticket->id]) }}" class="btn light">Diagnostics reports</a>
+@endif
+@if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true) && app(\App\Services\RaDisplaySignatures::class)->enabled($raShopNow))
+<a href="{{ route('ra.displays.signatures.send', ['repair' => $ticket->id]) }}" class="btn light">Customer signature</a>
 @endif</div>
 @if($ticket->fulfilment_mode === 'postal_repair' && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Schema::hasTable('ra_repair_packaging') && \App\Support\RaShopFeatures::allows((int)auth()->user()->ra_shop_id, 'repair-packaging'))
     <a class="btn light" href="{{ route('ra.packaging.show', \App\Support\RaRepairSlug::key($ticket->id)) }}">Protective packaging</a>

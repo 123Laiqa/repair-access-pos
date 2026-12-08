@@ -6,12 +6,27 @@ use App\Services\RaDiagnosticImports;
 use App\Services\RaGiftCards;
 use Illuminate\Http\Request;
 
-/** Device diagnostics import endpoints. JSON; screen design pending approval. */
+/** Device diagnostics import: screen and JSON endpoints. */
 class RaDiagnosticImportsController extends Controller
 {
     private const ROLES = ['owner', 'manager', 'technician'];
 
     public function __construct(private RaDiagnosticImports $imports, private RaGiftCards $access) {}
+
+    /** Upload screen; ?repair= shows reports already attached to that repair. */
+    public function index(Request $r)
+    {
+        [$shop, $branches] = $this->access->actor($r->user(), self::ROLES);
+        $this->imports->requireOn($shop);
+        $repair = null; $attached = [];
+        if ($r->filled('repair')) {
+            $repair = \Illuminate\Support\Facades\DB::table('ra_repairs')->where('ra_shop_id', $shop)->where('id', (int) $r->query('repair'))->whereIn('ra_branch_id', $branches)->first();
+            abort_unless($repair, 404);
+            $attached = $this->imports->forRepair($shop, (int) $repair->id);
+        }
+        return view('ra.extras.diagnostics', ['repair' => $repair, 'attached' => $attached,
+            'branches' => \Illuminate\Support\Facades\DB::table('ra_branches')->whereIn('id', $branches->all())->orderBy('name')->get(['id', 'name'])]);
+    }
 
     public function preview(Request $r)
     {

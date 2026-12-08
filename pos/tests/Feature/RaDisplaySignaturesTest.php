@@ -120,4 +120,23 @@ class RaDisplaySignaturesTest extends TestCase
         $hash = $this->withToken($t2)->getJson('/api/v1/display/current')->json('request.terms_sha256');
         $this->withToken($t2)->postJson('/api/v1/display/requests/'.$req['request_id'].'/sign', ['signature' => 'data:image/png;base64,AAAA', 'quote_version' => 1, 'terms_sha256' => $hash])->assertStatus(422);
     }
+
+    public function test_staff_screens_pair_and_send_the_latest_quote(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/customer-displays')->assertOk()->assertSee('No displays paired yet.');
+        $send = '/pos/customer-displays/signatures/send?repair='.$this->repair;
+        $this->actingAs($this->owner)->get($send)->assertOk()->assertSee('No display is paired at this repair');
+        $code = $this->actingAs($this->owner)->postJson('/pos/customer-displays/pair', ['branch_id' => $this->branch->id, 'name' => 'Front tablet'])->assertCreated()->json('pairing_code');
+        $this->postJson('/api/v1/display/pair', ['pairing_code' => $code])->assertCreated();
+        $this->quoteVersion(2, 5200);
+        $this->actingAs($this->owner)->get($send)->assertOk()->assertSee('Front tablet')->assertSee('£52.00')->assertSee('Send to display');
+        $this->actingAs($this->owner)->get('/pos/customer-displays')->assertSee('Front tablet')->assertSee('Paired');
+        $detail = $this->actingAs($this->owner)->get('/pos/repairs/'.$this->repair);
+        if ($detail->isRedirect()) $detail = $this->actingAs($this->owner)->get($detail->headers->get('Location'));
+        $detail->assertSee('Customer signature');
+        $other = \App\Models\RaShop::create(['name' => 'DS2', 'slug' => 'ds2', 'contact_email' => 'ds2@example.test', 'status' => 'approved']);
+        $stranger = User::create(['name' => 'DS2 Owner', 'email' => 'ds2-owner@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $other->id, 'ra_role' => 'owner', 'ra_status' => 'active']);
+        DB::table('ra_feature_preferences')->insert(['ra_shop_id' => $other->id, 'feature' => 'customer-display-signatures', 'enabled' => true]);
+        $this->actingAs($stranger)->get($send)->assertNotFound();
+    }
 }

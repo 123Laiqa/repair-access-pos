@@ -7,7 +7,7 @@ use App\Services\RaGiftCards;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Staff side of customer display signatures, plus the display's own token API. JSON; screen design pending approval. */
+/** Staff side of customer display signatures (screens and JSON), plus the display's own token API. */
 class RaDisplaySignaturesController extends Controller
 {
     public function __construct(private RaDisplaySignatures $sig, private RaGiftCards $access) {}
@@ -17,6 +17,14 @@ class RaDisplaySignaturesController extends Controller
     public function displays(Request $r)
     {
         [$shop, $branches] = $this->access->actor($r->user(), ['owner', 'manager']);
+        if (!$r->expectsJson()) {
+            $this->sig->requireOn($shop);
+            return view('ra.extras.customer_displays', [
+                'branches' => DB::table('ra_branches')->whereIn('id', $branches->all())->orderBy('name')->get(['id', 'name']),
+                'displays' => DB::table('ra_customer_displays')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->whereNull('revoked_at')
+                    ->orderBy('name')->get(['id', 'ra_branch_id', 'name', 'paired_at', 'last_seen_at']),
+            ]);
+        }
         return response()->json(DB::table('ra_customer_displays')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->whereNull('revoked_at')
             ->orderBy('name')->get(['id', 'ra_branch_id', 'name', 'paired_at', 'last_seen_at']));
     }
@@ -34,6 +42,21 @@ class RaDisplaySignaturesController extends Controller
         [$shop, $branches] = $this->access->actor($r->user(), ['owner', 'manager']);
         $this->sig->revoke($shop, $branches->all(), $id);
         return response()->json(['display_id' => $id, 'revoked' => true]);
+    }
+
+    /** Send a repair's latest quote to a paired display at the repair's branch. */
+    public function send(Request $r)
+    {
+        [$shop, $branches] = $this->access->actor($r->user());
+        $this->sig->requireOn($shop);
+        $repair = DB::table('ra_repairs')->where('ra_shop_id', $shop)->where('id', (int) $r->query('repair'))->whereIn('ra_branch_id', $branches)->first();
+        abort_unless($repair, 404);
+        $quote = DB::table('ra_repair_quote_versions')->where('ra_shop_id', $shop)->where('ra_repair_id', $repair->id)->orderByDesc('version')->first();
+        $displays = DB::table('ra_customer_displays')->where('ra_shop_id', $shop)->where('ra_branch_id', $repair->ra_branch_id)->whereNull('revoked_at')
+            ->whereNotNull('paired_at')->orderBy('name')->get(['id', 'name', 'last_seen_at']);
+        $recent = DB::table('ra_signature_requests')->where('ra_shop_id', $shop)->where('ra_repair_id', $repair->id)->orderByDesc('id')->limit(10)
+            ->get(['id', 'quote_version', 'amount_pence', 'status', 'signed_name', 'signed_at', 'expires_at']);
+        return view('ra.extras.signature_send', compact('repair', 'quote', 'displays', 'recent'));
     }
 
     public function request(Request $r)
