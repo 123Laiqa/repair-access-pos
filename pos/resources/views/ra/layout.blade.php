@@ -279,6 +279,8 @@
                 @endif
                 @if(in_array(auth()->user()->ra_role,['owner','manager','cashier'],true))
                     <a href="{{ route('ra.fast_repair') }}" class="nav-link {{ request()->routeIs('ra.fast_repair*') ? 'active' : '' }}"><span class="nav-icon">＋</span> New Repair</a>
+                @elseif(auth()->user()->ra_role === 'technician' && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-repairs'))
+                    <a href="{{ route('ra.fast_repair') }}" class="nav-link counter-action {{ request()->routeIs('ra.fast_repair*') ? 'active' : '' }}">Book Repair</a>
                 @endif
                 <a data-ra-repair-notifications href="{{ route('ra.repair_notifications.index') }}" class="nav-link {{ request()->routeIs('ra.repair_notifications.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Notifications</a>
 

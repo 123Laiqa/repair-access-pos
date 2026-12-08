@@ -18,7 +18,7 @@
     #repair-booking button,#repair-booking input,#repair-booking select,#repair-booking textarea,.rb-dialog button,.rb-dialog input,.rb-dialog select{font:inherit}
     #repair-booking button,.rb-dialog button{touch-action:manipulation}
     #repair-booking :focus-visible,.rb-dialog :focus-visible{outline:3px solid #8dbbff;outline-offset:3px}
-    #repair-booking .rb-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex:none;min-height:51px}
+    #repair-booking .rb-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex:none;min-height:37px}
     #repair-booking h1{font-size:25px;font-weight:780;letter-spacing:-.8px;line-height:1.2;margin:0 0 5px}
     #repair-booking .rb-subtitle{font-size:13px;color:var(--rb-muted);margin:0}
     #repair-booking .rb-header-link{font-size:12px;font-weight:700;color:#32669d;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:8px 12px;border:1px solid #dce7f3;border-radius:10px;background:#fff}
@@ -129,8 +129,8 @@
     #repair-booking .rb-review-context strong{font-size:12px;font-weight:700;line-height:1.4;display:block;overflow-wrap:anywhere}
     #repair-booking .rb-review-context button{background:none;border:0;padding:0;color:#5482bd;font-size:10px;font-weight:650;margin-top:3px}
     #repair-booking .rb-price-label{display:flex;justify-content:space-between;gap:10px;font-size:11px;font-weight:750;color:#536c86;margin-bottom:7px}
-    #repair-booking .rb-price-label span:last-child{font-size:10px;font-weight:400;color:#8a98a9}
-    #repair-booking .rb-price-lines{max-height:174px;overflow:auto;scrollbar-width:thin;padding-right:3px}
+    #repair-booking .rb-confirm-options{display:grid;gap:12px;align-items:start}
+    #repair-booking .rb-price-lines{display:grid;gap:0}
     #repair-booking .rb-price-row{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #edf1f7}
     #repair-booking .rb-price-row:first-child{padding-top:0}#repair-booking .rb-price-row:last-child{border-bottom:0;padding-bottom:0}
     #repair-booking .rb-price-name{flex:1;min-width:0;display:block;font-size:12px;font-weight:650;line-height:1.4;color:#536c87;margin:0;overflow-wrap:anywhere}
@@ -205,28 +205,79 @@
     }
     @media(max-height:800px) and (min-width:661px){.page:has(#repair-booking){padding-top:13px;padding-bottom:13px}#repair-booking{gap:11px}#repair-booking .rb-progress{padding-top:11px;padding-bottom:11px}#repair-booking .rb-stage{padding-top:16px;padding-bottom:16px}#repair-booking .rb-footer{padding-top:11px;padding-bottom:11px}#repair-booking .rb-step{gap:12px}#repair-booking .rb-branch-tile{min-height:56px}}
     @media(prefers-reduced-motion:reduce){#repair-booking *,#repair-booking *::before{transition:none!important;scroll-behavior:auto!important}}
-    #repair-booking .rb-selection-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 7px 7px 12px;border:1px solid #d1dfed;border-radius:11px;background:#fafcff}
+    #repair-booking .rb-selection-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:3px 5px;border:1px solid #d1dfed;border-radius:11px;background:#fafcff}
     #repair-booking .rb-selection-bar:focus-within{border-color:#76a6ee}
     #repair-booking .rb-selection-bar .rb-search-wrap{flex:1 1 210px;max-width:none}
-    #repair-booking .rb-selection-bar #repair-search{width:100%;border:0;background:transparent;box-shadow:none}
+    #repair-booking .rb-selection-bar #repair-search{width:100%;height:36px;min-height:36px;border:0;background:transparent;box-shadow:none}
+    #repair-booking .rb-selection-bar .rb-search-wrap>svg{top:9px}
+    #repair-booking .rb-selection-bar .rb-clear{top:3px}
     #repair-booking .rb-inline-selected{display:contents}
-    #repair-booking .rb-chip{display:inline-flex;align-items:center;max-width:100%;gap:5px;border-radius:8px;padding:3px 6px 3px 9px;background:#e8f1ff;font-size:12px;font-weight:650;overflow-wrap:anywhere}
+    #repair-booking .rb-chip{display:inline-flex;align-items:center;max-width:100%;min-width:0;gap:6px;border:1px solid #d5e5fc;border-radius:8px;padding:2px 3px 2px 8px;background:#eaf2ff;color:#285583;font-size:12px;font-weight:650}
+    #repair-booking .rb-chip-label{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
     #repair-booking .rb-chip button{width:25px;height:25px;min-height:25px;font-size:17px}
     #repair-booking .rb-customer-lookup{display:grid;gap:7px}
     #repair-booking .rb-technicians{display:flex;flex-wrap:wrap;gap:7px}
     #repair-booking .rb-technician{border:1px solid #dce6f1;border-radius:9px;background:#fff;color:#4e6780;padding:8px 10px;font-size:12px;font-weight:650;overflow-wrap:anywhere}
     #repair-booking .rb-technician[aria-pressed=true]{border-color:#80acef;background:#edf5ff;color:#245eac}
     #repair-booking .rb-step-search{height:auto}
-    #repair-booking .rb-results{max-height:340px}
+    #repair-booking .rb-results{flex:none;min-height:0;max-height:min(280px,33dvh)}
     #repair-booking .rb-summary-heading strong{font-size:13px;display:flex;align-items:center;gap:8px}
     @media(min-width:661px){
         .page:has(#repair-booking){height:auto;min-height:calc(100dvh - 76px);overflow:visible}
         #repair-booking .rb-workspace{max-height:none}
-        #repair-booking .rb-content{grid-template-columns:minmax(0,1fr) clamp(265px,34%,430px);align-items:stretch}
+        #repair-booking .rb-content{grid-template-columns:minmax(0,1fr) clamp(270px,38%,470px);align-items:stretch}
         #repair-booking .rb-stage,#repair-booking .rb-selected{overflow:visible}
         #repair-booking .rb-selected{flex:none}
         #repair-booking .rb-summary-bottom{margin-top:auto}
-        #repair-booking .rb-summary-content{gap:10px}
+        #repair-booking .rb-summary-content{gap:8px}
+        #repair-booking .rb-device{margin:8px 0 0}
+        #repair-booking .rb-selected-item{align-items:center;padding:5px 8px}
+        #repair-booking .rb-selected-info{display:flex;align-items:center;justify-content:space-between;gap:8px}
+        #repair-booking .rb-selected-price{margin:0;white-space:nowrap}
+        #repair-booking .rb-selected-item .rb-icon-button{margin:0}
+        #repair-booking .rb-summary-empty{min-height:65px}
+        #repair-booking .rb-field input,#repair-booking .rb-field select{height:36px;min-height:36px}
+    }
+    @media(min-width:1180px){
+        #repair-booking .rb-detail-step .rb-field-grid{grid-template-columns:minmax(0,1fr) minmax(0,.85fr) minmax(0,1.2fr)}
+        #repair-booking .rb-detail-step .rb-field-full{grid-column:auto}
+        #repair-booking .rb-confirm-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @media(min-width:661px) and (max-height:720px){
+        .page:has(#repair-booking){padding-block:9px}
+        #repair-booking{gap:7px}
+        #repair-booking .rb-header{min-height:34px}
+        #repair-booking .rb-progress{padding-block:8px}
+        #repair-booking .rb-stage,#repair-booking .rb-summary{padding-block:12px}
+        #repair-booking .rb-step{gap:9px}
+        #repair-booking .rb-selected{gap:4px}
+        #repair-booking .rb-selected-item{padding-block:3px}
+        #repair-booking .rb-summary-bottom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:8px;padding-top:9px}
+        #repair-booking .rb-summary-line,#repair-booking .rb-summary-total{display:grid;gap:1px;margin:0}
+        #repair-booking .rb-summary-total{text-align:right}
+        #repair-booking .rb-summary-total strong{font-size:19px}
+        #repair-booking .rb-price-row{padding-block:4px}
+        #repair-booking .rb-footer{padding-block:7px}
+    }
+    @media(min-width:1180px) and (max-height:720px){
+        #repair-booking .rb-price-lines:has(.rb-price-row:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+        #repair-booking .rb-price-lines:has(.rb-price-row:nth-child(4)) .rb-price-row{gap:7px;padding-block:4px}
+        #repair-booking .rb-price-lines:has(.rb-price-row:nth-child(4)) .rb-money-input{width:80px}
+    }
+    @media(max-width:660px){
+        #repair-booking .rb-content:has(.rb-summary.is-open) .rb-stage{display:none}
+        #repair-booking .rb-summary.is-open{max-height:none;flex:1;overflow:auto}
+        #repair-booking .rb-summary.is-open .rb-summary-content{flex:none;overflow:visible}
+    }
+    @media(max-width:660px) and (max-height:740px){
+        #repair-booking{gap:6px}
+        #repair-booking .rb-header{min-height:33px}
+        #repair-booking .rb-progress{padding-block:8px}
+        #repair-booking .rb-stage{padding:12px}
+        #repair-booking .rb-step{gap:9px}
+        #repair-booking .rb-summary{padding:7px 12px}
+        #repair-booking .rb-price-row{padding-block:4px}
+        #repair-booking .rb-footer{padding:8px 12px}
     }
 </style>
 <section id="repair-booking" aria-labelledby="rb-title">
@@ -261,14 +312,16 @@
                     </div>
                     </div>
                     <p id="repair-choice-error" class="rb-alert rb-inline-alert" role="alert" hidden></p>
-                    <div id="repair-results" class="rb-results" aria-label="Repair search results"></div>
+                    <div id="repair-results" class="rb-results" aria-label="Repair search results" hidden></div>
                     <div id="customer-lookup" class="rb-customer-lookup" hidden>
                         <div class="rb-field"><label for="existing-customer-search">Existing customer</label><input id="existing-customer-search" type="search" placeholder="Search by name, phone or email" autocomplete="off" aria-controls="customer-search-results"></div>
                         <p id="customer-search-status" class="rb-step-description" role="status" hidden></p>
                         <div id="customer-search-results" class="rb-match-list" hidden></div>
                         <div><button id="new-booking-customer" type="button" class="rb-add-repair">Add new customer</button></div>
                     </div>
-                    <div class="rb-search-bottom"><button type="button" id="open-add" class="rb-add-repair"><span aria-hidden="true">＋</span> Add new repair</button><span class="rb-device-hint">Multiple repairs, one device.</span></div>
+                    @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true))
+                    <div class="rb-search-bottom"><button type="button" id="open-add" class="rb-add-repair"><span aria-hidden="true">＋</span> Add new repair</button></div>
+                    @endif
                 </section>
                 <section id="rb-step-2" class="rb-step rb-detail-step" aria-labelledby="rb-heading-2" hidden>
                     <span id="rb-heading-2" class="rb-sr-only" tabindex="-1">The booking details</span>
@@ -284,7 +337,7 @@
                         </label>
                         @endforeach
                     </div></fieldset>
-                    <div class="rb-field-grid">
+                    <div class="rb-field-grid" id="customer-details">
                         <div class="rb-field"><label for="customer-name">Name <span aria-hidden="true">*</span></label><input id="customer-name" name="customer_name" maxlength="160" autocomplete="name" value="{{ old('customer_name') }}" placeholder="Customer name" required></div>
                         <div class="rb-field"><label for="customer-phone">Phone <span>(optional)</span></label><input id="customer-phone" name="customer_phone" type="tel" maxlength="40" autocomplete="tel" value="{{ old('customer_phone') }}" placeholder="Phone number"></div>
                         <div class="rb-field rb-field-full"><label for="customer-email">Email <span>(optional)</span></label><input id="customer-email" name="customer_email" type="email" maxlength="254" autocomplete="email" value="{{ old('customer_email') }}" placeholder="name@example.com"></div>
@@ -301,15 +354,17 @@
                         <div><span>Branch</span><strong id="review-branch">—</strong><button type="button" data-step-to="2">Change</button></div>
                         <div><span>Customer</span><strong id="review-customer">—</strong><button type="button" data-step-to="2">Edit details</button></div>
                     </div>
-                    <div><div class="rb-price-label"><span>Repair prices</span><span>Editable for this booking</span></div><div id="repair-prices" class="rb-price-lines"></div></div>
-                    <div class="rb-field"><div class="rb-method-label"><label for="repair-mode">Repair method</label>@if(in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.repair.settings') }}">Manage methods</a>@endif</div><select id="repair-mode" name="fulfilment_mode" required></select><p id="method-error" class="rb-method-error" hidden>No repair method is enabled for this branch. Choose another branch or ask a manager.</p></div>
-                    @if($bookingPreferences['show_technician'])
-                    <fieldset class="rb-branch-fieldset"><legend>Technician</legend><input type="hidden" id="technician" name="assigned_to"><div id="technician-cards" class="rb-technicians"></div></fieldset>
-                    @endif
+                    <div><div class="rb-price-label">Repair prices</div><div id="repair-prices" class="rb-price-lines"></div></div>
+                    <div class="rb-confirm-options">
+                        <div class="rb-field"><div class="rb-method-label"><label for="repair-mode">Repair method</label>@if(in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.repair.settings') }}">Manage methods</a>@endif</div><select id="repair-mode" name="fulfilment_mode" required></select><p id="method-error" class="rb-method-error" hidden>No repair method is enabled for this branch. Choose another branch or ask a manager.</p></div>
+                        @if($bookingPreferences['show_technician'])
+                        <fieldset class="rb-branch-fieldset"><legend>Technician</legend><input type="hidden" id="technician" name="assigned_to"><div id="technician-cards" class="rb-technicians"></div></fieldset>
+                        @endif
+                    </div>
                 </section>
             </div>
             <aside class="rb-summary" id="booking-summary" aria-label="Selected repairs">
-                <div class="rb-summary-heading"><strong>Your repairs <span id="repair-count" class="rb-count">0</span></strong><button type="button" id="summary-toggle" class="rb-summary-toggle" aria-expanded="false" aria-controls="summary-content"><span id="mobile-total">£0.00</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="rb-sr-only">Toggle selected repairs</span></button></div>
+                <div class="rb-summary-heading"><strong>Your repairs <span id="repair-count" class="rb-count">0</span></strong><button type="button" id="summary-toggle" class="rb-summary-toggle" aria-expanded="false" aria-controls="summary-content"><span id="summary-action">View</span><span id="mobile-total">£0.00</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="rb-sr-only">Toggle selected repairs</span></button></div>
                 <div class="rb-summary-content" id="summary-content">
                     <div id="selected-device" class="rb-device" hidden><svg width="16" height="18" viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="2" width="12" height="20" rx="3"/><path d="M8 5h4M9 19h2" stroke-linecap="round"/></svg><span id="selected-device-name"></span></div>
                     <ul id="selected-repairs" class="rb-selected" hidden></ul>
@@ -318,7 +373,6 @@
                         <div class="rb-summary-line"><span>Repairs</span><strong id="repair-subtotal">£0.00</strong></div>
                         <div class="rb-summary-line"><span>Method charge</span><strong id="method-charge">£0.00</strong></div>
                         <div class="rb-summary-total"><span>Total</span><strong id="summary-total">£0.00</strong></div>
-                        <p class="rb-summary-note">Payment is taken separately.</p>
                     </div>
                 </div>
             </aside>
@@ -429,9 +483,8 @@
         results.append(empty);
     }
     function showSearchPrompt() {
-        $('repair-results').hidden = state.selected.length > 0;
-        if (state.selected.length) $('repair-results').replaceChildren();
-        else emptyResults('Try “iPhone 17” or “battery”.');
+        $('repair-results').hidden = true;
+        $('repair-results').replaceChildren();
     }
     function cancelSearch() {
         clearTimeout(state.searchTimer);
@@ -454,7 +507,7 @@
         const results = $('repair-results');
         results.replaceChildren();
         if (!state.results.length) {
-            emptyResults('No repairs found', 'Try a different search, or add a new repair below.');
+            emptyResults('No repairs found', 'Try another device or repair name.');
             return;
         }
         for (const service of state.results) {
@@ -477,11 +530,10 @@
         state.results = [];
         $('clear-search').hidden = !search.value;
         if (state.query.length < 2) {
-            if (state.query.length) emptyResults('Keep typing', 'Enter at least two letters to find a repair.');
-            else showSearchPrompt();
+            showSearchPrompt();
             return;
         }
-        emptyResults('Searching repairs…', 'Checking your shop’s price list.');
+        emptyResults('Searching repairs…');
         const sequence = state.searchSequence;
         const query = state.query;
         const anchor = state.selected[0]?.id;
@@ -541,8 +593,10 @@
         setChoiceError('');
         clearErrors();
         renderSelected();
-        if (!state.selected.length) clearSearch(false);
-        else if (search.value.trim()) queueSearch(true);
+        if (!state.selected.length) {
+            clearSearch(false);
+            setSummaryOpen(false);
+        } else if (search.value.trim()) queueSearch(true);
         else showSearchPrompt();
         if (!state.selected.length && state.step !== 1) setStep(1);
         announce((service ? service.repair_name : 'Repair') + ' removed.');
@@ -560,7 +614,6 @@
         list.hidden = !state.selected.length;
         $('selected-device').hidden = !state.selected.length;
         $('selected-device-name').textContent = state.selected.length ? deviceTitle(state.selected[0]) : '';
-        $('search-description').className = state.selected.length ? 'rb-device-context' : 'rb-sr-only';
         $('search-description').textContent = state.selected.length ? 'Repairs for ' + deviceTitle(state.selected[0]) : 'Search by device model or repair.';
         search.placeholder = state.selected.length ? 'Search another repair, e.g. battery…' : 'Search device or repair…';
         for (const [index, item] of state.selected.entries()) {
@@ -577,10 +630,12 @@
             remove.addEventListener('click', () => removeService(item.id));
             row.append(info, remove);
             list.append(row);
-            const chip = element('span', 'rb-chip', item.repair_name);
+            const chip = element('span', 'rb-chip');
+            const fullName = [deviceTitle(item), item.repair_name].filter(Boolean).join(' — ');
+            chip.append(element('span', 'rb-chip-label', fullName));
             const removeChip = element('button', 'rb-icon-button', '×');
             removeChip.type = 'button';
-            removeChip.setAttribute('aria-label', 'Remove ' + item.repair_name + ' from search');
+            removeChip.setAttribute('aria-label', 'Remove ' + fullName + ' from search');
             removeChip.addEventListener('click', () => { removeService(item.id); search.focus(); });
             chip.append(removeChip);
             chips.append(chip);
@@ -699,6 +754,7 @@
     }
     function setStep(step, focus = true) {
         state.step = step;
+        setSummaryOpen(false);
         for (let number = 1; number <= 3; number++) $('rb-step-' + number).hidden = step !== number;
         updateReview();
         updateControls();
@@ -746,7 +802,7 @@
         if (step === 1 && !state.selected.length) errors.services = ['Add at least one repair to continue.'];
         if (step === 2) {
             if (!currentBranch()) errors.branch_id = ['Choose a branch.'];
-            if (!$('customer-name').value.trim() && !$('customer-id').value) errors.customer_name = ['Select an existing customer or enter a customer name.'];
+            if (!$('customer-name').value.trim() && !$('customer-id').value) errors.customer_name = ['Choose an existing customer or enter a customer name.'];
             const email = $('customer-email');
             if (email.value && !email.validity.valid) errors.customer_email = ['Enter a valid email address.'];
             if ($('booking-status-email').checked && !email.value.trim()) errors.customer_email = ['Add an email address for repair status updates.'];
@@ -795,6 +851,7 @@
                 $('customer-name').value = customer.name || '';
                 $('customer-phone').value = customer.phone || '';
                 $('customer-email').value = customer.email || '';
+                customerSearch.value = customer.name || '';
                 $('booking-status-email').checked = false;
                 updateReview();
                 clearErrors();
@@ -865,17 +922,28 @@
             if (error.name !== 'AbortError') customerSearchStatus('Customer search is unavailable. Try again shortly.');
         }
     }
+    function clearSelectedCustomer() {
+        clearCustomerMatch();
+        for (const field of ['customer-name', 'customer-phone', 'customer-email']) $(field).value = '';
+        updateReview();
+    }
     customerSearch.addEventListener('input', () => {
         resetCustomerSearch();
+        if ($('customer-id').value) clearSelectedCustomer();
         const query = customerSearch.value.trim();
         if (query.length >= 2) customerTimer = setTimeout(() => lookupCustomers(query), 250);
     });
+    customerSearch.addEventListener('keydown', event => {
+        if (event.key === 'Escape') resetCustomerSearch();
+        if (event.key === 'ArrowDown') {
+            const first = $('customer-search-results').querySelector('button');
+            if (first) { event.preventDefault(); first.focus(); }
+        }
+    });
     $('new-booking-customer').addEventListener('click', () => {
-        clearCustomerMatch();
-        for (const field of ['customer-name','customer-phone','customer-email']) $(field).value = '';
+        clearSelectedCustomer();
         customerSearch.value = '';
         resetCustomerSearch();
-        updateReview();
         goToStep(2);
         $('customer-name').focus();
     });
@@ -993,7 +1061,7 @@
     function closeAdd() {
         if (state.savingRepair) return;
         $('add-repair-dialog').close();
-        $('open-add').focus();
+        $('open-add')?.focus();
     }
     async function saveRepair() {
         if (state.savingRepair) return;
@@ -1060,15 +1128,19 @@
     $('repair-mode').addEventListener('change', () => { renderTotals(); clearErrors(); });
     ['customer-name', 'customer-phone', 'customer-email'].forEach(id => $(id).addEventListener('input', () => {
         clearCustomerMatch();
+        customerSearch.value = '';
         $(id).removeAttribute('aria-invalid');
         updateReview();
     }));
-    $('summary-toggle').addEventListener('click', () => {
-        const open = !$('booking-summary').classList.contains('is-open');
+    function setSummaryOpen(open) {
         $('booking-summary').classList.toggle('is-open', open);
         $('summary-toggle').setAttribute('aria-expanded', String(open));
+        $('summary-action').textContent = open ? 'Close' : 'View';
+    }
+    $('summary-toggle').addEventListener('click', () => {
+        setSummaryOpen(!$('booking-summary').classList.contains('is-open'));
     });
-    $('open-add').addEventListener('click', prepareAdd);
+    $('open-add')?.addEventListener('click', prepareAdd);
     $('cancel-add').addEventListener('click', closeAdd);
     $('close-add').addEventListener('click', closeAdd);
     $('add-type').addEventListener('change', fillBrands);

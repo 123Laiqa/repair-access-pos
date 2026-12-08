@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\RaCounterBookingEmail;
+use App\Support\RaCounterBookingAccess;
 use App\Services\RaCustomerRecords;
 use App\Models\{RaBranch, RaShop};
 use Illuminate\Http\JsonResponse;
@@ -76,7 +77,9 @@ class RaFastRepairController extends Controller
     /** Search only this shop's active repair services; longest model prefix resolves the typed model. */
     public function search(Request $request): JsonResponse
     {
-        $shop=$this->shop($request,['owner','manager','cashier']);
+        $branches = RaCounterBookingAccess::branches($request);
+        abort_unless($request->user()->ra_role === 'owner' || $branches->exists(), 403);
+        $shop = (int) $request->user()->ra_shop_id;
         $data=$request->validate(['q'=>'nullable|string|max:220','device_service_id'=>'nullable|integer|min:1']);
         $input=trim($data['q']??'');
         if (!empty($data['device_service_id'])) return $this->searchSelectedDevice($shop,(int)$data['device_service_id'],$input);
@@ -303,14 +306,18 @@ class RaFastRepairController extends Controller
 
     public function quickPage(Request $request)
     {
-        $shop=$this->shop($request,['owner','manager','cashier']);
-        $branches=$this->allowedBranches($request,['owner','manager','cashier']);
+        $branches = RaCounterBookingAccess::branches($request)->orderBy('name')->get();
+        abort_unless($request->user()->ra_role === 'owner' || $branches->isNotEmpty(), 403);
+        $shop = (int) $request->user()->ra_shop_id;
         if ($request->has('customer_search')) {
             $data = $request->validate(['customer_search' => ['required', 'string', 'min:2', 'max:100'], 'branch_id' => ['required', 'integer']]);
             abort_unless($branches->contains('id', (int) $data['branch_id']), 403);
             $term = trim($data['customer_search']);
+            if (mb_strlen($term) < 2) return response()->json([])->header('Cache-Control', 'private, no-store');
             $pattern = '%' . strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
             $customers = DB::table('ra_customers')->where('ra_shop_id', $shop)
+                ->whereNotIn('id', DB::table('ra_counter_walk_in_customers')
+                    ->where('ra_shop_id', $shop)->select('ra_customer_id'))
                 ->where(function ($query) use ($pattern) {
                     $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])
                         ->orWhereRaw("phone LIKE ? ESCAPE '!'", [$pattern])
@@ -318,11 +325,11 @@ class RaFastRepairController extends Controller
                 })->orderBy('name')->orderBy('id')->limit(12)->get(['id', 'name', 'phone', 'email']);
             return response()->json($customers)->header('Cache-Control', 'private, no-store');
         }
-        $technicians=DB::table('users')->where('ra_shop_id',$shop)->where('ra_role','technician')
-            ->where('ra_status','active')->whereNull('deleted_at')->orderBy('name')->get(['id','name']);
         $assignments=DB::table('ra_branch_user')->where('ra_shop_id',$shop)
-            ->whereIn('ra_branch_id',$branches->pluck('id'))->whereIn('user_id',$technicians->pluck('id'))
-            ->get(['user_id','ra_branch_id'])->groupBy('user_id');
+            ->whereIn('ra_branch_id',$branches->pluck('id'))->get(['user_id','ra_branch_id'])->groupBy('user_id');
+        $technicians=DB::table('users')->where('ra_shop_id',$shop)->where('ra_role','technician')
+            ->whereIn('id',$assignments->keys())->where('ra_status','active')->whereNull('deleted_at')
+            ->orderBy('name')->orderBy('id')->get(['id','name']);
         foreach ($technicians as $technician) {
             $technician->branch_ids=$assignments->get($technician->id,collect())->pluck('ra_branch_id')->map(fn($id)=>(int)$id)->values()->all();
         }
@@ -359,7 +366,8 @@ class RaFastRepairController extends Controller
 
     public function quickCreate(Request $request)
     {
-        $shop=$this->shop($request,['owner','manager','cashier']);
+        $branches = RaCounterBookingAccess::branches($request);
+        $shop = (int) $request->user()->ra_shop_id;
         $data=$request->validate([
             'branch_id'=>'required|integer','service_id'=>'required_without:services|nullable|integer|min:1',
             'counter_booking_key'=>'required_with:services|required_if:booking_email_receipt,1|required_if:repair_status_consent,1|nullable|uuid',
@@ -375,7 +383,8 @@ class RaFastRepairController extends Controller
             'services.*.repair_price'=>'required|string|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'walk_in'=>'nullable|boolean',
         ]);
-        $branch=$this->branch($request,(int)$data['branch_id'],['owner','manager','cashier']);
+        $branch = $branches->whereKey((int) $data['branch_id'])->first();
+        abort_unless($branch, 403, 'This branch is not assigned to your account.');
         $lineInput=isset($data['services']) ? array_values($data['services'])
             : [['service_id'=>$data['service_id'],'repair_price'=>(string)$data['repair_price']]];
         if (empty($data['customer_id']) && empty($data['walk_in']) && !trim((string)($data['customer_name']??''))) {
@@ -389,7 +398,7 @@ class RaFastRepairController extends Controller
             $key = $data['counter_booking_key'] ?? null;
             $fingerprint = hash('sha256',json_encode([$request->user()->id,$data],JSON_THROW_ON_ERROR));
             if ($key && ($original=RaCounterBookingEmail::replay($shop,$key,$fingerprint)) !== null) return $original;
-            $branch=$this->branch($request,(int)$branch->id,['owner','manager','cashier']);
+            RaCounterBookingAccess::branch($request, (int) $branch->id);
             $ids=array_map(fn($line)=>(int)$line['service_id'],$lineInput);
             $services=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('is_active',true)
                 ->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -470,9 +479,19 @@ class RaFastRepairController extends Controller
             }
             throw $exception;
         }
-        if ($request->expectsJson()) return response()->json(['repair_id'=>$ticketId,'redirect_url'=>route('ra.repairs.show',$ticketId)],201)
-            ->header('Cache-Control','no-store, private');
-        return redirect()->route('ra.repairs.show',$ticketId)->with('message','Repair booked. Assign or update the job as needed.');
+        $ticketRoute = route('ra.repairs.show', $ticketId);
+        $message = 'Repair booked.';
+        if ($request->user()->ra_role === 'technician' && !DB::table('ra_repairs')->where('ra_shop_id', $shop)
+            ->where('id', $ticketId)->where('assigned_to', $request->user()->id)->exists()) {
+            $ticketRoute = route('ra.fast_repair');
+            $message = 'Repair #' . $ticketId . ' booked.';
+        }
+        if ($request->expectsJson()) {
+            if ($request->hasSession()) $request->session()->flash('message', $message);
+            return response()->json(['repair_id'=>$ticketId,'redirect_url'=>$ticketRoute],201)
+                ->header('Cache-Control','no-store, private');
+        }
+        return redirect()->to($ticketRoute)->with('message', $message);
     }
 
     /** Anonymous bookings reuse only an explicit mapping, never a contact guessed by name. */
@@ -500,13 +519,13 @@ class RaFastRepairController extends Controller
                     && trim((string)$contact->address)==='' && trim((string)$contact->notes)==='') return (int)$contact->id;
                 // A contact edited elsewhere is no longer an anonymous placeholder; leave it untouched.
             }
-            $id=app(RaCustomerRecords::class)->save($request,null,['name'=>'Walk-in customer'])['customer_id'];
+            $id=app(RaCustomerRecords::class)->createForBooking($request,(int)$data['branch_id'],['name'=>'Walk-in customer'])['customer_id'];
             DB::table('ra_counter_walk_in_customers')->updateOrInsert(['ra_shop_id'=>$shop],
                 ['ra_customer_id'=>$id,'created_at'=>now(),'updated_at'=>now()]);
             $this->audit($request,$shop,'counter.walk_in_customer_created',['customer_id'=>$id]);
             return (int)$id;
         }
-        return (int)app(RaCustomerRecords::class)->save($request,null,[
+        return (int)app(RaCustomerRecords::class)->createForBooking($request,(int)$data['branch_id'],[
             'name'=>$name!=='' ? $name : 'Walk-in customer','phone'=>$phone!=='' ? $phone : null,'email'=>$email!=='' ? $email : null,
         ])['customer_id'];
     }
@@ -516,11 +535,11 @@ class RaFastRepairController extends Controller
     {
         $name=trim((string)($data['customer_name']??''));
         if ($name==='' && !empty($data['customer_id'])) $name=(string)DB::table('ra_customers')->where('ra_shop_id',$shop)->where('id',$data['customer_id'])->value('name');
-        $review=app(RaCustomerRecords::class)->review($request,[
+        $matches=app(RaCustomerRecords::class)->matchingForBooking($request,(int)$data['branch_id'],[
             'name'=>$name!=='' ? $name : 'Walk-in customer','phone'=>$data['customer_phone']??null,'email'=>$data['customer_email']??null,
         ]);
         $anonymousId=(int)DB::table('ra_counter_walk_in_customers')->where('ra_shop_id',$shop)->value('ra_customer_id');
-        $selectable=array_values(array_filter($review['matches'],static fn($match)=>(int)$match['customer']->id!==$anonymousId));
+        $selectable=array_values(array_filter($matches,static fn($match)=>(int)$match['customer']->id!==$anonymousId));
         $matches=array_map(static fn($match)=>[
             'id'=>(int)$match['customer']->id,'name'=>$match['customer']->name,
             'phone'=>$match['customer']->phone,'email'=>$match['customer']->email,'matched_fields'=>$match['fields'],
