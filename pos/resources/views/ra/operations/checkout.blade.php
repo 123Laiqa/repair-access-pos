@@ -16,6 +16,9 @@ Collect the full price of the replacement below. The original return and this ne
 @if($exchangeContext ?? null)<input type="hidden" name="original_return_id" value="{{ $exchangeContext['return_id'] }}">@endif
 <div class="field"><label for="ra-checkout-branch">Branch *</label><select name="branch_id" id="ra-checkout-branch" required>@unless($exchangeContext ?? null)<option value="">Select branch</option>@endunless @foreach($branches as $b)<option value="{{ $b->id }}" @selected((string)old('branch_id',$exchangeContext['branch_id']??($branches->contains('id',(int)request('branch')) ? (int)request('branch') : ($branches->count() === 1 ? $branches->first()->id : ''))) === (string)$b->id)>{{ $b->name }}</option>@endforeach</select></div>
 <div class="field"><label for="ra-checkout-customer">{{ ($exchangeContext['customer_id'] ?? null) ? 'Original customer' : 'Customer (optional for a fully paid sale)' }}</label><select name="customer_id" id="ra-checkout-customer">@unless($exchangeContext['customer_id'] ?? null)<option value="">Walk-in / no customer</option>@endunless @foreach($customers as $c)<option value="{{ $c->id }}" @selected((string)old('customer_id',$selectedCustomerId??'') === (string)$c->id)>{{ $c->name }} — {{ $c->phone }}</option>@endforeach</select></div>
+@if(($tenderOptions['seller'] ?? false) && $sellers->isNotEmpty())
+<div class="field"><label for="ra-checkout-seller">Sold by (for staff commission)</label><select name="sold_by_user_id" id="ra-checkout-seller"><option value="">Not attributed</option>@foreach($sellers as $u)<option value="{{ $u->id }}" data-branches="{{ $u->branches }}" @selected((string)old('sold_by_user_id', auth()->id()) === (string)$u->id)>{{ $u->name }}</option>@endforeach</select><small class="field-help">Only staff who work at the chosen branch are listed. The commission rate in force today is saved with the sale.</small></div>
+@endif
 <hr class="separator"><h2>2. Add items</h2>
 <div class="panel" style="padding:16px;margin:12px 0" aria-label="Find a product">
 <div class="field"><label for="ra-cart-search">Search or scan a product</label><input type="search" id="ra-cart-search" maxlength="180" autocomplete="off" placeholder="Name, SKU, barcode or full IMEI / serial" aria-describedby="ra-cart-search-help ra-cart-search-status" @disabled($branches->isEmpty())></div>
@@ -25,7 +28,23 @@ Collect the full price of the replacement below. The original return and this ne
 <div id="ra-cart-search-results" style="max-height:420px;overflow-y:auto" aria-label="Product search results"></div>
 </div>
 <div id="ra-cart-items"></div><div class="quick"><button class="btn soft small" type="button" id="ra-add-item">＋ Add cart item</button><a class="btn light small" href="{{ route('ra.products') }}">Add product</a></div>
-<hr class="separator"><h2>3. Record payment</h2><div class="field"><label for="ra-method">Payment method *</label><select name="payment_method" id="ra-method"><option value="cash" @selected(old('payment_method','cash')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card — manually recorded (no online charge)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer — manually recorded</option><option value="split_recorded" @selected(old('payment_method')==='split_recorded')>Split payments / balance due</option></select></div>
+<hr class="separator"><h2>3. Record payment</h2><div class="field"><label for="ra-method">Payment method *</label><select name="payment_method" id="ra-method"><option value="cash" @selected(old('payment_method','cash')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card — manually recorded (no online charge)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer — manually recorded</option><option value="split_recorded" @selected(old('payment_method')==='split_recorded')>Split payments / balance due</option>@if($tenderOptions['gift_card'] ?? false)<option value="gift_card" @selected(old('payment_method')==='gift_card')>Gift card</option>@endif @if($tenderOptions['loyalty_points'] ?? false)<option value="loyalty_points" @selected(old('payment_method')==='loyalty_points')>Loyalty points</option>@endif</select></div>
+@php $restOptions = ['' => 'Nothing left to pay', 'cash' => 'Cash', 'card_recorded' => 'Card — recorded', 'bank_transfer_recorded' => 'Bank transfer — recorded']; @endphp
+@if($tenderOptions['gift_card'] ?? false)
+<fieldset id="ra-gift-box" class="panel" style="padding:16px;margin:12px 0" hidden disabled><legend>Gift card</legend>
+<div class="form-grid"><div class="field"><label for="ra-gift-code">Gift card code *</label><input name="gift_card_code" id="ra-gift-code" maxlength="40" autocomplete="off" value="{{ old('gift_card_code') }}" placeholder="Scan or type the card code"></div>
+<div class="field"><label>&nbsp;</label><button type="button" class="btn soft small" id="ra-gift-check">Check balance</button></div></div>
+<p class="tiny" id="ra-gift-status" role="status" aria-live="polite">The card pays as much of the total as its balance allows.</p>
+<div class="field"><label for="ra-gift-rest">Pay any remainder by</label><select name="gift_card_rest_method" id="ra-gift-rest">@foreach($restOptions as $v => $l)<option value="{{ $v }}" @selected((string)old('gift_card_rest_method') === (string)$v)>{{ $l }}</option>@endforeach</select><small class="field-help">If the card balance is lower than the total, choose how the rest is paid.</small></div>
+</fieldset>
+@endif
+@if($tenderOptions['loyalty_points'] ?? false)
+<fieldset id="ra-loyalty-box" class="panel" style="padding:16px;margin:12px 0" hidden disabled><legend>Loyalty points</legend>
+<p class="tiny" id="ra-loyalty-status" role="status" aria-live="polite">Choose the customer first to see their points.</p>
+<div class="field"><label for="ra-loyalty-points">Points to redeem *</label><input name="redeem_points" id="ra-loyalty-points" type="number" min="1" step="1" value="{{ old('redeem_points') }}"></div>
+<div class="field"><label for="ra-loyalty-rest">Pay any remainder by</label><select name="rest_method" id="ra-loyalty-rest">@foreach($restOptions as $v => $l)<option value="{{ $v }}" @selected((string)old('rest_method') === (string)$v)>{{ $l }}</option>@endforeach</select></div>
+</fieldset>
+@endif
 @php $raTerminals = \Illuminate\Support\Facades\Schema::hasTable('ra_card_terminals') ? app(\App\Services\RaCardTerminals::class)->terminals((int) auth()->user()->ra_shop_id, true) : collect(); @endphp
 @if($raTerminals->isNotEmpty())
 <fieldset id="ra-terminal-box" class="panel" style="padding:16px;margin:12px 0" hidden><legend>Card terminal</legend>
@@ -84,7 +103,7 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
 @if(($stripeCheckoutAvailable ?? false) && !($exchangeContext ?? null))
 <hr class="separator"><h3>Secure online card payment</h3>
 <p class="tiny">Secure online card checkout collects the full cart total. Use it only when no payment has already been taken for this cart. Stock is held while payment is pending; the receipt is recorded after payment is verified.</p>
-<p class="tiny" id="ra-secure-card-warning" hidden>Secure online card checkout cannot be combined with split payments or a balance due. Choose a single payment method above to use this full-payment option.</p>
+<p class="tiny" id="ra-secure-card-warning" hidden>Secure online card checkout cannot be combined with split payments, a balance due, a gift card or loyalty points. Choose cash, card or bank transfer above to use this full-payment option.</p>
 <button id="ra-secure-card" data-unavailable="{{ ($branches->isEmpty() || $products->isEmpty()) ? '1' : '0' }}" class="btn soft" type="submit" formaction="{{ route('ra.stripe.checkout.start') }}" @disabled($branches->isEmpty() || $products->isEmpty() || old('payment_method')==='split_recorded')>Continue to secure card payment</button>
 @endif
 </form></div>
@@ -176,10 +195,15 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
      const split=paymentMethod.value==='split_recorded';
      tenderSection.hidden=!split;
      tenderSection.disabled=!split;
-     document.getElementById('ra-cash-box').hidden=paymentMethod.value!=='cash';
-     document.getElementById('ra-tendered').disabled=paymentMethod.value!=='cash';
+     const m=paymentMethod.value,giftBox=document.getElementById('ra-gift-box'),loyaltyBox=document.getElementById('ra-loyalty-box');
+     if(giftBox){giftBox.hidden=m!=='gift_card';giftBox.disabled=m!=='gift_card';}
+     if(loyaltyBox){loyaltyBox.hidden=m!=='loyalty_points';loyaltyBox.disabled=m!=='loyalty_points';}
+     const restCash=(m==='gift_card'&&document.getElementById('ra-gift-rest')?.value==='cash')||(m==='loyalty_points'&&document.getElementById('ra-loyalty-rest')?.value==='cash');
+     document.getElementById('ra-cash-box').hidden=!(m==='cash'||restCash);
+     document.getElementById('ra-tendered').disabled=!(m==='cash'||restCash);
      const secureCard=document.getElementById('ra-secure-card');
-     if(secureCard){secureCard.disabled=split || secureCard.dataset.unavailable==='1';document.getElementById('ra-secure-card-warning').hidden=!split;}
+     const notSingle=split||m==='gift_card'||m==='loyalty_points';
+     if(secureCard){secureCard.disabled=notSingle || secureCard.dataset.unavailable==='1';document.getElementById('ra-secure-card-warning').hidden=!notSingle;}
      refreshTenderTotals();
  }
  function addTender(saved={}){
@@ -456,6 +480,40 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
  if(savedTenders.length)savedTenders.forEach(addTender); else addTender();
  if(savedItems.length)savedItems.forEach(add); else add();
  refreshPaymentMode();
+})();
+</script>
+<script>
+(()=>{
+ const method=document.getElementById('ra-method'),branch=document.getElementById('ra-checkout-branch'),customer=document.getElementById('ra-checkout-customer');
+ const kick=()=>method.dispatchEvent(new Event('change'));
+ ['ra-gift-rest','ra-loyalty-rest'].forEach(id=>document.getElementById(id)?.addEventListener('change',kick));
+ const money=p=>'£'+(p/100).toFixed(2);
+ const giftBtn=document.getElementById('ra-gift-check');
+ if(giftBtn){const code=document.getElementById('ra-gift-code'),status=document.getElementById('ra-gift-status');
+  giftBtn.addEventListener('click',async()=>{const c=code.value.trim();if(!c){status.textContent='Enter the card code first.';return;}
+   status.textContent='Checking…';
+   try{const r=await fetch(@json(route('ra.gift-cards.lookup'))+'?code='+encodeURIComponent(c),{headers:{Accept:'application/json'}});
+    const j=await r.json().catch(()=>({}));
+    if(r.status===404){status.textContent='No gift card found with that code.';return;}
+    if(!r.ok){status.textContent=j.message||'The card could not be checked.';return;}
+    status.textContent=j.usable?('Card ending '+j.code_last4+': balance '+money(j.balance_pence)+(j.expires_on?', expires '+j.expires_on:'')+'.'):('Card ending '+j.code_last4+' cannot be used ('+j.status+(j.expires_on?', expiry '+j.expires_on:'')+').');
+   }catch(e){status.textContent='The card could not be checked. Try again.';}});}
+ const lstatus=document.getElementById('ra-loyalty-status');
+ if(lstatus){const pts=document.getElementById('ra-loyalty-points');const base=@json(url('/pos/loyalty/customers'));let gen=0;
+  const load=async()=>{if(method.value!=='loyalty_points')return;const id=customer.value;const g=++gen;
+   if(!id){lstatus.textContent='Choose the customer first to see their points.';pts.removeAttribute('max');return;}
+   lstatus.textContent='Loading points…';
+   try{const r=await fetch(base+'/'+encodeURIComponent(id),{headers:{Accept:'application/json'}});const j=await r.json().catch(()=>({}));if(g!==gen)return;
+    if(!r.ok){lstatus.textContent=j.message||'Points could not be loaded.';return;}
+    pts.max=Math.max(0,j.points);
+    lstatus.textContent=j.points+' points available (worth '+money(j.value_pence)+').'+(j.can_redeem?'':' Not enough points to redeem yet.');
+   }catch(e){if(g===gen)lstatus.textContent='Points could not be loaded. Try again.';}};
+  method.addEventListener('change',load);customer.addEventListener('change',load);load();}
+ const seller=document.getElementById('ra-checkout-seller');
+ if(seller){const filter=()=>{const b=branch.value;let keep=false;
+   [...seller.options].forEach(o=>{if(!o.value)return;const ok=!b||o.dataset.branches==='all'||o.dataset.branches.split(',').includes(b);o.hidden=!ok;o.disabled=!ok;if(ok&&o.selected)keep=true;});
+   if(!keep&&seller.value)seller.value='';};
+  branch.addEventListener('change',filter);filter();}
 })();
 </script>
 @endsection

@@ -429,7 +429,20 @@ class RaOperationsController extends Controller
         // its completion atomically with the sale, not in the browser session.
         $checkoutToken=(string)\Illuminate\Support\Str::uuid();
         $stripeCheckoutAvailable = app(\App\Services\RaStripePaymentService::class)->creationAvailable($shopId);
-        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId'));
+        $tenderOptions = [
+            'gift_card' => \App\Support\RaShopFeatures::allows($shopId, 'gift-cards'),
+            'loyalty_points' => \App\Support\RaShopFeatures::allows($shopId, 'loyalty-points'),
+            'seller' => \App\Support\RaShopFeatures::allows($shopId, 'staff-commissions'),
+        ];
+        $sellers = collect();
+        if ($tenderOptions['seller']) {
+            $assigned = DB::table('ra_branch_user')->where('ra_shop_id', $shopId)->get(['user_id', 'ra_branch_id'])->groupBy('user_id');
+            $sellers = DB::table('users')->where('ra_shop_id', $shopId)->where('ra_status', 'active')->whereNull('deleted_at')
+                ->orderBy('name')->get(['id', 'name', 'ra_role'])
+                ->map(fn ($u) => (object) ['id' => (int) $u->id, 'name' => $u->name,
+                    'branches' => $u->ra_role === 'owner' ? 'all' : ($assigned->get($u->id)?->pluck('ra_branch_id')->map(fn ($b) => (int) $b)->implode(',') ?? '')]);
+        }
+        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers'));
     }
 
     public function completeSale(Request $request)
