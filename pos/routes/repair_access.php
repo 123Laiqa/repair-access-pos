@@ -333,6 +333,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/purchase-orders', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'create'])->name('ra.po.create');
     Route::get('/pos/purchase-orders/{id}', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'show'])->whereNumber('id')->name('ra.po.show');
     Route::post('/pos/purchase-orders/{id}/status', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'status'])->whereNumber('id')->name('ra.po.status');
+    Route::post('/pos/purchase-orders/{id}/expected-delivery', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'expectedDelivery'])->whereNumber('id')->name('ra.po.expected-delivery');
 });
 
 // P14 GOODS RECEIVING - ADDITIVE

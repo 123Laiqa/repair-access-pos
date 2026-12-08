@@ -6,7 +6,7 @@
 .retail-receiving{min-width:0}.retail-receiving .card,.retail-receiving .table-wrap{min-width:0;max-width:100%}.retail-receiving .table-wrap:focus-visible{outline:3px solid #85b9fb;outline-offset:3px}.retail-receiving td{overflow-wrap:anywhere}.retail-receiving form{min-width:185px}.retail-receiving form label{margin-bottom:10px}.retail-receiving input[type=number]{max-width:100px;display:block}.retail-receiving .btn{white-space:normal}.retail-receiving h1,.retail-receiving p{overflow-wrap:anywhere}
 </style>
 <div class="retail-receiving">
-<div class="pagehead"><div><div class="eyebrow">Stock purchasing</div><h1>Goods received</h1><p class="sub">{{ $o->reference }} · {{ ucfirst($o->status) }} · Branch #{{ $o->ra_branch_id }}</p></div><a class="btn soft" href="{{ route('ra.po.show',$o->id) }}">Purchase order</a></div>
+<div class="pagehead"><div><div class="eyebrow">Stock purchasing</div><h1>Goods received</h1><p class="sub">{{ $o->reference }} · {{ ucfirst($o->status) }} · Branch #{{ $o->ra_branch_id }} · Expected delivery: {{ !empty($o->expected_delivery_on) ? \Illuminate\Support\Carbon::parse($o->expected_delivery_on)->format('j M Y') : 'not set' }}</p></div><a class="btn soft" href="{{ route('ra.po.show',$o->id) }}">Purchase order</a></div>
 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
 <section class="card" aria-labelledby="receive-goods-heading"><h2 id="receive-goods-heading">Receive delivered items</h2><p>Check the delivered items, then confirm the quantity received. This adds them to branch stock and leaves payments unchanged.</p>
