@@ -169,4 +169,24 @@ class RaStripeSettingsController extends Controller
             ? 'Online checkout is enabled for the approved mode. Provider acceptance remains your recorded operational responsibility.'
             : 'New online checkout is disabled. Existing payment attempts still need reconciliation.');
     }
+
+    /** Owner sets how long new payment links stay open. Empty restores the default. Existing links are unchanged. */
+    public function linkExpiry(Request $request)
+    {
+        $shop = $this->owner($request);
+        $data = $request->validate(['payment_link_minutes' => 'nullable|integer|min:'.RaStripePaymentService::LINK_MIN_MINUTES
+            .'|max:'.RaStripePaymentService::LINK_MAX_MINUTES]);
+        $minutes = isset($data['payment_link_minutes']) ? (int) $data['payment_link_minutes'] : null;
+        DB::transaction(function () use ($request, $shop, $minutes) {
+            $old = DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->value('payment_link_minutes');
+            DB::table('ra_shops')->where('id', $shop)->update(['payment_link_minutes' => $minutes, 'updated_at' => now()]);
+            DB::table('ra_audit_logs')->insert(['actor_id' => $request->user()->id, 'ra_shop_id' => $shop,
+                'action' => 'stripe.link_expiry_changed', 'details' => json_encode(['from' => $old, 'to' => $minutes]),
+                'created_at' => now(), 'updated_at' => now()]);
+        }, 3);
+        $effective = app(RaStripePaymentService::class)->linkMinutes($shop);
+        return $request->expectsJson()
+            ? response()->json(['payment_link_minutes' => $minutes, 'effective_minutes' => $effective])
+            : redirect()->route('ra.stripe.settings')->with('message', 'New payment links will stay open for '.$effective.' minutes. Links already sent keep their time.');
+    }
 }
