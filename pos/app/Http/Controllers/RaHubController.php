@@ -74,6 +74,24 @@ class RaHubController extends Controller
         $u = $this->member($r, ['owner', 'manager']);
         $portal = app(RaCrmPortal::class);
         $res = $portal->configured() ? $portal->get($u, 'tips') : ['ok' => false, 'data' => null, 'error' => 'not_configured', 'stale' => false, 'synced_at' => null];
-        return view('ra.hubs.tips', ['res' => $res]);
+        // Marketing idea filters. Branch choices are only the branches this person may use.
+        $branchQuery = \Illuminate\Support\Facades\DB::table('ra_branches')->where('ra_shop_id', $u->ra_shop_id)->where('is_active', true)->whereNull('deleted_at');
+        if ($u->ra_role !== 'owner') {
+            $branchQuery->whereIn('id', \Illuminate\Support\Facades\DB::table('ra_branch_user')->where('ra_shop_id', $u->ra_shop_id)->where('user_id', $u->id)->select('ra_branch_id'));
+        }
+        $branches = $branchQuery->orderBy('name')->get(['id', 'name']);
+        $filters = $r->validate(['topic' => 'nullable|string|max:60', 'channel' => 'nullable|string|max:30|regex:/^[a-z_]+$/',
+            'branch_id' => 'nullable|integer']);
+        abort_if(!empty($filters['branch_id']) && !$branches->contains('id', (int) $filters['branch_id']), 403, 'Branch access denied.');
+        $all = \App\Support\RaTipFilters::permitted(collect($res['ok'] ? ($res['data'] ?? []) : [])->filter(fn ($t) => is_array($t))->values(),
+            $branches->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $shown = \App\Support\RaTipFilters::apply($all, $filters);
+        $active = array_filter($filters, fn ($v) => $v !== null && $v !== '');
+        if ($r->expectsJson()) {
+            return response()->json(['ok' => $res['ok'], 'filters' => $active, 'options' => \App\Support\RaTipFilters::options($all),
+                'tips' => $shown->values(), 'total' => $all->count()]);
+        }
+        return view('ra.hubs.tips', ['res' => $res, 'tips' => $shown, 'allCount' => $all->count(), 'filters' => $active,
+            'options' => \App\Support\RaTipFilters::options($all), 'branches' => $branches]);
     }
 }
