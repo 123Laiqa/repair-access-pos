@@ -548,6 +548,7 @@ require __DIR__.'/ra_w99_routes.php';
 
 require __DIR__.'/ra_w128_website_apis.php';
 require __DIR__.'/ra_manage_features.php';
+require __DIR__.'/ra_migration_preflight.php';
 
 Route::middleware('auth')->controller(\App\Http\Controllers\RaMasterCatalogueController::class)->group(function () {
     Route::get('/admin/master-catalogue','manage')->name('ra.master.manage');

@@ -57,6 +57,21 @@ class RaIdentityAccessTest extends TestCase
 
     // ---------- MFA ----------
 
+    public function test_staff_portal_allows_identity_pages_without_allowing_operator_or_unknown_account_paths(): void
+    {
+        config([
+            'ra_portals.enabled' => true,
+            'ra_portals.staff_host' => 'staff.example.test',
+            'ra_portals.operator_host' => 'operator.example.test',
+        ]);
+
+        $this->actingAs($this->owner);
+        $this->get('https://staff.example.test/account/two-step/setup')->assertOk()->assertSee('Set up two-step sign-in');
+        $this->get('https://staff.example.test/account/unknown')->assertNotFound();
+        $this->get('https://staff.example.test/admin/growth')->assertNotFound();
+        $this->get('https://unknown.example.test/account/two-step/setup')->assertNotFound();
+    }
+
     public function test_first_login_must_enrol_and_only_setup_and_sign_out_are_open(): void
     {
         $this->login('owner@example.test');

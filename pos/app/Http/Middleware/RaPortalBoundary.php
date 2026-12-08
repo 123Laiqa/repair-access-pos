@@ -57,10 +57,12 @@ final class RaPortalBoundary
             return $next($request);
         }
         abort_unless($portal !== null, 404);
-        $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*');
+        $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*')
+            || $this->identityPath($request);
         $allowed = $portal === RaPortalHosts::OPERATOR
             ? $request->is('admin', 'admin/*')
-            : $request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*');
+            : ($request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
+                || ($request->isMethod('GET') && $request->is('support-access/enter')));
         abort_unless($common || $allowed, 404);
         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
 
@@ -84,5 +86,19 @@ final class RaPortalBoundary
             $session->setName($previousName);
             config()->set($previous);
         }
+    }
+
+    private function identityPath(Request $request): bool
+    {
+        if ($request->isMethod('POST')) {
+            return $request->is('account/two-step', 'account/two-step/setup', 'account/sign-in-emails', 'forgot-password', 'reset-password')
+                || preg_match('~^(?:account/sign-in-emails/[0-9]+/remove|reset-password/[A-Za-z0-9]{48})$~D', $request->path()) === 1;
+        }
+        if (!in_array($request->method(), ['GET', 'HEAD'], true)) {
+            return false;
+        }
+
+        return $request->is('account/two-step', 'account/two-step/setup', 'account/two-step/codes', 'account/sign-in-emails', 'forgot-password')
+            || preg_match('~^(?:account/sign-in-emails/verify|reset-password)/[A-Za-z0-9]{48}$~D', $request->path()) === 1;
     }
 }

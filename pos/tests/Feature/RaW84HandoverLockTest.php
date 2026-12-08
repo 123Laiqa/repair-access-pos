@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\RaBranch;
 use App\Models\RaShop;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class RaW84HandoverLockTest extends TestCase
@@ -29,12 +31,22 @@ class RaW84HandoverLockTest extends TestCase
             'ra_status' => 'active',
         ]);
 
+        config(['ra_w143.w84_handover_enabled' => false]);
+        $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Test branch', 'is_active' => true]);
+        $customer = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $shop->id, 'name' => 'Synthetic customer']);
+        $repair = DB::table('ra_repairs')->insertGetId([
+            'ra_shop_id' => $shop->id, 'ra_branch_id' => $branch->id, 'ra_customer_id' => $customer,
+            'device_brand' => 'Test', 'device_model' => 'Test device', 'fault' => 'Synthetic fault', 'status' => 'completed',
+        ]);
+
         $this->actingAs($owner)
-            ->post(route('ra.w82.handover', ['id' => 999999]), [
+            ->post(route('ra.w82.handover', ['id' => $repair]), [
                 'receiver_name' => 'Test Customer',
                 'method' => 'customer_collection',
                 'confirmed' => '1',
             ])
             ->assertStatus(423);
+        $this->assertDatabaseCount('ra_repair_handovers', 0);
+        $this->assertDatabaseHas('ra_repairs', ['id' => $repair, 'status' => 'completed']);
     }
 }

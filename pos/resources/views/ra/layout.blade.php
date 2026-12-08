@@ -385,6 +385,7 @@
                 @if(in_array(auth()->user()->ra_role,['owner','manager'],true))
                     <a href="{{ route('ra.repair.settings') }}" class="nav-link {{ request()->routeIs('ra.repair.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Repair Methods</a>
                     @if(auth()->user()->ra_role === 'owner')
+                    @if(\Illuminate\Support\Facades\Route::has('ra.migration.index'))<a href="{{ route('ra.migration.index') }}" class="nav-link {{ request()->routeIs('ra.migration.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Migration review</a>@endif
                     <a data-ra-counter-settings href="{{ route('ra.counter.settings') }}" class="nav-link {{ request()->routeIs('ra.counter.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Counter Preferences</a>
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.hub'))<a href="{{ route('ra.website.hub') }}" class="nav-link {{ request()->routeIs('ra.website.*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Management</a>@endif
                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.pricing.bulk'))<a href="{{ route('ra.pricing.bulk') }}" class="nav-link {{ request()->routeIs('ra.pricing.bulk*') ? 'active' : '' }}"><span class="nav-icon">%</span> Bulk Pricing</a>@endif

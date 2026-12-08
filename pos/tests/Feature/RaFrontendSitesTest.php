@@ -47,6 +47,33 @@ class RaFrontendSitesTest extends TestCase
         $this->assertNotNull(DB::table('ra_frontend_sites')->value('last_seen_at'));
     }
 
+    public function test_signed_staff_hostname_serves_identity_pages_and_keeps_route_boundaries(): void
+    {
+        $this->withHeaders($this->signed('GET', '/forgot-password'))->get(self::ORIGIN.'/forgot-password')
+            ->assertOk()->assertHeader('X-Repair-Access-Portal', 'staff');
+        $this->withHeaders($this->signed('GET', '/support-access/enter'))->get(self::ORIGIN.'/support-access/enter')
+            ->assertUnauthorized();
+
+        $owner = User::forceCreate([
+            'name' => 'Synthetic staff owner', 'email' => 'staff-identity@example.test',
+            'password' => bcrypt('test-only-password-1'), 'ra_role' => 'owner',
+            'ra_status' => 'active', 'ra_shop_id' => $this->shop,
+        ]);
+        $this->actingAs($owner)->withHeaders($this->signed('GET', '/account/two-step/setup'))
+            ->get(self::ORIGIN.'/account/two-step/setup')->assertOk()->assertHeader('X-Repair-Access-Portal', 'staff');
+        $this->withHeaders($this->signed('GET', '/admin/growth'))->get(self::ORIGIN.'/admin/growth')->assertNotFound();
+        $this->withHeaders($this->signed('GET', '/account/elsewhere'))->get(self::ORIGIN.'/account/elsewhere')->assertNotFound();
+    }
+
+    public function test_signed_staff_hostname_routes_password_reset_submissions_to_validation(): void
+    {
+        $this->withHeaders($this->signed('POST', '/reset-password'))->post(self::ORIGIN.'/reset-password')
+            ->assertSessionHasErrors(['token', 'password']);
+
+        $this->withHeaders($this->signed('GET', '/reset-password'))->get(self::ORIGIN.'/reset-password')
+            ->assertNotFound();
+    }
+
     public function test_bad_expired_or_unknown_signatures_are_refused(): void
     {
         $this->withHeaders($this->signed('GET', '/login', ['secret' => 'wrong-secret']))->get(self::ORIGIN.'/login')->assertForbidden();
