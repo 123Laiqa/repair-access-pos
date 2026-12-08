@@ -1,0 +1,85 @@
+# CLAUDE.md — Repair Access POS
+
+Guidance for Claude (and any other agent) working in this repository.
+This file is public. Never add credentials, `.env` values, private document
+links, hostnames of private staging/hosting, or real customer/shop data here.
+
+## Ownership (decided 8 December 2026)
+
+This decision changes **who implements**, not the approved feature requirements.
+It overrides earlier ownership notes, including older "read first" indexes.
+
+| Workstream | Owner | Notes |
+|---|---|---|
+| Repair Access POS backend backlog and implementation (except AI Chat Builder) | **Claude** | Continue from existing code, migrations, approved briefs and QA evidence. Do not rebuild verified work. |
+| AI Chat Builder | **ChatGPT** | Kept separate. Claude must not build, replace, take over or activate it. |
+| Competitor research, UI/UX and frontend design proposals | **ChatGPT** | Claude implements frontend changes only from designs the product owner has approved. |
+| Separate CRM HR pilot | Unchanged | POS work must not affect it. |
+
+No new POS backend work is done in ChatGPT.
+
+## Hard rules
+
+- **No production deployment, integration activation, live carrier/payment use,
+  customer email or destructive data change** without explicit approval from
+  the product owner for that specific action.
+- Work on **staging with synthetic/sample data only**. Never commit real
+  customer data or credentials.
+- Do not turn mockups, previews or backlog ideas into implementation. If an
+  item depends on an unapproved screen, pricing decision, API permission or
+  provider account, mark it **blocked**, record the blocker, and continue
+  independent approved work.
+- Draft mobile, marketing, pricing and marketplace work is research/backlog,
+  not permission to build. Marketplace integrations (Back Market, Shopify,
+  eBay, Amazon, Etsy) are on **discussion hold**: no live connection, listing,
+  publishing or sync. Existing connector code must stay switched off.
+- Keep the **current approved storefront** intact.
+- **Book a Repair**: keep the latest flow, which has **no Walk-in option**.
+  (This supersedes the older "keep Walk-in preselected" note for that flow.)
+- **Delivery on the storefront**: keep the unchanged storefront when no
+  service is ready or readiness cannot be read; treat *Royal Mail only*,
+  *Instant only* and *both* as separate eligible states. The postcode check
+  stays at **checkout**, not the basket. Royal Mail repair pickup stays a
+  separate flow. No live carrier use without provider API access, account
+  permission and approval; previews are sample-only.
+
+## How to work
+
+1. **Reconcile first.** Before changing a workflow, compare code and
+   migrations against the QA tracker and sort items into: verified, needs
+   verification, approved to build, blocked.
+2. **Small, reviewable batches.** Each change gets targeted regression tests,
+   tenant (cross-shop) and role/branch checks, and rollback notes.
+3. Prefer **additive, reversible migrations** behind feature flags. Compare
+   deployment hashes before preparing any patch for the live server.
+4. Record each batch (commit, tests, evidence, rollback) back in the QA
+   tracker. Report sandbox proof separately from live readiness.
+
+## Repository map
+
+- `pos/` — Laravel 12 POS + Super Admin app (PHP ≥ 8.2). Tests: `pos/tests`
+  (PHPUnit, SQLite in-memory via `pos/phpunit.xml`).
+- `website/` — storefront sources. `server/` — server-side helpers.
+- `deploy/` — release staging tooling (where present on the branch).
+- Root `*.patch` files — fixes already published/applied to live but **not yet
+  merged into the source tree** on that branch. Check whether a patch is
+  applied (`git apply --check` / `--check -R`) before relying on the tree.
+
+### Branch state at handover (8 Dec 2026)
+
+- `main` is behind the live line (last code change 2 Dec).
+- `pos-identity-portal-20261207` is the most recent POS line: it includes
+  `settings-s1-s5` and the 7 Dec live-server snapshot, plus root patches for
+  identity portal/MFA, migration preflight, password reset routing, the
+  cPanel release stager, and removing Walk-in from repair booking.
+- `crm-*` branches belong to the CRM / CRM HR pilot work. Leave them alone
+  from POS tasks.
+
+## Running tests
+
+```bash
+cd pos
+composer install
+cp .env.example .env && php artisan key:generate
+php artisan test
+```
