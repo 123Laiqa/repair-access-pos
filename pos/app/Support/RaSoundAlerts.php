@@ -25,6 +25,10 @@ class RaSoundAlerts
     public const VOLUMES = ['low', 'medium', 'high'];
     private const SHOP_ROLES = ['owner', 'manager', 'cashier', 'technician', 'staff'];
     private const PER_KIND = 20;
+    /** Where each kind's events live. The cursor follows the newest row of the whole table, so events that only become
+     *  visible later (a new branch for this person, say) are never played as a backlog. */
+    private const TABLES = ['website-order' => 'ra_storefront_requests', 'repair-booking' => 'ra_storefront_requests', 'stock-request' => 'ra_audit_logs',
+        'repair-update' => 'ra_repair_events', 'trade-job' => 'ra_trade_job_notifications', 'complaint' => 'ra_customer_complaint_events'];
 
     public static function available(?User $u): bool
     {
@@ -94,7 +98,7 @@ class RaSoundAlerts
         $events = [];
         foreach (self::kinds($u) as $kind) {
             $q = self::scope($u, $kind);
-            $next[$kind] = (int) (clone $q)->max('e.id');
+            $next[$kind] = (int) DB::table(self::TABLES[$kind])->max('id');
             if (!array_key_exists($kind, $cursor)) continue;
             $after = max(0, (int) $cursor[$kind]);
             $rows = self::fresh($u, $kind, $q)->where('e.id', '>', $after)->orderBy('e.id')->limit(self::PER_KIND)->get(['e.id', 'branch_id']);

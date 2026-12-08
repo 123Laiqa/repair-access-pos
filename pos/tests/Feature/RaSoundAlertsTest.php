@@ -157,6 +157,18 @@ class RaSoundAlertsTest extends TestCase
         $this->assertTrue(collect($this->feed($manager, $cm)->json('events'))->firstWhere('id', 'stock-request:' . $created)['sound']);
     }
 
+    public function test_a_branch_given_later_plays_no_backlog(): void
+    {
+        $this->on();
+        $cursor = $this->feed($this->cashier)->json('cursor');
+        $this->event($this->marketRepair, $this->owner->id);                       // Market Hall: not the cashier's yet
+        $cursor = $this->feed($this->cashier, $cursor)->assertJsonPath('events', [])->json('cursor');
+        DB::table('ra_branch_user')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->market->id, 'user_id' => $this->cashier->id]);
+        $this->feed($this->cashier, $cursor)->assertJsonPath('events', []);       // older Market Hall events stay silent
+        $new = $this->event($this->marketRepair, $this->owner->id);
+        $this->assertSame(['repair-update:' . $new], array_column($this->feed($this->cashier, $cursor)->json('events'), 'id'));
+    }
+
     public function test_pages_render_and_header_swaps_old_button_for_sound_settings(): void
     {
         $this->on();
