@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /** Read-only register for issued sale documents and their existing allocations. */
 final class RaRetailInvoiceLedger
 {
-    private const METHODS = ['cash', 'card_recorded', 'bank_transfer_recorded'];
+    private const METHODS = ['cash', 'card_recorded', 'bank_transfer_recorded', 'gift_card'];
     private const LABELS = ['recorded_paid' => 'Recorded paid', 'refund_pending' => 'Refund pending',
         'partially_refunded' => 'Partially refunded', 'fully_refunded' => 'Fully refunded',
         'unpaid' => 'Balance due', 'partially_paid' => 'Partly paid — balance due',

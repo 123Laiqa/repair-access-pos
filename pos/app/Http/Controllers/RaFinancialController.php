@@ -486,6 +486,7 @@ class RaFinancialController extends Controller
    abort_unless($updated===1,409,'Refund was changed by another request.');
    $creditId=DB::table('ra_credit_notes')->insertGetId(['ra_shop_id'=>$shop,'ra_branch_id'=>$refund->ra_branch_id,'ra_sale_id'=>$saleId,'ra_sale_return_id'=>$return->id,'ra_sale_refund_id'=>$id,'total_pence'=>$refund->amount_pence,'vat_pence'=>$newVat,'net_pence'=>$refund->amount_pence-$newVat,'issued_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
    \App\Support\RaRetailCashLedger::recordRefund($shop, $id, $r->user()->id);
+   app(\App\Services\RaGiftCards::class)->restoreForRefund($shop, $id, (int) $r->user()->id);
    app(\App\Services\RaRetailDocuments::class)->recordCredit($shop,$creditId);
    \App\Services\StorefrontRefundNotice::queue((int) $shop, (int) $creditId);
    $this->audit($r,$shop,'sale_refund.completed_manually',['refund_id'=>$id,'credit_note_id'=>$creditId,'reference'=>$data['settlement_reference'],'external_confirmation_supplied'=>true]);

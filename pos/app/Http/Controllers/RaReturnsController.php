@@ -662,7 +662,7 @@ class RaReturnsController extends Controller
 
         \App\Support\RaRetailMoney::penceInput($request, 'amount_pence', 'amount');
         $data = $request->validate([
-            'method' => 'required|in:cash,card_recorded,bank_transfer_recorded',
+            'method' => 'required|in:cash,card_recorded,bank_transfer_recorded,gift_card',
             'amount_pence' => 'required|integer|min:1',
             'reference' => 'nullable|string|max:120',
             'idempotency_key' => 'required|uuid',
@@ -759,6 +759,14 @@ class RaReturnsController extends Controller
                     'amount_pence' => (int) $existing->amount_pence,
                     'replayed' => true,
                 ];
+            }
+
+            if ($data['method'] === 'gift_card') {
+                abort_unless($accountSummary === null, 409, 'Refund a split payment by cash, card or bank transfer.');
+                $cardPosition = app(\App\Services\RaGiftCards::class)->saleCardPosition($shopId, (int) $sale->id);
+                abort_unless($cardPosition['redeemed_pence'] > 0, 409, 'This sale was not paid by gift card.');
+                abort_unless((int) $data['amount_pence'] <= $cardPosition['available_pence'], 409,
+                    'Refund to gift card exceeds the amount paid by that card.');
             }
 
             $accountCredit = null;

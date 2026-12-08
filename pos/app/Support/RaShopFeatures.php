@@ -67,6 +67,10 @@ final class RaShopFeatures
             'name' => 'Requests between branches',
             'description' => 'Let branches request stock from any other branch, not only the main branch or a warehouse. The branch that holds the stock approves.',
         ],
+        'gift-cards' => [
+            'name' => 'Gift cards',
+            'description' => 'Sell and reload gift cards at the till and take them as payment. Any amount left stays on the card, and refunds for a gift card sale can go back to the card. Switching off stops new cards and redemptions; balances are kept.',
+        ],
         'catalogue-api' => [
             'name' => 'Catalogue API access',
             'description' => 'Allow a connected website or app to read this shop’s catalogue with its approved catalogue key. Turning this off pauses new reads by those clients. API keys and existing records are kept.',
@@ -76,7 +80,7 @@ final class RaShopFeatures
     /** POS-01 groups, in display order. Every definition belongs to exactly one group. */
     public const GROUPS = [
         'Repairs' => ['retail-repairs', 'repair-packaging', 'retail-trade', 'retail-corporate'],
-        'Sales & Stock' => ['retail-checkout', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'retail-hardware'],
+        'Sales & Stock' => ['retail-checkout', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'retail-hardware'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
@@ -85,14 +89,14 @@ final class RaShopFeatures
 
     /** A feature only works while what it depends on is on. */
     public const DEPENDS = [
-        'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'],
+        'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'],
         'repair-packaging' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'],
         'stock-requests' => ['retail-stock'], 'stock-warehouses' => ['stock-requests'], 'stock-requests-peer' => ['stock-requests'],
         'website-order-alerts' => ['retail-website'], 'website-customer-receipts' => ['retail-website'], 'website-merchandising' => ['retail-website'],
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer'];
+    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards'];
 
     /** Features whose switch-off keeps existing work running (wind-down) rather than blocking every page. */
     public const WIND_DOWN = ['retail-trade', 'retail-corporate'];
