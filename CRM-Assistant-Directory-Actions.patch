@@ -1,0 +1,371 @@
+diff --git a/crm/app/Http/Controllers/AdminController.php b/crm/app/Http/Controllers/AdminController.php
+index d3fb5f7..0f2f0ba 100644
+--- a/crm/app/Http/Controllers/AdminController.php
++++ b/crm/app/Http/Controllers/AdminController.php
+@@ -35,8 +35,18 @@ class AdminController extends Controller
+             return $user;
+         });
+         // Invitation: the person sets their own password from the emailed link. Nobody sees the random one.
+-        \Illuminate\Support\Facades\Password::sendResetLink(['email' => $user->email]);
+-        return back()->with('ok', "Account created. An invitation to set a password was sent to {$user->email}.");
++        try {
++            $sent = \Illuminate\Support\Facades\Password::sendResetLink(['email' => $user->email]) === \Illuminate\Support\Facades\Password::RESET_LINK_SENT;
++        } catch (\Throwable $error) {
++            report($error);
++            $sent = false;
++        }
++        $text = $sent ? "Created {$user->name}. A password invitation was sent to {$user->email}."
++            : "Created {$user->name}. The invitation could not be sent. Use the CRM password-reset page to request a new link.";
++        if ($r->expectsJson()) {
++            return response()->json(['text' => $text, 'employee_id' => $user->id, 'invitation_sent' => $sent], 201);
++        }
++        return back()->with('ok', $text);
+     }
+ 
+     public function updateUser(Request $r, User $user)
+diff --git a/crm/app/Http/Controllers/ChatController.php b/crm/app/Http/Controllers/ChatController.php
+index 8dd363b..e07f381 100644
+--- a/crm/app/Http/Controllers/ChatController.php
++++ b/crm/app/Http/Controllers/ChatController.php
+@@ -7,6 +7,7 @@ use App\Models\ChatConversation;
+ use App\Models\Client;
+ use App\Models\Setting;
+ use App\Models\User;
++use App\Services\ChatClientImport;
+ use App\Services\ChatTaskActions;
+ use App\Services\ChatWorkflows;
+ use App\Services\EmployeeDayPlanner;
+@@ -52,7 +53,7 @@ class ChatController extends Controller
+         $this->guard();
+         $data = $r->validate(['text' => 'required|string|max:6000']);
+         $c = $this->conversation($r);
+-        $reply = $planner->chat($r->user(), $data['text']) ?? $workflows->draft($r->user(), $data['text'])
++        $reply = $this->directoryAction($r->user(), $data['text']) ?? $planner->chat($r->user(), $data['text']) ?? $workflows->draft($r->user(), $data['text'])
+             ?? $actions->preview($r->user(), $data['text']) ?? $chat->reply($r->user(), $data['text']);
+         $c->messages()->create(['role' => 'user', 'body' => $data['text']]);
+         $message = $c->messages()->create(['role' => 'assistant', 'body' => $reply['text'], 'intent' => $reply['intent'], 'payload' => $reply]);
+@@ -70,6 +71,39 @@ class ChatController extends Controller
+         return response()->json($reply);
+     }
+ 
++    private function directoryAction(User $user, string $text): ?array
++    {
++        if (preg_match('/^\s*(?:(?:(?:can|could|would) you|i (?:want|need)(?: you)? to)\s+)?(?:please\s+)?(?:create|add|invite|register)\s+(?:(?:my|a|an|new|the)\s+)*(?:employee(?:s)?|employs?|staff(?: member)?|user)\b(.*)$/isu', $text, $match)) {
++            abort_unless($user->can_('admin.users'), 403, 'Employee creation requires user-management access.');
++            $tail = trim($match[1], " :\t\r\n");
++            preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', $tail, $email, PREG_OFFSET_CAPTURE);
++            $name = isset($email[0]) ? substr($tail, 0, $email[0][1]) : $tail;
++            $name = preg_replace('/\s*[,;(<]*\s*(?:with\s+)?(?:email(?:\s+address)?\s*[:=]?)?\s*$/i', '', $name);
++            $name = trim(preg_replace('/^(?:named|called)\s+/i', '', $name), " \"',;(<");
++            return ['text'=>'Review the employee name and email. Confirm to create an active employee account and send a password invitation.',
++                'intent'=>'employee.form','employee_form'=>['name'=>$name,'email'=>$email[0][0] ?? '']];
++        }
++        if (preg_match('/\b(?:import|upload|attach|add)\b/i', $text) && preg_match('/\bclients?\b/i', $text) && preg_match('/\b(?:csv|file|spreadsheet|list)\b/i', $text)) {
++            abort_unless($user->can_('clients.create'), 403, 'Client imports require client-creation access.');
++            return ['intent'=>'clients.csv.help','text'=>'Choose a client CSV below the message box. I will show the rows before importing them.'];
++        }
++        return null;
++    }
++
++    public function previewClients(Request $r, ChatClientImport $import)
++    {
++        $this->guard();
++        $r->validate(['file'=>'required|file|max:2048']);
++        return response()->json($import->preview($r->file('file'), $this->conversation($r)));
++    }
++
++    public function confirmClients(Request $r, ChatClientImport $import)
++    {
++        $this->guard();
++        $data = $r->validate(['message_id'=>'required|integer|min:1']);
++        return response()->json($import->confirm($this->conversation($r), $data['message_id'], $r->user()));
++    }
++
+     /** Department chosen for a handoff, or a department picked for a draft. */
+     public function choose(Request $r, FreeChat $chat)
+     {
+diff --git a/crm/app/Services/ChatClientImport.php b/crm/app/Services/ChatClientImport.php
+new file mode 100644
+index 0000000..d3139b9
+--- /dev/null
++++ b/crm/app/Services/ChatClientImport.php
+@@ -0,0 +1,108 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\Activity;
++use App\Models\AuditLog;
++use App\Models\ChatConversation;
++use App\Models\Client;
++use App\Models\User;
++use Illuminate\Http\UploadedFile;
++use Illuminate\Support\Facades\Cache;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Validator;
++use Illuminate\Validation\ValidationException;
++
++final class ChatClientImport
++{
++    public const COLUMNS = ['legal_name','trading_name','contact_name','email','phone','status','timezone','notes'];
++
++    public function preview(UploadedFile $file, ChatConversation $chat): array
++    {
++        $stream = fopen($file->getRealPath(), 'rb');
++        try {
++            $first = fgets($stream);
++            if (!$first || !mb_check_encoding($first, 'UTF-8')) $this->invalid('Use a UTF-8 CSV with a header row.');
++            $first = preg_replace('/^\xEF\xBB\xBF/', '', $first);
++            $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
++            $aliases = ['company'=>'legal_name','company_name'=>'legal_name','client_name'=>'legal_name','business_name'=>'legal_name','client'=>'legal_name','name'=>'legal_name','telephone'=>'phone','contact'=>'contact_name'];
++            $headers = array_map(function ($header) use ($aliases) {
++                $key = str_replace(' ', '_', strtolower(trim((string) $header)));
++                return $aliases[$key] ?? $key;
++            }, str_getcsv(trim($first), $delimiter, '"', ''));
++            if (!in_array('legal_name', $headers, true)) $this->invalid('Include a legal_name or company column.');
++            if (array_diff($headers, self::COLUMNS) || count(array_unique($headers)) !== count($headers)) {
++                $this->invalid('Use distinct supported columns: '.implode(', ', self::COLUMNS).'.');
++            }
++            $rows = [];
++            $seen = [];
++            $skipped = 0;
++            $number = 1;
++            while (($values = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
++                $number++;
++                if ($values === [null]) continue;
++                if ($number > 501) $this->invalid('Upload up to 500 rows at once.');
++                if (count($values) !== count($headers) || !mb_check_encoding($values, 'UTF-8')) $this->invalid("Row $number has invalid encoding or the wrong number of columns.");
++                $row = array_combine($headers, array_map('trim', $values));
++                if (!array_filter($row, fn ($value) => $value !== '')) continue;
++                $row['status'] = ($row['status'] ?? '') ?: 'active';
++                $row['timezone'] = ($row['timezone'] ?? '') ?: config('crm.office_timezone', 'Europe/London');
++                $validator = Validator::make($row, ['legal_name'=>'required|string|max:190','trading_name'=>'nullable|string|max:190',
++                    'contact_name'=>'nullable|string|max:120','email'=>'nullable|email|max:190','phone'=>'nullable|string|max:40',
++                    'status'=>'in:prospect,onboarding,active,paused,ended','timezone'=>'timezone','notes'=>'nullable|string|max:5000']);
++                if ($validator->fails()) $this->invalid("Row $number: ".$validator->errors()->first());
++                $name = mb_strtolower($row['legal_name']);
++                if (isset($seen[$name]) || $this->exists($name)) { $skipped++; continue; }
++                $seen[$name] = true;
++                $rows[] = $row;
++            }
++        } finally {
++            fclose($stream);
++        }
++        if (!$rows && !$skipped) $this->invalid('The CSV contains no client rows.');
++        $text = count($rows)." clients ready to import. $skipped duplicates skipped.";
++        $chat->messages()->create(['role'=>'user','body'=>'Uploaded a client CSV.']);
++        $message = $chat->messages()->create(['role'=>'assistant','intent'=>'clients.csv.preview','body'=>$text,'payload'=>['rows'=>$rows,'skipped'=>$skipped]]);
++        $chat->touch();
++        return ['text'=>$text,'client_preview'=>['id'=>$message->id,'rows'=>$rows]];
++    }
++
++    private function invalid(string $message): never
++    {
++        throw ValidationException::withMessages(['file'=>$message]);
++    }
++
++    private function exists(string $name): bool
++    {
++        return Client::whereRaw('LOWER(legal_name) = ?', [$name])->exists();
++    }
++
++    public function confirm(ChatConversation $chat, int $id, User $actor): array
++    {
++        return Cache::lock('chat-client-import', 120)->block(5, function () use ($chat, $id, $actor) {
++            return DB::transaction(function () use ($chat, $id, $actor) {
++                $msg = $chat->messages()->where('intent', 'clients.csv.preview')->lockForUpdate()->findOrFail($id);
++                $draft = $msg->payload;
++                if (isset($draft['result'])) return $draft['result'];
++                abort_if($msg->created_at->lt(now()->subMinutes(30)), 409, 'Preview expired. Upload the file again.');
++                $count = 0;
++                $skipped = $draft['skipped'];
++                foreach ($draft['rows'] as $row) {
++                    if ($this->exists(mb_strtolower($row['legal_name']))) { $skipped++; continue; }
++                    $client = Client::create(collect($row)->only(['legal_name','trading_name','status','timezone','notes'])->all() + ['account_owner_id'=>$actor->id]);
++                    if (!empty($row['contact_name']) || !empty($row['email']) || !empty($row['phone'])) {
++                        $client->contacts()->create(['name'=>($row['contact_name'] ?? '') ?: mb_substr($row['legal_name'],0,120),'email'=>$row['email'] ?? null,'phone'=>$row['phone'] ?? null]);
++                    }
++                    Activity::create(['client_id'=>$client->id,'type'=>'client.created','summary'=>'Created from a CRM assistant CSV','actor_user_id'=>$actor->id,'actor_label'=>$actor->name]);
++                    AuditLog::record('client.created', $client, ['chat_message_id'=>$msg->id], $actor);
++                    $count++;
++                }
++                $result = ['text'=>"Imported $count clients. Skipped $skipped duplicates.",'created'=>$count,'skipped'=>$skipped,'links'=>[['label'=>'View clients','url'=>route('clients.index')]]];
++                $msg->update(['payload'=>['result'=>$result]]);
++                $chat->messages()->create(['role'=>'assistant','body'=>$result['text'],'intent'=>'clients.csv.done']);
++                $chat->touch();
++                return $result;
++            }, 3);
++        });
++    }
++}
+diff --git a/crm/resources/views/chat/index.blade.php b/crm/resources/views/chat/index.blade.php
+index b512169..b370950 100644
+--- a/crm/resources/views/chat/index.blade.php
++++ b/crm/resources/views/chat/index.blade.php
+@@ -17,6 +17,8 @@ form.ask{display:flex;gap:8px;align-items:start}form.ask textarea{flex:1;min-wid
+     <p>Start task #42; pause task #42</p>
+     <p>Create team "Website" in "Engineering" led by "Ali" with "Sara", "Mia"; assign ticket T-123 to Sara</p>
+     <p>Create task "Review site" for client #12 assign to "Ali" due Friday; start the previous task</p>
++    @if(auth()->user()->can_('admin.users'))<p>Create employee Sara Khan, sara@example.com</p>@endif
++    @if(auth()->user()->can_('clients.create'))<p>Import clients from CSV</p>@endif
+     <p>Plan my day: prioritise website reviews</p>
+ </details>
+ <div class="msgs" id="msgs" aria-live="polite">
+@@ -24,6 +26,13 @@ form.ask{display:flex;gap:8px;align-items:start}form.ask textarea{flex:1;min-wid
+ @if($messages->isEmpty())<div class="m assistant">Hi {{ auth()->user()->name }} — what do you need? Try “what can you do”, “my tickets”, “assign ticket T-000012”, or “talk to a person”.</div>@endif
+ </div>
+ <form class="ask" id="ask"><label for="text" class="sr-only" style="position:absolute;left:-9999px">Message</label><textarea id="text" name="text" maxlength="6000" rows="2" placeholder="Type a question or list the steps to run" required></textarea><button class="btn">Send</button></form>
++@if(auth()->user()->can_('clients.create'))
++<details class="card" id="client-upload"><summary>Import client CSV</summary>
++  <p>Include legal_name or company. Optional columns are trading_name, contact_name, email, phone, status, timezone and notes. Use UTF-8, up to 500 rows.</p>
++  <form id="client-csv"><label>Client CSV <input type="file" name="file" accept=".csv,text/csv" required></label>
++  <button class="btn">Preview import</button></form>
++</details>
++@endif
+ <form method="post" action="{{ route('chat.reset') }}" style="margin-top:8px">@csrf<button class="btn ghost small">Start a new conversation</button></form>
+ <p class="small muted">Help version {{ $version }}. Your conversation is visible to you and to administrators who can read the audit log.</p>
+ </div>
+@@ -40,9 +49,42 @@ function render(r){let h=esc(r.text);
+  const d=bubble('assistant',h);
+  if(r.choices&&!r.draft){const c=document.createElement('div');c.className='chips';r.choices.forEach(ch=>{const b=document.createElement('button');b.type='button';b.textContent=ch.label;
+   b.onclick=()=>{if(ch.action==='say')send(ch.value);else if(ch.action==='handoff')choose(ch.label,ch.value);};c.appendChild(b);});d.appendChild(c);}
++ if(r.employee_form)d.appendChild(employeeForm(r.employee_form));
++ if(r.client_preview)d.appendChild(clientPreview(r.client_preview));
++ if(r.intent==='clients.csv.help')document.getElementById('client-upload').open=true;
+  if(r.draft)d.appendChild(draftForm(r.draft));
+  if(r.action_draft)d.appendChild(actionForm(r.action_draft));
+  if(r.workflow_draft)d.appendChild(workflowForm(r.workflow_draft));}
++function employeeForm(data) {
++ const form=document.createElement('form');form.className='draft';
++ form.innerHTML='<label>Name <input name="name" maxlength="120" required></label><label>Work email <input name="email" type="email" maxlength="190" required></label><label>Department (optional) <input name="department" maxlength="60"></label><button class="btn">Create employee and send invitation</button><div role="alert" class="err"></div>';
++ form.elements.namedItem('name').value=data.name;
++ form.elements.email.value=data.email;
++ form.onsubmit=async e=>{
++   e.preventDefault();const button=form.querySelector('button');button.disabled=true;
++   try {const result=await post('{{ route('admin.users.store') }}',Object.fromEntries(new FormData(form)));form.replaceChildren();render(result);}
++   catch(error){button.disabled=false;form.querySelector('.err').textContent=error.errors?Object.values(error.errors).flat().join(' '):error.message;}
++ };
++ return form;
++}
++function clientPreview(preview) {
++ const box=document.createElement('div');box.className='draft';if(!preview.rows.length)return box;
++ const details=document.createElement('details');const title=document.createElement('summary');title.textContent='Review '+preview.rows.length+' client records';details.appendChild(title);
++ const list=document.createElement('ol');for(const row of preview.rows){const item=document.createElement('li');item.textContent=Object.entries(row).filter(([,v])=>v).map(([k,v])=>k+' — '+v).join(' · ');list.appendChild(item);}
++ details.appendChild(list);box.appendChild(details);
++ const btn=document.createElement('button');btn.type='button';btn.className='btn';btn.textContent='Confirm client import';box.appendChild(btn);
++ btn.onclick=async()=>{btn.disabled=true;try{render(await post('{{ route('chat.clients.confirm') }}',{message_id:preview.id}));btn.textContent='Import complete';}catch(e){btn.disabled=false;bubble('assistant',esc(e.message));}};
++ return box;
++}
++const upload=document.getElementById('client-csv');
++if(upload)upload.onsubmit=async e=>{
++ e.preventDefault();const btn=upload.querySelector('button');btn.disabled=true;
++ try {
++  const response=await fetch('{{ route('chat.clients.preview') }}',{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf},body:new FormData(upload)});
++  const result=await response.json();if(!response.ok)throw new Error(result.errors?Object.values(result.errors).flat().join(' '):result.message);
++  render(result);
++ } catch(error){bubble('assistant',esc(error.message));}finally{btn.disabled=false;}
++};
+ function draftForm(dr){const f=document.createElement('form');f.className='draft';
+  const opt=(arr,sel)=>arr.map(o=>`<option value="${esc(o.v)}" ${String(o.v)===String(sel)?'selected':''}>${esc(o.l)}</option>`).join('');
+  f.innerHTML=`<label>Client</label><select name="client_id" required><option value="">Choose…</option>${opt(dr.clients.map(c=>({v:c.id,l:c.name})),dr.client_id)}</select>
+diff --git a/crm/routes/web.php b/crm/routes/web.php
+index 5d5628c..80c1aa8 100644
+--- a/crm/routes/web.php
++++ b/crm/routes/web.php
+@@ -56,6 +56,10 @@ Route::middleware('auth')->group(function () {
+     Route::post('/chat/confirm', [\App\Http\Controllers\ChatController::class, 'confirm'])->middleware('throttle:30,1')->name('chat.confirm');
+     Route::post('/chat/confirm-action', [\App\Http\Controllers\ChatController::class, 'confirmAction'])->middleware('throttle:30,1')->name('chat.confirm_action');
+     Route::post('/chat/confirm-workflow', [\App\Http\Controllers\ChatController::class, 'confirmWorkflow'])->middleware('throttle:15,1')->name('chat.confirm_workflow');
++    Route::middleware(['can.crm:clients.create', 'throttle:20,1'])->group(function () {
++        Route::post('/chat/client-csv', [\App\Http\Controllers\ChatController::class, 'previewClients'])->name('chat.clients.preview');
++        Route::post('/chat/client-csv/confirm', [\App\Http\Controllers\ChatController::class, 'confirmClients'])->name('chat.clients.confirm');
++    });
+     Route::post('/chat/reset', [\App\Http\Controllers\ChatController::class, 'reset'])->name('chat.reset');
+     Route::middleware('can.crm:admin.users')->group(function () {
+         Route::get('/admin/features', [\App\Http\Controllers\ChatController::class, 'features'])->name('admin.features');
+diff --git a/crm/tests/Feature/ChatDirectoryTest.php b/crm/tests/Feature/ChatDirectoryTest.php
+new file mode 100644
+index 0000000..b4ee6b2
+--- /dev/null
++++ b/crm/tests/Feature/ChatDirectoryTest.php
+@@ -0,0 +1,80 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Client;
++use App\Models\Setting;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Foundation\Testing\TestCase;
++use Illuminate\Http\UploadedFile;
++use Illuminate\Support\Facades\Http;
++use Illuminate\Support\Facades\Notification;
++
++class ChatDirectoryTest extends TestCase
++{
++    use RefreshDatabase;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['crm.mfa.enforce' => false]);
++        Http::preventStrayRequests();
++        Notification::fake();
++        Setting::put('feature.free_chat', 'on');
++    }
++
++    private function staff(string $name, bool $owner = false): User
++    {
++        $user = User::create(['name'=>$name, 'email'=>$name.'@example.test', 'password'=>'testing-only', 'status'=>'active']);
++        if ($owner) $user->roleRows()->create(['role'=>'owner']);
++        return $user;
++    }
++
++    private function preview(string $csv)
++    {
++        return $this->post(route('chat.clients.preview'), ['file'=>UploadedFile::fake()->createWithContent('clients.csv', $csv)], ['Accept'=>'application/json']);
++    }
++
++    public function test_employee_request_drafts_then_creates_and_invites_once(): void
++    {
++        $this->actingAs($this->staff('pilot-admin', true));
++        $form = $this->postJson(route('chat.message'), ['text'=>'I want to create employee Sara Khan, sara@example.test'])
++            ->assertOk()->assertJsonPath('employee_form.name','Sara Khan')->assertJsonPath('employee_form.email','sara@example.test')->json('employee_form');
++        $this->assertDatabaseMissing('users', ['email'=>'sara@example.test']);
++        $this->postJson(route('admin.users.store'), $form)->assertCreated()->assertJsonPath('invitation_sent', true);
++        $this->postJson(route('admin.users.store'), $form)->assertUnprocessable();
++        $this->assertSame([], User::whereEmail('sara@example.test')->sole()->roles());
++    }
++
++    public function test_csv_confirmation_owns_draft_skips_duplicates_and_replays_safely(): void
++    {
++        $admin = $this->staff('admin-a', true);
++        $this->actingAs($admin);
++        $this->postJson(route('chat.message'), ['text'=>'Upload clients in CSV'])->assertOk()->assertJsonPath('intent','clients.csv.help');
++        $draft = $this->preview("\xEF\xBB\xBFcompany,contact_name,email\n\"Demo, Ltd\",Alex,alex@example.test\n\"Demo, Ltd\",Alex,alex@example.test\n")
++            ->assertOk()->assertJsonCount(1, 'client_preview.rows')->json('client_preview.id');
++        $this->assertSame(0, Client::count());
++        $other = $this->staff('admin-b', true);
++        $this->actingAs($other)->postJson(route('chat.clients.confirm'), ['message_id'=>$draft])->assertNotFound();
++        $this->actingAs($admin);
++        $first = $this->postJson(route('chat.clients.confirm'), ['message_id'=>$draft])->assertOk()->assertJsonPath('created',1)->assertJsonPath('skipped',1);
++        $this->postJson(route('chat.clients.confirm'), ['message_id'=>$draft])->assertOk()->assertExactJson($first->json());
++        $client = Client::sole();
++        $this->assertSame('Demo, Ltd', $client->legal_name);
++        $this->assertSame('alex@example.test', $client->contacts()->sole()->email);
++        $this->preview("company;contact_name\nDemo, Ltd;Alex\n")->assertOk()->assertJsonCount(0, 'client_preview.rows');
++    }
++
++    public function test_invalid_csv_is_rejected_and_directory_permissions_are_enforced(): void
++    {
++        $this->actingAs($this->staff('admin-c', true));
++        $this->preview("company,email\nGood,good@example.test\nBad,broken\n")->assertUnprocessable()->assertJsonValidationErrors('file');
++        $this->assertSame(0, Client::count());
++        $staff = $this->staff('planner');
++        $this->actingAs($staff)->postJson(route('chat.message'), ['text'=>'create my employees'])->assertForbidden();
++        $this->postJson(route('admin.users.store'), ['name'=>'Denied','email'=>'denied@example.test'])->assertForbidden();
++        $this->preview("company\nExample\n")->assertForbidden();
++        $this->postJson(route('chat.clients.confirm'), ['message_id'=>1])->assertForbidden();
++    }
++}
