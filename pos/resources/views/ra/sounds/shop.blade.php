@@ -16,7 +16,7 @@
 @endforeach</tr>
 @endforeach
 </tbody></table>
-<p class="tiny">New website orders and complaint updates make a sound unless you change it. Repair status changes and trade job notifications are silent until you turn them on.</p>
+<p class="tiny">New website orders, repair bookings, stock requests for your branches and complaint updates make a sound unless you change it. Repair status changes and trade job notifications are silent until you turn them on.</p>
 <button class="btn" type="submit">Save shop defaults</button>
 </form>
 @endsection

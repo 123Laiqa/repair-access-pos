@@ -137,6 +137,26 @@ class RaSoundAlertsTest extends TestCase
         $this->actingAs($this->cashier)->getJson('/pos/sounds/feed?after[nope]=1&after[repair-update]=x')->assertOk()->assertJsonPath('events', []);
     }
 
+    public function test_stock_requests_reach_approvers_then_the_requesting_branch_once(): void
+    {
+        $this->on();
+        DB::table('ra_feature_preferences')->insert(['ra_shop_id' => $this->shop->id, 'feature' => 'stock-requests', 'enabled' => true]);
+        $manager = User::create(['name' => 'Snd Manager', 'email' => 'snd-mgr@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $this->shop->id, 'ra_role' => 'manager', 'ra_status' => 'active']);
+        DB::table('ra_branch_user')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->market->id, 'user_id' => $manager->id]);
+        $req = DB::table('ra_stock_requests')->insertGetId(['ra_shop_id' => $this->shop->id, 'request_token' => str_repeat('a', 32), 'reference' => 'SR-1',
+            'requesting_branch_id' => $this->high->id, 'source_branch_id' => $this->market->id, 'state' => 'requested', 'created_by' => $this->cashier->id, 'created_at' => now(), 'updated_at' => now()]);
+        $log = fn (string $action, User $by) => DB::table('ra_audit_logs')->insertGetId(['ra_shop_id' => $this->shop->id, 'actor_id' => $by->id, 'action' => $action,
+            'details' => json_encode(['request_id' => $req]), 'created_at' => now(), 'updated_at' => now()]);
+        $start = fn (User $u) => $this->feed($u)->assertOk()->json('cursor');
+        [$cm, $cc] = [$start($manager), $start($this->cashier)];
+        $created = $log('stock.request.created', $this->cashier);
+        $approved = $log('stock.request.approved', $manager);
+        $ids = fn (User $u, $c) => array_column(array_filter($this->feed($u, $c)->json('events'), fn ($e) => $e['kind'] === 'stock-request'), 'id');
+        $this->assertSame(['stock-request:' . $created], $ids($manager, $cm));      // Market Hall approver: the new request only
+        $this->assertSame(['stock-request:' . $approved], $ids($this->cashier, $cc)); // High Street requester: the approval only
+        $this->assertTrue(collect($this->feed($manager, $cm)->json('events'))->firstWhere('id', 'stock-request:' . $created)['sound']);
+    }
+
     public function test_pages_render_and_header_swaps_old_button_for_sound_settings(): void
     {
         $this->on();

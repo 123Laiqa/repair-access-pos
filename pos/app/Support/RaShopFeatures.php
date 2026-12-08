@@ -69,7 +69,7 @@ final class RaShopFeatures
         ],
         'sound-alerts' => [
             'name' => 'Sound alerts',
-            'description' => 'Play a short sound for new website orders, repair updates, complaints and trade jobs. You set defaults for the shop and each branch; each person can mute or change their own. On-screen alerts work the same either way.',
+            'description' => 'Play a short sound for new website orders and repair bookings, stock requests, repair updates, complaints and trade jobs. You set defaults for the shop and each branch; each person can mute or change their own. On-screen alerts work the same either way.',
         ],
         'gift-cards' => [
             'name' => 'Gift cards',

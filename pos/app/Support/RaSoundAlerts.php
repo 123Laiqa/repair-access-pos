@@ -16,6 +16,8 @@ class RaSoundAlerts
     /** Safe defaults: only events someone has to act on make a sound until the owner changes it. */
     public const EVENTS = [
         'website-order' => ['name' => 'New website order', 'hint' => 'A customer placed a collection order on your website.', 'default' => true, 'tone' => 'order'],
+        'repair-booking' => ['name' => 'New repair booking', 'hint' => 'A customer booked a repair on your website.', 'default' => true, 'tone' => 'order'],
+        'stock-request' => ['name' => 'Stock request for you', 'hint' => 'A branch asked your branch for stock, or your request was approved, rejected or sent.', 'default' => true, 'tone' => 'soft'],
         'complaint' => ['name' => 'Complaint update', 'hint' => 'A customer complaint was opened, assigned, escalated or answered.', 'default' => true, 'tone' => 'alert'],
         'repair-update' => ['name' => 'Repair status change', 'hint' => 'Someone else moved a repair to a new status.', 'default' => false, 'tone' => 'soft'],
         'trade-job' => ['name' => 'Trade job notification', 'hint' => 'A trade job you sent or provide was updated.', 'default' => false, 'tone' => 'soft'],
@@ -41,7 +43,10 @@ class RaSoundAlerts
         if ($u->ra_role !== 'super_admin') {
             if (in_array($u->ra_role, ['owner', 'manager', 'staff', 'cashier'], true) && Schema::hasTable('ra_storefront_order_reads')
                 && RaShopFeatures::allows($shop, 'website-order-alerts')) $kinds[] = 'website-order';
+            if (in_array($u->ra_role, ['owner', 'manager', 'staff'], true) && Schema::hasTable('ra_storefront_requests')
+                && RaShopFeatures::allows($shop, 'retail-website')) $kinds[] = 'repair-booking';
             if (in_array($u->ra_role, ['owner', 'manager', 'cashier', 'technician'], true)) $kinds[] = 'repair-update';
+            if (Schema::hasTable('ra_stock_requests') && RaShopFeatures::allows($shop, 'stock-requests')) $kinds[] = 'stock-request';
             if (in_array($u->ra_role, ['owner', 'manager'], true) && Schema::hasTable('ra_trade_job_notifications')) $kinds[] = 'trade-job';
         }
         if (Schema::hasTable('ra_customer_complaint_events') && RaW118ModuleAccess::allows($u, 'notifications')) $kinds[] = 'complaint';
@@ -113,6 +118,20 @@ class RaSoundAlerts
             case 'website-order':
                 return DB::table('ra_storefront_requests as e')->select('e.id', 'e.ra_branch_id as branch_id')
                     ->where('e.ra_shop_id', $shop)->whereIn('e.ra_branch_id', $branches())->where('e.kind', 'buy')->where('e.status', 'pending');
+            case 'repair-booking':
+                return DB::table('ra_storefront_requests as e')->select('e.id', 'e.ra_branch_id as branch_id')
+                    ->where('e.ra_shop_id', $shop)->whereIn('e.ra_branch_id', $branches())->where('e.kind', 'repair')->where('e.status', 'pending');
+            case 'stock-request':
+                // Stock request steps are written to the audit log with the request id; each row is one stable event.
+                // New requests go to whoever approves at the sending branch; replies go to the requesting branch.
+                $mine = $branches()->pluck('id')->map(fn ($v) => (int) $v)->all() ?: [-1];
+                $approve = in_array($u->ra_role, ['owner', 'manager'], true) ? $mine : [-1]; // owners: every branch; managers: their own
+                return DB::table('ra_audit_logs as e')
+                    ->join('ra_stock_requests as r', 'r.id', '=', DB::raw("json_extract(e.details, '$.request_id')"))
+                    ->where('e.ra_shop_id', $shop)->where('r.ra_shop_id', $shop)
+                    ->where(fn ($w) => $w->where(fn ($x) => $x->where('e.action', 'stock.request.created')->whereIn('r.source_branch_id', $approve))
+                        ->orWhere(fn ($x) => $x->whereIn('e.action', ['stock.request.approved', 'stock.request.rejected', 'stock.request.dispatched'])->whereIn('r.requesting_branch_id', $mine)))
+                    ->selectRaw("e.id, case when e.action = 'stock.request.created' then r.source_branch_id else r.requesting_branch_id end as branch_id");
             case 'repair-update':
                 return DB::table('ra_repair_events as e')->join('ra_repairs as r', 'r.id', '=', 'e.ra_repair_id')
                     ->select('e.id', 'r.ra_branch_id as branch_id')->where('r.ra_shop_id', $shop)->whereIn('r.ra_branch_id', $branches())
@@ -151,6 +170,8 @@ class RaSoundAlerts
                         ->whereColumn('m.ra_repair_event_id', 'e.id')->where('m.user_id', $u->id));
             case 'trade-job':
                 return $q->whereNull('e.read_at');
+            case 'stock-request':
+                return $q->where('e.actor_id', '!=', $u->id);
             case 'complaint':
                 return $q->where('e.actor_id', '!=', $u->id)
                     ->whereNotExists(fn ($s) => $s->selectRaw('1')->from('ra_complaint_notification_reads as m')
