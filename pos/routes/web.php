@@ -256,3 +256,4 @@ require __DIR__ . '/ra_gift_cards.php';
 require __DIR__ . '/ra_loyalty.php';
 require __DIR__ . '/ra_staff_commissions.php';
 require __DIR__ . '/ra_dispatch_cutoffs.php';
+require __DIR__ . '/ra_diagnostics.php';
