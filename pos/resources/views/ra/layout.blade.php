@@ -477,7 +477,10 @@
                         <summary aria-label="Account for {{ auth()->user()->name }}"><span class="avatar" aria-hidden="true">{{ strtoupper(substr(auth()->user()->name,0,1)) }}</span><span class="name">Account</span></summary>
                         <div class="ra-account-panel">
                             <p><b>{{ auth()->user()->name }}</b><br>{{ ucwords(str_replace('_',' ',auth()->user()->ra_role)) }}</p>
-                            @if($orderAlertsEnabled)
+                            @php($raSoundAlerts = \App\Support\RaSoundAlerts::available(auth()->user()))
+                            @if($raSoundAlerts)
+                            <a href="{{ route('ra.sounds.mine') }}" data-ra-sound="{{ route('ra.sounds.feed') }}" data-audience="{{ auth()->user()->ra_shop_id ?: 'platform' }}-{{ auth()->id() }}" data-poll="{{ config('ra_sounds.poll_seconds') }}">Sound settings</a>
+                            @elseif($orderAlertsEnabled)
                             <button hidden type="button" data-order-sound class="btn light small" aria-pressed="false">Website order sound</button>
                             @endif
                             @unless(auth()->user()->ra_support_grant_id)<a href="{{ route('ra.account.emails') }}">Sign-in &amp; security</a>@endunless
@@ -599,6 +602,9 @@
     </script>
     @if($orderAlertsEnabled)
     <script>@include('ra.website-order-alert-script')</script>
+    @endif
+    @if($raSoundAlerts ?? false)
+    <script>@include('ra.sounds.script')</script>
     @endif
 @else
     <main class="auth-screen"><div class="auth-card">
