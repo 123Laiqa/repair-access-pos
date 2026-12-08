@@ -33,7 +33,7 @@ JSON endpoints or small additions to existing pages until designs are approved.
 | PO expected delivery date | 3203068, 2a51833 | 2 tests | Nullable; shown on order, goods-received page and supplier document |
 | Supplier email cover note | 3203068 | 2 tests | Previewed, saved in dispatch snapshot hash, used on send and retry |
 | Shop-controlled payment link expiry | a0084e1 | 3 tests | 35 min–23 h (provider 30 min–24 h); default 45; existing links unchanged |
-| Marketing idea filters | 9dbd87c | 2 tests | POS side done. **Blocked on CRM:** tips need topic/channel/branch fields (CRM source not in a repo) |
+| Marketing idea filters | 9dbd87c + CRM | 2 tests; CRM live smoke | POS side done. CRM (8 Dec, applied on the server, source not in a repo): `daily_tips.topic` + `channels` (additive migration `2026_12_09_210000`), office editor fields, portal tips feed returns them. Rollback: restore the backed-up files and roll back that migration. Branch limits stay POS-side (CRM tips are shared by every shop, so CRM sends no branch list) |
 | Online order dispatch cut-off | b1bac4c | 5 tests | Branch-local cut-off, weekdays, closures, both 2026 UK clock changes. Storefront display needs design |
 
 ## Rollback
