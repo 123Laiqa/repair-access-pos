@@ -87,6 +87,10 @@ final class RaShopFeatures
             'name' => 'Device diagnostics import',
             'description' => 'Import a diagnostics report, match it to the repair by IMEI or serial number, check the results, then attach it. Unmatched and repeated reports are flagged before anything is attached.',
         ],
+        'customer-display-signatures' => [
+            'name' => 'Signatures on a customer display',
+            'description' => 'Pair a tablet as a customer display and ask the customer to sign a repair quote on it. The signature is saved against that exact ticket and quote version; expired or cancelled requests cannot be signed.',
+        ],
         'catalogue-api' => [
             'name' => 'Catalogue API access',
             'description' => 'Allow a connected website or app to read this shop’s catalogue with its approved catalogue key. Turning this off pauses new reads by those clients. API keys and existing records are kept.',
@@ -95,7 +99,7 @@ final class RaShopFeatures
 
     /** POS-01 groups, in display order. Every definition belongs to exactly one group. */
     public const GROUPS = [
-        'Repairs' => ['retail-repairs', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'retail-trade', 'retail-corporate'],
+        'Repairs' => ['retail-repairs', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'retail-trade', 'retail-corporate'],
         'Sales & Stock' => ['retail-checkout', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'staff-commissions', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'retail-hardware'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
@@ -106,13 +110,13 @@ final class RaShopFeatures
     /** A feature only works while what it depends on is on. */
     public const DEPENDS = [
         'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'], 'loyalty-points' => ['retail-checkout', 'retail-customers'], 'staff-commissions' => ['retail-checkout'],
-        'repair-packaging' => ['retail-repairs'], 'repair-pickup-codes' => ['retail-repairs'], 'repair-diagnostics' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'],
+        'repair-packaging' => ['retail-repairs'], 'repair-pickup-codes' => ['retail-repairs'], 'repair-diagnostics' => ['retail-repairs'], 'customer-display-signatures' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'],
         'stock-requests' => ['retail-stock'], 'stock-warehouses' => ['stock-requests'], 'stock-requests-peer' => ['stock-requests'],
         'website-order-alerts' => ['retail-website'], 'website-customer-receipts' => ['retail-website'], 'website-merchandising' => ['retail-website'],
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics'];
+    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures'];
 
     /** Features whose switch-off keeps existing work running (wind-down) rather than blocking every page. */
     public const WIND_DOWN = ['retail-trade', 'retail-corporate'];
