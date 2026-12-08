@@ -14,7 +14,8 @@ It overrides earlier ownership notes, including older "read first" indexes.
 | Repair Access POS backend backlog and implementation (except AI Chat Builder) | **Claude** | Continue from existing code, migrations, approved briefs and QA evidence. Do not rebuild verified work. |
 | AI Chat Builder | **ChatGPT** | Kept separate. Claude must not build, replace, take over or activate it. |
 | Competitor research, UI/UX and frontend design proposals | **ChatGPT** | Claude implements frontend changes only from designs the product owner has approved. |
-| Separate CRM HR pilot | Unchanged | POS work must not affect it. |
+| Soft Access CRM backend (added 8 Dec 2026) | **Claude** | Same rules as POS. Excludes the CRM HR pilot and the AI Chat Builder. |
+| Separate CRM HR pilot | Unchanged | Claude's work must not affect it. |
 
 No new POS backend work is done in ChatGPT.
 
@@ -72,8 +73,8 @@ No new POS backend work is done in ChatGPT.
   `settings-s1-s5` and the 7 Dec live-server snapshot, plus root patches for
   identity portal/MFA, migration preflight, password reset routing, the
   cPanel release stager, and removing Walk-in from repair booking.
-- `crm-*` branches belong to the CRM / CRM HR pilot work. Leave them alone
-  from POS tasks.
+- `crm-*` branches hold CRM work. `crm-hr-pilot-*` is the HR pilot: leave it
+  alone.
 
 ## Running tests
 
