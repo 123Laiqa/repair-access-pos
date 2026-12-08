@@ -18,7 +18,7 @@ final class RaPlatformStore
     private function stripe(): object
     {
         if (self::$stripeFactory) return (self::$stripeFactory)();
-        $secret = config('services.platform_stripe.secret');
+        $secret = app(RaPlatformBilling::class)->secret();
         if (!$secret) throw ValidationException::withMessages(['store' => 'Online payments for the store are not set up yet. Please contact Repair Access.']);
         return new StripeClient($secret);
     }
@@ -26,7 +26,7 @@ final class RaPlatformStore
     /** True when Soft Access's own Stripe account is configured (agency/platform billing, separate from shop checkout). */
     public function ready(): bool
     {
-        return self::$stripeFactory !== null || (bool) config('services.platform_stripe.secret');
+        return self::$stripeFactory !== null || app(RaPlatformBilling::class)->secret() !== null;
     }
 
     /** Business Growth Centre: one monthly subscription for the accepted agreement's priced lines. */
@@ -98,7 +98,7 @@ final class RaPlatformStore
     /** Stripe webhook for the platform account. Verifies the signature, then updates the shop's purchase. */
     public function webhook(string $body, string $signature): void
     {
-        $secret = config('services.platform_stripe.webhook_secret');
+        $secret = app(RaPlatformBilling::class)->webhookSecret();
         abort_unless($secret, 503);
         try {
             $event = Webhook::constructEvent($body, $signature, $secret, 300);
@@ -110,6 +110,7 @@ final class RaPlatformStore
 
     public function handle(string $type, array $object): void
     {
+        if (app(RaPlatformBilling::class)->handleWebhook($type, $object)) return;
         if ($this->handleGrowth($type, $object)) return;
         if ($type === 'checkout.session.completed') {
             $id = (int) ($object['metadata']['ra_platform_subscription_id'] ?? $object['client_reference_id'] ?? 0);

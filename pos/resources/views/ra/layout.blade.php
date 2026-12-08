@@ -108,6 +108,7 @@
             @if(auth()->user()->ra_role === 'super_admin')
                 <a href="{{ route('ra.admin') }}" class="nav-link {{ request()->routeIs('ra.admin') ? 'active' : '' }}"><span class="nav-icon">◫</span> Overview & Shops</a>
                     <a href="{{ route('ra.master.manage') }}" class="nav-link {{ request()->routeIs('ra.master.manage') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">▦</span> Catalogue</a>
+                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.billing'))<a href="{{ route('ra.admin.billing') }}" class="nav-link {{ request()->routeIs('ra.admin.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Commissions &amp; billing</a>@endif
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.store'))<a href="{{ route('ra.admin.store') }}" class="nav-link {{ request()->routeIs('ra.admin.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online platform prices</a>@endif
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.frontend'))<a href="{{ route('ra.admin.frontend') }}" class="nav-link {{ request()->routeIs('ra.admin.frontend*') ? 'active' : '' }}"><span class="nav-icon">◎</span> Shop POS addresses</a>@endif
                 <!-- RA_W272_OVERVIEW_FIRST -->
@@ -394,6 +395,7 @@
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.terminals'))<a href="{{ route('ra.terminals') }}" class="nav-link {{ request()->routeIs('ra.terminals*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Card Terminals</a>@endif
                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.marketplaces'))<a href="{{ route('ra.marketplaces') }}" class="nav-link {{ request()->routeIs('ra.marketplaces*') ? 'active' : '' }}"><span class="nav-icon">🛒</span> Marketplaces</a>@endif
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.store'))<a href="{{ route('ra.store') }}" class="nav-link {{ request()->routeIs('ra.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online Platforms</a>@endif
+                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.billing'))<a href="{{ route('ra.billing') }}" class="nav-link {{ request()->routeIs('ra.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Billing</a>@endif
                     @endif
                 @endif
                 @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
