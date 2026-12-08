@@ -335,7 +335,7 @@ index 0000000..d14ad86
 +}
 diff --git a/crm/tools/hr-pilot/README.md b/crm/tools/hr-pilot/README.md
 new file mode 100644
-index 0000000..17d05f4
+index 0000000..14d47e3
 --- /dev/null
 +++ b/crm/tools/hr-pilot/README.md
 @@ -0,0 +1,30 @@
@@ -354,16 +354,16 @@ index 0000000..17d05f4
 +php artisan config:clear
 +```
 +
-+On the Toshiba, from Ubuntu, run the sender and paste the private token at its hidden prompt. Substitute the verified HTTPS origin of the staging CRM for STAGING_ORIGIN. The sender uses the system TLS trust store and refuses redirects.
++On the Toshiba, from Ubuntu, run the sender and paste the private token at its hidden prompt. The existing staging base URL is https://testweb.phonelabsburnley.co.uk/hr-pilot. Open /hr-pilot/login on that host to review the screens. Usernames and the worker token are stored in the private cPanel QA directory. The sender uses the system TLS trust store and refuses redirects.
 +
 +```sh
-+python3 send-events.py STAGING_ORIGIN --events /mnt/d/SoftAccess/verified-events.json
++python3 send-events.py https://testweb.phonelabsburnley.co.uk/hr-pilot --events /mnt/d/SoftAccess/verified-events.json
 +```
 +
 +Expect six receipts. Rerun the same command to check all six are already received. For ongoing delivery from a running Paperclip agent, run the following in a second terminal using the exact run directory printed by run-pilot.sh. Keep both windows open during testing.
 +
 +```sh
-+python3 send-events.py STAGING_ORIGIN --database "/absolute/run/directory/paperclip-worker.sqlite"
++python3 send-events.py https://testweb.phonelabsburnley.co.uk/hr-pilot --database "/absolute/run/directory/paperclip-worker.sqlite"
 +```
 +
 +The sender keeps a delivery cursor beside the run database, resumes after a restart, and retries temporary connection errors. A conflicting replay stops delivery so the operator can investigate. A new simulated run creates a separate database and can reuse employee/date event keys, so use a fresh staging fixture or separate work date for a new simulation. If a certificate or hostname is wrong, correct the staging origin or trust configuration before continuing.
@@ -371,10 +371,10 @@ index 0000000..17d05f4
 +Check the planning employee's My day at /my-day?date=2026-12-08 for the plan, reminders and follow-up. Check the reporting employee's My day for the end-of-day report and the assigned leader's dashboard for the same report. An unrelated employee must see neither colleague's events. This feed displays the pilot's task IDs as external records and does not change the status of CRM work tasks. Missing HR_PILOT_TOKEN_SHA256 disables delivery and hides the feed.
 diff --git a/crm/tools/hr-pilot/send-events.py b/crm/tools/hr-pilot/send-events.py
 new file mode 100644
-index 0000000..33ff4da
+index 0000000..de504fd
 --- /dev/null
 +++ b/crm/tools/hr-pilot/send-events.py
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,83 @@
 +#!/usr/bin/env python3
 +"""Send verified events once, or follow the local Paperclip worker database."""
 +import argparse
@@ -382,6 +382,7 @@ index 0000000..33ff4da
 +import hashlib
 +import json
 +import os
++import re
 +import sqlite3
 +import sys
 +import time
@@ -397,14 +398,14 @@ index 0000000..33ff4da
 +
 +def main():
 +    parser = argparse.ArgumentParser(description=__doc__)
-+    parser.add_argument("url", help="staging HTTPS origin")
++    parser.add_argument("url", help="staging HTTPS base URL")
 +    source = parser.add_mutually_exclusive_group(required=True)
 +    source.add_argument("--events", type=Path)
 +    source.add_argument("--database", type=Path)
 +    args = parser.parse_args()
 +    url = urlsplit(args.url)
-+    if url.scheme != "https" or not url.hostname or url.username or url.password or url.path not in ("", "/") or url.query or url.fragment:
-+        parser.error("Supply the staging HTTPS origin.")
++    if url.scheme != "https" or not url.hostname or url.username or url.password or not re.fullmatch(r"(/[A-Za-z0-9_-]+)*/?", url.path) or url.query or url.fragment:
++        parser.error("Supply the staging HTTPS base URL.")
 +    endpoint = args.url.rstrip("/") + "/api/v1/hr-pilot/events"
 +    token = os.environ.get("HR_PILOT_TOKEN") or getpass.getpass("Staging pilot token: ")
 +    client = build_opener(NoRedirect)
