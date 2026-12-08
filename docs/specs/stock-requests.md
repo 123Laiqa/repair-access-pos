@@ -1,6 +1,6 @@
 # Stock requests — specification (draft for approval)
 
-Status: **draft, awaiting product-owner approval**. Nothing here is built until approved.
+Status: **backend batch 1 built (switched off, not live)**. Product owner answered the main questions on 8 Dec 2026: branches request from the main branch and warehouses, optionally from other branches; the holding branch approves; stock stays in transit until the receiver confirms; every part is a switch in Manage features.
 Owner: Claude (POS backend). Date: 8 December 2026.
 
 ## 1. Goal
@@ -151,3 +151,13 @@ In-POS only (sidebar badge and list). **No emails** in the first version.
   an approved-but-unsent request does not block sales at the source.
 - **Q4. Auto-request at low stock.** Not in the first version (existing
   low-stock thresholds could suggest a request later).
+
+## 11. Build status
+
+| Part | State |
+|---|---|
+| Switches, warehouse flag, tables, request → approve → dispatch → receive, dispute settlement, in-transit totals, audit | **Built** — `RaStockRequests`, `/pos/stock-requests/*` (JSON), 13 tests |
+| A warehouse can never be the main branch | **Built** |
+| Screens (section 7) | **Blocked: needs an approved design.** The JSON endpoints are ready for them. |
+| Hide warehouses from the public website, booking forms and storefront branch pickers | **Next batch** — about 20 public branch lists need the filter; until then do not switch `stock-warehouses` on for a shop with a public website. |
+| Sidebar badge | With the screens. |

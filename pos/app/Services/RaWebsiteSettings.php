@@ -288,6 +288,7 @@ class RaWebsiteSettings
             $b = DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', $branchId)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($b, 404);
             if (!$b->is_active) throw ValidationException::withMessages(['is_main' => 'Activate this branch before making it the main branch.']);
+            if (!empty($b->is_warehouse)) throw ValidationException::withMessages(['is_main' => 'A warehouse cannot be the main branch.']);
             DB::table('ra_shops')->where('id', $shopId)->update(['main_branch_id' => $branchId, 'updated_at' => now()]);
             if ((int) $previous !== $branchId) $this->audit($actor, $shopId, 'branch.main_changed', ['from' => $previous, 'to' => $branchId]);
         });
