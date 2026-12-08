@@ -427,6 +427,7 @@ Route::middleware('auth')->group(function(){
  \Illuminate\Support\Facades\Route::post('/pos/online-repair-requests/{id}/review', [\App\Http\Controllers\RaPublicRepairRequestController::class,'review'])->name('ra.online_requests.review');
  \Illuminate\Support\Facades\Route::get('/pos/repairs/{id}/warranty-claims', [\App\Http\Controllers\RaWarrantyClaimController::class,'show'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.show');
  \Illuminate\Support\Facades\Route::post('/pos/repairs/{id}/warranty-claims', [\App\Http\Controllers\RaWarrantyClaimController::class,'store'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.store');
+ \Illuminate\Support\Facades\Route::post('/pos/repairs/{id}/warranty-claims/{claim}/assign', [\App\Http\Controllers\RaWarrantyClaimController::class,'assign'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.assign');
  \Illuminate\Support\Facades\Route::post('/pos/repairs/{id}/warranty-claims/{claim}/review', [\App\Http\Controllers\RaWarrantyClaimController::class,'review'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.review');
 });
 
