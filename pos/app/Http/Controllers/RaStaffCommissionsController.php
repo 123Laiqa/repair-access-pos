@@ -7,7 +7,7 @@ use App\Services\RaStaffCommissions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
-/** JSON endpoints for staff commissions. The screen design is pending approval. */
+/** Staff commissions: report screen (with owner rate rules) and JSON endpoints. */
 class RaStaffCommissionsController extends Controller
 {
     public function __construct(private RaStaffCommissions $commissions, private RaGiftCards $access) {}
@@ -45,6 +45,11 @@ class RaStaffCommissionsController extends Controller
             $to = $from->addMonth();
         }
         abort_if($from->diffInDays($to) > 370, 422, 'Choose a period of up to a year.');
-        return response()->json($this->commissions->report($shop, $from, $to, $r->user()->ra_role === 'owner' ? null : $branches->all()));
+        $report = $this->commissions->report($shop, $from, $to, $r->user()->ra_role === 'owner' ? null : $branches->all());
+        if ($r->expectsJson()) return response()->json($report);
+        $owner = $r->user()->ra_role === 'owner';
+        return view('ra.extras.commissions', ['report' => $report, 'owner' => $owner, 'period' => $data['period'] ?? null,
+            'rules' => $owner ? $this->commissions->rules($shop) : [],
+            'staff' => $owner ? \Illuminate\Support\Facades\DB::table('users')->where('ra_shop_id', $shop)->where('ra_status', 'active')->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']) : collect()]);
     }
 }

@@ -7,7 +7,7 @@ use App\Services\RaLoyalty;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** JSON endpoints for loyalty points. The screen design is pending approval. */
+/** Loyalty points: settings screen and JSON endpoints. */
 class RaLoyaltyController extends Controller
 {
     public function __construct(private RaLoyalty $loyalty, private RaGiftCards $access) {}
@@ -15,6 +15,11 @@ class RaLoyaltyController extends Controller
     public function settings(Request $r)
     {
         [$shop] = $this->access->actor($r->user(), ['owner', 'manager']);
+        if (!$r->expectsJson()) {
+            $this->loyalty->requireOn($shop);
+            return view('ra.extras.loyalty', ['settings' => $this->loyalty->settings($shop), 'role' => $r->user()->ra_role,
+                'customers' => DB::table('ra_customers')->where('ra_shop_id', $shop)->orderBy('name')->limit(500)->get(['id', 'name', 'phone'])]);
+        }
         return response()->json(['enabled' => $this->loyalty->enabled($shop)] + $this->loyalty->settings($shop));
     }
 

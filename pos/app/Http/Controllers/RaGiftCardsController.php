@@ -7,7 +7,7 @@ use App\Support\RaRetailMoney;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** JSON endpoints for gift cards. The till screen design is pending approval. */
+/** Gift cards: the till screen (index) and its JSON endpoints. */
 class RaGiftCardsController extends Controller
 {
     public function __construct(private RaGiftCards $cards) {}
@@ -25,6 +25,23 @@ class RaGiftCardsController extends Controller
         return $r->validate([
             'branch_id' => 'required|integer', 'amount_pence' => 'required|integer|min:1',
             'method' => 'required|in:'.implode(',', RaGiftCards::PAY_METHODS), 'idempotency_key' => 'required|uuid',
+        ]);
+    }
+
+    /** Till screen: sell, look up, reload and (owner) void cards. Managers and owners also see recent cards. */
+    public function index(Request $r)
+    {
+        [$shop, $branches] = $this->cards->actor($r->user());
+        $this->cards->requireOn($shop);
+        $role = $r->user()->ra_role;
+        $recent = in_array($role, ['owner', 'manager'], true)
+            ? DB::table('ra_gift_cards')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(50)
+                ->get(['id', 'code_last4', 'balance_pence', 'status', 'expires_on', 'created_at'])
+            : collect();
+        return view('ra.extras.gift_cards', [
+            'branches' => DB::table('ra_branches')->whereIn('id', $branches->all())->orderBy('name')->get(['id', 'name']),
+            'customers' => DB::table('ra_customers')->where('ra_shop_id', $shop)->orderBy('name')->limit(500)->get(['id', 'name', 'phone']),
+            'recent' => $recent, 'role' => $role, 'methods' => RaGiftCards::PAY_METHODS,
         ]);
     }
 
