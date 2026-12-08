@@ -116,6 +116,14 @@ class RaW123BookingApiController extends Controller
         if (!empty($result['conflict'])) return $this->respond(['error'=>'External booking ID conflict'],409);
         $booking=DB::table('ra_public_repair_requests')->where('id',$result['id'])->where('ra_shop_id',$shopId)->first(['id','reference','status']);
         if (!$booking) return $this->respond(['error'=>'Booking unavailable'],503);
+        if (!$result['replayed']) {
+            try {
+                app(\App\Services\RaBookingCopies::class)->send($shopId,$branchId,'api',(int)$booking->id,(string)$booking->reference,'repair',$payload['customer_email'],
+                    ['Customer'=>$payload['customer_name'],'Phone'=>$payload['customer_phone'],'Email'=>$payload['customer_email'],
+                     'Device'=>trim($payload['device_brand'].' '.$payload['device_model']),'Issue'=>$payload['issue'],
+                     'Method'=>$extra['service_method'] ?? '','Appointment'=>$extra['appointment_at'] ?? '']);
+            } catch (\Throwable $e) { report($e); }
+        }
         return $this->respond(['data'=>['id'=>(int)$booking->id,'reference'=>$booking->reference,'status'=>$booking->status], 'meta'=>['replayed'=>(bool)$result['replayed']]],$result['replayed']?200:201);
     }
 }

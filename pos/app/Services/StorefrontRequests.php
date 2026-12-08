@@ -177,6 +177,12 @@ final class StorefrontRequests
             return self::table()->find($r->id);
         },3);
         self::email($record);
+        try {
+            app(\App\Services\RaBookingCopies::class)->send((int)$record->ra_shop_id,(int)$record->ra_branch_id,'storefront',(int)$record->id,
+                (string)$record->reference,(string)$record->kind,$record->customer_email,
+                ['Customer'=>(string)$record->customer_name,'Phone'=>(string)$record->customer_phone,'Email'=>(string)$record->customer_email,
+                 'Total'=>'£'.number_format(((int)$record->total_pence)/100,2)]);
+        } catch (\Throwable $e) { report($e); }
         $record=self::table()->find($record->id);
         return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
     }
