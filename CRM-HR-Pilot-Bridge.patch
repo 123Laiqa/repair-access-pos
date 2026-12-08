@@ -1,0 +1,459 @@
+diff --git a/crm/app/Http/Controllers/Api/HrPilotController.php b/crm/app/Http/Controllers/Api/HrPilotController.php
+new file mode 100644
+index 0000000..2e02f42
+--- /dev/null
++++ b/crm/app/Http/Controllers/Api/HrPilotController.php
+@@ -0,0 +1,68 @@
++<?php
++
++namespace App\Http\Controllers\Api;
++
++use App\Models\HrPilotEvent;
++use App\Models\Team;
++use Carbon\CarbonImmutable;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Validator;
++
++final class HrPilotController
++{
++    public function __invoke(Request $request)
++    {
++        $hash = config('hr_pilot.token_hash');
++        abort_unless(is_string($hash) && strlen($hash) === 64, 404);
++        $token = $request->bearerToken();
++        abort_unless($token && hash_equals($hash, hash('sha256', $token)), 401);
++        abort_unless($request->isJson(), 415);
++        abort_if(strlen($request->getContent()) > 131072, 413);
++        $input = $request->json()->all();
++        Validator::make($input, [
++            'key' => ['required', 'string', 'max:190'],
++            'type' => 'required|in:daily_plan,task_reminder,task_follow_up,end_of_day_report',
++            'created_at' => 'required|date_format:Y-m-d\TH:i:sP',
++            'data' => 'required|array',
++            'data.team_id' => 'required|in:office-pilot',
++            'data.employee_id' => 'required|in:employee-demo,employee-report-demo',
++        ])->validate();
++        $data = $input['data'];
++        $type = $input['type'];
++        $rules = match ($type) {
++            'daily_plan' => [
++                'plan' => 'required|array', 'plan.timezone' => 'required|timezone',
++                'plan.shift_minutes' => 'required|integer|between:480,540',
++                'plan.blocks' => 'present|array|max:500', 'plan.blocks.*' => 'array',
++                'plan.blocks.*.kind' => 'required|in:task,break,open,elapsed',
++                'plan.blocks.*.starts_at' => 'required|date_format:Y-m-d\TH:i:sP',
++                'plan.blocks.*.ends_at' => 'required|date_format:Y-m-d\TH:i:sP',
++                'plan.blocks.*.title' => 'sometimes|string|max:500',
++            ],
++            'task_reminder', 'task_follow_up' => ['title' => 'required|string|max:500',
++                'task_id' => 'required|integer|min:1', 'prompt' => 'sometimes|string|max:500'],
++            'end_of_day_report' => collect(['completed', 'blockers', 'carry_forward'])->flatMap(fn ($key) => [
++                $key => 'present|array|max:500', "$key.*" => 'array', "$key.*.title" => 'required|string|max:500',
++                "$key.*.note" => 'nullable|string|max:2000',
++            ])->all(),
++        };
++        Validator::make($data, $rules)->validate();
++        $employee = $data['employee_id'];
++        $prefix = 'office-pilot:'.$employee.':';
++        $suffix = match ($type) {
++            'daily_plan' => 'plan', 'end_of_day_report' => 'report',
++            'task_reminder' => 'reminder:'.$data['task_id'].':[0-9]+',
++            'task_follow_up' => 'follow_up:'.$data['task_id'].':[0-9]+',
++        };
++        abort_unless(preg_match('~^'.preg_quote($prefix, '~').'(\d{4}-\d{2}-\d{2})/'.$suffix.'$~D', $input['key'], $matches), 422);
++        Validator::make(['day' => $matches[1]], ['day' => 'date_format:Y-m-d'])->validate();
++        $team = Team::find(config('hr_pilot.team'));
++        $userId = config("hr_pilot.employees.$employee");
++        abort_unless($userId && $team && $team->users()->whereKey($userId)->where('status', 'active')->exists(), 403);
++        $when = CarbonImmutable::parse($input['created_at'])->utc()->toDateTimeString();
++        $event = HrPilotEvent::firstOrCreate(['team_id' => $team->id, 'user_id' => $userId, 'event_key' => $input['key']],
++            ['work_date' => $matches[1], 'type' => $type, 'occurred_at' => $when, 'data' => $data]);
++        abort_if($event->data != $data || $event->type !== $type || $event->occurred_at !== $when, 409);
++        return response()->json(['accepted' => true, 'key' => $event->event_key, 'created' => $event->wasRecentlyCreated]);
++    }
++}
+diff --git a/crm/app/Http/Controllers/DashboardController.php b/crm/app/Http/Controllers/DashboardController.php
+index 000e060..159c472 100644
+--- a/crm/app/Http/Controllers/DashboardController.php
++++ b/crm/app/Http/Controllers/DashboardController.php
+@@ -29,7 +29,14 @@ class DashboardController extends Controller
+                 'overdue' => Ticket::where('assigned_user_id', $s->id)->whereIn('status', $open)->whereNull('first_responded_at')->where('response_due_at', '<', now())->count(),
+             ])->filter(fn ($w) => $w['open'] > 0)->sortByDesc('open')->values()
+             : collect();
+-        return view('dashboard', compact('mine', 'unassigned', 'overdue', 'clients', 'workload', 'hasDayPlan') + ['totals' => [
++        $pilotReports = config('hr_pilot.token_hash') ? \App\Models\HrPilotEvent::with('employee')
++            ->where('type', 'end_of_day_report')
++            ->whereExists(function ($query) use ($u) {
++                $query->selectRaw('1')->from('teams')->join('team_user', 'team_user.team_id', '=', 'teams.id')
++                    ->whereColumn('teams.id', 'hr_pilot_events.team_id')->whereColumn('team_user.user_id', 'hr_pilot_events.user_id')
++                    ->where('teams.leader_user_id', $u->id);
++            })->latest('occurred_at')->latest('id')->limit(20)->get() : collect();
++        return view('dashboard', compact('pilotReports', 'mine', 'unassigned', 'overdue', 'clients', 'workload', 'hasDayPlan') + ['totals' => [
+             'open' => (clone $visible)->count(), 'overdue' => $overdue->count(), 'mine' => $mine->count(),
+         ]]);
+     }
+diff --git a/crm/app/Http/Controllers/EmployeeDayPlannerController.php b/crm/app/Http/Controllers/EmployeeDayPlannerController.php
+index 0a59f97..7f1e866 100644
+--- a/crm/app/Http/Controllers/EmployeeDayPlannerController.php
++++ b/crm/app/Http/Controllers/EmployeeDayPlannerController.php
+@@ -33,7 +33,10 @@ final class EmployeeDayPlannerController extends Controller
+         $ownedIds = WorkTask::where('owner_user_id', $user->id)->whereIn('id', $unplannedIds)->pluck('id')->all();
+         $unplanned = $unplanned->filter(fn ($item) => str_starts_with($item['source_key'], 'personal:') || in_array((int) substr($item['source_key'], 5), $ownedIds, true));
+ 
+-        return view('planner.index', compact('timezone', 'now', 'date', 'plan', 'previous', 'blocks', 'tasks', 'personal', 'unplanned'));
++        $pilotEvents = config('hr_pilot.token_hash') ? \App\Models\HrPilotEvent::where('user_id', $user->id)
++            ->where('work_date', $date)->orderBy('occurred_at')->orderBy('id')->get() : collect();
++
++        return view('planner.index', compact('pilotEvents', 'timezone', 'now', 'date', 'plan', 'previous', 'blocks', 'tasks', 'personal', 'unplanned'));
+     }
+ 
+     public function store(Request $request, EmployeeDayPlanner $planner)
+diff --git a/crm/app/Models/HrPilotEvent.php b/crm/app/Models/HrPilotEvent.php
+new file mode 100644
+index 0000000..af14eb0
+--- /dev/null
++++ b/crm/app/Models/HrPilotEvent.php
+@@ -0,0 +1,17 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++final class HrPilotEvent extends Model
++{
++    public $timestamps = false;
++    protected $fillable = ['team_id', 'user_id', 'event_key', 'type', 'data', 'occurred_at', 'work_date'];
++    protected $casts = ['data' => 'array'];
++
++    public function employee()
++    {
++        return $this->belongsTo(User::class, 'user_id');
++    }
++}
+diff --git a/crm/config/hr_pilot.php b/crm/config/hr_pilot.php
+new file mode 100644
+index 0000000..af71853
+--- /dev/null
++++ b/crm/config/hr_pilot.php
+@@ -0,0 +1,10 @@
++<?php
++
++return [
++    'token_hash' => env('HR_PILOT_TOKEN_SHA256'),
++    'team' => (int) env('HR_PILOT_CRM_TEAM_ID', 0),
++    'employees' => [
++        'employee-demo' => (int) env('HR_PILOT_CRM_EMPLOYEE_ID', 0),
++        'employee-report-demo' => (int) env('HR_PILOT_CRM_REPORT_EMPLOYEE_ID', 0),
++    ],
++];
+diff --git a/crm/database/migrations/2026_12_08_140000_create_hr_pilot_events.php b/crm/database/migrations/2026_12_08_140000_create_hr_pilot_events.php
+new file mode 100644
+index 0000000..d294d87
+--- /dev/null
++++ b/crm/database/migrations/2026_12_08_140000_create_hr_pilot_events.php
+@@ -0,0 +1,28 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration {
++    public function up(): void
++    {
++        Schema::create('hr_pilot_events', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('team_id')->constrained()->cascadeOnDelete();
++            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
++            $table->string('event_key', 190);
++            $table->string('type', 32);
++            $table->date('work_date');
++            $table->dateTime('occurred_at');
++            $table->json('data');
++            $table->unique(['team_id', 'user_id', 'event_key']);
++            $table->index(['user_id', 'work_date']);
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('hr_pilot_events');
++    }
++};
+diff --git a/crm/resources/views/dashboard.blade.php b/crm/resources/views/dashboard.blade.php
+index e3f1e10..ef464ab 100644
+--- a/crm/resources/views/dashboard.blade.php
++++ b/crm/resources/views/dashboard.blade.php
+@@ -3,6 +3,7 @@
+ @section('content')
+ <h1>Good {{ now()->timezone(config('crm.office_timezone'))->hour < 12 ? 'morning' : 'afternoon' }}, {{ strtok(auth()->user()->name, ' ') }}</h1>
+ <p class="sub">Your clients, tickets and what needs doing next.</p>
++@include('planner.pilot-events', ['events' => $pilotReports, 'manager' => true])
+ @unless($hasDayPlan)
+ <section class="card">
+     <h2>What will you work on today?</h2>
+diff --git a/crm/resources/views/planner/index.blade.php b/crm/resources/views/planner/index.blade.php
+index 191804b..af51bd9 100644
+--- a/crm/resources/views/planner/index.blade.php
++++ b/crm/resources/views/planner/index.blade.php
+@@ -20,6 +20,7 @@
+ </style>
+ <h1>My day</h1>
+ <p class="sub">Plan your shift around assigned work, deadlines, and breaks. Check in when each work block ends.</p>
++@include('planner.pilot-events', ['events' => $pilotEvents, 'manager' => false])
+ <div class="day-grid">
+     <div>
+         <section class="card" aria-labelledby="day-plan-title">
+diff --git a/crm/resources/views/planner/pilot-events.blade.php b/crm/resources/views/planner/pilot-events.blade.php
+new file mode 100644
+index 0000000..601c5dd
+--- /dev/null
++++ b/crm/resources/views/planner/pilot-events.blade.php
+@@ -0,0 +1,33 @@
++@if($events->isNotEmpty())
++<section class="card">
++  <h2>{{ $manager ? 'HR and Admin · Team reports' : 'HR and Admin · My shift' }}</h2>
++  @foreach($events as $event)
++    @php($data = $event->data)
++    <article>
++      @if($event->type === 'daily_plan')
++        <h3>Daily plan · {{ $data['plan']['shift_minutes'] }} minutes</h3>
++        <p>{{ $data['plan']['timezone'] }}</p>
++        <ol>
++        @foreach($data['plan']['blocks'] as $block)
++          <li>{{ substr($block['starts_at'], 11, 5) }}–{{ substr($block['ends_at'], 11, 5) }} {{ $block['title'] ?? ucfirst($block['kind']) }}</li>
++        @endforeach
++        </ol>
++      @elseif($event->type === 'end_of_day_report')
++        <h3>End-of-day report · {{ $event->work_date }} @if($manager) · {{ $event->employee->name }} @endif</h3>
++        @foreach(['completed' => 'Completed', 'blockers' => 'Blocked', 'carry_forward' => 'Carry forward'] as $key => $label)
++          <h4>{{ $label }}</h4><ul>
++          @forelse($data[$key] as $item)
++            <li>{{ $item['title'] }} @if(!empty($item['note'])) — {{ $item['note'] }} @endif</li>
++          @empty
++            <li>None</li>
++          @endforelse
++          </ul>
++        @endforeach
++      @else
++        <h3>{{ $event->type === 'task_reminder' ? 'Task reminder' : 'Task follow-up' }}</h3>
++        <p>{{ $data['title'] }} {{ $data['prompt'] ?? '' }}</p>
++      @endif
++    </article>
++  @endforeach
++</section>
++@endif
+diff --git a/crm/routes/api.php b/crm/routes/api.php
+index 6c54e7c..c5c5834 100644
+--- a/crm/routes/api.php
++++ b/crm/routes/api.php
+@@ -26,3 +26,5 @@ Route::post('v1/events', EventController::class)->middleware('throttle:300,1');
+ 
+ // Stripe card payments: verified with the webhook signing secret saved on Admin → Card payments.
+ Route::post('v1/stripe/webhook', StripeWebhookController::class)->middleware('throttle:300,1');
++
++Route::post('v1/hr-pilot/events', \App\Http\Controllers\Api\HrPilotController::class)->middleware('throttle:120,1');
+diff --git a/crm/tests/Feature/HrPilotDeliveryTest.php b/crm/tests/Feature/HrPilotDeliveryTest.php
+new file mode 100644
+index 0000000..d14ad86
+--- /dev/null
++++ b/crm/tests/Feature/HrPilotDeliveryTest.php
+@@ -0,0 +1,73 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Team;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Foundation\Testing\TestCase;
++
++class HrPilotDeliveryTest extends TestCase
++{
++    use RefreshDatabase;
++
++    public function test_toshiba_events_reach_only_the_assigned_employee_and_team_lead(): void
++    {
++        $stamp = '2030-01-14T09:00:00+00:00';
++        $event = static function ($employee, $suffix, $type, $data) use ($stamp) {
++            return ['key' => 'office-pilot:'.$employee.':2030-01-14/'.$suffix, 'type' => $type, 'created_at' => $stamp,
++                'data' => ['team_id' => 'office-pilot', 'employee_id' => $employee] + $data];
++        };
++        $plan = ['plan' => ['timezone' => 'UTC', 'shift_minutes' => 495, 'blocks' => [
++            ['kind' => 'task', 'title' => 'Count green stationery', 'starts_at' => $stamp, 'ends_at' => '2030-01-14T10:05:00+00:00'],
++        ]]];
++        $task = ['task_id' => 77, 'title' => 'Count green stationery'];
++        $events = [
++            $event('employee-demo', 'plan', 'daily_plan', $plan),
++            $event('employee-demo', 'reminder:77:1', 'task_reminder', $task),
++            $event('employee-demo', 'reminder:78:2', 'task_reminder', ['task_id' => 78, 'title' => 'Check blue stationery']),
++            $event('employee-demo', 'follow_up:77:0', 'task_follow_up', $task + ['prompt' => 'Any update?']),
++            $event('employee-report-demo', 'plan', 'daily_plan', $plan),
++            $event('employee-report-demo', 'report', 'end_of_day_report', [
++                'completed' => [['title' => 'Label sample trays']],
++                'blockers' => [['title' => 'Fold sample cartons', 'note' => 'Fixture needs tape.']], 'carry_forward' => [],
++            ]),
++        ];
++        $people = [];
++        foreach (['Lead', 'Planner', 'Reporter', 'Peer'] as $name) {
++            $people[$name] = User::create(['name' => $name, 'email' => strtolower($name).'@example.test',
++                'status' => 'active', 'password' => 'fixture', 'timezone' => 'Asia/Karachi']);
++        }
++        $team = Team::create(['name' => 'Pilot fixture', 'department' => 'Admin', 'leader_user_id' => $people['Lead']->id]);
++        $team->users()->attach([$people['Planner']->id, $people['Reporter']->id, $people['Peer']->id]);
++        $token = bin2hex(random_bytes(32));
++        config(['crm.mfa.enforce' => false, 'hr_pilot.team' => $team->id, 'hr_pilot.employees.employee-demo' => $people['Planner']->id,
++            'hr_pilot.employees.employee-report-demo' => $people['Reporter']->id, 'hr_pilot.token_hash' => hash('sha256', $token)]);
++        $api = '/api/v1/hr-pilot/events';
++        $this->postJson($api, $events[0])->assertUnauthorized();
++        $this->withToken($token);
++        foreach ([true, false] as $created) {
++            foreach ($events as $event) {
++                $this->postJson($api, $event)->assertOk()->assertJsonPath('created', $created)->assertJsonPath('key', $event['key']);
++            }
++        }
++        $this->assertDatabaseCount('hr_pilot_events', 6);
++        $changed = $events[1];
++        $changed['data']['title'] = 'Changed replay';
++        $this->postJson($api, $changed)->assertConflict();
++        $changed['data']['employee_id'] = 'employee-report-demo';
++        $this->postJson($api, $changed)->assertUnprocessable();
++        $day = '/my-day?date=2030-01-14';
++        $this->actingAs($people['Planner'])->get($day)->assertOk()->assertSee('Daily plan · 495 minutes')
++            ->assertSee('Task reminder')->assertSee('Task follow-up')->assertSee('Count green stationery')
++            ->assertDontSee('Fixture needs tape.');
++        $this->actingAs($people['Reporter'])->get($day)->assertOk()->assertSee('End-of-day report')->assertSee('Fixture needs tape.');
++        $this->actingAs($people['Lead'])->get('/')->assertOk()->assertSee('Team reports')->assertSee('Label sample trays')
++            ->assertSee('Fixture needs tape.')->assertDontSee('Check blue stationery');
++        $this->actingAs($people['Peer'])->get('/')->assertOk()->assertDontSee('Team reports');
++        $this->get($day)->assertOk()->assertDontSee('Task reminder')->assertDontSee('Fixture needs tape.');
++        $team->users()->detach($people['Reporter']);
++        $this->postJson($api, end($events))->assertForbidden();
++        $this->actingAs($people['Lead'])->get('/')->assertOk()->assertDontSee('Fixture needs tape.');
++    }
++}
+diff --git a/crm/tools/hr-pilot/README.md b/crm/tools/hr-pilot/README.md
+new file mode 100644
+index 0000000..17d05f4
+--- /dev/null
++++ b/crm/tools/hr-pilot/README.md
+@@ -0,0 +1,30 @@
++# Toshiba to Soft Access CRM staging
++
++Apply the release patch to the QA source that already contains EmployeeDayPlannerController. Configure the staging app with a separate staging database and the three synthetic CRM users (two active employees in the same team and its assigned leader). Stage-only environment settings:
++
++- HR_PILOT_CRM_TEAM_ID: the synthetic team's numeric CRM ID.
++- HR_PILOT_CRM_EMPLOYEE_ID: the planning employee's CRM ID.
++- HR_PILOT_CRM_REPORT_EMPLOYEE_ID: the reporting employee's CRM ID.
++- HR_PILOT_TOKEN_SHA256: the SHA-256 hex digest of a private random bearer token. Generate the token on the Toshiba, save it privately and install only the digest on staging.
++
++Apply the single migration using the staging app's PHP CLI:
++```sh
++php artisan migrate --path=database/migrations/2026_12_08_140000_create_hr_pilot_events.php
++php artisan config:clear
++```
++
++On the Toshiba, from Ubuntu, run the sender and paste the private token at its hidden prompt. Substitute the verified HTTPS origin of the staging CRM for STAGING_ORIGIN. The sender uses the system TLS trust store and refuses redirects.
++
++```sh
++python3 send-events.py STAGING_ORIGIN --events /mnt/d/SoftAccess/verified-events.json
++```
++
++Expect six receipts. Rerun the same command to check all six are already received. For ongoing delivery from a running Paperclip agent, run the following in a second terminal using the exact run directory printed by run-pilot.sh. Keep both windows open during testing.
++
++```sh
++python3 send-events.py STAGING_ORIGIN --database "/absolute/run/directory/paperclip-worker.sqlite"
++```
++
++The sender keeps a delivery cursor beside the run database, resumes after a restart, and retries temporary connection errors. A conflicting replay stops delivery so the operator can investigate. A new simulated run creates a separate database and can reuse employee/date event keys, so use a fresh staging fixture or separate work date for a new simulation. If a certificate or hostname is wrong, correct the staging origin or trust configuration before continuing.
++
++Check the planning employee's My day at /my-day?date=2026-12-08 for the plan, reminders and follow-up. Check the reporting employee's My day for the end-of-day report and the assigned leader's dashboard for the same report. An unrelated employee must see neither colleague's events. This feed displays the pilot's task IDs as external records and does not change the status of CRM work tasks. Missing HR_PILOT_TOKEN_SHA256 disables delivery and hides the feed.
+diff --git a/crm/tools/hr-pilot/send-events.py b/crm/tools/hr-pilot/send-events.py
+new file mode 100644
+index 0000000..33ff4da
+--- /dev/null
++++ b/crm/tools/hr-pilot/send-events.py
+@@ -0,0 +1,82 @@
++#!/usr/bin/env python3
++"""Send verified events once, or follow the local Paperclip worker database."""
++import argparse
++import getpass
++import hashlib
++import json
++import os
++import sqlite3
++import sys
++import time
++from datetime import datetime, timezone
++from pathlib import Path
++from urllib.error import HTTPError, URLError
++from urllib.parse import urlsplit
++from urllib.request import HTTPRedirectHandler, Request, build_opener
++
++class NoRedirect(HTTPRedirectHandler):
++    def redirect_request(self, req, fp, code, msg, headers, newurl):
++        return None
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("url", help="staging HTTPS origin")
++    source = parser.add_mutually_exclusive_group(required=True)
++    source.add_argument("--events", type=Path)
++    source.add_argument("--database", type=Path)
++    args = parser.parse_args()
++    url = urlsplit(args.url)
++    if url.scheme != "https" or not url.hostname or url.username or url.password or url.path not in ("", "/") or url.query or url.fragment:
++        parser.error("Supply the staging HTTPS origin.")
++    endpoint = args.url.rstrip("/") + "/api/v1/hr-pilot/events"
++    token = os.environ.get("HR_PILOT_TOKEN") or getpass.getpass("Staging pilot token: ")
++    client = build_opener(NoRedirect)
++    def send(event):
++        request = Request(endpoint, data=json.dumps(event).encode(), headers={
++            "Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + token})
++        with client.open(request, timeout=25) as response:
++            receipt = json.load(response)
++        if receipt.get("accepted") is not True or receipt.get("key") != event["key"]:
++            raise ValueError("CRM did not acknowledge this event.")
++        print(("Created" if receipt["created"] else "Already received"), event["key"], flush=True)
++    def deliver(event):
++        delay = 2
++        while True:
++            try:
++                send(event)
++                return
++            except HTTPError as exc:
++                if exc.code not in (408, 429, 500, 502, 503, 504):
++                    raise
++            except (URLError, TimeoutError):
++                pass
++            print(f"Waiting {delay}s to retry the same event.", file=sys.stderr, flush=True)
++            time.sleep(delay)
++            delay = min(delay * 2, 60)
++
++    if args.events:
++        for event in json.loads(args.events.read_text()):
++            deliver(event)
++        return
++    db = sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)
++    checkpoint = args.database.with_name(".hr-crm-" + hashlib.sha256(endpoint.encode()).hexdigest()[:16] + "-" + args.database.name + ".cursor")
++    cursor = int(checkpoint.read_text()) if checkpoint.exists() else 0
++    while True:
++        rows = db.execute("SELECT id, shift_id, event_key, kind, created_at, payload FROM hr_events WHERE id > ? ORDER BY id LIMIT 50", (cursor,)).fetchall()
++        for ident, shift, key, kind, stamp, payload in rows:
++            if kind in {"daily_plan", "task_reminder", "task_follow_up", "end_of_day_report"}:
++                deliver({"key": shift + "/" + key, "type": kind, "created_at": datetime.fromtimestamp(stamp, timezone.utc).isoformat(), "data": json.loads(payload)})
++            temp = checkpoint.with_suffix(".tmp-" + str(os.getpid()))
++            temp.write_text(str(ident))
++            temp.replace(checkpoint)
++            cursor = ident
++        if len(rows) < 50:
++            time.sleep(10)
++
++if __name__ == "__main__":
++    try:
++        main()
++    except HTTPError as exc:
++        sys.exit(f"CRM returned HTTP {exc.code}. Resume after resolving the response.")
++    except (URLError, OSError, sqlite3.Error, ValueError) as exc:
++        sys.exit(str(exc))
