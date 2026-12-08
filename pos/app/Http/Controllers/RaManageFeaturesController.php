@@ -48,14 +48,10 @@ final class RaManageFeaturesController extends Controller
             return view('ra.features.vat_confirm', ['tax' => DB::table('ra_tax_settings')->where('ra_shop_id', $shop)->first(),
                 'branchTax' => DB::table('ra_branch_tax_settings')->where('ra_shop_id', $shop)->count()]);
         }
-        // A feature others depend on cannot go off while they are on.
-        if (!$data['enabled']) {
-            $states = RaShopFeatures::states($shop);
-            $blocking = collect(RaShopFeatures::DEPENDS)->filter(fn ($deps, $k) => in_array($feature, $deps, true) && ($states[$k]['enabled'] ?? false))->keys()
-                ->map(fn ($k) => RaShopFeatures::DEFINITIONS[$k]['name'])->all();
-            if ($blocking) return redirect()->route('ra.features.shop')->withErrors(['feature' => 'Turn off ' . implode(', ', $blocking) . ' first; ' . (count($blocking) > 1 ? 'they depend' : 'it depends') . ' on this.']);
-        }
-        DB::transaction(function () use ($shop, $feature, $data) {
+        // Switching a feature off pauses the sub-features that need it; their own choices are kept and come back
+        // when it is switched on again (see RaShopFeatures::applyParents). Nothing else is changed here.
+        $before = RaShopFeatures::states($shop);
+        $effect = DB::transaction(function () use ($shop, $feature, $data, $before) {
             DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
             $enabled = (bool) $data['enabled'];
             abort_if($enabled && !RaShopFeatures::states($shop)[$feature]['entitled'], 403, 'This feature is outside your plan.');
@@ -63,10 +59,17 @@ final class RaManageFeaturesController extends Controller
                 [['ra_shop_id' => $shop, 'feature' => $feature, 'enabled' => $enabled]],
                 ['ra_shop_id', 'feature'], ['enabled']
             );
+            $after = RaShopFeatures::states($shop);
+            $paused = array_keys(array_filter($after, fn ($st, $k) => $k !== $feature && ($before[$k]['enabled'] ?? false) && !$st['enabled'], ARRAY_FILTER_USE_BOTH));
+            $resumed = array_keys(array_filter($after, fn ($st, $k) => $k !== $feature && !($before[$k]['enabled'] ?? false) && $st['enabled'], ARRAY_FILTER_USE_BOTH));
             DB::table('ra_audit_logs')->insert(['actor_id' => request()->user()->id, 'ra_shop_id' => $shop, 'action' => 'feature.preference_changed',
-                'details' => json_encode(['feature' => $feature, 'enabled' => (bool) $data['enabled']]), 'created_at' => now(), 'updated_at' => now()]);
+                'details' => json_encode(['feature' => $feature, 'enabled' => (bool) $data['enabled'], 'paused' => $paused, 'resumed' => $resumed]), 'created_at' => now(), 'updated_at' => now()]);
+            return ['paused' => $paused, 'resumed' => $resumed];
         }, 3);
-        return redirect()->route('ra.features.shop')->with('message', 'Feature preference saved.');
+        $names = fn ($keys) => implode(', ', array_map(fn ($k) => RaShopFeatures::DEFINITIONS[$k]['name'], $keys));
+        $msg = 'Feature preference saved.' . ($effect['paused'] ? ' Paused until it is back on: ' . $names($effect['paused']) . '. Their own settings are kept.' : '')
+            . ($effect['resumed'] ? ' Back on as you left them: ' . $names($effect['resumed']) . '.' : '');
+        return redirect()->route('ra.features.shop')->with('message', $msg);
     }
 
     public function admin(Request $request)

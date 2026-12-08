@@ -46,16 +46,52 @@ class RaPosFeaturesNavigationTest extends TestCase
         $this->assertTrue(RaShopFeatures::allows($this->shop, 'retail-vat'));
     }
 
-    public function test_dependencies_block_switching_off_a_needed_feature(): void
+    public function test_parent_off_pauses_children_and_parent_on_restores_each_saved_choice(): void
     {
-        $this->toggle('retail-checkout', false)->assertSessionHasErrors('feature');
-        $this->assertTrue(RaShopFeatures::allows($this->shop, 'retail-checkout'));
-        foreach (['retail-accessories', 'retail-returns', 'retail-till'] as $f) $this->toggle($f, false);
-        $this->toggle('retail-vat', false, ['confirmed' => 1]);
-        $this->toggle('retail-checkout', false)->assertSessionHasNoErrors();
+        // Individually: accessories off, gift cards on. Then the parent (checkout) goes off and on again.
+        $this->toggle('retail-accessories', false)->assertSessionHasNoErrors();
+        $this->toggle('gift-cards', true)->assertSessionHasNoErrors();
+        $this->toggle('retail-checkout', false)->assertSessionHasNoErrors()->assertSessionHas('message', fn ($m) => str_contains($m, 'Paused until it is back on: ') && str_contains($m, 'Gift cards'));
         $this->assertFalse(RaShopFeatures::allows($this->shop, 'retail-checkout'));
+        $this->assertFalse(RaShopFeatures::allows($this->shop, 'gift-cards'));
+        $this->assertSame(['Device Out / checkout'], RaShopFeatures::states($this->shop)['gift-cards']['paused_by']);
+        $this->assertSame(1, (int) DB::table('ra_feature_preferences')->where('ra_shop_id', $this->shop)->where('feature', 'gift-cards')->value('enabled')); // choice kept
+        // Server-side enforcement while paused: direct link refused.
+        $this->actingAs($this->owner)->get('/pos/gift-cards')->assertForbidden();
+        // Accounting and existing-work controls stay available while checkout is off.
+        foreach (['retail-returns', 'retail-vat', 'retail-till'] as $kept) $this->assertTrue(RaShopFeatures::allows($this->shop, $kept), $kept);
+        $this->toggle('retail-checkout', true)->assertSessionHas('message', fn ($m) => str_contains($m, 'Back on as you left them: ') && str_contains($m, 'Gift cards'));
+        $this->assertTrue(RaShopFeatures::allows($this->shop, 'gift-cards'));
+        $this->assertFalse(RaShopFeatures::allows($this->shop, 'retail-accessories')); // individually off stays off
+        $this->actingAs($this->owner)->get('/pos/gift-cards')->assertOk();
         $this->assertDatabaseHas('ra_audit_logs', ['action' => 'feature.preference_changed', 'ra_shop_id' => $this->shop]);
         $this->assertTrue(RaShopFeatures::allows($this->shopB, 'retail-checkout')); // other shop untouched
+    }
+
+    public function test_child_off_leaves_siblings_and_chains_pause_through_levels(): void
+    {
+        $this->toggle('stock-requests', true); $this->toggle('stock-warehouses', true); $this->toggle('stock-requests-peer', true);
+        $this->toggle('stock-requests-peer', false);
+        $this->assertTrue(RaShopFeatures::allows($this->shop, 'stock-warehouses'));
+        $this->assertTrue(RaShopFeatures::allows($this->shop, 'stock-requests'));
+        $this->toggle('retail-stock', false);
+        $this->assertFalse(RaShopFeatures::allows($this->shop, 'stock-requests'));
+        $this->assertFalse(RaShopFeatures::allows($this->shop, 'stock-warehouses')); // grandchild paused too
+        $this->toggle('retail-stock', true);
+        $this->assertTrue(RaShopFeatures::allows($this->shop, 'stock-warehouses'));
+        $this->assertFalse(RaShopFeatures::allows($this->shop, 'stock-requests-peer'));
+    }
+
+    public function test_page_nests_sub_features_under_their_parent_for_search(): void
+    {
+        $this->toggle('retail-checkout', false);
+        $html = $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()->getContent();
+        $parent = strpos($html, 'data-mf-key="retail-checkout"');
+        $details = strpos($html, '<details class="mf-children">', $parent);
+        $child = strpos($html, 'data-mf-key="gift-cards"');
+        $this->assertTrue($parent < $details && $details < $child, 'gift cards sits inside the checkout row');
+        $this->assertStringContainsString('paused while this is off', $html);
+        $this->assertStringContainsString('Stays available when Device Out / checkout is off', $html);
     }
 
     public function test_vat_switch_shows_impact_first_and_never_changes_tax(): void

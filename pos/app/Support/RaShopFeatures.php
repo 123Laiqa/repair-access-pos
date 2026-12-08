@@ -118,6 +118,13 @@ final class RaShopFeatures
     /** Optional features that stay off until the shop owner switches them on. */
     public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures'];
 
+    /**
+     * Sub-features that stay available when the feature they sit under is switched off, because they cover
+     * accounting or finishing existing work (refunds of past sales, VAT, till close and Z reports).
+     * Their own switch still turns them off.
+     */
+    public const KEEP_WHEN_PARENT_OFF = ['retail-returns', 'retail-vat', 'retail-till'];
+
     /** Features whose switch-off keeps existing work running (wind-down) rather than blocking every page. */
     public const WIND_DOWN = ['retail-trade', 'retail-corporate'];
 
@@ -148,8 +155,29 @@ final class RaShopFeatures
         foreach (self::DEFINITIONS as $key => $info) {
             $entitled = $included->has($key);
             $preference = (bool) $preferences->get($key, !in_array($key, self::DEFAULT_OFF, true));
-            $states[$key] = $info + ['entitled' => $entitled, 'preferred' => $preference, 'enabled' => $entitled && $preference];
+            $states[$key] = $info + ['entitled' => $entitled, 'preferred' => $preference, 'enabled' => $entitled && $preference, 'paused_by' => []];
         }
+        return self::applyParents($states);
+    }
+
+    /**
+     * A sub-feature is paused while a feature it needs is off. Its own saved choice is untouched, so switching the
+     * parent back on restores it. Repeats until stable so chains (warehouses -> stock requests -> stock) resolve.
+     */
+    private static function applyParents(array $states): array
+    {
+        do {
+            $changed = false;
+            foreach (self::DEPENDS as $key => $deps) {
+                if (!isset($states[$key]) || !$states[$key]['enabled'] || in_array($key, self::KEEP_WHEN_PARENT_OFF, true)) continue;
+                $off = array_values(array_filter($deps, fn ($d) => !($states[$d]['enabled'] ?? false)));
+                if ($off) {
+                    $states[$key]['enabled'] = false;
+                    $states[$key]['paused_by'] = array_map(fn ($d) => self::DEFINITIONS[$d]['name'] ?? $d, $off);
+                    $changed = true;
+                }
+            }
+        } while ($changed);
         return $states;
     }
 
@@ -158,7 +186,7 @@ final class RaShopFeatures
     {
         $states = [];
         foreach (self::DEFINITIONS as $key => $info) {
-            $states[$key] = $info + ['entitled' => true, 'preferred' => true, 'enabled' => true];
+            $states[$key] = $info + ['entitled' => true, 'preferred' => true, 'enabled' => true, 'paused_by' => []];
         }
         return $states;
     }
