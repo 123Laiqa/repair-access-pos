@@ -522,6 +522,7 @@
                             <button hidden type="button" data-order-sound class="btn light small" aria-pressed="false">Website order sound</button>
                             @endif
                             @unless(auth()->user()->ra_support_grant_id)<a href="{{ route('ra.account.emails') }}">Sign-in &amp; security</a>@endunless
+                            @if(!auth()->user()->hasMfa() && auth()->user()->mfaRequired())<a href="{{ route('ra.mfa.setup') }}">Set up two-step sign-in</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">Privacy Lock</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
@@ -532,6 +533,7 @@
             <main class="page">
                 @include('ra.live-support._banner')
                 @include('ra.website-renewal._banner')
+                @include('ra.mfa._window_banner')
                 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
                 @if($errors->any())
                     <div class="notice error" role="alert"><b>Please check your details.</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>

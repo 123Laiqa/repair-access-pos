@@ -25,8 +25,20 @@ class RaMfaController extends Controller
         if ($u->hasMfa() && $r->session()->get('ra_mfa_passed') !== $u->id) return redirect()->route('ra.mfa.challenge');
         $secret = $r->session()->get('ra_mfa_setup_secret') ?: RaTotp::newSecret();
         $r->session()->put('ra_mfa_setup_secret', $secret);
+        $window = $u->hasMfa() ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
         return response()->view('ra.mfa.setup', ['uri' => RaTotp::uri($secret, $u->email, 'Repair Access'), 'secret' => trim(chunk_split($secret, 4, ' ')),
-            'changing' => $u->hasMfa(), 'codes' => $r->session()->pull('ra_mfa_new_codes')])->header('Cache-Control', 'no-store');
+            'changing' => $u->hasMfa(), 'codes' => $r->session()->pull('ra_mfa_new_codes'), 'window' => $window])->header('Cache-Control', 'no-store');
+    }
+
+    /** "Set up later" during an approved setup window. The deadline never moves. */
+    public function later(Request $r)
+    {
+        $u = $r->user();
+        $window = $u->hasMfa() ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
+        if (!$window) return redirect()->route('ra.mfa.setup');
+        $r->session()->put('ra_mfa_later', $u->id);
+        $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_setup_later', ['expires_at' => (string) $window->expires_at]);
+        return redirect()->intended(route('ra.home'));
     }
 
     public function saveSetup(Request $r)
@@ -48,6 +60,8 @@ class RaMfaController extends Controller
         $r->session()->put('ra_mfa_new_codes', $codes); // shown once on the next page
         RateLimiter::clear($key);
         $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_enrolled');
+        app(\App\Services\RaMfaDeferral::class)->enrolled($u);
+        $r->session()->forget('ra_mfa_later');
         return redirect()->route('ra.mfa.codes');
     }
 

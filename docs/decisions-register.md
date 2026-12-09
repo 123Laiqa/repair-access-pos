@@ -43,6 +43,7 @@ says otherwise: no merge, production deployment or live activation follows from 
 | Date | Requirement | Where |
 |---|---|---|
 | 2026-12-09 0531 | "Download Desktop App" button in the shared POS header; Windows/macOS choices; real signed release metadata only, otherwise "coming soon" | `config/ra_desktop.php`, `RaDesktopRelease` |
+| 2026-12-09 0520 | Seven-day authenticator setup window for new shop accounts, granted by a verified Super Admin; deadline from account creation; sensitive actions still need setup; Halifax live onboarding needs separate deploy approval | `RaMfaDeferral`, Super Admin → Authenticator setup window (PR 17) |
 
 ## Still needs separate approval
 
