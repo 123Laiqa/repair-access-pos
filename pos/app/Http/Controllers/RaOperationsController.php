@@ -361,7 +361,7 @@ class RaOperationsController extends Controller
     {
         $shopId=$this->member($request,['owner','manager','cashier']);
         $branches=$this->branches($request,['owner','manager','cashier']);
-        $exchangeInput=$request->validate(['original_return_id'=>'nullable|integer|min:1','customer_id'=>'nullable|integer|min:1']);
+        $exchangeInput=$request->validate(['original_return_id'=>'nullable|integer|min:1','customer_id'=>'nullable|integer|min:1','draft'=>'nullable|integer|min:1']);
         $exchangeContext=null;
         if (!empty($exchangeInput['original_return_id'])) {
             $exchangeContext=app(\App\Services\RaRetailExchangeService::class)
@@ -449,7 +449,22 @@ class RaOperationsController extends Controller
                 ->map(fn ($u) => (object) ['id' => (int) $u->id, 'name' => $u->name,
                     'branches' => $u->ra_role === 'owner' ? 'all' : ($assigned->get($u->id)?->pluck('ra_branch_id')->map(fn ($b) => (int) $b)->implode(',') ?? '')]);
         }
-        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers'));
+        // 0104 bulk sales: saved counter carts (never for a linked replacement).
+        $draftService=app(\App\Services\RaCheckoutDrafts::class);
+        $draft=null;
+        if (!$exchangeContext && !empty($exchangeInput['draft'])) {
+            $draft=$draftService->find($request->user(),$shopId,(int)$exchangeInput['draft']);
+            abort_unless($draft && $branches->contains('id',(int)$draft->ra_branch_id),404,'This saved cart is no longer open.');
+            if ($draft->ra_customer_id && $selectedCustomerId===null) {
+                $draftCustomer=DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$draft->ra_customer_id)->first();
+                if ($draftCustomer) {
+                    $selectedCustomerId=(int)$draftCustomer->id;
+                    if (!$customers->contains('id',$selectedCustomerId)) $customers->push($draftCustomer);
+                }
+            }
+        }
+        $openDrafts=$exchangeContext ? collect() : $draftService->open($request->user(),$shopId);
+        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers','draft','openDrafts'));
     }
 
     public function completeSale(Request $request)
@@ -575,7 +590,9 @@ class RaOperationsController extends Controller
             'sold_by_user_id'=>'nullable|integer|min:1',
             'tenders'=>'sometimes|array|max:10','allow_balance_due'=>'sometimes|boolean',
             'tendered'=>'nullable|regex:/^\d{1,8}(\.\d{1,2})?$/',
-            'items'=>'required|array|min:1|max:'.($quotedPrices===null ? 20 : 30),
+            // 0104 bulk sales: a counter cart can hold up to 50 rows (one per tracked device).
+            'items'=>'required|array|min:1|max:'.($quotedPrices===null ? ($stripeAttempt===null ? 50 : 20) : 30),
+            'draft_id'=>'nullable|integer|min:1',
             'items.*.product_id'=>'required|integer',
             'items.*.quantity'=>'required|integer|min:1|max:100',
             'items.*.serial'=>'nullable|string|max:120',
@@ -618,9 +635,26 @@ class RaOperationsController extends Controller
         }
         $items=array_values($data['items']);
         $ids=array_map(fn($i)=>(int)$i['product_id'],$items);
-        if(count($ids)!==count(array_unique($ids))){
+        // 0104 bulk sales: at the counter a tracked device product may repeat, one row
+        // per distinct IMEI/serial. Website collection and card checkout keep one row
+        // per product. Whether a repeated product is tracked is checked once loaded.
+        $repeatedIds=array_keys(array_filter(array_count_values($ids),fn($n)=>$n>1));
+        $counterOnly=$quotedPrices===null && $stripeAttempt===null;
+        if($repeatedIds && !$counterOnly){
             throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart.']);
         }
+        $serialSeen=[];
+        foreach($items as $item){
+            $serial=trim((string)($item['serial']??''));
+            if(in_array((int)$item['product_id'],$repeatedIds,true) && ($serial==='' || (int)$item['quantity']!==1)){
+                throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart, unless each row is a tracked device with its own IMEI/serial.']);
+            }
+            if($serial==='') continue;
+            $serialKey=mb_strtoupper($serial);
+            if(isset($serialSeen[$serialKey])) throw ValidationException::withMessages(['items'=>'IMEI/serial '.$serial.' is in the cart more than once.']);
+            $serialSeen[$serialKey]=true;
+        }
+        $draftId=($counterOnly && isset($data['draft_id'])) ? (int)$data['draft_id'] : null;
         // A repeated POST with the same token and same payload returns the *original*
         // receipt, even if its stock is now sold. Reusing a token for different input
         // is rejected rather than silently accepting a changed sale.
@@ -649,7 +683,7 @@ class RaOperationsController extends Controller
         }
         if ($loyaltyPay) { $checkoutPayload['redeem_points']=(int)$data['redeem_points']; $checkoutPayload['rest_method']=$restMethod; }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -684,7 +718,10 @@ class RaOperationsController extends Controller
             ]);
             $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->whereIn('id',$ids)
                 ->where('is_active',true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            if($products->count()!==count($ids)) throw ValidationException::withMessages(['items'=>'One or more products are not available.']);
+            if($products->count()!==count(array_unique($ids))) throw ValidationException::withMessages(['items'=>'One or more products are not available.']);
+            foreach($repeatedIds as $repeatedId){
+                if(!$products[$repeatedId]->serialized) throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart. Set the quantity on one row for '.$products[$repeatedId]->name.'.']);
+            }
             $exchangeContext=$originalReturnId !== null
                 ? app(\App\Services\RaRetailExchangeService::class)->lockForCheckout(
                     $request,$shopId,(int)$branch->id,$customerId ? (int)$customerId : null,$originalReturnId)
@@ -756,6 +793,7 @@ class RaOperationsController extends Controller
                 $stocks[$id]=DB::table('ra_stocks')->where('ra_shop_id',$shopId)
                     ->where('ra_branch_id',$branch->id)->where('ra_product_id',$id)->lockForUpdate()->first();
             }
+            $cartQty=[];
             foreach($lines as $line){
                 $p=$line['product'];
                 if ($postageId===(int)$p->id) {
@@ -767,7 +805,9 @@ class RaOperationsController extends Controller
                     ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
                     ->where('ra_product_id', $p->id)->where('status', 'reserved')
                     ->sum('quantity') + \App\Support\RaStockRequestHolds::held($shopId, (int) $branch->id, (int) $p->id);
-                if ((int) $stocks[$p->id]->quantity - $held < $line['qty']) {
+                // Stock is checked against the whole cart for the product, not row by row.
+                $cartQty[$p->id]=($cartQty[$p->id]??0)+$line['qty'];
+                if ((int) $stocks[$p->id]->quantity - $held < $cartQty[$p->id]) {
                     throw ValidationException::withMessages(['items' => 'Insufficient unreserved stock for '.$p->name.' at this branch.']);
                 }
                 if ($p->serialized && $line['serial'] !== '' && DB::table('ra_stripe_stock_reservations')
@@ -776,7 +816,7 @@ class RaOperationsController extends Controller
                     ->where('status', 'reserved')->exists()) {
                     throw ValidationException::withMessages(['items' => 'IMEI/serial is reserved for an online order.']);
                 }
-                if($stocks[$p->id]->quantity<$line['qty']) throw ValidationException::withMessages(['items'=>'Insufficient stock for '.$p->name.' at this branch.']);
+                if($stocks[$p->id]->quantity<$cartQty[$p->id]) throw ValidationException::withMessages(['items'=>'Insufficient stock for '.$p->name.' at this branch.']);
                 if($p->serialized){
                     if($line['serial']==='') throw ValidationException::withMessages(['items'=>'Enter the IMEI/serial for '.$p->name.'.']);
                     $unit=DB::table('ra_serial_units')->where('ra_shop_id',$shopId)
@@ -849,6 +889,7 @@ class RaOperationsController extends Controller
             }
             DB::table('ra_checkout_requests')->where('id',$attempt->id)
                 ->whereNull('ra_sale_id')->update(['ra_sale_id'=>$saleId,'updated_at'=>now()]);
+            if ($draftId !== null) app(\App\Services\RaCheckoutDrafts::class)->markPosted($request->user(),$shopId,(int)$branch->id,$draftId,$saleId);
             if ($stripeAttempt !== null) {
                 $consumed = DB::table('ra_stripe_stock_reservations')
                     ->where('ra_stripe_payment_attempt_id', $stripeAttempt->id)
