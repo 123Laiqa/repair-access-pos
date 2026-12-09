@@ -341,6 +341,8 @@ Route::middleware('auth')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('/pos/purchase-orders/{id}/receive', [\App\Http\Controllers\RaGoodsReceivingController::class, 'show'])->whereNumber('id')->name('ra.grn.show');
     Route::post('/pos/purchase-orders/{id}/receive', [\App\Http\Controllers\RaGoodsReceivingController::class, 'receive'])->whereNumber('id')->name('ra.grn.receive');
+    Route::post('/pos/purchase-orders/{id}/receive/bulk-check', [\App\Http\Controllers\RaGoodsReceivingController::class, 'bulkCheck'])->whereNumber('id')->middleware('throttle:60,1')->name('ra.grn.bulk_check');
+    Route::post('/pos/purchase-orders/{id}/receive/bulk', [\App\Http\Controllers\RaGoodsReceivingController::class, 'bulkReceive'])->whereNumber('id')->middleware('throttle:30,1')->name('ra.grn.bulk_receive');
 });
 
 // P14 SUPPLIER RMA - ADDITIVE
