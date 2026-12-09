@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth')->group(function () {
     Route::get('/account/two-step/setup', [M::class, 'setup'])->name('ra.mfa.setup');
     Route::post('/account/two-step/setup', [M::class, 'saveSetup'])->middleware('throttle:20,1')->name('ra.mfa.setup.save');
+    Route::post('/account/two-step/later', [M::class, 'later'])->middleware('throttle:20,1')->name('ra.mfa.later');
     Route::get('/account/two-step/codes', [M::class, 'codes'])->name('ra.mfa.codes');
     Route::get('/account/two-step', [M::class, 'challenge'])->name('ra.mfa.challenge');
     Route::post('/account/two-step', [M::class, 'verify'])->middleware('throttle:20,1')->name('ra.mfa.verify');
@@ -33,4 +34,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/forgot-password', [\App\Http\Controllers\RaAccountController::class, 'sendReset'])->middleware('throttle:10,1')->name('ra.password.email');
     Route::get('/reset-password/{token}', [\App\Http\Controllers\RaAccountController::class, 'resetForm'])->name('ra.password.reset');
     Route::post('/reset-password', [\App\Http\Controllers\RaAccountController::class, 'reset'])->middleware('throttle:10,1')->name('ra.password.update');
+});
+
+// Owner-approved 9 Dec 2026: seven-day authenticator setup window for new shop accounts. Super Admin only.
+Route::middleware('auth')->group(function () {
+    Route::get('/admin/authenticator-setup-window', [\App\Http\Controllers\RaMfaDeferralController::class, 'index'])->name('ra.admin.mfa_windows');
+    Route::post('/admin/authenticator-setup-window', [\App\Http\Controllers\RaMfaDeferralController::class, 'grant'])->middleware('throttle:30,1')->name('ra.admin.mfa_windows.grant');
+    Route::post('/admin/authenticator-setup-window/{id}/end', [\App\Http\Controllers\RaMfaDeferralController::class, 'revoke'])->whereNumber('id')->name('ra.admin.mfa_windows.revoke');
 });
