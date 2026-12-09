@@ -1,0 +1,14 @@
+{
+  "name": "repair-access-desktop-prototype",
+  "version": "0.0.1",
+  "private": true,
+  "description": "INTERNAL PROTOTYPE. Unsigned. Not for distribution (Q-DSK-1 signing is not approved).",
+  "main": "main.js",
+  "scripts": {
+    "test": "node test/till-client.test.js",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "33.2.1"
+  }
+}

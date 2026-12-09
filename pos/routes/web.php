@@ -221,6 +221,7 @@ require __DIR__.'/ra_retail_payment_accounts.php';
 // Read-only quick cart lookup within the selected permitted branch.
 require __DIR__.'/ra_retail_cart_lookup.php';
 require __DIR__.'/ra_bulk_sales.php';
+require __DIR__.'/ra_desktop_devices.php';
 
 // Shop owners register their customer website domains.
 require __DIR__.'/ra_website_domains.php';

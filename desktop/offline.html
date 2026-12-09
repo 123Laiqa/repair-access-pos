@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Repair Access till (offline)</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>body{font-family:system-ui,sans-serif;margin:24px;color:#14213d}.bar{padding:12px 16px;border-radius:10px;background:#fff4e5;margin-bottom:16px}.card{border:1px solid #e3e8f0;border-radius:12px;padding:16px;margin:12px 0}label{display:block;margin:8px 0 4px;font-weight:600}input,select{padding:8px;width:100%;max-width:360px}button{padding:8px 14px;margin-top:10px}</style></head>
+<body><div class="bar" id="status" role="status">Checking…</div>
+<div class="card" id="enrol" hidden><h2>Set up this till</h2><label for="n">Till name</label><input id="n" value="Counter 1"><button id="e">Get a code</button><p id="code"></p><button id="c">I have approved it</button></div>
+<div class="card"><h2>Cash sale (offline)</h2><label for="p">Item</label><select id="p"></select><label for="q">Quantity</label><input id="q" type="number" min="1" max="100" value="1"><label for="s1">Staff ID</label><input id="s1" inputmode="numeric"><button id="sale">Record cash sale</button></div>
+<div class="card"><h2>Repair booking (offline)</h2><label for="cn">Customer name</label><input id="cn"><label for="cp">Phone</label><input id="cp"><label for="db">Brand</label><input id="db"><label for="dm">Model</label><input id="dm"><label for="f">Fault</label><input id="f"><label for="qt">Quote (pence)</label><input id="qt" inputmode="numeric"><label for="s2">Staff ID</label><input id="s2" inputmode="numeric"><button id="rep">Record booking</button></div>
+<button id="retry">Try to reconnect</button>
+<script>
+const $=id=>document.getElementById(id);
+async function refresh(){const s=await till.status();
+ $('status').textContent=s.stopped?'This till is stopped ('+s.stopped+'). Nothing more can be recorded.':(s.canWorkOffline?'Offline. You can record work until '+new Date(s.offlineUntil).toLocaleString()+'.':'Offline window ended. Reconnect to continue.')+' Waiting to send: '+s.pending+'. Last sent: '+(s.lastSyncAt?new Date(s.lastSyncAt).toLocaleString():'never')+'. Needs review: '+s.needsReview+'.';
+ $('p').replaceChildren(...(await till.catalogue()).map(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' £'+(p.price_pence/100).toFixed(2);return o;}));}
+if(location.hash==='#enrol')$('enrol').hidden=false;
+$('e').onclick=async()=>{$('code').textContent='Code: '+await till.enrol($('n').value)+'. Enter it in POS > Desktop tills.';};
+$('c').onclick=async()=>{const r=await till.claim();if(r==='active')till.retry();else $('code').textContent+=' Status: '+r;};
+$('sale').onclick=async()=>{try{await till.sale(Number($('s1').value),[{productId:Number($('p').value),quantity:Number($('q').value)}],null);refresh();}catch(e){alert(e.message);}};
+$('rep').onclick=async()=>{try{await till.repair(Number($('s2').value),{customer:{name:$('cn').value,phone:$('cp').value},device_brand:$('db').value,device_model:$('dm').value,fault:$('f').value,quote_pence:Number($('qt').value)});refresh();}catch(e){alert(e.message);}};
+$('retry').onclick=()=>till.retry();
+refresh();
+</script></body></html>
