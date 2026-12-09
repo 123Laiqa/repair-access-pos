@@ -1,0 +1,698 @@
+diff --git a/crm/app/Http/Controllers/PayrollController.php b/crm/app/Http/Controllers/PayrollController.php
+new file mode 100644
+index 0000000..466e7a2
+--- /dev/null
++++ b/crm/app/Http/Controllers/PayrollController.php
+@@ -0,0 +1,90 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\AuditLog;
++use App\Models\PayrollProfile;
++use App\Models\PayrollRun;
++use App\Models\User;
++use App\Services\PayrollService;
++use Carbon\CarbonImmutable;
++use Illuminate\Http\Request;
++use Illuminate\Validation\Rule;
++
++/** Q-PAY-1 payroll (staging): gross estimates from approved attendance. HR prepares, finance approves. */
++class PayrollController extends Controller
++{
++    private const MONEY = ['regex:/^\d{1,7}(\.\d{1,2})?$/'];
++
++    private function period(Request $r): string
++    {
++        $p = (string) $r->input('month', CarbonImmutable::today()->subMonthNoOverflow()->format('Y-m'));
++        return PayrollService::validPeriod($p) ? $p : CarbonImmutable::today()->subMonthNoOverflow()->format('Y-m');
++    }
++
++    public function index(Request $r, PayrollService $svc)
++    {
++        $period = $this->period($r);
++        $from = CarbonImmutable::parse($period.'-01');
++        return view('payroll.index', [
++            'period' => $period, 'from' => $from, 'run' => $svc->current($period),
++            'profiles' => PayrollProfile::with('user')->get()->sortBy(fn ($p) => $p->user?->name)->values(),
++            'staff' => User::where('status', 'active')->orderBy('name')->get(['id', 'name']),
++            'history' => PayrollRun::with(['preparer', 'approver'])->latest('id')->limit(12)->get(),
++            'live' => PayrollService::liveEnabled(),
++        ]);
++    }
++
++    public function saveProfile(Request $r)
++    {
++        $d = $r->validate([
++            'user_id' => ['required', Rule::exists('users', 'id')->where('status', 'active')],
++            'pay_basis' => 'required|in:hourly,salary',
++            'hourly_rate' => array_merge(['nullable', 'required_if:pay_basis,hourly'], self::MONEY),
++            'annual_salary' => array_merge(['nullable', 'required_if:pay_basis,salary'], self::MONEY),
++            'active' => 'nullable|boolean',
++        ]);
++        $minor = fn ($v) => $v === null || $v === '' ? null : (int) round(((float) $v) * 100);
++        $p = PayrollProfile::updateOrCreate(['user_id' => $d['user_id']], [
++            'pay_basis' => $d['pay_basis'],
++            'hourly_rate_minor' => $d['pay_basis'] === 'hourly' ? $minor($d['hourly_rate'] ?? null) : null,
++            'annual_salary_minor' => $d['pay_basis'] === 'salary' ? $minor($d['annual_salary'] ?? null) : null,
++            'active' => (bool) ($d['active'] ?? true), 'updated_by_user_id' => $r->user()->id,
++        ]);
++        AuditLog::record('payroll.profile_saved', $p, $p->only(['user_id', 'pay_basis', 'hourly_rate_minor', 'annual_salary_minor', 'active']));
++        return back()->with('ok', 'Pay details saved for '.$p->user->name.'.');
++    }
++
++    public function prepare(Request $r, PayrollService $svc)
++    {
++        $period = (string) $r->validate(['month' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/']])['month'];
++        $run = $svc->prepare($period, $r->user());
++        return redirect()->route('payroll.index', ['month' => $period])->with('ok', 'Draft prepared: '.$run->lines->count().' people, gross estimate £'.number_format($run->gross_minor / 100, 2).'.');
++    }
++
++    public function approve(Request $r, PayrollRun $run, PayrollService $svc)
++    {
++        $svc->approve($run, $r->user());
++        return redirect()->route('payroll.index', ['month' => $run->period_key])->with('ok', 'Run approved as a record. Nothing was paid and no payslips were sent; live payroll is off.');
++    }
++
++    public function cancel(Request $r, PayrollRun $run, PayrollService $svc)
++    {
++        $d = $r->validate(['reason' => 'required|string|min:5|max:300']);
++        $svc->cancel($run, $r->user(), $d['reason']);
++        return redirect()->route('payroll.index', ['month' => $run->period_key])->with('ok', 'Run cancelled.');
++    }
++
++    public function export(Request $r, PayrollRun $run)
++    {
++        abort_unless($run->status === 'approved', 404);
++        AuditLog::record('payroll.run_exported', $run, ['period' => $run->period_key]);
++        $rows = [['period', 'employee', 'pay_basis', 'rate', 'approved_days', 'approved_hours', 'approved_leave_days', 'gross_estimate', 'currency']];
++        foreach ($run->lines()->with('user')->get() as $l) {
++            $rows[] = [$run->period_key, $l->user->name, $l->pay_basis, number_format($l->rate_minor / 100, 2, '.', ''), $l->approved_days,
++                number_format($l->approved_minutes / 60, 2, '.', ''), $l->approved_leave_days, number_format($l->gross_minor / 100, 2, '.', ''), $run->currency];
++        }
++        $csv = implode("\n", array_map(fn ($row) => implode(',', array_map(fn ($v) => '"'.str_replace('"', '""', preg_replace('/^([=+\-@])/', "'$1", (string) $v)).'"', $row)), $rows))."\n";
++        return response($csv, 200, ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="payroll-estimate-'.$run->period_key.'.csv"', 'Cache-Control' => 'no-store']);
++    }
++}
+diff --git a/crm/app/Models/PayrollProfile.php b/crm/app/Models/PayrollProfile.php
+new file mode 100644
+index 0000000..a9d4f97
+--- /dev/null
++++ b/crm/app/Models/PayrollProfile.php
+@@ -0,0 +1,12 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class PayrollProfile extends Model
++{
++    protected $fillable = ['user_id', 'pay_basis', 'hourly_rate_minor', 'annual_salary_minor', 'currency', 'active', 'updated_by_user_id'];
++    protected $casts = ['active' => 'boolean'];
++    public function user() { return $this->belongsTo(User::class); }
++}
+diff --git a/crm/app/Models/PayrollRun.php b/crm/app/Models/PayrollRun.php
+new file mode 100644
+index 0000000..abc1396
+--- /dev/null
++++ b/crm/app/Models/PayrollRun.php
+@@ -0,0 +1,14 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class PayrollRun extends Model
++{
++    protected $fillable = ['period_key', 'status', 'gross_minor', 'currency', 'prepared_by_user_id', 'prepared_at', 'approved_by_user_id', 'approved_at', 'cancelled_by_user_id', 'cancel_reason'];
++    protected $casts = ['prepared_at' => 'datetime', 'approved_at' => 'datetime'];
++    public function lines() { return $this->hasMany(PayrollRunLine::class); }
++    public function preparer() { return $this->belongsTo(User::class, 'prepared_by_user_id'); }
++    public function approver() { return $this->belongsTo(User::class, 'approved_by_user_id'); }
++}
+diff --git a/crm/app/Models/PayrollRunLine.php b/crm/app/Models/PayrollRunLine.php
+new file mode 100644
+index 0000000..fc4cb51
+--- /dev/null
++++ b/crm/app/Models/PayrollRunLine.php
+@@ -0,0 +1,12 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++
++class PayrollRunLine extends Model
++{
++    protected $fillable = ['payroll_run_id', 'user_id', 'pay_basis', 'rate_minor', 'approved_days', 'approved_minutes', 'unapproved_days', 'pilot_planned_minutes', 'approved_leave_days', 'gross_minor', 'notes'];
++    protected $casts = ['notes' => 'array', 'approved_leave_days' => 'float'];
++    public function user() { return $this->belongsTo(User::class); }
++}
+diff --git a/crm/app/Services/PayrollService.php b/crm/app/Services/PayrollService.php
+new file mode 100644
+index 0000000..965483a
+--- /dev/null
++++ b/crm/app/Services/PayrollService.php
+@@ -0,0 +1,145 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\AuditLog;
++use App\Models\PayrollProfile;
++use App\Models\PayrollRun;
++use App\Models\User;
++use Carbon\CarbonImmutable;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use Illuminate\Validation\ValidationException;
++
++/**
++ * Q-PAY-1 payroll, staging only. Gross pay estimates from approved attendance days:
++ * hourly = approved worked minutes x hourly rate; salary = annual salary / 12.
++ * No tax, NI, pension, holiday pay, payslips or payments. Attendance and HR-pilot data are read,
++ * never written. Approved leave is shown for information only until leave rules are signed off.
++ */
++class PayrollService
++{
++    public static function liveEnabled(): bool
++    {
++        return false; // Q-PAY-1: live payroll stays off; there is deliberately no switch.
++    }
++
++    public static function validPeriod(string $period): bool
++    {
++        return (bool) preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period);
++    }
++
++    /** @return array{0:CarbonImmutable,1:CarbonImmutable} */
++    private function bounds(string $period): array
++    {
++        $from = CarbonImmutable::parse($period.'-01');
++        return [$from, $from->endOfMonth()->startOfDay()];
++    }
++
++    public function current(string $period): ?PayrollRun
++    {
++        return PayrollRun::with(['lines.user', 'preparer', 'approver'])->where('period_key', $period)->where('status', '!=', 'cancelled')->latest('id')->first();
++    }
++
++    /** Build or refresh the draft run for a month. Approved runs are fixed. */
++    public function prepare(string $period, User $actor): PayrollRun
++    {
++        if (!self::validPeriod($period)) throw ValidationException::withMessages(['period' => 'Choose a month.']);
++        [$from, $to] = $this->bounds($period);
++        if ($from->gt(CarbonImmutable::today()->startOfMonth())) throw ValidationException::withMessages(['period' => 'A future month cannot be prepared.']);
++
++        return DB::transaction(function () use ($period, $from, $to, $actor) {
++            $run = PayrollRun::where('period_key', $period)->where('status', '!=', 'cancelled')->lockForUpdate()->latest('id')->first();
++            if ($run && $run->status === 'approved') throw ValidationException::withMessages(['period' => 'This month is already approved and cannot change. Cancel it first to prepare again.']);
++            $run ??= PayrollRun::create(['period_key' => $period, 'status' => 'draft', 'prepared_by_user_id' => $actor->id, 'prepared_at' => now()]);
++            $run->lines()->delete();
++            $total = 0;
++            $profiles = PayrollProfile::with('user')->where('active', true)->get()->filter(fn ($p) => $p->user && $p->user->status === 'active');
++            foreach ($profiles as $p) {
++                $line = $this->line($p, $from, $to);
++                $run->lines()->create($line);
++                $total += $line['gross_minor'];
++            }
++            $run->update(['gross_minor' => $total, 'prepared_by_user_id' => $actor->id, 'prepared_at' => now()]);
++            AuditLog::record('payroll.run_prepared', $run, ['period' => $period, 'lines' => $profiles->count(), 'gross_minor' => $total], $actor);
++            return $run->fresh(['lines.user', 'preparer', 'approver']);
++        });
++    }
++
++    private function line(PayrollProfile $p, CarbonImmutable $from, CarbonImmutable $to): array
++    {
++        $days = DB::table('attendance_days')->where('user_id', $p->user_id)->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
++            ->get(['status', 'worked_minutes']);
++        $approved = $days->where('status', 'approved');
++        $minutes = (int) $approved->sum('worked_minutes');
++        $notes = [];
++        if ($p->pay_basis === 'hourly') {
++            $rate = (int) $p->hourly_rate_minor;
++            $gross = (int) round($minutes * $rate / 60);
++        } else {
++            $rate = (int) $p->annual_salary_minor;
++            $gross = (int) round($rate / 12);
++            $notes[] = 'Salary: one twelfth of the annual amount; starters and leavers are not pro-rated.';
++        }
++        $unapproved = $days->where('status', '!=', 'approved')->count();
++        if ($unapproved) $notes[] = $unapproved.' attendance day'.($unapproved === 1 ? '' : 's').' not approved yet and not counted.';
++        $leave = $this->leaveDays($p->user_id, $from, $to);
++        if ($leave > 0) $notes[] = 'Approved leave is shown only. Paid holiday and statutory or contractual leave need sign-off before they affect pay.';
++
++        return [
++            'user_id' => $p->user_id, 'pay_basis' => $p->pay_basis, 'rate_minor' => $rate,
++            'approved_days' => $approved->count(), 'approved_minutes' => $minutes, 'unapproved_days' => $unapproved,
++            'pilot_planned_minutes' => $this->pilotPlannedMinutes($p->user_id, $from, $to),
++            'approved_leave_days' => $leave, 'gross_minor' => $gross, 'notes' => $notes,
++        ];
++    }
++
++    /** Approved leave weekdays inside the month (information only). */
++    private function leaveDays(int $userId, CarbonImmutable $from, CarbonImmutable $to): float
++    {
++        if (!Schema::hasTable('leave_requests')) return 0.0;
++        $total = 0.0;
++        foreach (DB::table('leave_requests')->where('user_id', $userId)->where('status', 'approved')
++            ->where('starts_on', '<=', $to->toDateString())->where('ends_on', '>=', $from->toDateString())->get(['starts_on', 'ends_on', 'days']) as $l) {
++            $s = max($from, CarbonImmutable::parse($l->starts_on)); $e = min($to, CarbonImmutable::parse($l->ends_on));
++            $n = 0; for ($d = $s; $d->lte($e); $d = $d->addDay()) if (!$d->isWeekend()) $n++;
++            $total += min($n, (float) $l->days);
++        }
++        return $total;
++    }
++
++    /** Planned shift minutes from HR-pilot daily plans, read-only. Null when the pilot has no data. */
++    private function pilotPlannedMinutes(int $userId, CarbonImmutable $from, CarbonImmutable $to): ?int
++    {
++        if (!Schema::hasTable('hr_pilot_events')) return null;
++        $rows = DB::table('hr_pilot_events')->where('user_id', $userId)->where('type', 'daily_plan')
++            ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])->pluck('data');
++        if ($rows->isEmpty()) return null;
++        return (int) $rows->sum(fn ($d) => (int) (json_decode((string) $d, true)['plan']['shift_minutes'] ?? 0));
++    }
++
++    public function approve(PayrollRun $run, User $actor): PayrollRun
++    {
++        return DB::transaction(function () use ($run, $actor) {
++            $run = PayrollRun::lockForUpdate()->findOrFail($run->id);
++            if ($run->status !== 'draft') throw ValidationException::withMessages(['run' => 'Only a draft can be approved.']);
++            if ((int) $run->prepared_by_user_id === (int) $actor->id) throw ValidationException::withMessages(['run' => 'A different person must approve the run they did not prepare.']);
++            $open = $run->lines()->where('unapproved_days', '>', 0)->count();
++            if ($open) throw ValidationException::withMessages(['run' => $open.' employee'.($open === 1 ? ' has' : 's have').' attendance days still waiting for approval. Approve or correct them, then prepare the run again.']);
++            if (!$run->lines()->exists()) throw ValidationException::withMessages(['run' => 'There is nobody on this run.']);
++            $run->update(['status' => 'approved', 'approved_by_user_id' => $actor->id, 'approved_at' => now()]);
++            AuditLog::record('payroll.run_approved', $run, ['period' => $run->period_key, 'gross_minor' => $run->gross_minor], $actor);
++            return $run;
++        });
++    }
++
++    public function cancel(PayrollRun $run, User $actor, string $reason): void
++    {
++        DB::transaction(function () use ($run, $actor, $reason) {
++            $run = PayrollRun::lockForUpdate()->findOrFail($run->id);
++            if ($run->status === 'cancelled') return;
++            $run->update(['status' => 'cancelled', 'cancelled_by_user_id' => $actor->id, 'cancel_reason' => $reason]);
++            AuditLog::record('payroll.run_cancelled', $run, ['period' => $run->period_key, 'reason' => $reason], $actor);
++        });
++    }
++}
+diff --git a/crm/database/migrations/2026_12_10_100000_create_payroll_tables.php b/crm/database/migrations/2026_12_10_100000_create_payroll_tables.php
+new file mode 100644
+index 0000000..05c8425
+--- /dev/null
++++ b/crm/database/migrations/2026_12_10_100000_create_payroll_tables.php
+@@ -0,0 +1,63 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Q-PAY-1 (decided 2026-12-09, note 0051): separate payroll module, staging and synthetic data only.
++ * Reads attendance and HR-pilot events; never writes to them. Gross estimates only: no tax, NI,
++ * pension, payslips or payments. Live payroll is off. Additive; down() drops only these tables.
++ */
++return new class extends Migration {
++    public function up(): void
++    {
++        Schema::create('payroll_profiles', function (Blueprint $t) {
++            $t->id();
++            $t->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
++            $t->string('pay_basis', 10); // hourly, salary
++            $t->unsignedInteger('hourly_rate_minor')->nullable();
++            $t->unsignedBigInteger('annual_salary_minor')->nullable();
++            $t->string('currency', 3)->default('GBP');
++            $t->boolean('active')->default(true);
++            $t->foreignId('updated_by_user_id')->nullable()->constrained('users')->nullOnDelete();
++            $t->timestamps();
++        });
++        Schema::create('payroll_runs', function (Blueprint $t) {
++            $t->id();
++            $t->string('period_key', 7); // YYYY-MM
++            $t->string('status', 20)->default('draft'); // draft, approved, cancelled
++            $t->unsignedBigInteger('gross_minor')->default(0);
++            $t->string('currency', 3)->default('GBP');
++            $t->foreignId('prepared_by_user_id')->constrained('users');
++            $t->timestamp('prepared_at');
++            $t->foreignId('approved_by_user_id')->nullable()->constrained('users')->nullOnDelete();
++            $t->timestamp('approved_at')->nullable();
++            $t->foreignId('cancelled_by_user_id')->nullable()->constrained('users')->nullOnDelete();
++            $t->string('cancel_reason', 300)->nullable();
++            $t->timestamps();
++            $t->index(['period_key', 'status']);
++        });
++        Schema::create('payroll_run_lines', function (Blueprint $t) {
++            $t->id();
++            $t->foreignId('payroll_run_id')->constrained()->cascadeOnDelete();
++            $t->foreignId('user_id')->constrained();
++            $t->string('pay_basis', 10);
++            $t->unsignedBigInteger('rate_minor'); // hourly rate, or annual salary
++            $t->unsignedInteger('approved_days')->default(0);
++            $t->unsignedInteger('approved_minutes')->default(0);
++            $t->unsignedInteger('unapproved_days')->default(0);
++            $t->unsignedInteger('pilot_planned_minutes')->nullable();
++            $t->decimal('approved_leave_days', 6, 1)->default(0);
++            $t->unsignedBigInteger('gross_minor');
++            $t->json('notes')->nullable();
++            $t->timestamps();
++            $t->unique(['payroll_run_id', 'user_id']);
++        });
++    }
++
++    public function down(): void
++    {
++        foreach (['payroll_run_lines', 'payroll_runs', 'payroll_profiles'] as $t) Schema::dropIfExists($t);
++    }
++};
+diff --git a/crm/resources/views/layout.blade.php b/crm/resources/views/layout.blade.php
+index f40f618..6980bf6 100644
+--- a/crm/resources/views/layout.blade.php
++++ b/crm/resources/views/layout.blade.php
+@@ -37,6 +37,7 @@
+     <h6>Office</h6>
+     @if($u->can_('finance.view') || $u->can_('finance.manage') || $u->can_('finance.authorise'))<a href="{{ route('finance.index') }}" class="{{ request()->routeIs('finance.*') ? 'on' : '' }}">Finance</a>@endif
+     <a href="{{ route('hr.index') }}" class="{{ request()->routeIs('hr.*') ? 'on' : '' }}">People &amp; leave</a>
++    @if($u->can_('hr.manage') || $u->can_('finance.authorise'))<a href="{{ route('payroll.index') }}" class="{{ request()->routeIs('payroll.*') ? 'on' : '' }}">Payroll</a>@endif
+     @if($u->can_('reports.view'))<a href="{{ route('reports.index') }}" class="{{ request()->routeIs('reports.*') ? 'on' : '' }}">Reports</a>@endif
+     @if($u->can_('admin.users') || $u->can_('admin.integrations') || $u->can_('admin.audit') || $u->can_('admin.payments') || $u->can_('admin.google_ads'))
+       <h6>Administration</h6>
+diff --git a/crm/resources/views/payroll/index.blade.php b/crm/resources/views/payroll/index.blade.php
+new file mode 100644
+index 0000000..8dc41be
+--- /dev/null
++++ b/crm/resources/views/payroll/index.blade.php
+@@ -0,0 +1,87 @@
++@extends('layout')
++@section('title', 'Payroll')
++@section('content')
++@php
++    $u = auth()->user();
++    $m = fn ($minor) => '£' . number_format($minor / 100, 2);
++    $h = fn ($min) => intdiv((int) $min, 60) . 'h ' . str_pad((string) ((int) $min % 60), 2, '0', STR_PAD_LEFT) . 'm';
++    $prev = $from->subMonthNoOverflow()->format('Y-m'); $next = $from->addMonthNoOverflow()->format('Y-m');
++    $canPrepare = $u->can_('hr.manage'); $canApprove = $u->can_('finance.authorise');
++@endphp
++<h1>Payroll</h1>
++<p class="sub">Gross pay estimates from approved attendance. Staging only: no tax, NI, pension, payslips or payments. Attendance and the HR pilot are read, never changed.</p>
++<div class="card" style="border-left:4px solid var(--warn)"><strong>Live payroll is off.</strong> <span class="muted">Approving a run records the figures only. Paid holiday and statutory or contractual leave need sign-off before they can affect pay.</span></div>
++
++<div class="card row" style="align-items:center">
++  <div style="flex:0"><a class="btn ghost sm" href="{{ route('payroll.index', ['month' => $prev]) }}" aria-label="Previous month">←</a></div>
++  <div><h2 style="margin:0">{{ $from->format('F Y') }}</h2>
++    <span class="small muted">@if(!$run)No run yet.@elseif($run->status === 'approved')Approved {{ $run->approved_at->format('j M Y') }} by {{ $run->approver?->name }} · prepared by {{ $run->preparer?->name }}. Figures are fixed.@else Draft prepared {{ $run->prepared_at->format('j M Y H:i') }} by {{ $run->preparer?->name }}.@endif</span></div>
++  <div style="flex:0"><a class="btn ghost sm" href="{{ route('payroll.index', ['month' => $next]) }}" aria-label="Next month">→</a></div>
++  @if($canPrepare && (!$run || $run->status === 'draft'))
++  <form method="post" action="{{ route('payroll.prepare') }}" style="flex:0 0 auto">@csrf<input type="hidden" name="month" value="{{ $period }}"><button class="btn sm">{{ $run ? 'Refresh draft' : 'Prepare draft' }}</button></form>
++  @endif
++</div>
++
++@if($run)
++@php $open = $run->lines->where('unapproved_days', '>', 0)->count(); @endphp
++<div class="card" id="run">
++  <h2>Run for {{ $from->format('F Y') }} <span class="badge {{ $run->status === 'approved' ? 'b-resolved' : 'b-waiting' }}">{{ $run->status === 'approved' ? 'Approved record' : 'Draft' }}</span></h2>
++  @if($open)<p class="badge b-overdue" style="white-space:normal">{{ $open }} {{ $open === 1 ? 'person has' : 'people have' }} attendance days waiting for approval. They are not counted, and the run cannot be approved until they are approved and the draft is refreshed.</p>@endif
++  <div style="overflow-x:auto"><table>
++    <thead><tr><th>Employee</th><th>Basis</th><th class="right">Rate</th><th class="right">Approved days</th><th class="right">Approved time</th><th class="right">HR pilot planned</th><th class="right">Leave (info)</th><th class="right">Gross estimate</th></tr></thead>
++    <tbody>
++    @forelse($run->lines->sortBy(fn ($l) => $l->user?->name) as $l)
++      <tr><td>{{ $l->user?->name }}@foreach($l->notes ?? [] as $n)<div class="small muted">{{ $n }}</div>@endforeach</td>
++        <td>{{ $l->pay_basis === 'hourly' ? 'Hourly' : 'Salary' }}</td>
++        <td class="right">{{ $m($l->rate_minor) }}{{ $l->pay_basis === 'hourly' ? '/h' : '/yr' }}</td>
++        <td class="right">{{ $l->approved_days }}@if($l->unapproved_days) <span class="badge b-overdue">+{{ $l->unapproved_days }} waiting</span>@endif</td>
++        <td class="right">{{ $h($l->approved_minutes) }}</td>
++        <td class="right">{{ $l->pilot_planned_minutes === null ? '—' : $h($l->pilot_planned_minutes) }}</td>
++        <td class="right">{{ rtrim(rtrim(number_format($l->approved_leave_days, 1), '0'), '.') ?: '0' }} d</td>
++        <td class="right"><strong>{{ $m($l->gross_minor) }}</strong></td></tr>
++    @empty<tr><td colspan="8" class="muted">Nobody has pay details yet. Add them below, then refresh the draft.</td></tr>@endforelse
++    </tbody>
++    <tfoot><tr><th colspan="7" class="right">Total gross estimate</th><th class="right">{{ $m($run->gross_minor) }}</th></tr></tfoot>
++  </table></div>
++  <div class="row" style="margin-top:12px;gap:10px;align-items:end">
++    @if($canApprove && $run->status === 'draft')
++      @if((int) $run->prepared_by_user_id === (int) $u->id)<span class="small muted">You prepared this run, so someone else with finance approval must approve it.</span>
++      @else<form method="post" action="{{ route('payroll.approve', $run) }}" style="flex:0 0 auto">@csrf<button class="btn sm" @disabled($open)>Approve as record</button></form>@endif
++    @endif
++    @if($run->status === 'approved')<a class="btn ghost sm" style="flex:0 0 auto" href="{{ route('payroll.export', $run) }}">Download CSV for the accountant</a>@endif
++    @if($canApprove)
++    <form method="post" action="{{ route('payroll.cancel', $run) }}" class="row" style="flex:1 1 320px;align-items:end;gap:8px">@csrf
++      <div><label for="cancel-reason" class="small">Cancel this run (reason)</label><input id="cancel-reason" name="reason" minlength="5" maxlength="300" required></div>
++      <div style="flex:0"><button class="btn ghost sm">Cancel run</button></div></form>
++    @endif
++  </div>
++</div>
++@endif
++
++<div class="card" id="profiles">
++  <h2>Pay details</h2>
++  <div style="overflow-x:auto"><table><thead><tr><th>Employee</th><th>Basis</th><th class="right">Rate</th><th>Status</th></tr></thead><tbody>
++  @forelse($profiles as $p)<tr><td>{{ $p->user?->name }}</td><td>{{ $p->pay_basis === 'hourly' ? 'Hourly' : 'Salary' }}</td>
++    <td class="right">{{ $p->pay_basis === 'hourly' ? $m($p->hourly_rate_minor) . '/h' : $m($p->annual_salary_minor) . '/yr' }}</td>
++    <td><span class="badge {{ $p->active ? 'b-resolved' : 'b-closed' }}">{{ $p->active ? 'On payroll' : 'Off payroll' }}</span></td></tr>
++  @empty<tr><td colspan="4" class="muted">No pay details yet.</td></tr>@endforelse
++  </tbody></table></div>
++  @if($canPrepare)
++  <form method="post" action="{{ route('payroll.profiles.save') }}" class="row" style="margin-top:12px;align-items:end;flex-wrap:wrap;gap:10px">@csrf
++    <div><label for="pp-user" class="small">Employee</label><select id="pp-user" name="user_id" required>@foreach($staff as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
++    <div><label for="pp-basis" class="small">Basis</label><select id="pp-basis" name="pay_basis"><option value="hourly">Hourly</option><option value="salary">Salary</option></select></div>
++    <div><label for="pp-rate" class="small">Hourly rate (£)</label><input id="pp-rate" name="hourly_rate" inputmode="decimal" placeholder="12.50"></div>
++    <div><label for="pp-salary" class="small">Annual salary (£)</label><input id="pp-salary" name="annual_salary" inputmode="decimal" placeholder="28000"></div>
++    <div><label class="small"><input type="hidden" name="active" value="0"><input type="checkbox" name="active" value="1" checked> On payroll</label></div>
++    <div style="flex:0"><button class="btn sm">Save pay details</button></div>
++  </form>
++  @endif
++</div>
++
++@if($history->count())
++<div class="card"><h2>Recent runs</h2><div style="overflow-x:auto"><table><thead><tr><th>Month</th><th>Status</th><th>Prepared</th><th>Approved</th><th class="right">Gross estimate</th></tr></thead><tbody>
++@foreach($history as $h2)<tr><td><a href="{{ route('payroll.index', ['month' => $h2->period_key]) }}">{{ \Carbon\CarbonImmutable::parse($h2->period_key . '-01')->format('F Y') }}</a></td>
++  <td>{{ ucfirst($h2->status) }}@if($h2->cancel_reason)<div class="small muted">{{ $h2->cancel_reason }}</div>@endif</td><td>{{ $h2->preparer?->name }}</td><td>{{ $h2->approver?->name ?? '—' }}</td><td class="right">{{ $m($h2->gross_minor) }}</td></tr>@endforeach
++</tbody></table></div></div>
++@endif
++@endsection
+diff --git a/crm/routes/web.php b/crm/routes/web.php
+index 50a7f30..8684ef8 100644
+--- a/crm/routes/web.php
++++ b/crm/routes/web.php
+@@ -152,6 +152,20 @@ Route::middleware('auth')->group(function () {
+         Route::post('/finance/accounts/close', [AccountsController::class, 'close'])->name('finance.accounts.close');
+     });
+ 
++    // Q-PAY-1 payroll (staging): HR prepares, finance approves; live payroll is off.
++    Route::middleware('can.crm:hr.manage,finance.authorise')->group(function () {
++        Route::get('/payroll', [\App\Http\Controllers\PayrollController::class, 'index'])->name('payroll.index');
++        Route::get('/payroll/runs/{run}/export', [\App\Http\Controllers\PayrollController::class, 'export'])->middleware('throttle:20,1,payroll-export')->name('payroll.export');
++    });
++    Route::middleware('can.crm:hr.manage')->group(function () {
++        Route::post('/payroll/profiles', [\App\Http\Controllers\PayrollController::class, 'saveProfile'])->name('payroll.profiles.save');
++        Route::post('/payroll/prepare', [\App\Http\Controllers\PayrollController::class, 'prepare'])->name('payroll.prepare');
++    });
++    Route::middleware('can.crm:finance.authorise')->group(function () {
++        Route::post('/payroll/runs/{run}/approve', [\App\Http\Controllers\PayrollController::class, 'approve'])->name('payroll.approve');
++        Route::post('/payroll/runs/{run}/cancel', [\App\Http\Controllers\PayrollController::class, 'cancel'])->name('payroll.cancel');
++    });
++
+     Route::middleware('can.crm:tips.manage')->group(function () {
+         Route::get('/tips', [\App\Http\Controllers\TipController::class, 'index'])->name('tips.index');
+         Route::post('/tips', [\App\Http\Controllers\TipController::class, 'save'])->name('tips.save');
+diff --git a/crm/tests/Feature/PayrollTest.php b/crm/tests/Feature/PayrollTest.php
+new file mode 100644
+index 0000000..566d5c3
+--- /dev/null
++++ b/crm/tests/Feature/PayrollTest.php
+@@ -0,0 +1,190 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\AttendanceDay;
++use App\Models\AuditLog;
++use App\Models\PayrollProfile;
++use App\Models\PayrollRun;
++use App\Models\RoleAssignment;
++use App\Models\Team;
++use App\Models\User;
++use Carbon\CarbonImmutable;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Foundation\Testing\TestCase;
++use Illuminate\Support\Facades\DB;
++
++/** Q-PAY-1 payroll on synthetic data: gross estimates, separation of duties, read-only attendance and HR pilot. */
++class PayrollTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private User $owner; private User $hr; private User $fin; private User $finRole; private User $staff; private User $tech;
++    private string $period;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['crm.mfa.enforce' => false]);
++        CarbonImmutable::setTestNow('2026-12-09 10:00:00');
++        \Illuminate\Support\Carbon::setTestNow('2026-12-09 10:00:00');
++        $make = fn (string $name) => User::create(['name' => $name, 'email' => strtolower($name).'@example.test', 'status' => 'active', 'password' => 'fixture-password-1', 'timezone' => 'UTC']);
++        [$this->owner, $this->hr, $this->fin, $this->staff, $this->tech] = [$make('Owner'), $make('Hana'), $make('Farid'), $make('Sam'), $make('Tara')];
++        RoleAssignment::create(['user_id' => $this->owner->id, 'role' => 'owner']);
++        RoleAssignment::create(['user_id' => $this->hr->id, 'role' => 'hr']);
++        RoleAssignment::create(['user_id' => $this->fin->id, 'role' => 'owner']); // second authoriser (finance.authorise)
++        $this->finRole = $make('Fiona'); RoleAssignment::create(['user_id' => $this->finRole->id, 'role' => 'finance']);
++        RoleAssignment::create(['user_id' => $this->staff->id, 'role' => 'follow_up']);
++        RoleAssignment::create(['user_id' => $this->tech->id, 'role' => 'follow_up']);
++        $this->period = '2026-11';
++    }
++
++    protected function tearDown(): void
++    {
++        CarbonImmutable::setTestNow(); \Illuminate\Support\Carbon::setTestNow();
++        parent::tearDown();
++    }
++
++    private function day(User $u, string $date, int $minutes, string $status = 'approved'): void
++    {
++        AttendanceDay::create(['user_id' => $u->id, 'work_date' => $date, 'worked_minutes' => $minutes, 'status' => $status]);
++    }
++
++    private function profiles(): void
++    {
++        $this->actingAs($this->hr)->post('/payroll/profiles', ['user_id' => $this->staff->id, 'pay_basis' => 'hourly', 'hourly_rate' => '12.60', 'active' => 1])->assertSessionHasNoErrors();
++        $this->actingAs($this->hr)->post('/payroll/profiles', ['user_id' => $this->tech->id, 'pay_basis' => 'salary', 'annual_salary' => '30000', 'active' => 1])->assertSessionHasNoErrors();
++    }
++
++    private function prepare(?User $as = null)
++    {
++        return $this->actingAs($as ?? $this->hr)->post('/payroll/prepare', ['month' => $this->period]);
++    }
++
++    private function currentRun(): PayrollRun { return PayrollRun::where('status', '!=', 'cancelled')->latest('id')->firstOrFail(); }
++
++    public function test_hourly_and_salary_gross_from_approved_attendance_only(): void
++    {
++        $this->profiles();
++        $this->day($this->staff, '2026-11-02', 480);
++        $this->day($this->staff, '2026-11-03', 450);
++        $this->day($this->staff, '2026-10-31', 480);              // previous month
++        $this->day($this->staff, '2026-12-01', 480);              // next month
++        $this->prepare()->assertRedirect()->assertSessionHasNoErrors();
++        $run = $this->currentRun();
++        $sam = $run->lines()->where('user_id', $this->staff->id)->first();
++        $this->assertSame([2, 930], [$sam->approved_days, $sam->approved_minutes]);
++        $this->assertSame(19530, (int) $sam->gross_minor);       // 15.5h x £12.60
++        $tara = $run->lines()->where('user_id', $this->tech->id)->first();
++        $this->assertSame(250000, (int) $tara->gross_minor);     // £30,000 / 12
++        $this->assertSame(269530, (int) $run->gross_minor);
++        $this->assertSame('draft', $run->status);
++    }
++
++    public function test_unapproved_days_are_not_counted_and_block_approval(): void
++    {
++        $this->profiles();
++        $this->day($this->staff, '2026-11-02', 480);
++        $this->day($this->staff, '2026-11-03', 480, 'needs_review');
++        $this->prepare();
++        $run = $this->currentRun();
++        $line = $run->lines()->where('user_id', $this->staff->id)->first();
++        $this->assertSame([1, 1], [$line->approved_days, $line->unapproved_days]);
++        $this->actingAs($this->fin)->post("/payroll/runs/{$run->id}/approve")->assertSessionHasErrors('run');
++        $this->assertSame('draft', $run->fresh()->status);
++        // HR approves the day (outside payroll), the draft is refreshed, then finance can approve
++        AttendanceDay::where('user_id', $this->staff->id)->where('status', 'needs_review')->update(['status' => 'approved']);
++        $this->prepare();
++        $this->actingAs($this->fin)->post("/payroll/runs/{$run->id}/approve")->assertSessionHasNoErrors();
++        $this->assertSame('approved', $run->fresh()->status);
++        $this->assertSame(20160, (int) $run->lines()->where('user_id', $this->staff->id)->value('gross_minor'));
++    }
++
++    public function test_preparer_cannot_approve_and_approved_runs_are_fixed(): void
++    {
++        $this->profiles();
++        $this->day($this->staff, '2026-11-02', 60);
++        $this->prepare($this->owner);
++        $run = $this->currentRun();
++        $this->actingAs($this->owner)->post("/payroll/runs/{$run->id}/approve")->assertSessionHasErrors('run');
++        $this->actingAs($this->hr)->post("/payroll/runs/{$run->id}/approve")->assertForbidden();   // HR cannot approve
++        $this->actingAs($this->fin)->post("/payroll/runs/{$run->id}/approve")->assertSessionHasNoErrors();
++        $this->day($this->staff, '2026-11-04', 480);
++        $this->prepare()->assertSessionHasErrors('period');
++        $this->assertSame(251260, (int) $run->fresh()->gross_minor); // Sam £12.60 + Tara £2,500
++        $this->assertSame(1, AuditLog::where('action', 'payroll.run_approved')->count());
++        // cancel with a reason, then a new draft can be prepared
++        $this->actingAs($this->fin)->post("/payroll/runs/{$run->id}/cancel", ['reason' => 'Late correction'])->assertSessionHasNoErrors();
++        $this->prepare()->assertSessionHasNoErrors();
++        $this->assertSame(2, PayrollRun::count());
++        $this->assertSame(261340, (int) $this->currentRun()->gross_minor); // includes the late day
++    }
++
++    public function test_attendance_and_hr_pilot_are_read_but_never_written(): void
++    {
++        $this->profiles();
++        $this->day($this->staff, '2026-11-02', 480);
++        $team = Team::create(['name' => 'Office pilot', 'department' => 'Office']);
++        DB::table('hr_pilot_events')->insert([
++            ['team_id' => $team->id, 'user_id' => $this->staff->id, 'event_key' => 'office-pilot:employee-demo:2026-11-02/plan', 'type' => 'daily_plan', 'work_date' => '2026-11-02', 'occurred_at' => '2026-11-02 08:00:00', 'data' => json_encode(['plan' => ['shift_minutes' => 510]])],
++            ['team_id' => $team->id, 'user_id' => $this->staff->id, 'event_key' => 'office-pilot:employee-demo:2026-11-02/report', 'type' => 'end_of_day_report', 'work_date' => '2026-11-02', 'occurred_at' => '2026-11-02 17:00:00', 'data' => json_encode(['completed' => []])],
++        ]);
++        $before = [DB::table('hr_pilot_events')->get()->toJson(), DB::table('attendance_days')->get()->toJson(), DB::table('attendance_events')->count(), DB::table('leave_requests')->count()];
++        $this->prepare(); $this->prepare();
++        $after = [DB::table('hr_pilot_events')->get()->toJson(), DB::table('attendance_days')->get()->toJson(), DB::table('attendance_events')->count(), DB::table('leave_requests')->count()];
++        $this->assertSame($before, $after);
++        $line = $this->currentRun()->lines()->where('user_id', $this->staff->id)->first();
++        $this->assertSame(510, $line->pilot_planned_minutes);   // shown for comparison only
++        $this->assertSame(10080, (int) $line->gross_minor);      // pay uses approved attendance, not the plan
++        $this->assertNull($this->currentRun()->lines()->where('user_id', $this->tech->id)->value('pilot_planned_minutes'));
++    }
++
++    public function test_approved_leave_is_information_only(): void
++    {
++        $this->profiles();
++        DB::table('leave_requests')->insert(['user_id' => $this->staff->id, 'type' => 'annual', 'starts_on' => '2026-11-27', 'ends_on' => '2026-12-02', 'days' => 4, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
++        DB::table('leave_requests')->insert(['user_id' => $this->staff->id, 'type' => 'sick', 'starts_on' => '2026-11-10', 'ends_on' => '2026-11-10', 'days' => 1, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
++        $this->prepare();
++        $line = $this->currentRun()->lines()->where('user_id', $this->staff->id)->first();
++        $this->assertSame(2.0, $line->approved_leave_days);    // Fri 27 and Mon 30 Nov only
++        $this->assertSame(0, (int) $line->gross_minor);
++        $this->assertStringContainsString('need sign-off', implode(' ', $line->notes));
++    }
++
++    public function test_access_is_limited_to_hr_and_finance_approvers(): void
++    {
++        $this->profiles();
++        $this->actingAs($this->staff)->get('/payroll')->assertForbidden();
++        $this->actingAs($this->staff)->post('/payroll/prepare', ['month' => $this->period])->assertForbidden();
++        $this->actingAs($this->finRole)->get('/payroll')->assertForbidden();   // finance role without authorise
++        $this->actingAs($this->fin)->post('/payroll/profiles', ['user_id' => $this->staff->id, 'pay_basis' => 'hourly', 'hourly_rate' => '99'])->assertSessionHasNoErrors(); // owner has every capability
++        $this->actingAs($this->hr)->post('/payroll/profiles', ['user_id' => $this->staff->id, 'pay_basis' => 'hourly', 'hourly_rate' => '12.60'])->assertSessionHasNoErrors();
++        $this->actingAs($this->hr)->get('/payroll?month=2026-11')->assertOk()->assertSee('Live payroll is off')->assertSee('Sam');
++        $this->actingAs($this->hr)->post('/payroll/prepare', ['month' => '2027-01'])->assertSessionHasErrors('period');
++        $this->actingAs($this->hr)->post('/payroll/profiles', ['user_id' => $this->staff->id, 'pay_basis' => 'hourly'])->assertSessionHasErrors('hourly_rate');
++        $this->actingAs($this->hr)->post('/payroll/profiles', ['user_id' => $this->staff->id, 'pay_basis' => 'hourly', 'hourly_rate' => '-1'])->assertSessionHasErrors('hourly_rate');
++        $this->assertSame(1260, PayrollProfile::where('user_id', $this->staff->id)->value('hourly_rate_minor'));
++    }
++
++    public function test_csv_export_only_for_approved_runs_and_is_formula_safe(): void
++    {
++        $this->profiles();
++        $this->staff->update(['name' => '=Sam']);
++        $this->day($this->staff, '2026-11-02', 120);
++        $this->prepare();
++        $run = $this->currentRun();
++        $this->actingAs($this->fin)->get("/payroll/runs/{$run->id}/export")->assertNotFound();
++        $this->actingAs($this->fin)->post("/payroll/runs/{$run->id}/approve")->assertSessionHasNoErrors();
++        $csv = $this->actingAs($this->fin)->get("/payroll/runs/{$run->id}/export")->assertOk()->getContent();
++        $this->assertStringContainsString('"\'=Sam"', $csv);
++        $this->assertStringContainsString('"25.20"', $csv);
++    }
++
++    public function test_migration_rolls_back_cleanly(): void
++    {
++        $this->artisan('migrate:rollback', ['--path' => 'database/migrations/2026_12_10_100000_create_payroll_tables.php'])->assertSuccessful();
++        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('payroll_runs'));
++        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('attendance_days'));
++        $this->artisan('migrate', ['--path' => 'database/migrations/2026_12_10_100000_create_payroll_tables.php'])->assertSuccessful();
++    }
++}
