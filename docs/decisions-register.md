@@ -56,4 +56,10 @@ says otherwise: no merge, production deployment or live activation follows from 
 
 ## Open question IDs
 
-None as of the 2026-12-09 0051 note.
+| ID | Question | Raised | Recommendation |
+|---|---|---|---|
+| Q-DSK-4 | Offline staff identity on desktop tills | 0161 | A: till PIN |
+| Q-MOB-1 | Do staff work across more than one shop? | 0162 | Not for the pilot |
+| Q-MOB-2 | Two-step mandatory on mobile for cashiers/technicians? | 0162 | Yes |
+| Q-MOB-3 | Mobile framework and repository | 0162 | React Native (Expo), separate repo |
+| Q-CAP-1 to 6 | Customer apps: publication approval, discovery, sign-in, pricing, branded pilot, stack | 0163 | See `docs/specs/customer-apps-0125.md` §7 |
