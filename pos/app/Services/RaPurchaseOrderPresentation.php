@@ -91,7 +91,14 @@ final class RaPurchaseOrderPresentation
         return ['status' => 'partial', 'label' => 'Part received'];
     }
 
-    public function snapshot(array $context): array
+    /** Normalise a per-message supplier note: trimmed, LF line ends, at most 1000 characters. */
+    public static function coverNote(?string $note): ?string
+    {
+        $note = trim(str_replace(["\r\n", "\r", "\0"], ["\n", "\n", ''], (string) $note));
+        return $note === '' ? null : mb_substr($note, 0, 1000);
+    }
+
+    public function snapshot(array $context, ?string $coverNote = null): array
     {
         ['shop' => $shop, 'o' => $order, 'branch' => $branch, 'supplier' => $supplier, 'lines' => $lines] = $context;
         $productIds = $lines->pluck('ra_product_id')->map(fn ($id) => (int) $id)->unique()->values();
@@ -105,7 +112,11 @@ final class RaPurchaseOrderPresentation
             'name' => (string) $line->product_name, 'sku' => (string) $line->sku, 'quantity' => (int) $line->quantity,
             'unit_cost_pence' => (int) $line->unit_cost_pence, 'net_pence' => (int) $line->quantity * (int) $line->unit_cost_pence,
             'vat_bps' => (int) $line->vat_bps])->all();
-        return ['version' => 1, 'shop_id' => (int) $shop->id, 'branch_id' => (int) $branch->id,
+        // Optional keys are added only when set, so earlier saved copies keep their hashes.
+        $optional = [];
+        if (!empty($order->expected_delivery_on)) $optional['expected_delivery_on'] = substr((string) $order->expected_delivery_on, 0, 10);
+        if (($note = self::coverNote($coverNote)) !== null) $optional['cover_note'] = $note;
+        return $optional + ['version' => 1, 'shop_id' => (int) $shop->id, 'branch_id' => (int) $branch->id,
             'purchase_order_id' => (int) $order->id, 'reference' => (string) $order->reference,
             'order_date' => (string) ($order->submitted_at ?? $order->created_at), 'submission_status' => (string) $order->status,
             'shop_name' => (string) $shop->name, 'branch_name' => (string) $branch->name,
@@ -168,6 +179,10 @@ final class RaPurchaseOrderPresentation
             $ids[$line['line_id']] = true;
             $total += $line['net_pence'];
         }
+        if (array_key_exists('expected_delivery_on', $snapshot)
+            && (!is_string($snapshot['expected_delivery_on']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $snapshot['expected_delivery_on']))) return false;
+        if (array_key_exists('cover_note', $snapshot) && (!is_string($snapshot['cover_note']) || $snapshot['cover_note'] === ''
+            || mb_strlen($snapshot['cover_note']) > 1000 || str_contains($snapshot['cover_note'], "\0"))) return false;
         return is_int($snapshot['net_total_pence'] ?? null) && $snapshot['net_total_pence'] === $total;
     }
 }

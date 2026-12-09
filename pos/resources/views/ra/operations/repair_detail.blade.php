@@ -5,6 +5,13 @@
 <div class="pagehead"><div><div class="eyebrow">Repair #RA-R{{ $ticket->id }}</div><h1>{{ $ticket->device_brand }} {{ $ticket->device_model }}</h1><p class="sub">{{ $ticket->customer_name }} · {{ $ticket->customer_phone }} · {{ $ticket->branch_name }}</p></div><a href="{{ route('ra.repairs') }}" class="btn soft">All tickets</a> <a href="{{ route('ra.repair_lifecycle.show', $ticket->id) }}" class="btn light">Lifecycle overview</a>
 @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))
 <a href="{{ route('ra.w142.readiness.show', $ticket->id) }}" class="btn light">Readiness Diagnostic</a>
+@endif
+@php $raShopNow = (int) auth()->user()->ra_shop_id; @endphp
+@if(in_array(auth()->user()->ra_role, ['owner','manager','technician'], true) && app(\App\Services\RaDiagnosticImports::class)->enabled($raShopNow))
+<a href="{{ route('ra.diagnostics.index', ['repair' => $ticket->id]) }}" class="btn light">Diagnostics reports</a>
+@endif
+@if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true) && app(\App\Services\RaDisplaySignatures::class)->enabled($raShopNow))
+<a href="{{ route('ra.displays.signatures.send', ['repair' => $ticket->id]) }}" class="btn light">Customer signature</a>
 @endif</div>
 @if($ticket->fulfilment_mode === 'postal_repair' && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Schema::hasTable('ra_repair_packaging') && \App\Support\RaShopFeatures::allows((int)auth()->user()->ra_shop_id, 'repair-packaging'))
     <a class="btn light" href="{{ route('ra.packaging.show', \App\Support\RaRepairSlug::key($ticket->id)) }}">Protective packaging</a>
@@ -12,6 +19,11 @@
 <div class="grid two"><div class="card"><h2>Ticket details</h2><p><b>Status:</b> <span class="pill">{{ ucwords(str_replace('_',' ',$ticket->status)) }}</span></p><p><b>IMEI/serial:</b> {{ $ticket->imei_serial ?: 'Not recorded' }}</p><p><b>Issue:</b> {{ $ticket->fault }}</p><p><b>Quote:</b> £{{ number_format($ticket->quote_pence/100,2) }}</p>
 @if($ticket->fulfilment_mode)
 <div class="panel" style="margin:14px 0;padding:14px"><h3>Booking summary</h3>
+@if(($bookingLines ?? collect())->isNotEmpty())
+<div class="table-wrap"><table aria-label="Booked repairs"><thead><tr><th>Booked repair</th><th>Price at booking</th></tr></thead><tbody>
+@foreach($bookingLines as $line)<tr><td>{{ $line->repair_name }}</td><td>£{{ number_format($line->price_pence/100,2) }}</td></tr>@endforeach
+</tbody></table></div>
+@endif
 <p><b>Repair price:</b> £{{ number_format(max(0,$ticket->quote_pence-$ticket->fulfilment_charge_pence)/100,2) }}</p>
 <p><b>Method:</b> {{ ucwords(str_replace('_',' ',$ticket->fulfilment_mode)) }}</p>
 <p><b>Method charge:</b> £{{ number_format($ticket->fulfilment_charge_pence/100,2) }}</p>

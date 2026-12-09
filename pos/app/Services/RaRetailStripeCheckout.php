@@ -81,10 +81,12 @@ class RaRetailStripeCheckout
                 'amount_pence' => $snapshot['gross_pence'], 'cart_snapshot' => $snapshotJson,
                 'snapshot_sha256' => hash('sha256', $snapshotJson), 'creation_started_at' => now(), 'updated_at' => now(),
             ]);
-            app(RaStripeStockReservationService::class)->reserve($shopId, $branchId, (int) $attempt->id, $items, 45);
+            // The stock hold lasts as long as the link, so a paid link always has its stock.
+            $linkMinutes = $this->provider->linkMinutes($shopId);
+            app(RaStripeStockReservationService::class)->reserve($shopId, $branchId, (int) $attempt->id, $items, $linkMinutes);
             $attempt = $this->row((int) $attempt->id);
             $return = $origin.'/payments/stripe/'.$shopId.'/'.$mode.'/return/'.$token;
-            $payload = $this->provider->payload($attempt, $snapshot, $return, $return.'?cancelled=1', now()->addMinutes(45)->timestamp);
+            $payload = $this->provider->payload($attempt, $snapshot, $return, $return.'?cancelled=1', now()->addMinutes($linkMinutes)->timestamp);
             $payloadJson = RaStripeCartSnapshot::json($payload);
             DB::table('ra_stripe_payment_attempts')->where('id', $attempt->id)->update([
                 'provider_create_payload' => $payloadJson, 'provider_payload_sha256' => hash('sha256', $payloadJson),

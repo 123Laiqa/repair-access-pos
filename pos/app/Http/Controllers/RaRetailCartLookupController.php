@@ -146,9 +146,10 @@ class RaRetailCartLookupController extends Controller
                 ->where('r.status', 'reserved')->distinct()->pluck('u.id')->map(fn ($id) => (int) $id)->all();
         }
 
-        return $candidates->map(function ($row) use ($holds, $serialCounts, $heldSerialIds, $exact) {
+        $requestHolds = \App\Support\RaStockRequestHolds::byProductBranch((int) $shopId, [(int) $branchId], $productIds);
+        return $candidates->map(function ($row) use ($holds, $requestHolds, $branchId, $serialCounts, $heldSerialIds, $exact) {
             $physical = max(0, (int) $row->physical_quantity);
-            $held = max(0, (int) ($holds->get($row->id)->held ?? 0));
+            $held = max(0, (int) ($holds->get($row->id)->held ?? 0) + ($requestHolds[$row->id.':'.$branchId] ?? 0));
             $available = max(0, $physical - $held);
             $reason = $available < 1 ? ($physical > 0 && $held >= $physical ? 'reserved' : 'no_stock') : null;
             if ((bool) $row->serialized) {

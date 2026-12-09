@@ -36,7 +36,7 @@ final class RaPlatformStoreController extends RaOperationsController
         $subs = DB::table('ra_platform_subscriptions as s')->join('ra_shops as sh', 'sh.id', '=', 's.ra_shop_id')->join('ra_platform_products as p', 'p.id', '=', 's.ra_platform_product_id')
             ->orderByDesc('s.id')->limit(300)->get(['s.*', 'sh.name as shop_name', 'p.name as product_name']);
         return view('ra.admin_platform_store', ['products' => $store->products(false), 'subscriptions' => $subs,
-            'stripeReady' => (bool) config('services.platform_stripe.secret') && (bool) config('services.platform_stripe.webhook_secret')]);
+            'stripeReady' => app(\App\Services\RaPlatformBilling::class)->secret() !== null && app(\App\Services\RaPlatformBilling::class)->webhookSecret() !== null]);
     }
 
     public function adminUpdate(Request $request, int $id, RaPlatformStore $store)

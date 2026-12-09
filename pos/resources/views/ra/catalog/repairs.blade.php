@@ -2,6 +2,9 @@
 @section('title','Repair Service Catalogue')
 @section('topbar','Repair Services')
 @section('content')
+@if(in_array(auth()->user()->ra_role,['owner','manager'],true))
+<p><a class="btn light" href="{{ route('ra.shop-quotes.manage') }}">Import repair menu and manage quotations</a></p>
+@endif
 <div class="pagehead"><div><div class="eyebrow">CATALOGUE MANAGEMENT</div><h1>Repair Services</h1><p class="sub">Choose a device type, brand and model, then manage the repair services offered for that model.</p></div><a class="btn light" href="{{ route('ra.catalog2.home') }}">← Catalogue</a></div>
 @include('ra.catalog-files.link',['fileKind'=>'repair','fileLabel'=>'repair service'])
 @if($errors->any())<div class="notice error"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif

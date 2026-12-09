@@ -12,3 +12,12 @@ Route::prefix('storefront/account')->controller(StorefrontAccountController::cla
     Route::post('settings', 'saveSettings');
     Route::post('logout', 'logout');
 });
+
+// Customer Support v1: storefront session and tenant-scoped routes.
+Route::prefix('storefront/account/support')->middleware('throttle:30,1,retail-customer-support')
+    ->controller(\App\Http\Controllers\RaCustomerSupportController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'create');
+        Route::get('{id}', 'show')->whereNumber('id');
+        Route::post('{id}/reply', 'reply')->whereNumber('id');
+    });

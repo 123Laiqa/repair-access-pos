@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 use App\Support\RaQuoteValidity;
+use App\Services\RaRepairQuoteIssuance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -8,13 +9,12 @@ class RaRepairQuoteController extends Controller {
  private function scope(Request $request): array {
   $u=$request->user(); abort_unless($u && $u->ra_shop_id && $u->ra_status==='active' && !$u->trashed() && in_array($u->ra_role,['owner','manager','cashier'],true),403);
   abort_unless(DB::table('ra_shops')->where('id',$u->ra_shop_id)->where('status','approved')->exists(),403);
-  $branches=DB::table('ra_branches')->where('ra_shop_id',$u->ra_shop_id)->where('is_active',1);
-  if($u->ra_role!=='owner') $branches->whereIn('id', DB::table('ra_branch_user')->where('ra_shop_id',$u->ra_shop_id)->where('user_id',$u->id)->select('ra_branch_id'));
+  $branches=\App\Models\RaBranch::availableTo($u);
   return [(int)$u->ra_shop_id,$branches->pluck('id')->map(fn($v)=>(int)$v)->all()];
  }
  private function ticket(Request $r,int $id): object {
   [$shop,$branches]=$this->scope($r);
-  $t=DB::table('ra_repairs as r')->join('ra_customers as c','c.id','=','r.ra_customer_id')->whereColumn('c.ra_shop_id','r.ra_shop_id')->where('r.ra_shop_id',$shop)->whereIn('r.ra_branch_id',$branches)->where('r.id',$id)->select('r.*','c.name as customer_name')->first();
+  $t=DB::table('ra_repairs as r')->join('ra_customers as c','c.id','=','r.ra_customer_id')->whereColumn('c.ra_shop_id','r.ra_shop_id')->where('r.ra_shop_id',$shop)->whereIn('r.ra_branch_id',$branches)->where('r.id',$id)->select('r.*','c.name as customer_name','c.email as customer_email')->first();
   abort_unless($t,404); return $t;
  }
  public function index(Request $r) {
@@ -47,22 +47,36 @@ class RaRepairQuoteController extends Controller {
  public function show(Request $r,int $id) {
   $ticket=$this->ticket($r,$id);
   $quotes=RaQuoteValidity::versions()->where('ra_shop_id',$ticket->ra_shop_id)->where('ra_branch_id',$ticket->ra_branch_id)->where('ra_repair_id',$id)->orderByDesc('version')->get();
-  return view('ra.operations.repair_quotes_show',compact('ticket','quotes'));
+  $emailOnIssue=$r->user()->ra_role==='owner' && RaRepairQuoteIssuance::enabled((int)$ticket->ra_shop_id);
+  return view('ra.operations.repair_quotes_show',compact('ticket','quotes','emailOnIssue'));
  }
  public function create(Request $r,int $id) {
-  $data=$r->validate(['price'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/','description'=>'required|string|max:3000',
+  $data=$r->validate([
+      'quote_action'=>'sometimes|in:save,issue',
+      'issue_request_key'=>'required_if:quote_action,issue|nullable|uuid',
+      'expected_recipient'=>'required_if:quote_action,issue|nullable|email|max:255',
+      'price'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/','description'=>'required|string|max:3000',
       'valid_until'=>['nullable','date_format:Y-m-d','after_or_equal:'.RaQuoteValidity::today()]]);
   $price=explode('.',$data['price']); $pence=(int)$price[0]*100+(int)str_pad($price[1]??'',2,'0');
   $ticket=$this->ticket($r,$id);
-  DB::transaction(function()use($r,$id,$ticket,$data,$pence){
+  $issue=($data['quote_action']??'save')==='issue';
+  DB::transaction(function()use($r,$id,$ticket,$data,$pence,$issue){
    $locked=DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$ticket->ra_shop_id)->lockForUpdate()->first();
    abort_unless($locked && $locked->ra_branch_id===$ticket->ra_branch_id,409);
+   $requestId=null;
+   if($issue) {
+    $requestId=RaRepairQuoteIssuance::reserve($locked,$r->user(),$data,$pence);
+    if ($requestId===null) return;
+   }
    abort_if(in_array($locked->status,['completed','collected','cancelled'],true),422,'Closed repair cannot be quoted.');
    $prev=RaQuoteValidity::versions()->where('ra_repair_id',$id)->orderByDesc('version')->first();
    if($prev && $prev->decision_status==='awaiting_decision') throw ValidationException::withMessages(['price'=>'Decide the pending quote before creating a revision.']);
-   DB::table('ra_repair_quote_versions')->insert(['ra_shop_id'=>$ticket->ra_shop_id,'ra_branch_id'=>$ticket->ra_branch_id,'ra_repair_id'=>$id,'version'=>$prev?$prev->version+1:1,'amount_pence'=>$pence,'description'=>$data['description'],'valid_until'=>$data['valid_until']??null,'status'=>'awaiting_decision','created_by'=>$r->user()->id,'created_at'=>now(),'updated_at'=>now()]);
-  });
-  return redirect()->route('ra.repair_quotes.show',$id)->with('message','Quote revision saved. Awaiting customer decision.');
+   $quoteId=DB::table('ra_repair_quote_versions')->insertGetId(['ra_shop_id'=>$ticket->ra_shop_id,'ra_branch_id'=>$ticket->ra_branch_id,'ra_repair_id'=>$id,'version'=>$prev?$prev->version+1:1,'amount_pence'=>$pence,'description'=>$data['description'],'valid_until'=>$data['valid_until']??null,'status'=>'awaiting_decision','created_by'=>$r->user()->id,'created_at'=>now(),'updated_at'=>now()]);
+   if($issue) RaRepairQuoteIssuance::record($requestId,$locked,(int)$quoteId,$r->user());
+  },3);
+  return redirect()->route('ra.repair_quotes.show',$id)->with('message',$issue
+   ? 'Quotation issued. Check the email history for its delivery status.'
+   : 'Quote revision saved. Awaiting customer decision.');
  }
  public function decide(Request $r,int $id,int $version) {
   $data=$r->validate(['decision'=>'required|in:approved,rejected','decision_source'=>'required|in:in_person,telephone,email,other','decision_note'=>'required|string|max:1500']);

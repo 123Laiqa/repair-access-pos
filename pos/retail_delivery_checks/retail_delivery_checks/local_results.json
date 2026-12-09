@@ -1,0 +1,119 @@
+{
+  "generated_utc": "2026-12-02T12:36:10.191343+00:00",
+  "root": "/mnt/data/retail_pos_review",
+  "overall": "PREFLIGHT ONLY - NOT LIVE ACCEPTANCE",
+  "checks": [
+    {
+      "check": "file artisan",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "file composer.json",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "file routes/web.php",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "file app/Http/Middleware/ResolveRegisteredStorefrontDomain.php",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "file routes/storefront-account.php",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "Laravel route:list executes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "route group Checkout",
+      "pass": true,
+      "detail": "{'pos/checkout': 3}"
+    },
+    {
+      "check": "route group Returns and refunds",
+      "pass": true,
+      "detail": "{'pos/returns': 8, 'pos/refunds': 2}"
+    },
+    {
+      "check": "route group Stock transfer",
+      "pass": true,
+      "detail": "{'pos/stock-controls/transfer': 4}"
+    },
+    {
+      "check": "route group Supplier purchase orders",
+      "pass": true,
+      "detail": "{'pos/purchase-orders': 18}"
+    },
+    {
+      "check": "route group Repair tickets",
+      "pass": true,
+      "detail": "{'pos/repairs': 60}"
+    },
+    {
+      "check": "route group Catalogue manager",
+      "pass": true,
+      "detail": "{'pos/catalog-manager': 59}"
+    },
+    {
+      "check": "route group Customer support",
+      "pass": true,
+      "detail": "{'pos/customer-support': 3}"
+    },
+    {
+      "check": "route group Storefront customer account",
+      "pass": true,
+      "detail": "{'storefront/account/session': 1, 'storefront/account/support': 4}"
+    },
+    {
+      "check": "account routes count",
+      "pass": true,
+      "detail": "11 routes"
+    },
+    {
+      "check": "registered host middleware on account routes",
+      "pass": true,
+      "detail": "11 inspected"
+    },
+    {
+      "check": "total POS routes",
+      "pass": true,
+      "detail": "458"
+    },
+    {
+      "check": "unique method+uri",
+      "pass": true,
+      "detail": "compare exact method and path"
+    },
+    {
+      "check": "PHP syntax in app/ and routes/",
+      "pass": true,
+      "detail": "351 files; failures: []"
+    },
+    {
+      "check": "PHP extensions for PHPUnit",
+      "pass": false,
+      "detail": "missing: dom,mbstring,xmlwriter,pdo_sqlite"
+    },
+    {
+      "check": "SHA256 app/Http/Middleware/ResolveRegisteredStorefrontDomain.php",
+      "pass": true,
+      "detail": "d286f832fac57ed3398c0122fc88b37a7da59314e4b7c12324b4c24900cc3953"
+    },
+    {
+      "check": "SHA256 routes/storefront-account.php",
+      "pass": true,
+      "detail": "bff3addefa912367d804ad57df504fff1ef9dc1da559c7fd45ea8488d8daad3a"
+    }
+  ],
+  "pass_count": 21,
+  "fail_count": 1
+}

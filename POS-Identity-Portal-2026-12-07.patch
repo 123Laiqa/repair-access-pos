@@ -1,0 +1,148 @@
+From 2cfb2d5852ead4ea961728600cd4fe52a76235cd Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 22:23:02 +0500
+Subject: [PATCH] Route MFA and recovery through the POS identity boundary
+
+---
+ pos/app/Http/Middleware/RaPortalBoundary.php | 20 ++++++++++++++++++--
+ pos/tests/Feature/RaFrontendSitesTest.php    | 18 ++++++++++++++++++
+ pos/tests/Feature/RaIdentityAccessTest.php   | 15 +++++++++++++++
+ pos/tests/Feature/RaW84HandoverLockTest.php  | 14 +++++++++++++-
+ 4 files changed, 64 insertions(+), 3 deletions(-)
+
+diff --git a/pos/app/Http/Middleware/RaPortalBoundary.php b/pos/app/Http/Middleware/RaPortalBoundary.php
+index 766e17e30b3f0ee9e4f11b9585d9ac38f2346256..8532be14d59e8d99ee5f71d140d66c0f6b7ce2fb 100644
+--- a/pos/app/Http/Middleware/RaPortalBoundary.php
++++ b/pos/app/Http/Middleware/RaPortalBoundary.php
+@@ -57,10 +57,12 @@ private function portal(Request $request, Closure $next, ?string $portal, bool $
+             return $next($request);
+         }
+         abort_unless($portal !== null, 404);
+-        $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*');
++        $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*')
++            || $this->identityPath($request);
+         $allowed = $portal === RaPortalHosts::OPERATOR
+             ? $request->is('admin', 'admin/*')
+-            : $request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*');
++            : ($request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
++                || ($request->isMethod('GET') && $request->is('support-access/enter')));
+         abort_unless($common || $allowed, 404);
+         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
+ 
+@@ -85,4 +87,18 @@ private function portal(Request $request, Closure $next, ?string $portal, bool $
+             config()->set($previous);
+         }
+     }
++
++    private function identityPath(Request $request): bool
++    {
++        if ($request->isMethod('POST')) {
++            return $request->is('account/two-step', 'account/two-step/setup', 'account/sign-in-emails', 'forgot-password')
++                || preg_match('~^(?:account/sign-in-emails/[0-9]+/remove|reset-password/[A-Za-z0-9]{48})$~D', $request->path()) === 1;
++        }
++        if (!in_array($request->method(), ['GET', 'HEAD'], true)) {
++            return false;
++        }
++
++        return $request->is('account/two-step', 'account/two-step/setup', 'account/two-step/codes', 'account/sign-in-emails', 'forgot-password')
++            || preg_match('~^(?:account/sign-in-emails/verify|reset-password)/[A-Za-z0-9]{48}$~D', $request->path()) === 1;
++    }
+ }
+diff --git a/pos/tests/Feature/RaFrontendSitesTest.php b/pos/tests/Feature/RaFrontendSitesTest.php
+index 127e2bfdbdf67f5789238e27d8f51eb1f2ef0bde..1415622c132b48ca9405e759c2a8f90770a7fde0 100644
+--- a/pos/tests/Feature/RaFrontendSitesTest.php
++++ b/pos/tests/Feature/RaFrontendSitesTest.php
+@@ -47,6 +47,24 @@ public function test_signed_request_serves_the_shop_login_on_its_own_address():
+         $this->assertNotNull(DB::table('ra_frontend_sites')->value('last_seen_at'));
+     }
+ 
++    public function test_signed_staff_hostname_serves_identity_pages_and_keeps_route_boundaries(): void
++    {
++        $this->withHeaders($this->signed('GET', '/forgot-password'))->get(self::ORIGIN.'/forgot-password')
++            ->assertOk()->assertHeader('X-Repair-Access-Portal', 'staff');
++        $this->withHeaders($this->signed('GET', '/support-access/enter'))->get(self::ORIGIN.'/support-access/enter')
++            ->assertUnauthorized();
++
++        $owner = User::forceCreate([
++            'name' => 'Synthetic staff owner', 'email' => 'staff-identity@example.test',
++            'password' => bcrypt('test-only-password-1'), 'ra_role' => 'owner',
++            'ra_status' => 'active', 'ra_shop_id' => $this->shop,
++        ]);
++        $this->actingAs($owner)->withHeaders($this->signed('GET', '/account/two-step/setup'))
++            ->get(self::ORIGIN.'/account/two-step/setup')->assertOk()->assertHeader('X-Repair-Access-Portal', 'staff');
++        $this->withHeaders($this->signed('GET', '/admin/growth'))->get(self::ORIGIN.'/admin/growth')->assertNotFound();
++        $this->withHeaders($this->signed('GET', '/account/elsewhere'))->get(self::ORIGIN.'/account/elsewhere')->assertNotFound();
++    }
++
+     public function test_bad_expired_or_unknown_signatures_are_refused(): void
+     {
+         $this->withHeaders($this->signed('GET', '/login', ['secret' => 'wrong-secret']))->get(self::ORIGIN.'/login')->assertForbidden();
+diff --git a/pos/tests/Feature/RaIdentityAccessTest.php b/pos/tests/Feature/RaIdentityAccessTest.php
+index 67d74ab539dbf3c567ad775bc640fc78a92d75bc..641cd0eb950f222c916fb4632dd6b31896b2dd29 100644
+--- a/pos/tests/Feature/RaIdentityAccessTest.php
++++ b/pos/tests/Feature/RaIdentityAccessTest.php
+@@ -57,6 +57,21 @@ private function enrol(User $u): array
+ 
+     // ---------- MFA ----------
+ 
++    public function test_staff_portal_allows_identity_pages_without_allowing_operator_or_unknown_account_paths(): void
++    {
++        config([
++            'ra_portals.enabled' => true,
++            'ra_portals.staff_host' => 'staff.example.test',
++            'ra_portals.operator_host' => 'operator.example.test',
++        ]);
++
++        $this->actingAs($this->owner);
++        $this->get('https://staff.example.test/account/two-step/setup')->assertOk()->assertSee('Set up two-step sign-in');
++        $this->get('https://staff.example.test/account/unknown')->assertNotFound();
++        $this->get('https://staff.example.test/admin/growth')->assertNotFound();
++        $this->get('https://unknown.example.test/account/two-step/setup')->assertNotFound();
++    }
++
+     public function test_first_login_must_enrol_and_only_setup_and_sign_out_are_open(): void
+     {
+         $this->login('owner@example.test');
+diff --git a/pos/tests/Feature/RaW84HandoverLockTest.php b/pos/tests/Feature/RaW84HandoverLockTest.php
+index 3281fab047a0389d190ccf433ba39a2630ece7a0..1b4b810f468b93b7d41c4a3ab3846a8e7ba769b5 100644
+--- a/pos/tests/Feature/RaW84HandoverLockTest.php
++++ b/pos/tests/Feature/RaW84HandoverLockTest.php
+@@ -2,9 +2,11 @@
+ 
+ namespace Tests\Feature;
+ 
++use App\Models\RaBranch;
+ use App\Models\RaShop;
+ use App\Models\User;
+ use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\DB;
+ use Tests\TestCase;
+ 
+ class RaW84HandoverLockTest extends TestCase
+@@ -29,12 +31,22 @@ public function test_authenticated_shop_owner_cannot_record_customer_handover():
+             'ra_status' => 'active',
+         ]);
+ 
++        config(['ra_w143.w84_handover_enabled' => false]);
++        $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Test branch', 'is_active' => true]);
++        $customer = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $shop->id, 'name' => 'Synthetic customer']);
++        $repair = DB::table('ra_repairs')->insertGetId([
++            'ra_shop_id' => $shop->id, 'ra_branch_id' => $branch->id, 'ra_customer_id' => $customer,
++            'device_brand' => 'Test', 'device_model' => 'Test device', 'fault' => 'Synthetic fault', 'status' => 'completed',
++        ]);
++
+         $this->actingAs($owner)
+-            ->post(route('ra.w82.handover', ['id' => 999999]), [
++            ->post(route('ra.w82.handover', ['id' => $repair]), [
+                 'receiver_name' => 'Test Customer',
+                 'method' => 'customer_collection',
+                 'confirmed' => '1',
+             ])
+             ->assertStatus(423);
++        $this->assertDatabaseCount('ra_repair_handovers', 0);
++        $this->assertDatabaseHas('ra_repairs', ['id' => $repair, 'status' => 'completed']);
+     }
+ }
+-- 
+2.56.1
+

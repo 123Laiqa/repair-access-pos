@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\RaCounterBookingAccess;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Database\Query\Builder;
@@ -209,10 +210,27 @@ final class RaCustomerRecords
         ], ['duplicate_confirmed.accepted' => 'Confirm that you reviewed the matches and need a separate customer record.'])->validate();
     }
 
+    public function matchingForBooking(Request $request, int $branchId, array $contact): array
+    {
+        $branch = RaCounterBookingAccess::branch($request, $branchId);
+        $proposed = $this->proposed(null, $this->validatedData($contact));
+        return $this->matches($this->customers((int) $branch->ra_shop_id), $proposed, null);
+    }
+
+    public function createForBooking(Request $request, int $branchId, array $contact): array
+    {
+        $branch = RaCounterBookingAccess::branch($request, $branchId);
+        return $this->saveInShop($request, (int) $branch->ra_shop_id, null, $contact);
+    }
+
     /** Called by customer CRUD and inline repair intake. No existing identity is auto-selected. */
     public function save(Request $request, ?int $id, array $input): array
     {
-        $shop = $this->scope($request);
+        return $this->saveInShop($request, $this->scope($request), $id, $input);
+    }
+
+    private function saveInShop(Request $request, int $shop, ?int $id, array $input): array
+    {
         $data = $this->validatedData($input);
         $options = $this->options($request->all());
         $key = $options['customer_request_key'] ?? (string) Str::uuid();
@@ -231,6 +249,12 @@ final class RaCustomerRecords
             $customers = $this->customers($shop, true);
             $customer = $id ? $customers->firstWhere('id', $id) : null;
             abort_if($id && !$customer, 404);
+            if ($customer && Schema::hasTable('ra_counter_walk_in_customers')
+                && DB::table('ra_counter_walk_in_customers')->where('ra_shop_id', $shop)
+                    ->where('ra_customer_id', $id)->exists()) {
+                throw ValidationException::withMessages(['customer_id' =>
+                    'This Walk-in customer is shared across anonymous bookings. Create a named customer record to save personal details.']);
+            }
             if ($customer && !empty($options['customer_version'])
                 && !hash_equals($this->customerVersion($customer), $options['customer_version'])) {
                 throw ValidationException::withMessages(['customer_version' => 'This customer changed. Reload the record before saving.']);

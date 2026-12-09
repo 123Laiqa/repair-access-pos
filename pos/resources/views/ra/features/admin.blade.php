@@ -3,7 +3,7 @@
 @section('topbar', 'Manage Features')
 @section('content')
 <h1>Manage Features</h1>
-<p class="sub">A plan sets the features available to a shop. Owners can turn included features on or off.</p>
+<p class="sub">Plans control which shop modules are available; owners can switch included modules on or off. Removing a plan entitlement disables the module without deleting records.</p>
 <section class="card">
     <h2>Feature plans</h2>
     @foreach($plans as $plan)

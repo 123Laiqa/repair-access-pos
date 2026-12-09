@@ -21,7 +21,7 @@ $held=(int)DB::table('ra_stripe_stock_reservations')
     ->where('ra_branch_id',$item->ra_branch_id)
     ->where('ra_product_id',$item->ra_product_id)
     ->where('status','reserved')
-    ->sum('quantity');
+    ->sum('quantity')+\App\Support\RaStockRequestHolds::held((int)$shop,(int)$item->ra_branch_id,(int)$item->ra_product_id);
 
 abort_unless(
     (int)$stock->quantity-$held >= (int)$item->quantity,

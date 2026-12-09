@@ -34,8 +34,8 @@
         <div class="field">
             <label for="stripe_sk">Secret Key</label>
             <input id="stripe_sk" type="password" name="secret_key"
-                   placeholder="sk_test_... or sk_live_..."
-                   autocomplete="new-password" spellcheck="false" required>
+                   placeholder="Leave blank to keep the saved secret key"
+                   autocomplete="new-password" spellcheck="false">
         </div>
         <div class="field">
             <label for="stripe_webhook">Webhook signing secret</label>
@@ -90,4 +90,22 @@
     <p class="tiny">Saving keys keeps new payments disabled. Deployment approval, matching webhook registration and provider acceptance are separate steps. Test mode can only post to an isolated testing, local or staging installation. No terminal or cash-drawer provider is selected by these settings.</p>
     <p><a href="{{ route('ra.stripe.payments.index') }}">Review online payment attempts</a></p>
 </div>
+@php
+  $raLinkShop = (int) auth()->user()->ra_shop_id;
+  $raLinkSaved = \Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'payment_link_minutes') ? \Illuminate\Support\Facades\DB::table('ra_shops')->where('id', $raLinkShop)->value('payment_link_minutes') : null;
+  $raLinkEffective = app(\App\Services\RaStripePaymentService::class)->linkMinutes($raLinkShop);
+  $raLinkChoices = [35 => '35 minutes', 45 => '45 minutes (standard)', 60 => '1 hour', 120 => '2 hours', 240 => '4 hours', 480 => '8 hours', 720 => '12 hours', 1380 => '23 hours (longest allowed)'];
+@endphp
+@if(auth()->user()->ra_role === 'owner')
+<div class="card" style="margin-top:18px" id="payment-link-expiry">
+<h2>How long payment links stay open</h2>
+<p class="sub">Applies to new card payment links and online checkout sessions. Stock is held for the same time. Links already sent keep the time they were created with.</p>
+<form method="POST" action="{{ route('ra.stripe.settings.link-expiry') }}" class="form-grid">@csrf
+<div class="field"><label for="ra-link-minutes">Link lifetime</label><select id="ra-link-minutes" name="payment_link_minutes"><option value="" @selected($raLinkSaved === null)>Standard ({{ \App\Services\RaStripePaymentService::LINK_DEFAULT_MINUTES }} minutes)</option>@foreach($raLinkChoices as $v => $l)<option value="{{ $v }}" @selected((int) $raLinkSaved === $v && $raLinkSaved !== null)>{{ $l }}</option>@endforeach
+@if($raLinkSaved !== null && !array_key_exists((int) $raLinkSaved, $raLinkChoices))<option value="{{ $raLinkSaved }}" selected>{{ $raLinkSaved }} minutes</option>@endif</select>
+<small class="field-help">Stripe allows between 35 minutes and 24 hours; the POS keeps a small margin. Currently: {{ $raLinkEffective }} minutes.</small></div>
+<div class="field"><label>&nbsp;</label><button class="btn soft" type="submit">Save link lifetime</button></div>
+</form>
+</div>
+@endif
 @endsection

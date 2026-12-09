@@ -68,6 +68,7 @@ class RaCatalogueLibraryController extends Controller {
   $this->row($table,$shop,$id);
   DB::transaction(function () use ($shop,$entity,$table,$id) {
    app(\App\Services\RaTradeConditions::class)->guardCatalogueRemoval($shop,$entity,$id);
+   if ($entity==='model') \App\Services\ShopRepairQuotations::guardModelRemoval($shop,$id);
    $target=DB::table($table)->where('ra_shop_id',$shop)->where('id',$id);
    abort_unless((clone $target)->lockForUpdate()->first(['id']),404);
    $dependencies=match($entity) {

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
+<head><meta charset="utf-8">
+    
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f9ff">
     <title>@yield('title', 'Overview') · Repair Access</title>
@@ -48,6 +48,21 @@
         .ra-account-panel p { margin: 0 0 8px; }
         .ra-account-panel a { display: block; padding: 6px 0; }
         .ra-account-panel button { width: 100%; }
+        .ra-desktop { position: relative; }
+        .ra-desktop summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px;
+            min-height: 40px; border: 1px solid #b9d6f5; border-radius: 9px; padding: 6px 10px;
+            background: #eaf4ff; color: #1567bd; font-weight: 700; white-space: nowrap; }
+        .ra-desktop summary::-webkit-details-marker { display: none; }
+        .ra-desktop-panel { position: absolute; inset-inline-end: 0; top: calc(100% + 5px); width: max-content;
+            max-width: min(280px, 92vw); padding: 12px; z-index: 11; background: #fff; border: 1px solid var(--stroke);
+            border-radius: 12px; box-shadow: var(--shadow); }
+        .ra-desktop-panel ul { list-style: none; margin: 0 0 8px; padding: 0; }
+        .ra-desktop-panel li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+        .ra-desktop-panel li[data-recommended] { font-weight: 700; }
+        .ra-desktop-soon { color: var(--muted); font-size: 12px; }
+        @media (max-width:610px) { .ra-desktop .ra-desktop-long { display: none; }
+            .topbar { position: relative; } .ra-desktop { position: static; }
+            .ra-desktop-panel { top: calc(100% + 4px); left: 8px; right: 8px; inset-inline-end: 8px; width: auto; max-width: none; } }
         .ra-nav-search { margin: 0 8px 16px; }
         .ra-nav-search [role=status] { color: #526981; font-size: 12px; margin-top: 4px; }
         .ra-nav-search [role=status]:empty { display: none; }
@@ -87,6 +102,7 @@
         .ra-nav-group[open]>summary{color:#1974da;background:#f3f8ff}
         .ra-nav-group .nav-link{margin-left:7px;font-size:12px}
     .counter-actions{display:grid;gap:6px;margin:12px 0}.counter-actions a{display:block;padding:9px 12px;border-left:4px solid #1472bd;border-radius:6px;background:#e8f2ff;color:#143f67;font-weight:700;line-height:1.35}.counter-actions a:nth-child(2){border-color:#177a59;background:#eaf6ef;color:#21533f}.counter-actions a:nth-child(3){border-color:#7454a1;background:#f3eff8;color:#52346e}.counter-actions a:nth-child(4){border-color:#ac690c;background:#fff3dc;color:#6e460a}.page .counter-actions{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.counter-actions a:hover,.counter-actions a:focus-visible{text-decoration:underline}.sidebar .counter-action{border-left:4px solid #348ac4;background:#edf5fc;color:#234561}.sidebar .counter-action:nth-of-type(2){border-color:#258862;background:#edf8f2}.sidebar .counter-action:nth-of-type(3){border-color:#8962af;background:#f6f0fa}.sidebar .counter-action:nth-of-type(4){border-color:#c37b22;background:#fff4e0}.sidebar .counter-action:hover,.sidebar .counter-action:focus-visible{text-decoration:underline}</style>
+@includeIf('ra.partials.frontend_site_theme')
 </head>
 <body>
 @auth
@@ -106,7 +122,11 @@
             <div class="nav-label">Workspace</div>
             @if(auth()->user()->ra_role === 'super_admin')
                 <a href="{{ route('ra.admin') }}" class="nav-link {{ request()->routeIs('ra.admin') ? 'active' : '' }}"><span class="nav-icon">◫</span> Overview & Shops</a>
+                    <a href="{{ route('ra.master.manage') }}" class="nav-link {{ request()->routeIs('ra.master.manage') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">▦</span> Catalogue</a>
+                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.billing'))<a href="{{ route('ra.admin.billing') }}" class="nav-link {{ request()->routeIs('ra.admin.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Commissions &amp; billing</a>@endif
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.store'))<a href="{{ route('ra.admin.store') }}" class="nav-link {{ request()->routeIs('ra.admin.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online platform prices</a>@endif
+                    @if(config('ra_customer_market.enabled'))<a href="{{ route('ra.admin.customer_app') }}" class="nav-link {{ request()->routeIs('ra.admin.customer_app*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Customer app listings</a>@endif
+                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.frontend'))<a href="{{ route('ra.admin.frontend') }}" class="nav-link {{ request()->routeIs('ra.admin.frontend*') ? 'active' : '' }}"><span class="nav-icon">◎</span> Shop POS addresses</a>@endif
                 <!-- RA_W272_OVERVIEW_FIRST -->
     <div class="nav-label">Wholesale Marketplace</div>
     <a href="{{ route('ra.wholesale.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.admin*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Applications</a>
@@ -167,12 +187,25 @@
                 @endif
                 @endif
 
+                @if(\Illuminate\Support\Facades\Route::has('ra.admin.growth'))<a href="{{ route('ra.admin.growth') }}" class="nav-link {{ request()->routeIs('ra.admin.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Growth Centre offers</a>@endif
                 <a href="{{ route('ra.w128.apis.index') }}" class="nav-link {{ request()->routeIs('ra.w128.apis.*') ? 'active' : '' }}"><span class="nav-icon">⌁</span> Website APIs</a>
 <!-- RA_W26_ADMIN_LINK -->
 <span class="nav-link unavailable"><span class="nav-icon">▣</span> Marketplace · Upcoming</span>
             @else
                 <a href="{{ route('ra.pos') }}" class="nav-link {{ request()->routeIs('ra.pos') ? 'active' : '' }}"><span class="nav-icon">◫</span> Overview</a>
                 <!-- RA_W272_OVERVIEW_FIRST -->
+                @if(\Illuminate\Support\Facades\Route::has('ra.hub.marketplace') && in_array(auth()->user()->ra_role, ['owner','manager'], true))
+                <a href="{{ route('ra.hub.marketplace') }}" class="nav-link {{ request()->routeIs('ra.hub.marketplace') ? 'active' : '' }}"><span class="nav-icon">▦</span> Marketplace</a>
+                @endif
+                @if(\Illuminate\Support\Facades\Route::has('ra.hub.customer_services') && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
+                <a href="{{ route('ra.hub.customer_services') }}" class="nav-link {{ request()->routeIs('ra.hub.customer_services') ? 'active' : '' }}"><span class="nav-icon">◷</span> Customer Services</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.growth') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'growth-centre'))
+                <a href="{{ route('ra.growth') }}" class="nav-link {{ request()->routeIs('ra.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Business Growth Centre</a>
+                @endif
+                @if(\Illuminate\Support\Facades\Route::has('ra.hub.tips') && in_array(auth()->user()->ra_role, ['owner','manager'], true))
+                <a href="{{ route('ra.hub.tips') }}" class="nav-link {{ request()->routeIs('ra.hub.tips') ? 'active' : '' }}"><span class="nav-icon">✦</span> Free Daily Marketing Tips</a>
+                @endif
     <div class="nav-label">Wholesale Marketplace</div>
     <a href="{{ route('ra.wholesale.application') }}" class="nav-link {{ request()->routeIs('ra.wholesale.application*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Supplier Application</a>
     <a href="{{ route('ra.wholesale.catalogue.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.catalogue.supplier*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Listings</a>
@@ -235,6 +268,8 @@
                 @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true))
                     @include('ra.counter-shortcuts', ['sidebar' => true])
                     <a href="{{ route('ra.hardware') }}" class="nav-link {{ request()->routeIs('ra.hardware') ? 'active' : '' }}"><span class="nav-icon">▤</span> Hardware & Printing</a>
+                    <!-- RA_UNIVERSAL_HARDWARE_NAV_20261202 -->
+                    <a href="{{ route('ra.hardware.universal.index') }}" class="nav-link {{ request()->routeIs('ra.hardware.universal.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Universal Hardware Settings</a>
                     <a href="{{ route('ra.returns.index') }}" class="nav-link {{ request()->routeIs('ra.returns.*', 'ra.financial.refund.*') ? 'active' : '' }}"><span class="nav-icon">↩</span> Returns &amp; Refunds</a>
                     <a href="{{ route('ra.invoices.index') }}" class="nav-link {{ request()->routeIs('ra.invoices.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Invoices &amp; Payments</a>
                     <a href="{{ route('ra.financial') }}" class="nav-link {{ request()->routeIs('ra.financial*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Financial</a>
@@ -244,7 +279,7 @@
                     @endif
 <a href="{{ route('ra.reports') }}" class="nav-link {{ request()->routeIs('ra.reports') ? 'active' : '' }}"><span class="nav-icon">▤</span> Reports</a>
 
-@if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
+@if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-vat'))
 <a href="{{ route('ra.tax.review') }}" class="nav-link {{ request()->routeIs('ra.tax.review') ? 'active' : '' }}"><span class="nav-icon">▤</span> VAT Review</a>
 <a href="{{ route('ra.tax.settings') }}" class="nav-link {{ request()->routeIs('ra.tax.settings*') ? 'active' : '' }}"><span class="nav-icon">▤</span> VAT Settings</a>
 <a href="{{ route('ra.tax.branch.index') }}" class="nav-link {{ request()->routeIs('ra.tax.branch.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Branch VAT Settings</a>
@@ -261,6 +296,8 @@
                 @endif
                 @if(in_array(auth()->user()->ra_role,['owner','manager','cashier'],true))
                     <a href="{{ route('ra.fast_repair') }}" class="nav-link {{ request()->routeIs('ra.fast_repair*') ? 'active' : '' }}"><span class="nav-icon">＋</span> New Repair</a>
+                @elseif(auth()->user()->ra_role === 'technician' && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-repairs'))
+                    <a href="{{ route('ra.fast_repair') }}" class="nav-link counter-action {{ request()->routeIs('ra.fast_repair*') ? 'active' : '' }}">Book Repair</a>
                 @endif
                 <a data-ra-repair-notifications href="{{ route('ra.repair_notifications.index') }}" class="nav-link {{ request()->routeIs('ra.repair_notifications.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Notifications</a>
 
@@ -282,7 +319,11 @@
 @endif
 <a href="{{ route('ra.repair_quotes.index') }}" class="nav-link {{ request()->routeIs('ra.repair_quotes.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Quotes</a>
 <a href="{{ route('ra.repair_board') }}" class="nav-link {{ request()->routeIs('ra.repair_board','ra.repair_diag.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Jobs Board</a>
-                @if(auth()->user()->ra_role === 'owner')
+                @if(auth()->user()->ra_role === 'owner' && !\App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-trade') && Route::has('ra.trade.jobs'))
+                    <div class="nav-label">Trade Repairs</div>
+                    <a href="{{ route('ra.trade.jobs') }}" class="nav-link {{ request()->routeIs('ra.trade.jobs*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Trade jobs (history)</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-trade'))
                     <div class="nav-label">Trade Repairs</div>
                     @if(Route::has('ra.trade.directory'))
                         <a href="{{ route('ra.trade.directory') }}" class="nav-link {{ request()->routeIs('ra.trade.directory') ? 'active' : '' }}"><span class="nav-icon">⌕</span> Find Trade Providers</a>
@@ -297,7 +338,7 @@
                         <a href="{{ route('ra.trade.mine') }}" class="nav-link {{ request()->routeIs('ra.trade.mine*', 'ra.trade.services.*') ? 'active' : '' }}"><span class="nav-icon">◇</span> Offer Trade Repairs</a>
                     @endif
                 @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && Route::has('ra.corporate.index'))
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && Route::has('ra.corporate.index') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-corporate'))
                     <div class="nav-label">Corporate Repairs</div>
                     <a href="{{ route('ra.corporate.index') }}" class="nav-link {{ request()->routeIs('ra.corporate.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Corporate Accounts & Batches</a>                    @if(Route::has('ra.corporate.finance.register'))<a href="{{ route('ra.corporate.finance.register') }}" class="nav-link {{ request()->routeIs('ra.corporate.finance.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Finance Register</a>@endif
                                     @if(Route::has('ra.corporate.workload'))
@@ -317,6 +358,12 @@
                     @endif
 @endif
                 <a href="{{ route('ra.products') }}" class="nav-link {{ request()->routeIs('ra.products*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Products</a>
+                @php
+                    [$raStockRequestsOn, $raStockRequestsBadge] = app(\App\Services\RaStockRequests::class)->nav(auth()->user());
+                @endphp
+                @if($raStockRequestsOn)
+                    <a href="{{ route('ra.stock-requests.index') }}" class="nav-link {{ request()->routeIs('ra.stock-requests.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Stock Requests @if($raStockRequestsBadge)<span class="pill warn" aria-label="{{ $raStockRequestsBadge }} waiting">{{ $raStockRequestsBadge }}</span>@endif</a>
+                @endif
                 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true))
                     @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
                     <a href="{{ route('ra.stock.index') }}" class="nav-link {{ request()->routeIs('ra.stock.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Stock Controls</a>
@@ -363,15 +410,21 @@
                 @if(in_array(auth()->user()->ra_role,['owner','manager'],true))
                     <a href="{{ route('ra.repair.settings') }}" class="nav-link {{ request()->routeIs('ra.repair.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Repair Methods</a>
                     @if(auth()->user()->ra_role === 'owner')
+                    @if(\Illuminate\Support\Facades\Route::has('ra.migration.index'))<a href="{{ route('ra.migration.index') }}" class="nav-link {{ request()->routeIs('ra.migration.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Migration review</a>@endif
                     <a data-ra-counter-settings href="{{ route('ra.counter.settings') }}" class="nav-link {{ request()->routeIs('ra.counter.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Counter Preferences</a>
-                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.domains'))<a href="{{ route('ra.website.domains') }}" class="nav-link {{ request()->routeIs('ra.website.domains*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Domains</a>@endif
+                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.hub'))<a href="{{ route('ra.website.hub') }}" class="nav-link {{ request()->routeIs('ra.website.*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Management</a>@endif
                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.pricing.bulk'))<a href="{{ route('ra.pricing.bulk') }}" class="nav-link {{ request()->routeIs('ra.pricing.bulk*') ? 'active' : '' }}"><span class="nav-icon">%</span> Bulk Pricing</a>@endif
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.terminals'))<a href="{{ route('ra.terminals') }}" class="nav-link {{ request()->routeIs('ra.terminals*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Card Terminals</a>@endif
                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.marketplaces'))<a href="{{ route('ra.marketplaces') }}" class="nav-link {{ request()->routeIs('ra.marketplaces*') ? 'active' : '' }}"><span class="nav-icon">🛒</span> Marketplaces</a>@endif
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.store'))<a href="{{ route('ra.store') }}" class="nav-link {{ request()->routeIs('ra.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online Platforms</a>@endif
+                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.billing'))<a href="{{ route('ra.billing') }}" class="nav-link {{ request()->routeIs('ra.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Billing</a>@endif
                     @endif
                 @endif
+                @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
                 <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.support_access'))<a href="{{ route('ra.support_access') }}" class="nav-link {{ request()->routeIs('ra.support_access*') ? 'active' : '' }}"><span class="nav-icon">⚿</span> Support Access</a>@endif
+                @if(\App\Services\RaLiveSupport::enabled() && \App\Services\RaLiveSupport::canShare(auth()->user()))<a href="{{ route('ra.live_support') }}" class="nav-link {{ request()->routeIs('ra.live_support*') ? 'active' : '' }}"><span class="nav-icon">◉</span> Live help</a>@endif
+                @if(config('ra_desktop_devices.enabled') && in_array(auth()->user()->ra_role ?? null,['owner','manager'],true))<a href="{{ route('ra.devices.index') }}" class="nav-link {{ request()->routeIs('ra.devices.*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Desktop tills</a>@endif
                 @if(auth()->user()->ra_role === 'owner')
                     <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
                 @endif
@@ -406,6 +459,31 @@
                     </a>
                     <div class="topbar-title">@yield('topbar', 'Workspace')</div>
                 </div>
+                @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
+                <div class="ra-lookup-area" id="ra-lookup-area">
+                    <form class="ra-lookup-form" id="ra-lookup-form" role="search" action="{{ route('ra.lookup') }}">
+                        <label class="sr-only" for="ra-lookup-q">Search IMEI, SKU or product</label>
+                        <input id="ra-lookup-q" name="q" type="search" placeholder="Search IMEI, SKU or product" autocomplete="off" enterkeyhint="search" maxlength="120" required>
+                        <button type="submit">Search</button>
+                    </form>
+                    <section class="ra-lookup-results" id="ra-lookup-results" aria-labelledby="ra-lookup-title" hidden>
+                        <div class="ra-lookup-head"><h2 id="ra-lookup-title">Search results</h2><button type="button" id="ra-lookup-close" aria-label="Close search results">×</button></div>
+                        <p class="ra-lookup-summary" id="ra-lookup-summary" role="status" aria-live="polite"></p>
+                        <div id="ra-lookup-list"></div>
+                    </section>
+                </div>
+                @php($raBranches = \App\Support\RaActiveBranch::allowed(auth()->user()))
+                @php($raActive = \App\Support\RaActiveBranch::id(auth()->user()))
+                @if($raBranches->isNotEmpty())
+                <form class="ra-branch-chip" method="POST" action="{{ route('ra.active_branch') }}">@csrf
+                    <span class="ra-branch-mark" aria-hidden="true">{{ strtoupper(substr($raBranches->firstWhere('id', $raActive)->name ?? 'B', 0, 1)) }}</span>
+                    @if($raBranches->count() > 1)
+                    <label class="sr-only" for="ra-branch-select">Working branch</label>
+                    <select id="ra-branch-select" name="branch_id" onchange="this.form.submit()">@foreach($raBranches as $b)<option value="{{ $b->id }}" @selected($b->id === $raActive)>{{ $b->name }}</option>@endforeach</select>
+                    @else<span class="ra-branch-name">{{ $raBranches->first()->name }}</span>@endif
+                </form>
+                @endif
+                @endif
                 <div class="top-actions">
                     @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))
                     <a class="ra-bell" hidden aria-label="Repair notifications" title="Repair notifications">
@@ -419,13 +497,37 @@
                         Orders <span data-order-count aria-live="polite" aria-atomic="true"></span>
                     </a>
                     @endif
+                    @php($raDesktopBuilds = \App\Support\RaDesktopRelease::all())
+                    <details class="ra-desktop" data-ra-desktop>
+                        <summary aria-label="Download desktop app"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span class="ra-desktop-long">Download Desktop App</span></summary>
+                        <div class="ra-desktop-panel">
+                            <ul>
+                                @foreach($raDesktopBuilds as $b)
+                                <li data-os="{{ $b['os'] }}">
+                                    <span>{{ $b['label'] }}</span>
+                                    @if($b['available'])<a class="btn small" href="{{ route('ra.desktop.download', $b['os']) }}">Download {{ $b['version'] }}</a>
+                                    @else<span class="ra-desktop-soon">Coming soon</span>@endif
+                                </li>
+                                @endforeach
+                            </ul>
+                            <a href="{{ route('ra.desktop.index') }}">About the desktop app</a>
+                        </div>
+                    </details>
                     <details class="ra-account">
                         <summary aria-label="Account for {{ auth()->user()->name }}"><span class="avatar" aria-hidden="true">{{ strtoupper(substr(auth()->user()->name,0,1)) }}</span><span class="name">Account</span></summary>
                         <div class="ra-account-panel">
                             <p><b>{{ auth()->user()->name }}</b><br>{{ ucwords(str_replace('_',' ',auth()->user()->ra_role)) }}</p>
-                            @if($orderAlertsEnabled)
+                            @php($raSoundAlerts = \App\Support\RaSoundAlerts::available(auth()->user()))
+                            @if($raSoundAlerts)
+                            <a href="{{ route('ra.sounds.mine') }}" data-ra-sound="{{ route('ra.sounds.feed') }}" data-audience="{{ auth()->user()->ra_shop_id ?: 'platform' }}-{{ auth()->id() }}" data-poll="{{ config('ra_sounds.poll_seconds') }}">Sound settings</a>
+                            @elseif($orderAlertsEnabled)
                             <button hidden type="button" data-order-sound class="btn light small" aria-pressed="false">Website order sound</button>
                             @endif
+                            @unless(auth()->user()->ra_support_grant_id)<a href="{{ route('ra.account.emails') }}">Sign-in &amp; security</a>@endunless
+                            @if(!auth()->user()->hasMfa() && auth()->user()->mfaRequired())<a href="{{ route('ra.mfa.setup') }}">Set up two-step sign-in</a>@endif
+                            @if(config('ra_mobile_staff.enabled') && auth()->user()->ra_shop_id)<a href="{{ route('ra.mobile_sessions.index') }}">Signed-in phones</a>@endif
+                            @if(config('ra_customer_market.enabled') && auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.customer_app.index') }}">Customer app</a>@endif
+                            @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">Privacy Lock</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>
@@ -433,6 +535,9 @@
                 </div>
             </header>
             <main class="page">
+                @include('ra.live-support._banner')
+                @include('ra.website-renewal._banner')
+                @include('ra.mfa._window_banner')
                 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
                 @if($errors->any())
                     <div class="notice error" role="alert"><b>Please check your details.</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
@@ -441,6 +546,26 @@
             </main>
         </div>
     </div>
+    <script>
+    (() => {
+        // Desktop app menu: put this computer's system first and close on outside click or Escape.
+        const ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+        const os = /win/i.test(ua) ? 'windows' : (/mac/i.test(ua) && !/iphone|ipad/i.test(navigator.userAgent) ? 'macos' : null);
+        if (os) {
+            document.querySelectorAll('.ra-desktop-panel li[data-os="' + os + '"]').forEach(li => {
+                li.setAttribute('data-recommended', '');
+                li.parentNode.prepend(li);
+            });
+            document.querySelectorAll('[data-ra-desktop-page] [data-os="' + os + '"] [data-ra-desktop-recommended]').forEach(el => { el.hidden = false; });
+        }
+        const menu = document.querySelector('[data-ra-desktop]');
+        if (!menu) return;
+        document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+        });
+    })();
+    </script>
     <script>
     (() => {
         const sidebar = document.getElementById('ra-sidebar');
@@ -545,6 +670,9 @@
     @if($orderAlertsEnabled)
     <script>@include('ra.website-order-alert-script')</script>
     @endif
+    @if($raSoundAlerts ?? false)
+    <script>@include('ra.sounds.script')</script>
+    @endif
 @else
     <main class="auth-screen"><div class="auth-card">
         <a href="{{ route('ra.login') }}" class="brand"><span class="brand-mark">R</span> Repair Access</a>
@@ -555,5 +683,106 @@
         @yield('content')
     </div></main>
 @endauth
+<style>
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.ra-lookup-area{position:relative;flex:1;max-width:520px;min-width:0}
+.ra-lookup-form{display:flex;gap:6px}.ra-lookup-form input{flex:1;min-width:0;height:40px;border:1px solid var(--stroke,#d6e0ea);border-radius:10px;padding:0 12px;font-size:15px}
+.ra-lookup-form button{height:40px;border:0;border-radius:10px;background:#12568d;color:#fff;font-weight:700;padding:0 14px;cursor:pointer}
+.ra-lookup-results{position:absolute;top:46px;left:0;right:0;z-index:200;background:#fff;border:1px solid #d6e0ea;border-radius:12px;box-shadow:0 12px 30px #10264126;padding:12px;max-height:70vh;overflow:auto}
+.ra-lookup-head{display:flex;justify-content:space-between;align-items:center}.ra-lookup-head h2{font-size:15px;margin:0}.ra-lookup-head button{border:0;background:none;font-size:22px;cursor:pointer;line-height:1}
+.ra-lookup-summary{font-size:13px;color:#4c5e6b;margin:6px 0}.ra-lookup-item{display:block;border-top:1px solid #eef2f6;padding:9px 2px;color:inherit;text-decoration:none}.ra-lookup-item:hover{background:#f6f9fc}
+.ra-lookup-item b{display:block}.ra-lookup-item small{display:block;color:#4c5e6b}.ra-lookup-tag{display:inline-block;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;background:#eaf4ff;color:#12568d;margin-right:6px;text-transform:uppercase}
+.ra-branch-chip{display:flex;align-items:center;gap:7px;white-space:nowrap}.ra-branch-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#e6f6ee;color:#146b51;font-weight:800}
+.ra-branch-chip select{border:1px solid #d6e0ea;border-radius:9px;height:34px;max-width:150px}.ra-branch-name{font-weight:700}
+@media(max-width:800px){.topbar{flex-wrap:wrap;height:auto!important;padding-top:8px!important;padding-bottom:8px!important}.ra-lookup-area{order:3;flex-basis:100%;max-width:none}.ra-branch-chip select{max-width:110px}}
+</style>
+<script>
+(()=>{const f=document.getElementById('ra-lookup-form');if(!f)return;const q=document.getElementById('ra-lookup-q'),box=document.getElementById('ra-lookup-results'),list=document.getElementById('ra-lookup-list'),sum=document.getElementById('ra-lookup-summary');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function run(){const v=q.value.trim();if(!v)return;box.hidden=false;sum.textContent='Searching…';list.innerHTML='';
+ try{const r=await fetch(f.action+'?q='+encodeURIComponent(v),{headers:{Accept:'application/json'}});const j=await r.json();sum.textContent=j.summary||'';
+  list.innerHTML=(j.results||[]).map(x=>{const inner=`<span class="ra-lookup-tag">${esc(x.type)}</span><b>${esc(x.title)}</b><small>${[x.identifier,x.branch,x.status,x.reference].filter(Boolean).map(esc).join(' · ')}</small>${x.location?`<small>${esc(x.location)}</small>`:''}`;
+   return x.url?`<a class="ra-lookup-item" href="${esc(x.url)}">${inner}</a>`:`<div class="ra-lookup-item">${inner}</div>`}).join('');}
+ catch(e){sum.textContent='Search is unavailable right now. Try again.';}}
+f.addEventListener('submit',e=>{e.preventDefault();run();});
+document.getElementById('ra-lookup-close').addEventListener('click',()=>{box.hidden=true;q.focus();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden){box.hidden=true;}});
+document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('ra-lookup-area').contains(e.target))box.hidden=true;});
+})();
+</script>
+<style>
+    #ra-navigation .nav-link[aria-current="page"] {
+        color: #174e9a;
+        background: #e4efff;
+        box-shadow: inset 3px 0 #246ee9;
+        font-weight: 750;
+    }
+</style>
+<script>
+(() => {
+    const sidebar = document.getElementById('ra-sidebar');
+    const navigation = document.getElementById('ra-navigation');
+    if (!sidebar || !navigation) return;
+
+    const current = new URL(location.href);
+    const normalizePath = path => path.replace(/\/+$/, '') || '/';
+    const currentPath = normalizePath(current.pathname);
+    const candidates = [...navigation.querySelectorAll('a.nav-link[href]')]
+        .map(link => ({link, url: new URL(link.href, current)}))
+        .filter(({url}) => url.origin === current.origin && (!url.hash || url.hash === current.hash))
+        .map(({link, url}) => {
+            const path = normalizePath(url.pathname);
+            const params = [...url.searchParams];
+            if (!params.every(([key, value]) => current.searchParams.getAll(key).includes(value))) return null;
+            if (path === currentPath) return {link, score: 10000 + params.length};
+            if (path !== '/' && !params.length && currentPath.startsWith(path + '/')) return {link, score: path.length};
+            return null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.score - a.score);
+    const selected = candidates[0]?.link;
+    if (selected) {
+        navigation.querySelectorAll('a.nav-link[aria-current="page"]').forEach(link => {
+            if (link !== selected) link.removeAttribute('aria-current');
+        });
+        selected.setAttribute('aria-current', 'page');
+        for (let ancestor = selected.parentElement; ancestor && ancestor !== navigation; ancestor = ancestor.parentElement) {
+            if (ancestor.tagName === 'DETAILS') ancestor.open = true;
+        }
+    }
+
+    const key = 'repair-access.sidebar-scroll';
+    function saveScroll() {
+        if (!sidebar.clientHeight) return;
+        try { sessionStorage.setItem(key, String(sidebar.scrollTop)); } catch (_) { }
+    }
+    function revealSelected() {
+        if (!selected || !sidebar.clientHeight) return;
+        const bounds = sidebar.getBoundingClientRect();
+        const item = selected.getBoundingClientRect();
+        if (item.top < bounds.top) sidebar.scrollTop += item.top - bounds.top - 12;
+        else if (item.bottom > bounds.bottom) sidebar.scrollTop += item.bottom - bounds.bottom + 12;
+    }
+    function restoreScroll() {
+        if (!sidebar.clientHeight) return;
+        try { sidebar.scrollTop = Number(sessionStorage.getItem(key)) || 0; } catch (_) { }
+        revealSelected();
+    }
+    navigation.addEventListener('click', event => {
+        if (event.target.closest('a.nav-link[href]')) saveScroll();
+    });
+    window.addEventListener('pagehide', saveScroll);
+    window.addEventListener('pageshow', restoreScroll);
+    requestAnimationFrame(restoreScroll);
+
+    const dialog = navigation.ownerDocument.getElementById('ra-nav-dialog');
+    dialog?.addEventListener('toggle', () => {
+        if (!dialog.open || !selected || !dialog.contains(selected)) return;
+        const bounds = dialog.getBoundingClientRect();
+        const item = selected.getBoundingClientRect();
+        if (item.top < bounds.top || item.bottom > bounds.bottom) selected.scrollIntoView({block: 'nearest'});
+    });
+})();
+</script>
 </body>
 </html>

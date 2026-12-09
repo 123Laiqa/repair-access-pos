@@ -11,7 +11,8 @@ class RaBranch extends Model
     protected $table = 'ra_branches';
     protected $fillable = [
         'ra_shop_id', 'name', 'address', 'city', 'postcode', 'phone',
-        'email', 'opening_hours', 'is_active'
+        'email', 'opening_hours', 'is_active', 'address_line2', 'mobile', 'landline', 'latitude', 'longitude',
+        'about_html', 'map_embed_src', 'map_profile_url', 'image_path', 'hours_structured', 'slot_minutes', 'slot_capacity'
     ];
     protected $casts = ['is_active' => 'boolean'];
     public function shop() { return $this->belongsTo(RaShop::class, 'ra_shop_id'); }

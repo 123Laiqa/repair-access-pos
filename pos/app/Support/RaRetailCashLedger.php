@@ -205,6 +205,26 @@ final class RaRetailCashLedger
             -(int) $refund->amount_pence, $actorId ?? $refund->completed_by, 'Cash refund', 'Refund #'.$refundId);
     }
 
+    /** Cash taken for a gift card issue or reload (source = gift card entry id). */
+    public static function recordGiftCardCash(int $shopId, int $branchId, int $entryId, int $amount, ?int $actorId, string $reference): int
+    {
+        self::requireTransaction();
+        abort_unless($amount > 0, 409, 'Gift card cash must be positive.');
+        return self::recordSource($shopId, $branchId, 'gift_card_cash', $entryId, $amount, $actorId, 'Gift card sold or reloaded', $reference);
+    }
+
+    /** The cash part of a sale that a gift card paid only partly. */
+    public static function recordSaleRemainderCash(int $shopId, int $saleId, int $amount, ?int $actorId = null): ?int
+    {
+        self::requireTransaction();
+        $sale = DB::table('ra_sales')->where('ra_shop_id', $shopId)->where('id', $saleId)->first();
+        abort_unless($sale && in_array($sale->payment_method, ['gift_card', 'loyalty_points'], true) && $sale->status === 'completed', 409, 'Gift card sale is not completed.');
+        if ($amount <= 0) return null;
+        abort_unless($amount <= (int) $sale->paid_pence, 409, 'Cash part exceeds the sale.');
+        return self::recordSource($shopId, (int) $sale->ra_branch_id, 'cash_sale', $saleId, $amount, $actorId ?? $sale->user_id,
+            'Cash sale (rest after gift card)', 'RA-'.str_pad((string) $saleId, 6, '0', STR_PAD_LEFT));
+    }
+
     private static function recordSource(int $shopId, int $branchId, string $type, int $sourceId,
         int $amount, ?int $actorId, string $reason, string $reference, ?string $receivedAt = null): int
     {
@@ -287,7 +307,7 @@ final class RaRetailCashLedger
             ->where('ra_branch_id', $session->ra_branch_id)->where('cash_session_id', $session->id)
             ->select('type')->selectRaw('SUM(amount_pence) AS total, COUNT(*) AS entries')->groupBy('type')->get()->keyBy('type');
         $total = fn (string $type): int => (int) ($groups->get($type)?->total ?? 0);
-        $sales = $total('cash_sale') + $total('cash_payment');
+        $sales = $total('cash_sale') + $total('cash_payment') + $total('gift_card_cash');
         $refunds = -$total('cash_refund');
         if ($version < 2) {
             // Retain the original basis for sessions that were already open at upgrade.
@@ -301,7 +321,7 @@ final class RaRetailCashLedger
             // New allocations carry their actual receipt time in the ledger.
             // A later collection belongs to today, regardless of the sale date.
             $sales += (int) DB::table('ra_cash_entries')->where('ra_shop_id', $session->ra_shop_id)
-                ->where('ra_branch_id', $session->ra_branch_id)->where('type', 'cash_payment')
+                ->where('ra_branch_id', $session->ra_branch_id)->whereIn('type', ['cash_payment', 'gift_card_cash'])
                 ->whereBetween('created_at', [$session->opened_at, $asOf])->sum('amount_pence');
             $refunds = (int) DB::table('ra_sale_refunds')->where('ra_shop_id', $session->ra_shop_id)
                 ->where('ra_branch_id', $session->ra_branch_id)->where('method', 'cash')->where('status', 'completed')

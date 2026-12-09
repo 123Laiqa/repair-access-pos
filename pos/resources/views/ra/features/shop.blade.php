@@ -2,33 +2,63 @@
 @section('title', 'Manage Features')
 @section('topbar', 'Manage Features')
 @section('content')
+<style>
+.mf-search{max-width:420px;margin:14px 0}.mf-item[hidden],.mf-group[hidden]{display:none!important}.mf-group h2{margin:22px 0 10px}.mf-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.mf-item{border:1px solid var(--stroke,#d6e0ea);border-radius:14px;padding:14px;background:#fff;display:flex;flex-direction:column;gap:6px}.mf-item h3{margin:0;font-size:16px}
+.mf-state{display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px}.mf-state.on{background:#e6f6ee;color:#146b51}.mf-state.off{background:#f3e7e7;color:#8a2b2b}.mf-state.plan{background:#eef2f6;color:#4c5e6b}
+.mf-meta{font-size:12px;color:#4c5e6b}.mf-item form{margin:0}
+.mf-tree{display:flex;flex-direction:column;gap:10px}.mf-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.mf-head h3{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mf-item p{margin:0}.mf-children{margin:10px 0 0 18px;padding-left:14px;border-left:3px solid #e3eaf2;display:flex;flex-direction:column;gap:10px}
+.mf-children>summary{cursor:pointer;font-weight:700;color:#1668c0;font-size:13px;margin-left:-14px;padding-left:14px}.mf-state.paused{background:#fff4dc;color:#7a5410}
+mark.mf-hit{background:#fff1a8;padding:0 2px;border-radius:3px}
+</style>
 <h1>Manage Features</h1>
-<p class="sub">Choose what your shop uses. You can return here to turn a feature back on.</p>
-<div class="grid two">
-@foreach($features as $key => $feature)
-    <section class="card">
-        <h2>{{ $feature['name'] }}</h2>
-        <p>{{ $feature['description'] }}</p>
-        @if($feature['entitled'])
-            <p><strong>{{ $feature['enabled'] ? 'On' : 'Off' }}</strong></p>
-            <form method="POST" action="{{ route('ra.features.preference', $key) }}">@csrf
-                <input type="hidden" name="enabled" value="{{ $feature['enabled'] ? '0' : '1' }}">
-                <button class="btn {{ $feature['enabled'] ? 'light' : '' }}" aria-label="Turn {{ $feature['enabled'] ? 'off' : 'on' }} {{ $feature['name'] }}">Turn {{ $feature['enabled'] ? 'off' : 'on' }}</button>
-            </form>
-            @if($key === 'royal-mail' && $feature['enabled'])
-                <p><a href="{{ route('ra.royal-mail.settings') }}">Manage Royal Mail connection</a></p>
-            @endif
-            @if($key === 'website-customer-receipts' && $feature['enabled'])
-                <p><a href="{{ route('ra.website.customer-emails') }}">Manage customer emails</a></p>
-            @endif
-            @if($key === 'website-merchandising' && $feature['enabled'])
-                <p><a href="{{ route('ra.website.home-sections') }}">Manage Buy homepage</a></p>
-            @endif
-        @else
-            <p><strong>Outside your plan</strong></p>
-            <p>Contact your platform administrator for access. Your saved preference is {{ $feature['preferred'] ? 'on' : 'off' }}.</p>
-        @endif
-    </section>
+<p class="sub">Turn shop modules and their navigation on or off. Disabled pages also refuse direct access. Records stay saved. Only the shop owner can change these.</p>
+@if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
+<div class="mf-search"><label for="mf-q" class="sr-only">Search features</label><input id="mf-q" type="search" placeholder="Search features" autocomplete="off"></div>
+@php
+  $F = \App\Support\RaShopFeatures::class;
+  // Display tree: a sub-feature sits under the first feature it needs in the same group.
+  $parentOf = [];
+  foreach ($F::GROUPS as $g => $ks) foreach ($ks as $k) { $p = collect($F::DEPENDS[$k] ?? [])->first(fn ($d) => in_array($d, $ks, true)); if ($p) $parentOf[$k] = $p; }
+  $childrenOf = collect($parentOf)->groupBy(fn ($p) => $p, true)->map(fn ($c) => $c->keys()->all())->all();
+@endphp
+@foreach($F::GROUPS as $group => $keys)
+<section class="mf-group" data-mf-group>
+<h2>{{ $group }}</h2>
+<div class="mf-tree">
+@foreach($keys as $key)@continue(!isset($features[$key]) || isset($parentOf[$key]))
+@include('ra.features.partials.row', ['key' => $key, 'depth' => 0])
 @endforeach
-</div>
+@if($group === 'Delivery')
+@foreach($services as $s)
+<article class="mf-item" data-mf-item data-mf-text="{{ strtolower('delivery '.$s['name']) }}"><div class="mf-head"><h3>{{ $s['name'] }} <span class="mf-state {{ $s['on'] ? 'on' : 'off' }}">{{ $s['on'] ? 'Offered' : 'Not offered' }}</span></h3></div>
+<p class="mf-meta">Set in: {{ $s['where'] }}</p>@if(Route::has('ra.website.settings.services') && str_contains($s['where'], 'Services'))<a href="{{ route('ra.website.settings.services') }}">Open Services &amp; charges</a>@endif</article>
+@endforeach
+@endif
+</div></section>
+@endforeach
+<p class="tiny" id="mf-none" hidden>No features match your search.</p>
+<script>
+(() => {
+  const q = document.getElementById('mf-q'), none = document.getElementById('mf-none');
+  const opened = new Set();
+  q.addEventListener('input', () => {
+    const v = q.value.trim().toLowerCase(); let any = false;
+    // Search only shows and hides rows; it never changes a setting.
+    document.querySelectorAll('[data-mf-group]').forEach(g => {
+      let shown = 0;
+      g.querySelectorAll('[data-mf-item]').forEach(i => { i.dataset.mfHit = (!v || i.dataset.mfText.includes(v)) ? '1' : '0'; });
+      g.querySelectorAll('[data-mf-item]').forEach(i => {
+        const hitSelf = i.dataset.mfHit === '1', hitBelow = !!i.querySelector('[data-mf-item][data-mf-hit="1"]');
+        const show = !v || hitSelf || hitBelow; i.hidden = !show; if (show && !i.parentElement.closest('[data-mf-item]')) shown++;
+        const kids = i.querySelector(':scope > details.mf-children');
+        if (kids) { if (v && hitBelow) { if (!kids.open) { kids.open = true; opened.add(kids); } } else if (!v && opened.has(kids)) { kids.open = false; opened.delete(kids); } }
+      });
+      g.hidden = !shown; if (shown) any = true;
+    });
+    none.hidden = any;
+  });
+})();
+</script>
 @endsection

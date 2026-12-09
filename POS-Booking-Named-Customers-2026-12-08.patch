@@ -1,0 +1,73 @@
+--- a/resources/views/ra/operations/quick_repair.blade.php
++++ b/resources/views/ra/operations/quick_repair.blade.php
+@@ -338,5 +338,4 @@
+                         @endforeach
+                     </div></fieldset>
+-                    <label class="rb-check"><input type="checkbox" id="walk-in" name="walk_in" value="1" @checked((bool) old('walk_in'))> Walk-in customer</label>
+                     <div class="rb-field-grid" id="customer-details">
+                         <div class="rb-field"><label for="customer-name">Name <span aria-hidden="true">*</span></label><input id="customer-name" name="customer_name" maxlength="160" autocomplete="name" value="{{ old('customer_name') }}" placeholder="Customer name" required></div>
+@@ -733,9 +732,6 @@
+     function updateReview() {
+         $('review-branch').textContent = currentBranch()?.dataset.branchName || 'Choose a branch';
+-        const walkIn = $('walk-in').checked;
+-        $('review-customer').textContent = walkIn ? 'Walk-in customer' : ($('customer-name').value.trim() || 'Customer details needed');
+-        $('customer-details').hidden = walkIn;
+-        $('customer-name').required = !walkIn;
+-        $('mail-options').hidden = walkIn || !$('customer-email').value.trim();
++        $('review-customer').textContent = $('customer-name').value.trim() || 'Customer details needed';
++        $('mail-options').hidden = !$('customer-email').value.trim();
+     }
+     function updateControls() {
+@@ -807,8 +803,8 @@
+         if (step === 2) {
+             if (!currentBranch()) errors.branch_id = ['Choose a branch.'];
+-            if (!$('walk-in').checked && !$('customer-name').value.trim() && !$('customer-id').value) errors.customer_name = ['Choose a customer, enter a name, or select Walk-in customer.'];
++            if (!$('customer-name').value.trim() && !$('customer-id').value) errors.customer_name = ['Choose an existing customer or enter a customer name.'];
+             const email = $('customer-email');
+-            if (!$('walk-in').checked && email.value && !email.validity.valid) errors.customer_email = ['Enter a valid email address.'];
+-            if (!$('walk-in').checked && $('booking-status-email').checked && !email.value.trim()) errors.customer_email = ['Add an email address for repair status updates.'];
++            if (email.value && !email.validity.valid) errors.customer_email = ['Enter a valid email address.'];
++            if ($('booking-status-email').checked && !email.value.trim()) errors.customer_email = ['Add an email address for repair status updates.'];
+         }
+         if (step === 3) {
+@@ -908,5 +904,4 @@
+                 option.append(details, element('span', '', 'Select'));
+                 option.addEventListener('click', () => {
+-                    $('walk-in').checked = false;
+                     clearCustomerMatch();
+                     $('customer-id').value = String(customer.id);
+@@ -947,5 +942,4 @@
+     });
+     $('new-booking-customer').addEventListener('click', () => {
+-        $('walk-in').checked = false;
+         clearSelectedCustomer();
+         customerSearch.value = '';
+@@ -954,22 +948,15 @@
+         $('customer-name').focus();
+     });
+-    $('walk-in').addEventListener('change', () => {
+-        $('customer-matches').hidden = $('walk-in').checked || !state.customerMatches.length;
+-        clearErrors();
+-        updateReview();
+-    });
+     function bookingPayload() {
+-        const walkIn = $('walk-in').checked;
+         return {
+             counter_booking_key:form.elements.counter_booking_key.value,
+             services:state.selected.map(item => ({service_id:item.id, repair_price:item.repair_price.trim()})),
+             branch_id:currentBranch()?.value || '',
+-            ...(walkIn ? {walk_in:true} : {}),
+-            customer_id:walkIn ? null : ($('customer-id').value || null),
+-            customer_name:walkIn ? '' : $('customer-name').value.trim(),
+-            customer_phone:walkIn ? '' : $('customer-phone').value.trim(),
+-            customer_email:walkIn ? '' : $('customer-email').value.trim(),
+-            booking_email_receipt:!walkIn && $('booking-receipt').checked,
+-            repair_status_consent:!walkIn && $('booking-status-email').checked,
++            customer_id:$('customer-id').value || null,
++            customer_name:$('customer-name').value.trim(),
++            customer_phone:$('customer-phone').value.trim(),
++            customer_email:$('customer-email').value.trim(),
++            booking_email_receipt:$('booking-receipt').checked,
++            repair_status_consent:$('booking-status-email').checked,
+             assigned_to:$('technician')?.value || null,
+             fulfilment_mode:$('repair-mode').value,

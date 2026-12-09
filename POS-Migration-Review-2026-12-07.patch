@@ -1,0 +1,467 @@
+From c06c2305ed34368aa649298a1c7a028b5566f14f Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 22:28:13 +0500
+Subject: [PATCH] Add a read-only shop migration review with branch mapping
+
+---
+ .../RaMigrationPreflightController.php        |  75 ++++++++
+ pos/app/Services/RaMigrationPreflight.php     | 166 ++++++++++++++++++
+ pos/resources/views/ra/layout.blade.php       |   1 +
+ .../views/ra/migration-preflight.blade.php    |  42 +++++
+ pos/routes/ra_migration_preflight.php         |  10 ++
+ pos/routes/repair_access.php                  |   1 +
+ .../Feature/RaMigrationPreflightTest.php      |  97 ++++++++++
+ 7 files changed, 392 insertions(+)
+ create mode 100644 pos/app/Http/Controllers/RaMigrationPreflightController.php
+ create mode 100644 pos/app/Services/RaMigrationPreflight.php
+ create mode 100644 pos/resources/views/ra/migration-preflight.blade.php
+ create mode 100644 pos/routes/ra_migration_preflight.php
+ create mode 100644 pos/tests/Feature/RaMigrationPreflightTest.php
+
+diff --git a/pos/app/Http/Controllers/RaMigrationPreflightController.php b/pos/app/Http/Controllers/RaMigrationPreflightController.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..9235a41ba8051495ebf6d9d0b661413effb58866
+--- /dev/null
++++ b/pos/app/Http/Controllers/RaMigrationPreflightController.php
+@@ -0,0 +1,75 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Services\RaMigrationPreflight;
++use App\Support\RaStockSpreadsheet;
++use Illuminate\Http\Request;
++use Illuminate\Validation\ValidationException;
++
++class RaMigrationPreflightController extends RaOperationsController
++{
++    private const ROLES = ['owner'];
++
++    public function index(Request $request)
++    {
++        return $this->page($request);
++    }
++
++    public function template(Request $request, string $kind, RaStockSpreadsheet $sheets)
++    {
++        $this->member($request, self::ROLES);
++        abort_unless(isset(RaMigrationPreflight::RECORDS[$kind]), 404);
++        $definition = RaMigrationPreflight::RECORDS[$kind];
++
++        return $sheets->download('csv', 'migration-'.$kind, [[...$definition['required'], ...$definition['optional']]]);
++    }
++
++    public function preview(Request $request, RaStockSpreadsheet $sheets, RaMigrationPreflight $migration)
++    {
++        $branches = $this->branches($request, self::ROLES);
++        $rules = ['source' => 'required|string|max:100', 'branch_map' => 'sometimes|array', 'branch_map.*' => 'nullable|string|max:120'];
++        foreach (RaMigrationPreflight::RECORDS as $kind => $definition) {
++            $rules[$kind] = 'nullable|file|max:2048';
++        }
++        $data = $request->validate($rules);
++        $branchMap = [];
++        foreach ($data['branch_map'] ?? [] as $branchId => $source) {
++            $source = trim((string) $source);
++            if ($source === '') {
++                continue;
++            }
++            abort_unless($branches->contains(fn ($branch) => (string) $branch->id === (string) $branchId), 403);
++            if (isset($branchMap[$source])) {
++                throw ValidationException::withMessages(['branch_map' => 'Each source branch may map to one POS branch.']);
++            }
++            $branchMap[$source] = (int) $branchId;
++        }
++        $files = [];
++        foreach (RaMigrationPreflight::RECORDS as $kind => $definition) {
++            if ($request->hasFile($kind)) {
++                try {
++                    $files[$kind] = $sheets->read($request->file($kind));
++                } catch (ValidationException $e) {
++                    throw ValidationException::withMessages([$kind => $e->validator->errors()->first()]);
++                }
++            }
++        }
++        if (!$files) {
++            throw ValidationException::withMessages(['files' => 'Upload at least one migration file.']);
++        }
++        return $this->page($request, [
++            'source' => $data['source'],
++            'report' => $migration->review($files, $branchMap),
++            'currentMap' => $data['branch_map'] ?? [],
++        ]);
++    }
++
++    private function page(Request $request, array $data = [])
++    {
++        return response()->view('ra.migration-preflight', $data + [
++            'branches' => $this->branches($request, self::ROLES),
++            'definitions' => RaMigrationPreflight::RECORDS,
++        ])->header('Cache-Control', 'private, no-store');
++    }
++}
+diff --git a/pos/app/Services/RaMigrationPreflight.php b/pos/app/Services/RaMigrationPreflight.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..b696ed8714513208a19ef35b153465f9e8ff48f7
+--- /dev/null
++++ b/pos/app/Services/RaMigrationPreflight.php
+@@ -0,0 +1,166 @@
++<?php
++
++namespace App\Services;
++
++use Illuminate\Validation\ValidationException;
++
++final class RaMigrationPreflight
++{
++    public const RECORDS = [
++        'customers' => ['title' => 'Customers', 'required' => ['source_id', 'name'], 'optional' => ['email', 'phone']],
++        'catalogue' => ['title' => 'Catalogue', 'required' => ['source_id', 'sku', 'name'], 'optional' => ['brand', 'model']],
++        'stock' => ['title' => 'Branch stock', 'required' => ['source_id', 'product_source_id', 'source_branch', 'quantity'], 'optional' => ['imei', 'serial_number']],
++        'repairs' => ['title' => 'Open repair jobs', 'required' => ['source_id', 'customer_source_id', 'source_branch', 'device_model', 'status', 'deposit_pence'], 'optional' => ['imei', 'serial_number']],
++        'transactions' => ['title' => 'Sales and refunds history', 'required' => ['source_id', 'source_branch', 'type', 'total_pence'], 'optional' => ['vat_pence', 'vat_scheme']],
++    ];
++
++    public function review(array $files, array $branchMap): array
++    {
++        $indexed = [];
++        $errors = [];
++        foreach ($files as $kind => $sheet) {
++            $indexed[$kind] = $this->readRows($kind, $sheet);
++        }
++
++        $report = ['files' => [], 'totals' => ['stock_quantity' => 0, 'deposits_pence' => 0, 'sales_pence' => 0, 'refunds_pence' => 0, 'vat_unavailable' => 0]];
++        $stockImei = $this->nonBlankCounts($indexed['stock']['rows'] ?? [], 'imei');
++        $stockSerial = $this->nonBlankCounts($indexed['stock']['rows'] ?? [], 'serial_number');
++        foreach ($indexed as $kind => $dataset) {
++            $ready = 0;
++            foreach ($dataset['rows'] as $line => $row) {
++                $id = trim($row['source_id']);
++                $reason = match (true) {
++                    $id === '' || strlen($id) > 120 => 'Enter an original source ID up to 120 characters.',
++                    $dataset['counts'][$id] !== 1 => 'The source ID appears more than once in this file.',
++                    default => $this->validateRow($kind, $row, $indexed, $branchMap),
++                };
++                if ($kind === 'stock' && $reason === null) {
++                    $imei = trim($row['imei'] ?? '');
++                    $serial = trim($row['serial_number'] ?? '');
++                    if ($imei !== '' && $stockImei[$imei] > 1) {
++                        $reason = 'The same IMEI appears on another stock row.';
++                    } elseif ($serial !== '' && $stockSerial[$serial] > 1) {
++                        $reason = 'The same serial number appears on another stock row.';
++                    }
++                }
++                if ($reason !== null) {
++                    $errors[] = ['kind' => $kind, 'line' => $line, 'reason' => $reason];
++                    continue;
++                }
++                $ready++;
++                $this->total($report['totals'], $kind, $row);
++            }
++            $report['files'][$kind] = ['rows' => count($dataset['rows']), 'ready' => $ready];
++        }
++        $report['error_count'] = count($errors);
++        $report['errors'] = array_slice($errors, 0, 100);
++
++        return $report;
++    }
++
++    private function nonBlankCounts(array $rows, string $field): array
++    {
++        return array_count_values(array_values(array_filter(array_column($rows, $field), fn (string $value) => $value !== '')));
++    }
++
++    private function readRows(string $kind, array $sheet): array
++    {
++        $definition = self::RECORDS[$kind];
++        $columns = array_map(fn (string $heading) => str_replace(['-', ' '], '_', strtolower(trim($heading))), array_shift($sheet));
++        $fields = [...$definition['required'], ...$definition['optional']];
++        if (count($columns) !== count(array_unique($columns)) || array_diff($columns, $fields) || array_diff($definition['required'], $columns)) {
++            throw ValidationException::withMessages([$kind => $definition['title'].' must use the migration template headings. Remove all other columns, including card details and payment credentials.']);
++        }
++
++        $result = ['rows' => [], 'counts' => []];
++        foreach ($sheet as $i => $cells) {
++            $cells = array_map('trim', $cells);
++            if (!array_filter($cells, fn (string $cell) => $cell !== '')) {
++                continue;
++            }
++            $row = array_combine($columns, array_pad($cells, count($columns), ''));
++            $result['rows'][$i + 2] = $row;
++            $id = $row['source_id'];
++            $result['counts'][$id] = ($result['counts'][$id] ?? 0) + 1;
++        }
++        if (!$result['rows']) {
++            throw ValidationException::withMessages([$kind => $definition['title'].' has no data rows.']);
++        }
++
++        return $result;
++    }
++
++    private function validateRow(string $kind, array $row, array $indexed, array $branchMap): ?string
++    {
++        foreach (self::RECORDS[$kind]['required'] as $field) {
++            if ($row[$field] === '') {
++                return 'Enter a value for '.str_replace('_', ' ', $field).'.';
++            }
++        }
++        if (isset($row['source_branch']) && !isset($branchMap[$row['source_branch']])) {
++            return 'Map this source branch to an active branch in this shop.';
++        }
++        if (!empty($row['email']) && !filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
++            return 'Enter a valid email address or leave it blank.';
++        }
++        if (isset($row['imei']) && $row['imei'] !== '' && preg_match('/^[0-9]{14,17}$/D', $row['imei']) !== 1) {
++            return 'Enter the original IMEI as 14 to 17 digits in a text cell.';
++        }
++        if ($kind === 'stock') {
++            if (($indexed['catalogue']['counts'][$row['product_source_id']] ?? 0) !== 1) {
++                return 'The catalogue file must contain one matching product source ID.';
++            }
++            if (!self::whole($row['quantity'], 6) || (int) $row['quantity'] < 1) {
++                return 'Enter a positive stock quantity in whole units.';
++            }
++            if ((($row['imei'] ?? '') !== '' || ($row['serial_number'] ?? '') !== '') && (int) $row['quantity'] !== 1) {
++                return 'Use one row per serialised device, with quantity 1.';
++            }
++        }
++        if ($kind === 'repairs') {
++            if (($indexed['customers']['counts'][$row['customer_source_id']] ?? 0) !== 1) {
++                return 'The customer file must contain one matching customer source ID.';
++            }
++            if (!in_array($row['status'], ['pending', 'diagnosing', 'waiting_approval', 'waiting_parts', 'in_progress', 'ready', 'completed'], true)) {
++                return 'Choose an open or awaiting-collection repair status.';
++            }
++            if (!self::whole($row['deposit_pence'], 9)) {
++                return 'Enter the recorded deposit in whole pence, including 0 for no deposit.';
++            }
++        }
++        if ($kind === 'transactions') {
++            if (!in_array($row['type'], ['sale', 'refund'], true) || !self::whole($row['total_pence'], 9)) {
++                return 'Choose sale or refund and enter a positive or zero total in whole pence.';
++            }
++            if (($row['vat_pence'] ?? '') !== '' && (!self::whole($row['vat_pence'], 9) || (int) $row['vat_pence'] > (int) $row['total_pence'])) {
++                return 'Enter a VAT amount in whole pence at or below the transaction total.';
++            }
++            if (($row['vat_scheme'] ?? '') !== '' && !in_array($row['vat_scheme'], ['standard', 'margin', 'zero', 'exempt', 'out_of_scope'], true)) {
++                return 'Use standard, margin, zero, exempt or out_of_scope for the VAT scheme.';
++            }
++        }
++
++        return null;
++    }
++
++    private function total(array &$totals, string $kind, array $row): void
++    {
++        if ($kind === 'stock') {
++            $totals['stock_quantity'] += (int) $row['quantity'];
++        }
++        if ($kind === 'repairs') {
++            $totals['deposits_pence'] += (int) $row['deposit_pence'];
++        }
++        if ($kind === 'transactions') {
++            $totals[$row['type'] === 'refund' ? 'refunds_pence' : 'sales_pence'] += (int) $row['total_pence'];
++            if (($row['vat_pence'] ?? '') === '' || ($row['vat_scheme'] ?? '') === '') {
++                $totals['vat_unavailable']++;
++            }
++        }
++    }
++
++    private static function whole(string $value, int $digits): bool
++    {
++        return strlen($value) <= $digits && ctype_digit($value);
++    }
++}
+diff --git a/pos/resources/views/ra/layout.blade.php b/pos/resources/views/ra/layout.blade.php
+index d72b71dd57c1f2b774ebd11ca132fc8a0a2a506c..0b87f0539585173db08d308dfcc7636bff7df321 100644
+--- a/pos/resources/views/ra/layout.blade.php
++++ b/pos/resources/views/ra/layout.blade.php
+@@ -385,6 +385,7 @@
+                 @if(in_array(auth()->user()->ra_role,['owner','manager'],true))
+                     <a href="{{ route('ra.repair.settings') }}" class="nav-link {{ request()->routeIs('ra.repair.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Repair Methods</a>
+                     @if(auth()->user()->ra_role === 'owner')
++                    @if(\Illuminate\Support\Facades\Route::has('ra.migration.index'))<a href="{{ route('ra.migration.index') }}" class="nav-link {{ request()->routeIs('ra.migration.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Migration review</a>@endif
+                     <a data-ra-counter-settings href="{{ route('ra.counter.settings') }}" class="nav-link {{ request()->routeIs('ra.counter.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Counter Preferences</a>
+                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.hub'))<a href="{{ route('ra.website.hub') }}" class="nav-link {{ request()->routeIs('ra.website.*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Management</a>@endif
+                     @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.pricing.bulk'))<a href="{{ route('ra.pricing.bulk') }}" class="nav-link {{ request()->routeIs('ra.pricing.bulk*') ? 'active' : '' }}"><span class="nav-icon">%</span> Bulk Pricing</a>@endif
+diff --git a/pos/resources/views/ra/migration-preflight.blade.php b/pos/resources/views/ra/migration-preflight.blade.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..cddbb1b9da8201ef8467b0d80f79997baacadd1e
+--- /dev/null
++++ b/pos/resources/views/ra/migration-preflight.blade.php
+@@ -0,0 +1,42 @@
++@extends('ra.layout')
++@section('title', 'POS migration review')
++@section('topbar', 'POS migration review')
++@section('content')
++<div class="pagehead"><div><h1>POS migration review</h1><p class="sub">Check an export before importing. This step only shows validation and reconciliation totals.</p></div></div>
++@if($errors->any())
++<div class="notice error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
++@endif
++@if(isset($report))
++<section class="card" aria-labelledby="migration-result">
++<h2 id="migration-result">Review for {{ $source }}</h2>
++<div class="table-wrap"><table>
++<thead><tr><th>File</th><th>Rows</th><th>Passed checks</th><th>Need attention</th></tr></thead>
++<tbody>@foreach($report['files'] as $kind => $result)
++<tr><td>{{ $definitions[$kind]['title'] }}</td><td>{{ $result['rows'] }}</td><td>{{ $result['ready'] }}</td><td>{{ $result['rows'] - $result['ready'] }}</td></tr>
++@endforeach</tbody></table></div>
++<p>Passed rows only. Stock units {{ $report['totals']['stock_quantity'] }} · Deposits £{{ number_format($report['totals']['deposits_pence'] / 100, 2) }} · Sales £{{ number_format($report['totals']['sales_pence'] / 100, 2) }} · Refunds £{{ number_format($report['totals']['refunds_pence'] / 100, 2) }}</p>
++@if($report['totals']['vat_unavailable'])<p>{{ $report['totals']['vat_unavailable'] }} transaction rows need VAT or margin scheme details reviewed.</p>@endif
++@if($report['errors'])
++<h3>Rows that need attention</h3>
++<ul>@foreach($report['errors'] as $issue)<li>{{ $definitions[$issue['kind']]['title'] }} · Row {{ $issue['line'] }} · {{ $issue['reason'] }}</li>@endforeach</ul>
++@if($report['error_count'] > count($report['errors']))<p>The first 100 of {{ $report['error_count'] }} row errors are shown.</p>@endif
++@endif
++</section>
++@endif
++<section class="card">
++<h2>Check migration files</h2>
++<form action="{{ route('ra.migration.preview') }}" method="post" enctype="multipart/form-data" class="form-grid">
++@csrf
++<label>Original POS or spreadsheet<input name="source" required maxlength="100" value="{{ old('source', $source ?? '') }}"></label>
++@foreach($branches as $branch)
++<label>Original branch reference for {{ $branch->name }}<input name="branch_map[{{ $branch->id }}]" maxlength="120" value="{{ old('branch_map.'.$branch->id, $currentMap[$branch->id] ?? '') }}"></label>
++@endforeach
++@foreach($definitions as $kind => $definition)
++<div><label>{{ $definition['title'] }}<input name="{{ $kind }}" type="file" accept=".csv,.xls,.xlsx"></label>
++<a href="{{ route('ra.migration.template', $kind) }}">Download {{ strtolower($definition['title']) }} template</a></div>
++@endforeach
++<p>Use the template headings and keep original IDs, IMEIs and serials in text columns. Use whole pence for amounts and leave out card details and payment credentials. Each file can contain up to 500 rows.</p>
++<div><button class="btn">Review files</button></div>
++</form>
++</section>
++@endsection
+diff --git a/pos/routes/ra_migration_preflight.php b/pos/routes/ra_migration_preflight.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4e49adf4e1e568f80a0eccc5311b0c559120665
+--- /dev/null
++++ b/pos/routes/ra_migration_preflight.php
+@@ -0,0 +1,10 @@
++<?php
++
++use App\Http\Controllers\RaMigrationPreflightController;
++use Illuminate\Support\Facades\Route;
++
++Route::middleware('auth')->prefix('pos/migration')->name('ra.migration.')->controller(RaMigrationPreflightController::class)->group(function () {
++    Route::get('/', 'index')->name('index');
++    Route::get('/template/{kind}', 'template')->whereIn('kind', ['customers', 'catalogue', 'stock', 'repairs', 'transactions'])->name('template');
++    Route::post('/preview', 'preview')->middleware('throttle:10,1')->name('preview');
++});
+diff --git a/pos/routes/repair_access.php b/pos/routes/repair_access.php
+index 029dfc1f03a3a7fd7c6877c16dc1a2b938988cbc..9d25c58f56622e28a6f8ebff80ed51c28c8f14b0 100644
+--- a/pos/routes/repair_access.php
++++ b/pos/routes/repair_access.php
+@@ -548,6 +548,7 @@
+ 
+ require __DIR__.'/ra_w128_website_apis.php';
+ require __DIR__.'/ra_manage_features.php';
++require __DIR__.'/ra_migration_preflight.php';
+ 
+ Route::middleware('auth')->controller(\App\Http\Controllers\RaMasterCatalogueController::class)->group(function () {
+     Route::get('/admin/master-catalogue','manage')->name('ra.master.manage');
+diff --git a/pos/tests/Feature/RaMigrationPreflightTest.php b/pos/tests/Feature/RaMigrationPreflightTest.php
+new file mode 100644
+index 0000000000000000000000000000000000000000..2e8ec2cc5d7775e10b5baf9d3606afbb092829b2
+--- /dev/null
++++ b/pos/tests/Feature/RaMigrationPreflightTest.php
+@@ -0,0 +1,97 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\RaBranch;
++use App\Models\RaShop;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Http\UploadedFile;
++use Tests\TestCase;
++
++class RaMigrationPreflightTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private RaShop $shop;
++    private RaBranch $branch;
++    private User $owner;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['ra_identity.mfa_enforce' => false]);
++        $this->shop = $this->shop('migration-owner');
++        $this->branch = RaBranch::create(['name' => 'Main', 'ra_shop_id' => $this->shop->id, 'is_active' => true]);
++        $this->owner = $this->user('owner');
++    }
++
++    public function test_owner_can_validate_and_reconcile_a_five_file_sample_without_importing_it(): void
++    {
++        $this->actingAs($this->owner)->get(route('ra.migration.index'))->assertOk()->assertSee('POS migration review');
++        $this->get(route('ra.migration.template', 'stock'))->assertOk()->assertDownload('migration-stock.csv');
++        $this->post(route('ra.migration.preview'), [
++            'source' => 'Test CSV export',
++            'branch_map' => [$this->branch->id => 'MAIN'],
++            'customers' => $this->csv("source_id,name\n0001,Synthetic Client\n"),
++            'catalogue' => $this->csv("source_id,sku,name\n0002,ITEM-1,Synthetic phone\n"),
++            'stock' => $this->csv("source_id,product_source_id,source_branch,quantity,imei\n0003,0002,MAIN,1,012345678901234\n"),
++            'repairs' => $this->csv("source_id,customer_source_id,source_branch,device_model,status,deposit_pence\n0004,0001,MAIN,Synthetic phone,ready,1499\n"),
++            'transactions' => $this->csv("source_id,source_branch,type,total_pence,vat_scheme\n0005,MAIN,sale,9999,margin\n0006,MAIN,refund,1000,\n"),
++        ])->assertOk()->assertViewHas('report', function ($report) {
++            return $report['error_count'] === 0
++                && $report['totals'] === ['stock_quantity' => 1, 'deposits_pence' => 1499, 'sales_pence' => 9999, 'refunds_pence' => 1000, 'vat_unavailable' => 2];
++        });
++        $this->assertDatabaseCount('ra_customers', 0);
++        $this->assertDatabaseCount('ra_products', 0);
++        $this->assertDatabaseCount('ra_repairs', 0);
++        $this->assertDatabaseCount('ra_sales', 0);
++    }
++
++    public function test_unmapped_branches_duplicate_stock_and_missing_catalogue_links_are_flagged(): void
++    {
++        $this->actingAs($this->owner)->post(route('ra.migration.preview'), [
++            'source' => 'Test export',
++            'branch_map' => [$this->branch->id => 'MAIN'],
++            'catalogue' => $this->csv("source_id,sku,name\n1,ITEM-1,Device\n"),
++            'stock' => $this->csv("source_id,product_source_id,source_branch,quantity,imei\n1,1,MAIN,1,012345678901234\n2,1,MAIN,1,012345678901234\n3,1,OTHER,1,\n4,999,MAIN,1,\n"),
++        ])->assertOk()->assertViewHas('report', fn ($report) => $report['error_count'] === 4 && $report['totals']['stock_quantity'] === 0);
++    }
++
++    public function test_preview_rejects_sensitive_columns_and_other_shop_branch_mapping(): void
++    {
++        $peerShop = $this->shop('migration-peer');
++        $peer = RaBranch::create(['name' => 'Peer branch', 'ra_shop_id' => $peerShop->id, 'is_active' => true]);
++        $this->actingAs($this->owner)->post(route('ra.migration.preview'), [
++            'source' => 'Test', 'branch_map' => [$peer->id => 'PEER'], 'customers' => $this->csv("source_id,name\n1,Test\n"),
++        ])->assertForbidden();
++        $this->post(route('ra.migration.preview'), [
++            'source' => 'Test', 'customers' => $this->csv("source_id,name,payment_token\n1,Test,synthetic-placeholder\n"),
++        ])->assertSessionHasErrors('customers');
++    }
++
++    public function test_nonowners_cannot_open_or_submit_the_migration_review(): void
++    {
++        $this->actingAs($this->user('cashier'))->get(route('ra.migration.index'))->assertForbidden();
++        $this->post(route('ra.migration.preview'), ['source' => 'Test', 'customers' => $this->csv("source_id,name\n1,Test\n")])
++            ->assertForbidden();
++    }
++
++    private function user(string $role): User
++    {
++        return User::forceCreate([
++            'name' => ucfirst($role), 'email' => $role.'@example.test', 'password' => bcrypt('synthetic-password-12'),
++            'ra_shop_id' => $this->shop->id, 'ra_role' => $role, 'ra_status' => 'active',
++        ]);
++    }
++
++    private function shop(string $slug): RaShop
++    {
++        return RaShop::create(['name' => $slug, 'slug' => $slug, 'contact_email' => $slug.'@example.test', 'status' => 'approved']);
++    }
++
++    private function csv(string $content): UploadedFile
++    {
++        return UploadedFile::fake()->createWithContent('sample.csv', $content);
++    }
++}
+-- 
+2.56.1
+

@@ -3,7 +3,7 @@
 @section('topbar','Customer collection identity')
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">RETAIL REPAIR · #RA-R{{ $repair->id }}</div><h1>Recipient identity verification</h1><p class="sub">{{ $repair->device_brand }} {{ $repair->device_model }}</p></div><a class="btn light" href="{{ route('ra.w82.qc.show',$repair->id) }}">QC &amp; Handover</a></div>
-<div class="notice"><b>REPAIRED DEVICE HANDOVER: HOLD.</b> W108 records an identity check and a second-person decision only. It does not create an invoice, settle payment, approve QC or bypass W84 HTTP 423. Do not enter identity-document numbers or upload ID copies here.</div>
+<div class="notice"><b>REPAIRED DEVICE HANDOVER: HOLD.</b> An authorised cashier, manager or Owner records the recipient check. A different Owner reviews the evidence. It does not create an invoice, settle payment, approve QC or bypass W84 HTTP 423. Do not enter identity-document numbers or upload ID copies here.</div>
 @if(session('success'))<div class="notice">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="card"><b>Action not saved</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @if(!$ready)
@@ -11,7 +11,7 @@
 @else
 @php $latest=$entries->first(); $canCreate=in_array($repair->status,['completed','ready_for_collection'],true) && (!$latest || $latest->status==='rejected'); @endphp
 <div class="card"><h2>Current decision</h2><p><b>{{ $latest ? strtoupper($latest->status) : 'NOT RECORDED' }}</b> — identity is not payment clearance or device collection.</p></div>
-@if($canCreate)
+@if($canCreate && $canRecord)
 <div class="card"><h2>Record genuine recipient verification</h2><p>Staff must inspect genuine evidence first. No fake production identity or historical collection records.</p>
 <form method="POST" action="{{ route('ra.w108.identity.record',$repair->id) }}">@csrf
 <label>Recipient name * <input name="recipient_name" required maxlength="160" value="{{ old('recipient_name') }}"></label>
@@ -27,7 +27,7 @@
 @foreach($entries as $e)
 <div style="padding:14px 0;border-bottom:1px solid #ddd"><p><b>#{{ $e->id }} — {{ strtoupper($e->status) }}</b> · {{ $e->created_at }}</p><p>Recipient: {{ $e->recipient_name }} · {{ $e->recipient_relation }} · {{ $e->verification_method }}</p><p>Reference: {{ $e->evidence_reference }} · Recorded by staff #{{ $e->recorded_by }}</p><p>Notes: {{ $e->notes }}</p>
 @if($e->reviewed_by)<p>Reviewed by #{{ $e->reviewed_by }} · {{ $e->reviewed_at }} · {{ $e->decision_note }}</p>@endif
-@if($e->status==='pending_review' && (int)$e->recorded_by !== (int)auth()->id())
+@if($e->status==='pending_review' && auth()->user()->ra_role==='owner' && (int)$e->recorded_by !== (int)auth()->id())
 <form method="POST" action="{{ route('ra.w108.identity.review',[$repair->id,$e->id]) }}">@csrf
 <label>Independent review reason * <textarea name="decision_note" required minlength="5" maxlength="500"></textarea></label>
 <label><input type="checkbox" name="ack" value="1" required> I independently inspected the original evidence; W84 remains LOCKED.</label>

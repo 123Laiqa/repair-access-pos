@@ -333,6 +333,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/purchase-orders', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'create'])->name('ra.po.create');
     Route::get('/pos/purchase-orders/{id}', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'show'])->whereNumber('id')->name('ra.po.show');
     Route::post('/pos/purchase-orders/{id}/status', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'status'])->whereNumber('id')->name('ra.po.status');
+    Route::post('/pos/purchase-orders/{id}/expected-delivery', [\App\Http\Controllers\RaPurchaseOrdersController::class, 'expectedDelivery'])->whereNumber('id')->name('ra.po.expected-delivery');
 });
 
 // P14 GOODS RECEIVING - ADDITIVE
@@ -340,6 +341,8 @@ Route::middleware('auth')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('/pos/purchase-orders/{id}/receive', [\App\Http\Controllers\RaGoodsReceivingController::class, 'show'])->whereNumber('id')->name('ra.grn.show');
     Route::post('/pos/purchase-orders/{id}/receive', [\App\Http\Controllers\RaGoodsReceivingController::class, 'receive'])->whereNumber('id')->name('ra.grn.receive');
+    Route::post('/pos/purchase-orders/{id}/receive/bulk-check', [\App\Http\Controllers\RaGoodsReceivingController::class, 'bulkCheck'])->whereNumber('id')->middleware('throttle:60,1')->name('ra.grn.bulk_check');
+    Route::post('/pos/purchase-orders/{id}/receive/bulk', [\App\Http\Controllers\RaGoodsReceivingController::class, 'bulkReceive'])->whereNumber('id')->middleware('throttle:30,1')->name('ra.grn.bulk_receive');
 });
 
 // P14 SUPPLIER RMA - ADDITIVE
@@ -426,6 +429,7 @@ Route::middleware('auth')->group(function(){
  \Illuminate\Support\Facades\Route::post('/pos/online-repair-requests/{id}/review', [\App\Http\Controllers\RaPublicRepairRequestController::class,'review'])->name('ra.online_requests.review');
  \Illuminate\Support\Facades\Route::get('/pos/repairs/{id}/warranty-claims', [\App\Http\Controllers\RaWarrantyClaimController::class,'show'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.show');
  \Illuminate\Support\Facades\Route::post('/pos/repairs/{id}/warranty-claims', [\App\Http\Controllers\RaWarrantyClaimController::class,'store'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.store');
+ \Illuminate\Support\Facades\Route::post('/pos/repairs/{id}/warranty-claims/{claim}/assign', [\App\Http\Controllers\RaWarrantyClaimController::class,'assign'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.assign');
  \Illuminate\Support\Facades\Route::post('/pos/repairs/{id}/warranty-claims/{claim}/review', [\App\Http\Controllers\RaWarrantyClaimController::class,'review'])->middleware(\App\Http\Middleware\RaResolveRepairSlug::class)->name('ra.warranty.claim.review');
 });
 
@@ -548,6 +552,7 @@ require __DIR__.'/ra_w99_routes.php';
 
 require __DIR__.'/ra_w128_website_apis.php';
 require __DIR__.'/ra_manage_features.php';
+require __DIR__.'/ra_migration_preflight.php';
 
 Route::middleware('auth')->controller(\App\Http\Controllers\RaMasterCatalogueController::class)->group(function () {
     Route::get('/admin/master-catalogue','manage')->name('ra.master.manage');
@@ -579,3 +584,19 @@ Route::middleware(['auth', \App\Http\Middleware\RaRequireShopFeature::class.':ro
         Route::post('/refresh', 'refresh')->middleware('throttle:12,1')->name('tracking');
         Route::get('/label', 'label')->middleware('throttle:12,1')->name('label');
     });
+
+// Customer Support v1: POS staff inbox, separate from platform /support.
+Route::middleware('auth')->prefix('pos/customer-support')->controller(\App\Http\Controllers\RaCustomerSupportStaffController::class)->group(function () {
+    Route::get('/', 'index')->name('ra.customer-support.staff');
+    Route::get('{id}', 'show')->whereNumber('id')->name('ra.customer-support.staff.show');
+    Route::post('{id}/reply', 'reply')->whereNumber('id')->name('ra.customer-support.staff.reply');
+});
+
+// Public catalogue images on the shared staff gateway use the ordinary authenticated shop session.
+Route::get('/pos/published-catalogue/{shop}/{kind}/{filename}', \App\Http\Controllers\RaStaffPublishedCatalogueImageController::class)
+    ->middleware('auth')->whereNumber('shop')->where('kind', '[A-Za-z0-9_-]+')
+    ->where('filename', '[A-Za-z0-9_-]+\.(?i:jpe?g|png|webp)')->name('ra.staff.published_catalogue');
+
+require __DIR__.'/ra_dedicated_storefront.php';
+
+require __DIR__.'/shop-repair-quotations.php';

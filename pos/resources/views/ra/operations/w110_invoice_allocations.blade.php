@@ -2,23 +2,23 @@
 @section('content')
 <div style="max-width:1100px;margin:24px auto;padding:12px">
  <h1>W110 · Repair invoice receipt allocation</h1>
- <p>Repair #{{ $repair->id }} · <a href="{{ route('ra.w109.invoice.show',$repair->id) }}">Issued invoice</a> · <a href="{{ route('ra.w95.receipt_review.show',$repair->id) }}">W95 receipt evidence</a></p>
- <div style="padding:18px;border:1px solid #c8d9e7;border-radius:12px;margin:16px 0"><strong>W84 HANDOVER: HOLD.</strong> This module links independently reviewed W95 receipt evidence to an issued W109 invoice. It does not receive money, verify bank/processor settlement, post VAT, issue refunds or authorize device release.</div>
+ <p>Repair #{{ $repair->id }} · @if(auth()->user()->ra_role!=='cashier')<a href="{{ route('ra.w109.invoice.show',$repair->id) }}">Issued invoice</a> · @endif<a href="{{ route('ra.w95.receipt_review.show',$repair->id) }}">W95 receipt evidence</a></p>
+ <div style="padding:18px;border:1px solid #c8d9e7;border-radius:12px;margin:16px 0">Link an owner-reviewed receipt to the issued repair invoice. A different owner then reviews the allocation. The collection screen checks the full repair evidence before release.</div>
  @if(session('success'))<p style="color:#166534">{{session('success')}}</p>@endif
  @if($errors->any())<div style="color:#991b1b">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
  @if(!$ready)
  <h2>W110 migration pending</h2><p>No writes available until targeted migration is applied.</p>
  @elseif(!$invoice)
- <h2>No issued invoice</h2><p>W109 invoice must be genuinely issued first; no allocations can be recorded.</p>
+ <h2>No issued invoice</h2><p>An owner must issue the repair invoice before staff can request an allocation.</p>
  @else
  <section style="border:1px solid #dbe5ef;border-radius:12px;padding:20px;margin:15px 0">
   <h2>Invoice {{ $invoice->invoice_number }}</h2>
   <p>Issued gross: £{{ number_format($invoice->gross_pence/100,2) }} · Independently reviewed allocation evidence: £{{ number_format($verified/100,2) }} · Pending review: £{{ number_format($pending/100,2) }}</p>
   @if($blocked)<p style="color:#9a3412"><strong>Reversal evidence conflict:</strong> reviewed allocation evidence cannot establish a reliable net amount. Independent reconciliation required.</p>@endif
-  <p><strong>Bank/PSP reconciled: NO · Certified outstanding balance: UNKNOWN · Customer handover: HOLD</strong></p>
+  <p><strong>Amounts above reflect reviewed receipt records. Check collection readiness before releasing the device.</strong></p>
  </section>
- @if(auth()->user()->ra_role === 'owner')
- <section style="border:1px solid #dbe5ef;border-radius:12px;padding:20px;margin:15px 0"><h2>Request a genuine receipt allocation</h2>
+ @if(auth()->user()->ra_role === 'owner' || config('ra_financial.actions_enabled',false))
+ <section style="border:1px solid #dbe5ef;border-radius:12px;padding:20px;margin:15px 0"><h2>Request a genuine receipt allocation</h2><p>A different owner reviews each allocation.</p>
  <form method="POST" action="{{route('ra.w110.allocations.allocate',$repair->id)}}">@csrf
  <label>Verified W95 receipt evidence <select name="receipt_id" required style="display:block;width:100%;padding:12px;margin:8px 0">
  <option value="">Select verified receipt</option>

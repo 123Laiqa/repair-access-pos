@@ -41,4 +41,12 @@ return [
         'webhook_secret' => env('RA_PLATFORM_STRIPE_WEBHOOK_SECRET'),
     ],
 
+    // Soft Access office CRM: "My Business Services" portal. Left blank, the page is hidden and the till is unaffected.
+    'crm' => [
+        'url' => env('RA_CRM_URL'),
+        'installation' => env('RA_CRM_INSTALLATION'),
+        'secret' => env('RA_CRM_SECRET'),
+        'timeout' => (int) env('RA_CRM_TIMEOUT', 6),
+    ],
+
 ];

@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en-GB">
-<head>
-    <meta charset="utf-8">
+<head><meta charset="utf-8">
+    
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $headline }} · {{ $shopName }}</title>
 </head>
 @php
     $kindLabel = ['repair' => 'Booking confirmation of your', 'sell' => 'Trade-in request for your', 'buy' => 'Collection order for your'][$kind ?? 'buy'] ?? 'Confirmation of your';
+    if ($delivery ?? false) $kindLabel='Delivery order for your';
     $greeting = trim((string) ($firstName ?? '')) !== '' ? 'Hi '.$firstName.',' : 'Hello,';
 @endphp
 <body style="margin:0;padding:0;background:#ececec;color:#1d1630;font:15px/1.55 Arial,Helvetica,sans-serif;">
@@ -29,6 +30,8 @@
             <p style="margin:0 0 16px;color:#d81b7a;">Please try to arrive 5–10 minutes before your appointment. Before bringing in your device, we advise backing it up to avoid losing any data.</p>
         @elseif(($kind ?? '') === 'sell')
             <p style="margin:0 0 16px;color:#d81b7a;">Please bring photo ID and remove any passcode, Apple ID or Google account lock. The final offer is confirmed after we inspect your device.</p>
+        @elseif($delivery ?? false)
+            <p>The shop will contact you to arrange payment before dispatch.</p>
         @else
             <p style="margin:0 0 16px;color:#d81b7a;">Please wait for the shop to confirm your order is ready before collecting it.</p>
         @endif

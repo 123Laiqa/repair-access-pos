@@ -3,6 +3,9 @@
 @section('topbar', 'Buy homepage')
 @section('content')
 <h1>Buy homepage</h1>
+@if(\App\Support\RaDedicatedStorefront::brandedStaff(request()) && auth()->user()?->ra_role === 'owner')
+<p><a href="{{ route('ra.website.page-copy') }}">Edit website homepage text</a> · <a href="/">View customer website</a></p>
+@endif
 <p><a href="{{ route('ra.features.shop') }}">Manage Features</a></p>
 <p class="sub">Choose products for each collection on your website. Only in-stock, website-published Buy products appear to customers.</p>
 <div class="grid two">

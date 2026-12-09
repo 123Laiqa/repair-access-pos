@@ -5,8 +5,9 @@
     const button = document.querySelector('[data-order-sound]');
     const soundKey = 'ra-order-sound:' + link.dataset.audience;
     const Audio = window.AudioContext || window.webkitAudioContext;
+    // With sound alerts on, the shared sound script plays this chime instead (no button here, so no double chime).
     let enabled = false;
-    try { enabled = localStorage.getItem(soundKey) === 'on'; } catch {}
+    if (button) try { enabled = localStorage.getItem(soundKey) === 'on'; } catch {}
     let context;
     let highest = null;
     let stopped = false;
@@ -41,7 +42,7 @@
             tone.stop(now + 0.17);
         } catch {}
     }
-    if (Audio) {
+    if (Audio && button) {
         showPreference();
         button.addEventListener('click', () => {
             enabled = !enabled;
@@ -59,7 +60,7 @@
     }
     function hide() {
         link.hidden = true;
-        button.hidden = true;
+        if (button) button.hidden = true;
     }
     async function refresh() {
         clearTimeout(timer);
@@ -84,7 +85,7 @@
             if (count.textContent !== String(unread)) count.textContent = String(unread);
             link.setAttribute('aria-label', unread + ' unread website orders');
             link.hidden = false;
-            button.hidden = !Audio;
+            if (button) button.hidden = !Audio;
         } catch { if (activeRequest === request) hide(); }
         finally {
             window.clearTimeout(timeout);

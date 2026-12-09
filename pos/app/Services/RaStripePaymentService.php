@@ -130,6 +130,21 @@ class RaStripePaymentService
         return new StripeClient(['api_key' => $secret, 'max_network_retries' => 0]);
     }
 
+    public const LINK_DEFAULT_MINUTES = 45;
+    // Stripe accepts 30 minutes to 24 hours. Keep a margin at both ends, and stay
+    // inside the 23-hour window in which a retry may still create the session.
+    public const LINK_MIN_MINUTES = 35;
+    public const LINK_MAX_MINUTES = 1380;
+
+    /** Lifetime for NEW payment links. Saved attempts keep the expiry in their stored request. */
+    public function linkMinutes(int $shopId): int
+    {
+        $minutes = \Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'payment_link_minutes')
+            ? DB::table('ra_shops')->where('id', $shopId)->value('payment_link_minutes') : null;
+        if ($minutes === null) return self::LINK_DEFAULT_MINUTES;
+        return max(self::LINK_MIN_MINUTES, min(self::LINK_MAX_MINUTES, (int) $minutes));
+    }
+
     public function metadata(object $attempt): array
     {
         return ['ra_shop_id' => (string) $attempt->ra_shop_id, 'ra_branch_id' => (string) $attempt->ra_branch_id,
