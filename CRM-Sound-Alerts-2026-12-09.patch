@@ -240,7 +240,7 @@ index 80c1aa8..91b6a41 100644
      Route::get('/account/security', [SecurityController::class, 'show'])->name('security');
      Route::post('/account/security/enable', [SecurityController::class, 'enable'])->name('security.enable');
      Route::post('/account/security/disable', [SecurityController::class, 'disable'])->name('security.disable');
-+    Route::get('/sounds/feed', [\App\Http\Controllers\SoundController::class, 'feed'])->middleware('throttle:30,1')->name('sounds.feed');
++    Route::get('/sounds/feed', [\App\Http\Controllers\SoundController::class, 'feed'])->middleware('throttle:30,1,sounds')->name('sounds.feed');
 +    Route::get('/account/sounds', [\App\Http\Controllers\SoundController::class, 'mine'])->name('sounds.mine');
 +    Route::post('/account/sounds', [\App\Http\Controllers\SoundController::class, 'saveMine'])->name('sounds.mine.save');
 +    Route::get('/admin/sounds', [\App\Http\Controllers\SoundController::class, 'admin'])->name('sounds.admin');
