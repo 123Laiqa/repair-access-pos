@@ -515,6 +515,7 @@
                             <button hidden type="button" data-order-sound class="btn light small" aria-pressed="false">Website order sound</button>
                             @endif
                             @unless(auth()->user()->ra_support_grant_id)<a href="{{ route('ra.account.emails') }}">Sign-in &amp; security</a>@endunless
+                            @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">Privacy Lock</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>

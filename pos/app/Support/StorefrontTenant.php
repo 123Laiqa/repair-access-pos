@@ -66,6 +66,12 @@ final class StorefrontTenant
     /** Use a shop for the rest of this request; picks its first active branch when none is given. */
     public static function use(int $shop, ?int $branch = null, ?string $domain = null): void
     {
+        // Q-LCK-2: the owner chose to take the website offline with their Privacy Lock.
+        if (\App\Services\RaPrivacyLock::websiteOffline($shop)) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(request()->expectsJson()
+                ? response()->json(['message' => 'Service unavailable.'], 503)->header('Cache-Control', 'no-store')
+                : response()->view('ra.privacy-lock.website', [], 503)->header('Cache-Control', 'no-store'));
+        }
         self::$shop = $shop;
         self::$domain = $domain;
         self::$displayName = null;
