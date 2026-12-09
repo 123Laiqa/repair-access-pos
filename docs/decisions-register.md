@@ -36,7 +36,7 @@ says otherwise: no merge, production deployment or live activation follows from 
 | Q19 | Flat fees by shop or branch for collection, on-site service and postal return, shown before confirmation; customer pays postal return by default, itemised in the quote; Royal Mail pickup stays separate | Staging | 2026-12-09 0051 | Repair booking |
 | Q-STK-1 | Cashiers and technicians request stock and confirm receipt for their own branch; managers or owners approve; authorised warehouse staff dispatch | Staging | 2026-12-09 0051 | Stock requests |
 | Q-STK-2 | Partial fulfilment allowed with a reason; the remainder is closed, not backordered | Staging | 2026-12-09 0051 | Stock requests |
-| Q-STK-3 | Reserve the approved quantity at manager approval (not dispatch); release on cancellation or expiry; reconcile against the existing build | Staging | 2026-12-09 0051 | Stock requests |
+| Q-STK-3 | Reserve the approved quantity at manager approval (not dispatch); release on cancellation or expiry; reconcile against the existing build. **Built on staging** (hold table, 7-day default expiry) | Staging | 2026-12-09 0051 | Stock requests |
 
 ## Owner requirements (not question IDs)
 

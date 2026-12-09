@@ -264,7 +264,9 @@ class RaOperationsController extends Controller
                     ->whereColumn('r.ra_product_id', 's.ra_product_id')
                     ->where('r.status', 'reserved')->selectRaw('COALESCE(SUM(r.quantity), 0)');
             }, 'held_quantity')
-            ->orderBy('p.name')->orderBy('p.id')->orderBy('s.ra_branch_id')->paginate(50);
+            ->when(\Illuminate\Support\Facades\Schema::hasTable('ra_stock_request_holds'), fn ($q) => $q->selectSub(\App\Support\RaStockRequestHolds::subquery('s'), 'request_held_quantity'))
+            ->orderBy('p.name')->orderBy('p.id')->orderBy('s.ra_branch_id')->paginate(50)
+            ->through(function ($row) { $row->held_quantity = (int) $row->held_quantity + (int) ($row->request_held_quantity ?? 0); return $row; });
         $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->orderBy('name')->get();
         $movementQuery=DB::table('ra_stock_movements as m')->join('ra_products as p','p.id','=','m.ra_product_id')
             ->joinSub(RaStockLocationHistory::forShop($shopId), 'b', fn($join) => $join
@@ -333,9 +335,9 @@ class RaOperationsController extends Controller
                 $held = (int) DB::table('ra_stripe_stock_reservations')
                     ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
                     ->where('ra_product_id', $p->id)->where('status', 'reserved')
-                    ->sum('quantity');
+                    ->sum('quantity') + \App\Support\RaStockRequestHolds::held($shopId, (int) $branch->id, (int) $p->id);
                 if ((int) $stock->quantity + $change < $held) {
-                    throw ValidationException::withMessages(['change' => 'Cannot remove stock reserved for an online order.']);
+                    throw ValidationException::withMessages(['change' => 'Cannot remove stock reserved for an online order or an approved stock request.']);
                 }
                 if ($p->serialized && DB::table('ra_stripe_stock_reservations')
                     ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
@@ -404,6 +406,11 @@ class RaOperationsController extends Controller
             $productId=$row->ra_product_id;
             $physical=(int)($checkoutStock[$branchId][$productId]??0);
             $checkoutStock[$branchId][$productId]=max(0,$physical-(int)$row->held);
+        }
+        // Q-STK-3: units held for approved stock requests are not sellable either.
+        foreach(\App\Support\RaStockRequestHolds::byProductBranch($shopId,$branches->pluck('id')->all(),$products->pluck('id')->all()) as $key=>$held){
+            [$productId,$branchId]=array_map('intval',explode(':',$key));
+            $checkoutStock[$branchId][$productId]=max(0,(int)($checkoutStock[$branchId][$productId]??0)-$held);
         }
 
         $customers=DB::table('ra_customers')->where('ra_shop_id',$shopId)->orderBy('name')->limit(400)->get();
@@ -759,7 +766,7 @@ class RaOperationsController extends Controller
                 $held = (int) DB::table('ra_stripe_stock_reservations')
                     ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
                     ->where('ra_product_id', $p->id)->where('status', 'reserved')
-                    ->sum('quantity');
+                    ->sum('quantity') + \App\Support\RaStockRequestHolds::held($shopId, (int) $branch->id, (int) $p->id);
                 if ((int) $stocks[$p->id]->quantity - $held < $line['qty']) {
                     throw ValidationException::withMessages(['items' => 'Insufficient unreserved stock for '.$p->name.' at this branch.']);
                 }

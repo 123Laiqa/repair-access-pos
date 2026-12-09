@@ -357,6 +357,12 @@
                     @endif
 @endif
                 <a href="{{ route('ra.products') }}" class="nav-link {{ request()->routeIs('ra.products*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Products</a>
+                @php
+                    [$raStockRequestsOn, $raStockRequestsBadge] = app(\App\Services\RaStockRequests::class)->nav(auth()->user());
+                @endphp
+                @if($raStockRequestsOn)
+                    <a href="{{ route('ra.stock-requests.index') }}" class="nav-link {{ request()->routeIs('ra.stock-requests.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Stock Requests @if($raStockRequestsBadge)<span class="pill warn" aria-label="{{ $raStockRequestsBadge }} waiting">{{ $raStockRequestsBadge }}</span>@endif</a>
+                @endif
                 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true))
                     @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
                     <a href="{{ route('ra.stock.index') }}" class="nav-link {{ request()->routeIs('ra.stock.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Stock Controls</a>

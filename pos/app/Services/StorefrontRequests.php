@@ -122,7 +122,8 @@ final class StorefrontRequests
                     }
                     $stock=self::stock($id,$shop,$branch)->lockForUpdate()->first();
                     $held=DB::table('ra_stripe_stock_reservations')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)
-                        ->where('ra_product_id',$id)->where('status','reserved')->lockForUpdate()->get(['quantity'])->sum('quantity');
+                        ->where('ra_product_id',$id)->where('status','reserved')->lockForUpdate()->get(['quantity'])->sum('quantity')
+                        + \App\Support\RaStockRequestHolds::held((int)$shop,(int)$branch,(int)$id);
                     if (!$stock || (int)$stock->quantity-$held < (int)$line['qty'])
                         self::reject('This branch cannot supply the whole basket. Refresh and choose another branch.');
                 }
