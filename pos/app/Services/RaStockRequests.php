@@ -322,6 +322,51 @@ final class RaStockRequests
         ];
     }
 
+    /** What this user may do with a request right now (mirrors the checks in each step). @return list<string> */
+    public function abilities(User $u, object $r): array
+    {
+        [$shop, $mine] = $this->actor($u);
+        $on = $this->features($shop)['requests'];
+        $sender = in_array($u->ra_role, ['owner', 'manager'], true) && $this->canApprove($u, $mine, (int) $r->source_branch_id);
+        $receiver = $u->ra_role === 'owner' || $mine->contains((int) $r->requesting_branch_id);
+        $canCancel = $u->ra_role === 'owner' || ($mine->contains((int) $r->requesting_branch_id)
+            && ((int) $r->created_by === (int) $u->id || in_array($u->ra_role, ['owner', 'manager'], true)));
+        $out = [];
+        if ($on && $sender && $r->state === 'requested') $out[] = 'approve';
+        if ($on && $sender && in_array($r->state, ['requested', 'approved'], true)) $out[] = 'reject';
+        if ($on && $sender && $r->state === 'approved') $out[] = 'dispatch';
+        if ($on && $canCancel && in_array($r->state, ['requested', 'approved'], true)) $out[] = 'cancel';
+        if ($receiver && $r->state === 'in_transit') { $out[] = 'receive'; $out[] = 'problem'; }
+        if ($u->ra_role === 'owner' && $r->state === 'disputed') $out[] = 'resolve';
+        return $out;
+    }
+
+    /** Sidebar: [shown, waiting count]. Never breaks a page: any failure hides the link. @return array{0:bool,1:int} */
+    public function nav(User $u): array
+    {
+        try {
+            if (!$u->ra_shop_id || !$this->features((int) $u->ra_shop_id)['requests']) return [false, 0];
+            return [true, $this->badge($u)];
+        } catch (\Throwable) {
+            return [false, 0];
+        }
+    }
+
+    /** Sidebar count: requests waiting on this user's branches. 0 when the switch is off. */
+    public function badge(User $u): int
+    {
+        try { [$shop, $mine] = $this->actor($u); } catch (HttpException) { return 0; }
+        if (!$this->features($shop)['requests']) return 0;
+        $q = DB::table('ra_stock_requests')->where('ra_shop_id', $shop);
+        $owner = $u->ra_role === 'owner';
+        $approver = in_array($u->ra_role, ['owner', 'manager'], true);
+        return (int) $q->where(function ($w) use ($owner, $approver, $mine) {
+            if ($approver) $w->orWhere(fn ($x) => $x->whereIn('state', ['requested', 'approved'])->when(!$owner, fn ($y) => $y->whereIn('source_branch_id', $mine)));
+            $w->orWhere(fn ($x) => $x->where('state', 'in_transit')->when(!$owner, fn ($y) => $y->whereIn('requesting_branch_id', $mine)));
+            if ($owner) $w->orWhere('state', 'disputed');
+        })->count();
+    }
+
     /** Units on their way into each branch, by product: [branch_id => [product_id => units]]. */
     public function inTransit(int $shop): array
     {

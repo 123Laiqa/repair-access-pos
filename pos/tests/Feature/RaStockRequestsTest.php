@@ -387,4 +387,60 @@ class RaStockRequestsTest extends TestCase
         $this->assertSame(0, \App\Support\RaStockRequestHolds::held($this->shop, $this->wh, $this->case));
         $this->assertSame(0, \App\Support\RaStockRequestHolds::held($this->xShop, $this->main, $this->case));
     }
+
+    // ---- screens ----
+
+    public function test_screens_walk_the_whole_flow_with_forms(): void
+    {
+        $this->actingAs($this->cashierB1)->get('/pos/stock-requests')->assertNotFound();      // switch off: no page
+        $this->actingAs($this->cashierB1)->get('/pos/inventory')->assertDontSee('Stock Requests');
+        $this->features(['stock-requests']);
+        $this->actingAs($this->cashierB1)->get('/pos/stock-requests')->assertOk()->assertSee('New request')->assertSee('Stock Requests');
+
+        // Empty extra rows are ignored.
+        $this->actingAs($this->cashierB1)->post('/pos/stock-requests', ['token' => Str::random(32), 'requesting_branch_id' => $this->b1, 'source_branch_id' => $this->main,
+            'lines' => [['product_id' => $this->case, 'quantity' => 3], ['product_id' => '', 'quantity' => ''], ['product_id' => $this->phone, 'quantity' => '']]])
+            ->assertRedirect();
+        $id = (int) DB::table('ra_stock_requests')->value('id');
+        $this->assertSame(1, DB::table('ra_stock_request_lines')->where('ra_stock_request_id', $id)->count());
+
+        // The requester sees no approve form; the sending manager does, with a badge.
+        $this->actingAs($this->cashierB1)->get("/pos/stock-requests/$id")->assertOk()->assertDontSee('Approve and hold stock')->assertSee('Cancel request');
+        $this->actingAs($this->mgrMain)->get('/pos/stock-requests')->assertOk()->assertSee('aria-label="1 waiting"', false);
+        $this->actingAs($this->mgrMain)->get("/pos/stock-requests/$id")->assertOk()->assertSee('Approve and hold stock')->assertDontSee('Cancel request');
+
+        $this->actingAs($this->mgrMain)->post("/pos/stock-requests/$id/approve", ['approved' => [$this->case => 3]])
+            ->assertRedirect("/pos/stock-requests/$id")->assertSessionHas('message');
+        $this->actingAs($this->mgrMain)->get("/pos/stock-requests/$id")->assertSee('Held until sent')->assertSee('Mark as sent');
+        $this->actingAs($this->mgrMain)->post("/pos/stock-requests/$id/dispatch")->assertRedirect("/pos/stock-requests/$id");
+        $this->actingAs($this->cashierB1)->get("/pos/stock-requests/$id")->assertSee('Everything arrived');
+        $this->actingAs($this->cashierB1)->post("/pos/stock-requests/$id/receive")->assertRedirect("/pos/stock-requests/$id");
+        $this->assertSame(3, $this->qty($this->b1, $this->case));
+        $this->actingAs($this->cashierB1)->get("/pos/stock-requests/$id")->assertOk()->assertSee('Received')->assertDontSee('Everything arrived');
+
+        // Other branches and shops can't open it.
+        $this->actingAs($this->mgrB2)->get("/pos/stock-requests/$id")->assertNotFound();
+        $this->actingAs($this->xOwner)->get("/pos/stock-requests/$id")->assertNotFound();
+    }
+
+    public function test_screen_shows_approval_refusal_and_serial_choice(): void
+    {
+        $this->features(['stock-requests']);
+        $id = $this->ask($this->mgrB1, $this->main, $this->b1, [$this->case => 12, $this->phone => 1])->json('request.id');
+        $this->actingAs($this->mgrMain)->from("/pos/stock-requests/$id")->post("/pos/stock-requests/$id/approve", ['approved' => [$this->case => 12, $this->phone => 1]])
+            ->assertRedirect("/pos/stock-requests/$id")->assertSessionHasErrors('approved');
+        $this->actingAs($this->mgrMain)->post("/pos/stock-requests/$id/approve", ['approved' => [$this->case => 10, $this->phone => 1], 'reasons' => [$this->case => 'Only 10']])->assertRedirect();
+        $this->actingAs($this->mgrMain)->get("/pos/stock-requests/$id")->assertSee('SN-1')->assertSee('SN-2')->assertSee('choose 1 serial number');
+        $this->actingAs($this->mgrMain)->from("/pos/stock-requests/$id")->post("/pos/stock-requests/$id/dispatch", ['serials' => [$this->phone => ['SN-2']]])->assertRedirect("/pos/stock-requests/$id");
+        $this->assertSame('in_transit', DB::table('ra_serial_units')->where('serial', 'SN-2')->value('status'));
+    }
+
+    public function test_owner_sets_a_warehouse_from_the_screen(): void
+    {
+        $this->features(['stock-requests', 'stock-warehouses']);
+        $this->actingAs($this->owner)->get('/pos/stock-requests')->assertSee('Warehouse branches')->assertSee('Make a warehouse');
+        $this->actingAs($this->mgrMain)->get('/pos/stock-requests')->assertDontSee('Warehouse branches');
+        $this->actingAs($this->owner)->post("/pos/stock-requests/branches/{$this->wh}/warehouse", ['warehouse' => 1])->assertRedirect('/pos/stock-requests');
+        $this->assertTrue((bool) DB::table('ra_branches')->where('id', $this->wh)->value('is_warehouse'));
+    }
 }

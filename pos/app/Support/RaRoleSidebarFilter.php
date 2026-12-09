@@ -13,12 +13,13 @@ final class RaRoleSidebarFilter
         '/pos', '/pos/checkout', '/pos/repairs', '/pos/repairs/fast',
         '/pos/customers', '/pos/products', '/pos/repairs/notifications',
         '/pos/repair-notifications', '/pos/repair-quotes', '/pos/repair-board',
-        '/pos/hardware', '/pos/customer-services',
+        '/pos/hardware', '/pos/customer-services', '/pos/stock-requests',
     ];
     private const STAFF = [
         '/pos', '/pos/repairs', '/pos/repairs/fast', '/pos/repair-requests',
         '/pos/online-repair-requests', '/pos/repair-board',
         '/pos/repair-notifications', '/pos/customers', '/pos/customer-services',
+        '/pos/stock-requests',
     ];
     private const MANAGER_DENY = [
         '/admin', '/pos/staff', '/pos/wholesale', '/pos/trade',
