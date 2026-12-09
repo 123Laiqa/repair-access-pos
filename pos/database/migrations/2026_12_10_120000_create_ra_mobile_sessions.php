@@ -15,7 +15,7 @@ return new class extends Migration {
             $t->string('device_name', 80);
             $t->string('platform', 16);
             $t->unsignedTinyInteger('attempts')->default(0);
-            $t->timestamp('expires_at');
+            $t->dateTime('expires_at');
             $t->timestamp('used_at')->nullable();
             $t->timestamps();
         });
@@ -29,7 +29,7 @@ return new class extends Migration {
             $t->string('token_hash', 64)->unique();
             $t->string('credential_stamp', 64);
             $t->timestamp('last_used_at')->nullable();
-            $t->timestamp('expires_at');
+            $t->dateTime('expires_at');
             $t->timestamp('revoked_at')->nullable();
             $t->unsignedBigInteger('revoked_by')->nullable();
             $t->string('revoke_reason', 120)->nullable();
