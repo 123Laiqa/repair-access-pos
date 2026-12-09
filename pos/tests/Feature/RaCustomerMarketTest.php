@@ -198,4 +198,55 @@ class RaCustomerMarketTest extends TestCase
         $this->list('a');
         $this->getJson('/api/v1/market/sellers/alpha/catalogue')->assertOk()->assertJsonCount(2, 'items');
     }
+
+    /** Q-CAP-3: one customer login across shops; each shop keeps only its own records; each checkout goes to one shop. */
+    public function test_one_marketplace_sign_in_works_at_every_shop_and_shops_stay_private(): void
+    {
+        $this->list('a');
+        $this->list('b');
+        $this->getJson('/api/v1/market/account/session')->assertOk()->assertJsonPath('signed_in', false);
+        $this->getJson('/api/v1/market/account/orders')->assertUnauthorized();
+        // Sign in once with an emailed code (the challenge is seeded the way start() stores it).
+        $this->postJson('/api/v1/market/account/code', ['email' => 'Sam@Example.test'])->assertOk()->assertJsonPath('sent', true);
+        $challenge = session('market.challenge');
+        $this->assertSame('sam@example.test', $challenge['email']);
+        $id = $challenge['id'];
+        $this->withSession(['market.challenge' => ['email' => 'sam@example.test', 'id' => $id, 'expires' => now()->addMinutes(5)->timestamp,
+            'digest' => hash_hmac('sha256', $id.'12345678', (string) config('app.key'))]]);
+        $this->postJson('/api/v1/market/account/verify', ['code' => '87654321'])->assertStatus(422);
+        $this->postJson('/api/v1/market/account/verify', ['code' => '12345678'])->assertOk()->assertJsonPath('signed_in', true);
+        $this->getJson('/api/v1/market/account/session')->assertJsonPath('signed_in', true)->assertJsonPath('email', 's••@example.test');
+
+        // Browsing a shop while signed in creates nothing at that shop.
+        $this->getJson('/api/v1/market/sellers/alpha/account/session')->assertOk()->assertJsonPath('signed_in', true);
+        $this->getJson('/api/v1/market/sellers/beta/catalogue')->assertOk();
+        $this->assertSame(0, DB::table('ra_storefront_accounts')->count());
+
+        // The same sign-in checks out at Alpha and then at Beta; each order goes to its own shop.
+        $refA = $this->order('a', $this->s['a']['products'][0], 1, 1500)->assertOk()->json('ref');
+        $refB = $this->order('b', $this->s['b']['products'][0], 1, 1400)->assertOk()->json('ref');
+        $this->assertSame($this->s['a']['shop']->id, (int) DB::table('ra_storefront_requests')->where('reference', $refA)->value('ra_shop_id'));
+        $this->assertSame($this->s['b']['shop']->id, (int) DB::table('ra_storefront_requests')->where('reference', $refB)->value('ra_shop_id'));
+        // Each shop now has its own customer record, created by the order, and nothing else.
+        $this->assertSame(1, DB::table('ra_storefront_accounts')->where('ra_shop_id', $this->s['a']['shop']->id)->where('email', 'sam@example.test')->count());
+        $this->assertSame(1, DB::table('ra_storefront_accounts')->where('ra_shop_id', $this->s['b']['shop']->id)->where('email', 'sam@example.test')->count());
+        // A basket cannot mix sellers: Beta's item is refused at Alpha.
+        $this->order('a', $this->s['b']['products'][0], 1, 1400)->assertStatus(422);
+        // Inside a shop, the history shows only that shop's orders.
+        $this->assertSame([$refA], collect($this->getJson('/api/v1/market/sellers/alpha/account/history')->assertOk()->json('requests'))->pluck('reference')->all());
+        $this->assertSame([$refB], collect($this->getJson('/api/v1/market/sellers/beta/account/history')->assertOk()->json('requests'))->pluck('reference')->all());
+        $this->getJson('/api/v1/market/sellers/alpha/requests/'.$refB)->assertNotFound();
+        // The customer alone sees both, each with its seller.
+        $orders = collect($this->getJson('/api/v1/market/account/orders')->assertOk()->json('orders'));
+        $this->assertEqualsCanonicalizing([$refA => 'alpha', $refB => 'beta'], $orders->pluck('seller', 'reference')->all());
+        // The owner of Alpha sees Alpha's request in the POS, never Beta's.
+        $this->assertSame(0, DB::table('ra_storefront_requests')->where('ra_shop_id', $this->s['a']['shop']->id)->where('reference', $refB)->count());
+        // A paused seller drops out of the customer's list but keeps its own records.
+        DB::table('ra_app_sellers')->where('slug', 'beta')->update(['status' => 'paused']);
+        $this->assertSame([$refA], collect($this->getJson('/api/v1/market/account/orders')->json('orders'))->pluck('reference')->all());
+        // Signing out ends it everywhere.
+        $this->postJson('/api/v1/market/account/logout')->assertOk();
+        $this->order('a', $this->s['a']['products'][0], 1, 1500)->assertUnauthorized();
+        $this->getJson('/api/v1/market/account/orders')->assertUnauthorized();
+    }
 }
