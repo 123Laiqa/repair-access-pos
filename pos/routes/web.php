@@ -60,6 +60,8 @@ require __DIR__.'/ra_k_sprint_routes.php';
     \Illuminate\Support\Facades\Route::get('pos/corporate/accounts/{id}', [\App\Http\Controllers\RaCorporatePilotController::class, 'accountShow'])->whereNumber('id')->name('ra.corporate.account');
     \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/sites', [\App\Http\Controllers\RaCorporatePilotController::class, 'siteStore'])->whereNumber('id')->name('ra.corporate.site.store');
     \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/contracts', [\App\Http\Controllers\RaCorporatePilotController::class, 'contractStore'])->whereNumber('id')->name('ra.corporate.contract.store');
+    \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/credit', [\App\Http\Controllers\RaCorporatePilotController::class, 'creditSave'])->whereNumber('id')->name('ra.corporate.credit.save');
+    \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/credit/payments', [\App\Http\Controllers\RaCorporatePilotController::class, 'settlementStore'])->whereNumber('id')->name('ra.corporate.credit.payment');
     \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/batches', [\App\Http\Controllers\RaCorporatePilotController::class, 'batchStore'])->whereNumber('id')->name('ra.corporate.batch.store');
     \Illuminate\Support\Facades\Route::get('pos/corporate/batches/{id}', [\App\Http\Controllers\RaCorporatePilotController::class, 'batchShow'])->whereNumber('id')->name('ra.corporate.batch');
     \Illuminate\Support\Facades\Route::post('pos/corporate/batches/{id}/devices/{deviceId}', [\App\Http\Controllers\RaCorporatePilotController::class, 'deviceUpdate'])->whereNumber('id')->whereNumber('deviceId')->name('ra.corporate.device.update');
