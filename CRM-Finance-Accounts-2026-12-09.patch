@@ -1,0 +1,1022 @@
+diff --git b/crm/app/Http/Controllers/AccountsController.php b/crm/app/Http/Controllers/AccountsController.php
+new file mode 100644
+index 0000000..eed2aa1
+--- /dev/null
++++ b/crm/app/Http/Controllers/AccountsController.php
+@@ -0,0 +1,148 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\AuditLog;
++use App\Models\Client;
++use App\Models\CostTemplate;
++use App\Models\FinancePeriod;
++use App\Services\FinanceLedger;
++use Carbon\CarbonImmutable;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\Rule;
++use Illuminate\Validation\ValidationException;
++
++/** Finance → Accounts: Soft Access company figures only. Shop (POS) takings are never included. */
++class AccountsController extends Controller
++{
++    private const MONEY = ['regex:/^\d{1,8}(\.\d{1,2})?$/'];
++
++    private function period(Request $r): string
++    {
++        $p = (string) $r->query('month', CarbonImmutable::today()->format('Y-m'));
++
++        return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $p) ? $p : CarbonImmutable::today()->format('Y-m');
++    }
++
++    public function index(Request $r, FinanceLedger $ledger)
++    {
++        $period = $this->period($r);
++        $from = CarbonImmutable::parse($period . '-01');
++        $to = $from->endOfMonth()->startOfDay();
++        $today = CarbonImmutable::today();
++
++        // Six months back and the next three ahead (the 90-day view), each month separately.
++        $trend = [];
++        for ($i = -5; $i <= 3; $i++) {
++            $k = $today->startOfMonth()->addMonthsNoOverflow($i)->format('Y-m');
++            $trend[$k] = $ledger->month($k, $today);
++        }
++        $closed = FinancePeriod::with('closer')->where('period_key', $period)->first();
++
++        return view('finance.accounts', [
++            'period' => $period, 'from' => $from, 'today' => $today, 'figures' => $ledger->month($period, $today), 'closed' => $closed,
++            'entries' => $ledger->entries($from, $to), 'expected' => $closed ? collect() : $ledger->expected($from, $to),
++            'receivables' => $ledger->receivables(), 'trend' => $trend,
++            'templates' => CostTemplate::with('client')->orderByRaw('ends_on is not null')->orderBy('category')->orderBy('starts_on')->get(),
++            'clients' => Client::orderBy('legal_name')->get(),
++            'closable' => $today->startOfMonth()->subMonthNoOverflow()->format('Y-m'),
++        ]);
++    }
++
++    /** Accountant CSV: confirmed records only, one line per source record, with its stable id. */
++    public function export(Request $r, FinanceLedger $ledger)
++    {
++        $data = $r->validate(['from' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'], 'to' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/']]);
++        $from = CarbonImmutable::parse($data['from'] . '-01');
++        $to = CarbonImmutable::parse($data['to'] . '-01')->endOfMonth()->startOfDay();
++        if ($to->lt($from) || $from->diffInMonths($to) > 24) throw ValidationException::withMessages(['to' => 'Choose up to 24 months, ending after the start.']);
++        $rows = $ledger->entries($from, $to);
++        AuditLog::record('finance.accounts_exported', null, ['from' => $data['from'], 'to' => $data['to'], 'rows' => $rows->count()]);
++        $safe = fn ($v) => is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'" . $v : $v;
++        $money = fn ($m) => $m === null ? '' : number_format($m / 100, 2, '.', '');
++        $labels = ['revenue' => 'Invoice', 'void' => 'Invoice void', 'credit' => 'Credit note', 'cash_in' => 'Payment received', 'cost' => 'Expense'];
++
++        return response()->streamDownload(function () use ($rows, $safe, $money, $labels) {
++            $out = fopen('php://output', 'w');
++            fputcsv($out, ['Date', 'Period', 'Source ID', 'Type', 'Client', 'Description', 'Currency', 'Net', 'VAT', 'Gross', 'Status']);
++            foreach ($rows as $e) {
++                fputcsv($out, [$e['date'], substr($e['date'], 0, 7), $e['source_id'], $labels[$e['kind']] ?? $e['kind'], $safe($e['client'] ?? ''), $safe($e['description']),
++                    $e['currency'], $e['kind'] === 'cash_in' ? '' : $money($e['amount_minor']), $money($e['tax_minor']), $money($e['gross_minor'] ?? $e['amount_minor']), $e['status']]);
++            }
++            fclose($out);
++        }, 'soft-access-accounts-' . $data['from'] . '-to-' . $data['to'] . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
++    }
++
++    public function storeTemplate(Request $r)
++    {
++        $data = $this->validateTemplate($r);
++        FinancePeriod::assertOpen($data['starts_on'], 'starts_on');
++        $t = CostTemplate::create($this->templateFields($data) + ['created_by_user_id' => $r->user()->id]);
++        AuditLog::record('finance.cost_template_created', $t, $t->only(['description', 'category', 'amount_minor', 'currency', 'cadence', 'starts_on', 'ends_on']));
++
++        return back()->with('ok', 'Recurring cost added. Expected entries appear in the forecast until a matching expense is recorded.');
++    }
++
++    /** A change applies from a chosen date: the old template ends the day before and a new one starts. */
++    public function changeTemplate(Request $r, CostTemplate $template)
++    {
++        $data = $r->validate(['amount' => array_merge(['required'], self::MONEY), 'effective_on' => 'required|date']);
++        FinancePeriod::assertOpen($data['effective_on'], 'effective_on');
++        $eff = CarbonImmutable::parse($data['effective_on']);
++        if ($eff->lte(CarbonImmutable::parse($template->starts_on))) throw ValidationException::withMessages(['effective_on' => 'Choose a date after this cost started.']);
++        if ($template->ends_on && $eff->gt(CarbonImmutable::parse($template->ends_on))) throw ValidationException::withMessages(['effective_on' => 'This cost has already ended.']);
++        $new = DB::transaction(function () use ($template, $eff, $data, $r) {
++            $next = $template->replicate(['ends_on']);
++            $next->fill(['amount_minor' => (int) round($data['amount'] * 100), 'starts_on' => $this->alignedStart($template, $eff), 'ends_on' => $template->ends_on,
++                'replaces_id' => $template->id, 'created_by_user_id' => $r->user()->id])->save();
++            $template->update(['ends_on' => $eff->subDay()->toDateString()]);
++
++            return $next;
++        });
++        AuditLog::record('finance.cost_template_changed', $new, ['replaces' => $template->id, 'amount_minor' => $new->amount_minor, 'from' => $new->starts_on->toDateString()]);
++
++        return back()->with('ok', 'Change saved from ' . $eff->format('j M Y') . '. Earlier months are unchanged.');
++    }
++
++    public function endTemplate(Request $r, CostTemplate $template)
++    {
++        $data = $r->validate(['ends_on' => 'required|date']);
++        FinancePeriod::assertOpen($data['ends_on'], 'ends_on');
++        if (CarbonImmutable::parse($data['ends_on'])->lt(CarbonImmutable::parse($template->starts_on))) throw ValidationException::withMessages(['ends_on' => 'The end date is before the start.']);
++        $template->update(['ends_on' => $data['ends_on']]);
++        AuditLog::record('finance.cost_template_ended', $template, ['ends_on' => $data['ends_on']]);
++
++        return back()->with('ok', 'Recurring cost ends on ' . CarbonImmutable::parse($data['ends_on'])->format('j M Y') . '.');
++    }
++
++    public function close(Request $r, FinanceLedger $ledger)
++    {
++        $data = $r->validate(['period' => 'required|string']);
++        $ledger->close($data['period'], $r->user());
++
++        return redirect()->route('finance.accounts', ['month' => $data['period']])->with('ok', 'Month closed. Its figures are now fixed; corrections go into an open month.');
++    }
++
++    private function validateTemplate(Request $r): array
++    {
++        return $r->validate(['description' => 'required|string|max:190', 'category' => 'required|string|max:40', 'amount' => array_merge(['required'], self::MONEY),
++            'currency' => ['nullable', 'regex:/^[A-Z]{3}$/'], 'cadence' => ['required', Rule::in(['monthly', 'yearly'])], 'starts_on' => 'required|date',
++            'ends_on' => 'nullable|date|after_or_equal:starts_on', 'client_id' => ['nullable', Rule::exists('clients', 'id')]]);
++    }
++
++    private function templateFields(array $d): array
++    {
++        return ['description' => $d['description'], 'category' => strtolower(trim($d['category'])), 'amount_minor' => (int) round($d['amount'] * 100),
++            'currency' => $d['currency'] ?? config('crm.finance.currency'), 'cadence' => $d['cadence'], 'starts_on' => $d['starts_on'], 'ends_on' => $d['ends_on'] ?? null,
++            'client_id' => $d['client_id'] ?? null];
++    }
++
++    /** First expected date on or after the effective date, keeping the original day of the month. */
++    private function alignedStart(CostTemplate $t, CarbonImmutable $eff): string
++    {
++        $occ = $t->occurrences($eff, $eff->addYears(2));
++
++        return ($occ[0] ?? $eff)->toDateString();
++    }
++}
+diff --git a/crm/app/Http/Controllers/FinanceController.php b/crm/app/Http/Controllers/FinanceController.php
+index 77d3167..6968f8d 100644
+--- a/crm/app/Http/Controllers/FinanceController.php
++++ b/crm/app/Http/Controllers/FinanceController.php
+@@ -4,12 +4,17 @@ namespace App\Http\Controllers;
+ 
+ use App\Models\AuditLog;
+ use App\Models\Client;
++use App\Models\CostTemplate;
++use App\Models\FinancePeriod;
+ use App\Models\Expense;
+ use App\Models\Invoice;
+ use App\Models\RecurringSchedule;
+ use App\Services\FinanceService;
+ use Illuminate\Http\Request;
+ use Illuminate\Validation\Rule;
++use Illuminate\Validation\ValidationException;
++use Illuminate\Database\QueryException;
++use Carbon\CarbonImmutable;
+ 
+ class FinanceController extends Controller
+ {
+@@ -24,7 +29,8 @@ class FinanceController extends Controller
+         return view('finance.index', ['invoices' => $q->paginate(30)->withQueryString(), 'clients' => Client::orderBy('legal_name')->get(),
+             'totals' => ['outstanding' => $receivable->sum(fn ($i) => $i->balanceMinor()), 'overdue' => $receivable->where('status', 'overdue')->sum(fn ($i) => $i->balanceMinor()),
+                 'drafts' => Invoice::where('status', 'draft')->count()],
+-            'schedules' => RecurringSchedule::with('client')->orderBy('next_run_on')->get(), 'expenses' => Expense::with('client')->latest('spent_on')->limit(15)->get()]);
++            'schedules' => RecurringSchedule::with('client')->orderBy('next_run_on')->get(), 'expenses' => Expense::with('client')->latest('spent_on')->limit(15)->get(),
++            'expectedCosts' => app(\App\Services\FinanceLedger::class)->expected(CarbonImmutable::today()->startOfMonth()->subMonthNoOverflow(), CarbonImmutable::today()->startOfMonth()->addMonthNoOverflow()->endOfMonth()->startOfDay())->where('kind', 'expected_cost')->values()]);
+     }
+ 
+     public function store(Request $r, FinanceService $fin)
+@@ -93,10 +99,26 @@ class FinanceController extends Controller
+     public function storeExpense(Request $r)
+     {
+         $data = $r->validate(['spent_on' => 'required|date', 'description' => 'required|string|max:190', 'category' => 'required|string|max:40',
+-            'amount' => array_merge(['required'], self::MONEY), 'client_id' => ['nullable', Rule::exists('clients', 'id')]]);
+-        $e = Expense::create(['spent_on' => $data['spent_on'], 'description' => $data['description'], 'category' => $data['category'], 'amount_minor' => (int) round($data['amount'] * 100),
+-            'client_id' => $data['client_id'] ?? null, 'recorded_by_user_id' => $r->user()->id]);
+-        AuditLog::record('finance.expense', $e, ['amount_minor' => $e->amount_minor]);
++            'amount' => array_merge(['required'], self::MONEY), 'client_id' => ['nullable', Rule::exists('clients', 'id')],
++            'expected' => ['nullable', 'regex:/^\d+\|\d{4}(-\d{2})?$/']]);
++        FinancePeriod::assertOpen($data['spent_on'], 'spent_on');
++        $link = [];
++        if (!empty($data['expected'])) {
++            [$tid, $period] = explode('|', $data['expected']);
++            $tpl = CostTemplate::find((int) $tid);
++            $due = $tpl ? collect($tpl->occurrences(CarbonImmutable::parse(substr($period, 0, 4) . '-01-01'), CarbonImmutable::parse(substr($period, 0, 4) . '-12-31')))
++                ->contains(fn ($d) => $tpl->periodKey($d) === $period) : false;
++            if (!$due) throw ValidationException::withMessages(['expected' => 'That expected cost does not exist.']);
++            if (Expense::where('cost_template_id', $tpl->id)->where('period_key', $period)->exists()) throw ValidationException::withMessages(['expected' => 'An expense is already recorded for that expected cost.']);
++            $link = ['cost_template_id' => $tpl->id, 'period_key' => $period, 'currency' => $tpl->currency];
++        }
++        try {
++            $e = Expense::create(['spent_on' => $data['spent_on'], 'description' => $data['description'], 'category' => $data['category'], 'amount_minor' => (int) round($data['amount'] * 100),
++                'client_id' => $data['client_id'] ?? null, 'recorded_by_user_id' => $r->user()->id] + $link);
++        } catch (QueryException) {
++            throw ValidationException::withMessages(['expected' => 'An expense is already recorded for that expected cost.']);
++        }
++        AuditLog::record('finance.expense', $e, ['amount_minor' => $e->amount_minor] + $link);
+         return back()->with('ok', 'Expense recorded.');
+     }
+ }
+diff --git b/crm/app/Models/CostTemplate.php b/crm/app/Models/CostTemplate.php
+new file mode 100644
+index 0000000..1980b70
+--- /dev/null
++++ b/crm/app/Models/CostTemplate.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Models;
++
++use Carbon\CarbonImmutable;
++use Illuminate\Database\Eloquent\Model;
++
++class CostTemplate extends Model
++{
++    protected $fillable = ['description', 'category', 'amount_minor', 'currency', 'cadence', 'starts_on', 'ends_on', 'client_id', 'client_service_id', 'replaces_id', 'created_by_user_id'];
++    protected $casts = ['starts_on' => 'date', 'ends_on' => 'date'];
++
++    public function client() { return $this->belongsTo(Client::class); }
++
++    public function periodKey(CarbonImmutable $date): string
++    {
++        return $this->cadence === 'yearly' ? $date->format('Y') : $date->format('Y-m');
++    }
++
++    /** Expected dates between two dates (inclusive), following the cadence from starts_on until ends_on. */
++    public function occurrences(CarbonImmutable $from, CarbonImmutable $to): array
++    {
++        $out = [];
++        $start = CarbonImmutable::parse($this->starts_on);
++        $end = $this->ends_on ? CarbonImmutable::parse($this->ends_on) : null;
++        for ($i = 0, $d = $start; $i < 600; $i++, $d = $this->cadence === 'yearly' ? $start->addYearsNoOverflow($i) : $start->addMonthsNoOverflow($i)) {
++            if ($d->gt($to) || ($end && $d->gt($end))) break;
++            if ($d->gte($from)) $out[] = $d;
++        }
++
++        return $out;
++    }
++}
+diff --git a/crm/app/Models/Credit.php b/crm/app/Models/Credit.php
+index d02d54f..c2ffcbf 100644
+--- a/crm/app/Models/Credit.php
++++ b/crm/app/Models/Credit.php
+@@ -9,4 +9,5 @@ class Credit extends Model
+     protected $fillable = ['invoice_id', 'amount_minor', 'reason', 'authorised_by_user_id'];
+ 
+     public function authoriser() { return $this->belongsTo(User::class, 'authorised_by_user_id'); }
++    public function invoice() { return $this->belongsTo(Invoice::class); }
+ }
+diff --git a/crm/app/Models/Expense.php b/crm/app/Models/Expense.php
+index 141704b..5f4cfc1 100644
+--- a/crm/app/Models/Expense.php
++++ b/crm/app/Models/Expense.php
+@@ -6,8 +6,9 @@ use Illuminate\Database\Eloquent\Model;
+ 
+ class Expense extends Model
+ {
+-    protected $fillable = ['spent_on', 'description', 'category', 'amount_minor', 'currency', 'client_id', 'recorded_by_user_id'];
++    protected $fillable = ['spent_on', 'description', 'category', 'amount_minor', 'currency', 'client_id', 'cost_template_id', 'period_key', 'recorded_by_user_id'];
+     protected $casts = ['spent_on' => 'date'];
+ 
+     public function client() { return $this->belongsTo(Client::class); }
++    public function template() { return $this->belongsTo(CostTemplate::class, 'cost_template_id'); }
+ }
+diff --git b/crm/app/Models/FinancePeriod.php b/crm/app/Models/FinancePeriod.php
+new file mode 100644
+index 0000000..ad1255a
+--- /dev/null
++++ b/crm/app/Models/FinancePeriod.php
+@@ -0,0 +1,27 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Validation\ValidationException;
++
++class FinancePeriod extends Model
++{
++    protected $fillable = ['period_key', 'closed_at', 'closed_by_user_id', 'snapshot'];
++    protected $casts = ['closed_at' => 'datetime', 'snapshot' => 'array'];
++
++    public function closer() { return $this->belongsTo(User::class, 'closed_by_user_id'); }
++
++    public static function isClosed(string $date): bool
++    {
++        return static::where('period_key', substr($date, 0, 7))->exists();
++    }
++
++    /** Refuses a record dated in a closed month: corrections go into an open month instead. */
++    public static function assertOpen(string $date, string $field = 'date'): void
++    {
++        if (static::isClosed($date)) {
++            throw ValidationException::withMessages([$field => date('F Y', strtotime(substr($date, 0, 7) . '-01')) . ' is closed. Date the correction in an open month.']);
++        }
++    }
++}
+diff --git a/crm/app/Models/Payment.php b/crm/app/Models/Payment.php
+index 9a0078d..0df4ab5 100644
+--- a/crm/app/Models/Payment.php
++++ b/crm/app/Models/Payment.php
+@@ -10,4 +10,5 @@ class Payment extends Model
+     protected $casts = ['received_on' => 'date'];
+ 
+     public function recorder() { return $this->belongsTo(User::class, 'recorded_by_user_id'); }
++    public function invoice() { return $this->belongsTo(Invoice::class); }
+ }
+diff --git b/crm/app/Services/FinanceLedger.php b/crm/app/Services/FinanceLedger.php
+new file mode 100644
+index 0000000..d1be3a4
+--- /dev/null
++++ b/crm/app/Services/FinanceLedger.php
+@@ -0,0 +1,189 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\CostTemplate;
++use App\Models\Credit;
++use App\Models\Expense;
++use App\Models\FinancePeriod;
++use App\Models\Invoice;
++use App\Models\Payment;
++use App\Models\RecurringSchedule;
++use App\Models\User;
++use Carbon\CarbonImmutable;
++use Illuminate\Support\Collection;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++/**
++ * Soft Access company accounts, built on the existing invoices, payments, credits and expenses.
++ *
++ * Every figure comes from one source record with a stable id, so a recurring charge counts once:
++ * - revenue: the issued invoice, net of VAT, in the month of its issue date (Q-ACC-1);
++ * - credits: minus their net share, in the month they were authorised; a void reverses the invoice in the void month;
++ * - payments: cash in on the receipt date and receivables only, never revenue;
++ * - costs: recorded expenses on the date spent (also cash out).
++ * Expected entries (forecast only) are recurring billing not yet issued and cost templates not yet matched to an
++ * expense; once the real record exists the estimate drops out. Currencies are never combined (Q-ACC-2).
++ * A closed month (Q-ACC-3) shows the figures stored when it was closed.
++ */
++class FinanceLedger
++{
++    /** Confirmed ledger lines with a date in [from, to]. */
++    public function entries(CarbonImmutable $from, CarbonImmutable $to): Collection
++    {
++        [$f, $t] = [$from->toDateString(), $to->toDateString() . ' 23:59:59']; // date columns may hold a midnight time
++        $out = collect();
++
++        foreach (Invoice::with('client')->whereNotNull('issue_date')->whereBetween('issue_date', [$f, $t])->get() as $i) {
++            $out->push($this->line($i->issue_date, "invoice:{$i->id}", 'revenue', $i->currency, $i->subtotal_minor, $i, 'Invoice ' . $i->label(),
++                ['tax_minor' => $i->tax_minor, 'gross_minor' => $i->total_minor, 'status' => $i->status]));
++        }
++        foreach (Invoice::with('client')->whereNotNull('issue_date')->whereNotNull('voided_at')->whereBetween('voided_at', [$f . ' 00:00:00', $t])->get() as $i) {
++            $out->push($this->line($i->voided_at, "void:{$i->id}", 'void', $i->currency, -$i->subtotal_minor, $i, 'Void of ' . $i->label() . ': ' . $i->void_reason,
++                ['tax_minor' => -$i->tax_minor, 'gross_minor' => -$i->total_minor, 'status' => 'void']));
++        }
++        foreach (Credit::with('invoice.client')->whereBetween('created_at', [$f . ' 00:00:00', $t])->get() as $c) {
++            $net = $this->netShare($c->invoice, $c->amount_minor);
++            $out->push($this->line($c->created_at, "credit:{$c->id}", 'credit', $c->invoice->currency, -$net, $c->invoice, 'Credit on ' . $c->invoice->label() . ': ' . $c->reason,
++                ['tax_minor' => -($c->amount_minor - $net), 'gross_minor' => -$c->amount_minor, 'status' => 'authorised']));
++        }
++        foreach (Payment::with('invoice.client')->whereBetween('received_on', [$f, $t])->get() as $p) {
++            $out->push($this->line($p->received_on, "payment:{$p->id}", 'cash_in', $p->invoice->currency, $p->amount_minor, $p->invoice,
++                'Payment for ' . $p->invoice->label() . ' (' . str_replace('_', ' ', $p->method) . ($p->reference ? ', ' . $p->reference : '') . ')', ['status' => 'received']));
++        }
++        foreach (Expense::with(['client', 'template'])->whereBetween('spent_on', [$f, $t])->get() as $e) {
++            $out->push(['date' => CarbonImmutable::parse($e->spent_on)->toDateString(), 'source_id' => "expense:{$e->id}", 'kind' => 'cost', 'currency' => $e->currency,
++                'amount_minor' => -$e->amount_minor, 'client' => $e->client?->displayName(), 'description' => $e->description . ' (' . $e->category . ')',
++                'invoice_id' => null, 'tax_minor' => null, 'gross_minor' => -$e->amount_minor, 'status' => $e->cost_template_id ? 'matched to expected cost' : 'recorded']);
++        }
++
++        return $out->sortBy([['date', 'asc'], ['source_id', 'asc']])->values();
++    }
++
++    /** Expected entries in [from, to] that no real record has confirmed yet. */
++    public function expected(CarbonImmutable $from, CarbonImmutable $to): Collection
++    {
++        $out = collect();
++
++        // Recurring billing already drafted but not issued: expected at the draft's period.
++        foreach (Invoice::with('client')->where('status', 'draft')->whereNotNull('recurring_schedule_id')->get() as $i) {
++            $date = strlen((string) $i->period_key) === 7 ? CarbonImmutable::parse($i->period_key . '-01') : CarbonImmutable::parse($i->created_at)->startOfDay();
++            if ($date->lt($from->startOfMonth()) || $date->gt($to)) continue;
++            $out->push(['date' => ($date->lt($from) ? $from : $date)->toDateString(), 'source_id' => "draft:{$i->id}", 'kind' => 'expected_revenue', 'currency' => $i->currency,
++                'amount_minor' => $i->subtotal_minor, 'client' => $i->client?->displayName(), 'description' => 'Recurring draft ' . $i->label() . ' (not issued yet)']);
++        }
++        // Future recurring billing from each active schedule's next run date.
++        foreach (RecurringSchedule::with('client')->where('active', true)->get() as $s) {
++            $start = CarbonImmutable::parse($s->next_run_on);
++            for ($i = 0, $d = $start; $d->lte($to) && $i < 600; $i++, $d = $s->cycle === 'yearly' ? $start->addYearsNoOverflow($i) : $start->addMonthsNoOverflow($i)) {
++                if ($d->lt($from)) continue;
++                $period = $s->cycle === 'yearly' ? $d->format('Y') : $d->format('Y-m');
++                if (Invoice::where('recurring_schedule_id', $s->id)->where('period_key', $period)->exists()) continue;
++                $out->push(['date' => $d->toDateString(), 'source_id' => "schedule:{$s->id}:{$period}", 'kind' => 'expected_revenue', 'currency' => $s->currency,
++                    'amount_minor' => $s->amount_minor, 'client' => $s->client?->displayName(), 'description' => $s->description . ' (' . $period . ', expected renewal)']);
++            }
++        }
++        // Cost templates not yet matched to a recorded expense.
++        foreach (CostTemplate::with('client')->get() as $tpl) {
++            foreach ($tpl->occurrences($from, $to) as $d) {
++                $period = $tpl->periodKey($d);
++                if (Expense::where('cost_template_id', $tpl->id)->where('period_key', $period)->exists()) continue;
++                $out->push(['date' => $d->toDateString(), 'source_id' => "template:{$tpl->id}:{$period}", 'kind' => 'expected_cost', 'currency' => $tpl->currency,
++                    'amount_minor' => -$tpl->amount_minor, 'client' => $tpl->client?->displayName(), 'description' => $tpl->description . ' (' . $tpl->category . ', expected)',
++                    'template_id' => $tpl->id, 'period_key' => $period]);
++            }
++        }
++
++        return $out->sortBy([['date', 'asc'], ['source_id', 'asc']])->values();
++    }
++
++    /** One month's figures, keyed by currency. Closed months return the stored figures. */
++    public function month(string $periodKey, ?CarbonImmutable $today = null): array
++    {
++        if ($closed = FinancePeriod::where('period_key', $periodKey)->first()) {
++            return array_map(fn ($c) => array_merge($c, ['closed' => true]), $closed->snapshot);
++        }
++
++        return $this->compute($periodKey, $today ?? CarbonImmutable::today());
++    }
++
++    private function compute(string $periodKey, CarbonImmutable $today): array
++    {
++        $from = CarbonImmutable::parse($periodKey . '-01');
++        $to = $from->endOfMonth()->startOfDay();
++        $blank = ['revenue' => 0, 'costs' => 0, 'expected_revenue' => 0, 'expected_costs' => 0, 'cash_in' => 0, 'cash_out' => 0, 'missing_costs' => 0, 'closed' => false];
++        $by = [];
++        foreach ($this->entries($from, $to) as $e) {
++            $c = &$by[$e['currency']]; $c ??= $blank;
++            match ($e['kind']) {
++                'revenue', 'void', 'credit' => $c['revenue'] += $e['amount_minor'],
++                'cash_in' => $c['cash_in'] += $e['amount_minor'],
++                'cost' => [$c['costs'] += -$e['amount_minor'], $c['cash_out'] += -$e['amount_minor']],
++            };
++            unset($c);
++        }
++        foreach ($this->expected($from, $to) as $e) {
++            $c = &$by[$e['currency']]; $c ??= $blank;
++            if ($e['kind'] === 'expected_revenue') $c['expected_revenue'] += $e['amount_minor'];
++            else {
++                $c['expected_costs'] += -$e['amount_minor'];
++                if ($e['date'] < $today->toDateString()) $c['missing_costs']++; // an expected cost whose date has passed with nothing recorded
++            }
++            unset($c);
++        }
++        foreach ($by as &$c) {
++            $c['confirmed_profit'] = $c['revenue'] - $c['costs'];
++            $c['forecast_profit'] = $c['confirmed_profit'] + $c['expected_revenue'] - $c['expected_costs'];
++            $c['incomplete'] = $c['missing_costs'] > 0;
++        }
++        ksort($by);
++
++        return $by;
++    }
++
++    /** Receivables now, per currency (payments and credits reduce them; never profit). */
++    public function receivables(): array
++    {
++        $out = [];
++        foreach (Invoice::whereIn('status', ['issued', 'partly_paid', 'overdue'])->get() as $i) {
++            $out[$i->currency]['outstanding'] = ($out[$i->currency]['outstanding'] ?? 0) + $i->balanceMinor();
++            $out[$i->currency]['overdue'] = ($out[$i->currency]['overdue'] ?? 0) + ($i->status === 'overdue' ? $i->balanceMinor() : 0);
++        }
++
++        return $out;
++    }
++
++    /** Closes a finished month: stores its figures, after which records dated in it are refused. */
++    public function close(string $periodKey, User $by, ?CarbonImmutable $today = null): FinancePeriod
++    {
++        abort_unless($by->can_('finance.authorise'), 403);
++        $today ??= CarbonImmutable::today();
++        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodKey) || CarbonImmutable::parse($periodKey . '-01')->endOfMonth()->gte($today)) {
++            throw ValidationException::withMessages(['period' => 'Only a month that has ended can be closed.']);
++        }
++
++        return DB::transaction(function () use ($periodKey, $by, $today) {
++            if (FinancePeriod::where('period_key', $periodKey)->lockForUpdate()->exists()) {
++                throw ValidationException::withMessages(['period' => 'That month is already closed.']);
++            }
++            $snapshot = $this->compute($periodKey, $today);
++            $p = FinancePeriod::create(['period_key' => $periodKey, 'closed_at' => now(), 'closed_by_user_id' => $by->id, 'snapshot' => $snapshot]);
++            \App\Models\AuditLog::record('finance.period_closed', $p, ['period' => $periodKey, 'snapshot' => $snapshot], $by);
++
++            return $p;
++        });
++    }
++
++    private function line($date, string $id, string $kind, string $currency, int $amount, Invoice $inv, string $desc, array $extra): array
++    {
++        return ['date' => CarbonImmutable::parse($date)->toDateString(), 'source_id' => $id, 'kind' => $kind, 'currency' => $currency, 'amount_minor' => $amount,
++            'client' => $inv->client?->displayName(), 'description' => $desc, 'invoice_id' => $inv->id] + $extra + ['tax_minor' => null, 'gross_minor' => null, 'status' => null];
++    }
++
++    /** The VAT-exclusive part of a gross credit, in proportion to the invoice. */
++    private function netShare(Invoice $inv, int $grossMinor): int
++    {
++        return $inv->total_minor > 0 ? (int) round($grossMinor * $inv->subtotal_minor / $inv->total_minor) : $grossMinor;
++    }
++}
+diff --git a/crm/app/Services/FinanceService.php b/crm/app/Services/FinanceService.php
+index 9a0c990..caa14ca 100644
+--- a/crm/app/Services/FinanceService.php
++++ b/crm/app/Services/FinanceService.php
+@@ -6,6 +6,7 @@ use App\Models\Activity;
+ use App\Models\AuditLog;
+ use App\Models\Client;
+ use App\Models\Credit;
++use App\Models\FinancePeriod;
+ use App\Models\Invoice;
+ use App\Models\Payment;
+ use App\Models\RecurringSchedule;
+@@ -44,6 +45,7 @@ class FinanceService
+             $inv = Invoice::lockForUpdate()->find($inv->id);
+             if ($inv->status !== 'draft') throw ValidationException::withMessages(['invoice' => 'Only a draft can be issued.']);
+             if ($inv->total_minor <= 0) throw ValidationException::withMessages(['invoice' => 'The invoice total must be above zero.']);
++            FinancePeriod::assertOpen(now()->toDateString(), 'invoice');
+             $inv->update(['number' => $this->nextNumber(), 'status' => 'issued', 'issue_date' => now()->toDateString(),
+                 'due_date' => $inv->due_date ?? now()->addDays($termsDays)->toDateString(), 'issued_by_user_id' => $by->id, 'issued_at' => now()]);
+             Activity::create(['client_id' => $inv->client_id, 'subject_type' => Invoice::class, 'subject_id' => $inv->id, 'type' => 'invoice.issued', 'visibility' => 'client',
+@@ -68,6 +70,7 @@ class FinanceService
+             $inv = Invoice::lockForUpdate()->find($inv->id);
+             if (!in_array($inv->status, ['issued', 'partly_paid', 'overdue'], true)) throw ValidationException::withMessages(['invoice' => 'Payments can only be recorded on issued invoices.']);
+             if ($amountMinor <= 0) throw ValidationException::withMessages(['amount' => 'Amount must be above zero.']);
++            FinancePeriod::assertOpen($receivedOn, 'received_on');
+             if ($amountMinor > $inv->balanceMinor()) throw ValidationException::withMessages(['amount' => 'That is more than the balance of ' . $this->money($inv->balanceMinor()) . '. Record an overpayment as a separate note.']);
+             try {
+                 $p = $inv->payments()->create(['amount_minor' => $amountMinor, 'received_on' => $receivedOn, 'method' => $method, 'reference' => $reference ?: null, 'recorded_by_user_id' => $by->id]);
+@@ -88,6 +91,7 @@ class FinanceService
+             $inv = Invoice::lockForUpdate()->find($inv->id);
+             if (!in_array($inv->status, ['issued', 'partly_paid', 'overdue'], true)) throw ValidationException::withMessages(['invoice' => 'Credits apply to issued, unpaid invoices.']);
+             if ($amountMinor <= 0 || $amountMinor > $inv->balanceMinor()) throw ValidationException::withMessages(['amount' => 'Credit must be between £0.01 and the balance.']);
++            FinancePeriod::assertOpen(now()->toDateString(), 'amount');
+             $c = $inv->credits()->create(['amount_minor' => $amountMinor, 'reason' => $reason, 'authorised_by_user_id' => $by->id]);
+             $inv->credited_minor += $amountMinor;
+             $this->settleStatus($inv);
+@@ -101,6 +105,7 @@ class FinanceService
+         if (!$by->can_('finance.authorise')) abort(403);
+         if ($inv->paid_minor > 0) throw ValidationException::withMessages(['invoice' => 'An invoice with payments cannot be voided; issue a credit instead.']);
+         if (!in_array($inv->status, ['draft', 'issued', 'overdue'], true)) throw ValidationException::withMessages(['invoice' => 'This invoice cannot be voided.']);
++        if ($inv->issue_date) FinancePeriod::assertOpen(now()->toDateString(), 'invoice');
+         $inv->update(['status' => 'void', 'void_reason' => $reason, 'voided_at' => now()]);
+         AuditLog::record('invoice.void', $inv, ['reason' => $reason], $by);
+         return $inv;
+diff --git b/crm/database/migrations/2026_12_10_000000_create_finance_accounts.php b/crm/database/migrations/2026_12_10_000000_create_finance_accounts.php
+new file mode 100644
+index 0000000..735bdfa
+--- /dev/null
++++ b/crm/database/migrations/2026_12_10_000000_create_finance_accounts.php
+@@ -0,0 +1,55 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Finance → Accounts: recurring cost templates (expected costs, incl. manually entered salaries), closed months,
++ * and the link from a recorded expense to the expected entry it confirms. Additive only.
++ */
++return new class extends Migration {
++    public function up(): void
++    {
++        Schema::create('cost_templates', function (Blueprint $table) {
++            $table->id();
++            $table->string('description', 190);
++            $table->string('category', 40);
++            $table->bigInteger('amount_minor');
++            $table->string('currency', 3)->default('GBP');
++            $table->string('cadence', 10); // monthly, yearly
++            $table->date('starts_on'); // first expected date; later ones follow the cadence
++            $table->date('ends_on')->nullable();
++            $table->foreignId('client_id')->nullable()->constrained()->nullOnDelete();
++            $table->foreignId('client_service_id')->nullable()->constrained()->nullOnDelete();
++            $table->foreignId('replaces_id')->nullable()->constrained('cost_templates')->nullOnDelete();
++            $table->foreignId('created_by_user_id')->nullable()->constrained('users')->nullOnDelete();
++            $table->timestamps();
++        });
++        Schema::create('finance_periods', function (Blueprint $table) {
++            $table->id();
++            $table->string('period_key', 7)->unique(); // YYYY-MM
++            $table->timestamp('closed_at');
++            $table->foreignId('closed_by_user_id')->nullable()->constrained('users')->nullOnDelete();
++            $table->json('snapshot'); // per-currency figures at close, shown unchanged afterwards
++            $table->timestamps();
++        });
++        Schema::table('expenses', function (Blueprint $table) {
++            $table->foreignId('cost_template_id')->nullable()->after('client_id')->constrained()->nullOnDelete();
++            $table->string('period_key', 7)->nullable()->after('cost_template_id');
++            $table->unique(['cost_template_id', 'period_key']); // one recorded cost per expected entry
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('expenses', function (Blueprint $table) {
++            // MySQL: the foreign key uses the unique index, so drop the key first.
++            $table->dropForeign(['cost_template_id']);
++            $table->dropUnique(['cost_template_id', 'period_key']);
++            $table->dropColumn(['cost_template_id', 'period_key']);
++        });
++        Schema::dropIfExists('finance_periods');
++        Schema::dropIfExists('cost_templates');
++    }
++};
+diff --git b/crm/resources/views/finance/accounts.blade.php b/crm/resources/views/finance/accounts.blade.php
+new file mode 100644
+index 0000000..0c09e51
+--- /dev/null
++++ b/crm/resources/views/finance/accounts.blade.php
+@@ -0,0 +1,94 @@
++@extends('layout')
++@section('title', 'Accounts')
++@section('content')
++@php
++    $u = auth()->user();
++    $m = fn ($minor) => number_format($minor / 100, 2);
++    $prev = $from->subMonthNoOverflow()->format('Y-m'); $next = $from->addMonthNoOverflow()->format('Y-m');
++    $kinds = ['revenue' => 'Invoice', 'void' => 'Void', 'credit' => 'Credit', 'cash_in' => 'Payment', 'cost' => 'Expense'];
++@endphp
++<p class="small"><a href="{{ route('finance.index') }}">← Agency finance</a></p>
++<h1>Accounts</h1>
++<p class="sub">Soft Access company figures only: invoices to our clients, payments, credits and our own costs. Shop takings in the POS are never included. Each currency is shown on its own.</p>
++
++<div class="card row" style="align-items:center">
++  <div style="flex:0"><a class="btn ghost sm" href="{{ route('finance.accounts', ['month' => $prev]) }}" aria-label="Previous month">←</a></div>
++  <div><h2 style="margin:0">{{ $from->format('F Y') }}</h2>
++    <span class="small muted">@if($closed)Closed {{ $closed->closed_at->format('j M Y') }} by {{ $closed->closer?->name ?? 'a former user' }}. Figures are fixed.@elseif($from->format('Y-m') === $today->format('Y-m'))Current month: confirmed so far plus what is still expected.@elseif($from->gt($today))Future month: expected entries only until they happen.@else Open month.@endif</span></div>
++  <div style="flex:0"><a class="btn ghost sm" href="{{ route('finance.accounts', ['month' => $next]) }}" aria-label="Next month">→</a></div>
++  @if($u->can_('finance.manage'))
++  <form method="get" action="{{ route('finance.accounts.export') }}" class="row" style="flex:0 0 auto;align-items:end">
++    <div><label for="ex-from" class="small">CSV from</label><input id="ex-from" type="month" name="from" value="{{ $from->format('Y-m') }}" required></div>
++    <div><label for="ex-to" class="small">to</label><input id="ex-to" type="month" name="to" value="{{ $from->format('Y-m') }}" required></div>
++    <div style="flex:0"><button class="btn ghost sm">Download CSV</button></div>
++  </form>
++  @endif
++</div>
++
++@forelse($figures as $cur => $f)
++<div class="card">
++  <h2>{{ $cur }} @if($f['incomplete'] ?? false)<span class="badge b-overdue">Incomplete: {{ $f['missing_costs'] }} expected cost(s) not recorded yet</span>@endif</h2>
++  <div class="grid g3">
++    <div class="stat"><span>Confirmed profit</span><b>{{ $m($f['confirmed_profit']) }}</b><div class="small muted">Revenue {{ $m($f['revenue']) }} − costs {{ $m($f['costs']) }}</div></div>
++    <div class="stat"><span>Forecast profit (estimate)</span><b>{{ $m($f['forecast_profit']) }}</b><div class="small muted">+ expected revenue {{ $m($f['expected_revenue']) }} − expected costs {{ $m($f['expected_costs']) }}</div></div>
++    <div class="stat"><span>Cash</span><b>{{ $m($f['cash_in'] - $f['cash_out']) }}</b><div class="small muted">In {{ $m($f['cash_in']) }} · out {{ $m($f['cash_out']) }}</div></div>
++  </div>
++  @isset($receivables[$cur])<p class="small">Receivables now: {{ $m($receivables[$cur]['outstanding']) }} outstanding, {{ $m($receivables[$cur]['overdue']) }} overdue. Payments change cash and receivables, not profit.</p>@endisset
++</div>
++@empty
++<div class="card"><p class="muted">Nothing recorded or expected for {{ $from->format('F Y') }}.</p></div>
++@endforelse
++
++<div class="card"><h2>Confirmed records</h2>
++<table><thead><tr><th>Date</th><th>Source</th><th>Type</th><th>Details</th><th class="right">Amount</th></tr></thead><tbody>
++@forelse($entries as $e)<tr><td class="small">{{ \Carbon\Carbon::parse($e['date'])->format('j M') }}</td><td class="small"><code>{{ $e['source_id'] }}</code></td><td>{{ $kinds[$e['kind']] ?? $e['kind'] }}</td>
++<td>@if($e['invoice_id'])<a href="{{ route('finance.show', $e['invoice_id']) }}">{{ $e['description'] }}</a>@else{{ $e['description'] }}@endif @if($e['client'])<div class="small muted">{{ $e['client'] }}</div>@endif</td>
++<td class="right">{{ $e['currency'] }} {{ $m($e['amount_minor']) }}@if($e['kind'] === 'cash_in')<div class="small muted">cash only</div>@endif</td></tr>
++@empty<tr><td colspan="5" class="muted">No confirmed records this month.</td></tr>@endforelse</tbody></table></div>
++
++@unless($closed)
++<div class="card"><h2>Still expected <span class="small muted">(estimates, not confirmed)</span></h2>
++<table><thead><tr><th>Expected</th><th>Details</th><th class="right">Amount</th></tr></thead><tbody>
++@forelse($expected as $e)<tr><td class="small">{{ \Carbon\Carbon::parse($e['date'])->format('j M') }}@if($e['date'] < $today->toDateString() && $e['kind'] === 'expected_cost')<div class="small" style="color:var(--bad)">date passed</div>@endif</td>
++<td>{{ $e['description'] }}@if($e['client'])<div class="small muted">{{ $e['client'] }}</div>@endif</td><td class="right">{{ $e['currency'] }} {{ $m($e['amount_minor']) }}</td></tr>
++@empty<tr><td colspan="3" class="muted">Nothing else expected this month.</td></tr>@endforelse</tbody></table>
++<p class="small muted">Expected revenue comes from active recurring billing; it is replaced by the invoice once issued. Accepted one-off quotes have no expected date in the CRM yet, so they are not in the forecast.</p></div>
++@endunless
++
++<div class="card"><h2>Monthly trend</h2>
++<table><thead><tr><th>Month</th><th>Currency</th><th class="right">Revenue</th><th class="right">Costs</th><th class="right">Confirmed profit</th><th class="right">Forecast profit</th><th class="right">Cash in</th><th class="right">Cash out</th><th>Status</th></tr></thead><tbody>
++@foreach($trend as $k => $rows)@forelse($rows as $cur => $f)<tr><td><a href="{{ route('finance.accounts', ['month' => $k]) }}">{{ \Carbon\Carbon::parse($k . '-01')->format('M Y') }}</a></td><td>{{ $cur }}</td>
++<td class="right">{{ $m($f['revenue']) }}</td><td class="right">{{ $m($f['costs']) }}</td><td class="right">{{ $m($f['confirmed_profit']) }}</td><td class="right">{{ $m($f['forecast_profit']) }}</td><td class="right">{{ $m($f['cash_in']) }}</td><td class="right">{{ $m($f['cash_out']) }}</td>
++<td class="small">{{ ($f['closed'] ?? false) ? 'Closed' : (($f['incomplete'] ?? false) ? 'Incomplete' : ($k > $today->format('Y-m') ? 'Forecast' : 'Open')) }}</td></tr>
++@empty<tr><td><a href="{{ route('finance.accounts', ['month' => $k]) }}">{{ \Carbon\Carbon::parse($k . '-01')->format('M Y') }}</a></td><td colspan="8" class="muted small">Nothing recorded or expected.</td></tr>@endforelse @endforeach
++</tbody></table></div>
++
++<div class="grid g2">
++<div class="card"><h2>Recurring costs</h2>
++<p class="small muted">Rent, utilities, hosting, software and salaries entered by hand. Each creates an expected entry until a matching expense is recorded. A change applies from the date you choose; earlier months stay as they were.</p>
++<table><tbody>@forelse($templates as $t)<tr><td>{{ $t->description }}<div class="small muted">{{ $t->category }} · {{ $t->cadence }} from {{ $t->starts_on->format('j M Y') }}@if($t->ends_on) to {{ $t->ends_on->format('j M Y') }}@endif{{ $t->client ? ' · ' . $t->client->displayName() : '' }}</div></td>
++<td class="right">{{ $t->currency }} {{ $m($t->amount_minor) }}</td>
++<td>@if($u->can_('finance.manage') && (!$t->ends_on || $t->ends_on->gte($today)))<details><summary class="small">Change</summary>
++<form method="post" action="{{ route('finance.costs.change', $t) }}" class="row" style="margin-top:6px">@csrf<div><label class="small" for="ca{{ $t->id }}">New amount</label><input id="ca{{ $t->id }}" name="amount" required></div><div><label class="small" for="ce{{ $t->id }}">From</label><input id="ce{{ $t->id }}" type="date" name="effective_on" required></div><div style="flex:0;align-self:end"><button class="btn sm">Save</button></div></form>
++<form method="post" action="{{ route('finance.costs.end', $t) }}" class="row" style="margin-top:6px">@csrf<div><label class="small" for="cn{{ $t->id }}">Ends on</label><input id="cn{{ $t->id }}" type="date" name="ends_on" required></div><div style="flex:0;align-self:end"><button class="btn ghost sm">End</button></div></form></details>@endif</td></tr>
++@empty<tr><td class="muted">No recurring costs yet.</td></tr>@endforelse</tbody></table>
++@if($u->can_('finance.manage'))
++<details style="margin-top:8px"><summary class="small">Add recurring cost</summary>
++<form method="post" action="{{ route('finance.costs.store') }}" style="margin-top:6px">@csrf
++<div class="row"><div><label class="small" for="nd">Description</label><input id="nd" name="description" required></div><div><label class="small" for="nc">Category</label><input id="nc" name="category" list="cost-cats" required><datalist id="cost-cats"><option>rent</option><option>utilities</option><option>hosting</option><option>software</option><option>salary</option><option>contractor</option></datalist></div></div>
++<div class="row" style="margin-top:6px"><div><label class="small" for="na">Amount</label><input id="na" name="amount" required></div><div><label class="small" for="ncur">Currency</label><input id="ncur" name="currency" value="{{ config('crm.finance.currency') }}" maxlength="3"></div>
++<div><label class="small" for="ncad">Repeats</label><select id="ncad" name="cadence"><option>monthly</option><option>yearly</option></select></div></div>
++<div class="row" style="margin-top:6px"><div><label class="small" for="ns">First expected date</label><input id="ns" type="date" name="starts_on" required></div><div><label class="small" for="ne">Ends (optional)</label><input id="ne" type="date" name="ends_on"></div>
++<div><label class="small" for="ncl">Client (optional)</label><select id="ncl" name="client_id"><option value="">None</option>@foreach($clients as $c)<option value="{{ $c->id }}">{{ $c->displayName() }}</option>@endforeach</select></div></div>
++<button class="btn sm" style="margin-top:8px">Add recurring cost</button></form></details>
++@endif
++</div>
++<div class="card"><h2>Close a month</h2>
++<p class="small muted">Closing fixes a finished month's figures. After that, payments, expenses and credits can't be dated in it; corrections go into an open month.</p>
++@if($u->can_('finance.authorise'))
++<form method="post" action="{{ route('finance.accounts.close') }}" class="row">@csrf<div><label class="small" for="cp">Month</label><input id="cp" type="month" name="period" value="{{ $closable }}" max="{{ $closable }}" required></div>
++<div style="flex:0;align-self:end"><button class="btn sm" onclick="return confirm('Close this month? Its figures will be fixed.')">Close month</button></div></form>
++@else<p class="small">Only finance staff who can authorise credits can close a month.</p>@endif
++</div>
++</div>
++@endsection
+diff --git a/crm/resources/views/finance/index.blade.php b/crm/resources/views/finance/index.blade.php
+index 38db3ac..c42b6ba 100644
+--- a/crm/resources/views/finance/index.blade.php
++++ b/crm/resources/views/finance/index.blade.php
+@@ -2,7 +2,7 @@
+ @section('title', 'Finance')
+ @section('content')
+ @php($u = auth()->user())
+-<h1>Agency finance</h1><p class="sub">Invoices to clients for Soft Access services. @unless(config('crm.finance.live'))<b>Test mode:</b> invoice numbers start with {{ config('crm.finance.test_prefix') }} and nothing is sent to clients. Currency, VAT and numbering are placeholders until the owner decides.@endunless</p>
++<div class="row" style="align-items:center"><h1 style="flex:1">Agency finance</h1><a class="btn ghost sm" style="flex:0 0 auto" href="{{ route('finance.accounts') }}">Accounts &amp; forecast</a></div><p class="sub">Invoices to clients for Soft Access services. @unless(config('crm.finance.live'))<b>Test mode:</b> invoice numbers start with {{ config('crm.finance.test_prefix') }} and nothing is sent to clients. Currency, VAT and numbering are placeholders until the owner decides.@endunless</p>
+ <div class="grid g3"><div class="card stat"><span>Outstanding</span><b>£{{ number_format($totals['outstanding'] / 100, 2) }}</b></div>
+ <div class="card stat"><span>Overdue</span><b style="color:{{ $totals['overdue'] ? 'var(--bad)' : 'inherit' }}">£{{ number_format($totals['overdue'] / 100, 2) }}</b></div><div class="card stat"><span>Drafts to review</span><b>{{ $totals['drafts'] }}</b></div></div>
+ @if($u->can_('finance.manage'))
+@@ -33,6 +33,6 @@
+ <div class="card"><h2>Expenses</h2>
+ <table><tbody>@forelse($expenses as $e)<tr><td class="small">{{ $e->spent_on->format('d M') }}</td><td>{{ $e->description }}<div class="small muted">{{ $e->category }}{{ $e->client ? ' · ' . $e->client->displayName() : '' }}</div></td><td class="right">£{{ number_format($e->amount_minor / 100, 2) }}</td></tr>@empty<tr><td class="muted">None.</td></tr>@endforelse</tbody></table>
+ @if($u->can_('finance.manage'))<details style="margin-top:8px"><summary class="small">Add expense</summary><form method="post" action="{{ route('finance.expenses') }}" class="row" style="margin-top:6px">@csrf
+-<div><input type="date" name="spent_on" required aria-label="Date"></div><div><input name="description" placeholder="What" required aria-label="Description"></div><div><input name="category" placeholder="Category" required aria-label="Category"></div><div><input name="amount" placeholder="£" required aria-label="Amount"></div><div style="flex:0"><button class="btn sm">Add</button></div></form></details>@endif
++<div><input type="date" name="spent_on" required aria-label="Date"></div><div><input name="description" placeholder="What" required aria-label="Description"></div><div><input name="category" placeholder="Category" required aria-label="Category"></div><div><input name="amount" placeholder="£" required aria-label="Amount"></div>@if($expectedCosts->isNotEmpty())<div><select name="expected" aria-label="Matches an expected cost"><option value="">Not an expected cost</option>@foreach($expectedCosts as $x)<option value="{{ $x['template_id'] }}|{{ $x['period_key'] }}">{{ $x['description'] }} · {{ \Carbon\Carbon::parse($x['date'])->format('j M Y') }} · {{ $x['currency'] }} {{ number_format(-$x['amount_minor'] / 100, 2) }}</option>@endforeach</select></div>@endif<div style="flex:0"><button class="btn sm">Add</button></div></form></details>@endif
+ </div></div>
+ @endsection
+diff --git a/crm/routes/web.php b/crm/routes/web.php
+index 91b6a41..6b5b92e 100644
+--- a/crm/routes/web.php
++++ b/crm/routes/web.php
+@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminController;
+ use App\Http\Controllers\AuthController;
+ use App\Http\Controllers\ClientController;
+ use App\Http\Controllers\DashboardController;
++use App\Http\Controllers\AccountsController;
+ use App\Http\Controllers\FinanceController;
+ use App\Http\Controllers\GoogleAdsController;
+ use App\Http\Controllers\PaymentSettingsController;
+@@ -134,6 +135,7 @@ Route::middleware('auth')->group(function () {
+         Route::get('/finance/invoices/{invoice}', [FinanceController::class, 'show'])->name('finance.show');
+         Route::post('/finance/invoices/{invoice}', [FinanceController::class, 'action'])->name('finance.action');
+         Route::post('/finance/invoices/{invoice}/pay-link', [PaymentSettingsController::class, 'payLink'])->middleware('throttle:20,1')->name('finance.paylink');
++        Route::get('/finance/accounts', [AccountsController::class, 'index'])->name('finance.accounts');
+     });
+     Route::middleware('can.crm:finance.manage')->group(function () {
+         Route::post('/finance/invoices', [FinanceController::class, 'store'])->name('finance.store');
+@@ -141,6 +143,13 @@ Route::middleware('auth')->group(function () {
+         Route::post('/finance/schedules/{schedule}/toggle', [FinanceController::class, 'toggleSchedule'])->name('finance.schedules.toggle');
+         Route::post('/finance/run-recurring', [FinanceController::class, 'runRecurring'])->name('finance.recurring');
+         Route::post('/finance/expenses', [FinanceController::class, 'storeExpense'])->name('finance.expenses');
++        Route::get('/finance/accounts/export', [AccountsController::class, 'export'])->middleware('throttle:20,1,accounts-export')->name('finance.accounts.export');
++        Route::post('/finance/accounts/costs', [AccountsController::class, 'storeTemplate'])->name('finance.costs.store');
++        Route::post('/finance/accounts/costs/{template}/change', [AccountsController::class, 'changeTemplate'])->name('finance.costs.change');
++        Route::post('/finance/accounts/costs/{template}/end', [AccountsController::class, 'endTemplate'])->name('finance.costs.end');
++    });
++    Route::middleware('can.crm:finance.authorise')->group(function () {
++        Route::post('/finance/accounts/close', [AccountsController::class, 'close'])->name('finance.accounts.close');
+     });
+ 
+     Route::middleware('can.crm:tips.manage')->group(function () {
+diff --git b/crm/tests/Feature/FinanceAccountsTest.php b/crm/tests/Feature/FinanceAccountsTest.php
+new file mode 100644
+index 0000000..1f88665
+--- /dev/null
++++ b/crm/tests/Feature/FinanceAccountsTest.php
+@@ -0,0 +1,237 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\AuditLog;
++use App\Models\Client;
++use App\Models\CostTemplate;
++use App\Models\Expense;
++use App\Models\Invoice;
++use App\Models\RecurringSchedule;
++use App\Models\RoleAssignment;
++use App\Models\User;
++use App\Services\FinanceLedger;
++use App\Services\FinanceService;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Foundation\Testing\TestCase;
++
++/** Finance → Accounts with the Profit & Forecast brief's synthetic fixtures (Q-ACC-1..5). */
++class FinanceAccountsTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private User $owner; private User $finance; private User $staff; private Client $client;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['crm.mfa.enforce' => false, 'crm.finance.default_tax_bp' => 0]);
++        $make = fn (string $name) => User::create(['name' => $name, 'email' => strtolower($name) . '@example.test', 'status' => 'active', 'password' => 'fixture-password-1', 'timezone' => 'UTC']);
++        [$this->owner, $this->finance, $this->staff] = [$make('Owner'), $make('Fin'), $make('Staff')];
++        RoleAssignment::create(['user_id' => $this->owner->id, 'role' => 'owner']);
++        RoleAssignment::create(['user_id' => $this->finance->id, 'role' => 'finance']);
++        RoleAssignment::create(['user_id' => $this->staff->id, 'role' => 'follow_up']);
++        $this->client = Client::create(['legal_name' => 'Sample Phones Ltd']);
++    }
++
++    private function fin(): FinanceService { return app(FinanceService::class); }
++
++    private function month(string $k): array { return app(FinanceLedger::class)->month($k)['GBP']; }
++
++    private function issued(int $netPounds, int $taxBp = 0): Invoice
++    {
++        $inv = $this->fin()->createDraft($this->client, [['description' => 'Website care', 'quantity' => 1, 'unit_minor' => $netPounds * 100, 'tax_bp' => $taxBp]], $this->owner);
++
++        return $this->fin()->issue($inv, $this->owner);
++    }
++
++    private function expense(string $on, int $pounds, ?string $expected = null, string $category = 'hosting')
++    {
++        return $this->actingAs($this->finance)->post('/finance/expenses', array_filter(['spent_on' => $on, 'description' => 'Bill', 'category' => $category,
++            'amount' => number_format($pounds, 2, '.', ''), 'expected' => $expected]));
++    }
++
++    private function template(string $desc, string $category, int $pounds, string $startsOn, string $currency = 'GBP'): CostTemplate
++    {
++        $this->actingAs($this->finance)->post('/finance/accounts/costs', ['description' => $desc, 'category' => $category, 'amount' => $pounds, 'currency' => $currency,
++            'cadence' => 'monthly', 'starts_on' => $startsOn])->assertSessionHasNoErrors();
++
++        return CostTemplate::latest('id')->first();
++    }
++
++    private function renewal(int $pounds, string $nextRun): RecurringSchedule
++    {
++        return RecurringSchedule::create(['client_id' => $this->client->id, 'description' => 'Hosting plan', 'amount_minor' => $pounds * 100, 'tax_bp' => 0,
++            'cycle' => 'monthly', 'next_run_on' => $nextRun, 'payment_terms_days' => 14]);
++    }
++
++    public function test_first_fixture_moves_estimates_into_confirmed_without_changing_the_projection(): void
++    {
++        $this->travelTo('2026-11-15 10:00:00');
++        $this->issued(1000);
++        $this->expense('2026-11-10', 600)->assertSessionHasNoErrors();
++        $schedule = $this->renewal(500, '2026-11-25');
++        $hosting = $this->template('Server hosting', 'hosting', 100, '2026-11-28');
++
++        $f = $this->month('2026-11');
++        $this->assertSame(40000, $f['confirmed_profit']);
++        $this->assertSame(80000, $f['forecast_profit']);
++        $this->assertFalse($f['incomplete']);
++
++        // The renewal is drafted: still an estimate (drafts are not revenue), counted once.
++        $this->travelTo('2026-11-28 09:00:00');
++        $this->assertSame(1, $this->fin()->runRecurring('2026-11-28'));
++        $f = $this->month('2026-11');
++        $this->assertSame([40000, 80000], [$f['confirmed_profit'], $f['forecast_profit']]);
++
++        // Issued and the bill recorded against the expected cost: £800 is now confirmed, projection unchanged.
++        $draft = Invoice::where('recurring_schedule_id', $schedule->id)->firstOrFail();
++        $this->fin()->issue($draft, $this->owner);
++        $this->expense('2026-11-28', 100, "{$hosting->id}|2026-11")->assertSessionHasNoErrors();
++        $f = $this->month('2026-11');
++        $this->assertSame([80000, 80000, 0, 0], [$f['confirmed_profit'], $f['forecast_profit'], $f['expected_revenue'], $f['expected_costs']]);
++
++        // Retried events do not duplicate a line.
++        $this->expense('2026-11-28', 100, "{$hosting->id}|2026-11")->assertSessionHasErrors('expected');
++        $this->assertSame(1, Expense::where('cost_template_id', $hosting->id)->count());
++        $this->assertSame(0, $this->fin()->runRecurring('2026-11-28'));
++        $this->fin()->recordPayment($draft, 10000, '2026-11-28', 'bank_transfer', 'REF-1', $this->owner);
++        try { $this->fin()->recordPayment($draft->fresh(), 10000, '2026-11-28', 'bank_transfer', 'REF-1', $this->owner); $this->fail('duplicate payment accepted'); }
++        catch (\Illuminate\Validation\ValidationException) {}
++        $this->assertSame(80000, $this->month('2026-11')['confirmed_profit']);
++        $this->assertSame(1, app(FinanceLedger::class)->entries(\Carbon\CarbonImmutable::parse('2026-11-01'), \Carbon\CarbonImmutable::parse('2026-11-30'))
++            ->where('source_id', "invoice:{$draft->id}")->count());
++
++        // Cancelling a future renewal reduces the forecast only.
++        $dec = $this->month('2026-12');
++        $this->actingAs($this->finance)->post("/finance/schedules/{$schedule->id}/toggle");
++        $this->assertSame($dec['forecast_profit'] - 50000, $this->month('2026-12')['forecast_profit']);
++        $this->assertSame(80000, $this->month('2026-11')['confirmed_profit']);
++
++        // A cost change applies from the chosen date only.
++        $this->actingAs($this->finance)->post("/finance/accounts/costs/{$hosting->id}/change", ['amount' => '120', 'effective_on' => '2027-01-01'])->assertSessionHasNoErrors();
++        $this->assertSame(10000, $this->month('2026-12')['expected_costs']);
++        $this->assertSame(12000, $this->month('2027-01')['expected_costs']);
++        $this->assertSame(80000, $this->month('2026-11')['confirmed_profit']);
++    }
++
++    public function test_second_fixture_reconciles_renewal_bill_credit_and_payment(): void
++    {
++        $this->travelTo('2027-03-05 10:00:00');
++        $inv = $this->issued(1000);
++        $salary = $this->template('Developer salary', 'salary', 500, '2027-03-01');
++        $this->expense('2027-03-01', 500, "{$salary->id}|2027-03", 'salary')->assertSessionHasNoErrors();
++        $schedule = $this->renewal(200, '2027-03-20');
++        $hosting = $this->template('Server hosting', 'hosting', 100, '2027-03-25');
++
++        $f = $this->month('2027-03');
++        $this->assertSame([50000, 60000], [$f['confirmed_profit'], $f['forecast_profit']]);
++
++        // Post the renewal invoice once and replace the hosting estimate with a £90 bill: both become £610.
++        $this->travelTo('2027-03-25 10:00:00');
++        $this->fin()->runRecurring('2027-03-25');
++        $renewalInv = $this->fin()->issue(Invoice::where('recurring_schedule_id', $schedule->id)->firstOrFail(), $this->owner);
++        $this->expense('2027-03-25', 90, "{$hosting->id}|2027-03")->assertSessionHasNoErrors();
++        $f = $this->month('2027-03');
++        $this->assertSame([61000, 61000], [$f['confirmed_profit'], $f['forecast_profit']]);
++
++        // A linked £50 credit: both become £560.
++        $this->fin()->credit($renewalInv, 5000, 'Downtime goodwill', $this->owner);
++        $f = $this->month('2027-03');
++        $this->assertSame([56000, 56000], [$f['confirmed_profit'], $f['forecast_profit']]);
++
++        // A later £100 payment changes cash and receivables, not profit.
++        $before = app(FinanceLedger::class)->receivables()['GBP']['outstanding'];
++        $this->fin()->recordPayment($inv, 10000, '2027-03-26', 'bank_transfer', 'PAY-77', $this->owner);
++        $f = $this->month('2027-03');
++        $this->assertSame([56000, 56000, 10000], [$f['confirmed_profit'], $f['forecast_profit'], $f['cash_in']]);
++        $this->assertSame($before - 10000, app(FinanceLedger::class)->receivables()['GBP']['outstanding']);
++
++        // The accountant CSV lists the renewal invoice once, with its source id.
++        $csv = $this->actingAs($this->finance)->get('/finance/accounts/export?from=2027-03&to=2027-03')->assertOk()->streamedContent();
++        $this->assertSame(1, substr_count($csv, "invoice:{$renewalInv->id},"));
++        $this->assertStringContainsString("credit:", $csv);
++        $this->assertStringContainsString("payment:", $csv);
++        $this->assertTrue(AuditLog::where('action', 'finance.accounts_exported')->exists());
++    }
++
++    public function test_vat_is_excluded_from_revenue_and_credits_reverse_their_net_share(): void
++    {
++        $this->travelTo('2027-04-10 10:00:00');
++        $inv = $this->issued(100, 2000); // £100 net + £20 VAT
++        $this->assertSame(10000, $this->month('2027-04')['revenue']);
++        $this->fin()->credit($inv, 1200, 'Partial', $this->owner); // £12 gross = £10 net
++        $this->assertSame(9000, $this->month('2027-04')['revenue']);
++    }
++
++    public function test_currencies_stay_separate(): void
++    {
++        $this->travelTo('2027-05-10 10:00:00');
++        $this->issued(300);
++        $this->template('US software', 'software', 40, '2027-05-20', 'USD');
++        $m = app(FinanceLedger::class)->month('2027-05');
++        $this->assertSame(['GBP', 'USD'], array_keys($m));
++        $this->assertSame(30000, $m['GBP']['forecast_profit']);
++        $this->assertSame(-4000, $m['USD']['forecast_profit']);
++    }
++
++    public function test_closed_month_is_fixed_and_refuses_records_dated_in_it(): void
++    {
++        $this->travelTo('2027-06-20 10:00:00');
++        $inv = $this->issued(700);
++        $this->template('Office rent', 'rent', 200, '2027-06-25');
++        $this->travelTo('2027-07-02 10:00:00');
++
++        // Finance staff without authorise rights cannot close; the current month cannot be closed.
++        $this->actingAs($this->finance)->post('/finance/accounts/close', ['period' => '2027-06'])->assertForbidden();
++        $this->actingAs($this->owner)->post('/finance/accounts/close', ['period' => '2027-07'])->assertSessionHasErrors('period');
++        $this->actingAs($this->owner)->post('/finance/accounts/close', ['period' => '2027-06'])->assertRedirect();
++        $snapshot = $this->month('2027-06');
++        $this->assertTrue($snapshot['closed']);
++        $this->assertTrue($snapshot['incomplete']); // rent expected on 25 June was never recorded
++        $this->assertTrue(AuditLog::where('action', 'finance.period_closed')->exists());
++
++        $this->expense('2027-06-30', 50)->assertSessionHasErrors('spent_on');
++        try { $this->fin()->recordPayment($inv, 1000, '2027-06-30', 'cash', null, $this->owner); $this->fail('payment dated in a closed month accepted'); }
++        catch (\Illuminate\Validation\ValidationException) {}
++        $this->actingAs($this->finance)->post('/finance/accounts/costs/' . CostTemplate::first()->id . '/change', ['amount' => '250', 'effective_on' => '2027-06-28'])->assertSessionHasErrors('effective_on');
++
++        // A correction in July leaves June as it was.
++        $this->fin()->credit($inv, 10000, 'Correction', $this->owner);
++        $this->assertEquals($snapshot, $this->month('2027-06'));
++        $this->assertSame(-10000, $this->month('2027-07')['revenue']);
++        $this->actingAs($this->owner)->post('/finance/accounts/close', ['period' => '2027-06'])->assertSessionHasErrors('period');
++    }
++
++    public function test_only_finance_roles_reach_accounts_and_exports(): void
++    {
++        $this->travelTo('2027-08-10 10:00:00');
++        $this->issued(100);
++        $this->actingAs($this->staff)->get('/finance/accounts')->assertForbidden();
++        $this->actingAs($this->staff)->get('/finance/accounts/export?from=2027-08&to=2027-08')->assertForbidden();
++        $this->actingAs($this->staff)->post('/finance/accounts/costs', ['description' => 'x', 'category' => 'x', 'amount' => '1', 'cadence' => 'monthly', 'starts_on' => '2027-08-01'])->assertForbidden();
++        $this->assertSame(0, CostTemplate::count());
++        $this->actingAs($this->finance)->get('/finance/accounts')->assertOk()->assertSee('Confirmed profit')->assertSee('Forecast profit (estimate)')->assertDontSee('Close month</button>', false);
++        $this->actingAs($this->owner)->get('/finance/accounts?month=2027-08')->assertOk()->assertSee('Close month');
++        $this->actingAs($this->finance)->get('/finance')->assertOk()->assertSee('Accounts &amp; forecast', false);
++    }
++
++    public function test_records_on_the_last_day_of_a_month_count_in_that_month(): void
++    {
++        $this->travelTo('2027-10-31 18:00:00');
++        $inv = $this->issued(400);
++        $this->expense('2027-10-31', 150)->assertSessionHasNoErrors();
++        $this->fin()->recordPayment($inv, 40000, '2027-10-31', 'cash', null, $this->owner);
++        $f = $this->month('2027-10');
++        $this->assertSame([40000, 15000, 25000, 40000, 15000], [$f['revenue'], $f['costs'], $f['confirmed_profit'], $f['cash_in'], $f['cash_out']]);
++        $this->assertArrayNotHasKey('GBP', app(FinanceLedger::class)->month('2027-11'));
++    }
++
++    public function test_csv_neutralises_formulas(): void
++    {
++        $this->travelTo('2027-09-10 10:00:00');
++        $this->actingAs($this->finance)->post('/finance/expenses', ['spent_on' => '2027-09-09', 'description' => '=HYPERLINK("x")', 'category' => 'misc', 'amount' => '5']);
++        $csv = $this->actingAs($this->finance)->get('/finance/accounts/export?from=2027-09&to=2027-09')->streamedContent();
++        $this->assertStringContainsString("\"'=HYPERLINK", $csv);
++    }
++}
