@@ -60,6 +60,8 @@ require __DIR__.'/ra_k_sprint_routes.php';
     \Illuminate\Support\Facades\Route::get('pos/corporate/accounts/{id}', [\App\Http\Controllers\RaCorporatePilotController::class, 'accountShow'])->whereNumber('id')->name('ra.corporate.account');
     \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/sites', [\App\Http\Controllers\RaCorporatePilotController::class, 'siteStore'])->whereNumber('id')->name('ra.corporate.site.store');
     \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/contracts', [\App\Http\Controllers\RaCorporatePilotController::class, 'contractStore'])->whereNumber('id')->name('ra.corporate.contract.store');
+    \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/credit', [\App\Http\Controllers\RaCorporatePilotController::class, 'creditSave'])->whereNumber('id')->name('ra.corporate.credit.save');
+    \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/credit/payments', [\App\Http\Controllers\RaCorporatePilotController::class, 'settlementStore'])->whereNumber('id')->name('ra.corporate.credit.payment');
     \Illuminate\Support\Facades\Route::post('pos/corporate/accounts/{id}/batches', [\App\Http\Controllers\RaCorporatePilotController::class, 'batchStore'])->whereNumber('id')->name('ra.corporate.batch.store');
     \Illuminate\Support\Facades\Route::get('pos/corporate/batches/{id}', [\App\Http\Controllers\RaCorporatePilotController::class, 'batchShow'])->whereNumber('id')->name('ra.corporate.batch');
     \Illuminate\Support\Facades\Route::post('pos/corporate/batches/{id}/devices/{deviceId}', [\App\Http\Controllers\RaCorporatePilotController::class, 'deviceUpdate'])->whereNumber('id')->whereNumber('deviceId')->name('ra.corporate.device.update');
@@ -132,6 +134,7 @@ require __DIR__.'/ra_k_sprint_routes.php';
 
 // W101 - Customer device registry (scoped)
 require __DIR__ . '/ra_w101_customer_devices.php';
+require __DIR__ . '/ra_buyback_verification_routes.php';
 
 // W102 repair condition intake
 require __DIR__ . '/ra_w102_intake.php';
@@ -172,6 +175,10 @@ require __DIR__.'/ra_w122_secure_api.php';
 
 // W123: scoped website booking intake.
 require __DIR__.'/ra_w123_booking_api.php';
+// S1–S5 website settings.
+require __DIR__.'/ra_website_settings.php';
+require __DIR__.'/ra_lookup.php';
+require __DIR__.'/ra_identity.php';
 
 // W124: shop-scoped read-only booking status.
 require __DIR__.'/ra_w124_booking_status.php';
@@ -213,6 +220,10 @@ require __DIR__.'/ra_retail_payment_accounts.php';
 
 // Read-only quick cart lookup within the selected permitted branch.
 require __DIR__.'/ra_retail_cart_lookup.php';
+require __DIR__.'/ra_bulk_sales.php';
+require __DIR__.'/ra_desktop_devices.php';
+require __DIR__.'/ra_mobile_staff.php';
+require __DIR__.'/ra_customer_market.php';
 
 // Shop owners register their customer website domains.
 require __DIR__.'/ra_website_domains.php';
@@ -228,3 +239,34 @@ require __DIR__.'/ra_marketplaces.php';
 
 // Websites and apps sold to shops (super admin prices, platform Stripe).
 require __DIR__.'/ra_platform_store.php';
+
+// Universal hardware preferences: additive, owner/manager scoped, no raw device commands.
+\Illuminate\Support\Facades\Route::get('/pos/hardware/setup', [\App\Http\Controllers\RaUniversalHardwareController::class, 'index'])->middleware('auth')->name('ra.hardware.universal.index');
+\Illuminate\Support\Facades\Route::post('/pos/hardware/setup', [\App\Http\Controllers\RaUniversalHardwareController::class, 'save'])->middleware('auth')->name('ra.hardware.universal.save');
+\Illuminate\Support\Facades\Route::get('/pos/hardware/setup/sample', [\App\Http\Controllers\RaUniversalHardwareController::class, 'sample'])->middleware('auth')->name('ra.hardware.universal.sample');
+
+// RA Repair Quote Email candidate (owner-only controller, explicit confirmation).
+\Illuminate\Support\Facades\Route::middleware(['web', 'auth'])->group(function () {
+    \Illuminate\Support\Facades\Route::get('pos/repair-quotes/{id}/versions/{version}/email', [\App\Http\Controllers\RaRepairQuoteEmailController::class, 'show'])->whereNumber('id')->whereNumber('version')->name('ra.quote_email.show');
+    \Illuminate\Support\Facades\Route::post('pos/repair-quotes/{id}/versions/{version}/email', [\App\Http\Controllers\RaRepairQuoteEmailController::class, 'send'])->whereNumber('id')->whereNumber('version')->name('ra.quote_email.send');
+});
+
+// Soft Access CRM: My Business Services portal.
+require __DIR__.'/ra_business_services.php';
+
+// Shop-branded POS addresses (super admin).
+require __DIR__.'/ra_frontend_sites.php';
+require __DIR__ . '/ra_stock_requests.php';
+require __DIR__ . '/ra_platform_billing.php';
+require __DIR__ . '/ra_gift_cards.php';
+require __DIR__ . '/ra_loyalty.php';
+require __DIR__ . '/ra_staff_commissions.php';
+require __DIR__ . '/ra_dispatch_cutoffs.php';
+require __DIR__ . '/ra_sounds.php';
+require __DIR__ . '/ra_diagnostics.php';
+require __DIR__ . '/ra_display_signatures.php';
+require __DIR__ . '/ra_desktop.php';
+require __DIR__ . '/ra_accounting.php';
+require __DIR__ . '/ra_privacy_lock.php';
+require __DIR__ . '/ra_live_support.php';
+require __DIR__ . '/ra_website_renewal.php';

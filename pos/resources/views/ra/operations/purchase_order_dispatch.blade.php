@@ -30,8 +30,12 @@
 @if(!$supplierEmailValid)<div class="notice error">A valid email must be recorded for the supplier before an email can be prepared. The purchase order can still be printed.</div>@endif
 @if($o->status!=='submitted')<div class="notice">Submit this purchase order before preparing a supplier email.</div>@endif
 @if($previous)<div class="notice"><strong>Previous attempt #{{ $previous->id }}: {{ str_replace('_',' ',$previous->status) }}</strong><br><a href="{{ route('ra.po.dispatch.show',[$o->id,$previous->id]) }}">Review the previous attempt</a>. Preparing another copy does not cancel a message already accepted or in transit.</div>@endif
+<form method="GET" action="{{ route('ra.po.dispatch.preview',$o->id) }}" style="margin-bottom:12px">
+<div class="field"><label>Note to the supplier for this email (optional)</label><textarea name="cover_note" maxlength="1000" rows="3">{{ $coverNote ?? '' }}</textarea></div>
+<button class="btn soft">Preview with this note</button> <small>The note shown in the preview below is the wording that will be saved and sent.</small></form>
 <form method="POST" action="{{ route('ra.po.dispatch.prepare',$o->id) }}">@csrf
 <input type="hidden" name="dispatch_key" value="{{ $dispatchKey }}"><input type="hidden" name="snapshot_sha256" value="{{ $snapshotHash }}">
+@if(($coverNote ?? null) !== null)<input type="hidden" name="cover_note" value="{{ $coverNote }}">@endif
 @if($previous)<input type="hidden" name="reviewed_previous_dispatch_id" value="{{ $previous->id }}"><p><label><input type="checkbox" name="review_confirmed" value="1" required> I checked the previous attempt and the supplier's receipt, and a new email is needed.</label></p>@endif
 <button class="btn" @disabled(!$supplierEmailValid || $o->status!=='submitted' || $previous?->status==='sending')>Prepare this email</button>
 <small>Preparation saves a copy. It sends nothing.</small></form>

@@ -15,6 +15,9 @@
 <tr><td style="padding:9px 18px;font-size:12px;color:#62758e;">Updated at (server time)</td><td align="right" style="padding:9px 18px;font-size:13px;color:#102e4d;">{{ $updatedAt }}</td></tr>
 <tr><td style="padding:9px 18px 14px;font-size:12px;color:#62758e;">Branch</td><td align="right" style="padding:9px 18px 14px;font-size:14px;color:#102e4d;">{{ $branchName }}</td></tr>
 </table>
+@if(($shopMessage ?? '') !== '')
+<p style="white-space:pre-line;font-size:14px;line-height:1.7;">{{ $shopMessage }}</p>
+@endif
 <p style="font-size:14px;line-height:1.7;margin:22px 0 0;">If you have any questions, please contact <strong>{{ $shopName }}</strong> directly and quote <strong>{{ $reference }}</strong>.</p>
 <p style="font-size:12px;line-height:1.6;margin:18px 0 0;color:#71829a;">This is an automated repair update. Never email your device passcode or payment details.</p>
 </td></tr>

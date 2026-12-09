@@ -1,0 +1,7 @@
+/* Look for __RA_HOST__ - loaded on every POS page at this address.
+   Examples (remove the comment marks to use):
+
+   :root { --brand: #0f766e; }
+   .nav-link.active, .btn { background: #0f766e !important; border-color: #0f766e !important; }
+   .brand-logo { content: url('/site-assets/logo.png'); }
+*/

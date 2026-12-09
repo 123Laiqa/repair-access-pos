@@ -25,7 +25,7 @@ class RaResolveRepairSlug
         }
         $repair = $query->first(['id','ra_branch_id','assigned_to']);
         abort_unless($repair, 404);
-        $branch = DB::table('ra_branches')->where('id', $repair->ra_branch_id)
+        $branch = \App\Models\RaBranch::query()->where('id', $repair->ra_branch_id)
             ->where('ra_shop_id', (int)$user->ra_shop_id)->where('is_active', 1)->exists();
         abort_unless($branch, 404);
         if ($user->ra_role !== 'owner') {

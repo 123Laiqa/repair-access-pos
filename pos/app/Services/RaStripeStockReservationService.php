@@ -28,7 +28,7 @@ class RaStripeStockReservationService
             );
         }
 
-        if ($minutes < 5 || $minutes > 60 || !$items) {
+        if ($minutes < 5 || $minutes > 1440 || !$items) { // up to the longest shop payment link (provider max 24h)
             throw ValidationException::withMessages([
                 'items' => 'Invalid reservation duration or empty cart.',
             ]);
@@ -120,7 +120,7 @@ class RaStripeStockReservationService
                 ->where('ra_branch_id', $branchId)
                 ->where('ra_product_id', $productId)
                 ->where('status', 'reserved')
-                ->sum('quantity');
+                ->sum('quantity') + \App\Support\RaStockRequestHolds::held((int) $shopId, (int) $branchId, (int) $productId);
 
             if (!$stock ||
                 (int) $stock->quantity - $held < $item['quantity']) {

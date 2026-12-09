@@ -13,13 +13,22 @@
 <label>Price in GBP <input name="price" required placeholder="45.00" inputmode="decimal"></label>
 <label>Description <textarea name="description" required maxlength="3000" placeholder="Parts, labour and scope"></textarea></label>
 <label>Valid through (optional, UK date) <input type="date" name="valid_until" value="{{ old('valid_until') }}" min="{{ \App\Support\RaQuoteValidity::today() }}"></label>
-<button type="submit">Save revision</button></form></div>
+@if($emailOnIssue && filter_var(trim((string)$ticket->customer_email), FILTER_VALIDATE_EMAIL))
+<p>Issuing this quotation emails the price, description and validity date to <strong>{{ $ticket->customer_email }}</strong>.</p>
+<input type="hidden" name="expected_recipient" value="{{ trim($ticket->customer_email) }}">
+<input type="hidden" name="issue_request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+<button type="submit" name="quote_action" value="issue">Issue quotation and email customer</button>
+@elseif($emailOnIssue)
+<p>Add a valid email address to this repair's customer record to issue the quotation by email.</p>
+@endif
+<button type="submit" name="quote_action" value="save">Save revision</button></form></div>
 <div class="card" style="padding:20px"><h3>Quote history</h3>
 @forelse($quotes as $q)
 <div style="padding:12px 0;border-bottom:1px solid #ddd">
 <strong>Version {{ $q->version }} — £{{ number_format($q->amount_pence/100,2) }} — {{ ucfirst(str_replace('_',' ',$q->decision_status)) }}</strong>
 @if($q->valid_until)<p>Valid through {{ $q->valid_until }} (UK).</p>@endif
 <p>{{ $q->description }}</p>
+<p><a href="{{ route('ra.quote_email.show', [$ticket->id, $q->version]) }}">Preview / send this quote by email (owner)</a></p>
 @if($q->decision_note)
 <p>Decision: {{ $q->decision_note }} ({{ $q->decision_source }})</p>
 @endif

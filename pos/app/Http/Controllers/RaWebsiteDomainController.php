@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\StorefrontTenant;
+use App\Support\RaPortalHosts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -49,7 +50,7 @@ final class RaWebsiteDomainController extends Controller
         if (DB::table('ra_storefront_domains')->where('domain', $domain)->exists()) {
             throw ValidationException::withMessages(['domain' => 'This domain is already registered.']);
         }
-        if (in_array($domain, array_map([StorefrontTenant::class, 'normalise'], [parse_url((string) config('app.url'), PHP_URL_HOST) ?? '']), true)) {
+        if (RaPortalHosts::reservedForPortal($domain) || in_array($domain, array_map([StorefrontTenant::class, 'normalise'], [parse_url((string) config('app.url'), PHP_URL_HOST) ?? '']), true)) {
             throw ValidationException::withMessages(['domain' => 'This is the POS address and cannot be used for a shop website.']);
         }
         DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $user->ra_shop_id, 'domain' => $domain,
@@ -77,6 +78,7 @@ final class RaWebsiteDomainController extends Controller
         $user = $this->owner($request);
         $row = DB::table('ra_storefront_domains')->where('id', $id)->where('ra_shop_id', $user->ra_shop_id)->first();
         abort_unless($row, 404);
+        abort_if(\App\Support\RaFrontendSites::reserved(strtolower($row->domain)), 409, 'This is the registered address for your customer website and POS.');
         DB::table('ra_storefront_domains')->where('id', $id)->delete();
         DB::table('ra_audit_logs')->insert(['actor_id' => $user->id, 'ra_shop_id' => $user->ra_shop_id, 'action' => 'website.domain_removed',
             'details' => json_encode(['domain' => $row->domain]), 'created_at' => now(), 'updated_at' => now()]);

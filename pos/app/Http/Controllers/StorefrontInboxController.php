@@ -105,7 +105,12 @@ class StorefrontInboxController extends Controller
                 ->lockForUpdate()->first();
             abort_unless($row,404);
             $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
-            if ($row->status==='collected' && isset($details['collection_sale_id'])) {
+            $delivery=($details['method']??'store')==='delivery';
+            if ($delivery && $row->status==='pending') {
+                $request->validate(['tracking'=>'required|string|max:150','payment_method'=>['required',Rule::in(['card_recorded','bank_transfer_recorded'])]]);
+                $details['tracking_reference']=$request->input('tracking');
+            }
+            if (in_array($row->status,['collected','dispatched'],true) && isset($details['collection_sale_id'])) {
                 $sale=DB::table('ra_sales')->where('id',$details['collection_sale_id'])
                     ->where('ra_shop_id',$row->ra_shop_id)->where('ra_branch_id',$row->ra_branch_id)->first();
                 abort_unless($sale,409,'The original receipt could not be verified.');
@@ -136,8 +141,10 @@ class StorefrontInboxController extends Controller
             if ($total!==(int)$row->total_pence) throw ValidationException::withMessages(['items'=>'The saved order total does not match its lines.']);
             // The web reservation reduced branch quantity on submission. Credit it only
             // inside the same transaction that consumes it in normal checkout.
+            $postageId=$delivery && !empty($details['postage_product_id']) ? (int)$details['postage_product_id'] : null;
             foreach ($items as $item) {
-                $changed=Store::stock($item['product_id'])->increment('quantity',$item['quantity'],['updated_at'=>now()]);
+                if ($postageId===(int)$item['product_id']) continue;
+                $changed=Store::stock($item['product_id'],(int)$row->ra_shop_id,(int)$row->ra_branch_id)->increment('quantity',$item['quantity'],['updated_at'=>now()]);
                 if($changed!==1)throw ValidationException::withMessages(['items'=>'The reserved stock row could not be verified.']);
             }
             $token=(string)Str::uuid();
@@ -146,14 +153,19 @@ class StorefrontInboxController extends Controller
                 'payment_method'=>$payment['payment_method'],'tendered'=>$payment['tendered']??null,
             ]);
             $native->setUserResolver($request->getUserResolver());
-            $response=app(RaOperationsController::class)->completeReservedSale($native,$prices);
+            $response=app(RaOperationsController::class)->completeReservedSale($native,$prices,$postageId);
             $saleId=DB::table('ra_checkout_requests')->where('ra_shop_id',$row->ra_shop_id)->where('ra_branch_id',$row->ra_branch_id)
                 ->where('user_id',$request->user()->id)->where('token',$token)->value('ra_sale_id');
             $sale=DB::table('ra_sales')->where('id',$saleId)->where('ra_shop_id',$row->ra_shop_id)->where('ra_branch_id',$row->ra_branch_id)->first();
             if (!$sale || (int)$sale->total_pence!==$total) throw new \RuntimeException('Linked sale could not be verified');
             $details['collection_sale_id']=(int)$sale->id;
-            Store::table()->where('id',$id)->update(['status'=>'collected','details'=>json_encode($details,JSON_THROW_ON_ERROR),
+            Store::table()->where('id',$id)->update(['status'=>$delivery?'dispatched':'collected','details'=>json_encode($details,JSON_THROW_ON_ERROR),
                 'reviewed_by'=>$request->user()->id,'updated_at'=>now()]);
+            if ($delivery) {
+                \App\Services\StorefrontDispatchNotice::queue((int) $row->ra_shop_id, (int) $id);
+            } else {
+                \App\Services\StorefrontInvoiceNotice::queue((int) $row->ra_shop_id, (int) $id);
+            }
             return $response;
         },3);
     }

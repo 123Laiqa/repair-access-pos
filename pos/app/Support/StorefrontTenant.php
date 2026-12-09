@@ -42,6 +42,10 @@ final class StorefrontTenant
     public static function resolveHost(?string $host): bool
     {
         $host = self::normalise((string) $host);
+        if (RaPortalHosts::reservedForPortal($host)) {
+            self::reset();
+            return false;
+        }
         $row = null;
         if ($host !== '' && Schema::hasTable('ra_storefront_domains')) {
             $row = DB::table('ra_storefront_domains')->where('domain', $host)->first();
@@ -62,10 +66,17 @@ final class StorefrontTenant
     /** Use a shop for the rest of this request; picks its first active branch when none is given. */
     public static function use(int $shop, ?int $branch = null, ?string $domain = null): void
     {
+        // Q-LCK-2: the owner chose to take the website offline with their Privacy Lock.
+        // Q-WEB-3: the website renewal grace period ended. Same neutral page; the POS is not affected.
+        if (\App\Services\RaPrivacyLock::websiteOffline($shop) || \App\Services\RaWebsiteRenewal::websiteOffline($shop)) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(request()->expectsJson()
+                ? response()->json(['message' => 'Service unavailable.'], 503)->header('Cache-Control', 'no-store')
+                : response()->view('ra.privacy-lock.website', [], 503)->header('Cache-Control', 'no-store'));
+        }
         self::$shop = $shop;
         self::$domain = $domain;
         self::$displayName = null;
-        $branch ??= (int) DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)
+        $branch ??= (int) \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1))
             ->when(Schema::hasColumn('ra_branches', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))
             ->orderBy('id')->value('id');
         self::$branch = $branch ?: null;
@@ -102,7 +113,7 @@ final class StorefrontTenant
     /** Active branches customers can choose for repair and trade-in visits. */
     public static function branches(): \Illuminate\Support\Collection
     {
-        return DB::table('ra_branches')->where('ra_shop_id', self::shop())->where('is_active', 1)
+        return \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', self::shop())->where('is_active', 1))
             ->when(Schema::hasColumn('ra_branches', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))
             ->orderByRaw('id = ? desc', [self::branch()])->orderBy('id')
             ->get(['id', 'name', 'address', 'city', 'postcode', 'phone']);

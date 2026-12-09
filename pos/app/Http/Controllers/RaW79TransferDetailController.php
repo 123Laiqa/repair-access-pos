@@ -3,6 +3,7 @@ namespace App\Http\Controllers;
 
 use App\Models\RaBranch;
 use App\Models\RaShop;
+use App\Support\RaStockLocationHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -29,7 +30,7 @@ class RaW79TransferDetailController extends Controller
         $allowed = $branchQuery->pluck('id')->map(fn ($id) => (int) $id)->all();
         abort_unless(in_array((int) $transfer->source_branch_id, $allowed, true)
             || in_array((int) $transfer->destination_branch_id, $allowed, true), 403);
-        $branches = RaBranch::where('ra_shop_id', $shop)
+        $branches = RaStockLocationHistory::forShop($shop)
             ->whereIn('id', [(int) $transfer->source_branch_id, (int) $transfer->destination_branch_id])
             ->get()->keyBy('id');
         $product = DB::table('ra_products')->where('ra_shop_id', $shop)
@@ -44,7 +45,8 @@ class RaW79TransferDetailController extends Controller
             ->get()->keyBy('ra_branch_id');
         foreach ([(int) $transfer->source_branch_id, (int) $transfer->destination_branch_id] as $branchId) {
             if (!in_array($branchId, $allowed, true)) {
-                $stocks->put($branchId, (object) ['quantity' => 'Restricted']);
+                $closed = $branches->get($branchId)?->retired_at !== null;
+                $stocks->put($branchId, (object) ['quantity' => $closed ? 'Branch closed' : 'Restricted']);
             }
         }
         return view('ra.operations.w79-transfer-detail', compact('transfer', 'branches', 'product', 'serials', 'stocks'));

@@ -50,7 +50,7 @@ class RaStripeSettingsController extends Controller
 
         $validator = Validator::make($request->all(), [
             'publishable_key' => 'required|string|max:255',
-            'secret_key' => 'required|string|max:500',
+            'secret_key' => 'nullable|string|max:500', // blank keeps the saved secret for this mode
             'webhook_secret' => 'nullable|string|max:500',
         ]);
         // Never flash payment secrets back into a session after validation.
@@ -58,11 +58,12 @@ class RaStripeSettingsController extends Controller
         $data = $validator->validated();
 
         $pk = trim($data['publishable_key']);
-        $sk = trim($data['secret_key']);
+        $sk = trim((string) ($data['secret_key'] ?? ''));
 
         $service = app(RaStripePaymentService::class);
         $mode = $service->apiKeyMode($pk, 'pk');
-        $secretMode = $service->apiKeyMode($sk, 'sk');
+        $keepSecret = $sk === '' && $mode !== null && DB::table('ra_stripe_settings')->where('ra_shop_id', $shop)->where('mode', $mode)->whereNotNull('secret_key_encrypted')->exists();
+        $secretMode = $keepSecret ? $mode : $service->apiKeyMode($sk, 'sk');
         $errors = [];
         if ($mode === null) $errors['publishable_key'] = 'Enter a complete pk_test_ or pk_live_ publishable key without spaces or control characters.';
         if ($secretMode === null) $errors['secret_key'] = 'Enter a complete sk_test_ or sk_live_ secret key supported by this installation.';
@@ -76,7 +77,7 @@ class RaStripeSettingsController extends Controller
         if ($errors) return $this->inputError($request, $errors);
         $data['webhook_secret'] = $webhook;
 
-        DB::transaction(function () use ($request, $shop, $mode, $pk, $sk, $data) {
+        DB::transaction(function () use ($request, $shop, $mode, $pk, $sk, $data, $keepSecret) {
             $existing = DB::table('ra_stripe_settings')
                 ->where('ra_shop_id', $shop)
                 ->where('mode', $mode)
@@ -84,13 +85,17 @@ class RaStripeSettingsController extends Controller
 
             $values = [
                 'publishable_key' => $pk,
-                'secret_key_encrypted' => Crypt::encryptString($sk),
                 'enabled' => false,
                 'updated_at' => now(),
             ];
+            if (!$keepSecret) $values['secret_key_encrypted'] = Crypt::encryptString($sk);
+            // Re-saving the same publishable key with a blank secret and no new webhook secret changes nothing,
+            // so the current enabled state is kept.
+            if ($keepSecret && $existing && $existing->publishable_key === $pk && empty($data['webhook_secret'])) $values['enabled'] = (bool) $existing->enabled;
             // Changing accounts/signing credentials underneath an unresolved
             // attempt would make its existing provider outcome unverifiable.
-            abort_if(DB::table('ra_stripe_payment_attempts')->where('ra_shop_id', $shop)->where('mode', $mode)
+            $credentialsChange = !$keepSecret || !$existing || $existing->publishable_key !== $pk || !empty($data['webhook_secret']);
+            abort_if($credentialsChange && DB::table('ra_stripe_payment_attempts')->where('ra_shop_id', $shop)->where('mode', $mode)
                 ->whereNotNull('snapshot_sha256')->whereNotIn('status', ['completed', 'expired_verified'])->exists(),
                 409, 'Reconcile the existing online payments before replacing payment credentials.');
             if (!empty($data['webhook_secret'])) {
@@ -163,5 +168,25 @@ class RaStripeSettingsController extends Controller
         return redirect()->route('ra.stripe.settings')->with('message', $enabled
             ? 'Online checkout is enabled for the approved mode. Provider acceptance remains your recorded operational responsibility.'
             : 'New online checkout is disabled. Existing payment attempts still need reconciliation.');
+    }
+
+    /** Owner sets how long new payment links stay open. Empty restores the default. Existing links are unchanged. */
+    public function linkExpiry(Request $request)
+    {
+        $shop = $this->owner($request);
+        $data = $request->validate(['payment_link_minutes' => 'nullable|integer|min:'.RaStripePaymentService::LINK_MIN_MINUTES
+            .'|max:'.RaStripePaymentService::LINK_MAX_MINUTES]);
+        $minutes = isset($data['payment_link_minutes']) ? (int) $data['payment_link_minutes'] : null;
+        DB::transaction(function () use ($request, $shop, $minutes) {
+            $old = DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->value('payment_link_minutes');
+            DB::table('ra_shops')->where('id', $shop)->update(['payment_link_minutes' => $minutes, 'updated_at' => now()]);
+            DB::table('ra_audit_logs')->insert(['actor_id' => $request->user()->id, 'ra_shop_id' => $shop,
+                'action' => 'stripe.link_expiry_changed', 'details' => json_encode(['from' => $old, 'to' => $minutes]),
+                'created_at' => now(), 'updated_at' => now()]);
+        }, 3);
+        $effective = app(RaStripePaymentService::class)->linkMinutes($shop);
+        return $request->expectsJson()
+            ? response()->json(['payment_link_minutes' => $minutes, 'effective_minutes' => $effective])
+            : redirect()->route('ra.stripe.settings')->with('message', 'New payment links will stay open for '.$effective.' minutes. Links already sent keep their time.');
     }
 }

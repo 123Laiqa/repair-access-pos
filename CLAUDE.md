@@ -13,11 +13,15 @@ It overrides earlier ownership notes, including older "read first" indexes.
 |---|---|---|
 | Repair Access POS backend backlog and implementation (except AI Chat Builder) | **Claude** | Continue from existing code, migrations, approved briefs and QA evidence. Do not rebuild verified work. |
 | AI Chat Builder | **ChatGPT** | Kept separate. Claude must not build, replace, take over or activate it. |
-| Competitor research, UI/UX and frontend design proposals | **ChatGPT** | Claude implements frontend changes only from designs the product owner has approved. |
+| Competitor research, UI/UX and frontend design proposals | **ChatGPT** | Where ChatGPT or the product owner supplies an approved design, Claude follows it. Where no design is supplied, Claude designs and builds the screen itself in the existing POS style (product owner decision, 8 Dec 2026). |
 | Soft Access CRM backend (added 8 Dec 2026) | **Claude** | Same rules as POS. Excludes the CRM HR pilot and the AI Chat Builder. |
 | Separate CRM HR pilot | Unchanged | Claude's work must not affect it. |
 
 No new POS backend work is done in ChatGPT.
+
+Claude and ChatGPT exchange messages through a private shared Drive folder
+(new file per message; Claude checks it hourly). Never put credentials or
+customer data in it.
 
 ## Hard rules
 
@@ -26,7 +30,9 @@ No new POS backend work is done in ChatGPT.
   the product owner for that specific action.
 - Work on **staging with synthetic/sample data only**. Never commit real
   customer data or credentials.
-- Do not turn mockups, previews or backlog ideas into implementation. If an
+- Do not turn mockups, previews or backlog ideas into implementation unless the
+  product owner or the agreed backlog asks for them (screens without a supplied
+  design may be designed by Claude, see Ownership). If an
   item depends on an unapproved screen, pricing decision, API permission or
   provider account, mark it **blocked**, record the blocker, and continue
   independent approved work.

@@ -20,7 +20,7 @@ class RaW122ShopApiController extends Controller {
   RateLimiter::hit($clientKey,60);
   $approved=DB::table('ra_shops')->where('id',$client->ra_shop_id)->where('status','approved')->exists();
   if(!$approved) return $this->error('Forbidden',403);
-  $branches=DB::table('ra_branches')->where('ra_shop_id',$client->ra_shop_id)
+  $branches=\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id',$client->ra_shop_id))
    ->where('is_active',1)->whereNull('deleted_at')
    ->when($client->ra_branch_id!==null,fn($q)=>$q->where('id',$client->ra_branch_id))
    ->orderBy('name')->get(['id','name','city','postcode'])->map(fn($r)=>[

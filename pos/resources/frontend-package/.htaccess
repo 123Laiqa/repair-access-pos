@@ -1,0 +1,30 @@
+# Repair Access POS - __RA_HOST__
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<Files "ra-config.php">
+    Require all denied
+</Files>
+<FilesMatch "\.(zip|log|bak)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Keep the browser's sign-in header.
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# HTTPS only.
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# The shop's own look (site-assets/) and certificate checks are served from this hosting.
+# Everything else is the POS, served by Repair Access through index.php.
+RewriteCond %{REQUEST_URI} !^/site-assets/
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteCond %{REQUEST_URI} !^/cgi-bin/
+RewriteRule ^ index.php [L]
+</IfModule>

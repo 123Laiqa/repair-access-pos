@@ -2,7 +2,7 @@
 @section('title','Trade Repair Jobs')
 @section('topbar','Trade job management')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">SHOP-TO-SHOP WORKFLOW</div><h1>Trade repair jobs</h1><p class="sub">Manage outgoing bookings and incoming jobs. Payment is not collected here.</p></div><div class="actions">
+<div class="pagehead"><div><div class="eyebrow">SHOP-TO-SHOP WORKFLOW</div><h1>Trade repair jobs</h1><p class="sub">Manage outgoing bookings and incoming jobs. Payment is not collected here.</p></div><div class="actions">@include('ra.partials.manage_prices', ['context' => 'trade'])
 <a class="btn" href="{{ route('ra.trade.directory') }}">+ New Trade Booking</a>
 <a class="btn light" href="{{ route('ra.trade.directory') }}">Find providers</a>
 </div></div>

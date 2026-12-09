@@ -11,3 +11,12 @@ Route::middleware('auth')->group(function(){
 });
 
 require __DIR__.'/retail-mobile.php';
+
+// Website customer account + support; only registered hosts resolve to a tenant.
+// Mobile customer API continues using its separate feature gate.
+\Illuminate\Support\Facades\Route::middleware(
+    [\App\Http\Middleware\ResolveRegisteredStorefrontDomain::class]
+)->group(function () {
+    require __DIR__.'/storefront-account.php';
+});
+

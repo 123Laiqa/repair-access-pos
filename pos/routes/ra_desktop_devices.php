@@ -1,0 +1,23 @@
+<?php
+
+use App\Http\Controllers\RaDesktopDeviceApiController as Api;
+use App\Http\Controllers\RaDesktopDevicesController as C;
+use Illuminate\Support\Facades\Route;
+
+// Desktop POS devices (Q-DSK-2/3). Both groups answer 404 unless RA_DESKTOP_DEVICES_ENABLED is on.
+Route::middleware(['auth', 'throttle:60,1'])->prefix('pos/devices')->name('ra.devices.')->group(function () {
+    Route::get('/', [C::class, 'index'])->name('index');
+    Route::post('/approve', [C::class, 'approve'])->middleware('throttle:10,1')->name('approve');
+    Route::post('/settings', [C::class, 'settings'])->name('settings');
+    Route::post('/{id}/revoke', [C::class, 'revoke'])->whereNumber('id')->name('revoke');
+    Route::post('/outbox/{id}/review', [C::class, 'review'])->whereNumber('id')->name('review');
+});
+
+// The till: no session, bearer device credential. CSRF-exempt (stateless).
+Route::prefix('api/v1/desktop')->name('ra.desktop-device.')->group(function () {
+    Route::post('/enrol', [Api::class, 'enrol'])->middleware('throttle:10,1')->name('enrol');
+    Route::post('/enrol/claim', [Api::class, 'claim'])->middleware('throttle:30,1')->name('claim');
+    Route::get('/session', [Api::class, 'session'])->middleware('throttle:120,1')->name('session');
+    Route::get('/catalogue', [Api::class, 'catalogue'])->middleware('throttle:30,1')->name('catalogue');
+    Route::post('/sync', [Api::class, 'sync'])->middleware('throttle:60,1')->name('sync');
+});

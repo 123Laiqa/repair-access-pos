@@ -210,7 +210,8 @@ class RaStockFileController extends RaOperationsController
     {
         if (!\Illuminate\Support\Facades\Schema::hasTable('ra_stripe_stock_reservations')) return 0;
         return (int) DB::table('ra_stripe_stock_reservations')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)
-            ->where('ra_product_id',$product)->where('status','reserved')->sum('quantity');
+            ->where('ra_product_id',$product)->where('status','reserved')->sum('quantity')
+            + \App\Support\RaStockRequestHolds::held($shop,$branch,$product);
     }
 
     private function checkRow(int $shop, int $branch, array $row, bool $lock = false): array

@@ -18,11 +18,13 @@ final class RaPurchaseOrderDispatchController extends Controller
     public function preview(Request $request, int $id)
     {
         $context = $this->presentation->context($request, $id);
-        $snapshot = $this->presentation->snapshot($context);
+        $request->validate(['cover_note' => 'nullable|string|max:1000']);
+        $coverNote = RaPurchaseOrderPresentation::coverNote($request->query('cover_note'));
+        $snapshot = $this->presentation->snapshot($context, $coverNote);
         $latest = $this->previousAttempt((int) $context['shop']->id, $id);
         return response()->view('ra.operations.purchase_order_dispatch', $context + ['snapshot' => $snapshot,
             'snapshotHash' => $this->presentation->hash($snapshot), 'dispatch' => null, 'previous' => $latest,
-            'dispatchKey' => (string) Str::uuid(), 'canSend' => $this->canSend(),
+            'dispatchKey' => (string) Str::uuid(), 'canSend' => $this->canSend(), 'coverNote' => $coverNote,
             'mailReadiness' => $this->mailReadiness(),
             'supplierEmailValid' => (bool) filter_var($snapshot['supplier']['email'], FILTER_VALIDATE_EMAIL)])
             ->header('Cache-Control', 'private, no-store');
@@ -58,8 +60,10 @@ final class RaPurchaseOrderDispatchController extends Controller
     public function prepare(Request $request, int $id)
     {
         $data = $request->validate(['dispatch_key' => 'required|uuid', 'snapshot_sha256' => 'required|string|regex:/^[a-f0-9]{64}$/D',
-            'reviewed_previous_dispatch_id' => 'nullable|integer|min:1', 'review_confirmed' => 'sometimes|accepted']);
+            'reviewed_previous_dispatch_id' => 'nullable|integer|min:1', 'review_confirmed' => 'sometimes|accepted',
+            'cover_note' => 'nullable|string|max:1000']);
         $data['dispatch_key'] = strtolower($data['dispatch_key']);
+        $data['cover_note'] = RaPurchaseOrderPresentation::coverNote($data['cover_note'] ?? null);
         $this->presentation->context($request, $id);
         try {
         $result = DB::transaction(function () use ($request, $id, $data) {
@@ -67,7 +71,9 @@ final class RaPurchaseOrderDispatchController extends Controller
             $shop = (int) $context['shop']->id;
             $reviewedId = isset($data['reviewed_previous_dispatch_id']) ? (int) $data['reviewed_previous_dispatch_id'] : null;
             $reviewed = $request->boolean('review_confirmed');
-            $requestHash = hash('sha256', json_encode([$id, $data['snapshot_sha256'], $reviewedId, $reviewed], JSON_THROW_ON_ERROR));
+            $hashInput = [$id, $data['snapshot_sha256'], $reviewedId, $reviewed];
+            if ($data['cover_note'] !== null) $hashInput[] = $data['cover_note'];
+            $requestHash = hash('sha256', json_encode($hashInput, JSON_THROW_ON_ERROR));
             $prior = DB::table('ra_purchase_order_dispatches')->where('ra_shop_id', $shop)->where('dispatch_key', $data['dispatch_key'])->first();
             if ($prior) {
                 abort_unless((int) $prior->ra_purchase_order_id === $id && hash_equals($prior->request_hash, $requestHash), 409,
@@ -75,7 +81,7 @@ final class RaPurchaseOrderDispatchController extends Controller
                 return (int) $prior->id;
             }
             abort_unless($context['o']->status === 'submitted', 409, 'Submit the purchase order before preparing a supplier email.');
-            $snapshot = $this->presentation->snapshot($context);
+            $snapshot = $this->presentation->snapshot($context, $data['cover_note']);
             abort_unless($snapshot['lines'] && filter_var($snapshot['supplier']['email'], FILTER_VALIDATE_EMAIL), 422,
                 'The purchase order needs items and a valid saved supplier email address.');
             abort_unless($this->presentation->validSavedSnapshot($snapshot), 409,
@@ -92,6 +98,7 @@ final class RaPurchaseOrderDispatchController extends Controller
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit($request, $shop, 'po.email_prepared', ['purchase_order_id' => $id, 'dispatch_id' => $dispatchId,
+                'cover_note' => $data['cover_note'] !== null,
                 'supplier_id' => $context['supplier']->id, 'reviewed_previous_dispatch_id' => $reviewedId, 'message_sent' => false]);
             return (int) $dispatchId;
         }, 3);
@@ -170,7 +177,7 @@ final class RaPurchaseOrderDispatchController extends Controller
             if ($saved->status !== 'prepared') return ['claimed' => false];
             abort_unless($this->canSend(), 409, 'Supplier email sending is unavailable. Download the email draft or print the purchase order.');
             abort_unless($context['o']->status === 'submitted'
-                && hash_equals($saved->snapshot_sha256, $this->presentation->hash($this->presentation->snapshot($context))), 409,
+                && hash_equals($saved->snapshot_sha256, $this->presentation->hash($this->presentation->snapshot($context, $snapshot['cover_note'] ?? null))), 409,
                 'The purchase order or saved supplier contact changed. Prepare and review a fresh email.');
             $this->reviewPrevious($this->previousAttempt((int) $context['shop']->id, $id, $dispatch),
                 $saved->reviewed_previous_dispatch_id === null ? null : (int) $saved->reviewed_previous_dispatch_id,

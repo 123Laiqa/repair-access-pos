@@ -1,0 +1,74 @@
+{
+  "user": {
+    "id": 3,
+    "name": "Mo Manager",
+    "role": "manager",
+    "mfa": true
+  },
+  "shop": {
+    "id": 1,
+    "name": "Demo Phone Shop",
+    "mode": "retail"
+  },
+  "branches": [
+    {
+      "id": 1,
+      "name": "High Street",
+      "warehouse": false
+    },
+    {
+      "id": 2,
+      "name": "Market Hall",
+      "warehouse": false
+    }
+  ],
+  "active_branch_id": 1,
+  "needs_branch_choice": false,
+  "home": "overview",
+  "tiles": [
+    "sales_today",
+    "recent_activity",
+    "repairs_due",
+    "stock_alerts"
+  ],
+  "features": [
+    "retail-repairs",
+    "retail-buyback",
+    "retail-checkout",
+    "retail-accessories",
+    "retail-returns",
+    "retail-till",
+    "retail-stock",
+    "retail-procurement",
+    "retail-catalogue",
+    "retail-customers",
+    "retail-support",
+    "retail-trade",
+    "retail-corporate",
+    "retail-wholesale",
+    "retail-website",
+    "retail-hardware",
+    "retail-vat",
+    "royal-mail",
+    "repair-packaging",
+    "website-customer-receipts",
+    "website-merchandising",
+    "shared-catalogue",
+    "stock-requests",
+    "stock-warehouses",
+    "sound-alerts",
+    "gift-cards",
+    "loyalty-points",
+    "staff-commissions",
+    "repair-pickup-codes",
+    "repair-diagnostics",
+    "customer-display-signatures",
+    "accounting-sync",
+    "catalogue-api"
+  ],
+  "session": {
+    "id": 1,
+    "device": "Sample iPhone",
+    "expires_at": "2027-02-07T06:10:32+00:00"
+  }
+}

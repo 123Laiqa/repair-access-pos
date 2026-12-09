@@ -1,5 +1,6 @@
 @php
     $retailActive = $active ?? '';
+    $retailFlags = \App\Support\RaShopFeatures::states((int)auth()->user()->ra_shop_id);
     $retailTasks = [
         ['sell', 'Sell', 'ra.checkout'],
         ['sales', 'Sales & receipts', 'ra.invoices.index'],
@@ -7,6 +8,8 @@
         ['till', 'Till', 'ra.financial'],
         ['reports', 'Reports', 'ra.reports'],
     ];
+    $featureOf = ['sell' => 'retail-checkout', 'sales' => 'retail-checkout', 'returns' => 'retail-returns', 'till' => 'retail-till', 'reports' => 'retail-till'];
+    $retailTasks = array_values(array_filter($retailTasks, fn($task) => $retailFlags[$featureOf[$task[0]]]['enabled'] ?? false));
     if (!in_array(auth()->user()?->ra_role, ['owner', 'manager'], true)) {
         $retailTasks = array_filter($retailTasks, fn ($task) => $task[0] !== 'reports');
     }

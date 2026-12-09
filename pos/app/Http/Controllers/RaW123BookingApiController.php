@@ -36,11 +36,16 @@ class RaW123BookingApiController extends Controller
             'device_brand'=>['required','string','max:100'],
             'device_model'=>['required','string','max:130'],
             'issue'=>['required','string','min:10','max:3000'],
+            // S2–S4 optional fields; older clients that omit them keep working unchanged.
+            'service_method'=>['nullable','string','in:in_store,postal,collection,on_site'],
+            'appointment_at'=>['nullable','date'],
+            'payment_method'=>['nullable','string','max:20'],
+            'postcode'=>['nullable','string','max:12'],
         ]);
         $shopId=(int)$client->ra_shop_id;
         $branchId=(int)$data['branch_id'];
         if ($client->ra_branch_id!==null && (int)$client->ra_branch_id!==$branchId) return $this->respond(['error'=>'Branch not permitted'],403);
-        if (!DB::table('ra_branches')->where('id',$branchId)->where('ra_shop_id',$shopId)->where('is_active',1)->whereNull('deleted_at')->exists()) return $this->respond(['error'=>'Branch not permitted'],403);
+        if (!\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('id',$branchId)->where('ra_shop_id',$shopId)->where('is_active',1)->whereNull('deleted_at'))->exists()) return $this->respond(['error'=>'Branch not permitted'],403);
         $payload=[
             'branch_id'=>$branchId,
             'customer_name'=>trim($data['customer_name']),
@@ -50,6 +55,22 @@ class RaW123BookingApiController extends Controller
             'device_model'=>trim($data['device_model']),
             'issue'=>trim($data['issue']),
         ];
+        $extra=[];
+        if (!empty($data['service_method']) || !empty($data['appointment_at']) || !empty($data['payment_method'])) {
+            $method=$data['service_method'] ?? 'in_store';
+            $payload+=['service_method'=>$method,'appointment_at'=>$data['appointment_at'] ?? null,'payment_method'=>$data['payment_method'] ?? null,'postcode'=>$data['postcode'] ?? null];
+            // A completed earlier request with this ID is a replay: skip re-validation (its own slot is now taken).
+            $known=DB::table('ra_w123_booking_idempotency')->where('ra_shop_id',$shopId)->where('external_booking_id',$data['external_booking_id'])->whereNotNull('request_id')->exists();
+            if (!$known) {
+                $quote=app(\App\Services\RaServiceQuote::class)->quote($shopId,'repair',$method,['postcode'=>$data['postcode'] ?? null,'branch_id'=>$branchId]);
+                if (!$quote['available']) return $this->respond(['error'=>$quote['reason']],422);
+                $pay=app(\App\Services\RaPaymentMethods::class)->assertAllowed($shopId,'repair',$data['payment_method'] ?? null);
+                $slot=!empty($data['appointment_at']) ? app(\App\Services\RaWebsiteSettings::class)->assertSlot($shopId,$branchId,$data['appointment_at']) : null;
+                if ($method==='in_store' && !$slot) return $this->respond(['error'=>'Choose an appointment time.'],422);
+                $extra=['service_method'=>$method,'appointment_at'=>$slot?->format('Y-m-d H:i:s'),'payment_method'=>$pay,
+                    'payment_state'=>$pay ? \App\Services\RaPaymentMethods::stateFor($pay) : null,'fee_pence'=>$quote['fee_pence'],'fee_snapshot'=>json_encode($quote['snapshot'])];
+            }
+        }
         $fingerprint=hash('sha256',json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
         $externalId=$data['external_booking_id'];
         // Unique (shop, external ID) protects concurrent retries; a conflicting payload returns 409.
@@ -59,10 +80,17 @@ class RaW123BookingApiController extends Controller
         ]);
         if ($inserted) {
             try {
-                $result=DB::transaction(function () use ($shopId,$externalId,$fingerprint,$payload,$branchId) {
+                $result=DB::transaction(function () use ($shopId,$externalId,$fingerprint,$payload,$branchId,$extra) {
                     $entry=DB::table('ra_w123_booking_idempotency')->where('ra_shop_id',$shopId)->where('external_booking_id',$externalId)->lockForUpdate()->first();
                     if (!$entry || !hash_equals($entry->payload_hash,$fingerprint)) return ['conflict'=>true];
                     if ($entry->request_id!==null) return ['id'=>$entry->request_id,'replayed'=>true];
+                    if (!empty($extra['appointment_at'])) {
+                        // Re-check capacity under a branch lock so two concurrent bookings cannot overfill a slot.
+                        $branch=DB::table('ra_branches')->where('id',$branchId)->lockForUpdate()->first();
+                        $used=DB::table('ra_public_repair_requests')->where('ra_shop_id',$shopId)->where('ra_branch_id',$branchId)
+                            ->where('appointment_at',$extra['appointment_at'])->whereNotIn('status',['cancelled','rejected'])->count();
+                        if ($used >= (int)$branch->slot_capacity) throw ValidationException::withMessages(['appointment_at'=>'That time slot is no longer available. Please choose another.']);
+                    }
                     $reference='WEB-'.strtoupper(Str::random(12));
                     $id=DB::table('ra_public_repair_requests')->insertGetId([
                         'ra_shop_id'=>$shopId,'ra_branch_id'=>$branchId,'reference'=>$reference,
@@ -70,7 +98,7 @@ class RaW123BookingApiController extends Controller
                         'customer_email'=>$payload['customer_email'],'device_brand'=>$payload['device_brand'],
                         'device_model'=>$payload['device_model'],'issue'=>$payload['issue'],
                         'status'=>'pending','created_at'=>now(),'updated_at'=>now()
-                    ]);
+                    ]+$extra);
                     DB::table('ra_w123_booking_idempotency')->where('id',$entry->id)->update(['request_id'=>$id,'updated_at'=>now()]);
                     return ['id'=>$id,'replayed'=>false,'reference'=>$reference];
                 },3);
@@ -88,6 +116,14 @@ class RaW123BookingApiController extends Controller
         if (!empty($result['conflict'])) return $this->respond(['error'=>'External booking ID conflict'],409);
         $booking=DB::table('ra_public_repair_requests')->where('id',$result['id'])->where('ra_shop_id',$shopId)->first(['id','reference','status']);
         if (!$booking) return $this->respond(['error'=>'Booking unavailable'],503);
+        if (!$result['replayed']) {
+            try {
+                app(\App\Services\RaBookingCopies::class)->send($shopId,$branchId,'api',(int)$booking->id,(string)$booking->reference,'repair',$payload['customer_email'],
+                    ['Customer'=>$payload['customer_name'],'Phone'=>$payload['customer_phone'],'Email'=>$payload['customer_email'],
+                     'Device'=>trim($payload['device_brand'].' '.$payload['device_model']),'Issue'=>$payload['issue'],
+                     'Method'=>$extra['service_method'] ?? '','Appointment'=>$extra['appointment_at'] ?? '']);
+            } catch (\Throwable $e) { report($e); }
+        }
         return $this->respond(['data'=>['id'=>(int)$booking->id,'reference'=>$booking->reference,'status'=>$booking->status], 'meta'=>['replayed'=>(bool)$result['replayed']]],$result['replayed']?200:201);
     }
 }
