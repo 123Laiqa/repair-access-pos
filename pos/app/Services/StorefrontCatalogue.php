@@ -6,6 +6,9 @@ use App\Support\RaRepairServiceIdentity as Identity;
 final class StorefrontCatalogue {
     /** "web" for the website, "app" for the customer app: the app uses its own price when one is set. */
     public static string $channel = 'web';
+    /** 0125: shops can choose app items separately (ra_products.publish_app; null follows the website). */
+    private static ?bool $appChoice = null;
+    private static function appChoice(): bool { return self::$appChoice ??= \Illuminate\Support\Facades\Schema::hasColumn('ra_products','publish_app'); }
     public static function items(bool $allBranches = false, ?int $selectedBranch = null): array {
     // Existing clients receive the main branch unless they request a branch-aware catalogue.
     $shop = \App\Support\StorefrontTenant::shop();
@@ -21,7 +24,7 @@ final class StorefrontCatalogue {
         ->whereColumn('b.device_type_id','t.id')->get(['m.id','m.model','m.device_type_id','m.device_brand_id','t.name as category','b.name as brand'])->keyBy('id');
     $stock = DB::table('ra_products as p')->join('ra_catalog_product_details as d','d.product_id','=','p.id')
         ->join('ra_stocks as s','s.ra_product_id','=','p.id')->join('ra_catalog_categories as c','c.id','=','d.category_id')
-        ->where('p.publish_website',1)->where('p.is_active',1)->where('c.active',1)
+        ->when(self::$channel==='app' && self::appChoice(), fn($q)=>$q->whereRaw('COALESCE(p.publish_app, p.publish_website) = 1'), fn($q)=>$q->where('p.publish_website',1))->where('p.is_active',1)->where('c.active',1)
         ->whereIn('s.ra_branch_id',$branches)->whereIn('d.channel',['buy','accessories']);
     foreach (['p','c','s','d'] as $alias) $stock->where($alias.'.ra_shop_id',$shop);
     $items=[];
