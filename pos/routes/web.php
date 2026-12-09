@@ -223,6 +223,7 @@ require __DIR__.'/ra_retail_cart_lookup.php';
 require __DIR__.'/ra_bulk_sales.php';
 require __DIR__.'/ra_desktop_devices.php';
 require __DIR__.'/ra_mobile_staff.php';
+require __DIR__.'/ra_customer_market.php';
 
 // Shop owners register their customer website domains.
 require __DIR__.'/ra_website_domains.php';

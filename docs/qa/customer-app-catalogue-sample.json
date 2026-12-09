@@ -1,0 +1,93 @@
+{
+  "seller": {
+    "slug": "demo-phone-shop",
+    "name": "Demo Phone Shop",
+    "mainBranchId": 1,
+    "branches": [
+      {
+        "id": 1,
+        "name": "High Street",
+        "address": "",
+        "phone": null
+      },
+      {
+        "id": 2,
+        "name": "Market Hall",
+        "address": "",
+        "phone": null
+      }
+    ]
+  },
+  "items": [
+    {
+      "id": "stock-5",
+      "channel": "accessories",
+      "modelId": null,
+      "name": "Sample 20W USB-C Charger",
+      "brand": "Sample",
+      "cat": "Chargers",
+      "price": 17.99,
+      "stock": 6,
+      "branchStock": {
+        "1": 6
+      },
+      "serialized": false,
+      "storage": "",
+      "colour": null,
+      "grade": null,
+      "compatibleDevices": [],
+      "universal": true,
+      "models": [],
+      "seller": {
+        "slug": "demo-phone-shop",
+        "name": "Demo Phone Shop"
+      },
+      "availability": [
+        {
+          "branchId": 1,
+          "branch": "High Street",
+          "qty": 6
+        }
+      ]
+    },
+    {
+      "id": "stock-6",
+      "channel": "accessories",
+      "modelId": null,
+      "name": "Sample 2m Braided Cable",
+      "brand": "Sample",
+      "cat": "Chargers",
+      "price": 9.99,
+      "stock": 12,
+      "branchStock": {
+        "1": 12
+      },
+      "serialized": false,
+      "storage": "",
+      "colour": null,
+      "grade": null,
+      "compatibleDevices": [],
+      "universal": true,
+      "models": [],
+      "seller": {
+        "slug": "demo-phone-shop",
+        "name": "Demo Phone Shop"
+      },
+      "availability": [
+        {
+          "branchId": 1,
+          "branch": "High Street",
+          "qty": 12
+        }
+      ]
+    }
+  ],
+  "homeSections": {
+    "trending": null,
+    "more_than_phones": null
+  },
+  "delivery": {
+    "collection": true,
+    "ukDelivery": false
+  }
+}
