@@ -259,3 +259,4 @@ require __DIR__ . '/ra_dispatch_cutoffs.php';
 require __DIR__ . '/ra_sounds.php';
 require __DIR__ . '/ra_diagnostics.php';
 require __DIR__ . '/ra_display_signatures.php';
+require __DIR__ . '/ra_desktop.php';

@@ -48,6 +48,21 @@
         .ra-account-panel p { margin: 0 0 8px; }
         .ra-account-panel a { display: block; padding: 6px 0; }
         .ra-account-panel button { width: 100%; }
+        .ra-desktop { position: relative; }
+        .ra-desktop summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px;
+            min-height: 40px; border: 1px solid #b9d6f5; border-radius: 9px; padding: 6px 10px;
+            background: #eaf4ff; color: #1567bd; font-weight: 700; white-space: nowrap; }
+        .ra-desktop summary::-webkit-details-marker { display: none; }
+        .ra-desktop-panel { position: absolute; inset-inline-end: 0; top: calc(100% + 5px); width: max-content;
+            max-width: min(280px, 92vw); padding: 12px; z-index: 11; background: #fff; border: 1px solid var(--stroke);
+            border-radius: 12px; box-shadow: var(--shadow); }
+        .ra-desktop-panel ul { list-style: none; margin: 0 0 8px; padding: 0; }
+        .ra-desktop-panel li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+        .ra-desktop-panel li[data-recommended] { font-weight: 700; }
+        .ra-desktop-soon { color: var(--muted); font-size: 12px; }
+        @media (max-width:610px) { .ra-desktop .ra-desktop-long { display: none; }
+            .topbar { position: relative; } .ra-desktop { position: static; }
+            .ra-desktop-panel { top: calc(100% + 4px); left: 8px; right: 8px; inset-inline-end: 8px; width: auto; max-width: none; } }
         .ra-nav-search { margin: 0 8px 16px; }
         .ra-nav-search [role=status] { color: #526981; font-size: 12px; margin-top: 4px; }
         .ra-nav-search [role=status]:empty { display: none; }
@@ -473,6 +488,22 @@
                         Orders <span data-order-count aria-live="polite" aria-atomic="true"></span>
                     </a>
                     @endif
+                    @php($raDesktopBuilds = \App\Support\RaDesktopRelease::all())
+                    <details class="ra-desktop" data-ra-desktop>
+                        <summary aria-label="Download desktop app"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v11m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span class="ra-desktop-long">Download Desktop App</span></summary>
+                        <div class="ra-desktop-panel">
+                            <ul>
+                                @foreach($raDesktopBuilds as $b)
+                                <li data-os="{{ $b['os'] }}">
+                                    <span>{{ $b['label'] }}</span>
+                                    @if($b['available'])<a class="btn small" href="{{ route('ra.desktop.download', $b['os']) }}">Download {{ $b['version'] }}</a>
+                                    @else<span class="ra-desktop-soon">Coming soon</span>@endif
+                                </li>
+                                @endforeach
+                            </ul>
+                            <a href="{{ route('ra.desktop.index') }}">About the desktop app</a>
+                        </div>
+                    </details>
                     <details class="ra-account">
                         <summary aria-label="Account for {{ auth()->user()->name }}"><span class="avatar" aria-hidden="true">{{ strtoupper(substr(auth()->user()->name,0,1)) }}</span><span class="name">Account</span></summary>
                         <div class="ra-account-panel">
@@ -499,6 +530,26 @@
             </main>
         </div>
     </div>
+    <script>
+    (() => {
+        // Desktop app menu: put this computer's system first and close on outside click or Escape.
+        const ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+        const os = /win/i.test(ua) ? 'windows' : (/mac/i.test(ua) && !/iphone|ipad/i.test(navigator.userAgent) ? 'macos' : null);
+        if (os) {
+            document.querySelectorAll('.ra-desktop-panel li[data-os="' + os + '"]').forEach(li => {
+                li.setAttribute('data-recommended', '');
+                li.parentNode.prepend(li);
+            });
+            document.querySelectorAll('[data-ra-desktop-page] [data-os="' + os + '"] [data-ra-desktop-recommended]').forEach(el => { el.hidden = false; });
+        }
+        const menu = document.querySelector('[data-ra-desktop]');
+        if (!menu) return;
+        document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+        });
+    })();
+    </script>
     <script>
     (() => {
         const sidebar = document.getElementById('ra-sidebar');
