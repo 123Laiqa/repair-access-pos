@@ -7,23 +7,34 @@
 @include('ra.website_settings._style')
 <form class="card" method="post" action="{{ route('ra.website.settings.services.save') }}">@csrf
 <h2>Service options</h2>
-<table><thead><tr><th>Service</th>@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<th>{{ $ml }}</th>@endforeach</tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Service</th>@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<th>{{ $ml }}</th>@endforeach</tr></thead><tbody>
 @foreach(\App\Services\RaServiceQuote::WORKFLOWS as $w=>$wl)
 <tr><td>{{ $wl }}</td>@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<td>
 @if(isset($methods[$w][$m]))<label><input type="checkbox" aria-label="{{ $wl }} {{ $ml }}" name="methods[{{ $w }}][{{ $m }}][enabled]" value="1" @checked($methods[$w][$m]['enabled'])> On</label>
 <input type="hidden" name="methods[{{ $w }}][{{ $m }}][charge_enabled]" value="0"><label class="muted"><input type="checkbox" aria-label="Charge for {{ $wl }} {{ $ml }}" name="methods[{{ $w }}][{{ $m }}][charge_enabled]" value="1" @checked($methods[$w][$m]['charge_enabled'])> Charge</label>@else<span class="muted">—</span>@endif
 </td>@endforeach</tr>
 @endforeach
-</tbody></table>
+</tbody></table></div>
 <h2>Named charges</h2>
-<table><thead><tr><th>Charge</th><th>Label shown to customers</th><th>Price (£)</th><th>Active</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Charge</th><th>Label shown to customers</th><th>Price (£)</th><th>Active</th></tr></thead><tbody>
 @foreach($charges as $c)
 <tr><td>{{ \App\Services\RaServiceQuote::CHARGES[$c['key']] }}</td><td><input type="text" maxlength="120" aria-label="{{ $c['key'] }} label" name="charges[{{ $c['key'] }}][label]" value="{{ $c['label'] }}"></td>
 <td><input type="text" inputmode="decimal" aria-label="{{ $c['key'] }} price" name="charges[{{ $c['key'] }}][price]" value="{{ number_format($c['price_pence']/100,2,'.','') }}"></td>
 <td><input type="checkbox" aria-label="{{ $c['key'] }} active" name="charges[{{ $c['key'] }}][active]" value="1" @checked($c['active'])></td></tr>
 @endforeach
-</tbody></table>
+</tbody></table></div>
 <p class="muted">Sell-to-us charges are deducted from the offer; the customer is never charged.</p>
+<h2 id="return-postage">Return postage</h2>
+<div class="row"><label><input type="radio" name="postal_return_payer" value="customer" @checked(($returnPayer ?? 'customer')==='customer')> Customer pays return postage</label>
+<label><input type="radio" name="postal_return_payer" value="shop" @checked(($returnPayer ?? 'customer')==='shop')> Shop pays return postage</label></div>
+<p class="muted">Postal repair quotes show return postage as its own line before the customer confirms. When the shop pays, the line shows as included at £0. Royal Mail repair pickup is set up separately.</p>
+@if(isset($branchList) && $branchList->count())
+<h2 id="branch-fees">Branch prices</h2>
+<p class="muted">Leave a box empty to use the shop price above. Enter 0.00 for free at that branch. A charge must be active above to be used.</p>
+<div class="table-wrap"><table class="branch-fees"><thead><tr><th>Branch</th>@foreach(\App\Services\RaServiceQuote::BRANCH_CHARGES as $k)<th>{{ collect($charges)->firstWhere('key',$k)['label'] ?? \App\Services\RaServiceQuote::CHARGES[$k] }} (£)</th>@endforeach</tr></thead><tbody>
+@foreach($branchList as $b)<tr><td>{{ $b->name }}</td>@foreach(\App\Services\RaServiceQuote::BRANCH_CHARGES as $k)@php $bp = $branchCharges[$b->id][$k] ?? null; $sp = collect($charges)->firstWhere('key',$k)['price_pence'] ?? 0; @endphp<td><input type="text" inputmode="decimal" aria-label="{{ $b->name }} {{ $k }} price" name="branch_charges[{{ $b->id }}][{{ $k }}]" value="{{ $bp===null ? '' : number_format($bp/100,2,'.','') }}" placeholder="{{ number_format($sp/100,2,'.','') }}"></td>@endforeach</tr>@endforeach
+</tbody></table></div>
+@endif
 <h2>Distance and area charges</h2>
 <div class="row"><label><input type="radio" name="distance_fee_mode" value="replace" @checked($feeMode==='replace')> Area/distance charge replaces the named charge</label>
 <label><input type="radio" name="distance_fee_mode" value="add" @checked($feeMode==='add')> Add it on top of the named charge</label></div>
@@ -59,12 +70,15 @@
 <div class="card"><h2>Check a price</h2>
 <form id="qp" class="row"><select name="workflow" aria-label="Service">@foreach(\App\Services\RaServiceQuote::WORKFLOWS as $w=>$wl)<option value="{{ $w }}">{{ $wl }}</option>@endforeach</select>
 <select name="method" aria-label="Option">@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<option value="{{ $m }}">{{ $ml }}</option>@endforeach</select>
-<input type="text" name="postcode" placeholder="Postcode" aria-label="Postcode"><input type="text" name="town" placeholder="Town" aria-label="Town"><input type="number" step="0.1" name="miles" placeholder="Miles" aria-label="Miles"><button class="btn light" type="submit">Check</button></form>
+@if(isset($branchList) && $branchList->count() > 1)<select name="branch_id" aria-label="Branch"><option value="">Shop prices</option>@foreach($branchList as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select>@endif<input type="text" name="postcode" placeholder="Postcode" aria-label="Postcode"><input type="text" name="town" placeholder="Town" aria-label="Town"><input type="number" step="0.1" name="miles" placeholder="Miles" aria-label="Miles"><button class="btn light" type="submit">Check</button></form>
 <p id="qr" role="status"></p></div>
 <script>
 document.getElementById('qp').addEventListener('submit',async e=>{e.preventDefault();const p=new URLSearchParams(new FormData(e.target));for(const[k,v]of[...p])if(!v)p.delete(k);
 const r=await fetch('{{ route('ra.website.settings.services.quote') }}?'+p,{headers:{Accept:'application/json'}});const j=await r.json();const o=document.getElementById('qr');
-o.textContent=r.ok?(j.available?'£'+(j.fee_pence/100).toFixed(2)+' — '+(j.snapshot.parts.map(x=>x.label).join(' + ')||'no charge'):j.reason):(j.message||'Check the details.');});
+const gbp=v=>'£'+(v/100).toFixed(2);o.replaceChildren();
+if(!r.ok||!j.available){o.textContent=r.ok?j.reason:(j.message||'Check the details.');return;}
+const ul=document.createElement('ul');ul.className='quote-lines';for(const x of j.snapshot.parts){const li=document.createElement('li');li.textContent=x.label+': '+(x.type==='postal_return'&&x.payer==='shop'?'included (shop pays)':gbp(x.price_pence))+(x.source==='branch'?' · branch price':'');ul.append(li);}
+const t=document.createElement('strong');t.textContent='Total '+gbp(j.fee_pence)+(j.snapshot.parts.length?'':' (no charge)');o.append(ul,t);});
 </script>
 </div>
 @endsection

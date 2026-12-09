@@ -24,7 +24,11 @@ class RaServiceQuote
         'in_store_repair' => 'In-store repair', 'postal_repair' => 'Postal repair', 'collection_repair' => 'Collection repair',
         'on_site_repair' => 'Repair at your address', 'sell_by_post' => 'Sell by post', 'sell_collection' => 'Sell by collection',
         'buy_by_post' => 'Buy by post', 'buy_collection' => 'Buy by collection', 'accessory_postage' => 'Accessory postage',
+        'postal_return' => 'Return postage (postal repairs)',
     ];
+    /** Q19: flat fees a branch may price differently from the shop. */
+    public const BRANCH_CHARGES = ['collection_repair', 'on_site_repair', 'postal_repair', 'postal_return'];
+    public const RETURN_PAYERS = ['customer' => 'Customer pays return postage', 'shop' => 'Shop pays return postage'];
     public const BOOKING_TYPES = ['collect_my_device' => 'Collect my device', 'fix_at_my_address' => 'Fix at my address'];
     public const MAX_BAND_MILES = 500;
 
@@ -97,6 +101,71 @@ class RaServiceQuote
             foreach ($rows as $k => $r) DB::table('ra_service_charges')->updateOrInsert(['ra_shop_id' => $shopId, 'charge_key' => $k], $r + ['updated_at' => now(), 'created_at' => now()]);
             $this->audit($actor, $shopId, 'website.service_charges_saved', ['keys' => array_keys($rows)]);
         });
+    }
+
+    // ---------- Q19 branch fees and postal return ----------
+
+    private static function branchTable(): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasTable('ra_branch_service_charges');
+    }
+
+    /** [branch_id => [charge_key => price_pence]] for the shop's branches. */
+    public function branchCharges(int $shopId): array
+    {
+        if (!self::branchTable()) return [];
+        $out = [];
+        foreach (DB::table('ra_branch_service_charges')->where('ra_shop_id', $shopId)->get() as $r) $out[(int) $r->ra_branch_id][$r->charge_key] = (int) $r->price_pence;
+        return $out;
+    }
+
+    /** $in: [branch_id => [charge_key => price string]]; a blank price means "use the shop price". */
+    public function saveBranchCharges(int $shopId, array $in, ?int $actor = null): void
+    {
+        if (!self::branchTable()) return;
+        $branches = DB::table('ra_branches')->where('ra_shop_id', $shopId)->whereNull('deleted_at')->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $rows = [];
+        foreach ($in as $branchId => $charges) {
+            if (!is_array($charges)) continue;
+            if (!in_array((int) $branchId, $branches, true)) throw ValidationException::withMessages(['branch_charges' => 'Unknown branch.']);
+            foreach ($charges as $key => $price) {
+                if (!in_array($key, self::BRANCH_CHARGES, true)) throw ValidationException::withMessages(['branch_charges' => 'Unknown charge.']);
+                if (trim((string) $price) === '') continue;
+                $rows[] = ['ra_branch_id' => (int) $branchId, 'charge_key' => $key, 'price_pence' => self::pence($price, "branch_charges.$branchId.$key")];
+            }
+        }
+        DB::transaction(function () use ($shopId, $in, $rows, $actor, $branches) {
+            $touched = array_values(array_intersect(array_map('intval', array_keys($in)), $branches));
+            DB::table('ra_branch_service_charges')->where('ra_shop_id', $shopId)->whereIn('ra_branch_id', $touched)->delete();
+            foreach ($rows as $r) DB::table('ra_branch_service_charges')->insert($r + ['ra_shop_id' => $shopId, 'created_at' => now(), 'updated_at' => now()]);
+            $this->audit($actor, $shopId, 'website.branch_service_charges_saved', ['branches' => $touched, 'count' => count($rows)]);
+        });
+    }
+
+    public function returnPayer(int $shopId): string
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'postal_return_payer')) return 'customer';
+        $v = DB::table('ra_shops')->where('id', $shopId)->value('postal_return_payer');
+        return isset(self::RETURN_PAYERS[$v]) ? $v : 'customer';
+    }
+
+    public function setReturnPayer(int $shopId, string $payer): void
+    {
+        if (!isset(self::RETURN_PAYERS[$payer])) throw ValidationException::withMessages(['postal_return_payer' => 'Choose who pays return postage.']);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'postal_return_payer')) DB::table('ra_shops')->where('id', $shopId)->update(['postal_return_payer' => $payer]);
+    }
+
+    /** Shop charge row with the branch price applied when the branch has its own. Null when the charge is not active. */
+    private function namedCharge(int $shopId, string $key, ?int $branchId): ?array
+    {
+        $named = DB::table('ra_service_charges')->where(['ra_shop_id' => $shopId, 'charge_key' => $key, 'active' => 1])->first();
+        if (!$named) return null;
+        $price = (int) $named->price_pence; $source = 'shop';
+        if ($branchId && in_array($key, self::BRANCH_CHARGES, true) && self::branchTable()) {
+            $b = DB::table('ra_branch_service_charges')->where(['ra_shop_id' => $shopId, 'ra_branch_id' => $branchId, 'charge_key' => $key])->value('price_pence');
+            if ($b !== null) { $price = (int) $b; $source = 'branch'; }
+        }
+        return ['label' => $named->label, 'price_pence' => $price, 'source' => $source];
     }
 
     public function bands(int $shopId, string $type): array
@@ -268,8 +337,10 @@ class RaServiceQuote
 
         $parts = [];
         $key = self::chargeKey($workflow, $method);
-        $named = $key ? DB::table('ra_service_charges')->where(['ra_shop_id' => $shopId, 'charge_key' => $key, 'active' => 1])->first() : null;
-        if ($cfg->charge_enabled && $named) $parts[] = ['type' => 'named_charge', 'key' => $key, 'label' => $named->label, 'price_pence' => (int) $named->price_pence];
+        $branchId = isset($ctx['branch_id']) && (int) $ctx['branch_id'] > 0 ? (int) $ctx['branch_id'] : null;
+        if ($branchId && !DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', $branchId)->exists()) $branchId = null;
+        $named = $key ? $this->namedCharge($shopId, $key, $branchId) : null;
+        if ($cfg->charge_enabled && $named) $parts[] = ['type' => 'named_charge', 'key' => $key, 'label' => $named['label'], 'price_pence' => $named['price_pence'], 'source' => $named['source']];
 
         $type = self::bookingType($method);
         $distance = null;
@@ -322,9 +393,18 @@ class RaServiceQuote
             if ($feeMode === 'replace') $parts = array_values(array_filter($parts, fn ($p) => $p['type'] !== 'named_charge'));
             $parts[] = $distance;
         }
+        // Q19: postal repairs list return postage as its own line. The customer pays by default; when the shop
+        // pays, the line is shown at £0 so the customer can see return postage is included.
+        $returnPayer = null;
+        if ($workflow === 'repair' && $method === 'postal' && $cfg->charge_enabled && ($ret = $this->namedCharge($shopId, 'postal_return', $branchId))) {
+            $returnPayer = $this->returnPayer($shopId);
+            $parts[] = ['type' => 'postal_return', 'key' => 'postal_return', 'label' => $ret['label'], 'source' => $ret['source'],
+                'payer' => $returnPayer, 'price_pence' => $returnPayer === 'customer' ? $ret['price_pence'] : 0, 'list_price_pence' => $ret['price_pence']];
+        }
         $fee = array_sum(array_column($parts, 'price_pence'));
         return ['available' => true, 'fee_pence' => $fee, 'reason' => null, 'snapshot' => [
-            'workflow' => $workflow, 'method' => $method, 'fee_mode' => $feeMode, 'parts' => $parts, 'total_pence' => $fee,
+            'workflow' => $workflow, 'method' => $method, 'branch_id' => $branchId, 'fee_mode' => $feeMode, 'parts' => $parts, 'total_pence' => $fee,
+            'postal_return_payer' => $returnPayer,
             // For sell-to-us any service fee is deducted from the offer; the customer is never charged.
             'direction' => $workflow === 'sell' ? 'deduct_from_offer' : 'charge', 'quoted_at' => now()->toIso8601String(),
         ]];
