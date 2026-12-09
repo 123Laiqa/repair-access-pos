@@ -1,0 +1,195 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\RaBranch;
+use App\Models\RaShop;
+use App\Models\User;
+use App\Services\RaPrivacyLock;
+use App\Services\RaTotp;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+/** 0110 staff mobile API foundation: sign-in with two-step, context switcher, revocation. Synthetic data only. */
+class RaMobileStaffApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+    private RaShop $shop; private RaBranch $front; private RaBranch $back; private RaBranch $store;
+    private User $owner; private User $cashier; private User $tech; private User $noMfa;
+    private int $step = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['ra_mobile_staff.enabled' => true]);
+        $this->shop = RaShop::create(['name' => 'Mobile Shop', 'slug' => 'mobile-shop', 'contact_email' => 'm@example.test', 'status' => 'approved']);
+        $this->front = RaBranch::create(['ra_shop_id' => $this->shop->id, 'name' => 'Front', 'is_active' => true]);
+        $this->back = RaBranch::create(['ra_shop_id' => $this->shop->id, 'name' => 'Back', 'is_active' => true]);
+        $this->store = RaBranch::create(['ra_shop_id' => $this->shop->id, 'name' => 'Store', 'is_active' => true]);
+        DB::table('ra_branches')->where('id', $this->store->id)->update(['is_warehouse' => true]);
+        $this->owner = $this->user('m-owner@example.test', 'owner');
+        $this->cashier = $this->user('m-cash@example.test', 'cashier', [$this->front]);
+        $this->tech = $this->user('m-tech@example.test', 'technician', [$this->front, $this->back]);
+        $this->noMfa = $this->user('m-nomfa@example.test', 'cashier', [$this->front], false);
+    }
+
+    private function user(string $email, string $role, array $branches = [], bool $mfa = true): User
+    {
+        $u = User::create(['name' => strtok($email, '@'), 'email' => $email, 'password' => 'test-password-123456', 'ra_shop_id' => $this->shop->id, 'ra_role' => $role, 'ra_status' => 'active']);
+        if ($mfa) $u->forceFill(['mfa_secret' => self::SECRET, 'mfa_enabled_at' => now(), 'mfa_recovery_codes' => [hash('sha256', 'ABCDE-12345')]])->save();
+        foreach ($branches as $b) DB::table('ra_branch_user')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $b->id, 'user_id' => $u->id, 'created_at' => now(), 'updated_at' => now()]);
+        return $u;
+    }
+
+    private function code(): string
+    {
+        // Each sign-in in a test uses the next 30-second window, so a code is never reused.
+        $this->travel(31)->seconds();
+        $alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; $bits = '';
+        foreach (str_split(self::SECRET) as $c) $bits .= str_pad(decbin(strpos($alpha, $c)), 5, '0', STR_PAD_LEFT);
+        $key = implode('', array_map(fn ($b) => chr(bindec($b)), str_split($bits, 8)));
+        $h = hash_hmac('sha1', pack('J', intdiv(now()->timestamp, 30)), $key, true);
+        $o = ord($h[19]) & 15;
+        return str_pad((string) (((ord($h[$o]) & 0x7f) << 24 | ord($h[$o + 1]) << 16 | ord($h[$o + 2]) << 8 | ord($h[$o + 3])) % 1000000), 6, '0', STR_PAD_LEFT);
+    }
+
+    private function signIn(User $u, string $platform = 'ios'): string
+    {
+        $challenge = $this->postJson('/api/v1/staff/auth/login', ['email' => $u->email, 'password' => 'test-password-123456', 'device_name' => 'Test phone', 'platform' => $platform])
+            ->assertOk()->assertJsonPath('mfa_required', true)->json('challenge_token');
+        return $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $challenge, 'code' => $this->code()])->assertOk()->json('token');
+    }
+
+    private function api(string $token)
+    {
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        return $this->withHeader('Authorization', 'Bearer '.$token);
+    }
+
+    public function test_off_unless_enabled(): void
+    {
+        config(['ra_mobile_staff.enabled' => false]);
+        $this->postJson('/api/v1/staff/auth/login', ['email' => 'x@example.test', 'password' => 'x', 'device_name' => 'p', 'platform' => 'ios'])->assertNotFound();
+    }
+
+    public function test_sign_in_needs_password_and_two_step_for_every_role(): void
+    {
+        $this->postJson('/api/v1/staff/auth/login', ['email' => $this->cashier->email, 'password' => 'wrong-password', 'device_name' => 'p', 'platform' => 'ios'])
+            ->assertStatus(401)->assertJsonPath('error', 'invalid_credentials');
+        $this->postJson('/api/v1/staff/auth/login', ['email' => $this->noMfa->email, 'password' => 'test-password-123456', 'device_name' => 'p', 'platform' => 'android'])
+            ->assertStatus(403)->assertJsonPath('error', 'mfa_setup_required');
+        $challenge = $this->postJson('/api/v1/staff/auth/login', ['email' => $this->cashier->email, 'password' => 'test-password-123456', 'device_name' => 'Counter phone', 'platform' => 'android'])->json('challenge_token');
+        foreach (range(1, 5) as $_) $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $challenge, 'code' => '000000'])->assertStatus(422);
+        // After five wrong codes the challenge is dead, even with the right code.
+        $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $challenge, 'code' => $this->code()])->assertStatus(401);
+        $this->assertSame(0, DB::table('ra_mobile_sessions')->count());
+        // A recovery code works once.
+        $c2 = $this->postJson('/api/v1/staff/auth/login', ['email' => $this->cashier->email, 'password' => 'test-password-123456', 'device_name' => 'Counter phone', 'platform' => 'android'])->json('challenge_token');
+        $token = $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $c2, 'code' => 'abcde-12345'])->assertOk()->json('token');
+        $this->assertMatchesRegularExpression('/^ramob_[A-Za-z0-9_-]{48}$/', $token);
+        $this->assertSame(hash('sha256', $token), DB::table('ra_mobile_sessions')->value('token_hash'));
+        $c3 = $this->postJson('/api/v1/staff/auth/login', ['email' => $this->cashier->email, 'password' => 'test-password-123456', 'device_name' => 'x', 'platform' => 'ios'])->json('challenge_token');
+        $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $c3, 'code' => 'ABCDE-12345'])->assertStatus(422);
+    }
+
+    public function test_a_code_used_once_cannot_sign_in_again(): void
+    {
+        $code = $this->code();
+        $c1 = $this->postJson('/api/v1/staff/auth/login', ['email' => $this->tech->email, 'password' => 'test-password-123456', 'device_name' => 'a', 'platform' => 'ios'])->json('challenge_token');
+        $c2 = $this->postJson('/api/v1/staff/auth/login', ['email' => $this->tech->email, 'password' => 'test-password-123456', 'device_name' => 'b', 'platform' => 'ios'])->json('challenge_token');
+        $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $c1, 'code' => $code])->assertOk();
+        $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $c2, 'code' => $code])->assertStatus(422);
+    }
+
+    public function test_context_follows_role_branch_and_features(): void
+    {
+        $owner = $this->signIn($this->owner);
+        $ctx = $this->api($owner)->getJson('/api/v1/staff/context')->assertOk()->json();
+        $this->assertSame(['Back', 'Front', 'Store'], array_column($ctx['branches'], 'name'));
+        $this->assertTrue($ctx['needs_branch_choice']);
+        $this->assertSame([], $ctx['tiles']);
+        $ctx = $this->api($owner)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->store->id])->assertOk()->json();
+        $this->assertSame('warehouse', $ctx['home']);
+        $ctx = $this->api($owner)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->front->id])->assertOk()->json();
+        $this->assertSame('overview', $ctx['home']);
+        $this->assertContains('sales_today', $ctx['tiles']);
+
+        $cash = $this->signIn($this->cashier, 'android');
+        $ctx = $this->api($cash)->getJson('/api/v1/staff/context')->assertOk()->json();
+        $this->assertSame([(int) $this->front->id], array_column($ctx['branches'], 'id'));
+        $this->assertSame((int) $this->front->id, $ctx['active_branch_id']); // only one branch: chosen for them
+        $this->assertSame('counter', $ctx['home']);
+        $this->assertNotContains('sales_today', $ctx['tiles']);
+        $this->api($cash)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->back->id])->assertForbidden();
+
+        $tech = $this->signIn($this->tech);
+        $ctx = $this->api($tech)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->back->id])->assertOk()->json();
+        $this->assertSame('jobs', $ctx['home']);
+        $this->api($tech)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->store->id])->assertForbidden();
+    }
+
+    public function test_account_changes_end_every_phone_session(): void
+    {
+        $t1 = $this->signIn($this->cashier);
+        $t2 = $this->signIn($this->tech);
+        $t3 = $this->signIn($this->owner);
+        $this->cashier->forceFill(['password' => Hash::make('a-new-password-123456')])->save();
+        $this->api($t1)->getJson('/api/v1/staff/context')->assertStatus(401);
+        $this->assertSame('account_changed', DB::table('ra_mobile_sessions')->where('user_id', $this->cashier->id)->value('revoke_reason'));
+        $this->tech->forceFill(['ra_role' => 'cashier'])->save();
+        $this->api($t2)->getJson('/api/v1/staff/context')->assertStatus(401);
+        $this->owner->forceFill(['mfa_secret' => null, 'mfa_enabled_at' => null])->save();
+        $this->api($t3)->getJson('/api/v1/staff/context')->assertStatus(401);
+    }
+
+    public function test_idle_and_absolute_expiry(): void
+    {
+        $t = $this->signIn($this->cashier);
+        $this->travel(15)->days();
+        $this->api($t)->getJson('/api/v1/staff/context')->assertStatus(401);
+        $this->assertSame('expired', DB::table('ra_mobile_sessions')->value('revoke_reason'));
+    }
+
+    public function test_privacy_lock_blocks_phones(): void
+    {
+        $t = $this->signIn($this->cashier);
+        DB::table('ra_shop_locks')->insert(['ra_shop_id' => $this->shop->id, 'active_shop_id' => $this->shop->id, 'status' => 'locked', 'website_offline' => false, 'locked_by' => $this->owner->id, 'locked_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        RaPrivacyLock::flush();
+        $this->api($t)->getJson('/api/v1/staff/context')->assertStatus(423);
+    }
+
+    public function test_people_sign_out_their_own_phones_and_the_owner_any_in_the_shop(): void
+    {
+        $cash = $this->signIn($this->cashier);
+        $tech = $this->signIn($this->tech);
+        $techSession = (int) DB::table('ra_mobile_sessions')->where('user_id', $this->tech->id)->value('id');
+        // A cashier cannot sign out someone else's phone, from the app or the web.
+        $this->api($cash)->postJson('/api/v1/staff/sessions/'.$techSession.'/revoke')->assertNotFound();
+        $this->app['auth']->forgetGuards(); $this->flushHeaders();
+        $this->actingAs($this->cashier)->post('/account/phones/'.$techSession.'/sign-out')->assertNotFound();
+        $this->actingAs($this->cashier)->get('/account/phones')->assertOk()->assertSee('Test phone')->assertDontSee('m-tech');
+        $this->actingAs($this->owner)->get('/account/phones')->assertOk()->assertSee('m-tech')->assertSee('m-cash');
+        $this->actingAs($this->owner)->post('/account/phones/'.$techSession.'/sign-out')->assertRedirect();
+        $this->api($tech)->getJson('/api/v1/staff/context')->assertStatus(401);
+        // Sign out from the app itself.
+        $this->api($cash)->postJson('/api/v1/staff/auth/logout')->assertOk();
+        $this->api($cash)->getJson('/api/v1/staff/context')->assertStatus(401);
+        $this->assertSame(2, DB::table('ra_audit_logs')->where('action', 'mobile.session_revoked')->count());
+    }
+
+    public function test_another_shops_owner_cannot_see_or_end_these_sessions(): void
+    {
+        $this->signIn($this->cashier);
+        $other = RaShop::create(['name' => 'Other', 'slug' => 'other-m', 'contact_email' => 'o@example.test', 'status' => 'approved']);
+        $otherOwner = User::create(['name' => 'Other Owner', 'email' => 'other-m@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $other->id, 'ra_role' => 'owner', 'ra_status' => 'active']);
+        $id = (int) DB::table('ra_mobile_sessions')->value('id');
+        $this->actingAs($otherOwner)->get('/account/phones')->assertOk()->assertDontSee('m-cash');
+        $this->actingAs($otherOwner)->post('/account/phones/'.$id.'/sign-out')->assertNotFound();
+        $this->assertNull(DB::table('ra_mobile_sessions')->value('revoked_at'));
+    }
+}
