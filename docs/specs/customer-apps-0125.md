@@ -1,6 +1,6 @@
 # Customer apps (brief 0125): shared marketplace app and shop-branded apps
 
-Status: **scoping only.** This changes no code and activates nothing: no marketplace, payment, fee, billing or store release.
+Status: **G1–G4, G7 (link page and QR), G8 and G9 built** behind `RA_CUSTOMER_MARKET_ENABLED` (off by default), tested with two synthetic shops (`RaCustomerMarketTest`, staging screenshots 85–88). Not built yet: G5 marketplace sign-in (accounts stay per seller), G6 trade access in the app (trade prices are never exposed), G10 branded builds, G11 push, the app clients and the fee types. No marketplace, payment, fee, billing or store release is activated.
 It sits on the roadmap after the current queue, as a third product separate from Soft Access CRM (staff) and Repair Access POS (shop users).
 
 The two options:
