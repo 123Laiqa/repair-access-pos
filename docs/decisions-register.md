@@ -19,7 +19,7 @@ says otherwise: no merge, production deployment or live activation follows from 
 | Q-POSACC-3 | Daily sales summaries per branch and tax code, with drill-down to source transactions, correct refund/credit treatment and idempotent exports | Staging | 2026-12-09 0532 | POS accounting |
 | Q-POSACC-4 | One accounting provider per shop at a time | Staging | 2026-12-09 0532 | POS accounting |
 | Q-POSACC-5 | Retail only in phase 1; trade and corporate invoices excluded | Staging | 2026-12-09 0532 | POS accounting |
-| Q-POSACC-1 | Simulated provider tests first; real testing later with a Xero test organisation first, QuickBooks after; developer credentials only via secure setup; no connection now | Staging | 2026-12-09 0051 | POS accounting |
+| Q-POSACC-1 | Simulated provider tests first; real testing later with a Xero test organisation first, QuickBooks after; developer credentials only via secure setup; no connection now. **Deferred 2026-12-09 0136:** leave Xero for later; keep simulated work in staging; no developer app, organisation, credentials, enabling or sync until Abbas asks to resume | Staging | 2026-12-09 0051, 0136 | POS accounting |
 | Q-POSACC-6 | Accounting off for all plans during testing; optional paid add-on later (pricing, billing, activation not approved) | Staging | 2026-12-09 0051 | POS accounting |
 | Q-DSK-1 | Scope Windows and macOS signing; buy nothing until the pilot build is ready and the cost is separately approved; no unsigned or fake links | Scoping | 2026-12-09 0051 | Desktop POS |
 | Q-DSK-2 | Offline authorisation 12 hours by default; per-shop 4, 12 or 24 hours; an already-offline till can't receive a lock immediately (shown to the owner) | Staging | 2026-12-09 0051 | Desktop POS, Privacy Lock |
@@ -48,7 +48,7 @@ says otherwise: no merge, production deployment or live activation follows from 
 
 - Any purchase: code-signing certificates (Q-DSK-1), relay provider and spending cap (Q-SUP-1).
 - Prices and billing: website subscription GBP price (Q-WEB-2), accounting add-on (Q-POSACC-6).
-- Provider test connections: Xero test organisation and secure-setup credentials (Q-POSACC-1).
+- Provider test connections: Xero test organisation and secure-setup credentials (Q-POSACC-1). Deferred by Abbas (0136); not to be raised again until Abbas asks to resume.
 - DNS change for the test website host (Q-WEB-1).
 - Live payroll, paid holiday and statutory/contractual leave handling (Q-PAY-1).
 - Every merge, production deployment and live activation.
