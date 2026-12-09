@@ -1,0 +1,13 @@
+@php($raRenewal = auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner', 'manager'], true) && \App\Services\RaWebsiteRenewal::installed() ? app(\App\Services\RaWebsiteRenewal::class)->row((int) auth()->user()->ra_shop_id) : null)
+@if($raRenewal && in_array($raRenewal->status, ['past_due', 'suspended'], true))
+<div class="notice error ra-renewal" role="alert">
+    @if($raRenewal->status === 'past_due')
+        <b>Your website renewal payment did not go through.</b>
+        Please update your payment by {{ \Illuminate\Support\Carbon::parse($raRenewal->grace_ends_at, 'UTC')->setTimezone('Europe/London')->format('l j F') }} to keep your website online.
+    @else
+        <b>Your website is showing "Temporarily unavailable" to visitors</b> because the renewal payment was not received.
+    @endif
+    Your POS keeps working as normal.
+    @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.billing'))<a href="{{ route('ra.billing') }}">Billing</a>@endif
+</div>
+@endif
