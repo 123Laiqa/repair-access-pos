@@ -96,6 +96,7 @@ class RaPrivacyLock
             $sessions = Schema::hasTable('sessions') ? DB::table('sessions')->whereIn('user_id', $users)->delete() : 0;
             $grants = DB::table('ra_support_access_grants')->where('ra_shop_id', $shop)->whereIn('status', ['approved', 'pending'])
                 ->update(['status' => 'revoked', 'revoked_by' => $owner->id, 'revoked_at' => now(), 'updated_at' => now()]);
+            app(RaLiveSupport::class)->endAllFor($shop, null, 'privacy_lock');
             $id = DB::table('ra_shop_locks')->insertGetId([
                 'ra_shop_id' => $shop, 'active_shop_id' => $shop, 'status' => 'locked', 'website_offline' => $websiteOffline,
                 'reason' => $reason !== null && trim($reason) !== '' ? mb_substr(trim($reason), 0, 500) : null,

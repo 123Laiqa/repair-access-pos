@@ -4,7 +4,7 @@
 @section('content')
     <div class="pagehead">
         <div><div class="eyebrow">Repair Access · Super Admin</div><h1>Platform overview</h1><p class="sub">Manage shop onboarding, approvals and account status.</p></div>
-        <div class="actions"><a class="btn light" href="{{ route('ra.master.manage') }}">Master catalogue &amp; gallery</a> <a class="btn light" href="{{ route('ra.admin.privacy_locks') }}">Privacy locks</a> <a href="#new-shop" class="btn">＋ Create shop</a></div>
+        <div class="actions"><a class="btn light" href="{{ route('ra.master.manage') }}">Master catalogue &amp; gallery</a> <a class="btn light" href="{{ route('ra.admin.privacy_locks') }}">Privacy locks</a>@if(\App\Services\RaLiveSupport::enabled()) <a class="btn light" href="{{ route('ra.admin.live_support') }}">Live support</a>@endif <a href="#new-shop" class="btn">＋ Create shop</a></div>
     </div>
     <div class="grid">
         <div class="stat"><span class="stat-icon">▣</span><div class="label">Total shops</div><strong>{{ $totalShops }}</strong><span class="hint">Registered on platform</span></div>
