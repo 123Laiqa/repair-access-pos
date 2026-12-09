@@ -120,7 +120,7 @@ class RaStripeStockReservationService
                 ->where('ra_branch_id', $branchId)
                 ->where('ra_product_id', $productId)
                 ->where('status', 'reserved')
-                ->sum('quantity');
+                ->sum('quantity') + \App\Support\RaStockRequestHolds::held((int) $shopId, (int) $branchId, (int) $productId);
 
             if (!$stock ||
                 (int) $stock->quantity - $held < $item['quantity']) {

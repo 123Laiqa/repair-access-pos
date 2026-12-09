@@ -69,7 +69,13 @@ requested ──approve (full/part)──▶ approved ──dispatch──▶ in
    double submission.
 2. **Approve.** Source branch approves each line: full, **partial** (fewer units,
    reason required) or zero. Rejecting the whole request needs a reason.
-   Approval does **not** move stock.
+   Approval does **not** move stock, but it **holds** the approved quantity at the
+   source (Q-STK-3, decided 2026-12-09 0051): approval is refused if that much is
+   not free, and held units can't be sold in store or online, removed, counted
+   below, or approved for another request. The hold is used up at dispatch,
+   released on reject or cancel, and stops counting after `hold_days` (default 7);
+   the hourly `ra:stock-holds:expire` job records the release. An approved
+   request whose hold expired can still be dispatched if the stock is free.
 3. **Dispatch.** Source branch sends the approved quantities. Stock is checked and
    **deducted from the source** at this moment; serial-tracked items need the
    exact serials. Each line becomes a record in the existing `ra_stock_transfers`
@@ -101,6 +107,8 @@ branch and quantities.
 - `ra_stock_transfers.ra_stock_request_id` (nullable) to link the existing
   transfer row.
 - Feature definitions and plan entitlement rows for the three switches.
+- `ra_stock_request_holds` (Q-STK-3): request, sending branch, product, quantity,
+  status held/consumed/released, released_reason, expires_at.
 
 Rollback: drop the two new tables and two new columns; feature rows removed.
 Existing transfers keep working throughout.
@@ -147,8 +155,8 @@ In-POS only (sidebar badge and list). **No emails** in the first version.
   *confirm receipt* for their own branch, but cannot approve or dispatch.
 - **Q2. Partial fills.** Default: yes, the source can send fewer than asked,
   with a reason. The rest is closed, not left open as a back-order.
-- **Q3. Reserve on approval.** Default: no. Stock is only taken at dispatch, so
-  an approved-but-unsent request does not block sales at the source.
+- **Q3. Reserve on approval.** ~~Default: no.~~ **Decided (Q-STK-3): yes**, hold at
+  approval, release on cancellation or expiry. Built, see section 5 step 2.
 - **Q4. Auto-request at low stock.** Not in the first version (existing
   low-stock thresholds could suggest a request later).
 
@@ -158,6 +166,7 @@ In-POS only (sidebar badge and list). **No emails** in the first version.
 |---|---|
 | Switches, warehouse flag, tables, request → approve → dispatch → receive, dispute settlement, in-transit totals, audit | **Built** — `RaStockRequests`, `/pos/stock-requests/*` (JSON), 13 tests |
 | A warehouse can never be the main branch | **Built** |
-| Screens (section 7) | **Blocked: needs an approved design.** The JSON endpoints are ready for them. |
+| Q-STK-3 hold at approval: refused when not free, counted in checkout, online orders, adjustments, counts, transfers, supplier returns, stock files and the inventory screen; release on reject/cancel/expiry | **Built** — `RaStockRequestHolds`, 4 more tests (17 total) |
+| Screens (section 7) | **Next (Claude designs in the existing POS style, per the 8 Dec ownership decision).** The JSON endpoints are ready. |
 | Hide warehouses from the public website, booking forms, storefront branch pickers and shop APIs | **Built** — `RaPublicBranches`; a warehouse may still dispatch UK delivery orders and cannot be a website's default branch. |
 | Sidebar badge | With the screens. |

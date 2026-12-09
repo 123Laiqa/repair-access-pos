@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Support\RaShopFeatures;
+use App\Support\RaStockRequestHolds;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -142,6 +143,7 @@ final class RaStockRequests
                 if ($qty < (int) $l->requested_qty && $reason === '') throw ValidationException::withMessages(['reasons' => 'Give a reason when sending fewer than requested.']);
                 DB::table('ra_stock_request_lines')->where('id', $l->id)->update(['approved_qty' => $qty, 'approval_reason' => $reason !== '' ? mb_substr($reason, 0, 250) : null, 'updated_at' => now()]);
                 $total += $qty;
+                if ($qty > 0) $this->hold($shop, $r, (int) $l->ra_product_id, $qty);
             }
             if ($total === 0) throw ValidationException::withMessages(['approved' => 'Approve at least one unit, or reject the request.']);
             $this->move($r, 'approved', $u);
@@ -156,6 +158,7 @@ final class RaStockRequests
             $this->expect($r, ['requested', 'approved']);
             if (trim($reason) === '') throw ValidationException::withMessages(['reason' => 'Give a reason for rejecting.']);
             $this->close($r, 'rejected', $u, $reason);
+            $this->release($r, 'rejected');
             $this->audit($shop, $u, 'stock.request.rejected', ['request_id' => $r->id]);
         }, source: true);
     }
@@ -168,6 +171,7 @@ final class RaStockRequests
             $own = $mine->contains((int) $r->requesting_branch_id) && ((int) $r->created_by === (int) $u->id || in_array($u->ra_role, ['owner', 'manager'], true));
             if (!$own && $u->ra_role !== 'owner') throw new HttpException(403, 'Only the requesting branch can cancel.');
             $this->close($r, 'cancelled', $u, $reason !== '' ? $reason : 'Cancelled by requester');
+            $this->release($r, 'cancelled');
             $this->audit($shop, $u, 'stock.request.cancelled', ['request_id' => $r->id]);
         });
     }
@@ -187,7 +191,8 @@ final class RaStockRequests
                 if (!$p) throw ValidationException::withMessages(['lines' => 'A product no longer exists.']);
                 $stock = $this->stockRow($shop, (int) $r->source_branch_id, (int) $p->id);
                 $held = (int) DB::table('ra_stripe_stock_reservations')->where('ra_shop_id', $shop)->where('ra_branch_id', $r->source_branch_id)
-                    ->where('ra_product_id', $p->id)->where('status', 'reserved')->lockForUpdate()->sum('quantity');
+                    ->where('ra_product_id', $p->id)->where('status', 'reserved')->lockForUpdate()->sum('quantity')
+                    + RaStockRequestHolds::held($shop, (int) $r->source_branch_id, (int) $p->id, (int) $r->id, true);
                 if ((int) $stock->quantity - $held < $qty) {
                     throw ValidationException::withMessages(['lines' => "Not enough {$p->name} at the sending branch (available ".max(0, (int) $stock->quantity - $held).", needed {$qty})."]);
                 }
@@ -212,6 +217,8 @@ final class RaStockRequests
                 ]);
                 DB::table('ra_stock_request_lines')->where('id', $l->id)->update(['ra_stock_transfer_id' => $transfer, 'updated_at' => now()]);
             }
+            if (\Illuminate\Support\Facades\Schema::hasTable('ra_stock_request_holds')) DB::table('ra_stock_request_holds')->where('ra_stock_request_id', $r->id)
+                ->where('status', 'held')->update(['status' => 'consumed', 'updated_at' => now()]);
             $this->move($r, 'in_transit', $u, 'dispatched');
             $this->audit($shop, $u, 'stock.request.dispatched', ['request_id' => $r->id, 'units' => (int) $lines->sum('approved_qty')]);
         }, source: true, sourceRoles: ['owner', 'manager']);
@@ -291,6 +298,7 @@ final class RaStockRequests
         if (!$r) throw new HttpException(404, 'Not found.');
         $r->lines = DB::table('ra_stock_request_lines as l')->join('ra_products as p', 'p.id', '=', 'l.ra_product_id')
             ->where('l.ra_stock_request_id', $id)->orderBy('l.id')->get(['l.*', 'p.name as product_name', 'p.sku', 'p.serialized'])->all();
+        $r->holds = DB::table('ra_stock_request_holds')->where('ra_stock_request_id', $id)->get(['ra_product_id', 'quantity', 'status', 'released_reason', 'expires_at'])->keyBy('ra_product_id')->all();
         unset($r->request_token);
         return $r;
     }
@@ -360,6 +368,46 @@ final class RaStockRequests
     {
         DB::table('ra_stock_requests')->where('id', $r->id)->update(['state' => $state, 'closed_by' => $u->id, 'closed_at' => now(),
             'close_reason' => mb_substr(trim($reason), 0, 500), 'updated_at' => now()]);
+    }
+
+    /**
+     * Q-STK-3: hold the approved quantity at the sending branch now, so sales, online orders and
+     * other requests cannot take it before dispatch. Fails if that much is not free.
+     */
+    private function hold(int $shop, object $r, int $product, int $qty): void
+    {
+        $p = DB::table('ra_products')->where('ra_shop_id', $shop)->where('id', $product)->lockForUpdate()->first();
+        if (!$p) throw ValidationException::withMessages(['lines' => 'A product no longer exists.']);
+        $stock = $this->stockRow($shop, (int) $r->source_branch_id, $product);
+        $online = (int) DB::table('ra_stripe_stock_reservations')->where('ra_shop_id', $shop)->where('ra_branch_id', $r->source_branch_id)
+            ->where('ra_product_id', $product)->where('status', 'reserved')->lockForUpdate()->sum('quantity');
+        $free = (int) $stock->quantity - $online - RaStockRequestHolds::held($shop, (int) $r->source_branch_id, $product, (int) $r->id, true);
+        if ($free < $qty) {
+            throw ValidationException::withMessages(['approved' => "Only ".max(0, $free)." {$p->name} free at the sending branch. Approve fewer with a reason, or reject."]);
+        }
+        DB::table('ra_stock_request_holds')->updateOrInsert(['ra_stock_request_id' => $r->id, 'ra_product_id' => $product], [
+            'ra_shop_id' => $shop, 'ra_branch_id' => $r->source_branch_id, 'quantity' => $qty, 'status' => 'held', 'released_reason' => null,
+            'expires_at' => now()->addDays(max(1, (int) config('ra_stock_requests.hold_days', 7))), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    private function release(object $r, string $why): void
+    {
+        DB::table('ra_stock_request_holds')->where('ra_stock_request_id', $r->id)->where('status', 'held')
+            ->update(['status' => 'released', 'released_reason' => $why, 'updated_at' => now()]);
+    }
+
+    /** Record releases for holds whose time ran out. They already stopped counting at expires_at. */
+    public static function expireHolds(): int
+    {
+        $rows = DB::table('ra_stock_request_holds')->where('status', 'held')->where('expires_at', '<=', now())->get(['id', 'ra_shop_id', 'ra_stock_request_id']);
+        foreach ($rows as $h) {
+            $n = DB::table('ra_stock_request_holds')->where('id', $h->id)->where('status', 'held')->update(['status' => 'released', 'released_reason' => 'expired', 'updated_at' => now()]);
+            if ($n) DB::table('ra_audit_logs')->insert(['ra_shop_id' => $h->ra_shop_id, 'actor_id' => null, 'action' => 'stock.request.hold_expired',
+                'details' => json_encode(['request_id' => (int) $h->ra_stock_request_id, 'hold_id' => (int) $h->id]), 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return $rows->count();
     }
 
     /** @return list<array{0:object,1:object}> */

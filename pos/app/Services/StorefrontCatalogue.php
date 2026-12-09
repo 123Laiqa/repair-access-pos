@@ -31,11 +31,12 @@ final class StorefrontCatalogue {
         ->where('status','reserved')->whereIn('ra_product_id',$productRows->pluck('id'))
         ->groupBy('ra_product_id','ra_branch_id')->selectRaw('ra_product_id, ra_branch_id, SUM(quantity) AS held')
         ->get()->keyBy(fn($r)=>$r->ra_product_id.':'.$r->ra_branch_id);
+    $requestHolds=\App\Support\RaStockRequestHolds::byProductBranch((int)$shop,(array)$branches,$productRows->pluck('id')->all());
     foreach ($productRows->groupBy('id') as $rows) {
         $p = $rows->first();
         $branchStock = [];
         foreach ($rows as $row) {
-            $held = $reserved->get($row->id.':'.$row->stock_branch)->held ?? 0;
+            $held = ($reserved->get($row->id.':'.$row->stock_branch)->held ?? 0) + ($requestHolds[$row->id.':'.$row->stock_branch] ?? 0);
             $branchStock[(int)$row->stock_branch] = max(0,(int)$row->quantity-(int)$held);
         }
         $largest = max($branchStock);
