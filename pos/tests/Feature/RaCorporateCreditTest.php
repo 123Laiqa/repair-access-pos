@@ -27,6 +27,7 @@ class RaCorporateCreditTest extends TestCase
         DB::table('ra_shops')->insert([['id' => 1, 'status' => 'approved'], ['id' => 2, 'status' => 'approved']]);
         foreach ([
             '2026_11_02_230000_create_ra_corporate_pilot.php',
+            '2026_11_02_230300_create_ra_corporate_closeouts.php',
             '2026_11_02_230400_create_ra_corporate_billing_decisions.php',
             '2026_11_02_230500_create_ra_corporate_invoice_preparations.php',
             '2026_11_02_230600_create_ra_corporate_finance_handovers.php',
@@ -155,6 +156,46 @@ class RaCorporateCreditTest extends TestCase
         $this->actingAs($this->owner)->post("/pos/corporate/accounts/{$this->accountId}/credit/payments", ['preparation_id' => $p2, 'paid_on' => now()->addDay()->toDateString()])
             ->assertSessionHasErrors('paid_on');
         $this->assertSame(1, DB::table('ra_corporate_credit_settlements')->count());
+    }
+
+    private function closedBatch(?string $amountExVat): int
+    {
+        $batch = DB::table('ra_corporate_batches')->insertGetId(['shop_id' => 1, 'account_id' => $this->accountId, 'reference' => 'DONE-'.($amountExVat ?? 'x'), 'status' => 'closed', 'created_by' => 201, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_corporate_closeouts')->insert(['shop_id' => 1, 'batch_id' => $batch, 'closed_by' => 201, 'handover_reference' => 'HO', 'closed_at' => now()->subDays(90), 'created_at' => now(), 'updated_at' => now()]);
+        if ($amountExVat !== null) DB::table('ra_corporate_billing_drafts')->insert(['shop_id' => 1, 'batch_id' => $batch, 'description' => 'Synthetic work', 'amount_ex_vat' => $amountExVat, 'vat_rate' => 20, 'created_by' => 201, 'created_at' => now(), 'updated_at' => now()]);
+        return $batch;
+    }
+
+    /** Q09-a/b: completed but unbilled work is shown for information and never blocks; unpaid prepared invoices do. */
+    public function test_unbilled_completed_work_is_information_only(): void
+    {
+        $this->enable(7, '100.00');
+        $this->closedBatch('500.00');   // £600.00 incl. VAT, closed 90 days ago, far over the limit and terms
+        $this->closedBatch(null);        // no billing draft yet: unpriced
+        $s = app(RaCorporateCredit::class)->status(1, $this->account());
+        $this->assertCount(2, $s['unbilled']);
+        $this->assertSame(60000, $s['unbilled_minor']);
+        $this->assertSame(1, $s['unbilled_unpriced']);
+        $this->assertSame(0, $s['outstanding']);
+        $this->assertFalse($s['over_limit']);
+        $this->assertFalse($s['blocked']);
+        $this->book()->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->get("/pos/corporate/accounts/{$this->accountId}")->assertOk()
+            ->assertSee('Completed, not yet invoiced')->assertSee('£600.00')->assertSee('Not priced yet');
+
+        // once a batch is prepared as an invoice it leaves the information list and counts towards the block
+        $prep = $this->invoice(15000, now()->subDays(1)->toDateTimeString());
+        $s = app(RaCorporateCredit::class)->status(1, $this->account());
+        $this->assertCount(2, $s['unbilled']);
+        $this->assertSame(15000, $s['outstanding']);
+        $this->assertTrue($s['blocked']);
+        $prepBatch = DB::table('ra_corporate_invoice_preparations')->where('id', $prep)->value('batch_id');
+        DB::table('ra_corporate_closeouts')->insert(['shop_id' => 1, 'batch_id' => $prepBatch, 'closed_by' => 201, 'handover_reference' => 'HO', 'closed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertCount(2, app(RaCorporateCredit::class)->status(1, $this->account())['unbilled']);
+        // another shop's closed work never shows
+        $other = DB::table('ra_corporate_batches')->insertGetId(['shop_id' => 2, 'account_id' => $this->accountId, 'status' => 'closed', 'created_by' => 202, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_corporate_closeouts')->insert(['shop_id' => 2, 'batch_id' => $other, 'closed_by' => 202, 'handover_reference' => 'X', 'closed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertCount(2, app(RaCorporateCredit::class)->status(1, $this->account())['unbilled']);
     }
 
     public function test_cashier_and_other_shop_cannot_change_credit_or_record_payments(): void

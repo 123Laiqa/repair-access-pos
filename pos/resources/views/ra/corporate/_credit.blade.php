@@ -30,5 +30,16 @@
         @else<form method="POST" action="{{ route('ra.corporate.credit.payment',$account->id) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin:0">@csrf<input type="hidden" name="preparation_id" value="{{ $inv['id'] }}"><input type="date" name="paid_on" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required style="width:auto"><input name="reference" maxlength="120" placeholder="Reference" style="width:120px"><button class="btn light">Record payment</button></form>@endif</td></tr>
   @empty<tr><td colspan="6">No prepared invoices for this account yet.</td></tr>@endforelse
   </tbody></table></div>
+  <h3 style="margin-top:18px">Completed, not yet invoiced <span class="muted" style="font-weight:400;font-size:13px">(for information, never blocks a booking)</span></h3>
+  @if($credit['unbilled'])
+  <p class="muted" style="margin:4px 0 8px">{{ count($credit['unbilled']) }} closed batch{{ count($credit['unbilled'])===1?'':'es' }} · {{ $m($credit['unbilled_minor']) }} in billing drafts @if($credit['unbilled_unpriced']) · {{ $credit['unbilled_unpriced'] }} not priced yet @endif</p>
+  <div class="table-wrap"><table class="credit-lines"><thead><tr><th>Batch</th><th>Closed</th><th>Draft amount</th></tr></thead><tbody>
+  @foreach($credit['unbilled'] as $u)
+    <tr><td><a href="{{ route('ra.corporate.batch',$u['batch_id']) }}">#{{ $u['batch_id'] }}</a>@if($u['reference']) <span class="muted">{{ $u['reference'] }}</span>@endif</td>
+      <td>{{ \Carbon\Carbon::parse($u['closed_on'])->format('j M Y') }}</td>
+      <td>@if($u['gross_minor']===null)<span class="muted">Not priced yet</span>@else{{ $m($u['gross_minor']) }} <span class="muted">incl. VAT, draft</span>@endif</td></tr>
+  @endforeach
+  </tbody></table></div>
+  @else<p class="muted" style="margin:4px 0 0">No completed work waiting for an invoice.</p>@endif
 </div>
 <style>@media (max-width:610px){.grid.credit-stats{grid-template-columns:1fr!important}}@media (max-width:700px){table.credit-lines{min-width:0}table.credit-lines thead{display:none}table.credit-lines tr{display:block;border-bottom:1px solid #e5e7eb;padding:8px 0}table.credit-lines td{display:block;border:0;padding:3px 0}}</style>
