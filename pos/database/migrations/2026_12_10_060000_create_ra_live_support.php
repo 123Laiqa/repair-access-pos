@@ -16,9 +16,9 @@ return new class extends Migration {
                 $t->string('code_hash', 64)->index();
                 $t->string('status', 16)->default('waiting');          // waiting | live | ended
                 $t->unsignedBigInteger('viewer_id')->nullable();       // Soft Access staff member who joined
-                $t->timestamp('consented_at');
-                $t->timestamp('join_by');
-                $t->timestamp('expires_at');
+                $t->dateTime('consented_at');
+                $t->dateTime('join_by');
+                $t->dateTime('expires_at');
                 $t->timestamp('joined_at')->nullable();
                 $t->timestamp('last_frame_at')->nullable();
                 $t->timestamp('ended_at')->nullable();
@@ -35,7 +35,7 @@ return new class extends Migration {
                 $t->string('actor_type', 16);                          // shop | staff | system
                 $t->unsignedBigInteger('actor_id')->nullable();
                 $t->json('details')->nullable();
-                $t->timestamp('created_at');
+                $t->dateTime('created_at');
             });
         }
     }

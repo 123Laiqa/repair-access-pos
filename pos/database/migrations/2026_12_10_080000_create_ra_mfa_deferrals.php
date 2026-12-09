@@ -14,8 +14,8 @@ return new class extends Migration {
             $t->unsignedBigInteger('user_id')->index();
             $t->unsignedBigInteger('ra_shop_id')->index();
             $t->unsignedBigInteger('granted_by');
-            $t->timestamp('starts_at');                 // the account's creation time
-            $t->timestamp('expires_at');                // starts_at + 7 days; never moved
+            $t->dateTime('starts_at');                 // the account's creation time
+            $t->dateTime('expires_at');                // starts_at + 7 days; never moved
             $t->string('reason', 300)->nullable();
             $t->timestamp('ended_at')->nullable();
             $t->string('end_reason', 16)->nullable();   // enrolled | revoked | expired
