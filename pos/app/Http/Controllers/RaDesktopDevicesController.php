@@ -44,7 +44,8 @@ class RaDesktopDevicesController extends Controller
             ->where('o.ra_shop_id', $u->ra_shop_id)->whereIn('o.ra_branch_id', $branchIds)->where('o.status', '!=', 'needs_review')
             ->orderByDesc('o.id')->limit(20)->get(['o.*', 'd.name as device_name']);
         $hours = $this->devices->offlineHours((int) $u->ra_shop_id);
-        return view('ra.desktop-devices.index', compact('branches', 'devices', 'review', 'recent', 'hours'));
+        $pins = $this->devices->pinStatus((int) $u->ra_shop_id, $branchIds, $u->ra_role === 'owner');
+        return view('ra.desktop-devices.index', compact('branches', 'devices', 'review', 'recent', 'hours', 'pins'));
     }
 
     public function approve(Request $r)
