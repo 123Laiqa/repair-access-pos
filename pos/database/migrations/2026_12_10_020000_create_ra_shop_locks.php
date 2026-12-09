@@ -17,7 +17,7 @@ return new class extends Migration {
             $t->boolean('website_offline')->default(false);
             $t->string('reason', 500)->nullable();
             $t->unsignedBigInteger('locked_by');
-            $t->timestamp('locked_at');
+            $t->dateTime('locked_at');
             $t->unsignedInteger('sessions_ended')->default(0);
             $t->unsignedInteger('grants_revoked')->default(0);
             // Restore step 1 (Soft Access staff): callback to the number on file + owner code.

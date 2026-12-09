@@ -17,7 +17,7 @@ return new class extends Migration {
             $t->unsignedInteger('quantity');
             $t->string('status', 12)->default('held'); // held, consumed (dispatched), released
             $t->string('released_reason', 20)->nullable(); // cancelled, rejected, expired
-            $t->timestamp('expires_at');
+            $t->dateTime('expires_at');
             $t->timestamps();
             $t->unique(['ra_stock_request_id', 'ra_product_id'], 'ra_sr_holds_request_product');
             $t->index(['ra_shop_id', 'ra_branch_id', 'ra_product_id', 'status'], 'ra_sr_holds_lookup');

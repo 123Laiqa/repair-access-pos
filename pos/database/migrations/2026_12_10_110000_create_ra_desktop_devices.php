@@ -48,7 +48,7 @@ return new class extends Migration {
             $t->string('kind', 24); // cash_sale | repair_intake
             $t->string('payload_hash', 64);
             $t->text('payload');
-            $t->timestamp('created_offline_at');
+            $t->dateTime('created_offline_at');
             $t->string('status', 16); // posted | needs_review | rejected | resolved
             $t->string('message', 500)->nullable();
             $t->unsignedBigInteger('ra_sale_id')->nullable();
