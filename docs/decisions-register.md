@@ -24,6 +24,12 @@ says otherwise: no merge, production deployment or live activation follows from 
 | Q-DSK-1 | Scope Windows and macOS signing; buy nothing until the pilot build is ready and the cost is separately approved; no unsigned or fake links | Scoping | 2026-12-09 0051 | Desktop POS |
 | Q-DSK-2 | Offline authorisation 12 hours by default; per-shop 4, 12 or 24 hours; an already-offline till can't receive a lock immediately (shown to the owner) | Staging | 2026-12-09 0051 | Desktop POS, Privacy Lock |
 | Q-DSK-3 | First offline release: cached catalogue, cash sales, basic repair intake only; no offline card payments or refunds | Staging | 2026-12-09 0051 | Desktop POS |
+| Q-DSK-1 (build) | Build and test Windows and macOS in parallel; prepare signing requirements alongside; buy nothing | Internal test builds | 2026-12-09 1921 | Desktop POS |
+| Q-DSK-4 | Each member of staff has their own offline till PIN, set while online; 12-hour default window kept | Staging, internal test builds | 2026-12-09 1921 | Desktop POS |
+| Q-MOB-1 | One shop per staff account for the pilot (replaces the 0110 multi-shop switcher for the pilot) | Staging | 2026-12-09 1921 | POS staff app |
+| Q-MOB-2 | Two-step sign-in for staff on mobile; access limited to assigned branches and features | Staging | 2026-12-09 1921 | POS staff app |
+| Q-MOB-3 | React Native with Expo for the Android and iOS POS staff pilot; one app per platform for retail and trade staff; CRM staff and customer apps stay separate. Code is in `mobile/staff` for now and can move to its own repository | Staging, internal test builds | 2026-12-09 1921 | POS staff app |
+| Q-CAP-3 | One customer login across shops; each seller's records private; each checkout routed to one shop. No pricing or branded-release decision | Staging (flag off live) | 2026-12-09 1921 | Customer marketplace |
 | Q-LCK-1 | Restore needs a callback to the owner's number on file, verification by code or MFA, and approval by a second authorised Soft Access staff member | Staging | 2026-12-09 0051 | Privacy Lock |
 | Q-LCK-2 | Public website stays up by default; separate owner checkbox to take it offline | Staging | 2026-12-09 0051 | Privacy Lock |
 | Q-WEB-1 | Verify the cPanel account and server for the test website host and plan a separate staging document root; live POS untouched; no DNS change until the target is verified and separately approved | Verification | 2026-12-09 0051 | Website provisioning |
@@ -58,8 +64,4 @@ says otherwise: no merge, production deployment or live activation follows from 
 
 | ID | Question | Raised | Recommendation |
 |---|---|---|---|
-| Q-DSK-4 | Offline staff identity on desktop tills | 0161 | A: till PIN |
-| Q-MOB-1 | Do staff work across more than one shop? | 0162 | Not for the pilot |
-| Q-MOB-2 | Two-step mandatory on mobile for cashiers/technicians? | 0162 | Yes |
-| Q-MOB-3 | Mobile framework and repository | 0162 | React Native (Expo), separate repo |
-| Q-CAP-1 to 6 | Customer apps: publication approval, discovery, sign-in, pricing, branded pilot, stack | 0163 | See `docs/specs/customer-apps-0125.md` §7 |
+| Q-CAP-1, 2, 4, 5, 6 | Customer apps: publication approval, discovery, pricing, branded pilot, stack (Q-CAP-3 decided 1921) | 0163 | See `docs/specs/customer-apps-0125.md` §7 |
