@@ -566,7 +566,7 @@ new file mode 100644
 index 0000000..735bdfa
 --- /dev/null
 +++ b/crm/database/migrations/2026_12_10_000000_create_finance_accounts.php
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,55 @@
 +<?php
 +
 +use Illuminate\Database\Migrations\Migration;
@@ -613,9 +613,10 @@ index 0000000..735bdfa
 +    public function down(): void
 +    {
 +        Schema::table('expenses', function (Blueprint $table) {
++            // MySQL: the foreign key uses the unique index, so drop the key first.
++            $table->dropForeign(['cost_template_id']);
 +            $table->dropUnique(['cost_template_id', 'period_key']);
-+            $table->dropConstrainedForeignId('cost_template_id');
-+            $table->dropColumn('period_key');
++            $table->dropColumn(['cost_template_id', 'period_key']);
 +        });
 +        Schema::dropIfExists('finance_periods');
 +        Schema::dropIfExists('cost_templates');
