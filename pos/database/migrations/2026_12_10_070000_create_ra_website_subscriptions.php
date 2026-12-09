@@ -30,7 +30,7 @@ return new class extends Migration {
                 $t->string('provider_event_id', 120)->nullable()->unique();
                 $t->unsignedBigInteger('actor_id')->nullable();
                 $t->string('note', 500)->nullable();
-                $t->timestamp('created_at');
+                $t->dateTime('created_at');
             });
         }
     }
