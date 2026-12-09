@@ -52,3 +52,7 @@ says otherwise: no merge, production deployment or live activation follows from 
 - DNS change for the test website host (Q-WEB-1).
 - Live payroll, paid holiday and statutory/contractual leave handling (Q-PAY-1).
 - Every merge, production deployment and live activation.
+
+## Open question IDs
+
+None as of the 2026-12-09 0051 note.
