@@ -1,14 +1,33 @@
 {
-  "name": "repair-access-desktop-prototype",
-  "version": "0.0.1",
+  "name": "repair-access-till",
+  "productName": "Repair Access Till",
+  "version": "0.1.0",
   "private": true,
-  "description": "INTERNAL PROTOTYPE. Unsigned. Not for distribution (Q-DSK-1 signing is not approved).",
+  "description": "Repair Access desktop till. INTERNAL TEST BUILD: unsigned, not for public distribution (Q-DSK-1).",
+  "author": "Repair Access",
   "main": "main.js",
+  "raServerUrl": "",
   "scripts": {
     "test": "node test/till-client.test.js",
-    "start": "electron ."
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --x64 --arm64",
+    "dist:linux": "electron-builder --linux dir"
   },
   "devDependencies": {
-    "electron": "33.2.1"
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "uk.co.repairaccess.till",
+    "productName": "Repair Access Till",
+    "artifactName": "RepairAccessTill-${version}-${os}-${arch}-UNSIGNED-TEST.${ext}",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "src/**", "ui/**", "package.json"],
+    "asar": true,
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }], "signAndEditExecutable": false },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "deleteAppDataOnUninstall": false },
+    "mac": { "target": [{ "target": "zip", "arch": ["x64", "arm64"] }], "category": "public.app-category.business", "identity": null },
+    "linux": { "target": ["dir"] }
   }
 }

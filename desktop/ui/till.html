@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Repair Access Till</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<link rel="stylesheet" href="till.css"></head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">RA</span> Repair Access <span class="tag">Till</span></div>
+  <div class="top-meta" id="meta"></div>
+  <div class="top-actions"><span class="pill" id="conn">Checking…</span><button class="btn light small" id="signout" hidden>Sign out</button></div>
+</header>
+<div class="banner" id="banner" role="status" hidden></div>
+
+<main class="page" id="setup" hidden>
+  <section class="card narrow">
+    <div class="eyebrow">First start</div><h1>Set up this till</h1>
+    <p class="sub">An owner or manager approves this computer under <b>POS › Desktop tills</b>. Staff then sign in online as usual, and with their till PIN when the connection drops.</p>
+    <div class="field"><label for="server">POS address</label><input id="server" placeholder="https://pos.example.co.uk" autocomplete="off"></div>
+    <div class="field"><label for="tillname">Till name</label><input id="tillname" value="Counter 1" maxlength="80"></div>
+    <button class="btn" id="getcode">Get a pairing code</button>
+    <div id="pairing" hidden><p class="code" id="code"></p><p class="tiny" id="pairmsg">Enter this code in POS › Desktop tills within 15 minutes. This screen moves on by itself once it is approved.</p></div>
+  </section>
+</main>
+
+<main class="page" id="signin" hidden>
+  <div class="pagehead"><div><div class="eyebrow">Offline</div><h1>Who is working?</h1><p class="sub">Tap your name and enter your six-digit till PIN.</p></div></div>
+  <div class="staff-grid" id="staff"></div>
+  <p class="empty" id="nostaff" hidden>No one at this branch has set a till PIN yet. Staff set one under <b>Account › Till PIN</b> in the POS while online.</p>
+  <dialog id="pindlg"><form method="dialog" id="pinform">
+    <h2 id="pinwho"></h2><div class="dots" id="dots" aria-hidden="true"></div>
+    <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="Till PIN" class="pin-input">
+    <div class="pad" id="pad"></div><p class="error" id="pinerr" role="alert"></p>
+    <div class="actions"><button class="btn light" value="cancel" id="pincancel" type="button">Cancel</button><button class="btn" id="pinok" type="submit">Sign in</button></div>
+  </form></dialog>
+</main>
+
+<main class="page" id="work" hidden>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="sale" class="tab active">Cash sale</button>
+    <button role="tab" data-tab="repair" class="tab">Repair booking</button>
+    <button role="tab" data-tab="queue" class="tab">Queue <span class="count" id="qcount">0</span></button>
+  </nav>
+
+  <section id="tab-sale" class="tabpanel">
+    <div class="sale-grid">
+      <div class="card">
+        <div class="field"><label for="search">Find an item (name, SKU or barcode)</label><input id="search" placeholder="Scan or type…" autocomplete="off"></div>
+        <div class="products" id="products"></div>
+        <p class="tiny">Only untracked items can be sold offline. Phones and other IMEI items, card payments and refunds need the POS online.</p>
+      </div>
+      <div class="card basket">
+        <h2>Basket</h2><div id="lines" class="lines"></div>
+        <div class="total"><span>Total</span><strong id="total">£0.00</strong></div>
+        <div class="field"><label for="tendered">Cash taken (£)</label><input id="tendered" inputmode="decimal" placeholder="0.00"></div>
+        <div class="quick" id="quick"></div>
+        <div class="change"><span>Change</span><strong id="change">£0.00</strong></div>
+        <button class="btn wide" id="takecash" disabled>Take cash and record sale</button>
+        <button class="btn light wide small" id="clear">Clear basket</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-repair" class="tabpanel" hidden>
+    <form class="card" id="repairform" autocomplete="off">
+      <h2>Book a repair (offline)</h2>
+      <div class="form-grid">
+        <div class="field"><label for="cn">Customer name</label><input id="cn" required maxlength="120"></div>
+        <div class="field"><label for="cp">Phone</label><input id="cp" required maxlength="40" inputmode="tel"></div>
+                <div class="field"><label for="db">Brand</label><input id="db" required maxlength="100" placeholder="e.g. Apple"></div>
+        <div class="field"><label for="dm">Model</label><input id="dm" required maxlength="130" placeholder="e.g. iPhone 13"></div>
+        <div class="field"><label for="im">IMEI or serial (optional)</label><input id="im" maxlength="120"></div>
+        <div class="field full"><label for="ft">Fault</label><textarea id="ft" required maxlength="3000"></textarea></div>
+        <div class="field"><label for="qt">Quote (£)</label><input id="qt" required inputmode="decimal" placeholder="0.00"></div>
+      </div>
+      <p class="tiny">The ticket number is given when the till reconnects. Print or note the booking reference shown after saving.</p>
+      <button class="btn" type="submit">Save booking</button>
+    </form>
+  </section>
+
+  <section id="tab-queue" class="tabpanel" hidden>
+    <div class="card">
+      <div class="pagehead"><div><h2>Offline work</h2><p class="sub" id="qsub"></p></div><button class="btn soft" id="syncnow">Send now</button></div>
+      <div class="table-wrap"><table><thead><tr><th>Recorded</th><th>Type</th><th>Reference</th><th>Status</th></tr></thead><tbody id="qrows"></tbody></table></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="till.js"></script>
+</body></html>
