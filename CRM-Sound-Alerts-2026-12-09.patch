@@ -1,0 +1,554 @@
+diff --git a/crm/database/migrations/2026_12_09_220000_create_sound_settings.php b/crm/database/migrations/2026_12_09_220000_create_sound_settings.php
+new file mode 100644
+index 0000000..13b4627
+--- /dev/null
++++ b/crm/database/migrations/2026_12_09_220000_create_sound_settings.php
+@@ -0,0 +1,35 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++// Sound alerts for the Soft Access workspace: workspace defaults and each person's own choices.
++// Additive. Sound stays off until an administrator switches it on. Visual alerts are unchanged.
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('sound_defaults', function (Blueprint $t) {
++            $t->id();
++            $t->string('event', 32)->unique();
++            $t->boolean('enabled');
++            $t->foreignId('updated_by_user_id')->nullable()->constrained('users')->nullOnDelete();
++            $t->timestamps();
++        });
++        Schema::create('user_sound_prefs', function (Blueprint $t) {
++            $t->id();
++            $t->foreignId('user_id')->unique()->constrained('users')->cascadeOnDelete();
++            $t->boolean('muted')->default(false);
++            $t->string('volume', 8)->default('medium');
++            $t->json('events')->nullable(); // {"ticket-message": false, ...}; missing = follow the workspace default
++            $t->timestamps();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('user_sound_prefs');
++        Schema::dropIfExists('sound_defaults');
++    }
++};
+diff --git a/crm/app/Services/SoundAlerts.php b/crm/app/Services/SoundAlerts.php
+new file mode 100644
+index 0000000..40b75f6
+--- /dev/null
++++ b/crm/app/Services/SoundAlerts.php
+@@ -0,0 +1,114 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\Setting;
++use App\Models\User;
++use App\Models\WorkTask;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Sound alerts reuse events the CRM already records: ticket messages and assignments (audit log), task
++ * reassignments (audit log), task due reminders (activities) and day-plan check-ins (planner). Each event has a
++ * stable id so a browser plays it at most once, however many tabs are open. Visual alerts are not touched here.
++ */
++class SoundAlerts
++{
++    public const SWITCH = 'sounds.enabled';
++    public const EVENTS = [
++        'ticket-message' => ['name' => 'New message on my ticket', 'hint' => 'A shop or a colleague wrote on a ticket assigned to you.', 'default' => true, 'tone' => 'order'],
++        'ticket-assigned' => ['name' => 'Ticket assigned to me', 'hint' => 'A ticket was routed or assigned to you.', 'default' => true, 'tone' => 'alert'],
++        'task-assigned' => ['name' => 'Task assigned to me', 'hint' => 'Someone handed a task to you.', 'default' => true, 'tone' => 'alert'],
++        'task-reminder' => ['name' => 'Task due soon', 'hint' => 'One of your tasks is due soon.', 'default' => true, 'tone' => 'soft'],
++        'day-checkin' => ['name' => 'Day plan check-in', 'hint' => 'Your day plan asks whether a block is done.', 'default' => false, 'tone' => 'soft'],
++    ];
++    public const VOLUMES = ['low', 'medium', 'high'];
++    private const PER_KIND = 20;
++    /** Where each kind's events live. The cursor follows the newest row of the whole table, so events that only become
++     *  visible later (a ticket handed over, say) are never played as a backlog. */
++    private const TABLES = ['ticket-message' => 'audit_logs', 'ticket-assigned' => 'audit_logs', 'task-assigned' => 'audit_logs', 'task-reminder' => 'activities'];
++
++    public static function switchedOn(): bool
++    {
++        return Schema::hasTable('user_sound_prefs') && Setting::get(self::SWITCH) === '1';
++    }
++
++    public static function available(?User $u): bool
++    {
++        return $u !== null && $u->isActive() && self::switchedOn();
++    }
++
++    public static function prefs(User $u): array
++    {
++        $row = DB::table('user_sound_prefs')->where('user_id', $u->id)->first();
++        $events = $row && $row->events ? (array) json_decode($row->events, true) : [];
++        return ['muted' => (bool) ($row->muted ?? false), 'volume' => $row->volume ?? 'medium',
++            'events' => array_filter($events, fn ($v, $k) => isset(self::EVENTS[$k]) && is_bool($v), ARRAY_FILTER_USE_BOTH)];
++    }
++
++    public static function defaults(): array
++    {
++        $saved = DB::table('sound_defaults')->pluck('enabled', 'event')->map(fn ($v) => (bool) $v)->all();
++        return collect(self::EVENTS)->mapWithKeys(fn ($e, $k) => [$k => $saved[$k] ?? $e['default']])->all();
++    }
++
++    public static function plays(array $prefs, array $defaults, string $event): bool
++    {
++        return !$prefs['muted'] && ($prefs['events'][$event] ?? $defaults[$event]);
++    }
++
++    /**
++     * New events for this person since the cursor. Without a cursor only the cursor comes back, so opening a page
++     * never plays a backlog. Events you caused yourself never make a sound. Day-plan check-ins have no row id, so
++     * they are listed each time with an id that includes the prompt number; the browser plays each id once.
++     */
++    public static function feed(User $u, array $cursor): array
++    {
++        $prefs = self::prefs($u);
++        $defaults = self::defaults();
++        $next = [];
++        $events = [];
++        foreach (['ticket-message', 'ticket-assigned', 'task-assigned', 'task-reminder'] as $kind) {
++            $q = self::scope($u, $kind);
++            $next[$kind] = (int) DB::table(self::TABLES[$kind])->max('id');
++            if (!array_key_exists($kind, $cursor)) continue;
++            $rows = (clone $q)->where('e.id', '>', max(0, (int) $cursor[$kind]))->orderBy('e.id')->limit(self::PER_KIND)->pluck('e.id');
++            foreach ($rows as $id) $events[] = self::event($kind . ':' . $id, $kind, $prefs, $defaults);
++            if ($rows->count() === self::PER_KIND) $next[$kind] = (int) $rows->last();
++        }
++        if (Schema::hasTable('employee_day_blocks')) { // the first check only records these as already seen (browser side)
++            foreach (app(EmployeeDayPlanner::class)->reminders($u) as $block) {
++                $events[] = self::event('day-checkin:' . $block->id . ':' . (int) $block->prompt_count, 'day-checkin', $prefs, $defaults);
++            }
++        }
++        return ['cursor' => (object) $next, 'events' => $events, 'muted' => $prefs['muted'], 'volume' => $prefs['volume']];
++    }
++
++    private static function event(string $id, string $kind, array $prefs, array $defaults): array
++    {
++        return ['id' => $id, 'kind' => $kind, 'tone' => self::EVENTS[$kind]['tone'], 'sound' => self::plays($prefs, $defaults, $kind)];
++    }
++
++    /** Events of this kind addressed to this person and caused by someone else, as e.id. */
++    private static function scope(User $u, string $kind)
++    {
++        $notMe = fn ($q) => $q->where(fn ($w) => $w->whereNull('e.actor_user_id')->orWhere('e.actor_user_id', '!=', $u->id));
++        switch ($kind) {
++            case 'ticket-message':
++                return $notMe(DB::table('audit_logs as e')->join('tickets as t', 't.id', '=', 'e.auditable_id')
++                    ->where('e.action', 'ticket.message')->where('e.auditable_type', 'Ticket')->where('t.assigned_user_id', $u->id));
++            case 'ticket-assigned':
++                // Only while the ticket is still assigned to this person; an assignment that moved on stays silent.
++                return $notMe(DB::table('audit_logs as e')->join('tickets as t', 't.id', '=', 'e.auditable_id')
++                    ->whereIn('e.action', ['ticket.assigned', 'ticket.routed'])->where('e.auditable_type', 'Ticket')->where('t.assigned_user_id', $u->id));
++            case 'task-assigned':
++                return $notMe(DB::table('audit_logs as e')->join('work_tasks as w', 'w.id', '=', 'e.auditable_id')
++                    ->where('e.action', 'work.reassigned')->where('e.auditable_type', 'WorkTask')->where('w.owner_user_id', $u->id));
++            case 'task-reminder':
++                return DB::table('activities as e')->join('work_tasks as w', 'w.id', '=', 'e.subject_id')
++                    ->where('e.type', 'work.reminder')->where('e.subject_type', WorkTask::class)->where('w.owner_user_id', $u->id);
++        }
++        throw new \InvalidArgumentException($kind);
++    }
++}
+diff --git a/crm/app/Http/Controllers/SoundController.php b/crm/app/Http/Controllers/SoundController.php
+new file mode 100644
+index 0000000..6a63fd1
+--- /dev/null
++++ b/crm/app/Http/Controllers/SoundController.php
+@@ -0,0 +1,67 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\AuditLog;
++use App\Models\Setting;
++use App\Services\SoundAlerts;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\Rule;
++
++class SoundController extends Controller
++{
++    private function user(Request $r)
++    {
++        abort_unless(SoundAlerts::available($r->user()), 404);
++        return $r->user();
++    }
++
++    public function feed(Request $r)
++    {
++        $u = $this->user($r);
++        $cursor = array_map('intval', array_filter((array) $r->query('after', []), fn ($v, $k) => isset(SoundAlerts::EVENTS[$k]) && ctype_digit((string) $v), ARRAY_FILTER_USE_BOTH));
++        return response()->json(SoundAlerts::feed($u, $cursor))->header('Cache-Control', 'private, no-store');
++    }
++
++    public function mine(Request $r)
++    {
++        $u = $this->user($r);
++        return view('sounds.mine', ['prefs' => SoundAlerts::prefs($u), 'defaults' => SoundAlerts::defaults(), 'isAdmin' => $u->can_('admin.users')]);
++    }
++
++    public function saveMine(Request $r)
++    {
++        $u = $this->user($r);
++        $d = $r->validate(['muted' => ['required', 'boolean'], 'volume' => ['required', Rule::in(SoundAlerts::VOLUMES)],
++            'events' => ['sometimes', 'array'], 'events.*' => ['required', Rule::in(['default', 'on', 'off'])]]);
++        $events = [];
++        foreach ($d['events'] ?? [] as $k => $v) if (isset(SoundAlerts::EVENTS[$k]) && $v !== 'default') $events[$k] = $v === 'on';
++        DB::table('user_sound_prefs')->updateOrInsert(['user_id' => $u->id], ['muted' => (bool) $d['muted'], 'volume' => $d['volume'],
++            'events' => json_encode((object) $events), 'updated_at' => now(), 'created_at' => now()]);
++        return redirect()->route('sounds.mine')->with('ok', 'Your sound settings are saved. They apply on every device you sign in on.');
++    }
++
++    /** Administrators: switch sound alerts on for the workspace and choose the defaults. Works while switched off. */
++    public function admin(Request $r)
++    {
++        abort_unless($r->user()->can_('admin.users'), 403);
++        return view('sounds.admin', ['on' => SoundAlerts::switchedOn(), 'defaults' => SoundAlerts::defaults()]);
++    }
++
++    public function saveAdmin(Request $r)
++    {
++        $u = $r->user();
++        abort_unless($u->can_('admin.users'), 403);
++        $d = $r->validate(['enabled' => ['required', 'boolean'], 'events' => ['required', 'array'], 'events.*' => ['required', 'boolean']]);
++        DB::transaction(function () use ($d, $u) {
++            Setting::put(SoundAlerts::SWITCH, $d['enabled'] ? '1' : null, false, $u);
++            foreach (SoundAlerts::EVENTS as $k => $e) {
++                if (!array_key_exists($k, $d['events'])) continue;
++                DB::table('sound_defaults')->updateOrInsert(['event' => $k], ['enabled' => (bool) $d['events'][$k], 'updated_by_user_id' => $u->id, 'updated_at' => now(), 'created_at' => now()]);
++            }
++            AuditLog::record('sounds.defaults', null, ['enabled' => (bool) $d['enabled'], 'events' => $d['events']], $u);
++        });
++        return redirect()->route('sounds.admin')->with('ok', 'Sound settings saved. People who chose their own setting keep it.');
++    }
++}
+diff --git a/crm/routes/web.php b/crm/routes/web.php
+index 80c1aa8..91b6a41 100644
+--- a/crm/routes/web.php
++++ b/crm/routes/web.php
+@@ -47,6 +47,11 @@ Route::middleware('auth')->group(function () {
+     Route::get('/account/security', [SecurityController::class, 'show'])->name('security');
+     Route::post('/account/security/enable', [SecurityController::class, 'enable'])->name('security.enable');
+     Route::post('/account/security/disable', [SecurityController::class, 'disable'])->name('security.disable');
++    Route::get('/sounds/feed', [\App\Http\Controllers\SoundController::class, 'feed'])->middleware('throttle:30,1,sounds')->name('sounds.feed');
++    Route::get('/account/sounds', [\App\Http\Controllers\SoundController::class, 'mine'])->name('sounds.mine');
++    Route::post('/account/sounds', [\App\Http\Controllers\SoundController::class, 'saveMine'])->name('sounds.mine.save');
++    Route::get('/admin/sounds', [\App\Http\Controllers\SoundController::class, 'admin'])->name('sounds.admin');
++    Route::post('/admin/sounds', [\App\Http\Controllers\SoundController::class, 'saveAdmin'])->name('sounds.admin.save');
+     Route::post('/admin/users/{user}/reset-mfa', [SecurityController::class, 'reset'])->name('security.reset');
+ 
+     // Free guided chat pilot (feature flag, zero paid API calls).
+diff --git a/crm/resources/views/layout.blade.php b/crm/resources/views/layout.blade.php
+index aa7770c..f40f618 100644
+--- a/crm/resources/views/layout.blade.php
++++ b/crm/resources/views/layout.blade.php
+@@ -45,6 +45,7 @@
+       @if($u->can_('admin.payments'))<a href="{{ route('admin.payments') }}" class="{{ request()->routeIs('admin.payments') ? 'on' : '' }}">Card payments</a>@endif
+       @if($u->can_('admin.google_ads'))<a href="{{ route('admin.google_ads') }}" class="{{ request()->routeIs('admin.google_ads') ? 'on' : '' }}">Google Ads</a>@endif
+       @if($u->can_('admin.users'))<a href="{{ route('admin.features') }}" class="{{ request()->routeIs('admin.features') ? 'on' : '' }}">Feature switches</a>@endif
++      @if($u->can_('admin.users'))<a href="{{ route('sounds.admin') }}" class="{{ request()->routeIs('sounds.admin') ? 'on' : '' }}">Sound alerts</a>@endif
+       @if($u->can_('admin.audit'))<a href="{{ route('admin.audit') }}" class="{{ request()->routeIs('admin.audit') ? 'on' : '' }}">Audit log</a>@endif
+     @endif
+     </div>
+@@ -52,6 +53,8 @@
+       <div style="color:#fff">{{ $u->name }}</div>
+       <div>{{ collect($u->roles())->map(fn ($r) => config('crm.roles')[$r][0] ?? $r)->implode(', ') ?: 'No role' }}</div>
+       <div style="margin-top:6px"><a href="{{ route('security') }}" style="padding:0;display:inline;color:#93c5fd">Sign-in security</a></div>
++      @php($soundOn = \App\Services\SoundAlerts::available($u))
++      @if($soundOn)<div><a href="{{ route('sounds.mine') }}" data-ra-sound="{{ route('sounds.feed') }}" data-audience="crm-{{ $u->id }}" data-poll="20" style="padding:0;display:inline;color:#93c5fd">Sound settings</a></div>@endif
+       <form method="post" action="{{ route('logout') }}" style="margin-top:8px">@csrf<button class="btn ghost sm">Sign out</button></form>
+     </div>
+   </nav>
+@@ -98,5 +101,6 @@
+     window.setInterval(check, 45000);
+ })();
+ </script>
++@if($soundOn)<script>@include('sounds.script')</script>@endif
+ </body>
+ </html>
+diff --git a/crm/resources/views/sounds/mine.blade.php b/crm/resources/views/sounds/mine.blade.php
+new file mode 100644
+index 0000000..e4be08c
+--- /dev/null
++++ b/crm/resources/views/sounds/mine.blade.php
+@@ -0,0 +1,29 @@
++@extends('layout')
++@section('title', 'Sound settings')
++@section('content')
++<style>.snd label.chk{display:inline-flex;gap:8px;align-items:center;font-weight:600;margin:0 16px 0 0}.snd label.chk input{width:auto;margin:0}.snd .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}</style>
++<div class="snd">
++<h1>Sound settings</h1>
++<p class="sub">Choose which alerts make a sound for you. These settings follow you to every device you sign in on. On-screen alerts, counts and history work the same whatever you choose here.@if($isAdmin) <a href="{{ route('sounds.admin') }}">Workspace sound defaults</a>@endif</p>
++<div class="card">
++<h2>This browser</h2>
++<p class="muted" data-ra-sound-status role="status" aria-live="polite"></p>
++<p><button type="button" class="btn" data-ra-sound-enable aria-pressed="false">Enable sound</button> <button type="button" class="btn ghost" data-ra-sound-test="order">Test sound</button></p>
++<p class="muted">Browsers only play sound after you have clicked or pressed a key on the page, and nothing plays while the CRM is closed.</p>
++</div>
++<form class="card" id="snd-mine" method="post" action="{{ route('sounds.mine.save') }}">@csrf
++<h2>Your alerts</h2>
++<input type="hidden" name="muted" value="0">
++<div class="field"><label class="chk"><input type="checkbox" name="muted" value="1" @checked($prefs['muted'])> Mute all sounds for me</label></div>
++<fieldset class="field"><legend>Volume</legend>@foreach(\App\Services\SoundAlerts::VOLUMES as $v)<label class="chk"><input type="radio" name="volume" value="{{ $v }}" @checked($prefs['volume'] === $v)> {{ ucfirst($v) }}</label> @endforeach</fieldset>
++<table><thead><tr><th>Alert</th><th>Sound for me</th><th><span class="sr-only">Test</span></th></tr></thead><tbody>
++@foreach(\App\Services\SoundAlerts::EVENTS as $k => $ev)@php($mine = $prefs['events'][$k] ?? null)
++<tr><td><strong>{{ $ev['name'] }}</strong><br><span class="muted">{{ $ev['hint'] }}</span></td>
++<td><label class="sr-only" for="snd-{{ $k }}">Sound for {{ $ev['name'] }}</label><select id="snd-{{ $k }}" name="events[{{ $k }}]">
++<option value="default" @selected($mine === null)>Workspace default ({{ $defaults[$k] ? 'on' : 'off' }})</option><option value="on" @selected($mine === true)>On</option><option value="off" @selected($mine === false)>Off</option></select></td>
++<td><button type="button" class="btn ghost sm" data-ra-sound-test="{{ $ev['tone'] }}">Play</button></td></tr>
++@endforeach</tbody></table>
++<button class="btn">Save my sound settings</button>
++</form>
++</div>
++@endsection
+diff --git a/crm/resources/views/sounds/admin.blade.php b/crm/resources/views/sounds/admin.blade.php
+new file mode 100644
+index 0000000..5b7c2a0
+--- /dev/null
++++ b/crm/resources/views/sounds/admin.blade.php
+@@ -0,0 +1,20 @@
++@extends('layout')
++@section('title', 'Workspace sound defaults')
++@section('content')
++<style>.snd label.chk{display:inline-flex;gap:8px;align-items:center;font-weight:600;margin:0 16px 0 0}.snd label.chk input{width:auto;margin:0}.snd .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}</style>
++<div class="snd">
++<h1>Workspace sound defaults</h1>
++<p class="sub">Switch sound alerts on for the Soft Access workspace and choose which alerts make a sound. Each person can still mute or change their own. On-screen alerts are not affected.</p>
++<form class="card" id="snd-admin" method="post" action="{{ route('sounds.admin.save') }}">@csrf
++<input type="hidden" name="enabled" value="0">
++<div class="field"><label class="chk"><input type="checkbox" name="enabled" value="1" @checked($on)> Sound alerts are on for the workspace</label></div>
++<table><thead><tr><th>Alert</th><th>Default</th></tr></thead><tbody>
++@foreach(\App\Services\SoundAlerts::EVENTS as $k => $ev)
++<tr><td><strong>{{ $ev['name'] }}</strong><br><span class="muted">{{ $ev['hint'] }}</span></td>
++<td><input type="hidden" name="events[{{ $k }}]" value="0"><label class="chk"><input type="checkbox" name="events[{{ $k }}]" value="1" @checked($defaults[$k])> Sound on</label></td></tr>
++@endforeach</tbody></table>
++<p class="muted">Messages, assignments and due reminders make a sound unless you change it. Day plan check-ins are silent until you turn them on.</p>
++<button class="btn">Save</button>
++</form>
++</div>
++@endsection
+diff --git a/crm/resources/views/sounds/script.blade.php b/crm/resources/views/sounds/script.blade.php
+new file mode 100644
+index 0000000..da143e9
+--- /dev/null
++++ b/crm/resources/views/sounds/script.blade.php
+@@ -0,0 +1,96 @@
++(() => {
++    // Sound alerts. Each event has a stable id and is played at most once per browser, however many tabs are open:
++    // tabs share one cursor and one "played" list, and take turns through a lock. Visual alerts are separate and unchanged.
++    const root = document.querySelector('[data-ra-sound]');
++    if (!root) return;
++    const feedUrl = root.dataset.raSound, aud = root.dataset.audience, every = Math.max(10, +root.dataset.poll || 20) * 1000;
++    const key = s => 'ra-sound:' + aud + ':' + s;
++    const store = {
++        get(k, d) { try { const v = localStorage.getItem(key(k)); return v === null ? d : JSON.parse(v); } catch { return d; } },
++        set(k, v) { try { localStorage.setItem(key(k), JSON.stringify(v)); } catch {} },
++    };
++    const Ctx = window.AudioContext || window.webkitAudioContext;
++    const GAIN = {low: 0.02, medium: 0.045, high: 0.09};
++    const TONES = {order: [660, 880], alert: [880, 660, 880], soft: [520]};
++    let ctx, volume = 'medium', timer, busy = false;
++
++    function browserOn() {
++        if (store.get('browser', null) !== null) return store.get('browser', false) === true;
++        return false;
++    }
++    async function unlock() {
++        if (!Ctx) return false;
++        try { ctx ??= new Ctx(); if (ctx.state === 'suspended') await ctx.resume(); return ctx.state === 'running'; } catch { return false; }
++    }
++    function play(tone, vol) {
++        if (!ctx || ctx.state !== 'running') return false;
++        try {
++            const notes = TONES[tone] || TONES.soft, start = ctx.currentTime, g = GAIN[vol || volume] || GAIN.medium;
++            notes.forEach((hz, i) => {
++                const osc = ctx.createOscillator(), amp = ctx.createGain(), t = start + i * 0.14;
++                osc.frequency.value = hz;
++                amp.gain.setValueAtTime(g, t);
++                amp.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
++                osc.connect(amp).connect(ctx.destination);
++                osc.onended = () => { osc.disconnect(); amp.disconnect(); };
++                osc.start(t); osc.stop(t + 0.14);
++            });
++            return true;
++        } catch { return false; }
++    }
++    function status() {
++        document.querySelectorAll('[data-ra-sound-status]').forEach(el => {
++            el.textContent = !Ctx ? 'This browser cannot play sounds. On-screen alerts still work.'
++                : browserOn() ? (ctx?.state === 'running' ? 'Sound is on in this browser.' : 'Sound is on in this browser. It starts after your first click or key press on the page.')
++                : 'Sound is off in this browser. Press Enable sound to hear alerts here.';
++        });
++        document.querySelectorAll('[data-ra-sound-enable]').forEach(b => { b.textContent = browserOn() ? 'Turn sound off in this browser' : 'Enable sound'; b.setAttribute('aria-pressed', String(browserOn())); });
++    }
++    window.raSound = {
++        async test(tone, vol) { const ok = await unlock(); const played = ok && play(tone || 'order', vol); status(); return played; },
++        async toggle() { const on = !browserOn(); store.set('browser', on); if (on) await unlock(); status(); return on; },
++        status,
++    };
++    async function poll() {
++        clearTimeout(timer);
++        if (document.hidden || busy) return;
++        busy = true;
++        const run = async () => {
++            const cursor = store.get('cursor', null);
++            const baseline = !cursor; // first check in this browser: remember what is already there, play nothing
++            const qs = new URLSearchParams();
++            if (cursor) Object.entries(cursor).forEach(([k, v]) => qs.set('after[' + k + ']', v));
++            const res = await fetch(feedUrl + (qs.toString() ? '?' + qs : ''), {credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}});
++            if ([401, 403, 404].includes(res.status)) return 'stop';
++            if (!res.ok) return;
++            const data = await res.json();
++            volume = data.volume || 'medium';
++            store.set('cursor', data.cursor);
++            const played = new Set(store.get('played', []));
++            let tone = null;
++            for (const e of data.events || []) {
++                if (played.has(e.id)) continue;
++                played.add(e.id);
++                if (e.sound && !tone) tone = e.tone; // one chime per check, however many events arrived
++            }
++            store.set('played', [...played].slice(-300));
++            if (tone && !baseline && !data.muted && browserOn()) play(tone);
++        };
++        let outcome;
++        try { outcome = navigator.locks ? await navigator.locks.request(key('lock'), run) : await run(); } catch {}
++        busy = false;
++        if (outcome !== 'stop') timer = setTimeout(poll, every);
++    }
++    document.addEventListener('click', e => {
++        const t = e.target.closest('[data-ra-sound-test],[data-ra-sound-enable]');
++        if (!t) return;
++        e.preventDefault();
++        if (t.hasAttribute('data-ra-sound-enable')) void window.raSound.toggle();
++        else void window.raSound.test(t.dataset.raSoundTest, document.querySelector('[name=volume]:checked')?.value);
++    });
++    ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (browserOn()) void unlock().then(status); }));
++    document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(); else clearTimeout(timer); });
++    window.addEventListener('storage', ev => { if (ev.key === key('browser')) status(); });
++    status();
++    void poll();
++})();
+diff --git a/crm/tests/Feature/SoundAlertsTest.php b/crm/tests/Feature/SoundAlertsTest.php
+new file mode 100644
+index 0000000..103803c
+--- /dev/null
++++ b/crm/tests/Feature/SoundAlertsTest.php
+@@ -0,0 +1,107 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Activity;
++use App\Models\AuditLog;
++use App\Models\Client;
++use App\Models\RoleAssignment;
++use App\Models\Ticket;
++use App\Models\User;
++use App\Models\WorkTask;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Foundation\Testing\TestCase;
++use Illuminate\Support\Facades\DB;
++
++/** CRM sound alerts: off until switched on, stable ids, own events silent, per-person choices. Synthetic data only. */
++class SoundAlertsTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private User $admin; private User $amy; private User $ben; private Client $client;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['crm.mfa.enforce' => false]);
++        $make = fn (string $name) => User::create(['name' => $name, 'email' => strtolower($name) . '@example.test', 'status' => 'active', 'password' => 'fixture-password-1', 'timezone' => 'UTC']);
++        [$this->admin, $this->amy, $this->ben] = [$make('Admin'), $make('Amy'), $make('Ben')];
++        RoleAssignment::create(['user_id' => $this->admin->id, 'role' => 'owner']);
++        RoleAssignment::create(['user_id' => $this->amy->id, 'role' => 'follow_up']);
++        RoleAssignment::create(['user_id' => $this->ben->id, 'role' => 'follow_up']);
++        $this->client = Client::create(['legal_name' => 'Sample Phones Ltd']);
++    }
++
++    private function switchOn(array $events = []): void
++    {
++        $all = array_fill_keys(array_keys(\App\Services\SoundAlerts::EVENTS), 1);
++        $this->actingAs($this->admin)->post('/admin/sounds', ['enabled' => 1, 'events' => $events + $all])->assertRedirect('/admin/sounds');
++    }
++
++    private function feed(User $u, ?array $cursor = null)
++    {
++        return $this->actingAs($u)->getJson('/sounds/feed' . ($cursor === null ? '' : '?' . http_build_query(['after' => $cursor])));
++    }
++
++    private function ticket(User $assignee): Ticket
++    {
++        return Ticket::create(['client_id' => $this->client->id, 'category' => 'support', 'source' => 'portal', 'subject' => 'Till offline', 'description' => 'Sample', 'assigned_user_id' => $assignee->id, 'status' => 'assigned']);
++    }
++
++    public function test_off_until_an_administrator_switches_it_on(): void
++    {
++        $this->feed($this->amy)->assertNotFound();
++        $this->actingAs($this->amy)->get('/account/sounds')->assertNotFound();
++        $this->actingAs($this->amy)->get('/admin/sounds')->assertForbidden();
++        $this->actingAs($this->amy)->post('/admin/sounds', ['enabled' => 1, 'events' => ['ticket-message' => 1]])->assertForbidden();
++        $this->actingAs($this->admin)->get('/admin/sounds')->assertOk()->assertSee('Sound alerts are on for the workspace');
++        $this->actingAs($this->amy)->get('/account/security')->assertOk()->assertDontSee('data-ra-sound=', false);
++        $this->switchOn();
++        $this->actingAs($this->amy)->get('/account/sounds')->assertOk()->assertSee('Enable sound')->assertSee('Test sound')->assertSee('data-ra-sound=', false);
++        $this->assertSame(1, AuditLog::where('action', 'sounds.defaults')->count());
++    }
++
++    public function test_messages_and_assignments_reach_only_the_assignee_once(): void
++    {
++        $this->switchOn();
++        $t = $this->ticket($this->amy);
++        [$ca, $cb] = [$this->feed($this->amy)->assertOk()->assertJsonPath('events', [])->json('cursor'), $this->feed($this->ben)->json('cursor')];
++        $fromShop = AuditLog::record('ticket.message', $t, ['visibility' => 'client'], null, 'Shop user (shop)');
++        AuditLog::record('ticket.message', $t, ['visibility' => 'internal'], $this->amy);      // Amy's own reply: silent
++        $routed = AuditLog::record('ticket.routed', $t, ['user_id' => $this->amy->id], null, 'Routing');
++        $ids = fn (User $u, $c) => array_column($this->feed($u, $c)->json('events'), 'id');
++        $this->assertSame(['ticket-message:' . $fromShop->id, 'ticket-assigned:' . $routed->id], $ids($this->amy, $ca));
++        $this->assertSame([], $ids($this->ben, $cb));                                           // not Ben's ticket
++        // Same cursor, same ids (a retry or second tab cannot invent another event); the next cursor has none.
++        $this->assertSame($ids($this->amy, $ca), $ids($this->amy, $ca));
++        $this->feed($this->amy, $this->feed($this->amy, $ca)->json('cursor'))->assertJsonPath('events', []);
++        // Ben's open page keeps polling, so his cursor moves on while the ticket is not his.
++        $cb = $this->feed($this->ben, $cb)->assertJsonPath('events', [])->json('cursor');
++        $ca = $this->feed($this->amy, $ca)->json('cursor');
++        // Reassigned to Ben: he hears the handover only, not the ticket's older messages; Amy hears nothing more.
++        $t->update(['assigned_user_id' => $this->ben->id]);
++        $handover = AuditLog::record('ticket.assigned', $t, ['before' => ['assigned_user_id' => $this->amy->id]], $this->admin);
++        $this->assertSame(['ticket-assigned:' . $handover->id], $ids($this->ben, $cb));
++        $this->assertSame([], $ids($this->amy, $ca));
++    }
++
++    public function test_task_handover_and_due_reminder_and_personal_choices(): void
++    {
++        $this->switchOn(['task-reminder' => 0]);
++        $task = WorkTask::create(['client_id' => $this->client->id, 'kind' => 'other', 'title' => 'Post weekly offer', 'due_at' => now()->addHour(), 'status' => 'todo', 'owner_user_id' => $this->amy->id]);
++        $c = $this->feed($this->amy)->json('cursor');
++        $handed = AuditLog::record('work.reassigned', $task, ['from' => null, 'to' => $this->amy->id], $this->admin);
++        $reminder = Activity::create(['client_id' => $this->client->id, 'subject_type' => WorkTask::class, 'subject_id' => $task->id, 'type' => 'work.reminder', 'visibility' => 'internal', 'summary' => 'Due soon', 'actor_label' => 'Scheduler']);
++        $sounds = fn () => collect($this->feed($this->amy, $c)->json('events'))->pluck('sound', 'id')->all();
++        $this->assertSame(['task-assigned:' . $handed->id => true, 'task-reminder:' . $reminder->id => false], $sounds()); // reminders off by workspace
++        $this->actingAs($this->amy)->post('/account/sounds', ['muted' => 0, 'volume' => 'low', 'events' => ['task-reminder' => 'on', 'task-assigned' => 'off']])->assertSessionHasNoErrors();
++        $this->assertSame(['task-assigned:' . $handed->id => false, 'task-reminder:' . $reminder->id => true], $sounds());
++        $this->actingAs($this->amy)->post('/account/sounds', ['muted' => 1, 'volume' => 'low', 'events' => ['task-reminder' => 'on']]);
++        $this->assertSame(['task-assigned:' . $handed->id => false, 'task-reminder:' . $reminder->id => false], $sounds());
++        $this->assertTrue($this->feed($this->amy, $c)->json('muted'));
++        // Ben neither owns the task nor sees its events; a junk cursor is ignored.
++        $this->actingAs($this->ben)->getJson('/sounds/feed?after[task-reminder]=0&after[nope]=1&after[task-assigned]=x')->assertOk()->assertJsonPath('events', []);
++        $this->actingAs($this->amy)->post('/account/sounds', ['muted' => 0, 'volume' => 'loud'])->assertSessionHasErrors('volume');
++        $this->assertSame(0, DB::table('user_sound_prefs')->where('user_id', $this->ben->id)->count());
++    }
++}
