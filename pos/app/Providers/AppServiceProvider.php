@@ -19,6 +19,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Q-SUP-2: signing out ends any live help session the user is sharing.
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Logout::class, function ($e) {
+            if ($e->user && \App\Services\RaLiveSupport::installed()) {
+                try { app(\App\Services\RaLiveSupport::class)->endAllFor(null, (int) $e->user->getAuthIdentifier(), 'signed_out', (int) $e->user->getAuthIdentifier()); } catch (\Throwable $x) { report($x); }
+            }
+        });
+
         //
     }
 }
