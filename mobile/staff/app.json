@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Repair Access Staff",
+    "slug": "repair-access-staff",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#f4f8fd" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "uk.co.repairaccess.staff",
+      "infoPlist": { "NSCameraUsageDescription": "Scan product barcodes to look up stock at your branch." }
+    },
+    "android": {
+      "package": "uk.co.repairaccess.staff",
+      "adaptiveIcon": { "foregroundImage": "./assets/android-icon-foreground.png", "backgroundImage": "./assets/android-icon-background.png", "monochromeImage": "./assets/android-icon-monochrome.png" },
+      "permissions": ["android.permission.CAMERA"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "web": { "favicon": "./assets/favicon.png" },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-camera", { "cameraPermission": "Scan product barcodes to look up stock at your branch.", "microphonePermission": false, "recordAudioAndroid": false }]
+    ],
+    "extra": { "serverUrl": "" }
+  }
+}
