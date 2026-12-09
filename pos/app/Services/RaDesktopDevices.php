@@ -141,6 +141,7 @@ class RaDesktopDevices
             'branch_id' => (int) $device->ra_branch_id, 'branch_name' => $branch, 'offline_hours' => $hours,
             'offline_until' => $until->toIso8601String(), 'server_time' => now()->toIso8601String(),
             'offline_scope' => ['cash_sale', 'repair_intake'],
+            'staff' => $this->pinRoster($device),
             'pending_review' => DB::table('ra_device_outbox')->where('ra_device_id', $device->id)->where('status', 'needs_review')->count()];
     }
 
@@ -377,6 +378,82 @@ class RaDesktopDevices
         DB::table('ra_devices')->where('id', $device->id)->update(['status' => 'revoked', 'revoked_by' => $actor->id,
             'revoked_at' => now(), 'revoke_reason' => mb_substr($reason, 0, 200), 'updated_at' => now()]);
         $this->audit((int) $actor->ra_shop_id, $actor->id, 'device.revoked', ['device_id' => $device->id]);
+    }
+
+    // ---- Q-DSK-4: offline till PINs ---------------------------------------------------
+
+    /** Whether a six-digit PIN is too easy to guess (one repeated digit, or a straight run up or down). */
+    public static function weakPin(string $pin): bool
+    {
+        if (count(array_unique(str_split($pin))) === 1) return true;
+        return str_contains('0123456789', $pin) || str_contains('9876543210', $pin);
+    }
+
+    /** A member of staff sets or changes their own PIN while signed in online. Needs the current password. */
+    public function setPin(User $user, string $pin, string $password): void
+    {
+        abort_unless($user->ra_shop_id && $user->ra_status === 'active' && in_array($user->ra_role, config('ra_desktop_devices.pin_roles'), true), 403);
+        if (!\Illuminate\Support\Facades\Hash::check($password, (string) $user->password)) {
+            throw ValidationException::withMessages(['password' => 'Your password is not correct.']);
+        }
+        if (!preg_match('/^[0-9]{6}$/D', $pin)) throw ValidationException::withMessages(['pin' => 'The PIN must be exactly six digits.']);
+        if (self::weakPin($pin)) throw ValidationException::withMessages(['pin' => 'Choose a PIN that is harder to guess (not one repeated digit or a straight run).']);
+        $iterations = (int) config('ra_desktop_devices.pin_iterations', 210000);
+        $salt = bin2hex(random_bytes(16));
+        $verifier = hash_pbkdf2('sha256', $pin, hex2bin($salt), $iterations, 64);
+        $prior = DB::table('ra_till_pins')->where('user_id', $user->id)->first();
+        DB::table('ra_till_pins')->updateOrInsert(['user_id' => $user->id], ['ra_shop_id' => $user->ra_shop_id, 'salt' => $salt,
+            'iterations' => $iterations, 'verifier' => $verifier, 'version' => $prior ? $prior->version + 1 : 1, 'set_at' => now(),
+            'updated_at' => now(), 'created_at' => $prior->created_at ?? now()]);
+        $this->audit((int) $user->ra_shop_id, $user->id, $prior ? 'till_pin.changed' : 'till_pin.set', ['user_id' => $user->id]);
+    }
+
+    /** An owner, or a manager of a shared branch, clears someone's PIN (forgotten, or the person has left). */
+    public function clearPin(User $actor, int $userId): void
+    {
+        abort_unless(in_array($actor->ra_role, ['owner', 'manager'], true), 403);
+        $target = User::where('id', $userId)->where('ra_shop_id', $actor->ra_shop_id)->first();
+        abort_unless($target, 404);
+        if ($actor->ra_role !== 'owner' && $actor->id !== $target->id) {
+            abort_if($target->ra_role === 'owner', 403);
+            $mine = DB::table('ra_branch_user')->where('user_id', $actor->id)->where('ra_shop_id', $actor->ra_shop_id)->pluck('ra_branch_id');
+            abort_unless(DB::table('ra_branch_user')->where('user_id', $target->id)->whereIn('ra_branch_id', $mine)->exists(), 403);
+        }
+        DB::table('ra_till_pins')->where('user_id', $target->id)->delete();
+        $this->audit((int) $actor->ra_shop_id, $actor->id, 'till_pin.cleared', ['user_id' => $target->id]);
+    }
+
+    public function hasPin(User $user): ?object
+    {
+        return DB::table('ra_till_pins')->where('user_id', $user->id)->first(['version', 'set_at']);
+    }
+
+    /** Staff of a set of branches, with whether each has a PIN, for POS > Desktop tills. */
+    public function pinStatus(int $shopId, array $branchIds, bool $owner): array
+    {
+        $q = User::where('ra_shop_id', $shopId)->where('ra_status', 'active')->whereIn('ra_role', config('ra_desktop_devices.pin_roles'));
+        if (!$owner) $q->where(fn ($w) => $w->whereIn('id', DB::table('ra_branch_user')->where('ra_shop_id', $shopId)->whereIn('ra_branch_id', $branchIds ?: [0])->select('user_id')));
+        $pins = DB::table('ra_till_pins')->where('ra_shop_id', $shopId)->pluck('set_at', 'user_id');
+        return $q->orderBy('name')->limit(200)->get(['id', 'name', 'ra_role'])
+            ->map(fn ($u) => (object) ['id' => (int) $u->id, 'name' => $u->name, 'role' => $u->ra_role, 'pin_set_at' => $pins[$u->id] ?? null])->all();
+    }
+
+    /**
+     * Who may sign in on this till offline: active staff of its branch (or the owner) who have set a PIN.
+     * The till keeps this list inside its encrypted state and checks the PIN locally.
+     */
+    public function pinRoster(object $device): array
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('ra_till_pins')) return [];
+        return DB::table('ra_till_pins as p')->join('users as u', 'u.id', '=', 'p.user_id')
+            ->where('p.ra_shop_id', $device->ra_shop_id)->where('u.ra_shop_id', $device->ra_shop_id)->where('u.ra_status', 'active')
+            ->whereIn('u.ra_role', config('ra_desktop_devices.pin_roles'))
+            ->where(fn ($w) => $w->where('u.ra_role', 'owner')->orWhereExists(fn ($s) => $s->selectRaw('1')->from('ra_branch_user as bu')
+                ->whereColumn('bu.user_id', 'u.id')->where('bu.ra_shop_id', $device->ra_shop_id)->where('bu.ra_branch_id', $device->ra_branch_id)))
+            ->orderBy('u.name')->limit(200)
+            ->get(['u.id', 'u.name', 'u.ra_role', 'p.salt', 'p.iterations', 'p.verifier', 'p.version'])
+            ->map(fn ($r) => ['user_id' => (int) $r->id, 'name' => $r->name, 'role' => $r->ra_role, 'salt' => $r->salt,
+                'iterations' => (int) $r->iterations, 'verifier' => $r->verifier, 'version' => (int) $r->version])->all();
     }
 
     public function assertBranch(User $user, int $branchId): void

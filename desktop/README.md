@@ -1,37 +1,60 @@
-# Repair Access desktop till: internal prototype
+# Repair Access Till (desktop): internal test build
 
-**Unsigned. Not for distribution.** Code signing (Q-DSK-1) is not approved and nothing has been bought.
-No installer is built or published from this folder.
+**Unsigned. For internal testing only. Not for public distribution.**
+No code-signing certificate has been bought (Q-DSK-1), and nothing has been published.
 
-## What it is
-- `src/till-client.js` is the till logic. It covers:
-  - enrolment with a pairing code;
-  - the device credential;
-  - the check-in that renews the offline window (Q-DSK-2);
-  - an encrypted local outbox (AES-256-GCM) for offline cash sales and repair bookings (Q-DSK-3);
-  - sync with client UUIDs, so a retry never posts twice.
-  
-  It stops when the till is removed or the shop is Privacy-Locked, keeping queued work held, not replayed.
-- `main.js`, `preload.js` and `offline.html` are a thin Electron shell around it:
-  - online it shows the POS web app;
-  - offline it shows a small local screen.
-  
-  The shell keeps its state key in the OS keychain (`safeStorage`). The shell has not been run or packaged yet.
+## What it does
+- **Online:** shows the POS web app. Staff sign in as usual.
+- **Offline:** when the POS can't be reached, the app switches to its own till screen:
+  1. Staff tap their name and enter their **own six-digit till PIN** (Q-DSK-4).
+  2. They can then record:
+     - **cash sales** of untracked items, with cash taken and change;
+     - **basic repair bookings**.
+- **Sync:** work is kept in an encrypted local queue (AES-256-GCM, with the key held by the OS keychain). It is sent when the connection returns. Each record has a client UUID, so a retry never posts twice.
+- **Offline window:** offline work is accepted for **12 hours** after the till last connected. This is the shop default; the owner can choose 4 or 24 hours.
+
+## Offline PIN rules
+- Each owner, manager or cashier sets a PIN under **Account › Till PIN** while online, confirmed with their password.
+- The server stores only a slow salted verifier (PBKDF2-SHA256, 210,000 iterations).
+- The till gets the verifiers for its own branch's staff at each check-in and checks PINs locally.
+- After five wrong tries, that person's PIN is locked for 15 minutes. After ten wrong tries in total on the till, PIN sign-in stops until the till reconnects.
+- The person signed in is signed out after 10 minutes without activity.
+- Owners, and managers of a shared branch, can clear a PIN under **POS › Desktop tills**. A cleared PIN, or an archived member of staff, drops off the till at its next check-in.
+
+## Not offline
+Card payments, refunds, IMEI/serial items, website orders, cross-branch stock. A sale that would take stock below zero is held for an owner or manager to review.
+
+## Builds
+```bash
+npm install
+npm test                # till client unit tests
+npm run dist:win        # Windows x64 zip (portable). The NSIS installer needs Wine or a Windows build host.
+npm run dist:mac        # macOS zips for Intel (x64) and Apple silicon (arm64), unsigned
+```
+
+### Opening the unsigned macOS test build
+macOS blocks unsigned apps. On a test Mac, unzip the build, move **Repair Access Till.app** to Applications, then run these in Terminal.
+They clear the download flag and add a local ad-hoc signature, which Apple silicon needs:
+
+```bash
+xattr -cr "/Applications/Repair Access Till.app"
+```
+
+```bash
+codesign --force --deep -s - "/Applications/Repair Access Till.app"
+```
+
+### Opening the unsigned Windows test build
+Unzip anywhere and run **Repair Access Till.exe**. SmartScreen warns about an unknown publisher: choose *More info › Run anyway*.
+
+## Signing requirements (prepared, nothing bought)
+| Platform | Needed for a trusted install | Notes |
+|---|---|---|
+| Windows | An OV or EV code-signing certificate (on a hardware token or cloud HSM). Or Azure Trusted Signing (a monthly subscription; the organisation must be verified). | Removes the SmartScreen "unknown publisher" warning. EV gains reputation fastest. |
+| macOS | Apple Developer Program membership (organisation), a **Developer ID Application** certificate and notarisation with an app-specific password or API key. | Removes the Gatekeeper block. Notarisation needs a Mac or a macOS CI runner. |
+| Both | A build machine or CI runner per OS. | The Windows NSIS installer and macOS signing cannot be produced in the Linux sandbox used for these test builds. |
 
 ## Server side
-`pos/app/Services/RaDesktopDevices.php` and the `api/v1/desktop/*` routes. They are off unless `RA_DESKTOP_DEVICES_ENABLED=true`.
-Owners and managers approve and remove tills under **POS > Desktop tills**.
-
-## Offline scope
-Cash sales of untracked items and basic repair bookings only. No card payments, refunds, IMEI devices,
-website orders or cross-branch stock. A sale that would take stock below zero is held for review, never merged silently.
-
-## Not done yet (prototype limits)
-- Staff identify themselves offline by staff ID only. A PIN or offline sign-in is still to be designed.
-- Receipt printer and barcode scanner support is not verified on any operating system.
-- No auto-update, no packaging, no signing.
-
-## Tests
-```bash
-node test/till-client.test.js
-```
+- `pos/app/Services/RaDesktopDevices.php` with the `api/v1/desktop/*` routes, and the till PIN screens.
+- Everything answers 404 unless `RA_DESKTOP_DEVICES_ENABLED=true`.
+- Owners and managers approve tills under **POS › Desktop tills**.

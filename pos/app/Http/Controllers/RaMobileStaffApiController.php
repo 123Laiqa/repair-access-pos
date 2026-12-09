@@ -75,6 +75,71 @@ class RaMobileStaffApiController extends Controller
         return $this->json(['revoked' => true]);
     }
 
+    // ---- pilot screens (Q-MOB-1 to Q-MOB-3) ----------------------------------------------
+
+    /** Signed in, with a branch chosen that is still assigned. */
+    private function branchScope(Request $r): array
+    {
+        [$u, $s, $error] = $this->auth($r);
+        if ($error) return [null, null, $error];
+        $branch = app(\App\Services\RaMobileStaffPilot::class)->branch($u, $s);
+        if (!$branch) return [null, null, $this->json(['error' => 'choose_branch', 'message' => 'Choose a branch first.'], 409)];
+        return [$u, $branch, null];
+    }
+
+    private function repairsScope(Request $r): array
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return [null, null, $error];
+        if (!app(\App\Services\RaMobileStaffPilot::class)->repairsEnabled($u)) return [null, null, $this->json(['error' => 'feature_off', 'message' => 'Repairs are switched off for this shop.'], 403)];
+        return [$u, $branch, null];
+    }
+
+    public function home(Request $r)
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        return $error ?? $this->json(app(\App\Services\RaMobileStaffPilot::class)->home($u, $branch));
+    }
+
+    public function repairs(Request $r)
+    {
+        [$u, $branch, $error] = $this->repairsScope($r);
+        if ($error) return $error;
+        $d = $r->validate(['q' => 'nullable|string|max:80', 'filter' => 'nullable|in:active,open,ready,all']);
+        return $this->json(['repairs' => app(\App\Services\RaMobileStaffPilot::class)->repairs($u, $branch, $d['q'] ?? null, $d['filter'] ?? null)]);
+    }
+
+    public function repair(Request $r, int $id)
+    {
+        [$u, $branch, $error] = $this->repairsScope($r);
+        if ($error) return $error;
+        $repair = app(\App\Services\RaMobileStaffPilot::class)->repair($u, $branch, $id);
+        return $repair ? $this->json($repair) : $this->json(['error' => 'not_found'], 404);
+    }
+
+    /** The first write: the same status change, checks and audit as the web POS (RaOperationsController). */
+    public function repairStatus(Request $r, int $id)
+    {
+        [$u, $branch, $error] = $this->repairsScope($r);
+        if ($error) return $error;
+        $d = $r->validate(['status' => ['required', \Illuminate\Validation\Rule::in(\App\Services\RaMobileStaffPilot::SETTABLE)], 'note' => 'nullable|string|max:2000']);
+        $pilot = app(\App\Services\RaMobileStaffPilot::class);
+        if (!$pilot->repair($u, $branch, $id)) return $this->json(['error' => 'not_found'], 404);
+        $r->setUserResolver(fn () => $u);
+        app(RaOperationsController::class)->updateRepairStatus($r, $id);
+        \Illuminate\Support\Facades\DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'mobile.repair_status',
+            'details' => json_encode(['repair_id' => $id, 'to' => $d['status']]), 'created_at' => now(), 'updated_at' => now()]);
+        return $this->json($pilot->repair($u, $branch, $id));
+    }
+
+    public function stock(Request $r)
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return $error;
+        $d = $r->validate(['q' => 'required|string|min:2|max:80']);
+        return $this->json(['products' => app(\App\Services\RaMobileStaffPilot::class)->stock($u, $branch, $d['q'])]);
+    }
+
     public function logout(Request $r)
     {
         [$u, $s, $error] = $this->auth($r);

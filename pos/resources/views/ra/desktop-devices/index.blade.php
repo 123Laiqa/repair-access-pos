@@ -30,6 +30,13 @@
 <td>@if($d->status==='active')<form method="post" action="{{ route('ra.devices.revoke',$d->id) }}" onsubmit="return confirm('Remove this till? It stops working the next time it connects.')">@csrf<input name="reason" required minlength="3" maxlength="200" placeholder="Reason" aria-label="Reason for removing {{ $d->name }}" style="max-width:150px"> <button class="btn danger small" type="submit">Remove</button></form>@endif</td></tr>
 @empty<tr><td colspan="6" class="empty">No tills yet. Approve one above.</td></tr>@endforelse
 </tbody></table></div></section>
+<section class="card" aria-labelledby="pins-heading"><h2 id="pins-heading">Offline till PINs</h2>
+<p>Staff sign in on an offline till with their own six-digit PIN. Each person sets it under <a href="{{ route('ra.till_pin.edit') }}">Account &rsaquo; Till PIN</a> while online, and a till picks it up the next time it connects. Clear a PIN if it is forgotten or someone leaves.</p>
+<div class="table-wrap"><table><thead><tr><th>Staff</th><th>Role</th><th>Till PIN</th><th></th></tr></thead><tbody>
+@forelse($pins as $p)<tr><td>{{ $p->name }}</td><td>{{ ucfirst($p->role) }}</td><td>@if($p->pin_set_at)<span class="pill active">Set</span><div class="table-sub">{{ \Illuminate\Support\Carbon::parse($p->pin_set_at)->format('j M Y H:i') }}</div>@else<span class="pill pending">Not set</span>@endif</td>
+<td>@if($p->pin_set_at && (auth()->user()->ra_role==='owner' || $p->role!=='owner'))<form method="post" action="{{ route('ra.devices.pin_clear',$p->id) }}" onsubmit="return confirm('Clear this PIN? The person cannot sign in offline until they set a new one.')">@csrf<button class="btn danger small" type="submit">Clear PIN</button></form>@endif</td></tr>
+@empty<tr><td colspan="4" class="empty">No staff can use the till yet.</td></tr>@endforelse
+</tbody></table></div></section>
 <section class="card" aria-labelledby="review-heading"><h2 id="review-heading">Offline work to review ({{ $review->count() }})</h2>
 <p>These cash sales were taken offline when the branch did not have enough stock on record, for example the last unit sold at two tills. They are not posted until you choose.</p>
 @forelse($review as $o)@php $p=json_decode($o->payload,true); @endphp

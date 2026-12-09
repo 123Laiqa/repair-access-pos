@@ -11,6 +11,13 @@ Route::middleware(['auth', 'throttle:60,1'])->prefix('pos/devices')->name('ra.de
     Route::post('/settings', [C::class, 'settings'])->name('settings');
     Route::post('/{id}/revoke', [C::class, 'revoke'])->whereNumber('id')->name('revoke');
     Route::post('/outbox/{id}/review', [C::class, 'review'])->whereNumber('id')->name('review');
+    Route::post('/pins/{user}/clear', [\App\Http\Controllers\RaTillPinController::class, 'clear'])->whereNumber('user')->name('pin_clear');
+});
+
+// Q-DSK-4: every member of staff sets their own offline till PIN while online.
+Route::middleware(['auth', 'throttle:20,1'])->group(function () {
+    Route::get('/account/till-pin', [\App\Http\Controllers\RaTillPinController::class, 'edit'])->name('ra.till_pin.edit');
+    Route::post('/account/till-pin', [\App\Http\Controllers\RaTillPinController::class, 'update'])->middleware('throttle:10,1,ra-till-pin')->name('ra.till_pin.update');
 });
 
 // The till: no session, bearer device credential. CSRF-exempt (stateless).

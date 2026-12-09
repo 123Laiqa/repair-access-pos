@@ -11,4 +11,7 @@ return [
     'pairing_minutes' => 15,
     // Records per sync call.
     'sync_max_records' => 50,
+    // Q-DSK-4: offline till PIN. Six digits, checked on the till against a slow salted verifier.
+    'pin_iterations' => 210000,
+    'pin_roles' => ['owner', 'manager', 'cashier'],
 ];

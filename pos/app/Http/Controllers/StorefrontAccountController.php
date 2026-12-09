@@ -22,7 +22,7 @@ final class StorefrontAccountController
         $pending = $request->session()->get(self::CHALLENGE);
         return $this->reply([
             'csrf' => $request->session()->token(),
-            'signed_in' => $request->session()->has(self::ACCOUNT) && $this->customerAccount($request) !== null,
+            'signed_in' => $this->customerAccount($request) !== null || ($request->attributes->get('market_seller') && RaMarketAccountController::customer($request) !== null),
             'awaiting_code' => $pending && $pending['expires'] > now()->timestamp,
         ]);
     }
@@ -159,15 +159,26 @@ final class StorefrontAccountController
 
     public function verifiedAccount(Request $request): object
     {
-        $account = $this->customerAccount($request);
+        $account = $this->customerAccount($request, true);
         abort_unless($account, 401);
         return $account;
     }
 
-    private function customerAccount(Request $request): ?object
+    /**
+     * The shop's own customer account. Inside the marketplace (Q-CAP-3) a customer signed in once for the
+     * marketplace is matched to this shop's account by verified email; the shop's record is only created when
+     * $create is set, which is when they act at this shop (ordering, claiming), never by browsing or reading.
+     */
+    private function customerAccount(Request $request, bool $create = false): ?object
     {
-        return DB::table('ra_storefront_accounts')->where('ra_shop_id', StorefrontRequests::shop())
+        $own = DB::table('ra_storefront_accounts')->where('ra_shop_id', StorefrontRequests::shop())
             ->where('id', $request->session()->get(self::ACCOUNT))->first();
+        if ($own || !$request->attributes->get('market_seller')) return $own;
+        $market = RaMarketAccountController::customer($request);
+        if (!$market) return null;
+        $identity = ['ra_shop_id' => StorefrontRequests::shop(), 'email' => $market->email];
+        if ($create) DB::table('ra_storefront_accounts')->insertOrIgnore($identity + ['verified_at' => now()]);
+        return DB::table('ra_storefront_accounts')->where($identity)->first();
     }
 
     private function reply(array $body): JsonResponse
