@@ -67,7 +67,8 @@ final class StorefrontTenant
     public static function use(int $shop, ?int $branch = null, ?string $domain = null): void
     {
         // Q-LCK-2: the owner chose to take the website offline with their Privacy Lock.
-        if (\App\Services\RaPrivacyLock::websiteOffline($shop)) {
+        // Q-WEB-3: the website renewal grace period ended. Same neutral page; the POS is not affected.
+        if (\App\Services\RaPrivacyLock::websiteOffline($shop) || \App\Services\RaWebsiteRenewal::websiteOffline($shop)) {
             throw new \Illuminate\Http\Exceptions\HttpResponseException(request()->expectsJson()
                 ? response()->json(['message' => 'Service unavailable.'], 503)->header('Cache-Control', 'no-store')
                 : response()->view('ra.privacy-lock.website', [], 503)->header('Cache-Control', 'no-store'));

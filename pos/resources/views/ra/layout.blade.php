@@ -531,6 +531,7 @@
             </header>
             <main class="page">
                 @include('ra.live-support._banner')
+                @include('ra.website-renewal._banner')
                 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
                 @if($errors->any())
                     <div class="notice error" role="alert"><b>Please check your details.</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
