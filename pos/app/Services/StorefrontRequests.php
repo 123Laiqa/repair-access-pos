@@ -247,7 +247,7 @@ final class StorefrontRequests
                         $q=self::repairModeQuote($shop,$internal,$d['address']['postcode'],$d['address']['town'],$branch);
                         $address=$d['address']; $address['postcode']=$q['postcode'];
                         $total+=$q['customer_fee'];
-                        if ($total!=$d['total'] && $q['customer_fee']>0) self::reject('The charge for this repair option at your address is £'.number_format($q['customer_fee']/100,2).'. Please review the total and confirm again.');
+                        if ($total!=$d['total']) self::reject($q['customer_fee']>0 ? 'The charge for this repair option at your address is £'.number_format($q['customer_fee']/100,2).'. Please review the total and confirm again.' : 'There is no charge for this repair option at your address. Please review the total and confirm again.');
                         $details['repair_fulfilment']=['mode'=>self::REPAIR_FULFILMENT[$repairMode],'service_method'=>$internal,'service_key'=>$repairMode==='postal'?'standard':null,
                             'fee_payer'=>$q['payer'],'customer_fee_pence'=>$q['customer_fee'],'quote'=>$q['snapshot'],'address'=>$address,
                             // No online payment for repair bookings yet: a customer charge is recorded, not taken.
