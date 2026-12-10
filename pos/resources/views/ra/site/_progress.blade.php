@@ -1,0 +1,1 @@
+<div class="progress" aria-label="Progress"><span class="{{ $step >= 1 ? 'on' : '' }}">1 Your shop</span><span class="{{ $step >= 2 ? 'on' : '' }}">2 Email</span><span class="{{ $step >= 3 ? 'on' : '' }}">3 Payment method</span><span class="{{ $step >= 4 ? 'on' : '' }}">4 Open POS</span></div>

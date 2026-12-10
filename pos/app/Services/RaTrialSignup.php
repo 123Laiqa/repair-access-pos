@@ -1,0 +1,238 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\RaBranch;
+use App\Models\RaShop;
+use App\Models\User;
+use App\Services\Trial\SimulatedTrialGateway;
+use App\Services\Trial\StripeTestTrialGateway;
+use App\Services\Trial\TrialPaymentGateway;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Free trial: details -> email verification -> saved test payment method -> exactly one
+ * approved shop with its owner and a main branch, then the owner lands in POS on the
+ * platform address. Every step can be resumed; repeated provider events and repeated
+ * returns never create a second shop (the signup row is locked and ra_shop_id is unique).
+ */
+final class RaTrialSignup
+{
+    public const SLUG_PATTERN = '/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/';
+
+    public static function enabled(): bool
+    {
+        return (bool) config('ra_trial.enabled') && Schema::hasTable('ra_trial_signups');
+    }
+
+    /** One month free, then monthly. Dates are calendar dates in the UK. */
+    public static function firstChargeOn(?CarbonImmutable $from = null): CarbonImmutable
+    {
+        $from ??= CarbonImmutable::now('Europe/London');
+        return $from->startOfDay()->addMonthsNoOverflow((int) config('ra_trial.free_months', 1));
+    }
+
+    public static function normaliseSlug(string $value): string
+    {
+        return Str::lower(trim($value));
+    }
+
+    public static function slugProblem(string $slug): ?string
+    {
+        if (!preg_match(self::SLUG_PATTERN, $slug) || str_contains($slug, '--')) {
+            return 'Use 3 to 40 lowercase letters, numbers and single hyphens, starting and ending with a letter or number.';
+        }
+        if (in_array($slug, config('ra_trial.reserved_slugs', []), true)) return 'That address is reserved. Please choose another.';
+        $taken = DB::table('ra_shops')->where('slug', $slug)->exists()
+            || DB::table('ra_trial_signups')->where('slug', $slug)->where('status', '!=', 'provisioned')
+                ->where('created_at', '>', now()->subHours((int) config('ra_trial.token_ttl_hours', 48)))->exists();
+        return $taken ? 'That address is already taken. Please choose another.' : null;
+    }
+
+    public function gateway(): TrialPaymentGateway
+    {
+        $billing = app(RaPlatformBilling::class);
+        $choice = (string) config('ra_trial.gateway', 'auto');
+        if ($choice === 'stripe_test' || ($choice === 'auto' && StripeTestTrialGateway::available($billing))) {
+            return new StripeTestTrialGateway($billing);
+        }
+        return new SimulatedTrialGateway();
+    }
+
+    /**
+     * Step 1. Creates (or refreshes, for the same email) a pending signup and sends the verification link.
+     * @return array{signup:object,verify_url:string}
+     */
+    public function start(array $d): array
+    {
+        $email = Str::lower(trim($d['email']));
+        if (User::whereRaw('lower(email) = ?', [$email])->exists()) {
+            throw ValidationException::withMessages(['email' => 'This email already has a Repair Access account. Please sign in instead.']);
+        }
+        $slug = self::normaliseSlug($d['slug']);
+        $existing = DB::table('ra_trial_signups')->whereRaw('lower(email) = ?', [$email])->where('status', '!=', 'provisioned')->orderByDesc('id')->first();
+        $slugTakenByOther = $existing && $existing->slug === $slug ? null : self::slugProblem($slug);
+        if ($slugTakenByOther) throw ValidationException::withMessages(['slug' => $slugTakenByOther]);
+
+        $token = Str::random(48);
+        $row = [
+            'email' => $email, 'owner_name' => trim($d['owner_name']), 'phone' => $d['phone'] ?? null,
+            'shop_name' => trim($d['shop_name']), 'business_mode' => $d['business_mode'], 'slug' => $slug,
+            'password_hash' => Hash::make($d['password']),
+            'verify_token_hash' => hash('sha256', $token), 'verify_expires_at' => now()->addHours((int) config('ra_trial.token_ttl_hours', 48)),
+            'terms_version' => (string) config('ra_trial.terms_version'), 'terms_accepted_at' => now(),
+            'monthly_pence' => (int) config('ra_trial.monthly_pence', 2000), 'updated_at' => now(),
+        ];
+        if ($existing) {
+            // A restarted signup keeps its id but its earlier verification and payment steps no longer count.
+            DB::table('ra_trial_signups')->where('id', $existing->id)->update($row + ['status' => 'pending_verification',
+                'email_verified_at' => null, 'payment_ref' => null, 'payment_method_ref' => null, 'payment_method_label' => null,
+                'payment_confirmed_at' => null, 'payment_gateway' => null]);
+            $id = $existing->id;
+        } else {
+            $id = DB::table('ra_trial_signups')->insertGetId($row + ['public_id' => (string) Str::uuid(), 'status' => 'pending_verification', 'created_at' => now()]);
+        }
+        $signup = DB::table('ra_trial_signups')->find($id);
+        $url = route('ra.trial.verify', ['token' => $token]);
+        $this->mail($signup->email, 'Confirm your email to start your Repair Access trial',
+            "Hello {$signup->owner_name},\n\nConfirm your email to continue setting up {$signup->shop_name} on Repair Access:\n{$url}\n\n"
+            ."This link works for ".config('ra_trial.token_ttl_hours')." hours. If you did not ask for this, ignore this email.\n");
+        $this->audit(null, null, 'trial.started', ['signup' => $signup->public_id]);
+        return ['signup' => $signup, 'verify_url' => $url];
+    }
+
+    /** Step 2. The link proves the email; it can be opened again until the shop exists. */
+    public function verify(string $token): ?object
+    {
+        $signup = DB::table('ra_trial_signups')->where('verify_token_hash', hash('sha256', $token))->first();
+        if (!$signup || $signup->status === 'provisioned') return $signup ?: null;
+        if ($signup->verify_expires_at && now()->greaterThan($signup->verify_expires_at)) return null;
+        if ($signup->status === 'pending_verification') {
+            DB::table('ra_trial_signups')->where('id', $signup->id)->update(['status' => 'verified', 'email_verified_at' => now(), 'updated_at' => now()]);
+            $this->audit(null, null, 'trial.email_verified', ['signup' => $signup->public_id]);
+        }
+        return DB::table('ra_trial_signups')->find($signup->id);
+    }
+
+    /** Step 3. Send the owner to the provider to add a payment method (no charge). */
+    public function startPayment(object $signup, string $returnUrl, string $cancelUrl): string
+    {
+        if (!in_array($signup->status, ['verified', 'payment_ready'], true)) {
+            throw ValidationException::withMessages(['payment' => 'Confirm your email first.']);
+        }
+        $gateway = $this->gateway();
+        $out = $gateway->start($signup, $returnUrl, $cancelUrl);
+        DB::table('ra_trial_signups')->where('id', $signup->id)->update(['payment_gateway' => $gateway->name(), 'payment_ref' => $out['ref'],
+            'first_charge_on' => self::firstChargeOn()->toDateString(), 'updated_at' => now()]);
+        return $out['url'];
+    }
+
+    /** Simulated card form: only the documented test number is accepted. */
+    public function completeSimulatedCard(object $signup, string $ref, string $number): void
+    {
+        if ($signup->payment_gateway !== 'simulated' || $signup->payment_ref !== $ref) {
+            throw ValidationException::withMessages(['card' => 'This payment step has expired. Please start it again.']);
+        }
+        if (preg_replace('/\D/', '', $number) !== SimulatedTrialGateway::TEST_CARD) {
+            throw ValidationException::withMessages(['card' => 'Use the test card 4242 4242 4242 4242. Real cards are not accepted here.']);
+        }
+        DB::table('ra_trial_events')->insertOrIgnore(['ra_trial_signup_id' => $signup->id, 'event_key' => 'simcard:'.$ref, 'type' => 'simulated_card', 'created_at' => now()]);
+    }
+
+    /**
+     * Step 4. Confirm with the provider, then create the shop. Safe to call any number of
+     * times, from the return page or a webhook: the result is always the same single shop.
+     */
+    public function confirmAndProvision(string $publicId, string $ref): ?object
+    {
+        $signup = DB::table('ra_trial_signups')->where('public_id', $publicId)->first();
+        if (!$signup) return null;
+        if ($signup->status === 'provisioned') return $signup;
+        if (!in_array($signup->status, ['verified', 'payment_ready'], true) || !$signup->payment_gateway) return null;
+
+        if ($signup->status !== 'payment_ready') {
+            $gateway = $signup->payment_gateway === 'stripe_test' ? new StripeTestTrialGateway(app(RaPlatformBilling::class)) : new SimulatedTrialGateway();
+            $result = $gateway->confirm($signup, $ref);
+            if (!$result) return null;
+            DB::transaction(function () use ($signup, $result) {
+                $first = DB::table('ra_trial_events')->insertOrIgnore(['ra_trial_signup_id' => $signup->id, 'event_key' => $result['event'], 'type' => 'payment_method_saved', 'created_at' => now()]);
+                DB::table('ra_trial_signups')->where('id', $signup->id)->whereIn('status', ['verified'])->update([
+                    'status' => 'payment_ready', 'payment_method_ref' => $result['method'], 'payment_method_label' => $result['label'],
+                    'payment_confirmed_at' => now(), 'updated_at' => now()]);
+                if ($first) $this->audit(null, null, 'trial.payment_method_saved', ['signup' => $signup->public_id, 'gateway' => $signup->payment_gateway]);
+            });
+        }
+        return $this->provision($signup->id);
+    }
+
+    public function provision(int $signupId): ?object
+    {
+        $created = false;
+        DB::transaction(function () use ($signupId, &$created) {
+            $s = DB::table('ra_trial_signups')->where('id', $signupId)->lockForUpdate()->first();
+            if (!$s || $s->status !== 'payment_ready' || $s->ra_shop_id) return;
+            if (User::whereRaw('lower(email) = ?', [$s->email])->exists()) {
+                throw ValidationException::withMessages(['email' => 'This email already has a Repair Access account. Please sign in instead.']);
+            }
+            $slug = DB::table('ra_shops')->where('slug', $s->slug)->exists() ? $s->slug.'-'.Str::lower(Str::random(4)) : $s->slug;
+            $shop = RaShop::create(['name' => $s->shop_name, 'slug' => $slug, 'contact_email' => $s->email, 'phone' => $s->phone,
+                'status' => 'approved', 'reviewed_at' => now(), 'review_note' => 'Self-service free trial']
+                + (Schema::hasColumn('ra_shops', 'business_mode') ? ['business_mode' => $s->business_mode] : []));
+            // The stored value is already a hash; the "hashed" cast keeps an existing hash as it is.
+            $user = User::create(['name' => $s->owner_name, 'email' => $s->email, 'password' => $s->password_hash, 'ra_role' => 'owner',
+                'ra_shop_id' => $shop->id, 'ra_status' => 'active']);
+            $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main branch', 'email' => $s->email, 'phone' => $s->phone, 'is_active' => true]);
+            if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
+            $first = CarbonImmutable::parse($s->first_charge_on ?: self::firstChargeOn()->toDateString());
+            DB::table('ra_shop_plans')->insert(['ra_shop_id' => $shop->id, 'plan' => 'pos_monthly', 'status' => 'trialing',
+                'monthly_pence' => $s->monthly_pence, 'trial_ends_on' => $first->subDay()->toDateString(), 'first_charge_on' => $first->toDateString(),
+                'payment_gateway' => $s->payment_gateway, 'payment_mode' => $s->payment_gateway === 'stripe_test' ? 'test' : 'simulated',
+                'payment_method_ref' => $s->payment_method_ref, 'payment_method_label' => $s->payment_method_label,
+                'terms_version' => $s->terms_version, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('ra_trial_signups')->where('id', $s->id)->update(['status' => 'provisioned', 'ra_shop_id' => $shop->id, 'user_id' => $user->id,
+                'provisioned_at' => now(), 'verify_token_hash' => null, 'updated_at' => now()]);
+            $this->audit(null, $shop->id, 'trial.shop_created', ['signup' => $s->public_id, 'branch_id' => $branch->id]);
+            $created = true;
+        });
+        $signup = DB::table('ra_trial_signups')->find($signupId);
+        if ($signup && $signup->status === 'provisioned') $this->sendWelcomeOnce($signup);
+        return $signup;
+    }
+
+    /** Exactly one welcome notice per shop, even when provisioning is retried. */
+    public function sendWelcomeOnce(object $signup): void
+    {
+        $claimed = DB::table('ra_trial_signups')->where('id', $signup->id)->whereNull('welcome_sent_at')->update(['welcome_sent_at' => now()]);
+        if (!$claimed) return;
+        $first = CarbonImmutable::parse($signup->first_charge_on)->format('j F Y');
+        $price = '£'.number_format($signup->monthly_pence / 100, 2);
+        $this->mail($signup->email, 'Welcome to Repair Access',
+            "Hello {$signup->owner_name},\n\n{$signup->shop_name} is ready. Sign in at ".route('ra.login')." with this email.\n\n"
+            ."Your free month runs until the day before {$first}. From {$first} the POS plan is {$price} a month unless you cancel before then.\n"
+            ."You do not need a domain to use POS. You can connect one later from Website settings.\n");
+    }
+
+    private function mail(string $to, string $subject, string $body): void
+    {
+        try {
+            $mailer = config('ra_trial.mailer');
+            ($mailer ? Mail::mailer($mailer) : Mail::mailer())->raw($body, fn ($m) => $m->to($to)->subject($subject));
+        } catch (\Throwable $e) {
+            Log::warning('ra_trial mail failed', ['error' => class_basename($e)]);
+        }
+    }
+
+    private function audit(?int $actor, ?int $shop, string $action, array $details): void
+    {
+        if (!Schema::hasTable('ra_audit_logs')) return;
+        DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => $action,
+            'details' => json_encode($details), 'created_at' => now(), 'updated_at' => now()]);
+    }
+}

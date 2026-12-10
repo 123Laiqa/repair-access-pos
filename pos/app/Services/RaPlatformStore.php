@@ -111,6 +111,11 @@ final class RaPlatformStore
     public function handle(string $type, array $object): void
     {
         if (app(RaPlatformBilling::class)->handleWebhook($type, $object)) return;
+        // Free-trial card saved (Checkout "setup" mode). Re-checked with Stripe; repeats give the same single shop.
+        if ($type === 'checkout.session.completed' && ($object['mode'] ?? '') === 'setup' && is_string($object['metadata']['ra_trial_signup'] ?? null)) {
+            if (RaTrialSignup::enabled()) app(RaTrialSignup::class)->confirmAndProvision($object['metadata']['ra_trial_signup'], (string) ($object['id'] ?? ''));
+            return;
+        }
         if ($this->handleGrowth($type, $object)) return;
         if ($type === 'checkout.session.completed') {
             $id = (int) ($object['metadata']['ra_platform_subscription_id'] ?? $object['client_reference_id'] ?? 0);

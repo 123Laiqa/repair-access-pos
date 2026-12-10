@@ -13,7 +13,8 @@ use Illuminate\Http\Request;
  */
 class RaRequireMfa
 {
-    private const OPEN = ['ra.mfa.setup', 'ra.mfa.setup.save', 'ra.mfa.challenge', 'ra.mfa.verify', 'ra.mfa.later', 'ra.logout'];
+    // ra.trial.welcome: read-only page with the new owner's own plan dates, shown once before two-step setup.
+    private const OPEN = ['ra.mfa.setup', 'ra.mfa.setup.save', 'ra.mfa.challenge', 'ra.mfa.verify', 'ra.mfa.later', 'ra.logout', 'ra.trial.welcome'];
 
     public function handle(Request $request, Closure $next)
     {
