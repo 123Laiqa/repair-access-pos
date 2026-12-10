@@ -43,6 +43,10 @@ says otherwise: no merge, production deployment or live activation follows from 
 | Q-STK-1 | Cashiers and technicians request stock and confirm receipt for their own branch; managers or owners approve; authorised warehouse staff dispatch | Staging | 2026-12-09 0051 | Stock requests |
 | Q-STK-2 | Partial fulfilment allowed with a reason; the remainder is closed, not backordered | Staging | 2026-12-09 0051 | Stock requests |
 | Q-STK-3 | Reserve the approved quantity at manager approval (not dispatch); release on cancellation or expiry; reconcile against the existing build. **Built on staging** (hold table, 7-day default expiry) | Staging | 2026-12-09 0051 | Stock requests |
+| D-SBP-1 | Sell by post, customer-paid postage: shown as a **separate charge** before the customer confirms; **never deducted** from the trade-in payout. Taking payment for it stays off until the payment flow is tested. | Storefront sell by post; POS request record (`settlement=separate_charge`, `payment_status=not_collected`) | Product owner, 10 Dec 2026 | PR 36 |
+| D-WEB-1 | Website onboarding £850 **includes year-one hosting and maintenance**. Renewal pricing (£90 vs £200/year, and what the £700 ten-year offer covers) stays **off checkout** until settled. | Website Setup pricing (staging) | Product owner, 10 Dec 2026 | 0313 brief, Phase 1 |
+| D-MKT-1 | Marketing contracts: a shop may leave with **30 days' notice, including in year one**. Notice creates one CRM retention task; cancellation still goes through on its date unless the owner chooses to stay. No lock-in or exit fee. | Marketing contracts + CRM retention (staging) | Product owner, 10 Dec 2026 | 0313 brief, Phase 1 |
+| D-MBX-1 | Managed mailbox price **£1 per mailbox per month on staging**, editable in Super Admin (default, per shop, optional per address). **Live billing off.** | Business Email managed mailboxes (staging) | Product owner, 10 Dec 2026 | 0313 brief, Phase 1 |
 
 ## Owner requirements (not question IDs)
 

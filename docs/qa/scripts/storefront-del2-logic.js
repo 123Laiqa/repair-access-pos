@@ -10,7 +10,7 @@ function profile(postPayer) {
     channels: { buy: { collection: false, standard: true, feePayer: 'shop' }, accessories: { collection: true, standard: true, feePayer: 'customer' } },
     delivery: { branch: 1, fee: 345, tariff_fee: 345, estimate: '1-2 days after posting, subject to postcode', service: 'Royal Mail Tracked 48', format: 'small', limit: 5, excluded: [], all: true, products: [], postage: 99,
       channels: { buy: { collection: false, standard: true, payer: 'shop' }, accessories: { collection: true, standard: true, payer: 'customer' } } },
-    sellPostal: postPayer === 'customer' ? { service: 'Royal Mail', eta: '2-3 days', feePayer: 'customer', feePence: 250, settlement: 'deducted_from_payout' } : { service: 'Royal Mail', eta: '2-3 days', feePayer: 'shop', feePence: null, settlement: null },
+    sellPostal: postPayer === 'customer' ? { service: 'Royal Mail', eta: '2-3 days', feePayer: 'customer', feePence: 250, settlement: 'separate_charge' } : { service: 'Royal Mail', eta: '2-3 days', feePayer: 'shop', feePence: null, settlement: null },
     newsletter: true, newsletterConsent: 'Yes, email me offers. I can unsubscribe at any time.',
   };
 }
@@ -54,6 +54,8 @@ const items = [
       out.cablePickup = pickupAllowed(0);
       S.flow = 'sell'; S.method = 'store';
       out.methods = methodPage();
+      S.method = 'postal'; S.form = S.form || {}; S.payout = 'bank';
+      out.review = sellReview(); S.method = 'store';
       out.footer = document.querySelector('#newsletter') ? document.querySelector('#newsletter').outerHTML : '';
       return out;
     });
@@ -64,7 +66,9 @@ const items = [
     ok(`[${payer}] customer pays when basket has an accessory`, r.mixedFee === 345 && Math.abs(r.mixedTotal - (199 + 9.99 + 3.45)) < 0.001, JSON.stringify([r.mixedFee, r.mixedTotal]));
     ok(`[${payer}] accessory basket can be collected`, r.cablePickup === true);
     if (payer === 'shop') ok('[shop] sell by post shown without any postage price', r.methods.includes('Sell by post') && r.methods.includes('We cover the postage') && !/Postage of/.test(r.methods));
-    else ok('[customer] sell by post shows postage taken from payout', r.methods.includes('Sell by post') && r.methods.includes('Postage of £2.50 is taken from your payout'));
+    else ok('[customer] sell by post shows postage taken from payout', r.methods.includes('Sell by post') && r.methods.includes('Postage is £2.50, charged separately. It is not taken from your payout.'));
+    if (payer === 'customer') ok('[customer] review shows postage as a separate charge, not a deduction', r.review.includes('Royal Mail postage (separate charge)') && r.review.includes('£2.50') && r.review.includes('not taken from your payout'));
+    else ok('[shop] review shows no postage charge', !r.review.includes('separate charge'));
     ok(`[${payer}] newsletter form has consent box`, r.footer.includes('name="consent"'));
     // Newsletter submit: refused without consent, sent with consent.
     await page.fill('#newsletter input[type=email]', 'fan@example.test');

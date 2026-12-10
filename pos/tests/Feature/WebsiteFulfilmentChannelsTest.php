@@ -150,7 +150,7 @@ class WebsiteFulfilmentChannelsTest extends TestCase
         $this->rejects(fn () => $sell(0), 'not available');
         $this->save(['sell_post' => 1, 'sell_payer' => 'customer', 'sell_fee' => '3.50'])->assertSessionHasNoErrors();
         $offer = WebsiteFulfilment::profile($this->shop->id)['sellPostal'];
-        $this->assertSame([350, 'deducted_from_payout'], [$offer['feePence'], $offer['settlement']]);
+        $this->assertSame([350, 'separate_charge'], [$offer['feePence'], $offer['settlement']]);
         $this->rejects(fn () => $sell(0), 'postage charge has changed');
         $this->rejects(fn () => $sell(350), 'no longer available');
         $this->rejects(fn () => $sell(350, ['visit' => '2030-01-01 10:00']), 'visit');
