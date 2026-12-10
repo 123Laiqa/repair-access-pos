@@ -23,7 +23,7 @@ return new class extends Migration {
             $t->timestamp('verify_expires_at')->nullable();
             $t->timestamp('email_verified_at')->nullable();
             $t->string('terms_version', 20);
-            $t->timestamp('terms_accepted_at');
+            $t->timestamp('terms_accepted_at')->nullable(); // nullable: MySQL strict mode rejects a NOT NULL timestamp without a default; always set by the app
             $t->unsignedInteger('monthly_pence');
             $t->date('first_charge_on')->nullable();
             $t->string('payment_gateway', 20)->nullable();
