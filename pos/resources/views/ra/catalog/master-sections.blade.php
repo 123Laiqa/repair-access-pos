@@ -29,6 +29,7 @@
         <a class="btn" href="{{ route('ra.master.manage', ['section' => $key] + ($key !== 'type' && $typeId ? ['device_type' => $typeId] : [])) }}" @if($section === $key) aria-current="page" @endif>{{ $label }}</a>
     @endforeach
     <a href="{{ route('ra.master.manage', ['section' => 'all']) }}">Manage series and all entries</a>
+    @if(\App\Services\RaPriceDrafts::enabled())<a class="btn soft" href="{{ route('ra.price-drafts') }}">Price drafts</a> <a class="btn soft" href="{{ route('ra.admin.stock-preview') }}">Stock preview</a>@endif
 </nav>
 @if($errors->any())
     <p role="alert">{{ $errors->first() }}</p>
