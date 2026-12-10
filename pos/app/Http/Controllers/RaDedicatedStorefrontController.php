@@ -28,7 +28,8 @@ final class RaDedicatedStorefrontController extends Controller
         $profile = \App\Services\RaStorefrontPublicContact::profile($shop, StorefrontTenant::publicProfile());
         $name = trim((string) $profile['name']);
         $profile['name'] = $copy['brand_name'] ?? (strtolower($name) === 'phone fix zone' ? 'Phone Fix Zone' : $name);
-        return $profile + WebsiteFulfilment::profile($shop);
+        // The newsletter sign-up only appears when it is switched on; the consent text shown is the one stored with each sign-up.
+        return $profile + WebsiteFulfilment::profile($shop) + ['newsletter' => \App\Services\RaNewsletter::enabled(), 'newsletterConsent' => (string) config('ra_newsletter.consent_text')];
     }
 
     public function home(Request $request)
