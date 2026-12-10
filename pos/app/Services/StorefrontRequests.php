@@ -253,7 +253,8 @@ final class StorefrontRequests
                             // No online payment for repair bookings yet: a customer charge is recorded, not taken.
                             'payment_status'=>$q['customer_fee']>0 ? 'not_collected' : null];
                         $extra=array_filter(['service_method'=>$internal,'fee_pence'=>$q['customer_fee'],'fee_snapshot'=>json_encode($q['snapshot']),
-                            'payment_state'=>$q['customer_fee']>0 ? 'not_collected' : null],fn($v)=>$v!==null);
+                            // Existing booking vocabulary (12 chars max): 'due' = owed, not taken online.
+                            'payment_state'=>$q['customer_fee']>0 ? 'due' : null],fn($v)=>$v!==null);
                         $extra=array_intersect_key($extra,array_flip(array_filter(array_keys($extra),fn($c)=>\Illuminate\Support\Facades\Schema::hasColumn('ra_public_repair_requests',$c))));
                         $where=\App\Services\RaWebsiteHome::METHOD_LABELS[$internal].': '.implode(', ',array_filter([$address['house'],$address['street'],$address['town'],$address['postcode']]));
                     }

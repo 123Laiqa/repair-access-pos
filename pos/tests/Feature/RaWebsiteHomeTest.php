@@ -247,7 +247,7 @@ class RaWebsiteHomeTest extends TestCase
         $r = $this->repair('postal', ['key' => $key, 'total' => 8650]);
         $this->assertSame(8650, $r['total']);
         $row = DB::table('ra_public_repair_requests')->where('reference', $r['ref'])->first();
-        $this->assertSame([$this->branch->id, 'postal', 650, 'not_collected'], [(int) $row->ra_branch_id, $row->service_method, (int) $row->fee_pence, $row->payment_state]);
+        $this->assertSame([$this->branch->id, 'postal', 650, 'due'], [(int) $row->ra_branch_id, $row->service_method, (int) $row->fee_pence, $row->payment_state]);
         $this->assertStringContainsString('Postal repair: 1, Sample Road, Burnley, BB11 1AA', $row->issue);
         $d = json_decode(DB::table('ra_storefront_requests')->where('reference', $r['ref'])->value('details'), true);
         $this->assertSame(['postal', 'customer', 650, 'not_collected'], [$d['repair_fulfilment']['mode'], $d['repair_fulfilment']['fee_payer'], $d['repair_fulfilment']['customer_fee_pence'], $d['repair_fulfilment']['payment_status']]);
