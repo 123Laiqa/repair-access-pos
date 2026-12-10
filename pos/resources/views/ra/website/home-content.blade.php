@@ -14,7 +14,8 @@
 .hc-table th,.hc-table td{text-align:left;padding:6px;border-bottom:1px solid #eef0f4;vertical-align:top}
 .hc-table input[type=text],.hc-table input:not([type]){width:100%;box-sizing:border-box}
 .hc-note{color:#5a6475;font-size:.92em}
-.hc-check{display:inline-flex;gap:6px;align-items:center;font-weight:600}
+.hc-check{display:inline-flex;gap:8px;align-items:center;font-weight:600;margin:0 0 8px}
+.hc-check input[type=checkbox],.hc-table input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;margin:0;flex:0 0 18px}
 </style>
 <h1>Homepage and repair options</h1>
 <p class="sub">Choose what customers see at the top of each website page, which sections appear and in what order, and how your repair options are described.</p>
