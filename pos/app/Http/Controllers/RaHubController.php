@@ -36,6 +36,8 @@ class RaHubController extends Controller
             self::card('Collection and UK delivery', 'Collection and Royal Mail per section, who pays delivery, and Sell to Us by post.', 'ra.website.fulfilment'),
             self::card('Repair booking offers', 'Offers shown during website repair booking.', 'ra.website.repair-offers'),
             self::card('Buy homepage', 'Products in the homepage collections.', 'ra.website.home-sections'),
+            ...(\App\Services\RaWebsiteHome::installed() && (\App\Services\RaWebsiteHome::homeEnabled() || \App\Services\RaWebsiteHome::repairModesEnabled())
+                ? [self::card('Homepage and repair options', 'Slides and sections for each page, repair option wording, coverage areas and repair payment terms.', 'ra.website.home-content')] : []),
             self::card('Customer emails', 'Confirmation emails customers receive.', 'ra.website.customer-emails'),
             self::card('Newsletter subscribers', 'Email addresses that signed up on your website, and marketing emails to them.', 'ra.newsletter.index'),
         ];

@@ -30,14 +30,60 @@ final class StorefrontRequests
             ->when($user->ra_role === 'cashier', fn($rows) => $rows->where('kind', 'buy'));
     }
 
+    /** Repair options other than a store visit (storefront key => ra_workflow_service_methods method). */
+    private const REPAIR_MODES = ['postal' => 'postal', 'collect' => 'collection', 'home' => 'on_site'];
+    private const REPAIR_FULFILMENT = ['postal' => 'postal', 'collect' => 'collect_return', 'home' => 'at_home'];
+
+    /**
+     * Server quote for a postal / collect & return / at-home repair at the given address.
+     * The browser never decides the charge: this is what submit() will charge.
+     */
+    public static function repairQuote(array $input): array
+    {
+        $method = (string) ($input['method'] ?? '');
+        if (!\App\Services\RaWebsiteHome::repairModesEnabled() || !isset(self::REPAIR_MODES[$method])) self::reject('This repair option is not available.');
+        $postcode = (string) ($input['address']['postcode'] ?? $input['postcode'] ?? '');
+        $town = mb_substr(trim((string) ($input['address']['town'] ?? $input['town'] ?? '')), 0, 100);
+        $shop = self::shop();
+        $q = self::repairModeQuote($shop, self::REPAIR_MODES[$method], $postcode, $town, self::repairBranch($shop));
+        return ['available' => true, 'method' => $method, 'feePence' => $q['customer_fee'], 'feePayer' => $q['payer']];
+    }
+
+    /** The shop's main branch handles postal / collect / at-home repairs; the storefront's own branch when none is set. */
+    private static function repairBranch(int $shop): ?int
+    {
+        return app(\App\Services\RaWebsiteSettings::class)->mainBranchId($shop) ?? \App\Support\StorefrontTenant::branch();
+    }
+
+    /** @return array{customer_fee:int,payer:string,snapshot:?array,postcode:string} */
+    private static function repairModeQuote(int $shop, string $internal, string $postcode, string $town, ?int $branch): array
+    {
+        $postcode = WebsiteFulfilment::postcode($postcode, []);
+        $cfg = DB::table('ra_workflow_service_methods')->where(['ra_shop_id' => $shop, 'workflow' => 'repair', 'method' => $internal])->first();
+        if (!$cfg || !$cfg->enabled) self::reject('This repair option is not available.');
+        $q = app(\App\Services\RaServiceQuote::class)->quote($shop, 'repair', $internal, ['postcode' => $postcode, 'town' => $town, 'branch_id' => $branch]);
+        if (!$q['available']) self::reject($q['reason'] ?: 'This repair option is not available for this address.');
+        $customer = $cfg->charge_enabled ? (int) $q['fee_pence'] : 0;
+        return ['customer_fee' => $customer, 'payer' => $cfg->charge_enabled ? 'customer' : 'shop', 'snapshot' => $q['snapshot'], 'postcode' => $postcode];
+    }
+
     public static function submit(array $input): array
     {
+        // Newer storefront packages name Sell-by-post "postal" and send postagePence; keep one internal shape.
+        if (($input['type'] ?? null) === 'sell' && ($input['method'] ?? null) === 'postal') {
+            $input['method'] = 'post';
+            if (!array_key_exists('postage', $input) && isset($input['postagePence'])) $input['postage'] = $input['postagePence'];
+        }
+        $repairMode = ($input['type'] ?? null) === 'repair' && isset(self::REPAIR_MODES[$input['method'] ?? '']) ? (string) $input['method'] : null;
+        if ($repairMode !== null && !\App\Services\RaWebsiteHome::repairModesEnabled()) self::reject('This repair option is not available. Choose a store visit.');
         $d = Validator::make($input, [
             'key'=>'required|uuid','type'=>['required',Rule::in(['buy','repair','sell'])],
             'name'=>'required|string|min:2|max:160','email'=>'required|email:rfc|max:200',
             'phone'=>['required','string','regex:/^[+0-9() .-]{7,32}$/'],
             'notes'=>'nullable|string|max:1000','terms'=>'accepted','ownership'=>'required_if:type,sell|accepted_if:type,sell',
-            'method'=>['required',Rule::in(['store','delivery','post'])],'postage'=>'sometimes|nullable|integer|min:0|max:100000','total'=>'required|integer|min:0|max:100000000',
+            'method'=>['required',Rule::in($repairMode ? [$repairMode] : ['store','delivery','post'])],
+            'fulfilment'=>$repairMode ? 'required|array' : 'sometimes|array','fulfilment.mode'=>$repairMode ? ['required',Rule::in([self::REPAIR_FULFILMENT[$repairMode]])] : 'sometimes|string|max:20',
+            'fulfilment.serviceKey'=>$repairMode==='postal' ? ['required',Rule::in(['standard'])] : 'sometimes|nullable|string|max:20','postage'=>'sometimes|nullable|integer|min:0|max:100000','total'=>'required|integer|min:0|max:100000000',
             'items'=>'required_if:type,buy|array|max:30','items.*.id'=>['required','distinct','regex:/^stock-[1-9][0-9]*$/'],
             'items.*.qty'=>'required|integer|min:1|max:5','items.*.price'=>'required|integer|min:0|max:100000000',
             'model'=>'required_unless:type,buy|string|max:32','service'=>'required_if:type,repair|string|max:160',
@@ -45,32 +91,35 @@ final class StorefrontRequests
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
             'condition_id'=>'sometimes|integer|min:1','offer_version'=>'sometimes|regex:/^[a-f0-9]{64}$/D',
             'payout'=>['required_if:type,sell',Rule::in(['cash','bank','credit'])],
-            'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post'),'prohibited_if:method,post','string','max:20'],
-            'address'=>'required_if:method,delivery,post|array:house,street,town,postcode,extra',
-            'address.house'=>'required_if:method,delivery,post|string|max:100','address.street'=>'required_if:method,delivery,post|string|max:160',
-            'address.town'=>'required_if:method,delivery,post|string|max:100','address.postcode'=>'required_if:method,delivery,post|string|max:12',
+            'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post' && !$repairMode),Rule::prohibitedIf(fn()=>($input['method']??'')==='post' || $repairMode!==null),'string','max:20'],
+            'address'=>'required_if:method,delivery,post,postal,collect,home|array:house,street,town,postcode,extra',
+            'address.house'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.street'=>'required_if:method,delivery,post,postal,collect,home|string|max:160',
+            'address.town'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.postcode'=>'required_if:method,delivery,post,postal,collect,home|string|max:12',
             'address.extra'=>'nullable|string|max:160','branch'=>'sometimes|nullable|integer|min:1',
         ])->validate();
         $delivery=$d['method']==='delivery';
         $post=$d['method']==='post';
         if ($delivery && ($d['type']!=='buy' || isset($d['branch']))) self::reject('Choose UK delivery without a collection branch.');
         if ($post && ($d['type']!=='sell' || isset($d['branch']))) self::reject('Send by post is only for Sell to Us, without a branch.');
-        if (!$delivery && !$post && isset($d['address'])) self::reject('Delivery address is only accepted for delivery orders.');
+        if ($repairMode && isset($d['branch'])) self::reject('Choose this repair option without a branch.');
+        if (!$delivery && !$post && !$repairMode && isset($d['address'])) self::reject('Delivery address is only accepted for delivery orders.');
         $shop=self::shop();
-        $prior=($delivery || $post) ? self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->first(['ra_branch_id']) : null;
+        $prior=($delivery || $post || $repairMode) ? self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->first(['ra_branch_id']) : null;
         $settings=WebsiteFulfilment::settings($shop);
         $postal=WebsiteFulfilment::sellPostal($settings);
-        $branch=$delivery ? (int)($prior->ra_branch_id ?? $settings?->dispatch_branch_id)
-            : ($post ? (int)($prior->ra_branch_id ?? ($postal['branch'] ?: $settings?->dispatch_branch_id)) : (int)($d['branch'] ?? self::branch()));
+        // Address-based repairs: POS picks the responsible branch (the shop's main public branch); never the browser.
+        $branch=$repairMode ? (int)($prior->ra_branch_id ?? self::repairBranch($shop))
+            : ($delivery ? (int)($prior->ra_branch_id ?? $settings?->dispatch_branch_id)
+            : ($post ? (int)($prior->ra_branch_id ?? ($postal['branch'] ?: $settings?->dispatch_branch_id)) : (int)($d['branch'] ?? self::branch())));
         // A retired branch can still own a receipt. New requests require an active branch below.
         if (!DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch)->exists()
-            || (!$delivery && !$post && !$prior && !\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch))->exists())) {
+            || (!$delivery && !$post && !$repairMode && !$prior && !\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch))->exists())) {
             self::reject('Choose an active branch for this shop.');
         }
         unset($d['branch']);
         $d['email']=strtolower(trim($d['email']));
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
-        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings) {
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
@@ -80,7 +129,7 @@ final class StorefrontRequests
             if (!$r || (int)$r->ra_branch_id !== $branch || !hash_equals($r->fingerprint,$fingerprint)) self::reject('Start a new request for these changed details.');
             if (!$new) return $r;
             // An identical committed booking may be retrieved after its appointment time.
-            if ($d['type']!=='buy' && !$post && ($d['visit']??'')!=='walk-in') {
+            if ($d['type']!=='buy' && !$post && !$repairMode && ($d['visit']??'')!=='walk-in') {
                 $visit=\DateTimeImmutable::createFromFormat('!Y-m-d H:i',$d['visit'],new \DateTimeZone('Europe/London'));
                 $now=now()->getTimestamp();
                 if (!$visit || $visit->format('Y-m-d H:i')!==$d['visit'] || $visit->getTimestamp()<=$now || $visit->getTimestamp()>$now+60*86400 || !preg_match('/^(09|1[0-6]):(00|30)$|^17:00$/',$visit->format('H:i')))
@@ -180,7 +229,7 @@ final class StorefrontRequests
             } else {
                 $p=$d['type']==='sell' ? StorefrontCatalogue::selectedTradeOffer($d['model']) : $catalog->get($d['model']);
                 if (!$p || $p['channel']!==$d['type']) self::reject('This model is no longer available.');
-                $details+=['model_id'=>$p['id'],'model'=>$p['name'],'brand'=>$p['brand'],'visit'=>$post ? null : $d['visit']];
+                $details+=['model_id'=>$p['id'],'model'=>$p['name'],'brand'=>$p['brand'],'visit'=>$post ? null : ($d['visit']??null)];
                 if ($postalDetails) $details['postal']=$postalDetails;
                 if ($d['type']==='repair') {
                     $service=collect($p['services'])->first(fn($s)=>$s[0]===$d['service']);
@@ -191,10 +240,27 @@ final class StorefrontRequests
                     $details['repair_addons']=$addons;
                     $total+=array_sum(array_column($addons,'price_pence'));
                     $addonText=implode(', ',array_map(fn($a)=>$a['name'].' £'.number_format($a['price_pence']/100,2),$addons));
+                    $extra=[]; $where='Preferred UK visit: '.($d['visit']??'');
+                    if ($repairMode) {
+                        // Re-quoted here from the shop's own settings; the browser amount is only compared.
+                        $internal=self::REPAIR_MODES[$repairMode];
+                        $q=self::repairModeQuote($shop,$internal,$d['address']['postcode'],$d['address']['town'],$branch);
+                        $address=$d['address']; $address['postcode']=$q['postcode'];
+                        $total+=$q['customer_fee'];
+                        if ($total!=$d['total'] && $q['customer_fee']>0) self::reject('The charge for this repair option at your address is £'.number_format($q['customer_fee']/100,2).'. Please review the total and confirm again.');
+                        $details['repair_fulfilment']=['mode'=>self::REPAIR_FULFILMENT[$repairMode],'service_method'=>$internal,'service_key'=>$repairMode==='postal'?'standard':null,
+                            'fee_payer'=>$q['payer'],'customer_fee_pence'=>$q['customer_fee'],'quote'=>$q['snapshot'],'address'=>$address,
+                            // No online payment for repair bookings yet: a customer charge is recorded, not taken.
+                            'payment_status'=>$q['customer_fee']>0 ? 'not_collected' : null];
+                        $extra=array_filter(['service_method'=>$internal,'fee_pence'=>$q['customer_fee'],'fee_snapshot'=>json_encode($q['snapshot']),
+                            'payment_state'=>$q['customer_fee']>0 ? 'not_collected' : null],fn($v)=>$v!==null);
+                        $extra=array_intersect_key($extra,array_flip(array_filter(array_keys($extra),fn($c)=>\Illuminate\Support\Facades\Schema::hasColumn('ra_public_repair_requests',$c))));
+                        $where=\App\Services\RaWebsiteHome::METHOD_LABELS[$internal].': '.implode(', ',array_filter([$address['house'],$address['street'],$address['town'],$address['postcode']]));
+                    }
                     DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                         'reference'=>$reference,'customer_name'=>$r->customer_name,'customer_phone'=>$r->customer_phone,'customer_email'=>$r->customer_email,
-                        'device_brand'=>$p['brand'],'device_model'=>$p['name'],'issue'=>$service[0].($addonText!==''?' | '.$addonText:'').' | Preferred UK visit: '.$d['visit'].' | '.($details['notes']),
-                        'status'=>'pending','created_at'=>now(),'updated_at'=>now()]);
+                        'device_brand'=>$p['brand'],'device_model'=>$p['name'],'issue'=>$service[0].($addonText!==''?' | '.$addonText:'').' | '.$where.' | '.($details['notes']),
+                        'status'=>'pending','created_at'=>now(),'updated_at'=>now()]+$extra);
                 } else {
                     if ((isset($d['condition_id']) && (int)$d['condition_id']!==$p['conditionId'])
                         || (isset($d['offer_version']) && !hash_equals($p['offerVersion'],$d['offer_version']))) {

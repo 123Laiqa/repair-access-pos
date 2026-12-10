@@ -23,13 +23,33 @@ final class RaDedicatedStorefrontController extends Controller
         abort_unless($request->attributes->get(RaDedicatedStorefront::CUSTOMER) === true, 404);
     }
 
+    public function profileFor(int $shop): array
+    {
+        return $this->profile($shop, RaStorefrontPageCopy::forShop($shop));
+    }
+
     private function profile(int $shop, array $copy): array
     {
         $profile = \App\Services\RaStorefrontPublicContact::profile($shop, StorefrontTenant::publicProfile());
         $name = trim((string) $profile['name']);
         $profile['name'] = $copy['brand_name'] ?? (strtolower($name) === 'phone fix zone' ? 'Phone Fix Zone' : $name);
         // The newsletter sign-up only appears when it is switched on; the consent text shown is the one stored with each sign-up.
-        return $profile + WebsiteFulfilment::profile($shop) + ['newsletter' => \App\Services\RaNewsletter::enabled(), 'newsletterConsent' => (string) config('ra_newsletter.consent_text')];
+        $profile = $profile + WebsiteFulfilment::profile($shop) + ['newsletter' => \App\Services\RaNewsletter::enabled(), 'newsletterConsent' => (string) config('ra_newsletter.consent_text')];
+        return self::withWebsiteHome($shop, $profile);
+    }
+
+    /** Landing-page content, repair options and payment terms; each key only while its flag is on. */
+    public static function withWebsiteHome(int $shop, array $profile): array
+    {
+        $home = app(\App\Services\RaWebsiteHome::class);
+        if (\App\Services\RaWebsiteHome::homeEnabled()) {
+            $profile['websiteHome'] = (object) $home->publicHome($shop);
+            $profile['websitePayments'] = $home->publicPayments($shop);
+        }
+        if (($repair = $home->publicRepair($shop)) !== null) {
+            $profile['websiteFulfilment'] = ($profile['websiteFulfilment'] ?? []) + ['repair' => $repair];
+        }
+        return $profile;
     }
 
     public function home(Request $request)
@@ -99,6 +119,12 @@ final class RaDedicatedStorefrontController extends Controller
         $this->customer($request);
         abort_unless($request->headers->get('Origin') === 'https://'.RaStaffPortalOrigin::publicHost()
             && $request->isJson(),403);
+        return $this->process($request);
+    }
+
+    /** Shared by the shop address and the staging preview once the caller has checked tenant and origin. */
+    public function process(Request $request)
+    {
         $sessionKey = 'public-pos-shop:'.hash('sha256', $request->session()->getId());
         $originKey = 'public-pos-source:'.hash('sha256',(string)$request->ip());
         if (RateLimiter::tooManyAttempts($sessionKey,45) || RateLimiter::tooManyAttempts($originKey,1200)) {
@@ -120,6 +146,13 @@ final class RaDedicatedStorefrontController extends Controller
                     $data['consent'] ?? null, (string) ($data['source'] ?? 'website_footer'), $request->ip())]);
             } catch (ValidationException $e) {
                 return response()->json(['error'=>collect($e->errors())->flatten()->first()],422);
+            }
+        }
+        if (($data['action'] ?? null) === 'repair_quote') {
+            try {
+                return response()->json(StorefrontRequests::repairQuote($data));
+            } catch (ValidationException $e) {
+                return response()->json(['available'=>false,'error'=>collect($e->errors())->flatten()->first()],422);
             }
         }
         if (($data['action'] ?? null) === 'status') {
