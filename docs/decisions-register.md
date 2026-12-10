@@ -50,6 +50,7 @@ says otherwise: no merge, production deployment or live activation follows from 
 |---|---|---|
 | 2026-12-09 0531 | "Download Desktop App" button in the shared POS header; Windows/macOS choices; real signed release metadata only, otherwise "coming soon" | `config/ra_desktop.php`, `RaDesktopRelease` |
 | 2026-12-09 0520 | Seven-day authenticator setup window for new shop accounts, granted by a verified Super Admin; deadline from account creation; sensitive actions still need setup; Halifax live onboarding needs separate deploy approval | `RaMfaDeferral`, Super Admin → Authenticator setup window (PR 17) |
+| 2026-12-10 0101 | Start four mobile pilots on internal staging with sample data: CRM staff app, shared customer app (R3 marketplace), one shop-branded customer app, read-only Super Admin app. No store submission, purchases, live activation or pricing/commission decision | `mobile/crm-staff`, `mobile/customer` (APP_VARIANT market/northside), `mobile/admin`, `CRM-Mobile-Staff-API-2026-12-10.patch`, `RaMobileAdmin`; spec `docs/specs/app-pilots-20261210.md` |
 
 ## Still needs separate approval
 
