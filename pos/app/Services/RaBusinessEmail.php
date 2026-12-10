@@ -239,11 +239,40 @@ final class RaBusinessEmail
         catch (MailConnectorException $e) { throw ValidationException::withMessages(['mailbox' => $e->getMessage()]); }
     }
 
-    public function list($u, int $id, string $key, int $page): array
+    public function list($u, int $id, string $key, int $page, string $search = ''): array
     {
         $mb = $this->access($u, $id);
         $per = (int) config('ra_business_email.per_page', 25);
-        return $this->wrap(fn () => $this->connector->list($this->cfg($mb), $this->folderPath($mb, $key), max(1, $page), $per)) + ['per_page' => $per];
+        // Search text goes to the mail server as an IMAP search string: printable text only, length-limited.
+        $search = trim(mb_substr(preg_replace('/[\x00-\x1f\x7f"\\\\]+/u', ' ', $search), 0, 100));
+        return $this->wrap(fn () => $this->connector->list($this->cfg($mb), $this->folderPath($mb, $key), max(1, $page), $per, $search)) + ['per_page' => $per, 'search' => $search];
+    }
+
+    /** @var callable|null test hook: fn(string $name, int $type): array (dns_get_record shape) */
+    public static $dnsResolver = null;
+
+    /**
+     * Read-only check of the mailbox domain's mail DNS: MX, SPF, DMARC and the common cPanel DKIM selector.
+     * Nothing is changed; existing providers and MX records are only reported.
+     */
+    public function dnsReadiness($u, int $id): array
+    {
+        $mb = $this->access($u, $id, false, false);
+        abort_unless(self::isOwner($u), 403);
+        $domain = strtolower(substr(strrchr($mb->email, '@'), 1));
+        $look = self::$dnsResolver ?? fn (string $n, int $t) => @dns_get_record($n, $t) ?: [];
+        $txt = fn (string $n) => array_map(fn ($r) => (string) ($r['txt'] ?? implode('', (array) ($r['entries'] ?? []))), $look($n, DNS_TXT));
+        $mx = array_map(fn ($r) => strtolower((string) ($r['target'] ?? '')), $look($domain, DNS_MX));
+        $spf = array_values(array_filter($txt($domain), fn ($t) => stripos($t, 'v=spf1') === 0));
+        $dmarc = array_values(array_filter($txt('_dmarc.'.$domain), fn ($t) => stripos($t, 'v=DMARC1') === 0));
+        $dkim = array_values(array_filter($txt('default._domainkey.'.$domain), fn ($t) => stripos($t, 'v=DKIM1') !== false || str_contains($t, 'p=')));
+        $smtpHost = strtolower($mb->smtp_host);
+        return ['domain' => $domain, 'checks' => [
+            ['key' => 'mx', 'label' => 'Incoming mail (MX)', 'ok' => (bool) $mx, 'detail' => $mx ? implode(', ', array_slice($mx, 0, 3)) : 'No MX record found.'],
+            ['key' => 'spf', 'label' => 'SPF', 'ok' => count($spf) === 1, 'detail' => count($spf) === 1 ? $spf[0] : (count($spf) > 1 ? 'More than one SPF record: receivers may reject mail.' : 'No SPF record found.')],
+            ['key' => 'dkim', 'label' => 'DKIM (selector "default")', 'ok' => (bool) $dkim, 'detail' => $dkim ? 'Found.' : 'Not found for the "default" selector. Your provider may use another selector.'],
+            ['key' => 'dmarc', 'label' => 'DMARC', 'ok' => (bool) $dmarc, 'detail' => $dmarc ? $dmarc[0] : 'No DMARC record found.'],
+        ], 'note' => 'Read-only check. The POS never changes DNS or MX records; your current email provider stays as it is.', 'smtp_host' => $smtpHost];
     }
 
     public function message($u, int $id, string $key, int $uid): array

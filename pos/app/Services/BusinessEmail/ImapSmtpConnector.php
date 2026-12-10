@@ -100,13 +100,14 @@ final class ImapSmtpConnector implements MailConnector
         return $out;
     }
 
-    public function list(array $cfg, string $folder, int $page, int $perPage): array
+    public function list(array $cfg, string $folder, int $page, int $perPage, string $search = ''): array
     {
         $c = $this->imap($cfg);
         try {
             $f = $c->getFolderByPath($folder);
             if (!$f) return ['total' => 0, 'items' => []];
-            $p = $f->query()->all()->setFetchBody(false)->leaveUnread()->setFetchOrder('desc')->paginate($perPage, $page);
+            $q = $search !== '' ? $f->query()->whereText($search) : $f->query()->all();
+            $p = $q->setFetchBody(false)->leaveUnread()->setFetchOrder('desc')->paginate($perPage, $page);
             $items = [];
             foreach ($p as $m) {
                 $from = self::addr($m->getFrom())[0] ?? ['email' => '', 'name' => ''];

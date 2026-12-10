@@ -20,6 +20,14 @@
 <button class="btn" type="submit">Give access</button></form>@endif
 </div>
 
+<div class="card"><h2>Email sending checks</h2>
+@if($dns)<p class="sub">{{ $dns['note'] }}</p><div class="table-wrap"><table><thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead><tbody>
+@foreach($dns['checks'] as $c)<tr><td>{{ $c['label'] }}</td><td><span class="pill {{ $c['ok']?'active':'pending' }}">{{ $c['ok']?'OK':'Check' }}</span></td><td style="overflow-wrap:anywhere">{{ $c['detail'] }}</td></tr>@endforeach
+</tbody></table></div>
+@else<p class="sub">Check that {{ substr(strrchr($mb->email,'@'),1) }} has the records receivers look for (MX, SPF, DKIM, DMARC). This only reads public DNS; nothing is changed.</p>
+<a class="btn soft" href="{{ route('ra.email.settings',[$mb->id,'check_dns'=>1]) }}">Run checks</a>@endif
+</div>
+
 <div class="card"><h2>Marketing emails</h2>
 @if($mb->marketing_sender)<p>Newsletter emails are sent from this mailbox, so replies arrive here.</p>
 <form method="post" action="{{ route('ra.email.marketing',$mb->id) }}">@csrf<input type="hidden" name="on" value="0"><button class="btn light" type="submit">Stop using for marketing</button></form>
