@@ -137,7 +137,8 @@ class RaAccountController extends Controller
         });
         $u = User::findOrFail($row->user_id);
         $u->forceFill(['password' => Hash::make($d['password'])])->save(); // MFA settings are untouched
-        try { DB::table('sessions')->where('user_id', $u->id)->delete(); } catch (\Throwable) {}
+        // Ends every session, "Keep me signed in" cookie and trusted device.
+        app(\App\Services\RaSignInMemory::class)->forgetEverywhere($u, 'password_reset');
         $this->audit($u->id, $u->ra_shop_id, 'account.password_reset', ['via' => $row->sent_to]);
         $this->notifyAll($u, 'Your password was changed', 'Your Repair Access password was reset. If this was not you, contact your shop owner straight away.');
         return redirect()->route('ra.login')->with('message', 'Password changed. Sign in with your new password.');

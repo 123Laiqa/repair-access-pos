@@ -6,7 +6,7 @@
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
 <div class="card"><h2>Main address</h2><p>{{ $user->email }} <span class="pill approved">primary</span></p>
-<p class="tiny">Two-step sign-in: {{ $user->hasMfa() ? 'on' : 'not set up yet' }}@if($user->hasMfa()) · <a href="{{ route('ra.mfa.setup') }}">Change authenticator</a>@endif</p></div>
+<p class="tiny">Two-step sign-in: {{ $user->hasMfa() ? 'on' : 'not set up yet' }}@if($user->hasMfa()) · <a href="{{ route('ra.mfa.setup') }}">Change authenticator</a>@endif · <a href="{{ route('ra.account.devices') }}">Devices and sign-out</a></p></div>
 <div class="card"><h2>Extra address</h2>
 @forelse($extra as $e)<form method="POST" action="{{ route('ra.account.emails.remove', $e->id) }}" class="form-grid">@csrf
 <p>{{ $e->email }} — {{ $e->verified_at ? 'confirmed' : 'waiting for confirmation' }}</p>

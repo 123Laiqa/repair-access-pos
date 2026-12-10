@@ -42,3 +42,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/authenticator-setup-window', [\App\Http\Controllers\RaMfaDeferralController::class, 'grant'])->middleware('throttle:30,1')->name('ra.admin.mfa_windows.grant');
     Route::post('/admin/authenticator-setup-window/{id}/end', [\App\Http\Controllers\RaMfaDeferralController::class, 'revoke'])->whereNumber('id')->name('ra.admin.mfa_windows.revoke');
 });
+
+// 0815: trusted devices and "Sign out everywhere".
+Route::middleware('auth')->group(function () {
+    Route::get('/account/devices', [\App\Http\Controllers\RaSignInDevicesController::class, 'index'])->name('ra.account.devices');
+    Route::post('/account/devices/{id}/revoke', [\App\Http\Controllers\RaSignInDevicesController::class, 'revoke'])->whereNumber('id')->middleware('throttle:20,1')->name('ra.account.devices.revoke');
+    Route::post('/account/sign-out-everywhere', [\App\Http\Controllers\RaSignInDevicesController::class, 'everywhere'])->middleware('throttle:10,1')->name('ra.account.signout_everywhere');
+});

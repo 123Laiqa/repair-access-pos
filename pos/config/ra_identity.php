@@ -8,4 +8,16 @@ return [
     // Shop-approved support access (CRM case → POS approval), never longer than 7 calendar days.
     'support_max_days' => 7,
     'support_handoff_ttl' => 120,
+
+    // 0815: fewer repeat sign-ins. Both switches are off unless set; switching them on in production is a product decision.
+    // "Keep me signed in" on private devices: bounded remember cookie, ended by sign-out, password reset or "sign out everywhere".
+    'remember_enabled' => (bool) env('RA_REMEMBER_ME_ENABLED', false),
+    'remember_days' => min(30, max(1, (int) env('RA_REMEMBER_DAYS', 30))),
+    // "Trust this device": skip the authenticator code on that device; sensitive actions still ask for a fresh code.
+    'mfa_trust_enabled' => (bool) env('RA_MFA_TRUSTED_DEVICES_ENABLED', false),
+    'mfa_trust_days' => min(30, max(1, (int) env('RA_MFA_TRUST_DAYS', 30))),
+    'mfa_trust_roles' => ['owner', 'manager', 'super_admin'],
+    // Staging/local only: named synthetic test accounts (@example.test) skip the code until a deadline at most 7 days away.
+    'staging_mfa_exempt_emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_STAGING_MFA_EXEMPT_EMAILS', ''))))),
+    'staging_mfa_exempt_until' => env('RA_STAGING_MFA_EXEMPT_UNTIL'),
 ];
