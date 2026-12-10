@@ -21,7 +21,7 @@ final class RaStorefrontPreview
 
     public static function url(int $shop): string
     {
-        return url('/storefront-preview/'.self::token($shop)).'/';
+        return url('/storefront-preview/'.self::token($shop));
     }
 
     /** Shop id for a valid token of an approved shop, else null. */

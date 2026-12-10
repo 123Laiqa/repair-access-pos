@@ -79,8 +79,17 @@ final class RaStorefrontPreviewController extends Controller
         $shop = $this->bind($r, $token);
         try {
             $items = StorefrontCatalogue::items(true);
+            $profile = app(RaDedicatedStorefrontController::class)->profileFor($shop);
+            // Hosts may drop the trailing slash, so package-relative slide images are made absolute to the preview folder.
+            $home = (array) ($profile['websiteHome'] ?? []);
+            foreach ($home as $channel => $content) {
+                foreach ($content['slides'] ?? [] as $i => $slide) {
+                    if (str_starts_with((string) ($slide['image'] ?? ''), 'assets/')) $home[$channel]['slides'][$i]['image'] = '/storefront-preview/'.$token.'/'.$slide['image'];
+                }
+            }
+            if (isset($profile['websiteHome'])) $profile['websiteHome'] = (object) $home;
             return response()->json(['items' => $items, 'homeSections' => StorefrontHomeSections::publicSections($shop, $items),
-                'shop' => app(RaDedicatedStorefrontController::class)->profileFor($shop)])->header('Cache-Control', 'private, no-store');
+                'shop' => $profile])->header('Cache-Control', 'private, no-store');
         } finally {
             StorefrontTenant::reset();
         }
