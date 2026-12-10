@@ -42,20 +42,72 @@ final class WebsiteFulfilment
         return array_values(array_filter(array_map(fn ($x) => is_string($x) ? strtoupper(trim($x)) : '', $v), 'strlen'));
     }
 
+    public const CHANNELS = ['buy', 'accessories'];
+
+    /**
+     * Per-channel website methods. A shop without saved channel settings keeps the existing behaviour:
+     * collection on, Royal Mail as the delivery switch says, fee payer from "free delivery".
+     */
+    public static function channels(?object $row): array
+    {
+        $saved = $row && is_string($row->channel_methods ?? null) ? json_decode($row->channel_methods, true) : null;
+        $out = [];
+        foreach (self::CHANNELS as $ch) {
+            $c = is_array($saved[$ch] ?? null) ? $saved[$ch] : null;
+            $out[$ch] = $c === null
+                ? ['collection' => true, 'standard' => (bool) ($row?->enabled), 'payer' => $row?->free_delivery ? 'shop' : 'customer']
+                : ['collection' => ($c['collection'] ?? true) === true, 'standard' => ($c['standard'] ?? false) === true,
+                   'payer' => ($c['payer'] ?? 'customer') === 'shop' ? 'shop' : 'customer'];
+        }
+        return $out;
+    }
+
+    /** Sell to Us by post. Off unless the shop switched it on; the fee is never shown when the shop pays. */
+    public static function sellPostal(?object $row): array
+    {
+        $v = $row && is_string($row->sell_postal ?? null) ? json_decode($row->sell_postal, true) : null;
+        $v = is_array($v) ? $v : [];
+        return ['enabled' => ($v['enabled'] ?? false) === true, 'payer' => ($v['payer'] ?? 'shop') === 'customer' ? 'customer' : 'shop',
+            'fee_pence' => max(0, (int) ($v['fee_pence'] ?? 0)), 'eta' => mb_substr(trim((string) ($v['eta'] ?? '')), 0, 120),
+            'branch' => (int) ($v['branch'] ?? 0)];
+    }
+
+    /** Customer fee and shop cost for one shared parcel holding lines from these channels. */
+    public static function parcelCharge(array $policy, array $channels): array
+    {
+        $shopPays = $channels !== [] && collect($channels)->every(fn ($ch) => ($policy['channels'][$ch]['payer'] ?? 'customer') === 'shop');
+        return $shopPays ? ['customer' => 0, 'shop' => $policy['tariff_fee'], 'payer' => 'shop']
+            : ['customer' => $policy['tariff_fee'], 'shop' => 0, 'payer' => 'customer'];
+    }
+
     public static function profile(int $shop): array
     {
         $row=self::settings($shop);
-        $profile=['delivery'=>null,'tradeDisabled'=>$row ? self::idList($row->trade_disabled) : []];
-        if (!$row?->enabled || !$row->dispatch_branch_id || !DB::table('ra_branches')->where('ra_shop_id',$shop)
-            ->where('id',$row->dispatch_branch_id)->where('is_active',true)->whereNull('deleted_at')->exists()) return $profile;
+        $channels=self::channels($row);
+        $profile=['delivery'=>null,'tradeDisabled'=>$row ? self::idList($row->trade_disabled) : [],
+            'channels'=>array_map(fn($c)=>['collection'=>$c['collection'],'standard'=>false,'feePayer'=>$c['payer']],$channels),
+            'sellPostal'=>null];
+        $sell=self::sellPostal($row);
+        $branchOk=fn($id)=>$id && DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$id)->where('is_active',true)->whereNull('deleted_at')->exists();
+        $sellBranch=$sell['branch'] ?: (int)($row?->dispatch_branch_id);
+        if ($sell['enabled'] && $branchOk($sellBranch) && !in_array($sellBranch,$profile['tradeDisabled'],true)) {
+            // Shop-paid postage: no price at all reaches the website.
+            $profile['sellPostal']=['service'=>'Royal Mail','eta'=>$sell['eta'],'feePayer'=>$sell['payer'],
+                'feePence'=>$sell['payer']==='customer'?$sell['fee_pence']:null,'settlement'=>$sell['payer']==='customer'?'deducted_from_payout':null];
+        }
+        $anyStandard=$channels['buy']['standard'] || $channels['accessories']['standard'];
+        if (!$row || !$anyStandard || !$branchOk((int)$row->dispatch_branch_id)) return $profile;
         $rate=self::tariffs()[$row->tariff]??null;
         if (!$rate) return $profile;
-        if (!$row->free_delivery && !DB::table('ra_products')->where('id',$row->postage_product_id)->where('ra_shop_id',$shop)
+        $customerPaid=collect($channels)->contains(fn($c)=>$c['standard'] && $c['payer']==='customer');
+        if ($customerPaid && !DB::table('ra_products')->where('id',$row->postage_product_id)->where('ra_shop_id',$shop)
             ->where('is_active',true)->where('serialized',false)->where('publish_website',false)->exists()) return $profile;
-        $profile['delivery']=['branch'=>(int)$row->dispatch_branch_id,'fee'=>$row->free_delivery?0:$rate['fee'],
+        foreach ($channels as $ch=>$c) $profile['channels'][$ch]['standard']=$c['standard'];
+        // "fee" stays the customer charge for older storefronts: 0 only when every delivering channel is shop-paid.
+        $profile['delivery']=['branch'=>(int)$row->dispatch_branch_id,'fee'=>$customerPaid?$rate['fee']:0,'tariff_fee'=>$rate['fee'],
             'estimate'=>$rate['estimate'].' after posting, subject to postcode','service'=>$rate['name'],'format'=>$rate['format'],
             'limit'=>(int)$row->parcel_limit,'excluded'=>self::stringList($row->excluded_areas),'all'=>(bool)$row->all_products,
-            'products'=>self::idList($row->products),'postage'=>$row->free_delivery?null:(int)$row->postage_product_id];
+            'products'=>self::idList($row->products),'postage'=>$customerPaid?(int)$row->postage_product_id:null,'channels'=>$channels];
         return $profile;
     }
 

@@ -37,7 +37,7 @@ final class StorefrontRequests
             'name'=>'required|string|min:2|max:160','email'=>'required|email:rfc|max:200',
             'phone'=>['required','string','regex:/^[+0-9() .-]{7,32}$/'],
             'notes'=>'nullable|string|max:1000','terms'=>'accepted','ownership'=>'required_if:type,sell|accepted_if:type,sell',
-            'method'=>['required',Rule::in(['store','delivery'])],'total'=>'required|integer|min:0|max:100000000',
+            'method'=>['required',Rule::in(['store','delivery','post'])],'postage'=>'sometimes|nullable|integer|min:0|max:100000','total'=>'required|integer|min:0|max:100000000',
             'items'=>'required_if:type,buy|array|max:30','items.*.id'=>['required','distinct','regex:/^stock-[1-9][0-9]*$/'],
             'items.*.qty'=>'required|integer|min:1|max:5','items.*.price'=>'required|integer|min:0|max:100000000',
             'model'=>'required_unless:type,buy|string|max:32','service'=>'required_if:type,repair|string|max:160',
@@ -45,27 +45,32 @@ final class StorefrontRequests
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
             'condition_id'=>'sometimes|integer|min:1','offer_version'=>'sometimes|regex:/^[a-f0-9]{64}$/D',
             'payout'=>['required_if:type,sell',Rule::in(['cash','bank','credit'])],
-            'visit'=>'required_unless:type,buy|string|max:20',
-            'address'=>'required_if:method,delivery|array:house,street,town,postcode,extra',
-            'address.house'=>'required_if:method,delivery|string|max:100','address.street'=>'required_if:method,delivery|string|max:160',
-            'address.town'=>'required_if:method,delivery|string|max:100','address.postcode'=>'required_if:method,delivery|string|max:12',
+            'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post'),'prohibited_if:method,post','string','max:20'],
+            'address'=>'required_if:method,delivery,post|array:house,street,town,postcode,extra',
+            'address.house'=>'required_if:method,delivery,post|string|max:100','address.street'=>'required_if:method,delivery,post|string|max:160',
+            'address.town'=>'required_if:method,delivery,post|string|max:100','address.postcode'=>'required_if:method,delivery,post|string|max:12',
             'address.extra'=>'nullable|string|max:160','branch'=>'sometimes|nullable|integer|min:1',
         ])->validate();
         $delivery=$d['method']==='delivery';
+        $post=$d['method']==='post';
         if ($delivery && ($d['type']!=='buy' || isset($d['branch']))) self::reject('Choose UK delivery without a collection branch.');
-        if (!$delivery && isset($d['address'])) self::reject('Delivery address is only accepted for delivery orders.');
+        if ($post && ($d['type']!=='sell' || isset($d['branch']))) self::reject('Send by post is only for Sell to Us, without a branch.');
+        if (!$delivery && !$post && isset($d['address'])) self::reject('Delivery address is only accepted for delivery orders.');
         $shop=self::shop();
-        $prior=$delivery ? self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->first(['ra_branch_id']) : null;
-        $branch=$delivery ? (int)($prior->ra_branch_id ?? WebsiteFulfilment::settings($shop)?->dispatch_branch_id) : (int)($d['branch'] ?? self::branch());
+        $prior=($delivery || $post) ? self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->first(['ra_branch_id']) : null;
+        $settings=WebsiteFulfilment::settings($shop);
+        $postal=WebsiteFulfilment::sellPostal($settings);
+        $branch=$delivery ? (int)($prior->ra_branch_id ?? $settings?->dispatch_branch_id)
+            : ($post ? (int)($prior->ra_branch_id ?? ($postal['branch'] ?: $settings?->dispatch_branch_id)) : (int)($d['branch'] ?? self::branch()));
         // A retired branch can still own a receipt. New requests require an active branch below.
         if (!DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch)->exists()
-            || (!$delivery && !$prior && !\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch))->exists())) {
+            || (!$delivery && !$post && !$prior && !\App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch))->exists())) {
             self::reject('Choose an active branch for this shop.');
         }
         unset($d['branch']);
         $d['email']=strtolower(trim($d['email']));
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
-        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery) {
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
@@ -75,7 +80,7 @@ final class StorefrontRequests
             if (!$r || (int)$r->ra_branch_id !== $branch || !hash_equals($r->fingerprint,$fingerprint)) self::reject('Start a new request for these changed details.');
             if (!$new) return $r;
             // An identical committed booking may be retrieved after its appointment time.
-            if ($d['type']!=='buy' && ($d['visit']??'')!=='walk-in') {
+            if ($d['type']!=='buy' && !$post && ($d['visit']??'')!=='walk-in') {
                 $visit=\DateTimeImmutable::createFromFormat('!Y-m-d H:i',$d['visit'],new \DateTimeZone('Europe/London'));
                 $now=now()->getTimestamp();
                 if (!$visit || $visit->format('Y-m-d H:i')!==$d['visit'] || $visit->getTimestamp()<=$now || $visit->getTimestamp()>$now+60*86400 || !preg_match('/^(09|1[0-6]):(00|30)$|^17:00$/',$visit->format('H:i')))
@@ -93,19 +98,44 @@ final class StorefrontRequests
             $postageId=null;
             $profile=$delivery || $d['type']==='sell' ? WebsiteFulfilment::profile($shop) : null;
             if ($d['type']==='sell' && in_array($branch,$profile['tradeDisabled'],true)) self::reject('This branch no longer accepts trade-ins.');
+            $postalDetails=null;
+            if ($post) {
+                $offer=$profile['sellPostal'];
+                if (!$offer) self::reject('Sending your device by post is not available. Choose a branch visit instead.');
+                $live=WebsiteFulfilment::sellPostal($settings);
+                $receiving=$live['branch'] ?: (int)$settings->dispatch_branch_id;
+                if ($receiving!==$branch) self::reject('Start a new request: the receiving branch has changed.');
+                $fee=$offer['feePayer']==='customer' ? (int)$offer['feePence'] : 0;
+                if ((int)($d['postage']??0)!==$fee) self::reject('The postage charge has changed. Please review it before sending.');
+                $return=$d['address']; $return['postcode']=WebsiteFulfilment::postcode($return['postcode'],[]);
+                $postalDetails=['service'=>$offer['service'],'eta'=>$offer['eta'],'fee_payer'=>$offer['feePayer'],'customer_postage_pence'=>$fee,
+                    'shop_postage_pence'=>$offer['feePayer']==='shop' ? $live['fee_pence'] : 0,
+                    'settlement'=>$fee>0 ? 'deducted_from_payout' : 'included','return_address'=>$return];
+            }
+            $channelRules=$d['type']==='buy' && !$delivery ? WebsiteFulfilment::channels($settings) : null;
             if ($delivery) {
                 $policy=$profile['delivery'];
                 if (!$policy || $branch!==$policy['branch']) self::reject('UK delivery is no longer available for this basket.');
                 $address=$d['address'];
                 $address['postcode']=WebsiteFulfilment::postcode($address['postcode'],$policy['excluded']);
-                $postageId=$policy['postage'];
+                $early=collect(StorefrontCatalogue::items(false,$branch))->keyBy('id');
+                $basketChannels=[];
                 foreach ($lines as $line) {
                     $id=(int)substr($line['id'],6);
-                    if ($id===$postageId || (!$policy['all'] && !in_array($id,$policy['products'],true))) self::reject('An item is available for collection only.');
+                    if (($policy['postage'] && $id===$policy['postage']) || (!$policy['all'] && !in_array($id,$policy['products'],true))) self::reject('An item is available for collection only.');
+                    $ch=$early->get($line['id'])['channel']??null;
+                    if ($ch!==null) {
+                        if (empty($policy['channels'][$ch]['standard'])) self::reject('An item is available for collection only.');
+                        $basketChannels[$ch]=true;
+                    }
                 }
                 if (array_sum(array_column($lines,'qty'))>$policy['limit']) self::reject('This basket exceeds the configured Royal Mail parcel size.');
+                // One shared parcel is charged once. The shop pays only when every channel in the basket is shop-paid.
+                $charge=WebsiteFulfilment::parcelCharge($policy,array_keys($basketChannels));
+                $postageId=$charge['customer']>0 ? $policy['postage'] : null;
+                if ($charge['customer']>0 && !$postageId) self::reject('UK delivery is no longer available for this basket.');
                 if (!$lines || ($postageId && count($lines)>=30)) self::reject('Update the basket before requesting delivery.');
-                if ($postageId) $lines[]=['id'=>'stock-'.$postageId,'qty'=>1,'price'=>$policy['fee']];
+                if ($postageId) $lines[]=['id'=>'stock-'.$postageId,'qty'=>1,'price'=>$charge['customer']];
             }
             if ($d['type']==='buy') {
                 if (!$lines) self::reject('Add a product to your basket first.');
@@ -130,13 +160,14 @@ final class StorefrontRequests
             }
             $catalog=$d['type']==='sell' ? null : collect(StorefrontCatalogue::items(false,$branch))->keyBy('id');
             $details=['notes'=>$d['notes']??'','terms_accepted'=>true,'method'=>$d['method'],'items'=>[]];
-            if ($delivery) $details+=['address'=>$address,'shipping_pence'=>$policy['fee'],'delivery_estimate'=>$policy['estimate'],'delivery_service'=>$policy['service'],'postage_product_id'=>$postageId];
+            if ($delivery) $details+=['address'=>$address,'shipping_pence'=>$charge['customer'],'shop_shipping_pence'=>$charge['shop'],'shipping_fee_payer'=>$charge['payer'],'delivery_estimate'=>$policy['estimate'],'delivery_service'=>$policy['service'],'postage_product_id'=>$postageId];
             $total=0;
             if ($d['type']==='buy') {
                 foreach($lines as $line) {
                     $isPostage=$postageId && $line['id']==='stock-'.$postageId;
-                    $p=$isPostage ? ['id'=>$line['id'],'stock'=>1,'name'=>$policy['service'],'price'=>$policy['fee']/100,'channel'=>'accessories'] : $catalog->get($line['id']);
+                    $p=$isPostage ? ['id'=>$line['id'],'stock'=>1,'name'=>$policy['service'],'price'=>$charge['customer']/100,'channel'=>'accessories'] : $catalog->get($line['id']);
                     if (!$p || !in_array($p['channel'],['buy','accessories'],true) || $p['stock']<$line['qty']) self::reject('An item is out of stock. Please update your basket.');
+                    if ($channelRules && !$isPostage && !$channelRules[$p['channel']]['collection']) self::reject('Collection is not offered for an item in this basket. Choose UK delivery instead.');
                     $price=(int)round($p['price']*100);
                     if ($line['price']!=$price) self::reject('A price has changed. Please refresh your basket.');
                     $id=(int)substr($p['id'],6);
@@ -147,7 +178,8 @@ final class StorefrontRequests
             } else {
                 $p=$d['type']==='sell' ? StorefrontCatalogue::selectedTradeOffer($d['model']) : $catalog->get($d['model']);
                 if (!$p || $p['channel']!==$d['type']) self::reject('This model is no longer available.');
-                $details+=['model_id'=>$p['id'],'model'=>$p['name'],'brand'=>$p['brand'],'visit'=>$d['visit']];
+                $details+=['model_id'=>$p['id'],'model'=>$p['name'],'brand'=>$p['brand'],'visit'=>$post ? null : $d['visit']];
+                if ($postalDetails) $details['postal']=$postalDetails;
                 if ($d['type']==='repair') {
                     $service=collect($p['services'])->first(fn($s)=>$s[0]===$d['service']);
                     if (!$service) self::reject('This service is no longer available for this model.');
@@ -221,7 +253,7 @@ final class StorefrontRequests
                     $summary['Balance to pay at the store'] = $amount;
                     $next = 'Please wait for the shop to confirm your order is ready before collecting it.';
                     if (($details['method']??'store')==='delivery') {
-                        $summary=['Delivery address'=>implode(', ',array_filter($details['address'])),'Total including delivery'=>$amount,
+                        $summary=['Delivery address'=>implode(', ',array_filter($details['address'])),'Delivery'=>(($details['shipping_pence']??1)===0?'Free':'£'.number_format(($details['shipping_pence']??0)/100,2)),'Total including delivery'=>$amount,
                             'Royal Mail delivery aim'=>$details['delivery_estimate']];
                         $next='The shop will contact you to arrange payment before dispatch.';
                     }
@@ -237,13 +269,18 @@ final class StorefrontRequests
                     $kind = 'Trade-in request';
                     $summary['Estimated trade-in value'] = $amount;
                     $next = 'The shop will confirm the visit and inspect your device before making a final offer.';
+                    if (isset($details['postal'])) {
+                        $summary['How you send it'] = $details['postal']['service'].' post'.($details['postal']['eta'] !== '' ? ' ('.$details['postal']['eta'].')' : '');
+                        if (($details['postal']['customer_postage_pence'] ?? 0) > 0) $summary['Postage (taken from your payout)'] = '£'.number_format($details['postal']['customer_postage_pence'] / 100, 2);
+                        $next = 'The shop will send posting instructions. Your device is inspected on arrival before a final offer is made.';
+                    }
                     break;
                 default:
                     throw new \UnexpectedValueException('Unrecognised storefront request type');
             }
             if ($r->kind !== 'buy') {
                 $summary = ['Device' => trim($details['brand'].' '.$details['model'])] + $summary;
-                $summary['Preferred visit (UK local time)'] = $details['visit'] === 'walk-in' ? 'Walk-in' : $details['visit'];
+                if ($details['visit'] !== null) $summary['Preferred visit (UK local time)'] = $details['visit'] === 'walk-in' ? 'Walk-in' : $details['visit'];
             }
             $shopName = trim(preg_replace('/[[:cntrl:]]+/u', ' ', $shop->shop_name));
             if ((int) $r->ra_shop_id === StorefrontTenant::shop()) {
@@ -259,7 +296,7 @@ final class StorefrontRequests
                 default => count($details['items']) === 1 ? $details['items'][0]['name'] : count($details['items']).' items',
             };
             $visitText = null;
-            if ($r->kind !== 'buy') {
+            if ($r->kind !== 'buy' && ($details['visit'] ?? null) !== null) {
                 if (($details['visit'] ?? '') === 'walk-in') {
                     $visitText = 'Walk-in at the '.$branchName.' branch';
                 } else {
