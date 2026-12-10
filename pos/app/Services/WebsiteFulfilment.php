@@ -27,10 +27,25 @@ final class WebsiteFulfilment
         return DB::table('ra_website_fulfilment')->where('ra_shop_id',$shop)->first();
     }
 
+    // Legacy or malformed policy values become an empty list, never "all products" (storefront relies on arrays).
+    public static function idList($json): array
+    {
+        $v = is_string($json) ? json_decode($json, true) : $json;
+        if (!is_array($v) || !array_is_list($v)) return [];
+        return array_values(array_unique(array_map('intval', array_filter($v, fn ($x) => is_int($x) || (is_string($x) && ctype_digit($x))))));
+    }
+
+    public static function stringList($json): array
+    {
+        $v = is_string($json) ? json_decode($json, true) : $json;
+        if (!is_array($v) || !array_is_list($v)) return [];
+        return array_values(array_filter(array_map(fn ($x) => is_string($x) ? strtoupper(trim($x)) : '', $v), 'strlen'));
+    }
+
     public static function profile(int $shop): array
     {
         $row=self::settings($shop);
-        $profile=['delivery'=>null,'tradeDisabled'=>$row ? json_decode($row->trade_disabled,true) : []];
+        $profile=['delivery'=>null,'tradeDisabled'=>$row ? self::idList($row->trade_disabled) : []];
         if (!$row?->enabled || !$row->dispatch_branch_id || !DB::table('ra_branches')->where('ra_shop_id',$shop)
             ->where('id',$row->dispatch_branch_id)->where('is_active',true)->whereNull('deleted_at')->exists()) return $profile;
         $rate=self::tariffs()[$row->tariff]??null;
@@ -39,8 +54,8 @@ final class WebsiteFulfilment
             ->where('is_active',true)->where('serialized',false)->where('publish_website',false)->exists()) return $profile;
         $profile['delivery']=['branch'=>(int)$row->dispatch_branch_id,'fee'=>$row->free_delivery?0:$rate['fee'],
             'estimate'=>$rate['estimate'].' after posting, subject to postcode','service'=>$rate['name'],'format'=>$rate['format'],
-            'limit'=>(int)$row->parcel_limit,'excluded'=>json_decode($row->excluded_areas,true),'all'=>(bool)$row->all_products,
-            'products'=>json_decode($row->products,true),'postage'=>$row->free_delivery?null:(int)$row->postage_product_id];
+            'limit'=>(int)$row->parcel_limit,'excluded'=>self::stringList($row->excluded_areas),'all'=>(bool)$row->all_products,
+            'products'=>self::idList($row->products),'postage'=>$row->free_delivery?null:(int)$row->postage_product_id];
         return $profile;
     }
 
