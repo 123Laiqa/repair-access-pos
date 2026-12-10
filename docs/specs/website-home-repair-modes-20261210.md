@@ -26,7 +26,7 @@ POS → Website → **Homepage and repair options** (`/pos/website/home-content`
   `address.postcode`/`town` returns the server charge. Call it before showing a total when `feeVaries` is true.
 - Repair requests with method `postal`/`collect`/`home` need `fulfilment.mode` and an address, never a branch
   or visit. The server re-quotes; a different total with a customer charge is rejected. The charge is
-  recorded as `not_collected` (no payment is taken).
+  recorded with `payment_state` `due` (details: `not_collected`); no payment is taken.
 
 ## Flags (all off by default)
 
