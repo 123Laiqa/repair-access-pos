@@ -23,6 +23,7 @@ try {
     if(strlen($raw)>16384) respond(413,['error'=>'Request too large.']);
     $data=json_decode($raw,true);
     if(!is_array($data)) respond(422,['error'=>'Please check the form.']);
+    if(($data['action']??null)==='newsletter_subscribe') respond(200,['message'=>\App\Services\RaNewsletter::subscribe(Store::shop(),$data['email']??null,$data['consent']??null,(string)($data['source']??'website_footer'),$_SERVER['REMOTE_ADDR']??null)]);
     if(($data['action']??null)==='status') {
         $ref=$data['ref']??'';$email=$data['email']??'';
         if(!is_string($ref)||!is_string($email)||strlen($email)>200||strlen($ref)>32) respond(422,['error'=>'Check the reference and email.']);

@@ -33,10 +33,11 @@ class RaHubController extends Controller
             self::card('Services & charges', 'Service options, named charges, distance levels, towns and postcode charges.', 'ra.website.settings.services'),
             self::card('Website domains', 'Domain names, website names and each domain’s main branch.', 'ra.website.domains'),
             self::card('Branch repair settings', 'Which repairs each branch offers online and its prices.', 'ra.website.branch_repairs'),
-            self::card('Collection and UK delivery', 'Dispatch branch, Royal Mail tariff, excluded areas and eligible products.', 'ra.website.fulfilment'),
+            self::card('Collection and UK delivery', 'Collection and Royal Mail per section, who pays delivery, and Sell to Us by post.', 'ra.website.fulfilment'),
             self::card('Repair booking offers', 'Offers shown during website repair booking.', 'ra.website.repair-offers'),
             self::card('Buy homepage', 'Products in the homepage collections.', 'ra.website.home-sections'),
             self::card('Customer emails', 'Confirmation emails customers receive.', 'ra.website.customer-emails'),
+            self::card('Newsletter subscribers', 'Email addresses that signed up on your website, and marketing emails to them.', 'ra.newsletter.index'),
         ];
         return view('ra.hubs.cards', ['title' => 'Website Management', 'intro' => 'Everything that controls your shop website, in one place. Changes apply only to your shop.', 'cards' => $cards]);
     }

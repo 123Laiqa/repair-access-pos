@@ -113,6 +113,14 @@ final class RaDedicatedStorefrontController extends Controller
         if (!is_array($data)) {
             return response()->json(['error'=>'Please check the form.'],422);
         }
+        if (($data['action'] ?? null) === 'newsletter_subscribe') {
+            try {
+                return response()->json(['message' => \App\Services\RaNewsletter::subscribe(StorefrontTenant::shop(), $data['email'] ?? null,
+                    $data['consent'] ?? null, (string) ($data['source'] ?? 'website_footer'), $request->ip())]);
+            } catch (ValidationException $e) {
+                return response()->json(['error'=>collect($e->errors())->flatten()->first()],422);
+            }
+        }
         if (($data['action'] ?? null) === 'status') {
             $ref = $data['ref'] ?? null;
             $email = $data['email'] ?? null;
