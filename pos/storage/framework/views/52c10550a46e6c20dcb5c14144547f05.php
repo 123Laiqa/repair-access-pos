@@ -1,0 +1,2 @@
+<div class="progress" aria-label="Progress"><span class="<?php echo e($step >= 1 ? 'on' : ''); ?>">1 Your shop</span><span class="<?php echo e($step >= 2 ? 'on' : ''); ?>">2 Email</span><span class="<?php echo e($step >= 3 ? 'on' : ''); ?>">3 Payment method</span><span class="<?php echo e($step >= 4 ? 'on' : ''); ?>">4 Open POS</span></div>
+<?php /**PATH /home/user/repair-access-pos/pos/resources/views/ra/site/_progress.blade.php ENDPATH**/ ?>

@@ -1,0 +1,3 @@
+<?php if(session('message')): ?><div class="notice" role="status"><?php echo e(session('message')); ?></div><?php endif; ?>
+<?php if($errors->any()): ?><div class="notice error" role="alert"><b>Please check the form.</b><ul><?php $__currentLoopData = $errors->all(); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $e): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><li><?php echo e($e); ?></li><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?></ul></div><?php endif; ?>
+<?php /**PATH /home/user/repair-access-pos/pos/resources/views/ra/site/_errors.blade.php ENDPATH**/ ?>
