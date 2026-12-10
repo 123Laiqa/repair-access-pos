@@ -128,7 +128,7 @@ class RaStockCsvAssistantTest extends TestCase
     public function test_reserved_stock_cannot_be_counted_away(): void
     {
         $attempt = DB::table('ra_stripe_payment_attempts')->insertGetId(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->a->id, 'user_id' => $this->owner->id,
-            'checkout_token' => str_repeat('a', 64), 'request_hash' => str_repeat('b', 64), 'mode' => 'test', 'amount_pence' => 4000, 'currency' => 'gbp',
+            'checkout_token' => (string) \Illuminate\Support\Str::uuid(), 'request_hash' => str_repeat('b', 64), 'mode' => 'test', 'amount_pence' => 4000, 'currency' => 'gbp',
             'cart_snapshot' => '[]', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
         DB::table('ra_stripe_stock_reservations')->insert(['ra_stripe_payment_attempt_id' => $attempt, 'ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->a->id, 'ra_product_id' => $this->case,
             'serial' => null, 'quantity' => 4, 'status' => 'reserved', 'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now()]);

@@ -56,6 +56,10 @@ class RaMfaController extends Controller
         $u->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now(), 'mfa_last_step' => $step,
             'mfa_recovery_codes' => array_map(fn ($c) => hash('sha256', $c), $codes)])->save();
         $r->session()->forget('ra_mfa_setup_secret');
+        // A new authenticator ends trust given under the old one.
+        if (\Illuminate\Support\Facades\Schema::hasTable('ra_mfa_trusted_devices')) {
+            DB::table('ra_mfa_trusted_devices')->where('user_id', $u->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+        }
         $r->session()->put('ra_mfa_passed', $u->id);
         $r->session()->put('ra_mfa_new_codes', $codes); // shown once on the next page
         RateLimiter::clear($key);
@@ -106,6 +110,8 @@ class RaMfaController extends Controller
         RateLimiter::clear($key);
         $r->session()->regenerate();
         $r->session()->put('ra_mfa_passed', $u->id);
+        $r->session()->forget(\App\Services\RaSignInMemory::SESSION_TRUSTED); // a fresh code clears the "sensitive actions need a code" mark
+        if ($r->boolean('trust_device') && !$usedRecovery) app(\App\Services\RaSignInMemory::class)->trust($r, $u);
         $this->audit($u->id, $u->ra_shop_id, $usedRecovery ? 'auth.mfa_recovery_code_used' : 'auth.mfa_passed', $usedRecovery ? ['remaining' => count((array) $u->mfa_recovery_codes)] : []);
         return redirect()->intended(route('ra.home'));
     }
@@ -119,7 +125,8 @@ class RaMfaController extends Controller
             || ($by->ra_role === 'owner' && $target->ra_shop_id === $by->ra_shop_id && $target->id !== $by->id && $target->ra_role !== 'owner');
         abort_unless($allowed, 403);
         $target->forceFill(['mfa_secret' => null, 'mfa_enabled_at' => null, 'mfa_recovery_codes' => null, 'mfa_last_step' => null])->save();
-        try { DB::table('sessions')->where('user_id', $target->id)->delete(); } catch (\Throwable) {} // existing sessions must re-verify
+        // Existing sessions, "Keep me signed in" cookies and trusted devices must all re-verify.
+        app(\App\Services\RaSignInMemory::class)->forgetEverywhere($target, 'mfa_reset');
         $this->audit($by->id, $target->ra_shop_id, 'auth.mfa_reset', ['user_id' => $target->id]);
         return back()->with('message', $target->name . ' will set up a new authenticator at next sign-in.');
     }

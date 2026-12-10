@@ -24,6 +24,14 @@ class AppServiceProvider extends ServiceProvider
         foreach (['submit' => [10, 60], 'check' => [60, 1], 'verify' => [30, 1], 'payment' => [20, 60], 'return' => [30, 1]] as $name => [$max, $minutes]) {
             \Illuminate\Support\Facades\RateLimiter::for('ra-trial-'.$name, fn (\Illuminate\Http\Request $r) => \Illuminate\Cache\RateLimiting\Limit::perMinutes($minutes, $max)->by('ra-trial-'.$name.'|'.$r->ip()));
         }
+        // 0815: a "Keep me signed in" cookie never revives a disabled account or a support identity.
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, function (\Illuminate\Auth\Events\Login $e) {
+            $u = $e->user;
+            if ($e->remember && (($u->ra_status ?? 'active') !== 'active' || !empty($u->ra_support_grant_id))
+                && \Illuminate\Support\Facades\Auth::guard($e->guard)->viaRemember()) {
+                \Illuminate\Support\Facades\Auth::guard($e->guard)->logout();
+            }
+        });
         // Q-SUP-2: signing out ends any live help session the user is sharing.
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Logout::class, function ($e) {
             if ($e->user && \App\Services\RaLiveSupport::installed()) {

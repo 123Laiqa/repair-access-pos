@@ -99,10 +99,13 @@ class RaController extends Controller
             return back()->withErrors(['email' => 'Too many attempts. Please try again later.']);
         }
         $portal = $request->attributes->get(RaPortalHosts::REQUEST_KEY);
+        // 0815: opt-in "Keep me signed in" with a bounded lifetime (RA_REMEMBER_DAYS, at most 30 days).
+        $remember = \App\Services\RaSignInMemory::rememberEnabled() && $request->boolean('remember');
+        if ($remember) Auth::guard()->setRememberDuration(\App\Services\RaSignInMemory::rememberMinutes());
         $valid = $portal === null
-            ? Auth::attempt($data)
+            ? Auth::attempt($data, $remember)
             : Auth::attemptWhen($data, fn (User $user) => RaPortalHosts::allowsActor($portal, $user)
-                && RaDedicatedStorefront::staffMaySignIn($request, $user));
+                && RaDedicatedStorefront::staffMaySignIn($request, $user), $remember);
         if (!$valid) {
             RateLimiter::hit($key, 60);
             return back()->withErrors(['email' => 'Invalid credentials.'])->onlyInput('email');
@@ -121,6 +124,8 @@ class RaController extends Controller
 
     public function logout(Request $request)
     {
+        // Signing out also ends "Keep me signed in" (Laravel cycles the remember token) and this device's trust.
+        app(\App\Services\RaSignInMemory::class)->forgetThisDevice($request, $request->user());
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

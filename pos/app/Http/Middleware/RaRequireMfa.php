@@ -20,9 +20,33 @@ class RaRequireMfa
     {
         $u = $request->user();
         if (!$u || !method_exists($u, 'mfaRequired') || !$u->mfaRequired()) return $next($request);
-        if ($request->session()->get('ra_mfa_passed') === $u->id) return $next($request);
         $route = $request->route()?->getName();
+        $session = $request->session();
+        if ($session->get('ra_mfa_passed') === $u->id) {
+            // Passed through a trusted device: sensitive actions still need a fresh code in this session.
+            if ($session->get(\App\Services\RaSignInMemory::SESSION_TRUSTED) === $u->id && \App\Services\RaMfaDeferral::protectedRoute($route)) {
+                $session->forget(['ra_mfa_passed', \App\Services\RaSignInMemory::SESSION_TRUSTED]);
+                if ($request->expectsJson()) return response()->json(['message' => 'Enter your authenticator code to do this.'], 403);
+                $session->put('url.intended', $request->isMethod('GET') ? $request->fullUrl() : url()->previous());
+                return redirect()->route('ra.mfa.challenge')->withErrors(['code' => 'Enter your authenticator code to do this.']);
+            }
+            return $next($request);
+        }
         if (in_array($route, self::OPEN, true)) return $next($request);
+        $memory = app(\App\Services\RaSignInMemory::class);
+        if ($u->hasMfa() && $memory->trusted($request, $u)) {
+            $session->put('ra_mfa_passed', $u->id);
+            $session->put(\App\Services\RaSignInMemory::SESSION_TRUSTED, $u->id);
+            if (\App\Services\RaMfaDeferral::protectedRoute($route)) return $this->handle($request, $next);
+            return $next($request);
+        }
+        if (\App\Services\RaSignInMemory::stagingExempt($u)) {
+            if (!$session->has('ra_mfa_staging_exempt_logged')) {
+                $memory->audit($u, 'auth.mfa_staging_exemption_used', ['until' => (string) config('ra_identity.staging_mfa_exempt_until'), 'env' => app()->environment()]);
+                $session->put('ra_mfa_staging_exempt_logged', 1);
+            }
+            return $next($request);
+        }
         // Approved seven-day setup window for new shop accounts: everything except sensitive actions until the deadline.
         if (!$u->hasMfa() && ($window = app(\App\Services\RaMfaDeferral::class)->active($u))) {
             if (\App\Services\RaMfaDeferral::protectedRoute($route)) {
