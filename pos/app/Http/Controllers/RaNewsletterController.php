@@ -59,7 +59,7 @@ final class RaNewsletterController extends Controller
     public function compose(Request $r)
     {
         $shop = $this->shop($r);
-        return view('ra.newsletter.compose', ['sendOn' => RaNewsletter::sendEnabled(),
+        return view('ra.newsletter.compose', ['sendOn' => RaNewsletter::sendEnabled(), 'sender' => \App\Services\RaBusinessEmail::marketingMailbox($shop)?->email,
             'count' => DB::table('ra_newsletter_subscribers')->where('ra_shop_id', $shop)->where('status', 'subscribed')->count()]);
     }
 
