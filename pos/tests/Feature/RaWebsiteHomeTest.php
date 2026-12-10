@@ -296,12 +296,15 @@ class RaWebsiteHomeTest extends TestCase
         file_put_contents($dir.'/assets/logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
         config(['ra_website_home.preview_package_path' => $dir]);
         $this->methods(['in_store', 'postal']);
+        app(RaWebsiteHome::class)->save($this->shop->id, 'repair', ['slides' => [['title' => 'T', 'copy' => 'C', 'enabled' => 1, 'image' => 'assets/workshop.webp']]]);
         $token = RaStorefrontPreview::token($this->shop->id);
+        $this->assertStringEndsWith('/storefront-preview/'.$token, RaStorefrontPreview::url($this->shop->id));
         $this->get('/storefront-preview/'.$token.'/')->assertOk()->assertSee('Staging preview', false)->assertSee('/storefront-preview/'.$token.'/shop-catalogue.php', false)
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
         $cat = $this->getJson('/storefront-preview/'.$token.'/shop-catalogue.php')->assertOk()->json();
         $this->assertSame('repair-'.$this->device, collect($cat['items'])->firstWhere('channel', 'repair')['id']);
         $this->assertTrue($cat['shop']['websiteFulfilment']['repair']['postal']['enabled']);
+        $this->assertSame('/storefront-preview/'.$token.'/assets/workshop.webp', $cat['shop']['websiteHome']['repair']['slides'][0]['image']);
         $this->get('/storefront-preview/'.$this->shop->id.'-'.str_repeat('0', 32).'/')->assertNotFound();
         $this->get('/storefront-preview/'.$token.'/assets/logo.png')->assertOk();
 
