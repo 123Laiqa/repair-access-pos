@@ -93,7 +93,7 @@ final class WebsiteFulfilment
         if ($sell['enabled'] && $branchOk($sellBranch) && !in_array($sellBranch,$profile['tradeDisabled'],true)) {
             // Shop-paid postage: no price at all reaches the website.
             $profile['sellPostal']=['service'=>'Royal Mail','eta'=>$sell['eta'],'feePayer'=>$sell['payer'],
-                'feePence'=>$sell['payer']==='customer'?$sell['fee_pence']:null,'settlement'=>$sell['payer']==='customer'?'deducted_from_payout':null];
+                'feePence'=>$sell['payer']==='customer'?$sell['fee_pence']:null,'settlement'=>$sell['payer']==='customer'?'separate_charge':null];
         }
         $anyStandard=$channels['buy']['standard'] || $channels['accessories']['standard'];
         if (!$row || !$anyStandard || !$branchOk((int)$row->dispatch_branch_id)) return $profile;

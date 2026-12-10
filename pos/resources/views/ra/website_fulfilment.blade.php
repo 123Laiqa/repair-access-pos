@@ -39,7 +39,7 @@
 <option value="shop" @selected(old('sell_payer',$sellPostal['payer'])==='shop')>Shop pays: no postage price is shown to the customer</option>
 <option value="customer" @selected(old('sell_payer',$sellPostal['payer'])==='customer')>Customer pays: show this postage price</option></select></label></p>
 <p><label>Postage price (£) <input type="number" step="0.01" min="0" max="100" name="sell_fee" value="{{ old('sell_fee',$sellPostal['fee_pence']?number_format($sellPostal['fee_pence']/100,2,'.',''):'') }}"></label><br>
-<small>Customer pays: shown as a separate line before they send the request and taken from their payout, never hidden. Shop pays: kept as your internal postage cost and never shown on the website.</small></p>
+<small>Customer pays: shown as a separate charge before they send the request. It is never taken from their payout. Taking payment for it online is not switched on yet; the shop arranges payment. Shop pays: kept as your internal postage cost and never shown on the website.</small></p>
 <p><label>Expected arrival text shown to customers <input name="sell_eta" maxlength="120" placeholder="e.g. 1 to 2 working days" value="{{ old('sell_eta',$sellPostal['eta']) }}"></label></p></div>
 <div class="card"><h2>Sell to Us in branch</h2><p>Select branches that do not accept website trade-ins.</p>
 @foreach($branches as $id=>$name)<label style="display:block"><input type="checkbox" name="trade_disabled[]" value="{{ $id }}" @checked(in_array($id,old('editing')?old('trade_disabled',[]):($row?\App\Services\WebsiteFulfilment::idList($row->trade_disabled):[])))> {{ $name }}</label>@endforeach</div>

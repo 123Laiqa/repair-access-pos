@@ -110,7 +110,9 @@ final class StorefrontRequests
                 $return=$d['address']; $return['postcode']=WebsiteFulfilment::postcode($return['postcode'],[]);
                 $postalDetails=['service'=>$offer['service'],'eta'=>$offer['eta'],'fee_payer'=>$offer['feePayer'],'customer_postage_pence'=>$fee,
                     'shop_postage_pence'=>$offer['feePayer']==='shop' ? $live['fee_pence'] : 0,
-                    'settlement'=>$fee>0 ? 'deducted_from_payout' : 'included','return_address'=>$return];
+                    // Owner decision 10 Dec: customer-paid postage is a separate charge, never deducted from the payout.
+                    // Payment collection for it is not switched on yet, so it is recorded as not collected.
+                    'settlement'=>$fee>0 ? 'separate_charge' : 'included','payment_status'=>$fee>0 ? 'not_collected' : null,'return_address'=>$return];
             }
             $channelRules=$d['type']==='buy' && !$delivery ? WebsiteFulfilment::channels($settings) : null;
             if ($delivery) {
@@ -271,7 +273,7 @@ final class StorefrontRequests
                     $next = 'The shop will confirm the visit and inspect your device before making a final offer.';
                     if (isset($details['postal'])) {
                         $summary['How you send it'] = $details['postal']['service'].' post'.($details['postal']['eta'] !== '' ? ' ('.$details['postal']['eta'].')' : '');
-                        if (($details['postal']['customer_postage_pence'] ?? 0) > 0) $summary['Postage (taken from your payout)'] = '£'.number_format($details['postal']['customer_postage_pence'] / 100, 2);
+                        if (($details['postal']['customer_postage_pence'] ?? 0) > 0) $summary['Postage (separate charge, not taken from your payout)'] = '£'.number_format($details['postal']['customer_postage_pence'] / 100, 2);
                         $next = 'The shop will send posting instructions. Your device is inspected on arrival before a final offer is made.';
                     }
                     break;
