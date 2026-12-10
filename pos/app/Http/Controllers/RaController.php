@@ -67,7 +67,13 @@ class RaController extends Controller
         if ($request->attributes->get(RaDedicatedStorefront::CUSTOMER) === true) {
             return app(RaDedicatedStorefrontController::class)->home($request);
         }
-        if (!Auth::check()) return redirect()->route('ra.login');
+        if (!Auth::check()) {
+            // Public Repair Access website on the platform address only (flag off: unchanged sign-in redirect).
+            if (\App\Services\RaTrialSignup::enabled() && $request->attributes->get(\App\Support\RaPortalHosts::REQUEST_KEY) === null) {
+                return app(RaTrialSignupController::class)->home();
+            }
+            return redirect()->route('ra.login');
+        }
         if ($request->user()->ra_status !== 'active') {
             Auth::logout();
             return redirect()->route('ra.login');

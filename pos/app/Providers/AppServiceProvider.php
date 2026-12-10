@@ -20,6 +20,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Free-trial signup: each step has its own per-visitor budget, so checking a short name never uses up the form's.
+        foreach (['submit' => [10, 60], 'check' => [60, 1], 'verify' => [30, 1], 'payment' => [20, 60], 'return' => [30, 1]] as $name => [$max, $minutes]) {
+            \Illuminate\Support\Facades\RateLimiter::for('ra-trial-'.$name, fn (\Illuminate\Http\Request $r) => \Illuminate\Cache\RateLimiting\Limit::perMinutes($minutes, $max)->by('ra-trial-'.$name.'|'.$r->ip()));
+        }
         // Q-SUP-2: signing out ends any live help session the user is sharing.
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Logout::class, function ($e) {
             if ($e->user && \App\Services\RaLiveSupport::installed()) {
