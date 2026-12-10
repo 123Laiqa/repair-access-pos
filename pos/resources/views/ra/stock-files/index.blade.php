@@ -4,7 +4,13 @@
 @section('content')
 <div class="pagehead"><div><h1>Stock spreadsheets</h1><p class="sub">Count existing devices and accessories at one branch.</p></div><a class="btn soft" href="{{ route('ra.inventory') }}">Back to inventory</a></div>
 @if(isset($step))
-    <p><strong>Branch</strong> {{ $branch->name }}</p>
+    <p><strong>Shop</strong> {{ \Illuminate\Support\Facades\DB::table('ra_shops')->where('id', $branch->ra_shop_id)->value('name') }} · <strong>Branch</strong> {{ $branch->name }}</p>
+    @if(!empty($proposal))
+        <div class="notice @if($proposal['problems']) error @endif" role="status" id="proposal-result">
+            @if($proposal['used'])<p>Columns pre-selected from the suggested mapping: {{ implode(', ', $proposal['used']) }}. Check them before previewing.</p>@endif
+            @foreach($proposal['problems'] as $problem)<p>{{ $problem }}</p>@endforeach
+        </div>
+    @endif
     @if($step === 'preview')
         <div class="card"><h2>Review your stock counts</h2>
         <p>{{ count($rows) }} valid rows, {{ count($issues) }} errors and {{ $duplicates }} identical repeats skipped.</p>
@@ -39,6 +45,23 @@
 @include('ra.spreadsheet-column-check')
 </form></div>
 @else
+    <div class="card" id="stock-assistant"><h2>Stock CSV assistant</h2>
+    <p>Use a stock count prepared by a helper tool, such as your own AI assistant. Nothing changes until you review the preview and confirm it.</p>
+    <ul>
+        <li>Counted quantities replace the branch's on-hand count. They are not added to it.</li>
+        <li>Products that are not listed in the file stay unchanged.</li>
+        <li>This only updates stock counts. New products, prices and supplier feeds are separate.</li>
+    </ul>
+    @if($branches->isEmpty())<p class="notice">An active branch assignment is needed to import stock.</p>@endif
+    <form method="POST" action="{{ route('ra.stock-files.columns') }}" enctype="multipart/form-data">@csrf
+      <div class="form-grid">
+        <div class="field"><label>Shop</label><p><strong>{{ \Illuminate\Support\Facades\DB::table('ra_shops')->where('id', auth()->user()->ra_shop_id)->value('name') }}</strong></p></div>
+        <div class="field"><label for="assistant-branch">Branch</label><select id="assistant-branch" name="branch_id" required><option value="">Select branch</option>@foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+        <div class="field"><label for="assistant-file">Stock count file</label><input type="file" id="assistant-file" name="file" accept=".csv,.xls,.xlsx" required><small>Columns: SKU and counted quantity; optional IMEI or serial, and source date (YYYY-MM-DD).</small></div>
+        <div class="field"><label for="assistant-map">Suggested column mapping (optional)</label><textarea id="assistant-map" name="proposed_map" rows="3" maxlength="2000" placeholder='{"sku":"Item code","quantity":"Counted"}'></textarea><small>Fields: sku, quantity, imei, source_date. Each value must be a column heading in the file.</small></div>
+      </div>
+      <button class="btn" @disabled($branches->isEmpty())>Check columns</button>
+    </form></div>
     <div class="card"><h2>New supplier products</h2><p>Create new device or accessory SKUs with their opening stock.</p><a class="btn light" href="{{ route('ra.supplier-files.index') }}">Import new products</a></div>
     <div class="card"><h2>Import a stock count</h2>
     <p>For tracked devices, enter one IMEI per row. Use the device serial for models without an IMEI. Enter 1 if the unit is present or 0 to remove it. For quantity-tracked products such as accessories, leave IMEI blank and enter the total count.</p>
