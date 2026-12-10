@@ -269,6 +269,8 @@ class RaWebsiteHomeTest extends TestCase
         // Shop pays for at-home visits: the customer total is the repair alone.
         $h = $this->repair('home', ['total' => 8000]);
         $this->assertSame(8000, $h['total']);
+        // A browser that still shows a fee the shop does not charge gets told the real amount.
+        $this->rejects(fn () => $this->repair('home', ['total' => 10500]), 'no charge for this repair option');
         $this->assertSame('shop', json_decode(DB::table('ra_storefront_requests')->where('reference', $h['ref'])->value('details'), true)['repair_fulfilment']['fee_payer']);
     }
 
