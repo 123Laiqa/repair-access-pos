@@ -128,15 +128,47 @@ class RaStockFileController extends RaOperationsController
         return $result;
     }
 
+    /**
+     * Stock CSV assistant: a helper (for example the shop's local AI tool) may suggest which header holds each field.
+     * The suggestion is only a pre-selection: each named header must match exactly one column, fields must be known
+     * and distinct, and nothing is guessed. The person still reviews the mapping, previews and confirms.
+     *
+     * @return array{0:array<string,int>,1:list<string>}
+     */
+    private function proposedColumns(string $json, array $headings): array
+    {
+        $proposal = json_decode($json, true);
+        if (!is_array($proposal) || array_is_list($proposal) && $proposal !== []) return [[], ['The suggested mapping could not be read. Choose the columns yourself.']];
+        $normalised = array_map(fn ($h) => mb_strtolower(trim((string) $h)), $headings);
+        $chosen = []; $problems = [];
+        foreach ($proposal as $field => $header) {
+            $field = (string) $field;
+            if (!in_array($field, ['sku', 'quantity', 'imei', 'source_date'], true)) { $problems[] = "The suggestion names an unknown field \"$field\"."; continue; }
+            if (!is_string($header) || trim($header) === '' || mb_strlen($header) > 120) { $problems[] = "The suggested column for $field is not a column name."; continue; }
+            $matches = array_keys($normalised, mb_strtolower(trim($header)), true);
+            if (count($matches) !== 1) { $problems[] = 'The suggested column "'.trim($header).'" for '.$field.(count($matches) ? ' appears more than once.' : ' is not in this file.'); continue; }
+            $chosen[$field] = $matches[0];
+        }
+        if (count(array_unique($chosen)) !== count($chosen)) return [[], ['The suggestion uses one column for two fields. Choose the columns yourself.']];
+        foreach (['sku', 'quantity'] as $required) if (!isset($chosen[$required])) $problems[] = "No usable column was suggested for $required.";
+        return [$chosen, $problems];
+    }
+
     public function columns(Request $request, RaStockSpreadsheet $sheets)
     {
         $this->member($request,self::ROLES);
-        $data = $request->validate(['branch_id'=>'required|integer','file'=>'required|file|max:2048']);
+        $data = $request->validate(['branch_id'=>'required|integer','file'=>'required|file|max:2048','proposed_map'=>'nullable|string|max:2000']);
         $branch = $this->branch($request,(int)$data['branch_id'],self::ROLES);
         $rows = $sheets->read($request->file('file'));
         $headings = array_shift($rows);
         $token = $this->seal($request,$branch->id,'columns',['rows'=>$rows,'headers'=>$headings]);
-        return view(self::VIEW, ['step'=>'columns','branch'=>$branch,'headings'=>$headings,'chosen'=>$this->suggestedColumns($headings),'token'=>$token]);
+        $chosen = $this->suggestedColumns($headings); $proposal = null;
+        if (trim((string) ($data['proposed_map'] ?? '')) !== '') {
+            [$proposed, $problems] = $this->proposedColumns((string) $data['proposed_map'], $headings);
+            $chosen = $proposed + $chosen;
+            $proposal = ['used' => array_keys($proposed), 'problems' => $problems];
+        }
+        return view(self::VIEW, ['step'=>'columns','branch'=>$branch,'headings'=>$headings,'chosen'=>$chosen,'token'=>$token,'proposal'=>$proposal]);
     }
 
     public function preview(Request $request)
