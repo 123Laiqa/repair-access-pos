@@ -99,6 +99,7 @@ final class RaNewsletter
         if (!self::sendEnabled()) throw ValidationException::withMessages(['subject' => 'Sending marketing emails is not switched on for this POS.']);
         $shopRow = DB::table('ra_shops')->where('id', $shop)->first(['name', 'contact_email']);
         $limit = (int) config('ra_newsletter.max_recipients_per_run', 500);
+        $mailbox = RaBusinessEmail::marketingMailbox($shop);
         $pending = DB::table('ra_newsletter_deliveries')->where('campaign_id', $c->id)->where('status', 'pending')->orderBy('id')->limit($limit)->get();
         foreach ($pending as $d) {
             if (!DB::table('ra_newsletter_deliveries')->where('id', $d->id)->where('status', 'pending')->update(['status' => 'sending', 'updated_at' => now()])) continue;
@@ -110,7 +111,13 @@ final class RaNewsletter
             try {
                 $unsub = self::unsubscribeUrl($s);
                 $text = $c->body."\n\n--\nYou are receiving this because you signed up for emails from ".$shopRow->name.".\nUnsubscribe: ".$unsub;
-                Mail::raw($text, function ($m) use ($s, $c, $shopRow, $unsub) {
+                if ($mailbox) {
+                    // Sent from the shop's own connected Business Email mailbox (replies come back to it).
+                    $e = (new \Symfony\Component\Mime\Email())->to($s->email)->subject($c->subject)->text($text);
+                    $e->getHeaders()->addTextHeader('List-Unsubscribe', '<'.$unsub.'>');
+                    $e->getHeaders()->addTextHeader('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
+                    app(RaBusinessEmail::class)->sendPrepared($mailbox, $e);
+                } else Mail::raw($text, function ($m) use ($s, $c, $shopRow, $unsub) {
                     $m->to($s->email)->subject($c->subject)->from((string) config('mail.from.address'), $shopRow->name);
                     if (filter_var($shopRow->contact_email, FILTER_VALIDATE_EMAIL)) $m->replyTo($shopRow->contact_email, $shopRow->name);
                     $m->getHeaders()->addTextHeader('List-Unsubscribe', '<'.$unsub.'>');

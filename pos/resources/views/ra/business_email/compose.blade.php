@@ -1,0 +1,27 @@
+@extends('ra.layout')
+@section('title','Write email')
+@section('topbar','Business Email')
+@section('content')
+<div class="pagehead"><div><div class="eyebrow">Business Email</div><h1>{{ ['new'=>'Write email','reply'=>'Reply','replyall'=>'Reply all','forward'=>'Forward'][$mode] }}</h1><p class="sub">From {{ $mb->display_name ? $mb->display_name.' <'.$mb->email.'>' : $mb->email }}</p></div></div>
+@include('ra.business_email._tabs', ['folder' => 'compose', 'canSend' => true])
+<form method="post" action="{{ route('ra.email.send',$mb->id) }}" enctype="multipart/form-data" class="card">@csrf
+<input type="hidden" name="client_token" value="{{ old('client_token',$token) }}"><input type="hidden" name="mode" value="{{ $mode }}">
+<input type="hidden" name="folder" value="{{ $folder }}"><input type="hidden" name="uid" value="{{ $uid }}">@if($draftId)<input type="hidden" name="draft_id" value="{{ $draftId }}">@endif
+<div style="display:grid;gap:12px">
+<div><label for="to">To</label><input id="to" name="to" value="{{ old('to',$pre['to']) }}" placeholder="name@example.com, another@example.com" autocomplete="off"></div>
+<div><label for="cc">Cc</label><input id="cc" name="cc" value="{{ old('cc',$pre['cc']) }}" autocomplete="off"></div>
+<div><label for="subject">Subject</label><input id="subject" name="subject" maxlength="250" value="{{ old('subject',$pre['subject']) }}"></div>
+<div><label for="body">Message</label><textarea id="body" name="body" rows="14">{{ old('body',$pre['body']) }}</textarea><span class="tiny">Plain text.</span></div>
+@if($pre['attachments'])<div><label>Include the original attachments</label>@foreach($pre['attachments'] as $a)
+<label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" name="forward_attachments[]" value="{{ $a['id'] }}" checked style="width:auto;min-height:0"> {{ $a['name'] }}</label>@endforeach</div>@endif
+<div><label for="attachments">Attach files (up to {{ $maxFiles }})</label><input id="attachments" name="attachments[]" type="file" multiple></div>
+</div>
+<p class="actions" style="margin-top:16px"><button class="btn" type="submit" name="action" value="send">Send</button>
+<button class="btn light" type="submit" name="action" value="draft" formnovalidate>Save draft</button></p>
+</form>
+@if($draftId)<form method="post" action="{{ route('ra.email.drafts.delete',[$mb->id,$draftId]) }}" onsubmit="return confirm('Delete this draft?')">@csrf<button class="btn danger small" type="submit">Delete this draft</button></form>@endif
+<div class="card"><h2>Your drafts</h2><p class="sub">Only you can see your drafts.</p>
+<div class="table-wrap"><table><thead><tr><th>To</th><th>Subject</th><th>Saved</th></tr></thead><tbody>
+@forelse($drafts as $d)<tr><td>{{ $d->to ?: '—' }}</td><td><a href="{{ route('ra.email.compose',[$mb->id,'draft'=>$d->id]) }}">{{ $d->subject ?: '(no subject)' }}</a></td><td>{{ \Illuminate\Support\Carbon::parse($d->updated_at)->format('j M Y H:i') }}</td></tr>
+@empty<tr><td colspan="3">No drafts.</td></tr>@endforelse</tbody></table></div></div>
+@endsection

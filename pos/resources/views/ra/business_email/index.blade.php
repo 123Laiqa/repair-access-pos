@@ -1,0 +1,18 @@
+@extends('ra.layout')
+@section('title','Business Email')
+@section('topbar','Business Email')
+@section('content')
+<div class="pagehead"><div><div class="eyebrow">Business Email</div><h1>Mailboxes</h1>
+<p class="sub">Read and send your shop's email from the POS. {{ $owner ? 'Connect a mailbox from your email provider, then choose which staff can use it.' : 'These mailboxes have been shared with you by the shop owner.' }}</p></div>
+@if($owner)<div class="actions"><a class="btn" href="{{ route('ra.email.connect') }}">Connect a mailbox</a></div>@endif</div>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>Mailbox</th><th>Status</th><th>Used for</th><th></th></tr></thead><tbody>
+@forelse($boxes as $b)<tr>
+<td><div class="table-title">{{ $b->email }}</div>@if($b->display_name)<div class="table-sub">Sends as {{ $b->display_name }}</div>@endif</td>
+<td><span class="pill {{ $b->status==='connected'?'active':'disabled' }}">{{ ucfirst($b->status) }}</span>@if($b->last_error)<div class="table-sub">{{ $b->last_error }}</div>@endif</td>
+<td>{{ $b->marketing_sender ? 'Day-to-day email and marketing emails' : 'Day-to-day email' }}</td>
+<td class="actions">@if($b->status==='connected')<a class="btn soft small" href="{{ route('ra.email.folder',[$b->id,'inbox']) }}">Open inbox</a>@endif
+@if($owner)<a class="btn light small" href="{{ route('ra.email.settings',$b->id) }}">Settings &amp; staff</a>@endif</td></tr>
+@empty<tr><td colspan="4"><div class="empty"><b>No mailboxes connected yet</b>Connect the shop's email account (for example hello@yourshop.co.uk) using the IMAP and SMTP details from your email provider.</div></td></tr>@endforelse
+</tbody></table></div></div>
+@if($owner)<p class="tiny">Creating a brand new email address on your hosting from the POS is not available yet. Create it with your email provider first, then connect it here.</p>@endif
+@endsection

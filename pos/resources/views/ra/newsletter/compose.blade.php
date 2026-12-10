@@ -3,7 +3,8 @@
 @section('topbar','Newsletter')
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">Marketing</div><h1>Write a marketing email</h1>
-<p class="sub">Goes to {{ $count }} subscribed {{ $count===1?'address':'addresses' }}. Every email includes an unsubscribe link, and replies go to your shop's contact email.</p></div></div>
+<p class="sub">Goes to {{ $count }} subscribed {{ $count===1?'address':'addresses' }}. Every email includes an unsubscribe link.
+@if($sender) Sent from your Business Email mailbox <strong>{{ $sender }}</strong>, so replies arrive there.@else Replies go to your shop's contact email.@endif</p></div></div>
 @if($errors->any())<ul role="alert">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>@endif
 @if(!$sendOn)<p class="notice">Sending marketing emails is switched off for this POS.</p>@else
 <form method="post" action="{{ route('ra.newsletter.send') }}" class="card">@csrf
