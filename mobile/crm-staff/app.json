@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Soft Access CRM",
+    "slug": "soft-access-crm-staff",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#f6f7fb" },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "uk.co.softaccess.crm.staff" },
+    "android": {
+      "package": "uk.co.softaccess.crm.staff",
+      "adaptiveIcon": { "foregroundImage": "./assets/android-icon-foreground.png", "backgroundImage": "./assets/android-icon-background.png", "monochromeImage": "./assets/android-icon-monochrome.png" },
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.CAMERA"]
+    },
+    "web": { "favicon": "./assets/favicon.png" },
+    "plugins": ["expo-secure-store"],
+    "extra": { "serverUrl": "" }
+  }
+}
