@@ -50,7 +50,8 @@ final class RaBusinessEmailController extends Controller
             ->where('mailbox_id', $box->id)->orderBy('users.name')->get(['users.id', 'users.name', 'users.email', 'users.ra_role', 'ra_business_mailbox_users.can_send']);
         $staff = DB::table('users')->where('ra_shop_id', $u->ra_shop_id)->where('ra_status', 'active')->whereNull('deleted_at')
             ->whereNotIn('ra_role', ['owner', 'super_admin'])->whereNotIn('id', $assigned->pluck('id'))->orderBy('name')->get(['id', 'name', 'ra_role']);
-        return view('ra.business_email.settings', ['mb' => $box, 'assigned' => $assigned, 'staff' => $staff]);
+        $dns = $r->boolean('check_dns') ? $this->mail->dnsReadiness($u, $mb) : null;
+        return view('ra.business_email.settings', ['mb' => $box, 'assigned' => $assigned, 'staff' => $staff, 'dns' => $dns]);
     }
 
     public function reconnect(Request $r, int $mb)
@@ -88,7 +89,8 @@ final class RaBusinessEmailController extends Controller
     {
         $box = $this->mail->access($r->user(), $mb, false, false);
         $page = max(1, (int) $r->query('page', 1));
-        $data = $box->status === 'connected' ? $this->mail->list($r->user(), $mb, $folder, $page) : ['total' => 0, 'items' => [], 'per_page' => 25];
+        $q = (string) $r->query('q', '');
+        $data = $box->status === 'connected' ? $this->mail->list($r->user(), $mb, $folder, $page, $q) : ['total' => 0, 'items' => [], 'per_page' => 25, 'search' => ''];
         return view('ra.business_email.folder', ['mb' => $box, 'folder' => $folder, 'page' => $page, 'data' => $data,
             'boxes' => $this->mail->mailboxesFor($r->user()), 'canSend' => $this->canSend($r->user(), $box)]);
     }

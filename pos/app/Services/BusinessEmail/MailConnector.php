@@ -20,8 +20,8 @@ interface MailConnector
     /** Folder paths, e.g. ['INBOX', 'INBOX.Sent', 'INBOX.Drafts']. */
     public function folders(array $cfg): array;
 
-    /** Newest first: ['total' => int, 'items' => [[uid, from, from_name, subject, date, seen]]]. */
-    public function list(array $cfg, string $folder, int $page, int $perPage): array;
+    /** Newest first: ['total' => int, 'items' => [[uid, from, from_name, subject, date, seen]]]. A non-empty $search uses IMAP TEXT search. */
+    public function list(array $cfg, string $folder, int $page, int $perPage, string $search = ''): array;
 
     /** One message, marked as read: uid, from, from_name, to[], cc[], reply_to, subject, date, message_id, references, text, html, attachments[[id,name,size,type]]. */
     public function message(array $cfg, string $folder, int $uid): ?array;

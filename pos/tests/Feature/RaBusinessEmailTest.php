@@ -33,9 +33,12 @@ final class FakeMailConnector implements MailConnector
         return ['<fake-'.count($this->sent).'@example.test>', $email->toString()];
     }
     public function folders(array $cfg): array { return $this->folders; }
-    public function list(array $cfg, string $folder, int $page, int $perPage): array
+    public array $searches = [];
+    public function list(array $cfg, string $folder, int $page, int $perPage, string $search = ''): array
     {
-        $items = array_values(array_map(fn ($m) => ['uid' => $m['uid'], 'from' => $m['from'], 'from_name' => $m['from_name'], 'subject' => $m['subject'], 'date' => $m['date'], 'seen' => false], $this->messages[$folder] ?? []));
+        $this->searches[] = $search;
+        $rows = array_filter($this->messages[$folder] ?? [], fn ($m) => $search === '' || stripos($m['subject'].' '.$m['from'].' '.$m['text'].' '.$m['html'], $search) !== false);
+        $items = array_values(array_map(fn ($m) => ['uid' => $m['uid'], 'from' => $m['from'], 'from_name' => $m['from_name'], 'subject' => $m['subject'], 'date' => $m['date'], 'seen' => false], $rows));
         return ['total' => count($items), 'items' => array_slice($items, ($page - 1) * $perPage, $perPage)];
     }
     public function message(array $cfg, string $folder, int $uid): ?array
@@ -308,5 +311,38 @@ class RaBusinessEmailTest extends TestCase
         $this->assertSame([], app('mailer')->getSymfonyTransport()->messages()->all() ?? [], 'POS sender not used');
         // Shop B's newsletter is unaffected by shop A's mailbox.
         $this->assertNull(\App\Services\RaBusinessEmail::marketingMailbox($this->s['b']['shop']));
+    }
+
+    public function test_search_filters_the_folder_and_sanitises_the_search_text(): void
+    {
+        $id = $this->connected();
+        $o = $this->s['a']['owner'];
+        $this->actingAs($o)->get("/pos/email/$id/inbox?q=quote")->assertOk()->assertSee('Screen quote');
+        $this->actingAs($o)->get("/pos/email/$id/inbox?q=battery")->assertOk()->assertDontSee('Screen quote')->assertSee('No emails match your search');
+        $this->actingAs($o)->get("/pos/email/$id/inbox?q=".urlencode("x\"\r\nA1 LOGOUT"))->assertOk();
+        $this->assertSame('x A1 LOGOUT', end($this->fake->searches));
+        $this->actingAs($this->s['b']['owner'])->get("/pos/email/$id/inbox?q=quote")->assertNotFound();
+    }
+
+    public function test_dns_readiness_is_read_only_and_owner_only(): void
+    {
+        $id = $this->connected();
+        \App\Services\RaBusinessEmail::$dnsResolver = function (string $name, int $type) {
+            return match ([$name, $type]) {
+                ['a.example', DNS_MX] => [['target' => 'mx1.mail.example.test']],
+                ['a.example', DNS_TXT] => [['txt' => 'v=spf1 include:mail.example.test ~all'], ['txt' => 'other']],
+                ['_dmarc.a.example', DNS_TXT] => [['txt' => 'v=DMARC1; p=none']],
+                default => [],
+            };
+        };
+        try {
+            $this->actingAs($this->s['a']['owner'])->get("/pos/email/$id/settings?check_dns=1")->assertOk()
+                ->assertSee('mx1.mail.example.test')->assertSee('v=spf1 include:mail.example.test ~all')->assertSee('v=DMARC1; p=none')
+                ->assertSee('Not found for the')->assertSee('never changes DNS');
+            $this->actingAs($this->s['a']['cashier'])->get("/pos/email/$id/settings?check_dns=1")->assertForbidden();
+            $this->actingAs($this->s['b']['owner'])->get("/pos/email/$id/settings?check_dns=1")->assertNotFound();
+        } finally {
+            \App\Services\RaBusinessEmail::$dnsResolver = null;
+        }
     }
 }
