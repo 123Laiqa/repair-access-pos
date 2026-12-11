@@ -235,53 +235,19 @@ class RaStockFileController extends RaOperationsController
 
     private function invalid(string $message): never
     {
-        throw ValidationException::withMessages(['stock'=>$message]);
+        \App\Services\RaStockCount::invalid($message);
     }
 
     private function holds(int $shop,int $branch,int $product): int
     {
-        if (!\Illuminate\Support\Facades\Schema::hasTable('ra_stripe_stock_reservations')) return 0;
-        return (int) DB::table('ra_stripe_stock_reservations')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)
-            ->where('ra_product_id',$product)->where('status','reserved')->sum('quantity')
-            + \App\Support\RaStockRequestHolds::held($shop,$branch,$product);
+        return \App\Services\RaStockCount::holds($shop,$branch,$product);
     }
 
     private function checkRow(int $shop, int $branch, array $row, bool $lock = false): array
     {
-        if ($row['sku'] === '' || mb_strlen($row['sku']) > 100) $this->invalid('Enter a SKU of up to 100 characters.');
-        if (!preg_match('/^(?:0|[1-9][0-9]{0,8})$/D', (string)$row['quantity'])) $this->invalid('Quantity must be a non-negative whole number.');
-        if (mb_strlen($row['serial']) > 120) $this->invalid('Enter an IMEI or device serial of up to 120 characters.');
-        if ($row['source_date'] !== '') {
-            $date = \DateTimeImmutable::createFromFormat('!Y-m-d',$row['source_date']);
-            if (!$date || $date->format('Y-m-d') !== $row['source_date']) $this->invalid('Use YYYY-MM-DD or an Excel date.');
-        }
-        $p = DB::table('ra_products')->where('ra_shop_id',$shop)->where('sku',$row['sku'])->when($lock, fn ($q) => $q->lockForUpdate())->first(['id','sku','serialized']);
-        if (!$p) $this->invalid('SKU is absent from this shop. Add or correct the product first.');
-        $qty = (int)$row['quantity'];
-        if ($p->serialized) {
-            if ($row['serial'] === '' || $qty > 1) $this->invalid('Enter one IMEI per tracked unit with quantity 1 (present) or 0 (remove). For a device without an IMEI, enter its serial number.');
-            $unit = DB::table('ra_serial_units')->where('ra_shop_id',$shop)->where('serial',$row['serial'])->when($lock, fn ($q) => $q->lockForUpdate())->first();
-            if ($unit && ((int)$unit->ra_product_id !== (int)$p->id || (int)$unit->ra_branch_id !== $branch || $unit->status !== 'in_stock')) {
-                $this->invalid('This IMEI or device serial is unavailable at the selected branch.');
-            }
-            $current = $unit ? 1 : 0;
-        } else {
-            if ($row['serial'] !== '') $this->invalid('Leave IMEI blank for quantity-tracked products.');
-            $current = (int)DB::table('ra_stocks')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)->where('ra_product_id',$p->id)->when($lock, fn ($q) => $q->lockForUpdate())->value('quantity');
-        }
-        if ($qty < $current && \Illuminate\Support\Facades\Schema::hasTable('ra_stripe_stock_reservations')) {
-            $holds = DB::table('ra_stripe_stock_reservations')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)
-                ->where('ra_product_id',$p->id)->where('status','reserved');
-            $held = (int)(clone $holds)->sum('quantity');
-            $branchCount = $p->serialized ? (int)DB::table('ra_stocks')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch)
-                ->where('ra_product_id',$p->id)->value('quantity') : $current;
-            if ($branchCount + $qty - $current < $held || ($p->serialized && $holds->where('serial',$row['serial'])->exists())) {
-                $this->invalid('This count would remove stock reserved for an order.');
-            }
-        }
-        if (abs($qty-$current) > 10000) $this->invalid('One adjustment is limited to a change of 10,000 units.');
-        $row['quantity'] = $qty; $row['id'] = (int)$p->id; $row['current'] = $current; $row['sku'] = $p->sku;
-        return $row;
+        $checked = \App\Services\RaStockCount::check($shop,$branch,$row,$lock);
+        unset($checked['serialized']);
+        return $checked;
     }
 
     public function confirm(Request $request)

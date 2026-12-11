@@ -292,69 +292,9 @@ class RaOperationsController extends Controller
     }
 
     /** POS-05: optional Box / Row text, set only when entered (blank keeps the current value). */
-    private static function locationFields(array $data): array
-    {
-        $out = [];
-        foreach (['box_number', 'row_number'] as $k) if (isset($data[$k]) && trim((string) $data[$k]) !== '') $out[$k] = trim((string) $data[$k]);
-        return $out;
-    }
-
     protected function recordStockAdjustment(Request $request, int $shopId, RaBranch $branch, array $data): void
     {
-        DB::transaction(function()use($request,$shopId,$branch,$data){
-            $p=DB::table('ra_products')->where('id',$data['product_id'])->where('ra_shop_id',$shopId)->lockForUpdate()->first();
-            abort_unless($p,404,'Product not found in your shop.');
-            $change=(int)$data['change'];
-            DB::table('ra_stocks')->insertOrIgnore(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
-                'ra_product_id'=>$p->id,'quantity'=>0,'created_at'=>now(),'updated_at'=>now()]);
-            $stock=DB::table('ra_stocks')->where('ra_shop_id',$shopId)->where('ra_branch_id',$branch->id)
-                ->where('ra_product_id',$p->id)->lockForUpdate()->first();
-            if (isset($data['expected_quantity']) && (int)$stock->quantity !== $data['expected_quantity']) {
-                throw ValidationException::withMessages(['change'=>'Stock changed after preview. Start a fresh import.']);
-            }
-            if($p->serialized){
-                if(abs($change)!==1) throw ValidationException::withMessages(['change'=>'Serialized stock: adjust one unit at a time (+1 or -1).']);
-                $serial=trim((string)($data['serial']??''));
-                if(!$serial) throw ValidationException::withMessages(['serial'=>'IMEI/serial is required for serialized stock.']);
-                if($change===1){
-                    if(DB::table('ra_serial_units')->where('ra_shop_id',$shopId)->where('serial',$serial)->exists()){
-                        throw ValidationException::withMessages(['serial'=>'This IMEI/serial already exists in your shop.']);
-                    }
-                    DB::table('ra_serial_units')->insert(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
-                        'ra_product_id'=>$p->id,'serial'=>$serial,'status'=>'in_stock','created_at'=>now(),'updated_at'=>now()]
-                        + self::locationFields($data));
-                }else{
-                    $unit=DB::table('ra_serial_units')->where('ra_shop_id',$shopId)->where('ra_branch_id',$branch->id)
-                        ->where('ra_product_id',$p->id)->where('serial',$serial)->where('status','in_stock')->lockForUpdate()->first();
-                    if(!$unit) throw ValidationException::withMessages(['serial'=>'This available IMEI/serial was not found at that branch.']);
-                    DB::table('ra_serial_units')->where('id',$unit->id)->update(['status'=>'removed','updated_at'=>now()]);
-                }
-            }
-            // W141_SHARED_RESERVATION_GUARD: never consume stock held for an unreconciled online attempt.
-            if ($change < 0) {
-                $held = (int) DB::table('ra_stripe_stock_reservations')
-                    ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
-                    ->where('ra_product_id', $p->id)->where('status', 'reserved')
-                    ->sum('quantity') + \App\Support\RaStockRequestHolds::held($shopId, (int) $branch->id, (int) $p->id);
-                if ((int) $stock->quantity + $change < $held) {
-                    throw ValidationException::withMessages(['change' => 'Cannot remove stock reserved for an online order or an approved stock request.']);
-                }
-                if ($p->serialized && DB::table('ra_stripe_stock_reservations')
-                    ->where('ra_shop_id', $shopId)->where('ra_branch_id', $branch->id)
-                    ->where('ra_product_id', $p->id)->where('serial', $serial)
-                    ->where('status', 'reserved')->exists()) {
-                    throw ValidationException::withMessages(['serial' => 'This IMEI/serial is reserved for an online order.']);
-                }
-            }
-            if($stock->quantity+$change<0) throw ValidationException::withMessages(['change'=>'Insufficient stock to remove that quantity.']);
-            DB::table('ra_stocks')->where('id',$stock->id)->update(['quantity'=>$stock->quantity+$change,'updated_at'=>now()]
-                + (!$p->serialized ? self::locationFields($data) : []));
-            DB::table('ra_stock_movements')->insert(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
-                'ra_product_id'=>$p->id,'user_id'=>$request->user()->id,'quantity_change'=>$change,
-                'reason'=>$data['reason'],'serial'=>$p->serialized?trim((string)$data['serial']):null,
-                'created_at'=>now(),'updated_at'=>now()]);
-            $this->audit($request,$shopId,'stock.adjusted',['product_id'=>$p->id,'branch_id'=>$branch->id,'change'=>$change]);
-        },3);
+        \App\Services\RaStockCount::adjust($shopId, (int) $branch->id, (int) $request->user()->id, $data);
     }
 
     public function checkout(Request $request)
