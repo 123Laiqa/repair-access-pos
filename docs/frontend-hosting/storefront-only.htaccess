@@ -1,0 +1,28 @@
+# Frontend-only shop website (the shop's own files) + Repair Access storefront bridge.
+# Use with the install package from Super Admin > Frontend sites: rename its index.php to ra-bridge.php,
+# keep ra-config.php beside it, and use this file as .htaccess instead of the package's one.
+Options -Indexes -MultiViews
+DirectoryIndex index.html
+
+<Files "ra-config.php">
+    Require all denied
+</Files>
+<FilesMatch "\.(zip|log|bak)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# HTTPS only.
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# The bridge is never opened directly.
+RewriteCond %{THE_REQUEST} \s/+ra-bridge\.php [NC]
+RewriteRule ^ - [R=404,L]
+
+# Only the storefront data paths go to the POS (signed by ra-bridge.php). Staff sign-in is not reachable here.
+RewriteRule ^(shop-catalogue\.php|shop-postcode\.php|shop-request\.php|retail-account\.js|storefront/account(/.*)?)$ ra-bridge.php [L]
+</IfModule>

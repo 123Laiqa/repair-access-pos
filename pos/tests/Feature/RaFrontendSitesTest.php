@@ -132,4 +132,42 @@ class RaFrontendSitesTest extends TestCase
         $this->assertNotSame($old, DB::table('ra_frontend_sites')->where('id', $id)->value('secret'));
         $this->actingAs($admin)->get("/admin/frontend-sites/{$id}/package")->assertOk()->assertHeader('Content-Type', 'application/zip');
     }
+
+    /** A shop-owned frontend address (e.g. testweb.<shop>) reaches only its own shop's published catalogue through the signed bridge. */
+    public function test_split_host_storefront_reads_only_its_own_shop_and_checks_origin(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $other = DB::table('ra_shops')->insertGetId(['name' => 'Other Shop', 'slug' => 'other-shop', 'contact_email' => 'o@example.test', 'status' => 'approved'] + $now);
+        DB::table('ra_branches')->insert(['ra_shop_id' => $other, 'name' => 'Other', 'is_active' => 1] + $now);
+        foreach ([[$this->shop, 'Own Screen', true], [$this->shop, 'Own Hidden', false], [$other, 'Other Screen', true]] as [$s, $repair, $published]) {
+            $type = DB::table('ra_device_types')->insertGetId(['ra_shop_id' => $s, 'name' => 'Phones '.$repair] + $now);
+            $brand = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $s, 'device_type_id' => $type, 'name' => 'Sample'] + $now);
+            $dev = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $s, 'brand' => 'Sample', 'model' => 'Sample Phone', 'active' => 1, 'device_type_id' => $type, 'device_brand_id' => $brand] + $now);
+            DB::table('ra_repair_services')->insert(['ra_shop_id' => $s, 'device_brand' => 'Sample', 'device_model' => 'Sample Phone', 'repair_name' => $repair,
+                'model_key' => 'sample phone', 'repair_key' => strtolower($repair), 'price_pence' => 5000, 'is_active' => 1, 'publish_website' => $published, 'device_id' => $dev] + $now);
+        }
+        $host = 'testweb.halifaxrepairs.example';
+        DB::table('ra_frontend_sites')->insert(['host' => $host, 'slug' => 'testweb-halifaxrepairs-example', 'ra_shop_id' => $this->shop, 'default_branch_id' => $this->branch,
+            'secret' => Crypt::encryptString($this->secret), 'status' => 'active', 'storefront_enabled' => true, 'assets_version' => 1] + $now);
+
+        $res = $this->withHeaders($this->signed('GET', '/shop-catalogue.php', ['host' => $host]))->get(self::ORIGIN.'/shop-catalogue.php');
+        $res->assertOk()->assertHeader('X-Repair-Access-Portal', 'storefront')->assertHeaderMissing('Access-Control-Allow-Origin');
+        $body = $res->getContent();
+        $this->assertSame('Halifax Repairs', $res->json('shop.name'));
+        $this->assertSame($this->branch, (int) $res->json('shop.mainBranchId'));
+        $this->assertStringContainsString('Own Screen', $body);
+        $this->assertStringNotContainsString('Own Hidden', $body);
+        $this->assertStringNotContainsString('Other Screen', $body);
+        $this->assertDoesNotMatchRegularExpression('/cost_pence|supplier/i', $body);
+
+        // Unsigned or wrongly signed calls to the origin never reach the storefront.
+        $this->withHeaders($this->signed('GET', '/shop-catalogue.php', ['host' => $host, 'secret' => 'wrong']))->get(self::ORIGIN.'/shop-catalogue.php')->assertForbidden();
+        // Requests are same-origin only: a call carrying another Origin is refused before anything is saved.
+        $this->json('POST', self::ORIGIN.'/shop-request.php', [], $this->signed('POST', '/shop-request.php', ['host' => $host]) + ['Origin' => 'https://evil.example'])->assertForbidden();
+        $this->json('POST', self::ORIGIN.'/shop-request.php', [], $this->signed('POST', '/shop-request.php', ['host' => $host]) + ['Origin' => 'https://'.$host])->assertStatus(422);
+        // Retail account routes also need the address in the shop's Website Domains (POS > Website Domains).
+        $this->withHeaders($this->signed('GET', '/storefront/account/session', ['host' => $host]))->get(self::ORIGIN.'/storefront/account/session')->assertNotFound();
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->shop, 'domain' => $host, 'default_branch_id' => $this->branch, 'display_name' => 'Halifax Repairs'] + $now);
+        $this->withHeaders($this->signed('GET', '/storefront/account/session', ['host' => $host]))->get(self::ORIGIN.'/storefront/account/session')->assertOk()->assertJsonStructure(['csrf', 'signed_in']);
+    }
 }
