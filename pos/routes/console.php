@@ -168,3 +168,5 @@ Artisan::command('ra:stock-holds:expire', function () {
     return 0;
 })->purpose('Release stock-request holds past their expiry');
 \Illuminate\Support\Facades\Schedule::command('ra:stock-holds:expire')->hourly()->withoutOverlapping();
+// 0753: read-only Drive inbox → Stock drafts (drafts only). Does nothing unless switched on and connected.
+\Illuminate\Support\Facades\Schedule::command('ra:stock-drafts:drive-pickup')->everyTenMinutes()->withoutOverlapping(15);
