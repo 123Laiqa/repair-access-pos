@@ -23,7 +23,9 @@ class RaStockDraftController extends Controller
         $this->admin($r);
         $drafts = DB::table('ra_stock_drafts as d')->leftJoin('users as u', 'u.id', '=', 'd.created_by')->orderByDesc('d.id')->limit(50)
             ->get(['d.id', 'd.name', 'd.source', 'd.source_name', 'd.row_count', 'd.has_branch_column', 'd.created_at', 'u.name as by']);
-        return view('ra.admin.stock-drafts', ['drafts' => $drafts, 'folderSet' => config('ra_stock_drafts.drive_folder_id') !== '']);
+        $intake = \Illuminate\Support\Facades\Schema::hasTable('ra_stock_draft_intake') ? DB::table('ra_stock_draft_intake')->orderByDesc('id')->limit(30)->get() : collect();
+        return view('ra.admin.stock-drafts', ['drafts' => $drafts, 'folderSet' => config('ra_stock_drafts.drive_folder_id') !== '',
+            'drive' => \Illuminate\Support\Facades\Schema::hasTable('ra_stock_draft_drive') ? \App\Services\RaDriveStockInbox::settings() : null, 'intake' => $intake]);
     }
 
     /**
@@ -81,6 +83,31 @@ class RaStockDraftController extends Controller
         }
         return response()->json(['draft_id' => $id, 'review_path' => '/admin/master-catalogue/stock-drafts/'.$id,
             'note' => 'Saved as a draft. No stock has changed. A Super Admin chooses the shop and branches and confirms the preview.'], 201);
+    }
+
+    /** Saves the read-only Drive key (Google service account JSON), encrypted. It is never shown again. */
+    public function driveKey(Request $r, \App\Services\RaDriveStockInbox $inbox)
+    {
+        $this->admin($r);
+        abort_if($r->isJson() || $r->bearerToken(), 403);
+        $d = $r->validate(['key_json' => 'required|string|max:20000']);
+        try { $email = $inbox->saveKey($d['key_json'], $r->user()->id); }
+        catch (\InvalidArgumentException $e) { return back()->with('draft_error', $e->getMessage()); }
+        return redirect()->route('ra.stock-drafts')->with('message', "Drive key saved. Share only the stock folder with $email as Viewer.");
+    }
+
+    public function driveKeyRemove(Request $r, \App\Services\RaDriveStockInbox $inbox)
+    {
+        $this->admin($r);
+        $inbox->removeKey($r->user()->id);
+        return redirect()->route('ra.stock-drafts')->with('message', 'Drive key removed. Automatic pickup has stopped.');
+    }
+
+    public function driveCheck(Request $r, \App\Services\RaDriveStockInbox $inbox)
+    {
+        $this->admin($r);
+        if (!\App\Services\RaDriveStockInbox::active()) return back()->with('draft_error', 'Automatic pickup is not switched on or not connected.');
+        return redirect()->route('ra.stock-drafts')->with('message', $inbox->run()['result']);
     }
 
     public function show(Request $r, RaStockDrafts $drafts, int $id)

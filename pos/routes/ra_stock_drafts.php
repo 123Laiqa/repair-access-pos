@@ -9,6 +9,9 @@ Route::middleware('auth')->prefix('admin/master-catalogue/stock-drafts')->group(
     Route::get('/{id}', [S::class, 'show'])->whereNumber('id')->name('ra.stock-drafts.show');
     Route::post('/{id}/apply', [S::class, 'apply'])->whereNumber('id')->middleware('throttle:20,1')->name('ra.stock-drafts.apply');
     Route::get('/receipts/{receipt}.csv', [S::class, 'receipt'])->whereUuid('receipt')->name('ra.stock-drafts.receipt');
+    Route::post('/drive/key', [S::class, 'driveKey'])->middleware('throttle:10,1')->name('ra.stock-drafts.drive-key');
+    Route::post('/drive/key/remove', [S::class, 'driveKeyRemove'])->name('ra.stock-drafts.drive-key-remove');
+    Route::post('/drive/check', [S::class, 'driveCheck'])->middleware('throttle:6,1')->name('ra.stock-drafts.drive-check');
 });
 
 // Draft-only agent hand-off (no session). Off unless RA_STOCK_DRAFTS_AGENT_TOKEN_SHA256 and the Drive folder are set.

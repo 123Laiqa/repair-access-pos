@@ -26,7 +26,7 @@ class RaMfaDeferral
         'ra.staff.create', 'ra.staff.update', 'ra.staff.archive', 'ra.staff.permanent', 'ra.staff.restore', 'ra.staff.toggle',
         'ra.mfa.reset', 'ra.account.emails.add', 'ra.account.emails.remove', 'ra.account.emails.verify',
         'ra.support_access.decide', 'ra.w118.access.update', 'ra.privacy_lock', 'ra.privacy_lock.lock',
-        'ra.accounting.connect', 'ra.live_support.start', 'ra.w128.*', 'ra.stock-drafts.apply',
+        'ra.accounting.connect', 'ra.live_support.start', 'ra.w128.*', 'ra.stock-drafts.apply', 'ra.stock-drafts.drive-key', 'ra.stock-drafts.drive-key-remove',
     ];
 
     public static function installed(): bool
