@@ -15,7 +15,7 @@
 <div class="field"><label for="name">Name (optional)</label><input id="name" name="name" maxlength="120"></div>
 <div><button class="btn">Save draft</button></div></form>
 <p class="tiny">Columns: <strong>sku</strong> and <strong>quantity</strong> (the full count, not a change), optional <strong>imei</strong> for tracked devices and <strong>branch</strong> (branch name). SKUs not in the file stay as they are. A file without a branch column can only be applied to one branch at a time. Price lists and listings without stock counts are refused.</p>
-<p class="tiny">Agent hand-off: {{ $folderSet ? 'files are accepted from the one approved Drive folder only, as drafts.' : 'not set up (no approved Drive folder).' }} An agent can save drafts but cannot apply them.</p></div>
+<p class="tiny">Agent hand-off: {{ $folderSet ? 'files are accepted from the one approved Drive folder only, as drafts'.(config('ra_stock_drafts.agent_token_sha256') ? ' (draft-only agent key set).' : '.') : 'not set up (no approved Drive folder).' }} An agent can save drafts but cannot apply them.</p></div>
 <div class="card"><h2>Drafts</h2>
 @if($drafts->isEmpty())<p>No drafts yet.</p>@else
 <table class="sd-table"><thead><tr><th>#</th><th>Name</th><th>Source</th><th>Rows</th><th>Branch column</th><th>Saved</th></tr></thead><tbody>

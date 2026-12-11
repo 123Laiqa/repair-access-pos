@@ -59,6 +59,30 @@ class RaStockDraftController extends Controller
         return redirect()->route('ra.stock-drafts.show', $id)->with('message', 'Draft saved. No stock has changed.');
     }
 
+    /**
+     * Agent hand-off without a browser session: bearer token → one draft. It can only save drafts from the
+     * configured Drive folder; it has no route to preview-apply, receipts or any other page.
+     */
+    public function agentStore(Request $r, RaStockDrafts $drafts)
+    {
+        $hash = (string) config('ra_stock_drafts.agent_token_sha256');
+        $folder = (string) config('ra_stock_drafts.drive_folder_id');
+        abort_unless(RaStockDrafts::enabled() && strlen($hash) === 64 && $folder !== '', 404);
+        $token = (string) $r->bearerToken();
+        if ($token === '' || !hash_equals($hash, hash('sha256', $token))) return response()->json(['error' => 'Not authorised.'], 401);
+        $d = $r->validate(['csv' => 'required|string|max:2000000', 'name' => 'nullable|string|max:120', 'drive_folder_id' => 'required|string|max:200',
+            'drive_file_id' => 'required|string|max:200', 'file_name' => 'nullable|string|max:200']);
+        if (!hash_equals($folder, $d['drive_folder_id'])) return response()->json(['error' => 'Files are accepted only from the approved Drive folder.'], 422);
+        try {
+            $id = $drafts->create(RaStockDrafts::csvTable($d['csv']), ['name' => $d['name'] ?? null, 'source' => 'agent',
+                'source_name' => $d['file_name'] ?? null, 'source_ref' => $d['drive_file_id']], null);
+        } catch (RaStockDraftRejected $e) {
+            return response()->json(['error' => $e->getMessage(), 'issues' => $e->issues, 'draft_id' => $e->existingDraftId], $e->existingDraftId ? 409 : 422);
+        }
+        return response()->json(['draft_id' => $id, 'review_path' => '/admin/master-catalogue/stock-drafts/'.$id,
+            'note' => 'Saved as a draft. No stock has changed. A Super Admin chooses the shop and branches and confirms the preview.'], 201);
+    }
+
     public function show(Request $r, RaStockDrafts $drafts, int $id)
     {
         $this->admin($r);

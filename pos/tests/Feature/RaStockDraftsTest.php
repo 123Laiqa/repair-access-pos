@@ -213,4 +213,29 @@ class RaStockDraftsTest extends TestCase
         $this->expectException(RaStockDraftRejected::class);
         app(RaStockDrafts::class)->create(RaStockDrafts::csvTable("sku,quantity,branch\nCASE-1,6,north"), ['source' => 'fixture'], $this->admin->id);
     }
+
+    public function test_draft_only_agent_key_saves_drafts_from_the_folder_and_nothing_else(): void
+    {
+        $url = '/api/v1/stock-drafts/agent';
+        $body = ['drive_folder_id' => 'sample-folder-1', 'drive_file_id' => 'sample-file-9', 'file_name' => 'valid.csv', 'csv' => "sku,quantity,branch\nCASE-1,6,North"];
+        // Off until a key hash is set.
+        $this->postJson($url, $body, ['Authorization' => 'Bearer rasd_sample'])->assertNotFound();
+        config(['ra_stock_drafts.agent_token_sha256' => hash('sha256', 'rasd_sample')]);
+        $this->postJson($url, $body)->assertStatus(401);
+        $this->postJson($url, $body, ['Authorization' => 'Bearer rasd_wrong'])->assertStatus(401);
+        $this->postJson($url, ['drive_folder_id' => 'other'] + $body, ['Authorization' => 'Bearer rasd_sample'])->assertStatus(422);
+        $r = $this->postJson($url, $body, ['Authorization' => 'Bearer rasd_sample'])->assertCreated();
+        $id = $r->json('draft_id');
+        $this->assertSame(['agent', 'sample-file-9', null], [DB::table('ra_stock_drafts')->where('id', $id)->value('source'), DB::table('ra_stock_drafts')->where('id', $id)->value('source_ref'), DB::table('ra_stock_drafts')->where('id', $id)->value('created_by')]);
+        // Renamed byte-identical copy and an invalid file.
+        $this->postJson($url, ['file_name' => 'valid (copy).csv', 'drive_file_id' => 'sample-file-10'] + $body, ['Authorization' => 'Bearer rasd_sample'])->assertStatus(409)->assertJsonPath('draft_id', $id);
+        $this->postJson($url, ['csv' => "sku,quantity\nCASE-1,abc", 'drive_file_id' => 'sample-file-11'] + $body, ['Authorization' => 'Bearer rasd_sample'])->assertStatus(422)->assertJsonPath('issues.0.line', 2);
+        // The key opens nothing else: no draft pages, no apply, no receipts.
+        $fp = $this->preview($id, [$this->north])['fingerprint'];
+        $this->post("/admin/master-catalogue/stock-drafts/$id/apply", ['shop' => $this->shop, 'branches' => [$this->north], 'fingerprint' => $fp, 'confirm' => 1], ['Authorization' => 'Bearer rasd_sample'])->assertRedirect();
+        $this->get("/admin/master-catalogue/stock-drafts/$id", ['Authorization' => 'Bearer rasd_sample'])->assertRedirect();
+        $this->assertSame(5, $this->qty($this->north, $this->case));
+        $this->assertSame(0, DB::table('ra_stock_draft_applications')->count());
+        $this->actingAs($this->admin)->get('/admin/master-catalogue/stock-drafts')->assertSee('draft-only agent key set');
+    }
 }

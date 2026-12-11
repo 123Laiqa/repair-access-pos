@@ -96,7 +96,7 @@ class RaStockDrafts
      * @param array{name?:string, source:string, source_name?:?string, source_ref?:?string} $meta
      * @throws RaStockDraftRejected
      */
-    public function create(array $table, array $meta, int $actor): int
+    public function create(array $table, array $meta, ?int $actor): int
     {
         [$rows, $issues, $branchCol] = $this->parse($table);
         if ($issues) throw new RaStockDraftRejected('The file was not saved. Fix the rows listed and try again.', $issues);
