@@ -180,4 +180,54 @@ class RaFrontendSitesTest extends TestCase
         DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->shop, 'domain' => $host, 'default_branch_id' => $this->branch, 'display_name' => 'Halifax Repairs'] + $now);
         $this->withHeaders($this->signed('GET', '/storefront/account/session', ['host' => $host]))->get(self::ORIGIN.'/storefront/account/session')->assertOk()->assertJsonStructure(['csrf', 'signed_in']);
     }
+
+    /** A preview-only address shows pages and the catalogue but refuses every customer write at the server. */
+    public function test_preview_only_site_refuses_customer_writes_but_serves_catalogue_and_status(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $host = 'preview.halifaxrepairs.example';
+        DB::table('ra_frontend_sites')->insert(['host' => $host, 'slug' => 'preview-halifaxrepairs-example', 'ra_shop_id' => $this->shop, 'default_branch_id' => $this->branch,
+            'secret' => Crypt::encryptString($this->secret), 'status' => 'active', 'storefront_enabled' => true, 'preview_only' => true, 'assets_version' => 1] + $now);
+        DB::table('ra_storefront_domains')->insert(['domain' => $host, 'ra_shop_id' => $this->shop, 'default_branch_id' => $this->branch, 'display_name' => 'Preview'] + $now);
+        $origin = ['Origin' => 'https://'.$host];
+        $before = DB::table('ra_storefront_requests')->count();
+
+        $this->withHeaders($this->signed('GET', '/shop-catalogue.php', ['host' => $host]))->get(self::ORIGIN.'/shop-catalogue.php')
+            ->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $buy = ['key' => (string) \Illuminate\Support\Str::uuid(), 'type' => 'buy', 'name' => 'Tester', 'email' => 't@example.test', 'phone' => '07000000000',
+            'terms' => true, 'method' => 'store', 'items' => [['id' => 'stock-1', 'qty' => 1, 'price' => 100]], 'total' => 100];
+        $this->json('POST', self::ORIGIN.'/shop-request.php', $buy, $this->signed('POST', '/shop-request.php', ['host' => $host]) + $origin)
+            ->assertForbidden()->assertJson(['preview' => true]);
+        foreach (['newsletter_subscribe', 'repair_quote'] as $action) {
+            $this->json('POST', self::ORIGIN.'/shop-request.php', ['action' => $action, 'email' => 't@example.test'], $this->signed('POST', '/shop-request.php', ['host' => $host]) + $origin)
+                ->assertForbidden();
+        }
+        // Account writes are refused too, before any CSRF or credential check runs.
+        $this->json('POST', self::ORIGIN.'/storefront/account/code', ['email' => 't@example.test'], $this->signed('POST', '/storefront/account/code', ['host' => $host]) + $origin)
+            ->assertForbidden()->assertJson(['preview' => true]);
+        // A status lookup is read-only and still reaches the normal handler (unknown reference: not a preview refusal).
+        $status = $this->json('POST', self::ORIGIN.'/shop-request.php', ['action' => 'status', 'ref' => 'ORD-000000000000', 'email' => 't@example.test'],
+            $this->signed('POST', '/shop-request.php', ['host' => $host]) + $origin);
+        $this->assertNotSame(true, $status->json('preview'));
+        $this->assertSame($before, DB::table('ra_storefront_requests')->count());
+
+        // Switching preview off restores normal handling (validation error, not a preview refusal).
+        DB::table('ra_frontend_sites')->where('host', $host)->update(['preview_only' => false]);
+        $res = $this->json('POST', self::ORIGIN.'/shop-request.php', [], $this->signed('POST', '/shop-request.php', ['host' => $host]) + $origin);
+        $res->assertStatus(422);
+        $this->assertNull($res->headers->get('X-Robots-Tag'));
+    }
+
+    public function test_super_admin_toggles_preview_only(): void
+    {
+        $admin = User::query()->forceCreate(['name' => 'Admin', 'email' => 'a2@example.test', 'password' => bcrypt('x-long-password-2'), 'ra_role' => 'super_admin', 'ra_status' => 'active']);
+        $id = DB::table('ra_frontend_sites')->value('id');
+        DB::table('ra_frontend_sites')->where('id', $id)->update(['storefront_enabled' => true]);
+        $this->actingAs($admin)->get('/admin/frontend-sites')->assertOk()->assertSee('Preview only');
+        $this->actingAs($admin)->post("/admin/frontend-sites/{$id}", ['action' => 'preview_on'])->assertRedirect();
+        $this->assertTrue((bool) DB::table('ra_frontend_sites')->where('id', $id)->value('preview_only'));
+        $this->actingAs($admin)->get('/admin/frontend-sites')->assertSee('preview only (no requests)')->assertSee('Take requests');
+        $this->actingAs($admin)->post("/admin/frontend-sites/{$id}", ['action' => 'preview_off'])->assertRedirect();
+        $this->assertFalse((bool) DB::table('ra_frontend_sites')->where('id', $id)->value('preview_only'));
+    }
 }

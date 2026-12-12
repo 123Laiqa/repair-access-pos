@@ -25,6 +25,25 @@ final class RaDedicatedStorefront
         return array_key_exists(RaStaffPortalOrigin::PUBLIC_HOST, (array) config('ra_dedicated_storefront.merchants', []));
     }
 
+    /**
+     * Preview-only address: pages and the catalogue are public, but every customer write
+     * (requests, account sign-up/sign-in, quotes, newsletter) is refused here at the server.
+     * Only a reference + email status lookup still works. Pages are marked noindex.
+     */
+    public static function previewOnly(): bool
+    {
+        $site = RaStaffPortalOrigin::site();
+        return $site !== null && (bool) ($site->preview_only ?? false);
+    }
+
+    private static function previewAllows(Request $request): bool
+    {
+        if (in_array($request->getMethod(), ['GET', 'HEAD', 'OPTIONS'], true)) return true;
+        if (ltrim($request->getPathInfo(), '/') !== 'shop-request.php') return false;
+        $body = json_decode((string) $request->getContent(), true);
+        return is_array($body) && ($body['action'] ?? null) === 'status';
+    }
+
     /** This address belongs to one shop (staff sign-in limited to that shop). */
     public static function bound(): bool
     {
@@ -109,7 +128,11 @@ final class RaDedicatedStorefront
         StorefrontTenant::reset();
         StorefrontTenant::use((int) $shop->ra_shop_id, (int) $shop->branch_id, RaStaffPortalOrigin::publicHost());
         try {
-            $response = $next($request);
+            $preview = self::previewOnly();
+            $response = $preview && !self::previewAllows($request)
+                ? response()->json(['error' => 'This is a preview of the website. Requests can’t be sent from it yet.', 'preview' => true], 403)
+                : $next($request);
+            if ($preview) $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
             // The customer app reads its own session token. Leave the staff browser's XSRF cookie alone.
             $response->headers->removeCookie('XSRF-TOKEN','/',null);
             $response->headers->set('Cache-Control', 'private, no-store');

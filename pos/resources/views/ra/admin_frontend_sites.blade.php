@@ -19,7 +19,7 @@
 
 <div class="card"><h2>Addresses</h2><div class="table-wrap"><table class="stack"><thead><tr><th>Address</th><th>Shop</th><th>Status</th><th>Last used</th><th>Actions</th></tr></thead><tbody>
 @forelse($sites as $s)<tr>
-<td><a href="https://{{ $s->host }}/login" target="_blank" rel="noopener">{{ $s->host }}</a><div class="ra-muted">{{ $s->storefront_enabled ? 'POS + customer website' : 'POS only' }} · look v{{ $s->assets_version }}@if($s->notes) · {{ $s->notes }}@endif</div></td>
+<td><a href="https://{{ $s->host }}/login" target="_blank" rel="noopener">{{ $s->host }}</a><div class="ra-muted">{{ $s->storefront_enabled ? 'POS + customer website' : 'POS only' }}@if($s->preview_only ?? false) · preview only (no requests)@endif · look v{{ $s->assets_version }}@if($s->notes) · {{ $s->notes }}@endif</div></td>
 <td>{{ $s->shop_name }}<div class="ra-muted">{{ $s->branch_name ?? 'first active branch' }}@if($s->shop_status !== 'approved') · shop not approved @endif</div></td>
 <td>{{ $s->status === 'active' ? 'On' : 'Off' }}</td>
 <td class="ra-muted">{{ $s->last_seen_at ? \Illuminate\Support\Carbon::parse($s->last_seen_at)->diffForHumans() : 'not yet' }}</td>
@@ -27,6 +27,7 @@
 <a class="btn" href="{{ route('ra.admin.frontend.package', $s->id) }}">Download package</a>
 @foreach(($s->status === 'active' ? [['disable','Switch off']] : [['enable','Switch on']]) as [$a,$l])<form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ $a }}">{{ $l }}</button></form>@endforeach
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ $s->storefront_enabled ? 'storefront_off' : 'storefront_on' }}">{{ $s->storefront_enabled ? 'Hide customer website' : 'Show customer website' }}</button></form>
+@if($s->storefront_enabled)<form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ ($s->preview_only ?? false) ? 'preview_off' : 'preview_on' }}">{{ ($s->preview_only ?? false) ? 'Take requests' : 'Preview only' }}</button></form>@endif
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="assets">Refresh look</button></form>
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}" onsubmit="return confirm('Make a new key? The POS on {{ $s->host }} stops working until the new package is uploaded there.')">@csrf<button class="btn" name="action" value="rotate">New key</button></form>
 </div></td></tr>

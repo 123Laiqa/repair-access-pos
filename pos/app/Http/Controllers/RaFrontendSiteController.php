@@ -85,12 +85,14 @@ final class RaFrontendSiteController extends Controller
         $u = $this->admin($request);
         $site = DB::table(RaFrontendSites::TABLE)->where('id', $id)->first();
         abort_unless($site, 404);
-        $action = $request->validate(['action' => ['required', Rule::in(['enable', 'disable', 'storefront_on', 'storefront_off', 'rotate', 'assets', 'branch'])]])['action'];
+        $action = $request->validate(['action' => ['required', Rule::in(['enable', 'disable', 'storefront_on', 'storefront_off', 'preview_on', 'preview_off', 'rotate', 'assets', 'branch'])]])['action'];
         $change = match ($action) {
             'enable' => ['status' => 'active'],
             'disable' => ['status' => 'disabled'],
             'storefront_on' => ['storefront_enabled' => true],
             'storefront_off' => ['storefront_enabled' => false],
+            'preview_on' => ['preview_only' => true],
+            'preview_off' => ['preview_only' => false],
             'rotate' => ['secret' => Crypt::encryptString(RaFrontendSites::newSecret())],
             'assets' => ['assets_version' => (int) $site->assets_version + 1],
             'branch' => ['default_branch_id' => $this->branchFor($request, (int) $site->ra_shop_id)],
@@ -100,6 +102,8 @@ final class RaFrontendSiteController extends Controller
         $msg = match ($action) {
             'rotate' => 'New key made. The old package on '.$site->host.' stops working now: download the new package and replace ra-config.php there.',
             'disable' => $site->host.' is switched off. Visitors see “not found”.',
+            'preview_on' => $site->host.' is now preview only: customers can browse, but requests, sign-ins and sign-ups are refused.',
+            'preview_off' => $site->host.' takes customer requests again.',
             'assets' => 'Look refreshed: browsers will load the latest site-assets files for '.$site->host.'.',
             default => 'Saved.',
         };
