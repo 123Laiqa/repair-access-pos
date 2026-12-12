@@ -165,6 +165,16 @@ class RaFrontendSitesTest extends TestCase
         // Requests are same-origin only: a call carrying another Origin is refused before anything is saved.
         $this->json('POST', self::ORIGIN.'/shop-request.php', [], $this->signed('POST', '/shop-request.php', ['host' => $host]) + ['Origin' => 'https://evil.example'])->assertForbidden();
         $this->json('POST', self::ORIGIN.'/shop-request.php', [], $this->signed('POST', '/shop-request.php', ['host' => $host]) + ['Origin' => 'https://'.$host])->assertStatus(422);
+        // A forged signature is refused even with the right Origin, so the CSRF exemption below never stands alone.
+        $this->json('POST', self::ORIGIN.'/shop-request.php', [], $this->signed('POST', '/shop-request.php', ['host' => $host, 'secret' => 'wrong']) + ['Origin' => 'https://'.$host])->assertForbidden();
+        // CSRF is lifted for the guest request route only; signed-in account writes keep it.
+        $excluded = fn (string $uri, string $method) => app('router')->getRoutes()->match(\Illuminate\Http\Request::create($uri, $method))->excludedMiddleware();
+        $this->assertContains(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, $excluded('/shop-request.php', 'POST'));
+        foreach (app('router')->getRoutes() as $route) {
+            if (in_array('POST', $route->methods(), true) && str_starts_with($route->uri(), 'storefront/account')) {
+                $this->assertNotContains(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, $route->excludedMiddleware(), $route->uri());
+            }
+        }
         // Retail account routes also need the address in the shop's Website Domains (POS > Website Domains).
         $this->withHeaders($this->signed('GET', '/storefront/account/session', ['host' => $host]))->get(self::ORIGIN.'/storefront/account/session')->assertNotFound();
         DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->shop, 'domain' => $host, 'default_branch_id' => $this->branch, 'display_name' => 'Halifax Repairs'] + $now);

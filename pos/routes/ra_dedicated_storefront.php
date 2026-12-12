@@ -10,7 +10,10 @@ Route::controller(RaDedicatedStorefrontController::class)->group(function () {
     Route::get('/{journey}/index.html', 'journey')->whereIn('journey', ['repair','buy','sell','accessories']);
     Route::get('/shop-catalogue.php','catalogue');
     Route::get('/shop-postcode.php','postcode')->middleware('throttle:30,1');
-    Route::post('/shop-request.php','submit');
+    // Guest form posts carry no session token. The signed bridge (HMAC over host, method, path, client IP)
+    // plus the exact same-origin Origin and JSON checks in submit() stand in for CSRF on this one route only.
+    Route::post('/shop-request.php','submit')
+        ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
     Route::get('/retail-account.js','accountScript');
 });
 
