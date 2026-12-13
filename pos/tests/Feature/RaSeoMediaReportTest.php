@@ -86,6 +86,19 @@ class RaSeoMediaReportTest extends TestCase
         $this->post("/pos/seo/media/{$photo->id}/withdraw")->assertStatus(409);
     }
 
+    public function test_a_failed_save_leaves_no_file_behind(): void
+    {
+        $this->actingAs($this->owner);
+        \Illuminate\Support\Facades\Schema::table('ra_seo_media', fn ($t) => $t->dropColumn('consent_text'));
+        $this->withoutExceptionHandling();
+        try {
+            $this->upload();
+            $this->fail('The insert should have failed.');
+        } catch (\Illuminate\Database\QueryException) {
+        }
+        $this->assertSame([], Storage::disk('local')->allFiles('seo-media'));
+    }
+
     public function test_review_link_from_place_id(): void
     {
         $this->actingAs($this->owner)->post('/pos/seo/google/profile', ['branch_id' => $this->branch, 'place_id' => 'bad id!'])->assertSessionHasErrors('place_id');
