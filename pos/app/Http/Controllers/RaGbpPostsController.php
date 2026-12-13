@@ -31,7 +31,8 @@ final class RaGbpPostsController extends Controller
             ->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderByDesc('id')->limit(30)->get();
         $posts = DB::table('ra_gbp_posts')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch->id)
             ->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderByDesc('id')->limit(30)->get();
-        return view('ra.seo.posts', compact('branch', 'branches', 'suggestions', 'taken', 'use', 'promotions', 'posts')
+        $media = DB::table('ra_seo_media')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch->id)->where('status', 'approved')->orderByDesc('id')->limit(50)->get();
+        return view('ra.seo.posts', compact('branch', 'branches', 'suggestions', 'taken', 'use', 'promotions', 'posts', 'media')
             + ['owner' => $u->ra_role === 'owner', 'kinds' => RaGbpPosts::KINDS, 'types' => RaGbpPosts::TYPES, 'ctas' => RaGbpPosts::CTAS,
                 'site' => RaSeoSettingsController::hosts($shop)[0] ?? null]);
     }
@@ -71,7 +72,11 @@ final class RaGbpPostsController extends Controller
             'terms' => ['nullable', 'string', 'max:500'],
             'cta_type' => ['nullable', Rule::in(array_keys(RaGbpPosts::CTAS))],
             'cta_url' => ['nullable', 'required_with:cta_type', 'url:https', 'max:255'],
+            'media_id' => ['nullable', 'integer'],
         ]);
+        if (!empty($d['media_id']) && !DB::table('ra_seo_media')->where('id', $d['media_id'])->where('ra_shop_id', $shop)->where('ra_branch_id', $branch->id)->where('status', 'approved')->exists()) {
+            return back()->withInput()->withErrors(['media_id' => 'Choose an approved photo or video from this branch.']);
+        }
         if (RaGbpPosts::hasPhoneNumber($d['body'].' '.($d['title'] ?? '').' '.($d['terms'] ?? ''))) {
             return back()->withInput()->withErrors(['body' => 'Google rejects posts that contain a phone number. Remove it; the profile has a call button.']);
         }

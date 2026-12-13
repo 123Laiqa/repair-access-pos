@@ -79,7 +79,7 @@ final class RaGbpPosts
             if ($lead < 10 || $lead > 45) continue;
             $out[] = ['key' => $m['key'].'-'.$m['date']->year, 'title' => $m['title'], 'why' => $m['why'].' ('.$m['date']->format('j M').').',
                 'offer_kind' => $m['kind'], 'value' => $m['value'], 'applies_to' => $m['applies_to'],
-                'starts_on' => $m['date']->subDays($m['run'])->toDateString(), 'ends_on' => $m['date']->toDateString(), 'terms' => $m['terms']];
+                'starts_on' => max($m['date']->subDays($m['run']), $today)->toDateString(), 'ends_on' => $m['date']->toDateString(), 'terms' => $m['terms']];
         }
         return $out;
     }
@@ -150,7 +150,7 @@ final class RaGbpPosts
         $owner = $user->ra_role === 'owner';
         $id = DB::table('ra_gbp_posts')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'type' => $d['type'], 'title' => $d['title'] ?? null,
             'body' => $d['body'], 'starts_on' => $d['starts_on'] ?? null, 'ends_on' => $d['ends_on'] ?? null, 'coupon' => $d['coupon'] ?? null, 'terms' => $d['terms'] ?? null,
-            'cta_type' => $d['cta_type'] ?? null, 'cta_url' => $d['cta_url'] ?? null, 'status' => $owner ? 'approved' : 'pending',
+            'cta_type' => $d['cta_type'] ?? null, 'cta_url' => $d['cta_url'] ?? null, 'media_id' => $d['media_id'] ?? null, 'status' => $owner ? 'approved' : 'pending',
             'requested_by' => $user->id, 'decided_by' => $owner ? $user->id : null, 'decided_at' => $owner ? now() : null, 'created_at' => now(), 'updated_at' => now()]);
         return ['id' => $id, 'applied' => $owner];
     }

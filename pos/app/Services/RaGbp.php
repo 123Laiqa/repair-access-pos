@@ -26,7 +26,7 @@ final class RaGbp
     public const PHOTO_KINDS = ['logo' => 'Logo', 'cover' => 'Cover photo', 'exterior' => 'Shop front (outside)', 'interior' => 'Inside the shop', 'team' => 'Team at work'];
 
     public const DESCRIPTION_MAX = 750;
-    public const PROFILE_FIELDS = ['primary_category', 'extra_categories', 'description', 'website_url', 'booking_url', 'opening_date', 'attributes', 'photos'];
+    public const PROFILE_FIELDS = ['primary_category', 'extra_categories', 'description', 'website_url', 'booking_url', 'opening_date', 'attributes', 'photos', 'place_id'];
 
     public static function installed(): bool
     {
@@ -39,6 +39,12 @@ final class RaGbp
         $p = (object) array_merge(array_fill_keys(self::PROFILE_FIELDS, null), (array) $row);
         foreach (['extra_categories', 'attributes', 'photos'] as $k) $p->$k = is_array($p->$k) ? $p->$k : (json_decode((string) $p->$k, true) ?: []);
         return $p;
+    }
+
+    /** Google's own "write a review" link for a Place ID, or null. */
+    public static function reviewLink(?string $placeId): ?string
+    {
+        return $placeId && preg_match('/^[A-Za-z0-9_-]{10,200}$/D', $placeId) ? 'https://search.google.com/local/writereview?placeid='.$placeId : null;
     }
 
     /** England and Wales bank holidays for a year, with substitute days. One-off holidays are added by hand. */
