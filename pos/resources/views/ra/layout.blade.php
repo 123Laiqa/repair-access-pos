@@ -103,6 +103,7 @@
         .ra-nav-group .nav-link{margin-left:7px;font-size:12px}
     .counter-actions{display:grid;gap:6px;margin:12px 0}.counter-actions a{display:block;padding:9px 12px;border-left:4px solid #1472bd;border-radius:6px;background:#e8f2ff;color:#143f67;font-weight:700;line-height:1.35}.counter-actions a:nth-child(2){border-color:#177a59;background:#eaf6ef;color:#21533f}.counter-actions a:nth-child(3){border-color:#7454a1;background:#f3eff8;color:#52346e}.counter-actions a:nth-child(4){border-color:#ac690c;background:#fff3dc;color:#6e460a}.page .counter-actions{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.counter-actions a:hover,.counter-actions a:focus-visible{text-decoration:underline}.sidebar .counter-action{border-left:4px solid #348ac4;background:#edf5fc;color:#234561}.sidebar .counter-action:nth-of-type(2){border-color:#258862;background:#edf8f2}.sidebar .counter-action:nth-of-type(3){border-color:#8962af;background:#f6f0fa}.sidebar .counter-action:nth-of-type(4){border-color:#c37b22;background:#fff4e0}.sidebar .counter-action:hover,.sidebar .counter-action:focus-visible{text-decoration:underline}</style>
 @includeIf('ra.partials.frontend_site_theme')
+@include('ra.partials.appearance_style')
 </head>
 <body>
 @auth
@@ -530,6 +531,7 @@
                             @if(config('ra_desktop_devices.enabled') && in_array(auth()->user()->ra_role ?? null, config('ra_desktop_devices.pin_roles', []), true))<a href="{{ route('ra.till_pin.edit') }}">Till PIN</a>@endif
                             @if(config('ra_customer_market.enabled') && auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.customer_app.index') }}">Customer app</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">Privacy Lock</a>@endif
+                            @if(\App\Services\RaAppearance::enabled() && \App\Services\RaAppearance::eligible(auth()->user()))<a href="{{ route('ra.appearance.index') }}">Appearance</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>
