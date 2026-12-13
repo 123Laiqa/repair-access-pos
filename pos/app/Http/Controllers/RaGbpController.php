@@ -62,7 +62,17 @@ final class RaGbpController extends Controller
             'changes' => $changes, 'pendingOther' => $pendingOther, 'owner' => $u->ra_role === 'owner', 'suggested' => RaGbp::suggestDescription($branch, $ctx),
             'categories' => RaGbp::CATEGORIES, 'attributes' => RaGbp::ATTRIBUTES, 'photoKinds' => RaGbp::PHOTO_KINDS,
             'holidaysAhead' => RaGbp::upcomingHolidays($ctx['today'], 365),
+            'api' => self::apiState($shop, $id),
         ]);
+    }
+
+    /** Part B panel state. All false while the API switch is off. */
+    private static function apiState(int $shop, int $branch): array
+    {
+        $on = \App\Services\RaGbpApi::enabled() && \Illuminate\Support\Facades\Schema::hasTable('ra_gbp_connections');
+        $conn = $on ? \App\Services\RaGbpApi::connection($shop) : null;
+        return ['enabled' => $on, 'connected' => $conn && $conn->status === 'active', 'revoked' => $conn && $conn->status === 'revoked',
+            'pending' => $on && $conn ? \App\Services\RaGbpSync::pending($shop, $branch) : ['changes' => 0, 'posts' => 0]];
     }
 
     public function saveProfile(Request $request)
