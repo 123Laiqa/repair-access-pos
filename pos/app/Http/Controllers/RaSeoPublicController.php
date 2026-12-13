@@ -77,14 +77,14 @@ final class RaSeoPublicController extends Controller
         $list = null;
         if ($path === 'repairs') {
             $list = array_filter($pages, fn ($p) => $p['type'] === 'repair');
-            $page = ['type' => 'index', 'path' => $path, 'title' => 'Phone, Tablet & Laptop Repairs in '.$area.' | '.$site['name'],
-                'description' => 'Repair prices at '.$site['name'].' in '.$area.'. Choose your device to see every repair we offer and its price.', 'h1' => 'Repairs in '.$area];
+            $page = ['type' => 'index', 'path' => $path, 'title' => 'Phone, Tablet & Laptop Repairs'.RaSeo::in($area).' | '.$site['name'],
+                'description' => 'Repair prices at '.$site['name'].RaSeo::in($area).'. Choose your device to see every repair we offer and its price.', 'h1' => 'Repairs'.RaSeo::in($area)];
         } elseif (preg_match('~^repairs/([a-z0-9-]+)$~D', $path, $m)) {
             $list = array_filter($pages, fn ($p) => $p['type'] === 'repair' && $p['brand_slug'] === $m[1]);
             abort_if(!$list, 404);
             $brand = reset($list)['brand'];
-            $page = ['type' => 'index', 'path' => $path, 'title' => $brand.' Repairs in '.$area.' | '.$site['name'],
-                'description' => $brand.' repair prices at '.$site['name'].' in '.$area.'. Choose your model to see every repair and price.', 'h1' => $brand.' repairs in '.$area];
+            $page = ['type' => 'index', 'path' => $path, 'title' => $brand.' Repairs'.RaSeo::in($area).' | '.$site['name'],
+                'description' => $brand.' repair prices at '.$site['name'].RaSeo::in($area).'. Choose your model to see every repair and price.', 'h1' => $brand.' repairs'.RaSeo::in($area)];
         } elseif ($path === 'branches') {
             $list = array_filter($pages, fn ($p) => $p['type'] === 'branch');
             abort_if(!$list, 404);

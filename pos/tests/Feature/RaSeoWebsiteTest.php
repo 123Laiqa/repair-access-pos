@@ -116,6 +116,17 @@ class RaSeoWebsiteTest extends TestCase
         $this->signedGet('/repairs/apple/iphone-15')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
     }
 
+    public function test_titles_drop_the_town_when_none_is_set(): void
+    {
+        $this->enable();
+        DB::table('ra_branches')->where('id', $this->branch)->update(['city' => null]);
+        $r = $this->signedGet('/repairs/apple/iphone-15')->assertOk();
+        $this->assertMatchesRegularExpression('~<title>iPhone 15 Repair – from £\d+ \| [^<]+</title>~u', $r->getContent());
+        $this->assertStringNotContainsString(' in </', $r->getContent());
+        $this->signedGet('/repairs')->assertOk()->assertSee('<title>Phone, Tablet &amp; Laptop Repairs | ', false);
+        $this->signedGet('/branches/high-street')->assertOk()->assertSee('<title>High Street Phone Repairs | ', false);
+    }
+
     public function test_seo_screen_is_for_owners_and_managers_of_the_shop(): void
     {
         $mk = fn ($role, $shop, $email) => User::query()->forceCreate(['name' => $role, 'email' => $email, 'password' => bcrypt('x-long-password-1'),

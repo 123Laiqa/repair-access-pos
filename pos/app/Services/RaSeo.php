@@ -49,7 +49,20 @@ final class RaSeo
     public static function area(int $shopId, array $site): string
     {
         $s = self::settings($shopId);
-        return trim((string) ($s->area ?: ($site['main_branch']['city'] ?? '') ?: $site['name']));
+        return trim((string) ($s->area ?: ($site['main_branch']['city'] ?? '')));
+    }
+
+    /** " in Burnley", or nothing when the shop has no town set yet. */
+    public static function in(string $area): string
+    {
+        return $area === '' ? '' : ' in '.$area;
+    }
+
+    /** The first candidate that fits, else the first one cut to length. */
+    public static function fit(array $candidates, int $max): string
+    {
+        foreach ($candidates as $c) if (mb_strlen($c) <= $max) return $c;
+        return self::cut($candidates[0], $max);
     }
 
     /**
@@ -78,7 +91,7 @@ final class RaSeo
                     'services' => self::list($names, 4)];
                 $pages[$path] = ['key' => 'repair-'.$id, 'type' => 'repair', 'path' => $path, 'item' => $i,
                     'title' => self::fill($s->repair_title, $v), 'description' => self::fill($s->repair_description, $v),
-                    'h1' => $i['name'].' repair in '.$area, 'brand' => (string) ($i['brand'] ?? ''), 'brand_slug' => $brand];
+                    'h1' => $i['name'].' repair'.self::in($area), 'brand' => (string) ($i['brand'] ?? ''), 'brand_slug' => $brand];
             }
         }
         if ($s->include_products) {
@@ -96,8 +109,9 @@ final class RaSeo
                 $path = 'branches/'.self::slug((string) $b['name']);
                 $town = $b['city'] ?: $area;
                 $pages[$path] = ['key' => 'branch-'.$b['id'], 'type' => 'branch', 'path' => $path, 'branch' => $b,
-                    'title' => self::cut($site['name'].' '.$b['name'].' – Phone Repairs & Shop in '.$town, self::TITLE_MAX),
-                    'description' => self::cut('Visit '.$site['name'].' '.$b['name'].($b['address_line1'] ? ', '.$b['address_line1'] : '').', '.$town
+                    'title' => self::fit([$b['name'].' Phone Repairs'.self::in($town).' | '.$site['name'], $b['name'].' Phone Repairs'.self::in($town),
+                        $b['name'].' | '.$site['name']], self::TITLE_MAX),
+                    'description' => self::cut('Visit '.$site['name'].' '.$b['name'].($b['address_line1'] ? ', '.$b['address_line1'] : '').($town !== '' ? ', '.$town : '')
                         .'. Phone, tablet and laptop repairs, devices and accessories. Opening hours, directions and contact details.', self::DESCRIPTION_MAX),
                     'h1' => $site['name'].' – '.$b['name']];
             }
@@ -129,6 +143,8 @@ final class RaSeo
                 if (!$b['landline'] && !$b['mobile']) $out[] = ['page' => $p['path'], 'issue' => 'No phone number for this branch.'];
             }
         }
+        $first = reset($pages);
+        if ($first && ($first['area'] ?? '') === '') $out[] = ['page' => 'All pages', 'issue' => 'No town or area is set, so titles cannot say where you are. Add a town in the settings above or a city on your main branch.'];
         foreach ($titles as $paths) if (count($paths) > 1) $out[] = ['page' => implode(', ', array_slice($paths, 0, 3)), 'issue' => 'Pages share the same title. Give each page its own title.'];
         return $out;
     }
@@ -173,7 +189,7 @@ final class RaSeo
             $i = $page['item'];
             $graph[] = ['@type' => 'Service', 'name' => $i['name'].' repair', 'serviceType' => 'Phone repair',
                 'provider' => ['@type' => 'MobilePhoneStore', 'name' => $site['name'], 'url' => $base.'/'],
-                'areaServed' => $page['area'] ?? null,
+                'areaServed' => ($page['area'] ?? '') ?: null,
                 'hasOfferCatalog' => ['@type' => 'OfferCatalog', 'name' => $i['name'].' repairs', 'itemListElement' => array_map(fn ($sv) => [
                     '@type' => 'Offer', 'itemOffered' => ['@type' => 'Service', 'name' => $sv[0]], 'price' => number_format((float) $sv[1], 2, '.', ''), 'priceCurrency' => 'GBP'], $i['services'])]];
             $crumbs[] = ['Repairs', $base.'/repairs'];
@@ -201,6 +217,7 @@ final class RaSeo
 
     public static function fill(string $template, array $vars): string
     {
+        if (trim((string) ($vars['area'] ?? '')) === '') $template = preg_replace('/(\s+in|,)\s*\{area\}/', '', $template);
         $out = preg_replace_callback('/\{(\w+)\}/', fn ($m) => (string) ($vars[$m[1]] ?? ''), $template);
         return trim(preg_replace('/\s+/', ' ', (string) $out));
     }
