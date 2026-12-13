@@ -271,6 +271,7 @@ require __DIR__ . '/ra_desktop.php';
 require __DIR__ . '/ra_accounting.php';
 require __DIR__ . '/ra_privacy_lock.php';
 require __DIR__ . '/ra_appearance.php';
+require __DIR__ . '/ra_plan.php';
 require __DIR__ . '/ra_storefront_themes.php';
 require __DIR__ . '/ra_live_support.php';
 require __DIR__ . '/ra_website_renewal.php';
