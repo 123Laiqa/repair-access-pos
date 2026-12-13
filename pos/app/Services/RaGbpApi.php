@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * SEO part B: thin client for the Google Business Profile APIs, used only when config ra_gbp.api_enabled is on.
+ * Tokens are stored encrypted per shop. Every call goes through Laravel's HTTP client so tests fake Google entirely.
+ */
+final class RaGbpApi
+{
+    public const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+    public const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+    public const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+    public const ACCOUNTS_URL = 'https://mybusinessaccountmanagement.googleapis.com/v1/accounts';
+    public const INFO_URL = 'https://mybusinessbusinessinformation.googleapis.com/v1/';
+    public const POSTS_URL = 'https://mybusiness.googleapis.com/v4/';
+
+    /** Location names look like "locations/123"; account names like "accounts/123". */
+    public const LOCATION_RE = '/^locations\/[0-9]{1,30}$/D';
+    public const ACCOUNT_RE = '/^accounts\/[0-9]{1,30}$/D';
+
+    public static function enabled(): bool
+    {
+        return (bool) config('ra_gbp.api_enabled') && (string) config('ra_gbp.client_id') !== '' && (string) config('ra_gbp.client_secret') !== '';
+    }
+
+    public static function redirectUri(): string
+    {
+        return (string) config('ra_gbp.redirect_uri') ?: route('ra.seo.google.oauth.callback');
+    }
+
+    public static function authUrl(string $state): string
+    {
+        return self::AUTH_URL.'?'.http_build_query([
+            'client_id' => config('ra_gbp.client_id'), 'redirect_uri' => self::redirectUri(), 'response_type' => 'code',
+            'scope' => config('ra_gbp.scope'), 'access_type' => 'offline', 'prompt' => 'consent', 'include_granted_scopes' => 'true', 'state' => $state,
+        ]);
+    }
+
+    public static function connection(int $shop): ?object
+    {
+        return DB::table('ra_gbp_connections')->where('ra_shop_id', $shop)->first();
+    }
+
+    public static function connected(int $shop): bool
+    {
+        return self::enabled() && DB::table('ra_gbp_connections')->where('ra_shop_id', $shop)->where('status', 'active')->exists();
+    }
+
+    /** Exchanges the OAuth code and stores the shop's tokens. Google must return a refresh token (prompt=consent). */
+    public static function connect(int $shop, int $user, string $code): void
+    {
+        $r = self::http()->asForm()->post(self::TOKEN_URL, [
+            'code' => $code, 'client_id' => config('ra_gbp.client_id'), 'client_secret' => config('ra_gbp.client_secret'),
+            'redirect_uri' => self::redirectUri(), 'grant_type' => 'authorization_code',
+        ]);
+        $t = $r->json();
+        if (!$r->successful() || empty($t['refresh_token']) || empty($t['access_token'])) {
+            throw new RuntimeException('Google did not complete the connection. Try again.');
+        }
+        DB::table('ra_gbp_connections')->updateOrInsert(['ra_shop_id' => $shop], [
+            'refresh_token' => Crypt::encryptString($t['refresh_token']), 'access_token' => Crypt::encryptString($t['access_token']),
+            'access_expires_at' => now()->addSeconds(max(60, (int) ($t['expires_in'] ?? 3600)) - 60), 'status' => 'active',
+            'connected_by' => $user, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    /** Revokes at Google (best effort) and always forgets the tokens and branch links. */
+    public static function disconnect(int $shop): void
+    {
+        $c = self::connection($shop);
+        if (!$c) return;
+        try {
+            self::http()->asForm()->post(self::REVOKE_URL, ['token' => Crypt::decryptString($c->refresh_token)]);
+        } catch (\Throwable) {
+            // Tokens are deleted below either way; the owner can also remove access in their Google account.
+        }
+        DB::table('ra_gbp_connections')->where('ra_shop_id', $shop)->delete();
+        DB::table('ra_gbp_profiles')->where('ra_shop_id', $shop)->update(['google_location' => null, 'google_account' => null]);
+    }
+
+    /** A valid access token, refreshed when expired. Marks the connection revoked if Google refuses the refresh. */
+    public static function accessToken(int $shop): string
+    {
+        $c = self::connection($shop);
+        if (!$c || $c->status !== 'active') throw new RuntimeException('Not connected to Google.');
+        if ($c->access_token && $c->access_expires_at && now()->lt($c->access_expires_at)) return Crypt::decryptString($c->access_token);
+        $r = self::http()->asForm()->post(self::TOKEN_URL, [
+            'client_id' => config('ra_gbp.client_id'), 'client_secret' => config('ra_gbp.client_secret'),
+            'refresh_token' => Crypt::decryptString($c->refresh_token), 'grant_type' => 'refresh_token',
+        ]);
+        if (in_array($r->status(), [400, 401], true) && ($r->json('error') === 'invalid_grant')) {
+            DB::table('ra_gbp_connections')->where('id', $c->id)->update(['status' => 'revoked', 'access_token' => null, 'updated_at' => now()]);
+            throw new RuntimeException('Google access was removed. Connect again.');
+        }
+        if (!$r->successful() || !$r->json('access_token')) throw new RuntimeException('Google sign-in could not be refreshed. Try again later.');
+        DB::table('ra_gbp_connections')->where('id', $c->id)->update(['access_token' => Crypt::encryptString($r->json('access_token')),
+            'access_expires_at' => now()->addSeconds(max(60, (int) $r->json('expires_in', 3600)) - 60), 'updated_at' => now()]);
+        return (string) $r->json('access_token');
+    }
+
+    /** [['name' => 'locations/1', 'title' => ..., 'address' => ..., 'account' => 'accounts/1'], ...] across the user's accounts. */
+    public static function locations(int $shop): array
+    {
+        $out = [];
+        foreach (self::pages($shop, self::ACCOUNTS_URL, [], 'accounts', 5) as $a) {
+            $account = (string) ($a['name'] ?? '');
+            if (!preg_match(self::ACCOUNT_RE, $account)) continue;
+            $locs = self::pages($shop, self::INFO_URL.$account.'/locations', ['readMask' => 'name,title,storefrontAddress', 'pageSize' => 100], 'locations', 5);
+            foreach ($locs as $l) {
+                if (!preg_match(self::LOCATION_RE, (string) ($l['name'] ?? ''))) continue;
+                $addr = $l['storefrontAddress'] ?? [];
+                $out[$l['name']] = ['name' => $l['name'], 'account' => $account, 'title' => (string) ($l['title'] ?? ''),
+                    'address' => trim(implode(', ', array_filter([implode(' ', $addr['addressLines'] ?? []), $addr['locality'] ?? null, $addr['postalCode'] ?? null])))];
+            }
+        }
+        return $out;
+    }
+
+    /** PATCH a location with an explicit update mask. Returns null on success, or a short error. */
+    public static function patchLocation(int $shop, string $location, array $body, array $mask): ?string
+    {
+        if (!preg_match(self::LOCATION_RE, $location) || !$mask) return 'Invalid location.';
+        $r = self::authed($shop)->patch(self::INFO_URL.$location.'?'.http_build_query(['updateMask' => implode(',', $mask)]), $body);
+        return $r->successful() ? null : self::error($r);
+    }
+
+    /** Creates a local post. Returns [google post name or null, error or null]. */
+    public static function createPost(int $shop, string $account, string $location, array $body): array
+    {
+        if (!preg_match(self::ACCOUNT_RE, $account) || !preg_match(self::LOCATION_RE, $location)) return [null, 'Invalid location.'];
+        $r = self::authed($shop)->post(self::POSTS_URL.$account.'/'.$location.'/localPosts', $body);
+        return $r->successful() ? [(string) $r->json('name'), null] : [null, self::error($r)];
+    }
+
+    private static function pages(int $shop, string $url, array $query, string $key, int $max): array
+    {
+        $items = [];
+        $token = null;
+        for ($i = 0; $i < $max; $i++) {
+            $r = self::authed($shop)->get($url, $query + ($token ? ['pageToken' => $token] : []));
+            if (!$r->successful()) throw new RuntimeException(self::error($r));
+            array_push($items, ...($r->json($key) ?? []));
+            $token = $r->json('nextPageToken');
+            if (!$token) break;
+        }
+        return $items;
+    }
+
+    private static function authed(int $shop): PendingRequest
+    {
+        return self::http()->withToken(self::accessToken($shop))->acceptJson();
+    }
+
+    private static function http(): PendingRequest
+    {
+        return Http::timeout((int) config('ra_gbp.timeout', 15));
+    }
+
+    /** Google's message, shortened. Never includes tokens (they are not echoed in error bodies). */
+    private static function error(Response $r): string
+    {
+        $msg = (string) ($r->json('error.message') ?? $r->json('error_description') ?? '');
+        return mb_substr('Google said '.$r->status().($msg !== '' ? ': '.$msg : ''), 0, 255);
+    }
+}

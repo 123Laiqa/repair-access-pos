@@ -12,7 +12,30 @@
 <div class="card">
 <h2>Google Business Profile</h2>
 <p class="ra-muted">Keep each branch's Google profile details here. The POS checks what is missing, suggests improvements and keeps holiday hours.
-<strong>Not connected to Google yet:</strong> copy approved details into your Google profile by hand. Once the Google connection is approved, approved changes will be sent for you.</p>
+@if(!$api['enabled'])<strong>Not connected to Google yet:</strong> copy approved details into your Google profile by hand. Once the Google connection is approved, approved changes will be sent for you.</p>
+@else</p>
+<div id="gbp-connection">
+@if(!$api['connected'])
+<p><strong>Not connected to Google yet.</strong>@if($api['revoked']) Google access was removed, so connect again.@endif</p>
+@if($owner)<p><a class="btn btn-primary" href="{{ route('ra.seo.google.connect') }}">Connect Google Business Profile</a></p>
+<p class="ra-muted">You sign in with Google and allow this POS to manage your business profiles. Nothing is changed on Google until you press “Send to Google”.</p>
+@else<p class="ra-muted">The shop owner can connect Google.</p>@endif
+@else
+<p><strong>Connected to Google.</strong>
+@if($p->google_location) This branch is linked to Google location {{ $p->google_location }}.@else This branch is not linked to a Google location yet.@endif</p>
+@if($owner)
+<p><a class="btn" href="{{ route('ra.seo.google.locations', ['branch' => $branch->id]) }}">{{ $p->google_location ? 'Change Google location' : 'Link Google location' }}</a></p>
+@if($p->google_location)
+<form method="POST" action="{{ route('ra.seo.google.send') }}">@csrf<input type="hidden" name="branch_id" value="{{ $branch->id }}">
+<p>Approved and not yet on Google: {{ $api['pending']['changes'] }} change(s), {{ $api['pending']['posts'] }} post(s).
+<button class="btn btn-primary" @disabled(!$api['pending']['changes'] && !$api['pending']['posts'])>Send to Google</button></p>
+<p class="ra-muted">Booking link, shop features and photos cannot be sent this way: copy those by hand.</p></form>
+@endif
+<form method="POST" action="{{ route('ra.seo.google.disconnect') }}" onsubmit="return confirm('Disconnect Google for every branch?')">@csrf<button class="btn">Disconnect Google</button></form>
+@endif
+@endif
+</div>
+@endif
 @if($branches->count() > 1)
 <form method="GET" action="{{ route('ra.seo.google') }}"><label>Branch
 <select name="branch" onchange="this.form.submit()">@foreach($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch->id)>{{ $b->name }}</option>@endforeach</select></label>
@@ -119,7 +142,7 @@ and don't write or buy reviews: Google removes them and can suspend the profile.
 <input name="note" maxlength="255" placeholder="Note (optional)" aria-label="Note">
 <button class="btn btn-primary" name="decision" value="approve">Approve</button> <button class="btn" name="decision" value="reject">Reject</button></form>
 @else Waiting for owner @endif
-@else {{ ucfirst($c->status) }}@if($c->decided_name) by {{ $c->decided_name }}@endif @if($c->status === 'approved')<div class="ra-muted">Google: {{ $c->google_state === 'not_connected' ? 'copy by hand (not connected)' : str_replace('_', ' ', $c->google_state) }}</div>@endif
+@else {{ ucfirst($c->status) }}@if($c->decided_name) by {{ $c->decided_name }}@endif @if($c->status === 'approved')<div class="ra-muted">Google: {{ match ($c->google_state) { 'not_connected' => $api['connected'] ? 'not sent yet' : 'copy by hand (not connected)', 'manual' => 'copy by hand', default => str_replace('_', ' ', $c->google_state) } }}@if(!empty($c->google_error)) · {{ $c->google_error }}@endif</div>@endif
 @endif</td></tr>@endforeach
 </tbody></table>@endif
 </div>

@@ -36,7 +36,7 @@ final class RaGbp
     public static function profile(int $shop, int $branch): object
     {
         $row = DB::table('ra_gbp_profiles')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->first();
-        $p = (object) array_merge(array_fill_keys(self::PROFILE_FIELDS, null), (array) $row);
+        $p = (object) array_merge(array_fill_keys([...self::PROFILE_FIELDS, 'google_location', 'google_account'], null), (array) $row);
         foreach (['extra_categories', 'attributes', 'photos'] as $k) $p->$k = is_array($p->$k) ? $p->$k : (json_decode((string) $p->$k, true) ?: []);
         return $p;
     }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\RaGbpConnectController;
 use App\Http\Controllers\RaGbpController;
 use App\Http\Controllers\RaGbpPostsController;
 use App\Http\Controllers\RaSeoListingsController;
@@ -33,5 +34,12 @@ Route::middleware('auth')->prefix('pos/seo')->name('ra.seo.')->group(function ()
     Route::post('/listings/{listing}/remove', [RaSeoListingsController::class, 'destroy'])->whereNumber('listing')->name('listings.remove');
     Route::get('/google-kit', [RaSeoListingsController::class, 'kit'])->name('kit');
     Route::get('/google-kit/{list}.csv', [RaSeoListingsController::class, 'kitCsv'])->where('list', 'services|products')->name('kit.csv');
+    // Part B: Google connection. 404 while ra_gbp.api_enabled is off.
+    Route::get('/google/connect', [RaGbpConnectController::class, 'connect'])->name('google.connect');
+    Route::get('/google/oauth/callback', [RaGbpConnectController::class, 'callback'])->name('google.oauth.callback');
+    Route::post('/google/disconnect', [RaGbpConnectController::class, 'disconnect'])->name('google.disconnect');
+    Route::get('/google/locations', [RaGbpConnectController::class, 'locations'])->name('google.locations');
+    Route::post('/google/link', [RaGbpConnectController::class, 'link'])->name('google.link');
+    Route::post('/google/send', [RaGbpConnectController::class, 'send'])->name('google.send');
     Route::post('/google/changes/{change}', [RaGbpController::class, 'decide'])->whereNumber('change')->name('google.decide');
 });
