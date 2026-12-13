@@ -28,6 +28,7 @@ class RaHubController extends Controller
         $this->member($r, ['owner']);
         $cards = [
             self::card('Site settings', 'Logo, favicon, social links, reviews banner and booking-copy emails.', 'ra.website.settings.site'),
+            ...(\App\Services\RaStorefrontThemes::enabled() ? [self::card('Themes', 'Choose a Retail or Trade design for your website and preview it with your own shop details.', 'ra.website.themes')] : []),
             self::card('Branches', 'Addresses, opening hours, maps and booking slots for each branch.', 'ra.website.settings.branches'),
             self::card('Payments', 'Which payment methods customers can use for Buy and Repair.', 'ra.website.settings.payments'),
             self::card('Services & charges', 'Service options, named charges, distance levels, towns and postcode charges.', 'ra.website.settings.services'),

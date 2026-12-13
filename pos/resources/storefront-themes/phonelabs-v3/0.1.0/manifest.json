@@ -1,0 +1,11 @@
+{
+  "slug": "phonelabs-v3",
+  "name": "Premium Repair (V3)",
+  "description": "Premium repair-led layout with large device pickers and a guided booking flow.",
+  "category": "retail",
+  "version": "0.1.0",
+  "contract": "ra-storefront-v1",
+  "template": "index.html",
+  "status": "packaging",
+  "source": "Approved PhoneLabs Burnley V3 design, merchant details to be removed before release"
+}
