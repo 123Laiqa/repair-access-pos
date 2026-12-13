@@ -19,11 +19,17 @@ final class RaGbpController extends Controller
     {
         $u = RaSeoSettingsController::admin($request);
         $shop = (int) $u->ra_shop_id;
+        return [$u, $shop, self::branchesFor($u, $shop)];
+    }
+
+    /** Active branches the user may manage: all for the owner, assigned ones for a manager. */
+    public static function branchesFor(object $u, int $shop): \Illuminate\Support\Collection
+    {
         $q = DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)->whereNull('deleted_at');
         if ($u->ra_role !== 'owner') {
             $q->whereIn('id', DB::table('ra_branch_user')->where('ra_shop_id', $shop)->where('user_id', $u->id)->select('ra_branch_id'));
         }
-        return [$u, $shop, $q->orderBy('id')->get()->keyBy('id')];
+        return $q->orderBy('id')->get()->keyBy('id');
     }
 
     private function branch(Request $request): array
