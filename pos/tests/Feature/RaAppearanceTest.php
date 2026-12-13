@@ -193,6 +193,20 @@ class RaAppearanceTest extends TestCase
         $this->getJson('/pos/settings/appearance/match-logo')->assertNotFound();
     }
 
+    public function test_pilot_list_limits_appearance_to_named_shops(): void
+    {
+        DB::table('ra_shop_appearance')->insert(['ra_shop_id' => $this->other, 'colours' => json_encode(self::MINE['colours']), 'font' => 'default', 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->owner)->post('/pos/settings/appearance/shop', self::SHOP);
+        config(['ra_appearance.shops' => [$this->shop]]);
+        $this->assertStringContainsString('#a3245a', $this->cssSeenBy($this->cashier));
+        $this->assertSame('', $this->cssSeenBy($this->rival)); // stored look ignored outside the pilot
+        $this->actingAs($this->rival)->get('/pos/settings/appearance')->assertNotFound();
+        $this->post('/pos/settings/appearance/mine', self::MINE)->assertNotFound();
+        $this->actingAs($this->cashier)->get('/pos/settings/appearance')->assertOk();
+        config(['ra_appearance.shops' => []]);
+        $this->assertStringContainsString('#1f7a4d', $this->cssSeenBy($this->rival));
+    }
+
     public function test_platform_and_inactive_accounts_are_refused(): void
     {
         $admin = User::query()->forceCreate(['name' => 'Platform', 'email' => 'admin@look.test', 'password' => bcrypt('x-long-password-1'),
