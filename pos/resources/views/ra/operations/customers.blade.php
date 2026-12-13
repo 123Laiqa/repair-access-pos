@@ -33,6 +33,10 @@
 <div class="field"><label for="raCustomerAddress{{ $c->id }}">Address (optional)</label><textarea id="raCustomerAddress{{ $c->id }}" name="address" maxlength="2000" rows="3">{{ $editingThisCustomer ? old('address', $c->address) : ($c->address ?? '') }}</textarea></div>
 <div class="field"><label>Notes</label><textarea name="notes">{{ $editingThisCustomer ? old('notes', $c->notes) : $c->notes }}</textarea></div>
 <div class="actions"><button class="btn small">Save changes</button><button class="btn small soft" formaction="{{ route('ra.customer-records.review') }}">Review matching contacts</button></div></form></details>
+@if(\App\Services\RaPriceLists::available() && in_array(auth()->user()->ra_role, \App\Services\RaPriceLists::MANAGERS, true))
+@php($custLists = $custLists ?? \App\Services\RaPriceLists::lists((int) auth()->user()->ra_shop_id))
+@if($custLists->isNotEmpty())<form method="POST" action="{{ route('ra.price-lists.assign', $c->id) }}" class="quick" style="margin-top:6px">@csrf<label class="sr-only" for="cpl-{{ $c->id }}">Price list for {{ $c->name }}</label><select id="cpl-{{ $c->id }}" name="price_list_id"><option value="">Counter default</option>@foreach($custLists as $pl)<option value="{{ $pl->id }}" @selected((int) ($c->price_list_id ?? 0) === (int) $pl->id)>{{ $pl->name }}</option>@endforeach</select><button class="btn small soft">Save price list</button></form>@endif
+@endif
 @else <span class="tiny">View only</span> @endif</td></tr>
 @empty <tr><td colspan="4" class="empty">No customers found.</td></tr>@endforelse
 </tbody></table></div><div class="pagination">{{ $customers->links() }}</div></div>

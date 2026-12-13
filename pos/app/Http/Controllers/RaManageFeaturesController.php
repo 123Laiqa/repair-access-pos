@@ -35,7 +35,17 @@ final class RaManageFeaturesController extends Controller
             ['name' => 'Postal service', 'on' => $methods->where('method', 'postal')->isNotEmpty(), 'where' => 'Website settings → Services & charges'],
             ['name' => 'Instant courier delivery', 'on' => false, 'where' => 'Not available yet — courier connections are a later release'],
         ];
-        return view('ra.features.shop', ['features' => RaShopFeatures::states($shop), 'services' => $services]);
+        return view('ra.features.shop', ['features' => RaShopFeatures::states($shop), 'services' => $services,
+            'tradePreset' => \App\Services\RaTradeLines::preset($shop)]);
+    }
+
+    /** Trade POS: one-click setup of the Parts / Accessories / Device sales switches. */
+    public function tradePreset(Request $request)
+    {
+        $shop = $this->shop($request);
+        $data = $request->validate(['preset' => ['required', Rule::in(array_keys(\App\Services\RaTradeLines::PRESETS))]]);
+        \App\Services\RaTradeLines::applyPreset($shop, $data['preset'], (int) $request->user()->id);
+        return redirect()->route('ra.features.shop')->with('message', 'Set up for '.\App\Services\RaTradeLines::PRESETS[$data['preset']]['name'].'. You can still change each switch below. Stock, prices and past sales are unchanged.');
     }
 
     public function preference(Request $request, string $feature)

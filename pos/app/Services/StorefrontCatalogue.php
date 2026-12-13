@@ -27,6 +27,8 @@ final class StorefrontCatalogue {
         ->when(self::$channel==='app' && self::appChoice(), fn($q)=>$q->whereRaw('COALESCE(p.publish_app, p.publish_website) = 1'), fn($q)=>$q->where('p.publish_website',1))->where('p.is_active',1)->where('c.active',1)
         ->whereIn('s.ra_branch_id',$branches)->whereIn('d.channel',['buy','accessories']);
     foreach (['p','c','s','d'] as $alias) $stock->where($alias.'.ra_shop_id',$shop);
+    // Trade POS: a shop can keep app prices for approved trade accounts only (website price for everyone else).
+    $appPrices = self::$channel==='app' && \App\Services\RaTradeBuyers::appPricesAllowed($shop);
     $items=[];
     $productRows=$stock->orderBy('p.id')->get(['p.*','d.channel','d.device_id','d.storage_gb','d.colour','d.condition','d.brand','c.name as category','s.quantity','s.ra_branch_id as stock_branch']);
     $links=DB::table('ra_accessory_model_links')->where('ra_shop_id',$shop)->whereIn('product_id',$productRows->pluck('id'))->get(['product_id','device_id'])->groupBy('product_id');
@@ -47,7 +49,7 @@ final class StorefrontCatalogue {
         $m=$models->get($p->device_id);
         if ($p->channel==='buy' && !$m) continue;
         $compat=$links->get($p->id,collect())->pluck('device_id');
-        $items[]=['id'=>'stock-'.$p->id,'channel'=>$p->channel,'modelId'=>$m?(int)$m->id:null,'name'=>$p->name,'brand'=>$m->brand??$p->brand,'cat'=>$m->category??$p->category,'price'=>((self::$channel==='app' ? ($p->app_price_pence ?? null) : null) ?? $p->website_price_pence ?? $p->price_pence)/100,'stock'=>$largest,'branchStock'=>(object)$branchStock,'serialized'=>(bool)$p->serialized,'storage'=>$p->storage_gb?$p->storage_gb.'GB':'','colour'=>$p->colour,'grade'=>$p->condition,'compatibleDevices'=>$compat->map(fn($id)=>$models->get($id))->filter()->map(fn($device)=>[
+        $items[]=['id'=>'stock-'.$p->id,'channel'=>$p->channel,'modelId'=>$m?(int)$m->id:null,'name'=>$p->name,'brand'=>$m->brand??$p->brand,'cat'=>$m->category??$p->category,'price'=>(($appPrices ? ($p->app_price_pence ?? null) : null) ?? $p->website_price_pence ?? $p->price_pence)/100,'stock'=>$largest,'branchStock'=>(object)$branchStock,'serialized'=>(bool)$p->serialized,'storage'=>$p->storage_gb?$p->storage_gb.'GB':'','colour'=>$p->colour,'grade'=>$p->condition,'compatibleDevices'=>$compat->map(fn($id)=>$models->get($id))->filter()->map(fn($device)=>[
             'id'=>(int)$device->id, 'name'=>$device->model, 'type'=>$device->category, 'brand'=>$device->brand,
         ])->values(),'universal'=>$compat->isEmpty(),'models'=>$compat->map(fn($id)=>$models->get($id)->model??null)->filter()->values()];
     }

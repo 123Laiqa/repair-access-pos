@@ -2,7 +2,7 @@
 @section('title','Inventory')
 @section('topbar','Inventory & stock movement')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">Store operations</div><h1>Inventory</h1><p class="sub">Stock is stored per branch. Every manual adjustment is logged.</p></div><div><a class="btn soft" href="{{ route('ra.products') }}">Manage products</a> @if(\Illuminate\Support\Facades\Route::has('ra.stock-files.index'))<a class="btn" href="{{ route('ra.stock-files.index') }}">Import or export stock</a>@endif</div></div>
+<div class="pagehead"><div><div class="eyebrow">Store operations</div><h1>Inventory</h1><p class="sub">Stock is stored per branch. Every manual adjustment is logged.</p></div><div><a class="btn soft" href="{{ route('ra.products') }}">Manage products</a>@if(in_array(auth()->user()->ra_role,['owner','manager'],true) && Route::has('ra.stock.bulk-add')) <a class="btn soft" href="{{ route('ra.stock.bulk-add') }}">Bulk stock add</a>@endif @if(\Illuminate\Support\Facades\Route::has('ra.stock-files.index'))<a class="btn" href="{{ route('ra.stock-files.index') }}">Import or export stock</a>@endif</div></div>
 <div class="card"><h2>Receive or adjust stock</h2>
 @if($branches->isEmpty())<div class="notice error">Create an active branch and assign your staff before adding stock.</div>@endif
 <form method="POST" action="{{ route('ra.inventory.adjust') }}">@csrf

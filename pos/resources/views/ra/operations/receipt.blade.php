@@ -52,6 +52,7 @@
 @endforeach
 <p class="tiny">These are the payments and balance when this document was issued. Later payments, goods credits and refunds have separate records. Card and bank-transfer entries are staff-recorded payments.</p>
 @else
+@if(!empty($sale->price_list_name))<p>Prices · {{ $sale->price_list_name }}</p>@endif
 <p>Payment · {{ ucwords(str_replace('_',' ',$document['payment']['method'])) }}: <b>£{{ number_format($document['payment']['paid_pence']/100,2) }}</b></p>
 @if($document['payment']['method']==='cash')
 <p>Cash tendered: <b>£{{ number_format($document['payment']['tendered_pence']/100,2) }}</b></p>

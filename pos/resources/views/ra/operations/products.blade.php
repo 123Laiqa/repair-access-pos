@@ -30,6 +30,7 @@
 <div class="field"><label>Product name</label><input required name="name" value="{{ $p->name }}"></div>
 <div class="field"><label>SKU</label><input required name="sku" value="{{ $p->sku }}"></div>
 <div class="field"><label>Category</label><input name="category" value="{{ $p->category }}"></div>
+@if(\Illuminate\Support\Facades\Schema::hasColumn('ra_products','product_line'))<div class="field"><label for="line-{{ $p->id }}">Sold as</label><select id="line-{{ $p->id }}" name="product_line"><option value="">Work it out (tracked = device)</option>@foreach(['part' => 'Part', 'accessory' => 'Accessory', 'device' => 'Device'] as $k => $n)<option value="{{ $k }}" @selected(($p->product_line ?? null) === $k)>{{ $n }}</option>@endforeach</select><small>Used by the Parts, Accessories and Device sales switches.</small></div>@endif
 <div class="field"><label>Barcode</label><input name="barcode" value="{{ $p->barcode }}"></div>
 <div class="field"><label>Retail price £</label><input name="price" value="{{ number_format($p->price_pence/100,2,'.','') }}" required></div>
 <div class="field"><label for="website-price-{{ $p->id }}">Website price (£, optional)</label><input id="website-price-{{ $p->id }}" name="website_price" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" value="{{ isset($p->website_price_pence) ? number_format($p->website_price_pence / 100, 2, '.', '') : '' }}"><small>Leave blank to use the retail price online.</small></div>

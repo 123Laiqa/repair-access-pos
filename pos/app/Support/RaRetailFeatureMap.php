@@ -10,7 +10,7 @@ final class RaRetailFeatureMap
         'retail-till' => ['/pos/financial', '/pos/cash', '/pos/finance', '/pos/payment-accounts', '/pos/reports'],
         'retail-procurement' => ['/pos/purchase-orders', '/pos/suppliers', '/pos/goods-received'],
         'retail-buyback' => ['/pos/catalog/buy-intakes', '/pos/buyback'],
-        'retail-checkout' => ['/pos/checkout', '/pos/sales', '/pos/invoices'],
+        'retail-checkout' => ['/pos/checkout', '/pos/sales', '/pos/invoices', '/pos/price-lists'],
         'retail-repairs' => ['/pos/repairs', '/pos/repair-', '/pos/repair-board', '/pos/technician'],
         'retail-stock' => ['/pos/inventory', '/pos/stock-controls', '/pos/stock-', '/pos/stocks'],
         'retail-catalogue' => ['/pos/catalog', '/pos/catalog-manager', '/pos/master-catalogue', '/pos/catalogue', '/pos/categories'],
