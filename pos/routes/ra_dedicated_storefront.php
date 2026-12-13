@@ -17,6 +17,16 @@ Route::controller(RaDedicatedStorefrontController::class)->group(function () {
     Route::get('/retail-account.js','accountScript');
 });
 
+// SEO A1: crawlable pages for a shop's own website address (404 unless the shop has switched SEO on).
+Route::controller(\App\Http\Controllers\RaSeoPublicController::class)->group(function () {
+    Route::get('/robots.txt', 'robots');
+    Route::get('/sitemap.xml', 'sitemap');
+    foreach (['repairs', 'repairs/{brand}', 'repairs/{brand}/{model}', 'branches', 'branches/{branch}', 'shop/{product}'] as $uri) {
+        Route::get('/'.$uri, 'show')
+            ->where(['brand' => '[a-z0-9-]+', 'model' => '[a-z0-9-]+', 'branch' => '[a-z0-9-]+', 'product' => '[a-z0-9-]+']);
+    }
+});
+
 require __DIR__.'/ra_storefront_page_copy.php';
 
 Route::middleware('auth')->controller(\App\Http\Controllers\RaPublicContactSettingsController::class)->group(function () {

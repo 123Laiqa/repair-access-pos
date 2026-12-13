@@ -30,7 +30,7 @@
 @if($f['enabled'])
 @if($key === 'royal-mail')<a href="{{ route('ra.royal-mail.settings') }}">Manage Royal Mail connection</a>@endif
 @if($key === 'website-customer-receipts')<a href="{{ route('ra.website.customer-emails') }}">Manage customer emails</a>@endif
-@if($key === 'website-merchandising')<a href="{{ route('ra.website.home-sections') }}">Manage Buy homepage</a>@endif
+@if($key === 'website-merchandising')<a href="{{ route('ra.website.home-sections') }}">Manage Buy homepage</a> · <a href="{{ route('ra.seo.index') }}">SEO &amp; Google profile</a>@endif
 @endif
 @if($kids)
 <details class="mf-children">

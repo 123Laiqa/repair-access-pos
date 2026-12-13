@@ -110,6 +110,9 @@ final class RaDedicatedStorefront
         if ($request->is('/', 'index.html', 'storefront-pos.html', 'shop-catalogue.php', 'shop-postcode.php', 'shop-request.php', 'retail-account.js', 'storefront/account/*')) {
             return true;
         }
+        if ($request->is('robots.txt', 'sitemap.xml', 'repairs', 'repairs/*', 'branches', 'branches/*', 'shop/*')) {
+            return true;
+        }
         return preg_match('~^(repair|buy|sell|accessories)(?:/index\.html)?$~D', $request->path()) === 1;
     }
 

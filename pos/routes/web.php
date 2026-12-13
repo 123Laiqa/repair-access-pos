@@ -257,6 +257,7 @@ require __DIR__.'/ra_business_services.php';
 
 // Shop-branded POS addresses (super admin).
 require __DIR__.'/ra_frontend_sites.php';
+require __DIR__.'/ra_seo.php';
 require __DIR__ . '/ra_stock_requests.php';
 require __DIR__ . '/ra_platform_billing.php';
 require __DIR__ . '/ra_gift_cards.php';
