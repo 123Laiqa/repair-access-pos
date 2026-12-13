@@ -63,10 +63,15 @@ final class RaSeoMediaController extends Controller
         $path = 'seo-media/'.$shop.'/'.Str::uuid().'.'.self::MIMES[$mime];
         Storage::disk('local')->putFileAs(dirname($path), $file, basename($path));
         $shopName = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
-        DB::table('ra_seo_media')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => (int) $d['branch_id'], 'kind' => $kind, 'path' => $path, 'mime' => $mime,
+        try {
+            DB::table('ra_seo_media')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => (int) $d['branch_id'], 'kind' => $kind, 'path' => $path, 'mime' => $mime,
             'bytes' => (int) $file->getSize(), 'caption' => $d['caption'] ?? null, 'customer_name' => $d['customer_name'] ?? null,
             'consent_version' => self::CONSENT_VERSION, 'consent_text' => self::consentText($shopName), 'consent_recorded_by' => $u->id, 'consent_at' => now(),
             'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($path); // never leave a file without its consent record
+            throw $e;
+        }
         return redirect()->route('ra.seo.media')->with('message', 'Uploaded. The shop owner checks it before it can be used.');
     }
 
