@@ -28,8 +28,9 @@ nav.top .wrap{display:flex;align-items:center;height:76px;gap:8px}
 .logo{display:flex;align-items:center;gap:12px;font-weight:800;font-size:21px;color:var(--navy);text-decoration:none;margin-right:24px;white-space:nowrap}
 .logo i{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--blue),#4f8af0);display:grid;place-items:center;color:#fff;font-style:normal;font-size:16px}
 .navlinks{display:flex;gap:4px;flex:1}
-.navlinks a{color:var(--ink);text-decoration:none;font-size:16px;font-weight:600;padding:8px 14px;border-radius:8px}
-.navlinks a:hover,.navlinks a[aria-current]{background:var(--blue-l);color:var(--blue-d)}
+.navlinks{align-items:center}
+.navlinks>a,.ddt{display:block;color:var(--ink);text-decoration:none;font-size:16px;font-weight:600;padding:8px 12px;border-radius:8px;white-space:nowrap}
+.navlinks>a:hover,.navlinks>a[aria-current]{background:var(--blue-l);color:var(--blue-d)}
 .navright{display:flex;gap:10px;align-items:center}
 .navright .login{color:var(--navy);font-weight:600;font-size:16px;text-decoration:none;padding:8px 12px}
 .menu{display:none;position:relative}
@@ -38,6 +39,24 @@ nav.top .wrap{display:flex;align-items:center;height:76px;gap:8px}
 .menu-panel{position:absolute;right:0;top:50px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 40px -12px rgba(11,31,58,.25);padding:10px;min-width:220px;display:flex;flex-direction:column}
 .menu-panel a{padding:12px 14px;border-radius:8px;color:var(--navy);text-decoration:none;font-weight:600}
 .menu-panel a[aria-current]{background:var(--blue-l)}
+/* dropdowns (no JavaScript: hover and keyboard focus) */
+.ddw{position:relative}
+.ddt .c{font-size:11px;color:var(--muted);margin-left:5px}
+.dd{display:none;position:absolute;top:100%;left:-12px;padding-top:12px;z-index:30;min-width:340px}
+.dd:before{content:"";position:absolute;inset:12px 0 0 0;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 28px 56px -16px rgba(11,31,58,.28)}
+.dd>*{position:relative}
+.dd .ddh{margin:18px 22px 6px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.dd .it{display:block;margin:0 10px;padding:10px 12px;border-radius:12px;text-decoration:none}
+.dd .it:last-child{margin-bottom:12px}
+.dd .it b{display:block;color:var(--navy);font-size:16px}
+.dd .it span{color:var(--muted);font-size:14px;font-weight:400}
+.dd .it:hover,.dd .it:focus-visible{background:var(--soft)}
+.ddw:hover .dd,.ddw:focus-within .dd{display:block}
+.ddw:hover .ddt,.ddw:focus-within .ddt{background:var(--blue-l);color:var(--blue-d)}
+.menu-panel .mh{margin:12px 14px 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.menu-panel .mh:first-child{margin-top:4px}
+.menu-panel{max-height:75vh;overflow:auto}
+.needs.wide{grid-template-columns:repeat(4,1fr);margin-top:0}
 /* hero */
 .hero{padding:88px 0 40px;background:radial-gradient(1100px 480px at 80% -10%,#e7efff 0,transparent 60%),var(--bg)}
 .hero.small{padding:80px 0 20px}
@@ -136,7 +155,9 @@ footer .logo{margin-bottom:10px}
 footer a:not(.logo){display:block;color:var(--muted);text-decoration:none;margin-bottom:8px}
 footer a:not(.logo):hover{color:var(--blue-d)}
 footer .copy{margin-top:36px;font-size:14px}
+@media (max-width:1100px){.navlinks>a,.ddt{padding:8px 8px;font-size:15px}.logo{margin-right:10px}}
 @media (max-width:900px){
+  .needs.wide{grid-template-columns:1fr 1fr}
   .navlinks,.navright .login{display:none}
   .menu{display:block}
   .pos{grid-template-columns:1fr 260px}.pos .side{display:none}
@@ -159,7 +180,7 @@ footer .copy{margin-top:36px;font-size:14px}
   .pos{grid-template-columns:1fr}.pos .right{border-left:0;border-top:1px solid var(--line)}
   .steps div{font-size:11px}
   .tbl .r{grid-template-columns:1.4fr .8fr;}.tbl .r span:nth-child(2){display:none}
-  .grid3,.grid2,.feat,.vs,.needs,.stock2,.price,.switch,footer .cols{grid-template-columns:1fr}
+  .grid3,.grid2,.feat,.vs,.needs,.needs.wide,.stock2,.price,.switch,footer .cols{grid-template-columns:1fr}
   .vs,.price{gap:32px}
   .card{padding:24px}
   .pbox{padding:28px}.pbox .amt{font-size:46px}
