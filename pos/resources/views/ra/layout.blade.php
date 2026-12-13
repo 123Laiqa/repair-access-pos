@@ -532,6 +532,7 @@
                             @if(config('ra_customer_market.enabled') && auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.customer_app.index') }}">Customer app</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">Privacy Lock</a>@endif
                             @if(\App\Services\RaAppearance::enabled() && \App\Services\RaAppearance::eligible(auth()->user()))<a href="{{ route('ra.appearance.index') }}">Appearance</a>@endif
+                            @if(\App\Services\RaTrialBilling::ownerHasPlan(auth()->user()))<a href="{{ route('ra.plan.index') }}">Plan and billing</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>

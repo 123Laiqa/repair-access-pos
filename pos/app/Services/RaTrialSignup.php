@@ -6,7 +6,7 @@ use App\Models\RaBranch;
 use App\Models\RaShop;
 use App\Models\User;
 use App\Services\Trial\SimulatedTrialGateway;
-use App\Services\Trial\StripeTestTrialGateway;
+use App\Services\Trial\StripeTrialGateway;
 use App\Services\Trial\TrialPaymentGateway;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -60,8 +60,8 @@ final class RaTrialSignup
     {
         $billing = app(RaPlatformBilling::class);
         $choice = (string) config('ra_trial.gateway', 'auto');
-        if ($choice === 'stripe_test' || ($choice === 'auto' && StripeTestTrialGateway::available($billing))) {
-            return new StripeTestTrialGateway($billing);
+        if (in_array($choice, ['stripe', 'stripe_test'], true) || ($choice === 'auto' && StripeTrialGateway::available($billing))) {
+            return new StripeTrialGateway($billing);
         }
         return new SimulatedTrialGateway();
     }
@@ -158,13 +158,14 @@ final class RaTrialSignup
         if (!in_array($signup->status, ['verified', 'payment_ready'], true) || !$signup->payment_gateway) return null;
 
         if ($signup->status !== 'payment_ready') {
-            $gateway = $signup->payment_gateway === 'stripe_test' ? new StripeTestTrialGateway(app(RaPlatformBilling::class)) : new SimulatedTrialGateway();
+            $gateway = str_starts_with((string) $signup->payment_gateway, 'stripe_') ? new StripeTrialGateway(app(RaPlatformBilling::class)) : new SimulatedTrialGateway();
             $result = $gateway->confirm($signup, $ref);
             if (!$result) return null;
             DB::transaction(function () use ($signup, $result) {
                 $first = DB::table('ra_trial_events')->insertOrIgnore(['ra_trial_signup_id' => $signup->id, 'event_key' => $result['event'], 'type' => 'payment_method_saved', 'created_at' => now()]);
                 DB::table('ra_trial_signups')->where('id', $signup->id)->whereIn('status', ['verified'])->update([
                     'status' => 'payment_ready', 'payment_method_ref' => $result['method'], 'payment_method_label' => $result['label'],
+                    'payment_customer_ref' => $result['customer'] ?? null,
                     'payment_confirmed_at' => now(), 'updated_at' => now()]);
                 if ($first) $this->audit(null, null, 'trial.payment_method_saved', ['signup' => $signup->public_id, 'gateway' => $signup->payment_gateway]);
             });
@@ -193,8 +194,9 @@ final class RaTrialSignup
             $first = CarbonImmutable::parse($s->first_charge_on ?: self::firstChargeOn()->toDateString());
             DB::table('ra_shop_plans')->insert(['ra_shop_id' => $shop->id, 'plan' => 'pos_monthly', 'status' => 'trialing',
                 'monthly_pence' => $s->monthly_pence, 'trial_ends_on' => $first->subDay()->toDateString(), 'first_charge_on' => $first->toDateString(),
-                'payment_gateway' => $s->payment_gateway, 'payment_mode' => $s->payment_gateway === 'stripe_test' ? 'test' : 'simulated',
-                'payment_method_ref' => $s->payment_method_ref, 'payment_method_label' => $s->payment_method_label,
+                'payment_gateway' => $s->payment_gateway, 'payment_mode' => self::modeOf((string) $s->payment_gateway),
+                'payment_method_ref' => $s->payment_method_ref, 'payment_method_label' => $s->payment_method_label]
+                + (Schema::hasColumn('ra_shop_plans', 'payment_customer_ref') ? ['payment_customer_ref' => $s->payment_customer_ref ?? null] : []) + [
                 'terms_version' => $s->terms_version, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('ra_trial_signups')->where('id', $s->id)->update(['status' => 'provisioned', 'ra_shop_id' => $shop->id, 'user_id' => $user->id,
                 'provisioned_at' => now(), 'verify_token_hash' => null, 'updated_at' => now()]);
@@ -227,6 +229,12 @@ final class RaTrialSignup
         } catch (\Throwable $e) {
             Log::warning('ra_trial mail failed', ['error' => class_basename($e)]);
         }
+    }
+
+    /** stripe_test -> test, stripe_live -> live, anything else -> simulated. */
+    public static function modeOf(string $gateway): string
+    {
+        return ['stripe_test' => 'test', 'stripe_live' => 'live'][$gateway] ?? 'simulated';
     }
 
     private function audit(?int $actor, ?int $shop, string $action, array $details): void

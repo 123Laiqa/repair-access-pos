@@ -170,3 +170,15 @@ Artisan::command('ra:stock-holds:expire', function () {
 \Illuminate\Support\Facades\Schedule::command('ra:stock-holds:expire')->hourly()->withoutOverlapping();
 // 0753: read-only Drive inbox → Stock drafts (drafts only). Does nothing unless switched on and connected.
 \Illuminate\Support\Facades\Schedule::command('ra:stock-drafts:drive-pickup')->everyTenMinutes()->withoutOverlapping(15);
+// Product owner request 13 Dec 2026: charge a trial shop's saved card when its free month ends,
+// then monthly. Does nothing unless RA_TRIAL_BILLING_ENABLED is on. --dry-run lists what is due.
+Artisan::command('ra:trial-billing {--dry-run} {--date=}', function () {
+    if (!\App\Services\RaTrialBilling::enabled()) { $this->info('Trial billing is switched off. Nothing charged.'); return 0; }
+    $day = $this->option('date') ? \Carbon\CarbonImmutable::parse($this->option('date'), 'Europe/London')->startOfDay() : null;
+    if ($day && !$this->option('dry-run') && $day->gt(\App\Services\RaTrialBilling::today())) { $this->error('A future date can only be used with --dry-run.'); return 1; }
+    $rows = app(\App\Services\RaTrialBilling::class)->run($day, (bool) $this->option('dry-run'));
+    foreach ($rows as $r) $this->line("shop {$r['shop']} · {$r['period']} · {$r['status']}".($r['error'] ? " · {$r['error']}" : ''));
+    $this->info(count($rows).' plan(s) '.($this->option('dry-run') ? 'due' : 'processed').'.');
+    return 0;
+})->purpose('Take monthly plan payments for trial shops whose free month has ended');
+\Illuminate\Support\Facades\Schedule::command('ra:trial-billing')->dailyAt('10:17')->timezone('Europe/London')->withoutOverlapping(60);
