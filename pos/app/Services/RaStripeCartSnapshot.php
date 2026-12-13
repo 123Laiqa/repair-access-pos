@@ -34,7 +34,12 @@ class RaStripeCartSnapshot
         $products = DB::table('ra_products')->where('ra_shop_id', $shopId)->whereIn('id', $ids)
             ->where('is_active', true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $this->ensure($products->count() === count($ids), 'An item is unavailable in this shop.');
-        $priced = app(RaOperationsController::class)->priceStripeCart($shopId, $branchId, $items, $products);
+        // Trade POS: the card link charges the same list price the counter shows (customer list or counter default).
+        if (RaPriceLists::available()) {
+            $list = RaPriceLists::resolve($shopId, $customerId, null)['list'];
+            if ($list) foreach (RaPriceLists::prices($shopId, $list, $products) as $id => $unit) $products[$id]->price_pence = $unit;
+        }
+        $priced =app(RaOperationsController::class)->priceStripeCart($shopId, $branchId, $items, $products);
         $lines = [];
         foreach ($priced['lines'] as $line) {
             $product = $line['product'];

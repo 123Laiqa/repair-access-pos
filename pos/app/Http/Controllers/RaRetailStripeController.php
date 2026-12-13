@@ -48,7 +48,10 @@ class RaRetailStripeController extends RaOperationsController
             'ra_sale_id' => 'prohibited', 'payment_status' => 'prohibited',
             'payment_method' => ['nullable', Rule::notIn(['split_recorded'])],
             'tenders' => 'prohibited', 'allow_balance_due' => 'prohibited',
-        ]);
+            // Trade POS: a one-sale price list choice is recorded at the counter, not through a card link.
+            'price_list_id' => 'prohibited', 'save_price_list' => 'prohibited',
+        ], ['price_list_id.prohibited' => 'Secure card checkout uses the customer’s own price list. Clear “Price list for this sale” or record the card payment at the counter.',
+            'save_price_list.prohibited' => 'Save the price list to the customer from a counter sale.']);
         $branch = $this->branch($request, (int) $data['branch_id'], ['owner', 'manager', 'cashier']);
         $customer = !empty($data['customer_id']) ? (int) $data['customer_id'] : null;
         if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->exists()) {

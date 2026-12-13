@@ -15,7 +15,7 @@ final class StorefrontAccountController
 {
     // The shop comes from the website's domain (or the customer app's configured shop). The client never selects a tenant.
     private const CHALLENGE = 'retail.challenge';
-    private const ACCOUNT = 'retail.account';
+    public const ACCOUNT = 'retail.account';
 
     public function sessionState(Request $request): JsonResponse
     {

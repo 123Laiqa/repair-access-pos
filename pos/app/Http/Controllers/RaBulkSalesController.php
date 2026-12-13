@@ -133,6 +133,31 @@ class RaBulkSalesController extends Controller
         return redirect()->route('ra.checkout')->with('message', 'Saved cart discarded.');
     }
 
+    /**
+     * Trade POS: check a pasted list of "SKU, quantity" rows and device IMEIs for one branch, priced from the
+     * list that applies (customer, one-sale choice or counter default). Writes nothing; the sale is still
+     * posted and re-checked by the normal checkout with its idempotency token.
+     */
+    public function lines(Request $request)
+    {
+        $data = $request->validate([
+            'branch_id' => 'required|integer|min:1', 'lines' => 'required|string|max:20000',
+            'customer_id' => 'nullable|integer|min:1', 'price_list_id' => 'nullable|integer|min:1',
+            'in_cart' => 'sometimes|array|max:'.RaCheckoutDrafts::MAX_LINES, 'in_cart.*' => 'nullable|string|max:120',
+        ]);
+        $shopId = $this->access($request, (int) $data['branch_id']);
+        $customer = !empty($data['customer_id']) ? (int) $data['customer_id'] : null;
+        if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shopId)->where('id', $customer)->exists()) abort(404);
+        if (!empty($data['price_list_id']) && !in_array($request->user()->ra_role, \App\Services\RaPriceLists::MANAGERS, true)) {
+            return response()->json(['message' => 'Only an owner or manager can choose a price list for a sale.'], 403);
+        }
+        $list = \App\Services\RaPriceLists::available()
+            ? \App\Services\RaPriceLists::resolve($shopId, $customer, !empty($data['price_list_id']) ? (int) $data['price_list_id'] : null) : ['list' => null, 'source' => null];
+        $out = \App\Services\RaBulkLines::checkSale($shopId, (int) $data['branch_id'], $data['lines'], $list['list'], $data['in_cart'] ?? []);
+        if (isset($out['error'])) return response()->json(['message' => $out['error']], 422);
+        return response()->json($out + ['price_list' => $list['list'] ? ['id' => (int) $list['list']->id, 'name' => $list['list']->name, 'source' => $list['source']] : null]);
+    }
+
     private function access(Request $request, ?int $branchId): int
     {
         $user = $request->user();

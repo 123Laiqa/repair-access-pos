@@ -17,6 +17,16 @@ Collect the full price of the replacement below. The original return and this ne
 @if($draft ?? null)<input type="hidden" name="draft_id" value="{{ $draft->id }}"><div class="notice">Saved cart reopened{{ $draft->label ? ': '.$draft->label : '' }}. Completing this sale closes the saved cart. Stock is checked again when you complete the sale.</div>@endif
 <div class="field"><label for="ra-checkout-branch">Branch *</label><select name="branch_id" id="ra-checkout-branch" required>@unless($exchangeContext ?? null)<option value="">Select branch</option>@endunless @foreach($branches as $b)<option value="{{ $b->id }}" @selected((string)old('branch_id',$exchangeContext['branch_id']??($draft->ra_branch_id ?? null)??($branches->contains('id',(int)request('branch')) ? (int)request('branch') : ($branches->count() === 1 ? $branches->first()->id : ''))) === (string)$b->id)>{{ $b->name }}</option>@endforeach</select></div>
 <div class="field"><label for="ra-checkout-customer">{{ ($exchangeContext['customer_id'] ?? null) ? 'Original customer' : 'Customer (optional for a fully paid sale)' }}</label><select name="customer_id" id="ra-checkout-customer">@unless($exchangeContext['customer_id'] ?? null)<option value="">Walk-in / no customer</option>@endunless @foreach($customers as $c)<option value="{{ $c->id }}" @selected((string)old('customer_id',$selectedCustomerId??'') === (string)$c->id)>{{ $c->name }} — {{ $c->phone }}</option>@endforeach</select></div>
+@if(!($exchangeContext ?? null) && \App\Services\RaPriceLists::available())
+<div class="panel" style="padding:12px 16px;margin:0 0 12px" id="ra-price-list" data-quote-url="{{ route('ra.price-lists.quote') }}">
+<p style="margin:0"><strong>Prices:</strong> <span id="ra-price-list-name" aria-live="polite">Retail price</span></p>
+@if(($canChooseList ?? false) && ($priceLists ?? collect())->isNotEmpty())
+<div class="field" style="margin-top:8px"><label for="ra-price-list-choice">Price list for this sale (optional)</label><select id="ra-price-list-choice" name="price_list_id"><option value="">Use the customer’s list or the counter default</option>@foreach($priceLists as $pl)<option value="{{ $pl->id }}" @selected((string) old('price_list_id') === (string) $pl->id)>{{ $pl->name }}</option>@endforeach</select></div>
+<label class="check-row" id="ra-price-list-save-row" hidden><input type="checkbox" name="save_price_list" value="1" id="ra-price-list-save" @checked(old('save_price_list'))> Save this list to the customer for future sales</label>
+@endif
+<p class="tiny" style="margin:6px 0 0">Cart prices and the total use this list. The invoice keeps the price charged.</p>
+</div>
+@endif
 @if(($tenderOptions['seller'] ?? false) && $sellers->isNotEmpty())
 <div class="field"><label for="ra-checkout-seller">Sold by (for staff commission)</label><select name="sold_by_user_id" id="ra-checkout-seller"><option value="">Not attributed</option>@foreach($sellers as $u)<option value="{{ $u->id }}" data-branches="{{ $u->branches }}" @selected((string)old('sold_by_user_id', auth()->id()) === (string)$u->id)>{{ $u->name }}</option>@endforeach</select><small class="field-help">Only staff who work at the chosen branch are listed. The commission rate in force today is saved with the sale.</small></div>
 @endif
@@ -35,6 +45,13 @@ Collect the full price of the replacement below. The original return and this ne
 <div class="quick"><button class="btn soft small" type="button" id="ra-bulk-check">Check IMEIs</button><button class="btn small" type="button" id="ra-bulk-add" hidden>Add ready devices</button><button class="btn light small" type="button" id="ra-bulk-clear">Clear list</button></div>
 <p class="tiny" id="ra-bulk-status" role="status" aria-live="polite"></p>
 <div class="table-wrap" id="ra-bulk-results-wrap" hidden><table style="width:100%;min-width:0;table-layout:fixed"><thead><tr><th style="width:32%">IMEI / serial</th><th style="width:30%">Product</th><th>Result</th></tr></thead><tbody id="ra-bulk-results"></tbody></table></div>
+</details>
+<details class="panel" style="padding:16px;margin:12px 0" id="ra-bulk-lines"><summary><strong>Paste a list: SKU and quantity, or IMEIs</strong></summary>
+<div class="field" style="margin-top:12px"><label for="ra-bulk-lines-text">One row per line (up to 300)</label><textarea id="ra-bulk-lines-text" rows="6" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="SCR-IP13, 10&#10;CASE-01, 25&#10;356000000000011" aria-describedby="ra-bulk-lines-help ra-bulk-lines-status"></textarea></div>
+<p class="field-help" id="ra-bulk-lines-help">Parts and accessories: SKU and quantity. Devices: one row per device, with the IMEI (on its own, or after the SKU). You see the list, prices and quantities before anything is added. Stock is checked again when you complete the sale.</p>
+<div class="quick"><button class="btn soft small" type="button" id="ra-bulk-lines-check">Check list</button><button class="btn small" type="button" id="ra-bulk-lines-add" hidden>Add ready rows</button><button class="btn light small" type="button" id="ra-bulk-lines-clear">Clear list</button></div>
+<p class="tiny" id="ra-bulk-lines-status" role="status" aria-live="polite"></p>
+<div class="table-wrap" id="ra-bulk-lines-wrap" hidden><table style="width:100%;min-width:0"><thead><tr><th>Row</th><th>Product</th><th>Qty</th><th>Price</th><th>Line</th><th>Result</th></tr></thead><tbody id="ra-bulk-lines-results"></tbody></table></div>
 </details>
 @endunless
 <div id="ra-cart-items"></div><div class="quick"><button class="btn soft small" type="button" id="ra-add-item">＋ Add cart item</button><a class="btn light small" href="{{ route('ra.products') }}">Add product</a></div>
@@ -424,11 +441,14 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
          const sel=row.querySelector('.ra-product');
          const option=sel.selectedOptions[0];
          row.querySelector('.ra-cart-item-name').textContent=sel.value?(option?.dataset.label||''):'';
-         const price=Number(option?.dataset.price||0);
+         const listPrices=window.raListPrices;
+         const price=(sel.value && listPrices && listPrices.has(sel.value))?listPrices.get(sel.value):Number(option?.dataset.price||0);
+         if(sel.value && listPrices && listPrices.active && !listPrices.has(sel.value))document.dispatchEvent(new CustomEvent('ra-price-missing'));
          const qty=Number(row.querySelector('.ra-qty').value||0);
          if(sel.value && qty>0)total+=price*qty;
      });
      cartPence=total;
+     window.raRecalculate=calculate;
      document.getElementById('ra-cart-total').textContent=money(total);
      refreshTenderTotals();
  }
@@ -559,6 +579,67 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
      document.getElementById('ra-bulk-clear').addEventListener('click',()=>{bulkBox.value='';resetBulk();bulkStatus.textContent='';bulkBox.focus();});
      branch.addEventListener('change',resetBulk);
  }
+ // Trade POS: a pasted list of SKU/quantity rows and IMEIs, previewed with the price list before it is added.
+ const linesBox=document.getElementById('ra-bulk-lines-text');
+ if(linesBox){
+     const st=document.getElementById('ra-bulk-lines-status'),body=document.getElementById('ra-bulk-lines-results'),wrap=document.getElementById('ra-bulk-lines-wrap'),addBtn=document.getElementById('ra-bulk-lines-add');
+     const csrf=document.querySelector('#ra-sale-form input[name="_token"]').value;
+     let ready=[],checkedKey='';
+     const keyNow=()=>[branch.value,customer?.value||'',document.getElementById('ra-price-list-choice')?.value||''].join('|');
+     const cartSerials=()=>Array.from(target.querySelectorAll('input[name$="[serial]"]')).map(input=>input.value.trim()).filter(Boolean);
+     const reset=()=>{ready=[];addBtn.hidden=true;addBtn.style.display='none';body.replaceChildren();wrap.hidden=true;};
+     document.getElementById('ra-bulk-lines-check').addEventListener('click',async()=>{
+         reset();
+         if(!branch.value){st.textContent='Choose a branch before checking the list.';branch.focus();return;}
+         if(!linesBox.value.trim()){st.textContent='Paste at least one row.';linesBox.focus();return;}
+         st.textContent='Checking…';checkedKey=keyNow();
+         try{
+             const response=await fetch(@json(route('ra.checkout.bulk_lines')),{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':csrf},
+                 body:JSON.stringify({branch_id:Number(branch.value),lines:linesBox.value,customer_id:customer?.value?Number(customer.value):null,
+                   price_list_id:document.getElementById('ra-price-list-choice')?.value?Number(document.getElementById('ra-price-list-choice').value):null,in_cart:cartSerials()})});
+             const json=await response.json().catch(()=>({}));
+             if(!response.ok){st.textContent=json.message||'The list could not be checked. Try again.';return;}
+             json.rows.forEach(row=>{
+                 const tr=document.createElement('tr');
+                 [row.input,row.name?row.name+' ('+row.sku+')'+(row.serial&&row.status==='ok'?' · '+row.serial:''):'—',row.quantity||'',row.product_id?money(row.unit_pence):'',row.status==='ok'?money(row.line_pence):'',row.message].forEach((text,index)=>{
+                     const td=document.createElement('td');td.textContent=String(text);
+                     if(index===5)td.style.color=row.status==='ok'?'#067647':'#b42318';
+                     tr.appendChild(td);
+                 });
+                 body.appendChild(tr);
+                 if(row.status==='ok')ready.push(row);
+             });
+             wrap.hidden=false;addBtn.hidden=!ready.length;addBtn.style.display=ready.length?'':'none';
+             addBtn.textContent='Add '+ready.length+' ready '+(ready.length===1?'row':'rows');
+             st.textContent=json.ready+' ready ('+money(json.total_pence)+(json.price_list?', '+json.price_list.name:', retail prices')+'), '+json.problems+' need attention.';
+         }catch(error){st.textContent='The list could not be checked. Try again.';}
+     });
+     addBtn.addEventListener('click',()=>{
+         if(keyNow()!==checkedKey){reset();st.textContent='The branch, customer or price list changed. Check the list again.';return;}
+         let added=0;
+         for(const row of ready){
+             lookupProducts.set(String(row.product_id),{price_pence:row.unit_pence,serialized:row.serialized,name:row.name,sku:row.sku});
+             let entry=null;
+             if(!row.serialized){
+                 entry=Array.from(target.querySelectorAll('.panel')).find(panel=>panel.querySelector('.ra-product').value===String(row.product_id));
+                 if(entry){const q=entry.querySelector('.ra-qty');q.value=String(Math.min(100,Number(q.value||0)+row.quantity));added++;continue;}
+             }
+             entry=Array.from(target.querySelectorAll('.panel')).find(panel=>!panel.querySelector('.ra-product').value);
+             if(entry){const sel=entry.querySelector('.ra-product');ensureOption(sel,String(row.product_id));sel.value=String(row.product_id);syncSerial(entry,true);
+                 if(row.serialized)entry.querySelector('input[name$="[serial]"]').value=row.serial;entry.querySelector('.ra-qty').value=String(row.quantity);}
+             else entry=add({product_id:row.product_id,quantity:row.quantity,serial:row.serial||''});
+             if(!entry){st.textContent='The cart is full ('+MAX_ROWS+' rows). Added '+added+'.';break;}
+             added++;
+         }
+         refreshProducts();validateAllRows();calculate();
+         if(added)document.getElementById('ra-complete-sale').disabled=false;
+         reset();
+         if(!st.textContent.startsWith('The cart is full'))st.textContent=added+' '+(added===1?'row':'rows')+' added to the cart. Check the total, then complete the sale.';
+         linesBox.value='';
+     });
+     document.getElementById('ra-bulk-lines-clear').addEventListener('click',()=>{linesBox.value='';reset();st.textContent='';linesBox.focus();});
+     branch.addEventListener('change',reset);
+ }
 })();
 </script>
 <script>
@@ -595,4 +676,42 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
   branch.addEventListener('change',filter);filter();}
 })();
 </script>
+@if(!($exchangeContext ?? null) && \App\Services\RaPriceLists::available())
+<script>
+(()=>{
+ const box=document.getElementById('ra-price-list');if(!box)return;
+ const customer=document.getElementById('ra-checkout-customer'),choice=document.getElementById('ra-price-list-choice'),
+   saveRow=document.getElementById('ra-price-list-save-row'),save=document.getElementById('ra-price-list-save'),
+   nameEl=document.getElementById('ra-price-list-name'),secure=document.getElementById('ra-secure-card');
+ const token=document.querySelector('#ra-sale-form input[name=_token]')?.value||'';
+ const prices=new Map();prices.active=false;window.raListPrices=prices;
+ const labels={customer:'customer’s list',override:'chosen for this sale',counter_default:'counter default'};
+ let gen=0,pending=null;const asked=new Set();
+ const ids=()=>{const s=new Set();document.querySelectorAll('#ra-cart-items .ra-product').forEach(sel=>{if(sel.value)s.add(sel.value);});
+   document.querySelectorAll('#ra-cart-items .ra-product option').forEach(o=>{if(o.value&&s.size<3000)s.add(o.value);});return [...s];};
+ async function load(){
+  const g=++gen;const list=ids();list.forEach(i=>asked.add(i));
+  if(saveRow){saveRow.hidden=!(choice&&choice.value&&customer.value);if(saveRow.hidden&&save)save.checked=false;}
+  if(secure){const block=!!(choice&&choice.value);secure.dataset.listBlock=block?'1':'0';if(block)secure.disabled=true;else if(secure.dataset.unavailable!=='1')secure.disabled=false;}
+  if(!list.length){nameEl.textContent='Retail price';prices.clear();prices.active=false;return;}
+  nameEl.textContent='Checking…';
+  try{
+   const r=await fetch(box.dataset.quoteUrl,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':token},
+     body:JSON.stringify({customer_id:customer.value||null,price_list_id:(choice&&choice.value)||null,product_ids:list.map(Number)})});
+   const j=await r.json().catch(()=>({}));if(g!==gen)return;
+   if(!r.ok){nameEl.textContent=j.message||'Prices could not be checked. The sale is priced when you complete it.';return;}
+   prices.clear();
+   if(j.list){prices.active=true;for(const [k,v] of Object.entries(j.prices||{}))prices.set(String(k),Number(v));nameEl.textContent=j.list.name+' ('+(labels[j.source]||'price list')+')';}
+   else{prices.active=false;nameEl.textContent='Retail price';}
+   window.raRecalculate&&window.raRecalculate();
+  }catch(e){if(g===gen)nameEl.textContent='Prices could not be checked. The sale is priced when you complete it.';}
+ }
+ const soon=()=>{clearTimeout(pending);pending=setTimeout(load,150);};
+ customer.addEventListener('change',soon);choice&&choice.addEventListener('change',soon);
+ document.addEventListener('ra-price-missing',()=>{if(ids().some(i=>!asked.has(i)))soon();});
+ document.getElementById('ra-cart-items')?.addEventListener('change',e=>{if(e.target.classList.contains('ra-product'))soon();});
+ load();
+})();
+</script>
+@endif
 @endsection

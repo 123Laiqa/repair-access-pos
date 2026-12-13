@@ -15,6 +15,19 @@ mark.mf-hit{background:#fff1a8;padding:0 2px;border-radius:3px}
 <h1>Manage Features</h1>
 <p class="sub">Turn shop modules and their navigation on or off. Disabled pages also refuse direct access. Records stay saved. Only the shop owner can change these.</p>
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
+@if(\Illuminate\Support\Facades\Schema::hasTable('ra_shop_trade_settings'))
+<section class="mf-item" aria-labelledby="mf-trade-h" style="margin:14px 0">
+<h2 id="mf-trade-h" style="margin:0;font-size:17px">What you mainly sell</h2>
+<p class="mf-meta">Sets the Parts, Accessories and Device sales switches in one step. It does not change repairs, stock, prices or past sales, and you can change each switch afterwards.</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+@foreach(\App\Services\RaTradeLines::PRESETS as $pk => $pr)
+<form method="post" action="{{ route('ra.features.trade_preset') }}">@csrf<input type="hidden" name="preset" value="{{ $pk }}">
+<button class="btn {{ ($tradePreset ?? null) === $pk ? '' : 'secondary' }} small" type="submit" @if(($tradePreset ?? null) === $pk) aria-current="true" @endif>{{ $pr['name'] }}</button></form>
+@endforeach
+</div>
+@if($tradePreset ?? null)<p class="mf-meta">Current setup: {{ \App\Services\RaTradeLines::PRESETS[$tradePreset]['name'] }}.</p>@endif
+</section>
+@endif
 <div class="mf-search"><label for="mf-q" class="sr-only">Search features</label><input id="mf-q" type="search" placeholder="Search features" autocomplete="off"></div>
 @php
   $F = \App\Support\RaShopFeatures::class;

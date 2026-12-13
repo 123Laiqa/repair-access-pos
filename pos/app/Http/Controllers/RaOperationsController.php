@@ -182,7 +182,8 @@ class RaOperationsController extends Controller
             'app_price'=>['sometimes','nullable','numeric','gt:0','max:1000000','regex:/^\d{1,7}(?:\.\d{1,2})?$/D'],
             'cost'=>'required|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'vat_bps'=>['required',Rule::in(['0','500','2000',0,500,2000])],
-            'serialized'=>'nullable|boolean','is_active'=>'nullable|boolean','publish_website'=>'nullable|boolean'
+            'serialized'=>'nullable|boolean','is_active'=>'nullable|boolean','publish_website'=>'nullable|boolean',
+            'product_line'=>['sometimes','nullable',Rule::in(array_keys(\App\Services\RaTradeLines::LINES))],
         ]);
         $product = [
             'name'=>$data['name'], 'sku'=>trim($data['sku']), 'category'=>$data['category']??null,
@@ -199,6 +200,10 @@ class RaOperationsController extends Controller
             if (array_key_exists($field, $data) && \Illuminate\Support\Facades\Schema::hasColumn('ra_products', $column)) {
                 $product[$column] = $data[$field] === null ? null : $this->pence((string) $data[$field]);
             }
+        }
+        // Trade POS: sold as a part, accessory or device. Empty = worked out from the product (see RaTradeLines).
+        if (array_key_exists('product_line', $data) && \Illuminate\Support\Facades\Schema::hasColumn('ra_products', 'product_line')) {
+            $product['product_line'] = $data['product_line'] ?: null;
         }
         return $product;
     }
@@ -404,7 +409,10 @@ class RaOperationsController extends Controller
             }
         }
         $openDrafts=$exchangeContext ? collect() : $draftService->open($request->user(),$shopId);
-        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers','draft','openDrafts'));
+        // Trade POS price lists: shown for new counter sales only (a linked replacement keeps its own pricing).
+        $priceLists=(!$exchangeContext && \App\Services\RaPriceLists::available()) ? \App\Services\RaPriceLists::lists($shopId) : collect();
+        $canChooseList=in_array($request->user()->ra_role,\App\Services\RaPriceLists::MANAGERS,true);
+        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers','draft','openDrafts','priceLists','canChooseList'));
     }
 
     public function completeSale(Request $request)
@@ -536,6 +544,7 @@ class RaOperationsController extends Controller
             'items.*.product_id'=>'required|integer',
             'items.*.quantity'=>'required|integer|min:1|max:100',
             'items.*.serial'=>'nullable|string|max:120',
+            'price_list_id'=>'nullable|integer|min:1','save_price_list'=>'sometimes|boolean',
         ]);
         $split = $data['payment_method'] === 'split_recorded';
         $giftCard = $data['payment_method'] === 'gift_card';
@@ -595,6 +604,17 @@ class RaOperationsController extends Controller
             $serialSeen[$serialKey]=true;
         }
         $draftId=($counterOnly && isset($data['draft_id'])) ? (int)$data['draft_id'] : null;
+        // Trade POS price lists: only a new counter sale is priced from a list. Choosing a list for this sale
+        // (or saving it to the customer) is for an owner or manager.
+        $priceListOverride=isset($data['price_list_id']) ? (int)$data['price_list_id'] : null;
+        $savePriceList=$request->boolean('save_price_list');
+        $usePriceLists=$counterOnly && $originalReturnId===null && \App\Services\RaPriceLists::available();
+        if(($priceListOverride!==null || $savePriceList) && (!$usePriceLists || !in_array($request->user()->ra_role,\App\Services\RaPriceLists::MANAGERS,true))){
+            throw ValidationException::withMessages(['price_list_id'=>'Only an owner or manager can choose a price list for a new counter sale.']);
+        }
+        if($savePriceList && ($priceListOverride===null || !$customerId)){
+            throw ValidationException::withMessages(['price_list_id'=>'Choose a customer and a price list to save it to the customer.']);
+        }
         // A repeated POST with the same token and same payload returns the *original*
         // receipt, even if its stock is now sold. Reusing a token for different input
         // is rejected rather than silently accepting a changed sale.
@@ -622,8 +642,9 @@ class RaOperationsController extends Controller
             $checkoutPayload['sold_by_user_id']=$soldBy;
         }
         if ($loyaltyPay) { $checkoutPayload['redeem_points']=(int)$data['redeem_points']; $checkoutPayload['rest_method']=$restMethod; }
+        if ($priceListOverride!==null) { $checkoutPayload['price_list_id']=$priceListOverride; $checkoutPayload['save_price_list']=$savePriceList; }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -662,10 +683,23 @@ class RaOperationsController extends Controller
             foreach($repeatedIds as $repeatedId){
                 if(!$products[$repeatedId]->serialized) throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart. Set the quantity on one row for '.$products[$repeatedId]->name.'.']);
             }
+            // Trade POS: a new counter sale respects the owner's Parts / Accessories / Device sales switches.
+            // Website collections, verified card payments and linked replacements finish as they started.
+            if($quotedPrices===null && $stripeAttempt===null && $originalReturnId===null){
+                \App\Services\RaTradeLines::assertAllowed($shopId,$products->values());
+            }
             $exchangeContext=$originalReturnId !== null
                 ? app(\App\Services\RaRetailExchangeService::class)->lockForCheckout(
                     $request,$shopId,(int)$branch->id,$customerId ? (int)$customerId : null,$originalReturnId)
                 : null;
+            $priceList=['list'=>null,'source'=>null];
+            if ($usePriceLists) {
+                $priceList=\App\Services\RaPriceLists::resolve($shopId,$customerId ? (int)$customerId : null,$priceListOverride);
+                if ($priceList['list']) {
+                    // Change only the in-memory products used for this receipt; the saved unit price is what is charged.
+                    foreach (\App\Services\RaPriceLists::prices($shopId,$priceList['list'],$products) as $id=>$unit) $products[$id]->price_pence=$unit;
+                }
+            }
             if ($quotedPrices !== null) {
                 foreach ($products as $id => $product) {
                     if (!isset($quotedPrices[$id]) || !is_int($quotedPrices[$id]) || $quotedPrices[$id] < 0) {
@@ -772,7 +806,11 @@ class RaOperationsController extends Controller
                 'tendered_pence'=>$tendered,'change_pence'=>$change,
                 'payment_method'=>$data['payment_method'],'status'=>'completed',
                 'created_at'=>now(),'updated_at'=>now()
-            ]);
+            ]+($priceList['list'] ? ['price_list_id'=>(int)$priceList['list']->id,'price_list_name'=>(string)$priceList['list']->name,'price_list_source'=>$priceList['source']] : []));
+            if ($savePriceList && $priceList['list']) {
+                DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$customerId)->update(['price_list_id'=>(int)$priceList['list']->id,'updated_at'=>now()]);
+                $this->audit($request,$shopId,'customer.price_list_assigned',['customer_id'=>(int)$customerId,'price_list_id'=>(int)$priceList['list']->id,'sale_id'=>$saleId]);
+            }
             if ($giftCard) {
                 $redeemed = $giftCards->redeemForSale($shopId, (int)$branch->id, (int)$request->user()->id,
                     (string)$data['gift_card_code'], $saleId, $cardTake);
