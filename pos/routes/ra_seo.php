@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\RaGbpController;
+use App\Http\Controllers\RaGbpPostsController;
 use App\Http\Controllers\RaSeoListingsController;
 use App\Http\Controllers\RaSeoSettingsController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,10 @@ Route::middleware('auth')->prefix('pos/seo')->name('ra.seo.')->group(function ()
     Route::post('/google/hours', [RaGbpController::class, 'addHours'])->name('google.hours');
     Route::post('/google/hours/remove', [RaGbpController::class, 'removeHours'])->name('google.hours.remove');
     Route::post('/google/recommendation', [RaGbpController::class, 'applyRecommendation'])->name('google.recommendation');
+    Route::get('/posts', [RaGbpPostsController::class, 'index'])->name('posts');
+    Route::post('/posts/promotion', [RaGbpPostsController::class, 'promote'])->name('posts.promote');
+    Route::post('/posts/post', [RaGbpPostsController::class, 'post'])->name('posts.post');
+    Route::post('/posts/{what}/{id}/decide', [RaGbpPostsController::class, 'decide'])->where('what', 'promotion|post')->whereNumber('id')->name('posts.decide');
     Route::get('/listings', [RaSeoListingsController::class, 'index'])->name('listings');
     Route::post('/listings', [RaSeoListingsController::class, 'save'])->name('listings.save');
     Route::post('/listings/{listing}/remove', [RaSeoListingsController::class, 'destroy'])->whereNumber('listing')->name('listings.remove');

@@ -74,7 +74,8 @@ final class RaGbp
         return array_filter($all, fn ($name, $date) => $date >= $from->toDateString() && $date <= $to, ARRAY_FILTER_USE_BOTH);
     }
 
-    private static function easter(int $y): CarbonImmutable
+    /** Easter Sunday (Gregorian), without the calendar extension. */
+    public static function easter(int $y): CarbonImmutable
     {
         $a = $y % 19; $b = intdiv($y, 100); $c = $y % 100; $d = intdiv($b, 4); $e = $b % 4; $f = intdiv($b + 8, 25);
         $g = intdiv($b - $f + 1, 3); $h = (19 * $a + $b - $d - $g + 15) % 30; $i = intdiv($c, 4); $k = $c % 4;
