@@ -1,0 +1,11 @@
+{
+  "slug": "classic-retail",
+  "name": "Classic Retail",
+  "description": "Repairs, phones for sale, trade-ins and accessories on one page, with the shop's own logo, branches, prices and stock.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "status": "ready",
+  "source": "Approved storefront design used by 5G Connect (built-in standard design)"
+}

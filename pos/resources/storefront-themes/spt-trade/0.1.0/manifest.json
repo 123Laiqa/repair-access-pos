@@ -1,0 +1,11 @@
+{
+  "slug": "spt-trade",
+  "name": "Trade Parts & Accessories",
+  "description": "Trade counter layout for parts and accessories suppliers: dense product lists, quantity ordering and trade accounts.",
+  "category": "trade",
+  "version": "0.1.0",
+  "contract": "ra-storefront-v1",
+  "template": "index.html",
+  "status": "packaging",
+  "source": "SPT Manchester parts and accessories design, to be confirmed and packaged"
+}

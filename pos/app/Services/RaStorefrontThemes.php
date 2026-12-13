@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Website theme gallery. Themes are folders with a manifest (see resources/storefront-themes/README.md), so new
+ * designs appear without POS code changes. Every theme uses the same storefront contract and the shop's own data.
+ */
+final class RaStorefrontThemes
+{
+    public const CONTRACT = 'ra-storefront-v1';
+    public const CATEGORIES = ['retail' => 'Retail', 'trade' => 'Trade'];
+    /** Built-in templates a manifest may point at instead of shipping its own file. */
+    private const CORE = ['core:dedicated-shop' => 'views/ra/website/dedicated-shop.html'];
+
+    public static function enabled(): bool
+    {
+        return (bool) config('ra_storefront_themes.enabled') && Schema::hasTable('ra_shop_themes');
+    }
+
+    public static function publishEnabled(): bool
+    {
+        return self::enabled() && (bool) config('ra_storefront_themes.publish_enabled');
+    }
+
+    /** All valid themes, newest version first within each slug. Invalid manifests are skipped, never fatal. */
+    public static function all(): array
+    {
+        $root = rtrim((string) config('ra_storefront_themes.path'), '/');
+        $out = [];
+        foreach (glob($root.'/*/*/manifest.json') ?: [] as $file) {
+            $t = self::read($file);
+            if ($t) $out[$t['slug'].'@'.$t['version']] = $t;
+        }
+        uasort($out, fn ($a, $b) => [$a['category'], $a['name'], self::sortableVersion($b['version'])] <=> [$b['category'], $b['name'], self::sortableVersion($a['version'])]);
+        return $out;
+    }
+
+    /** Latest version of each theme, for the gallery. */
+    public static function gallery(): array
+    {
+        $seen = [];
+        foreach (self::all() as $t) if (!isset($seen[$t['slug']])) $seen[$t['slug']] = $t;
+        return array_values($seen);
+    }
+
+    public static function find(string $slug, string $version): ?array
+    {
+        return self::all()[$slug.'@'.$version] ?? null;
+    }
+
+    public static function template(array $theme): ?string
+    {
+        if ($theme['status'] !== 'ready') return null;
+        $path = self::CORE[$theme['template']] ?? null;
+        $file = $path ? resource_path($path) : $theme['dir'].'/'.$theme['template'];
+        $html = is_file($file) ? file_get_contents($file) : false;
+        return $html !== false && str_contains($html, '__RA_NONCE__') && str_contains($html, '__RA_COPY_JSON__') ? $html : null;
+    }
+
+    public static function choice(int $shop): ?object
+    {
+        return Schema::hasTable('ra_shop_themes') ? DB::table('ra_shop_themes')->where('ra_shop_id', $shop)->first() : null;
+    }
+
+    /** Template of the theme this shop has published, or null for the standard design. */
+    public static function publishedTemplate(int $shop): ?string
+    {
+        if (!self::publishEnabled()) return null;
+        $c = self::choice($shop);
+        if (!$c || !$c->published_theme) return null;
+        $t = self::find((string) $c->published_theme, (string) $c->published_version);
+        return $t ? self::template($t) : null;
+    }
+
+    private static function read(string $file): ?array
+    {
+        $m = json_decode((string) file_get_contents($file), true);
+        if (!is_array($m)) return null;
+        $dir = dirname($file);
+        $slug = (string) ($m['slug'] ?? '');
+        $version = (string) ($m['version'] ?? '');
+        if (!preg_match('/^[a-z0-9][a-z0-9-]{1,58}$/', $slug) || basename(dirname($dir)) !== $slug) return null;
+        if (!preg_match('/^\d{1,3}\.\d{1,3}\.\d{1,3}$/', $version) || basename($dir) !== $version) return null;
+        if (!isset(self::CATEGORIES[$m['category'] ?? '']) || ($m['contract'] ?? '') !== self::CONTRACT) return null;
+        $template = (string) ($m['template'] ?? '');
+        if (!isset(self::CORE[$template]) && !preg_match('/^[a-z0-9-]+\.html$/', $template)) return null;
+        return [
+            'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
+            'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
+            'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',
+        ];
+    }
+
+    private static function sortableVersion(string $v): string
+    {
+        return implode('.', array_map(fn ($p) => str_pad($p, 3, '0', STR_PAD_LEFT), explode('.', $v)));
+    }
+}

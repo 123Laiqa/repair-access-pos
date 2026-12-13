@@ -18,6 +18,7 @@ final class RaAppearanceController extends Controller
     {
         abort_unless(RaAppearance::enabled(), 404);
         $u = $request->user();
+        abort_unless($u && RaAppearance::shopInPilot((int) $u->ra_shop_id), 404);
         abort_unless(RaAppearance::eligible($u), 403);
         return $u;
     }

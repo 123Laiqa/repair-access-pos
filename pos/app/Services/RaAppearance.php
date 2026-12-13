@@ -54,7 +54,15 @@ final class RaAppearance
     public static function eligible(?object $u): bool
     {
         return $u && !$u->trashed() && $u->ra_shop_id && $u->ra_status === 'active' && !$u->ra_support_grant_id
+            && self::shopInPilot((int) $u->ra_shop_id)
             && DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists();
+    }
+
+    /** With a pilot list set, only those shops get Appearance; everyone else is unchanged. */
+    public static function shopInPilot(int $shop): bool
+    {
+        $list = (array) config('ra_appearance.shops', []);
+        return $list === [] || in_array($shop, array_map('intval', $list), true);
     }
 
     public static function canEditShop(object $u): bool

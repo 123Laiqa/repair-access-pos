@@ -56,6 +56,21 @@ final class RaDedicatedStorefrontController extends Controller
     {
         $this->customer($request);
         $shop = RaDedicatedStorefront::shopId($request);
+        // A theme the owner published from Website Setup → Themes replaces the standard design; otherwise nothing changes.
+        $template = \App\Services\RaStorefrontThemes::publishedTemplate($shop)
+            ?? file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
+        abort_if($template === false, 503);
+        $nonce = base64_encode(random_bytes(24));
+        return response(self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token()))
+          ->header('Content-Type','text/html; charset=UTF-8')
+          ->header('X-Content-Type-Options','nosniff')
+          ->header('Referrer-Policy','strict-origin-when-cross-origin')
+          ->header('Content-Security-Policy',"script-src 'nonce-{$nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    }
+
+    /** Everything a storefront theme receives about the shop. Needs the storefront tenant to be bound. */
+    public function homeFields(int $shop): array
+    {
         $copy = RaStorefrontPageCopy::forShop($shop);
         $profile = $this->profile($shop, $copy);
         $heading = $copy['headline'] ?? 'Life happens. Get connected again.';
@@ -65,21 +80,20 @@ final class RaDedicatedStorefrontController extends Controller
             && \Illuminate\Support\Facades\Schema::hasTable(\App\Services\ShopRepairQuotations::OFFERS)
             && \Illuminate\Support\Facades\Schema::hasTable(\App\Services\ShopRepairQuotations::HIDDEN)
             && \App\Services\ShopRepairQuotations::publicOffers($shop)->exists();
-        $fields = ['profile'=>$profile, 'headline'=>$heading, 'intro'=>$intro, 'canQuote'=>$canQuote];
-        $nonce = base64_encode(random_bytes(24));
-        $template = file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
-        abort_if($template === false, 503);
-        return response(strtr($template, [
+        return ['profile'=>$profile, 'headline'=>$heading, 'intro'=>$intro, 'canQuote'=>$canQuote];
+    }
+
+    /** Fills the storefront template contract (ra-storefront-v1) shared by every theme. */
+    public static function fill(string $template, array $fields, string $nonce, string $token): string
+    {
+        return strtr($template, [
             '__RA_NONCE__'=>$nonce,
-            '__RA_TITLE_HTML__'=>e($profile['name']),
-            '__RA_HEADING_HTML__'=>e($heading),
-            '__RA_INTRO_HTML__'=>e($intro),
+            '__RA_TITLE_HTML__'=>e($fields['profile']['name']),
+            '__RA_HEADING_HTML__'=>e($fields['headline']),
+            '__RA_INTRO_HTML__'=>e($fields['intro']),
             '__RA_COPY_JSON__'=>json_encode($fields, JSON_THROW_ON_ERROR|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_INVALID_UTF8_SUBSTITUTE),
-            '__RA_TOKEN_HTML__'=>e($request->session()->token()),
-        ]))->header('Content-Type','text/html; charset=UTF-8')
-          ->header('X-Content-Type-Options','nosniff')
-          ->header('Referrer-Policy','strict-origin-when-cross-origin')
-          ->header('Content-Security-Policy',"script-src 'nonce-{$nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+            '__RA_TOKEN_HTML__'=>e($token),
+        ]);
     }
 
     public function journey(Request $request, string $journey)
