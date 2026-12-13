@@ -18,6 +18,10 @@
     RewriteCond %{REQUEST_URI} (.+)/$
     RewriteRule ^ %1 [L,R=301]
 
+    # Signed shop-website requests get that shop's own robots.txt and sitemap, never the platform's static file.
+    RewriteCond %{HTTP:X-RA-Site} .
+    RewriteRule ^(robots\.txt|sitemap\.xml)$ index.php [L]
+
     # Send Requests To Front Controller...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
