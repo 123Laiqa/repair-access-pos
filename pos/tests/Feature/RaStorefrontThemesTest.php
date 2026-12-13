@@ -149,4 +149,27 @@ class RaStorefrontThemesTest extends TestCase
         $this->post('/pos/website/themes/publish');
         $this->storefrontHome()->assertOk()->assertDontSee('bold-v1');
     }
+
+    /** The themes shipped in the repo: valid manifests, working templates, no merchant details or external assets. */
+    public function test_shipped_themes_are_valid_and_merchant_free(): void
+    {
+        config(['ra_storefront_themes.path' => resource_path('storefront-themes'), 'ra_storefront_themes.publish_enabled' => true]);
+        $gallery = collect(RaStorefrontThemes::gallery())->keyBy('slug');
+        $this->assertSame('1.0.0', $gallery['classic-retail']['version'] ?? null);
+        $v3 = $gallery['phonelabs-v3'] ?? null;
+        $this->assertNotNull($v3);
+        $this->assertSame(['1.0.0', 'ready', 'retail'], [$v3['version'], $v3['status'], $v3['category']]);
+        $html = RaStorefrontThemes::template($v3);
+        $this->assertNotNull($html);
+        foreach (['__RA_NONCE__', '__RA_COPY_JSON__', '__RA_TITLE_HTML__', "'/shop-catalogue.php'", "'/shop-request.php'"] as $needle) {
+            $this->assertStringContainsString($needle, $html);
+        }
+        $this->assertDoesNotMatchRegularExpression('/phone ?labs|burnley|data:image\/(png|jpe?g|webp)|<iframe|https?:\/\/(?!www\.w3\.org)/i', $html);
+        $this->assertDoesNotMatchRegularExpression('/\son[a-z]+="/', $html, 'Inline handlers are blocked by the storefront CSP.');
+        $this->assertSame(1, substr_count($html, '<script'));
+
+        // Published, it is what the shop's own site serves, filled with the shop's own name.
+        DB::table('ra_shop_themes')->insert(['ra_shop_id' => $this->shop, 'draft_theme' => 'phonelabs-v3', 'draft_version' => '1.0.0', 'published_theme' => 'phonelabs-v3', 'published_version' => '1.0.0', 'created_at' => now(), 'updated_at' => now()]);
+        $this->storefrontHome()->assertOk()->assertSee('<title>Theme Phones</title>', false)->assertSee('Real people.', false)->assertDontSee('__RA_');
+    }
 }
