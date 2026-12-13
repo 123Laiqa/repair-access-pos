@@ -20,7 +20,7 @@ plus a sitemap for Google. Prices and stock update by themselves. Nothing is inv
 <form method="POST" action="{{ route('ra.seo.update') }}" class="card">@csrf
 <h2>Settings</h2>
 <label class="ra-check"><input type="checkbox" name="enabled" value="1" @checked($settings->enabled)> Switch on SEO pages and sitemap</label>
-<p><label>Town or area used in titles<br><input name="area" value="{{ old('area', $settings->area) }}" maxlength="120" placeholder="{{ $area }}"></label>
+<p><label>Town or area used in titles<br><input name="area" value="{{ old('area', $settings->area) }}" maxlength="120" placeholder="{{ $area ?: 'e.g. your town' }}"></label>
 <br><span class="ra-muted">Leave empty to use your main branch's town. Only use places you really serve.</span></p>
 <fieldset><legend>Include</legend>
 <label class="ra-check"><input type="checkbox" name="include_repairs" value="1" @checked($settings->include_repairs)> Repair pages</label>
