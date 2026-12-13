@@ -75,6 +75,7 @@ final class RaGbpController extends Controller
             'website_url' => ['nullable', 'url:https', 'max:255'], 'booking_url' => ['nullable', 'url:https', 'max:255'],
             'opening_date' => ['nullable', 'date', 'before_or_equal:today'],
             'attributes' => ['nullable', 'array'], 'attributes.*' => [Rule::in(array_keys(RaGbp::ATTRIBUTES))],
+            'place_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{10,200}$/D'],
         ]);
         $old = RaGbp::profile($shop, (int) $branch->id);
         $new = [
@@ -84,6 +85,7 @@ final class RaGbpController extends Controller
             'website_url' => $d['website_url'] ?? null ?: null, 'booking_url' => $d['booking_url'] ?? null ?: null,
             'opening_date' => $d['opening_date'] ?? null ?: null,
             'attributes' => array_fill_keys($d['attributes'] ?? [], true),
+            'place_id' => trim((string) ($d['place_id'] ?? '')) ?: null,
         ];
         $diff = array_filter($new, fn ($v, $k) => $v != $old->$k, ARRAY_FILTER_USE_BOTH);
         if (!$diff) return $this->back($branch, 'Nothing changed.');

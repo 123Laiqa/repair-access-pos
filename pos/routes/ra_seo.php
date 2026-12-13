@@ -3,6 +3,8 @@
 use App\Http\Controllers\RaGbpController;
 use App\Http\Controllers\RaGbpPostsController;
 use App\Http\Controllers\RaSeoListingsController;
+use App\Http\Controllers\RaSeoMediaController;
+use App\Http\Controllers\RaSeoReportController;
 use App\Http\Controllers\RaSeoSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +22,12 @@ Route::middleware('auth')->prefix('pos/seo')->name('ra.seo.')->group(function ()
     Route::post('/posts/promotion', [RaGbpPostsController::class, 'promote'])->name('posts.promote');
     Route::post('/posts/post', [RaGbpPostsController::class, 'post'])->name('posts.post');
     Route::post('/posts/{what}/{id}/decide', [RaGbpPostsController::class, 'decide'])->where('what', 'promotion|post')->whereNumber('id')->name('posts.decide');
+    Route::get('/media', [RaSeoMediaController::class, 'index'])->name('media');
+    Route::post('/media', [RaSeoMediaController::class, 'upload'])->name('media.upload');
+    Route::get('/media/{media}', [RaSeoMediaController::class, 'show'])->whereNumber('media')->name('media.show');
+    Route::post('/media/{media}/decide', [RaSeoMediaController::class, 'decide'])->whereNumber('media')->name('media.decide');
+    Route::post('/media/{media}/withdraw', [RaSeoMediaController::class, 'withdraw'])->whereNumber('media')->name('media.withdraw');
+    Route::get('/report', [RaSeoReportController::class, 'index'])->name('report');
     Route::get('/listings', [RaSeoListingsController::class, 'index'])->name('listings');
     Route::post('/listings', [RaSeoListingsController::class, 'save'])->name('listings.save');
     Route::post('/listings/{listing}/remove', [RaSeoListingsController::class, 'destroy'])->whereNumber('listing')->name('listings.remove');

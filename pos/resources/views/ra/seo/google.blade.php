@@ -62,9 +62,20 @@
 <fieldset><legend>Shop features</legend>
 @foreach($attributes as $k => $l)<label class="ra-check"><input type="checkbox" name="attributes[]" value="{{ $k }}" @checked(!empty($p->attributes[$k]))> {{ $l }}</label>@endforeach
 </fieldset>
+<p><label>Google Place ID<br><input name="place_id" value="{{ old('place_id', $p->place_id) }}" maxlength="200" pattern="[A-Za-z0-9_\-]{10,200}" style="width:100%" placeholder="e.g. ChIJ…"></label>
+<br><span class="ra-muted">Find it with Google's Place ID Finder. It gives you a link that takes customers straight to the review box.</span></p>
 <p><button class="btn">{{ $owner ? 'Save' : 'Send for approval' }}</button></p>
 <p class="ra-muted">Name, address, phone and opening hours come from Website settings → Branches, so the website and Google always match.@if($branchLink) <a href="{{ $branchLink }}">Edit branch details</a>@endif</p>
 </form>
+
+<div class="card" id="gbp-reviews"><h2>Ask for Google reviews</h2>
+@php($review = \App\Services\RaGbp::reviewLink($p->place_id))
+@if($review)<p>Your review link: <input readonly value="{{ $review }}" style="width:100%" aria-label="Google review link" onfocus="this.select()"></p>
+<p><a href="{{ $review }}" target="_blank" rel="noopener noreferrer">Open the review page</a></p>
+@else<p class="ra-muted">Add your Google Place ID above to get a link that opens the review box directly.</p>@endif
+<p class="ra-muted">Share it on receipts, a counter card or in person. Ask every customer, not only happy ones. Don't offer discounts or gifts for reviews,
+and don't write or buy reviews: Google removes them and can suspend the profile. The POS doesn't send review requests by email or text.</p>
+</div>
 
 <div class="card" id="gbp-holidays"><h2>Holiday and special hours</h2>
 @if($ctx['special']->isNotEmpty())

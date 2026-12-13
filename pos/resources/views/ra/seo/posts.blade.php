@@ -64,6 +64,8 @@
 <p><label>Terms <input name="terms" maxlength="500" style="width:60%" value="{{ old('terms') }}"></label></p>
 <p><label>Button <select name="cta_type"><option value="">No button</option>@foreach($ctas as $k => $l)<option value="{{ $k }}" @selected(old('cta_type') === $k)>{{ $l }}</option>@endforeach</select></label>
 <label>Button link <input type="url" name="cta_url" maxlength="255" value="{{ old('cta_url', $site ? 'https://'.$site.'/' : '') }}" placeholder="https://"></label></p>
+@if($media->isNotEmpty())<p><label>Photo or video <select name="media_id"><option value="">None</option>@foreach($media as $m)<option value="{{ $m->id }}" @selected((int) old('media_id') === $m->id)>{{ ucfirst($m->kind) }} #{{ $m->id }}@if($m->caption): {{ $m->caption }}@endif</option>@endforeach</select></label>
+@if(\Illuminate\Support\Facades\Route::has('ra.seo.media'))<a href="{{ route('ra.seo.media') }}">Customer photos and videos</a>@endif</p>@endif
 <p><button class="btn btn-primary">{{ $owner ? 'Approve post' : 'Send to owner for approval' }}</button></p>
 </form>
 
@@ -73,6 +75,7 @@
 <strong>{{ $types[$p->type] ?? $p->type }}@if($p->title): {{ $p->title }}@endif</strong>
 @if($p->starts_on)<span class="ra-muted"> · {{ $p->starts_on }} to {{ $p->ends_on }}</span>@endif
 <p style="white-space:pre-wrap">{{ $p->body }}</p>
+@if($p->media_id)<div><a href="{{ route('ra.seo.media.show', $p->media_id) }}" target="_blank" rel="noopener">Attached media #{{ $p->media_id }}</a></div>@endif
 @if($p->coupon)<div>Code: {{ $p->coupon }}</div>@endif @if($p->terms)<div class="ra-muted">{{ $p->terms }}</div>@endif
 @if($p->status === 'pending')
 @if($owner)<form method="POST" action="{{ route('ra.seo.posts.decide', ['post', $p->id]) }}">@csrf<input name="note" maxlength="255" placeholder="Note (optional)" aria-label="Note">
