@@ -127,6 +127,20 @@ class RaSeoWebsiteTest extends TestCase
         $this->signedGet('/branches/high-street')->assertOk()->assertSee('<title>High Street Phone Repairs | ', false);
     }
 
+    public function test_google_kit_lists_published_services_and_in_stock_products(): void
+    {
+        $owner = User::query()->forceCreate(['name' => 'O', 'email' => 'kit@seo.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'owner', 'ra_status' => 'active', 'ra_shop_id' => $this->shop]);
+        $this->actingAs($owner)->get('/pos/seo/google-kit')->assertOk()->assertSee('Screen')->assertSee('Battery')->assertDontSee('Hidden Fix')
+            ->assertSee('Clear Case')->assertDontSee('Sold Out Case')->assertDontSee('Private Case')->assertSee('https://'.self::HOST.'/', false);
+        $csv = $this->get('/pos/seo/google-kit/services.csv')->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8')->getContent();
+        $this->assertStringStartsWith('Service,"From price (GBP)",Models,Description', $csv);
+        $this->assertStringContainsString('Screen,89.00,1,', $csv);
+        $this->assertStringNotContainsString('Hidden Fix', $csv);
+        $this->enable();
+        $this->assertStringContainsString('https://'.self::HOST.'/shop/clear-case-', $this->get('/pos/seo/google-kit/products.csv')->getContent());
+        $this->get('/pos/seo/google-kit/other.csv')->assertNotFound();
+    }
+
     public function test_seo_screen_is_for_owners_and_managers_of_the_shop(): void
     {
         $mk = fn ($role, $shop, $email) => User::query()->forceCreate(['name' => $role, 'email' => $email, 'password' => bcrypt('x-long-password-1'),

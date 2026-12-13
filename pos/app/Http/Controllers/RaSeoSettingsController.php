@@ -32,24 +32,30 @@ final class RaSeoSettingsController extends Controller
             ->orderBy('host')->pluck('host')->all();
     }
 
+    /** The shop's public catalogue as the main branch's website sees it, or null when it cannot be built. */
+    public static function catalogue(int $shop, array $site): ?array
+    {
+        $main = (int) ($site['main_branch']['id'] ?? DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)->orderBy('id')->value('id'));
+        try {
+            StorefrontTenant::reset();
+            StorefrontTenant::use($shop, $main);
+            return StorefrontCatalogue::items(true);
+        } catch (\RuntimeException) {
+            return null;
+        } finally {
+            StorefrontTenant::reset();
+        }
+    }
+
     public function index(Request $request)
     {
         $u = self::admin($request);
         $shop = (int) $u->ra_shop_id;
         $settings = RaSeo::settings($shop);
         $site = app(RaWebsiteSettings::class)->publicSite($shop);
-        $pages = [];
-        $catalogueError = null;
-        $main = (int) ($site['main_branch']['id'] ?? DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)->orderBy('id')->value('id'));
-        try {
-            StorefrontTenant::reset();
-            StorefrontTenant::use($shop, $main);
-            $pages = RaSeo::pages($shop, $site, StorefrontCatalogue::items(true));
-        } catch (\RuntimeException) {
-            $catalogueError = 'The website catalogue is not available for this shop yet.';
-        } finally {
-            StorefrontTenant::reset();
-        }
+        $items = self::catalogue($shop, $site);
+        $catalogueError = $items === null ? 'The website catalogue is not available for this shop yet.' : null;
+        $pages = $items === null ? [] : RaSeo::pages($shop, $site, $items);
         $issues = RaSeo::issues($pages, $site);
         $counts = array_count_values(array_column($pages, 'type'));
         return view('ra.seo.settings', compact('settings', 'site', 'pages', 'issues', 'counts', 'catalogueError')

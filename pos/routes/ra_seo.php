@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\RaGbpController;
+use App\Http\Controllers\RaSeoListingsController;
 use App\Http\Controllers\RaSeoSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,5 +15,10 @@ Route::middleware('auth')->prefix('pos/seo')->name('ra.seo.')->group(function ()
     Route::post('/google/hours', [RaGbpController::class, 'addHours'])->name('google.hours');
     Route::post('/google/hours/remove', [RaGbpController::class, 'removeHours'])->name('google.hours.remove');
     Route::post('/google/recommendation', [RaGbpController::class, 'applyRecommendation'])->name('google.recommendation');
+    Route::get('/listings', [RaSeoListingsController::class, 'index'])->name('listings');
+    Route::post('/listings', [RaSeoListingsController::class, 'save'])->name('listings.save');
+    Route::post('/listings/{listing}/remove', [RaSeoListingsController::class, 'destroy'])->whereNumber('listing')->name('listings.remove');
+    Route::get('/google-kit', [RaSeoListingsController::class, 'kit'])->name('kit');
+    Route::get('/google-kit/{list}.csv', [RaSeoListingsController::class, 'kitCsv'])->where('list', 'services|products')->name('kit.csv');
     Route::post('/google/changes/{change}', [RaGbpController::class, 'decide'])->whereNumber('change')->name('google.decide');
 });
