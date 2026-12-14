@@ -223,7 +223,9 @@ final class RaPlatformBilling
         $touched = 0;
         foreach (DB::table('ra_platform_charges')->where('period', $period)->where('status', 'open')->whereNull('ra_platform_statement_id')->distinct()->pluck('ra_shop_id') as $shop) {
             $touched += DB::transaction(function () use ($shop, $period, $actor) {
-                DB::table('ra_platform_statements')->insertOrIgnore(['ra_shop_id' => $shop, 'period' => $period, 'status' => 'open', 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
+                // A new statement takes Soft Access's VAT as it stands on its issue date; existing statements are never re-rated.
+                $vat = RaCompanyVat::available() ? ['vat_rate_bps' => $bps = RaCompanyVat::rateOn(now('Europe/London')), 'vat_number' => $bps ? RaCompanyVat::settings()->vat_number : null] : [];
+                DB::table('ra_platform_statements')->insertOrIgnore(['ra_shop_id' => $shop, 'period' => $period, 'status' => 'open', 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()] + $vat);
                 $st = DB::table('ra_platform_statements')->where('ra_shop_id', $shop)->where('period', $period)->lockForUpdate()->first();
                 if ($st->status !== 'open') return 0; // paid statements are never reopened; new charges wait for review
                 DB::table('ra_platform_charges')->where('ra_shop_id', $shop)->where('period', $period)->where('status', 'open')->whereNull('ra_platform_statement_id')
@@ -255,8 +257,15 @@ final class RaPlatformBilling
 
     private function retotal(int $statementId): void
     {
-        $total = (int) DB::table('ra_platform_charges')->where('ra_platform_statement_id', $statementId)->where('status', 'billed')->sum('amount_pence');
-        DB::table('ra_platform_statements')->where('id', $statementId)->update(['total_pence' => $total, 'stripe_session_id' => null, 'updated_at' => now()]);
+        // Charges are net. VAT uses the statement's own issued rate (none for statements issued without VAT).
+        $net = (int) DB::table('ra_platform_charges')->where('ra_platform_statement_id', $statementId)->where('status', 'billed')->sum('amount_pence');
+        $row = ['total_pence' => $net, 'stripe_session_id' => null, 'updated_at' => now()];
+        if (RaCompanyVat::available()) {
+            $bps = DB::table('ra_platform_statements')->where('id', $statementId)->value('vat_rate_bps');
+            $vat = RaCompanyVat::vatOn($net, $bps === null ? null : (int) $bps);
+            $row = ['net_pence' => $net, 'vat_pence' => $vat, 'total_pence' => $net + $vat] + $row;
+        }
+        DB::table('ra_platform_statements')->where('id', $statementId)->update($row);
     }
 
     // ---- payment ----------------------------------------------------------------

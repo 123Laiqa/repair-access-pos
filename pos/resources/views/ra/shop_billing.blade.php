@@ -11,6 +11,9 @@
 <table><thead><tr><th>Fee</th><th>For</th><th>Amount</th></tr></thead><tbody>
 @foreach($charges[$s->id] ?? [] as $c)<tr><td>{{ $types[$c->fee_type][0] ?? $c->fee_type }}</td><td>{{ $c->description }}</td><td>{{ $gbp($c->amount_pence) }}</td></tr>@endforeach
 </tbody></table>
+@if(($s->vat_rate_bps ?? null) !== null)
+<p class="ra-vat-lines">Net {{ $gbp($s->net_pence) }} · VAT {{ $s->vat_rate_bps / 100 }}% {{ $gbp($s->vat_pence) }} · <strong>Total {{ $gbp($s->total_pence) }}</strong> <span class="muted">· VAT no. {{ $s->vat_number }}</span></p>
+@endif
 @if($s->status === 'open' && $s->total_pence > 0)
   @if($canPay)<form method="POST" action="{{ route('ra.billing.pay',$s->id) }}">@csrf<button class="btn">Pay {{ $gbp($s->total_pence) }} by card</button></form>
   @else<p class="muted">Card payment will be available soon. Repair Access will contact you about payment.</p>@endif
