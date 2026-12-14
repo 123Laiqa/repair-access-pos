@@ -31,6 +31,12 @@ final class RaTradeBuying
         return array_keys(array_filter(self::OFFERS, fn ($col) => (bool) ($link->{$col} ?? false)));
     }
 
+    /** What the shop can order from this trader: the trader's offer, less any category another trader alone holds for the shop. */
+    public static function available(object $link): array
+    {
+        return array_values(array_diff(self::offered($link), RaTradeCategoryAccess::blockedFor($link)));
+    }
+
     public function setOffer(int $trader, int $actor, int $shop, array $in): void
     {
         $d = Validator::make($in, ['lines' => 'nullable|array', 'lines.*' => 'in:part,accessory,device', 'price_list_id' => 'nullable|integer|min:1'])->validate();
@@ -68,7 +74,7 @@ final class RaTradeBuying
     /** What the shop can order: the trader's active products in the offered lines, with this shop's price. */
     public static function catalogue(object $link, ?string $search = null, ?array $onlyIds = null)
     {
-        $offered = self::offered($link);
+        $offered = self::available($link);
         if (!$offered) return collect();
         $trader = (int) $link->trader_shop_id;
         $q = DB::table('ra_products')->where('ra_shop_id', $trader)->where('is_active', true);
@@ -96,7 +102,7 @@ final class RaTradeBuying
         $d = Validator::make($in, [
             'request_key' => ['required', 'string', 'min:20', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
             'qty' => 'required|array', 'qty.*' => 'nullable|integer|min:0|max:10000',
-            'buyer_note' => 'nullable|string|max:1000',
+            'buyer_note' => 'nullable|string|max:1000', 'trader_shop_id' => 'nullable|integer|min:1',
         ])->validate();
         $qty = array_filter(array_map('intval', $d['qty']), fn ($n) => $n > 0);
         if (!$qty) throw ValidationException::withMessages(['qty' => 'Enter a quantity for at least one item.']);
@@ -105,7 +111,10 @@ final class RaTradeBuying
         return DB::transaction(function () use ($buyer, $actor, $d, $qty) {
             $existing = DB::table('ra_trade_orders')->where('buyer_shop_id', $buyer)->where('request_key', $d['request_key'])->first();
             if ($existing) return $existing;
-            $link = DB::table('ra_trade_shop_links')->where('ra_shop_id', $buyer)->lockForUpdate()->first();
+            // A shop may have several suppliers: the order goes to the one chosen (or the shop's main supplier).
+            $link = DB::table('ra_trade_shop_links')->where('ra_shop_id', $buyer)
+                ->when($d['trader_shop_id'] ?? null, fn ($q, $t) => $q->where('trader_shop_id', $t), fn ($q) => $q->where('id', RaTradeInvites::link($buyer)?->id ?? 0))
+                ->lockForUpdate()->first();
             abort_unless($link, 403);
             if (!RaTradeInvites::isTrader((int) $link->trader_shop_id)) {
                 throw ValidationException::withMessages(['qty' => 'Your supplier is not taking trade orders at the moment. No order was sent.']);

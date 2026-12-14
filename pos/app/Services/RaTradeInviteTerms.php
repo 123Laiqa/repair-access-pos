@@ -34,7 +34,9 @@ final class RaTradeInviteTerms
     {
         $row = self::available() ? DB::table('ra_trade_invite_terms')->where('trader_shop_id', $trader)->first() : null;
         return ['invites_allowed' => $row ? (bool) $row->invites_allowed : true, 'default_monthly_pence' => $row ? (int) $row->default_monthly_pence : 0,
-            'sponsored_transfers_allowed' => $row && property_exists($row, 'sponsored_transfers_allowed') ? (bool) $row->sponsored_transfers_allowed : false];
+            'sponsored_transfers_allowed' => $row && property_exists($row, 'sponsored_transfers_allowed') ? (bool) $row->sponsored_transfers_allowed : false,
+            // Brief 14 Dec (03:39): may this trader's managed shops switch themselves to direct management? Off unless Super Admin allows it.
+            'direct_switch_allowed' => $row && property_exists($row, 'direct_switch_allowed') ? (bool) $row->direct_switch_allowed : false];
     }
 
     public static function label(?int $pence): string
@@ -69,17 +71,19 @@ final class RaTradeInviteTerms
         return $pence;
     }
 
-    public function setTrader(int $admin, int $trader, bool $allowed, int $pence, bool $sponsored = false): void
+    public function setTrader(int $admin, int $trader, bool $allowed, int $pence, bool $sponsored = false, bool $directSwitch = false): void
     {
         abort_unless(DB::table('ra_shops')->where('id', $trader)->whereIn('business_mode', ['trade', 'both'])->exists(), 404);
-        DB::transaction(function () use ($admin, $trader, $allowed, $pence, $sponsored) {
+        DB::transaction(function () use ($admin, $trader, $allowed, $pence, $sponsored, $directSwitch) {
             $before = self::forTrader($trader);
             $row = ['trader_shop_id' => $trader, 'invites_allowed' => $allowed, 'default_monthly_pence' => $pence, 'updated_by' => $admin, 'created_at' => now(), 'updated_at' => now()];
             $cols = ['invites_allowed', 'default_monthly_pence', 'updated_by', 'updated_at'];
-            if (Schema::hasColumn('ra_trade_invite_terms', 'sponsored_transfers_allowed')) { $row['sponsored_transfers_allowed'] = $sponsored; $cols[] = 'sponsored_transfers_allowed'; }
+            foreach (['sponsored_transfers_allowed' => $sponsored, 'direct_switch_allowed' => $directSwitch] as $col => $v) {
+                if (Schema::hasColumn('ra_trade_invite_terms', $col)) { $row[$col] = $v; $cols[] = $col; }
+            }
             DB::table('ra_trade_invite_terms')->upsert([$row], ['trader_shop_id'], $cols);
             self::audit($admin, $trader, 'trade_invite.terms_changed', ['before' => $before,
-                'after' => ['invites_allowed' => $allowed, 'default_monthly_pence' => $pence, 'sponsored_transfers_allowed' => $sponsored]]);
+                'after' => ['invites_allowed' => $allowed, 'default_monthly_pence' => $pence, 'sponsored_transfers_allowed' => $sponsored, 'direct_switch_allowed' => $directSwitch]]);
         });
     }
 

@@ -13,8 +13,9 @@
 <p class="empty" id="tb-not-open">{{ $link->trader_name }} has not opened trade ordering for your shop yet.</p>
 @else
 <p class="tiny">Available to you: {{ implode(', ', array_map(fn ($l) => $lineNames[$l], $offered)) }}. Prices: {{ $list->name ?? 'trade price' }}.</p>
-<form method="get" action="{{ route('ra.trade-buying.index') }}" class="tb-search"><input name="q" value="{{ $search }}" placeholder="Search name or SKU" aria-label="Search"><button class="btn small secondary" type="submit">Search</button></form>
-<form method="post" action="{{ route('ra.trade-buying.store') }}">@csrf
+@if($suppliers->count() > 1)<nav class="tb-suppliers" id="tb-suppliers" aria-label="Your suppliers">Suppliers: @foreach($suppliers as $sup)<a class="btn small {{ (int) $sup->trader_shop_id === (int) $link->trader_shop_id ? '' : 'secondary' }}" href="{{ route('ra.trade-buying.index', ['supplier' => $sup->trader_shop_id]) }}">{{ $sup->trader_name }}</a> @endforeach</nav>@endif
+<form method="get" action="{{ route('ra.trade-buying.index') }}" class="tb-search"><input type="hidden" name="supplier" value="{{ $link->trader_shop_id }}"><input name="q" value="{{ $search }}" placeholder="Search name or SKU" aria-label="Search"><button class="btn small secondary" type="submit">Search</button></form>
+<form method="post" action="{{ route('ra.trade-buying.store') }}">@csrf<input type="hidden" name="supplier" value="{{ $link->trader_shop_id }}">
 <input type="hidden" name="request_key" value="{{ $requestKey }}">
 <div class="table-wrap"><table><thead><tr><th>Item</th><th>Type</th><th>Price each</th><th>Stock</th><th>Qty</th></tr></thead><tbody>
 @forelse($items as $it)

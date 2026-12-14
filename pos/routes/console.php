@@ -182,3 +182,9 @@ Artisan::command('ra:trial-billing {--dry-run} {--date=}', function () {
     return 0;
 })->purpose('Take monthly plan payments for trial shops whose free month has ended');
 \Illuminate\Support\Facades\Schedule::command('ra:trial-billing')->dailyAt('10:17')->timezone('Europe/London')->withoutOverlapping(60);
+
+// Trader product/price alerts (automatic mode only; nothing happens unless RA_TRADE_NOTIFY_ENABLED is on and a trader chose automatic).
+Artisan::command('ra:trade-notify-scan', function () {
+    foreach (app(\App\Services\RaTradeNotify::class)->scan() as $trader => $n) $this->line("trader {$trader}: {$n} shops alerted");
+})->purpose('Send automatic trade product/price alerts to linked shops');
+\Illuminate\Support\Facades\Schedule::command('ra:trade-notify-scan')->hourlyAt(23)->withoutOverlapping(30);

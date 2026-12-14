@@ -31,11 +31,21 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeSupplierContr
     Route::post('/pos/trade-supplier/direct', 'direct')->name('ra.trade-supplier.direct');
 });
 
+// Trader product/price alerts to linked shops, and the alerts a retail user received.
+Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeNotifyController::class)->group(function () {
+    Route::get('/pos/invited-shops/alerts', 'index')->name('ra.trade-notify.index');
+    Route::post('/pos/invited-shops/alerts', 'save')->name('ra.trade-notify.save');
+    Route::post('/pos/invited-shops/alerts/send', 'send')->middleware('throttle:10,1')->name('ra.trade-notify.send');
+    Route::post('/pos/invited-shops/{shopId}/tier', 'tier')->whereNumber('shopId')->name('ra.trade-notify.tier');
+    Route::get('/pos/supplier-alerts', 'inbox')->name('ra.trade-notify.inbox');
+});
+
 // Super Admin pricing for invited shops (staging addendum 14 Dec).
 Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeInviteTermsController::class)->group(function () {
     Route::get('/admin/invited-shop-pricing', 'index')->name('ra.trade-invite-terms.index');
     Route::post('/admin/invited-shop-pricing/traders/{shopId}', 'trader')->whereNumber('shopId')->name('ra.trade-invite-terms.trader');
     Route::post('/admin/invited-shop-pricing/invites/{id}', 'invite')->whereNumber('id')->name('ra.trade-invite-terms.invite');
+    Route::post('/admin/invited-shop-pricing/links/{id}/exclusive', 'exclusive')->whereNumber('id')->name('ra.trade-invite-terms.exclusive');
 });
 
 Route::middleware('guest')->controller(RaTradeInvitesController::class)->group(function () {

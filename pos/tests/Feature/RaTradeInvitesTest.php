@@ -92,7 +92,7 @@ class RaTradeInvitesTest extends TestCase
         Mail::assertNothingOutgoing();
 
         $this->actingAs($this->owner)->post('/pos/invited-shops', $this->details())->assertSessionHasErrors(['email' => 'You have already invited this email. Use Resend on the invite instead.']);
-        $this->actingAs($this->rivalOwner)->post('/pos/invited-shops', $this->details())->assertSessionHasErrors(['email' => 'Another trader has already invited this email. A shop can have only one inviting trader for now.']);
+        $this->actingAs($this->rivalOwner)->post('/pos/invited-shops', $this->details())->assertSessionHasErrors(['email' => 'Another trader has already invited this email to set up a new shop. Once that shop is set up you can invite it as an existing shop.']);
         $this->assertSame(1, DB::table('ra_trade_invites')->count());
         $this->actingAs($this->rivalOwner)->get('/pos/invited-shops'); // clears the failed form's kept input
         $this->actingAs($this->rivalOwner)->get('/pos/invited-shops')->assertOk()->assertDontSee('Sample High Street Repairs')->assertSee('No invited shops yet.');

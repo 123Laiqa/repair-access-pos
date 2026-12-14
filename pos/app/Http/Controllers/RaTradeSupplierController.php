@@ -34,22 +34,28 @@ final class RaTradeSupplierController extends Controller
         $u = $this->owner($request);
         $link = app(RaTradeSupplierLinks::class)->accept($token, $u, $request->all());
         return redirect()->route('ra.trade-supplier.show')->with('message', $link->kind === 'sponsored'
-            ? 'Done. Your supplier now sponsors your POS and can pause or restore counter sales. You can switch back to direct management here at any time.'
+            ? 'Done. Your supplier now sponsors your POS and can pause or restore counter sales. Your website, marketing, apps and paid add-ons stay with Repair Access.'
             : 'Done. You can now order from your supplier. Your plan, till, stock and records are unchanged.');
     }
 
     public function show(Request $request)
     {
         $u = $this->owner($request);
-        $link = RaTradeInvites::link((int) $u->ra_shop_id);
-        abort_unless($link, 404);
-        return view('ra.trade-supplier.show', ['link' => $link, 'managed' => RaTradeInvites::managed($link)]);
+        $shop = (int) $u->ra_shop_id;
+        $links = RaTradeInvites::links($shop);
+        abort_unless($links->isNotEmpty(), 404);
+        $managing = $links->first(fn ($l) => RaTradeInvites::managed($l));
+        $canSwitch = $managing && RaTradeSupplierLinks::switchAllowed((int) $managing->trader_shop_id);
+        $direct = $links->first(fn ($l) => $l->direct_since);
+        return view('ra.trade-supplier.show', ['links' => $links, 'managing' => $managing, 'canSwitch' => $canSwitch, 'direct' => $direct,
+            'directPence' => RaTradeSupplierLinks::directPence(), 'today' => now('Europe/London')]);
     }
 
     public function direct(Request $request)
     {
         $u = $this->owner($request);
-        app(RaTradeSupplierLinks::class)->goDirect((int) $u->ra_shop_id, (int) $u->id, $request->boolean('confirm'));
+        $shown = $request->filled('direct_pence') ? (int) $request->input('direct_pence') : null;
+        app(RaTradeSupplierLinks::class)->goDirect((int) $u->ra_shop_id, (int) $u->id, $request->boolean('confirm'), $shown);
         return redirect()->route('ra.trade-supplier.show')->with('message', 'Your shop is now managed directly by Repair Access. Counter sales are on and your supplier no longer controls your till.');
     }
 }

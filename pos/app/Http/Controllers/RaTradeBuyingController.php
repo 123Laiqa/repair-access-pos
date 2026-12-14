@@ -23,8 +23,9 @@ final class RaTradeBuyingController extends Controller
     private function buyer(Request $request): array
     {
         $shop = $this->staff($request);
-        $link = RaTradeInvites::link($shop);
-        abort_unless($link, 403, 'Trade buying is for shops invited by a trade supplier.');
+        $supplier = (int) $request->input('supplier', 0);
+        $link = RaTradeInvites::link($shop, $supplier ?: null);
+        abort_unless($link, $supplier ? 404 : 403, 'Trade buying is for shops invited by a trade supplier.');
         return [$shop, $link];
     }
 
@@ -39,12 +40,13 @@ final class RaTradeBuyingController extends Controller
     {
         [$shop, $link] = $this->buyer($request);
         $search = (string) $request->query('q', '');
-        $offered = RaTradeBuying::offered($link);
+        $offered = RaTradeBuying::available($link);
+        $suppliers = RaTradeInvites::links($shop);
         $items = RaTradeBuying::catalogue($link, $search);
         $list = RaTradeBuying::priceList($link);
         $requestKey = Str::random(40);
         $recent = RaTradeBuying::history('buyer_shop_id', $shop, [], 5);
-        return view('ra.trade-buying.index', compact('link', 'offered', 'items', 'list', 'recent', 'search', 'requestKey'));
+        return view('ra.trade-buying.index', compact('link', 'offered', 'items', 'list', 'recent', 'search', 'requestKey', 'suppliers'));
     }
 
     /** Retail side: every order this shop has sent, with search and filters. */
@@ -54,7 +56,7 @@ final class RaTradeBuyingController extends Controller
         $filters = RaTradeBuying::filters($request->query());
         $orders = RaTradeBuying::history('buyer_shop_id', $shop, $filters);
         return view('ra.trade-buying.orders', ['orders' => $orders, 'filters' => $filters, 'side' => 'buyer',
-            'title' => 'Trade orders sent', 'action' => route('ra.trade-buying.sent'), 'other' => $link->trader_name]);
+            'title' => 'Trade orders sent', 'action' => route('ra.trade-buying.sent'), 'other' => RaTradeInvites::links($shop)->pluck('trader_name')->join(', ', ' and ')]);
     }
 
     /** Trade side: every order received from invited shops, with search and filters. */
@@ -69,9 +71,9 @@ final class RaTradeBuyingController extends Controller
 
     public function store(Request $request)
     {
-        [$shop] = $this->buyer($request);
-        $order = app(RaTradeBuying::class)->place($shop, $request->user()->id, $request->all());
-        return redirect()->route('ra.trade-buying.index')->with('message', 'Order #'.$order->id.' sent to '.$this->name((int) $order->trader_shop_id)
+        [$shop, $link] = $this->buyer($request);
+        $order = app(RaTradeBuying::class)->place($shop, $request->user()->id, ['trader_shop_id' => (int) $link->trader_shop_id] + $request->all());
+        return redirect()->route('ra.trade-buying.index', ['supplier' => $order->trader_shop_id])->with('message', 'Order #'.$order->id.' sent to '.$this->name((int) $order->trader_shop_id)
             .'. They will confirm it. Nothing has been charged and no stock has moved.');
     }
 

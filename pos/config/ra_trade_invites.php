@@ -10,4 +10,7 @@ return [
     'link_days' => (int) env('RA_TRADE_INVITES_LINK_DAYS', 7),
     // Batch 2: invited shops send order requests to their inviting trader. Needs 'enabled' too.
     'buying' => (bool) env('RA_TRADE_BUYING_ENABLED', false),
+    // New-product / price-change alerts from traders to their linked shops. Records alerts in POS only;
+    // the mobile channel is recorded as sandbox and never pushed from here. Needs 'enabled' too.
+    'notify' => (bool) env('RA_TRADE_NOTIFY_ENABLED', false),
 ];
