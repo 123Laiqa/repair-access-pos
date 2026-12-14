@@ -106,6 +106,17 @@ class RaDesktopDevicesTest extends TestCase
         $this->postJson('/api/v1/desktop/enrol/claim', ['enrol_secret' => $enrol['enrol_secret']])->assertStatus(410);
     }
 
+    public function test_a_trader_pause_stops_new_offline_cash_sales_from_the_next_check_in(): void
+    {
+        config(['ra_trade_invites.enabled' => true]);
+        $token = $this->till();
+        $this->api($token)->getJson('/api/v1/desktop/session')->assertOk()->assertJsonPath('offline_scope', ['cash_sale', 'repair_intake'])->assertJsonPath('counter_sales_paused', false);
+        $trader = RaShop::create(['name' => 'Sample Trader', 'slug' => 'sample-trader-dt', 'contact_email' => 'tr@example.test', 'status' => 'approved', 'business_mode' => 'trade']);
+        DB::table('ra_trade_shop_links')->insert(['trader_shop_id' => $trader->id, 'ra_shop_id' => $this->shop->id, 'pos_enabled' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $this->api($token)->getJson('/api/v1/desktop/session')->assertOk()->assertJsonPath('offline_scope', ['repair_intake'])->assertJsonPath('counter_sales_paused', true);
+        $this->assertSame('approved', DB::table('ra_shops')->where('id', $this->shop->id)->value('status'), 'the till is paused, not the shop');
+    }
+
     public function test_check_in_grants_the_shop_offline_window(): void
     {
         $token = $this->till();

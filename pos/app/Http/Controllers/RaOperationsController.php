@@ -686,6 +686,10 @@ class RaOperationsController extends Controller
             // Trade POS: a new counter sale respects the owner's Parts / Accessories / Device sales switches.
             // Website collections, verified card payments and linked replacements finish as they started.
             if($quotedPrices===null && $stripeAttempt===null && $originalReturnId===null){
+                // Trade POS invited shops: the inviting trader can pause this shop's free till for new counter sales.
+                if(\App\Services\RaTradeInvites::posPaused($shopId)){
+                    throw ValidationException::withMessages(['items'=>'New counter sales are paused for this shop by the trader who invited it. Your records and other services are not affected.']);
+                }
                 \App\Services\RaTradeLines::assertAllowed($shopId,$products->values());
             }
             $exchangeContext=$originalReturnId !== null
