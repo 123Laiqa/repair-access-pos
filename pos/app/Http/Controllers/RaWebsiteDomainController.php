@@ -51,7 +51,11 @@ final class RaWebsiteDomainController extends Controller
             throw ValidationException::withMessages(['domain' => 'This domain is already registered.']);
         }
         if (RaPortalHosts::reservedForPortal($domain) || in_array($domain, array_map([StorefrontTenant::class, 'normalise'], [parse_url((string) config('app.url'), PHP_URL_HOST) ?? '']), true)) {
-            throw ValidationException::withMessages(['domain' => 'This is the POS address and cannot be used for a shop website.']);
+            // Say which address it clashes with, so a website address registered by mistake as a POS address can be found.
+            $site = \App\Support\RaFrontendSites::installed() ? DB::table(\App\Support\RaFrontendSites::TABLE)->where('host', $domain)->first(['status', 'ra_shop_id']) : null;
+            throw ValidationException::withMessages(['domain' => $site
+                ? 'This address is registered as a shop POS address'.($site->status === 'active' ? '' : ' (switched off)').'. Ask Repair Access to remove it from POS addresses before using it for your website.'
+                : 'This is the POS address and cannot be used for a shop website.']);
         }
         DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $user->ra_shop_id, 'domain' => $domain,
             'display_name' => isset($data['display_name']) && trim($data['display_name']) !== '' ? trim($data['display_name']) : null,
