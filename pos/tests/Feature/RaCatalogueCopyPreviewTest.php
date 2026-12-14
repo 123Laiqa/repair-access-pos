@@ -82,4 +82,62 @@ class RaCatalogueCopyPreviewTest extends TestCase
         $this->artisan('ra:catalogue-copy-preview', ['from' => $this->to, 'to' => $this->to, 'branch' => $this->toBranch, '--out' => $this->out])->assertFailed();
         $this->assertFileDoesNotExist($this->out);
     }
+
+    private function preview(array $accept = []): string
+    {
+        $this->artisan('ra:catalogue-copy-preview', ['from' => $this->from, 'to' => $this->to, 'branch' => $this->toBranch, '--out' => $this->out, '--accept-reason' => $accept])
+            ->assertSuccessful();
+        return hash_file('sha256', $this->out);
+    }
+
+    public function test_owner_accepted_reason_becomes_ready_in_the_preview(): void
+    {
+        $this->artisan('ra:catalogue-copy-preview', ['from' => $this->from, 'to' => $this->to, 'branch' => $this->toBranch, '--out' => $this->out,
+            '--accept-reason' => ['unverified_default_quantity_10']])
+            ->expectsOutputToContain('Accepted by the owner: unverified_default_quantity_10')
+            ->expectsOutputToContain('Products: 19 · ready 13 · review 3 · excluded 2 · conflict 1')
+            ->expectsOutputToContain('Proposed opening units (ready rows only): 127')->assertSuccessful();
+    }
+
+    public function test_apply_needs_the_approved_file_and_copies_without_touching_the_source(): void
+    {
+        $sha = $this->preview(['unverified_default_quantity_10']);
+        $sourceProducts = DB::table('ra_products')->where('ra_shop_id', $this->from)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
+        $sourceStock = DB::table('ra_stocks')->where('ra_shop_id', $this->from)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
+        $args = ['preview' => $this->out, 'from' => $this->from, 'to' => $this->to, 'branch' => $this->toBranch];
+        $this->artisan('ra:catalogue-copy-apply', $args)->assertFailed();
+        $this->artisan('ra:catalogue-copy-apply', $args + ['--approved-sha' => str_repeat('a', 64)])->assertFailed();
+        file_put_contents($this->out, file_get_contents($this->out)."\nEXTRA,row");   // edited after approval
+        $this->artisan('ra:catalogue-copy-apply', $args + ['--approved-sha' => $sha])->assertFailed();
+        $this->assertSame(1, DB::table('ra_products')->where('ra_shop_id', $this->to)->count(), 'nothing applied from an edited file');
+
+        $sha = $this->preview(['unverified_default_quantity_10']);
+        $this->artisan('ra:catalogue-copy-apply', $args + ['--approved-sha' => $sha])
+            ->expectsOutputToContain('Copied 13 products and 127 opening units into shop #'.$this->to)->assertSuccessful();
+        $this->assertSame(14, DB::table('ra_products')->where('ra_shop_id', $this->to)->count());
+        $this->assertSame(127, (int) DB::table('ra_stocks')->where('ra_shop_id', $this->to)->where('ra_branch_id', $this->toBranch)->sum('quantity'));
+        $this->assertSame(0, DB::table('ra_products')->where('ra_shop_id', $this->to)->whereIn('sku', ['QA-WEB-CASE-01', 'CHG-1', 'IP16P-256-BLK-b', 'NOCAT-1', 'PHONE-1'])->count());
+        $this->assertSame('Target own', DB::table('ra_products')->where('ra_shop_id', $this->to)->where('sku', 'dup-1')->value('name'), 'target product untouched');
+        // Every new detail points at a category owned by the target shop.
+        $cats = DB::table('ra_catalog_product_details as d')->join('ra_catalog_categories as c', 'c.id', '=', 'd.category_id')
+            ->where('d.ra_shop_id', $this->to)->pluck('c.ra_shop_id')->unique()->values()->all();
+        $this->assertSame([(int) $this->to], array_map('intval', $cats));
+        // The source shop is exactly as it was: copy, not transfer.
+        $this->assertSame($sourceProducts, DB::table('ra_products')->where('ra_shop_id', $this->from)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all());
+        $this->assertSame($sourceStock, DB::table('ra_stocks')->where('ra_shop_id', $this->from)->orderBy('id')->get()->map(fn ($r) => (array) $r)->all());
+        $this->assertSame(0, DB::table('ra_stock_movements')->where('ra_shop_id', $this->from)->count());
+        $this->assertSame(1, DB::table('ra_audit_logs')->where('action', 'catalogue.copy_applied')->count());
+        // Repeating it creates nothing more.
+        $this->artisan('ra:catalogue-copy-apply', $args + ['--approved-sha' => $sha])->expectsOutputToContain('Copied 0 products and 0 opening units')->assertSuccessful();
+        $this->assertSame(14, DB::table('ra_products')->where('ra_shop_id', $this->to)->count());
+    }
+
+    public function test_apply_skips_rows_whose_source_count_changed_after_the_preview(): void
+    {
+        $sha = $this->preview();
+        DB::table('ra_stocks')->where('ra_product_id', DB::table('ra_products')->where('sku', 'CABLE-1')->value('id'))->update(['quantity' => 6]);
+        $this->artisan('ra:catalogue-copy-apply', ['preview' => $this->out, 'from' => $this->from, 'to' => $this->to, 'branch' => $this->toBranch, '--approved-sha' => $sha])
+            ->expectsOutputToContain('skipped CABLE-1: source_quantity_changed')->assertSuccessful();
+        $this->assertSame(1, DB::table('ra_products')->where('ra_shop_id', $this->to)->count());
+    }
 }

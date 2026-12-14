@@ -463,3 +463,24 @@ whether sole traders need a separate path; how long evidence is kept.
     preview (its sha256).
 - Tests: `RaCatalogueCopyPreviewTest` (2), plus 1 in
   `RaFrontendSiteFirstBranchTest`. Full suite: 2,038 passed.
+- **Owner's confirmation (via ChatGPT, 14:27/14:33): copy, do not transfer.**
+  - `ra:catalogue-copy-preview --accept-reason=unverified_default_quantity_10`
+    marks rows held back only for that reason as ready, once the owner
+    confirms those counts. The preview names the accepted reasons.
+  - `ra:catalogue-copy-apply {preview} {from} {to} {branch}
+    --approved-sha=<sha256>` runs only against the exact approved file;
+    an edited or different file is refused. It creates only the "ready"
+    rows, as new records owned by the target shop:
+    - product and detail fields, plus categories matched or created by name
+      in the target;
+    - opening stock at the target branch, with a `catalogue_copy_opening`
+      movement.
+  - The source shop is never changed (tested). Rows that need a device model
+    are skipped as `device_mapping_needed`, because device ids are
+    shop-specific.
+  - A SKU already in the target is skipped, and a row whose source count
+    changed since the preview is skipped. Repeating the apply creates
+    nothing. It is audited as `catalogue.copy_applied` with the preview
+    sha256.
+  - Customers, orders and payments are never read.
+  - Tests: `RaCatalogueCopyPreviewTest` (5).
