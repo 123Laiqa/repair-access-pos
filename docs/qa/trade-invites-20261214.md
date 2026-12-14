@@ -100,3 +100,22 @@ Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
   invited shop cannot book trade repairs.
 - Tests: `RaTradeInvitedRepairsTest` 3 tests. Full suite 1,974 passed (9,086 assertions).
 - Rollback: flag off restores the old directory and booking for everyone.
+
+## Brief update (14 Dec, 01:06): email-only invites and shared links
+
+- Invite form: only the email is needed; shop name, owner name and the rest
+  are optional. The owner reviews them and fills in what is missing at sign-up
+  (shop name and their name are required there).
+- No email: the invite becomes a shared link (`channel = share`). The trader
+  gets the one-time link plus a "Share on WhatsApp" button (`wa.me/?text=`):
+  WhatsApp opens with the message, the trader picks the recipient; Repair
+  Access sends nothing. The owner enters their sign-in email on the setup
+  page; existing accounts are refused. The server-issued 48-character code
+  (stored hashed, single use, expiring) links the shop to the right trader.
+- Same invite system for email and mobile. The Trade POS Admin mobile app's
+  WhatsApp share is scheduled after the Trade POS staging gate (with the
+  mobile builds); it needs a small JSON endpoint that creates an invite.
+- Migration `2026_12_14_200000_relax_ra_trade_invites` (additive): shop_name,
+  owner_name, email become nullable; adds `channel`. Rollback drops `channel`
+  only (columns stay nullable). migrate → rollback → migrate checked.
+- Tests: `RaTradeInvitesTest` now 8 tests. Full suite 1,976 passed (9,130 assertions).

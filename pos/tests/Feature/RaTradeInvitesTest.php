@@ -191,4 +191,53 @@ class RaTradeInvitesTest extends TestCase
         $this->assertSame('sent', DB::table('ra_trade_invites')->value('status'));
         $this->assertSame(0, DB::table('ra_trade_shop_links')->count());
     }
+
+    public function test_an_email_alone_is_enough_and_the_owner_completes_the_rest(): void
+    {
+        config(['ra_trade_invites.send_email' => true]);
+        Mail::fake();
+        $this->actingAs($this->owner)->post('/pos/invited-shops', ['email' => 'Only@Example.test'])->assertRedirect('/pos/invited-shops')->assertSessionHasNoErrors();
+        $invite = DB::table('ra_trade_invites')->first();
+        $this->assertSame('only@example.test', $invite->email);
+        $this->assertSame('email', $invite->channel);
+        $this->assertNull($invite->shop_name);
+        $this->actingAs($this->owner)->get('/pos/invited-shops')->assertOk()->assertSee('Owner adds at sign-up');
+
+        // the owner reviews the (empty) details and completes them; their sign-in email is the invited one
+        $token = Str::random(48);
+        DB::table('ra_trade_invites')->update(['token_hash' => hash('sha256', $token)]);
+        $this->guest()->get('/trade-invite/'.$token)->assertOk()->assertSee('Set up your shop')->assertSee('only@example.test');
+        $this->accept($token, ['shop_name' => '', 'email' => 'other@example.test'])->assertSessionHasErrors('shop_name');
+        $this->accept($token, ['email' => 'other@example.test'])->assertRedirect('/login');
+        $this->assertNotNull(User::where('email', 'only@example.test')->first(), 'an emailed invite keeps the invited address');
+        $this->assertNull(User::where('email', 'other@example.test')->first());
+        $this->assertSame('Sample High Street Repairs', DB::table('ra_trade_invites')->value('shop_name'));
+    }
+
+    public function test_a_shared_link_needs_no_email_and_links_the_shop_to_the_right_trader(): void
+    {
+        config(['ra_trade_invites.send_email' => true]);
+        Mail::fake();
+        $this->actingAs($this->owner)->post('/pos/invited-shops', ['shop_name' => 'Sample WhatsApp Shop'])->assertRedirect('/pos/invited-shops')->assertSessionHasNoErrors();
+        $link = session('invite_link');
+        $this->assertNotNull($link, 'a share invite always shows the link, even with email on');
+        Mail::assertNothingOutgoing();
+        $this->assertSame('share', DB::table('ra_trade_invites')->value('channel'));
+        $page = $this->actingAs($this->owner)->get('/pos/invited-shops')->assertOk()->assertSee('Shared link');
+        $this->actingAs($this->owner)->withSession(['invite_link' => $link])->get('/pos/invited-shops')->assertOk()
+            ->assertSee('https://wa.me/?text=', false)->assertSee(rawurlencode($link), false);
+
+        $token = Str::afterLast($link, '/');
+        $this->guest()->get('/trade-invite/'.$token)->assertOk()->assertSee('Set up Sample WhatsApp Shop')->assertSee('name="email"', false);
+        $this->accept($token, ['shop_name' => 'Sample WhatsApp Shop'])->assertSessionHasErrors('email');
+        $this->accept($token, ['shop_name' => 'Sample WhatsApp Shop', 'email' => 'owner'.$this->rival->id.'@example.test'])->assertSessionHasErrors('email'); // existing account
+        $this->accept($token, ['shop_name' => 'Sample WhatsApp Shop', 'email' => 'WhatsApp.Owner@Example.test'])->assertRedirect('/login');
+
+        $user = User::where('email', 'whatsapp.owner@example.test')->first();
+        $this->assertNotNull($user);
+        $this->assertSame($this->trader->id, (int) DB::table('ra_trade_shop_links')->where('ra_shop_id', $user->ra_shop_id)->value('trader_shop_id'));
+        $this->assertSame('whatsapp.owner@example.test', DB::table('ra_trade_invites')->value('email'));
+        $this->guest()->get('/trade-invite/'.$token)->assertNotFound(); // single use
+        $this->assertSame(0, DB::table('ra_shop_plans')->where('ra_shop_id', $user->ra_shop_id)->count());
+    }
 }
