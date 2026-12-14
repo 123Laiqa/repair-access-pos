@@ -145,3 +145,26 @@ Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
 - Tests: `RaTradeHistoryTest` 3 tests (two retailer/provider pairs, 60 orders),
   `RaTradeBuyingTest` updated. Full suite 1,979 passed (9,235 assertions).
 - No migration. Rollback: revert the commit.
+
+## Super Admin pricing for invited shops (addendum 14 Dec, 01:36)
+
+- Supersedes "always free". Super Admin page "Invited shop pricing"
+  (`/admin/invited-shop-pricing`): per trader, Can invite on/off and the core
+  POS monthly price of its invitations: Free £0, Discounted £10 or £15,
+  Standard £20, or Custom (up to £500/month). A trader with no setting may
+  invite for free, so nothing changes until Super Admin sets one.
+- Each invite keeps the price it was created with. Super Admin can change it on
+  one open invite (or put it back to the trader default). Traders see the price
+  but cannot set it; amounts posted by a trader are ignored.
+- The owner sees the exact amount and plain terms on the setup page before
+  accepting. Priced offers need a tick box. If the price changed after the page
+  was opened, acceptance is refused and the new price is shown.
+- Accepted price is kept on the trader link (`core_monthly_pence`,
+  `core_terms_accepted_at`) and never repriced: accepted invites cannot be
+  overridden, and a new trader default affects new invites only.
+- Recording only: no `ra_shop_plans` row, no billing, no charge. Existing plans
+  are untouched (asserted byte-for-byte). Website, marketing and app add-ons
+  are unchanged and separate.
+- Migration `2026_12_14_210000_create_ra_trade_invite_terms` (additive; rollback
+  checked).
+- Tests: `RaTradeInviteTermsTest` 5 tests. Full suite 1,984 passed (9,364 assertions).

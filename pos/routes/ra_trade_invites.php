@@ -23,6 +23,13 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeBuyingControl
     Route::post('/pos/invited-shops/orders/{id}/decision', 'decide')->whereNumber('id')->name('ra.trade-buying.decide');
 });
 
+// Super Admin pricing for invited shops (staging addendum 14 Dec).
+Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeInviteTermsController::class)->group(function () {
+    Route::get('/admin/invited-shop-pricing', 'index')->name('ra.trade-invite-terms.index');
+    Route::post('/admin/invited-shop-pricing/traders/{shopId}', 'trader')->whereNumber('shopId')->name('ra.trade-invite-terms.trader');
+    Route::post('/admin/invited-shop-pricing/invites/{id}', 'invite')->whereNumber('id')->name('ra.trade-invite-terms.invite');
+});
+
 Route::middleware('guest')->controller(RaTradeInvitesController::class)->group(function () {
     Route::get('/trade-invite/{token}', 'show')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:30,1')->name('ra.trade-invite.show');
     Route::post('/trade-invite/{token}', 'accept')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:10,1')->name('ra.trade-invite.accept');

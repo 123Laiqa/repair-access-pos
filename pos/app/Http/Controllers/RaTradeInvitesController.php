@@ -27,9 +27,10 @@ final class RaTradeInvitesController extends Controller
         $buying = \App\Services\RaTradeBuying::enabled();
         $priceLists = $buying ? \App\Services\RaPriceLists::lists($shop) : collect();
         $waiting = $buying ? \App\Services\RaTradeBuying::waiting($shop) : 0;
+        $terms = \App\Services\RaTradeInviteTerms::forTrader($shop);
         $traderName = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
         $repairProvider = DB::table('ra_trade_provider_applications')->where('ra_shop_id', $shop)->where('status', 'approved')->orderByDesc('id')->value('id');
-        return view('ra.trade-invites.index', compact('invites', 'links', 'newLink', 'emailing', 'buying', 'priceLists', 'waiting', 'repairProvider', 'traderName'));
+        return view('ra.trade-invites.index', compact('invites', 'links', 'newLink', 'emailing', 'buying', 'priceLists', 'waiting', 'repairProvider', 'traderName', 'terms'));
     }
 
     public function store(Request $request)
