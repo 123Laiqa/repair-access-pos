@@ -21,7 +21,9 @@
 @forelse($sites as $s)<tr>
 <td><a href="https://{{ $s->host }}/login" target="_blank" rel="noopener">{{ $s->host }}</a><div class="ra-muted">{{ $s->storefront_enabled ? 'POS + customer website' : 'POS only' }}@if($s->preview_only ?? false) · preview only (no requests)@endif · look v{{ $s->assets_version }}@if($s->notes) · {{ $s->notes }}@endif</div></td>
 <td>{{ $s->shop_name }}<div class="ra-muted">{{ $s->branch_name ?? 'first active branch' }}@if($s->shop_status !== 'approved') · shop not approved @endif</div></td>
-<td>{{ $s->status === 'active' ? 'On' : 'Off' }}</td>
+<td>{{ $s->status === 'active' ? 'On' : 'Off' }}@if($s->active_branches === 0)<div class="pill pending" data-not-ready>Not ready: no active branch</div>
+@elseif($s->main_inactive)<div class="pill pending" data-not-ready>Not ready: main branch is inactive</div>
+@endif</td>
 <td class="ra-muted">{{ $s->last_seen_at ? \Illuminate\Support\Carbon::parse($s->last_seen_at)->diffForHumans() : 'not yet' }}</td>
 <td><div class="ra-actions">
 <a class="btn" href="{{ route('ra.admin.frontend.package', $s->id) }}">Download package</a>
@@ -29,6 +31,16 @@
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ $s->storefront_enabled ? 'storefront_off' : 'storefront_on' }}">{{ $s->storefront_enabled ? 'Hide customer website' : 'Show customer website' }}</button></form>
 @if($s->storefront_enabled)<form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ ($s->preview_only ?? false) ? 'preview_off' : 'preview_on' }}">{{ ($s->preview_only ?? false) ? 'Take requests' : 'Preview only' }}</button></form>@endif
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="assets">Refresh look</button></form>
+@if($s->active_branches === 0)<details class="ra-first-branch"><summary class="btn">Add first branch</summary>
+<form method="POST" action="{{ route('ra.admin.frontend.first-branch', $s->id) }}" class="form-grid">@csrf
+<div class="field"><label>Branch name<input name="name" required maxlength="120"></label></div>
+<div class="field"><label>Address<input name="address" maxlength="190"></label></div>
+<div class="field"><label>Town<input name="city" maxlength="120"></label></div>
+<div class="field"><label>Postcode<input name="postcode" maxlength="12"></label></div>
+<div class="field"><label>Phone<input name="phone" maxlength="40"></label></div>
+<p class="ra-muted">Only for {{ $s->shop_name }}. It becomes the main branch for {{ $s->host }}.</p>
+<button class="btn">Add branch</button></form></details>
+@endif
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}" onsubmit="return confirm('Make a new key? The POS on {{ $s->host }} stops working until the new package is uploaded there.')">@csrf<button class="btn" name="action" value="rotate">New key</button></form>
 </div></td></tr>
 @empty<tr><td colspan="5">No shop addresses yet.</td></tr>@endforelse

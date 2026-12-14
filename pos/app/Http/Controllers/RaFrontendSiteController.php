@@ -36,6 +36,12 @@ final class RaFrontendSiteController extends Controller
         $sites = DB::table(RaFrontendSites::TABLE.' as f')->join('ra_shops as s', 's.id', '=', 'f.ra_shop_id')
             ->leftJoin('ra_branches as b', 'b.id', '=', 'f.default_branch_id')
             ->orderBy('f.host')->get(['f.*', 's.name as shop_name', 's.status as shop_status', 'b.name as branch_name']);
+        $activeCounts = DB::table('ra_branches')->whereIn('ra_shop_id', $sites->pluck('ra_shop_id'))->where('is_active', 1)->whereNull('deleted_at')
+            ->selectRaw('ra_shop_id, count(*) as n')->groupBy('ra_shop_id')->pluck('n', 'ra_shop_id');
+        foreach ($sites as $s) {
+            $s->active_branches = (int) ($activeCounts[$s->ra_shop_id] ?? 0);
+            $s->main_inactive = $s->default_branch_id && !DB::table('ra_branches')->where('id', $s->default_branch_id)->where('is_active', 1)->whereNull('deleted_at')->exists();
+        }
         $shops = DB::table('ra_shops')->where('status', 'approved')->orderBy('name')->get(['id', 'name']);
         $branches = DB::table('ra_branches')->whereIn('ra_shop_id', $shops->pluck('id'))->where('is_active', 1)->whereNull('deleted_at')
             ->orderBy('name')->get(['id', 'ra_shop_id', 'name'])->groupBy('ra_shop_id');
@@ -77,7 +83,9 @@ final class RaFrontendSiteController extends Controller
         ]);
         RaFrontendSites::forgetInstalled();
         $this->audit($u, (int) $data['ra_shop_id'], 'frontend_site.created', ['host' => $host, 'id' => $id]);
-        return redirect()->route('ra.admin.frontend')->with('message', $host.' added. Download its install package and upload it to the shop’s cPanel.');
+        $ready = DB::table('ra_branches')->where('ra_shop_id', $data['ra_shop_id'])->where('is_active', 1)->whereNull('deleted_at')->exists();
+        return redirect()->route('ra.admin.frontend')->with('message', $host.' added. Download its install package and upload it to the shop’s cPanel.'
+            .($ready ? '' : ' Not ready yet: this shop has no active branch. Add its first branch below before staff sign in.'));
     }
 
     public function update(Request $request, int $id)
@@ -108,6 +116,33 @@ final class RaFrontendSiteController extends Controller
             default => 'Saved.',
         };
         return redirect()->route('ra.admin.frontend')->with('message', $msg);
+    }
+
+    /**
+     * Creates the first active branch for the shop behind a POS address and makes it the address's main branch.
+     * Only while that shop has no active branch, so it can never add a second branch or touch another shop.
+     */
+    public function firstBranch(Request $request, int $id)
+    {
+        $u = $this->admin($request);
+        $site = DB::table(RaFrontendSites::TABLE)->where('id', $id)->first();
+        abort_unless($site, 404);
+        $d = $request->validate(['name' => 'required|string|max:120', 'address' => 'nullable|string|max:190', 'city' => 'nullable|string|max:120',
+            'postcode' => 'nullable|string|max:12', 'phone' => 'nullable|string|max:40']);
+        $shop = (int) $site->ra_shop_id;
+        $branch = DB::transaction(function () use ($d, $shop, $site, $u) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
+            $active = DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', true)->whereNull('deleted_at')->exists();
+            if ($active) throw ValidationException::withMessages(['name' => 'This shop already has an active branch. Choose it as the main branch instead.']);
+            $id = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $shop, 'name' => trim($d['name']), 'address' => $d['address'] ?? null,
+                'city' => $d['city'] ?? null, 'postcode' => isset($d['postcode']) ? strtoupper(trim($d['postcode'])) : null, 'phone' => $d['phone'] ?? null,
+                'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+            if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop)->whereNull('main_branch_id')->update(['main_branch_id' => $id]);
+            DB::table(RaFrontendSites::TABLE)->where('id', $site->id)->update(['default_branch_id' => $id, 'updated_at' => now()]);
+            $this->audit($u, $shop, 'frontend_site.first_branch', ['host' => $site->host, 'branch_id' => $id]);
+            return $id;
+        });
+        return redirect()->route('ra.admin.frontend')->with('message', 'First branch added (#'.$branch.') and set as the main branch for '.$site->host.'. Staff can sign in there now.');
     }
 
     private function branchFor(Request $request, int $shop): ?int

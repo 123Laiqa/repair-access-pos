@@ -417,3 +417,24 @@ whether sole traders need a separate path; how long evidence is kept.
   (currently refused); real full-page thumbnail images for each theme (a
   placeholder is shown until a manifest sets `thumbnail`); demo hosting and
   DNS on staging.
+
+## Follow-up: POS address for a shop with no branch (ChatGPT note 14 Dec 12:15–13:07)
+
+- Cause confirmed in code: `RaDedicatedStorefront::binding()` aborts with 404
+  when the shop behind a signed POS address has no active branch (or its chosen
+  main branch is inactive). It was reproduced in a test. On live, ChatGPT fixed
+  the address by adding the branch through the shop's own `/pos/branches`;
+  nothing was changed on live from here.
+- That address now answers **503 "This POS is being set up"** instead of
+  "not found".
+- **Super Admin → POS addresses:**
+  - each address shows "Not ready: no active branch" (or "main branch is
+    inactive");
+  - **Add first branch** creates the branch for that address's shop only, sets
+    it as the main branch and the shop's `main_branch_id` when that is empty,
+    and is audited;
+  - it is refused once the shop has an active branch;
+  - adding an address for a shop without a branch shows a "Not ready yet"
+    warning.
+- No migration. Tests: `RaFrontendSiteFirstBranchTest` (3). Full suite:
+  2,035 passed.
