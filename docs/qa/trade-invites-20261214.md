@@ -203,3 +203,28 @@ Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
   rollback checked).
 - Tests: `RaTradeExistingShopTest` 7 tests; one expected message in
   `RaTradeInvitesTest` updated. Full suite 1,991 passed (9,484 assertions).
+
+## Soft Access VAT on service invoices (brief 14 Dec, 03:08)
+
+- Super Admin → Commissions & billing → "Soft Access VAT on service
+  invoices". It is off by default and separate from each shop's VAT settings.
+  Settings: VAT number (UK formats, normalised) and the HMRC effective date of
+  registration. The rate is the standard 20%. Changes are audited
+  (`company_vat.changed`).
+- Fees and charges stay net. A new statement records the VAT rate and number
+  that apply on its issue date (UK time); `net_pence`, `vat_pence` and
+  `total_pence` follow from that. A £100 statement is £100 with VAT off and
+  £100 + £20 VAT = £120 with VAT on. £0 stays £0. VAT is rounded to the
+  nearest penny.
+- Issued statements are never re-rated. Switching VAT on or off, or changing
+  the date, does not touch existing statements. A waived charge recalculates
+  using the statement's own rate. The shop billing page shows Net / VAT /
+  Total and the VAT number when VAT applies.
+- Nothing is activated: no live VAT, no charges, no customer notifications.
+  Open point for review: an open statement issued before the effective date
+  stays without VAT even if charges are added after it. Confirm the tax-point
+  rule before going live.
+- Migration `2026_12_14_230000_add_soft_access_vat` (additive; rollback
+  checked).
+- Tests: `RaCompanyVatTest` (4 tests). Full suite: 1,995 passed (9,538
+  assertions).

@@ -41,7 +41,7 @@ class RaPlatformBillingController extends Controller
             ? DB::table('ra_trade_fee_rules')->whereNull('provider_application_id')->where('active', 1)->orderByDesc('effective_from')->first() : null;
         return view('ra.admin_platform_billing', ['stripe' => $this->billing->summary(), 'types' => RaPlatformBilling::TYPES, 'rules' => $rules,
             'shops' => $shops, 'charges' => $charges, 'statements' => $statements, 'period' => $period, 'tradeRule' => $tradeRules,
-            'webhookUrl' => route('ra.store.webhook')]);
+            'webhookUrl' => route('ra.store.webhook'), 'vat' => \App\Services\RaCompanyVat::available() ? \App\Services\RaCompanyVat::settings() : null]);
     }
 
     public function saveStripe(Request $r)
@@ -51,6 +51,16 @@ class RaPlatformBillingController extends Controller
             'webhook_secret' => 'nullable|string|max:255', 'charging_enabled' => 'nullable|boolean']);
         $this->billing->saveStripe($actor, $d + ['charging_enabled' => $r->boolean('charging_enabled')]);
         return back()->with('message', 'Stripe settings saved.');
+    }
+
+    public function saveVat(Request $r)
+    {
+        $actor = $this->admin($r);
+        $d = $r->validate(['vat_number' => 'nullable|string|max:30', 'effective_from' => 'nullable|date']);
+        $s = app(\App\Services\RaCompanyVat::class)->save($actor, $r->boolean('vat_enabled'), $d['vat_number'] ?? null, $d['effective_from'] ?? null);
+        return back()->with('message', $s->vat_enabled
+            ? 'VAT saved. New statements issued from '.\Carbon\Carbon::parse($s->effective_from)->format('j M Y').' add 20% VAT. Statements already issued are not changed.'
+            : 'VAT is off. New statements show net prices with no VAT. Statements already issued are not changed.');
     }
 
     public function check(Request $r)

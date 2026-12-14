@@ -21,6 +21,17 @@
 <form method="POST" action="{{ route('ra.admin.billing.check') }}" style="margin-top:10px">@csrf<button class="btn light" type="submit">Check connection</button>
 @if($stripe['last_check'])<span class="muted">{{ $stripe['last_check'] }} · {{ $stripe['last_checked_at'] }}</span>@endif</form></div>
 
+@if($vat)
+<div class="card" id="company-vat"><h2>Soft Access VAT on service invoices</h2>
+<p class="muted">VAT on what Repair Access charges shops (statements below). Separate from each shop's own VAT settings. Fees are entered net. When on, statements issued on or after the HMRC effective date add 20% VAT: £100 becomes £100 + £20 VAT = £120; £0 stays £0. Statements already issued keep the VAT they were issued with.</p>
+<form method="POST" action="{{ route('ra.admin.billing.vat') }}">@csrf
+<label><input type="checkbox" name="vat_enabled" value="1" @checked($vat->vat_enabled)> Soft Access is VAT registered: add VAT to new statements</label>
+<label>VAT number</label><input name="vat_number" value="{{ $vat->vat_number }}" placeholder="GB123456789" maxlength="30" autocomplete="off">
+<label>Effective date of registration (from HMRC)</label><input name="effective_from" type="date" value="{{ $vat->effective_from ? \Carbon\Carbon::parse($vat->effective_from)->format('Y-m-d') : '' }}">
+<button class="btn" type="submit">Save VAT</button></form>
+<p class="muted">Now: {{ $vat->vat_enabled ? 'VAT on (20%) from '.\Carbon\Carbon::parse($vat->effective_from)->format('j M Y').' · '.$vat->vat_number : 'VAT off: statements show net prices only' }}</p></div>
+@endif
+
 <div class="card" id="rules"><h2>2. Fees and commissions</h2>
 <p class="muted">Set a rate for all shops, then override it for any shop. A new rate starts at the time you choose and closes the previous one; it is never backdated and earlier charges are not recalculated. No rate = no charge.</p>
 <table><thead><tr><th>Fee</th><th>Applies to</th><th>All shops now</th></tr></thead><tbody>
@@ -52,7 +63,7 @@
 <td>@if(in_array($c->status,['open','billed']))<form method="POST" action="{{ route('ra.admin.billing.waive',$c->id) }}">@csrf<input name="reason" placeholder="Reason" required maxlength="500"><button class="btn light">Waive</button></form>@endif</td></tr>@empty<tr><td colspan="6">No charges for this month.</td></tr>@endforelse
 </tbody></table></div>
 
-<div class="card" id="statements"><h2>Statements</h2><table><thead><tr><th>Shop</th><th>Month</th><th>Total</th><th>Status</th><th>Paid</th></tr></thead><tbody>
-@forelse($statements as $s)<tr><td>{{ $s->shop_name }}</td><td>{{ $s->period }}</td><td>{{ $gbp($s->total_pence) }}</td><td>{{ $s->status }}</td><td>{{ $s->paid_at ?? '—' }}</td></tr>@empty<tr><td colspan="5">No statements yet.</td></tr>@endforelse
+<div class="card" id="statements"><h2>Statements</h2><table><thead><tr><th>Shop</th><th>Month</th><th>Net</th><th>VAT</th><th>Total</th><th>Status</th><th>Paid</th></tr></thead><tbody>
+@forelse($statements as $s)<tr><td>{{ $s->shop_name }}</td><td>{{ $s->period }}</td><td>{{ $gbp($s->net_pence ?? $s->total_pence) }}</td><td>{{ ($s->vat_rate_bps ?? null) !== null ? $gbp($s->vat_pence).' ('.($s->vat_rate_bps / 100).'%)' : 'No VAT' }}</td><td>{{ $gbp($s->total_pence) }}</td><td>{{ $s->status }}</td><td>{{ $s->paid_at ?? '—' }}</td></tr>@empty<tr><td colspan="7">No statements yet.</td></tr>@endforelse
 </tbody></table></div>
 @endsection
