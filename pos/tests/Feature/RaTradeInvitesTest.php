@@ -82,7 +82,7 @@ class RaTradeInvitesTest extends TestCase
     {
         Mail::fake();
         $this->actingAs($this->owner)->post('/pos/invited-shops', $this->details(['email' => $this->cashier->email]))
-            ->assertSessionHasErrors(['email' => 'This email already has a Repair Access account. Linking an existing shop to a trader is not available yet, so no invite was sent.']);
+            ->assertSessionHasErrors(['email' => 'This email belongs to a Repair Access account that is not an active shop owner, so no invite was sent. Invite the shop owner\'s email instead.']);
         $this->assertSame(0, DB::table('ra_trade_invites')->count());
 
         $this->invite();

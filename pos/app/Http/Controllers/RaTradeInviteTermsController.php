@@ -23,7 +23,7 @@ final class RaTradeInviteTermsController extends Controller
         $this->admin($request);
         $traders = DB::table('ra_shops as s')->leftJoin('ra_trade_invite_terms as t', 't.trader_shop_id', '=', 's.id')
             ->whereIn('s.business_mode', ['trade', 'both'])->where('s.status', 'approved')
-            ->orderBy('s.name')->get(['s.id', 's.name', 't.invites_allowed', 't.default_monthly_pence', 't.updated_at']);
+            ->orderBy('s.name')->get(['s.id', 's.name', 't.*', 's.id as id', 's.name as name']);
         $open = DB::table('ra_trade_invites as i')->join('ra_shops as s', 's.id', '=', 'i.trader_shop_id')->where('i.status', 'sent')
             ->orderByDesc('i.id')->limit(200)->get(['i.*', 's.name as trader_name']);
         $accepted = DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.ra_shop_id')->join('ra_shops as t', 't.id', '=', 'l.trader_shop_id')
@@ -35,7 +35,7 @@ final class RaTradeInviteTermsController extends Controller
     {
         $admin = $this->admin($request);
         $pence = RaTradeInviteTerms::pence($request->all());
-        app(RaTradeInviteTerms::class)->setTrader($admin, $shopId, $request->boolean('invites_allowed'), $pence);
+        app(RaTradeInviteTerms::class)->setTrader($admin, $shopId, $request->boolean('invites_allowed'), $pence, $request->boolean('sponsored_transfers_allowed'));
         return redirect()->route('ra.trade-invite-terms.index')->with('message', 'Saved. New invitations from this trader use '.RaTradeInviteTerms::label($pence)
             .'. Open invites keep their price unless you change them below; accepted shops are never repriced.');
     }

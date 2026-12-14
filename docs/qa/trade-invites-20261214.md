@@ -168,3 +168,38 @@ Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
 - Migration `2026_12_14_210000_create_ra_trade_invite_terms` (additive; rollback
   checked).
 - Tests: `RaTradeInviteTermsTest` 5 tests. Full suite 1,984 passed (9,364 assertions).
+
+## Existing-shop invites, sponsorship and exit (brief 14 Dec, 03:08)
+
+- Inviting the email of an existing shop's active owner now creates an
+  existing-shop invite (`kind = existing`, `target_shop_id`). The owner signs in
+  and accepts at `/pos/supplier-invite/{code}`; only the signed-in owner of that
+  shop with the invited email can open it (others 403/404). The new-shop
+  sign-up page refuses these codes.
+- Default is **supplier-only** (`ra_trade_shop_links.kind = supplier`): the
+  shop, its plan, add-ons, stock and users are unchanged (asserted with a
+  before/after snapshot). The trader cannot pause the till (refused), does not
+  see the shop's stock, and the shop keeps its own repair provider choice.
+- Refused: staff or inactive accounts, trade/both shops, a shop that already
+  has a supplier, the trader itself.
+- **Sponsored transfers**: a new per-trader Super Admin permission
+  (`ra_trade_invite_terms.sponsored_transfers_allowed`), off by default. Only
+  where it is on does the owner see a separate, unticked opt-in with the Super
+  Admin price. Sponsorship is rechecked at acceptance (permission withdrawn →
+  refused), needs the price to match, and a tick for a priced offer. It records
+  `core_monthly_pence` only: no plan row, no charge. The trader may then pause
+  or restore counter sales only; website, marketing, apps and paid add-ons stay
+  under Super Admin.
+- **Direct management**: owner-only page `/pos/trade-supplier` (nav "Trade
+  Supplier" when a link exists). With a confirm tick, the switch is immediate:
+  `kind = supplier`, till on, trader till control removed, recorded price
+  cleared, `direct_since`/`direct_by` stored, audited on both shops. No trader
+  or Super Admin approval. Account, records and paid services unchanged
+  (asserted). Also works for shops that signed up through an invite.
+- Not built (open decisions): billing start/cancellation notice, Super Admin
+  approval of new invited retailers, several traders per shop, sale/invoice on
+  trade acceptance.
+- Migration `2026_12_14_220000_add_trade_existing_shop_links` (additive;
+  rollback checked).
+- Tests: `RaTradeExistingShopTest` 7 tests; one expected message in
+  `RaTradeInvitesTest` updated. Full suite 1,991 passed (9,484 assertions).

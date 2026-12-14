@@ -23,6 +23,14 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeBuyingControl
     Route::post('/pos/invited-shops/orders/{id}/decision', 'decide')->whereNumber('id')->name('ra.trade-buying.decide');
 });
 
+// Existing shops: accept a supplier invite while signed in, see the supplier, switch back to direct management.
+Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeSupplierController::class)->group(function () {
+    Route::get('/pos/supplier-invite/{token}', 'invite')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:30,1')->name('ra.trade-supplier.invite');
+    Route::post('/pos/supplier-invite/{token}', 'accept')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:10,1')->name('ra.trade-supplier.accept');
+    Route::get('/pos/trade-supplier', 'show')->name('ra.trade-supplier.show');
+    Route::post('/pos/trade-supplier/direct', 'direct')->name('ra.trade-supplier.direct');
+});
+
 // Super Admin pricing for invited shops (staging addendum 14 Dec).
 Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeInviteTermsController::class)->group(function () {
     Route::get('/admin/invited-shop-pricing', 'index')->name('ra.trade-invite-terms.index');
