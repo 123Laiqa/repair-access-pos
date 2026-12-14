@@ -92,6 +92,11 @@ final class RaStorefrontThemes
             'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
             'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
             'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',
+            // Theme Shop (optional): gallery filters, the CSS variables branding may set, and a full-page thumbnail image.
+            'filters' => array_values(array_intersect(array_map('strval', (array) ($m['filters'] ?? [])), array_keys(RaThemeShop::FILTERS))),
+            'branding' => array_filter(array_intersect_key((array) ($m['branding'] ?? []), array_flip(['primary', 'dark', 'tint'])),
+                fn ($v) => is_string($v) && preg_match('/^--[a-z][a-z0-9-]{0,30}$/', $v)),
+            'thumbnail' => preg_match('/^[a-z0-9-]+\.(png|jpg|webp)$/', (string) ($m['thumbnail'] ?? '')) ? (string) $m['thumbnail'] : null,
         ];
     }
 

@@ -7,5 +7,9 @@
   "contract": "ra-storefront-v1",
   "template": "index.html",
   "status": "packaging",
-  "source": "SPT Manchester parts and accessories design, to be confirmed and packaged"
+  "source": "SPT Manchester parts and accessories design, to be confirmed and packaged",
+  "filters": [
+    "trade_website",
+    "trade_parts"
+  ]
 }

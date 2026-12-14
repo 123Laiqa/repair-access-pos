@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\RaStorefrontThemes;
+use App\Services\RaThemeShop;
 use App\Services\RaWebsiteSettings;
 use App\Services\StorefrontCatalogue;
 use App\Services\StorefrontHomeSections;
@@ -39,6 +40,13 @@ final class RaStorefrontThemesController extends Controller
     public function index(Request $r)
     {
         $u = $this->owner($r);
+        if (RaThemeShop::enabled()) {
+            $shop = (int) $u->ra_shop_id;
+            $filter = array_key_exists((string) $r->query('filter'), RaThemeShop::FILTERS) ? (string) $r->query('filter') : null;
+            return view('ra.website.theme-shop', ['cards' => array_values(RaThemeShop::catalogue()), 'filter' => $filter, 'filters' => RaThemeShop::FILTERS,
+                'branding' => RaThemeShop::branding($shop), 'fonts' => \App\Services\RaAppearance::FONTS, 'claim' => RaThemeShop::claimOf($shop), 'shop' => $shop,
+                'choice' => RaStorefrontThemes::choice($shop), 'publishEnabled' => RaStorefrontThemes::publishEnabled()]);
+        }
         $tab = $r->query('tab') === 'trade' ? 'trade' : 'retail';
         $all = RaStorefrontThemes::gallery();
         return view('ra.website.themes', [
@@ -73,6 +81,8 @@ final class RaStorefrontThemesController extends Controller
             .'Private preview of “'.e($t['name']).'” with your shop’s details. Orders and requests are switched off here.</div>';
         $html = preg_replace('~<body([^>]*)>~', '<body$1>'.$banner, $html, 1);
         $html = preg_replace('~<head([^>]*)>~', '<head$1><meta name="robots" content="noindex,nofollow">', $html, 1);
+        // Theme Shop: the shop's one branding draft is applied to every theme it previews.
+        if (RaThemeShop::enabled()) $html = self::withBranding($html, RaThemeShop::css($t, RaThemeShop::branding($shop)));
         return response($html)->header('Content-Type', 'text/html; charset=UTF-8')->header('X-Robots-Tag', 'noindex, nofollow')
             ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff')->header('Referrer-Policy', 'same-origin')
             ->header('Content-Security-Policy', "script-src 'nonce-{$nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; object-src 'none'");
@@ -117,6 +127,7 @@ final class RaStorefrontThemesController extends Controller
         $u = $this->owner($r);
         $d = $r->validate(['theme' => ['required', 'string', 'max:60'], 'version' => ['required', 'string', 'max:20']]);
         $t = $this->theme($d['theme'], $d['version']);
+        $this->notOthers((int) $u->ra_shop_id, $t['slug']);
         DB::table('ra_shop_themes')->updateOrInsert(['ra_shop_id' => $u->ra_shop_id], ['draft_theme' => $t['slug'], 'draft_version' => $t['version'],
             'updated_by' => $u->id, 'updated_at' => now(), 'created_at' => now()]);
         $this->audit($u, 'themes.chosen', ['theme' => $t['slug'], 'version' => $t['version']]);
@@ -130,6 +141,7 @@ final class RaStorefrontThemesController extends Controller
         $c = RaStorefrontThemes::choice((int) $u->ra_shop_id);
         abort_unless($c && $c->draft_theme, 409, 'Choose a theme first.');
         $t = $this->theme((string) $c->draft_theme, (string) $c->draft_version);
+        $this->notOthers((int) $u->ra_shop_id, $t['slug']);
         DB::table('ra_shop_themes')->where('id', $c->id)->update(['published_theme' => $t['slug'], 'published_version' => $t['version'],
             'published_at' => now(), 'published_by' => $u->id, 'updated_at' => now()]);
         $this->audit($u, 'themes.published', ['theme' => $t['slug'], 'version' => $t['version'], 'previous' => $c->published_theme ? $c->published_theme.'@'.$c->published_version : null]);
@@ -144,6 +156,84 @@ final class RaStorefrontThemesController extends Controller
             'published_at' => null, 'published_by' => null, 'updated_at' => now()]);
         $this->audit($u, 'themes.unpublished', []);
         return redirect()->route('ra.website.themes')->with('message', 'Your website is back on the standard design.');
+    }
+
+    /** A design another shop owns cannot be chosen or published here. */
+    private function notOthers(int $shop, string $slug): void
+    {
+        if (!RaThemeShop::enabled()) return;
+        $owner = DB::table('ra_theme_claims')->where('theme_slug', $slug)->value('ra_shop_id');
+        if ($owner && (int) $owner !== $shop) throw \Illuminate\Validation\ValidationException::withMessages(['theme' => 'This design belongs to another shop.']);
+    }
+
+    public static function withBranding(string $html, string $style): string
+    {
+        if ($style === '') return $html;
+        return str_contains($html, '</head>') ? preg_replace('~</head>~', $style.'</head>', $html, 1) : $style.$html;
+    }
+
+    // ---------- Theme Shop (brief 14 Dec 03:48) ----------
+
+    private function shopTheme(): void
+    {
+        abort_unless(RaThemeShop::enabled(), 404);
+    }
+
+    public function branding(Request $r)
+    {
+        $u = $this->owner($r);
+        $this->shopTheme();
+        $d = $r->validate(['logo_source' => 'required|in:website,upload,none', 'colour_mode' => 'required|in:theme,logo,manual',
+            'primary' => 'nullable|string|max:7', 'font' => 'required|string|max:20', 'logo' => 'nullable|file|max:1024']);
+        $b = app(RaThemeShop::class)->saveBranding((int) $u->ra_shop_id, $u->id, $d, $r->file('logo'));
+        $this->audit($u, 'themes.branding_saved', ['logo' => $b['logo_source'], 'colours' => $b['colour_mode'], 'font' => $b['font']]);
+        return back()->with('message', 'Branding saved. Every theme preview now uses it. Your website has not changed.'
+            .($b['adjusted'] ? ' Your colour was darkened slightly so button text stays readable.' : ''));
+    }
+
+    /** Full-page thumbnail: the theme's own image, or a simple generated card while none is packaged. */
+    public function thumbnail(Request $r, string $slug, string $version)
+    {
+        $this->owner($r);
+        $this->shopTheme();
+        $t = RaStorefrontThemes::find($slug, $version);
+        abort_unless($t, 404);
+        if ($t['thumbnail'] && is_file($t['dir'].'/'.$t['thumbnail'])) {
+            return response()->file($t['dir'].'/'.$t['thumbnail'], ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+        }
+        $name = e($t['name']);
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200" viewBox="0 0 600 1200"><rect width="600" height="1200" fill="#f4f8fd"/>'
+            .'<rect width="600" height="90" fill="#122c49"/><rect x="30" y="140" width="540" height="300" rx="18" fill="#dbe8f7"/>'
+            .'<text x="300" y="300" font-family="Arial,sans-serif" font-size="34" text-anchor="middle" fill="#122c49">'.$name.'</text>'
+            .'<rect x="30" y="480" width="255" height="200" rx="14" fill="#e6eef8"/><rect x="315" y="480" width="255" height="200" rx="14" fill="#e6eef8"/>'
+            .'<rect x="30" y="710" width="540" height="160" rx="14" fill="#e6eef8"/><rect x="30" y="900" width="255" height="200" rx="14" fill="#e6eef8"/>'
+            .'<rect x="315" y="900" width="255" height="200" rx="14" fill="#e6eef8"/><text x="300" y="1160" font-family="Arial,sans-serif" font-size="20" text-anchor="middle" fill="#6b7d90">Preview image coming soon</text></svg>';
+        return response($svg, 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'"]);
+    }
+
+    public function useForm(Request $r, string $slug, string $version)
+    {
+        $u = $this->owner($r);
+        $this->shopTheme();
+        $t = $this->theme($slug, $version);
+        $shop = (int) $u->ra_shop_id;
+        return view('ra.website.theme-use', ['t' => $t, 'shopName' => DB::table('ra_shops')->where('id', $shop)->value('name'),
+            'host' => DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->value('subdomain') ?? RaThemeShop::siteHost($shop),
+            'branding' => RaThemeShop::branding($shop), 'fonts' => \App\Services\RaAppearance::FONTS, 'claim' => RaThemeShop::claimOf($shop),
+            'owner' => DB::table('ra_theme_claims')->where('theme_slug', $slug)->value('ra_shop_id'), 'shop' => $shop,
+            'live' => ($c = RaStorefrontThemes::choice($shop)) && $c->published_theme ? $c->published_theme.'@'.$c->published_version : null]);
+    }
+
+    public function useTheme(Request $r, string $slug, string $version)
+    {
+        $u = $this->owner($r);
+        $this->shopTheme();
+        $r->validate(['confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm.']);
+        $t = $this->theme($slug, $version);
+        $out = app(RaThemeShop::class)->useTheme((int) $u->ra_shop_id, $u->id, $t);
+        return redirect()->route('ra.website.themes')->with('message', '“'.$t['name'].'” is now your design. Your site '.$out['site']->subdomain
+            .' is set up on staging only (no live address). Your current website has not changed: publish when you are ready.');
     }
 
     /** Same tenant binding as the shop's own address: its main (or first public) branch. */

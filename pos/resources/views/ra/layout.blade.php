@@ -164,6 +164,9 @@
     <!-- RA_W31_TIER_PRICING -->
     <a href="{{ route('ra.wholesale.tiers.review') }}" class="nav-link {{ request()->routeIs('ra.wholesale.tiers.review') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Pricing Reviews</a>
                 <div class="nav-label">Platform modules</div>
+                @if(Route::has('ra.admin.theme-catalogue') && \App\Services\RaThemeShop::enabled())
+                    <a href="{{ route('ra.admin.theme-catalogue') }}" class="nav-link {{ request()->routeIs('ra.admin.theme-catalogue*') ? 'active' : '' }}"><span class="nav-icon">🎨</span> Theme Catalogue</a>
+                @endif
                 @if(Route::has('ra.admin.verifications') && \App\Services\RaShopVerification::enabled())
                     <a href="{{ route('ra.admin.verifications') }}" class="nav-link {{ request()->routeIs('ra.admin.verifications*') ? 'active' : '' }}"><span class="nav-icon">✓</span> Shop Verification</a>
                 @endif

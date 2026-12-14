@@ -7,5 +7,14 @@
   "contract": "ra-storefront-v1",
   "template": "index.html",
   "status": "ready",
-  "source": "Approved V3 repair storefront design (Dec 2026); merchant logo, photo and place names removed by website/phonelabs-v3-live/build-theme.py"
+  "source": "Approved V3 repair storefront design (Dec 2026); merchant logo, photo and place names removed by website/phonelabs-v3-live/build-theme.py",
+  "filters": [
+    "retail_repair",
+    "retail_website"
+  ],
+  "branding": {
+    "primary": "--cyan",
+    "dark": "--deep",
+    "tint": "--ice"
+  }
 }
