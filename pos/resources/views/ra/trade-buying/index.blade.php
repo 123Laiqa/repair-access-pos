@@ -31,19 +31,10 @@
 @endif
 </div>
 
-<div class="card">
-<h2>Your trade orders</h2>
-@forelse($orders as $o)
-<div class="card" style="margin:8px 0">
-<strong>#{{ $o->id }}</strong> · {{ \Illuminate\Support\Carbon::parse($o->created_at)->format('j M H:i') }}
-<span class="pill {{ $o->status === 'accepted' ? 'approved' : ($o->status === 'requested' ? 'pending' : 'rejected') }}">{{ $o->status === 'requested' ? 'Waiting for '.$o->trader_name : ucfirst($o->status) }}</span>
-<div class="table-wrap"><table><tbody>
-@foreach($o->lines as $ln)<tr><td>{{ $ln->name }}</td><td>{{ $ln->quantity }} × {{ $money($ln->unit_price_pence) }}</td><td>{{ $money($ln->line_total_pence) }}</td></tr>@endforeach
-<tr><td colspan="2"><strong>Total</strong></td><td><strong>{{ $money($o->total_pence) }}</strong></td></tr>
-</tbody></table></div>
-@if($o->trader_note)<p class="tiny">{{ $o->trader_name }}: {{ $o->trader_note }}</p>@endif
-@if($o->status === 'requested')<form method="post" action="{{ route('ra.trade-buying.cancel', $o->id) }}">@csrf<button class="btn small secondary" type="submit">Cancel order</button></form>@endif
-</div>
+<div class="card" id="tb-recent">
+<h2>Your latest trade orders</h2>
+@forelse($recent as $o)<p>{{ \App\Services\RaTradeBuying::ref($o->id) }} · {{ \Illuminate\Support\Carbon::parse($o->created_at)->format('j M H:i') }} · {{ \App\Services\RaTradeBuying::STATUSES[$o->status] ?? $o->status }} · £{{ number_format($o->total_pence / 100, 2) }}</p>
 @empty<p class="empty">No orders yet.</p>@endforelse
+<a class="btn small secondary" href="{{ route('ra.trade-buying.sent') }}">All trade orders</a>
 </div>
 @endsection

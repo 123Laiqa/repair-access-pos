@@ -119,3 +119,29 @@ Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
   owner_name, email become nullable; adds `channel`. Rollback drops `channel`
   only (columns stay nullable). migrate → rollback → migrate checked.
 - Tests: `RaTradeInvitesTest` now 8 tests. Full suite 1,976 passed (9,130 assertions).
+
+## Trade order history and repair tracking (brief 14 Dec, 01:47)
+
+- Reuses the PR 74 order record and reference (`#id`) and statuses; no second
+  order record, catalogue search unchanged.
+- New pages, same shared view: Retail POS "Trade orders sent"
+  (`/pos/trade-buying/orders`) and Trade POS "Trade orders received"
+  (`/pos/invited-shops/orders`). Full paginated history (25 a page, newest
+  first, no cap); search by reference (`#42` or `42`); filters for status and
+  date range, alone or together; invalid filters are ignored; filters stay on
+  when paging. The Trade Buying page shows the latest 5 with a link; the
+  Invited shops page shows how many are waiting with a link.
+- Each order shows the same reference, items, kept prices and current status on
+  both sides, with a dated timeline: sent (buyer's note), accepted/declined
+  (trader's note), cancelled. Both notes are written for the other side; there
+  are no internal notes on orders.
+- Trade repair tracking: verified, no visibility gap found. The retailer and
+  its provider see the same job reference and the same dated events and notes
+  after provider updates; the outgoing/incoming lists and status filter work;
+  the unrelated pair gets 403. No code change. Existing behaviour to note: a
+  status update queues an email to the retailer's owner in
+  `ra_trade_mail_outbox` (trade party, not a customer), as before.
+- Tracking creates no sale, stock, invoice or customer record (asserted).
+- Tests: `RaTradeHistoryTest` 3 tests (two retailer/provider pairs, 60 orders),
+  `RaTradeBuyingTest` updated. Full suite 1,979 passed (9,235 assertions).
+- No migration. Rollback: revert the commit.
