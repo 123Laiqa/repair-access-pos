@@ -94,6 +94,9 @@ final class RaDedicatedStorefront
             $branches->where('id', $d->default_branch_id);
         }
         $d->branch_id = $branches->orderBy('id')->value('id');
+        // A shop POS address whose shop has no active branch yet (for example a shop created by Super Admin) is not ready.
+        // Say so plainly instead of "not found"; Super Admin adds the first branch on POS addresses.
+        abort_if(!$d->branch_id && $site !== null, 503, 'This POS is being set up. The shop needs its first branch before staff can sign in here.');
         abort_unless($d->branch_id, 404);
         $d->host = RaStaffPortalOrigin::publicHost();
         $request->attributes->set(self::BINDING, $d);
