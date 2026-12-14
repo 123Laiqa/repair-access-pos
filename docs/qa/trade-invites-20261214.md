@@ -278,3 +278,45 @@ Supersedes the earlier one-supplier rule and the unrestricted switch back to dir
 - Tests: `RaTradeCategoryAccessTest` (6) and `RaTradeNotifyTest` (4). Updated:
   `RaTradeExistingShopTest` (+1 no-switch test), `RaTradeBuyingTest` and
   `RaTradeInvitesTest`. Full suite: 2,006 passed (9,644 assertions).
+
+## Batch: subscription lifecycle (brief 14 Dec 03:39)
+
+- **Schedule `advance_v2`** (`RA_TRIAL_SCHEDULE`, default `advance_v2`; set
+  `monthly_v1` to keep the old monthly trial). Plans that already exist keep
+  `monthly_v1` and are not touched by the new runner.
+- **Trial and first payment.** 30 free days. Nothing is charged if the shop
+  cancels by day 7. On day 8, £20 is collected in advance for days 31–60.
+  The pricing, signup, payment and welcome pages show the exact collection
+  date, the service period and the cancellation terms before signup.
+- **Cancelling before the trial ends.** If the £20 was collected, it is
+  refunded once (keyed `ra-refund-{id}`). Retries and renewals stop, and access
+  continues to day 30. A late bank confirmation for a cancelled period is
+  refunded once, and repeated callbacks change nothing.
+- **After the trial.** Cancelling needs 30 days' notice, and the page shows
+  the exact end date. A period that starts before the notice ends is still
+  collected; nothing is collected after it.
+- **Renewals.** Collected 10 days before each 30-day period. A failed payment
+  is retried every 5 days while it is still due, with no retry limit or grace
+  period invented. Each attempt has one fixed idempotency key. The shop owner
+  is emailed each result through the `ra_trial.mailer` (sandbox only).
+- **Manage Subscriptions** (`/pos/subscriptions`, owner only):
+  - core plan, next payment, upgrade or downgrade from the next period, and
+    cancellation with the outcome shown first;
+  - paid add-ons with 30 days' notice (recorded only, nothing sent to the
+    provider);
+  - the Soft Access VAT setting is reused and stays off by default.
+- **Gateways.** New `PlanRefundGateway`. The simulated gateway is used on
+  staging; Stripe refunds only run in the plan's own mode, with an
+  idempotency key. Nothing live is charged or refunded.
+- Migration: `2026_12_14_260000_subscription_lifecycle`. It is additive, and
+  its rollback was checked.
+- Tests: `RaSubscriptionsTest` (11), covering dates, the day-7 no-charge
+  cancel, day 8 and renewals, a single refund, retries, double callbacks,
+  notice, plan change, add-ons and role checks, emails, and v1 plans left
+  untouched. `RaTrialSignupTest` is pinned to `monthly_v1`. Full suite:
+  2,017 passed (9,716 assertions).
+- Rollback: set `RA_TRIAL_SCHEDULE=monthly_v1`, or run `migrate:rollback
+  --step=1` and restore the files listed in the overlay's BEFORE file.
+- Open for review: 30-day periods vs calendar months; whether a period that
+  starts during the notice is charged in full or in part; the failed-payment
+  stop and grace rules; and add-on cancellation through the provider.

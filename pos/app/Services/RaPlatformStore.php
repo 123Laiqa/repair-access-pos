@@ -116,6 +116,11 @@ final class RaPlatformStore
             if (RaTrialSignup::enabled()) app(RaTrialSignup::class)->confirmAndProvision($object['metadata']['ra_trial_signup'], (string) ($object['id'] ?? ''));
             return;
         }
+        // Plan payments confirmed or failed later by the bank (advance_v2 subscriptions). Repeats change nothing.
+        if (in_array($type, ['payment_intent.succeeded', 'payment_intent.payment_failed'], true) && is_string($object['metadata']['ra_plan_charge'] ?? null)) {
+            if (RaTrialBilling::enabled()) app(RaSubscriptions::class)->callback((string) ($object['id'] ?? ''), $type === 'payment_intent.succeeded' ? 'succeeded' : 'failed');
+            return;
+        }
         if ($this->handleGrowth($type, $object)) return;
         if ($type === 'checkout.session.completed') {
             $id = (int) ($object['metadata']['ra_platform_subscription_id'] ?? $object['client_reference_id'] ?? 0);

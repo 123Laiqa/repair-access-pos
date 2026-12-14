@@ -23,6 +23,19 @@ return [
     'retry_days' => [3, 4],
     'monthly_pence' => (int) env('RA_TRIAL_MONTHLY_PENCE', 2000),
     'free_months' => 1,
+    // Brief 14 Dec (03:39) for new direct shops ('advance_v2'): 30 free days; cancel in the first 7 days and pay nothing;
+    // otherwise £20 is collected on day 8 in advance for days 31–60 (refunded once if cancelled within the first 30 days);
+    // renewals are collected 10 days before each period and a failure is retried every 5 days while still due;
+    // after the trial, cancellation needs 30 days' notice. Existing plans keep 'monthly_v1'.
+    'schedule' => env('RA_TRIAL_SCHEDULE', 'advance_v2'),
+    'trial_days' => 30,
+    'no_charge_days' => 7,
+    'period_days' => 30,
+    'renewal_lead_days' => 10,
+    'retry_every_days' => 5,
+    'notice_days' => 30,
+    // Core POS plans an owner can move between in Manage Subscriptions. Only one exists today.
+    'core_plans' => ['pos_monthly' => ['name' => 'Repair Access POS', 'monthly_pence' => (int) env('RA_TRIAL_MONTHLY_PENCE', 2000)]],
     'terms_version' => '2026-12-10',
     'token_ttl_hours' => 48,
     'reserved_slugs' => ['admin', 'api', 'app', 'auth', 'billing', 'demo', 'features', 'help', 'login', 'logout', 'mail',

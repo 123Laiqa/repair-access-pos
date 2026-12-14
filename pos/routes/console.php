@@ -177,6 +177,7 @@ Artisan::command('ra:trial-billing {--dry-run} {--date=}', function () {
     $day = $this->option('date') ? \Carbon\CarbonImmutable::parse($this->option('date'), 'Europe/London')->startOfDay() : null;
     if ($day && !$this->option('dry-run') && $day->gt(\App\Services\RaTrialBilling::today())) { $this->error('A future date can only be used with --dry-run.'); return 1; }
     $rows = app(\App\Services\RaTrialBilling::class)->run($day, (bool) $this->option('dry-run'));
+    $rows = array_merge($rows, app(\App\Services\RaSubscriptions::class)->run($day ?? \App\Services\RaTrialBilling::today(), (bool) $this->option('dry-run')));
     foreach ($rows as $r) $this->line("shop {$r['shop']} · {$r['period']} · {$r['status']}".($r['error'] ? " · {$r['error']}" : ''));
     $this->info(count($rows).' plan(s) '.($this->option('dry-run') ? 'due' : 'processed').'.');
     return 0;

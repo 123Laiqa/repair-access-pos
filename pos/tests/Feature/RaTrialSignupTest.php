@@ -22,7 +22,8 @@ class RaTrialSignupTest extends TestCase
     {
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-12-10 10:00', 'Europe/London'));
-        config(['ra_trial.enabled' => true, 'ra_trial.show_test_links' => true, 'ra_trial.mailer' => 'array', 'ra_trial.gateway' => 'auto']);
+        // These tests cover the original monthly schedule (existing plans); RaSubscriptionsTest covers the advance schedule.
+        config(['ra_trial.enabled' => true, 'ra_trial.show_test_links' => true, 'ra_trial.mailer' => 'array', 'ra_trial.gateway' => 'auto', 'ra_trial.schedule' => 'monthly_v1']);
     }
 
     protected function tearDown(): void

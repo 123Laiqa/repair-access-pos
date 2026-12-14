@@ -36,7 +36,20 @@ final class RaTrialSignup
     public static function firstChargeOn(?CarbonImmutable $from = null): CarbonImmutable
     {
         $from ??= CarbonImmutable::now('Europe/London');
+        if (self::advance()) return RaSubscriptions::dates($from)['first_collect'];   // day 8, in advance for days 31–60
         return $from->startOfDay()->addMonthsNoOverflow((int) config('ra_trial.free_months', 1));
+    }
+
+    /** New direct shops use the 30-day trial with an advance payment (brief 14 Dec, 03:39). */
+    public static function advance(): bool
+    {
+        return config('ra_trial.schedule') === RaSubscriptions::SCHEDULE && RaSubscriptions::available();
+    }
+
+    /** Dates shown before signup for a shop starting on $from (advance schedule). */
+    public static function advanceDates(?CarbonImmutable $from = null): array
+    {
+        return RaSubscriptions::dates($from ?? CarbonImmutable::now('Europe/London'));
     }
 
     public static function normaliseSlug(string $value): string
@@ -192,7 +205,9 @@ final class RaTrialSignup
             $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main branch', 'email' => $s->email, 'phone' => $s->phone, 'is_active' => true]);
             if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
             $first = CarbonImmutable::parse($s->first_charge_on ?: self::firstChargeOn()->toDateString());
-            DB::table('ra_shop_plans')->insert(['ra_shop_id' => $shop->id, 'plan' => 'pos_monthly', 'status' => 'trialing',
+            // Advance schedule: the dates the owner was shown, counted from the day the collection date was set (day 8 = start + 7).
+            $v2 = self::advance() ? RaSubscriptions::planColumns($first->subDays((int) config('ra_trial.no_charge_days'))) : [];
+            DB::table('ra_shop_plans')->insert($v2 + ['ra_shop_id' => $shop->id, 'plan' => 'pos_monthly', 'status' => 'trialing',
                 'monthly_pence' => $s->monthly_pence, 'trial_ends_on' => $first->subDay()->toDateString(), 'first_charge_on' => $first->toDateString(),
                 'payment_gateway' => $s->payment_gateway, 'payment_mode' => self::modeOf((string) $s->payment_gateway),
                 'payment_method_ref' => $s->payment_method_ref, 'payment_method_label' => $s->payment_method_label]
@@ -215,6 +230,15 @@ final class RaTrialSignup
         if (!$claimed) return;
         $first = CarbonImmutable::parse($signup->first_charge_on)->format('j F Y');
         $price = '£'.number_format($signup->monthly_pence / 100, 2);
+        if (self::advance()) {
+            $d = RaSubscriptions::dates(CarbonImmutable::parse($signup->first_charge_on)->subDays((int) config('ra_trial.no_charge_days')));
+            $this->mail($signup->email, 'Welcome to Repair Access',
+                "Hello {$signup->owner_name},\n\n{$signup->shop_name} is ready. Sign in at ".route('ra.login')." with this email.\n\n"
+                ."Your 30-day free trial runs to {$d['trial_end']->format('j F Y')}. Cancel by {$d['no_charge_until']->format('j F Y')} and you pay nothing.\n"
+                ."Otherwise on {$first} we collect {$price} in advance for {$d['first_period_start']->format('j F Y')} to {$d['first_period_end']->format('j F Y')}. "
+                ."If you cancel by {$d['trial_end']->format('j F Y')} it is refunded.\n");
+            return;
+        }
         $this->mail($signup->email, 'Welcome to Repair Access',
             "Hello {$signup->owner_name},\n\n{$signup->shop_name} is ready. Sign in at ".route('ra.login')." with this email.\n\n"
             ."Your free month runs until the day before {$first}. From {$first} the POS plan is {$price} a month unless you cancel before then.\n"

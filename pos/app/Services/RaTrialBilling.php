@@ -58,6 +58,7 @@ final class RaTrialBilling
         $day ??= self::today();
         $out = [];
         $plans = DB::table('ra_shop_plans')->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
+            ->when(RaSubscriptions::available(), fn ($q) => $q->where('schedule', '!=', RaSubscriptions::SCHEDULE))   // advance_v2 plans: RaSubscriptions
             ->whereRaw('coalesce(next_charge_on, first_charge_on) <= ?', [$day->toDateString()])->orderBy('id')->get();
         foreach ($plans as $plan) {
             $c = DB::table('ra_shop_plan_charges')->where('ra_shop_id', $plan->ra_shop_id)->where('period_start', self::dueOn($plan)->toDateString())->first();
@@ -86,7 +87,7 @@ final class RaTrialBilling
         // 1. Claim this period's payment row (only one process can).
         $claim = DB::transaction(function () use ($shop, $day) {
             $plan = DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->lockForUpdate()->first();
-            if (!$plan || $plan->cancelled_at || !in_array($plan->status, ['trialing', 'active', 'past_due'], true)) return null;
+            if (!$plan || $plan->cancelled_at || !in_array($plan->status, ['trialing', 'active', 'past_due'], true) || RaSubscriptions::isV2($plan)) return null;
             $period = self::dueOn($plan);
             if ($period->gt($day)) return null;
             DB::table('ra_shop_plan_charges')->insertOrIgnore(['ra_shop_id' => $shop, 'period_start' => $period->toDateString(),
@@ -161,6 +162,7 @@ final class RaTrialBilling
 
     public function cancel(int $shop, int $actor): void
     {
+        if (RaSubscriptions::isV2($this->plan($shop))) { app(RaSubscriptions::class)->cancel($shop, $actor); return; }
         $n = DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->whereNull('cancelled_at')
             ->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancelled_by' => $actor, 'updated_at' => now()]);
         if (!$n) throw ValidationException::withMessages(['plan' => 'This plan is already cancelled.']);
