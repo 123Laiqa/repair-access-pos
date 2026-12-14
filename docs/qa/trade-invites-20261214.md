@@ -58,3 +58,27 @@ Brief: "APPROVED staging: Trade POS invited shops first, then pending mobile app
 Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
 `php artisan migrate:rollback --step=1` (drops `ra_trade_invites` and
 `ra_trade_shop_links`; shops/users already created stay).
+
+## Batch 2: trade buying from the inviting trader
+
+- Flag `RA_TRADE_BUYING_ENABLED` (default off; needs `RA_TRADE_INVITES_ENABLED`).
+- Trader, on "Invited shops": per shop, tick Parts / Accessories / Devices
+  (all off until ticked) and pick one of its own active named price lists
+  (`ra_price_lists`). No list = trader's trade price, or retail if none.
+- Invited shop owner/manager: "Trade Buying" page lists only the inviting
+  trader's active products in the ticked lines, at that shop's price, with
+  In stock / Ask (quantities not shown). Sends an order request.
+- Order: routed to the inviting trader; each line tagged part / accessory /
+  device; unit price and list name kept on the order. Same request key on
+  retry returns the first order. Trader accepts or declines with a note;
+  buyer can cancel until answered.
+- Nothing else: no stock movement, sale, invoice or payment. Trader's retail
+  and trade prices and its own counter are unchanged. Open wholesale
+  marketplace unchanged (decision flagged).
+- Cross-trader: another trader cannot set offers, see or answer orders; a
+  shop cannot order another trader's product, an inactive product or an
+  un-ticked line; orders stop when the trader is no longer approved/trade.
+- Tests: `RaTradeBuyingTest` 6 tests. Full suite 1,971 passed (9,053 assertions).
+- Rollback: flag off, or `migrate:rollback --step=1`
+  (`2026_12_14_190000_create_ra_trade_buying`: drops the two order tables and
+  the offer columns). Checked migrate → rollback → migrate on SQLite.

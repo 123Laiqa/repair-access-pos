@@ -24,7 +24,10 @@ final class RaTradeInvitesController extends Controller
         [$invites, $links] = RaTradeInvites::forTrader($shop);
         $newLink = session('invite_link');
         $emailing = (bool) config('ra_trade_invites.send_email');
-        return view('ra.trade-invites.index', compact('invites', 'links', 'newLink', 'emailing'));
+        $buying = \App\Services\RaTradeBuying::enabled();
+        $priceLists = $buying ? \App\Services\RaPriceLists::lists($shop) : collect();
+        $orders = $buying ? \App\Services\RaTradeBuying::orders('trader_shop_id', $shop) : collect();
+        return view('ra.trade-invites.index', compact('invites', 'links', 'newLink', 'emailing', 'buying', 'priceLists', 'orders'));
     }
 
     public function store(Request $request)

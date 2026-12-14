@@ -12,6 +12,15 @@ Route::middleware('auth')->controller(RaTradeInvitesController::class)->group(fu
     Route::post('/pos/invited-shops/{shopId}/pos', 'pos')->whereNumber('shopId')->name('ra.trade-invites.pos');
 });
 
+// Batch 2: trade buying from the inviting trader. Off unless RA_TRADE_BUYING_ENABLED is set as well.
+Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeBuyingController::class)->group(function () {
+    Route::get('/pos/trade-buying', 'index')->name('ra.trade-buying.index');
+    Route::post('/pos/trade-buying/orders', 'store')->middleware('throttle:30,1')->name('ra.trade-buying.store');
+    Route::post('/pos/trade-buying/orders/{id}/cancel', 'cancel')->whereNumber('id')->name('ra.trade-buying.cancel');
+    Route::post('/pos/invited-shops/{shopId}/offer', 'offer')->whereNumber('shopId')->name('ra.trade-buying.offer');
+    Route::post('/pos/invited-shops/orders/{id}/decision', 'decide')->whereNumber('id')->name('ra.trade-buying.decide');
+});
+
 Route::middleware('guest')->controller(RaTradeInvitesController::class)->group(function () {
     Route::get('/trade-invite/{token}', 'show')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:30,1')->name('ra.trade-invite.show');
     Route::post('/trade-invite/{token}', 'accept')->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:10,1')->name('ra.trade-invite.accept');

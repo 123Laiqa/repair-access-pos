@@ -410,6 +410,7 @@
                 <div class="nav-label">Management</div>
                 @if(in_array(auth()->user()->ra_role,['owner','manager'],true))
                     <a href="{{ route('ra.repair.settings') }}" class="nav-link {{ request()->routeIs('ra.repair.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Repair Methods</a>
+                    @if(\Illuminate\Support\Facades\Route::has('ra.trade-buying.index') && \App\Services\RaTradeBuying::enabled() && \App\Services\RaTradeInvites::link((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.trade-buying.index') }}" class="nav-link {{ request()->routeIs('ra.trade-buying*') ? 'active' : '' }}"><span class="nav-icon">⇩</span> Trade Buying</a>@endif
                     @if(auth()->user()->ra_role === 'owner')
                     @if(\Illuminate\Support\Facades\Route::has('ra.migration.index'))<a href="{{ route('ra.migration.index') }}" class="nav-link {{ request()->routeIs('ra.migration.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Migration review</a>@endif
                     <a data-ra-counter-settings href="{{ route('ra.counter.settings') }}" class="nav-link {{ request()->routeIs('ra.counter.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Counter Preferences</a>
