@@ -273,6 +273,7 @@ require __DIR__ . '/ra_privacy_lock.php';
 require __DIR__ . '/ra_appearance.php';
 require __DIR__ . '/ra_plan.php';
 require __DIR__ . '/ra_trade_pos.php';
+require __DIR__ . '/ra_trade_invites.php';
 require __DIR__ . '/ra_storefront_themes.php';
 require __DIR__ . '/ra_live_support.php';
 require __DIR__ . '/ra_website_renewal.php';

@@ -1,0 +1,243 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\RaBranch;
+use App\Models\RaShop;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Validator;
+
+/**
+ * Trade POS invited shops: a trader invites a retailer, the owner sets up their own account from a
+ * single-use link, and the shop gets the core POS free (no plan row, so nothing is ever charged).
+ * The trader can pause and restore the invited shop's own till and new counter sales; nothing else.
+ */
+final class RaTradeInvites
+{
+    public const MANAGERS = ['owner', 'manager'];
+
+    public static function enabled(): bool
+    {
+        return (bool) config('ra_trade_invites.enabled') && Schema::hasTable('ra_trade_invites');
+    }
+
+    /** A trader is an approved shop that sells to the trade. */
+    public static function isTrader(int $shop): bool
+    {
+        return DB::table('ra_shops')->where('id', $shop)->where('status', 'approved')
+            ->whereIn('business_mode', ['trade', 'both'])->exists();
+    }
+
+    public static function validateInvite(array $in): array
+    {
+        $d = Validator::make($in, [
+            'shop_name' => 'required|string|max:160', 'owner_name' => 'required|string|max:100',
+            'email' => 'required|email:rfc|max:190', 'phone' => 'nullable|string|max:40',
+            'address' => 'nullable|string|max:255', 'city' => 'nullable|string|max:100', 'postcode' => 'nullable|string|max:20',
+        ])->validate();
+        $d['email'] = strtolower(trim($d['email']));
+        foreach (['shop_name', 'owner_name', 'phone', 'address', 'city', 'postcode'] as $k) $d[$k] = trim((string) ($d[$k] ?? '')) ?: null;
+        return $d;
+    }
+
+    private static function open($q)
+    {
+        return $q->where('status', 'sent')->where('expires_at', '>', now());
+    }
+
+    /** Refuses duplicates: an existing account, or a live invite from another trader. */
+    private static function checkEmail(int $trader, string $email, ?int $exceptInvite = null): void
+    {
+        if (User::withTrashed()->whereRaw('lower(email) = ?', [$email])->exists()) {
+            throw ValidationException::withMessages(['email' => 'This email already has a Repair Access account. Linking an existing shop to a trader is not available yet, so no invite was sent.']);
+        }
+        $other = self::open(DB::table('ra_trade_invites')->where('email', $email))->when($exceptInvite, fn ($q) => $q->where('id', '!=', $exceptInvite))->first();
+        if ($other && (int) $other->trader_shop_id !== $trader) {
+            throw ValidationException::withMessages(['email' => 'Another trader has already invited this email. A shop can have only one inviting trader for now.']);
+        }
+        if ($other) throw ValidationException::withMessages(['email' => 'You have already invited this email. Use Resend on the invite instead.']);
+    }
+
+    /** @return array{0:object,1:string} the invite and its setup link */
+    public function invite(int $trader, int $actor, array $in): array
+    {
+        $d = self::validateInvite($in);
+        return DB::transaction(function () use ($trader, $actor, $d) {
+            DB::table('ra_shops')->where('id', $trader)->lockForUpdate()->first();
+            self::checkEmail($trader, $d['email']);
+            $token = Str::random(48);
+            $id = DB::table('ra_trade_invites')->insertGetId($d + ['trader_shop_id' => $trader, 'invited_by' => $actor, 'status' => 'sent',
+                'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::days()), 'sent_at' => now(), 'send_count' => 1,
+                'created_at' => now(), 'updated_at' => now()]);
+            self::audit($actor, $trader, 'trade_invite.sent', ['invite_id' => $id]);
+            $invite = DB::table('ra_trade_invites')->find($id);
+            $link = route('ra.trade-invite.show', ['token' => $token]);
+            DB::afterCommit(fn () => $this->deliver($invite, $link));
+            return [$invite, $link];
+        });
+    }
+
+    /** A new link replaces the old one, which stops working. */
+    public function resend(int $trader, int $actor, int $id): array
+    {
+        return DB::transaction(function () use ($trader, $actor, $id) {
+            $invite = DB::table('ra_trade_invites')->where('id', $id)->where('trader_shop_id', $trader)->lockForUpdate()->first();
+            abort_unless($invite, 404);
+            if ($invite->status !== 'sent') throw ValidationException::withMessages(['invite' => 'Only an invite that has not been accepted or cancelled can be sent again.']);
+            self::checkEmailForResend($trader, $invite);
+            $token = Str::random(48);
+            DB::table('ra_trade_invites')->where('id', $id)->update(['token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::days()),
+                'sent_at' => now(), 'send_count' => (int) $invite->send_count + 1, 'updated_at' => now()]);
+            self::audit($actor, $trader, 'trade_invite.resent', ['invite_id' => $id]);
+            $invite = DB::table('ra_trade_invites')->find($id);
+            $link = route('ra.trade-invite.show', ['token' => $token]);
+            DB::afterCommit(fn () => $this->deliver($invite, $link));
+            return [$invite, $link];
+        });
+    }
+
+    private static function checkEmailForResend(int $trader, object $invite): void
+    {
+        if (User::withTrashed()->whereRaw('lower(email) = ?', [$invite->email])->exists()) {
+            throw ValidationException::withMessages(['invite' => 'This email now has a Repair Access account, so the invite cannot be sent again.']);
+        }
+        $other = self::open(DB::table('ra_trade_invites')->where('email', $invite->email))->where('id', '!=', $invite->id)->where('trader_shop_id', '!=', $trader)->exists();
+        if ($other) throw ValidationException::withMessages(['invite' => 'Another trader has invited this email since, so it cannot be sent again.']);
+    }
+
+    public function cancel(int $trader, int $actor, int $id): void
+    {
+        $n = DB::table('ra_trade_invites')->where('id', $id)->where('trader_shop_id', $trader)->where('status', 'sent')
+            ->update(['status' => 'cancelled', 'token_hash' => null, 'updated_at' => now()]);
+        abort_unless($n, 404);
+        self::audit($actor, $trader, 'trade_invite.cancelled', ['invite_id' => $id]);
+    }
+
+    public static function byToken(string $token): ?object
+    {
+        return self::open(DB::table('ra_trade_invites')->where('token_hash', hash('sha256', $token)))->first();
+    }
+
+    public static function markOpened(object $invite): void
+    {
+        if (!$invite->opened_at) DB::table('ra_trade_invites')->where('id', $invite->id)->whereNull('opened_at')->update(['opened_at' => now()]);
+    }
+
+    public static function validateAccept(array $in): array
+    {
+        $d = Validator::make($in, [
+            'shop_name' => 'required|string|max:160', 'owner_name' => 'required|string|max:100', 'phone' => 'nullable|string|max:40',
+            'address' => 'nullable|string|max:255', 'city' => 'nullable|string|max:100', 'postcode' => 'nullable|string|max:20',
+            'password' => ['required', 'confirmed', Password::min(10)->letters()->numbers()],
+        ])->validate();
+        foreach (['shop_name', 'owner_name', 'phone', 'address', 'city', 'postcode'] as $k) $d[$k] = trim((string) ($d[$k] ?? '')) ?: null;
+        return $d;
+    }
+
+    /** Creates the shop, its owner and main branch, and links it to the inviting trader. Single use. */
+    public function accept(string $token, array $in): object
+    {
+        $d = self::validateAccept($in);
+        return DB::transaction(function () use ($token, $d) {
+            $invite = DB::table('ra_trade_invites')->where('token_hash', hash('sha256', $token))->lockForUpdate()->first();
+            abort_unless($invite && $invite->status === 'sent' && $invite->expires_at > now(), 404);
+            if (User::withTrashed()->whereRaw('lower(email) = ?', [$invite->email])->exists()) {
+                throw ValidationException::withMessages(['email' => 'This email already has a Repair Access account. Please sign in instead, or ask the trader who invited you.']);
+            }
+            abort_unless(self::isTrader((int) $invite->trader_shop_id), 404);
+            $base = Str::slug($d['shop_name']) ?: 'shop';
+            $slug = $base.'-'.Str::lower(Str::random(6));
+            $shop = RaShop::create(['name' => $d['shop_name'], 'slug' => $slug, 'contact_email' => $invite->email, 'phone' => $d['phone'],
+                'status' => 'approved', 'reviewed_at' => now(), 'review_note' => 'Invited by trade supplier (shop '.$invite->trader_shop_id.')']
+                + (Schema::hasColumn('ra_shops', 'business_mode') ? ['business_mode' => 'retail'] : []));
+            $user = User::create(['name' => $d['owner_name'], 'email' => $invite->email, 'password' => $d['password'], 'ra_role' => 'owner',
+                'ra_shop_id' => $shop->id, 'ra_status' => 'active']);
+            $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main branch', 'address' => $d['address'], 'city' => $d['city'],
+                'postcode' => $d['postcode'], 'phone' => $d['phone'], 'is_active' => true]);
+            if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
+            DB::table('ra_trade_shop_links')->insert(['trader_shop_id' => $invite->trader_shop_id, 'ra_shop_id' => $shop->id, 'invite_id' => $invite->id,
+                'pos_enabled' => true, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('ra_trade_invites')->where('id', $invite->id)->update(['status' => 'accepted', 'accepted_at' => now(), 'token_hash' => null,
+                'ra_shop_id' => $shop->id, 'user_id' => $user->id, 'opened_at' => $invite->opened_at ?? now(), 'updated_at' => now()]);
+            self::audit($user->id, $shop->id, 'trade_invite.accepted', ['invite_id' => $invite->id, 'trader_shop_id' => (int) $invite->trader_shop_id]);
+            self::audit($user->id, (int) $invite->trader_shop_id, 'trade_invite.accepted', ['invite_id' => $invite->id, 'shop_id' => $shop->id]);
+            return DB::table('ra_trade_invites')->find($invite->id);
+        });
+    }
+
+    /** Invites and linked shops for the trader's Invited shops page. */
+    public static function forTrader(int $trader): array
+    {
+        $invites = DB::table('ra_trade_invites')->where('trader_shop_id', $trader)->orderByDesc('id')->limit(500)->get();
+        $links = DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.ra_shop_id')->where('l.trader_shop_id', $trader)
+            ->get(['l.*', 's.name as shop_name', 's.status as shop_status'])->keyBy('ra_shop_id');
+        return [$invites, $links];
+    }
+
+    public static function stage(object $invite): string
+    {
+        if ($invite->status === 'accepted') return 'Set up';
+        if ($invite->status === 'cancelled') return 'Cancelled';
+        if ($invite->expires_at <= now()) return 'Link expired';
+        return $invite->opened_at ? 'Link opened' : 'Invite sent';
+    }
+
+    public function setPos(int $trader, int $actor, int $shop, bool $on): void
+    {
+        DB::transaction(function () use ($trader, $actor, $shop, $on) {
+            $link = DB::table('ra_trade_shop_links')->where('trader_shop_id', $trader)->where('ra_shop_id', $shop)->lockForUpdate()->first();
+            abort_unless($link, 404);
+            if ((bool) $link->pos_enabled === $on) return;
+            DB::table('ra_trade_shop_links')->where('id', $link->id)->update(['pos_enabled' => $on, 'pos_changed_at' => now(), 'pos_changed_by' => $actor, 'updated_at' => now()]);
+            self::audit($actor, $trader, $on ? 'trade_shop.pos_restored' : 'trade_shop.pos_paused', ['shop_id' => $shop]);
+            self::audit($actor, $shop, $on ? 'trade_shop.pos_restored' : 'trade_shop.pos_paused', ['trader_shop_id' => $trader]);
+        });
+    }
+
+    /** True when the shop's inviting trader has paused its till. Only the free till: nothing else is touched. */
+    public static function posPaused(int $shop): bool
+    {
+        if (!self::enabled()) return false;
+        return DB::table('ra_trade_shop_links')->where('ra_shop_id', $shop)->where('pos_enabled', false)->exists();
+    }
+
+    public static function link(int $shop): ?object
+    {
+        if (!Schema::hasTable('ra_trade_shop_links')) return null;
+        return DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.trader_shop_id')->where('l.ra_shop_id', $shop)
+            ->first(['l.*', 's.name as trader_name']);
+    }
+
+    private function deliver(object $invite, string $link): void
+    {
+        if (!config('ra_trade_invites.send_email')) return;
+        $trader = DB::table('ra_shops')->where('id', $invite->trader_shop_id)->value('name');
+        $body = "Hello {$invite->owner_name},\n\n{$trader} has invited {$invite->shop_name} to use Repair Access POS free of charge.\n\n"
+            ."Set your own password and check your shop details here:\n{$link}\n\n"
+            ."The link works once and expires on ".$invite->expires_at.". If you were not expecting this, you can ignore this email.\n";
+        try {
+            $mailer = config('ra_trade_invites.mailer');
+            ($mailer ? Mail::mailer($mailer) : Mail::mailer())->raw($body, fn ($m) => $m->to($invite->email)->subject($trader.' invited you to Repair Access POS'));
+        } catch (\Throwable $e) {
+            Log::warning('ra_trade_invites mail failed', ['invite' => $invite->id, 'error' => class_basename($e)]);
+        }
+    }
+
+    private static function days(): int
+    {
+        return max(1, min(30, (int) config('ra_trade_invites.link_days', 7)));
+    }
+
+    private static function audit(?int $actor, int $shop, string $action, array $details): void
+    {
+        DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => $action,
+            'details' => json_encode($details), 'created_at' => now(), 'updated_at' => now()]);
+    }
+}

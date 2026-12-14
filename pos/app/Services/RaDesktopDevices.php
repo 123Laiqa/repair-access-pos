@@ -140,7 +140,10 @@ class RaDesktopDevices
         return ['device_id' => (int) $device->id, 'name' => $device->name, 'shop_id' => (int) $device->ra_shop_id,
             'branch_id' => (int) $device->ra_branch_id, 'branch_name' => $branch, 'offline_hours' => $hours,
             'offline_until' => $until->toIso8601String(), 'server_time' => now()->toIso8601String(),
-            'offline_scope' => ['cash_sale', 'repair_intake'],
+            // A trader pausing an invited shop's till stops new offline cash sales from the next check-in.
+            // Sales already taken offline still sync, so no record is lost.
+            'offline_scope' => RaTradeInvites::posPaused((int) $device->ra_shop_id) ? ['repair_intake'] : ['cash_sale', 'repair_intake'],
+            'counter_sales_paused' => RaTradeInvites::posPaused((int) $device->ra_shop_id),
             'staff' => $this->pinRoster($device),
             'pending_review' => DB::table('ra_device_outbox')->where('ra_device_id', $device->id)->where('status', 'needs_review')->count()];
     }
