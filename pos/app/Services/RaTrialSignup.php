@@ -103,6 +103,9 @@ final class RaTrialSignup
             'terms_version' => (string) config('ra_trial.terms_version'), 'terms_accepted_at' => now(),
             'monthly_pence' => (int) config('ra_trial.monthly_pence', 2000), 'updated_at' => now(),
         ];
+        if (Schema::hasColumn('ra_trial_signups', 'company_number')) {
+            $row += ['company_number' => ($d['company_number'] ?? null) ?: null, 'business_postcode' => ($d['postcode'] ?? null) ?: null];
+        }
         if ($existing) {
             // A restarted signup keeps its id but its earlier verification and payment steps no longer count.
             DB::table('ra_trial_signups')->where('id', $existing->id)->update($row + ['status' => 'pending_verification',
@@ -189,7 +192,8 @@ final class RaTrialSignup
     public function provision(int $signupId): ?object
     {
         $created = false;
-        DB::transaction(function () use ($signupId, &$created) {
+        $verify = RaShopVerification::enabled();
+        DB::transaction(function () use ($signupId, &$created, $verify) {
             $s = DB::table('ra_trial_signups')->where('id', $signupId)->lockForUpdate()->first();
             if (!$s || $s->status !== 'payment_ready' || $s->ra_shop_id) return;
             if (User::whereRaw('lower(email) = ?', [$s->email])->exists()) {
@@ -197,7 +201,8 @@ final class RaTrialSignup
             }
             $slug = DB::table('ra_shops')->where('slug', $s->slug)->exists() ? $s->slug.'-'.Str::lower(Str::random(4)) : $s->slug;
             $shop = RaShop::create(['name' => $s->shop_name, 'slug' => $slug, 'contact_email' => $s->email, 'phone' => $s->phone,
-                'status' => 'approved', 'reviewed_at' => now(), 'review_note' => 'Self-service free trial']
+                // With verification on, the shop waits as pending until the check below approves it (retail only).
+                'status' => $verify ? 'pending' : 'approved', 'reviewed_at' => $verify ? null : now(), 'review_note' => 'Self-service free trial']
                 + (Schema::hasColumn('ra_shops', 'business_mode') ? ['business_mode' => $s->business_mode] : []));
             // The stored value is already a hash; the "hashed" cast keeps an existing hash as it is.
             $user = User::create(['name' => $s->owner_name, 'email' => $s->email, 'password' => $s->password_hash, 'ra_role' => 'owner',
@@ -219,6 +224,9 @@ final class RaTrialSignup
             $created = true;
         });
         $signup = DB::table('ra_trial_signups')->find($signupId);
+        if ($created && $verify && $signup?->ra_shop_id) {
+            app(RaShopVerification::class)->check((int) $signup->ra_shop_id, $signup->company_number ?? null, $signup->business_postcode ?? null, 'trial');
+        }
         if ($signup && $signup->status === 'provisioned') $this->sendWelcomeOnce($signup);
         return $signup;
     }

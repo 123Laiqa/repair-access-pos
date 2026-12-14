@@ -18,3 +18,9 @@ Route::middleware(['web', 'auth'])->controller(\App\Http\Controllers\RaSubscript
     Route::post('/pos/subscriptions/core/cancel', 'cancel')->middleware('throttle:10,1')->name('ra.subscriptions.cancel');
     Route::post('/pos/subscriptions/addons/{id}/cancel', 'cancelAddOn')->whereNumber('id')->name('ra.subscriptions.addon.cancel');
 });
+
+// Brief 14 Dec (03:39): business verification results for Super Admin. Approval itself stays on the existing shop review.
+Route::middleware(['web', 'auth'])->controller(\App\Http\Controllers\RaShopVerificationController::class)->group(function () {
+    Route::get('/admin/shop-verifications', 'index')->name('ra.admin.verifications');
+    Route::post('/admin/shop-verifications/{shop}/recheck', 'recheck')->whereNumber('shop')->middleware('throttle:20,1')->name('ra.admin.verifications.recheck');
+});

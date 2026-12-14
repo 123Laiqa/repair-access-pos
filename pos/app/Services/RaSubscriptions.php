@@ -106,7 +106,9 @@ final class RaSubscriptions
     {
         if (!self::available()) return [];
         $out = [];
-        $plans = DB::table('ra_shop_plans')->where('schedule', self::SCHEDULE)->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')->orderBy('id')->get();
+        // A shop still waiting for approval (for example, verification not passed) is never collected from.
+        $plans = DB::table('ra_shop_plans')->where('schedule', self::SCHEDULE)->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
+            ->whereNotIn('ra_shop_id', DB::table('ra_shops')->where('status', 'pending')->select('id'))->orderBy('id')->get();
         foreach ($plans as $plan) {
             $next = self::nextCollection($plan);
             if (!$next || $next[1]->gt($day)) continue;

@@ -141,9 +141,10 @@ class RaController extends Controller
             'email' => 'required|email|max:255|unique:users,email',
             'phone' => 'nullable|string|max:40',
             'password' => 'required|string|min:12|confirmed',
-            'business_mode' => 'nullable|in:retail,trade,both'
+            'business_mode' => 'nullable|in:retail,trade,both',
+            'company_number' => 'nullable|string|max:20', 'postcode' => 'nullable|string|max:12',
         ]);
-        DB::transaction(function () use ($data) {
+        $shopId = DB::transaction(function () use ($data) {
             $shop = RaShop::create([
                 'name' => $data['shop_name'],
                 'slug' => Str::slug($data['shop_name']) . '-' . Str::lower(Str::random(6)),
@@ -156,9 +157,13 @@ class RaController extends Controller
                 'ra_shop_id' => $shop->id, 'ra_status' => 'active'
             ]);
             $this->audit(null, $shop->id, 'shop.applied');
+            return $shop->id;
         });
+        // Brief 14 Dec: a verified retail shop is approved straight away; anything else waits for the team.
+        $v = app(\App\Services\RaShopVerification::class)->check($shopId, $data['company_number'] ?? null, $data['postcode'] ?? null, 'register');
         return redirect()->route('ra.login')
-            ->with('message', 'Application submitted. Our team will review your shop.');
+            ->with('message', $v && $v->outcome === 'auto_approved' ? 'Your business details were verified. Your shop is ready: please sign in.'
+                : 'Application submitted. Our team will review your shop.');
     }
 
     public function pending(Request $request)

@@ -54,6 +54,7 @@ class RaTrialSignupController extends Controller
             'email' => 'required|email|max:255', 'phone' => 'nullable|string|max:40',
             'business_mode' => 'required|in:retail,trade,both', 'slug' => 'required|string|max:40',
             'password' => 'required|string|min:12|confirmed', 'terms' => 'accepted',
+            'company_number' => 'nullable|string|max:20', 'postcode' => 'nullable|string|max:12',
         ], ['terms.accepted' => 'Please accept the trial terms to continue.']);
         $out = $this->trial->start($d);
         $r->session()->put(self::SESSION, $out['signup']->public_id);

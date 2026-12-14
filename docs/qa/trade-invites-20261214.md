@@ -320,3 +320,47 @@ Supersedes the earlier one-supplier rule and the unrestricted switch back to dir
 - Open for review: 30-day periods vs calendar months; whether a period that
   starts during the notice is charged in full or in part; the failed-payment
   stop and grace rules; and add-on cancellation through the provider.
+
+## Batch: shop verification and auto-approval (brief 14 Dec 03:39)
+
+- Flag `RA_SHOP_VERIFICATION_ENABLED` (off by default). Provider
+  `RA_SHOP_VERIFICATION_PROVIDER=sandbox`. Any other value counts as "no
+  service", so the shop waits for a person. No live service is chosen or called.
+- **Registration and trial signup** have two optional fields: company number
+  and postcode.
+  - A **retail** shop that passes is approved straight away.
+  - A failed or unclear check leaves the shop **pending** with a plain note.
+    Nothing is rejected automatically.
+  - **Trade and trade-and-retail** applicants always stay pending for Super
+    Admin, even when the check passes.
+- When verification is on, trial shops start as pending until the check
+  passes. A pending shop is never collected from: the advance schedule skips
+  it.
+- **Super Admin → Shop Verification** (`/admin/shop-verifications`) shows
+  every check, with its evidence lines and outcome, and a "Run again" button
+  for pending shops. Approval and rejection stay on the existing shop review.
+  An approved shop is never changed by a later check.
+- Sandbox rules (sample only):
+  - passes: 6–8 digit company number (SC/NI/OC prefix allowed) plus a
+    UK-format postcode;
+  - fails: `00000000` (not found) and numbers starting `99` (not active);
+  - needs review: anything else.
+- Migration: `2026_12_14_270000_create_ra_shop_verifications` (new table plus
+  two nullable trial-signup columns). It is additive, and its rollback was
+  checked.
+- Tests: `RaShopVerificationTest` (6). Full suite: 2,023 passed.
+- Rollback: switch the flag off; shops then follow the old review path.
+
+### Verification options for review (no service chosen)
+
+| Option | What it can confirm | Gaps and notes |
+|---|---|---|
+| Companies House public data API (free key) | Company number, active status, registered office, officers | Sole traders and partnerships aren't listed. The registered office is often an accountant's address, not the shop. |
+| Google Places / Business Profile data | A matching place at the trading address, its business status, phone and website | Matching is fuzzy, there's a cost per lookup, Google's terms limit storing results, and new shops may not be listed yet. |
+| HMRC VAT number check API | A VAT registration and its registered name and address | Many small shops aren't VAT registered. |
+| Payment-provider business onboarding (e.g. Stripe business verification on the payout account) | Legal entity, owner identity, bank account | Only works for shops that set up payouts. It's a third-party activation and needs approval. |
+| Manual evidence upload (utility bill, shop-front photo) | Trading address | Needs a person to review it, so it isn't automatic. |
+
+Open decisions: which service or combination to use; the policy when a check
+fails or the service is down (current behaviour: stay pending for a person);
+whether sole traders need a separate path; how long evidence is kept.
