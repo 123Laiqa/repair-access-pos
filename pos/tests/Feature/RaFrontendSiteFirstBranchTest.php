@@ -79,4 +79,20 @@ class RaFrontendSiteFirstBranchTest extends TestCase
         $this->actingAs($this->admin)->post('/admin/frontend-sites', ['host' => 'pos.sampleother.example', 'ra_shop_id' => $this->other])
             ->assertSessionHas('message', fn ($m) => !str_contains($m, 'Not ready'));
     }
+
+    public function test_website_domain_clash_names_the_pos_address_and_other_hosts_are_accepted(): void
+    {
+        $owner = User::query()->forceCreate(['name' => 'Owner', 'email' => 'o3@example.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'owner',
+            'ra_status' => 'active', 'ra_shop_id' => $this->shop]);
+        // A website address registered by mistake as a POS address (switched off) is still reserved: say so.
+        DB::table('ra_frontend_sites')->insert(['host' => 'testweb.samplenew.example', 'slug' => 'testweb-samplenew-example', 'ra_shop_id' => $this->shop,
+            'secret' => Crypt::encryptString($this->secret), 'status' => 'disabled', 'storefront_enabled' => false, 'assets_version' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($owner)->post('/pos/settings/website-domains', ['domain' => 'https://testweb.samplenew.example/'])
+            ->assertSessionHasErrors(['domain' => 'This address is registered as a shop POS address (switched off). Ask Repair Access to remove it from POS addresses before using it for your website.']);
+        $this->actingAs($owner)->post('/pos/settings/website-domains', ['domain' => 'pos.samplenew.example'])
+            ->assertSessionHasErrors(['domain' => 'This address is registered as a shop POS address. Ask Repair Access to remove it from POS addresses before using it for your website.']);
+        // A sibling host of the POS address is fine.
+        $this->actingAs($owner)->post('/pos/settings/website-domains', ['domain' => 'shop.samplenew.example'])->assertSessionHasNoErrors();
+        $this->assertSame((int) $this->shop, (int) DB::table('ra_storefront_domains')->where('domain', 'shop.samplenew.example')->value('ra_shop_id'));
+    }
 }

@@ -438,3 +438,28 @@ whether sole traders need a separate path; how long evidence is kept.
     warning.
 - No migration. Tests: `RaFrontendSiteFirstBranchTest` (3). Full suite:
   2,035 passed.
+
+## Follow-up: iFix website domain and catalogue copy preview (ChatGPT notes 14 Dec 14:04/14:15)
+
+- **Website domain clash.** The owner's Website Domains screen refuses an
+  address only when it is exactly the platform host or a host registered in
+  Super Admin → POS addresses. That check ignores On/Off, so a row switched
+  Off still blocks it.
+  - So `testweb.ifixrepairs.co.uk` is most likely registered there as a POS
+    address. This was not checked on live from here.
+  - The message now says so: "This address is registered as a shop POS
+    address (switched off)…".
+  - Sibling hosts of a POS address are accepted (tested).
+- **`php artisan ra:catalogue-copy-preview {from} {to} {branch}
+  [--from-branch=] [--out=]`** is read-only: it never writes to the database,
+  and this is tested. It writes a CSV and prints its sha256 and these counts:
+  ready, review, excluded (QA/TEST), conflict (SKU already in the target).
+  - Reasons a row is held back: generic name (e.g. "Samsung"), missing
+    category, channel or price; a device without a model; serialized stock
+    that needs one IMEI per unit; a negative quantity; or an unverified
+    default-looking quantity (a value shared by most rows, e.g. 10).
+  - Only ready rows propose an opening quantity.
+  - It has no apply step. Copying needs the owner's approval of the exact
+    preview (its sha256).
+- Tests: `RaCatalogueCopyPreviewTest` (2), plus 1 in
+  `RaFrontendSiteFirstBranchTest`. Full suite: 2,038 passed.
