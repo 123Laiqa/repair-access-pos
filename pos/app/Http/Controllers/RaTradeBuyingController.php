@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\RaTradeBuying;
+use App\Services\RaTradeInvites;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/** Trade POS batch 2: an invited shop orders from its inviting trader; the trader sets the offer and answers orders. */
+final class RaTradeBuyingController extends Controller
+{
+    private function staff(Request $request): int
+    {
+        abort_unless(RaTradeBuying::enabled(), 404);
+        $u = $request->user();
+        abort_unless($u && !$u->trashed() && $u->ra_status === 'active' && in_array($u->ra_role, RaTradeInvites::MANAGERS, true) && $u->ra_shop_id, 403);
+        abort_unless(DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists(), 403);
+        return (int) $u->ra_shop_id;
+    }
+
+    private function buyer(Request $request): array
+    {
+        $shop = $this->staff($request);
+        $link = RaTradeInvites::link($shop);
+        abort_unless($link, 403, 'Trade buying is for shops invited by a trade supplier.');
+        return [$shop, $link];
+    }
+
+    private function trader(Request $request): int
+    {
+        $shop = $this->staff($request);
+        abort_unless(RaTradeInvites::isTrader($shop), 403);
+        return $shop;
+    }
+
+    public function index(Request $request)
+    {
+        [$shop, $link] = $this->buyer($request);
+        $search = (string) $request->query('q', '');
+        $offered = RaTradeBuying::offered($link);
+        $items = RaTradeBuying::catalogue($link, $search);
+        $list = RaTradeBuying::priceList($link);
+        $orders = RaTradeBuying::orders('buyer_shop_id', $shop);
+        $requestKey = Str::random(40);
+        return view('ra.trade-buying.index', compact('link', 'offered', 'items', 'list', 'orders', 'search', 'requestKey'));
+    }
+
+    public function store(Request $request)
+    {
+        [$shop] = $this->buyer($request);
+        $order = app(RaTradeBuying::class)->place($shop, $request->user()->id, $request->all());
+        return redirect()->route('ra.trade-buying.index')->with('message', 'Order #'.$order->id.' sent to '.$this->name((int) $order->trader_shop_id)
+            .'. They will confirm it. Nothing has been charged and no stock has moved.');
+    }
+
+    public function cancel(Request $request, int $id)
+    {
+        [$shop] = $this->buyer($request);
+        app(RaTradeBuying::class)->cancel($shop, $request->user()->id, $id);
+        return redirect()->route('ra.trade-buying.index')->with('message', 'Order #'.$id.' cancelled.');
+    }
+
+    public function offer(Request $request, int $shopId)
+    {
+        $trader = $this->trader($request);
+        app(RaTradeBuying::class)->setOffer($trader, $request->user()->id, $shopId, $request->all());
+        return redirect()->route('ra.trade-invites.index')->with('message', 'Saved what '.$this->name($shopId).' can order from you.');
+    }
+
+    public function decide(Request $request, int $id)
+    {
+        $trader = $this->trader($request);
+        $order = app(RaTradeBuying::class)->decide($trader, $request->user()->id, $id, $request->all());
+        return redirect()->route('ra.trade-invites.index')->with('message', 'Order #'.$id.' from '.$this->name((int) $order->buyer_shop_id).' '.$order->status
+            .'. No stock, invoice or payment was created.');
+    }
+
+    private function name(int $shop): string
+    {
+        return (string) DB::table('ra_shops')->where('id', $shop)->value('name');
+    }
+}

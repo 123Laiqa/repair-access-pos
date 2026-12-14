@@ -8,4 +8,6 @@ return [
     'send_email' => (bool) env('RA_TRADE_INVITES_SEND_EMAIL', false),
     'mailer' => env('RA_TRADE_INVITES_MAILER'),
     'link_days' => (int) env('RA_TRADE_INVITES_LINK_DAYS', 7),
+    // Batch 2: invited shops send order requests to their inviting trader. Needs 'enabled' too.
+    'buying' => (bool) env('RA_TRADE_BUYING_ENABLED', false),
 ];
