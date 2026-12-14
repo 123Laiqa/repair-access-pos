@@ -1,11 +1,12 @@
 @extends('ra.layout')
 @section('title', 'Set up your shop')
 @section('content')
-<h1>Set up {{ $invite->shop_name }}</h1>
+<h1>Set up {{ $invite->shop_name ?: 'your shop' }}</h1>
 <p>{{ $trader }} has invited you to use Repair Access POS free of charge. Check your details and choose your own password.</p>
 @if($errors->any())<div class="notice error" role="alert"><ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
 <form method="POST" action="{{ route('ra.trade-invite.accept', ['token' => $token]) }}">@csrf
-<div class="field"><label for="a-email">Email (your sign-in)</label><input id="a-email" value="{{ $invite->email }}" readonly></div>
+@if($invite->email)<div class="field"><label for="a-email">Email (your sign-in)</label><input id="a-email" value="{{ $invite->email }}" readonly></div>
+@else<div class="field"><label for="a-email">Email (your sign-in)</label><input id="a-email" name="email" type="email" maxlength="190" required autocomplete="email" value="{{ old('email') }}"></div>@endif
 <div class="field"><label for="a-shop">Shop name</label><input id="a-shop" name="shop_name" maxlength="160" required value="{{ old('shop_name', $invite->shop_name) }}"></div>
 <div class="field"><label for="a-owner">Your name</label><input id="a-owner" name="owner_name" maxlength="100" required value="{{ old('owner_name', $invite->owner_name) }}"></div>
 <div class="field"><label for="a-phone">Phone</label><input id="a-phone" name="phone" maxlength="40" value="{{ old('phone', $invite->phone) }}"></div>

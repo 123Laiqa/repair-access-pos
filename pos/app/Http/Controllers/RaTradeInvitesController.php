@@ -27,27 +27,35 @@ final class RaTradeInvitesController extends Controller
         $buying = \App\Services\RaTradeBuying::enabled();
         $priceLists = $buying ? \App\Services\RaPriceLists::lists($shop) : collect();
         $orders = $buying ? \App\Services\RaTradeBuying::orders('trader_shop_id', $shop) : collect();
+        $traderName = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
         $repairProvider = DB::table('ra_trade_provider_applications')->where('ra_shop_id', $shop)->where('status', 'approved')->orderByDesc('id')->value('id');
-        return view('ra.trade-invites.index', compact('invites', 'links', 'newLink', 'emailing', 'buying', 'priceLists', 'orders', 'repairProvider'));
+        return view('ra.trade-invites.index', compact('invites', 'links', 'newLink', 'emailing', 'buying', 'priceLists', 'orders', 'repairProvider', 'traderName'));
     }
 
     public function store(Request $request)
     {
         $shop = $this->trader($request);
         [$invite, $link] = app(RaTradeInvites::class)->invite($shop, $request->user()->id, $request->all());
-        return $this->sent($invite, $link, 'Invite created for '.$invite->shop_name.'.');
+        return $this->sent($invite, $link, 'Invite created for '.self::label($invite).'.');
     }
 
     public function resend(Request $request, int $id)
     {
         $shop = $this->trader($request);
         [$invite, $link] = app(RaTradeInvites::class)->resend($shop, $request->user()->id, $id);
-        return $this->sent($invite, $link, 'A new link was made for '.$invite->shop_name.'. The previous link no longer works.');
+        return $this->sent($invite, $link, 'A new link was made for '.self::label($invite).'. The previous link no longer works.');
+    }
+
+    private static function label(object $invite): string
+    {
+        return $invite->shop_name ?: ($invite->email ?: 'a shared link');
     }
 
     private function sent(object $invite, string $link, string $message)
     {
         $r = redirect()->route('ra.trade-invites.index');
+        // No email: the trader shares the link themselves (WhatsApp or any app). It is shown once.
+        if (!$invite->email) return $r->with('message', $message.' Share the setup link below with the shop owner, for example on WhatsApp.')->with('invite_link', $link);
         if (config('ra_trade_invites.send_email')) return $r->with('message', $message.' We emailed the setup link to '.$invite->email.'.');
         // Email is off: show the link once so the trader can pass it on. It is not stored anywhere readable.
         return $r->with('message', $message.' Email is switched off here, so copy the setup link below and send it to the owner.')->with('invite_link', $link);
