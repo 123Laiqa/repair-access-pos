@@ -5,19 +5,20 @@
 @php $stage = fn ($i) => \App\Services\RaTradeInvites::stage($i); @endphp
 <style>.ti-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.ti-link{display:flex;gap:8px}.ti-link input{flex:1;font-family:monospace}.ti-actions{display:flex;gap:6px;flex-wrap:wrap}.ti-actions form{margin:0}</style>
 <div class="pagehead"><div><span class="eyebrow">Trade</span><h1>Invited shops</h1>
-<p class="sub">Invite retailers you supply. They get Repair Access POS free, set their own password and look after their own shop. You can pause or restore an invited shop's till here. That never closes their account or affects their paid services.</p></div></div>
+<p class="sub">Invite retailers you supply. They get Repair Access POS at the price Repair Access set for your invitations, set their own password and look after their own shop. You can pause or restore an invited shop's till here. That never closes their account or affects their paid services.</p></div></div>
 <div class="card tiny" id="ti-repairs">Trade repairs: your invited shops can book trade repairs only with you, at your own trade repair prices.
 @if($repairProvider && auth()->user()->ra_role === 'owner') <a href="{{ route('ra.trade.services.manage', $repairProvider) }}">Set your trade repair prices</a>.@elseif(!$repairProvider) You do not offer trade repairs yet, so they cannot book any.@endif</div>
 @if($errors->any())<div class="notice error" role="alert"><ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
 @if($newLink)
 <div class="card" id="ti-new-link"><h2>Setup link</h2><p class="tiny">Send this link to the shop owner yourself. It works once and is shown only now. Resend makes a new link if it is lost.</p>
 <div class="ti-link"><input id="ti-link" readonly value="{{ $newLink }}" aria-label="Setup link"><button class="btn small" type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('ti-link').value)">Copy</button>
-<a class="btn small secondary" id="ti-whatsapp" target="_blank" rel="noopener" href="https://wa.me/?text={{ rawurlencode($traderName.' has invited your shop to Repair Access POS (free). Set up your account here: '.$newLink) }}">Share on WhatsApp</a></div>
+<a class="btn small secondary" id="ti-whatsapp" target="_blank" rel="noopener" href="https://wa.me/?text={{ rawurlencode($traderName.' has invited your shop to Repair Access POS. Set up your account here: '.$newLink) }}">Share on WhatsApp</a></div>
 <p class="tiny">WhatsApp opens with the message ready; you choose who to send it to. Nothing is sent by Repair Access.</p></div>
 @endif
 
 <div class="card">
 <h2>Invite a shop</h2>
+<p id="ti-price">Price of your invitations: <strong>{{ \App\Services\RaTradeInviteTerms::label($terms['default_monthly_pence']) }}</strong> for the core POS, set by Repair Access. The shop owner sees it before signing up.@unless($terms['invites_allowed']) <strong>Repair Access has not enabled invitations for your account.</strong>@endunless</p>
 <p class="tiny">Only an email is needed, or leave the email empty to get a link to share on WhatsApp. Anything else is optional: the owner checks it and fills in what is missing when they sign up. We check for an existing account first. {{ $emailing ? 'With an email, the owner is emailed the setup link.' : 'Email is switched off here, so you will get the setup link to pass on.' }}</p>
 <form method="post" action="{{ route('ra.trade-invites.store') }}" class="ti-grid">@csrf
 <div class="field"><label for="ti-email">Owner's email (empty = share a link)</label><input id="ti-email" name="email" type="email" maxlength="190" value="{{ old('email') }}"></div>
@@ -39,7 +40,7 @@
 <tr>
 <td>{{ $link->shop_name ?? ($i->shop_name ?: 'Owner adds at sign-up') }}</td>
 <td>{{ $i->owner_name }}<br><span class="tiny">{{ $i->email ?: 'Shared link' }}</span></td>
-<td><span class="pill {{ $i->status === 'accepted' ? 'approved' : ($i->status === 'cancelled' ? 'rejected' : 'pending') }}">{{ $stage($i) }}</span>
+<td><span class="tiny">{{ \App\Services\RaTradeInviteTerms::label($link && ($link->core_monthly_pence ?? null) !== null ? (int) $link->core_monthly_pence : (int) ($i->offer_monthly_pence ?? 0)) }}</span><br><span class="pill {{ $i->status === 'accepted' ? 'approved' : ($i->status === 'cancelled' ? 'rejected' : 'pending') }}">{{ $stage($i) }}</span>
 @if($i->status === 'sent')<br><span class="tiny">Sent {{ $i->send_count }}× · expires {{ \Illuminate\Support\Carbon::parse($i->expires_at)->format('j M H:i') }}</span>@endif</td>
 <td>@if($link)
 <form method="post" action="{{ route('ra.trade-invites.pos', $link->ra_shop_id) }}">@csrf<input type="hidden" name="pos_enabled" value="{{ $link->pos_enabled ? 0 : 1 }}">

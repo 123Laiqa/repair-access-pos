@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\RaTradeInvites;
+use App\Services\RaTradeInviteTerms;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Super Admin: which traders may invite shops, at what core POS price, and per-invite price overrides. */
+final class RaTradeInviteTermsController extends Controller
+{
+    private function admin(Request $request): int
+    {
+        abort_unless(RaTradeInvites::enabled() && RaTradeInviteTerms::available(), 404);
+        $u = $request->user();
+        abort_unless($u && !$u->trashed() && $u->ra_status === 'active' && $u->ra_role === 'super_admin', 403);
+        return (int) $u->id;
+    }
+
+    public function index(Request $request)
+    {
+        $this->admin($request);
+        $traders = DB::table('ra_shops as s')->leftJoin('ra_trade_invite_terms as t', 't.trader_shop_id', '=', 's.id')
+            ->whereIn('s.business_mode', ['trade', 'both'])->where('s.status', 'approved')
+            ->orderBy('s.name')->get(['s.id', 's.name', 't.invites_allowed', 't.default_monthly_pence', 't.updated_at']);
+        $open = DB::table('ra_trade_invites as i')->join('ra_shops as s', 's.id', '=', 'i.trader_shop_id')->where('i.status', 'sent')
+            ->orderByDesc('i.id')->limit(200)->get(['i.*', 's.name as trader_name']);
+        $accepted = DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.ra_shop_id')->join('ra_shops as t', 't.id', '=', 'l.trader_shop_id')
+            ->orderByDesc('l.id')->limit(200)->get(['l.*', 's.name as shop_name', 't.name as trader_name']);
+        return view('ra.trade-invites.admin', compact('traders', 'open', 'accepted'));
+    }
+
+    public function trader(Request $request, int $shopId)
+    {
+        $admin = $this->admin($request);
+        $pence = RaTradeInviteTerms::pence($request->all());
+        app(RaTradeInviteTerms::class)->setTrader($admin, $shopId, $request->boolean('invites_allowed'), $pence);
+        return redirect()->route('ra.trade-invite-terms.index')->with('message', 'Saved. New invitations from this trader use '.RaTradeInviteTerms::label($pence)
+            .'. Open invites keep their price unless you change them below; accepted shops are never repriced.');
+    }
+
+    public function invite(Request $request, int $id)
+    {
+        $admin = $this->admin($request);
+        $pence = $request->input('tier') === 'default' ? null : RaTradeInviteTerms::pence($request->all());
+        $invite = app(RaTradeInviteTerms::class)->overrideInvite($admin, $id, $pence);
+        return redirect()->route('ra.trade-invite-terms.index')->with('message', 'Invite '.$id.' now offers '.RaTradeInviteTerms::label((int) $invite->offer_monthly_pence)
+            .'. The owner sees this price before accepting.');
+    }
+}

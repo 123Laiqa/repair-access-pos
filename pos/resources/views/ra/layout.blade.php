@@ -128,6 +128,7 @@
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.store'))<a href="{{ route('ra.admin.store') }}" class="nav-link {{ request()->routeIs('ra.admin.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online platform prices</a>@endif
                     @if(config('ra_customer_market.enabled'))<a href="{{ route('ra.admin.customer_app') }}" class="nav-link {{ request()->routeIs('ra.admin.customer_app*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Customer app listings</a>@endif
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.frontend'))<a href="{{ route('ra.admin.frontend') }}" class="nav-link {{ request()->routeIs('ra.admin.frontend*') ? 'active' : '' }}"><span class="nav-icon">◎</span> Shop POS addresses</a>@endif
+                    @if(\Illuminate\Support\Facades\Route::has('ra.trade-invite-terms.index') && \App\Services\RaTradeInvites::enabled() && \App\Services\RaTradeInviteTerms::available())<a href="{{ route('ra.trade-invite-terms.index') }}" class="nav-link {{ request()->routeIs('ra.trade-invite-terms*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Invited shop pricing</a>@endif
                 <!-- RA_W272_OVERVIEW_FIRST -->
     <div class="nav-label">Wholesale Marketplace</div>
     <a href="{{ route('ra.wholesale.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.admin*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Applications</a>

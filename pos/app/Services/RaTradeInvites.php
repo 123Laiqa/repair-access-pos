@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Validator;
 
 /**
  * Trade POS invited shops: a trader invites a retailer, the owner sets up their own account from a
- * single-use link, and the shop gets the core POS free (no plan row, so nothing is ever charged).
+ * single-use link, and the shop gets the core POS at the price Super Admin set for that trader (free by default).
+ * No plan row is created, so nothing is ever charged from here.
  * The trader can pause and restore the invited shop's own till and new counter sales; nothing else.
  */
 final class RaTradeInvites
@@ -74,8 +75,14 @@ final class RaTradeInvites
         return DB::transaction(function () use ($trader, $actor, $d) {
             DB::table('ra_shops')->where('id', $trader)->lockForUpdate()->first();
             if ($d['email']) self::checkEmail($trader, $d['email']);
+            // The price is Super Admin's offer for this trader; the trader cannot set or change it.
+            $terms = RaTradeInviteTerms::forTrader($trader);
+            if (!$terms['invites_allowed']) {
+                throw ValidationException::withMessages(['email' => 'Repair Access has not enabled shop invitations for your account. Please contact Repair Access.']);
+            }
+            $offer = RaTradeInviteTerms::available() ? ['offer_monthly_pence' => $terms['default_monthly_pence'], 'offer_source' => 'default', 'offer_set_at' => now()] : [];
             $token = Str::random(48);
-            $id = DB::table('ra_trade_invites')->insertGetId($d + ['trader_shop_id' => $trader, 'invited_by' => $actor, 'status' => 'sent',
+            $id = DB::table('ra_trade_invites')->insertGetId($d + $offer + ['trader_shop_id' => $trader, 'invited_by' => $actor, 'status' => 'sent',
                 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::days()), 'sent_at' => now(), 'send_count' => 1,
                 'created_at' => now(), 'updated_at' => now()]);
             self::audit($actor, $trader, 'trade_invite.sent', ['invite_id' => $id]);
@@ -136,7 +143,7 @@ final class RaTradeInvites
     {
         $d = Validator::make($in, [
             'shop_name' => 'required|string|max:160', 'owner_name' => 'required|string|max:100', 'phone' => 'nullable|string|max:40',
-            'email' => 'nullable|email:rfc|max:190',
+            'email' => 'nullable|email:rfc|max:190', 'offer_pence' => 'nullable|integer|min:0', 'accept_terms' => 'nullable',
             'address' => 'nullable|string|max:255', 'city' => 'nullable|string|max:100', 'postcode' => 'nullable|string|max:20',
             'password' => ['required', 'confirmed', Password::min(10)->letters()->numbers()],
         ])->validate();
@@ -154,6 +161,14 @@ final class RaTradeInvites
             abort_unless($invite && $invite->status === 'sent' && $invite->expires_at > now(), 404);
             // A shared-link invite has no email yet: the owner gives theirs here. An emailed invite keeps the invited address.
             $email = $invite->email ?: $d['email'];
+            // The owner must accept exactly the price shown to them; a price changed since then is shown again first.
+            $offer = (int) ($invite->offer_monthly_pence ?? 0);
+            if ((int) ($d['offer_pence'] ?? 0) !== $offer) {
+                throw ValidationException::withMessages(['offer_pence' => 'The price for this invite has changed to '.RaTradeInviteTerms::label($offer).'. Please review it and accept again.']);
+            }
+            if ($offer > 0 && !in_array($d['accept_terms'] ?? null, ['1', 1, true, 'on', 'yes'], true)) {
+                throw ValidationException::withMessages(['accept_terms' => 'Please confirm you accept the monthly price.']);
+            }
             if (!$email) throw ValidationException::withMessages(['email' => 'Enter the email you will sign in with.']);
             if (User::withTrashed()->whereRaw('lower(email) = ?', [$email])->exists()) {
                 throw ValidationException::withMessages(['email' => 'This email already has a Repair Access account. Please sign in instead, or ask the trader who invited you.']);
@@ -170,10 +185,11 @@ final class RaTradeInvites
                 'postcode' => $d['postcode'], 'phone' => $d['phone'], 'is_active' => true]);
             if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
             DB::table('ra_trade_shop_links')->insert(['trader_shop_id' => $invite->trader_shop_id, 'ra_shop_id' => $shop->id, 'invite_id' => $invite->id,
-                'pos_enabled' => true, 'created_at' => now(), 'updated_at' => now()]);
+                'pos_enabled' => true, 'created_at' => now(), 'updated_at' => now()]
+                + (Schema::hasColumn('ra_trade_shop_links', 'core_monthly_pence') ? ['core_monthly_pence' => $offer, 'core_terms_accepted_at' => now()] : []));
             DB::table('ra_trade_invites')->where('id', $invite->id)->update(['status' => 'accepted', 'accepted_at' => now(), 'token_hash' => null,
                 'ra_shop_id' => $shop->id, 'user_id' => $user->id, 'email' => $email, 'shop_name' => $d['shop_name'], 'owner_name' => $d['owner_name'], 'opened_at' => $invite->opened_at ?? now(), 'updated_at' => now()]);
-            self::audit($user->id, $shop->id, 'trade_invite.accepted', ['invite_id' => $invite->id, 'trader_shop_id' => (int) $invite->trader_shop_id]);
+            self::audit($user->id, $shop->id, 'trade_invite.accepted', ['invite_id' => $invite->id, 'trader_shop_id' => (int) $invite->trader_shop_id, 'core_monthly_pence' => $offer]);
             self::audit($user->id, (int) $invite->trader_shop_id, 'trade_invite.accepted', ['invite_id' => $invite->id, 'shop_id' => $shop->id]);
             return DB::table('ra_trade_invites')->find($invite->id);
         });
@@ -244,7 +260,7 @@ final class RaTradeInvites
         $trader = DB::table('ra_shops')->where('id', $invite->trader_shop_id)->value('name');
         $hello = $invite->owner_name ? "Hello {$invite->owner_name}," : 'Hello,';
         $what = $invite->shop_name ?: 'your shop';
-        $body = "{$hello}\n\n{$trader} has invited {$what} to use Repair Access POS free of charge.\n\n"
+        $body = "{$hello}\n\n{$trader} has invited {$what} to use Repair Access POS. Price: ".RaTradeInviteTerms::label((int) ($invite->offer_monthly_pence ?? 0)).".\n\n"
             ."Set your own password and check your shop details here:\n{$link}\n\n"
             ."The link works once and expires on ".$invite->expires_at.". If you were not expecting this, you can ignore this email.\n";
         try {
