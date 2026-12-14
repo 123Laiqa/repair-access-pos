@@ -82,3 +82,21 @@ Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
 - Rollback: flag off, or `migrate:rollback --step=1`
   (`2026_12_14_190000_create_ra_trade_buying`: drops the two order tables and
   the offer columns). Checked migrate → rollback → migrate on SQLite.
+
+## Batch 3: trade repairs with the inviting provider
+
+- No new flag or migration: applies whenever `RA_TRADE_INVITES_ENABLED` is on,
+  and only to invited shops (shops with a trader link).
+- Invited shop: the trade repair directory shows only its inviting trader's
+  approved provider (even if not publicly listed), with a notice. Booking any
+  other provider is refused (404); a service of another provider is refused (422).
+- Prices: the provider's own trade repair services and prices (existing
+  provider settings page) are used; the job keeps the service price.
+- Trader's "Invited shops" page says invited shops book repairs only with it
+  and links to its trade repair prices (owner), or says it offers none yet.
+- Unchanged: shops that were not invited (public directory, listed providers
+  only; an unlisted provider stays private); provider job access (another
+  provider cannot open the job). If the trader has no approved provider, the
+  invited shop cannot book trade repairs.
+- Tests: `RaTradeInvitedRepairsTest` 3 tests. Full suite 1,974 passed (9,086 assertions).
+- Rollback: flag off restores the old directory and booking for everyone.

@@ -6,6 +6,8 @@
 <style>.ti-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.ti-link{display:flex;gap:8px}.ti-link input{flex:1;font-family:monospace}.ti-actions{display:flex;gap:6px;flex-wrap:wrap}.ti-actions form{margin:0}</style>
 <div class="pagehead"><div><span class="eyebrow">Trade</span><h1>Invited shops</h1>
 <p class="sub">Invite retailers you supply. They get Repair Access POS free, set their own password and look after their own shop. You can pause or restore an invited shop's till here. That never closes their account or affects their paid services.</p></div></div>
+<div class="card tiny" id="ti-repairs">Trade repairs: your invited shops can book trade repairs only with you, at your own trade repair prices.
+@if($repairProvider && auth()->user()->ra_role === 'owner') <a href="{{ route('ra.trade.services.manage', $repairProvider) }}">Set your trade repair prices</a>.@elseif(!$repairProvider) You do not offer trade repairs yet, so they cannot book any.@endif</div>
 @if($errors->any())<div class="notice error" role="alert"><ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
 @if($newLink)
 <div class="card" id="ti-new-link"><h2>Setup link</h2><p class="tiny">Send this link to the shop owner yourself. It works once and is shown only now. Resend makes a new link if it is lost.</p>

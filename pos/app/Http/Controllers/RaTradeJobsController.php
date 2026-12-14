@@ -19,6 +19,15 @@ class RaTradeJobsController extends Controller
   abort_unless(DB::table('ra_shops')->where('id',$u->ra_shop_id)->where('status','approved')->exists(),403);
   return (int)$u->ra_shop_id;
  }
+ /** Invited shops (Trade POS batch 3) book only with their inviting provider, listed in the directory or not. Everyone else: unchanged. */
+ private function bookableProvider(int $shop,int $providerId): object {
+  $only=\App\Services\RaTradeInvites::repairProviderFor($shop);
+  if($only===null)return $this->approvedProvider($providerId);
+  abort_unless($only>0 && $only===$providerId,404);
+  $a=DB::table('ra_trade_provider_applications as a')->join('ra_shops as s','s.id','=','a.ra_shop_id')
+   ->where('a.id',$providerId)->where('a.status','approved')->where('s.status','approved')->select('a.*')->first();
+  abort_unless($a,404);return $a;
+ }
  private function approvedProvider(int $providerId): object {
   $a=DB::table('ra_trade_provider_applications as a')->join('ra_trade_provider_profiles as p','p.application_id','=','a.id')
    ->leftJoin('ra_shops as s','s.id','=','a.ra_shop_id')->where('a.id',$providerId)->where('a.status','approved')->where('p.is_listed',1)
@@ -63,17 +72,17 @@ class RaTradeJobsController extends Controller
   $notifications=DB::table('ra_trade_job_notifications')->when(!$this->isAdmin($u),function($q)use($shop,$providerIds){$q->where(function($x)use($shop,$providerIds){$x->where('recipient_shop_id',$shop)->orWhereIn('recipient_provider_application_id',$providerIds?:[-1]);});})->whereNull('read_at')->latest('id')->limit(10)->get();
   return view('ra.trade.jobs',compact('jobs','direction','notifications','status'));
  }
- public function create(Request $r,int $providerId){$u=$this->user($r);$shop=$this->senderShop($u);$provider=$this->approvedProvider($providerId);
+ public function create(Request $r,int $providerId){$u=$this->user($r);$shop=$this->senderShop($u);$provider=$this->bookableProvider($shop,$providerId);
   abort_if($provider->ra_shop_id && (int)$provider->ra_shop_id===$shop,422,'Cannot send a trade job to your own shop.');
   $services=DB::table('ra_trade_provider_services')->where('application_id',$providerId)->where('active',1)->orderBy('device_type')->orderBy('repair_name')->get();
   $methods=DB::table('ra_trade_provider_methods')->where('application_id',$providerId)->whereIn('method',self::METHODS)->where('enabled',1)->get();
   return view('ra.trade.book_job',compact('provider','services','methods'));
  }
- public function store(Request $r,int $providerId){$u=$this->user($r);$shop=$this->senderShop($u);$provider=$this->approvedProvider($providerId);
+ public function store(Request $r,int $providerId){$u=$this->user($r);$shop=$this->senderShop($u);$provider=$this->bookableProvider($shop,$providerId);
   abort_if($provider->ra_shop_id && (int)$provider->ra_shop_id===$shop,422,'Cannot send a trade job to your own shop.');
   $d=$r->validate(['service_id'=>'required|integer','method'=>['required',Rule::in(self::METHODS)],'customer_reference'=>'nullable|string|max:120','device_issue'=>'nullable|string|max:2000','notes'=>'nullable|string|max:2000']);
   $id=DB::transaction(function()use($u,$d,$providerId,$shop){
-   $provider=$this->approvedProvider($providerId);
+   $provider=$this->bookableProvider($shop,$providerId);
    $svc=DB::table('ra_trade_provider_services')->where('id',$d['service_id'])->where('application_id',$providerId)->where('active',1)->lockForUpdate()->first();abort_unless($svc,422,'Selected repair service is unavailable.');
    $method=DB::table('ra_trade_provider_methods')->where('application_id',$providerId)->where('method',$d['method'])->where('enabled',1)->lockForUpdate()->first();abort_unless($method,422,'Selected delivery method is unavailable.');
    $initial=$svc->pricing_type==='fixed'?'awaiting_provider':'awaiting_quote';

@@ -208,6 +208,22 @@ final class RaTradeInvites
         return DB::table('ra_trade_shop_links')->where('ra_shop_id', $shop)->where('pos_enabled', false)->exists();
     }
 
+    /**
+     * Trade repairs for invited shops (batch 3): null when the shop is not an invited shop (or the feature is off),
+     * so nothing changes for anyone else. Otherwise the id of the inviting trader's approved repair provider
+     * application, or 0 when that trader does not offer trade repairs; the shop may book only with that provider.
+     */
+    public static function repairProviderFor(int $shop): ?int
+    {
+        if (!self::enabled()) return null;
+        $link = self::link($shop);
+        if (!$link) return null;
+        $id = DB::table('ra_trade_provider_applications as a')->join('ra_shops as s', 's.id', '=', 'a.ra_shop_id')
+            ->where('a.ra_shop_id', $link->trader_shop_id)->where('a.status', 'approved')->where('s.status', 'approved')
+            ->orderByDesc('a.id')->value('a.id');
+        return (int) ($id ?? 0);
+    }
+
     public static function link(int $shop): ?object
     {
         if (!Schema::hasTable('ra_trade_shop_links')) return null;
