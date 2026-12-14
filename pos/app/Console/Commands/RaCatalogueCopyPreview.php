@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 class RaCatalogueCopyPreview extends Command
 {
     protected $signature = 'ra:catalogue-copy-preview {from : Source shop id} {to : Target shop id} {branch : Target branch id}
-        {--from-branch= : Only count stock held at this source branch} {--out= : Write the CSV here (default storage/app/private/catalogue-copy)}';
+        {--from-branch= : Only count stock held at this source branch} {--out= : Write the CSV here (default storage/app/private/catalogue-copy)}
+        {--accept-reason=* : Treat rows held back only for these reasons as ready (e.g. unverified_default_quantity_10 once the owner confirms the counts)}';
 
     protected $description = 'Preview (never apply) a catalogue and opening-stock copy between shops';
 
@@ -70,7 +71,8 @@ class RaCatalogueCopyPreview extends Command
                 if ($p->serialized && $q > 0) $why[] = 'serialized_needs_one_imei_per_unit';
                 if ($q < 0) $why[] = 'negative_quantity';
                 if ($defaultLooking !== null && $q === $defaultLooking) $why[] = 'unverified_default_quantity_'.$defaultLooking;
-                if ($status === 'ready' && $why) $status = 'review';
+                $accepted = (array) $this->option('accept-reason');
+                if ($status === 'ready' && $why && array_diff($why, $accepted)) $status = 'review';
             }
             $tally[$status]++;
             foreach ($why as $w) $reasonsTally[$w] = ($reasonsTally[$w] ?? 0) + 1;
@@ -89,6 +91,7 @@ class RaCatalogueCopyPreview extends Command
         $sha = hash_file('sha256', $file);
 
         $this->line('Preview only. Nothing was written to the database.');
+        if ((array) $this->option('accept-reason')) $this->line('Accepted by the owner: '.implode(', ', (array) $this->option('accept-reason')));
         $this->line('Source shop #'.$from.($fromBranch ? ' branch #'.$fromBranch : ' (all branches)').' → target shop #'.$to.' branch #'.$branch);
         $this->line('Products: '.count($rows).' · ready '.$tally['ready'].' · review '.$tally['review'].' · excluded '.$tally['excluded'].' · conflict '.$tally['conflict']);
         ksort($reasonsTally);
