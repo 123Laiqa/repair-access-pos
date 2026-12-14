@@ -71,7 +71,10 @@ class RaTradeProviderController extends Controller
  public function directory(Request $r) {
   abort_unless($r->user() && $r->user()->ra_status==='active' && !$r->user()->trashed() && $r->user()->ra_shop_id && in_array($r->user()->ra_role,['owner','manager','cashier','technician'],true),403);
   abort_unless(RaShop::whereKey($r->user()->ra_shop_id)->where('status','approved')->exists(),403);
-  $q=DB::table('ra_trade_provider_profiles as p')->join('ra_trade_provider_applications as a','a.id','=','p.application_id')->where('a.status','approved')->where('p.is_listed',true);
+  // Trade POS batch 3: an invited shop sees only its inviting provider (listed or not); everyone else is unchanged.
+  $only=\App\Services\RaTradeInvites::repairProviderFor((int)$r->user()->ra_shop_id);
+  $q=DB::table('ra_trade_provider_profiles as p')->join('ra_trade_provider_applications as a','a.id','=','p.application_id')->where('a.status','approved');
+  if($only===null)$q->where('p.is_listed',true);else $q->where('a.id',$only);
   // A shop's suspended POS account must never remain publicly discoverable as a trade provider.
   $q->leftJoin('ra_shops as s','s.id','=','a.ra_shop_id')->where(function($w){$w->whereNull('a.ra_shop_id')->orWhere('s.status','approved');});
   $term=trim((string)$r->query('q',''));if($term!==''){$term=mb_substr($term,0,80);$q->where(function($w)use($term){$w->where('a.business_name','like','%'.$term.'%')->orWhere('a.city','like','%'.$term.'%')->orWhere('a.postcode','like','%'.$term.'%')->orWhere('a.specialisms','like','%'.$term.'%');});}
@@ -86,6 +89,7 @@ class RaTradeProviderController extends Controller
    $q->whereRaw("FIND_IN_SET(?, REPLACE(UPPER(COALESCE(c.postcode_prefixes, '')), ' ', '')) > 0", [$area]);
   }
   $providers=$q->select('a.id','a.ra_shop_id','a.business_name','a.city','a.postcode','a.specialisms','a.warranty_policy','c.postcode_prefixes','c.coverage_notes')->orderBy('a.business_name')->paginate(20)->withQueryString();
-  return view('ra.trade.directory',compact('providers','term','area'));
+  $inviter=$only===null?null:\App\Services\RaTradeInvites::link((int)$r->user()->ra_shop_id)->trader_name;
+  return view('ra.trade.directory',compact('providers','term','area','inviter'));
  }
 }
