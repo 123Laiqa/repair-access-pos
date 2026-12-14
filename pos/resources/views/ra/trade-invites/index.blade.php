@@ -19,7 +19,7 @@
 <div class="card">
 <h2>Invite a shop</h2>
 <p id="ti-price">Price of your invitations: <strong>{{ \App\Services\RaTradeInviteTerms::label($terms['default_monthly_pence']) }}</strong> for the core POS, set by Repair Access. The shop owner sees it before signing up.@unless($terms['invites_allowed']) <strong>Repair Access has not enabled invitations for your account.</strong>@endunless</p>
-<p class="tiny">Only an email is needed, or leave the email empty to get a link to share on WhatsApp. Anything else is optional: the owner checks it and fills in what is missing when they sign up. We check for an existing account first. {{ $emailing ? 'With an email, the owner is emailed the setup link.' : 'Email is switched off here, so you will get the setup link to pass on.' }}</p>
+<p class="tiny">Only an email is needed, or leave the email empty to get a link to share on WhatsApp. Anything else is optional: the owner checks it and fills in what is missing when they sign up. If the email belongs to an existing Repair Access shop owner, they sign in and accept you as their supplier: their plan, till, stock and records stay as they are. {{ $emailing ? 'With an email, the owner is emailed the setup link.' : 'Email is switched off here, so you will get the setup link to pass on.' }}</p>
 <form method="post" action="{{ route('ra.trade-invites.store') }}" class="ti-grid">@csrf
 <div class="field"><label for="ti-email">Owner's email (empty = share a link)</label><input id="ti-email" name="email" type="email" maxlength="190" value="{{ old('email') }}"></div>
 <div class="field"><label for="ti-shop">Shop name (optional)</label><input id="ti-shop" name="shop_name" maxlength="160" value="{{ old('shop_name') }}"></div>
@@ -38,11 +38,13 @@
 @forelse($invites as $i)
 @php $link = $i->ra_shop_id ? ($links[$i->ra_shop_id] ?? null) : null; @endphp
 <tr>
-<td>{{ $link->shop_name ?? ($i->shop_name ?: 'Owner adds at sign-up') }}</td>
+<td>{{ $link->shop_name ?? ($i->shop_name ?: 'Owner adds at sign-up') }}@if(($i->kind ?? 'new') === 'existing')<br><span class="tiny">Existing shop</span>@endif
+@if($link)<br><span class="tiny">{{ ['supplier' => 'You are their supplier', 'sponsored' => 'Sponsored by you'][$link->kind ?? ''] ?? 'Set up by you' }}</span>@endif</td>
 <td>{{ $i->owner_name }}<br><span class="tiny">{{ $i->email ?: 'Shared link' }}</span></td>
 <td><span class="tiny">{{ \App\Services\RaTradeInviteTerms::label($link && ($link->core_monthly_pence ?? null) !== null ? (int) $link->core_monthly_pence : (int) ($i->offer_monthly_pence ?? 0)) }}</span><br><span class="pill {{ $i->status === 'accepted' ? 'approved' : ($i->status === 'cancelled' ? 'rejected' : 'pending') }}">{{ $stage($i) }}</span>
 @if($i->status === 'sent')<br><span class="tiny">Sent {{ $i->send_count }}× · expires {{ \Illuminate\Support\Carbon::parse($i->expires_at)->format('j M H:i') }}</span>@endif</td>
-<td>@if($link)
+<td>@if($link && !\App\Services\RaTradeInvites::managed($link))<span class="tiny">Shop manages its own till</span>
+@elseif($link)
 <form method="post" action="{{ route('ra.trade-invites.pos', $link->ra_shop_id) }}">@csrf<input type="hidden" name="pos_enabled" value="{{ $link->pos_enabled ? 0 : 1 }}">
 <span class="pill {{ $link->pos_enabled ? 'approved' : 'rejected' }}">{{ $link->pos_enabled ? 'On' : 'Paused' }}</span>
 <button class="btn small {{ $link->pos_enabled ? 'secondary' : '' }}" type="submit">{{ $link->pos_enabled ? 'Pause till' : 'Turn till on' }}</button></form>

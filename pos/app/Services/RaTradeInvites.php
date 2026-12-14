@@ -55,12 +55,32 @@ final class RaTradeInvites
         return $q->where('status', 'sent')->where('expires_at', '>', now());
     }
 
-    /** Refuses duplicates: an existing account, or a live invite from another trader. */
+    /** Link kinds where the trader controls the shop's till (pause/restore counter sales). A supplier link has none. */
+    public const MANAGED = ['invited', 'sponsored'];
+
+    /**
+     * The existing shop an email belongs to, for a supplier invite: its active owner, an approved retail shop that is
+     * not the trader and has no trader yet. Null when the email has no account. Anything else is refused.
+     */
+    private static function existingShopFor(int $trader, string $email): ?int
+    {
+        $user = User::withTrashed()->whereRaw('lower(email) = ?', [$email])->first();
+        if (!$user) return null;
+        $refuse = fn (string $m) => throw ValidationException::withMessages(['email' => $m]);
+        if ($user->trashed() || $user->ra_status !== 'active' || $user->ra_role !== 'owner' || !$user->ra_shop_id) {
+            $refuse('This email belongs to a Repair Access account that is not an active shop owner, so no invite was sent. Invite the shop owner\'s email instead.');
+        }
+        $shop = DB::table('ra_shops')->where('id', $user->ra_shop_id)->first();
+        if (!$shop || $shop->status !== 'approved' || (int) $shop->id === $trader) $refuse('This shop cannot be invited, so no invite was sent.');
+        if (in_array($shop->business_mode ?? 'retail', ['trade', 'both'], true)) $refuse('This email belongs to a trade shop. Trade shops cannot be invited as retailers, so no invite was sent.');
+        $link = DB::table('ra_trade_shop_links')->where('ra_shop_id', $shop->id)->first();
+        if ($link) $refuse((int) $link->trader_shop_id === $trader ? 'This shop is already linked to you.' : 'This shop already has a trade supplier. A shop can have only one for now, so no invite was sent.');
+        return (int) $shop->id;
+    }
+
+    /** Refuses duplicates: a live invite from this or another trader for the same email. */
     private static function checkEmail(int $trader, string $email, ?int $exceptInvite = null): void
     {
-        if (User::withTrashed()->whereRaw('lower(email) = ?', [$email])->exists()) {
-            throw ValidationException::withMessages(['email' => 'This email already has a Repair Access account. Linking an existing shop to a trader is not available yet, so no invite was sent.']);
-        }
         $other = self::open(DB::table('ra_trade_invites')->where('email', $email))->when($exceptInvite, fn ($q) => $q->where('id', '!=', $exceptInvite))->first();
         if ($other && (int) $other->trader_shop_id !== $trader) {
             throw ValidationException::withMessages(['email' => 'Another trader has already invited this email. A shop can have only one inviting trader for now.']);
@@ -75,19 +95,26 @@ final class RaTradeInvites
         return DB::transaction(function () use ($trader, $actor, $d) {
             DB::table('ra_shops')->where('id', $trader)->lockForUpdate()->first();
             if ($d['email']) self::checkEmail($trader, $d['email']);
+            $existing = $d['email'] ? self::existingShopFor($trader, $d['email']) : null;
             // The price is Super Admin's offer for this trader; the trader cannot set or change it.
             $terms = RaTradeInviteTerms::forTrader($trader);
             if (!$terms['invites_allowed']) {
                 throw ValidationException::withMessages(['email' => 'Repair Access has not enabled shop invitations for your account. Please contact Repair Access.']);
             }
             $offer = RaTradeInviteTerms::available() ? ['offer_monthly_pence' => $terms['default_monthly_pence'], 'offer_source' => 'default', 'offer_set_at' => now()] : [];
+            if ($existing) {
+                // An existing shop: by default a supplier-only link. Sponsorship is offered only where Super Admin allows it for this trader.
+                $shopRow = DB::table('ra_shops')->where('id', $existing)->first();
+                $d['shop_name'] = $shopRow->name;
+                $offer += ['kind' => 'existing', 'target_shop_id' => $existing, 'sponsor_offered' => $terms['sponsored_transfers_allowed']];
+            }
             $token = Str::random(48);
             $id = DB::table('ra_trade_invites')->insertGetId($d + $offer + ['trader_shop_id' => $trader, 'invited_by' => $actor, 'status' => 'sent',
                 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::days()), 'sent_at' => now(), 'send_count' => 1,
                 'created_at' => now(), 'updated_at' => now()]);
-            self::audit($actor, $trader, 'trade_invite.sent', ['invite_id' => $id]);
+            self::audit($actor, $trader, 'trade_invite.sent', ['invite_id' => $id, 'existing_shop_id' => $existing]);
             $invite = DB::table('ra_trade_invites')->find($id);
-            $link = route('ra.trade-invite.show', ['token' => $token]);
+            $link = self::url($invite, $token);
             DB::afterCommit(fn () => $this->deliver($invite, $link));
             return [$invite, $link];
         });
@@ -100,13 +127,17 @@ final class RaTradeInvites
             $invite = DB::table('ra_trade_invites')->where('id', $id)->where('trader_shop_id', $trader)->lockForUpdate()->first();
             abort_unless($invite, 404);
             if ($invite->status !== 'sent') throw ValidationException::withMessages(['invite' => 'Only an invite that has not been accepted or cancelled can be sent again.']);
-            if ($invite->email) self::checkEmailForResend($trader, $invite);
+            if (($invite->kind ?? 'new') === 'existing') {
+                if (DB::table('ra_trade_shop_links')->where('ra_shop_id', $invite->target_shop_id)->exists()) {
+                    throw ValidationException::withMessages(['invite' => 'This shop now has a trade supplier, so the invite cannot be sent again.']);
+                }
+            } elseif ($invite->email) self::checkEmailForResend($trader, $invite);
             $token = Str::random(48);
             DB::table('ra_trade_invites')->where('id', $id)->update(['token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::days()),
                 'sent_at' => now(), 'send_count' => (int) $invite->send_count + 1, 'updated_at' => now()]);
             self::audit($actor, $trader, 'trade_invite.resent', ['invite_id' => $id]);
             $invite = DB::table('ra_trade_invites')->find($id);
-            $link = route('ra.trade-invite.show', ['token' => $token]);
+            $link = self::url($invite, $token);
             DB::afterCommit(fn () => $this->deliver($invite, $link));
             return [$invite, $link];
         });
@@ -129,9 +160,18 @@ final class RaTradeInvites
         self::audit($actor, $trader, 'trade_invite.cancelled', ['invite_id' => $id]);
     }
 
-    public static function byToken(string $token): ?object
+    /** An open invite by its link code. $kind 'new' (sign-up page) or 'existing' (signed-in owner page). */
+    public static function byToken(string $token, string $kind = 'new'): ?object
     {
-        return self::open(DB::table('ra_trade_invites')->where('token_hash', hash('sha256', $token)))->first();
+        $q = self::open(DB::table('ra_trade_invites')->where('token_hash', hash('sha256', $token)));
+        if (Schema::hasColumn('ra_trade_invites', 'kind')) $q->where('kind', $kind);
+        return $q->first();
+    }
+
+    /** New shops sign up on the public page; an existing shop's owner signs in first. */
+    public static function url(object $invite, string $token): string
+    {
+        return ($invite->kind ?? 'new') === 'existing' ? route('ra.trade-supplier.invite', ['token' => $token]) : route('ra.trade-invite.show', ['token' => $token]);
     }
 
     public static function markOpened(object $invite): void
@@ -158,7 +198,7 @@ final class RaTradeInvites
         $d = self::validateAccept($in);
         return DB::transaction(function () use ($token, $d) {
             $invite = DB::table('ra_trade_invites')->where('token_hash', hash('sha256', $token))->lockForUpdate()->first();
-            abort_unless($invite && $invite->status === 'sent' && $invite->expires_at > now(), 404);
+            abort_unless($invite && $invite->status === 'sent' && $invite->expires_at > now() && ($invite->kind ?? 'new') === 'new', 404);
             // A shared-link invite has no email yet: the owner gives theirs here. An emailed invite keeps the invited address.
             $email = $invite->email ?: $d['email'];
             // The owner must accept exactly the price shown to them; a price changed since then is shown again first.
@@ -217,6 +257,9 @@ final class RaTradeInvites
         DB::transaction(function () use ($trader, $actor, $shop, $on) {
             $link = DB::table('ra_trade_shop_links')->where('trader_shop_id', $trader)->where('ra_shop_id', $shop)->lockForUpdate()->first();
             abort_unless($link, 404);
+            if (!self::managed($link)) {
+                throw ValidationException::withMessages(['pos_enabled' => 'This shop manages its own till: you are its supplier only.']);
+            }
             if ((bool) $link->pos_enabled === $on) return;
             DB::table('ra_trade_shop_links')->where('id', $link->id)->update(['pos_enabled' => $on, 'pos_changed_at' => now(), 'pos_changed_by' => $actor, 'updated_at' => now()]);
             self::audit($actor, $trader, $on ? 'trade_shop.pos_restored' : 'trade_shop.pos_paused', ['shop_id' => $shop]);
@@ -228,7 +271,15 @@ final class RaTradeInvites
     public static function posPaused(int $shop): bool
     {
         if (!self::enabled()) return false;
-        return DB::table('ra_trade_shop_links')->where('ra_shop_id', $shop)->where('pos_enabled', false)->exists();
+        $q = DB::table('ra_trade_shop_links')->where('ra_shop_id', $shop)->where('pos_enabled', false);
+        if (Schema::hasColumn('ra_trade_shop_links', 'kind')) $q->whereIn('kind', self::MANAGED);   // a supplier-only link never pauses a till
+        return $q->exists();
+    }
+
+    /** True when the trader controls this link's till (a shop it set up, or one that opted in to sponsorship). */
+    public static function managed(object $link): bool
+    {
+        return in_array($link->kind ?? 'invited', self::MANAGED, true);
     }
 
     /**
@@ -240,7 +291,7 @@ final class RaTradeInvites
     {
         if (!self::enabled()) return null;
         $link = self::link($shop);
-        if (!$link) return null;
+        if (!$link || !self::managed($link)) return null;   // a supplier-only shop keeps its own choice of repair providers
         $id = DB::table('ra_trade_provider_applications as a')->join('ra_shops as s', 's.id', '=', 'a.ra_shop_id')
             ->where('a.ra_shop_id', $link->trader_shop_id)->where('a.status', 'approved')->where('s.status', 'approved')
             ->orderByDesc('a.id')->value('a.id');
@@ -260,12 +311,16 @@ final class RaTradeInvites
         $trader = DB::table('ra_shops')->where('id', $invite->trader_shop_id)->value('name');
         $hello = $invite->owner_name ? "Hello {$invite->owner_name}," : 'Hello,';
         $what = $invite->shop_name ?: 'your shop';
-        $body = "{$hello}\n\n{$trader} has invited {$what} to use Repair Access POS. Price: ".RaTradeInviteTerms::label((int) ($invite->offer_monthly_pence ?? 0)).".\n\n"
+        $body = ($invite->kind ?? 'new') === 'existing'
+            ? "{$hello}\n\n{$trader} would like to be a trade supplier to {$what} on Repair Access POS. Your plan, till, stock and records stay as they are.\n\n"
+              ."Sign in to Repair Access and open this link to accept:\n{$link}\n\n"
+              ."The link works once and expires on ".$invite->expires_at.". If you were not expecting this, you can ignore this email.\n"
+            : "{$hello}\n\n{$trader} has invited {$what} to use Repair Access POS. Price: ".RaTradeInviteTerms::label((int) ($invite->offer_monthly_pence ?? 0)).".\n\n"
             ."Set your own password and check your shop details here:\n{$link}\n\n"
             ."The link works once and expires on ".$invite->expires_at.". If you were not expecting this, you can ignore this email.\n";
         try {
             $mailer = config('ra_trade_invites.mailer');
-            ($mailer ? Mail::mailer($mailer) : Mail::mailer())->raw($body, fn ($m) => $m->to($invite->email)->subject($trader.' invited you to Repair Access POS'));
+            ($mailer ? Mail::mailer($mailer) : Mail::mailer())->raw($body, fn ($m) => $m->to($invite->email)->subject(($invite->kind ?? 'new') === 'existing' ? $trader.' would like to supply your shop' : $trader.' invited you to Repair Access POS'));
         } catch (\Throwable $e) {
             Log::warning('ra_trade_invites mail failed', ['invite' => $invite->id, 'error' => class_basename($e)]);
         }

@@ -17,6 +17,7 @@
 <tr><td>{{ $t->name }}</td><td>{{ $allowed ? 'Can invite' : 'Invites off' }} · {{ $label($cur) }}</td>
 <td><form method="post" action="{{ route('ra.trade-invite-terms.trader', $t->id) }}" class="ip-row">@csrf
 <label class="tiny"><input type="checkbox" name="invites_allowed" value="1" @checked($allowed)> Can invite</label>
+<label class="tiny" title="Lets this trader offer existing POS shops a sponsored transfer. The shop owner must still opt in separately."><input type="checkbox" name="sponsored_transfers_allowed" value="1" @checked((bool) ($t->sponsored_transfers_allowed ?? false))> Sponsored transfers</label>
 <select name="tier" aria-label="Price for {{ $t->name }}">@foreach($presets as $p => $name)<option value="{{ $p }}" @selected($cur === $p)>{{ $name }}</option>@endforeach<option value="custom" @selected(!array_key_exists($cur, $presets))>Custom</option></select>
 <input type="number" name="custom_pounds" min="0" max="500" step="0.01" placeholder="£ custom" aria-label="Custom monthly price for {{ $t->name }}" value="{{ array_key_exists($cur, $presets) ? '' : number_format($cur / 100, 2, '.', '') }}">
 <button class="btn small" type="submit">Save</button></form></td></tr>
