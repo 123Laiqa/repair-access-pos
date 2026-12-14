@@ -7,5 +7,13 @@
   "contract": "ra-storefront-v1",
   "template": "core:dedicated-shop",
   "status": "ready",
-  "source": "Approved storefront design used by 5G Connect (built-in standard design)"
+  "source": "Approved storefront design used by 5G Connect (built-in standard design)",
+  "filters": [
+    "retail_repair",
+    "retail_website"
+  ],
+  "branding": {
+    "primary": "--green",
+    "tint": "--soft"
+  }
 }

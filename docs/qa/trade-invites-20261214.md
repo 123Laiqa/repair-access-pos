@@ -364,3 +364,56 @@ Supersedes the earlier one-supplier rule and the unrestricted switch back to dir
 Open decisions: which service or combination to use; the policy when a check
 fails or the service is down (current behaviour: stay pending for a person);
 whether sole traders need a separate path; how long evidence is kept.
+
+## Batch: Theme Shop (brief 14 Dec 03:48/03:55)
+
+- Flag `RA_THEME_SHOP_ENABLED` (off by default), on top of the existing
+  `RA_THEMES_ENABLED`. When it is off, the earlier gallery is unchanged. This
+  extends the existing gallery, templates, private preview and choose/publish
+  steps; nothing was rebuilt.
+- **Gallery** (POS → Website Management → Themes, owner only):
+  - large full-page thumbnail cards that scroll on hover;
+  - filters: Retail Repair, Retail Website, Trade Website, Trade Parts, Trade
+    Devices, with counts, "All", an empty state, and the filter kept in the
+    address;
+  - lazy images and `content-visibility`; 300 themes are tested.
+- **Status:** each card shows Available, Sold or Yours.
+- **One exact design per shop:** the database allows one shop per design and
+  one design per shop. A simultaneous second claim fails cleanly ("just been
+  taken") and creates nothing. A sold design can't be used, chosen or published
+  by another shop.
+- **Branding bar** pinned above the gallery:
+  - logo: website logo, an upload (PNG/JPG/WebP, 1 MB) or none;
+  - colours: the theme's own, matched to the logo, or chosen;
+  - font: the curated list.
+  - One draft per shop is applied to every preview, using the CSS variables
+    each theme names in its manifest.
+  - Colours are darkened when needed so white button text stays at 4.5:1 or
+    better.
+- **Preview with my shop** (the default action) is the existing private
+  preview, now with the branding draft. It shows website-facing details only,
+  and orders and requests stay blocked. A test confirms another shop can't see
+  this shop's details or branding.
+- **Live demo:** `/theme-demo/{slug}/{version}` is public and uses sample
+  data ("Sample Phone Repairs"). Its catalogue API returns sample items, and
+  every write endpoint returns 403. Set `RA_THEME_DEMO_DOMAIN` to put demos at
+  `https://{slug}.{domain}` (staging DNS/hosting is not set up by Claude).
+- **Use this theme** (owner only):
+  - a confirmation page shows the shop, design, site address, branding and
+    that the live site stays as it is;
+  - confirming claims the design, records a **sandbox** site
+    (`{shop}.{RA_THEME_SITES_DOMAIN}`; no DNS or hosting) and sets the existing
+    chosen-theme draft;
+  - publishing is still the existing separate owner step. Repeated clicks
+    create one site.
+- **Super Admin → Theme Catalogue:** list or hide each theme, set its filters
+  and pin a version (newest ready by default). Every change is audited, and new
+  versions come from theme folders.
+- Migration: `2026_12_14_280000_create_theme_shop` (four new tables). It is
+  additive, and its rollback was checked.
+- Tests: `RaThemeShopTest` (9). Full suite: 2,032 passed.
+- Open for review: payment and when assignment happens; reservation and
+  re-listing (no release button exists); changing design after a claim
+  (currently refused); real full-page thumbnail images for each theme (a
+  placeholder is shown until a manifest sets `thumbnail`); demo hosting and
+  DNS on staging.

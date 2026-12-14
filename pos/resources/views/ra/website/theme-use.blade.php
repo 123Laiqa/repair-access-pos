@@ -1,0 +1,33 @@
+@extends('ra.layout')
+@section('title', 'Use this theme')
+@section('topbar', 'Website Management')
+@section('content')
+<div class="pagehead"><div><span class="eyebrow">Theme Shop</span><h1>Use “{{ $t['name'] }}”</h1>
+<p class="sub">Check where this design will go before you confirm.</p></div></div>
+@if($errors->any())<p class="notice error" role="alert">⚠ {{ $errors->first() }}</p>
+@endif
+<div class="card" id="use-target" style="max-width:720px">
+<dl>
+<dt>Shop</dt><dd>{{ $shopName }}</dd>
+<dt>Design</dt><dd>{{ $t['name'] }} ({{ $t['version'] }})@if($owner && (int) $owner === $shop) — already yours
+@endif</dd>
+<dt>Your theme site</dt><dd><b>{{ $host }}</b> <span class="tiny">(staging record only: no live address is created yet)</span></dd>
+<dt>Branding</dt><dd>@if($branding['primary'])<span style="display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:middle;background:{{ $branding['primary'] }}"></span> {{ $branding['primary'] }}
+@else theme colours
+@endif · {{ $branding['font'] === 'theme' ? 'theme font' : $fonts[$branding['font']][0] }} · {{ $branding['logo_url'] ? 'your logo' : 'no logo' }}</dd>
+<dt>Your live website</dt><dd>{{ $live ? 'Stays on '.$live : 'Stays on the standard design' }} until you publish. Nothing is replaced automatically.</dd>
+</dl>
+<p>Your catalogue, prices, stock, branches and services are used automatically. Once you confirm, this design is reserved for your shop and other shops see it as Sold.</p>
+@if($owner && (int) $owner !== $shop)
+<p class="notice error">This design belongs to another shop.</p>
+@elseif($claim && $claim->theme_slug !== $t['slug'])
+<p class="notice error">Your shop already has its own design. Changing to another design is not available yet.</p>
+@else
+<form method="POST" action="{{ route('ra.website.themes.use.submit', [$t['slug'], $t['version']]) }}">@csrf
+<label><input type="checkbox" name="confirm" value="1"> I want {{ $t['name'] }} for {{ $shopName }}</label>
+<div class="actions"><button class="btn">Use this theme</button> <a class="btn light" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
+<a class="btn light" href="{{ route('ra.website.themes') }}">Back to themes</a></div>
+</form>
+@endif
+</div>
+@endsection

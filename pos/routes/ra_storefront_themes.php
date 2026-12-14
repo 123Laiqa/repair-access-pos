@@ -16,6 +16,30 @@ Route::middleware('auth')->prefix('pos/website/themes')->group(function () {
         Route::match(['get', 'post'], '/shop-request.php', [T::class, 'previewBlocked']);
         Route::match(['get', 'post'], '/repair-quotations', [T::class, 'previewBlocked']);
     });
+    // Theme Shop (brief 14 Dec 03:48)
+    Route::post('/branding', [T::class, 'branding'])->middleware('throttle:30,1')->name('ra.website.themes.branding');
+    Route::get('/{slug}/{version}/thumb', [T::class, 'thumbnail'])
+        ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.thumb');
+    Route::get('/{slug}/{version}/use', [T::class, 'useForm'])
+        ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.use');
+    Route::post('/{slug}/{version}/use', [T::class, 'useTheme'])->middleware('throttle:10,1')
+        ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.use.submit');
     Route::get('/{slug}/{version}/preview', [T::class, 'preview'])
         ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.preview');
+});
+
+// Theme Shop public demos: sample data only, nothing can be ordered or sent.
+Route::middleware('throttle:120,1')->group(function () {
+    Route::get('/theme-demo/api/shop-catalogue.php', [\App\Http\Controllers\RaThemeDemoController::class, 'catalogue']);
+    Route::match(['get', 'post'], '/theme-demo/api/blocked', [\App\Http\Controllers\RaThemeDemoController::class, 'blocked']);
+    Route::get('/theme-demo/api/retail-account.js', [\App\Http\Controllers\RaThemeDemoController::class, 'accountScript']);
+    Route::get('/theme-demo/{slug}/{version}', [\App\Http\Controllers\RaThemeDemoController::class, 'show'])
+        ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.theme-demo');
+});
+
+// Super Admin → Theme catalogue.
+Route::middleware('auth')->group(function () {
+    Route::get('/admin/theme-catalogue', [\App\Http\Controllers\RaThemeCatalogueController::class, 'index'])->name('ra.admin.theme-catalogue');
+    Route::post('/admin/theme-catalogue/{slug}', [\App\Http\Controllers\RaThemeCatalogueController::class, 'save'])
+        ->where('slug', '[a-z0-9][a-z0-9-]{1,58}')->name('ra.admin.theme-catalogue.save');
 });
