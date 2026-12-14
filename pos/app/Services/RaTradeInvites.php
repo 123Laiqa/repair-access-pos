@@ -73,17 +73,19 @@ final class RaTradeInvites
         $shop = DB::table('ra_shops')->where('id', $user->ra_shop_id)->first();
         if (!$shop || $shop->status !== 'approved' || (int) $shop->id === $trader) $refuse('This shop cannot be invited, so no invite was sent.');
         if (in_array($shop->business_mode ?? 'retail', ['trade', 'both'], true)) $refuse('This email belongs to a trade shop. Trade shops cannot be invited as retailers, so no invite was sent.');
-        $link = DB::table('ra_trade_shop_links')->where('ra_shop_id', $shop->id)->first();
-        if ($link) $refuse((int) $link->trader_shop_id === $trader ? 'This shop is already linked to you.' : 'This shop already has a trade supplier. A shop can have only one for now, so no invite was sent.');
+        // Several traders may supply one shop (brief 14 Dec, 03:39); only a second link to the same trader is refused.
+        if (DB::table('ra_trade_shop_links')->where('ra_shop_id', $shop->id)->where('trader_shop_id', $trader)->exists()) $refuse('This shop is already linked to you.');
         return (int) $shop->id;
     }
 
     /** Refuses duplicates: a live invite from this or another trader for the same email. */
-    private static function checkEmail(int $trader, string $email, ?int $exceptInvite = null): void
+    private static function checkEmail(int $trader, string $email, ?int $exceptInvite = null, bool $existingShop = false): void
     {
-        $other = self::open(DB::table('ra_trade_invites')->where('email', $email))->when($exceptInvite, fn ($q) => $q->where('id', '!=', $exceptInvite))->first();
+        $q = self::open(DB::table('ra_trade_invites')->where('email', $email))->when($exceptInvite, fn ($q) => $q->where('id', '!=', $exceptInvite));
+        if ($existingShop) $q->where('trader_shop_id', $trader);   // an existing shop may be invited by several traders
+        $other = $q->first();
         if ($other && (int) $other->trader_shop_id !== $trader) {
-            throw ValidationException::withMessages(['email' => 'Another trader has already invited this email. A shop can have only one inviting trader for now.']);
+            throw ValidationException::withMessages(['email' => 'Another trader has already invited this email to set up a new shop. Once that shop is set up you can invite it as an existing shop.']);
         }
         if ($other) throw ValidationException::withMessages(['email' => 'You have already invited this email. Use Resend on the invite instead.']);
     }
@@ -94,8 +96,8 @@ final class RaTradeInvites
         $d = self::validateInvite($in);
         return DB::transaction(function () use ($trader, $actor, $d) {
             DB::table('ra_shops')->where('id', $trader)->lockForUpdate()->first();
-            if ($d['email']) self::checkEmail($trader, $d['email']);
             $existing = $d['email'] ? self::existingShopFor($trader, $d['email']) : null;
+            if ($d['email']) self::checkEmail($trader, $d['email'], null, (bool) $existing);
             // The price is Super Admin's offer for this trader; the trader cannot set or change it.
             $terms = RaTradeInviteTerms::forTrader($trader);
             if (!$terms['invites_allowed']) {
@@ -128,8 +130,8 @@ final class RaTradeInvites
             abort_unless($invite, 404);
             if ($invite->status !== 'sent') throw ValidationException::withMessages(['invite' => 'Only an invite that has not been accepted or cancelled can be sent again.']);
             if (($invite->kind ?? 'new') === 'existing') {
-                if (DB::table('ra_trade_shop_links')->where('ra_shop_id', $invite->target_shop_id)->exists()) {
-                    throw ValidationException::withMessages(['invite' => 'This shop now has a trade supplier, so the invite cannot be sent again.']);
+                if (DB::table('ra_trade_shop_links')->where('ra_shop_id', $invite->target_shop_id)->where('trader_shop_id', $trader)->exists()) {
+                    throw ValidationException::withMessages(['invite' => 'This shop is already linked to you, so the invite cannot be sent again.']);
                 }
             } elseif ($invite->email) self::checkEmailForResend($trader, $invite);
             $token = Str::random(48);
@@ -298,11 +300,23 @@ final class RaTradeInvites
         return (int) ($id ?? 0);
     }
 
-    public static function link(int $shop): ?object
+    /** The shop's main link: the trader that manages its till if there is one, otherwise its first supplier. */
+    public static function link(int $shop, ?int $trader = null): ?object
     {
         if (!Schema::hasTable('ra_trade_shop_links')) return null;
-        return DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.trader_shop_id')->where('l.ra_shop_id', $shop)
-            ->first(['l.*', 's.name as trader_name']);
+        $q = DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.trader_shop_id')->where('l.ra_shop_id', $shop)
+            ->when($trader, fn ($q) => $q->where('l.trader_shop_id', $trader));
+        if (Schema::hasColumn('ra_trade_shop_links', 'kind')) $q->orderByRaw("case when l.kind in ('invited','sponsored') then 0 else 1 end");
+        return $q->orderBy('l.id')->first(['l.*', 's.name as trader_name']);
+    }
+
+    /** Every trade supplier of the shop, the managing one first. */
+    public static function links(int $shop)
+    {
+        if (!Schema::hasTable('ra_trade_shop_links')) return collect();
+        $q = DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.trader_shop_id')->where('l.ra_shop_id', $shop);
+        if (Schema::hasColumn('ra_trade_shop_links', 'kind')) $q->orderByRaw("case when l.kind in ('invited','sponsored') then 0 else 1 end");
+        return $q->orderBy('l.id')->get(['l.*', 's.name as trader_name']);
     }
 
     private function deliver(object $invite, string $link): void

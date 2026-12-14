@@ -33,7 +33,7 @@
 </div>
 
 <div class="card">
-<h2>Your invited shops</h2>
+<h2>Your invited shops</h2>@if(\App\Services\RaTradeNotify::enabled())<p class="tiny"><a href="{{ route('ra.trade-notify.index') }}">Product and price alerts for these shops</a></p>@endif
 <div class="table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Onboarding</th><th>Till</th><th></th></tr></thead><tbody>
 @forelse($invites as $i)
 @php $link = $i->ra_shop_id ? ($links[$i->ra_shop_id] ?? null) : null; @endphp

@@ -228,3 +228,53 @@ Set `RA_TRADE_INVITES_ENABLED=false` (immediate, data kept), or
   checked).
 - Tests: `RaCompanyVatTest` (4 tests). Full suite: 1,995 passed (9,538
   assertions).
+
+## Several traders per shop, category access, switch-back rule and alerts (brief 14 Dec, 03:39)
+
+Supersedes the earlier one-supplier rule and the unrestricted switch back to direct management.
+
+- **Several traders.** A retail shop can link to several traders (unique per
+  trader and shop). At most one trader manages the till: a second sponsorship
+  opt-in is refused, but the trader can still be accepted as a supplier. Trade
+  Buying has a supplier switcher, and orders go to the chosen supplier. The
+  Trade Suppliers page lists every supplier. A new-shop invite still refuses an
+  email that another trader has an open invite for; existing shops can be
+  invited by several traders.
+- **Category exclusivity.** Super Admin → Invited shop pricing → "Linked shops
+  and category access". A category can be made exclusive to one supplier for
+  one shop, but only a category that supplier supplies to that shop. The
+  exclusivity lapses if the supplier stops supplying the category.
+  - With one claim, other suppliers' products in that category are not
+    offered to that shop. Tested for a parts and accessories supplier (devices
+    stay open) and for a devices supplier (parts stay open).
+  - Two claims on the same category are flagged ("Overlap") and nothing is
+    hidden: no priority is invented.
+  - The open wholesale marketplace is not filtered by these rules (for review).
+- **Switch back to direct management.** A new per-trader Super Admin
+  permission, "Shops can switch to direct", off by default.
+  - If on: the owner sees £20/month from the switch date with no new trial,
+    and confirms that price. The switch is immediate, removes the trader's till
+    control and records `direct_monthly_pence`. No plan row is created and
+    nothing is charged.
+  - If off: there is no self-service switch, a paused till stays paused, and
+    add-ons are unchanged. The page shows "please contact Repair Access" (the
+    support path is open).
+- **Product and price alerts.** Flag `RA_TRADE_NOTIFY_ENABLED`; each trader's
+  mode is off by default. Modes: off, manual (preview, then "Send alert now")
+  or automatic (`ra:trade-notify-scan`, scheduled hourly at :23, which acts
+  only for traders in automatic mode).
+  - Audience: all linked shops, or tiers (Standard, Gold, VIP) that the trader
+    sets per shop.
+  - People: owners always, with managers and cashiers optional.
+  - Channels: browser/desktop (the POS "Supplier Alerts" page with an unread
+    count) and mobile (recorded as `sandbox`, never pushed).
+  - Only linked shops are alerted, and each only about categories it can order.
+    Turning alerts on starts from current prices. Repeated sends and scans
+    cannot duplicate alerts. No email.
+- Migrations: `2026_12_14_240000_trade_multi_supplier` and
+  `2026_12_14_250000_create_ra_trade_notifications`. Both are additive and
+  their rollback was checked. Rolling back keeps a plain index if a shop
+  already has two traders; no data is removed.
+- Tests: `RaTradeCategoryAccessTest` (6) and `RaTradeNotifyTest` (4). Updated:
+  `RaTradeExistingShopTest` (+1 no-switch test), `RaTradeBuyingTest` and
+  `RaTradeInvitesTest`. Full suite: 2,006 passed (9,644 assertions).

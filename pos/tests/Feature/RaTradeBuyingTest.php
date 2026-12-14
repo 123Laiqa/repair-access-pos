@@ -133,7 +133,7 @@ class RaTradeBuyingTest extends TestCase
         $this->offer(['part', 'accessory']);
         $stockBefore = DB::table('ra_stocks')->sum('quantity');
         $key = Str::random(32);
-        $this->order([$this->p['screen'] => 2, $this->p['case'] => 3, $this->p['phone'] => 0], $key)->assertRedirect('/pos/trade-buying')->assertSessionHasNoErrors();
+        $this->order([$this->p['screen'] => 2, $this->p['case'] => 3, $this->p['phone'] => 0], $key)->assertRedirect('/pos/trade-buying?supplier='.$this->trader->id)->assertSessionHasNoErrors();
         $order = DB::table('ra_trade_orders')->first();
         $this->assertSame($this->trader->id, (int) $order->trader_shop_id);
         $this->assertSame($this->shop->id, (int) $order->buyer_shop_id);
@@ -144,7 +144,7 @@ class RaTradeBuyingTest extends TestCase
         $this->assertSame([3000, 1500], $lines->pluck('unit_price_pence')->map(fn ($v) => (int) $v)->all());
 
         // a retry with the same key does not make a second order
-        $this->order([$this->p['screen'] => 2], $key)->assertRedirect('/pos/trade-buying');
+        $this->order([$this->p['screen'] => 2], $key)->assertRedirect('/pos/trade-buying?supplier='.$this->trader->id);
         $this->assertSame(1, DB::table('ra_trade_orders')->count());
 
         // later price changes do not alter the order

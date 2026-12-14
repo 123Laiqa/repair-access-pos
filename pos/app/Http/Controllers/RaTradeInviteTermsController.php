@@ -28,16 +28,28 @@ final class RaTradeInviteTermsController extends Controller
             ->orderByDesc('i.id')->limit(200)->get(['i.*', 's.name as trader_name']);
         $accepted = DB::table('ra_trade_shop_links as l')->join('ra_shops as s', 's.id', '=', 'l.ra_shop_id')->join('ra_shops as t', 't.id', '=', 'l.trader_shop_id')
             ->orderByDesc('l.id')->limit(200)->get(['l.*', 's.name as shop_name', 't.name as trader_name']);
-        return view('ra.trade-invites.admin', compact('traders', 'open', 'accepted'));
+        $conflicts = $accepted->pluck('ra_shop_id')->unique()->mapWithKeys(fn ($id) => [$id => \App\Services\RaTradeCategoryAccess::conflicts((int) $id)])->all();
+        return view('ra.trade-invites.admin', compact('traders', 'open', 'accepted', 'conflicts'));
     }
 
     public function trader(Request $request, int $shopId)
     {
         $admin = $this->admin($request);
         $pence = RaTradeInviteTerms::pence($request->all());
-        app(RaTradeInviteTerms::class)->setTrader($admin, $shopId, $request->boolean('invites_allowed'), $pence, $request->boolean('sponsored_transfers_allowed'));
+        app(RaTradeInviteTerms::class)->setTrader($admin, $shopId, $request->boolean('invites_allowed'), $pence, $request->boolean('sponsored_transfers_allowed'), $request->boolean('direct_switch_allowed'));
         return redirect()->route('ra.trade-invite-terms.index')->with('message', 'Saved. New invitations from this trader use '.RaTradeInviteTerms::label($pence)
             .'. Open invites keep their price unless you change them below; accepted shops are never repriced.');
+    }
+
+    public function exclusive(Request $request, int $id)
+    {
+        $admin = $this->admin($request);
+        $lines = array_values(array_filter((array) $request->input('lines', []), 'is_string'));
+        $conflicts = app(\App\Services\RaTradeCategoryAccess::class)->set($admin, $id, $lines);
+        $msg = $lines ? 'Saved. Exclusive: '.implode(', ', array_map(fn ($l) => \App\Services\RaTradeLines::NAMES[$l], $lines)).'.' : 'Saved. No exclusive categories for this supplier.';
+        if ($conflicts) $msg .= ' Overlap flagged: another supplier also claims '.implode(', ', array_map(fn ($l) => \App\Services\RaTradeLines::NAMES[$l], array_keys($conflicts)))
+            .' for this shop, so that category stays open to all its suppliers until you resolve it.';
+        return redirect()->route('ra.trade-invite-terms.index')->with('message', $msg);
     }
 
     public function invite(Request $request, int $id)
