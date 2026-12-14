@@ -73,25 +73,7 @@
 
 <div class="card" id="ti-orders">
 <h2>Trade orders from your shops</h2>
-<p class="tiny">Orders are requests. Accepting one records your answer only: it does not move stock, raise an invoice or take a payment.</p>
-@forelse($orders as $o)
-<div class="card" style="margin:8px 0">
-<strong>#{{ $o->id }} · {{ $o->buyer_name }}</strong> · {{ \Illuminate\Support\Carbon::parse($o->created_at)->format('j M H:i') }}
-<span class="pill {{ $o->status === 'accepted' ? 'approved' : ($o->status === 'requested' ? 'pending' : 'rejected') }}">{{ ucfirst($o->status) }}</span>
-@if($o->price_list_name)<span class="tiny">· {{ $o->price_list_name }}</span>@endif
-<div class="table-wrap"><table><thead><tr><th>Item</th><th>Type</th><th>Qty</th><th>Each</th><th>Total</th></tr></thead><tbody>
-@foreach($o->lines as $ln)<tr><td>{{ $ln->name }} <span class="tiny">{{ $ln->sku }}</span></td><td>{{ $lineNames[$ln->line] ?? $ln->line }}</td><td>{{ $ln->quantity }}</td><td>{{ $money($ln->unit_price_pence) }}</td><td>{{ $money($ln->line_total_pence) }}</td></tr>@endforeach
-<tr><td colspan="4"><strong>Order total</strong></td><td><strong>{{ $money($o->total_pence) }}</strong></td></tr>
-</tbody></table></div>
-@if($o->buyer_note)<p class="tiny">Note: {{ $o->buyer_note }}</p>@endif
-@if($o->status === 'requested')
-<form method="post" action="{{ route('ra.trade-buying.decide', $o->id) }}" class="ti-actions">@csrf
-<input name="trader_note" maxlength="1000" placeholder="Note to the shop (optional)" aria-label="Note to the shop">
-<button class="btn small" name="decision" value="accepted" type="submit">Accept</button>
-<button class="btn small secondary" name="decision" value="rejected" type="submit">Decline</button></form>
-@elseif($o->trader_note)<p class="tiny">Your note: {{ $o->trader_note }}</p>@endif
-</div>
-@empty<p class="empty">No trade orders yet.</p>@endforelse
+<p>{{ $waiting }} waiting for your answer. <a class="btn small" href="{{ route('ra.trade-buying.received') }}">Open trade orders</a></p>
 </div>
 @endif
 @endsection

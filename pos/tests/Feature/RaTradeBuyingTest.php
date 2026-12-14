@@ -160,9 +160,10 @@ class RaTradeBuyingTest extends TestCase
         $this->assertSame(0, DB::table('ra_sales')->count());
 
         // the rival trader does not see the order; the inviting trader does
-        $this->actingAs($this->rivalOwner)->get('/pos/invited-shops')->assertOk()->assertDontSee('Sample Screen');
-        $this->actingAs($this->traderOwner)->get('/pos/invited-shops')->assertOk()->assertSee('#'.$order->id.' · Sample Corner Repairs')->assertSee('£105.00');
-        $this->actingAs($this->rivalBuyer)->get('/pos/trade-buying')->assertOk()->assertDontSee('Sample Screen');
+        $this->actingAs($this->rivalOwner)->get('/pos/invited-shops/orders')->assertOk()->assertDontSee('Sample Screen');
+        $this->actingAs($this->traderOwner)->get('/pos/invited-shops/orders')->assertOk()->assertSee('#'.$order->id.'</strong> · Sample Corner Repairs', false)->assertSee('£105.00');
+        $this->actingAs($this->traderOwner)->get('/pos/invited-shops')->assertOk()->assertSee('1 waiting for your answer');
+        $this->actingAs($this->rivalBuyer)->get('/pos/trade-buying/orders')->assertOk()->assertDontSee('Sample Screen');
     }
 
     public function test_answers_and_cancellation_are_scoped_to_each_side(): void
@@ -174,15 +175,15 @@ class RaTradeBuyingTest extends TestCase
         $this->actingAs($this->rivalBuyer)->post('/pos/trade-buying/orders/'.$id.'/cancel')->assertNotFound();
         $this->assertSame('requested', DB::table('ra_trade_orders')->where('id', $id)->value('status'));
 
-        $this->actingAs($this->traderOwner)->post('/pos/invited-shops/orders/'.$id.'/decision', ['decision' => 'accepted', 'trader_note' => 'Ready Monday'])->assertRedirect('/pos/invited-shops');
+        $this->actingAs($this->traderOwner)->post('/pos/invited-shops/orders/'.$id.'/decision', ['decision' => 'accepted', 'trader_note' => 'Ready Monday'])->assertRedirect('/pos/invited-shops/orders');
         $this->assertSame('accepted', DB::table('ra_trade_orders')->where('id', $id)->value('status'));
         $this->actingAs($this->buyer)->post('/pos/trade-buying/orders/'.$id.'/cancel')->assertSessionHasErrors('order');
-        $this->actingAs($this->buyer)->get('/pos/trade-buying')->assertOk()->assertSee('Accepted')->assertSee('Ready Monday');
+        $this->actingAs($this->buyer)->get('/pos/trade-buying/orders')->assertOk()->assertSee('Accepted by Sample Parts Trader')->assertSee('Ready Monday');
         $this->actingAs($this->traderOwner)->post('/pos/invited-shops/orders/'.$id.'/decision', ['decision' => 'rejected'])->assertSessionHasErrors('order');
 
         $this->order([$this->p['screen'] => 1]);
         $second = (int) DB::table('ra_trade_orders')->max('id');
-        $this->actingAs($this->buyer)->post('/pos/trade-buying/orders/'.$second.'/cancel')->assertRedirect('/pos/trade-buying');
+        $this->actingAs($this->buyer)->post('/pos/trade-buying/orders/'.$second.'/cancel')->assertRedirect('/pos/trade-buying/orders');
         $this->assertSame('cancelled', DB::table('ra_trade_orders')->where('id', $second)->value('status'));
         $this->assertSame(0, DB::table('ra_sales')->count());
     }

@@ -163,14 +163,65 @@ final class RaTradeBuying
         });
     }
 
-    /** Orders with their lines, newest first. $side is 'buyer_shop_id' or 'trader_shop_id'. */
-    public static function orders(string $side, int $shop, int $limit = 50)
+    public const STATUSES = ['requested' => 'Waiting', 'accepted' => 'Accepted', 'rejected' => 'Declined', 'cancelled' => 'Cancelled'];
+
+    /** The shared reference both sides see, e.g. #42. */
+    public static function ref(int $id): string
     {
-        $orders = DB::table('ra_trade_orders as o')->join('ra_shops as b', 'b.id', '=', 'o.buyer_shop_id')->join('ra_shops as t', 't.id', '=', 'o.trader_shop_id')
-            ->where('o.'.$side, $shop)->orderByRaw("CASE WHEN o.status = 'requested' THEN 0 ELSE 1 END")->orderByDesc('o.id')->limit($limit)
-            ->get(['o.*', 'b.name as buyer_name', 't.name as trader_name']);
-        $lines = DB::table('ra_trade_order_lines')->whereIn('trade_order_id', $orders->pluck('id')->all() ?: [0])->orderBy('id')->get()->groupBy('trade_order_id');
-        return $orders->map(function ($o) use ($lines) { $o->lines = $lines->get($o->id, collect()); return $o; });
+        return '#'.$id;
+    }
+
+    /** Valid filters from a request: ref (#42 or 42), status, from, to (Y-m-d). */
+    public static function filters(array $in): array
+    {
+        $f = ['ref' => null, 'status' => null, 'from' => null, 'to' => null];
+        $ref = ltrim(trim((string) ($in['ref'] ?? '')), '#');
+        if ($ref !== '' && ctype_digit($ref) && strlen($ref) <= 12) $f['ref'] = (int) $ref;
+        elseif ($ref !== '') $f['ref'] = -1;   // not a reference: matches nothing
+        if (isset(self::STATUSES[$in['status'] ?? ''])) $f['status'] = $in['status'];
+        foreach (['from', 'to'] as $k) {
+            $v = (string) ($in[$k] ?? '');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) !== false) $f[$k] = $v;
+        }
+        return $f;
+    }
+
+    /**
+     * Full order history for one side, newest first, paginated. $side is 'buyer_shop_id' (orders sent)
+     * or 'trader_shop_id' (orders received). Each order carries its lines and a dated timeline.
+     */
+    public static function history(string $side, int $shop, array $filters = [], int $perPage = 25, string $pageName = 'page')
+    {
+        abort_unless(in_array($side, ['buyer_shop_id', 'trader_shop_id'], true), 500);
+        $f = $filters + ['ref' => null, 'status' => null, 'from' => null, 'to' => null];
+        $q = DB::table('ra_trade_orders as o')->join('ra_shops as b', 'b.id', '=', 'o.buyer_shop_id')->join('ra_shops as t', 't.id', '=', 'o.trader_shop_id')
+            ->where('o.'.$side, $shop)->select(['o.*', 'b.name as buyer_name', 't.name as trader_name']);
+        if ($f['ref'] !== null) $q->where('o.id', $f['ref']);
+        if ($f['status']) $q->where('o.status', $f['status']);
+        if ($f['from']) $q->where('o.created_at', '>=', $f['from'].' 00:00:00');
+        if ($f['to']) $q->where('o.created_at', '<=', $f['to'].' 23:59:59');
+        $page = $q->orderByDesc('o.created_at')->orderByDesc('o.id')->paginate($perPage, ['*'], $pageName)->withQueryString();
+        $lines = DB::table('ra_trade_order_lines')->whereIn('trade_order_id', $page->pluck('id')->all() ?: [0])->orderBy('id')->get()->groupBy('trade_order_id');
+        $page->getCollection()->transform(function ($o) use ($lines) {
+            $o->lines = $lines->get($o->id, collect());
+            $o->timeline = self::timeline($o);
+            return $o;
+        });
+        return $page;
+    }
+
+    /** Dated events both sides may see: submitted (with the buyer's note), answered (with the trader's note), cancelled. */
+    public static function timeline(object $o): array
+    {
+        $t = [['at' => $o->created_at, 'what' => 'Sent to '.$o->trader_name, 'note' => $o->buyer_note]];
+        if ($o->decided_at) $t[] = ['at' => $o->decided_at, 'what' => ($o->status === 'accepted' ? 'Accepted' : 'Declined').' by '.$o->trader_name, 'note' => $o->trader_note];
+        if ($o->cancelled_at) $t[] = ['at' => $o->cancelled_at, 'what' => 'Cancelled by '.$o->buyer_name, 'note' => null];
+        return $t;
+    }
+
+    public static function waiting(int $trader): int
+    {
+        return DB::table('ra_trade_orders')->where('trader_shop_id', $trader)->where('status', 'requested')->count();
     }
 
     private static function audit(?int $actor, int $shop, string $action, array $details): void

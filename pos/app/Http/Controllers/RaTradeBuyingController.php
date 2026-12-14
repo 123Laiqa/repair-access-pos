@@ -42,9 +42,29 @@ final class RaTradeBuyingController extends Controller
         $offered = RaTradeBuying::offered($link);
         $items = RaTradeBuying::catalogue($link, $search);
         $list = RaTradeBuying::priceList($link);
-        $orders = RaTradeBuying::orders('buyer_shop_id', $shop);
         $requestKey = Str::random(40);
-        return view('ra.trade-buying.index', compact('link', 'offered', 'items', 'list', 'orders', 'search', 'requestKey'));
+        $recent = RaTradeBuying::history('buyer_shop_id', $shop, [], 5);
+        return view('ra.trade-buying.index', compact('link', 'offered', 'items', 'list', 'recent', 'search', 'requestKey'));
+    }
+
+    /** Retail side: every order this shop has sent, with search and filters. */
+    public function sent(Request $request)
+    {
+        [$shop, $link] = $this->buyer($request);
+        $filters = RaTradeBuying::filters($request->query());
+        $orders = RaTradeBuying::history('buyer_shop_id', $shop, $filters);
+        return view('ra.trade-buying.orders', ['orders' => $orders, 'filters' => $filters, 'side' => 'buyer',
+            'title' => 'Trade orders sent', 'action' => route('ra.trade-buying.sent'), 'other' => $link->trader_name]);
+    }
+
+    /** Trade side: every order received from invited shops, with search and filters. */
+    public function received(Request $request)
+    {
+        $trader = $this->trader($request);
+        $filters = RaTradeBuying::filters($request->query());
+        $orders = RaTradeBuying::history('trader_shop_id', $trader, $filters);
+        return view('ra.trade-buying.orders', ['orders' => $orders, 'filters' => $filters, 'side' => 'trader',
+            'title' => 'Trade orders received', 'action' => route('ra.trade-buying.received'), 'other' => null]);
     }
 
     public function store(Request $request)
@@ -59,7 +79,7 @@ final class RaTradeBuyingController extends Controller
     {
         [$shop] = $this->buyer($request);
         app(RaTradeBuying::class)->cancel($shop, $request->user()->id, $id);
-        return redirect()->route('ra.trade-buying.index')->with('message', 'Order #'.$id.' cancelled.');
+        return redirect()->route('ra.trade-buying.sent')->with('message', 'Order #'.$id.' cancelled.');
     }
 
     public function offer(Request $request, int $shopId)
@@ -73,7 +93,7 @@ final class RaTradeBuyingController extends Controller
     {
         $trader = $this->trader($request);
         $order = app(RaTradeBuying::class)->decide($trader, $request->user()->id, $id, $request->all());
-        return redirect()->route('ra.trade-invites.index')->with('message', 'Order #'.$id.' from '.$this->name((int) $order->buyer_shop_id).' '.$order->status
+        return redirect()->route('ra.trade-buying.received')->with('message', 'Order #'.$id.' from '.$this->name((int) $order->buyer_shop_id).' '.$order->status
             .'. No stock, invoice or payment was created.');
     }
 

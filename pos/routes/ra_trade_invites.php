@@ -15,6 +15,8 @@ Route::middleware('auth')->controller(RaTradeInvitesController::class)->group(fu
 // Batch 2: trade buying from the inviting trader. Off unless RA_TRADE_BUYING_ENABLED is set as well.
 Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeBuyingController::class)->group(function () {
     Route::get('/pos/trade-buying', 'index')->name('ra.trade-buying.index');
+    Route::get('/pos/trade-buying/orders', 'sent')->name('ra.trade-buying.sent');
+    Route::get('/pos/invited-shops/orders', 'received')->name('ra.trade-buying.received');
     Route::post('/pos/trade-buying/orders', 'store')->middleware('throttle:30,1')->name('ra.trade-buying.store');
     Route::post('/pos/trade-buying/orders/{id}/cancel', 'cancel')->whereNumber('id')->name('ra.trade-buying.cancel');
     Route::post('/pos/invited-shops/{shopId}/offer', 'offer')->whereNumber('shopId')->name('ra.trade-buying.offer');
