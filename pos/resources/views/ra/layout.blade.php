@@ -164,6 +164,9 @@
     <!-- RA_W31_TIER_PRICING -->
     <a href="{{ route('ra.wholesale.tiers.review') }}" class="nav-link {{ request()->routeIs('ra.wholesale.tiers.review') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Pricing Reviews</a>
                 <div class="nav-label">Platform modules</div>
+                @if(Route::has('ra.admin.verifications') && \App\Services\RaShopVerification::enabled())
+                    <a href="{{ route('ra.admin.verifications') }}" class="nav-link {{ request()->routeIs('ra.admin.verifications*') ? 'active' : '' }}"><span class="nav-icon">✓</span> Shop Verification</a>
+                @endif
                 @if(Route::has('ra.trade.admin'))
                     <a href="{{ route('ra.trade.admin') }}" class="nav-link {{ request()->routeIs('ra.trade.admin*') ? 'active' : '' }}"><span class="nav-icon">◇</span> Trade Provider Approvals</a>
                 @endif

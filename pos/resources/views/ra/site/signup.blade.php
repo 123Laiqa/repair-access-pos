@@ -31,6 +31,13 @@
             <div class="field"><label for="owner_name">Your name</label><input id="owner_name" name="owner_name" value="{{ old('owner_name') }}" required maxlength="100" autocomplete="name"></div>
             <div class="field"><label for="phone">Phone (optional)</label><input id="phone" name="phone" value="{{ old('phone') }}" maxlength="40" autocomplete="tel" inputmode="tel"></div>
         </div>
+        @if(\App\Services\RaShopVerification::enabled())
+        <div class="row2" id="verify-fields">
+            <div class="field"><label for="company_number">Company number (optional)</label><input id="company_number" name="company_number" value="{{ old('company_number') }}" maxlength="20" autocomplete="off"></div>
+            <div class="field"><label for="postcode">Shop postcode (optional)</label><input id="postcode" name="postcode" value="{{ old('postcode') }}" maxlength="12" autocomplete="postal-code"></div>
+        </div>
+        <div class="hint">We check your business details before your shop opens. Retail shops that pass are ready straight away; otherwise our team reviews them, usually within one working day.</div>
+        @endif
         <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" value="{{ old('email') }}" required maxlength="255" autocomplete="email"><div class="hint">You will sign in with this email. We send a link to confirm it.</div></div>
         <div class="row2">
             <div class="field"><label for="password">Password (12+ characters)</label><input id="password" name="password" type="password" required minlength="12" autocomplete="new-password"></div>
