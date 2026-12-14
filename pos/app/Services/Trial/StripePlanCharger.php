@@ -5,7 +5,7 @@ namespace App\Services\Trial;
 use App\Services\RaPlatformBilling;
 
 /** Off-session PaymentIntent on the platform Stripe account, in the plan's own mode only. */
-final class StripePlanCharger implements PlanChargeGateway
+final class StripePlanCharger implements PlanChargeGateway, PlanRefundGateway
 {
     public function __construct(private RaPlatformBilling $billing) {}
 
@@ -37,5 +37,21 @@ final class StripePlanCharger implements PlanChargeGateway
             return ['status' => 'requires_action', 'ref' => $pi->id, 'error' => 'The bank needs the card holder to confirm this payment.'];
         }
         return ['status' => 'failed', 'ref' => $pi->id ?? null, 'error' => 'Payment status: '.$status];
+    }
+
+    /** Refund in the plan's own mode only (a test plan never reaches live Stripe). */
+    public function refund(object $plan, string $paymentRef, int $pence, string $key): array
+    {
+        if (StripeTrialGateway::mode($this->billing) !== $plan->payment_mode) {
+            return ['status' => 'failed', 'ref' => null, 'error' => 'Stripe is not set up in '.$plan->payment_mode.' mode, so no refund was attempted.'];
+        }
+        try {
+            $r = $this->billing->client()->refunds->create(['payment_intent' => $paymentRef, 'amount' => $pence,
+                'metadata' => ['ra_shop_id' => (string) $plan->ra_shop_id, 'ra_plan_refund' => $key]], ['idempotency_key' => $key]);
+        } catch (\Stripe\Exception\ApiErrorException $e) {
+            return ['status' => 'failed', 'ref' => null, 'error' => mb_substr('Stripe error: '.$e->getMessage(), 0, 250)];
+        }
+        return in_array((string) ($r->status ?? ''), ['succeeded', 'pending'], true)
+            ? ['status' => 'succeeded', 'ref' => $r->id, 'error' => null] : ['status' => 'failed', 'ref' => $r->id ?? null, 'error' => 'Refund status: '.($r->status ?? '?')];
     }
 }

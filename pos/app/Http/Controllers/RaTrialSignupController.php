@@ -29,7 +29,9 @@ class RaTrialSignupController extends Controller
     {
         $pence = (int) config('ra_trial.monthly_pence', 2000);
         return ['price' => '£'.rtrim(rtrim(number_format($pence / 100, 2), '0'), '.'), 'pricePence' => $pence,
-            'firstCharge' => RaTrialSignup::firstChargeOn(), 'testMode' => (bool) config('ra_trial.show_test_links')];
+            'firstCharge' => RaTrialSignup::firstChargeOn(), 'testMode' => (bool) config('ra_trial.show_test_links'),
+            // Brief 14 Dec (03:39): exact collection date, the service period it pays for and the cancellation terms, before signup.
+            'adv' => RaTrialSignup::advance() ? RaTrialSignup::advanceDates() : null];
     }
 
     public function home() { $this->on(); return view('ra.site.home', $this->common()); }

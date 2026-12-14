@@ -5,20 +5,27 @@
     @include('ra.site._progress', ['step' => 3])
     <div class="eyebrow">Email confirmed</div>
     <h1>Add a payment method</h1>
-    <p>Nothing is taken today. We save your card so your plan can carry on after the free month.</p>
+    <p>Nothing is taken today. We save your card so your plan can carry on after the free {{ $adv ? '30 days' : 'month' }}.</p>
     @include('ra.site._errors')
     <dl class="summary">
         <dt>Shop</dt><dd>{{ $signup->shop_name }}</dd>
         <dt>Plan</dt><dd>Repair Access POS, {{ $price }} a month</dd>
+        @if($adv)
+        <dt>Free trial</dt><dd>Today until {{ $adv['trial_end']->format('l j F Y') }}</dd>
+        <dt>Cancel for free</dt><dd>Until {{ $adv['no_charge_until']->format('l j F Y') }}: nothing is charged</dd>
+        <dt>First payment</dt><dd id="first-charge">{{ $price }} on {{ $adv['first_collect']->format('l j F Y') }}, in advance for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }}. Refunded if you cancel by {{ $adv['trial_end']->format('j F Y') }}.</dd>
+        <dt>After that</dt><dd>{{ $price }} for each 30 days, collected 10 days before each period. 30 days' notice to cancel.</dd>
+        @else
         <dt>Free month</dt><dd>Today until {{ $firstCharge->copy()->subDay()->format('l j F Y') }}</dd>
         <dt>First payment</dt><dd id="first-charge">{{ $price }} on {{ $firstCharge->format('l j F Y') }}, then on the same day each month</dd>
+        @endif
     </dl>
     @if($testMode)
         <div class="notice test" role="note"><b>Test site:</b> {{ $gateway === 'stripe_test' ? 'Stripe is in test mode. Use the test card 4242 4242 4242 4242, any future date and any CVC.' : 'a built-in test card page is used. No card details leave this server.' }}</div>
     @endif
     <form method="POST" action="{{ route('ra.trial.payment.start', ['signup' => $signup->public_id]) }}">
         @csrf
-        <label class="check"><input type="checkbox" name="charge_terms" value="1"><span>I understand {{ $price }} will be taken on {{ $firstCharge->format('j F Y') }} and every month after, unless I cancel before then.</span></label>
+        <label class="check"><input type="checkbox" name="charge_terms" value="1"><span>@if($adv)I understand {{ $price }} will be taken on {{ $adv['first_collect']->format('j F Y') }} for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }}, and for each following 30 days, unless I cancel as described above.@else I understand {{ $price }} will be taken on {{ $firstCharge->format('j F Y') }} and every month after, unless I cancel before then.@endif</span></label>
         <button class="btn big" type="submit" style="width:100%">Add payment method</button>
     </form>
 </div>

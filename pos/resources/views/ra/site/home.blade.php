@@ -6,10 +6,11 @@
     <h1>Run repairs, sales and stock for your phone shop in one place</h1>
     <p class="lead">Book repairs, sell at the till, track stock across branches and buy devices from customers. It works in your browser, so you can start today without a website or domain.</p>
     <div class="cta-row">
-        <a class="btn big" href="{{ route('ra.trial.form') }}">Start your free month</a>
+        <a class="btn big" href="{{ route('ra.trial.form') }}">{{ $adv ? 'Start your free 30 days' : 'Start your free month' }}</a>
         <a class="btn soft big" href="{{ route('ra.site.demo') }}">See a demo</a>
     </div>
-    <p class="small" style="margin-top:14px">One month free, then {{ $price }} a month. Cancel before your first payment and you pay nothing.</p>
+    @if($adv)<p class="small" style="margin-top:14px">30 days free, then {{ $price }} for each 30 days. Cancel in the first 7 days and you pay nothing; cancel within 30 days and your advance payment is refunded.</p>
+    @else<p class="small" style="margin-top:14px">One month free, then {{ $price }} a month. Cancel before your first payment and you pay nothing.</p>@endif
 </div></section>
 <section class="block"><div class="wrap">
     <h2>Everything the counter needs</h2>

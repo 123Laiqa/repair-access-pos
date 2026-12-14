@@ -3,9 +3,13 @@
 @section('content')
 <div class="form-card">
     @include('ra.site._progress', ['step' => 1])
-    <div class="eyebrow">Free for one month</div>
+    <div class="eyebrow">{{ $adv ? 'Free for 30 days' : 'Free for one month' }}</div>
     <h1>Create your shop</h1>
+    @if($adv)
+    <p class="small" style="margin:0 0 20px" id="adv-terms">Free until {{ $adv['trial_end']->format('j F Y') }}. Cancel by {{ $adv['no_charge_until']->format('j F Y') }} and pay nothing. Otherwise on {{ $adv['first_collect']->format('j F Y') }} we collect {{ $price }} in advance for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }} (not for the trial). Cancel by {{ $adv['trial_end']->format('j F Y') }} and it is refunded. After the trial, cancelling needs 30 days' notice.</p>
+    @else
     <p class="small" style="margin:0 0 20px">Then {{ $price }} a month. You can cancel before your first payment and pay nothing.</p>
+    @endif
     @include('ra.site._errors')
     <form method="POST" action="{{ route('ra.trial.submit') }}" novalidate>
         @csrf
@@ -32,7 +36,7 @@
             <div class="field"><label for="password">Password (12+ characters)</label><input id="password" name="password" type="password" required minlength="12" autocomplete="new-password"></div>
             <div class="field"><label for="password_confirmation">Confirm password</label><input id="password_confirmation" name="password_confirmation" type="password" required minlength="12" autocomplete="new-password"></div>
         </div>
-        <label class="check"><input type="checkbox" name="terms" value="1" @checked(old('terms'))><span>I agree to the trial terms: one month free, then {{ $price }} a month for the POS plan, charged monthly until I cancel. I can cancel before my first payment and pay nothing.</span></label>
+        <label class="check"><input type="checkbox" name="terms" value="1" @checked(old('terms'))><span>@if($adv)I agree to the trial terms: 30 days free; {{ $price }} collected on {{ $adv['first_collect']->format('j F Y') }} in advance for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }}, then {{ $price }} for each following 30 days, collected 10 days before each period, until I cancel with 30 days' notice. Cancelling by {{ $adv['no_charge_until']->format('j F Y') }} costs nothing; cancelling by {{ $adv['trial_end']->format('j F Y') }} refunds the advance payment.@else I agree to the trial terms: one month free, then {{ $price }} a month for the POS plan, charged monthly until I cancel. I can cancel before my first payment and pay nothing.@endif</span></label>
         <button class="btn big" type="submit" style="width:100%">Continue</button>
     </form>
     <p class="small" style="margin-top:16px">Already have an account? <a href="{{ route('ra.login') }}">Sign in</a></p>
