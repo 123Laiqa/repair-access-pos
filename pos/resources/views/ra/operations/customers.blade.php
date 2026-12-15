@@ -2,7 +2,7 @@
 @section('title', 'Customers')
 @section('topbar', 'Customer directory')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">Store operations</div><h1>Customers</h1><p class="sub">Customer details are private to your shop.</p></div></div>
+<div class="pagehead"><div><div class="eyebrow">Store operations</div><h1>Customers</h1><p class="sub">Customer details are private to your shop.</p></div>@if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.customers.duplicates') && \App\Services\Platform\RaCustomerMerge::available())<div class="actions"><a class="btn light" href="{{ route('ra.customers.duplicates') }}">Find duplicates</a></div>@endif</div>
 @if($canEdit)
 @php($creatingCustomer = !old('customer_id') && !old('channel'))
 <div class="card" id="add-customer"><h2>Add customer</h2>

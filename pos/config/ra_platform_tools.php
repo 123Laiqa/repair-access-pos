@@ -1,0 +1,21 @@
+<?php
+
+// Competitor gaps batch 5 (15 Dec 2026): merge duplicate customers, outbound webhooks,
+// owner-issued API keys and scheduled email reports. Everything is off until the owner of
+// Repair Access switches it on for staging. Nothing here needs a third-party account.
+return [
+    'merge_enabled' => (bool) env('RA_CUSTOMER_MERGE', false),
+    'webhooks_enabled' => (bool) env('RA_WEBHOOKS', false),
+    'api_keys_enabled' => (bool) env('RA_SHOP_API_KEYS', false),
+    'email_reports_enabled' => (bool) env('RA_EMAIL_REPORTS', false),
+
+    // Webhooks: minutes to wait before each retry, then the delivery is marked failed.
+    'webhook_backoff_minutes' => [1, 5, 30, 120, 360],
+    'webhook_timeout_seconds' => 10,
+    // An endpoint is switched off after this many failed attempts in a row.
+    'webhook_disable_after' => 50,
+    'webhook_batch' => 200,
+
+    // Email reports go out after this hour, shop time (Europe/London).
+    'report_hour' => 7,
+];

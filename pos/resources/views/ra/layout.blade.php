@@ -221,6 +221,15 @@
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.reviews') && \App\Services\RaRepairAftercare::reviewsOn())
                 <a href="{{ route('ra.aftercare.reviews') }}" class="nav-link {{ request()->routeIs('ra.aftercare.reviews') ? 'active' : '' }}"><span class="nav-icon">★</span> Review requests</a>
                 @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.customers.duplicates') && \App\Services\Platform\RaCustomerMerge::available())
+                <a href="{{ route('ra.customers.duplicates') }}" class="nav-link {{ request()->routeIs('ra.customers.duplicates','ra.customers.merge*') ? 'active' : '' }}"><span class="nav-icon">⧉</span> Duplicate customers</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.integrations') && (\App\Services\Platform\RaWebhooks::available() || (config('ra_platform_tools.api_keys_enabled') && \Illuminate\Support\Facades\Schema::hasTable('ra_api_clients'))))
+                <a href="{{ route('ra.integrations') }}" class="nav-link {{ request()->routeIs('ra.integrations*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Integrations</a>
+                @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.email-reports') && \App\Services\Platform\RaEmailReports::available())
+                <a href="{{ route('ra.email-reports') }}" class="nav-link {{ request()->routeIs('ra.email-reports*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Email reports</a>
+                @endif
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.growth') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'growth-centre'))
                 <a href="{{ route('ra.growth') }}" class="nav-link {{ request()->routeIs('ra.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Business Growth Centre</a>
                 @endif

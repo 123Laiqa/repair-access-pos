@@ -66,6 +66,7 @@ class RaOperationsController extends Controller
     {
         $shopId = $this->member($request, ['owner','manager','cashier','technician']);
         $q = DB::table('ra_customers')->where('ra_shop_id',$shopId);
+        if (Schema::hasColumn('ra_customers','merged_into_id')) $q->whereNull('ra_customers.merged_into_id');
         $q->select('ra_customers.*');
         $accountsReady = Schema::hasTable('ra_storefront_accounts');
         if ($accountsReady) {
