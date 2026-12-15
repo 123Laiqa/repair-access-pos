@@ -86,6 +86,7 @@ Collect the full price of the replacement below. The original return and this ne
 <div class="field"><label for="ra-terminal">Terminal</label><select id="ra-terminal">@foreach($raTerminals as $t)<option value="{{ $t->id }}" data-provider="{{ $t->provider }}" data-branch="{{ $t->ra_branch_id }}">{{ $t->name }}</option>@endforeach</select></div>
 <input type="hidden" name="terminal_payment_id" id="ra-terminal-payment" value="">
 <button type="button" class="btn soft" id="ra-terminal-send">Send amount to terminal</button> <button type="button" class="btn" id="ra-terminal-cancel" hidden>Cancel</button>
+<span id="ra-terminal-sig" hidden><button type="button" class="btn soft" data-sig="1">Signature matches</button> <button type="button" class="btn" data-sig="0">Signature does not match</button></span>
 <p class="field-help" id="ra-terminal-status" aria-live="polite">Choose the terminal, then send the sale total to it. When the card is approved, complete the sale.</p>
 </fieldset>
 <script>
@@ -96,7 +97,9 @@ const pence=()=>{const t=(document.getElementById('ra-cart-total')?.textContent|
 const say=t=>{status.textContent=t};
 const post=async(url,body)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.message||Object.values(j.errors||{})[0]?.[0]||'The terminal request failed.');return j};
 const done=(st,reason)=>{clearInterval(timer);cancel.hidden=true;send.disabled=false;if(st==='successful'){hidden.value=current;say('Card approved. Complete the sale now.')}else{hidden.value='';say(st==='cancelled'?'Cancelled.':'Not approved: '+(reason||'try again.'))}};
-const poll=()=>{timer=setInterval(async()=>{try{const r=await fetch('{{ url('/pos/terminal-payments') }}/'+current,{headers:{Accept:'application/json'}});const j=await r.json();if(j.status!=='pending')done(j.status,j.reason)}catch(e){}},2500)};
+const sig=document.getElementById('ra-terminal-sig');
+const poll=()=>{timer=setInterval(async()=>{try{const r=await fetch('{{ url('/pos/terminal-payments') }}/'+current,{headers:{Accept:'application/json'}});const j=await r.json();if(j.status!=='pending'){sig.hidden=true;done(j.status,j.reason)}else if(j.action==='signature'&&sig.hidden){sig.hidden=false;say('Check the customer\'s signature against the card, then choose below.')}}catch(e){}},2500)};
+sig.querySelectorAll('[data-sig]').forEach(b=>b.addEventListener('click',async()=>{if(!current)return;sig.hidden=true;try{const j=await post('{{ url('/pos/terminal-payments') }}/'+current+'/signature',{accepted:b.dataset.sig==='1'});if(j.status!=='pending')done(j.status,j.reason);else say('Waiting for the terminal…')}catch(e){say(e.message)}}));
 const worldpay=(cfg,ref)=>new Promise((resolve,reject)=>{if(!cfg.licenseKey)return reject(Error('Register this Worldpay terminal in Card terminals settings first.'));
  const uuid=()=>crypto.randomUUID(),corr=uuid(),ws=new WebSocket(cfg.url+'stomp');const frame=(cmd,h,b='')=>cmd+'\n'+Object.entries(h).map(([k,v])=>k+':'+v).join('\n')+'\n\n'+b+'\0';
  const hdr=()=>({'x-wp-correlation-id':corr,'x-wp-message-id':uuid(),'x-wp-publisher-id':cfg.publisherId});let result=null;

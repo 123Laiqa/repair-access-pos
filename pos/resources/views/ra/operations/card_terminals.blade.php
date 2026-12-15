@@ -8,7 +8,7 @@
 @if($errors->any())<div class="notice">{{ $errors->first() }}</div>@endif
 @foreach($terminals as $item)
 @php $t=$item->row; $s=$item->settings; @endphp
-<div class="card"><h2>{{ $t->name }} · {{ $providers[$t->provider] }} @if(!$t->active)<span class="badge">Off</span>@endif</h2>
+<div class="card"><h2>{{ $t->name }} · {{ $labels[$t->provider] ?? $t->provider }} @if(!$t->active)<span class="badge">Off</span>@endif</h2>
 <form method="POST" action="{{ route('ra.terminals.update',$t->id) }}" class="form-grid">@csrf
 <input type="hidden" name="provider" value="{{ $t->provider }}">
 <div class="field"><label>Name</label><input name="name" value="{{ $t->name }}" maxlength="80"></div>
@@ -19,6 +19,10 @@
 <div class="field"><label>Affiliate key (leave blank to keep {{ $s['affiliate_key'] ?? 'none' }})</label><input name="affiliate_key" type="password" autocomplete="off"></div>
 <div class="field"><label>App ID</label><input name="app_id" value="{{ $s['app_id'] }}"></div>
 <p class="tiny">Paired reader: {{ $s['reader_id'] ?: 'none yet' }}</p>
+@elseif($t->provider==='dojo')
+<div class="field"><label>Dojo terminal ID</label><input name="terminal_id" value="{{ $s['terminal_id'] }}" maxlength="64"></div>
+<div class="field"><label>Dojo API key (leave blank to keep {{ $s['api_key'] }})</label><input name="api_key" type="password" autocomplete="off"></div>
+<p class="tiny">Webhook address for the Dojo developer portal (payment_intent.status_updated): {{ route('ra.terminals.dojo.webhook', $t->webhook_token) }}</p>
 @else
 <div class="field"><label>Paypoint reference</label><input name="paypoint_ref" value="{{ $s['paypoint_ref'] }}"></div>
 <div class="field"><label>Till ID (6 letters/numbers)</label><input name="pos_id" value="{{ $s['pos_id'] }}" maxlength="6"></div>
@@ -34,6 +38,9 @@
 <form method="POST" action="{{ route('ra.terminals.pair',$t->id) }}" style="display:flex;gap:8px;flex-wrap:wrap">@csrf<input name="pairing_code" placeholder="Code shown on the Solo" maxlength="12" required><input name="reader_name" placeholder="Reader name, e.g. Till 1" maxlength="64"><button class="btn soft">Pair reader</button></form>
 </div>
 @if(isset($readers[$t->id]))<ul>@foreach($readers[$t->id] as $r)<li>{{ $r['name'] ?: $r['id'] }} · {{ $r['model'] }} · {{ $r['status'] }}</li>@endforeach</ul>@endif
+@elseif($t->provider==='dojo')
+<form method="POST" action="{{ route('ra.terminals.readers',$t->id) }}" style="margin-top:12px">@csrf<button class="btn soft">Test connection and list terminals</button></form>
+@if(isset($readers[$t->id]))<ul>@foreach($readers[$t->id] as $r)<li>{{ $r['name'] ?: 'Terminal' }} · ID {{ $r['id'] }} · {{ $r['status'] }}</li>@endforeach</ul>@endif
 @else
 <div style="margin-top:12px"><input id="wp-code-{{ $t->id }}" placeholder="8-character activation code" maxlength="8"> <button class="btn soft" type="button" data-wp-register="{{ $t->id }}" data-url="{{ ($s['sandbox'] ?? false) ? 'wss://ws.muat.worldpaypp.com:443' : 'wss://ipscloud.worldpay.com:443' }}/ipc-app/payment/{{ rawurlencode($s['paypoint_ref']) }}stomp" data-pos-id="{{ $s['pos_id'] }}" data-pos-ref="{{ $s['pos_reference'] }}" data-publisher="{{ $s['publisher_id'] }}" data-save="{{ route('ra.terminals.worldpay.licence',$t->id) }}">Register this till with Worldpay</button> <span id="wp-msg-{{ $t->id }}" class="tiny"></span></div>
 @endif
@@ -48,14 +55,16 @@
 <div class="field" data-for="sumup"><label>SumUp API key</label><input name="api_key" type="password" autocomplete="off"></div>
 <div class="field" data-for="sumup"><label>SumUp affiliate key</label><input name="affiliate_key" type="password" autocomplete="off"></div>
 <div class="field" data-for="sumup"><label>SumUp app ID</label><input name="app_id"></div>
+<div class="field" data-for="dojo" hidden><label>Dojo API key</label><input name="api_key" type="password" autocomplete="off" disabled></div>
+<div class="field" data-for="dojo" hidden><label>Dojo terminal ID</label><input name="terminal_id" maxlength="64" placeholder="Save, then use Test connection to list terminals" disabled></div>
 <div class="field" data-for="worldpay" hidden><label>Worldpay paypoint reference</label><input name="paypoint_ref" maxlength="20"></div>
 <div class="field" data-for="worldpay" hidden><label>Till ID (6 letters/numbers)</label><input name="pos_id" maxlength="6"></div>
 <div class="field" data-for="worldpay" hidden><label>Till reference</label><input name="pos_reference" maxlength="15"></div>
 <label class="ra-check"><input type="checkbox" name="sandbox" value="1"> Test (sandbox) mode</label>
 <button class="btn primary">Add terminal</button></form>
-<p class="tiny">SumUp: create an API key and affiliate key in your SumUp developer settings, then pair the Solo reader using the code it shows. Worldpay: Worldpay gives you the paypoint reference and a till activation code.</p></div>
+<p class="tiny">SumUp: create an API key and affiliate key in your SumUp developer settings, then pair the Solo reader using the code it shows. Worldpay: Worldpay gives you the paypoint reference and a till activation code.@if(isset($providers['dojo'])) Dojo: create an API key in the Dojo developer portal; the terminal ID is shown on the terminal list.@endif</p></div>
 <script>
-(()=>{const p=document.getElementById('new-provider');const sw=()=>document.querySelectorAll('[data-for]').forEach(e=>e.hidden=e.dataset.for!==p.value);p.addEventListener('change',sw);sw();
+(()=>{const p=document.getElementById('new-provider');const sw=()=>document.querySelectorAll('[data-for]').forEach(e=>{e.hidden=e.dataset.for!==p.value;e.querySelectorAll('input').forEach(i=>i.disabled=e.hidden)});p.addEventListener('change',sw);sw();
 const csrf=document.querySelector('input[name=_token]')?.value||'';
 document.querySelectorAll('[data-wp-register]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.wpRegister,code=document.getElementById('wp-code-'+id).value.trim(),msg=document.getElementById('wp-msg-'+id);
  if(!/^[A-Za-z0-9]{8}$/.test(code))return msg.textContent='Enter the 8-character activation code.';

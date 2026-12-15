@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Services\Terminals\DojoClient;
+use App\Services\Terminals\HttpDojoClient;
+use App\Services\Terminals\SimulatedDojoClient;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -16,11 +19,41 @@ use Illuminate\Validation\ValidationException;
  *
  * Worldpay (IPS Cloud): Worldpay's protocol is a STOMP WebSocket opened by the till itself, so the browser talks to
  * the terminal and reports the outcome here. Those results are recorded as reported by the till.
+ *
+ * Dojo, formerly Paymentsense (Pay at Counter cloud API, behind RA_DOJO): the server creates a payment intent and a
+ * terminal session, then polls the session. A payment counts only once Dojo's payment intent itself shows it captured
+ * for the right amount in GBP.
  */
 final class RaCardTerminals
 {
     public const PROVIDERS = ['sumup' => 'SumUp (Solo reader)', 'worldpay' => 'Worldpay (IPS Cloud)'];
+    public const DOJO = ['dojo' => 'Dojo, formerly Paymentsense (Pay at Counter)'];
     private const SUMUP_API = 'https://api.sumup.com';
+    private const DOJO_FINAL_FAIL = ['Declined' => 'Card declined.', 'Expired' => 'The terminal timed out.',
+        'SignatureVerificationRejected' => 'Signature rejected.', 'Authorized' => 'Authorised but not taken. Check the Dojo portal before trying again.'];
+
+    /** Providers a shop can add now. Dojo appears only when RA_DOJO is on. */
+    public static function providers(): array
+    {
+        return self::PROVIDERS + (config('ra_dojo.enabled') ? self::DOJO : []);
+    }
+
+    /** Labels for every provider, including ones switched off, so existing terminals still show their name. */
+    public static function labels(): array
+    {
+        return self::PROVIDERS + self::DOJO;
+    }
+
+    private function dojo(): DojoClient
+    {
+        if (app()->bound(DojoClient::class)) return app(DojoClient::class);
+        return config('ra_dojo.simulate') ? app(SimulatedDojoClient::class) : app(HttpDojoClient::class);
+    }
+
+    private function dojoOn(): void
+    {
+        if (!config('ra_dojo.enabled')) throw ValidationException::withMessages(['terminal' => 'Dojo terminals are switched off.']);
+    }
 
     public function terminals(int $shop, bool $activeOnly = false)
     {
@@ -53,11 +86,15 @@ final class RaCardTerminals
     public function save(int $shop, int $actor, array $input, ?int $id = null): int
     {
         $provider = $input['provider'] ?? '';
-        if (!isset(self::PROVIDERS[$provider])) throw ValidationException::withMessages(['provider' => 'Choose SumUp or Worldpay.']);
-        $existing = $id ? $this->settings($this->terminal($shop, $id)) : [];
-        $fields = $provider === 'sumup'
-            ? ['api_key', 'merchant_code', 'affiliate_key', 'app_id', 'reader_id', 'sandbox']
-            : ['paypoint_ref', 'pos_id', 'pos_reference', 'license_key', 'publisher_id', 'sandbox'];
+        if (!isset(self::providers()[$provider])) throw ValidationException::withMessages(['provider' => 'Choose a card terminal provider.']);
+        $existingRow = $id ? $this->terminal($shop, $id) : null;
+        if ($existingRow && $existingRow->provider !== $provider) throw ValidationException::withMessages(['provider' => 'A terminal cannot change provider. Add a new one instead.']);
+        $existing = $existingRow ? $this->settings($existingRow) : [];
+        $fields = match ($provider) {
+            'sumup' => ['api_key', 'merchant_code', 'affiliate_key', 'app_id', 'reader_id', 'sandbox'],
+            'dojo' => ['api_key', 'terminal_id', 'sandbox'],
+            default => ['paypoint_ref', 'pos_id', 'pos_reference', 'license_key', 'publisher_id', 'sandbox'],
+        };
         $settings = [];
         foreach ($fields as $f) {
             $value = $input[$f] ?? null;
@@ -67,12 +104,15 @@ final class RaCardTerminals
         if ($provider === 'sumup' && (!$settings['api_key'] || !$settings['merchant_code'])) {
             throw ValidationException::withMessages(['api_key' => 'Enter the SumUp API key and merchant code.']);
         }
+        if ($provider === 'dojo' && (!$settings['api_key'] || !$settings['terminal_id'] || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $settings['terminal_id']))) {
+            throw ValidationException::withMessages(['api_key' => 'Enter the Dojo API key and the terminal ID (use Test connection to list your terminals).']);
+        }
         if ($provider === 'worldpay' && (!$settings['paypoint_ref'] || !preg_match('/^[A-Za-z0-9_-]{1,20}$/', $settings['paypoint_ref']))) {
             throw ValidationException::withMessages(['paypoint_ref' => 'Enter the Worldpay paypoint reference (up to 20 letters, numbers, - or _).']);
         }
-        $settings['publisher_id'] ??= 'repair-access-'.$shop;
+        if ($provider === 'worldpay') $settings['publisher_id'] ??= 'repair-access-'.$shop;
         $row = ['ra_shop_id' => $shop, 'ra_branch_id' => $input['ra_branch_id'] ?? null, 'provider' => $provider,
-            'name' => mb_substr(trim((string) ($input['name'] ?? '')) ?: self::PROVIDERS[$provider], 0, 80),
+            'name' => mb_substr(trim((string) ($input['name'] ?? '')) ?: self::providers()[$provider], 0, 80),
             'encrypted_settings' => Crypt::encryptString(json_encode($settings, JSON_THROW_ON_ERROR)),
             'active' => !array_key_exists('active', $input) || !empty($input['active']), 'updated_at' => now()];
         if ($id) {
@@ -114,6 +154,15 @@ final class RaCardTerminals
         return $s['reader_id'];
     }
 
+    /** Dojo terminals on the account (also proves the key works). */
+    public function dojoTerminals(object $terminal): array
+    {
+        $this->dojoOn();
+        $list = $this->dojo()->terminals($this->settings($terminal));
+        DB::table('ra_card_terminals')->where('id', $terminal->id)->update(['last_checked_at' => now()]);
+        return array_map(fn ($t) => ['id' => $t['id'], 'name' => $t['name'], 'status' => $t['status'], 'model' => 'Dojo'], $list);
+    }
+
     /** Start a card payment on a terminal. SumUp: sends the amount to the reader. Worldpay: returns what the till needs. */
     public function start(int $shop, int $branch, int $actor, int $terminalId, int $amount): array
     {
@@ -125,6 +174,20 @@ final class RaCardTerminals
         $id = DB::table('ra_terminal_payments')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_card_terminal_id' => $terminal->id,
             'amount_pence' => $amount, 'reference' => $reference, 'status' => 'pending', 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
         $s = $this->settings($terminal);
+        if ($terminal->provider === 'dojo') {
+            if (!config('ra_dojo.enabled')) $this->fail($id, 'Dojo terminals are switched off.');
+            try {
+                $intent = $this->dojo()->createIntent($s, $amount, $reference);
+                DB::table('ra_terminal_payments')->where('id', $id)->update(['provider_payload' => json_encode(['payment_intent_id' => $intent]), 'updated_at' => now()]);
+                $session = $this->dojo()->createSession($s, $intent);
+            } catch (ValidationException $e) {
+                $this->fail($id, $e->validator->errors()->first() ?: 'Dojo did not accept the payment.');
+            } catch (\Illuminate\Http\Client\ConnectionException) {
+                $this->fail($id, 'Could not reach Dojo. Check the internet connection and try again.');
+            }
+            DB::table('ra_terminal_payments')->where('id', $id)->update(['provider_reference' => $session, 'updated_at' => now()]);
+            return ['id' => $id, 'provider' => 'dojo', 'status' => 'pending'];
+        }
         if ($terminal->provider === 'sumup') {
             if (empty($s['reader_id'])) $this->fail($id, 'No Solo reader is paired to this terminal.');
             $body = ['total_amount' => ['currency' => 'GBP', 'minor_unit' => 2, 'value' => $amount], 'description' => 'Repair Access sale '.$reference,
@@ -194,14 +257,90 @@ final class RaCardTerminals
     public function status(int $shop, int $id): array
     {
         $p = $this->payment($shop, $id);
+        $action = null;
         if ($p->status === 'pending') {
             $terminal = $this->terminal($shop, (int) $p->ra_card_terminal_id);
             if ($terminal->provider === 'sumup' && $p->created_at < now()->subSeconds(5)->toDateTimeString()) {
                 $this->refreshSumup($terminal, $p);
                 $p = $this->payment($shop, $id);
+            } elseif ($terminal->provider === 'dojo') {
+                $action = $this->refreshDojo($terminal, $p) === 'SignatureVerificationRequired' ? 'signature' : null;
+                $p = $this->payment($shop, $id);
             }
         }
-        return ['id' => (int) $p->id, 'status' => $p->status, 'amount' => (int) $p->amount_pence, 'reason' => $p->failure_reason];
+        return ['id' => (int) $p->id, 'status' => $p->status, 'amount' => (int) $p->amount_pence, 'reason' => $p->failure_reason] + ($action ? ['action' => $action] : []);
+    }
+
+    private function dojoIntentId(object $payment): ?string
+    {
+        $id = json_decode((string) $payment->provider_payload, true)['payment_intent_id'] ?? null;
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * Ask Dojo where the payment stands and record a final result. Returns Dojo's session status (null if unreachable).
+     * A payment counts as approved only when Dojo's payment intent shows it captured for the same amount in GBP.
+     */
+    public function refreshDojo(object $terminal, object $payment): ?string
+    {
+        if (!config('ra_dojo.enabled') || $payment->status !== 'pending' || !$payment->provider_reference) return null;
+        $s = $this->settings($terminal);
+        try {
+            $session = $this->dojo()->sessionStatus($s, $payment->provider_reference);
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            return null;
+        }
+        $intentId = $this->dojoIntentId($payment);
+        $record = function (string $status, ?string $reason, array $extra = []) use ($payment, $session, $intentId) {
+            DB::table('ra_terminal_payments')->where('id', $payment->id)->where('status', 'pending')->update(['status' => $status,
+                'failure_reason' => $reason, 'provider_payload' => json_encode(['payment_intent_id' => $intentId, 'session_status' => $session] + $extra),
+                'updated_at' => now()]);
+        };
+        if (in_array($session, ['Captured', 'SignatureVerificationAccepted'], true) && $intentId) {
+            try {
+                $intent = $this->dojo()->intent($s, $intentId);
+            } catch (\Illuminate\Http\Client\ConnectionException) {
+                return $session;
+            }
+            if (!$intent || $intent['status'] !== 'Captured') return $session;
+            $ok = (int) $intent['amount'] === (int) $payment->amount_pence && $intent['currency'] === 'GBP';
+            $record($ok ? 'successful' : 'failed', $ok ? null : 'Amount or currency did not match.', ['intent_status' => $intent['status']]);
+        } elseif ($session === 'Canceled') {
+            $record('cancelled', 'Cancelled.');
+        } elseif ($session !== null && isset(self::DOJO_FINAL_FAIL[$session])) {
+            $record('failed', self::DOJO_FINAL_FAIL[$session]);
+        }
+        return $session;
+    }
+
+    /** Dojo: the till has checked the customer's signature against the card. */
+    public function dojoSignature(int $shop, int $actor, int $id, bool $accepted): array
+    {
+        $this->dojoOn();
+        $p = $this->payment($shop, $id);
+        $terminal = $this->terminal($shop, (int) $p->ra_card_terminal_id);
+        abort_unless($terminal->provider === 'dojo', 422);
+        if ($p->status === 'pending') {
+            if (!$this->dojo()->signature($this->settings($terminal), (string) $p->provider_reference, $accepted)) {
+                throw ValidationException::withMessages(['terminal' => 'Dojo is not waiting for a signature check on this payment.']);
+            }
+            DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => 'terminal.signature_checked',
+                'details' => json_encode(['terminal_payment_id' => $id, 'accepted' => $accepted]), 'created_at' => now(), 'updated_at' => now()]);
+        }
+        return $this->status($shop, $id);
+    }
+
+    /** Dojo webhook (payment_intent.status_updated): never trust the body; re-check with Dojo. */
+    public function dojoWebhook(string $token, array $body): void
+    {
+        if (!config('ra_dojo.enabled')) return;
+        $terminal = DB::table('ra_card_terminals')->where('webhook_token', $token)->where('provider', 'dojo')->first();
+        if (!$terminal) return;
+        $intent = $body['data']['paymentIntentId'] ?? null;
+        if (!is_string($intent) || !preg_match('/^[A-Za-z0-9_-]{1,100}$/', $intent)) return;
+        $payment = DB::table('ra_terminal_payments')->where('ra_card_terminal_id', $terminal->id)->where('status', 'pending')
+            ->where('provider_payload', 'like', '%"payment_intent_id":"'.$intent.'"%')->first();
+        if ($payment) $this->refreshDojo($terminal, $payment);
     }
 
     /** Worldpay: the till reports the result it received from Worldpay. */
@@ -229,6 +368,13 @@ final class RaCardTerminals
         $p = $this->payment($shop, $id);
         if ($p->status !== 'pending') return;
         $terminal = $this->terminal($shop, (int) $p->ra_card_terminal_id);
+        if ($terminal->provider === 'dojo' && $p->provider_reference && config('ra_dojo.enabled')
+            && !$this->dojo()->cancel($this->settings($terminal), $p->provider_reference)) {
+            // Dojo refuses once the card is presented; the result is still coming, so keep waiting for it.
+            $this->refreshDojo($terminal, $p);
+            if ($this->payment($shop, $id)->status !== 'pending') return;
+            throw ValidationException::withMessages(['terminal' => 'The card is already being read, so the payment cannot be cancelled now. Wait for the result.']);
+        }
         if ($terminal->provider === 'sumup') {
             $s = $this->settings($terminal);
             if (!empty($s['reader_id'])) {
