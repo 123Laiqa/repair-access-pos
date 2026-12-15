@@ -22,14 +22,41 @@ use ZipArchive;
  */
 final class RaSwitchImport
 {
+    /** The 20 systems in the 15 Dec competitor comparison, plus a plain spreadsheet. */
     public const SYSTEMS = [
         'repairdesk' => 'RepairDesk',
         'repairshopr' => 'RepairShopr',
         'orderry' => 'Orderry',
+        'repairq' => 'RepairQ',
+        'managerepairs' => 'Manage Repairs',
+        'repairflow' => 'RepairFlow',
+        'nox' => 'Nox',
+        'fixory' => 'Fixory',
+        'mobilepos' => 'Mobile POS',
+        'slickcell' => 'SlickCell',
+        'cellsmart' => 'CellSmart POS',
+        'cellstore' => 'CellStore',
+        'repairsbook' => 'RepairsBook',
+        'repairkeeper' => 'RepairKeeper',
+        'eposnow' => 'Epos Now',
+        'square' => 'Square for Retail',
+        'shopify' => 'Shopify POS',
+        'lightspeed' => 'Lightspeed',
+        'sumup' => 'SumUp',
+        'zettle' => 'PayPal POS (Zettle)',
         'other' => 'Another system or spreadsheet',
     ];
 
-    public const KINDS = ['customers' => 'Customers', 'tickets' => 'Repair tickets'];
+    public const KINDS = [
+        'customers' => 'Customers', 'tickets' => 'Repair tickets',
+        'products' => 'Products and stock', 'invoices' => 'Past invoices and sales',
+    ];
+
+    /** Kinds whose rows land in one branch. */
+    public const BRANCH_KINDS = ['tickets', 'products'];
+
+    /** Link kind stored in ra_switch_links for each file kind. */
+    private const LINK = ['customers' => 'customer', 'tickets' => 'ticket', 'products' => 'product', 'invoices' => 'invoice'];
 
     public const STATES = [
         'pending' => 'Booked in', 'diagnosing' => 'Diagnosing', 'waiting_approval' => 'Waiting for approval',
@@ -40,21 +67,21 @@ final class RaSwitchImport
     /** Our fields for each kind, with the column headings other systems commonly use for them. */
     public const FIELDS = [
         'customers' => [
-            'source_id' => ['Customer ID or code', ['customer id', 'customer_id', 'id', 'code', 'customer code', 'client id', 'customer number', 'customer no']],
+            'source_id' => ['Customer ID or code', ['customer id', 'customer_id', 'id', 'code', 'customer code', 'client id', 'customer number', 'customer no', 'reference id', 'square customer id', 'customer reference', 'account number', 'customer ref']],
             'name' => ['Full name', ['name', 'full name', 'fullname', 'customer name', 'customer', 'client name', 'client']],
-            'first_name' => ['First name', ['first name', 'firstname', 'first_name', 'forename']],
-            'last_name' => ['Last name', ['last name', 'lastname', 'last_name', 'surname']],
+            'first_name' => ['First name', ['first name', 'firstname', 'first_name', 'forename', 'given name']],
+            'last_name' => ['Last name', ['last name', 'lastname', 'last_name', 'surname', 'family name']],
             'company' => ['Company', ['business name', 'company', 'company name', 'organization', 'organisation', 'business']],
             'email' => ['Email', ['email', 'email address', 'e-mail', 'customer email']],
             'mobile' => ['Mobile', ['mobile', 'mobile phone', 'mobile number', 'cell', 'cell phone']],
-            'phone' => ['Phone', ['phone', 'telephone', 'phone number', 'tel', 'landline']],
-            'address' => ['Address', ['address', 'address 1', 'address1', 'address line 1', 'street']],
-            'city' => ['Town or city', ['city', 'town']],
-            'postcode' => ['Postcode', ['post code', 'postcode', 'zip', 'zip code', 'postal code']],
+            'phone' => ['Phone', ['phone', 'telephone', 'phone number', 'tel', 'landline', 'contact number', 'default address phone']],
+            'address' => ['Address', ['address', 'address 1', 'address1', 'address line 1', 'street', 'street address', 'default address address1']],
+            'city' => ['Town or city', ['city', 'town', 'locality', 'default address city']],
+            'postcode' => ['Postcode', ['post code', 'postcode', 'zip', 'zip code', 'postal code', 'default address zip']],
             'notes' => ['Notes', ['notes', 'note', 'comments']],
         ],
         'tickets' => [
-            'source_id' => ['Ticket number', ['ticket id', 'ticket number', 'ticket no', 'ticket #', 'ticket', 'order id', 'order number', 'order no', 'job id', 'job number', 'number', 'id']],
+            'source_id' => ['Ticket number', ['ticket id', 'ticket number', 'ticket no', 'ticket #', 'ticket', 'order id', 'order number', 'order no', 'job id', 'job number', 'job no', 'repair id', 'repair number', 'work order', 'work order number', 'number', 'id']],
             'customer_source_id' => ['Customer ID or code', ['customer id', 'customer_id', 'customer code', 'client id', 'customer number']],
             'customer_name' => ['Customer name', ['customer', 'customer name', 'client', 'client name', 'name']],
             'customer_email' => ['Customer email', ['email', 'customer email', 'client email']],
@@ -70,7 +97,38 @@ final class RaSwitchImport
             'total' => ['Total price', ['total', 'grand total', 'order total', 'total price', 'price', 'amount']],
             'notes' => ['Notes', ['notes', 'internal notes', 'comments', 'note']],
         ],
+        'products' => [
+            'source_id' => ['Item ID or SKU', ['product id', 'item id', 'system id', 'variant id', 'token', 'sku', 'variant sku', 'custom sku', 'product code', 'item code', 'code', 'id']],
+            'sku' => ['SKU', ['sku', 'variant sku', 'custom sku', 'product code', 'item code', 'manufact. sku', 'manufacturer sku', 'code']],
+            'name' => ['Product name', ['name', 'item name', 'product name', 'title', 'description', 'product', 'item']],
+            'variant' => ['Variant', ['variant', 'variation name', 'variant name', 'option1 value', 'option value']],
+            'category' => ['Category', ['category', 'categories', 'product category', 'product type', 'type', 'department', 'group']],
+            'barcode' => ['Barcode', ['barcode', 'gtin', 'upc', 'ean', 'variant barcode', 'barcode number']],
+            'price' => ['Selling price (including VAT)', ['price', 'sale price', 'selling price', 'retail price', 'variant price', 'sale price inc tax', 'price inc vat', 'price (inc vat)', 'unit price', 'rrp', 'default price']],
+            'price_ex_vat' => ['Selling price (before VAT)', ['price ex vat', 'price excl vat', 'price (ex vat)', 'net price', 'sale price ex tax', 'price excluding vat', 'price ex tax']],
+            'cost' => ['Cost price', ['cost', 'cost price', 'default cost', 'unit cost', 'default unit cost', 'cost per item', 'supplier price', 'buy price', 'purchase price', 'average cost']],
+            'vat' => ['VAT rate', ['vat', 'vat rate', 'tax', 'tax rate', 'tax rate (%)', 'sales tax', 'tax class']],
+            'quantity' => ['Quantity in stock', ['quantity', 'qty', 'stock', 'in stock', 'current stock', 'stock level', 'on hand', 'quantity on hand', 'current quantity', 'variant inventory qty', 'inventory', 'available', 'stock qty', 'qoh']],
+        ],
+        'invoices' => [
+            'source_id' => ['Invoice or receipt number', ['invoice number', 'invoice no', 'invoice #', 'invoice id', 'invoice', 'receipt number', 'receipt no', 'receipt id', 'sale id', 'sale number', 'transaction id', 'order number', 'order no', 'order id', 'order', 'number', 'id']],
+            'customer_source_id' => ['Customer ID or code', ['customer id', 'customer_id', 'customer code', 'client id', 'customer number']],
+            'customer_name' => ['Customer name', ['customer', 'customer name', 'client', 'client name', 'billing name', 'bill to']],
+            'customer_email' => ['Customer email', ['email', 'customer email', 'client email']],
+            'customer_phone' => ['Customer phone', ['phone', 'mobile', 'customer phone', 'billing phone', 'telephone']],
+            'date' => ['Date', ['date', 'invoice date', 'created', 'created at', 'date created', 'sale date', 'transaction date', 'order date', 'paid at', 'time']],
+            'total' => ['Total (including VAT)', ['total', 'grand total', 'invoice total', 'total amount', 'amount', 'total inc vat', 'gross sales']],
+            'paid' => ['Amount paid', ['paid', 'amount paid', 'paid amount', 'total paid']],
+            'payment_status' => ['Payment status', ['status', 'payment status', 'financial status', 'invoice status']],
+            'item' => ['Item', ['item', 'items', 'lineitem name', 'line item', 'product', 'product name', 'description', 'item name']],
+            'item_qty' => ['Item quantity', ['quantity', 'qty', 'lineitem quantity', 'item quantity']],
+            'item_price' => ['Item price', ['line total', 'lineitem price', 'item price', 'unit price', 'line amount', 'price']],
+            'notes' => ['Notes', ['notes', 'note', 'comments']],
+        ],
     ];
+
+    /** Headings that begin with these words also count, for exports that add a location name (Square's "Current Quantity High Street"). */
+    private const PREFIXES = ['products' => ['quantity' => ['current quantity ', 'new quantity ', 'quantity ', 'stock ', 'in stock ']]];
 
     /** Columns never copied in, even into the holding area: ID documents, payment details and device unlock codes. */
     private const SENSITIVE = '/licen[cs]e|passport|national insurance|\bni number|social security|\bssn\b|card number|card no|\bcvv|\bcvc|security code|expiry|\biban\b|sort code|account number|bank account|password|passcode|pass code|\bpin\b|unlock|pattern lock|lock pattern/i';
@@ -237,6 +295,13 @@ final class RaSwitchImport
                 }
             }
         }
+        foreach (self::PREFIXES[$kind] ?? [] as $field => $prefixes) {
+            if (isset($map[$field])) continue;
+            foreach ($normal as $i => $heading) {
+                if (isset($used[$i])) continue;
+                foreach ($prefixes as $prefix) if (str_starts_with($heading, $prefix)) { $map[$field] = $i; $used[$i] = true; continue 3; }
+            }
+        }
         // A full name column stands in for first and last name, not alongside them.
         if ($kind === 'customers' && isset($map['first_name']) && isset($map['name']) && $normal[$map['name']] === 'customer') unset($map['name']);
         return $map;
@@ -263,7 +328,7 @@ final class RaSwitchImport
     public function statuses(object $import): array
     {
         $map = $this->mapping($import);
-        if (!isset($map['status'])) return [];
+        if ($import->kind !== 'tickets' || !isset($map['status'])) return [];
         $counts = [];
         foreach ($this->rows($import) as $line) {
             $status = trim($line[$map['status']] ?? '');
@@ -315,8 +380,10 @@ final class RaSwitchImport
         $kind = $import->kind;
         if (!isset($map['source_id'])) {
             return ['rows' => [], 'counts' => ['new' => 0, 'matched' => 0, 'already' => 0, 'problems' => count($this->rows($import))],
-                'issues' => [['line' => 1, 'reason' => 'Choose the column that holds the '.($kind === 'tickets' ? 'ticket number' : 'customer ID or code').'.']], 'warnings' => []];
+                'issues' => [['line' => 1, 'reason' => 'Choose the column that holds the '.self::idLabel($kind).'.']], 'warnings' => []];
         }
+        if ($kind === 'products') return $this->planProducts($import, $map, $system, $shop);
+        if ($kind === 'invoices') return $this->planInvoices($import, $map, $system, $shop);
 
         $links = DB::table('ra_switch_links')->where('ra_shop_id', $shop)->where('source_system', $system)
             ->get(['kind', 'source_id', 'local_id'])->groupBy('kind')->map(fn ($g) => $g->pluck('local_id', 'source_id')->all());
@@ -331,7 +398,7 @@ final class RaSwitchImport
             $get = fn (string $f) => isset($map[$f]) ? trim((string) ($line[$map[$f]] ?? '')) : '';
             $id = $get('source_id');
             $problem = null; $warn = [];
-            if ($id === '' || mb_strlen($id) > 120) $problem = 'The '.($kind === 'tickets' ? 'ticket number' : 'customer ID').' is missing or longer than 120 characters.';
+            if ($id === '' || mb_strlen($id) > 120) $problem = 'The '.self::idLabel($kind).' is missing or longer than 120 characters.';
             elseif (isset($seen[$id])) $problem = 'The same ID is also on row '.$seen[$id].'.';
             if ($problem) { $issues[] = ['line' => $lineNo, 'reason' => $problem]; $counts['problems']++; continue; }
             $seen[$id] = $lineNo;
@@ -382,6 +449,205 @@ final class RaSwitchImport
                 $plan[] = ['line' => $lineNo, 'action' => 'create', 'source_id' => $id, 'ticket' => $ticket, 'customer' => $customer];
                 $counts['new']++;
             }
+            foreach ($warn as $w) $warnings[] = ['line' => $lineNo, 'reason' => $w];
+        }
+        return ['rows' => $plan, 'counts' => $counts, 'issues' => $issues, 'warnings' => $warnings];
+    }
+
+    public static function idLabel(string $kind): string
+    {
+        return match ($kind) {
+            'tickets' => 'ticket number', 'products' => 'item ID or SKU', 'invoices' => 'invoice or receipt number', default => 'customer ID or code',
+        };
+    }
+
+    // ---------------------------------------------------------------- products and stock
+
+    private function planProducts(object $import, array $map, string $system, int $shop): array
+    {
+        $linked = DB::table('ra_switch_links')->where('ra_shop_id', $shop)->where('source_system', $system)->where('kind', 'product')->pluck('local_id', 'source_id')->all();
+        $bySku = []; $byBarcode = [];
+        foreach (DB::table('ra_products')->where('ra_shop_id', $shop)->get(['id', 'sku', 'barcode']) as $p) {
+            $bySku[mb_strtolower(trim((string) $p->sku))] = (int) $p->id;
+            if (trim((string) $p->barcode) !== '') $byBarcode[trim((string) $p->barcode)][] = (int) $p->id;
+        }
+        $plan = []; $issues = []; $warnings = []; $seen = []; $skus = [];
+        $counts = ['new' => 0, 'matched' => 0, 'already' => 0, 'problems' => 0];
+        foreach ($this->rows($import) as $i => $line) {
+            $lineNo = $i + 2;
+            $get = fn (string $f) => isset($map[$f]) ? trim((string) ($line[$map[$f]] ?? '')) : '';
+            $id = $get('source_id');
+            $problem = null; $warn = [];
+            if ($id === '' || mb_strlen($id) > 120) $problem = 'The item ID or SKU is missing or longer than 120 characters.';
+            elseif (isset($seen[$id])) $problem = 'The same item ID is also on row '.$seen[$id].'.';
+            if ($problem) { $issues[] = ['line' => $lineNo, 'reason' => $problem]; $counts['problems']++; continue; }
+            $seen[$id] = $lineNo;
+            if (isset($linked[$id])) { $plan[] = ['line' => $lineNo, 'action' => 'already', 'source_id' => $id]; $counts['already']++; continue; }
+
+            $product = $this->productFrom($get, $warn, $problem);
+            if ($problem) { $issues[] = ['line' => $lineNo, 'reason' => $problem]; $counts['problems']++; continue; }
+            $skuKey = mb_strtolower($product['sku']);
+            if (isset($skus[$skuKey])) { $issues[] = ['line' => $lineNo, 'reason' => 'The SKU '.$product['sku'].' is also on row '.$skus[$skuKey].'.']; $counts['problems']++; continue; }
+            $skus[$skuKey] = $lineNo;
+
+            $existing = $bySku[$skuKey] ?? null;
+            if (!$existing && $product['barcode'] && count(array_unique($byBarcode[$product['barcode']] ?? [])) === 1) $existing = $byBarcode[$product['barcode']][0];
+            if ($existing) {
+                $plan[] = ['line' => $lineNo, 'action' => 'match', 'source_id' => $id, 'product_id' => $existing, 'name' => $product['name']];
+                $counts['matched']++;
+            } else {
+                $plan[] = ['line' => $lineNo, 'action' => 'create', 'source_id' => $id, 'product' => $product];
+                $counts['new']++;
+            }
+            foreach ($warn as $w) $warnings[] = ['line' => $lineNo, 'reason' => $w];
+        }
+        return ['rows' => $plan, 'counts' => $counts, 'issues' => $issues, 'warnings' => $warnings];
+    }
+
+    private function productFrom(callable $get, array &$warn, ?string &$problem): array
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', $get('name')));
+        $variant = $get('variant');
+        if ($variant !== '' && !in_array(mb_strtolower($variant), ['default title', 'default', 'regular'], true) && !str_contains(mb_strtolower($name), mb_strtolower($variant))) $name = trim($name.' - '.$variant);
+        if ($name === '') { $problem = 'This product has no name.'; return []; }
+        if (mb_strlen($name) > 180) { $name = mb_substr($name, 0, 180); $warn[] = 'The product name was shortened to 180 characters.'; }
+        $sku = $get('sku') !== '' ? $get('sku') : $get('source_id');
+        if (mb_strlen($sku) > 100) { $problem = 'The SKU is longer than 100 characters.'; return []; }
+
+        $vatText = $get('vat');
+        $vat = $vatText === '' ? 2000 : $this->vatBps($vatText);
+        if ($vat === null) { $problem = 'The VAT rate "'.mb_substr($vatText, 0, 30).'" isn\'t one we can read. Use 20%, 5% or 0%.'; return []; }
+
+        $gross = $get('price'); $net = $get('price_ex_vat');
+        if ($gross !== '') {
+            $price = $this->pence($gross);
+            if ($price === null) { $problem = 'The selling price "'.mb_substr($gross, 0, 30).'" isn\'t an amount we can read.'; return []; }
+        } elseif ($net !== '') {
+            $netPence = $this->pence($net);
+            if ($netPence === null) { $problem = 'The selling price "'.mb_substr($net, 0, 30).'" isn\'t an amount we can read.'; return []; }
+            $price = intdiv($netPence * (10000 + $vat) + 5000, 10000);
+            $warn[] = 'The price before VAT was turned into a till price of £'.number_format($price / 100, 2).' including VAT.';
+        } else {
+            $problem = 'This product has no selling price.'; return [];
+        }
+        $costText = $get('cost');
+        $cost = $costText === '' ? 0 : $this->pence($costText);
+        if ($cost === null) { $warn[] = 'The cost price "'.mb_substr($costText, 0, 30).'" couldn\'t be read, so it was left at £0.00.'; $cost = 0; }
+
+        $qtyText = str_replace(',', '', $get('quantity'));
+        $qty = 0;
+        if ($qtyText !== '') {
+            if (!preg_match('/^-?\d{1,7}(\.0+)?$/D', $qtyText)) { $problem = 'The quantity "'.mb_substr($qtyText, 0, 20).'" isn\'t a whole number.'; return []; }
+            $qty = (int) $qtyText;
+            if ($qty < 0) { $warn[] = 'The stock was below zero in the old system, so it starts at 0 here.'; $qty = 0; }
+        }
+        $barcode = $get('barcode');
+        if (mb_strlen($barcode) > 120) { $warn[] = 'The barcode was longer than 120 characters, so it was left out.'; $barcode = ''; }
+        $category = $get('category');
+        if (str_contains($category, '>')) $category = trim((string) last(explode('>', $category)));
+        return ['sku' => $sku, 'name' => $name, 'category' => $category !== '' ? mb_substr($category, 0, 100) : null,
+            'barcode' => $barcode !== '' ? $barcode : null, 'price_pence' => $price, 'cost_pence' => $cost, 'vat_bps' => $vat, 'quantity' => $qty];
+    }
+
+    public function vatBps(string $value): ?int
+    {
+        $v = mb_strtolower(trim($value));
+        if (in_array($v, ['standard', 'standard rate', 'vat', 'vat 20%', 's', 'yes', 'taxable', 'true'], true)) return 2000;
+        if (in_array($v, ['reduced', 'reduced rate', 'r'], true)) return 500;
+        if (in_array($v, ['zero', 'zero rate', 'zero rated', 'exempt', 'no vat', 'none', 'no', 'z', 'e', 'false', 'non-taxable', 'not taxable'], true)) return 0;
+        $v = str_replace(['%', 'vat', ' '], '', $v);
+        if (!is_numeric($v)) return null;
+        $n = (float) $v;
+        if ($n > 0 && $n < 1) $n *= 100;
+        $bps = (int) round($n * 100);
+        return in_array($bps, [0, 500, 2000], true) ? $bps : null;
+    }
+
+    // ---------------------------------------------------------------- past invoices
+
+    private function planInvoices(object $import, array $map, string $system, int $shop): array
+    {
+        $links = DB::table('ra_switch_links')->where('ra_shop_id', $shop)->where('source_system', $system)->whereIn('kind', ['customer', 'invoice'])
+            ->get(['kind', 'source_id', 'local_id'])->groupBy('kind')->map(fn ($g) => $g->pluck('local_id', 'source_id')->all());
+        $customerLinks = $links['customer'] ?? [];
+        $invoiceLinks = $links['invoice'] ?? [];
+        [$byEmail, $byPhone, $byName] = $this->contactIndex($shop);
+
+        // Exports such as Shopify's give one row per item, repeating the order number: join those rows into one invoice.
+        $groups = []; $issues = []; $counts = ['new' => 0, 'matched' => 0, 'already' => 0, 'problems' => 0];
+        foreach ($this->rows($import) as $i => $line) {
+            $get = fn (string $f) => isset($map[$f]) ? trim((string) ($line[$map[$f]] ?? '')) : '';
+            $id = $get('source_id');
+            if ($id === '' || mb_strlen($id) > 120) { $issues[] = ['line' => $i + 2, 'reason' => 'The invoice or receipt number is missing or longer than 120 characters.']; $counts['problems']++; continue; }
+            $row = [];
+            foreach (array_keys(self::FIELDS['invoices']) as $f) $row[$f] = $get($f);
+            $groups[$id][] = ['line' => $i + 2] + $row;
+        }
+
+        $plan = []; $warnings = []; $newCustomers = [];
+        foreach ($groups as $id => $rows) {
+            $lineNo = $rows[0]['line'];
+            $id = (string) $id;
+            if (isset($invoiceLinks[$id])) { $plan[] = ['line' => $lineNo, 'action' => 'already', 'source_id' => $id]; $counts['already']++; continue; }
+            $first = fn (string $f) => collect($rows)->pluck($f)->first(fn ($v) => $v !== '') ?? '';
+            $warn = []; $problem = null;
+
+            $dateText = $first('date');
+            $issuedAt = $dateText === '' ? null : $this->date($dateText);
+            if ($dateText !== '' && !$issuedAt) $problem = 'The date "'.mb_substr($dateText, 0, 40).'" isn\'t a date we can read. Use day/month/year.';
+            elseif ($issuedAt && $issuedAt->greaterThan(now()->addDay())) $problem = 'The invoice date is in the future.';
+
+            $items = []; $itemsTotal = 0; $itemsReadable = true;
+            foreach ($rows as $r) {
+                if ($r['item'] === '') continue;
+                $qty = $r['item_qty'] !== '' && preg_match('/^\d{1,6}$/D', $r['item_qty']) ? (int) $r['item_qty'] : 1;
+                $amount = $r['item_price'] === '' ? null : $this->pence($r['item_price'], true);
+                if ($r['item_price'] !== '' && $amount === null) $itemsReadable = false;
+                $items[] = ['name' => mb_substr($r['item'], 0, 180), 'quantity' => $qty, 'pence' => $amount];
+                if ($amount !== null) $itemsTotal += $amount;
+            }
+            $totalText = $first('total');
+            if ($totalText !== '') {
+                $total = $this->pence($totalText, true);
+                if ($total === null && !$problem) $problem = 'The total "'.mb_substr($totalText, 0, 30).'" isn\'t an amount we can read.';
+            } elseif ($items && $itemsReadable) {
+                $total = $itemsTotal;
+                $warn[] = 'There was no total, so the item prices were added up.';
+            } else {
+                $total = null;
+                if (!$problem) $problem = 'This invoice has no total.';
+            }
+            $paidText = $first('paid');
+            $paid = $paidText === '' ? null : $this->pence($paidText, true);
+            if ($paidText !== '' && $paid === null) $warn[] = 'The amount paid couldn\'t be read, so it was left out.';
+            if ($problem) { $issues[] = ['line' => $lineNo, 'reason' => $problem]; $counts['problems']++; continue; }
+
+            $customerId = $first('customer_source_id');
+            $contact = $this->customerFrom($first('customer_name'), '', '', '', $first('customer_email'), $first('customer_phone'), '', $warn);
+            $customer = null;
+            if ($customerId !== '' && isset($customerLinks[$customerId])) $customer = ['existing' => (int) $customerLinks[$customerId]];
+            if (!$customer && $contact) $customer = $this->match($contact, $byEmail, $byPhone);
+            if (!$customer && $contact && !$contact['email'] && !$contact['phone']) {
+                $ids = array_unique($byName[$this->nameKey($contact['name'])] ?? []);
+                if (count($ids) === 1) $customer = ['existing' => $ids[0]];
+            }
+            if (!$customer && $contact) {
+                $key = $customerId !== '' ? 'id:'.$customerId : ($this->contactKey($contact) ?? 'name:'.mb_strtolower($contact['name']));
+                $customer = ['new_from_invoice' => $key, 'row' => $contact, 'source_customer_id' => $customerId];
+                $newCustomers[$key] = true;
+            }
+            if (!$customer && $customerId !== '') {
+                $issues[] = ['line' => $lineNo, 'reason' => 'Customer '.$customerId.' hasn\'t been brought over yet. Import the customers file first, or add the customer\'s name.'];
+                $counts['problems']++;
+                continue;
+            }
+            $plan[] = ['line' => $lineNo, 'action' => 'create', 'source_id' => $id, 'customer' => $customer, 'invoice' => [
+                'issued_at' => $issuedAt?->utc()->format('Y-m-d H:i:s'), 'total_pence' => $total, 'paid_pence' => $paid,
+                'status' => mb_substr($first('payment_status'), 0, 60) ?: null, 'items' => $items,
+                'notes' => mb_substr(implode("\n", array_unique(array_filter(array_column($rows, 'notes'), 'strlen'))), 0, 3000) ?: null,
+                'rows' => count($rows),
+            ]];
+            $counts['new']++;
             foreach ($warn as $w) $warnings[] = ['line' => $lineNo, 'reason' => $w];
         }
         return ['rows' => $plan, 'counts' => $counts, 'issues' => $issues, 'warnings' => $warnings];
@@ -506,12 +772,16 @@ final class RaSwitchImport
         return null;
     }
 
-    public function pence(string $value): ?int
+    public function pence(string $value, bool $signed = false): ?int
     {
         $v = str_replace(['£', '$', '€', 'GBP', ',', ' '], '', trim($value));
+        $negative = false;
+        if ($signed && preg_match('/^\((.*)\)$/D', $v, $m)) { $v = $m[1]; $negative = true; }
+        if ($signed && str_starts_with($v, '-')) { $v = substr($v, 1); $negative = true; }
         if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/D', $v)) return null;
         [$pounds, $fraction] = array_pad(explode('.', $v), 2, '');
-        return (int) $pounds * 100 + (int) str_pad($fraction, 2, '0');
+        $p = (int) $pounds * 100 + (int) str_pad($fraction, 2, '0');
+        return $negative ? -$p : $p;
     }
 
     // ---------------------------------------------------------------- applying
@@ -524,7 +794,7 @@ final class RaSwitchImport
             abort_unless($import, 404);
             if ($import->status !== 'uploaded') throw ValidationException::withMessages(['confirmed' => 'This file has already been imported.']);
             if (!hash_equals($this->version($import), $version)) throw ValidationException::withMessages(['confirmed' => 'The column choices changed since you checked the preview. Check it again.']);
-            if ($import->kind === 'tickets') {
+            if (in_array($import->kind, self::BRANCH_KINDS, true)) {
                 abort_unless($import->ra_branch_id && DB::table('ra_branches')->where('ra_shop_id', $shop)->where('id', $import->ra_branch_id)->where('is_active', true)->exists(), 403);
             }
             DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
@@ -532,7 +802,7 @@ final class RaSwitchImport
             $system = $import->source_system;
             $label = self::SYSTEMS[$system];
             $now = now();
-            $created = ['customers' => 0, 'tickets' => 0, 'matched' => 0];
+            $created = ['customers' => 0, 'tickets' => 0, 'products' => 0, 'invoices' => 0, 'matched' => 0, 'stock_units' => 0];
             $newIds = [];
 
             $link = function (string $kind, string $sourceId, int $localId) use ($shop, $system, $importId, $now) {
@@ -550,6 +820,56 @@ final class RaSwitchImport
 
             foreach ($plan['rows'] as $row) {
                 if ($row['action'] === 'already') continue;
+                if ($import->kind === 'products') {
+                    if ($row['action'] === 'match') {
+                        $link('product', $row['source_id'], $row['product_id']);
+                        $created['matched']++;
+                        continue;
+                    }
+                    $p = $row['product'];
+                    $productId = (int) DB::table('ra_products')->insertGetId([
+                        'ra_shop_id' => $shop, 'sku' => $p['sku'], 'name' => $p['name'], 'category' => $p['category'], 'barcode' => $p['barcode'],
+                        'price_pence' => $p['price_pence'], 'cost_pence' => $p['cost_pence'], 'vat_bps' => $p['vat_bps'],
+                        'serialized' => false, 'is_active' => true, 'publish_website' => false, 'created_at' => $now, 'updated_at' => $now,
+                    ]);
+                    DB::table('ra_stocks')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $import->ra_branch_id, 'ra_product_id' => $productId,
+                        'quantity' => $p['quantity'], 'created_at' => $now, 'updated_at' => $now]);
+                    if ($p['quantity'] > 0) {
+                        DB::table('ra_stock_movements')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $import->ra_branch_id, 'ra_product_id' => $productId,
+                            'user_id' => $actor, 'quantity_change' => $p['quantity'], 'reason' => 'switch_import', 'created_at' => $now, 'updated_at' => $now]);
+                        $created['stock_units'] += $p['quantity'];
+                    }
+                    $link('product', $row['source_id'], $productId);
+                    $created['products']++;
+                    continue;
+                }
+                if ($import->kind === 'invoices') {
+                    $customer = $row['customer'];
+                    $customerId = null;
+                    if (isset($customer['existing'])) {
+                        $customerId = $customer['existing'];
+                    } elseif (isset($customer['new_from_invoice'])) {
+                        $customerId = $newIds[$customer['new_from_invoice']] ?? null;
+                        if (!$customerId) {
+                            $source = $customer['source_customer_id'];
+                            $customerId = $newCustomer($customer['row'] + ['notes' => null],
+                                "Brought over from {$label} with invoice {$row['source_id']}".($source !== '' ? " (customer {$source})" : '').'.');
+                            $newIds[$customer['new_from_invoice']] = $customerId;
+                            if ($source !== '') $link('customer', $source, $customerId);
+                        }
+                    }
+                    $inv = $row['invoice'];
+                    $items = implode("\n", array_map(fn ($it) => $it['quantity'].' x '.$it['name'].($it['pence'] !== null ? ' - £'.number_format($it['pence'] / 100, 2) : ''), $inv['items']));
+                    $invoiceId = (int) DB::table('ra_switch_invoices')->insertGetId([
+                        'ra_shop_id' => $shop, 'ra_customer_id' => $customerId, 'source_system' => $system, 'source_id' => $row['source_id'],
+                        'issued_at' => $inv['issued_at'], 'total_pence' => $inv['total_pence'], 'paid_pence' => $inv['paid_pence'],
+                        'status' => $inv['status'], 'items' => $items !== '' ? mb_substr($items, 0, 20000) : null, 'notes' => $inv['notes'],
+                        'ra_switch_import_id' => $importId, 'created_at' => $now, 'updated_at' => $now,
+                    ]);
+                    $link('invoice', $row['source_id'], $invoiceId);
+                    $created['invoices']++;
+                    continue;
+                }
                 if ($import->kind === 'customers') {
                     if ($row['action'] === 'match') {
                         $local = $row['customer']['existing'] ?? $newIds[$row['customer']['new']] ?? null;

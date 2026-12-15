@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Owner-only: bring customers and repair tickets over from another repair POS. */
+/** Owner-only: bring customers, repair tickets, products and stock, and past invoices over from another POS. */
 class RaSwitchImportController extends RaOperationsController
 {
     private const ROLES = ['owner'];
@@ -54,10 +54,10 @@ class RaSwitchImportController extends RaOperationsController
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(RaSwitchImport::KINDS))],
             'source_system' => ['required', Rule::in(array_keys(RaSwitchImport::SYSTEMS))],
-            'branch_id' => 'nullable|integer|required_if:kind,tickets',
+            'branch_id' => 'nullable|integer|required_if:kind,tickets,products',
             'file' => 'required|file|max:'.config('ra_switch_import.max_file_kb'),
         ]);
-        $branch = $data['kind'] === 'tickets' ? $this->branch($request, (int) $data['branch_id'], self::ROLES) : null;
+        $branch = in_array($data['kind'], RaSwitchImport::BRANCH_KINDS, true) ? $this->branch($request, (int) $data['branch_id'], self::ROLES) : null;
         $read = $service->read($request->file('file'));
         $mapping = $service->suggestMapping($data['kind'], $read['headings']);
         $id = DB::table('ra_switch_imports')->insertGetId([
@@ -101,7 +101,7 @@ class RaSwitchImportController extends RaOperationsController
         $data = $request->validate($rules);
         $map = array_map('intval', array_filter($data['map'] ?? [], fn ($v) => $v !== null && $v !== ''));
         if (count($map) !== count(array_unique($map))) throw ValidationException::withMessages(['map' => 'Each column can only fill one field.']);
-        if (!isset($map['source_id'])) throw ValidationException::withMessages(['map' => 'Choose the column with the '.($import->kind === 'tickets' ? 'ticket number' : 'customer ID or code').'.']);
+        if (!isset($map['source_id'])) throw ValidationException::withMessages(['map' => 'Choose the column with the '.RaSwitchImport::idLabel($import->kind).'.']);
         $statusMap = [];
         foreach ($data['status_map'] ?? [] as $pair) $statusMap[(string) ($pair['source'] ?? '')] = $pair['state'];
         DB::table('ra_switch_imports')->where('id', $id)->update([
@@ -113,16 +113,35 @@ class RaSwitchImportController extends RaOperationsController
     public function confirm(Request $request, int $id, RaSwitchImport $service)
     {
         $shop = $this->shopId($request);
-        $this->import($shop, $id);
+        $import = $this->import($shop, $id);
         $data = $request->validate(['confirmed' => 'accepted', 'version' => 'required|string|size:64']);
         $result = $service->apply($id, $shop, (int) $request->user()->id, $data['version']);
         $parts = array_filter([
             $result['customers'] ? $result['customers'].' new customers' : null,
             $result['tickets'] ? $result['tickets'].' repair tickets' : null,
-            $result['matched'] ? $result['matched'].' customers matched to ones you already had' : null,
+            ($result['products'] ?? 0) ? $result['products'].' products ('.($result['stock_units'] ?? 0).' items in stock)' : null,
+            ($result['invoices'] ?? 0) ? $result['invoices'].' past invoices' : null,
+            $result['matched'] ? $result['matched'].' '.($import->kind === 'products' ? 'products' : 'customers').' matched to ones you already had' : null,
         ]);
         return redirect()->route('ra.switch.show', $id)->with('message',
             $parts ? 'Imported '.implode(', ', $parts).'.' : 'Nothing new to import. Every row was already brought over or needs fixing.');
+    }
+
+    public function invoices(Request $request)
+    {
+        $shop = $this->shopId($request);
+        $search = trim((string) $request->query('q', ''));
+        $query = DB::table('ra_switch_invoices as i')->leftJoin('ra_customers as c', function ($j) {
+            $j->on('c.id', '=', 'i.ra_customer_id')->on('c.ra_shop_id', '=', 'i.ra_shop_id');
+        })->where('i.ra_shop_id', $shop);
+        if ($search !== '') {
+            $like = '%'.addcslashes(mb_substr($search, 0, 80), '%_\\').'%';
+            $query->where(fn ($q) => $q->where('i.source_id', 'like', $like)->orWhere('c.name', 'like', $like));
+        }
+        $invoices = $query->orderByDesc('i.issued_at')->orderByDesc('i.id')
+            ->select(['i.id', 'i.source_system', 'i.source_id', 'i.issued_at', 'i.total_pence', 'i.paid_pence', 'i.status', 'i.items', 'c.name as customer_name'])
+            ->paginate(50)->withQueryString();
+        return view('ra.switch-import.invoices', ['invoices' => $invoices, 'systems' => RaSwitchImport::SYSTEMS, 'search' => $search]);
     }
 
     public function discard(Request $request, int $id)
