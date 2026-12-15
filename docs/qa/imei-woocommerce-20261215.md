@@ -10,9 +10,9 @@ Staging only. Both features are switched off by default.
 ## IMEI checks (owner, manager, staff)
 1. POS menu > IMEI checks. Page shows "Test mode" and today's count.
 2. Enter a bad number (12345): error, nothing saved.
-3. Test-mode answers come from the 14th digit: 9 blocked, 8 finance owed, 7 no record, 6 error, anything else clear. Valid test IMEIs: 356938035643811 (clear), 356938035643894 (blocked).
+3. Test-mode answers come from the 14th digit: 9 blocked, 8 finance owed, 7 no record, 6 error, anything else clear. Valid test IMEIs: 356938035643817 (clear), 356938035643890 (blocked).
 4. Staff can only pick their own branches; a repair number from another branch or shop is refused.
-5. Daily limit (RA_IMEI daily limit 50, config `imei_daily_limit`): failed checks don't count.
+5. Daily limit (50 a day, config `imei_daily_limit`): failed checks don't count.
 6. Buyback review: each intake shows its latest IMEI check, or "not checked yet". Display only; approval is unchanged.
 7. Audit log `device_check.run` holds only the last 4 IMEI digits.
 
