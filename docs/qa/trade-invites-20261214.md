@@ -484,3 +484,26 @@ whether sole traders need a separate path; how long evidence is kept.
     sha256.
   - Customers, orders and payments are never read.
   - Tests: `RaCatalogueCopyPreviewTest` (5).
+
+## 15 Dec: Customer website domain release and in-stock website publish preview
+
+Source: ChatGPT note from 15 Dec. A shop's customer website address was refused as "the POS address", the shop's in-stock products showed "POS only", and the shop had no repair services.
+
+- **Cause in code:** a website domain is refused only when it is the platform host or appears in Super Admin → POS addresses (in any status). A customer website address added there by mistake blocks the domain.
+- **Super Admin → POS addresses → "Release for website":**
+  - only for a switched-off address, and audited as `frontend_site.release`;
+  - a released address no longer blocks the shop's website domain and never serves the POS;
+  - "Switch on" undoes it, unless the host is now a website domain.
+- **`php artisan ra:website-publish {shop} {branch} [--out=]`** (read-only):
+  - prints the shop's POS addresses, website domains and repair-service counts;
+  - writes a CSV plus its sha256, sorting every active product into ready / held / already for website;
+  - held reasons: qa_or_test_row, postage_charge_product, missing_category, category_inactive, missing_channel, channel_not_sold_online, missing_price, no_stock_at_branch, generic_name.
+- **Applying:** `--preview=<csv> --approved-sha=<sha> [--actor=]` marks only rows that are still ready. Stock and prices are never changed; the action is audited as `website.products_published` and is idempotent; a tampered file is refused.
+- **Tests:** `RaWebsitePublishTest` (3). Full suite 2,044 passed.
+- **Rollback:**
+  - set the released row back on ("Switch on") after removing the website domain;
+  - set `publish_website = 0` for the product ids listed in the audit entry;
+  - no migration.
+- **Blocked:**
+  - repair prices: the shop's public site is not reachable from the build environment. Import through the existing repair CSV review flow;
+  - live checks and applying anything need hosting plus the owner's approval.

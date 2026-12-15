@@ -21,13 +21,14 @@
 @forelse($sites as $s)<tr>
 <td><a href="https://{{ $s->host }}/login" target="_blank" rel="noopener">{{ $s->host }}</a><div class="ra-muted">{{ $s->storefront_enabled ? 'POS + customer website' : 'POS only' }}@if($s->preview_only ?? false) · preview only (no requests)@endif · look v{{ $s->assets_version }}@if($s->notes) · {{ $s->notes }}@endif</div></td>
 <td>{{ $s->shop_name }}<div class="ra-muted">{{ $s->branch_name ?? 'first active branch' }}@if($s->shop_status !== 'approved') · shop not approved @endif</div></td>
-<td>{{ $s->status === 'active' ? 'On' : 'Off' }}@if($s->active_branches === 0)<div class="pill pending" data-not-ready>Not ready: no active branch</div>
+<td>{{ $s->status === 'active' ? 'On' : ($s->status === 'released' ? 'Released for website' : 'Off') }}@if($s->active_branches === 0)<div class="pill pending" data-not-ready>Not ready: no active branch</div>
 @elseif($s->main_inactive)<div class="pill pending" data-not-ready>Not ready: main branch is inactive</div>
 @endif</td>
 <td class="ra-muted">{{ $s->last_seen_at ? \Illuminate\Support\Carbon::parse($s->last_seen_at)->diffForHumans() : 'not yet' }}</td>
 <td><div class="ra-actions">
 <a class="btn" href="{{ route('ra.admin.frontend.package', $s->id) }}">Download package</a>
 @foreach(($s->status === 'active' ? [['disable','Switch off']] : [['enable','Switch on']]) as [$a,$l])<form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ $a }}">{{ $l }}</button></form>@endforeach
+@if($s->status === 'disabled')<form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}" onsubmit="return confirm('Release {{ $s->host }} so the shop can add it as its customer website domain? It stops being a POS address. Switch on undoes this.')">@csrf<button class="btn" name="action" value="release" title="Use this when a customer website address was added here by mistake">Release for website</button></form>@endif
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ $s->storefront_enabled ? 'storefront_off' : 'storefront_on' }}">{{ $s->storefront_enabled ? 'Hide customer website' : 'Show customer website' }}</button></form>
 @if($s->storefront_enabled)<form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="{{ ($s->preview_only ?? false) ? 'preview_off' : 'preview_on' }}">{{ ($s->preview_only ?? false) ? 'Take requests' : 'Preview only' }}</button></form>@endif
 <form method="POST" action="{{ route('ra.admin.frontend.update', $s->id) }}">@csrf<button class="btn" name="action" value="assets">Refresh look</button></form>
