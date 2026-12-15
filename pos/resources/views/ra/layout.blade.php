@@ -239,6 +239,9 @@
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.woocommerce') && \App\Services\Connections\RaWooCommerce::available())
                 <a href="{{ route('ra.woocommerce') }}" class="nav-link {{ request()->routeIs('ra.woocommerce*') ? 'active' : '' }}"><span class="nav-icon">⇅</span> WooCommerce</a>
                 @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.print-agent') && \App\Services\Printing\RaPrintAgent::available())
+                <a href="{{ route('ra.print-agent') }}" class="nav-link {{ request()->routeIs('ra.print-agent*') ? 'active' : '' }}"><span class="nav-icon">⎙</span> Print agent</a>
+                @endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.labels') && \App\Services\RaLabels::available())
                 <a href="{{ route('ra.labels') }}" class="nav-link {{ request()->routeIs('ra.labels*') ? 'active' : '' }}"><span class="nav-icon">▥</span> Print labels</a>
                 @endif
