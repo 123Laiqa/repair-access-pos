@@ -212,6 +212,9 @@
                 @if(\Illuminate\Support\Facades\Route::has('ra.marketing') && \App\Services\RaMarketing::enabled() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
                 <a href="{{ route('ra.marketing') }}" class="nav-link {{ request()->routeIs('ra.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio</a>
                 @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.discounts') && \App\Services\RaTillDiscounts::available())
+                <a href="{{ route('ra.discounts') }}" class="nav-link {{ request()->routeIs('ra.discounts*') ? 'active' : '' }}"><span class="nav-icon">%</span> Discounts and promo codes</a>
+                @endif
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.templates') && \App\Services\RaRepairAftercare::waiversOn())
                 <a href="{{ route('ra.aftercare.templates') }}" class="nav-link {{ request()->routeIs('ra.aftercare.templates') ? 'active' : '' }}"><span class="nav-icon">✎</span> Repair forms</a>
                 @endif

@@ -286,3 +286,4 @@ require __DIR__ . '/ra_stock_drafts.php';
 require __DIR__ . '/ra_customer_comms.php';
 require __DIR__ . '/ra_marketing.php';
 require __DIR__ . '/ra_aftercare.php';
+require __DIR__ . '/ra_till_discounts.php';
