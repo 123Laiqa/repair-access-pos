@@ -289,3 +289,4 @@ require __DIR__ . '/ra_aftercare.php';
 require __DIR__ . '/ra_till_discounts.php';
 require __DIR__ . '/ra_platform_tools.php';
 require __DIR__ . '/ra_website_widget.php';
+require __DIR__ . '/ra_connections.php';

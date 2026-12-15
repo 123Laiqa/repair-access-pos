@@ -1,0 +1,14 @@
+<?php
+
+use App\Http\Controllers\RaConnectionsController as C;
+use Illuminate\Support\Facades\Route;
+
+// Competitor gaps batch 8 (15 Dec 2026). Switches in config/ra_connections.php, all off by default.
+Route::middleware('auth')->group(function () {
+    Route::get('/pos/device-checks', [C::class, 'checks'])->name('ra.device-checks');
+    Route::post('/pos/device-checks', [C::class, 'runCheck'])->middleware('throttle:20,1')->name('ra.device-checks.run');
+    Route::get('/pos/woocommerce', [C::class, 'woo'])->name('ra.woocommerce');
+    Route::post('/pos/woocommerce', [C::class, 'saveWoo'])->middleware('throttle:10,1')->name('ra.woocommerce.save');
+    Route::post('/pos/woocommerce/{action}', [C::class, 'wooAction'])->whereIn('action', ['test', 'start', 'pause', 'sync', 'disconnect'])
+        ->middleware('throttle:10,1')->name('ra.woocommerce.action');
+});

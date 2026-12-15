@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Connections\{RaDeviceChecks as Checks, RaWooCommerce as Woo};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/** Batch 8: IMEI device checks and WooCommerce stock sync. */
+class RaConnectionsController extends Controller
+{
+    private function shopUser(Request $r, array $roles): object
+    {
+        $u = $r->user();
+        abort_unless($u && $u->ra_shop_id && $u->ra_status === 'active' && in_array($u->ra_role, $roles, true), 403);
+        abort_unless(DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists(), 403);
+        return $u;
+    }
+
+    private function branchIds(object $u): array
+    {
+        $ids = DB::table('ra_branches')->where('ra_shop_id', $u->ra_shop_id)->where('is_active', 1)->pluck('id')->all();
+        if ($u->ra_role !== 'owner') $ids = DB::table('ra_branch_user')->where('user_id', $u->id)->whereIn('ra_branch_id', $ids)->pluck('ra_branch_id')->all();
+        return array_map('intval', $ids);
+    }
+
+    public function checks(Request $r)
+    {
+        abort_unless(Checks::available(), 403);
+        $u = $this->shopUser($r, ['owner', 'manager', 'staff']);
+        $branches = DB::table('ra_branches')->whereIn('id', $this->branchIds($u))->orderBy('name')->get(['id', 'name']);
+        $recent = DB::table('ra_device_checks as c')->leftJoin('users as u', 'u.id', '=', 'c.user_id')->where('c.ra_shop_id', $u->ra_shop_id)
+            ->when($u->ra_role === 'staff', fn ($q) => $q->whereIn('c.ra_branch_id', $this->branchIds($u)))
+            ->orderByDesc('c.id')->limit(30)->get(['c.*', 'u.name as by']);
+        return view('ra.connections.checks', ['branches' => $branches, 'recent' => $recent, 'used' => Checks::usedToday((int) $u->ra_shop_id),
+            'limit' => (int) config('ra_connections.imei_daily_limit'), 'price' => (int) config('ra_connections.imei_price_pence'),
+            'testMode' => config('ra_connections.imei_provider') === 'fake', 'result' => session('check_id') ? DB::table('ra_device_checks')->where('id', session('check_id'))->where('ra_shop_id', $u->ra_shop_id)->first() : null]);
+    }
+
+    public function runCheck(Request $r)
+    {
+        abort_unless(Checks::available(), 403);
+        $u = $this->shopUser($r, ['owner', 'manager', 'staff']);
+        $d = $r->validate(['imei' => 'required|string|max:30', 'reason' => 'required|in:'.implode(',', array_keys(Checks::REASONS)),
+            'branch_id' => 'required|integer', 'repair' => 'nullable|string|max:20']);
+        abort_unless(in_array((int) $d['branch_id'], $this->branchIds($u), true), 403);
+        $repairId = null;
+        if (!empty($d['repair']) && preg_match('/^(?:RA-?R)?(\d{1,10})$/i', trim($d['repair']), $m)) {
+            $repairId = (int) $m[1];
+            abort_unless(DB::table('ra_repairs')->where('id', $repairId)->where('ra_shop_id', $u->ra_shop_id)->whereIn('ra_branch_id', $this->branchIds($u))->exists(), 404);
+        }
+        $check = Checks::run((int) $u->ra_shop_id, (int) $d['branch_id'], (int) $u->id, $d['imei'], $d['reason'], $repairId);
+        return redirect()->route('ra.device-checks')->with('check_id', $check->id);
+    }
+
+    public function woo(Request $r)
+    {
+        abort_unless(Woo::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $c = Woo::connection((int) $u->ra_shop_id);
+        $states = $c ? DB::table('ra_woocommerce_product_links')->where('ra_shop_id', $u->ra_shop_id)->selectRaw('state, count(*) as n')->groupBy('state')->pluck('n', 'state') : collect();
+        $problems = $c ? DB::table('ra_woocommerce_product_links as l')->join('ra_products as p', 'p.id', '=', 'l.ra_product_id')->where('l.ra_shop_id', $u->ra_shop_id)
+            ->whereIn('l.state', ['not_found', 'failed'])->orderBy('p.name')->limit(50)->get(['p.name', 'p.sku', 'l.state', 'l.last_error']) : collect();
+        $branches = DB::table('ra_branches')->where('ra_shop_id', $u->ra_shop_id)->where('is_active', 1)->orderBy('name')->get(['id', 'name']);
+        return view('ra.connections.woocommerce', compact('c', 'states', 'problems', 'branches'));
+    }
+
+    public function saveWoo(Request $r)
+    {
+        abort_unless(Woo::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['store_url' => 'required|string|max:255', 'consumer_key' => 'nullable|string|max:60', 'consumer_secret' => 'nullable|string|max:60',
+            'branch_id' => 'nullable|integer', 'push_prices' => 'nullable|boolean']);
+        Woo::save((int) $u->ra_shop_id, $d, (int) $u->id);
+        return redirect()->route('ra.woocommerce')->with('status', 'Saved. Use Test connection, then Start syncing when you are ready.');
+    }
+
+    public function wooAction(Request $r, string $action)
+    {
+        abort_unless(Woo::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $shop = (int) $u->ra_shop_id;
+        $msg = match ($action) {
+            'test' => Woo::test($shop),
+            'start' => (Woo::setActive($shop, true, (int) $u->id) ?? 'Syncing started. Stock levels go to your store every few minutes.'),
+            'pause' => (Woo::setActive($shop, false, (int) $u->id) ?? 'Syncing paused. Your store keeps the last numbers it was sent.'),
+            'sync' => (function () use ($shop) { $c = Woo::sync($shop); return "Updated {$c['updated']}, no change {$c['unchanged']}, not in the store {$c['not_found']}, failed {$c['failed']}."; })(),
+            'disconnect' => (Woo::disconnect($shop, (int) $u->id) ?? 'Disconnected. The key is deleted from Repair Access; you can also revoke it in WooCommerce.'),
+            default => abort(404),
+        };
+        return redirect()->route('ra.woocommerce')->with('status', $msg);
+    }
+}

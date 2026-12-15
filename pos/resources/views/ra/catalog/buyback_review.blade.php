@@ -8,6 +8,8 @@
 <div class="card"><h2>Intake #{{ $row->ra_catalog_buy_intake_id }} · {{ $row->imei_serial }}</h2>
 <p>Agreed payout: £{{ number_format($row->acquisition_pence / 100,2) }} · Recorded method: {{ $row->payment_method }}</p>
 <p>Seller declaration reference: {{ $row->seller_declaration_reference }}</p>
+@if(\App\Services\Connections\RaDeviceChecks::available())@php($imeiCheck = \App\Services\Connections\RaDeviceChecks::latest((int) auth()->user()->ra_shop_id, $row->imei_serial))
+<p class="{{ $imeiCheck && $imeiCheck->result === 'clear' ? 'muted' : 'alert warning' }}">IMEI check: {{ $imeiCheck ? \App\Services\Connections\RaDeviceChecks::RESULTS[$imeiCheck->result].' ('.\Carbon\Carbon::parse($imeiCheck->created_at)->setTimezone('Europe/London')->format('j M H:i').')' : 'not checked yet. Run an IMEI check before approving.' }}</p>@endif
 @if((int)$row->intake_actor_id === (int)auth()->id())
 <p>Independent owner review required; the intake recorder cannot approve this device.</p>
 @else
