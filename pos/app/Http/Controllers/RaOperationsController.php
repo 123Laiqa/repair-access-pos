@@ -715,6 +715,11 @@ class RaOperationsController extends Controller
                     foreach (\App\Services\RaPriceLists::prices($shopId,$priceList['list'],$products) as $id=>$unit) $products[$id]->price_pence=$unit;
                 }
             }
+            // Batch 6: live multibuy offers apply by themselves to new counter sales, after any price list.
+            $multibuy=($quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$products,$items) : [];
+            if ($multibuy && $discountInput && $discountInput['promo_code']!=='' && ($blockedOffer=\App\Services\RaMultibuy::blocksCodes($multibuy))!==null) {
+                throw ValidationException::withMessages(['promo_code'=>'Promo codes can\'t be used with the '.$blockedOffer.' offer.']);
+            }
             // Batch 4: a discount lowers the in-memory unit prices after any price list, before VAT is worked out.
             $discount=$discountInput ? \App\Services\RaTillDiscounts::apply($shopId,$request->user(),$products,$items,$discountInput) : null;
             if ($quotedPrices !== null) {
@@ -825,6 +830,7 @@ class RaOperationsController extends Controller
                 'created_at'=>now(),'updated_at'=>now()
             ]+($priceList['list'] ? ['price_list_id'=>(int)$priceList['list']->id,'price_list_name'=>(string)$priceList['list']->name,'price_list_source'=>$priceList['source']] : []));
             if ($discount) \App\Services\RaTillDiscounts::record($shopId,(int)$branch->id,$saleId,$discount,$total);
+            if ($multibuy) \App\Services\RaMultibuy::record($shopId,$saleId,$multibuy,(int)$request->user()->id);
             if ($savePriceList && $priceList['list']) {
                 DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$customerId)->update(['price_list_id'=>(int)$priceList['list']->id,'updated_at'=>now()]);
                 $this->audit($request,$shopId,'customer.price_list_assigned',['customer_id'=>(int)$customerId,'price_list_id'=>(int)$priceList['list']->id,'sale_id'=>$saleId]);

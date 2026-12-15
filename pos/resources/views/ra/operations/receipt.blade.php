@@ -42,6 +42,7 @@
 <p>{{ $document['has_margin'] ? 'VAT on non-margin items' : 'VAT' }}: <b>£{{ number_format($document['totals']['customer_vat_pence']/100,2) }}</b></p>
 @endif
 <p>Total: <b>£{{ number_format($document['totals']['gross_pence']/100,2) }}</b></p>
+@foreach(\App\Services\RaMultibuy::forSale((int) $sale->id) as $raOffer)<p>Offer {{ $raOffer->name }}: <b>£{{ number_format($raOffer->discount_pence/100,2) }} off</b></p>@endforeach
 @php $raDiscount = \App\Services\RaTillDiscounts::forSale((int) $sale->id); @endphp
 @if($raDiscount && $raDiscount->discount_pence > 0)<p>Includes {{ $raDiscount->kind === 'promo' ? 'promo code '.$raDiscount->code : 'a '.$raDiscount->percent.'% discount' }}: <b>£{{ number_format($raDiscount->discount_pence/100,2) }} off</b></p>@endif
 @if(($document['payment']['version'] ?? null)===2)

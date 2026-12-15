@@ -56,6 +56,8 @@ Collect the full price of the replacement below. The original return and this ne
 </details>
 @endunless
 <div id="ra-cart-items"></div><div class="quick"><button class="btn soft small" type="button" id="ra-add-item">＋ Add cart item</button><a class="btn light small" href="{{ route('ra.products') }}">Add product</a></div>
+@php $raOffers = empty($exchangeContext) ? \App\Services\RaMultibuy::live((int) auth()->user()->ra_shop_id) : collect(); @endphp
+@if($raOffers->isNotEmpty())<div class="alert"><strong>Offers running now</strong> (taken off automatically; the receipt shows the saving):<ul>@foreach($raOffers as $o)<li>{{ $o->name }}: {{ \App\Services\RaMultibuy::describe($o) }}</li>@endforeach</ul></div>@endif
 @if(\App\Services\RaTillDiscounts::available() && empty($exchangeContext))<details class="retail-details" @if(old('promo_code') || old('discount_percent')) open @endif><summary><strong>Discount or promo code</strong></summary>
 <div class="field"><label for="ra-promo-code">Promo code</label><input id="ra-promo-code" name="promo_code" maxlength="30" value="{{ old('promo_code') }}" autocomplete="off"></div>
 <div class="field"><label for="ra-discount-pct">Or a discount on the whole sale (%)</label><input id="ra-discount-pct" name="discount_percent" type="number" min="1" max="{{ \App\Services\RaTillDiscounts::limit((int) auth()->user()->ra_shop_id, auth()->user()->ra_role) }}" value="{{ old('discount_percent') }}">

@@ -8,6 +8,7 @@
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 
+@if($codesOn)
 <div class="card"><h2>Highest manual discount by role</h2>
 <form method="POST" action="{{ route('ra.discounts.limits') }}" class="grid">@csrf
 <label>Managers (%) <input type="number" name="manager" min="0" max="100" value="{{ $limits['manager'] }}"></label>
@@ -41,4 +42,30 @@
 <td>{{ $d->staff_name }} ({{ $d->given_by_role }})</td><td>{{ $gbp($d->discount_pence) }} of {{ $gbp($d->before_pence) }}@if($d->percent) ({{ $d->percent }}%)@endif</td>
 <td>{{ $d->kind === 'promo' ? 'Code '.$d->code : $d->reason }}</td></tr>
 @empty<tr><td colspan="5" class="muted">No discounts yet.</td></tr>@endforelse</tbody></table></div>
+@endif
+
+@if($multibuyOn)
+<div class="card"><h2>Multibuy offers</h2>
+<p class="muted">Offers come off at the till by themselves on new counter sales. Each product joins one offer at most (the oldest that fits).</p>
+<table><thead><tr><th>Offer</th><th>Deal</th><th>Dates</th><th>With promo codes</th><th></th></tr></thead><tbody>
+@forelse($offers as $o)<tr><td><strong>{{ $o->name }}</strong></td><td>{{ \App\Services\RaMultibuy::describe($o) }}</td>
+<td>{{ $o->starts_on ?: 'now' }} to {{ $o->ends_on ?: 'no end' }}</td><td>{{ $o->stack_with_codes ? 'Allowed' : 'Not allowed' }}</td>
+<td><form method="POST" action="{{ route('ra.discounts.offer.toggle', $o->id) }}">@csrf<button class="btn light small" type="submit">{{ $o->active ? 'Pause' : 'Resume' }}</button></form></td></tr>
+@empty<tr><td colspan="5" class="muted">No offers yet.</td></tr>@endforelse</tbody></table>
+<h3>New offer</h3>
+<form method="POST" action="{{ route('ra.discounts.offer') }}" class="grid">@csrf
+<label>Name <input name="name" maxlength="80" required placeholder="Cases 3 for £20"></label>
+<label>Type <select name="kind"><option value="free">Buy some, get some free</option><option value="bundle">A set number for a set price</option></select></label>
+<label>Buy (how many) <input name="buy_qty" type="number" min="1" max="50" required value="2"></label>
+<label>Free (for buy-get-free) <input name="free_qty" type="number" min="1" max="50" value="1"></label>
+<label>Bundle price £ (for a set price) <input name="bundle_price" type="number" step="0.01" min="0.01"></label>
+<label>Only this SKU (optional) <input name="product_sku" maxlength="100"></label>
+<label>Or only this category (optional) <input name="category" maxlength="100"></label>
+<label>Starts <input name="starts_on" type="date"></label><label>Ends <input name="ends_on" type="date"></label>
+<label><input type="checkbox" name="stack_with_codes" value="1"> Promo codes can be used on top</label>
+<button class="btn primary" type="submit">Add offer</button></form></div>
+<div class="card"><h2>Offer savings</h2><table><thead><tr><th>Sale</th><th>Offer</th><th>Saved</th></tr></thead><tbody>
+@forelse($offerLog as $l)<tr><td><a href="{{ route('ra.sales.show', $l->ra_sale_id) }}">#{{ $l->ra_sale_id }}</a></td><td>{{ $l->name }} (x{{ $l->groups }})</td><td>{{ $gbp($l->discount_pence) }}</td></tr>
+@empty<tr><td colspan="3" class="muted">No offers used yet.</td></tr>@endforelse</tbody></table></div>
+@endif
 @endsection
