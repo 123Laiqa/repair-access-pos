@@ -195,6 +195,7 @@
                 @endif
                 @endif
 
+                @if(\Illuminate\Support\Facades\Route::has('ra.admin.marketing') && \App\Services\RaMarketing::enabled())<a href="{{ route('ra.admin.marketing') }}" class="nav-link {{ request()->routeIs('ra.admin.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio prices</a>@endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.admin.growth'))<a href="{{ route('ra.admin.growth') }}" class="nav-link {{ request()->routeIs('ra.admin.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Growth Centre offers</a>@endif
                 <a href="{{ route('ra.w128.apis.index') }}" class="nav-link {{ request()->routeIs('ra.w128.apis.*') ? 'active' : '' }}"><span class="nav-icon">⌁</span> Website APIs</a>
 <!-- RA_W26_ADMIN_LINK -->
@@ -207,6 +208,9 @@
                 @endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.hub.customer_services') && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
                 <a href="{{ route('ra.hub.customer_services') }}" class="nav-link {{ request()->routeIs('ra.hub.customer_services') ? 'active' : '' }}"><span class="nav-icon">◷</span> Customer Services</a>
+                @endif
+                @if(\Illuminate\Support\Facades\Route::has('ra.marketing') && \App\Services\RaMarketing::enabled() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
+                <a href="{{ route('ra.marketing') }}" class="nav-link {{ request()->routeIs('ra.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio</a>
                 @endif
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.growth') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'growth-centre'))
                 <a href="{{ route('ra.growth') }}" class="nav-link {{ request()->routeIs('ra.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Business Growth Centre</a>

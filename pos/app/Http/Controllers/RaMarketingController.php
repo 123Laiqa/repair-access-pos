@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\RaBranch;
+use App\Services\RaMarketing;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB, Storage};
+use Illuminate\Support\Str;
+use Throwable;
+
+/** Marketing Studio screens for shop owners and managers, and Super Admin pricing (competitor gaps batch 2). */
+class RaMarketingController extends Controller
+{
+    private function staff(Request $r, bool $ownerOnly = false): object
+    {
+        abort_unless(RaMarketing::enabled(), 403, 'Marketing Studio is switched off.');
+        $u = $r->user();
+        abort_unless($u && $u->ra_status === 'active' && $u->ra_shop_id && in_array($u->ra_role, $ownerOnly ? ['owner'] : ['owner', 'manager'], true), 403);
+        abort_unless(DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists(), 403);
+        return $u;
+    }
+
+    private function superAdmin(Request $r): object
+    {
+        abort_unless(RaMarketing::enabled(), 403, 'Marketing Studio is switched off.');
+        $u = $r->user();
+        abort_unless($u && $u->ra_role === 'super_admin' && $u->ra_status === 'active', 403);
+        return $u;
+    }
+
+    public function index(Request $r)
+    {
+        $u = $this->staff($r);
+        $shop = (int) $u->ra_shop_id;
+        $days = in_array((int) $r->query('days'), [7, 30], true) ? (int) $r->query('days') : 7;
+        return view('ra.marketing.index', [
+            'ads' => RaMarketing::adsOn() ? RaMarketing::adsSummary($shop, $days) : null, 'days' => $days,
+            'connections' => RaMarketing::connections($shop), 'adsOn' => RaMarketing::adsOn(), 'socialOn' => RaMarketing::socialOn(),
+            'designOn' => RaMarketing::designOn(), 'balance' => RaMarketing::balance($shop), 'isOwner' => $u->ra_role === 'owner',
+            'pending' => DB::table('ra_social_posts')->where('ra_shop_id', $shop)->where('status', 'pending')->count(),
+        ]);
+    }
+
+    public function connect(Request $r, string $platform)
+    {
+        $u = $this->staff($r, true);
+        $group = RaMarketing::group($platform);
+        abort_unless(RaMarketing::groupOn($group), 403);
+        $state = Str::random(40);
+        $r->session()->put('ra_marketing_oauth', ['state' => hash('sha256', $state), 'group' => $group, 'shop' => (int) $u->ra_shop_id, 'user' => $u->id, 'exp' => now()->addMinutes(15)->timestamp]);
+        $redirect = route('ra.marketing.callback', $group);
+        $url = $group === 'google_ads' ? RaMarketing::adsClient()->authUrl($state, $redirect) : RaMarketing::publisher($group)->authUrl($state, $redirect);
+        return redirect()->away($url);
+    }
+
+    public function callback(Request $r, string $group)
+    {
+        $u = $this->staff($r, true);
+        abort_unless(in_array($group, ['google_ads', 'meta', 'tiktok'], true) && RaMarketing::groupOn($group), 404);
+        $s = $r->session()->pull('ra_marketing_oauth');
+        $ok = $s && $s['group'] === $group && $s['shop'] === (int) $u->ra_shop_id && $s['user'] === $u->id && $s['exp'] > now()->timestamp
+            && hash_equals($s['state'], hash('sha256', (string) $r->query('state')));
+        if (!$ok) return redirect()->route('ra.marketing')->withErrors(['connect' => 'That sign-in link expired. Try connecting again.']);
+        if ($r->query('error') || !$r->query('code')) return redirect()->route('ra.marketing')->withErrors(['connect' => 'The sign-in was cancelled.']);
+        try {
+            $redirect = route('ra.marketing.callback', $group);
+            $accounts = $group === 'google_ads' ? ['google_ads' => RaMarketing::adsClient()->exchange((string) $r->query('code'), $redirect)]
+                : RaMarketing::publisher($group)->exchange((string) $r->query('code'), $redirect);
+            $saved = RaMarketing::storeConnections((int) $u->ra_shop_id, $u->id, $group, $accounts);
+        } catch (Throwable $e) {
+            return redirect()->route('ra.marketing')->withErrors(['connect' => mb_substr($e->getMessage(), 0, 200)]);
+        }
+        if ($group === 'google_ads') RaMarketing::syncAds((int) $u->ra_shop_id);
+        $names = implode(' and ', array_map(fn ($p) => RaMarketing::PLATFORMS[$p], $saved));
+        return redirect()->route('ra.marketing')->with('message', "Connected $names.");
+    }
+
+    public function disconnect(Request $r, string $platform)
+    {
+        $u = $this->staff($r, true);
+        abort_unless(isset(RaMarketing::PLATFORMS[$platform]), 404);
+        RaMarketing::disconnect((int) $u->ra_shop_id, $u->id, $platform);
+        return back()->with('message', RaMarketing::PLATFORMS[$platform].' disconnected.');
+    }
+
+    public function syncAds(Request $r)
+    {
+        $u = $this->staff($r);
+        abort_unless(RaMarketing::adsOn(), 403);
+        [$ok] = RaMarketing::syncAds((int) $u->ra_shop_id);
+        return back()->with('message', $ok ? 'Google Ads figures updated.' : 'Google Ads could not be updated. See the message on the card.');
+    }
+
+    public function designs(Request $r)
+    {
+        $u = $this->staff($r);
+        abort_unless(RaMarketing::designOn(), 403);
+        $shop = (int) $u->ra_shop_id;
+        if ($r->isMethod('post')) {
+            $d = $r->validate(['product' => 'required|string|max:60', 'prompt' => 'required|string|min:5|max:1000', 'headline' => 'nullable|string|max:120']);
+            RaMarketing::createDesign($shop, $u->id, $d['product'], $d['prompt'], $d['headline'] ?? null);
+            return redirect()->route('ra.marketing.designs')->with('message', 'Design ordered. It appears below when it is ready.');
+        }
+        return view('ra.marketing.designs', ['products' => DB::table('ra_design_products')->where('active', true)->orderBy('kind')->orderBy('price_pence')->get(),
+            'jobs' => DB::table('ra_design_jobs')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(30)->get(), 'balance' => RaMarketing::balance($shop)]);
+    }
+
+    public function designFile(Request $r, int $id)
+    {
+        $u = $this->staff($r);
+        $job = DB::table('ra_design_jobs')->where('id', $id)->where('ra_shop_id', $u->ra_shop_id)->where('status', 'done')->first();
+        abort_unless($job, 404);
+        return $this->file($job, $r->boolean('download'));
+    }
+
+    /** Signed, time-limited address that Meta and TikTok fetch the picture or video from. */
+    public function publicMedia(Request $r, int $job)
+    {
+        abort_unless(RaMarketing::enabled(), 404);
+        $row = DB::table('ra_design_jobs')->where('id', $job)->where('status', 'done')->first();
+        abort_unless($row, 404);
+        return $this->file($row, false);
+    }
+
+    private function file(object $job, bool $download)
+    {
+        abort_unless($job->result_path && Storage::disk('local')->exists($job->result_path), 404);
+        $name = 'design-'.$job->id.'.'.pathinfo($job->result_path, PATHINFO_EXTENSION);
+        return response(Storage::disk('local')->get($job->result_path), 200, [
+            'Content-Type' => $job->result_mime, 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, max-age=300',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'Content-Disposition' => ($download ? 'attachment' : 'inline').'; filename="'.$name.'"',
+        ]);
+    }
+
+    public function posts(Request $r)
+    {
+        $u = $this->staff($r);
+        abort_unless(RaMarketing::socialOn(), 403);
+        $shop = (int) $u->ra_shop_id;
+        $branches = RaBranch::availableTo($u)->orderBy('name')->get(['id', 'name']);
+        if ($r->isMethod('post')) {
+            $d = $r->validate(['caption' => 'required|string|min:3|max:2200', 'targets' => 'required|array|min:1', 'targets.*' => 'string|in:facebook,instagram,tiktok,gbp',
+                'design_id' => 'nullable|integer', 'branch_id' => 'nullable|integer', 'publish_after' => 'nullable|date|after:now']);
+            if (!empty($d['branch_id'])) abort_unless($branches->contains('id', (int) $d['branch_id']), 403);
+            RaMarketing::createPost($u, $shop, $d);
+            return redirect()->route('ra.marketing.posts')->with('message', $u->ra_role === 'owner'
+                ? 'Post saved. Approve it below to publish.' : 'Post sent to the shop owner for approval.');
+        }
+        $posts = DB::table('ra_social_posts')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(30)->get();
+        $targets = DB::table('ra_social_post_targets')->whereIn('ra_social_post_id', $posts->pluck('id'))->get()->groupBy('ra_social_post_id');
+        return view('ra.marketing.posts', ['posts' => $posts, 'targets' => $targets, 'branches' => $branches,
+            'designs' => DB::table('ra_design_jobs')->where('ra_shop_id', $shop)->where('status', 'done')->orderByDesc('id')->limit(20)->get(),
+            'connections' => RaMarketing::connections($shop)->where('status', 'active'), 'isOwner' => $u->ra_role === 'owner',
+            'use' => $r->integer('design') ?: null]);
+    }
+
+    public function decide(Request $r, int $id)
+    {
+        $u = $this->staff($r, true);
+        abort_unless(RaMarketing::socialOn(), 403);
+        $d = $r->validate(['decision' => 'required|in:approve,reject', 'note' => 'nullable|string|max:255']);
+        RaMarketing::decidePost((int) $u->ra_shop_id, $id, $u, $d['decision'] === 'approve', $d['note'] ?? null);
+        return back()->with('message', $d['decision'] === 'approve' ? 'Approved. It will be posted at its time.' : 'Post turned down.');
+    }
+
+    /* Super Admin */
+
+    public function adminIndex(Request $r)
+    {
+        $u = $this->superAdmin($r);
+        $c = (array) config('ra_marketing');
+        $status = [
+            'Google Ads' => ($c['google_ads']['provider'] ?? 'fake') === 'google' ? (!empty($c['google_ads']['developer_token']) && !empty($c['google_ads']['client_id']) ? 'Live keys set' : 'Live, keys missing') : 'Test mode',
+            'Facebook and Instagram' => ($c['social']['meta_provider'] ?? 'fake') === 'meta' ? (!empty($c['social']['meta_app_id']) ? 'Live keys set' : 'Live, keys missing') : 'Test mode',
+            'TikTok' => ($c['social']['tiktok_provider'] ?? 'fake') === 'tiktok' ? (!empty($c['social']['tiktok_client_key']) ? 'Live keys set' : 'Live, keys missing') : 'Test mode',
+            'OpenAI' => !empty($c['design']['openai_key']) ? 'Key set' : 'No key', 'Claude' => !empty($c['design']['anthropic_key']) ? 'Key set' : 'No key',
+            'Higgsfield' => !empty($c['design']['higgsfield_key']) ? 'Key set' : 'No key',
+        ];
+        $shops = DB::table('ra_shops')->where('status', 'approved')->orderBy('name')->get(['id', 'name'])
+            ->map(function ($s) { $s->balance = RaMarketing::balance($s->id); return $s; });
+        $spend = DB::table('ra_design_jobs')->where('status', 'done')->selectRaw('count(*) n, sum(cost_pence) cost, sum(price_pence) price')->first();
+        return view('ra.marketing.admin', ['products' => DB::table('ra_design_products')->orderBy('kind')->orderBy('key')->get(), 'status' => $status,
+            'shops' => $shops, 'spend' => $spend, 'providers' => RaMarketing::DESIGN_PROVIDERS]);
+    }
+
+    public function adminProduct(Request $r)
+    {
+        $u = $this->superAdmin($r);
+        $d = $r->validate(['key' => 'required|string|max:60|regex:/^[a-z0-9-]+$/', 'name' => 'required|string|max:120', 'kind' => 'required|in:banner,video',
+            'provider' => 'required|in:'.implode(',', array_keys(RaMarketing::DESIGN_PROVIDERS)), 'size' => ['required', 'regex:/^(1080x1080|1080x1350|1080x1920|1200x628|1920x1080)$/'],
+            'cost' => 'required|numeric|min:0|max:1000', 'price' => 'required|numeric|min:0|max:1000', 'active' => 'nullable|boolean']);
+        RaMarketing::saveProduct($d, $u->id);
+        return back()->with('message', 'Design price saved.');
+    }
+
+    public function adminCredit(Request $r)
+    {
+        $u = $this->superAdmin($r);
+        $d = $r->validate(['shop_id' => 'required|integer|exists:ra_shops,id', 'amount' => 'required|numeric|min:-10000|max:10000|not_in:0', 'note' => 'required|string|min:3|max:255']);
+        DB::transaction(fn () => RaMarketing::adjust((int) $d['shop_id'], (int) round($d['amount'] * 100), $d['amount'] > 0 ? 'grant' : 'adjust',
+            ['actor_id' => $u->id, 'note' => $d['note']]));
+        return back()->with('message', 'Marketing balance updated.');
+    }
+}
