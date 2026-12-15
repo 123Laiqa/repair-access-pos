@@ -2,7 +2,8 @@
 @section('title', 'POS migration review')
 @section('topbar', 'POS migration review')
 @section('content')
-<div class="pagehead"><div><h1>POS migration review</h1><p class="sub">Check an export before importing. This step only shows validation and reconciliation totals.</p></div></div>
+<div class="pagehead"><div><h1>POS migration review</h1><p class="sub">Check an export before importing. This step only shows validation and reconciliation totals.</p></div>
+@if(config('ra_switch_import.enabled'))<a class="btn light" href="{{ route('ra.switch.index') }}">Move customers and tickets</a>@endif</div>
 @if($errors->any())
 <div class="notice error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
 @endif
