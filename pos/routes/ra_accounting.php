@@ -9,6 +9,8 @@ Route::middleware('auth')->controller(RaAccountingController::class)->prefix('/p
     Route::post('/mappings', 'mappings')->name('ra.accounting.mappings');
     Route::post('/sync', 'sync')->middleware('throttle:10,1,ra-accounting-sync')->name('ra.accounting.sync');
     Route::post('/status', 'status')->name('ra.accounting.status');
-    Route::get('/sage/start', 'sageStart')->middleware('throttle:10,1,ra-accounting-sage')->name('ra.accounting.sage.start');
-    Route::get('/sage/callback', 'sageCallback')->middleware('throttle:10,1,ra-accounting-sage')->name('ra.accounting.sage.callback');
+    foreach (['sage', 'xero'] as $provider) {
+        Route::get('/' . $provider . '/start', 'oauthStart')->defaults('provider', $provider)->middleware('throttle:10,1,ra-accounting-' . $provider)->name('ra.accounting.' . $provider . '.start');
+        Route::get('/' . $provider . '/callback', 'oauthCallback')->defaults('provider', $provider)->middleware('throttle:10,1,ra-accounting-' . $provider)->name('ra.accounting.' . $provider . '.callback');
+    }
 });
