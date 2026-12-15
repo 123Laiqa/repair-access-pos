@@ -59,7 +59,8 @@ final class RaFrontendSites
     {
         $d = self::normalise($domain);
         if (in_array($d, [RaStaffPortalOrigin::PUBLIC_HOST, RaStaffPortalOrigin::UPSTREAM_HOST], true)) return true;
-        return self::installed() && DB::table(self::TABLE)->where('host', $d)->exists();
+        // A released row was a customer-website address added here by mistake: it no longer blocks the shop's website domain.
+        return self::installed() && DB::table(self::TABLE)->where('host', $d)->where('status', '!=', 'released')->exists();
     }
 
     public static function legacyUnsignedAllowed(): bool

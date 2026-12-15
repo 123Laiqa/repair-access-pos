@@ -93,10 +93,18 @@ final class RaFrontendSiteController extends Controller
         $u = $this->admin($request);
         $site = DB::table(RaFrontendSites::TABLE)->where('id', $id)->first();
         abort_unless($site, 404);
-        $action = $request->validate(['action' => ['required', Rule::in(['enable', 'disable', 'storefront_on', 'storefront_off', 'preview_on', 'preview_off', 'rotate', 'assets', 'branch'])]])['action'];
+        $action = $request->validate(['action' => ['required', Rule::in(['enable', 'disable', 'storefront_on', 'storefront_off', 'preview_on', 'preview_off', 'rotate', 'assets', 'branch', 'release'])]])['action'];
+        if ($action === 'release' && $site->status !== 'disabled') {
+            throw ValidationException::withMessages(['action' => 'Switch '.$site->host.' off first. Only a switched-off POS address can be released.']);
+        }
+        if ($action === 'enable' && $site->status === 'released' && Schema::hasTable('ra_storefront_domains')
+            && DB::table('ra_storefront_domains')->where('domain', $site->host)->exists()) {
+            throw ValidationException::withMessages(['action' => $site->host.' is now a customer website domain. Remove it there before using it as a POS address again.']);
+        }
         $change = match ($action) {
             'enable' => ['status' => 'active'],
             'disable' => ['status' => 'disabled'],
+            'release' => ['status' => 'released'],
             'storefront_on' => ['storefront_enabled' => true],
             'storefront_off' => ['storefront_enabled' => false],
             'preview_on' => ['preview_only' => true],
@@ -110,6 +118,7 @@ final class RaFrontendSiteController extends Controller
         $msg = match ($action) {
             'rotate' => 'New key made. The old package on '.$site->host.' stops working now: download the new package and replace ra-config.php there.',
             'disable' => $site->host.' is switched off. Visitors see “not found”.',
+            'release' => $site->host.' is released. The shop can now add it under Website → Website domains. Switch on undoes this.',
             'preview_on' => $site->host.' is now preview only: customers can browse, but requests, sign-ins and sign-ups are refused.',
             'preview_off' => $site->host.' takes customer requests again.',
             'assets' => 'Look refreshed: browsers will load the latest site-assets files for '.$site->host.'.',
