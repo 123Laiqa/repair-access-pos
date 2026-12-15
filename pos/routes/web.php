@@ -283,3 +283,4 @@ require __DIR__ . '/ra_trial.php';
 require __DIR__ . '/ra_website_home.php';
 require __DIR__ . '/ra_price_drafts.php';
 require __DIR__ . '/ra_stock_drafts.php';
+require __DIR__ . '/ra_customer_comms.php';
