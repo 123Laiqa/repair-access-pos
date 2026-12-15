@@ -239,6 +239,9 @@
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.woocommerce') && \App\Services\Connections\RaWooCommerce::available())
                 <a href="{{ route('ra.woocommerce') }}" class="nav-link {{ request()->routeIs('ra.woocommerce*') ? 'active' : '' }}"><span class="nav-icon">⇅</span> WooCommerce</a>
                 @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.google-calendar') && \App\Services\Connections\RaGoogleCalendar::available())
+                <a href="{{ route('ra.google-calendar') }}" class="nav-link {{ request()->routeIs('ra.google-calendar*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Google Calendar</a>
+                @endif
                 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.print-agent') && \App\Services\Printing\RaPrintAgent::available())
                 <a href="{{ route('ra.print-agent') }}" class="nav-link {{ request()->routeIs('ra.print-agent*') ? 'active' : '' }}"><span class="nav-icon">⎙</span> Print agent</a>
                 @endif
