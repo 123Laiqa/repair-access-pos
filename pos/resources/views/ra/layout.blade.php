@@ -227,6 +227,15 @@
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.integrations') && (\App\Services\Platform\RaWebhooks::available() || (config('ra_platform_tools.api_keys_enabled') && \Illuminate\Support\Facades\Schema::hasTable('ra_api_clients'))))
                 <a href="{{ route('ra.integrations') }}" class="nav-link {{ request()->routeIs('ra.integrations*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Integrations</a>
                 @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.website-widget') && \App\Services\Website\RaWebsiteWidget::available())
+                <a href="{{ route('ra.website-widget') }}" class="nav-link {{ request()->routeIs('ra.website-widget*') ? 'active' : '' }}"><span class="nav-icon">⌘</span> Website booking widget</a>
+                @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.appointments') && \App\Services\Website\RaAppointments::available())
+                <a href="{{ route('ra.appointments') }}" class="nav-link {{ request()->routeIs('ra.appointments*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Appointment settings</a>
+                @endif
+                @if(\Illuminate\Support\Facades\Route::has('ra.labels') && \App\Services\RaLabels::available())
+                <a href="{{ route('ra.labels') }}" class="nav-link {{ request()->routeIs('ra.labels*') ? 'active' : '' }}"><span class="nav-icon">▥</span> Print labels</a>
+                @endif
                 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.email-reports') && \App\Services\Platform\RaEmailReports::available())
                 <a href="{{ route('ra.email-reports') }}" class="nav-link {{ request()->routeIs('ra.email-reports*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Email reports</a>
                 @endif
