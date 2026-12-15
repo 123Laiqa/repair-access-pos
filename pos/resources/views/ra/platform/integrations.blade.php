@@ -11,7 +11,7 @@
 <div class="card"><h2>Webhooks</h2>
 <p class="muted">Each event is posted as JSON to your https address within a few minutes. Check the header X-RepairAccess-Signature: it is t=time,v1=HMAC-SHA256 of "time.body" with your signing secret. Failed deliveries are retried for about 9 hours.</p>
 <table><thead><tr><th>Address</th><th>Events</th><th>State</th><th></th></tr></thead><tbody>
-@forelse($endpoints as $e)<tr><td>{{ $e->url }}@if($e->description)<br><span class="muted">{{ $e->description }}</span>@endif</td>
+@forelse($endpoints as $e)<tr><td>{{ $e->url }}@if($e->description)<br><span class="muted">{{ $e->description }}</span>@endif @if(($e->managed_by ?? null) === 'zapier')<br><span class="muted">Zapier adds and removes this itself when you switch the Zap on or off.</span>@endif</td>
 <td>{{ implode(', ', json_decode($e->events, true) ?: []) }}@if($e->include_customer_details)<br><span class="muted">with customer name and contact details</span>@endif</td>
 <td>{{ $e->active ? 'On' : 'Off' }}@if($e->disabled_reason)<br><span class="muted">{{ $e->disabled_reason }}</span>@elseif($e->failure_streak)<br><span class="muted">{{ $e->failure_streak }} failed in a row</span>@endif</td>
 <td><form method="POST" action="{{ route('ra.integrations.webhooks.test', $e->id) }}">@csrf<button class="btn light small">Send test</button></form>
@@ -42,6 +42,7 @@
 @forelse($keys as $k)<tr><td>{{ $k->name }}</td><td>{{ substr((string) $k->created_at, 0, 10) }}</td><td>{{ $k->last_used_at ? substr((string) $k->last_used_at, 0, 16) : 'never' }}</td>
 <td>@if($k->revoked_at)<span class="muted">revoked</span>@else<form method="POST" action="{{ route('ra.integrations.keys.revoke', $k->id) }}">@csrf<button class="btn light small" onclick="return confirm('Revoke this key?')">Revoke</button></form>@endif</td></tr>
 @empty<tr><td colspan="4" class="muted">No keys yet.</td></tr>@endforelse</tbody></table>
+@if(\App\Http\Controllers\RaZapierApiController::available())<p class="muted">To connect Zapier, make a key with one of the Zapier choices below and paste it into the Repair Access app in Zapier. Revoking the key stops every Zap that uses it.</p>@endif
 <h3>New key</h3>
 <form method="POST" action="{{ route('ra.integrations.keys.issue') }}" class="grid">@csrf
 <label>Name <input name="name" maxlength="100" required placeholder="Website booking form"></label>

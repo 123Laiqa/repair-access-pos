@@ -28,6 +28,12 @@ class RaPlatformToolsController extends Controller
         abort_unless(RaWebhooks::available() || $this->apiKeysOn(), 403);
         return $this->staff($r, ['owner']);
     }
+    /** Key scopes on offer: the fixed ones, plus Zapier when it is switched on (batch 13). */
+    private function scopes(): array
+    {
+        return self::API_SCOPES + (RaZapierApiController::available() ? RaZapierApiController::SCOPES : []);
+    }
+
     private function apiKeysOn(): bool { return (bool) config('ra_platform_tools.api_keys_enabled') && Schema::hasTable('ra_api_clients'); }
 
     // Merge duplicate customers
@@ -62,7 +68,7 @@ class RaPlatformToolsController extends Controller
         $shop = $this->ownerShop($r);
         $hooks = RaWebhooks::available();
         return view('ra.platform.integrations', [
-            'hooks' => $hooks, 'apiKeys' => $this->apiKeysOn(), 'events' => RaWebhooks::EVENTS, 'scopes' => self::API_SCOPES,
+            'hooks' => $hooks, 'apiKeys' => $this->apiKeysOn(), 'events' => RaWebhooks::EVENTS, 'scopes' => $this->scopes(),
             'endpoints' => $hooks ? DB::table('ra_webhook_endpoints')->where('ra_shop_id', $shop)->orderByDesc('id')->get() : collect(),
             'deliveries' => $hooks ? DB::table('ra_webhook_deliveries')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(30)->get() : collect(),
             'keys' => $this->apiKeysOn() ? DB::table('ra_api_clients')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(100)->get() : collect(),
@@ -129,7 +135,7 @@ class RaPlatformToolsController extends Controller
     {
         abort_unless($this->apiKeysOn(), 403);
         $shop = $this->staff($r, ['owner']);
-        $d = $r->validate(['name' => 'required|string|max:100', 'scope' => ['required', Rule::in(array_keys(self::API_SCOPES))]]);
+        $d = $r->validate(['name' => 'required|string|max:100', 'scope' => ['required', Rule::in(array_keys($this->scopes()))]]);
         abort_if(DB::table('ra_api_clients')->where('ra_shop_id', $shop)->whereNull('revoked_at')->count() >= 20, 422, 'Revoke an old key first; a shop can have 20 live keys.');
         $token = 'ra122_'.rtrim(strtr(base64_encode(random_bytes(36)), '+/', '-_'), '=');
         $id = DB::transaction(function () use ($shop, $d, $token, $r) {
@@ -139,7 +145,7 @@ class RaPlatformToolsController extends Controller
                 'details' => json_encode(['client_id' => $id, 'scope' => $d['scope'], 'by' => 'owner']), 'created_at' => now(), 'updated_at' => now()]);
             return $id;
         });
-        return $this->secretPage('API key', [['label' => 'Key #'.$id.' ('.self::API_SCOPES[$d['scope']].')', 'secret' => $token]]);
+        return $this->secretPage('API key', [['label' => 'Key #'.$id.' ('.$this->scopes()[$d['scope']].')', 'secret' => $token]]);
     }
 
     public function revokeKey(Request $r, int $key)
@@ -148,6 +154,12 @@ class RaPlatformToolsController extends Controller
         $shop = $this->staff($r, ['owner']);
         $n = DB::table('ra_api_clients')->where('ra_shop_id', $shop)->where('id', $key)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
         abort_unless($n, 404);
+        // Zaps that used this key stop at once: remove the webhooks Zapier added with it.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('ra_webhook_endpoints', 'api_client_id')) {
+            $hooks = DB::table('ra_webhook_endpoints')->where('ra_shop_id', $shop)->where('api_client_id', $key)->pluck('id');
+            DB::table('ra_webhook_deliveries')->whereIn('endpoint_id', $hooks)->delete();
+            DB::table('ra_webhook_endpoints')->whereIn('id', $hooks)->delete();
+        }
         DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $r->user()->id, 'action' => 'shop_api_key_revoked',
             'details' => json_encode(['client_id' => $key, 'by' => 'owner']), 'created_at' => now(), 'updated_at' => now()]);
         return redirect()->route('ra.integrations')->with('message', 'API key revoked.');

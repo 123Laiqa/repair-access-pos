@@ -8,6 +8,10 @@ return [
     'webhooks_enabled' => (bool) env('RA_WEBHOOKS', false),
     'api_keys_enabled' => (bool) env('RA_SHOP_API_KEYS', false),
     'email_reports_enabled' => (bool) env('RA_EMAIL_REPORTS', false),
+    // Batch 13: Zapier app. Needs webhooks and API keys on as well.
+    'zapier_enabled' => (bool) env('RA_ZAPIER', false),
+    'zapier_hook_hosts' => ['hooks.zapier.com'],
+    'zapier_max_hooks' => 50,
 
     // Webhooks: minutes to wait before each retry, then the delivery is marked failed.
     'webhook_backoff_minutes' => [1, 5, 30, 120, 360],

@@ -60,7 +60,7 @@ final class RaWebhooks
         return array_values($ips);
     }
 
-    public static function saveEndpoint(int $shop, array $d, int $actor): array
+    public static function saveEndpoint(int $shop, array $d, ?int $actor): array
     {
         abort_if($p = self::urlProblem($d['url']), 422, $p);
         $secret = self::newSecret();
@@ -199,6 +199,32 @@ final class RaWebhooks
             }
         }
         return [$events, $last];
+    }
+
+    /**
+     * The latest few events of one kind, shaped exactly like a delivered webhook body, for Zapier's sample data and
+     * polling fallback. Reads only; never moves a cursor or queues a delivery.
+     */
+    public static function samples(int $shop, string $event, bool $details, int $limit = 3): array
+    {
+        $source = ['customer.created' => 'customers', 'repair.created' => 'repairs', 'repair.status_changed' => 'repair_events', 'sale.completed' => 'sales'][$event] ?? null;
+        if (!$source) return [];
+        $max = (int) match ($source) {
+            'customers' => DB::table('ra_customers')->where('ra_shop_id', $shop)->max('id'),
+            'repairs' => DB::table('ra_repairs')->where('ra_shop_id', $shop)->max('id'),
+            'repair_events' => DB::table('ra_repair_events as e')->join('ra_repairs as r', 'r.id', '=', 'e.ra_repair_id')->where('r.ra_shop_id', $shop)->max('e.id'),
+            'sales' => DB::table('ra_sales')->where('ra_shop_id', $shop)->max('id'),
+        };
+        [$events] = self::read($shop, $source, max(0, $max - 200), 200); // look back over the last 200 records only
+        $out = [];
+        foreach (array_reverse($events) as [$name, $key, $data, $customer]) {
+            if ($name !== $event) continue;
+            if ($customer !== false) $data['customer'] = self::customerBlock($customer, $details);
+            $out[] = ['id' => $key, 'event' => $name, 'shop_id' => $shop, 'sent_at' => now()->toIso8601String(), 'data' => $data];
+            if (count($out) >= $limit) break;
+        }
+
+        return array_slice($out, 0, $limit);
     }
 
     private static function repair(object $r): array
