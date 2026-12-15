@@ -105,13 +105,16 @@ class RaCustomerCommsController extends Controller
         abort_unless(RaSms::available(), 403, 'SMS is switched off.');
         $shop = (int) $u->ra_shop_id;
         if ($r->isMethod('post')) {
-            $data = $r->validate(['enabled' => 'required|boolean', 'repair_updates' => 'required|boolean', 'include_tracking_link' => 'required|boolean']);
+            $wa = \App\Services\WhatsApp\RaWhatsApp::available();
+            $data = $r->validate(['enabled' => 'required|boolean', 'repair_updates' => 'required|boolean', 'include_tracking_link' => 'required|boolean']
+                + ($wa ? ['channel' => 'required|in:sms,whatsapp', 'whatsapp_fallback_sms' => 'required|boolean'] : []));
             DB::table('ra_sms_settings')->updateOrInsert(['ra_shop_id' => $shop], $data + ['updated_by' => $u->id, 'updated_at' => now(), 'created_at' => now()]);
             return back()->with('message', 'Text message settings saved.');
         }
         return view('ra.comms.sms', ['settings' => RaSms::settings($shop), 'balance' => RaSms::balance($shop),
             'ledger' => DB::table('ra_sms_credit_ledger')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(30)->get(),
-            'bundles' => DB::table('ra_sms_bundles')->where('active', true)->orderBy('credits')->get(), 'provider' => RaSms::provider()->name()]);
+            'bundles' => DB::table('ra_sms_bundles')->where('active', true)->orderBy('credits')->get(), 'provider' => RaSms::provider()->name(),
+            'whatsapp' => \App\Services\WhatsApp\RaWhatsApp::available(), 'whatsappTest' => config('ra_whatsapp.provider') !== 'meta']);
     }
 
     public function erasePreview(Request $r, int $customer)

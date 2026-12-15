@@ -292,3 +292,4 @@ require __DIR__ . '/ra_website_widget.php';
 require __DIR__ . '/ra_connections.php';
 require __DIR__ . '/ra_print_agent.php';
 require __DIR__ . '/ra_google_calendar.php';
+require __DIR__ . '/ra_whatsapp.php';

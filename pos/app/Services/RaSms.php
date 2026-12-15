@@ -97,11 +97,13 @@ final class RaSms
                 foreach ($events as $e) {
                     $track = $settings->include_tracking_link ? RaCustomerLinks::trackingUrl($repair, null) : null;
                     $body = self::body($shop, $repair, $e->new_status, $track);
+                    $channel = \App\Services\WhatsApp\RaWhatsApp::channelFor($settings, $pref->phone_e164);
                     $n += DB::table('ra_sms_outbox')->insertOrIgnore([
                         'ra_shop_id' => $shop->id, 'ra_branch_id' => $repair->ra_branch_id, 'ra_repair_id' => $repair->id,
                         'ra_repair_event_id' => $e->id, 'ra_customer_id' => $customer->id, 'to_e164' => $pref->phone_e164,
-                        'body' => $body, 'segments' => self::segments($body), 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
-                    ]);
+                        'body' => $body, 'segments' => $channel === 'whatsapp' ? max(1, (int) config('ra_whatsapp.credits_per_message', 1)) : self::segments($body),
+                        'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+                    ] + ($channel === 'whatsapp' ? ['channel' => 'whatsapp'] : []));
                 }
                 if ($events->isNotEmpty()) DB::table('ra_sms_preferences')->where('id', $pref->id)->update(['last_event_id' => $events->last()->id, 'updated_at' => now()]);
                 return $n;
@@ -113,7 +115,7 @@ final class RaSms
     /** Send pending messages. Credits are taken before sending and refunded when the provider refuses. */
     public static function deliver(int $limit = 50): array
     {
-        $counts = ['sent' => 0, 'failed' => 0, 'no_credit' => 0, 'cancelled' => 0];
+        $counts = ['sent' => 0, 'failed' => 0, 'no_credit' => 0, 'cancelled' => 0, 'fallback' => 0];
         if (!self::available()) return $counts;
         $provider = self::provider();
         $ids = DB::table('ra_sms_outbox')->where('status', 'pending')->orderBy('id')->limit($limit)->pluck('id');
@@ -140,6 +142,10 @@ final class RaSms
             }, 3);
             if (is_string($claim)) { $counts[$claim]++; continue; }
             if (!$claim) continue;
+            if (($claim->channel ?? 'sms') === 'whatsapp') {
+                $counts[self::deliverWhatsApp($claim)]++;
+                continue;
+            }
             $result = $provider->send($claim->to_e164, $claim->body, (string) config('ra_customer_comms.sms_from'));
             DB::transaction(function () use ($claim, $result, $provider) {
                 DB::table('ra_sms_outbox')->where('id', $claim->id)->update([
@@ -152,5 +158,26 @@ final class RaSms
             $counts[$result['ok'] ? 'sent' : 'failed']++;
         }
         return $counts;
+    }
+
+    /** WhatsApp leg of deliver(). A message WhatsApp can't deliver goes back in the queue as a text if the shop allows it. */
+    private static function deliverWhatsApp(object $claim): string
+    {
+        $wa = \App\Services\WhatsApp\RaWhatsApp::class;
+        $sender = $wa::sender();
+        $result = $wa::available() ? $sender->sendTemplate($claim->to_e164, $wa::values($claim)) : ['ok' => false, 'id' => null, 'error' => 'WhatsApp is switched off'];
+        $fallback = !$result['ok'] && (bool) (self::settings((int) $claim->ra_shop_id)->whatsapp_fallback_sms ?? true);
+        DB::transaction(function () use ($claim, $result, $sender, $fallback) {
+            if ($result['ok']) {
+                DB::table('ra_sms_outbox')->where('id', $claim->id)->update(['status' => 'sent', 'provider' => $sender->name(),
+                    'provider_message_id' => $result['id'], 'last_error' => null, 'sent_at' => now(), 'updated_at' => now()]);
+                return;
+            }
+            self::adjust((int) $claim->ra_shop_id, (int) $claim->segments, 'refund', ['ra_sms_outbox_id' => $claim->id]);
+            DB::table('ra_sms_outbox')->where('id', $claim->id)->update($fallback
+                ? ['channel' => 'sms', 'segments' => self::segments((string) $claim->body), 'status' => 'pending', 'last_error' => mb_substr('WhatsApp: '.$result['error'], 0, 480), 'updated_at' => now()]
+                : ['status' => 'failed', 'provider' => $sender->name(), 'last_error' => $result['error'], 'updated_at' => now()]);
+        }, 3);
+        return $result['ok'] ? 'sent' : ($fallback ? 'fallback' : 'failed');
     }
 }

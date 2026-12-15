@@ -13,6 +13,14 @@
 @foreach(['enabled'=>'Send text messages from this shop','repair_updates'=>'Text repair status changes','include_tracking_link'=>'Add the tracking link to each text'] as $k=>$label)
 <input type="hidden" name="{{ $k }}" value="0"><label><input type="checkbox" name="{{ $k }}" value="1" @checked($settings->$k)> {{ $label }}</label><br>
 @endforeach
+@if($whatsapp ?? false)
+<fieldset style="margin-top:12px"><legend>How to send updates</legend>
+<label><input type="radio" name="channel" value="sms" @checked(($settings->channel ?? 'sms') === 'sms')> Text message</label><br>
+<label><input type="radio" name="channel" value="whatsapp" @checked(($settings->channel ?? 'sms') === 'whatsapp')> WhatsApp (1 credit a message)</label><br>
+<input type="hidden" name="whatsapp_fallback_sms" value="0"><label><input type="checkbox" name="whatsapp_fallback_sms" value="1" @checked($settings->whatsapp_fallback_sms ?? true)> If WhatsApp can't deliver it, send a text instead</label>
+@if($whatsappTest)<p class="muted">Test mode: WhatsApp messages are recorded but not sent.</p>@endif
+<p class="muted">Customers who reply STOP on WhatsApp get no more repair updates from this shop.</p></fieldset>
+@endif
 <button class="btn primary" type="submit">Save</button></form></div>
 <div class="card"><h2>Credit history</h2>
 <table class="table"><thead><tr><th>When</th><th>Change</th><th>Balance</th><th>Why</th></tr></thead><tbody>
