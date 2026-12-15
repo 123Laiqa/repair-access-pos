@@ -212,6 +212,12 @@
                 @if(\Illuminate\Support\Facades\Route::has('ra.marketing') && \App\Services\RaMarketing::enabled() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
                 <a href="{{ route('ra.marketing') }}" class="nav-link {{ request()->routeIs('ra.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio</a>
                 @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.templates') && \App\Services\RaRepairAftercare::waiversOn())
+                <a href="{{ route('ra.aftercare.templates') }}" class="nav-link {{ request()->routeIs('ra.aftercare.templates') ? 'active' : '' }}"><span class="nav-icon">✎</span> Repair forms</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.reviews') && \App\Services\RaRepairAftercare::reviewsOn())
+                <a href="{{ route('ra.aftercare.reviews') }}" class="nav-link {{ request()->routeIs('ra.aftercare.reviews') ? 'active' : '' }}"><span class="nav-icon">★</span> Review requests</a>
+                @endif
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.growth') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'growth-centre'))
                 <a href="{{ route('ra.growth') }}" class="nav-link {{ request()->routeIs('ra.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Business Growth Centre</a>
                 @endif
