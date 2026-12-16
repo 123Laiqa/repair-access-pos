@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Services\RaStorefrontThemes;
 use App\Services\RaThemeShop;
+use App\Services\RaThemeStore;
+use App\Services\RaThemeGoLive;
 use App\Services\RaWebsiteSettings;
 use App\Services\StorefrontCatalogue;
 use App\Services\StorefrontHomeSections;
@@ -45,7 +47,11 @@ final class RaStorefrontThemesController extends Controller
             $filter = array_key_exists((string) $r->query('filter'), RaThemeShop::FILTERS) ? (string) $r->query('filter') : null;
             return view('ra.website.theme-shop', ['cards' => array_values(RaThemeShop::catalogue()), 'filter' => $filter, 'filters' => RaThemeShop::FILTERS,
                 'branding' => RaThemeShop::branding($shop), 'fonts' => \App\Services\RaAppearance::FONTS, 'claim' => RaThemeShop::claimOf($shop), 'shop' => $shop,
-                'choice' => RaStorefrontThemes::choice($shop), 'publishEnabled' => RaStorefrontThemes::publishEnabled()]);
+                'choice' => RaStorefrontThemes::choice($shop), 'publishEnabled' => RaStorefrontThemes::publishEnabled(),
+                'store' => RaThemeStore::enabled(), 'prices' => RaThemeStore::enabled() ? RaThemeStore::prices() : [],
+                'licence' => RaThemeStore::enabled() ? RaThemeStore::licence($shop) : null,
+                'site' => RaThemeStore::enabled() ? DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->first() : null,
+                'golive' => RaThemeGoLive::enabled()]);
         }
         $tab = $r->query('tab') === 'trade' ? 'trade' : 'retail';
         $all = RaStorefrontThemes::gallery();
@@ -162,7 +168,7 @@ final class RaStorefrontThemesController extends Controller
     private function notOthers(int $shop, string $slug): void
     {
         if (!RaThemeShop::enabled()) return;
-        $owner = DB::table('ra_theme_claims')->where('theme_slug', $slug)->value('ra_shop_id');
+        $owner = RaThemeShop::ownerOf($slug);
         if ($owner && (int) $owner !== $shop) throw \Illuminate\Validation\ValidationException::withMessages(['theme' => 'This design belongs to another shop.']);
     }
 
@@ -221,7 +227,8 @@ final class RaStorefrontThemesController extends Controller
         return view('ra.website.theme-use', ['t' => $t, 'shopName' => DB::table('ra_shops')->where('id', $shop)->value('name'),
             'host' => DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->value('subdomain') ?? RaThemeShop::siteHost($shop),
             'branding' => RaThemeShop::branding($shop), 'fonts' => \App\Services\RaAppearance::FONTS, 'claim' => RaThemeShop::claimOf($shop),
-            'owner' => DB::table('ra_theme_claims')->where('theme_slug', $slug)->value('ra_shop_id'), 'shop' => $shop,
+            'owner' => RaThemeShop::ownerOf($slug), 'shop' => $shop, 'store' => RaThemeStore::enabled(),
+            'quote' => RaThemeStore::enabled() ? RaThemeStore::quote($shop, $t) : null,
             'live' => ($c = RaStorefrontThemes::choice($shop)) && $c->published_theme ? $c->published_theme.'@'.$c->published_version : null]);
     }
 
@@ -231,9 +238,102 @@ final class RaStorefrontThemesController extends Controller
         $this->shopTheme();
         $r->validate(['confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm.']);
         $t = $this->theme($slug, $version);
+        if (RaThemeStore::enabled()) {
+            $owner = RaThemeShop::ownerOf($slug);
+            if ($owner && $owner !== (int) $u->ra_shop_id) throw \Illuminate\Validation\ValidationException::withMessages(['theme' => 'Sorry, this design has been sold to another shop.']);
+            // The total the owner saw must still be the total now (a price change in between asks again).
+            $quote = RaThemeStore::quote((int) $u->ra_shop_id, $t);
+            if ($r->filled('total') && (int) $r->input('total') !== $quote['total']) {
+                return redirect()->route('ra.website.themes.use', [$slug, $version])->withErrors(['theme' => 'The price has changed. Check the new total and confirm again.']);
+            }
+            $out = RaThemeStore::checkout((int) $u->ra_shop_id, $u->id, $t);
+            if ($out['url']) return redirect()->away($out['url']);
+            $site = DB::table('ra_theme_sites')->where('ra_shop_id', $u->ra_shop_id)->first();
+            return redirect()->route('ra.website.themes')->with('message', '“'.$t['name'].'” is installed on your theme site '.($site->subdomain ?? '')
+                .'. Your main website has not changed.');
+        }
         $out = app(RaThemeShop::class)->useTheme((int) $u->ra_shop_id, $u->id, $t);
         return redirect()->route('ra.website.themes')->with('message', '“'.$t['name'].'” is now your design. Your site '.$out['site']->subdomain
             .' is set up on staging only (no live address). Your current website has not changed: publish when you are ready.');
+    }
+
+    // ---------- Theme Store: staging test payments ----------
+
+    private function order(Request $r, string $ref): array
+    {
+        $u = $this->owner($r);
+        abort_unless(RaThemeStore::enabled() && config('ra_storefront_themes.gateway') === 'simulated', 404);
+        $o = DB::table('ra_theme_orders')->where('provider_ref', $ref)->where('ra_shop_id', $u->ra_shop_id)->first();
+        abort_unless($o, 404);
+        return [$u, $o];
+    }
+
+    /** Test payment page (staging only): no card details, no money. Stands in for the provider's checkout. */
+    public function testPay(Request $r, string $ref)
+    {
+        [, $o] = $this->order($r, $ref);
+        $t = RaStorefrontThemes::find($o->theme_slug, $o->version);
+        return view('ra.website.theme-test-pay', ['o' => $o, 't' => $t]);
+    }
+
+    public function testPayResult(Request $r, string $ref)
+    {
+        [, $o] = $this->order($r, $ref);
+        $type = $r->validate(['result' => 'required|in:paid,failed'])['result'];
+        // Same event id for the same button: pressing it twice is one event.
+        $outcome = RaThemeStore::paymentEvent('sim_evt_'.$ref.'_'.$type, $ref, $type);
+        $msg = match ($outcome) {
+            'fulfilled', 'already_paid' => 'Test payment received. Your design is installed on your theme site. Your main website has not changed.',
+            'released', 'already_failed', 'already_expired' => 'Test payment failed. Nothing was charged and the design is back in the gallery.',
+            'needs_refund', 'already_needs_refund' => 'The design was taken by another shop before payment finished. Support will refund you; nothing was installed.',
+            'duplicate' => 'That payment result was already received.',
+            default => 'Payment result recorded.',
+        };
+        return redirect()->route('ra.website.themes')->with('message', $msg);
+    }
+
+    public function cancelCheckout(Request $r, string $ref)
+    {
+        [, $o] = $this->order($r, $ref);
+        RaThemeStore::cancel((int) $o->id);
+        return redirect()->route('ra.website.themes')->with('message', 'Checkout cancelled. Nothing was charged.');
+    }
+
+    // ---------- Go live on my main domain ----------
+
+    private function goLiveOwner(Request $r): object
+    {
+        $u = $this->owner($r);
+        abort_unless(RaThemeGoLive::enabled(), 404);
+        return $u;
+    }
+
+    public function goLiveForm(Request $r)
+    {
+        $u = $this->goLiveOwner($r);
+        $shop = (int) $u->ra_shop_id;
+        $site = RaThemeGoLive::site($shop);
+        $domains = RaThemeGoLive::domains($shop);
+        $domain = in_array((string) $r->query('domain'), $domains, true) ? (string) $r->query('domain') : ($domains[0] ?? null);
+        return view('ra.website.theme-golive', ['site' => $site, 'domains' => $domains, 'domain' => $domain,
+            'token' => $site ? RaThemeGoLive::token($shop) : null, 'rollback' => RaThemeGoLive::rollbackTarget($shop),
+            'checks' => $r->boolean('check') && $domain ? RaThemeGoLive::checks($shop, $domain) : null,
+            'theme' => $site ? RaStorefrontThemes::find((string) $site->theme_slug, (string) $site->version) : null]);
+    }
+
+    public function goLive(Request $r)
+    {
+        $u = $this->goLiveOwner($r);
+        $d = $r->validate(['domain' => 'required|string|max:253', 'confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm the exact domain.']);
+        RaThemeGoLive::goLive((int) $u->ra_shop_id, $u->id, $d['domain']);
+        return redirect()->route('ra.website.themes.golive', ['domain' => $d['domain']])->with('message', $d['domain'].' now shows your new design. You can roll back here at any time.');
+    }
+
+    public function goLiveRollback(Request $r)
+    {
+        $u = $this->goLiveOwner($r);
+        $back = RaThemeGoLive::rollback((int) $u->ra_shop_id, $u->id);
+        return redirect()->route('ra.website.themes.golive')->with('message', 'Rolled back: your main domain shows '.$back.' again.');
     }
 
     /** Same tenant binding as the shop's own address: its main (or first public) branch. */

@@ -45,6 +45,16 @@
 @endif · {{ $branding['font'] === 'theme' ? 'theme font' : $fonts[$branding['font']][0] }} · {{ $branding['logo_url'] ? 'logo on' : 'no logo' }}. Used in every preview.</div>
 </form></div>
 
+@if($store)
+<div class="card" id="ts-store">
+<p><b>Website licence:</b> @if($licence) yours ({{ $licence->source === 'grant' ? 'granted by Repair Access' : 'paid' }}) @else not yet — the one-off £{{ number_format(config('ra_storefront_themes.licence_pence', 85000) / 100, 2) }} licence includes one standard design. You see every amount before you confirm. @endif</p>
+@if($site && $site->status === 'installed')<p><b>Your theme site:</b> {{ $site->subdomain }} shows {{ $site->theme_slug }} {{ $site->version }}. @if($site->live_at)Live on <b>{{ $site->live_domain }}</b>. @endif
+@if($golive)<a class="btn small light" href="{{ route('ra.website.themes.golive') }}">Go live on my main domain</a>
+@endif</p>
+@endif
+<p class="tiny">Changing your logo, colours or font is always free.</p>
+</div>
+@endif
 <div class="card">
 <p><b>Your website now:</b> {{ $live ? 'published theme '.$live : 'the standard design' }}@if($draft && $draft !== $live) · <b>Chosen, not published:</b> {{ $draft }}
 @endif</p>
@@ -69,21 +79,24 @@
 
 <div class="ts-grid" id="ts-grid">
 @foreach($cards as $t)
-@php($mine = $t['claim'] && (int) $t['claim']->ra_shop_id === $shop)
-@php($sold = $t['claim'] && !$mine)
+@php($mine = $t['claim'] && (int) $t['claim']->ra_shop_id === $shop && ($t['claim']->status ?? 'sold') === 'sold')
+@php($held = $t['claim'] && ($t['claim']->status ?? 'sold') === 'held')
+@php($sold = $t['claim'] && !$mine && !($held && (int) $t['claim']->ra_shop_id === $shop))
 <article class="ts-card" data-filters="{{ implode(' ', $t['filter_keys']) }}" data-theme="{{ $t['slug'] }}" @if($filter && !in_array($filter, $t['filter_keys'], true)) hidden @endif>
 <a class="ts-shot" href="{{ $t['status'] === 'ready' ? route('ra.website.themes.preview', [$t['slug'], $t['version']]) : '#' }}" target="_blank" rel="noopener" aria-label="Preview {{ $t['name'] }} with my shop">
 <img src="{{ route('ra.website.themes.thumb', [$t['slug'], $t['version']]) }}" alt="Full-page view of {{ $t['name'] }}" loading="lazy" decoding="async" width="600" height="800"></a>
 <div class="ts-body">
 <h2>{{ $t['name'] }} <span class="pill">{{ $t['version'] }}</span>
-@if($mine)<span class="pill approved">Yours</span>@elseif($sold)<span class="pill rejected">Sold</span>@elseif($t['status'] !== 'ready')<span class="pill pending">Coming soon</span>@else<span class="pill approved">Available</span>@endif</h2>
+@if($mine)<span class="pill approved">Yours</span>@elseif($held && !$sold)<span class="pill pending">In your checkout</span>@elseif($held)<span class="pill pending">Reserved</span>@elseif($sold)<span class="pill rejected">Sold</span>@elseif($t['status'] !== 'ready')<span class="pill pending">Coming soon</span>@else<span class="pill approved">Available</span>@endif</h2>
 <div class="ts-tags">@foreach($t['filter_keys'] as $k)<span>{{ $filters[$k] }}</span>@endforeach</div>
 <p class="tiny">{{ $t['description'] }}</p>
+@if($store)<p class="tiny ts-price"><b>{{ ($prices[$t['slug']] ?? 0) > 0 ? 'Premium design £'.number_format($prices[$t['slug']] / 100, 2) : 'Standard design'.($licence ? '' : ' (included with the website licence)') }}</b></p>
+@endif
 @if($t['status'] === 'ready')
 <div class="actions">
 <a class="btn small" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
 <a class="btn small light" href="{{ \App\Services\RaThemeShop::demoUrl($t) }}" target="_blank" rel="noopener">Live demo ↗</a>
-@if(!$sold && (!$claim || $mine))<a class="btn small light" href="{{ route('ra.website.themes.use', [$t['slug'], $t['version']]) }}">{{ $mine ? 'Update my site' : 'Use this theme' }}</a>
+@if(!$sold && ($store || !$claim || $mine))<a class="btn small light" href="{{ route('ra.website.themes.use', [$t['slug'], $t['version']]) }}">{{ $mine ? 'Update my site' : 'Use this theme' }}</a>
 @endif
 </div>
 @endif

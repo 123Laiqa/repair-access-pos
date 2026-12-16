@@ -34,7 +34,8 @@ final class RaThemeShop
     public static function catalogue(bool $listedOnly = true): array
     {
         $rows = DB::table('ra_theme_catalogue')->get()->keyBy('slug');
-        $claims = DB::table('ra_theme_claims as c')->join('ra_shops as s', 's.id', '=', 'c.ra_shop_id')->get(['c.*', 's.name as shop_name'])->keyBy('theme_slug');
+        $claims = self::activeClaims(DB::table('ra_theme_claims as c'), 'c.')->join('ra_shops as s', 's.id', '=', 'c.ra_shop_id')
+            ->get(['c.*', 's.name as shop_name'])->keyBy('theme_slug');
         $bySlug = [];
         foreach (RaStorefrontThemes::all() as $t) $bySlug[$t['slug']][] = $t;   // newest first
         $out = [];
@@ -56,9 +57,26 @@ final class RaThemeShop
         return $out;
     }
 
+    /** The shop's own design (sold to it). A design it is only holding during checkout is not counted. */
     public static function claimOf(int $shop): ?object
     {
-        return DB::table('ra_theme_claims')->where('ra_shop_id', $shop)->first();
+        $q = DB::table('ra_theme_claims')->where('ra_shop_id', $shop);
+        if (Schema::hasColumn('ra_theme_claims', 'status')) $q->where('status', 'sold');
+        return $q->orderByDesc('id')->first();
+    }
+
+    /** Claims that still count: sold designs and checkout holds that have not run out. */
+    public static function activeClaims($query, string $prefix = '')
+    {
+        if (!Schema::hasColumn('ra_theme_claims', 'status')) return $query;
+        return $query->where(fn ($q) => $q->where($prefix.'status', 'sold')->orWhere($prefix.'hold_expires_at', '>', now()));
+    }
+
+    /** The shop that owns or is buying a design right now, if any. */
+    public static function ownerOf(string $slug): ?int
+    {
+        $id = self::activeClaims(DB::table('ra_theme_claims')->where('theme_slug', $slug))->value('ra_shop_id');
+        return $id ? (int) $id : null;
     }
 
     public static function demoUrl(array $t): string

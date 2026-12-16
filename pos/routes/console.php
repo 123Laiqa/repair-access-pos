@@ -189,3 +189,10 @@ Artisan::command('ra:trade-notify-scan', function () {
     foreach (app(\App\Services\RaTradeNotify::class)->scan() as $trader => $n) $this->line("trader {$trader}: {$n} shops alerted");
 })->purpose('Send automatic trade product/price alerts to linked shops');
 \Illuminate\Support\Facades\Schedule::command('ra:trade-notify-scan')->hourlyAt(23)->withoutOverlapping(30);
+
+// Theme Store: release designs whose checkout ran out of time (holds also lapse on their own when read).
+Artisan::command('ra:theme-holds-expire', function () {
+    if (!\App\Services\RaThemeStore::enabled()) { $this->info('Theme Store is off.'); return 0; }
+    $this->info('Released '.\App\Services\RaThemeStore::expireHolds().' expired design hold(s).');
+    return 0;
+})->purpose('Release Theme Store design holds whose checkout expired');
