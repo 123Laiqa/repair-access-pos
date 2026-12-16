@@ -1,0 +1,23 @@
+{
+  "slug": "quick-fix-express",
+  "name": "Quick Fix Express",
+  "description": "Energetic magenta with a bold hero and pill navigation. For while-you-wait repair counters.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "status": "ready",
+  "source": "Repair Access Theme Store design (approved brief 16 Dec 2026), on the approved storefront",
+  "filters": [
+    "retail_repair",
+    "retail_website"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}

@@ -12,7 +12,9 @@
 .ts-filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.ts-filters a{border-radius:999px}
 .ts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
 .ts-card{background:#fff;border:1px solid #dbe5f0;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:auto 640px}
-.ts-shot{display:block;aspect-ratio:3/4;overflow:hidden;background:#eef3f9;border-bottom:1px solid #dbe5f0}
+.ts-shot{display:block;position:relative;aspect-ratio:3/4;overflow:hidden;background:#eef3f9;border-bottom:1px solid #dbe5f0}
+.ts-shot.dual{aspect-ratio:4/3}.ts-shot .ts-mobile{position:absolute;right:12px;bottom:12px;width:26%;height:78%;border:4px solid #122c49;border-radius:16px;background:#fff;box-shadow:0 10px 24px rgba(18,44,73,.25)}
+.ts-grid.dual-on{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
 .ts-shot img{width:100%;height:100%;object-fit:cover;object-position:top;transition:object-position 3s ease}
 .ts-shot:hover img,.ts-shot:focus img{object-position:bottom}
 .ts-body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}.ts-body h2{font-size:17px;margin:0}
@@ -77,14 +79,16 @@
 @endforeach
 </nav>
 
-<div class="ts-grid" id="ts-grid">
+<div class="ts-grid dual-on" id="ts-grid">
 @foreach($cards as $t)
 @php($mine = $t['claim'] && (int) $t['claim']->ra_shop_id === $shop && ($t['claim']->status ?? 'sold') === 'sold')
 @php($held = $t['claim'] && ($t['claim']->status ?? 'sold') === 'held')
 @php($sold = $t['claim'] && !$mine && !($held && (int) $t['claim']->ra_shop_id === $shop))
 <article class="ts-card" data-filters="{{ implode(' ', $t['filter_keys']) }}" data-theme="{{ $t['slug'] }}" @if($filter && !in_array($filter, $t['filter_keys'], true)) hidden @endif>
-<a class="ts-shot" href="{{ $t['status'] === 'ready' ? route('ra.website.themes.preview', [$t['slug'], $t['version']]) : '#' }}" target="_blank" rel="noopener" aria-label="Preview {{ $t['name'] }} with my shop">
-<img src="{{ route('ra.website.themes.thumb', [$t['slug'], $t['version']]) }}" alt="Full-page view of {{ $t['name'] }}" loading="lazy" decoding="async" width="600" height="800"></a>
+<a class="ts-shot{{ $t['thumbnail_mobile'] ? ' dual' : '' }}" href="{{ $t['status'] === 'ready' ? route('ra.website.themes.preview', [$t['slug'], $t['version']]) : '#' }}" target="_blank" rel="noopener" aria-label="Preview {{ $t['name'] }} with my shop">
+<img src="{{ route('ra.website.themes.thumb', [$t['slug'], $t['version']]) }}" alt="Desktop view of {{ $t['name'] }}" loading="lazy" decoding="async" width="600" height="800">
+@if($t['thumbnail_mobile'])<img class="ts-mobile" src="{{ route('ra.website.themes.thumb', [$t['slug'], $t['version'], 'view' => 'mobile']) }}" alt="Mobile view of {{ $t['name'] }}" loading="lazy" decoding="async" width="390" height="844">
+@endif</a>
 <div class="ts-body">
 <h2>{{ $t['name'] }} <span class="pill">{{ $t['version'] }}</span>
 @if($mine)<span class="pill approved">Yours</span>@elseif($held && !$sold)<span class="pill pending">In your checkout</span>@elseif($held)<span class="pill pending">Reserved</span>@elseif($sold)<span class="pill rejected">Sold</span>@elseif($t['status'] !== 'ready')<span class="pill pending">Coming soon</span>@else<span class="pill approved">Available</span>@endif</h2>

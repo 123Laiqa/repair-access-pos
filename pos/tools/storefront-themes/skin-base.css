@@ -1,0 +1,53 @@
+/* Look-only layer on the approved storefront. Every rule uses the design's variables, so shop branding (which sets
+   --green, --accent and --soft) recolours the whole page. Layout, pages and behaviour are unchanged. */
+body{font-family:var(--font);background:var(--page);color:var(--ink)}
+h1,h2,h3,.cataloghero h1,.pagehead h1{font-family:var(--head-font);font-weight:var(--head-weight);text-transform:var(--head-case);letter-spacing:var(--head-track)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--green)}
+.btn{background:var(--green);color:#fff;border-radius:var(--r-btn);text-transform:var(--btn-case)}
+.btn.dark{background:var(--ink);color:#fff}
+.btn.outline{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.card,.product{background:var(--surface);border-color:var(--card-border);border-radius:var(--r-card);box-shadow:var(--card-shadow)}
+.product .pic{border-radius:calc(var(--r-card) * .7)}
+.tile{background:var(--tile-bg);border-radius:var(--r-card)}
+.tile:hover,.service:hover,.choice:hover,.repair-selection .repair-grid .tile:hover{border-color:var(--green)}
+.eyebrow,.link,.tagline,.crumb a,.mega a:hover,.trustitem .icon,.service .icon,.faq summary:after,.pagehead .bubble,.accountgrid .icon,
+.repair-model-link,.arrow,.branch-default,.branch-directions,.notice{color:var(--accent)}
+.bottomnav button.active{color:var(--accent)}
+.pill{background:var(--soft);color:var(--accent)}
+.stepnum,.choice .tileicon{background:var(--soft);color:var(--accent)}
+.choice.active,.opt.active{background:var(--soft);border-color:var(--green)}
+.choice.active .mark{background:var(--green);border-color:var(--green)}
+.check input,.filterpanel input[type=range],.branch-option input{accent-color:var(--green)}
+.datebtn.active,.timebar .arrow,.wheel .current,.bottomnav button.active span,.maintabs .active,.progress span.done{background:var(--green);color:#fff}
+.wheel .current{box-shadow:none}
+.branch-option:has(input:checked){border-color:var(--green);background:var(--soft);box-shadow:inset 0 0 0 1px var(--green)}
+.arrow{border-color:var(--line)}
+.searchbar{border-color:var(--line);border-radius:min(var(--r-btn),16px)}
+.searchbar .btn{border-radius:min(var(--r-btn),12px)}
+.field input,.field select,.field textarea,.fieldinput{border-color:var(--line)}
+.darkcard,.feature.dark,.seg button.active,.toast{background:var(--dark)}
+.darkcard .price{color:var(--logo-accent)}
+.topstrip{background:var(--strip-bg);color:var(--strip-ink)}
+.header{background:var(--header-bg);color:var(--header-ink)}
+.header .logo{color:var(--header-ink)}
+.logo b{color:var(--logo-accent)}
+.navrow{background:var(--nav-bg);border-top-color:var(--line);border-bottom-color:var(--green)}
+.navinner button{background:transparent;color:var(--nav-ink)}
+.navinner button:hover{color:var(--nav-hover)}
+.mega{background:var(--surface)}
+.hero{background:var(--hero-bg);color:var(--hero-ink)}
+.heroart svg,.feature svg{filter:hue-rotate(var(--art-hue)) drop-shadow(0 16px 15px rgba(15,23,42,.08))}
+.trust{background:var(--bg);border-bottom-color:var(--line)}
+.feature{background:var(--soft);border-radius:calc(var(--r-card) + 4px)}
+.newsletter{background:var(--green);color:#fff}
+.footer{background:var(--footer-bg);color:var(--footer-ink)}
+.footer .logo{color:var(--footer-ink)}
+.footer p,.footer a,.footer small{color:var(--footer-muted)}
+.footer a:hover{color:var(--footer-ink)}
+.bottomnav{border-top-color:var(--line)}
+.hero p{color:inherit;opacity:.86}
+.maintabs{background:var(--soft)}
+.maintabs button{color:var(--ink)}
+.maintabs .active{color:#fff}
+.feature.dark .eyebrow,.darkcard .eyebrow{color:var(--logo-accent)}
+.feature.dark p{color:rgba(255,255,255,.82)}
