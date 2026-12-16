@@ -15,9 +15,21 @@ class RaSupplierCatalogueTest extends TestCase
 
     private int $shop; private int $branch; private int $supA; private int $supB; private User $owner;
 
+    private string $storageDir;
+
+    protected function tearDown(): void
+    {
+        exec('rm -rf '.escapeshellarg($this->storageDir));
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
+        // Previews are written under storage; keep them out of the working tree.
+        $this->storageDir = sys_get_temp_dir().'/ra-supplier-storage-'.bin2hex(random_bytes(4));
+        mkdir($this->storageDir.'/app/private', 0777, true);
+        $this->app->useStoragePath($this->storageDir);
         FakeSupplierFeed::$rows = null;
         $now = ['created_at' => now(), 'updated_at' => now()];
         $this->shop = DB::table('ra_shops')->insertGetId(['name' => 'Fix Phones', 'slug' => 'fix-phones-sc', 'contact_email' => 'o@example.test', 'status' => 'approved'] + $now);

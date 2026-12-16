@@ -11,21 +11,37 @@
 <dt>Shop</dt><dd>{{ $shopName }}</dd>
 <dt>Design</dt><dd>{{ $t['name'] }} ({{ $t['version'] }})@if($owner && (int) $owner === $shop) — already yours
 @endif</dd>
-<dt>Your theme site</dt><dd><b>{{ $host }}</b> <span class="tiny">(staging record only: no live address is created yet)</span></dd>
+<dt>Your theme site</dt><dd><b>{{ $host }}</b> <span class="tiny">({{ $store ? 'installed here automatically after payment' : 'staging record only: no live address is created yet' }})</span></dd>
 <dt>Branding</dt><dd>@if($branding['primary'])<span style="display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:middle;background:{{ $branding['primary'] }}"></span> {{ $branding['primary'] }}
 @else theme colours
 @endif · {{ $branding['font'] === 'theme' ? 'theme font' : $fonts[$branding['font']][0] }} · {{ $branding['logo_url'] ? 'your logo' : 'no logo' }}</dd>
 <dt>Your live website</dt><dd>{{ $live ? 'Stays on '.$live : 'Stays on the standard design' }} until you publish. Nothing is replaced automatically.</dd>
 </dl>
+@if($store && $quote)
+<div id="use-quote"><h2>What you pay</h2>
+@if($quote['kind'] === 'same')<p>This is already your design. Updating your site is free.</p>
+@else
+<table><tbody>@foreach($quote['lines'] as $l)<tr><td>{{ $l['label'] }}</td><td style="text-align:right">£{{ number_format($l['pence'] / 100, 2) }}</td></tr>@endforeach
+<tr><th>Total</th><th style="text-align:right" id="use-total">£{{ number_format($quote['total'] / 100, 2) }}</th></tr></tbody></table>
+@if($quote['kind'] === 'switch')<p class="tiny">You already have a website licence, so you only pay for the new design. Your previous design goes back to the gallery for other shops.</p>
+@endif
+@if($quote['total'] > 0)<p class="tiny">Staging uses test payments only: no money is taken. The design is held for you for {{ (int) config('ra_storefront_themes.hold_minutes', 30) }} minutes while you pay; if payment fails it goes back to the gallery.</p>
+@endif
+@endif
+</div>
+@endif
 <p>Your catalogue, prices, stock, branches and services are used automatically. Once you confirm, this design is reserved for your shop and other shops see it as Sold.</p>
 @if($owner && (int) $owner !== $shop)
 <p class="notice error">This design belongs to another shop.</p>
-@elseif($claim && $claim->theme_slug !== $t['slug'])
+@elseif(!$store && $claim && $claim->theme_slug !== $t['slug'])
 <p class="notice error">Your shop already has its own design. Changing to another design is not available yet.</p>
 @else
 <form method="POST" action="{{ route('ra.website.themes.use.submit', [$t['slug'], $t['version']]) }}">@csrf
-<label><input type="checkbox" name="confirm" value="1"> I want {{ $t['name'] }} for {{ $shopName }}</label>
-<div class="actions"><button class="btn">Use this theme</button> <a class="btn light" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
+@if($store && $quote)<input type="hidden" name="total" value="{{ $quote['total'] }}">
+@endif
+<label><input type="checkbox" name="confirm" value="1"> I want {{ $t['name'] }} for {{ $shopName }}@if($store && $quote && $quote['total'] > 0) and agree to pay £{{ number_format($quote['total'] / 100, 2) }}
+@endif</label>
+<div class="actions"><button class="btn">{{ $store && $quote && $quote['total'] > 0 ? 'Continue to payment' : 'Use this theme' }}</button> <a class="btn light" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
 <a class="btn light" href="{{ route('ra.website.themes') }}">Back to themes</a></div>
 </form>
 @endif

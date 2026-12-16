@@ -12,4 +12,14 @@ return [
     'demo_domain' => env('RA_THEME_DEMO_DOMAIN'),
     // Shop sites from "Use this theme": "<shop>.<sites_domain>". Recorded only on staging; no DNS or hosting is created.
     'sites_domain' => env('RA_THEME_SITES_DOMAIN'),
+    // Theme Store (approved brief 16 Dec 2026). Off: "Use this theme" stays free as before.
+    'store_enabled' => (bool) env('RA_THEME_STORE_ENABLED', false),
+    'licence_pence' => 85000,                       // one website licence per shop, includes one standard design
+    'hold_minutes' => (int) env('RA_THEME_HOLD_MINUTES', 30),
+    // Payment gateway for the Theme Store. Only "simulated" (staging test payments) exists; no live charging.
+    'gateway' => env('RA_THEME_GATEWAY', 'simulated'),
+    // Owner-only "Go live on my main domain". Checks DNS, ownership and SSL before switching; off by default.
+    'golive_enabled' => (bool) env('RA_THEME_GOLIVE_ENABLED', false),
+    'server_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_THEME_SERVER_IPS', ''))))),
+    'server_host' => env('RA_THEME_SERVER_HOST'),   // CNAME target accepted instead of an A record
 ];

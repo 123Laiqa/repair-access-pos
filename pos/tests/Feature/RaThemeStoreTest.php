@@ -1,0 +1,306 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\RaStorefrontThemes;
+use App\Services\RaThemeGoLive;
+use App\Services\RaThemeStore;
+use App\Services\ThemeStore\DomainChecker;
+use App\Support\StorefrontTenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+/**
+ * Brief 16 Dec 2026: Theme Store licences, prices, checkout holds, install and go-live. Synthetic shops, simulated
+ * test payments and a fake DNS checker only: no money, DNS or hosting is touched.
+ */
+class RaThemeStoreTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $shop; private int $other; private User $owner; private User $rival; private User $manager; private User $admin; private string $tmp;
+    private const HTML = '<!doctype html><html><head><title>__RA_TITLE_HTML__</title></head><body><h1>__RA_HEADING_HTML__</h1><p>THEME-MARK</p><script nonce="__RA_NONCE__">const RA=__RA_COPY_JSON__;</script></body></html>';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        $this->tmp = sys_get_temp_dir().'/ra-theme-store-'.bin2hex(random_bytes(4));
+        foreach (['bright-repair' => 'Bright Repair', 'calm-retail' => 'Calm Retail', 'gold-trade' => 'Gold Trade'] as $slug => $name) {
+            $dir = "{$this->tmp}/$slug/1.0.0";
+            @mkdir($dir, 0777, true);
+            file_put_contents("$dir/manifest.json", json_encode(['slug' => $slug, 'version' => '1.0.0', 'name' => $name, 'category' => 'retail',
+                'contract' => 'ra-storefront-v1', 'template' => 'index.html', 'status' => 'ready', 'description' => 'Sample', 'source' => 'Test']));
+            file_put_contents("$dir/index.html", str_replace('THEME-MARK', 'THEME-'.$slug, self::HTML));
+        }
+        config(['ra_storefront_themes.enabled' => true, 'ra_storefront_themes.shop_enabled' => true, 'ra_storefront_themes.store_enabled' => true,
+            'ra_storefront_themes.gateway' => 'simulated', 'ra_storefront_themes.path' => $this->tmp, 'ra_storefront_themes.demo_domain' => null,
+            'ra_storefront_themes.sites_domain' => 'sites.staging.test', 'ra_storefront_themes.hold_minutes' => 30]);
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $this->shop = DB::table('ra_shops')->insertGetId(['name' => 'Sample Store Phones', 'slug' => 'sample-store-phones', 'contact_email' => 's@example.test', 'status' => 'approved'] + $now);
+        DB::table('ra_branches')->insert(['ra_shop_id' => $this->shop, 'name' => 'Sample High St', 'is_active' => 1] + $now);
+        $this->other = DB::table('ra_shops')->insertGetId(['name' => 'Sample Rival', 'slug' => 'sample-rival', 'contact_email' => 'r@example.test', 'status' => 'approved'] + $now);
+        DB::table('ra_branches')->insert(['ra_shop_id' => $this->other, 'name' => 'Sample Rival Branch', 'is_active' => 1] + $now);
+        $mk = fn ($role, $email, $shop) => User::query()->forceCreate(['name' => ucfirst($role), 'email' => $email, 'password' => bcrypt('x-long-password-1'),
+            'ra_role' => $role, 'ra_status' => 'active', 'ra_shop_id' => $shop]);
+        $this->owner = $mk('owner', 'owner@store.test', $this->shop);
+        $this->manager = $mk('manager', 'manager@store.test', $this->shop);
+        $this->rival = $mk('owner', 'owner@rival-store.test', $this->other);
+        $this->admin = $mk('super_admin', 'admin@store.test', null);
+        RaThemeStore::$gateway = null;
+        RaThemeGoLive::$checker = null;
+    }
+
+    protected function tearDown(): void
+    {
+        StorefrontTenant::reset();
+        RaThemeGoLive::$checker = null;
+        exec('rm -rf '.escapeshellarg($this->tmp));
+        parent::tearDown();
+    }
+
+    private function t(string $slug): array
+    {
+        return RaStorefrontThemes::find($slug, '1.0.0');
+    }
+
+    private function buy(User $u, string $slug, ?int $total = null)
+    {
+        return $this->actingAs($u)->post("/pos/website/themes/$slug/1.0.0/use", ['confirm' => '1'] + ($total === null ? [] : ['total' => $total]));
+    }
+
+    private function refOf(int $shop): string
+    {
+        return (string) DB::table('ra_theme_orders')->where('ra_shop_id', $shop)->orderByDesc('id')->value('provider_ref');
+    }
+
+    private function pay(User $u, string $ref, string $result = 'paid')
+    {
+        return $this->actingAs($u)->post("/pos/website/themes/checkout/$ref", ['result' => $result]);
+    }
+
+    public function test_standard_first_theme_costs_only_the_licence_and_installs_once_on_the_subdomain(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/website/themes/bright-repair/1.0.0/use')->assertOk()
+            ->assertSee('Website licence (one-off, includes one standard design)')->assertSee('£850.00')->assertSee('Continue to payment');
+        $r = $this->buy($this->owner, 'bright-repair', 85000);
+        $ref = $this->refOf($this->shop);
+        $r->assertRedirect(route('ra.website.themes.test-pay', $ref));
+        // Held for this shop: the rival sees it reserved and cannot buy it.
+        $this->assertSame('held', DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->value('status'));
+        $this->actingAs($this->rival)->get('/pos/website/themes')->assertSee('Reserved');
+        $this->buy($this->rival, 'bright-repair')->assertSessionHasErrors('theme');
+        $this->actingAs($this->owner)->get("/pos/website/themes/checkout/$ref")->assertOk()->assertSee('£850.00')->assertSee('Pay (test)');
+        $this->actingAs($this->rival)->get("/pos/website/themes/checkout/$ref")->assertNotFound();   // another shop's checkout
+
+        $this->pay($this->owner, $ref)->assertSessionHas('message');
+        $this->pay($this->owner, $ref);                                             // pressed twice
+        $this->assertSame('duplicate', RaThemeStore::paymentEvent('sim_evt_'.$ref.'_paid', $ref, 'paid'));
+        $this->assertSame('already_paid', RaThemeStore::paymentEvent('provider-retry-2', $ref, 'paid'));   // a new event id for the same payment
+        $this->assertSame(1, DB::table('ra_website_licences')->where('ra_shop_id', $this->shop)->count());
+        $this->assertSame('payment', DB::table('ra_website_licences')->where('ra_shop_id', $this->shop)->value('source'));
+        $this->assertSame(1, DB::table('ra_theme_orders')->where('ra_shop_id', $this->shop)->count());
+        $this->assertSame(1, DB::table('ra_theme_claims')->where('ra_shop_id', $this->shop)->where('status', 'sold')->count());
+        $site = DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->first();
+        $this->assertSame(['sample-store-phones.sites.staging.test', 'installed', 'bright-repair'], [$site->subdomain, $site->status, $site->theme_slug]);
+        $this->assertSame(1, DB::table('ra_frontend_sites')->where('host', $site->subdomain)->count());
+        $fs = DB::table('ra_frontend_sites')->where('host', $site->subdomain)->first();
+        $this->assertSame($this->shop, (int) $fs->ra_shop_id);
+        $this->assertSame((int) DB::table('ra_branches')->where('ra_shop_id', $this->shop)->value('id'), (int) $fs->default_branch_id);
+        $this->assertTrue((bool) $fs->preview_only);
+        // The subdomain shows the design; the main domain is not published.
+        $this->assertStringContainsString('THEME-bright-repair', RaThemeStore::templateForHost($this->shop, $site->subdomain));
+        $this->assertNull(RaThemeStore::templateForHost($this->shop, 'www.sample-store.test'));
+        $this->assertNull(DB::table('ra_shop_themes')->where('ra_shop_id', $this->shop)->value('published_theme'));
+        // Sold to the rival, never sold twice.
+        $this->actingAs($this->rival)->get('/pos/website/themes')->assertSee('Sold');
+        $this->buy($this->rival, 'bright-repair')->assertSessionHasErrors('theme');
+    }
+
+    public function test_premium_first_theme_adds_its_price_and_a_grant_removes_only_the_licence(): void
+    {
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id);
+        $q = RaThemeStore::quote($this->shop, $this->t('gold-trade'));
+        $this->assertSame([85000, 5000], array_column($q['lines'], 'pence'));
+        $this->assertSame(90000, $q['total']);
+
+        $this->actingAs($this->admin)->post('/admin/theme-licences', ['shop' => $this->shop, 'note' => 'Existing website customer'])->assertSessionHas('message');
+        $this->actingAs($this->admin)->post('/admin/theme-licences', ['shop' => $this->shop, 'note' => 'again']);
+        $this->assertSame(1, DB::table('ra_website_licences')->where('ra_shop_id', $this->shop)->count());
+        $this->assertSame(5000, RaThemeStore::quote($this->shop, $this->t('gold-trade'))['total']);   // premium still charged
+        $this->assertSame(0, RaThemeStore::quote($this->shop, $this->t('calm-retail'))['total']);      // standard free with the licence
+
+        // A free design with a licence installs straight away, without a payment page.
+        $this->buy($this->owner, 'calm-retail', 0)->assertRedirect(route('ra.website.themes'));
+        $this->assertSame('paid', DB::table('ra_theme_orders')->where('ra_shop_id', $this->shop)->value('status'));
+        $this->assertSame('installed', DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->value('status'));
+        $this->assertSame(1, DB::table('ra_website_licences')->count());
+        $this->assertTrue(DB::table('ra_audit_logs')->where('action', 'themes.licence_granted')->exists());
+
+        // Only Super Admin sets prices and grants.
+        $this->actingAs($this->owner)->post('/admin/theme-catalogue/gold-trade/price', ['price' => '0'])->assertForbidden();
+        $this->actingAs($this->owner)->post('/admin/theme-licences', ['shop' => $this->other, 'note' => 'x'])->assertForbidden();
+        $this->actingAs($this->admin)->post('/admin/theme-catalogue/gold-trade/price', ['price' => '20'])->assertSessionHas('message');
+        $this->assertSame(2000, RaThemeStore::price('gold-trade'));
+        $this->actingAs($this->admin)->get('/admin/theme-catalogue')->assertOk()->assertSee('Website licences')->assertSee('Sample Store Phones');
+    }
+
+    public function test_switching_charges_the_new_design_price_only_and_releases_the_old_design(): void
+    {
+        RaThemeStore::grant($this->shop, $this->admin->id, 'Existing customer');
+        RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('calm-retail'));
+        RaThemeStore::setPrice('gold-trade', 2000, $this->admin->id);
+        $q = RaThemeStore::quote($this->shop, $this->t('gold-trade'));
+        $this->assertSame(['switch', 2000], [$q['kind'], $q['total']]);
+        $this->assertSame(0, RaThemeStore::quote($this->shop, $this->t('calm-retail'))['total']);   // re-selecting your own design
+
+        $this->buy($this->owner, 'gold-trade', 2000);
+        $ref = $this->refOf($this->shop);
+        // While paying, the shop keeps its current design.
+        $this->assertSame('calm-retail', DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->value('theme_slug'));
+        $this->pay($this->owner, $ref);
+        $this->assertSame('gold-trade', DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->value('theme_slug'));
+        $this->assertSame(['gold-trade'], DB::table('ra_theme_claims')->where('ra_shop_id', $this->shop)->pluck('theme_slug')->all());
+        $this->assertSame(1, DB::table('ra_frontend_sites')->where('ra_shop_id', $this->shop)->count());   // same site, not a second one
+        // The old design is back in the gallery for other shops.
+        $this->assertSame(0, RaThemeStore::quote($this->other, $this->t('calm-retail'))['total'] - 85000);
+        $this->buy($this->rival, 'calm-retail', 85000)->assertRedirect();
+        $this->assertSame('held', DB::table('ra_theme_claims')->where('theme_slug', 'calm-retail')->value('status'));
+    }
+
+    public function test_failed_or_expired_payment_releases_the_design_and_a_late_payment_never_double_sells(): void
+    {
+        $this->buy($this->owner, 'bright-repair', 85000);
+        $ref = $this->refOf($this->shop);
+        $this->pay($this->owner, $ref, 'failed');
+        $this->assertSame('failed', DB::table('ra_theme_orders')->where('provider_ref', $ref)->value('status'));
+        $this->assertFalse(DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->exists());
+        $this->assertNull(RaThemeStore::licence($this->shop));
+
+        // Expired hold: another shop may take the design; the first shop's late payment is flagged for refund.
+        $this->buy($this->owner, 'bright-repair', 85000);
+        $ref2 = $this->refOf($this->shop);
+        $this->travel(31)->minutes();
+        $this->actingAs($this->rival)->get('/pos/website/themes')->assertSee('Available');
+        $this->buy($this->rival, 'bright-repair', 85000)->assertRedirect();
+        $this->assertSame('expired', DB::table('ra_theme_orders')->where('provider_ref', $ref2)->value('status'));
+        $rivalRef = $this->refOf($this->other);
+        $this->assertSame('fulfilled', RaThemeStore::paymentEvent('rival-paid', $rivalRef, 'paid'));
+        $this->assertSame('needs_refund', RaThemeStore::paymentEvent('late-paid-2', $ref2, 'paid'));
+        $this->assertSame($this->other, (int) DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->value('ra_shop_id'));
+        $this->assertNull(RaThemeStore::licence($this->shop));
+        $this->assertNull(DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->value('status'));
+
+        // A paid event after the hold lapsed, with nobody else taking it, still completes.
+        $this->travelBack();
+        $this->buy($this->owner, 'calm-retail', 85000);
+        $ref3 = $this->refOf($this->shop);
+        $this->travel(40)->minutes();
+        $this->assertSame('fulfilled', RaThemeStore::paymentEvent('late-but-free', $ref3, 'paid'));
+        $this->assertSame('installed', DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->value('status'));
+        $this->artisan('ra:theme-holds-expire')->assertSuccessful();
+    }
+
+    public function test_simultaneous_claims_one_shop_wins_and_repeated_clicks_reuse_one_checkout(): void
+    {
+        $a = RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('bright-repair'));
+        $again = RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('bright-repair'));
+        $this->assertSame($a['order']->id, $again['order']->id);
+        $this->assertSame($a['url'], $again['url']);
+        try {
+            RaThemeStore::checkout($this->other, $this->rival->id, $this->t('bright-repair'));
+            $this->fail('second shop should not hold the same design');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('Another shop is buying this design', $e->getMessage());
+        }
+        // A race that reaches the database: the unique design column refuses the second hold.
+        $this->expectException(\Illuminate\Database\UniqueConstraintViolationException::class);
+        DB::table('ra_theme_claims')->insert(['theme_slug' => 'bright-repair', 'ra_shop_id' => $this->other, 'version' => '1.0.0', 'claimed_by' => $this->rival->id,
+            'status' => 'held', 'hold_expires_at' => now()->addMinutes(30), 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    public function test_starting_another_checkout_releases_the_earlier_hold_and_price_changes_ask_again(): void
+    {
+        RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('bright-repair'));
+        RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('calm-retail'));
+        $this->assertFalse(DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->exists());
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id);
+        $this->buy($this->owner, 'gold-trade', 85000)->assertSessionHasErrors('theme');   // saw £850, it is now £900
+        $this->assertFalse(DB::table('ra_theme_orders')->where('theme_slug', 'gold-trade')->exists());
+    }
+
+    public function test_only_the_owner_can_buy_and_the_store_stays_off_by_default(): void
+    {
+        $this->buy($this->manager, 'bright-repair')->assertForbidden();
+        $this->buy($this->owner, 'bright-repair', 85000);
+        $ref = $this->refOf($this->shop);
+        $this->actingAs($this->manager)->post("/pos/website/themes/checkout/$ref", ['result' => 'paid'])->assertForbidden();
+        $this->actingAs($this->rival)->post("/pos/website/themes/checkout/$ref", ['result' => 'paid'])->assertNotFound();
+        $this->assertSame('pending', DB::table('ra_theme_orders')->where('provider_ref', $ref)->value('status'));
+
+        config(['ra_storefront_themes.gateway' => 'stripe']);
+        $this->actingAs($this->owner)->get("/pos/website/themes/checkout/$ref")->assertNotFound();
+        config(['ra_storefront_themes.store_enabled' => false]);
+        $this->assertFalse(RaThemeStore::enabled());
+        $this->actingAs($this->owner)->get('/pos/website/themes/calm-retail/1.0.0/use')->assertOk()->assertDontSee('Website licence (one-off');
+    }
+
+    private function fakeDns(array $over = []): void
+    {
+        $token = RaThemeGoLive::token($this->shop);
+        RaThemeGoLive::$checker = new class(array_merge(['txt' => [$token], 'a' => ['203.0.113.10'], 'cname' => null, 'ssl' => ['ok' => true, 'detail' => 'Valid']], $over)) implements DomainChecker {
+            public function __construct(private array $d) {}
+            public function txt(string $host): array { return $this->d['txt']; }
+            public function a(string $host): array { return $this->d['a']; }
+            public function cname(string $host): ?string { return $this->d['cname']; }
+            public function ssl(string $host): array { return $this->d['ssl']; }
+        };
+    }
+
+    public function test_go_live_switches_only_after_every_check_and_rolls_back(): void
+    {
+        config(['ra_storefront_themes.golive_enabled' => true, 'ra_storefront_themes.publish_enabled' => true, 'ra_storefront_themes.server_ips' => '203.0.113.10']);
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->shop, 'domain' => 'www.sample-store.test', 'display_name' => 'Sample Store', 'created_at' => now(), 'updated_at' => now()]);
+        RaThemeStore::grant($this->shop, $this->admin->id, 'Existing customer');
+        RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('calm-retail'));
+        $this->assertTrue(RaStorefrontThemes::publishEnabled(), 'publishing flag for this test');
+
+        // Wrong DNS: nothing changes.
+        $this->fakeDns(['a' => ['198.51.100.7']]);
+        $this->actingAs($this->owner)->get('/pos/website/themes/go-live?check=1')->assertOk()->assertSee('www.sample-store.test')
+            ->assertSee('_repairaccess.www.sample-store.test')->assertSee('❌');
+        $this->actingAs($this->owner)->post('/pos/website/themes/go-live', ['domain' => 'www.sample-store.test', 'confirm' => '1'])->assertSessionHasErrors('golive');
+        $this->assertNull(DB::table('ra_shop_themes')->where('ra_shop_id', $this->shop)->value('published_theme'));
+        // Missing TXT or expired certificate: nothing changes.
+        $this->fakeDns(['txt' => []]);
+        $this->actingAs($this->owner)->post('/pos/website/themes/go-live', ['domain' => 'www.sample-store.test', 'confirm' => '1'])->assertSessionHasErrors('golive');
+        $this->fakeDns(['ssl' => ['ok' => false, 'detail' => 'expired']]);
+        $this->actingAs($this->owner)->post('/pos/website/themes/go-live', ['domain' => 'www.sample-store.test', 'confirm' => '1'])->assertSessionHasErrors('golive');
+        // Another shop's domain is refused.
+        $this->fakeDns();
+        $this->actingAs($this->owner)->post('/pos/website/themes/go-live', ['domain' => 'www.rival.test', 'confirm' => '1'])->assertSessionHasErrors('golive');
+        $this->assertNull(DB::table('ra_shop_themes')->where('ra_shop_id', $this->shop)->value('published_theme'));
+        $this->assertSame(4, DB::table('ra_audit_logs')->where('action', 'themes.golive_blocked')->count());
+
+        // Everything passes: the main domain switches, and the previous (standard) design is kept for rollback.
+        $this->actingAs($this->manager)->post('/pos/website/themes/go-live', ['domain' => 'www.sample-store.test', 'confirm' => '1'])->assertForbidden();
+        $this->actingAs($this->owner)->post('/pos/website/themes/go-live', ['domain' => 'www.sample-store.test', 'confirm' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame('calm-retail', DB::table('ra_shop_themes')->where('ra_shop_id', $this->shop)->value('published_theme'));
+        $site = DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->first();
+        $this->assertSame(['standard', 'www.sample-store.test'], [$site->previous_theme, $site->live_domain]);
+        $this->assertStringContainsString('THEME-calm-retail', RaStorefrontThemes::publishedTemplate($this->shop));
+
+        $rb = $this->actingAs($this->owner)->post('/pos/website/themes/go-live/rollback');
+        $rb->assertSessionHasNoErrors()->assertSessionHas('message');
+        $this->assertNull(DB::table('ra_shop_themes')->where('ra_shop_id', $this->shop)->value('published_theme'));
+        $this->assertNull(RaStorefrontThemes::publishedTemplate($this->shop));
+        $this->actingAs($this->owner)->post('/pos/website/themes/go-live/rollback')->assertSessionHasErrors('golive');
+
+        config(['ra_storefront_themes.golive_enabled' => false]);
+        $this->actingAs($this->owner)->get('/pos/website/themes/go-live')->assertNotFound();
+    }
+}
