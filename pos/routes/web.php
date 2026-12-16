@@ -297,3 +297,5 @@ require __DIR__ . '/ra_zapier.php';
 require __DIR__ . '/ra_customer_notify.php';
 require __DIR__ . '/ra_repair_photos.php';
 require __DIR__ . '/ra_stocktake.php';
+require __DIR__ . '/ra_refurb.php';
+require __DIR__ . '/ra_supplier_catalogue.php';
