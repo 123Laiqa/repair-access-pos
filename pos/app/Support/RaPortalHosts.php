@@ -48,6 +48,36 @@ final class RaPortalHosts
         return $request->is('start-trial', 'start-trial/*', 'welcome');
     }
 
+    /**
+     * The https base of the static sales site, when this request is not already on it.
+     * Null when RA_PUBLIC_SITE_HOST is unset, malformed, or is the host being served.
+     */
+    public static function salesSiteBase(?Request $request = null): ?string
+    {
+        $host = strtolower(trim((string) config('ra_portals.public_site_host')));
+        if ($host === '' || !str_contains($host, '.')
+            || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            return null;
+        }
+        $request ??= request();
+        if ($request instanceof Request && strtolower($request->getHost()) === $host) {
+            return null;
+        }
+
+        return 'https://'.$host;
+    }
+
+    /**
+     * A link to a sales-site page. Falls back to the given in-app URL when no separate sales
+     * site is configured, so nothing changes for a single-host install.
+     */
+    public static function salesUrl(string $path, string $fallback): string
+    {
+        $base = self::salesSiteBase();
+
+        return $base === null ? $fallback : $base.'/'.ltrim($path, '/');
+    }
+
     public static function allowsActor(?string $portal, object $user): bool
     {
         if ($portal === null) {
