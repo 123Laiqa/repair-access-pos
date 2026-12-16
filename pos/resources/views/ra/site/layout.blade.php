@@ -54,13 +54,14 @@
     </style>
 </head>
 <body>
+@php $sp = fn (string $page, string $route) => \App\Support\RaPortalHosts::salesPage($page) ?? ($page === 'home' ? url('/') : route($route)); @endphp
 @if($testMode ?? false)<div class="testbar" role="note">Test site: sample data only. No real payments are taken and no real emails are sent.</div>@endif
 <header class="site"><div class="wrap">
-    <a class="brand" href="{{ url('/') }}"><span class="mark">R</span>Repair Access</a>
+    <a class="brand" href="{{ $sp('home', '') }}"><span class="mark">R</span>Repair Access</a>
     <nav class="main" aria-label="Main">
-        <a class="hide-sm {{ request()->routeIs('ra.site.features') ? 'on' : '' }}" href="{{ route('ra.site.features') }}">Features</a>
-        <a class="hide-sm {{ request()->routeIs('ra.site.pricing') ? 'on' : '' }}" href="{{ route('ra.site.pricing') }}">Pricing</a>
-        <a class="hide-sm {{ request()->routeIs('ra.site.demo') ? 'on' : '' }}" href="{{ route('ra.site.demo') }}">See a demo</a>
+        <a class="hide-sm {{ request()->routeIs('ra.site.features') ? 'on' : '' }}" href="{{ $sp('features', 'ra.site.features') }}">Features</a>
+        <a class="hide-sm {{ request()->routeIs('ra.site.pricing') ? 'on' : '' }}" href="{{ $sp('pricing', 'ra.site.pricing') }}">Pricing</a>
+        <a class="hide-sm {{ request()->routeIs('ra.site.demo') ? 'on' : '' }}" href="{{ $sp('demo', 'ra.site.demo') }}">See a demo</a>
         @auth<a href="{{ route('ra.home') }}">Open POS</a>@else<a href="{{ route('ra.login') }}">Sign in</a>@endauth
         @guest<a class="btn" href="{{ route('ra.trial.form') }}">Start free trial</a>@endguest
     </nav>
@@ -68,7 +69,7 @@
 <main>@yield('content')</main>
 <footer class="site"><div class="wrap">
     <span>© {{ date('Y') }} Repair Access</span>
-    <span><a href="{{ route('ra.site.features') }}">Features</a> · <a href="{{ route('ra.site.pricing') }}">Pricing</a> · <a href="{{ route('ra.site.demo') }}">Demo</a> · <a href="{{ route('ra.login') }}">Sign in</a></span>
+    <span><a href="{{ $sp('features', 'ra.site.features') }}">Features</a> · <a href="{{ $sp('pricing', 'ra.site.pricing') }}">Pricing</a> · <a href="{{ $sp('demo', 'ra.site.demo') }}">Demo</a> · <a href="{{ route('ra.login') }}">Sign in</a></span>
 </div></footer>
 </body>
 </html>

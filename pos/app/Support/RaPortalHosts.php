@@ -43,6 +43,18 @@ final class RaPortalHosts
         return self::enabled() && config('ra_portals.trial_on_staff_host') === true;
     }
 
+    /**
+     * With the portals split, /features, /pricing and /demo are not served on the staff address, so the trial
+     * pages link to the static sales site instead (RA_SALES_SITE_URL, e.g. https://example.com). Null means
+     * "use the app's own page", which is what happens while the split is off or no sales site is set.
+     */
+    public static function salesPage(string $page): ?string
+    {
+        $base = rtrim((string) config('ra_portals.sales_site_url'), '/');
+        if (!self::enabled() || $base === '' || !preg_match('#^https://[a-z0-9.-]+$#i', $base)) return null;
+        return $page === 'home' ? $base.'/' : $base.'/'.$page.'.html';
+    }
+
     public static function trialPath(Request $request): bool
     {
         return $request->is('start-trial', 'start-trial/*', 'welcome');

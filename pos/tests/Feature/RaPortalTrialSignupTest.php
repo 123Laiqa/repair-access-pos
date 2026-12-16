@@ -105,4 +105,25 @@ class RaPortalTrialSignupTest extends TestCase
         $this->get('/start-trial')->assertOk();
         $this->get('/pricing')->assertOk();
     }
+
+    public function test_trial_page_links_features_pricing_and_demo_to_the_sales_site_when_split(): void
+    {
+        $page = $this->get(self::STAFF.'/start-trial')->assertOk()->getContent();
+        $this->assertStringContainsString('href="'.self::STAFF.'/features"', $page, 'no sales site set: the app page as before');
+
+        config(['ra_portals.sales_site_url' => 'https://sales.example.test/']);
+        $page = $this->get(self::STAFF.'/start-trial')->assertOk()->getContent();
+        foreach (['features', 'pricing', 'demo'] as $p) {
+            $this->assertStringContainsString('href="https://sales.example.test/'.$p.'.html"', $page);
+            $this->assertStringNotContainsString('href="'.self::STAFF.'/'.$p.'"', $page);
+        }
+        $this->assertStringContainsString('class="brand" href="https://sales.example.test/"', $page);
+        $this->get(self::STAFF.'/features')->assertNotFound();
+
+        config(['ra_portals.sales_site_url' => 'javascript:alert(1)']);
+        $this->assertStringNotContainsString('javascript:', $this->get(self::STAFF.'/start-trial')->getContent());
+
+        config(['ra_portals.enabled' => false, 'ra_portals.sales_site_url' => 'https://sales.example.test']);
+        $this->assertStringNotContainsString('sales.example.test', $this->get('/start-trial')->assertOk()->getContent(), 'split off: unchanged');
+    }
 }

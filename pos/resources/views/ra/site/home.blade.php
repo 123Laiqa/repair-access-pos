@@ -31,6 +31,6 @@
         <div class="card"><h3>Add a payment method</h3><p>Nothing is taken today. Your first payment date is shown before you confirm.</p></div>
         <div class="card"><h3>Open your POS</h3><p>Your shop is created straight away, with a main branch ready to use.</p></div>
     </div>
-    <div class="cta-row" style="margin-top:26px"><a class="btn" href="{{ route('ra.trial.form') }}">Start free trial</a><a href="{{ route('ra.site.pricing') }}">See pricing</a></div>
+    <div class="cta-row" style="margin-top:26px"><a class="btn" href="{{ route('ra.trial.form') }}">Start free trial</a><a href="{{ \App\Support\RaPortalHosts::salesPage('pricing') ?? route('ra.site.pricing') }}">See pricing</a></div>
 </div></section>
 @endsection
