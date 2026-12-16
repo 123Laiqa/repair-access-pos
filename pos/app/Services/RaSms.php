@@ -98,6 +98,9 @@ final class RaSms
                     $track = $settings->include_tracking_link ? RaCustomerLinks::trackingUrl($repair, null) : null;
                     $body = self::body($shop, $repair, $e->new_status, $track);
                     $channel = \App\Services\WhatsApp\RaWhatsApp::channelFor($settings, $pref->phone_e164);
+                    // The customer's own choice: WhatsApp off falls back to SMS; a channel they turned off is never used.
+                    if ($channel === 'whatsapp' && !RaCustomerNotifyPrefs::allows((int) $shop->id, (int) $customer->id, 'whatsapp')) $channel = 'sms';
+                    if (!RaCustomerNotifyPrefs::allows((int) $shop->id, (int) $customer->id, $channel)) continue;
                     $n += DB::table('ra_sms_outbox')->insertOrIgnore([
                         'ra_shop_id' => $shop->id, 'ra_branch_id' => $repair->ra_branch_id, 'ra_repair_id' => $repair->id,
                         'ra_repair_event_id' => $e->id, 'ra_customer_id' => $customer->id, 'to_e164' => $pref->phone_e164,
@@ -127,7 +130,8 @@ final class RaSms
                 $pref = DB::table('ra_sms_preferences')->where('ra_repair_id', $row->ra_repair_id)->where('ra_shop_id', $row->ra_shop_id)->first();
                 $settings = self::settings((int) $row->ra_shop_id);
                 if (!$customer || $customer->erased_at || !$pref || !$pref->enabled || !$settings->enabled
-                    || self::e164($customer->phone) !== $row->to_e164) {
+                    || self::e164($customer->phone) !== $row->to_e164
+                    || !RaCustomerNotifyPrefs::allows((int) $row->ra_shop_id, (int) $customer->id, $row->channel ?? 'sms')) {
                     DB::table('ra_sms_outbox')->where('id', $id)->update(['status' => 'cancelled', 'updated_at' => now()]);
                     return 'cancelled';
                 }
@@ -166,7 +170,8 @@ final class RaSms
         $wa = \App\Services\WhatsApp\RaWhatsApp::class;
         $sender = $wa::sender();
         $result = $wa::available() ? $sender->sendTemplate($claim->to_e164, $wa::values($claim)) : ['ok' => false, 'id' => null, 'error' => 'WhatsApp is switched off'];
-        $fallback = !$result['ok'] && (bool) (self::settings((int) $claim->ra_shop_id)->whatsapp_fallback_sms ?? true);
+        $fallback = !$result['ok'] && (bool) (self::settings((int) $claim->ra_shop_id)->whatsapp_fallback_sms ?? true)
+            && RaCustomerNotifyPrefs::allows((int) $claim->ra_shop_id, (int) $claim->ra_customer_id, 'sms');
         DB::transaction(function () use ($claim, $result, $sender, $fallback) {
             if ($result['ok']) {
                 DB::table('ra_sms_outbox')->where('id', $claim->id)->update(['status' => 'sent', 'provider' => $sender->name(),
