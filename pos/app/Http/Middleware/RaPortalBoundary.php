@@ -60,11 +60,17 @@ final class RaPortalBoundary
             return $next($request);
         }
         abort_unless($portal !== null, 404);
+        // /account/* self-service (devices, phones, sign out everywhere, the two-step "later" button)
+        // sits outside pos/ and admin/, so the split strands it although it belongs beside the two-step
+        // pages below. Behind the flag it is common to both portals, exactly as those pages are.
+        $account = RaPortalHosts::accountPagesOnPortalHosts();
         $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*')
-            || $this->identityPath($request);
+            || $this->identityPath($request)
+            || ($account && RaPortalHosts::accountSessionPath($request));
         $allowed = $portal === RaPortalHosts::OPERATOR
             ? $request->is('admin', 'admin/*')
             : ($request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
+                || ($account && RaPortalHosts::accountStaffOnlyPath($request))
                 || ($request->isMethod('GET') && $request->is('support-access/enter')));
         // The sales site sends sign-ups to the staff address; only that exact host, never a shop-branded one.
         $trial = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::trialOnStaffHost()

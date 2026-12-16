@@ -25,5 +25,13 @@ return [
     // Off by default, and inert unless RA_SERVICE_HOSTS is also set. Each endpoint keeps its own gate
     // (RA_ZAPIER, RA_WHATSAPP) and its own token or signature check; this only decides which host answers.
     'machine_endpoints_on_service_hosts' => env('RA_MACHINE_ENDPOINTS_ON_SERVICE_HOSTS', false),
+    // Signed-in account self-service that sits at /account/* rather than under pos/ or admin/: the
+    // sign-in devices and phones lists, sign out everywhere, the "later" button on the two-step prompt,
+    // and the offline till PIN. With the portals split these match no portal's paths and so reach no
+    // host, even though a signed-in member of staff is looking straight at the links. On, the session
+    // and two-step paths are served on both portal addresses, beside the two-step pages they belong
+    // with, and the till PIN on the staff address only, because the operator portal has no till. Off by
+    // default: nothing changes. Every path keeps its own auth middleware and feature gate either way.
+    'account_pages_on_portal_hosts' => env('RA_ACCOUNT_PAGES_ON_PORTAL_HOSTS', false),
     'service_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_SERVICE_HOSTS', ''))))),
 ];

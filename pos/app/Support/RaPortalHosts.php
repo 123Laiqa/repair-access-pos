@@ -62,6 +62,38 @@ final class RaPortalHosts
         return $request->is('newsletter/unsubscribe/*', 'trade-invite/*');
     }
 
+    public static function accountPagesOnPortalHosts(): bool
+    {
+        return self::enabled() && config('ra_portals.account_pages_on_portal_hosts') === true;
+    }
+
+    /**
+     * Account self-service for whoever is signed in, living at /account/* instead of under pos/ or
+     * admin/: the sign-in devices and phones lists, sign out everywhere, and the "later" button on the
+     * two-step prompt. They belong beside the two-step and sign-in-email pages, which both portals
+     * already serve, so they are common to both portals rather than staff-only. Each keeps its own auth
+     * middleware and feature gate; this only decides which host answers.
+     */
+    public static function accountSessionPath(Request $request): bool
+    {
+        if ($request->isMethod('POST')) {
+            return $request->is('account/two-step/later', 'account/sign-out-everywhere')
+                || preg_match('~^account/devices/[0-9]+/revoke$~D', $request->path()) === 1
+                || preg_match('~^account/phones/[0-9]+/sign-out$~D', $request->path()) === 1;
+        }
+        if (!in_array($request->method(), ['GET', 'HEAD'], true)) {
+            return false;
+        }
+
+        return $request->is('account/devices', 'account/phones');
+    }
+
+    /** The offline till PIN a member of staff sets for themselves: a POS concept, so the staff portal only. */
+    public static function accountStaffOnlyPath(Request $request): bool
+    {
+        return $request->is('account/till-pin');
+    }
+
     public static function machineEndpointsOnServiceHosts(): bool
     {
         return self::enabled() && config('ra_portals.machine_endpoints_on_service_hosts') === true;
