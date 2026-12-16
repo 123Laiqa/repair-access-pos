@@ -7,7 +7,7 @@
 @media(max-width:640px){.retail-procurement .po-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.retail-procurement .po-line label:first-child{grid-column:1/-1}}
 </style>
 <div class="retail-procurement">
-<div class="pagehead"><div><div class="eyebrow">Stock purchasing</div><h1>Purchase orders</h1><p class="sub">Order stock from suppliers, then record the goods when they arrive.</p></div></div>
+<div class="pagehead"><div><div class="eyebrow">Stock purchasing</div><h1>Purchase orders</h1><p class="sub">Order stock from suppliers, then record the goods when they arrive.</p></div>@if(\App\Services\RaSupplierCatalogue::available())<div><a class="btn soft" href="{{ route('ra.supplier-catalogue.index') }}">Supplier catalogue</a></div>@endif</div>
 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
 <details class="card" id="add-supplier" @if($suppliers->isEmpty() || $errors->hasAny(['name','email','phone'])) open @endif><summary>Add a supplier</summary>
