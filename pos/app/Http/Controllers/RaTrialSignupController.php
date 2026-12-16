@@ -55,6 +55,7 @@ class RaTrialSignupController extends Controller
             'business_mode' => 'required|in:retail,trade,both', 'slug' => 'required|string|max:40',
             'password' => 'required|string|min:12|confirmed', 'terms' => 'accepted',
             'company_number' => 'nullable|string|max:20', 'postcode' => 'nullable|string|max:12',
+            'domain' => 'nullable|string|max:190',
         ], ['terms.accepted' => 'Please accept the trial terms to continue.']);
         $out = $this->trial->start($d);
         $r->session()->put(self::SESSION, $out['signup']->public_id);
@@ -147,7 +148,9 @@ class RaTrialSignupController extends Controller
         $u = $r->user();
         $plan = DB::table('ra_shop_plans')->where('ra_shop_id', $u->ra_shop_id)->first();
         abort_unless($u->ra_role === 'owner' && $plan, 404);
-        return view('ra.site.welcome', $this->common() + ['plan' => $plan, 'shop' => DB::table('ra_shops')->find($u->ra_shop_id),
+        $hosting = \App\Services\RaHostingAutoSetup::installed()
+            ? DB::table('ra_hosting_setups')->where('ra_shop_id', $u->ra_shop_id)->orderByDesc('id')->first() : null;
+        return view('ra.site.welcome', $this->common() + ['plan' => $plan, 'shop' => DB::table('ra_shops')->find($u->ra_shop_id), 'hosting' => $hosting,
             'mfaNeeded' => $u->mfaRequired() && !$u->hasMfa()]);
     }
 

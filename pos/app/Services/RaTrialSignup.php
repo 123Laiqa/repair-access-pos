@@ -106,6 +106,9 @@ final class RaTrialSignup
         if (Schema::hasColumn('ra_trial_signups', 'company_number')) {
             $row += ['company_number' => ($d['company_number'] ?? null) ?: null, 'business_postcode' => ($d['postcode'] ?? null) ?: null];
         }
+        if (Schema::hasColumn('ra_trial_signups', 'domain')) {
+            $row['domain'] = RaHostingAutoSetup::normaliseDomain($d['domain'] ?? null);
+        }
         if ($existing) {
             // A restarted signup keeps its id but its earlier verification and payment steps no longer count.
             DB::table('ra_trial_signups')->where('id', $existing->id)->update($row + ['status' => 'pending_verification',
@@ -226,6 +229,14 @@ final class RaTrialSignup
         $signup = DB::table('ra_trial_signups')->find($signupId);
         if ($created && $verify && $signup?->ra_shop_id) {
             app(RaShopVerification::class)->check((int) $signup->ra_shop_id, $signup->company_number ?? null, $signup->business_postcode ?? null, 'trial');
+        }
+        if ($created && $signup?->ra_shop_id && ($signup->domain ?? null) && RaHostingAutoSetup::enabled()) {
+            // A domain already in our reseller account: queue the POS on pos.<domain>. Never blocks the signup.
+            try {
+                app(RaHostingAutoSetup::class)->queue((int) $signup->ra_shop_id, $signup->domain, (int) $signup->id);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Trial hosting auto-setup was not queued', ['signup' => $signup->public_id, 'error' => $e->getMessage()]);
+            }
         }
         if ($signup && $signup->status === 'provisioned') $this->sendWelcomeOnce($signup);
         return $signup;
