@@ -27,8 +27,8 @@ return new class extends Migration {
             $t->unsignedInteger('counted_quantity')->default(0);
             $t->integer('system_first');      // system quantity when this line was first counted
             $t->integer('system_at_count');   // system quantity when the count was last changed
-            $t->timestamp('first_counted_at');
-            $t->timestamp('counted_at');
+            $t->dateTime('first_counted_at');
+            $t->dateTime('counted_at');
             $t->unsignedBigInteger('counted_by');
             $t->timestamps();
             $t->unique(['ra_stocktake_id', 'ra_product_id'], 'ra_stocktake_line_unique');
