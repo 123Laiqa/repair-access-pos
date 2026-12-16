@@ -16,13 +16,15 @@ class RaTrialSignupController extends Controller
 
     public function __construct(private RaTrialSignup $trial) {}
 
-    /** Only on the platform's own address: never on a shop's storefront domain or a staff portal host. */
+    /** Only on the platform's own address: never on a shop's storefront domain, and on the staff portal host only
+     *  for the signup paths when RA_TRIAL_ON_STAFF_HOST is on (the marketing pages stay with the static sales site). */
     private function on(): void
     {
         $r = request();
         abort_unless(RaTrialSignup::enabled()
             && $r->attributes->get(\App\Support\RaDedicatedStorefront::CUSTOMER) !== true
-            && $r->attributes->get(\App\Support\RaPortalHosts::REQUEST_KEY) === null, 404);
+            && ($r->attributes->get(\App\Support\RaPortalHosts::REQUEST_KEY) === null
+                || $r->attributes->get(\App\Support\RaPortalHosts::TRIAL_KEY) === true), 404);
     }
 
     private function common(): array

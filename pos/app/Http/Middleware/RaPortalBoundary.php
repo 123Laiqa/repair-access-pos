@@ -23,9 +23,9 @@ final class RaPortalBoundary
                 if (RaDedicatedStorefront::bound()) {
                     // A shop-branded address belongs to one shop: no new-shop sign-ups through it.
                     RaDedicatedStorefront::shopId($canonical);
-                    abort_if($canonical->is('register', 'trade/workshop/apply'), 404);
+                    abort_if($canonical->is('register', 'trade/workshop/apply') || RaPortalHosts::trialPath($canonical), 404);
                 }
-                return $this->portal($canonical, $next, RaPortalHosts::STAFF, false);
+                return $this->portal($canonical, $next, RaPortalHosts::STAFF, false, true);
             });
         }
         if (!RaPortalHosts::enabled()) {
@@ -39,7 +39,7 @@ final class RaPortalBoundary
         return $this->portal($request, $next, $portal, $serviceOrigin);
     }
 
-    private function portal(Request $request, Closure $next, ?string $portal, bool $serviceOrigin): Response
+    private function portal(Request $request, Closure $next, ?string $portal, bool $serviceOrigin, bool $viaOrigin = false): Response
     {
         // This web middleware validates a registered shop and branch on every account request.
         if ($portal === null && $request->is('storefront/account/*')) {
@@ -63,8 +63,12 @@ final class RaPortalBoundary
             ? $request->is('admin', 'admin/*')
             : ($request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
                 || ($request->isMethod('GET') && $request->is('support-access/enter')));
-        abort_unless($common || $allowed, 404);
+        // The sales site sends sign-ups to the staff address; only that exact host, never a shop-branded one.
+        $trial = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::trialOnStaffHost()
+            && RaPortalHosts::trialPath($request) && strtolower($request->getHost()) === RaPortalHosts::host(RaPortalHosts::STAFF);
+        abort_unless($common || $allowed || $trial, 404);
         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
+        $request->attributes->set(RaPortalHosts::TRIAL_KEY, $trial);
 
         // StartSession retains its driver in the container across requests in tests and some runtimes.
         $keys = ['session.cookie', 'session.domain', 'session.path', 'session.secure', 'session.http_only'];
