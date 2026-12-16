@@ -9,6 +9,8 @@ final class RaPortalHosts
     public const REQUEST_KEY = 'ra_portal';
     public const STAFF = 'staff';
     public const OPERATOR = 'operator';
+    /** Set on a staff portal request that may use the free-trial signup (RA_TRIAL_ON_STAFF_HOST). */
+    public const TRIAL_KEY = 'ra_portal_trial';
 
     public static function enabled(): bool
     {
@@ -34,6 +36,16 @@ final class RaPortalHosts
             $operator => self::OPERATOR,
             default => null,
         };
+    }
+
+    public static function trialOnStaffHost(): bool
+    {
+        return self::enabled() && config('ra_portals.trial_on_staff_host') === true;
+    }
+
+    public static function trialPath(Request $request): bool
+    {
+        return $request->is('start-trial', 'start-trial/*', 'welcome');
     }
 
     public static function allowsActor(?string $portal, object $user): bool
