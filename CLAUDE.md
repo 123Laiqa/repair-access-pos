@@ -96,15 +96,24 @@ php artisan test
 
 Reconcile each item with the active POS branch and QA records. Extend the existing workflow where available and mark the item complete after staging verification.
 
-- [ ] **Reloadable gift cards.** Issue and reload cards, allow partial redemption and restore refunds to the original card. Prevent duplicate redemption on retry.
-- [ ] **Customer loyalty points.** Award and redeem points at checkout, link entries to the sale and reverse the relevant points on refund.
-- [ ] **Staff sales commissions.** Attribute eligible sale lines to employees, preserve the original rate, adjust for returns and report totals per employee and pay period.
-- [ ] **Device diagnostics import.** Match a report to the repair by IMEI or serial number. Preview test results before attaching and handle unmatched devices and repeated imports.
-- [ ] **Signature on a paired customer display.** Capture the customer's signature against the correct ticket and approval version. Reject expired or cancelled requests.
-- [ ] **Repair pickup code.** Add an expiring, single-use code to collection checks. Verify the named collector, limit failed attempts and invalidate previous codes on reissue.
-- [ ] **Warranty period and claim assignee.** Preserve the original repair coverage dates on the claim and assign it to an eligible member of branch staff.
-- [ ] **Purchase order expected delivery date.** Save an editable arrival date and show it to the receiving branch. Support older orders without a date.
-- [ ] **Supplier email cover note.** Preview a per-message note and retain the approved wording in the purchase order dispatch snapshot. Use that snapshot on retry.
-- [ ] **Shop-controlled payment link expiry.** Apply the shop's selected lifetime within provider limits to new links. Preserve existing sessions and the default for unconfigured shops.
-- [ ] **Marketing idea filters.** Filter tips by topic, sales channel and permitted branch individually or together. Support empty results and clearing the filters.
-- [ ] **Online order dispatch cut-off.** Use the branch-local deadline, working calendar and eligible service to determine dispatch day. Test the cut-off minute, closures and UK clock changes.
+**State as of 17 Dec 2026:** all twelve are **built, wired into the POS and covered by the
+automated suite on `main`**; none is ticked because none has staging or live verification
+recorded yet. Per-item commits, test counts and blockers are in
+`docs/qa/2026-12-08-claude-batches.md` ("CLAUDE.md backlog (12 items)"). Each has its own
+Manage features switch, off by default. Do **not** rebuild these: verify them on staging,
+record the evidence in that tracker, then tick the box here. Two still need an approved
+design before their screen can be built (customer-display signature app, storefront
+dispatch cut-off display); the rest are JSON endpoints or small additions to existing pages.
+
+- [ ] (built, sandbox-verified) **Reloadable gift cards.** Issue and reload cards, allow partial redemption and restore refunds to the original card. Prevent duplicate redemption on retry.
+- [ ] (built, sandbox-verified) **Customer loyalty points.** Award and redeem points at checkout, link entries to the sale and reverse the relevant points on refund.
+- [ ] (built, sandbox-verified) **Staff sales commissions.** Attribute eligible sale lines to employees, preserve the original rate, adjust for returns and report totals per employee and pay period.
+- [ ] (built, sandbox-verified) **Device diagnostics import.** Match a report to the repair by IMEI or serial number. Preview test results before attaching and handle unmatched devices and repeated imports.
+- [ ] (built, sandbox-verified) **Signature on a paired customer display.** Capture the customer's signature against the correct ticket and approval version. Reject expired or cancelled requests.
+- [ ] (built, sandbox-verified) **Repair pickup code.** Add an expiring, single-use code to collection checks. Verify the named collector, limit failed attempts and invalidate previous codes on reissue.
+- [ ] (built, sandbox-verified) **Warranty period and claim assignee.** Preserve the original repair coverage dates on the claim and assign it to an eligible member of branch staff.
+- [ ] (built, sandbox-verified) **Purchase order expected delivery date.** Save an editable arrival date and show it to the receiving branch. Support older orders without a date.
+- [ ] (built, sandbox-verified) **Supplier email cover note.** Preview a per-message note and retain the approved wording in the purchase order dispatch snapshot. Use that snapshot on retry.
+- [ ] (built, sandbox-verified) **Shop-controlled payment link expiry.** Apply the shop's selected lifetime within provider limits to new links. Preserve existing sessions and the default for unconfigured shops.
+- [ ] (built, sandbox-verified) **Marketing idea filters.** Filter tips by topic, sales channel and permitted branch individually or together. Support empty results and clearing the filters.
+- [ ] (built, sandbox-verified) **Online order dispatch cut-off.** Use the branch-local deadline, working calendar and eligible service to determine dispatch day. Test the cut-off minute, closures and UK clock changes.
