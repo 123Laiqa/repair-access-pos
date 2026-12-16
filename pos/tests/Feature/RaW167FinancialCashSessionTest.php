@@ -13,6 +13,21 @@ class RaW167FinancialCashSessionTest extends TestCase
 {
     use RefreshDatabase;
 
+    // The refund / cash-session routes this test drives sit behind ra_financial.actions_enabled,
+    // which is off by default. Routes are registered while the app boots, so the flag has to be
+    // set before parent::setUp(), and is cleared again in tearDown so other tests are unaffected.
+    protected function setUp(): void
+    {
+        putenv('RA_FINANCIAL_ACTIONS_ENABLED=true');
+        parent::setUp();
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('RA_FINANCIAL_ACTIONS_ENABLED');
+        parent::tearDown();
+    }
+
     private function setupShop(string $suffix): array
     {
         $shop = RaShop::create([
