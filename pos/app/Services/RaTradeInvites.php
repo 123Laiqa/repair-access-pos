@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\RaBranch;
 use App\Models\RaShop;
 use App\Models\User;
+use App\Support\RaPortalHosts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -173,7 +174,15 @@ final class RaTradeInvites
     /** New shops sign up on the public page; an existing shop's owner signs in first. */
     public static function url(object $invite, string $token): string
     {
-        return ($invite->kind ?? 'new') === 'existing' ? route('ra.trade-supplier.invite', ['token' => $token]) : route('ra.trade-invite.show', ['token' => $token]);
+        if (($invite->kind ?? 'new') === 'existing') {
+            // Already under /pos, so every portal host serves it; only the host needs settling.
+            $path = route('ra.trade-supplier.invite', ['token' => $token], false);
+
+            return RaPortalHosts::customerLinkUrl($path, route('ra.trade-supplier.invite', ['token' => $token]));
+        }
+        $path = route('ra.trade-invite.show', ['token' => $token], false);
+
+        return RaPortalHosts::customerLinkUrl($path, route('ra.trade-invite.show', ['token' => $token]));
     }
 
     public static function markOpened(object $invite): void

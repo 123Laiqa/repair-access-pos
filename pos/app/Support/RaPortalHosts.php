@@ -48,6 +48,48 @@ final class RaPortalHosts
         return $request->is('start-trial', 'start-trial/*', 'welcome');
     }
 
+    public static function customerLinksOnStaffHost(): bool
+    {
+        return self::enabled() && config('ra_portals.customer_links_on_staff_host') === true;
+    }
+
+    /**
+     * Public, token-gated pages reached only from a link sent to a customer or a trade shop.
+     * They carry no session and belong to no portal, so the split otherwise strands them.
+     */
+    public static function customerLinkPath(Request $request): bool
+    {
+        return $request->is('newsletter/unsubscribe/*', 'trade-invite/*');
+    }
+
+    /** The staff portal host, or '' when it is unset or malformed. */
+    private static function validStaffHost(): string
+    {
+        $host = self::host(self::STAFF);
+
+        return $host !== '' && str_contains($host, '.')
+            && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) ? $host : '';
+    }
+
+    /**
+     * An absolute link to a public customer page. Built on the staff address when the current host
+     * cannot serve app routes at all - no request (scheduled mail, a console command) or a host outside
+     * the portals, such as the sales site that APP_URL now points at. A request already on the staff
+     * address, the origin or a shop-branded POS address keeps its own host, so branded links stay branded.
+     */
+    public static function customerLinkUrl(string $path, string $fallback): string
+    {
+        if (!self::customerLinksOnStaffHost() || ($staff = self::validStaffHost()) === '') {
+            return $fallback;
+        }
+        $request = request();
+        if ($request instanceof Request && self::reservedForPortal(StorefrontTenant::normalise($request->getHost()))) {
+            return $fallback;
+        }
+
+        return 'https://'.$staff.'/'.ltrim($path, '/');
+    }
+
     /**
      * The https base of the static sales site, when this request is not already on it.
      * Null when RA_PUBLIC_SITE_HOST is unset, malformed, or is the host being served.

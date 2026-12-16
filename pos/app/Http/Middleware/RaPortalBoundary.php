@@ -66,7 +66,12 @@ final class RaPortalBoundary
         // The sales site sends sign-ups to the staff address; only that exact host, never a shop-branded one.
         $trial = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::trialOnStaffHost()
             && RaPortalHosts::trialPath($request) && strtolower($request->getHost()) === RaPortalHosts::host(RaPortalHosts::STAFF);
-        abort_unless($common || $allowed || $trial, 404);
+        // A public customer link (newsletter unsubscribe, trade invite) belongs to no portal: with the
+        // portals split it reaches no host at all unless the staff address serves it. A shop-branded
+        // address may serve its own shop's links, so this is allowed via the origin too.
+        $customer = $portal === RaPortalHosts::STAFF && RaPortalHosts::customerLinksOnStaffHost()
+            && RaPortalHosts::customerLinkPath($request);
+        abort_unless($common || $allowed || $trial || $customer, 404);
         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
         $request->attributes->set(RaPortalHosts::TRIAL_KEY, $trial);
 

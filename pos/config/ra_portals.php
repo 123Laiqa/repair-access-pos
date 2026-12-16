@@ -13,5 +13,10 @@ return [
     // pages) point at the sales site instead of this host, which does not serve /features, /pricing or
     // /demo. Empty (the default) keeps every link on the current host, exactly as before.
     'public_site_host' => env('RA_PUBLIC_SITE_HOST', ''),
+    // Public, token-gated customer links that are not under /pos (newsletter unsubscribe, trade invites).
+    // With the portals split these reach no host: the sales site does not run the app, and the staff and
+    // operator portals only serve their own paths. On, they are served on the staff address and links
+    // built outside a request point there instead of at APP_URL. Off by default: nothing changes.
+    'customer_links_on_staff_host' => env('RA_CUSTOMER_LINKS_ON_STAFF_HOST', false),
     'service_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_SERVICE_HOSTS', ''))))),
 ];
