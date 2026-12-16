@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Accounting\AccountingSync;
 use App\Services\Accounting\SageProvider;
+use App\Services\Accounting\QuickBooksProvider;
 use App\Services\Accounting\XeroProvider;
 use App\Support\RaShopFeatures;
 use Carbon\CarbonImmutable;
@@ -19,7 +20,8 @@ use Throwable;
 class RaAccountingController extends Controller
 {
     /** Providers the owner signs in to on the provider's own page. */
-    private const OAUTH = ['sage' => ['class' => SageProvider::class, 'label' => 'Sage'], 'xero' => ['class' => XeroProvider::class, 'label' => 'Xero']];
+    private const OAUTH = ['sage' => ['class' => SageProvider::class, 'label' => 'Sage'], 'xero' => ['class' => XeroProvider::class, 'label' => 'Xero'],
+        'quickbooks' => ['class' => QuickBooksProvider::class, 'label' => 'QuickBooks']];
 
     private static function oauthAvailable(string $provider): bool
     {
@@ -48,6 +50,9 @@ class RaAccountingController extends Controller
             'note' => SageProvider::available() ? 'Sign in to your own Sage business on Sage\'s page, then confirm it here.' : 'Available once Repair Access has a Sage developer app.'];
         if (XeroProvider::available()) {
             $list['xero'] = ['name' => 'Xero', 'available' => true, 'note' => 'Sign in to your own Xero organisation on Xero\'s page, then confirm it here.'];
+        }
+        if (QuickBooksProvider::available()) {
+            $list['quickbooks'] = ['name' => 'QuickBooks Online', 'available' => true, 'note' => 'Sign in to your own UK QuickBooks company on Intuit\'s page, then confirm it here.'];
         }
 
         return $list;
@@ -193,7 +198,7 @@ class RaAccountingController extends Controller
         }
         try {
             $tokens = $class::exchange($r->query('code'), route('ra.accounting.' . $provider . '.callback'));
-            $businesses = $class::businessesFor($tokens['access_token']);
+            $businesses = $class::businessesFor($tokens['access_token'], $tokens);
         } catch (Throwable $e) {
             return redirect()->route('ra.accounting.index')->withErrors(['provider' => $label . ' sign-in did not finish. Please try again.']);
         }

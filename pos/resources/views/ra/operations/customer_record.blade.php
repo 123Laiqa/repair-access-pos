@@ -4,7 +4,7 @@
 @section('content')
 @php $mergedInto = \Illuminate\Support\Facades\Schema::hasColumn('ra_customers', 'merged_into_id') ? \Illuminate\Support\Facades\DB::table('ra_customers')->where('id', $customer->id)->value('merged_into_id') : null; @endphp
 @if($mergedInto)<div class="alert">This record was merged into <a href="{{ route('ra.customer-records.show', $mergedInto) }}">customer #{{ $mergedInto }}</a>. Its repairs and sales are there now.</div>@endif
-<div class="pagehead"><div><div class="eyebrow">Customer #{{ $customer->id }}</div><h1>{{ $customer->name }}</h1><p class="sub">This customer record is shared within your shop. Select this existing customer when booking or checking out; its sales and devices keep the same identity.</p></div><div class="actions"><a class="btn" href="{{ route('ra.checkout', ['customer_id' => $customer->id]) }}">Start a sale for this customer</a>@if(\App\Services\RaCustomerErasure::available() && auth()->user()?->ra_role === 'owner') <a class="btn light" href="{{ route('ra.customers.erase', $customer->id) }}">Erase personal data</a>@endif@if($hasStorefrontHistoryLink)
+<div class="pagehead"><div><div class="eyebrow">Customer #{{ $customer->id }}</div><h1>{{ $customer->name }}</h1><p class="sub">This customer record is shared within your shop. Select this existing customer when booking or checking out; its sales and devices keep the same identity.</p></div><div class="actions"><a class="btn" href="{{ route('ra.checkout', ['customer_id' => $customer->id]) }}">Start a sale for this customer</a>@if(\App\Services\RaCustomerErasure::available() && auth()->user()?->ra_role === 'owner') <a class="btn light" href="{{ route('ra.customers.erase', $customer->id) }}">Erase personal data</a>@endif @if($hasStorefrontHistoryLink)
 <a class="btn soft" href="{{ route('ra.customers', ['storefront_customer' => $customer->id]) }}#storefront-history">View storefront requests</a>
 @endif
 <a class="btn soft" href="{{ route('ra.customers') }}">Customer directory</a></div></div>
@@ -54,4 +54,5 @@
 @if($event->reason)<div style="white-space:pre-line">{{ $event->reason }}</div>@endif @if(isset($methods[$event->evidence_method]))<div class="table-sub">{{ $methods[$event->evidence_method] }}</div>@endif</td><td>{{ $event->actor_name }}</td></tr>
 @empty<tr><td colspan="4">No customer review or marketing choice has been recorded. Legacy choices remain unknown.</td></tr>@endforelse
 </tbody></table></div>{{ $history->fragment('customer-history')->links() }}</section>
+@include('ra.notify._customer_prefs')
 @endsection

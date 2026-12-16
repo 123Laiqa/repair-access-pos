@@ -110,7 +110,14 @@ class RaPlatformToolsTest extends TestCase
         $this->actingAs($this->manager)->get("/pos/customers/merge?keep={$keep}&merge={$dupe}")->assertOk()->assertSee('Repairs: 1')->assertSee('25 loyalty points');
 
         $this->actingAs($this->manager)->post('/pos/customers/merge', ['keep' => $keep, 'merge' => $dupe])->assertSessionHasErrors('confirm');
+        DB::table('ra_customer_notify_prefs')->insert([
+            ['ra_shop_id' => $this->shop, 'ra_customer_id' => $keep, 'repair_email' => true, 'repair_sms' => true, 'repair_whatsapp' => false, 'created_at' => now(), 'updated_at' => now()],
+            ['ra_shop_id' => $this->shop, 'ra_customer_id' => $dupe, 'repair_email' => true, 'repair_sms' => false, 'repair_whatsapp' => true, 'created_at' => now(), 'updated_at' => now()],
+        ]);
         $this->actingAs($this->manager)->post('/pos/customers/merge', ['keep' => $keep, 'merge' => $dupe, 'confirm' => 1])->assertRedirect('/pos/customers/duplicates');
+        $prefs = DB::table('ra_customer_notify_prefs')->where('ra_shop_id', $this->shop)->get();
+        $this->assertCount(1, $prefs); // a channel turned off on either record stays off
+        $this->assertSame([$keep, 1, 0, 0], [(int) $prefs[0]->ra_customer_id, (int) $prefs[0]->repair_email, (int) $prefs[0]->repair_sms, (int) $prefs[0]->repair_whatsapp]);
 
         $this->assertSame($keep, (int) DB::table('ra_repairs')->where('id', $repair)->value('ra_customer_id'));
         $this->assertSame($keep, (int) DB::table('ra_sales')->where('id', $sale)->value('ra_customer_id'));

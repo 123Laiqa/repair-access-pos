@@ -20,7 +20,7 @@ final class RaCustomerMerge
         'ra_switch_invoices',
     ];
     /** Tables handled separately (one row per customer) or never touched by a merge. */
-    public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers'];
+    public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers', 'ra_customer_notify_prefs'];
     /** Other columns that point at ra_customers.id. */
     public const OTHER_COLUMNS = [['ra_catalog_buy_intakes', 'customer_id']];
 
@@ -161,6 +161,20 @@ final class RaCustomerMerge
                         DB::table('ra_customer_contact_prefs')->where('id', $other->id)->delete();
                     } else {
                         DB::table('ra_customer_contact_prefs')->where('id', $other->id)->update(['ra_customer_id' => $keepId, 'updated_at' => now()]);
+                    }
+                }
+            }
+            if (Schema::hasTable('ra_customer_notify_prefs')) {
+                $other = DB::table('ra_customer_notify_prefs')->where('ra_shop_id', $shop)->where('ra_customer_id', $mergeId)->first();
+                if ($other) {
+                    $mine = DB::table('ra_customer_notify_prefs')->where('ra_shop_id', $shop)->where('ra_customer_id', $keepId)->first();
+                    if ($mine) {
+                        // A channel turned off on either record stays off.
+                        DB::table('ra_customer_notify_prefs')->where('id', $mine->id)->update(['repair_email' => $mine->repair_email && $other->repair_email,
+                            'repair_sms' => $mine->repair_sms && $other->repair_sms, 'repair_whatsapp' => $mine->repair_whatsapp && $other->repair_whatsapp, 'updated_at' => now()]);
+                        DB::table('ra_customer_notify_prefs')->where('id', $other->id)->delete();
+                    } else {
+                        DB::table('ra_customer_notify_prefs')->where('id', $other->id)->update(['ra_customer_id' => $keepId, 'updated_at' => now()]);
                     }
                 }
             }

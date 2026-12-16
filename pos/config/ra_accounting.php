@@ -5,7 +5,7 @@ return [
     // secure-setup credentials exist (Q-POSACC-1). Xero first, QuickBooks afterwards (Q-POSACC-2).
     'providers' => [
         'xero' => ['name' => 'Xero', 'available' => false, 'note' => 'Available after testing with a Xero test organisation.'],
-        'quickbooks' => ['name' => 'QuickBooks Online', 'available' => false, 'note' => 'Planned after Xero.'],
+        'quickbooks' => ['name' => 'QuickBooks Online', 'available' => false, 'note' => 'Available once Repair Access has an Intuit developer app.'],
     ],
     // A simulated provider for staging and tests. It can never run in production.
     'simulated' => (bool) env('RA_ACCOUNTING_SIMULATED', false) && env('APP_ENV') !== 'production',
