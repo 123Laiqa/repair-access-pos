@@ -15,4 +15,14 @@ class SimulatedThemeGateway implements ThemeCheckoutGateway
         $ref = 'sim_'.bin2hex(random_bytes(12));
         return ['ref' => $ref, 'url' => route('ra.website.themes.test-pay', $ref)];
     }
+
+    public function lookup(string $ref): ?array
+    {
+        return null;
+    }
+
+    public function refund(object $order): string
+    {
+        return 'sim_refund_'.$order->id;
+    }
 }

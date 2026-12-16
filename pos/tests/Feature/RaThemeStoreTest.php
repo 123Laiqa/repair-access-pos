@@ -123,7 +123,7 @@ class RaThemeStoreTest extends TestCase
 
     public function test_premium_first_theme_adds_its_price_and_a_grant_removes_only_the_licence(): void
     {
-        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id);
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');
         $q = RaThemeStore::quote($this->shop, $this->t('gold-trade'));
         $this->assertSame([85000, 5000], array_column($q['lines'], 'pence'));
         $this->assertSame(90000, $q['total']);
@@ -144,16 +144,16 @@ class RaThemeStoreTest extends TestCase
         // Only Super Admin sets prices and grants.
         $this->actingAs($this->owner)->post('/admin/theme-catalogue/gold-trade/price', ['price' => '0'])->assertForbidden();
         $this->actingAs($this->owner)->post('/admin/theme-licences', ['shop' => $this->other, 'note' => 'x'])->assertForbidden();
-        $this->actingAs($this->admin)->post('/admin/theme-catalogue/gold-trade/price', ['price' => '20'])->assertSessionHas('message');
+        $this->actingAs($this->admin)->post('/admin/theme-catalogue/gold-trade/price', ['price' => '20', 'tier' => 'premium'])->assertSessionHas('message');
         $this->assertSame(2000, RaThemeStore::price('gold-trade'));
         $this->actingAs($this->admin)->get('/admin/theme-catalogue')->assertOk()->assertSee('Website licences')->assertSee('Sample Store Phones');
     }
 
-    public function test_switching_charges_the_new_design_price_only_and_releases_the_old_design(): void
+    public function test_switching_charges_the_new_design_only_and_earlier_designs_stay_reserved_with_free_switch_back(): void
     {
         RaThemeStore::grant($this->shop, $this->admin->id, 'Existing customer');
         RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('calm-retail'));
-        RaThemeStore::setPrice('gold-trade', 2000, $this->admin->id);
+        RaThemeStore::setPrice('gold-trade', 2000, $this->admin->id, 'premium');
         $q = RaThemeStore::quote($this->shop, $this->t('gold-trade'));
         $this->assertSame(['switch', 2000], [$q['kind'], $q['total']]);
         $this->assertSame(0, RaThemeStore::quote($this->shop, $this->t('calm-retail'))['total']);   // re-selecting your own design
@@ -163,13 +163,41 @@ class RaThemeStoreTest extends TestCase
         // While paying, the shop keeps its current design.
         $this->assertSame('calm-retail', DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->value('theme_slug'));
         $this->pay($this->owner, $ref);
-        $this->assertSame('gold-trade', DB::table('ra_theme_sites')->where('ra_shop_id', $this->shop)->value('theme_slug'));
-        $this->assertSame(['gold-trade'], DB::table('ra_theme_claims')->where('ra_shop_id', $this->shop)->pluck('theme_slug')->all());
+        $this->assertSame('gold-trade', RaThemeStore::active($this->shop));
+        $this->assertEqualsCanonicalizing(['calm-retail', 'gold-trade'], RaThemeStore::ownedSlugs($this->shop));
         $this->assertSame(1, DB::table('ra_frontend_sites')->where('ra_shop_id', $this->shop)->count());   // same site, not a second one
-        // The old design is back in the gallery for other shops.
-        $this->assertSame(0, RaThemeStore::quote($this->other, $this->t('calm-retail'))['total'] - 85000);
-        $this->buy($this->rival, 'calm-retail', 85000)->assertRedirect();
-        $this->assertSame('held', DB::table('ra_theme_claims')->where('theme_slug', 'calm-retail')->value('status'));
+
+        // The earlier design stays reserved: other shops see it as Sold and cannot buy it.
+        $this->actingAs($this->rival)->get('/pos/website/themes')->assertSee('Sold');
+        $this->buy($this->rival, 'calm-retail', 85000)->assertSessionHasErrors('theme');
+        // The owner switches back at no charge, with no new order.
+        $orders = DB::table('ra_theme_orders')->count();
+        $this->actingAs($this->owner)->get('/pos/website/themes')->assertSee('Switch back to this design')->assertSee('Yours · on your site');
+        $this->actingAs($this->owner)->get('/pos/website/themes/calm-retail/1.0.0/use')->assertSee('Switching back to it is free')->assertSee('Switch back (free)');
+        $this->buy($this->owner, 'calm-retail', 0)->assertRedirect(route('ra.website.themes'))->assertSessionHas('message');
+        $this->assertSame('calm-retail', RaThemeStore::active($this->shop));
+        $this->assertSame($orders, DB::table('ra_theme_orders')->count());
+        $this->assertSame(1, DB::table('ra_website_licences')->count());
+    }
+
+    public function test_standard_and_premium_sections_and_unpriced_premium_cannot_be_bought(): void
+    {
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');
+        $page = $this->actingAs($this->owner)->get('/pos/website/themes')->assertOk()->assertSee('Standard designs (2)')->assertSee('Premium designs (1)')
+            ->assertSee('Premium design £50.00');
+        $html = $page->getContent();
+        $this->assertGreaterThan(strpos($html, 'Premium designs'), strpos($html, 'data-theme="gold-trade"'));
+        $this->assertLessThan(strpos($html, 'Premium designs'), strpos($html, 'data-theme="calm-retail"'));
+        // A standard design never costs more than the licence, whatever price is stored.
+        RaThemeStore::setPrice('calm-retail', 9900, $this->admin->id, 'standard');
+        $this->assertSame(85000, RaThemeStore::quote($this->shop, $this->t('calm-retail'))['total']);
+        // Premium with no price: listed as coming soon, refused at checkout.
+        DB::table('ra_theme_prices')->where('slug', 'gold-trade')->update(['price_pence' => 0]);
+        $this->actingAs($this->owner)->get('/pos/website/themes')->assertSee('price coming soon');
+        $this->assertSame('unavailable', RaThemeStore::quote($this->shop, $this->t('gold-trade'))['kind']);
+        $this->buy($this->owner, 'gold-trade')->assertSessionHasErrors('theme');
+        $this->expectException(ValidationException::class);
+        RaThemeStore::setPrice('gold-trade', 0, $this->admin->id, 'premium');
     }
 
     public function test_failed_or_expired_payment_releases_the_design_and_a_late_payment_never_double_sells(): void
@@ -228,7 +256,7 @@ class RaThemeStoreTest extends TestCase
         RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('bright-repair'));
         RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('calm-retail'));
         $this->assertFalse(DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->exists());
-        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id);
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');
         $this->buy($this->owner, 'gold-trade', 85000)->assertSessionHasErrors('theme');   // saw £850, it is now £900
         $this->assertFalse(DB::table('ra_theme_orders')->where('theme_slug', 'gold-trade')->exists());
     }

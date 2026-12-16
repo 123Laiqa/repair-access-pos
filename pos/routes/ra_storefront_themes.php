@@ -28,6 +28,7 @@ Route::middleware('auth')->prefix('pos/website/themes')->group(function () {
     Route::get('/checkout/{ref}', [T::class, 'testPay'])->where('ref', 'sim_[a-f0-9]{24}')->name('ra.website.themes.test-pay');
     Route::post('/checkout/{ref}', [T::class, 'testPayResult'])->middleware('throttle:20,1')->where('ref', 'sim_[a-f0-9]{24}')->name('ra.website.themes.test-pay.result');
     Route::post('/checkout/{ref}/cancel', [T::class, 'cancelCheckout'])->where('ref', 'sim_[a-f0-9]{24}')->name('ra.website.themes.checkout.cancel');
+    Route::get('/checkout-return', [T::class, 'checkoutReturn'])->middleware('throttle:30,1')->name('ra.website.themes.return');
     Route::get('/go-live', [T::class, 'goLiveForm'])->middleware('throttle:20,1')->name('ra.website.themes.golive');
     Route::post('/go-live', [T::class, 'goLive'])->middleware('throttle:10,1')->name('ra.website.themes.golive.submit');
     Route::post('/go-live/rollback', [T::class, 'goLiveRollback'])->middleware('throttle:10,1')->name('ra.website.themes.golive.rollback');
@@ -52,4 +53,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/admin/theme-catalogue/{slug}/price', [\App\Http\Controllers\RaThemeCatalogueController::class, 'price'])
         ->where('slug', '[a-z0-9][a-z0-9-]{1,58}')->name('ra.admin.theme-catalogue.price');
     Route::post('/admin/theme-licences', [\App\Http\Controllers\RaThemeCatalogueController::class, 'grant'])->name('ra.admin.theme-licences.grant');
+    Route::post('/admin/theme-catalogue/{slug}/check', [\App\Http\Controllers\RaThemeCatalogueController::class, 'check'])->middleware('throttle:30,1')
+        ->where('slug', '[a-z0-9][a-z0-9-]{1,58}')->name('ra.admin.theme-catalogue.check');
+    Route::post('/admin/theme-orders/{order}/refund', [\App\Http\Controllers\RaThemeCatalogueController::class, 'refund'])->middleware('throttle:10,1')
+        ->whereNumber('order')->name('ra.admin.theme-orders.refund');
+    Route::post('/admin/theme-gallery-roles', [\App\Http\Controllers\RaThemeCatalogueController::class, 'roleGrant'])->name('ra.admin.theme-roles.grant');
+    Route::post('/admin/theme-gallery-roles/{user}/remove', [\App\Http\Controllers\RaThemeCatalogueController::class, 'roleRevoke'])
+        ->whereNumber('user')->name('ra.admin.theme-roles.revoke');
 });

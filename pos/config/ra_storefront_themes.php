@@ -16,8 +16,10 @@ return [
     'store_enabled' => (bool) env('RA_THEME_STORE_ENABLED', false),
     'licence_pence' => 85000,                       // one website licence per shop, includes one standard design
     'hold_minutes' => (int) env('RA_THEME_HOLD_MINUTES', 30),
-    // Payment gateway for the Theme Store. Only "simulated" (staging test payments) exists; no live charging.
-    'gateway' => env('RA_THEME_GATEWAY', 'simulated'),
+    // Payment gateway for the Theme Store: "simulated" (staging test page) or "stripe" (Checkout on the platform account).
+    'gateway' => env('RA_THEME_GATEWAY', 'simulated'),   // simulated | stripe (uses Super Admin → Platform Stripe keys)
+    // Product owner's go-ahead for LIVE theme charging. Test keys work without it; live keys are refused until it is true.
+    'live_payments' => (bool) env('RA_THEME_LIVE_PAYMENTS', false),
     // Owner-only "Go live on my main domain". Checks DNS, ownership and SSL before switching; off by default.
     'golive_enabled' => (bool) env('RA_THEME_GOLIVE_ENABLED', false),
     'server_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_THEME_SERVER_IPS', ''))))),

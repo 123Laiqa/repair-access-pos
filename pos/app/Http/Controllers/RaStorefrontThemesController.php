@@ -249,6 +249,7 @@ final class RaStorefrontThemesController extends Controller
             }
             $out = RaThemeStore::checkout((int) $u->ra_shop_id, $u->id, $t);
             if ($out['url']) return redirect()->away($out['url']);
+            if ($quote['kind'] === 'same') return redirect()->route('ra.website.themes')->with('message', '“'.$t['name'].'” is back on your theme site. No charge: it is one of your designs.');
             $site = DB::table('ra_theme_sites')->where('ra_shop_id', $u->ra_shop_id)->first();
             return redirect()->route('ra.website.themes')->with('message', '“'.$t['name'].'” is installed on your theme site '.($site->subdomain ?? '')
                 .'. Your main website has not changed.');
@@ -289,6 +290,29 @@ final class RaStorefrontThemesController extends Controller
             'needs_refund', 'already_needs_refund' => 'The design was taken by another shop before payment finished. Support will refund you; nothing was installed.',
             'duplicate' => 'That payment result was already received.',
             default => 'Payment result recorded.',
+        };
+        return redirect()->route('ra.website.themes')->with('message', $msg);
+    }
+
+    /** Back from the payment provider (Stripe success or cancel page). Never trusts the URL: it asks the provider. */
+    public function checkoutReturn(Request $r)
+    {
+        $u = $this->owner($r);
+        abort_unless(RaThemeStore::enabled(), 404);
+        $shop = (int) $u->ra_shop_id;
+        $orderId = (int) $r->query('order');
+        $o = DB::table('ra_theme_orders')->where('id', $orderId)->where('ra_shop_id', $shop)->first();
+        abort_unless($o, 404);
+        if ($r->boolean('cancelled')) {
+            RaThemeStore::cancel($orderId);
+            return redirect()->route('ra.website.themes')->with('message', 'Payment cancelled. Nothing was charged and the design is back in the gallery.');
+        }
+        $status = RaThemeStore::confirmReturn($shop, $orderId, $r->query('ref') ? (string) $r->query('ref') : null);
+        $msg = match ($status) {
+            'paid' => 'Payment received. Your design is installed on your theme site. Your main website has not changed.',
+            'failed', 'expired' => 'The payment did not go through. Nothing was charged and the design is back in the gallery.',
+            'needs_refund', 'refunded' => 'The design was taken by another shop before your payment finished. You will be refunded in full.',
+            default => 'We are waiting for the payment confirmation. This page updates once it arrives; you will not be charged twice.',
         };
         return redirect()->route('ra.website.themes')->with('message', $msg);
     }

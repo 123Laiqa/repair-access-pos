@@ -115,6 +115,8 @@ final class RaStorefrontThemes
                 fn ($v) => is_string($v) && preg_match('/^--[a-z][a-z0-9-]{0,30}$/', $v)),
             'thumbnail' => preg_match('/^[a-z0-9-]+\.(png|jpg|webp)$/', (string) ($m['thumbnail'] ?? '')) ? (string) $m['thumbnail'] : null,
             'thumbnail_mobile' => preg_match('/^[a-z0-9-]+\.(png|jpg|webp)$/', (string) ($m['thumbnail_mobile'] ?? '')) ? (string) $m['thumbnail_mobile'] : null,
+            // Theme Store section by default (Super Admin can change it): standard (included) or premium (priced).
+            'tier' => ($m['tier'] ?? '') === 'premium' ? 'premium' : 'standard',
             // Optional look-only layer on a core template (see _skin-base.css).
             'skin' => isset(self::CORE[$template]) && preg_match('/^[a-z0-9-]+\.css$/', (string) ($m['skin'] ?? '')) ? (string) $m['skin'] : null,
         ];
