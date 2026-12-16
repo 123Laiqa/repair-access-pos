@@ -33,7 +33,7 @@ Collect the full price of the replacement below. The original return and this ne
 @endif
 <hr class="separator"><h2>2. Add items</h2>
 <div class="panel" style="padding:16px;margin:12px 0" aria-label="Find a product">
-<div class="field"><label for="ra-cart-search">Search or scan a product</label><input type="search" id="ra-cart-search" maxlength="180" autocomplete="off" placeholder="Name, SKU, barcode or full IMEI / serial" aria-describedby="ra-cart-search-help ra-cart-search-status" @disabled($branches->isEmpty())></div>
+<div class="field"><label for="ra-cart-search">Search or scan a product</label><input type="search" id="ra-cart-search" data-camera-scan="enter" maxlength="180" autocomplete="off" placeholder="Name, SKU, barcode or full IMEI / serial" aria-describedby="ra-cart-search-help ra-cart-search-status" @disabled($branches->isEmpty())></div>
 <div class="quick"><button class="btn soft small" type="button" id="ra-cart-search-button">Find product</button><label class="check-row"><input type="checkbox" id="ra-cart-scan"> Scanner mode</label><button class="btn light small" type="button" id="ra-cart-search-clear">Clear search</button></div>
 <p class="field-help" id="ra-cart-search-help">Search the selected branch. Scanner mode adds one exact, available match on Enter. Wait for the item to be added before scanning the next code.</p>
 <p class="tiny" id="ra-cart-search-status" role="status" aria-live="polite">Choose a branch to search its stock.</p>
@@ -41,7 +41,7 @@ Collect the full price of the replacement below. The original return and this ne
 </div>
 @unless($exchangeContext ?? null)
 <details class="panel" style="padding:16px;margin:12px 0" id="ra-bulk-imei"><summary><strong>Paste or scan several IMEIs</strong></summary>
-<div class="field" style="margin-top:12px"><label for="ra-bulk-serials">IMEIs or serials (one per line, up to 50)</label><textarea id="ra-bulk-serials" rows="5" maxlength="8000" autocomplete="off" spellcheck="false" placeholder="Scan each device, or paste a list" aria-describedby="ra-bulk-help ra-bulk-status"></textarea></div>
+<div class="field" style="margin-top:12px"><label for="ra-bulk-serials">IMEIs or serials (one per line, up to 50)</label><textarea id="ra-bulk-serials" data-camera-scan rows="5" maxlength="8000" autocomplete="off" spellcheck="false" placeholder="Scan each device, or paste a list" aria-describedby="ra-bulk-help ra-bulk-status"></textarea></div>
 <p class="field-help" id="ra-bulk-help">Each IMEI is checked against the selected branch. Nothing is held until the sale is completed.</p>
 <div class="quick"><button class="btn soft small" type="button" id="ra-bulk-check">Check IMEIs</button><button class="btn small" type="button" id="ra-bulk-add" hidden>Add ready devices</button><button class="btn light small" type="button" id="ra-bulk-clear">Clear list</button></div>
 <p class="tiny" id="ra-bulk-status" role="status" aria-live="polite"></p>
@@ -67,7 +67,7 @@ Collect the full price of the replacement below. The original return and this ne
 @php $restOptions = ['' => 'Nothing left to pay', 'cash' => 'Cash', 'card_recorded' => 'Card — recorded', 'bank_transfer_recorded' => 'Bank transfer — recorded']; @endphp
 @if($tenderOptions['gift_card'] ?? false)
 <fieldset id="ra-gift-box" class="panel" style="padding:16px;margin:12px 0" hidden disabled><legend>Gift card</legend>
-<div class="form-grid"><div class="field"><label for="ra-gift-code">Gift card code *</label><input name="gift_card_code" id="ra-gift-code" maxlength="40" autocomplete="off" value="{{ old('gift_card_code') }}" placeholder="Scan or type the card code"></div>
+<div class="form-grid"><div class="field"><label for="ra-gift-code">Gift card code *</label><input name="gift_card_code" id="ra-gift-code" data-camera-scan maxlength="40" autocomplete="off" value="{{ old('gift_card_code') }}" placeholder="Scan or type the card code"></div>
 <div class="field"><label>&nbsp;</label><button type="button" class="btn soft small" id="ra-gift-check">Check balance</button></div></div>
 <p class="tiny" id="ra-gift-status" role="status" aria-live="polite">The card pays as much of the total as its balance allows.</p>
 <div class="field"><label for="ra-gift-rest">Pay any remainder by</label><select name="gift_card_rest_method" id="ra-gift-rest">@foreach($restOptions as $v => $l)<option value="{{ $v }}" @selected((string)old('gift_card_rest_method') === (string)$v)>{{ $l }}</option>@endforeach</select><small class="field-help">If the card balance is lower than the total, choose how the rest is paid.</small></div>

@@ -1,0 +1,6 @@
+<!doctype html><html><body>
+<label for="s">Search or scan</label><input id="s" data-camera-scan="enter">
+<textarea id="t" data-camera-scan></textarea>
+<script>window.enters=0;document.getElementById('s').addEventListener('keydown',e=>{if(e.key==='Enter')window.enters++;});</script>
+<script src="js/ra-camera-scan.js" data-zxing="js/vendor/zxing/zxing-0.21.3.min.js" defer></script>
+</body></html>

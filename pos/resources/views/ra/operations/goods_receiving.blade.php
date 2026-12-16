@@ -18,7 +18,7 @@
 @if($o->status==='submitted' && $left>0)
 <form method="post" action="{{ route('ra.grn.receive',$o->id) }}">@csrf<input type="hidden" name="line_id" value="{{ $line->id }}"><input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
 <label>Quantity to receive<input type="number" name="quantity" min="1" max="{{ $line->serialized ? 1 : min(10000,$left) }}" value="1" required></label>
-@if($line->serialized)<label>IMEI / serial<input name="serial" maxlength="120" required placeholder="Unique IMEI or serial"></label><p class="tiny">Record each tracked device separately.</p>@endif
+@if($line->serialized)<label>IMEI / serial<input data-camera-scan name="serial" maxlength="120" required placeholder="Unique IMEI or serial"></label><p class="tiny">Record each tracked device separately.</p>@endif
 <button class="btn small" type="submit" onclick="return confirm('Confirm physical receipt and add stock?')">Confirm receipt</button></form>
 @else<span class="muted">{{ $left === 0 ? 'Fully received' : 'No receipt action' }}</span>@endif</td></tr>
 @endforeach

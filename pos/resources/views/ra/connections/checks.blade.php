@@ -9,7 +9,7 @@
 @if($result)<div class="alert {{ $result->result === 'clear' ? 'success' : 'warning' }}" role="status"><strong>{{ \App\Services\Connections\RaDeviceChecks::RESULTS[$result->result] }}</strong>
 <div>IMEI {{ $result->imei }}@if($result->provider_reference) · reference {{ $result->provider_reference }}@endif</div></div>@endif
 <div class="card"><form method="POST" action="{{ route('ra.device-checks.run') }}">@csrf
-<div class="field"><label for="imei">IMEI (dial *#06# on the phone)</label><input id="imei" name="imei" required maxlength="30" inputmode="numeric" autocomplete="off" value="{{ old('imei') }}"></div>
+<div class="field"><label for="imei">IMEI (dial *#06# on the phone)</label><input data-camera-scan id="imei" name="imei" required maxlength="30" inputmode="numeric" autocomplete="off" value="{{ old('imei') }}"></div>
 <div class="field"><label for="reason">Why</label><select id="reason" name="reason">@foreach(\App\Services\Connections\RaDeviceChecks::REASONS as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
 <div class="field"><label for="branch">Branch</label><select id="branch" name="branch_id">@foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
 <div class="field"><label for="repair">Repair number (optional)</label><input id="repair" name="repair" maxlength="20" placeholder="RA-R1234"></div>

@@ -15,7 +15,7 @@
 @php $done=$receipts->where('ra_purchase_order_line_id',$line->id)->sum('quantity');$reserved=$rmas->where('ra_purchase_order_line_id',$line->id)->whereIn('status',['requested','approved','dispatched'])->sum('quantity'); @endphp
 @if($done>$reserved)<option value="{{ $line->id }}">{{ $line->product_name }} / {{ $line->sku }} — received {{ $done }}, available to return {{ $done-$reserved }}{{ $line->serialized?' (serialized)':'' }}</option>@endif
 @endforeach</select></label>
-<p><label>Quantity <input type="number" name="quantity" min="1" max="10000" value="1" required style="width:90px;padding:8px"></label> <label>IMEI / serial (only for serialized products) <input name="serial" maxlength="120" placeholder="Exact received serial" style="padding:8px"></label></p>
+<p><label>Quantity <input type="number" name="quantity" min="1" max="10000" value="1" required style="width:90px;padding:8px"></label> <label>IMEI / serial (only for serialized products) <input data-camera-scan name="serial" maxlength="120" placeholder="Exact received serial" style="padding:8px"></label></p>
 <p><label>Reason <input name="reason" required minlength="5" maxlength="1000" placeholder="Damaged on arrival, wrong item..." style="width:100%;padding:9px"></label></p>
 <button type="submit">Request RMA (no stock change)</button>
 </form>
