@@ -29,7 +29,7 @@
       <div class="field"><label for="advanced_customer">Customer *</label><select id="advanced_customer" required name="customer_id"><option value="">Choose customer</option>@foreach($customers as $c)<option value="{{ $c->id }}" @selected(old('customer_id')==$c->id)>{{ $c->name }} — {{ $c->phone }}</option>@endforeach</select></div>
       <div class="field"><label for="advanced_brand">Device brand *</label><input id="advanced_brand" required maxlength="100" name="device_brand" value="{{ old('device_brand') }}"></div>
       <div class="field"><label for="advanced_model">Device model *</label><input id="advanced_model" required maxlength="130" name="device_model" value="{{ old('device_model') }}"></div>
-      <div class="field"><label for="advanced_imei">IMEI / Serial (optional)</label><input id="advanced_imei" maxlength="120" name="imei_serial" value="{{ old('imei_serial') }}"></div>
+      <div class="field"><label for="advanced_imei">IMEI / Serial (optional)</label><input data-camera-scan id="advanced_imei" maxlength="120" name="imei_serial" value="{{ old('imei_serial') }}"></div>
       <div class="field"><label for="advanced_quote">Quote (£)</label><input id="advanced_quote" required name="quote" value="{{ old('quote','0.00') }}" inputmode="decimal"></div>
       <div class="field"><label for="advanced_assigned">Technician (optional)</label><select id="advanced_assigned" name="assigned_to"><option value="">Unassigned</option>@foreach($technicians as $t)<option value="{{ $t->id }}" @selected(old('assigned_to')==$t->id)>{{ $t->name }}</option>@endforeach</select></div>
       <div class="field"><label for="advanced_due">Due date (optional)</label><input id="advanced_due" type="date" name="due_date" value="{{ old('due_date') }}"></div>

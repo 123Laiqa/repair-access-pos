@@ -79,7 +79,7 @@
 <div class="field"><label>Brand</label><input name="brand" placeholder="Apple, Samsung, Anker"></div>
 <div class="field"><label>Product name *</label><input name="name" required placeholder="iPhone 16 Pro 256GB Grade A"></div>
 <div class="field"><label>SKU *</label><input name="sku" required placeholder="IP16P-256-BLK-A"></div>
-<div class="field"><label>Barcode</label><input name="barcode"></div>
+<div class="field"><label>Barcode</label><input data-camera-scan name="barcode"></div>
 <div class="field" data-kind="buy"><label>Grade</label><select name="grade"><option value="">Not applicable</option>@foreach(['New','A','B','C','D','Refurbished'] as $g)<option>{{ $g }}</option>@endforeach</select></div>
 <div class="field" data-kind="buy"><label>Condition</label><input name="condition" placeholder="Excellent, Good, Open box"></div>
 <div class="field"><label>Colour</label><input name="colour" placeholder="Black"></div>
@@ -128,7 +128,7 @@
 <div class="field"><label for="intake-email">Email (optional)</label><input id="intake-email" name="new_email" type="email" maxlength="255" value="{{ $buybackValue('new_email') }}"></div>
 </fieldset>
 <div class="field"><label for="intake-branch">Receiving branch *</label><select id="intake-branch" name="branch_id" required><option value="">Select branch</option>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected(($buybackValue('branch_id') ?: ($branches->contains('id',(int)request('branch')) ? (string)(int)request('branch') : '')) === (string)$branch->id)>{{ $branch->name }}</option>@endforeach</select></div>
-<div class="field"><label for="intake-serial">IMEI / serial *</label><input id="intake-serial" name="serial" required maxlength="120" value="{{ $buybackValue('serial') }}"></div>
+<div class="field"><label for="intake-serial">IMEI / serial *</label><input data-camera-scan id="intake-serial" name="serial" required maxlength="120" value="{{ $buybackValue('serial') }}"></div>
 <div class="field"><label for="intake-valuation">Trade-in condition</label>
 <select id="intake-valuation" name="trade_valuation_id" data-previous="{{ $buybackValue('trade_valuation_id') }}" aria-describedby="intake-offer-help"><option value="">Enter an agreed price</option></select>
 <small id="intake-offer-help" aria-live="polite">Choose a device to see its priced conditions.</small></div>

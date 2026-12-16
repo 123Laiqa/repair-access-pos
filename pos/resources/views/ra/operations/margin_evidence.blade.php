@@ -43,7 +43,7 @@
 <label>Purchase date<input type="date" name="purchase_date" required max="{{ now()->toDateString() }}" style="display:block;width:100%;padding:9px"></label>
 <label>Purchase cost (pence)<input type="number" min="0" name="purchase_pence" required style="display:block;width:100%;padding:9px"></label>
 <label>Proposed / recorded sale (pence, optional)<input type="number" min="0" name="proposed_sale_pence" style="display:block;width:100%;padding:9px"></label>
-<label>IMEI / serial (optional)<input name="serial" maxlength="120" style="display:block;width:100%;padding:9px"></label>
+<label>IMEI / serial (optional)<input data-camera-scan name="serial" maxlength="120" style="display:block;width:100%;padding:9px"></label>
 <label>Existing Buy From Us intake ID (optional)<input type="number" min="1" name="ra_catalog_buy_intake_id" style="display:block;width:100%;padding:9px"></label>
 <label>Existing sale line ID (optional; quantity 1)<input type="number" min="1" name="ra_sale_line_id" style="display:block;width:100%;padding:9px"></label>
 </div><p><label>Notes <textarea name="notes" maxlength="1000" rows="2" style="display:block;width:100%"></textarea></label></p>

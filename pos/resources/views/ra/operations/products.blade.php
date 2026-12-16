@@ -10,7 +10,7 @@
 <div class="field"><label>Product name *</label><input required name="name" value="{{ old('name') }}"></div>
 <div class="field"><label>SKU *</label><input required name="sku" value="{{ old('sku') }}"></div>
 <div class="field"><label>Category</label><input name="category" value="{{ old('category') }}"></div>
-<div class="field"><label>Barcode</label><input name="barcode" value="{{ old('barcode') }}"></div>
+<div class="field"><label>Barcode</label><input data-camera-scan name="barcode" value="{{ old('barcode') }}"></div>
 <div class="field"><label>Retail price (£, VAT-inclusive) *</label><input name="price" required inputmode="decimal" value="{{ old('price','0.00') }}"></div>
 <div class="field"><label for="new-website-price">Website price (£, optional)</label><input id="new-website-price" name="website_price" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" value="{{ old('website_price') }}"><small>Leave blank to use the retail price online.</small></div>
 <div class="field"><label for="new-trade-price">Trade price (£, optional)</label><input id="new-trade-price" name="trade_price" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" value="{{ old('trade_price') }}"><small>Price shown to trade customers.</small></div>
@@ -31,7 +31,7 @@
 <div class="field"><label>SKU</label><input required name="sku" value="{{ $p->sku }}"></div>
 <div class="field"><label>Category</label><input name="category" value="{{ $p->category }}"></div>
 @if(\Illuminate\Support\Facades\Schema::hasColumn('ra_products','product_line'))<div class="field"><label for="line-{{ $p->id }}">Sold as</label><select id="line-{{ $p->id }}" name="product_line"><option value="">Work it out (tracked = device)</option>@foreach(['part' => 'Part', 'accessory' => 'Accessory', 'device' => 'Device'] as $k => $n)<option value="{{ $k }}" @selected(($p->product_line ?? null) === $k)>{{ $n }}</option>@endforeach</select><small>Used by the Parts, Accessories and Device sales switches.</small></div>@endif
-<div class="field"><label>Barcode</label><input name="barcode" value="{{ $p->barcode }}"></div>
+<div class="field"><label>Barcode</label><input data-camera-scan name="barcode" value="{{ $p->barcode }}"></div>
 <div class="field"><label>Retail price £</label><input name="price" value="{{ number_format($p->price_pence/100,2,'.','') }}" required></div>
 <div class="field"><label for="website-price-{{ $p->id }}">Website price (£, optional)</label><input id="website-price-{{ $p->id }}" name="website_price" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" value="{{ isset($p->website_price_pence) ? number_format($p->website_price_pence / 100, 2, '.', '') : '' }}"><small>Leave blank to use the retail price online.</small></div>
 <input type="hidden" name="previous_website_price_pence" value="{{ $p->website_price_pence ?? '' }}">
@@ -58,7 +58,7 @@
 </select></div>
 <div class="field"><label>Quantity change *</label><input name="change" type="number" required min="-10000" max="10000" step="1" placeholder="{{ $p->serialized ? '+1 or -1' : '+5 or -2' }}">
 <small class="field-help">{{ $p->serialized ? 'IMEI-tracked device: one unit at a time (+1 or -1).' : 'Example: to increase stock from 2 to 5 enter +3. To remove two, enter -2.' }}</small></div>
-<div class="field"><label>IMEI {{ $p->serialized ? '*' : '(not required)' }}</label><input name="serial" maxlength="120" @if($p->serialized) required @endif @disabled(!$p->serialized) placeholder="{{ $p->serialized ? 'IMEI or manufacturer serial' : 'Only for tracked units' }}"></div>
+<div class="field"><label>IMEI {{ $p->serialized ? '*' : '(not required)' }}</label><input data-camera-scan name="serial" maxlength="120" @if($p->serialized) required @endif @disabled(!$p->serialized) placeholder="{{ $p->serialized ? 'IMEI or manufacturer serial' : 'Only for tracked units' }}"></div>
 <div class="field"><label>Reason *</label><select name="reason" required>
 <option value="correction">Stock correction</option>
 <option value="purchase">Goods received</option>

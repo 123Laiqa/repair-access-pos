@@ -15,7 +15,7 @@
 <div class="field"><label>Branch *</label><select name="ra_branch_id" required><option value="">Choose permitted branch</option>@foreach($branchRows as $b)<option value="{{ $b->id }}" @selected(old('ra_branch_id') == $b->id)>{{ $b->name }}</option>@endforeach</select></div>
 <div class="field"><label>Brand *</label><input name="device_brand" maxlength="100" value="{{ old('device_brand') }}" required></div>
 <div class="field"><label>Model *</label><input name="device_model" maxlength="130" value="{{ old('device_model') }}" required></div>
-<div class="field"><label>IMEI / serial (optional)</label><input name="imei_serial" maxlength="120" value="{{ old('imei_serial') }}"></div>
+<div class="field"><label>IMEI / serial (optional)</label><input data-camera-scan name="imei_serial" maxlength="120" value="{{ old('imei_serial') }}"></div>
 <div class="field"><label>Notes (optional)</label><input name="notes" maxlength="1500" value="{{ old('notes') }}"></div></div>
 <p class="sub">A non-empty serial must be unique in your shop. Registration does not change repair or stock records.</p><button type="submit" class="btn btn-primary">Register customer device</button>
 </form>@endif</div>
