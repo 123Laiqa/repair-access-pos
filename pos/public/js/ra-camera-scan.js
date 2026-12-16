@@ -113,7 +113,9 @@
     }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    if (input.dataset.cameraScan === 'enter') {
+    if (input.dataset.cameraScan === 'submit' && input.form) {
+      if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
+    } else if (input.dataset.cameraScan === 'enter') {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
     }
     if (navigator.vibrate) navigator.vibrate(60);
