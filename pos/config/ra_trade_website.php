@@ -11,4 +11,7 @@ return [
     // Later batches in the same spec (not built yet; listed so the flag names are settled):
     //   parts catalogue on the storefront, trade accounts, trade prices, trade checkout.
     'parts_section_enabled' => (bool) env('RA_TRADE_PARTS_SECTION_ENABLED', false),
+    // Batch 2: trade account applications from website accounts, trade prices (ex VAT, from the POS price
+    // list, quantity breaks, minimum order) and pay-on-account trade orders into the POS.
+    'accounts_enabled' => (bool) env('RA_TRADE_ACCOUNTS_ENABLED', false),
 ];
