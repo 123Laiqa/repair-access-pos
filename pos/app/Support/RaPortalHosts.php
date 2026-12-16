@@ -62,6 +62,21 @@ final class RaPortalHosts
         return $request->is('newsletter/unsubscribe/*', 'trade-invite/*');
     }
 
+    public static function machineEndpointsOnServiceHosts(): bool
+    {
+        return self::enabled() && config('ra_portals.machine_endpoints_on_service_hosts') === true;
+    }
+
+    /**
+     * Machine endpoints that sit outside api/v1 and belong to no portal: the Zapier app's API and Meta's
+     * WhatsApp webhook. Both are called by another system, carry no session, and keep their own feature
+     * gate and token or signature check, so the only question the split raises is which host answers them.
+     */
+    public static function machineEndpointPath(Request $request): bool
+    {
+        return $request->is('api/zapier/v1/*', 'hooks/whatsapp');
+    }
+
     /** The staff portal host, or '' when it is unset or malformed. */
     private static function validStaffHost(): string
     {

@@ -45,7 +45,10 @@ final class RaPortalBoundary
         if ($portal === null && $request->is('storefront/account/*')) {
             return $next($request);
         }
-        if ($request->is('api/v1/*', 'payments/*')) {
+        // api/zapier/v1/* and hooks/whatsapp are machine endpoints outside api/v1: with the portals split
+        // they match no portal's paths and so reach no host. Behind the flag they follow the api/v1 rule.
+        if ($request->is('api/v1/*', 'payments/*')
+            || (RaPortalHosts::machineEndpointsOnServiceHosts() && RaPortalHosts::machineEndpointPath($request))) {
             abort_unless($serviceOrigin, 404);
             return $next($request);
         }

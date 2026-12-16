@@ -18,5 +18,12 @@ return [
     // operator portals only serve their own paths. On, they are served on the staff address and links
     // built outside a request point there instead of at APP_URL. Off by default: nothing changes.
     'customer_links_on_staff_host' => env('RA_CUSTOMER_LINKS_ON_STAFF_HOST', false),
+    // Machine endpoints that are not under api/v1: the Zapier app's API (api/zapier/v1/*) and Meta's
+    // WhatsApp webhook (hooks/whatsapp). With the portals split these reach no host - they are not under
+    // pos/ or admin/, so both portals 404 them, and the api/v1 rule above does not match their paths. On,
+    // they follow the same rule as api/v1: served on a RA_SERVICE_HOSTS origin only, 404 everywhere else.
+    // Off by default, and inert unless RA_SERVICE_HOSTS is also set. Each endpoint keeps its own gate
+    // (RA_ZAPIER, RA_WHATSAPP) and its own token or signature check; this only decides which host answers.
+    'machine_endpoints_on_service_hosts' => env('RA_MACHINE_ENDPOINTS_ON_SERVICE_HOSTS', false),
     'service_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_SERVICE_HOSTS', ''))))),
 ];
