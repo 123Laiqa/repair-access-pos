@@ -295,3 +295,4 @@ require __DIR__ . '/ra_google_calendar.php';
 require __DIR__ . '/ra_whatsapp.php';
 require __DIR__ . '/ra_zapier.php';
 require __DIR__ . '/ra_customer_notify.php';
+require __DIR__ . '/ra_repair_photos.php';

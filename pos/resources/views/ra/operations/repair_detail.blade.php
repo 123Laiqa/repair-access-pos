@@ -9,6 +9,7 @@
 @endif
 @if(\App\Services\RaRepairAftercare::anyOn() && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))<a href="{{ route('ra.aftercare.repair', $ticket->id) }}" class="btn light">Passcode, forms and review</a>@endif
 @php $raShopNow = (int) auth()->user()->ra_shop_id; @endphp
+@if(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true) && \App\Services\RaRepairPhotos::available())<a href="{{ route('ra.photos.repair', $ticket->id) }}" class="btn light">Device photos</a>@endif
 @if(in_array(auth()->user()->ra_role, ['owner','manager','technician'], true) && app(\App\Services\RaDiagnosticImports::class)->enabled($raShopNow))
 <a href="{{ route('ra.diagnostics.index', ['repair' => $ticket->id]) }}" class="btn light">Diagnostics reports</a>
 @endif
