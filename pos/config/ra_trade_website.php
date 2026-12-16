@@ -1,0 +1,14 @@
+<?php
+
+/*
+ * Trade website (16 Dec 2026). Everything is off by default: while off, the storefront carries
+ * none of the keys below and behaves exactly as it does today (Repair / Buy / Sell / Accessories,
+ * retail prices only). See docs/specs/trade-website-gaps-20261216.md for the full batch.
+ */
+return [
+    // Publish websiteSections in the storefront payload so a shop can hide a storefront section.
+    'enabled' => (bool) env('RA_TRADE_WEBSITE_ENABLED', false),
+    // Later batches in the same spec (not built yet; listed so the flag names are settled):
+    //   parts catalogue on the storefront, trade accounts, trade prices, trade checkout.
+    'parts_section_enabled' => (bool) env('RA_TRADE_PARTS_SECTION_ENABLED', false),
+];

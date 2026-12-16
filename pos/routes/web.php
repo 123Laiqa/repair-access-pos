@@ -299,3 +299,4 @@ require __DIR__ . '/ra_repair_photos.php';
 require __DIR__ . '/ra_stocktake.php';
 require __DIR__ . '/ra_refurb.php';
 require __DIR__ . '/ra_supplier_catalogue.php';
+require __DIR__ . '/ra_trade_website.php';
