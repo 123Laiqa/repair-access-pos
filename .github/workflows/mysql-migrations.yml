@@ -1,0 +1,60 @@
+# Migrations against MySQL and MariaDB with production's strict settings (handover gotcha 2, 16 Dec 2026).
+# The PHPUnit suite runs on SQLite and cannot see these failures.
+name: MySQL migrations
+
+on:
+  push:
+    paths: ['pos/database/migrations/**', 'pos/tools/ci/**', '.github/workflows/mysql-migrations.yml']
+  pull_request:
+    paths: ['pos/database/migrations/**', 'pos/tools/ci/**', '.github/workflows/mysql-migrations.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - db: mysql
+            image: mysql:8.0
+            env: MYSQL_ROOT_PASSWORD
+            # explicit_defaults_for_timestamp off reproduces the "second TIMESTAMP NOT NULL" refusal.
+            args: --explicit-defaults-for-timestamp=0 --sql-mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+          - db: mariadb
+            image: mariadb:10.6
+            env: MARIADB_ROOT_PASSWORD
+            args: --sql-mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Start ${{ matrix.image }}
+        run: |
+          docker run -d --name db -p 3306:3306 -e ${{ matrix.env }}=ci -e MYSQL_DATABASE=ra_ci -e MARIADB_DATABASE=ra_ci ${{ matrix.image }} ${{ matrix.args }}
+          for i in $(seq 1 60); do docker exec db sh -c 'mysqladmin ping -uroot -pci 2>/dev/null || mariadb-admin ping -uroot -pci 2>/dev/null' && break; sleep 2; done
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, intl, bcmath, gd, zip
+          coverage: none
+      - name: Install
+        working-directory: pos
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          cp .env.example .env
+          php artisan key:generate
+      - name: Fresh install and upgrade
+        env:
+          DB_CONNECTION: ${{ matrix.db }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_DATABASE: ra_ci
+          DB_USERNAME: root
+          DB_PASSWORD: ci
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
+        run: pos/tools/ci/mysql-migrations.sh

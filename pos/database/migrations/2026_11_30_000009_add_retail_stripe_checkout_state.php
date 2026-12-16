@@ -9,7 +9,8 @@ return new class extends Migration {
     public function up(): void
     {
         // Do not rewrite/delete historical diagnostics to satisfy the new index.
-        if (DB::table('ra_stripe_payment_attempts')->whereNotNull('ra_sale_id')->groupBy('ra_sale_id')
+        // select() keeps this valid under MySQL's ONLY_FULL_GROUP_BY (Laravel's strict mode), 16 Dec 2026.
+        if (DB::table('ra_stripe_payment_attempts')->select('ra_sale_id')->whereNotNull('ra_sale_id')->groupBy('ra_sale_id')
             ->havingRaw('COUNT(*) > 1')->exists()) {
             throw new RuntimeException('Existing Stripe attempts contain duplicate sale links. Review them before this migration; no diagnostic data has been deleted.');
         }
