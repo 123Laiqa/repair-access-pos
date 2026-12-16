@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repair Access POS — homepage mockup (design review only)</title>
+<style>
+:root{--navy:#0b1f3a;--ink:#24324a;--muted:#5b6b82;--line:#e3e8f0;--bg:#fbfcfe;--soft:#f2f6fc;--blue:#1f5fd6;--blue-d:#164bb0;--blue-l:#e8f0fe;--accent:#f4a52b;--green:#1d8a5b;--red:#c9433a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:19px;line-height:1.6;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Inter Display",Inter,sans-serif;color:var(--navy);letter-spacing:-.02em;margin:0}
+h1{font-size:72px;line-height:1.04;font-weight:800}
+h2{font-size:46px;line-height:1.12;font-weight:800}
+h3{font-size:23px;line-height:1.3;font-weight:700}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 40px}
+section{padding:120px 0}
+.eyebrow{font-size:15px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--blue);margin-bottom:16px}
+.lead{font-size:23px;color:var(--muted);max-width:720px;margin-top:20px}
+.btn{display:inline-flex;align-items:center;gap:10px;border-radius:12px;padding:18px 30px;font-weight:700;font-size:19px;text-decoration:none;border:2px solid transparent;white-space:nowrap}
+.btn-p{background:var(--blue);color:#fff;box-shadow:0 8px 24px rgba(31,95,214,.28)}
+.btn-s{background:#fff;color:var(--navy);border-color:var(--line)}
+.btn-sm{padding:11px 20px;font-size:16px;border-radius:10px}
+.tag{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+.tag-concept{background:#fff4e0;color:#8a5300;border:1px solid #f7d39a}
+.tag-sample{background:var(--blue-l);color:var(--blue-d)}
+.tag-preview{background:#efe9fd;color:#5b3fb4;border:1px solid #d8cdf8}
+.tag-verify{background:#fde8e6;color:#9b2c24;border:1px solid #f5c2bd}
+.note{position:relative;background:#fffbe8;border:1px dashed #e0b200;color:#6b5500;font-size:14px;line-height:1.45;padding:10px 14px;border-radius:10px;font-family:"JetBrains Mono",monospace}
+.note b{color:#4d3d00}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:36px;box-shadow:0 1px 2px rgba(11,31,58,.04)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+/* nav */
+.review-bar{background:var(--navy);color:#cfe0ff;font-size:14px;text-align:center;padding:8px 16px;font-family:"JetBrains Mono",monospace}
+nav.top{background:#fff;border-bottom:1px solid var(--line);position:relative;z-index:5}
+nav.top .wrap{display:flex;align-items:center;height:84px;gap:8px}
+.logo{display:flex;align-items:center;gap:12px;font-weight:800;font-size:22px;color:var(--navy);margin-right:28px;white-space:nowrap}
+.logo i{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--blue),#4f8af0);display:grid;place-items:center;color:#fff;font-style:normal;font-size:18px}
+.navlinks{display:flex;gap:4px;flex:1}
+.navlinks a{color:var(--ink);text-decoration:none;font-size:17px;font-weight:600;padding:10px 14px;border-radius:8px;white-space:nowrap}
+.navlinks a .c{font-size:12px;color:var(--muted);margin-left:4px}
+.navright{display:flex;gap:12px;align-items:center}
+.navright .login{color:var(--navy);font-weight:600;font-size:17px;text-decoration:none;padding:10px 14px}
+.burger{display:none}
+/* hero */
+.hero{padding:96px 0 40px;background:radial-gradient(1200px 500px at 80% -10%,#e7efff 0,transparent 60%),var(--bg)}
+.hero-copy{max-width:820px;margin:0 auto;text-align:center}
+.hero-copy .for{display:inline-flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);padding:8px 18px;border-radius:999px;font-size:17px;font-weight:600;color:var(--navy);margin-bottom:28px}
+.hero-copy .for b{width:9px;height:9px;border-radius:50%;background:var(--green)}
+.hero-copy .lead{margin:24px auto 0;text-align:center}
+.cta-row{display:flex;gap:16px;justify-content:center;margin-top:40px}
+.reassure{display:flex;gap:28px;justify-content:center;margin-top:22px;font-size:16px;color:var(--muted);flex-wrap:wrap}
+.reassure span:before{content:"✓";color:var(--green);font-weight:800;margin-right:8px}
+.shot{margin:72px auto 0;max-width:1160px;position:relative}
+.shot .frame{background:#fff;border:1px solid #d5ddea;border-radius:18px;box-shadow:0 40px 80px -20px rgba(11,31,58,.25);overflow:hidden}
+.shot .chrome{height:42px;background:#f3f6fb;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px}
+.shot .chrome i{width:12px;height:12px;border-radius:50%;background:#d9dfe9}
+.shot .chrome .url{margin-left:16px;background:#fff;border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--muted);padding:4px 14px}
+.shot .tag-sample{position:absolute;top:56px;right:20px;z-index:2}
+.pos{display:grid;grid-template-columns:230px 1fr 340px;min-height:560px;font-size:15px}
+.pos .side{background:var(--navy);color:#b8c7de;padding:22px 16px}
+.pos .side .s{padding:10px 12px;border-radius:8px;margin-bottom:4px;display:flex;justify-content:space-between}
+.pos .side .s.on{background:rgba(255,255,255,.12);color:#fff;font-weight:600}
+.pos .side .s em{font-style:normal;background:var(--accent);color:var(--navy);font-size:12px;font-weight:800;border-radius:999px;padding:0 8px}
+.pos .side .shopname{color:#fff;font-weight:700;margin-bottom:4px}
+.pos .side .branch{font-size:13px;margin-bottom:22px}
+.pos .main{padding:26px 30px;background:#f7f9fc}
+.pos .main h4{margin:0 0 4px;font-size:24px;color:var(--navy)}
+.pos .sub{color:var(--muted);margin-bottom:18px}
+.steps{display:flex;gap:6px;margin-bottom:20px}
+.steps div{flex:1;text-align:center;font-size:13px;font-weight:700;padding:8px 4px;border-radius:8px;background:#e9eef6;color:var(--muted)}
+.steps .done{background:#dff3e9;color:var(--green)}
+.steps .now{background:var(--blue);color:#fff}
+.tbl{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tbl .r{display:grid;grid-template-columns:1.6fr 1fr .8fr;padding:13px 18px;border-top:1px solid var(--line)}
+.tbl .r:first-child{border-top:0;background:#fafbfd;font-weight:700;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.tbl .r span:last-child{text-align:right;font-weight:600}
+.pos .right{background:#fff;border-left:1px solid var(--line);padding:26px 24px}
+.pos .right .k{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-top:16px}
+.pos .right .v{color:var(--navy);font-weight:600;font-size:17px}
+.pos .total{margin-top:22px;border-top:1px solid var(--line);padding-top:18px;display:flex;justify-content:space-between;font-size:22px;font-weight:800;color:var(--navy)}
+.pos .paybtn{margin-top:18px;background:var(--blue);color:#fff;border-radius:10px;text-align:center;padding:14px;font-weight:700}
+/* logos */
+.logos{padding:56px 0 24px}
+.logos p{text-align:center;color:var(--muted);font-size:16px;margin-bottom:24px}
+.logos .row{display:flex;gap:22px;justify-content:center}
+.logos .ph{width:170px;height:64px;border:2px dashed #cfd8e6;border-radius:12px;display:grid;place-items:center;color:#9aa8bd;font-size:14px;font-weight:600}
+/* demos */
+.demo-card{padding:0;overflow:hidden}
+.video{aspect-ratio:16/9;background:linear-gradient(160deg,#0f2a50,#1f5fd6);position:relative;display:grid;place-items:center;color:#fff}
+.video .play{width:84px;height:84px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.video .play:after{content:"";border-left:26px solid var(--blue);border-top:16px solid transparent;border-bottom:16px solid transparent;margin-left:6px}
+.video .dur{position:absolute;bottom:16px;right:16px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:6px;font-size:14px;font-weight:600}
+.video .cc{position:absolute;bottom:16px;left:16px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:6px;font-size:14px;font-weight:600}
+.video .tag{position:absolute;top:16px;left:16px}
+.video .mini{position:absolute;top:58px;left:28px;right:28px;display:flex;gap:12px;opacity:.95}
+.chatbub{background:rgba(255,255,255,.95);color:var(--navy);border-radius:14px 14px 14px 4px;padding:10px 14px;font-size:14px;font-weight:600;max-width:62%}
+.demo-body{padding:30px 34px 34px}
+.demo-body p{color:var(--muted);margin-top:10px;font-size:17px}
+/* custom */
+.toggle{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);font-size:17px}
+.toggle:first-of-type{border-top:0}
+.sw{width:46px;height:26px;border-radius:999px;background:#cdd5e1;position:relative;flex:none}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.on{background:var(--blue)}.sw.on:after{left:23px}
+.sub-t{padding-left:22px;font-size:15px;color:var(--muted)}
+.search{border:1px solid var(--line);border-radius:10px;padding:11px 14px;color:#8d9ab0;font-size:16px;margin-bottom:10px;background:#fbfcfe}
+.swatches{display:flex;gap:10px;margin:14px 0}
+.swatches i{width:38px;height:38px;border-radius:10px}
+.layouts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.layouts div{height:84px;border:2px solid var(--line);border-radius:10px;background:linear-gradient(#e9eef6 0 18px,#fff 18px);position:relative}
+.layouts div.sel{border-color:var(--blue)}
+.layouts div:after{content:"";position:absolute;left:8px;top:26px;width:30%;bottom:8px;background:#eef2f8;border-radius:4px}
+.layouts div.b:after{width:auto;right:8px;height:18px;bottom:auto}
+.proc{counter-reset:p}
+.proc div{counter-increment:p;padding:12px 0 12px 48px;position:relative;font-size:17px;border-top:1px solid var(--line)}
+.proc div:first-child{border-top:0}
+.proc div:before{content:counter(p);position:absolute;left:0;top:10px;width:32px;height:32px;border-radius:50%;background:var(--blue-l);color:var(--blue-d);font-weight:800;display:grid;place-items:center;font-size:15px}
+.fine{font-size:15px;color:var(--muted);margin-top:16px}
+/* websites */
+.bg-soft{background:var(--soft)}
+.themes{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:stretch}
+.theme{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.theme .th{height:250px;position:relative}
+.theme .lbl{padding:20px 24px;display:flex;justify-content:space-between;align-items:center;font-weight:700;color:var(--navy)}
+.th.retail{background:linear-gradient(#fff 0 40px,#f6f8fb 40px)}
+.th .bar{position:absolute;top:0;left:0;right:0;height:40px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px}
+.th .bar i{height:10px;border-radius:5px;background:#dfe5ee}
+.th .hero2{position:absolute;top:58px;left:20px;right:20px;height:86px;border-radius:12px;background:linear-gradient(120deg,#1f5fd6,#5b8ef0)}
+.th .prods{position:absolute;bottom:18px;left:20px;right:20px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.th .prods i{height:72px;border-radius:10px;background:#fff;border:1px solid var(--line)}
+.th.trade{background:#0e1b2f}
+.th.trade .bar{border-color:#22324c}.th.trade .bar i{background:#2b3d5c}
+.th.trade .rows{position:absolute;top:58px;left:20px;right:20px}
+.th.trade .rows i{display:block;height:26px;border-radius:6px;background:#1a2a44;margin-bottom:8px}
+.th.trade .rows i:nth-child(odd){background:#203452}
+.sync{display:flex;align-items:center;gap:14px;margin-top:22px;font-size:17px;color:var(--ink)}
+.sync b{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 14px;color:var(--navy)}
+.routes{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:40px}
+.route{background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px 28px;text-decoration:none;color:inherit}
+.route h3{font-size:20px}
+.route p{color:var(--muted);font-size:16px;margin-top:6px}
+.route .go{color:var(--blue);font-weight:700;margin-top:12px;font-size:16px}
+/* hosting */
+.journey{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:48px;position:relative}
+.journey:before{content:"";position:absolute;top:27px;left:12%;right:12%;height:3px;background:linear-gradient(90deg,var(--green) 0 25%,#d5ddea 25%)}
+.jstep{text-align:center;position:relative;padding:0 14px}
+.jstep .dot{width:56px;height:56px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;font-weight:800;font-size:20px;background:#fff;border:3px solid #d5ddea;color:var(--muted)}
+.jstep.on .dot{background:var(--green);border-color:var(--green);color:#fff}
+.jstep h3{font-size:20px}
+.jstep p{color:var(--muted);font-size:16px;margin-top:6px}
+/* mobile activity */
+.phones{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:start;margin-top:56px}
+.phone{width:330px;height:660px;border-radius:48px;background:#111;padding:14px;margin:0 auto;box-shadow:0 30px 60px -20px rgba(11,31,58,.45)}
+.phone .scr{width:100%;height:100%;border-radius:36px;overflow:hidden;position:relative}
+.scr.android{background:radial-gradient(120% 80% at 20% 0,#3667c9,#10284f)}
+.scr.ios{background:linear-gradient(170deg,#f3d7c4,#c9b6e8 55%,#8fb2e8)}
+.scr .clock{color:#fff;text-align:center;font-size:62px;font-weight:300;margin-top:54px;letter-spacing:-.02em}
+.scr .date{color:#e6edff;text-align:center;font-size:15px}
+.wall{position:absolute;left:18px;right:18px;bottom:96px}
+.wall .item{background:rgba(255,255,255,.14);backdrop-filter:blur(6px);color:#fff;border-radius:16px;padding:12px 14px;margin-top:10px;font-size:14px;line-height:1.35}
+.wall .item b{display:block;font-size:15px}
+.wall .item small{color:#c9d7f2}
+.widget{position:absolute;left:18px;right:18px;top:200px;background:rgba(255,255,255,.82);border-radius:24px;padding:16px 18px;color:#111}
+.widget .wt{font-size:13px;font-weight:700;color:#555;display:flex;justify-content:space-between}
+.widget .wr{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid rgba(0,0,0,.08);font-size:15px}
+.widget .wr:first-of-type{border-top:0}
+.widget .wr b{font-weight:700}
+.icons{position:absolute;left:28px;right:28px;bottom:40px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.icons i{height:56px;border-radius:14px;background:rgba(255,255,255,.55)}
+.cap{text-align:center;margin-top:22px}
+.cap h3{font-size:20px}
+.cap p{color:var(--muted);font-size:16px;margin-top:4px}
+.privacy{margin-top:40px;display:flex;gap:16px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px 26px;font-size:17px}
+.privacy .ic{width:40px;height:40px;border-radius:10px;background:var(--blue-l);display:grid;place-items:center;flex:none;color:var(--blue-d);font-weight:800}
+/* testimonials */
+.tst{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:48px}
+.tst .v{aspect-ratio:4/5;border-radius:18px;border:2px dashed #cfd8e6;background:#f6f8fb;display:flex;flex-direction:column;justify-content:flex-end;padding:22px;position:relative}
+.tst .v .play{position:absolute;top:50%;left:50%;transform:translate(-50%,-60%);width:64px;height:64px;border-radius:50%;background:#fff;border:1px solid var(--line);display:grid;place-items:center}
+.tst .v .play:after{content:"";border-left:18px solid var(--blue);border-top:11px solid transparent;border-bottom:11px solid transparent;margin-left:5px}
+.tst .v b{color:var(--navy)}
+.tst .v span{color:var(--muted);font-size:15px}
+/* pricing+faq */
+.price{display:grid;grid-template-columns:1fr 1.1fr;gap:56px;align-items:start}
+.pbox{background:#fff;border:2px solid var(--blue);border-radius:22px;padding:40px;position:relative}
+.pbox .amt{font-size:64px;font-weight:800;color:var(--navy);letter-spacing:-.03em;line-height:1}
+.pbox .amt small{font-size:22px;color:var(--muted);font-weight:600;letter-spacing:0}
+.pbox ul{list-style:none;padding:0;margin:24px 0 30px}
+.pbox li{padding:9px 0 9px 32px;position:relative;font-size:18px}
+.pbox li:before{content:"✓";position:absolute;left:0;color:var(--green);font-weight:800}
+.faq div{border-top:1px solid var(--line);padding:22px 0;display:flex;justify-content:space-between;gap:20px;font-size:20px;font-weight:600;color:var(--navy)}
+.faq div:after{content:"+";color:var(--blue);font-size:28px;line-height:1;font-weight:400}
+.final{background:var(--navy);color:#fff;border-radius:28px;padding:80px 40px;text-align:center}
+.final h2{color:#fff}
+.final p{color:#c4d3ee;font-size:21px;margin-top:16px}
+.final .cta-row{margin-top:34px}
+.final .btn-s{background:transparent;color:#fff;border-color:#3d5578}
+footer{padding:64px 0 80px;color:var(--muted);font-size:16px}
+footer .cols{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:28px}
+footer h5{color:var(--navy);font-size:15px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.06em}
+footer a{display:block;color:var(--muted);text-decoration:none;margin-bottom:8px}
+.notes-panel{background:#fffdf3;border-top:3px dashed #e0b200;padding:56px 0 72px}
+.notes-panel h2{font-size:32px}
+.notes-panel ol{font-size:17px;margin:18px 0 0;padding-left:22px}
+.notes-panel li{margin-bottom:10px}
+.mt{margin-top:24px}.center{text-align:center}.mx{margin-left:auto;margin-right:auto}
+
+
+.dd{display:none;position:absolute;top:84px;left:40px;right:40px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 30px 60px -15px rgba(11,31,58,.25);padding:34px;grid-template-columns:1fr 1.4fr;gap:40px;z-index:10}
+body.menu .dd{display:grid}
+body.menu .navlinks a:first-child{background:var(--blue-l);color:var(--blue-d)}
+.dd h5{margin:0 0 12px;font-size:14px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.dd .it{display:block;padding:12px 14px;border-radius:12px;margin-bottom:4px}
+.dd .it b{display:block;color:var(--navy);font-size:17px}
+.dd .it span{color:var(--muted);font-size:15px}
+.dd .it:first-of-type{background:var(--soft)}
+.dd .jobs{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+.dd .jobs a{padding:10px 14px;border-radius:10px;color:var(--navy);font-weight:600;font-size:16px}
+.dd .foot{grid-column:1/-1;border-top:1px solid var(--line);padding-top:18px;display:flex;justify-content:space-between;align-items:center;font-size:16px;color:var(--muted)}
+
+
+.apv{display:grid;grid-template-columns:62px 1fr;height:118px;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-top:16px}
+.apv-side{background:#14162b;padding:10px 8px;display:flex;flex-direction:column;gap:7px}
+.apv-side i{width:20px;height:20px;border-radius:6px;background:#3b5bdb}
+.apv-side b{height:8px;border-radius:4px;background:#3a3f5c}.apv-side b.on{background:#3b5bdb}
+.apv-main{background:#f3f4fa;padding:12px 14px;display:flex;flex-direction:column;gap:8px;position:relative}
+.apv-h{width:55%;height:11px;border-radius:4px;background:#14162b}.apv-t{width:80%;height:7px;border-radius:4px;background:#b9bdd0}.apv-t.s{width:60%}
+.apv-btn{position:absolute;right:12px;bottom:12px;background:#3b5bdb;color:#fff;font-size:12px;font-weight:700;padding:5px 12px;border-radius:7px}
+.apv-row{display:flex;gap:8px;flex-wrap:wrap}.apv-row span{border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:13px;font-weight:600;color:var(--navy)}
+/* ---------- v2 ---------- */
+.terms{margin-top:18px;font-size:15px;color:var(--muted)}
+.chip{position:absolute;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px;box-shadow:0 18px 40px -12px rgba(11,31,58,.3);display:flex;gap:12px;align-items:center;font-size:15px;z-index:3}
+.chip i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;color:#fff;flex:none}
+.chip b{display:block;color:var(--navy);font-size:15px}
+.chip small{color:var(--muted);font-size:13px}
+.trust{display:flex;justify-content:center;gap:34px;flex-wrap:wrap;margin-top:40px;font-size:15px;color:var(--muted)}
+.trust span{display:flex;gap:8px;align-items:center}
+.trust span:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.vsl div{display:flex;gap:14px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:12px;font-size:18px;color:var(--muted)}
+.vsl div:before{content:"–";width:26px;height:26px;border-radius:7px;background:#eef2f7;display:grid;place-items:center;color:#9aa8bd;font-weight:800}
+.vsl div.on{border:2px solid var(--blue);color:var(--navy);font-weight:700;background:var(--blue-l)}
+.vsl div.on:before{content:"✓";background:var(--blue);color:#fff}
+.needs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:26px}
+.needs div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:16px}
+.needs b{display:block;color:var(--navy)}
+.tabs{display:flex;gap:10px;flex-wrap:wrap;margin-top:40px}
+.tabs span{border:1px solid var(--line);background:#fff;border-radius:999px;padding:10px 20px;font-weight:600;font-size:16px;color:var(--ink)}
+.tabs span.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.tabs span em{font-style:normal;color:var(--muted);margin-right:6px;font-weight:700}
+.tabs span.on em{color:#9fb6dd}
+.tour{display:grid;grid-template-columns:1.55fr 1fr;gap:28px;margin-top:28px;align-items:stretch}
+.tour .staff{background:#fff;border:1px solid #d5ddea;border-radius:18px;overflow:hidden;box-shadow:0 24px 50px -24px rgba(11,31,58,.3)}
+.tour .staff .hd{background:#f3f6fb;border-bottom:1px solid var(--line);padding:12px 18px;font-size:14px;color:var(--muted);display:flex;justify-content:space-between}
+.tour .staff .bd{padding:24px 26px}
+.qv{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.qv div{border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:15px}
+.qv div.old{opacity:.55;text-decoration:line-through}
+.qv b{display:block;color:var(--navy);font-size:19px;text-decoration:none}
+.hist{margin-top:18px;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+.hist div{padding:4px 0}
+.hist div b{color:var(--ink);font-weight:600}
+.custphone{background:linear-gradient(160deg,#0b1f3a,#1f3f78);border-radius:18px;padding:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#cfe0ff;text-align:center}
+.mini-ph{width:230px;background:#fff;border-radius:28px;padding:18px 16px;color:var(--ink);text-align:left;box-shadow:0 20px 40px rgba(0,0,0,.35);border:6px solid #111}
+.mini-ph .sm{font-size:12px;color:var(--muted)}
+.mini-ph h5{margin:6px 0 2px;font-size:16px;color:var(--navy)}
+.mini-ph .amt{font-size:26px;font-weight:800;color:var(--navy);margin:8px 0}
+.mini-ph .b1,.mini-ph .b2{border-radius:10px;padding:10px;text-align:center;font-weight:700;font-size:14px;margin-top:8px}
+.mini-ph .b1{background:var(--green);color:#fff}.mini-ph .b2{border:1px solid var(--line);color:var(--navy)}
+.stock2{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:56px}
+.unit{display:grid;grid-template-columns:1fr auto;gap:4px 16px;padding:14px 0;border-top:1px solid var(--line);font-size:16px}
+.unit:first-of-type{border-top:0}
+.unit b{color:var(--navy)}
+.unit small{color:var(--muted);font-size:14px;grid-column:1}
+.unit span{grid-row:span 2;align-self:center;font-weight:700}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;margin-left:6px}
+.p-g{background:#dff3e9;color:var(--green)}.p-a{background:#fff4e0;color:#8a5300}.p-b{background:var(--blue-l);color:var(--blue-d)}
+.flow{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.flow span{background:var(--soft);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;color:var(--navy)}
+.flow span:not(:last-child):after{content:" →";color:var(--muted)}
+.panels{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:28px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px 24px}
+.panel .n{font-size:13px;font-weight:800;color:var(--blue);letter-spacing:.06em;text-transform:uppercase}
+.panel h3{font-size:19px;margin:6px 0 10px}
+.panel .big{font-size:34px;font-weight:800;color:var(--navy)}
+.panel .big s{color:#b2bccb;font-size:24px;margin-right:8px}
+.panel p{color:var(--muted);font-size:15px}
+.switch{background:linear-gradient(135deg,#0b1f3a,#1f4fae);color:#dce7fb;border-radius:24px;padding:48px;display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center}
+.switch h2{color:#fff;font-size:38px}
+.switch p{margin-top:14px;font-size:18px}
+.switch .from{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.switch .from span{background:rgba(255,255,255,.12);border-radius:8px;padding:7px 12px;font-size:14px;font-weight:600;color:#fff}
+.switch ol{background:#fff;color:var(--ink);border-radius:18px;padding:26px 26px 18px 50px;margin:0;font-size:17px}
+.switch ol li{margin-bottom:12px}
+.switch ol b{color:var(--navy)}
+.getstart{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:40px}
+.getstart div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px}
+.getstart b{display:block;color:var(--navy);font-size:18px;margin-bottom:6px}
+.getstart span{color:var(--muted);font-size:15px}
+.getstart .req{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.tchips{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;margin-top:18px;font-size:14px;color:var(--muted)}
+.tchips span:before{content:"✓ ";color:var(--green);font-weight:800}
+@media (max-width:640px){
+  .chip{display:none}
+  .trust{gap:10px 18px;font-size:14px}
+  .vs,.tour,.stock2,.panels,.switch,.getstart,.needs,.qv{grid-template-columns:1fr}
+  .switch{padding:30px 22px}.switch h2{font-size:30px}
+  .tabs{gap:8px}
+  .tabs span{padding:8px 14px;font-size:14px;white-space:nowrap}
+}
+
+/* ---------- MOBILE ---------- */
+@media (max-width:640px){
+  body{font-size:18px}
+  .wrap{padding:0 22px}
+  section{padding:76px 0}
+  h1{font-size:44px}
+  h2{font-size:34px}
+  .lead{font-size:19px}
+  .navlinks,.navright .login{display:none}
+  nav.top .wrap{height:70px}
+  .logo{font-size:19px;margin-right:auto}
+  .navright .btn{padding:9px 12px;font-size:14px}
+  .navright{gap:8px}
+  .logo{font-size:17px;gap:8px}.logo i{width:32px;height:32px;font-size:15px}
+  .sync{flex-direction:column;align-items:stretch;gap:6px;text-align:center}
+  .sync b{display:block}
+  .burger{display:grid;place-items:center;width:46px;height:46px;border:1px solid var(--line);border-radius:10px;font-size:22px;color:var(--navy)}
+  .hero{padding:52px 0 20px}
+  .hero-copy .for{font-size:14px;padding:6px 14px}
+  .cta-row{flex-direction:column;gap:12px}
+  .cta-row .btn{justify-content:center;width:100%}
+  .reassure{flex-direction:column;gap:6px;align-items:center;font-size:15px}
+  .shot{margin-top:44px}
+  .pos{grid-template-columns:1fr;min-height:0}
+  .pos .side,.pos .main .tbl .r:nth-child(n+4){display:none}
+  .pos .right{border-left:0;border-top:1px solid var(--line)}
+  .steps div{font-size:11px}
+  .logos .row{flex-wrap:wrap;gap:12px}
+  .logos .ph{width:46%;height:56px}
+  .grid3,.grid2,.themes,.routes,.phones,.tst,.price,footer .cols{grid-template-columns:1fr}
+  .card{padding:26px}
+  .journey{grid-template-columns:1fr;gap:26px;text-align:left}
+  .journey:before{display:none}
+  .jstep{display:grid;grid-template-columns:56px 1fr;gap:4px 16px;text-align:left;padding:0}
+  .jstep .dot{margin:0;grid-row:span 2}
+  .phone{width:300px;height:600px}
+  .tst .v{aspect-ratio:auto;height:220px}
+  .pbox .amt{font-size:52px}
+  .final{padding:56px 24px;border-radius:22px}
+  .note{font-size:13px}
+  .desk-only{display:none}
+  .video .mini{top:52px;left:14px;right:14px}
+  .chatbub{max-width:100%;font-size:13px;padding:8px 12px}
+  .card.demo-card{padding:0}
+  .video{aspect-ratio:4/3}
+  .video .play{width:60px;height:60px;margin-top:64px}
+  .video .play:after{border-left-width:20px;border-top-width:12px;border-bottom-width:12px}
+}
+</style>
+</head>
+<body>
+<div class="review-bar">DESIGN MOCKUP FOR REVIEW · Repair Access POS sales homepage · sample data only · not published · v3 · 13 Dec 2026</div>
+
+<nav class="top"><div class="wrap">
+  <div class="logo"><i>RA</i>Repair Access</div>
+  <div class="navlinks">
+    <a>Solutions<span class="c">▾</span></a><a>Product<span class="c">▾</span></a><a>Pricing</a><a>Demo</a><a>Resources<span class="c">▾</span></a><a>About</a>
+  </div>
+  <div class="navright"><a class="login">Log In</a><a class="btn btn-p btn-sm">Start Free Trial</a><span class="burger" aria-label="Menu">☰</span></div>
+  <div class="dd">
+    <div><h5>By business</h5>
+      <a class="it"><b>Mobile Repair Shops</b><span>Bookings, quotes, parts and collection</span></a>
+      <a class="it"><b>Mobile Phone &amp; Accessories Stores</b><span>Till, IMEI stock and trade-ins</span></a>
+      <a class="it"><b>Trade Parts &amp; Accessories Suppliers</b><span>Trade accounts, price lists, orders</span></a>
+      <a class="it"><b>Trade Repair &amp; Specialist Partners</b><span>Take in and return jobs for other shops</span></a>
+      <a class="it"><b>Multi-Branch Shops</b><span>Stock, staff and reports across branches</span></a>
+    </div>
+    <div><h5>By job</h5><div class="jobs">
+      <a>Repair bookings &amp; workshop</a><a>Till, sales &amp; inventory</a><a>Refurbished phones &amp; buyback</a><a>Connected websites &amp; themes</a>
+      <a>AI assistant &amp; data migration</a><a>Google Ads, local SEO &amp; marketing</a><a>Mobile app &amp; at-a-glance updates</a><a>Custom POS &amp; development</a></div></div>
+    <div class="foot"><span>Every shop type uses the same signup and the same login.</span><a class="btn btn-p btn-sm">Start Free Trial</a></div>
+  </div>
+</div></nav>
+
+<!-- HERO -->
+<header class="hero"><div class="wrap">
+  <div class="hero-copy">
+    <div class="for"><b></b>Built for mobile repair shops and phone stores</div>
+    <h1>The POS you can<br>make your own.</h1>
+    <p class="lead">Run repairs, phone sales and stock in one place. Switch on the features your shop needs and hide the rest.</p>
+    <div class="cta-row"><a class="btn btn-p">Start Free Trial →</a><a class="btn btn-s">▶&nbsp; Watch a 2-minute demo</a></div>
+    <div class="reassure"><span>No domain needed to start</span><span>Your own isolated shop workspace</span><span>Move to your own domain when ready</span></div>
+    <p class="terms">Free for your first month, then £20 a month for your first branch. You see the first charge date before you pay. <span class="tag tag-verify">Verify</span></p>
+  </div>
+  <div class="shot">
+    <span class="tag tag-sample">Sample data</span>
+    <div class="chip desk-only" style="left:-40px;top:440px"><i style="background:var(--green)">✓</i><div><b>Quote v2 approved</b><small>Customer approved £500 · 10:55</small></div></div>
+    <div class="chip desk-only" style="right:-30px;bottom:70px"><i style="background:var(--blue)">£</i><div><b>Trade-in bought · £400</b><small>IMEI checked · High Street</small></div></div>
+    <div class="frame">
+      <div class="chrome"><i></i><i></i><i></i><span class="url">your-shop.repairaccess.example / repairs / RA-10482</span></div>
+      <div class="pos">
+        <div class="side">
+          <div class="shopname">Northgate Phone Repairs</div><div class="branch">High Street branch · Till 1</div>
+          <div class="s">Till</div><div class="s on">Repairs <em>7</em></div><div class="s">Stock</div><div class="s">Trade-ins</div><div class="s">Customers</div><div class="s">Online orders <em>2</em></div><div class="s">Reports</div><div class="s">Settings</div>
+        </div>
+        <div class="main">
+          <h4>iPhone 17 Pro Max · screen repair</h4>
+          <div class="sub">Ticket RA-10482 · booked in 10:42 · technician Ali</div>
+          <div class="steps"><div class="done">Booked in</div><div class="done">Quote approved</div><div class="now">In repair</div><div>Ready</div><div>Collected</div></div>
+          <div class="tbl">
+            <div class="r"><span>Item</span><span>Stock</span><span>Price</span></div>
+            <div class="r"><span>Screen assembly (OLED)</span><span>3 at this branch</span><span>£420.00</span></div>
+            <div class="r"><span>Labour · screen fit</span><span>—</span><span>£80.00</span></div>
+            <div class="r"><span>Tempered glass protector</span><span>18 at this branch</span><span>£0.00</span></div>
+            <div class="r"><span>Condition check on intake</span><span>Face ID ✓ · cameras ✓</span><span></span></div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="k">Customer</div><div class="v">Sam T. · 07••• ••• 482</div>
+          <div class="k">Device</div><div class="v">IMEI ••••••••••3317</div>
+          <div class="k">Quote</div><div class="v">Version 2 · approved 10:55</div>
+          <div class="k">Deposit</div><div class="v">£0 · pay on collection</div>
+          <div class="total"><span>Total</span><span>£500.00</span></div>
+          <div class="paybtn">Mark ready for collection</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="trust"><span>UK support</span><span>Each shop in its own isolated workspace</span><span>Every stock and money change audited</span><span>Two-step sign-in for owners</span><span>Card payments via Stripe</span></div>
+  <div class="note mt mx" style="max-width:1160px"><b>Review note:</b> hero screenshot is a redrawn concept with fictional data. Replace with a real staged POS capture before publishing. “Mark ready” is roadmap step 04 (not built yet), so the real capture may show a different button.</div>
+</div></header>
+
+<!-- LOGOS -->
+<div class="logos"><div class="wrap">
+  <p>Trusted by independent repair shops and phone stores</p>
+  <div class="row"><div class="ph">Shop logo</div><div class="ph">Shop logo</div><div class="ph">Shop logo</div><div class="ph">Shop logo</div><div class="ph">Shop logo</div></div>
+  <div class="note mt mx center" style="max-width:760px"><b>Placeholder:</b> show only approved, verified customer logos. Leave this strip out until we have them.</div>
+</div></div>
+
+
+<!-- BUILT FOR PHONE SHOPS -->
+<section style="padding-top:96px"><div class="wrap"><div class="vs">
+  <div>
+    <div class="eyebrow">Built for one trade</div>
+    <h2>A café till doesn’t know what an IMEI is.</h2>
+    <p class="lead">General POS systems count tables and sizes. A phone shop needs device histories, repair stages, trade-in checks and used-phone VAT records, from the first day.</p>
+    <div class="needs">
+      <div><b>Every phone by IMEI</b>One record per handset, from trade-in to sale.</div>
+      <div><b>Repairs with stages</b>Booked, quoted, approved, repaired, collected.</div>
+      <div><b>Trade-ins with checks</b>ID, IMEI and condition before you pay.</div>
+      <div><b>Used-phone VAT records</b>Margin evidence kept with each unit.</div>
+    </div>
+  </div>
+  <div class="vsl">
+    <div>Cafés and takeaways</div><div>Salons and barbers</div><div>General retail</div>
+    <div class="on">Mobile repair shops and phone stores</div>
+  </div>
+</div>
+<div class="note mt"><b>Verify:</b> margin-scheme VAT records exist in source (margin resale evidence). Confirm on the current build before claiming. Pattern seen at Mobile POS and SlickCell; our wording and layout are our own.</div>
+</div></section>
+
+<!-- REPAIR TOUR -->
+<section class="bg-soft"><div class="wrap">
+  <div class="eyebrow">See a real repair</div>
+  <h2>Follow one repair from booking to collection.</h2>
+  <p class="lead">What staff see at the counter, and what the customer sees on their phone, at every step.</p>
+  <div class="tabs"><span><em>1</em>Book it in</span><span class="on"><em>2</em>Quote and approval</span><span><em>3</em>Repair and check</span><span><em>4</em>Ready</span><span><em>5</em>Collected and paid</span></div>
+  <div class="tour">
+    <div class="staff"><div class="hd"><span>Staff view · ticket RA-10482</span><span class="tag tag-sample">Sample data</span></div>
+      <div class="bd">
+        <h3>Quote revised after diagnosis</h3>
+        <p class="fine" style="margin-top:4px">The technician found a damaged frame. Version 2 replaces version 1, so the old link can’t approve the wrong price.</p>
+        <div class="qv"><div class="old">Version 1<b>£420.00</b>Screen only</div><div>Version 2 · sent 10:48<b>£500.00</b>Screen + frame repair</div></div>
+        <div class="hist"><div><b>10:42</b> Booked in by Till 1 · Face ID and cameras checked</div><div><b>10:48</b> Quote v2 sent by text and email</div><div><b>10:55</b> Customer approved v2 on their phone</div></div>
+      </div></div>
+    <div class="custphone"><div class="mini-ph"><div class="sm">Northgate Phone Repairs</div><h5>Your repair quote</h5><div class="sm">iPhone 17 Pro Max · RA-10482</div><div class="amt">£500.00</div><div class="sm">Screen and frame repair · ready today 4pm</div><div class="b1">Approve quote</div><div class="b2">Decline</div></div>
+      <span class="tag tag-preview">Customer view · preview</span></div>
+  </div>
+  <p class="fine">Open the read-only demo shop to click through every step. No sign-up, no card. →</p>
+  <div class="note mt"><b>Verify:</b> customer approve/decline per quote version is roadmap step 05 (not built: today staff record the decision). Step 4 “Ready” is roadmap step 04. A read-only public demo shop must exist before linking it. Pattern seen at Fixory (stage tabs) and Mobile POS (demo shop).</div>
+</div></section>
+
+<!-- DEMOS -->
+<section><div class="wrap">
+  <div class="eyebrow">See it in 30 seconds</div>
+  <h2>Ask, review, then confirm.</h2>
+  <p class="lead">The built-in assistant prepares the work. You check the preview and nothing changes until you say so.</p>
+  <div class="grid2" style="margin-top:56px">
+    <div class="card demo-card">
+      <div class="video"><span class="tag tag-concept">Demo concept</span>
+        <div class="mini"><div class="chatbub">“Move my stock and customers over from my old POS.”</div></div>
+        <div class="play"></div><span class="cc">CC</span><span class="dur">0:28</span></div>
+      <div class="demo-body"><h3>Switching from your old POS</h3>
+        <p>Upload an export, see the suggested column matches, then review duplicates, rejected rows and before/after quantities before anything is imported.</p></div>
+    </div>
+    <div class="card demo-card">
+      <div class="video" style="background:linear-gradient(160deg,#18213a,#3c4fa8)"><span class="tag tag-concept">Demo concept</span>
+        <div class="mini" style="justify-content:flex-end"><div class="chatbub">“We only sell phones and accessories at this branch. Hide what we don’t use.”</div></div>
+        <div class="play"></div><span class="cc">CC</span><span class="dur">0:22</span></div>
+      <div class="demo-body"><h3>A simpler menu in one request</h3>
+        <p>The assistant proposes which features to switch off for that branch. You confirm, and staff see a shorter, cleaner menu.</p></div>
+    </div>
+  </div>
+  <div class="note mt"><b>Review note:</b> only the stock CSV preview is proven today. A wider import and AI-applied feature switches stay labelled “Demo concept” until verified. Click-to-play, captioned, no autoplay.</div>
+</div></section>
+
+<!-- MAKE IT YOURS -->
+<section class="bg-soft"><div class="wrap">
+  <div class="eyebrow">Make the POS yours</div>
+  <h2>Your shop, your menu,<br>your look.</h2>
+  <div class="grid3" style="margin-top:56px">
+    <div class="card">
+      <h3>Choose your features</h3>
+      <p class="fine" style="margin-top:6px">Turn whole menus or single options on and off, per shop or branch.</p>
+      <div class="mt"><div class="search">🔍 Search features…</div>
+        <div class="toggle">Repairs <span class="sw on"></span></div>
+        <div class="toggle sub-t">Customer quote approval <span class="sw on"></span></div>
+        <div class="toggle sub-t">Pickup codes <span class="sw on"></span></div>
+        <div class="toggle">Trade-ins &amp; buyback <span class="sw on"></span></div>
+        <div class="toggle">Trade accounts <span class="sw"></span></div>
+        <div class="toggle">Gift cards <span class="sw"></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Make it look like your shop</h3>
+      <p class="fine" style="margin-top:6px">Pick your colours and font for the POS, or let it match your logo. Everyone can also choose their own.</p>
+      <div class="apv">
+        <div class="apv-side"><i></i><b></b><b class="on"></b><b></b><b></b></div>
+        <div class="apv-main"><span class="apv-h"></span><span class="apv-t"></span><span class="apv-t s"></span><span class="apv-btn">Save</span></div>
+      </div>
+      <div class="swatches"><i style="background:#2583eb" title="Repair Access blue"></i><i style="background:#14162b;outline:3px solid #3b5bdb;outline-offset:2px" title="Midnight"></i><i style="background:#1f7a4d" title="Forest"></i><i style="background:#a3245a" title="Berry"></i><i style="background:#b54708" title="Sunset"></i></div>
+      <div class="apv-row"><span>Match my logo</span><span>Aa · Font</span><span>Just for me</span></div>
+      <p class="fine"><span class="tag tag-preview">New · being tested</span> Readable text is checked for you.</p>
+    </div>
+    <div class="card">
+      <h3>Ask for something new</h3>
+      <p class="fine" style="margin-top:6px">Need a workflow we don’t have? We can build frontend or backend changes for you.</p>
+      <div class="proc mt"><div>Describe what you need</div><div>Agree scope, cost and timing</div><div>Try it on a test copy</div><div>Approve the release</div></div>
+      <p class="fine">Custom work is quoted separately and is not included in the standard plan.</p>
+    </div>
+  </div>
+</div></section>
+
+
+<!-- PHONE STOCK -->
+<section class="bg-soft"><div class="wrap">
+  <div class="eyebrow">Phone stock, done properly</div>
+  <h2>Phones one by one.<br>Accessories by the box.</h2>
+  <div class="stock2">
+    <div class="card"><h3>Handsets tracked by IMEI</h3>
+      <div class="mt">
+        <div class="unit"><b>iPhone 15 · 128GB · Black</b><span>£489</span><small>IMEI ••••3317 · Grade A <span class="pill p-g">Ready to sell</span></small></div>
+        <div class="unit"><b>Galaxy S24 · 256GB</b><span>£410</span><small>IMEI ••••8820 · trade-in today <span class="pill p-a">Being checked</span></small></div>
+        <div class="unit"><b>iPhone 13 · 128GB</b><span>£215</span><small>IMEI ••••0412 · sold 12 Dec · margin record kept</small></div>
+      </div></div>
+    <div class="card"><h3>Accessories and parts by quantity</h3>
+      <div class="mt">
+        <div class="unit"><b>USB-C 20W charger</b><span>42</span><small>High Street 30 · Market 12</small></div>
+        <div class="unit"><b>iPhone 15 clear case</b><span>18</span><small>Reorder at 10 <span class="pill p-b">On order</span></small></div>
+        <div class="unit"><b>iPhone 17 Pro Max screen (OLED)</b><span>3</span><small>Reserved for 1 repair</small></div>
+      </div></div>
+  </div>
+  <div class="card mt"><h3>From trade-in to shelf</h3>
+    <div class="flow"><span>Buy the trade-in</span><span>Check ID and IMEI</span><span>Test and grade</span><span>Fit parts if needed</span><span>Release to sale</span></div>
+    <p class="fine">A trade-in can’t be sold online until it has been checked and released.</p></div>
+  <div class="note mt"><b>Verify:</b> serialised IMEI stock, buyback verification and bulk IMEI receiving exist. The full grade → parts → release refurbishment flow is not verified; show only the confirmed steps. Patterns seen at CellStore and RepairShopr.</div>
+</div></section>
+
+<!-- WEBSITES -->
+<section><div class="wrap">
+  <div class="eyebrow">Websites that know your stock</div>
+  <h2>Retail and trade websites,<br>connected to your POS.</h2>
+  <p class="lead">Pick a theme. Prices, stock and repair requests come straight from your POS, so your counter and your website always agree.</p>
+  <div class="themes" style="margin-top:56px">
+    <div class="theme"><div class="th retail"><div class="bar"><i style="width:60px"></i><i style="width:40px"></i><i style="width:40px"></i><i style="width:40px;margin-left:auto"></i></div><div class="hero2"></div><div class="prods"><i></i><i></i><i></i><i></i></div></div>
+      <div class="lbl">Retail theme <span class="tag tag-preview">Theme preview</span></div></div>
+    <div class="theme"><div class="th trade"><div class="bar"><i style="width:60px"></i><i style="width:40px"></i><i style="width:40px;margin-left:auto"></i></div><div class="rows"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="lbl">Trade theme <span class="tag tag-preview">Theme preview</span></div></div>
+  </div>
+  <div class="panels">
+    <div class="panel"><div class="n">1 · In the shop</div><h3>Sold at the counter</h3><div class="big">1 sold</div><p>USB-C charger, Till 1, 11:02</p></div>
+    <div class="panel"><div class="n">2 · On your website</div><h3>Stock updates itself</h3><div class="big"><s>42</s>41</div><p>Same count online and in store</p></div>
+    <div class="panel"><div class="n">3 · Back in the POS</div><h3>Collection request</h3><div class="big">Held</div><p>Reserved at High Street for the customer</p></div>
+  </div>
+  <div class="routes">
+    <a class="route"><h3>Trade parts &amp; accessories suppliers</h3><p>Sell to other shops with trade accounts and price lists.</p><div class="go">Explore trade →</div></a>
+    <a class="route"><h3>Specialist repair partners</h3><p>Send board-level and specialist jobs to trusted partners.</p><div class="go">Find partners →</div></a>
+    <a class="route"><h3>Google Ads, local SEO &amp; marketing</h3><p>Branch pages, Google profile checks and offers you approve.</p><div class="go">Grow locally →</div></a>
+  </div>
+  <div class="note mt"><b>Verify:</b> trade website theme and the partner directory need confirming as available. Detail belongs on dedicated pages, not the homepage.</div>
+</div></section>
+
+<!-- HOSTING -->
+<section class="bg-soft"><div class="wrap center">
+  <div class="eyebrow">Start today, move when ready</div>
+  <h2>No domain needed to start.</h2>
+  <p class="lead mx">Sign up and use your own isolated POS straight away. When your domain and hosting are ready, we move your shop across, with your data checked before and after.</p>
+  <div class="journey">
+    <div class="jstep on"><div class="dot">1</div><h3>Hosted now</h3><p>Your shop runs on Repair Access from day one.</p></div>
+    <div class="jstep"><div class="dot">2</div><h3>Setting up your domain</h3><p>Connect your domain when it suits you.</p></div>
+    <div class="jstep"><div class="dot">3</div><h3>Ready to move</h3><p>We check your hosting can run the POS.</p></div>
+    <div class="jstep"><div class="dot">4</div><h3>Moved</h3><p>Same login, same data, on your own hosting.</p></div>
+  </div>
+  <div class="note mt mx" style="max-width:900px;text-align:left"><b>Verify:</b> hosted signup is staging only today; public billing and automatic migration are not built. Keep steps 2–4 as “coming” until proven.</div>
+</div></section>
+
+<!-- MOBILE ACTIVITY -->
+<section><div class="wrap">
+  <div class="eyebrow">Your shop at a glance</div>
+  <h2>Know what’s happening<br>without opening the POS.</h2>
+  <p class="lead">Repairs booked, parts used, trade-ins and calls from your ads, on your phone’s home screen. <span class="tag tag-preview">Preview</span></p>
+  <div class="phones">
+    <div>
+      <div class="phone"><div class="scr android">
+        <div class="clock">11:24</div><div class="date">Sunday 13 December</div>
+        <div class="wall">
+          <div class="item"><b>Screen repair booked · £500</b><small>iPhone 17 Pro Max · Till 1 · 10:42</small></div>
+          <div class="item"><b>Part added by Ali</b><small>iPad battery · ticket RA-10479</small></div>
+          <div class="item"><b>Trade-in bought · £400</b><small>iPhone · High Street</small></div>
+          <div class="item"><b>Google Ads call · 2m 14s</b><small>11:00 · caller hidden on wallpaper</small></div>
+        </div>
+        <div class="icons"><i></i><i></i><i></i><i></i></div>
+      </div></div>
+      <div class="cap"><h3>Android live wallpaper</h3><p>Concept · updated every few minutes</p></div>
+    </div>
+    <div>
+      <div class="phone"><div class="scr ios">
+        <div class="clock">11:24</div><div class="date" style="color:#fff">Sunday 13 December</div>
+        <div class="widget"><div class="wt"><span>REPAIR ACCESS · HIGH STREET</span><span>11:20</span></div>
+          <div class="wr"><span>Repairs booked</span><b>£500</b></div>
+          <div class="wr"><span>Trade-ins bought</span><b>£400</b></div>
+          <div class="wr"><span>Parts used</span><b>1</b></div>
+          <div class="wr"><span>Ad calls</span><b>1 · 2m 14s</b></div>
+        </div>
+        <div class="icons"><i></i><i></i><i></i><i></i></div>
+      </div></div>
+      <div class="cap"><h3>iPhone widget</h3><p>Concept · shows “last updated”</p></div>
+    </div>
+  </div>
+  <div class="privacy"><span class="ic">🔒</span><div><b style="color:var(--navy)">Private by default.</b> Caller numbers and customer details never appear on the wallpaper or lock screen. Owners choose which figures each role can see. Repair income, trade-in spend and enquiries are always shown separately.</div></div>
+  <div class="note mt"><b>Review note:</b> all names, amounts and times are fictional demo data. Neither app is built; label as Preview and don’t promise instant refresh or a live call feed.</div>
+</div></section>
+
+<!-- TESTIMONIALS -->
+<section class="bg-soft"><div class="wrap">
+  <div class="eyebrow">From shop owners</div>
+  <h2>Hear it from the counter.</h2>
+  <div class="tst">
+    <div class="v"><div class="play"></div><b>Shop owner video</b><span>Name · shop · town</span></div>
+    <div class="v"><div class="play"></div><b>Shop owner video</b><span>Name · shop · town</span></div>
+    <div class="v"><div class="play"></div><b>Shop owner video</b><span>Name · shop · town</span></div>
+  </div>
+  <div class="note mt"><b>Placeholder:</b> short captioned clips from consenting owners only, in their own words. No invented quotes or results.</div>
+</div></section>
+
+
+<!-- SWITCHING + GET STARTED -->
+<section><div class="wrap">
+  <div class="switch">
+    <div><div class="eyebrow" style="color:#9fc0ff">Switching POS?</div>
+      <h2>Bring your stock with you.</h2>
+      <p>Export from your current system, upload the file, and check every row before it goes in. Nothing is imported until you approve the preview.</p>
+      <div class="from"><span>Spreadsheet (CSV)</span><span>Another repair POS export</span><span>Supplier price list</span></div></div>
+    <ol><li><b>Upload your export.</b> We suggest which column is which.</li><li><b>Review the preview.</b> See new items, changed quantities, duplicates and rejected rows.</li><li><b>Approve.</b> Only then does stock change, with a receipt of what moved.</li></ol>
+  </div>
+  <div class="note mt"><b>Verify:</b> stock CSV import with preview and approval is proven. Customers and repair history import are not; say so on the Switching page. Pattern seen at RepairFlow and RepairDesk.</div>
+  <h3 class="mt" style="margin-top:72px;font-size:30px">What you need to get started</h3>
+  <div class="getstart">
+    <div class="req"><b>A web browser</b><span>On a computer, tablet or phone. Nothing to install.</span></div>
+    <div><b>Receipt printer</b><span>Optional</span></div>
+    <div><b>Barcode scanner</b><span>Optional</span></div>
+    <div><b>Card reader</b><span>Optional · via your payment provider</span></div>
+  </div>
+  <div class="note mt"><b>Verify:</b> publish a tested hardware list before naming models. Pattern seen at SumUp.</div>
+</div></section>
+
+<!-- PRICING + FAQ -->
+<section><div class="wrap">
+  <div class="price">
+    <div>
+      <div class="eyebrow">Simple pricing</div>
+      <h2>One price per branch.<br>No surprises.</h2>
+      <p class="lead">Try everything free first. You see the exact amount and first payment date before you’re charged.</p>
+      <div class="pbox mt">
+        <span class="tag tag-verify" style="position:absolute;top:-14px;right:24px">Verify before publishing</span>
+        <div class="amt">£20<small> / month · first branch</small></div>
+        <p class="fine">£10 a month for each extra branch · VAT wording to confirm</p>
+        <p class="fine" style="margin-top:6px"><b style="color:var(--navy)">£0 today.</b> Example: 2 branches = £30 a month, first charge on the date shown at signup.</p>
+        <ul><li>Repairs, till, stock and trade-ins</li><li>Free month to try it</li><li>Your own hosted shop workspace</li><li>Website optional, priced separately</li></ul>
+        <a class="btn btn-p" style="width:100%;justify-content:center">Start Free Trial</a>
+        <p class="fine center">Compare plans and payment fees →</p>
+        <div class="tchips"><span>Free first month</span><span>Cancel any time</span><span>Keep your data</span></div>
+      </div>
+    </div>
+    <div class="faq" style="padding-top:8px">
+      <h3 style="margin-bottom:12px">Questions owners ask</h3>
+      <div>Do I need a domain or hosting to start?</div>
+      <div>Do I need a card for the free trial?</div>
+      <div>Can I bring my stock from RepairDesk or another POS?</div>
+      <div>Can I keep my existing website?</div>
+      <div>What happens after the trial, or if I cancel?</div>
+      <div>How much does custom work cost?</div>
+      <div>Where is my data kept, and who can see it?</div>
+    </div>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <div class="final">
+    <h2>Make the POS yours.</h2>
+    <p>Start free today. Your shop is ready in minutes.</p>
+    <div class="cta-row"><a class="btn btn-p">Start Free Trial →</a><a class="btn btn-s">Book a demo</a></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap"><div class="cols">
+  <div><div class="logo" style="margin-bottom:12px"><i>RA</i>Repair Access</div><p>POS for mobile repair shops and phone stores.</p></div>
+  <div><h5>Solutions</h5><a>Mobile repair shops</a><a>Phone &amp; accessories stores</a><a>Trade suppliers</a><a>Multi-branch shops</a></div>
+  <div><h5>Product</h5><a>Features</a><a>Websites</a><a>Mobile app</a><a>Pricing</a></div>
+  <div><h5>Resources</h5><a>Setup guides</a><a>Switching help</a><a>Support</a></div>
+  <div><h5>Company</h5><a>About</a><a>Privacy</a><a>Terms</a><a>Log In</a></div>
+</div></div></footer>
+
+<div class="notes-panel desk-only"><div class="wrap">
+  <h2>Designer notes, v2 (not part of the page)</h2>
+  <ol>
+    <li><b>Reviewed live:</b> 19 of the 20 competitor sites on 13 Dec 2026. Square blocked automated access (rate limited); RepairDesk, Shopify POS and PayPal Zettle loaded without their styling, so their structure was reviewed from page text.</li>
+    <li><b>Main competitive risk:</b> Mobile POS targets the same shops with “The POS built for mobile phone shops” at £20 a month and 3 months free. Our difference is in the hero (“make it your own”), feature switches, connected retail and trade websites, multi-branch and custom work. Keep those above pricing.</li>
+    <li><b>New in v2:</b> trial terms under the main button (every UK competitor does this); floating status chips on the hero screen (RepairKeeper, Nox); trust strip (Nox); “A café till doesn’t know what an IMEI is” (Mobile POS, SlickCell); stage tabs with staff and customer view (Fixory); phone stock by IMEI vs accessories by quantity (CellStore, RepairShopr); counter-to-website in three panels (Shopify); Switching and What you need (RepairFlow, SumUp); £0 today and a two-branch example (Square, RepairKeeper).</li>
+    <li><b>v3:</b> one small Appearance preview in “Make it look like your shop” (ChatGPT 0456). Hero unchanged. Appearance is built and tested locally, not yet on staging, so it is labelled “being tested”.</li>
+    <li><b>Deliberately left out:</b> long feature walls (RepairFlow, RepairDesk), hardware-first heroes (Epos Now), big global stats (Lightspeed), carousels and autoplay video (CellSmart, RepairsBook).</li>
+    <li><b>To verify before publishing:</b> pricing, VAT and trial/card terms; trust-strip claims; margin-scheme records; customer quote approval (step 05) and “Ready” (step 04); public read-only demo shop; customer/history import; hardware list; trade theme and partner directory; mobile apps; every screenshot as a real staged capture; logos and testimonials.</li>
+  </ol>
+</div></div>
+</body>
+</html>
