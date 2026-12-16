@@ -56,6 +56,13 @@ Collect the full price of the replacement below. The original return and this ne
 </details>
 @endunless
 <div id="ra-cart-items"></div><div class="quick"><button class="btn soft small" type="button" id="ra-add-item">＋ Add cart item</button><a class="btn light small" href="{{ route('ra.products') }}">Add product</a></div>
+@php $raOffers = empty($exchangeContext) ? \App\Services\RaMultibuy::live((int) auth()->user()->ra_shop_id) : collect(); @endphp
+@if($raOffers->isNotEmpty())<div class="alert"><strong>Offers running now</strong> (taken off automatically; the receipt shows the saving):<ul>@foreach($raOffers as $o)<li>{{ $o->name }}: {{ \App\Services\RaMultibuy::describe($o) }}</li>@endforeach</ul></div>@endif
+@if(\App\Services\RaTillDiscounts::available() && empty($exchangeContext))<details class="retail-details" @if(old('promo_code') || old('discount_percent')) open @endif><summary><strong>Discount or promo code</strong></summary>
+<div class="field"><label for="ra-promo-code">Promo code</label><input id="ra-promo-code" name="promo_code" maxlength="30" value="{{ old('promo_code') }}" autocomplete="off"></div>
+<div class="field"><label for="ra-discount-pct">Or a discount on the whole sale (%)</label><input id="ra-discount-pct" name="discount_percent" type="number" min="1" max="{{ \App\Services\RaTillDiscounts::limit((int) auth()->user()->ra_shop_id, auth()->user()->ra_role) }}" value="{{ old('discount_percent') }}">
+<small class="field-help">Your limit is {{ \App\Services\RaTillDiscounts::limit((int) auth()->user()->ra_shop_id, auth()->user()->ra_role) }}%. The total above does not include the discount; the receipt shows the discounted total.</small></div>
+<div class="field"><label for="ra-discount-reason">Reason for the discount</label><input id="ra-discount-reason" name="discount_reason" maxlength="200" value="{{ old('discount_reason') }}"></div></details>@endif
 <hr class="separator"><h2>3. Record payment</h2><div class="field"><label for="ra-method">Payment method *</label><select name="payment_method" id="ra-method"><option value="cash" @selected(old('payment_method','cash')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card — manually recorded (no online charge)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer — manually recorded</option><option value="split_recorded" @selected(old('payment_method')==='split_recorded')>Split payments / balance due</option>@if($tenderOptions['gift_card'] ?? false)<option value="gift_card" @selected(old('payment_method')==='gift_card')>Gift card</option>@endif @if($tenderOptions['loyalty_points'] ?? false)<option value="loyalty_points" @selected(old('payment_method')==='loyalty_points')>Loyalty points</option>@endif</select></div>
 @php $restOptions = ['' => 'Nothing left to pay', 'cash' => 'Cash', 'card_recorded' => 'Card — recorded', 'bank_transfer_recorded' => 'Bank transfer — recorded']; @endphp
 @if($tenderOptions['gift_card'] ?? false)
@@ -79,6 +86,7 @@ Collect the full price of the replacement below. The original return and this ne
 <div class="field"><label for="ra-terminal">Terminal</label><select id="ra-terminal">@foreach($raTerminals as $t)<option value="{{ $t->id }}" data-provider="{{ $t->provider }}" data-branch="{{ $t->ra_branch_id }}">{{ $t->name }}</option>@endforeach</select></div>
 <input type="hidden" name="terminal_payment_id" id="ra-terminal-payment" value="">
 <button type="button" class="btn soft" id="ra-terminal-send">Send amount to terminal</button> <button type="button" class="btn" id="ra-terminal-cancel" hidden>Cancel</button>
+<span id="ra-terminal-sig" hidden><button type="button" class="btn soft" data-sig="1">Signature matches</button> <button type="button" class="btn" data-sig="0">Signature does not match</button></span>
 <p class="field-help" id="ra-terminal-status" aria-live="polite">Choose the terminal, then send the sale total to it. When the card is approved, complete the sale.</p>
 </fieldset>
 <script>
@@ -89,7 +97,9 @@ const pence=()=>{const t=(document.getElementById('ra-cart-total')?.textContent|
 const say=t=>{status.textContent=t};
 const post=async(url,body)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.message||Object.values(j.errors||{})[0]?.[0]||'The terminal request failed.');return j};
 const done=(st,reason)=>{clearInterval(timer);cancel.hidden=true;send.disabled=false;if(st==='successful'){hidden.value=current;say('Card approved. Complete the sale now.')}else{hidden.value='';say(st==='cancelled'?'Cancelled.':'Not approved: '+(reason||'try again.'))}};
-const poll=()=>{timer=setInterval(async()=>{try{const r=await fetch('{{ url('/pos/terminal-payments') }}/'+current,{headers:{Accept:'application/json'}});const j=await r.json();if(j.status!=='pending')done(j.status,j.reason)}catch(e){}},2500)};
+const sig=document.getElementById('ra-terminal-sig');
+const poll=()=>{timer=setInterval(async()=>{try{const r=await fetch('{{ url('/pos/terminal-payments') }}/'+current,{headers:{Accept:'application/json'}});const j=await r.json();if(j.status!=='pending'){sig.hidden=true;done(j.status,j.reason)}else if(j.action==='signature'&&sig.hidden){sig.hidden=false;say('Check the customer\'s signature against the card, then choose below.')}}catch(e){}},2500)};
+sig.querySelectorAll('[data-sig]').forEach(b=>b.addEventListener('click',async()=>{if(!current)return;sig.hidden=true;try{const j=await post('{{ url('/pos/terminal-payments') }}/'+current+'/signature',{accepted:b.dataset.sig==='1'});if(j.status!=='pending')done(j.status,j.reason);else say('Waiting for the terminal…')}catch(e){say(e.message)}}));
 const worldpay=(cfg,ref)=>new Promise((resolve,reject)=>{if(!cfg.licenseKey)return reject(Error('Register this Worldpay terminal in Card terminals settings first.'));
  const uuid=()=>crypto.randomUUID(),corr=uuid(),ws=new WebSocket(cfg.url+'stomp');const frame=(cmd,h,b='')=>cmd+'\n'+Object.entries(h).map(([k,v])=>k+':'+v).join('\n')+'\n\n'+b+'\0';
  const hdr=()=>({'x-wp-correlation-id':corr,'x-wp-message-id':uuid(),'x-wp-publisher-id':cfg.publisherId});let result=null;

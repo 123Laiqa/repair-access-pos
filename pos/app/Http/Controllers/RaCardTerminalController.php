@@ -14,14 +14,15 @@ final class RaCardTerminalController extends RaOperationsController
         $shop = $this->member($request, ['owner']);
         $list = $terminals->terminals($shop)->map(fn ($t) => (object) ['row' => $t, 'settings' => $terminals->maskedSettings($t)]);
         $branches = DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
-        return response()->view('ra.operations.card_terminals', ['terminals' => $list, 'branches' => $branches, 'providers' => RaCardTerminals::PROVIDERS,
+        return response()->view('ra.operations.card_terminals', ['terminals' => $list, 'branches' => $branches, 'providers' => RaCardTerminals::providers(), 'labels' => RaCardTerminals::labels(),
             'readers' => session('readers')])->header('Cache-Control', 'private, no-store');
     }
 
     private function input(Request $request, int $shop): array
     {
         $data = $request->validate([
-            'provider' => 'required|in:sumup,worldpay', 'name' => 'nullable|string|max:80',
+            'provider' => ['required', \Illuminate\Validation\Rule::in(array_keys(RaCardTerminals::providers()))], 'name' => 'nullable|string|max:80',
+            'terminal_id' => 'nullable|string|max:64',
             'ra_branch_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('ra_branches', 'id')->where('ra_shop_id', $shop)],
             'api_key' => 'nullable|string|max:300', 'merchant_code' => 'nullable|string|max:40', 'affiliate_key' => 'nullable|string|max:300',
             'app_id' => 'nullable|string|max:120', 'paypoint_ref' => 'nullable|string|max:20', 'pos_id' => 'nullable|alpha_num|size:6',
@@ -48,7 +49,12 @@ final class RaCardTerminalController extends RaOperationsController
     public function readers(Request $request, int $id, RaCardTerminals $terminals)
     {
         $shop = $this->member($request, ['owner']);
-        $readers = $terminals->sumupReaders($terminals->terminal($shop, $id));
+        $terminal = $terminals->terminal($shop, $id);
+        if ($terminal->provider === 'dojo') {
+            $list = $terminals->dojoTerminals($terminal);
+            return back()->with('message', 'Connected to Dojo. '.count($list).' terminal(s) found.')->with('readers', [$id => $list]);
+        }
+        $readers = $terminals->sumupReaders($terminal);
         return back()->with('message', 'Connected to SumUp. '.count($readers).' reader(s) found.')->with('readers', [$id => $readers]);
     }
 
@@ -101,6 +107,22 @@ final class RaCardTerminalController extends RaOperationsController
         $shop = $this->member($request, ['owner', 'manager', 'cashier']);
         $result = $request->validate(['result' => 'required|array'])['result'];
         return response()->json($terminals->worldpayResult($shop, $id, $result));
+    }
+
+    /** Dojo asked for a signature check; the cashier compared it with the card. */
+    public function dojoSignature(Request $request, int $id, RaCardTerminals $terminals)
+    {
+        $shop = $this->member($request, ['owner', 'manager', 'cashier']);
+        $accepted = $request->validate(['accepted' => 'required|boolean'])['accepted'];
+        return response()->json($terminals->dojoSignature($shop, (int) $request->user()->id, $id, (bool) $accepted));
+    }
+
+    public function dojoWebhook(Request $request, string $token, RaCardTerminals $terminals)
+    {
+        if (strlen($request->getContent()) < 65536) {
+            $terminals->dojoWebhook($token, (array) $request->json()->all());
+        }
+        return response()->noContent();
     }
 
     public function sumupWebhook(Request $request, string $token, RaCardTerminals $terminals)

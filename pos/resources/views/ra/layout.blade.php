@@ -195,6 +195,7 @@
                 @endif
                 @endif
 
+                @if(\Illuminate\Support\Facades\Route::has('ra.admin.marketing') && \App\Services\RaMarketing::enabled())<a href="{{ route('ra.admin.marketing') }}" class="nav-link {{ request()->routeIs('ra.admin.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio prices</a>@endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.admin.growth'))<a href="{{ route('ra.admin.growth') }}" class="nav-link {{ request()->routeIs('ra.admin.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Growth Centre offers</a>@endif
                 <a href="{{ route('ra.w128.apis.index') }}" class="nav-link {{ request()->routeIs('ra.w128.apis.*') ? 'active' : '' }}"><span class="nav-icon">⌁</span> Website APIs</a>
 <!-- RA_W26_ADMIN_LINK -->
@@ -207,6 +208,48 @@
                 @endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.hub.customer_services') && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
                 <a href="{{ route('ra.hub.customer_services') }}" class="nav-link {{ request()->routeIs('ra.hub.customer_services') ? 'active' : '' }}"><span class="nav-icon">◷</span> Customer Services</a>
+                @endif
+                @if(\Illuminate\Support\Facades\Route::has('ra.marketing') && \App\Services\RaMarketing::enabled() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
+                <a href="{{ route('ra.marketing') }}" class="nav-link {{ request()->routeIs('ra.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.discounts') && (\App\Services\RaTillDiscounts::available() || \App\Services\RaMultibuy::available()))
+                <a href="{{ route('ra.discounts') }}" class="nav-link {{ request()->routeIs('ra.discounts*') ? 'active' : '' }}"><span class="nav-icon">%</span> Discounts and promo codes</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.templates') && \App\Services\RaRepairAftercare::waiversOn())
+                <a href="{{ route('ra.aftercare.templates') }}" class="nav-link {{ request()->routeIs('ra.aftercare.templates') ? 'active' : '' }}"><span class="nav-icon">✎</span> Repair forms</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.reviews') && \App\Services\RaRepairAftercare::reviewsOn())
+                <a href="{{ route('ra.aftercare.reviews') }}" class="nav-link {{ request()->routeIs('ra.aftercare.reviews') ? 'active' : '' }}"><span class="nav-icon">★</span> Review requests</a>
+                @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.customers.duplicates') && \App\Services\Platform\RaCustomerMerge::available())
+                <a href="{{ route('ra.customers.duplicates') }}" class="nav-link {{ request()->routeIs('ra.customers.duplicates','ra.customers.merge*') ? 'active' : '' }}"><span class="nav-icon">⧉</span> Duplicate customers</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.integrations') && (\App\Services\Platform\RaWebhooks::available() || (config('ra_platform_tools.api_keys_enabled') && \Illuminate\Support\Facades\Schema::hasTable('ra_api_clients'))))
+                <a href="{{ route('ra.integrations') }}" class="nav-link {{ request()->routeIs('ra.integrations*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Integrations</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.website-widget') && \App\Services\Website\RaWebsiteWidget::available())
+                <a href="{{ route('ra.website-widget') }}" class="nav-link {{ request()->routeIs('ra.website-widget*') ? 'active' : '' }}"><span class="nav-icon">⌘</span> Website booking widget</a>
+                @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.appointments') && \App\Services\Website\RaAppointments::available())
+                <a href="{{ route('ra.appointments') }}" class="nav-link {{ request()->routeIs('ra.appointments*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Appointment settings</a>
+                @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager','staff'], true) && \Illuminate\Support\Facades\Route::has('ra.device-checks') && \App\Services\Connections\RaDeviceChecks::available())
+                <a href="{{ route('ra.device-checks') }}" class="nav-link {{ request()->routeIs('ra.device-checks*') ? 'active' : '' }}"><span class="nav-icon">⊘</span> IMEI checks</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.woocommerce') && \App\Services\Connections\RaWooCommerce::available())
+                <a href="{{ route('ra.woocommerce') }}" class="nav-link {{ request()->routeIs('ra.woocommerce*') ? 'active' : '' }}"><span class="nav-icon">⇅</span> WooCommerce</a>
+                @endif
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.google-calendar') && \App\Services\Connections\RaGoogleCalendar::available())
+                <a href="{{ route('ra.google-calendar') }}" class="nav-link {{ request()->routeIs('ra.google-calendar*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Google Calendar</a>
+                @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.print-agent') && \App\Services\Printing\RaPrintAgent::available())
+                <a href="{{ route('ra.print-agent') }}" class="nav-link {{ request()->routeIs('ra.print-agent*') ? 'active' : '' }}"><span class="nav-icon">⎙</span> Print agent</a>
+                @endif
+                @if(\Illuminate\Support\Facades\Route::has('ra.labels') && \App\Services\RaLabels::available())
+                <a href="{{ route('ra.labels') }}" class="nav-link {{ request()->routeIs('ra.labels*') ? 'active' : '' }}"><span class="nav-icon">▥</span> Print labels</a>
+                @endif
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.email-reports') && \App\Services\Platform\RaEmailReports::available())
+                <a href="{{ route('ra.email-reports') }}" class="nav-link {{ request()->routeIs('ra.email-reports*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Email reports</a>
                 @endif
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.growth') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'growth-centre'))
                 <a href="{{ route('ra.growth') }}" class="nav-link {{ request()->routeIs('ra.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Business Growth Centre</a>

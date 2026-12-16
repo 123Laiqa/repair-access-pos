@@ -1,0 +1,53 @@
+@extends('ra.layout')
+@section('title','Marketing Studio')
+@section('topbar','Marketing Studio')
+@section('content')
+@php $gbp = fn($p) => '£'.number_format(((int) $p)/100, 2); $chg = function($now, $was) { if (!$was) return ''; $d = round(($now - $was) / $was * 100); return ($d >= 0 ? '+' : '').$d.'%'; }; @endphp
+<div class="page-head"><div><div class="eyebrow">MARKETING</div><h1>Marketing Studio</h1>
+<p class="muted">Your Google Ads results, AI banners and videos, and posts to your social pages in one place.</p></div></div>
+@include('ra.marketing._tabs')
+
+@if($adsOn)
+<div class="card"><h2>Google Ads</h2>
+@if(!$ads['connected'])
+<p>Connect your own Google Ads account to see clicks, spend and enquiries here every day. Repair Access only reads your figures; it can’t change your ads or budget.</p>
+@if($isOwner)<a class="btn primary" href="{{ route('ra.marketing.connect','google_ads') }}">Connect Google Ads</a>@else<p class="muted">The shop owner can connect it.</p>@endif
+@else
+<p class="muted">{{ $ads['account'] }} · last {{ $days }} days to yesterday · <a href="{{ route('ra.marketing',['days'=> $days === 7 ? 30 : 7]) }}">Show {{ $days === 7 ? 30 : 7 }} days</a></p>
+@if($ads['last_error'])<div class="alert danger">{{ $ads['last_error'] }}</div>@endif
+@php $t = $ads['totals']; $p = $ads['previous']; @endphp
+<table class="table"><thead><tr><th>Spend</th><th>Clicks</th><th>Shown</th><th>Click rate</th><th>Cost per click</th><th>Enquiries</th><th>Cost per enquiry</th></tr></thead><tbody>
+<tr><td><strong>{{ $gbp($t['cost_pence']) }}</strong> <span class="muted">{{ $chg($t['cost_pence'],$p['cost_pence']) }}</span></td>
+<td><strong>{{ number_format($t['clicks']) }}</strong> <span class="muted">{{ $chg($t['clicks'],$p['clicks']) }}</span></td>
+<td>{{ number_format($t['impressions']) }}</td><td>{{ $t['ctr'] }}%</td><td>{{ $gbp($t['cpc_pence']) }}</td>
+<td><strong>{{ $t['conversions'] }}</strong></td><td>{{ $t['cost_per_conversion_pence'] !== null ? $gbp($t['cost_per_conversion_pence']) : '–' }}</td></tr></tbody></table>
+<p class="muted">Change is against the {{ $days }} days before.</p>
+<details><summary>Day by day</summary><table class="table"><thead><tr><th>Day</th><th>Spend</th><th>Clicks</th><th>Shown</th><th>Enquiries</th></tr></thead><tbody>
+@foreach($ads['rows'] as $row)<tr><td>{{ \Carbon\Carbon::parse($row->day)->format('D j M') }}</td><td>{{ $gbp(round($row->cost_micros/10000)) }}</td><td>{{ $row->clicks }}</td><td>{{ $row->impressions }}</td><td>{{ (float) $row->conversions }}</td></tr>@endforeach
+</tbody></table></details>
+<form method="POST" action="{{ route('ra.marketing.ads.sync') }}">@csrf<button class="btn light" type="submit">Update now</button></form>
+@endif
+</div>
+@endif
+
+@if($socialOn || $adsOn)
+<div class="card"><h2>Connected accounts</h2>
+<table class="table"><tbody>
+@foreach(\App\Services\RaMarketing::PLATFORMS as $key => $label)
+@if(($key === 'google_ads' && $adsOn) || ($key !== 'google_ads' && $socialOn))
+@php $c = $connections->get($key); $on = $c && $c->status === 'active'; @endphp
+<tr><td>{{ $label }}</td><td>@if($on){{ $c->account_name }}@if($c->provider === 'fake') <span class="muted">(test account)</span>@endif @else <span class="muted">Not connected</span>@endif</td>
+<td>@if($isOwner)@if($on)<form method="POST" action="{{ route('ra.marketing.disconnect',$key) }}">@csrf<button class="btn light" type="submit">Disconnect</button></form>
+@else<a class="btn light" href="{{ route('ra.marketing.connect',$key) }}">Connect</a>@endif @endif</td></tr>
+@endif
+@endforeach
+</tbody></table>
+@if($socialOn)<p class="muted">Facebook and Instagram connect together through your Facebook Page. Google Business Profile posts use your existing Google Business connection under SEO.</p>@endif
+</div>
+@endif
+
+<div class="card"><h2>Marketing balance: {{ $gbp($balance) }}</h2>
+<p class="muted">Used for AI banners and videos. Each design shows its price before you order. Ask Repair Access to top up.</p>
+@if($pending)<p><a href="{{ route('ra.marketing.posts') }}">{{ $pending }} post{{ $pending === 1 ? '' : 's' }} waiting for the owner’s approval</a></p>@endif
+</div>
+@endsection

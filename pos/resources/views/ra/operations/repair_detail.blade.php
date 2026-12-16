@@ -2,10 +2,12 @@
 @section('title','Repair #'.$ticket->id)
 @section('topbar','Repair ticket details')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">Repair #RA-R{{ $ticket->id }}</div><h1>{{ $ticket->device_brand }} {{ $ticket->device_model }}</h1><p class="sub">{{ $ticket->customer_name }} · {{ $ticket->customer_phone }} · {{ $ticket->branch_name }}</p></div><a href="{{ route('ra.repairs') }}" class="btn soft">All tickets</a> <a href="{{ route('ra.repair_lifecycle.show', $ticket->id) }}" class="btn light">Lifecycle overview</a>
+<div class="pagehead"><div><div class="eyebrow">Repair #RA-R{{ $ticket->id }}</div><h1>{{ $ticket->device_brand }} {{ $ticket->device_model }}</h1><p class="sub">{{ $ticket->customer_name }} · {{ $ticket->customer_phone }} · {{ $ticket->branch_name }}</p></div><a href="{{ route('ra.repairs') }}" class="btn soft">All tickets</a> <a href="{{ route('ra.repair_lifecycle.show', $ticket->id) }}" class="btn light">Lifecycle overview</a>@if(\App\Services\Printing\RaPrintAgent::hasAgent((int) auth()->user()->ra_shop_id, (int) $ticket->ra_branch_id)) <form method="POST" action="{{ route('ra.print-agent.repair', $ticket->id) }}" style="display:inline">@csrf<button type="submit" class="btn light">Print ticket</button></form>@endif
 @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))
 <a href="{{ route('ra.w142.readiness.show', $ticket->id) }}" class="btn light">Readiness Diagnostic</a>
+@if(\App\Services\RaCustomerLinks::available() || \App\Services\RaSms::available() || \App\Services\RaRepairPayLinks::available())<a href="{{ route('ra.comms.repair', $ticket->id) }}" class="btn light">Customer links and texts</a>@endif
 @endif
+@if(\App\Services\RaRepairAftercare::anyOn() && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))<a href="{{ route('ra.aftercare.repair', $ticket->id) }}" class="btn light">Passcode, forms and review</a>@endif
 @php $raShopNow = (int) auth()->user()->ra_shop_id; @endphp
 @if(in_array(auth()->user()->ra_role, ['owner','manager','technician'], true) && app(\App\Services\RaDiagnosticImports::class)->enabled($raShopNow))
 <a href="{{ route('ra.diagnostics.index', ['repair' => $ticket->id]) }}" class="btn light">Diagnostics reports</a>

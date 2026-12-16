@@ -370,6 +370,8 @@ class RaWebsiteSettings
         try { $day = Carbon::createFromFormat('!Y-m-d', $date, $tz); } catch (\Throwable) { throw ValidationException::withMessages(['date' => 'Use YYYY-MM-DD.']); }
         if ($day->lt($now->copy()->startOfDay()) || $day->gt($now->copy()->addDays(60))) return [];
         if (!$b->hours_structured) return [];
+        // Batch 7: dates the shop blocked return no slots (no change while appointment tools are switched off).
+        if (\App\Services\Website\RaAppointments::closedOn($shopId, (int) $b->id, $day->format('Y-m-d'))) return [];
         $h = DB::table('ra_branch_hours')->where('ra_branch_id', $b->id)->where('weekday', $day->isoWeekday())->first();
         if (!$h || $h->closed || !$h->opens || !$h->closes) return [];
         $start = Carbon::parse($date.' '.$h->opens, $tz);
@@ -383,6 +385,10 @@ class RaWebsiteSettings
             if ($t->lte($now)) continue;
             $used = $taken[$t->format('H:i')] ?? 0;
             $slots[] = ['time' => $t->format('H:i'), 'starts_at' => $t->toIso8601String(), 'available' => $used < $b->slot_capacity];
+        }
+        // Batch 7: a branch that reached its daily booking cap shows every slot as full.
+        if ($slots && \App\Services\Website\RaAppointments::capReached($shopId, (int) $b->id, $day->format('Y-m-d'))) {
+            $slots = array_map(fn ($s) => ['available' => false] + $s, $slots);
         }
         return $slots;
     }

@@ -18,22 +18,33 @@
 @if($conn)<p class="tiny">Previously connected to {{ $conn->organisation_name }}; disconnected {{ \Carbon\Carbon::parse($conn->disconnected_at)->format('j M Y') }}. Days already sent stay in your history and are not sent again.</p>@endif
 <form method="POST" action="{{ route('ra.accounting.connect') }}">@csrf
 <fieldset style="border:0;padding:0;margin:0 0 12px"><legend class="tiny">Provider (one at a time)</legend>
-@foreach($providers as $key => $p)<label class="check-row" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="radio" name="provider" value="{{ $key }}" @disabled(!$p['available']) @checked($loop->first && $p['available'])> <span><b>{{ $p['name'] }}</b>@unless($p['available']) <span class="pill">Not available yet</span>@endunless<br><span class="tiny">{{ $p['note'] }}</span></span></label>@endforeach
+@foreach($providers as $key => $p)<label class="check-row" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="radio" name="provider" value="{{ $key }}" @disabled(!$p['available']) @checked($pendingProvider ? $key === $pendingProvider : ($loop->first && $p['available']))> <span><b>{{ $p['name'] }}</b>@unless($p['available']) <span class="pill">Not available yet</span>@endunless<br><span class="tiny">{{ $p['note'] }}</span></span></label>@endforeach
 </fieldset>
 @if($organisations)
 <div class="form-grid"><div><label for="acc-org">Organisation</label><select id="acc-org" name="organisation_id">@foreach($organisations as $o)<option value="{{ $o['id'] }}">{{ $o['name'] }}</option>@endforeach</select></div>
 <div><label for="acc-confirm">Type the organisation name to confirm</label><input id="acc-confirm" name="confirm_name" autocomplete="off" required></div></div>
-<p class="tiny">With a real provider you would sign in on its own page. Only days from today onwards can be sent; older days need a separate approval.</p>
+<p class="tiny">@if($pendingProvider)These are the organisations your {{ $oauth[$pendingProvider] }} login can see.@else With a real provider you would sign in on its own page.@endif Only days from today onwards can be sent; older days need a separate approval.</p>
 <button class="btn" type="submit">Connect</button>
-@else<p class="tiny">No provider can be connected yet.</p>@endif
-</form></div>
+@elseif(!$oauth)<p class="tiny">No provider can be connected yet.</p>@endif
+</form>
+@if($oauth && !$pendingProvider)@foreach($oauth as $key => $label)<p style="margin-top:12px"><a class="btn light" href="{{ route('ra.accounting.'.$key.'.start') }}">Sign in to {{ $label }}</a> <span class="tiny">Opens {{ $label }}'s own sign-in page. Your {{ $label }} password is never seen by the POS.</span></p>@endforeach @endif
+</div>
 @else
 <div class="card" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
 <div><h2 style="margin:0">{{ $conn->organisation_name }} <span class="pill {{ $conn->status === 'connected' ? 'ok' : 'warn' }}">{{ ucfirst($conn->status) }}</span></h2>
 <p class="tiny" style="margin:4px 0 0">{{ $providers[$conn->provider]['name'] ?? $conn->provider }} · confirmed {{ \Carbon\Carbon::parse($conn->organisation_confirmed_at)->format('j M Y') }} · sends days from {{ \Carbon\Carbon::parse($conn->sync_from)->format('j M Y') }}</p></div>
 <form method="POST" action="{{ route('ra.accounting.status') }}" style="display:flex;gap:8px">@csrf
 @if($conn->status === 'connected')<button class="btn light small" name="action" value="pause">Pause</button>@else<button class="btn light small" name="action" value="resume">Resume</button>@endif
-<button class="btn light small" name="action" value="disconnect" onclick="return confirm('Disconnect? No new days will be sent. Your history is kept.')">Disconnect</button></form></div></div>
+<button class="btn light small" name="action" value="disconnect" onclick="return confirm('Disconnect? No new days will be sent. Your history is kept.')">Disconnect</button></form></div>
+@if(isset($oauth[$conn->provider]))<p class="tiny" style="margin:10px 0 0"><a href="{{ route('ra.accounting.'.$conn->provider.'.start') }}">Sign in to {{ $oauth[$conn->provider] }} again</a> · <a href="{{ route('ra.accounting.index', ['codes' => 1]) }}">Show my {{ $oauth[$conn->provider] }} account IDs</a></p>@endif
+@if($codes)
+<div style="margin-top:12px">@if(isset($codes['error']))<p class="tiny">{{ $oauth[$conn->provider] ?? 'The provider' }} didn't return your accounts: {{ $codes['error'] }}</p>@else
+<p class="tiny">Copy these into the mapping below: a sales account for sales and refunds, a tax rate for each VAT rate, and a bank account for each way of paying.</p>
+@foreach(['ledger' => $conn->provider === 'xero' ? 'Revenue account codes' : 'Ledger accounts', 'tax' => $conn->provider === 'xero' ? 'Tax types' : 'Tax rates', 'bank' => 'Bank accounts'] as $kind => $title)
+<details style="margin:6px 0"><summary>{{ $title }} ({{ count($codes[$kind]) }})</summary><table class="table"><tbody>
+@foreach($codes[$kind] as $c)<tr><td>{{ $c['name'] }}</td><td><code>{{ $c['id'] }}</code></td></tr>@endforeach</tbody></table></details>@endforeach
+@endif</div>@endif
+</div>
 
 <form class="card" method="POST" action="{{ route('ra.accounting.mappings') }}" style="margin-bottom:18px">@csrf
 <h2>Account mapping</h2><p class="tiny">Use the codes from your accounting organisation. A day can't be sent until everything it uses is mapped. VAT comes from each sale as recorded; it is never worked out here.</p>

@@ -66,6 +66,7 @@ class RaOperationsController extends Controller
     {
         $shopId = $this->member($request, ['owner','manager','cashier','technician']);
         $q = DB::table('ra_customers')->where('ra_shop_id',$shopId);
+        if (Schema::hasColumn('ra_customers','merged_into_id')) $q->whereNull('ra_customers.merged_into_id');
         $q->select('ra_customers.*');
         $accountsReady = Schema::hasTable('ra_storefront_accounts');
         if ($accountsReady) {
@@ -545,6 +546,8 @@ class RaOperationsController extends Controller
             'items.*.quantity'=>'required|integer|min:1|max:100',
             'items.*.serial'=>'nullable|string|max:120',
             'price_list_id'=>'nullable|integer|min:1','save_price_list'=>'sometimes|boolean',
+            // Competitor gaps batch 4: promo code or manual discount on a new counter sale (RA_TILL_DISCOUNTS).
+            'promo_code'=>'nullable|string|max:30','discount_percent'=>'nullable|integer|min:1|max:100','discount_reason'=>'nullable|string|max:200',
         ]);
         $split = $data['payment_method'] === 'split_recorded';
         $giftCard = $data['payment_method'] === 'gift_card';
@@ -643,8 +646,16 @@ class RaOperationsController extends Controller
         }
         if ($loyaltyPay) { $checkoutPayload['redeem_points']=(int)$data['redeem_points']; $checkoutPayload['rest_method']=$restMethod; }
         if ($priceListOverride!==null) { $checkoutPayload['price_list_id']=$priceListOverride; $checkoutPayload['save_price_list']=$savePriceList; }
+        $discountInput=null;
+        if (trim((string)($data['promo_code']??''))!=='' || !empty($data['discount_percent'])) {
+            if (!$counterOnly || $originalReturnId!==null) throw ValidationException::withMessages(['promo_code'=>'Discounts are only for new counter sales.']);
+            $discountInput=['promo_code'=>\App\Services\RaTillDiscounts::normaliseCode($data['promo_code']??''),
+                'discount_percent'=>isset($data['discount_percent']) ? (int)$data['discount_percent'] : null,
+                'discount_reason'=>trim((string)($data['discount_reason']??''))];
+            $checkoutPayload['discount']=$discountInput;
+        }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -704,6 +715,13 @@ class RaOperationsController extends Controller
                     foreach (\App\Services\RaPriceLists::prices($shopId,$priceList['list'],$products) as $id=>$unit) $products[$id]->price_pence=$unit;
                 }
             }
+            // Batch 6: live multibuy offers apply by themselves to new counter sales, after any price list.
+            $multibuy=($quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$products,$items) : [];
+            if ($multibuy && $discountInput && $discountInput['promo_code']!=='' && ($blockedOffer=\App\Services\RaMultibuy::blocksCodes($multibuy))!==null) {
+                throw ValidationException::withMessages(['promo_code'=>'Promo codes can\'t be used with the '.$blockedOffer.' offer.']);
+            }
+            // Batch 4: a discount lowers the in-memory unit prices after any price list, before VAT is worked out.
+            $discount=$discountInput ? \App\Services\RaTillDiscounts::apply($shopId,$request->user(),$products,$items,$discountInput) : null;
             if ($quotedPrices !== null) {
                 foreach ($products as $id => $product) {
                     if (!isset($quotedPrices[$id]) || !is_int($quotedPrices[$id]) || $quotedPrices[$id] < 0) {
@@ -811,6 +829,8 @@ class RaOperationsController extends Controller
                 'payment_method'=>$data['payment_method'],'status'=>'completed',
                 'created_at'=>now(),'updated_at'=>now()
             ]+($priceList['list'] ? ['price_list_id'=>(int)$priceList['list']->id,'price_list_name'=>(string)$priceList['list']->name,'price_list_source'=>$priceList['source']] : []));
+            if ($discount) \App\Services\RaTillDiscounts::record($shopId,(int)$branch->id,$saleId,$discount,$total);
+            if ($multibuy) \App\Services\RaMultibuy::record($shopId,$saleId,$multibuy,(int)$request->user()->id);
             if ($savePriceList && $priceList['list']) {
                 DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$customerId)->update(['price_list_id'=>(int)$priceList['list']->id,'updated_at'=>now()]);
                 $this->audit($request,$shopId,'customer.price_list_assigned',['customer_id'=>(int)$customerId,'price_list_id'=>(int)$priceList['list']->id,'sale_id'=>$saleId]);

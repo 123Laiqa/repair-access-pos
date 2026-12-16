@@ -1,0 +1,46 @@
+<?php
+
+// Marketing Studio (competitor gaps batch 2, 15 Dec 2026): Google Ads stats on the POS, AI banners and videos
+// resold from Super Admin, and posting to Facebook, Instagram, TikTok and Google Business Profile.
+// Every switch is off by default. Providers default to "fake": they never call an outside service or spend money.
+// API versions below must be checked against each platform's current docs before a live switch-on.
+return [
+    'enabled' => (bool) env('RA_MARKETING_ENABLED', false),
+
+    'google_ads' => [
+        'enabled' => (bool) env('RA_GOOGLE_ADS_ENABLED', false),
+        'provider' => env('RA_GOOGLE_ADS_PROVIDER', 'fake'), // fake | google
+        'developer_token' => env('RA_GOOGLE_ADS_DEVELOPER_TOKEN'),
+        'client_id' => env('RA_GOOGLE_ADS_CLIENT_ID'),
+        'client_secret' => env('RA_GOOGLE_ADS_CLIENT_SECRET'),
+        'login_customer_id' => env('RA_GOOGLE_ADS_LOGIN_CUSTOMER_ID'),
+        'api_version' => env('RA_GOOGLE_ADS_API_VERSION', 'v21'),
+        'days_back' => 30,
+    ],
+
+    'social' => [
+        'enabled' => (bool) env('RA_SOCIAL_POSTING_ENABLED', false),
+        'meta_provider' => env('RA_META_PROVIDER', 'fake'), // fake | meta
+        'meta_app_id' => env('RA_META_APP_ID'),
+        'meta_app_secret' => env('RA_META_APP_SECRET'),
+        'meta_graph_version' => env('RA_META_GRAPH_VERSION', 'v21.0'),
+        'tiktok_provider' => env('RA_TIKTOK_PROVIDER', 'fake'), // fake | tiktok
+        'tiktok_client_key' => env('RA_TIKTOK_CLIENT_KEY'),
+        'tiktok_client_secret' => env('RA_TIKTOK_CLIENT_SECRET'),
+    ],
+
+    'design' => [
+        'enabled' => (bool) env('RA_AI_DESIGN_ENABLED', false),
+        // Keys belong to the Super Admin (Repair Access) account. Shops never see them.
+        'openai_key' => env('RA_OPENAI_API_KEY'),
+        'openai_image_model' => env('RA_OPENAI_IMAGE_MODEL', 'gpt-image-1'),
+        'anthropic_key' => env('RA_ANTHROPIC_API_KEY'),
+        'anthropic_model' => env('RA_ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+        'higgsfield_key' => env('RA_HIGGSFIELD_API_KEY'),
+        'higgsfield_secret' => env('RA_HIGGSFIELD_API_SECRET'),
+        // Confirm both against Higgsfield's API docs once an account exists.
+        'higgsfield_base_url' => env('RA_HIGGSFIELD_BASE_URL', 'https://platform.higgsfield.ai'),
+        'higgsfield_video_path' => env('RA_HIGGSFIELD_VIDEO_PATH', '/v1/image2video/dop'),
+        'timeout' => 60,
+    ],
+];

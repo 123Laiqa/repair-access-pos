@@ -19,6 +19,8 @@ class AccountingSync
     public function provider(object $conn): AccountingProvider
     {
         if ($conn->provider === 'simulated' && config('ra_accounting.simulated')) return app(SimulatedProvider::class);
+        if ($conn->provider === 'sage' && SageProvider::available()) return new SageProvider(isset($conn->id) ? $conn : null);
+        if ($conn->provider === 'xero' && XeroProvider::available()) return new XeroProvider(isset($conn->id) ? $conn : null);
         throw ValidationException::withMessages(['provider' => 'This provider is not available yet.']);
     }
 

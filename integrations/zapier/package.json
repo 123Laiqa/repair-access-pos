@@ -1,0 +1,16 @@
+{
+  "name": "repair-access-zapier",
+  "version": "1.0.0",
+  "description": "Repair Access POS app for Zapier: triggers for new customers, repairs, repair status changes and sales; actions to add a customer and find a repair.",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "zapier-platform-core": "^15.5.0"
+  }
+}

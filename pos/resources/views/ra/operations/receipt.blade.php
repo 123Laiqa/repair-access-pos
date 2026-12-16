@@ -5,7 +5,7 @@
 @include('ra.operations.partials.retail_document_print')
 <div class="pagehead print-hide"><div><div class="eyebrow">Recorded transaction</div><h1>Receipt #{{ $document['document_number'] }}</h1></div><div class="actions"><a href="{{ route('ra.checkout') }}" class="btn soft">Back to POS</a><a href="{{ route('ra.invoices.show',$document['sale_id']) }}" class="btn soft">Payments &amp; credits</a>@if(($document['payment']['version'] ?? null)===2)<a href="{{ route('ra.payment-accounts.show',$document['sale_id']) }}" class="btn soft">Current balance / record payment</a>@endif
 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'royal-mail'))<a class="btn soft" href="{{ route('ra.royal-mail.sale', $document['sale_id']) }}">Royal Mail postage</a>@endif
-<button type="button" class="btn" onclick="raPrintReceipt('a4')">Print A4</button><button type="button" class="btn soft" onclick="raPrintReceipt('80')">Print 80mm</button></div></div>
+<button type="button" class="btn" onclick="raPrintReceipt('a4')">Print A4</button><button type="button" class="btn soft" onclick="raPrintReceipt('80')">Print 80mm</button>@if(\App\Services\Printing\RaPrintAgent::hasAgent((int) $sale->ra_shop_id, (int) $sale->ra_branch_id))<form method="POST" action="{{ route('ra.print-agent.sale', $sale->id) }}" style="display:inline">@csrf<button type="submit" class="btn soft">Send to shop printer</button></form>@endif</div></div>
 @if(isset($retailExchanges) && $retailExchanges->isNotEmpty())
 <div class="notice print-hide">Linked exchange:
 @foreach($retailExchanges as $exchangeLink)
@@ -42,6 +42,9 @@
 <p>{{ $document['has_margin'] ? 'VAT on non-margin items' : 'VAT' }}: <b>£{{ number_format($document['totals']['customer_vat_pence']/100,2) }}</b></p>
 @endif
 <p>Total: <b>£{{ number_format($document['totals']['gross_pence']/100,2) }}</b></p>
+@foreach(\App\Services\RaMultibuy::forSale((int) $sale->id) as $raOffer)<p>Offer {{ $raOffer->name }}: <b>£{{ number_format($raOffer->discount_pence/100,2) }} off</b></p>@endforeach
+@php $raDiscount = \App\Services\RaTillDiscounts::forSale((int) $sale->id); @endphp
+@if($raDiscount && $raDiscount->discount_pence > 0)<p>Includes {{ $raDiscount->kind === 'promo' ? 'promo code '.$raDiscount->code : 'a '.$raDiscount->percent.'% discount' }}: <b>£{{ number_format($raDiscount->discount_pence/100,2) }} off</b></p>@endif
 @if(($document['payment']['version'] ?? null)===2)
 <p>Paid at issue: <b>£{{ number_format($document['payment']['paid_pence']/100,2) }}</b></p>
 <p>Balance due at issue: <b>£{{ number_format($document['payment']['balance_due_pence']/100,2) }}</b></p>
