@@ -40,17 +40,23 @@ nav.top .wrap{display:flex;align-items:center;height:76px;gap:8px}
 .menu-panel a{padding:12px 14px;border-radius:8px;color:var(--navy);text-decoration:none;font-weight:600}
 .menu-panel a[aria-current]{background:var(--blue-l)}
 /* dropdowns (no JavaScript: hover and keyboard focus) */
-.ddw{position:relative}
+.ddw{position:static}
+nav.top .wrap{position:relative}
 .ddt .c{font-size:11px;color:var(--muted);margin-left:5px}
-.dd{display:none;position:absolute;top:100%;left:-12px;padding-top:12px;z-index:30;min-width:340px}
-.dd:before{content:"";position:absolute;inset:12px 0 0 0;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 28px 56px -16px rgba(11,31,58,.28)}
-.dd>*{position:relative}
-.dd .ddh{margin:18px 22px 6px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
-.dd .it{display:block;margin:0 10px;padding:10px 12px;border-radius:12px;text-decoration:none}
-.dd .it:last-child{margin-bottom:12px}
-.dd .it b{display:block;color:var(--navy);font-size:16px}
-.dd .it span{color:var(--muted);font-size:14px;font-weight:400}
+.dd{display:none;position:absolute;top:100%;left:32px;right:32px;padding-top:8px;z-index:30}
+.ddin{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 30px 60px -15px rgba(11,31,58,.25);padding:30px 34px 0}
+.dd .cols{display:grid;gap:36px}
+.dd .cols.n2{grid-template-columns:1fr 1.4fr}
+.dd .cols.n1{grid-template-columns:1fr}
+.dd .ddh{margin:0 0 12px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.dd .it{display:block;margin:0 -12px 2px;padding:12px;border-radius:12px;text-decoration:none}
+.dd .it b{display:block;color:var(--navy);font-size:17px}
+.dd .it span{display:block;color:var(--muted);font-size:15px;font-weight:400;margin-top:2px}
 .dd .it:hover,.dd .it:focus-visible{background:var(--soft)}
+.dd .jobs{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
+.dd .jobs a{display:block;padding:12px;margin:0 -12px;border-radius:10px;color:var(--navy);font-weight:600;font-size:16px;text-decoration:none}
+.dd .jobs a:hover,.dd .jobs a:focus-visible{background:var(--soft)}
+.ddf{display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--line);margin-top:22px;padding:18px 0 20px;color:var(--muted);font-size:15px}
 .ddw:hover .dd,.ddw:focus-within .dd{display:block}
 .ddw:hover .ddt,.ddw:focus-within .ddt{background:var(--blue-l);color:var(--blue-d)}
 .menu-panel .mh{margin:12px 14px 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
