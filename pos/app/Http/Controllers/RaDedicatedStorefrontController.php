@@ -49,6 +49,11 @@ final class RaDedicatedStorefrontController extends Controller
         if (($repair = $home->publicRepair($shop)) !== null) {
             $profile['websiteFulfilment'] = ($profile['websiteFulfilment'] ?? []) + ['repair' => $repair];
         }
+        // Trade website: the sections this shop shows. Absent unless the shop opted in, and the
+        // storefront then keeps its own fixed Repair / Buy / Sell / Accessories list.
+        if (($sections = \App\Services\RaWebsiteSections::publicSections($shop)) !== null) {
+            $profile['websiteSections'] = $sections;
+        }
         return $profile;
     }
 
