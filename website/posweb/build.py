@@ -18,52 +18,92 @@ import shutil
 ap = argparse.ArgumentParser()
 ap.add_argument('--trial', action='store_true', help='buttons go to the free-trial sign-up (only once it is live)')
 ap.add_argument('--signup', default=None)
-ap.add_argument('--login', default='https://phonelabsburnley.co.uk/login')
+ap.add_argument('--pos', default='https://pos.phonelabsburnley.co.uk', help='POS app address (sign-up and log in)')
+ap.add_argument('--login', default=None)
+ap.add_argument('--email', default='', help='public contact email shown on Contact and Demo')
+ap.add_argument('--phone', default='', help='public contact phone shown on Contact and Demo')
 ap.add_argument('--noindex', action='store_true', help='hide from search engines')
-ap.add_argument('--site', default='https://posweb.phonelabsburnley.co.uk')
+ap.add_argument('--site', default='https://phonelabsburnley.co.uk')
 a = ap.parse_args()
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, 'dist')
-signup = a.signup or ('https://phonelabsburnley.co.uk/start-trial' if a.trial else 'https://phonelabsburnley.co.uk/register')
-SIGNUP, LOGIN = html.escape(signup, quote=True), html.escape(a.login, quote=True)
+POS = a.pos.rstrip('/')
+signup = a.signup or (POS + '/start-trial' if a.trial else POS + '/register')
+SIGNUP, LOGIN = html.escape(signup, quote=True), html.escape(a.login or POS + '/login', quote=True)
 CTA = 'Start free trial' if a.trial else 'Get started'
+EMAIL, PHONE = a.email.strip(), a.phone.strip()
 ROBOTS = 'noindex,nofollow' if a.noindex else 'index,follow'
 SITE = a.site.rstrip('/')
 
-# Main menu: (label, link) or (label, [(group title, [(link, title, blurb)])]).
+# Main menu (13 Dec v3 mockup). A plain link is (label, href). A mega menu is
+# (label, href, columns, footer): each column is (title, kind, items) where kind
+# 'rich' shows a description under each link and 'grid' shows short links in two columns.
 MENU = [
-    ('Solutions', [('By business', [
-        ('/repair-shops.html', 'Mobile repair shops', 'Bookings, quotes, parts and collection'),
-        ('/phone-stores.html', 'Phone and accessory stores', 'Till, IMEI stock and trade-ins'),
-        ('/multi-branch.html', 'Multi-branch shops', 'Stock, staff and reports across branches')])]),
-    ('Features', [('What it does', [
-        ('/features.html#repairs', 'Repairs', 'Tickets from booking to collection'),
-        ('/features.html#till', 'Sales and till', 'Receipts, refunds, gift cards, loyalty'),
-        ('/features.html#stock', 'Stock and IMEI', 'Per branch, transfers, purchase orders'),
-        ('/features.html#tradeins', 'Trade-ins', 'Buy devices with checks and grading'),
-        ('/features.html#staff', 'Staff and security', 'Roles and two-step sign-in'),
-        ('/features.html#online', 'Shop websites', 'Online orders straight into your POS')])]),
+    ('Solutions', '/repair-shops.html', [
+        ('By business', 'rich', [
+            ('/repair-shops.html', 'Mobile repair shops', 'Bookings, quotes, parts and collection'),
+            ('/phone-stores.html', 'Phone and accessory stores', 'Till, IMEI stock and trade-ins'),
+            ('/trade-suppliers.html', 'Trade parts and accessories suppliers', 'Price lists, bulk sales and trade stock'),
+            ('/multi-branch.html', 'Multi-branch shops', 'Stock, staff and reports across branches')]),
+        ('By job', 'grid', [
+            ('/features.html#repairs', 'Repair bookings and workshop', ''),
+            ('/features.html#till', 'Till, sales and inventory', ''),
+            ('/features.html#tradeins', 'Refurbished phones and buyback', ''),
+            ('/websites.html', 'Shop websites and designs', ''),
+            ('/switching.html', 'Switching and stock import', ''),
+            ('/features.html#staff', 'Staff roles and security', '')])],
+        'Every shop type uses the same sign-up and the same log in.'),
+    ('Product', '/features.html', [
+        ('What it does', 'rich', [
+            ('/features.html#repairs', 'Repairs', 'Tickets from booking to collection'),
+            ('/features.html#till', 'Sales and till', 'Receipts, refunds, gift cards, loyalty'),
+            ('/features.html#stock', 'Stock and IMEI', 'Per branch, transfers, purchase orders')]),
+        ('', 'rich', [
+            ('/features.html#tradeins', 'Trade-ins', 'Buy devices with checks and grading'),
+            ('/features.html#staff', 'Staff and security', 'Roles and two-step sign-in'),
+            ('/websites.html', 'Shop websites', 'Online orders straight into your POS')])],
+        'See everything in one place.'),
     ('Pricing', '/pricing.html'),
-    ('Switching POS', '/switching.html'),
-    ('Resources', [('Help', [
-        ('/pricing.html#faq', 'Questions and answers', 'Domains, branches, staff and data'),
-        ('/switching.html', 'Moving your stock', 'Import with a preview first'),
-        ('/privacy.html', 'Privacy policy', 'How we handle your data'),
-        ('/terms.html', 'Terms', 'Terms of service')])]),
+    ('Demo', '/demo.html'),
+    ('Resources', '/pricing.html#faq', [
+        ('Help', 'rich', [
+            ('/pricing.html#faq', 'Questions and answers', 'Domains, branches, staff and data'),
+            ('/switching.html', 'Moving from another POS', 'Import with a preview first'),
+            ('/contact.html', 'Contact us', 'Questions before you start')]),
+        ('Legal', 'rich', [
+            ('/privacy.html', 'Privacy policy', 'How we handle your data'),
+            ('/terms.html', 'Terms', 'Terms of service')])],
+        'Need a hand choosing? Book a demo.'),
+    ('About', '/about.html'),
 ]
 
 
 def nav_html(file):
+    here = '/' + file
     top, mob = [], []
-    for label, target in MENU:
-        if isinstance(target, str):
-            cur = ' aria-current="page"' if target == '/' + file else ''
-            top.append(f'<a href="{target}"{cur}>{label}</a>')
-            mob.append(f'<a href="{target}"{cur}>{label}</a>')
+    for entry in MENU:
+        label, href = entry[0], entry[1]
+        cur = ' aria-current="page"' if href == here else ''
+        if len(entry) == 2:
+            top.append(f'<a href="{href}"{cur}>{label}</a>')
+            mob.append(f'<a href="{href}"{cur}>{label}</a>')
             continue
-        items = ''.join(f'<h3 class="ddh">{g}</h3>' + ''.join(f'<a class="it" href="{h}"><b>{t}</b><span>{d}</span></a>' for h, t, d in its) for g, its in target)
-        top.append(f'<div class="ddw"><a class="ddt" href="{target[0][1][0][0].split("#")[0]}" aria-haspopup="true">{label}<span class="c" aria-hidden="true">▾</span></a><div class="dd">{items}</div></div>')
-        mob.append(f'<p class="mh">{label}</p>' + ''.join(f'<a href="{h}">{t}</a>' for _, its in target for h, t, _d in its))
+        cols, foot = entry[2], entry[3]
+        body = ''
+        for title, kind, items in cols:
+            head = f'<h3 class="ddh">{title}</h3>' if title else '<h3 class="ddh" aria-hidden="true">&nbsp;</h3>'
+            if kind == 'grid':
+                links = ''.join(f'<a href="{h}">{t}</a>' for h, t, _d in items)
+                body += f'<div class="col wide">{head}<div class="jobs">{links}</div></div>'
+            else:
+                links = ''.join(f'<a class="it" href="{h}"><b>{t}</b><span>{d}</span></a>' for h, t, d in items)
+                body += f'<div class="col">{head}{links}</div>'
+        cta_link = '/demo.html' if 'demo' in foot.lower() else SIGNUP
+        cta_text = 'Book a demo' if 'demo' in foot.lower() else CTA
+        top.append(f'<div class="ddw"><a class="ddt" href="{href}" aria-haspopup="true">{label}<span class="c" aria-hidden="true">▾</span></a>'
+                   f'<div class="dd"><div class="ddin"><div class="cols n{len(cols)}">{body}</div>'
+                   f'<div class="ddf"><span>{foot}</span><a class="btn btn-p btn-sm" href="{cta_link}">{cta_text}</a></div></div></div></div>')
+        mob.append(f'<p class="mh">{label}</p>' + ''.join(f'<a href="{h}">{t}</a>' for _t, _k, its in cols for h, t, _d in its))
     return ''.join(top), ''.join(mob)
 
 
@@ -110,9 +150,9 @@ def page(file, title, desc, body):
 </main>
 <footer><div class="wrap cols">
   <div><a class="logo" href="/"><i aria-hidden="true">RA</i>Repair Access</a><p>POS for mobile repair shops and phone stores in the UK.</p></div>
-  <div><h2 class="fh">Solutions</h2><a href="/repair-shops.html">Mobile repair shops</a><a href="/phone-stores.html">Phone and accessory stores</a><a href="/multi-branch.html">Multi-branch shops</a></div>
-  <div><h2 class="fh">Product</h2><a href="/features.html">Features</a><a href="/pricing.html">Pricing</a><a href="/switching.html">Switching POS</a></div>
-  <div><h2 class="fh">Company</h2><a href="{SIGNUP}">{CTA}</a><a href="{LOGIN}">Log in</a><a href="/privacy.html">Privacy policy</a><a href="/terms.html">Terms</a></div>
+  <div><h2 class="fh">Solutions</h2><a href="/repair-shops.html">Mobile repair shops</a><a href="/phone-stores.html">Phone and accessory stores</a><a href="/trade-suppliers.html">Trade suppliers</a><a href="/multi-branch.html">Multi-branch shops</a></div>
+  <div><h2 class="fh">Product</h2><a href="/features.html">Features</a><a href="/websites.html">Shop websites</a><a href="/pricing.html">Pricing</a><a href="/switching.html">Switching POS</a></div>
+  <div><h2 class="fh">Company</h2><a href="/about.html">About</a><a href="/demo.html">Book a demo</a><a href="/contact.html">Contact</a><a href="{LOGIN}">Log in</a><a href="/privacy.html">Privacy policy</a><a href="/terms.html">Terms</a></div>
 </div><div class="wrap copy">© 2026 Repair Access</div></footer>
 </body>
 </html>
@@ -320,6 +360,83 @@ MULTI = solution('Multi-branch shops', 'All your branches under one account',
      ('Recorded changes', 'Stock and money changes are recorded.')],
     ('Run every branch from one place.', 'Create your account, then add your branches and staff.'))
 
+TRADE = solution('Trade parts and accessories suppliers', 'Sell to the trade from the same POS',
+    'Price lists for your trade customers, bulk sales by list and stock that stays right across parts, accessories and devices.',
+    [('Customer price lists', 'Give each trade customer the right prices at the counter.'), ('Bulk sale by list', 'Paste or scan a list and sell it in one go.'),
+     ('Bulk stock add', 'Add a whole delivery to stock at once.'), ('Parts, accessories and devices', 'Choose what your shop sells and show it in the order that suits you.')],
+    [('Stock per branch', 'Know what each branch holds, with transfers and purchase orders.'),
+     ('Every device by IMEI', 'Handsets tracked one by one, accessories by quantity.'),
+     ('Trade website', 'A trade website with trade log in and online trade prices is coming. Ask us about it.')],
+    ('Sell to your trade customers properly.', 'Create your account and set up your price lists.'))
+
+WEBSITES = f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
+  <div class="eyebrow">Shop websites</div><h1>A shop website that runs on your POS</h1>
+  <p class="lead">Start without one. When you are ready, add a website where customers book repairs, buy phones and accessories and value their old device, and every request arrives straight in your POS.</p>
+  <div class="cta-row"><a class="btn btn-p" href="{SIGNUP}">{CTA}</a><a class="btn btn-s" href="/pricing.html">See pricing</a></div>
+</div></div></header>
+<section><div class="wrap"><div class="needs wide">
+  <div><b>Repair bookings</b>Customers choose the device, the repair, the branch and a time.</div>
+  <div><b>Phones and accessories</b>Products and prices come from your POS stock.</div>
+  <div><b>Trade-in valuations</b>Customers value their device and send a trade-in request.</div>
+  <div><b>Collection and delivery</b>Click and collect from a branch, or delivery where you offer it.</div>
+</div>
+<div class="grid3 mt-l">
+  <div class="card"><h2 class="h3">Straight into your POS</h2><p>Bookings, orders and trade-in requests arrive in your POS with a reference for the customer.</p></div>
+  <div class="card"><h2 class="h3">Your prices, your stock</h2><p>Change a price or sell the last one in the shop, and the website follows.</p></div>
+  <div class="card"><h2 class="h3">Your own domain</h2><p>Use your shop’s own web address. We help you point it at your new site.</p></div>
+</div>
+<p class="center mt-l"><a class="btn btn-s" href="/pricing.html">Shop website: £850 one-off</a></p></div></section>
+{cta('Get your shop online.', 'Start with the POS, and add your website when you are ready.')}'''
+
+
+def contact_block():
+    rows = []
+    if EMAIL:
+        rows.append(f'<div class="card"><h2 class="h3">Email</h2><p><a href="mailto:{html.escape(EMAIL, quote=True)}">{html.escape(EMAIL)}</a></p></div>')
+    if PHONE:
+        tel = ''.join(ch for ch in PHONE if ch.isdigit() or ch == '+')
+        rows.append(f'<div class="card"><h2 class="h3">Phone</h2><p><a href="tel:{tel}">{html.escape(PHONE)}</a></p></div>')
+    if not rows:
+        rows.append('<div class="card"><h2 class="h3">Contact details</h2><p>Our email and phone number will be listed here.</p></div>')
+    rows.append(f'<div class="card"><h2 class="h3">Already a customer?</h2><p><a href="{LOGIN}">Log in to your POS</a> to manage your shop.</p></div>')
+    return '<div class="grid3 mt-l">' + ''.join(rows) + '</div>'
+
+
+DEMO = f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
+  <div class="eyebrow">Demo</div><h1>See Repair Access with your own shop in mind</h1>
+  <p class="lead">Tell us what you sell and how many branches you run, and we will walk you through repairs, the till, stock and trade-ins.</p>
+</div></div></header>
+<section><div class="wrap">
+  <div class="needs wide">
+    <div><b>1. Get in touch</b>Email or call us with a time that suits you.</div>
+    <div><b>2. Live walk-through</b>About 30 minutes, on screen, with sample data.</div>
+    <div><b>3. Your questions</b>Branches, staff, stock import and your website.</div>
+    <div><b>4. Try it yourself</b>Start with your own separate shop account.</div>
+  </div>
+  {contact_block()}
+  <p class="center mt-l"><a class="btn btn-p" href="{SIGNUP}">{CTA}</a></p>
+</div></section>'''
+
+CONTACT = f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
+  <div class="eyebrow">Contact</div><h1>Talk to us</h1>
+  <p class="lead">Questions about features, pricing, moving from another POS or getting a shop website.</p>
+</div></div></header>
+<section><div class="wrap">{contact_block()}
+<p class="center mt-l"><a class="btn btn-s" href="/demo.html">Book a demo</a></p></div></section>'''
+
+ABOUT = f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
+  <div class="eyebrow">About</div><h1>Built for one trade</h1>
+  <p class="lead">Repair Access is a POS made for UK mobile repair shops and phone stores: repairs, phone sales, trade-ins and stock in one place.</p>
+</div></div></header>
+<section><div class="wrap">
+  <div class="grid3">
+    <div class="card"><h2 class="h3">Why we built it</h2><p>General tills count tables and sizes. A phone shop needs device records, repair stages and trade-in checks from the first day, so we built a POS around them.</p></div>
+    <div class="card"><h2 class="h3">How we work</h2><p>Each shop gets its own separate account. Stock and money changes are recorded, and owners and managers use two-step sign-in.</p></div>
+    <div class="card"><h2 class="h3">Start small, grow</h2><p>Begin in your browser with no domain. Add branches, staff and a shop website when you need them.</p></div>
+  </div>
+</div></section>
+{cta()}'''
+
 ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1f5fd6"/><text x="32" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="26" fill="#fff">RA</text></svg>\n'
 
 NOTFOUND = f'''<header class="hero small"><div class="wrap"><div class="hero-copy"><h1>Page not found</h1>
@@ -351,7 +468,8 @@ CSS_V = hashlib.sha256(css.encode()).hexdigest()[:10]
 
 shutil.rmtree(DIST, ignore_errors=True)
 os.makedirs(os.path.join(DIST, 'assets'))
-PAGES = ['', 'features.html', 'pricing.html', 'switching.html', 'repair-shops.html', 'phone-stores.html', 'multi-branch.html']
+PAGES = ['', 'features.html', 'pricing.html', 'switching.html', 'repair-shops.html', 'phone-stores.html', 'trade-suppliers.html',
+         'multi-branch.html', 'websites.html', 'demo.html', 'contact.html', 'about.html']
 SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(
     f'  <url><loc>{SITE}/{p}</loc></url>\n' for p in PAGES) + '</urlset>\n'
 files = {
@@ -362,6 +480,11 @@ files = {
     'repair-shops.html': page('repair-shops.html', 'POS for mobile repair shops · Repair Access', 'Repair tickets from booking to collection, quotes, collection checks and parts from stock.', REPAIR),
     'phone-stores.html': page('phone-stores.html', 'POS for phone and accessory stores · Repair Access', 'Phones tracked by IMEI, accessories by quantity, trade-ins with checks.', STORES),
     'multi-branch.html': page('multi-branch.html', 'POS for multi-branch phone shops · Repair Access', 'Stock per branch, transfers, purchase orders and staff roles under one account.', MULTI),
+    'trade-suppliers.html': page('trade-suppliers.html', 'POS for trade parts and accessories suppliers · Repair Access', 'Customer price lists, bulk sales by list and trade stock in one POS.', TRADE),
+    'websites.html': page('websites.html', 'Shop websites · Repair Access', 'A shop website for repair bookings, phone sales and trade-ins that runs on your POS.', WEBSITES),
+    'demo.html': page('demo.html', 'Book a demo · Repair Access', 'A live walk-through of Repair Access for your shop.', DEMO),
+    'contact.html': page('contact.html', 'Contact · Repair Access', 'Questions about Repair Access, pricing, switching or shop websites.', CONTACT),
+    'about.html': page('about.html', 'About · Repair Access', 'A POS made for UK mobile repair shops and phone stores.', ABOUT),
     'sitemap.xml': SITEMAP,
     '404.html': page('404.html', 'Page not found · Repair Access', 'Page not found.', NOTFOUND),
     'robots.txt': 'User-agent: *\n' + ('Disallow: /\n' if a.noindex else f'Allow: /\nSitemap: {SITE}/sitemap.xml\n'),
@@ -372,5 +495,7 @@ files = {
 for name, body in files.items():
     with open(os.path.join(DIST, name), 'w', encoding='utf-8') as f:
         f.write(body)
+if not (EMAIL or PHONE):
+    print('WARNING: no --email or --phone given; Contact and Demo show a placeholder. Pass them before going public.')
 for name in sorted(files):
     print(hashlib.sha256(files[name].encode()).hexdigest(), name)
