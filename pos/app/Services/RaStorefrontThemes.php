@@ -58,7 +58,24 @@ final class RaStorefrontThemes
         $path = self::CORE[$theme['template']] ?? null;
         $file = $path ? resource_path($path) : $theme['dir'].'/'.$theme['template'];
         $html = is_file($file) ? file_get_contents($file) : false;
-        return $html !== false && str_contains($html, '__RA_NONCE__') && str_contains($html, '__RA_COPY_JSON__') ? $html : null;
+        if ($html === false || !str_contains($html, '__RA_NONCE__') || !str_contains($html, '__RA_COPY_JSON__')) return null;
+        return !empty($theme['skin']) ? self::withSkin($html, $theme) : $html;
+    }
+
+    /**
+     * A skinned design reuses the approved storefront (same pages, booking, checkout and delivery rules) and changes
+     * only its look: the shared skin base, then the design's own skin, both added before </head>. Branding added later wins.
+     */
+    private static function withSkin(string $html, array $theme): string
+    {
+        $css = '';
+        foreach ([dirname($theme['dir'], 2).'/_skin-base.css', $theme['dir'].'/'.$theme['skin']] as $file) {
+            if (is_file($file)) $css .= (string) file_get_contents($file);
+        }
+        $css = str_ireplace(['</style', '<script', '@import'], '', $css);
+        if ($css === '') return $html;
+        $style = '<style id="ra-theme-skin">'.$css.'</style>';
+        return str_contains($html, '</head>') ? preg_replace('~</head>~', $style.'</head>', $html, 1) : $style.$html;
     }
 
     public static function choice(int $shop): ?object
@@ -97,6 +114,9 @@ final class RaStorefrontThemes
             'branding' => array_filter(array_intersect_key((array) ($m['branding'] ?? []), array_flip(['primary', 'dark', 'tint'])),
                 fn ($v) => is_string($v) && preg_match('/^--[a-z][a-z0-9-]{0,30}$/', $v)),
             'thumbnail' => preg_match('/^[a-z0-9-]+\.(png|jpg|webp)$/', (string) ($m['thumbnail'] ?? '')) ? (string) $m['thumbnail'] : null,
+            'thumbnail_mobile' => preg_match('/^[a-z0-9-]+\.(png|jpg|webp)$/', (string) ($m['thumbnail_mobile'] ?? '')) ? (string) $m['thumbnail_mobile'] : null,
+            // Optional look-only layer on a core template (see _skin-base.css).
+            'skin' => isset(self::CORE[$template]) && preg_match('/^[a-z0-9-]+\.css$/', (string) ($m['skin'] ?? '')) ? (string) $m['skin'] : null,
         ];
     }
 

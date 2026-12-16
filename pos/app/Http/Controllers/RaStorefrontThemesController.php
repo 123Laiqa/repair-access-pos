@@ -204,8 +204,9 @@ final class RaStorefrontThemesController extends Controller
         $this->shopTheme();
         $t = RaStorefrontThemes::find($slug, $version);
         abort_unless($t, 404);
-        if ($t['thumbnail'] && is_file($t['dir'].'/'.$t['thumbnail'])) {
-            return response()->file($t['dir'].'/'.$t['thumbnail'], ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+        $img = $r->query('view') === 'mobile' ? $t['thumbnail_mobile'] : $t['thumbnail'];
+        if ($img && is_file($t['dir'].'/'.$img)) {
+            return response()->file($t['dir'].'/'.$img, ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
         }
         $name = e($t['name']);
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200" viewBox="0 0 600 1200"><rect width="600" height="1200" fill="#f4f8fd"/>'

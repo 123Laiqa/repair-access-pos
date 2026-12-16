@@ -21,7 +21,7 @@ final class RaThemeShop
 {
     public const FILTERS = [
         'retail_repair' => 'Retail Repair', 'retail_website' => 'Retail Website', 'trade_website' => 'Trade Website',
-        'trade_parts' => 'Trade Parts', 'trade_devices' => 'Trade Devices',
+        'trade_parts' => 'Trade Parts', 'trade_devices' => 'Trade Devices', 'accessories_only' => 'Accessories Only',
     ];
     private const DEFAULT_FILTERS = ['retail' => ['retail_repair', 'retail_website'], 'trade' => ['trade_website']];
 
