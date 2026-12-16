@@ -41,7 +41,7 @@ return new class extends Migration
         Schema::create('ra_email_report_subscriptions', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('ra_shop_id'); $t->unsignedBigInteger('user_id'); $t->string('frequency', 10);
             $t->boolean('active')->default(true); $t->timestamps();
-            $t->unique(['ra_shop_id', 'user_id', 'frequency']);
+            $t->unique(['ra_shop_id', 'user_id', 'frequency'], 'ra_email_rep_subs_shop_user_freq_uq');
         });
         Schema::create('ra_email_report_runs', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('subscription_id'); $t->string('period_key', 20); $t->string('status', 12);
