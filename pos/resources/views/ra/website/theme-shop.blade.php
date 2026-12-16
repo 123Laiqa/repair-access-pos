@@ -79,43 +79,30 @@
 @endforeach
 </nav>
 
-<div class="ts-grid dual-on" id="ts-grid">
-@foreach($cards as $t)
-@php($mine = $t['claim'] && (int) $t['claim']->ra_shop_id === $shop && ($t['claim']->status ?? 'sold') === 'sold')
-@php($held = $t['claim'] && ($t['claim']->status ?? 'sold') === 'held')
-@php($sold = $t['claim'] && !$mine && !($held && (int) $t['claim']->ra_shop_id === $shop))
-<article class="ts-card" data-filters="{{ implode(' ', $t['filter_keys']) }}" data-theme="{{ $t['slug'] }}" @if($filter && !in_array($filter, $t['filter_keys'], true)) hidden @endif>
-<a class="ts-shot{{ $t['thumbnail_mobile'] ? ' dual' : '' }}" href="{{ $t['status'] === 'ready' ? route('ra.website.themes.preview', [$t['slug'], $t['version']]) : '#' }}" target="_blank" rel="noopener" aria-label="Preview {{ $t['name'] }} with my shop">
-<img src="{{ route('ra.website.themes.thumb', [$t['slug'], $t['version']]) }}" alt="Desktop view of {{ $t['name'] }}" loading="lazy" decoding="async" width="600" height="800">
-@if($t['thumbnail_mobile'])<img class="ts-mobile" src="{{ route('ra.website.themes.thumb', [$t['slug'], $t['version'], 'view' => 'mobile']) }}" alt="Mobile view of {{ $t['name'] }}" loading="lazy" decoding="async" width="390" height="844">
-@endif</a>
-<div class="ts-body">
-<h2>{{ $t['name'] }} <span class="pill">{{ $t['version'] }}</span>
-@if($mine)<span class="pill approved">Yours</span>@elseif($held && !$sold)<span class="pill pending">In your checkout</span>@elseif($held)<span class="pill pending">Reserved</span>@elseif($sold)<span class="pill rejected">Sold</span>@elseif($t['status'] !== 'ready')<span class="pill pending">Coming soon</span>@else<span class="pill approved">Available</span>@endif</h2>
-<div class="ts-tags">@foreach($t['filter_keys'] as $k)<span>{{ $filters[$k] }}</span>@endforeach</div>
-<p class="tiny">{{ $t['description'] }}</p>
-@if($store)<p class="tiny ts-price"><b>{{ ($prices[$t['slug']] ?? 0) > 0 ? 'Premium design £'.number_format($prices[$t['slug']] / 100, 2) : 'Standard design'.($licence ? '' : ' (included with the website licence)') }}</b></p>
+<div id="ts-grid">
+@php($sections = $store ? ['standard' => ['Standard designs', 'Included with your website licence.'], 'premium' => ['Premium designs', 'A one-off price per design, shown before you confirm.']] : ['all' => [null, null]])
+@foreach($sections as $tierKey => $sec)
+@php($secCards = $tierKey === 'all' ? $cards : array_values(array_filter($cards, fn ($c) => ($prices[$c['slug']]['tier'] ?? 'standard') === $tierKey)))
+<section class="ts-section" id="ts-section-{{ $tierKey }}" @if(!$secCards) hidden @endif>
+@if($sec[0])<div class="sectionhead"><h2 style="margin:18px 0 4px">{{ $sec[0] }} ({{ count($secCards) }})</h2><p class="tiny">{{ $sec[1] }}</p></div>
 @endif
-@if($t['status'] === 'ready')
-<div class="actions">
-<a class="btn small" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
-<a class="btn small light" href="{{ \App\Services\RaThemeShop::demoUrl($t) }}" target="_blank" rel="noopener">Live demo ↗</a>
-@if(!$sold && ($store || !$claim || $mine))<a class="btn small light" href="{{ route('ra.website.themes.use', [$t['slug'], $t['version']]) }}">{{ $mine ? 'Update my site' : 'Use this theme' }}</a>
-@endif
-</div>
-@endif
-</div></article>
+<div class="ts-grid dual-on">
+@foreach($secCards as $t)
+@include('ra.website._theme-card')
+@endforeach
+</div></section>
 @endforeach
 </div>
 <p class="card empty" id="ts-empty" @if(!$filter || count(array_filter($cards, fn ($c) => in_array($filter, $c['filter_keys'], true)))) hidden @endif><b>No themes match this filter yet.</b> <a href="{{ route('ra.website.themes') }}">Show all themes</a></p>
 <script>
 (function () {
-  var nav = document.getElementById('ts-filters'), cards = document.querySelectorAll('#ts-grid .ts-card'), empty = document.getElementById('ts-empty');
+  var nav = document.getElementById('ts-filters'), cards = document.querySelectorAll('.ts-grid .ts-card'), sections = document.querySelectorAll('.ts-section'), empty = document.getElementById('ts-empty');
   nav.addEventListener('click', function (e) {
     var a = e.target.closest('a[data-filter]'); if (!a) return; e.preventDefault();
     var f = a.getAttribute('data-filter'), shown = 0;
     cards.forEach(function (c) { var ok = !f || (' ' + c.dataset.filters + ' ').indexOf(' ' + f + ' ') > -1; c.hidden = !ok; if (ok) shown++; });
     nav.querySelectorAll('a').forEach(function (x) { var on = x === a; x.classList.toggle('light', !on); if (on) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+    sections.forEach(function (s) { s.hidden = !s.querySelector('.ts-card:not([hidden])'); });
     empty.hidden = shown > 0; history.replaceState(null, '', a.href);
   });
 })();

@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Services\ThemeStore\{SimulatedThemeGateway, ThemeCheckoutGateway};
+use App\Services\ThemeStore\{SimulatedThemeGateway, StripeThemeGateway, ThemeCheckoutGateway};
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -30,9 +30,12 @@ final class RaThemeStore
     public static function gateway(): ThemeCheckoutGateway
     {
         if (self::$gateway) return self::$gateway;
-        // Only staging test payments exist. Live charging needs a provider account and separate approval.
-        abort_unless(config('ra_storefront_themes.gateway') === 'simulated', 503, 'Theme payments are not available.');
-        return new SimulatedThemeGateway;
+        return match (config('ra_storefront_themes.gateway')) {
+            'simulated' => new SimulatedThemeGateway,
+            // Stripe on the platform account: test keys any time, live keys only with RA_THEME_LIVE_PAYMENTS=true.
+            'stripe' => new StripeThemeGateway(app(RaPlatformBilling::class)),
+            default => abort(503, 'Theme payments are not available.'),
+        };
     }
 
     private static function fail(string $message, string $field = 'theme'): never
@@ -48,23 +51,47 @@ final class RaThemeStore
 
     // ---------- Prices and licences ----------
 
+    /** Set price in pence (premium designs only use it). */
     public static function price(string $slug): int
     {
         return (int) DB::table('ra_theme_prices')->where('slug', $slug)->value('price_pence');
     }
 
-    public static function prices(): array
+    /** Standard designs are included (£0); premium designs cost their set price. */
+    public static function tier(array $t): string
     {
-        return DB::table('ra_theme_prices')->pluck('price_pence', 'slug')->map(fn ($p) => (int) $p)->all();
+        $set = Schema::hasColumn('ra_theme_prices', 'tier') ? DB::table('ra_theme_prices')->where('slug', $t['slug'])->value('tier') : null;
+        return in_array($set, ['standard', 'premium'], true) ? $set : ($t['tier'] ?? 'standard');
     }
 
-    public static function setPrice(string $slug, int $pence, int $actor): void
+    /** What the design itself costs: 0 for standard; the set price for premium (null when no price is set yet). */
+    public static function designPrice(array $t): ?int
+    {
+        if (self::tier($t) === 'standard') return 0;
+        $p = self::price($t['slug']);
+        return $p > 0 ? $p : null;
+    }
+
+    /** slug => ['tier' => .., 'price' => pence|null] for the gallery. */
+    public static function prices(): array
+    {
+        $out = [];
+        foreach (RaStorefrontThemes::gallery() as $t) $out[$t['slug']] = ['tier' => self::tier($t), 'price' => self::designPrice($t)];
+        return $out;
+    }
+
+    public static function setPrice(string $slug, int $pence, int $actor, ?string $tier = null): void
     {
         if (!array_filter(RaStorefrontThemes::all(), fn ($t) => $t['slug'] === $slug)) self::fail('Unknown theme.', 'slug');
         if ($pence < 0 || $pence > 1000000) self::fail('Enter a price from £0 to £10,000.', 'price');
-        $before = self::price($slug);
-        DB::table('ra_theme_prices')->updateOrInsert(['slug' => $slug], ['price_pence' => $pence, 'updated_by' => $actor, 'updated_at' => now(), 'created_at' => now()]);
-        self::audit(null, $actor, 'themes.price_set', ['slug' => $slug, 'before' => $before, 'after' => $pence]);
+        if ($tier !== null && !in_array($tier, ['standard', 'premium'], true)) self::fail('Choose Standard or Premium.', 'tier');
+        if ($tier === 'premium' && $pence === 0) self::fail('Set a price for a premium design.', 'price');
+        $before = DB::table('ra_theme_prices')->where('slug', $slug)->first();
+        $values = ['price_pence' => $pence, 'updated_by' => $actor, 'updated_at' => now(), 'created_at' => $before->created_at ?? now()];
+        if ($tier !== null && Schema::hasColumn('ra_theme_prices', 'tier')) $values['tier'] = $tier;
+        DB::table('ra_theme_prices')->updateOrInsert(['slug' => $slug], $values);
+        self::audit(null, $actor, 'themes.price_set', ['slug' => $slug, 'before' => (int) ($before->price_pence ?? 0), 'after' => $pence,
+            'tier_before' => $before->tier ?? null, 'tier' => $tier]);
     }
 
     public static function licence(int $shop): ?object
@@ -82,28 +109,38 @@ final class RaThemeStore
         return $added;
     }
 
-    /** The shop's current design (sold to it), if any. */
-    public static function owned(int $shop): ?object
+    /** Every design the shop has bought. They all stay reserved for it, and it can switch between them at no charge. */
+    public static function ownedSlugs(int $shop): array
     {
-        return DB::table('ra_theme_claims')->where('ra_shop_id', $shop)->where('status', 'sold')->orderByDesc('id')->first();
+        return DB::table('ra_theme_claims')->where('ra_shop_id', $shop)->where('status', 'sold')->pluck('theme_slug')->all();
+    }
+
+    /** The design live on the shop's theme site now, if any. */
+    public static function active(int $shop): ?string
+    {
+        $site = DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->where('status', 'installed')->first();
+        return $site ? (string) $site->theme_slug : null;
     }
 
     /** Every amount the shop would pay for this design, shown before it confirms. */
     public static function quote(int $shop, array $t): array
     {
         $licence = self::licence($shop);
-        $owned = self::owned($shop);
-        $price = self::price($t['slug']);
-        $lines = [];
-        if ($owned && $owned->theme_slug === $t['slug']) {
-            return ['lines' => [], 'total' => 0, 'kind' => 'same', 'premium' => $price > 0, 'licence' => (bool) $licence];
+        $owned = self::ownedSlugs($shop);
+        $tier = self::tier($t);
+        $price = self::designPrice($t);
+        $base = ['tier' => $tier, 'premium' => $tier === 'premium', 'licence' => (bool) $licence];
+        if (in_array($t['slug'], $owned, true)) {
+            // Already bought: switching back (or updating the site) is free.
+            return $base + ['lines' => [], 'total' => 0, 'kind' => 'same', 'active' => self::active($shop) === $t['slug']];
         }
+        if ($price === null) return $base + ['lines' => [], 'total' => 0, 'kind' => 'unavailable'];
+        $lines = [];
         if (!$licence) $lines[] = ['label' => 'Website licence (one-off, includes one standard design)', 'pence' => (int) config('ra_storefront_themes.licence_pence', 85000), 'key' => 'licence'];
-        if ($price > 0) $lines[] = ['label' => ($owned ? 'Design change: ' : 'Premium design: ').$t['name'], 'pence' => $price, 'key' => 'theme'];
-        elseif ($owned) $lines[] = ['label' => 'Design change: '.$t['name'].' (free design)', 'pence' => 0, 'key' => 'theme'];
-        else $lines[] = ['label' => 'Standard design: '.$t['name'].($licence ? '' : ' (included)'), 'pence' => 0, 'key' => 'theme'];
-        return ['lines' => $lines, 'total' => array_sum(array_column($lines, 'pence')), 'kind' => $owned ? 'switch' : 'first', 'premium' => $price > 0,
-            'licence' => (bool) $licence];
+        $label = $tier === 'premium' ? ($owned ? 'New premium design: ' : 'Premium design: ').$t['name']
+            : ($owned ? 'New standard design: '.$t['name'] : 'Standard design: '.$t['name'].($licence ? '' : ' (included)'));
+        $lines[] = ['label' => $label, 'pence' => $price, 'key' => 'theme'];
+        return $base + ['lines' => $lines, 'total' => array_sum(array_column($lines, 'pence')), 'kind' => $owned ? 'switch' : 'first'];
     }
 
     // ---------- Holds ----------
@@ -143,8 +180,9 @@ final class RaThemeStore
         if ($t['status'] !== 'ready' || !RaStorefrontThemes::template($t)) self::fail('That theme is not available yet.');
         self::expireHolds();
         $open = DB::table('ra_theme_orders')->where('ra_shop_id', $shop)->where('theme_slug', $t['slug'])->where('status', 'pending')->first();
-        if ($open) return ['order' => $open, 'url' => $open->provider_ref ? route('ra.website.themes.test-pay', $open->provider_ref) : null];
+        if ($open) return ['order' => $open, 'url' => $open->checkout_url ?? null];
         $quote = self::quote($shop, $t);
+        if ($quote['kind'] === 'unavailable') self::fail('This premium design has no price yet. Please try again later.');
         if ($quote['kind'] === 'same') {
             self::install($shop, $actor, $t);
             return ['order' => null, 'url' => null];
@@ -176,7 +214,14 @@ final class RaThemeStore
         }
         $g = self::gateway();
         $start = $g->start($order);
-        DB::table('ra_theme_orders')->where('id', $order->id)->update(['provider' => $g->name(), 'provider_ref' => $start['ref'], 'updated_at' => now()]);
+        $update = ['provider' => $g->name(), 'provider_ref' => $start['ref'], 'checkout_url' => $start['url'], 'updated_at' => now()];
+        if (isset($start['expires_at'])) {
+            // The design stays held for as long as the payment page can still be paid, plus a short margin.
+            $until = \Illuminate\Support\Carbon::instance($start['expires_at'])->addMinutes(2);
+            $update['hold_expires_at'] = $until;
+            DB::table('ra_theme_claims')->where('ra_theme_order_id', $order->id)->where('status', 'held')->update(['hold_expires_at' => $until]);
+        }
+        DB::table('ra_theme_orders')->where('id', $order->id)->update($update);
         return ['order' => DB::table('ra_theme_orders')->where('id', $order->id)->first(), 'url' => $start['url']];
     }
 
@@ -184,13 +229,23 @@ final class RaThemeStore
      * A payment provider event. Each event id is handled once; a repeat returns 'duplicate' and changes nothing.
      * $type: paid | failed
      */
-    public static function paymentEvent(string $eventId, string $ref, string $type): string
+    public static function paymentEvent(string $eventId, string $ref, string $type, ?int $amount = null, ?string $paymentRef = null): string
     {
         $order = DB::table('ra_theme_orders')->where('provider_ref', $ref)->first();
+        if ($order && $type === 'paid' && $amount !== null && $amount !== (int) $order->total_pence) {
+            // Recorded separately so it can never block the genuine confirmation of this payment.
+            $type = 'amount_mismatch';
+            $eventId .= '_mismatch_'.$amount;
+        }
         $inserted = DB::table('ra_theme_payment_events')->insertOrIgnore(['provider_event_id' => mb_substr($eventId, 0, 120), 'ra_theme_order_id' => $order?->id,
             'type' => $type, 'outcome' => 'received', 'created_at' => now(), 'updated_at' => now()]);
         if (!$inserted) return 'duplicate';
+        if ($order && $paymentRef) DB::table('ra_theme_orders')->where('id', $order->id)->whereNull('payment_ref')->update(['payment_ref' => mb_substr($paymentRef, 0, 120)]);
         if (!$order) $outcome = 'unknown_order';
+        elseif ($type === 'amount_mismatch') {
+            $outcome = 'amount_mismatch';
+            self::audit((int) $order->ra_shop_id, null, 'themes.payment_amount_mismatch', ['order' => $order->id, 'expected' => (int) $order->total_pence, 'received' => $amount]);
+        }
         elseif ($type === 'paid') $outcome = self::fulfil((int) $order->id, null, true);
         elseif ($type === 'failed') $outcome = self::failed((int) $order->id);
         else $outcome = 'ignored';
@@ -240,9 +295,7 @@ final class RaThemeStore
                 DB::table('ra_website_licences')->insertOrIgnore(['ra_shop_id' => $o->ra_shop_id, 'source' => 'payment', 'ra_theme_order_id' => $o->id,
                     'amount_pence' => $o->licence_pence, 'created_at' => now(), 'updated_at' => now()]);
             }
-            // The shop's previous design (if it is switching) goes back to the gallery.
-            $previous = DB::table('ra_theme_claims')->where('ra_shop_id', $o->ra_shop_id)->where('status', 'sold')->where('theme_slug', '!=', $o->theme_slug)->get();
-            DB::table('ra_theme_claims')->whereIn('id', $previous->pluck('id'))->delete();
+            // Designs the shop bought before stay reserved for it (owner decision, 16 Dec): it can switch back at no charge.
             if ($claim) {
                 DB::table('ra_theme_claims')->where('id', $claim->id)->update(['status' => 'sold', 'hold_expires_at' => null, 'version' => $o->version, 'updated_at' => now()]);
             } else {
@@ -250,8 +303,7 @@ final class RaThemeStore
                     'claimed_by' => $o->created_by, 'status' => 'sold', 'ra_theme_order_id' => $o->id, 'created_at' => now(), 'updated_at' => now()]);
             }
             DB::table('ra_theme_orders')->where('id', $o->id)->update(['status' => 'paid', 'paid_at' => now(), 'updated_at' => now()]);
-            self::audit((int) $o->ra_shop_id, $actor, 'themes.purchased', ['order' => $o->id, 'theme' => $o->theme_slug, 'total_pence' => (int) $o->total_pence,
-                'released' => $previous->pluck('theme_slug')->all()]);
+            self::audit((int) $o->ra_shop_id, $actor, 'themes.purchased', ['order' => $o->id, 'theme' => $o->theme_slug, 'total_pence' => (int) $o->total_pence]);
             return 'fulfilled';
         });
         if ($result === 'fulfilled') {
@@ -260,6 +312,50 @@ final class RaThemeStore
             if ($t) self::install((int) $o->ra_shop_id, (int) $o->created_by, $t);
         }
         return $result;
+    }
+
+    // ---------- Stripe ----------
+
+    /** Verified platform-Stripe webhook for a theme order. Returns false when the event is not a theme order. */
+    public static function stripeWebhook(string $type, array $object): bool
+    {
+        if (!isset($object['metadata']['ra_theme_order']) || !Schema::hasTable('ra_theme_orders')) return false;
+        $ref = (string) ($object['id'] ?? '');
+        $s = StripeThemeGateway::fromSession($object);
+        $kind = match ($type) {
+            'checkout.session.completed', 'checkout.session.async_payment_succeeded' => $s['status'] === 'paid' ? 'paid' : null,
+            'checkout.session.async_payment_failed', 'checkout.session.expired' => 'failed',
+            default => null,
+        };
+        if ($kind) self::paymentEvent('stripe_'.$ref.'_'.$kind, $ref, $kind, $s['amount'], $s['payment_ref']);
+        return true;
+    }
+
+    /** The owner is back from the payment page: ask the provider directly, in case the webhook has not arrived yet. */
+    public static function confirmReturn(int $shop, int $orderId, ?string $ref): string
+    {
+        $o = DB::table('ra_theme_orders')->where('id', $orderId)->where('ra_shop_id', $shop)->first();
+        if (!$o) return 'unknown_order';
+        if ($o->status !== 'pending') return $o->status;
+        if (!$ref || $ref !== $o->provider_ref) return 'pending';
+        $s = self::gateway()->lookup($ref);
+        if (!$s) return 'pending';
+        if ($s['status'] === 'paid' || $s['status'] === 'failed') {
+            self::paymentEvent('stripe_'.$ref.'_'.$s['status'], $ref, $s['status'], $s['amount'], $s['payment_ref']);
+        }
+        return (string) DB::table('ra_theme_orders')->where('id', $orderId)->value('status');
+    }
+
+    /** Super Admin: refund an order that was paid after its design went to another shop. */
+    public static function refund(int $orderId, int $actor): string
+    {
+        $o = DB::table('ra_theme_orders')->where('id', $orderId)->first();
+        if (!$o || $o->status !== 'needs_refund') self::fail('Only orders marked Needs refund can be refunded here.', 'refund');
+        if ($o->refunded_at) return (string) $o->refund_ref;
+        $refundRef = self::gateway()->refund($o);
+        DB::table('ra_theme_orders')->where('id', $o->id)->whereNull('refunded_at')->update(['status' => 'refunded', 'refund_ref' => $refundRef, 'refunded_at' => now(), 'updated_at' => now()]);
+        self::audit((int) $o->ra_shop_id, $actor, 'themes.refunded', ['order' => $o->id, 'amount_pence' => (int) $o->total_pence, 'refund' => $refundRef]);
+        return $refundRef;
     }
 
     // ---------- Install on the shop's subdomain ----------
