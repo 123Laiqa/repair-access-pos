@@ -49,6 +49,17 @@
 </div>
 @endif
 
+@php $socialLive = collect(['facebook','instagram','tiktok'])->contains(fn($k) => ($connections->get($k)->status ?? null) === 'active'); @endphp
+@if(!$socialLive)
+<div class="card" aria-label="Sample posts"><h2>What your social posts could look like</h2>
+<p><span class="badge">Sample</span> <span class="muted">Made-up examples. Nothing here is posted, and these buttons do nothing.@if($socialOn) To post for real, connect your pages above.@endif</span></p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;opacity:.6;pointer-events:none" aria-hidden="true">
+@foreach(['Facebook' => 'Cracked screen? Most iPhone screens fixed while you wait. Pop in today.', 'Instagram' => 'Before and after: a water-damaged phone back to life this morning.', 'TikTok' => '30 seconds of a battery swap, start to finish.', 'Google Business Profile' => 'Open late on Thursdays. Walk in for a free repair quote.'] as $net => $text)
+<div class="card" style="margin:0"><p><strong>{{ $net }}</strong> <span class="badge">Sample</span></p><p>{{ $text }}</p><p class="muted">Example shop · just now</p><button class="btn light small" type="button" disabled tabindex="-1">Post</button></div>
+@endforeach
+</div></div>
+@endif
+
 <div class="card"><h2>Marketing balance: {{ $gbp($balance) }}</h2>
 <p class="muted">Used for AI banners and videos. Each design shows its price before you order. Ask Repair Access to top up.</p>
 @if($pending)<p><a href="{{ route('ra.marketing.posts') }}">{{ $pending }} post{{ $pending === 1 ? '' : 's' }} waiting for the owner’s approval</a></p>@endif

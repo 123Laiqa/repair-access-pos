@@ -127,9 +127,9 @@ class RaMarketingTest extends TestCase
     {
         $this->on();
         $this->product();
-        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['product' => 'banner-square', 'prompt' => 'Christmas screen offer'])->assertStatus(409);
+        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['details_ok' => 1, 'product' => 'banner-square', 'prompt' => 'Christmas screen offer'])->assertStatus(409);
         $this->topUp(25);
-        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['product' => 'banner-square', 'prompt' => 'Christmas screen offer', 'headline' => '10% off screens'])->assertRedirect();
+        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['details_ok' => 1, 'product' => 'banner-square', 'prompt' => 'Christmas screen offer', 'headline' => '10% off screens'])->assertRedirect();
         $this->assertSame(1500, RaMarketing::balance($this->shop));
         $this->artisan('ra:marketing-run')->assertSuccessful();
         $job = DB::table('ra_design_jobs')->first();
@@ -138,7 +138,7 @@ class RaMarketingTest extends TestCase
         $this->get("/pos/marketing/designs/{$job->id}/file")->assertOk()->assertHeader('Content-Type', 'image/svg+xml')->assertSee('10% off screens', false);
 
         FakeDesignProvider::$fail = true;
-        $this->post('/pos/marketing/designs', ['product' => 'banner-square', 'prompt' => 'New year offer'])->assertRedirect();
+        $this->post('/pos/marketing/designs', ['details_ok' => 1, 'product' => 'banner-square', 'prompt' => 'New year offer'])->assertRedirect();
         $this->assertSame(500, RaMarketing::balance($this->shop));
         RaMarketing::runDesigns();
         $this->assertSame('failed', DB::table('ra_design_jobs')->orderByDesc('id')->value('status'));
@@ -152,7 +152,7 @@ class RaMarketingTest extends TestCase
     {
         $this->on();
         $this->product('banner-free', 0, 0);
-        $this->actingAs($this->owner)->post('/pos/marketing/designs', ['product' => 'banner-free', 'prompt' => 'Free banner test']);
+        $this->actingAs($this->owner)->post('/pos/marketing/designs', ['details_ok' => 1, 'product' => 'banner-free', 'prompt' => 'Free banner test']);
         RaMarketing::runDesigns();
         $job = DB::table('ra_design_jobs')->first();
         $other = DB::table('ra_shops')->insertGetId(['name' => 'Rival', 'slug' => 'rival', 'contact_email' => 'r@example.test', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
@@ -170,7 +170,7 @@ class RaMarketingTest extends TestCase
         $this->product('banner-free', 0, 0);
         $this->connect($this->owner, 'facebook');
         $this->assertSame(['facebook', 'instagram'], DB::table('ra_marketing_connections')->orderBy('platform')->pluck('platform')->all());
-        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['product' => 'banner-free', 'prompt' => 'Free battery check']);
+        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['details_ok' => 1, 'product' => 'banner-free', 'prompt' => 'Free battery check']);
         RaMarketing::runDesigns();
         $design = DB::table('ra_design_jobs')->value('id');
 
@@ -257,5 +257,54 @@ class RaMarketingTest extends TestCase
         $this->actingAs($this->owner)->get('/pos/sales')->assertDontSee('Marketing Studio');
         $this->on();
         $this->actingAs($this->owner)->get('/pos/marketing')->assertOk()->assertSee('Marketing Studio')->assertSee('Connect Google Ads');
+    }
+
+    public function test_design_asks_to_confirm_shop_details_and_consent_for_outside_services(): void
+    {
+        $this->on();
+        $this->product();
+        $this->actingAs($this->admin)->post('/admin/marketing/products', ['key' => 'banner-openai', 'name' => 'Photo banner', 'kind' => 'banner', 'provider' => 'openai',
+            'size' => '1080x1080', 'cost' => 4, 'price' => 10, 'active' => 1])->assertRedirect();
+        $this->topUp(50);
+        $this->actingAs($this->manager)->get('/pos/marketing/designs')->assertOk()->assertSee('Your public shop details')->assertSee('OpenAI images');
+        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['product' => 'banner-square', 'prompt' => 'Spring offer'])->assertSessionHasErrors('details_ok');
+        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['details_ok' => 1, 'product' => 'banner-openai', 'prompt' => 'Spring offer'])->assertSessionHasErrors('plugin_consent');
+        $this->assertSame(0, DB::table('ra_design_jobs')->count());
+        $this->actingAs($this->manager)->post('/pos/marketing/designs', ['details_ok' => 1, 'plugin_consent' => 1, 'product' => 'banner-openai', 'prompt' => 'Spring offer'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('ra_design_jobs')->count());
+    }
+
+    public function test_sample_social_posts_show_until_a_page_is_connected(): void
+    {
+        $this->on();
+        $this->actingAs($this->owner)->get('/pos/marketing')->assertOk()
+            ->assertSee('What your social posts could look like')->assertSee('Google Business Profile')->assertSee('Nothing here is posted');
+        $this->connect($this->owner, 'facebook');
+        $this->actingAs($this->owner)->get('/pos/marketing')->assertOk()->assertDontSee('What your social posts could look like');
+    }
+
+    public function test_business_listings_are_off_until_switched_on_and_only_the_owner_saves(): void
+    {
+        $this->on();
+        $this->actingAs($this->owner)->get('/pos/marketing/listings')->assertNotFound();
+        config(['ra_marketing.listings.enabled' => true]);
+        $this->actingAs($this->owner)->get('/pos/marketing/listings')->assertOk()
+            ->assertSee('people in Bolton look for')->assertSee('Apple Business Connect')->assertSee('Bing Places')
+            ->assertSee('Trustpilot')->assertSee('ThreeBestRated')->assertSee('directory for Bolton');
+        $this->actingAs($this->owner)->post('/pos/marketing/listings', ['directory' => 'bing', 'status' => 'live', 'listing_url' => 'https://www.bing.com/maps?q=promo'])
+            ->assertRedirect(route('ra.marketing.listings'))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('ra_business_listings', ['ra_shop_id' => $this->shop, 'directory' => 'bing', 'status' => 'live']);
+        $this->actingAs($this->owner)->post('/pos/marketing/listings', ['directory' => 'bing', 'status' => 'live', 'listing_url' => 'javascript:alert(1)'])->assertSessionHasErrors('listing_url');
+        $this->actingAs($this->owner)->post('/pos/marketing/listings', ['directory' => 'myspace', 'status' => 'live'])->assertSessionHasErrors('directory');
+        $this->actingAs($this->manager)->get('/pos/marketing/listings')->assertOk()->assertSee('Live')->assertDontSee('Save</button>', false);
+        $this->actingAs($this->manager)->post('/pos/marketing/listings', ['directory' => 'yell', 'status' => 'live'])->assertForbidden();
+    }
+
+    public function test_business_listings_use_your_area_when_no_town_is_set(): void
+    {
+        $this->on();
+        config(['ra_marketing.listings.enabled' => true]);
+        DB::table('ra_branches')->where('id', $this->branch)->update(['city' => null]);
+        $this->actingAs($this->owner)->get('/pos/marketing/listings')->assertOk()->assertSee('people in your area look for');
     }
 }

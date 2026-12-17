@@ -13,6 +13,19 @@
 {{ $p->name }} ({{ $p->kind === 'video' ? 'video' : 'banner' }}, {{ $p->size }}) · <strong>{{ $gbp($p->price_pence) }}</strong></label>@endforeach</p>
 <label>Headline (optional)<br><input name="headline" maxlength="120" value="{{ old('headline') }}" placeholder="iPhone screens fixed in 30 minutes" style="width:100%"></label>
 <label>What should it show?<br><textarea name="prompt" required minlength="5" maxlength="1000" rows="3" style="width:100%" placeholder="Bright banner for our Christmas offer: 10% off all screen repairs until 24 Dec">{{ old('prompt') }}</textarea></label>
+<div class="card" style="background:var(--surface-2,#f6f8fa)"><h3>Your public shop details</h3>
+<p class="muted">A design can show these. Check them first; they come from Website settings.</p>
+<ul><li>Shop name: <strong>{{ $details['name'] ?: 'not set' }}</strong></li>
+<li>Town: <strong>{{ $details['town'] ?: 'not set' }}</strong>@if($details['postcode']) ({{ $details['postcode'] }})@endif</li>
+<li>Phone: <strong>{{ $details['phone'] ?: 'not set' }}</strong></li>
+<li>Website: <strong>{{ $details['website'] ?: 'not set' }}</strong></li>
+<li>Logo: <strong>{{ $details['logo'] ? 'uploaded' : 'not uploaded' }}</strong></li></ul>
+<label><input type="checkbox" name="details_ok" value="1" required @checked(old('details_ok'))> These details are right</label></div>
+@php $external = $products->where('provider', '!=', 'fake')->pluck('provider')->unique()->map(fn ($p) => \App\Services\RaMarketing::DESIGN_PROVIDERS[$p] ?? $p)->values(); @endphp
+@if($external->isNotEmpty())
+<p><label><input type="checkbox" name="plugin_consent" value="1" @checked(old('plugin_consent'))> I agree to send my description and headline to the outside design service for the option I chose ({{ $external->join(', ') }}). Needed for those options only.</label></p>
+@endif
+<p class="muted">Each design is charged at the price shown. Nothing is posted anywhere until you choose to post it.</p>
 <p><button class="btn primary" type="submit">Order design</button></p></form>@endif</div>
 <div class="card"><h2>Your designs</h2>
 <table class="table"><thead><tr><th>Ordered</th><th>Design</th><th>Status</th><th>Price</th><th></th></tr></thead><tbody>
