@@ -26,7 +26,7 @@ live setting on.
 | 14 | IMEI format validation separate from provider checks | check | `Connections/RaDeviceChecks`. Live provider checks stay off without approval. |
 | 15 | First-party IMEI history network | blocked | Needs separate privacy and written licensing approvals before any build beyond a design note. |
 | 16 | Google Calendar | shipped | `RaGoogleCalendar*`; stays disabled until server OAuth is configured. |
-| 17 | Label presets (thermal, A4, custom mm per printer) | to build | Labels page has fixed layouts only. |
+| 17 | Label presets (thermal, A4, custom mm per printer) | **built** | 10 new built-in sizes (A4 21/14/8, thermal 38x25, 40x30, 57x32, 62x29, 100x50, 4x6 shipping); existing four unchanged. Custom sizes per printer (`ra_label_presets`, owner/manager, A4 fit check, orientation, margins, gaps, max 50). Test page with one sample product and one sample repair label plus a 50 mm check line; uses no shop records. `tests/Feature/RaLabelPresetsTest.php` (6). Physical 100% print check on a real printer still needed on staging. |
 | 18 | Support knowledge base + developer handover notes | to build | Not on main. |
 | 19 | Daily Marketing Tips layout | check | `hubs/tips.blade.php`. |
 | 20 | eBay guided setup | blocked | Marketplace integrations are on discussion hold (CLAUDE.md); connector stays off. |
