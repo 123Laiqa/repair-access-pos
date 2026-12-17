@@ -196,3 +196,6 @@ Artisan::command('ra:theme-holds-expire', function () {
     $this->info('Released '.\App\Services\RaThemeStore::expireHolds().' expired design hold(s).');
     return 0;
 })->purpose('Release Theme Store design holds whose checkout expired');
+
+// Signup for existing domains: re-checks ownership proof, DNS and certificates. Does nothing while auto-setup is off.
+\Illuminate\Support\Facades\Schedule::command('ra:hosting-setup')->everyFifteenMinutes()->withoutOverlapping(30);

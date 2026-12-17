@@ -19,7 +19,13 @@ class RaHostingSetupRun extends Command
             return self::SUCCESS;
         }
         if ($this->option('sync')) $this->info($setup->syncDomains().' new domain(s) from the reseller account.');
-        $ids = DB::table('ra_hosting_setups')->where('status', 'queued')->orderBy('id')->limit(50)->pluck('id');
+        $q = DB::table('ra_hosting_setups')->where('status', 'queued');
+        // Existing-domain setups are checked again until they finish: ownership proof, DNS and certificates arrive later.
+        if (\App\Services\RaExistingDomainSetup::installed()) {
+            $q->orWhere(fn ($w) => $w->whereNotNull('verification_status')->whereIn('status', ['needs_review', 'waiting_for_operator'])
+                ->where('verification_status', '!=', 'rejected')->where('attempts', '<', 500));
+        }
+        $ids = $q->orderBy('id')->limit(50)->pluck('id');
         foreach ($ids as $id) {
             $s = $setup->run((int) $id);
             $this->line($s->pos_host.': '.$s->status);
