@@ -11,5 +11,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/discounts/promos/{promo}/toggle', [C::class, 'toggle'])->whereNumber('promo')->name('ra.discounts.toggle');
     // Batch 6: multibuy offers, behind RA_MULTIBUY.
     Route::post('/pos/discounts/offers', [C::class, 'offer'])->name('ra.discounts.offer');
+    // 16 Dec 2026: amount due at the till, including multibuy offers and any discount, before the sale is recorded.
+    Route::post('/pos/checkout/amount-due', [C::class, 'quote'])->middleware('throttle:240,1')->name('ra.checkout.amount_due');
     Route::post('/pos/discounts/offers/{offer}/toggle', [C::class, 'toggleOffer'])->whereNumber('offer')->name('ra.discounts.offer.toggle');
 });

@@ -95,6 +95,12 @@ final class StorefrontCatalogue {
     foreach (app(RaTradeConditions::class)->publishedOffers($shop) as $offer) {
         $items[] = self::tradeItem($offer);
     }
+    // Trade website batch 2: parts catalogue (RA_TRADE_PARTS_SECTION_ENABLED, off by default). Parts already
+    // shown under Buy or Accessories are not repeated.
+    if (\App\Services\RaTradeWebsite::partsEnabled()) {
+        $seen = array_flip(array_column($items, 'id'));
+        foreach (\App\Services\RaTradeWebsite::partItems($shop, $branches) as $part) if (!isset($seen[$part['id']])) $items[] = $part;
+    }
     return $items;
 }
 

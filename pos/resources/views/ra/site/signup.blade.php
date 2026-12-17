@@ -31,6 +31,10 @@
             <div class="field"><label for="owner_name">Your name</label><input id="owner_name" name="owner_name" value="{{ old('owner_name') }}" required maxlength="100" autocomplete="name"></div>
             <div class="field"><label for="phone">Phone (optional)</label><input id="phone" name="phone" value="{{ old('phone') }}" maxlength="40" autocomplete="tel" inputmode="tel"></div>
         </div>
+        @if(\App\Services\RaHostingAutoSetup::enabled())
+        <div class="field" id="domain-field"><label for="domain">Your domain, if you have one with us (optional)</label><input id="domain" name="domain" value="{{ old('domain') }}" maxlength="190" autocomplete="url" inputmode="url" placeholder="yourshop.co.uk" aria-describedby="domain-hint"></div>
+        <div class="hint" id="domain-hint">If your domain is already hosted with us, we set up your POS at pos.yourshop.co.uk. You can still use POS straight away on our address.</div>
+        @endif
         @if(\App\Services\RaShopVerification::enabled())
         <div class="row2" id="verify-fields">
             <div class="field"><label for="company_number">Company number (optional)</label><input id="company_number" name="company_number" value="{{ old('company_number') }}" maxlength="20" autocomplete="off"></div>

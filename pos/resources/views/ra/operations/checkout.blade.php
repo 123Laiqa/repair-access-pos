@@ -61,7 +61,7 @@ Collect the full price of the replacement below. The original return and this ne
 @if(\App\Services\RaTillDiscounts::available() && empty($exchangeContext))<details class="retail-details" @if(old('promo_code') || old('discount_percent')) open @endif><summary><strong>Discount or promo code</strong></summary>
 <div class="field"><label for="ra-promo-code">Promo code</label><input id="ra-promo-code" name="promo_code" maxlength="30" value="{{ old('promo_code') }}" autocomplete="off"></div>
 <div class="field"><label for="ra-discount-pct">Or a discount on the whole sale (%)</label><input id="ra-discount-pct" name="discount_percent" type="number" min="1" max="{{ \App\Services\RaTillDiscounts::limit((int) auth()->user()->ra_shop_id, auth()->user()->ra_role) }}" value="{{ old('discount_percent') }}">
-<small class="field-help">Your limit is {{ \App\Services\RaTillDiscounts::limit((int) auth()->user()->ra_shop_id, auth()->user()->ra_role) }}%. The total above does not include the discount; the receipt shows the discounted total.</small></div>
+<small class="field-help">Your limit is {{ \App\Services\RaTillDiscounts::limit((int) auth()->user()->ra_shop_id, auth()->user()->ra_role) }}%. The sale total updates to include the discount once it has been checked.</small></div>
 <div class="field"><label for="ra-discount-reason">Reason for the discount</label><input id="ra-discount-reason" name="discount_reason" maxlength="200" value="{{ old('discount_reason') }}"></div></details>@endif
 <hr class="separator"><h2>3. Record payment</h2><div class="field"><label for="ra-method">Payment method *</label><select name="payment_method" id="ra-method"><option value="cash" @selected(old('payment_method','cash')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card — manually recorded (no online charge)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer — manually recorded</option><option value="split_recorded" @selected(old('payment_method')==='split_recorded')>Split payments / balance due</option>@if($tenderOptions['gift_card'] ?? false)<option value="gift_card" @selected(old('payment_method')==='gift_card')>Gift card</option>@endif @if($tenderOptions['loyalty_points'] ?? false)<option value="loyalty_points" @selected(old('payment_method')==='loyalty_points')>Loyalty points</option>@endif</select></div>
 @php $restOptions = ['' => 'Nothing left to pay', 'cash' => 'Cash', 'card_recorded' => 'Card — recorded', 'bank_transfer_recorded' => 'Bank transfer — recorded']; @endphp
@@ -112,7 +112,7 @@ const worldpay=(cfg,ref)=>new Promise((resolve,reject)=>{if(!cfg.licenseKey)retu
   else if(head.includes('destination:/client/v1/payment/complete')){ws.close();resolve(result||{})}
   else if(head.startsWith('ERROR')){ws.close();reject(Error('Worldpay refused the request.'))}};
  ws.onerror=()=>reject(Error('Could not reach Worldpay.'));});
-send.addEventListener('click',async()=>{const amount=pence(),branch=document.getElementById('ra-checkout-branch')?.value;if(!amount)return say('Add items first.');if(!branch)return say('Choose a branch first.');
+send.addEventListener('click',async()=>{if(document.getElementById('ra-cart-total')?.dataset.checking)return say('Checking offers and discounts. Try again in a moment.');const amount=pence(),branch=document.getElementById('ra-checkout-branch')?.value;if(!amount)return say('Add items first.');if(!branch)return say('Choose a branch first.');
  send.disabled=true;hidden.value='';say('Sending £'+(amount/100).toFixed(2)+' to the terminal…');
  try{const j=await post('{{ route('ra.terminals.start') }}',{terminal_id:+sel.value,branch_id:+branch,amount});current=j.id;cancel.hidden=false;
   if(j.provider==='worldpay'){say('Present the card on the Worldpay terminal…');const res=await worldpay(j.worldpay,j.reference);const r=await post('{{ url('/pos/terminal-payments') }}/'+current+'/worldpay-result',{result:res});done(r.status)}
@@ -146,7 +146,7 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
 <button id="ra-secure-card" data-unavailable="{{ ($branches->isEmpty() || $products->isEmpty()) ? '1' : '0' }}" class="btn soft" type="submit" formaction="{{ route('ra.stripe.checkout.start') }}" @disabled($branches->isEmpty() || $products->isEmpty() || old('payment_method')==='split_recorded')>Continue to secure card payment</button>
 @endif
 </form></div>
-<aside class="card retail-checkout-summary" aria-label="Sale summary">@if(($openDrafts ?? collect())->isNotEmpty())<details open class="retail-details" id="ra-drafts"><summary><strong>Saved carts ({{ $openDrafts->count() }})</strong></summary><ul class="plain-list" style="list-style:none;padding:0;margin:8px 0">@foreach($openDrafts as $d)<li style="padding:8px 0;border-bottom:1px solid #e5e7eb"><a href="{{ route('ra.checkout',['draft'=>$d->id]) }}">{{ $d->label ?: 'Cart #'.$d->id }}</a> <span class="tiny">{{ $d->line_count }} {{ $d->line_count === 1 ? 'row' : 'rows' }} · {{ $d->branch_name }}{{ auth()->user()->ra_role === 'owner' ? ' · '.$d->staff_name : '' }} · {{ \Illuminate\Support\Carbon::parse($d->updated_at)->format('j M H:i') }}</span><form method="POST" action="{{ route('ra.checkout.drafts.discard',$d->id) }}" style="display:inline" onsubmit="return confirm('Discard this saved cart?')">@csrf <button class="btn light small" type="submit">Discard</button></form></li>@endforeach</ul></details><hr class="separator">@endif<h2>Sale total</h2><div class="stat"><div class="label">Estimated total (VAT inclusive)</div><strong id="ra-cart-total">£0.00</strong><div class="hint">Includes the items selected in this sale.</div></div><details class="retail-details"><summary>Recent sales</summary>
+<aside class="card retail-checkout-summary" aria-label="Sale summary">@if(($openDrafts ?? collect())->isNotEmpty())<details open class="retail-details" id="ra-drafts"><summary><strong>Saved carts ({{ $openDrafts->count() }})</strong></summary><ul class="plain-list" style="list-style:none;padding:0;margin:8px 0">@foreach($openDrafts as $d)<li style="padding:8px 0;border-bottom:1px solid #e5e7eb"><a href="{{ route('ra.checkout',['draft'=>$d->id]) }}">{{ $d->label ?: 'Cart #'.$d->id }}</a> <span class="tiny">{{ $d->line_count }} {{ $d->line_count === 1 ? 'row' : 'rows' }} · {{ $d->branch_name }}{{ auth()->user()->ra_role === 'owner' ? ' · '.$d->staff_name : '' }} · {{ \Illuminate\Support\Carbon::parse($d->updated_at)->format('j M H:i') }}</span><form method="POST" action="{{ route('ra.checkout.drafts.discard',$d->id) }}" style="display:inline" onsubmit="return confirm('Discard this saved cart?')">@csrf <button class="btn light small" type="submit">Discard</button></form></li>@endforeach</ul></details><hr class="separator">@endif<h2>Sale total</h2><div class="stat"><div class="label">Estimated total (VAT inclusive)</div><strong id="ra-cart-total">£0.00</strong><div class="hint">Includes the items selected in this sale.</div><div class="hint" id="ra-offer-line" role="status" aria-live="polite" hidden></div></div><details class="retail-details"><summary>Recent sales</summary>
 <div class="table-wrap"><table class="ra-recent-sales"><thead><tr><th>Receipt</th><th>Branch</th><th>Amount</th></tr></thead><tbody>
 @forelse($lastSales as $s)<tr><td><a href="{{ route('ra.sales.show',$s->id) }}">#RA-{{ str_pad($s->id,6,'0',STR_PAD_LEFT) }}</a></td><td>{{ $s->branch_name }}</td><td>£{{ number_format($s->total_pence/100,2) }}</td></tr>
 @empty<tr><td colspan="3" class="empty">No completed sales yet.</td></tr>@endforelse</tbody></table></div></details></aside></div>
@@ -462,7 +462,42 @@ cancel.addEventListener('click',async()=>{if(!current)return;try{const j=await p
      window.raRecalculate=calculate;
      document.getElementById('ra-cart-total').textContent=money(total);
      refreshTenderTotals();
+     quoteAmountDue();
  }
+
+ // 16 Dec 2026: the amount due includes multibuy offers and any promo or manual discount, worked out on the server
+ // the same way the sale is recorded, so the card terminal and the payment checks use what the customer really pays.
+ const amountDueUrl=@json(route('ra.checkout.amount_due'));
+ const amountDueOn=@json(empty($exchangeContext) && (\App\Services\RaMultibuy::available() || \App\Services\RaTillDiscounts::available()));
+ let dueGen=0,dueTimer=null;
+ function quoteAmountDue(){
+     const line=document.getElementById('ra-offer-line'),totalEl=document.getElementById('ra-cart-total');
+     if(!amountDueOn||!line)return;
+     const items=[];
+     target.querySelectorAll('.panel').forEach(row=>{const s=row.querySelector('.ra-product'),q=Number(row.querySelector('.ra-qty').value||0);if(s.value&&q>0)items.push({product_id:Number(s.value),quantity:q});});
+     const g=++dueGen;clearTimeout(dueTimer);
+     if(!items.length){line.hidden=true;line.textContent='';delete totalEl.dataset.checking;return;}
+     totalEl.dataset.checking='1';
+     dueTimer=setTimeout(async()=>{
+         const val=id=>document.getElementById(id)?.value||'';
+         try{
+             const r=await fetch(amountDueUrl,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':document.querySelector('#ra-sale-form input[name=_token]')?.value||''},
+                 body:JSON.stringify({items,customer_id:customer?.value?Number(customer.value):null,price_list_id:val('ra-price-list-choice')?Number(val('ra-price-list-choice')):null,
+                     promo_code:val('ra-promo-code'),discount_percent:val('ra-discount-pct')?Number(val('ra-discount-pct')):null,discount_reason:val('ra-discount-reason')})});
+             const j=await r.json().catch(()=>({}));if(g!==dueGen)return;
+             if(!r.ok){line.hidden=false;line.textContent=(j.message||'Offers and discounts could not be checked.')+' The sale is priced when you complete it.';return;}
+             const parts=(j.offers||[]).map(o=>o.name+' −'+money(o.saving_pence));
+             if(j.discount_pence>0)parts.push('Discount −'+money(j.discount_pence));
+             line.textContent=(parts.length?'Amount due includes: '+parts.join(', ')+'.':'')+(j.discount_error?' '+j.discount_error:'');
+             line.hidden=line.textContent==='';
+             cartPence=Number(j.total_pence);
+             totalEl.textContent=money(cartPence);
+             refreshTenderTotals();
+         }catch(e){if(g===dueGen){line.hidden=false;line.textContent='Offers and discounts could not be checked. The sale is priced when you complete it.';}}
+         finally{if(g===dueGen)delete totalEl.dataset.checking;}
+     },200);
+ }
+ ['ra-promo-code','ra-discount-pct','ra-discount-reason'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>calculate()));
 
  function add(saved={}){
      if(!saved || typeof saved!=='object')saved={};
