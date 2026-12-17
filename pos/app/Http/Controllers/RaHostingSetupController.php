@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\RaExistingDomainSetup;
 use App\Services\RaHostingAutoSetup;
 use App\Support\RaFrontendSites;
 use Illuminate\Http\Request;
@@ -25,10 +26,10 @@ final class RaHostingSetupController extends Controller
     {
         $this->admin($request);
         $setups = DB::table('ra_hosting_setups as h')->join('ra_shops as s', 's.id', '=', 'h.ra_shop_id')
-            ->orderByRaw("case h.status when 'failed' then 0 when 'waiting_for_operator' then 1 when 'queued' then 2 else 3 end")
+            ->orderByRaw("case h.status when 'failed' then 0 when 'needs_review' then 1 when 'waiting_for_operator' then 2 when 'queued' then 3 else 4 end")
             ->orderByDesc('h.id')->limit(200)->get(['h.*', 's.name as shop_name']);
         $domains = DB::table('ra_reseller_domains')->orderBy('domain')->get();
-        return view('ra.admin_hosting_setup', ['setups' => $setups, 'domains' => $domains,
+        return view('ra.admin_hosting_setup', ['setups' => $setups, 'labels' => RaExistingDomainSetup::STEP_LABELS, 'domains' => $domains,
             'enabled' => RaHostingAutoSetup::enabled(), 'driver' => $this->setup->driver()->name(), 'origin' => RaFrontendSites::ORIGIN_URL]);
     }
 
@@ -66,10 +67,22 @@ final class RaHostingSetupController extends Controller
     public function update(Request $request, int $id)
     {
         $u = $this->admin($request);
-        $d = $request->validate(['action' => 'required|in:retry,done,cancel']);
+        $d = $request->validate(['action' => 'required|in:retry,done,cancel,approve,reject']);
         $s = DB::table('ra_hosting_setups')->where('id', $id)->first();
         abort_unless($s, 404);
         abort_if(in_array($s->status, ['done', 'cancelled'], true), 409, 'This setup is already finished.');
+        $checked = ($s->verification_status ?? null) !== null;
+        // Existing-domain setups: the ownership decision is the operator's; the hosting steps are checked by the system, never marked done by hand.
+        abort_if(!$checked && in_array($d['action'], ['approve', 'reject'], true), 422, 'This setup has no ownership check.');
+        abort_if($checked && $d['action'] === 'done', 422, 'This setup finishes only when its checks pass. Use Try again.');
+        if ($d['action'] === 'approve') {
+            $s = app(RaExistingDomainSetup::class)->approve($id, $u->id);
+            return back()->with('message', $s->domain.': ownership approved. '.($s->last_message ?: ''));
+        }
+        if ($d['action'] === 'reject') {
+            app(RaExistingDomainSetup::class)->reject($id, $u->id);
+            return back()->with('message', $s->domain.': ownership not accepted. Nothing was changed on the hosting.');
+        }
         if ($d['action'] === 'retry') {
             $s = $this->setup->run($id);
             return back()->with('message', $s->pos_host.': '.($s->status === 'done' ? 'done.' : ($s->last_message ?: $s->status)));

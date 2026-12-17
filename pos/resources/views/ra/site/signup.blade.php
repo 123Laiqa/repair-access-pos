@@ -32,8 +32,14 @@
             <div class="field"><label for="phone">Phone (optional)</label><input id="phone" name="phone" value="{{ old('phone') }}" maxlength="40" autocomplete="tel" inputmode="tel"></div>
         </div>
         @if(\App\Services\RaHostingAutoSetup::enabled())
-        <div class="field" id="domain-field"><label for="domain">Your domain, if you have one with us (optional)</label><input id="domain" name="domain" value="{{ old('domain') }}" maxlength="190" autocomplete="url" inputmode="url" placeholder="yourshop.co.uk" aria-describedby="domain-hint"></div>
-        <div class="hint" id="domain-hint">If your domain is already hosted with us, we set up your POS at pos.yourshop.co.uk. You can still use POS straight away on our address.</div>
+        @if(\App\Services\Domains\RaEnom::signupOpen())
+        <fieldset class="field" id="domain-choice"><legend>Domain</legend>
+            <label><input type="radio" name="domain_choice" value="existing" @checked(old('domain_choice', 'existing') === 'existing')> I already have a domain</label>
+            <label><input type="radio" name="domain_choice" value="new" @checked(old('domain_choice') === 'new')> I want a new domain</label>
+        </fieldset>
+        @endif
+        <div class="field" id="domain-field"><label for="domain">Your shop's domain (optional)</label><input id="domain" name="domain" value="{{ old('domain') }}" maxlength="190" autocomplete="url" inputmode="url" placeholder="yourshop.co.uk" aria-describedby="domain-hint"></div>
+        <div class="hint" id="domain-hint">If your domain is hosted with us, we check it belongs to your shop, then set up your POS at pos.yourshop.co.uk and a test website at testweb.yourshop.co.uk. Your current website and email stay as they are. You can use POS straight away on our address.</div>
         @endif
         @if(\App\Services\RaShopVerification::enabled())
         <div class="row2" id="verify-fields">

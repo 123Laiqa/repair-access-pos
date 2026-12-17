@@ -121,26 +121,33 @@ final class RaFrontendSites
         return resource_path('views/sites/'.$site->slug);
     }
 
-    /** Builds the install package for the shop's cPanel. Returns the zip path (caller deletes it). */
-    public static function package(object $site): string
+    /** The install package's files for the shop's cPanel: [relative path => content]. */
+    public static function packageFiles(object $site): array
     {
         $secret = Crypt::decryptString($site->secret);
         $src = resource_path('frontend-package');
+        $files = ['ra-config.php' => "<?php\n// Keep this file private. It lets this website connect to the Repair Access POS.\n// Replacing it with an older copy will stop the POS working on this address.\nreturn [\n"
+            ."    'host' => ".var_export($site->host, true).",\n"
+            ."    'origin' => ".var_export(self::ORIGIN_URL, true).",\n"
+            ."    'secret' => ".var_export($secret, true).",\n];\n"];
+        foreach (['index.php', '.htaccess', 'README.txt', 'site-assets/custom.css', 'site-assets/README.txt'] as $f) {
+            $body = file_get_contents($src.'/'.$f);
+            if ($body === false) throw new RuntimeException('Missing package file '.$f);
+            $files[$f] = str_replace('__RA_HOST__', $site->host, $body);
+        }
+        return $files;
+    }
+
+    /** Builds the install package for the shop's cPanel. Returns the zip path (caller deletes it). */
+    public static function package(object $site): string
+    {
+        $files = self::packageFiles($site);
         $dir = storage_path('app/private/frontend-packages');
         if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('Cannot create package folder.');
         $path = $dir.'/'.$site->slug.'-'.Str::random(8).'.zip';
         $zip = new ZipArchive();
         if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) throw new RuntimeException('Cannot create zip.');
-        $config = "<?php\n// Keep this file private. It lets this website connect to the Repair Access POS.\n// Replacing it with an older copy will stop the POS working on this address.\nreturn [\n"
-            ."    'host' => ".var_export($site->host, true).",\n"
-            ."    'origin' => ".var_export(self::ORIGIN_URL, true).",\n"
-            ."    'secret' => ".var_export($secret, true).",\n];\n";
-        $zip->addFromString('ra-config.php', $config);
-        foreach (['index.php', '.htaccess', 'README.txt', 'site-assets/custom.css', 'site-assets/README.txt'] as $f) {
-            $body = file_get_contents($src.'/'.$f);
-            if ($body === false) throw new RuntimeException('Missing package file '.$f);
-            $zip->addFromString($f, str_replace('__RA_HOST__', $site->host, $body));
-        }
+        foreach ($files as $name => $body) $zip->addFromString($name, $body);
         $zip->close();
         return $path;
     }
