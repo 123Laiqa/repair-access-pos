@@ -281,4 +281,17 @@ class RaExistingDomainSetupTest extends TestCase
         app(\App\Services\RaHostingAutoSetup::class)->syncDomains();
         $this->assertSame(['addon-shop.example', 'shop-one.example'], DB::table('ra_reseller_domains')->orderBy('domain')->pluck('domain')->all());
     }
+
+    public function test_a_pilot_list_limits_automatic_setup_to_the_named_domains(): void
+    {
+        config(['ra_hosting_setup.pilot_domains' => ['addon-shop.example']]);
+        $this->cp->account('shoptwo', 'two@example.test', ['other-shop.example' => 'main']);
+        $this->signUp(['domain' => 'other-shop.example', 'email' => 'two@example.test', 'slug' => 'other-shop']);
+        // Not on the pilot list: no setup, no hosting change, the shop keeps the central POS.
+        $this->assertSame(0, DB::table('ra_hosting_setups')->count());
+        $this->assertSame([], $this->cp->writes);
+        $this->assertSame(1, DB::table('ra_shops')->count());
+        $this->signUp(['domain' => 'addon-shop.example', 'slug' => 'pilot-shop']);
+        $this->assertSame('done', $this->latest()->status);
+    }
 }

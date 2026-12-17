@@ -35,6 +35,8 @@ return [
     // cPanel accounts that belong to us, not to a shop: never set up automatically for a shop.
     'own_cpanel_users' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_HOSTING_OWN_CPANEL_USERS', ''))))),
     // "Go live to main domain": replaces the website on the shop's main domain after a backup. Separate switch, off.
+    // Pilot: when set (comma separated), only these domains are set up automatically; other signups keep the central POS.
+    'pilot_domains' => array_values(array_filter(array_map(fn ($d) => strtolower(trim($d)), explode(',', (string) env('RA_HOSTING_PILOT_DOMAINS', ''))))),
     'publish_enabled' => env('RA_HOSTING_PUBLISH_ENABLED', false),
     // DNS TXT record a shop can add to prove the domain is theirs: _repair-access.<domain> = ra-verify=<token>.
     'txt_label' => '_repair-access',

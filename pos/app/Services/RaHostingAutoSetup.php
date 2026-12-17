@@ -128,6 +128,8 @@ final class RaHostingAutoSetup
     public function queue(int $shopId, string $domain, ?int $signupId = null, ?int $actorId = null): ?object
     {
         if (!self::enabled()) return null;
+        // Pilot: while a pilot list is set, only those domains are set up automatically. Other shops keep the central POS.
+        if (!self::inPilot($domain)) return null;
         // A WHM connection: check the shop owns the domain, then set up pos. and testweb. step by step.
         $existing = app(RaExistingDomainSetup::class);
         if ($existing->applies()) return $existing->start($shopId, $domain, $signupId, $actorId);
@@ -155,6 +157,13 @@ final class RaHostingAutoSetup
         });
         if (!$id) return null;
         return $this->run($id);
+    }
+
+    /** True when no pilot list is set, or the domain is on it. */
+    public static function inPilot(string $domain): bool
+    {
+        $pilot = (array) config('ra_hosting_setup.pilot_domains', []);
+        return $pilot === [] || in_array(strtolower(trim($domain)), $pilot, true);
     }
 
     /** Hands one setup to the driver. A finished setup is never run again. */
