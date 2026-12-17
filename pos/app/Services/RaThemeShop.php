@@ -242,19 +242,28 @@ final class RaThemeShop
 
     // ---------- Demo sample data ----------
 
+    /** Sections a trade parts demo shows: a parts supplier has no Sell or Repair section. */
+    public const DEMO_PARTS_SECTIONS = ['buy', 'accessories', 'parts'];
+
+    /** Whether a gallery design is for parts suppliers, so its demo shows the trade Parts page. */
+    public static function showsParts(array $theme): bool
+    {
+        return ($theme['category'] ?? '') === 'trade' && in_array('trade_parts', $theme['filter_keys'] ?? $theme['filters'] ?? [], true);
+    }
+
     /** Sample shop for public demos. Nothing here belongs to a real shop. */
-    public static function sampleFields(): array
+    public static function sampleFields(bool $parts = false): array
     {
         $branch = ['id' => 1, 'name' => 'High Street', 'address' => '1 Sample Street, Sampletown, SA1 1AA', 'phone' => '01000 000000'];
         $hours = 'Mon–Sat 9:00–17:30, Sun closed';
         return ['profile' => ['name' => 'Sample Phone Repairs', 'mainBranchId' => 1, 'branches' => [$branch, ['id' => 2, 'name' => 'Market Hall',
                 'address' => '2 Example Road, Sampletown, SA2 2BB', 'phone' => '01000 000001']],
             'main_branch' => ['name' => 'High Street', 'address' => $branch['address'], 'phone' => $branch['phone'], 'hours_text' => $hours],
-            'warranty' => '6-month warranty on repairs (sample)', 'sample' => true],
+            'warranty' => '6-month warranty on repairs (sample)', 'sample' => true] + ($parts ? ['websiteSections' => self::DEMO_PARTS_SECTIONS] : []),
             'headline' => 'Life happens. Get connected again.', 'intro' => 'A live demo with sample products and prices. Nothing here can be ordered.', 'canQuote' => false];
     }
 
-    public static function sampleItems(): array
+    public static function sampleItems(bool $parts = false): array
     {
         $phone = fn ($id, $name, $brand, $gb, $colour, $grade, $price) => ['id' => 'stock-'.$id, 'channel' => 'buy', 'modelId' => $id, 'name' => $name, 'brand' => $brand,
             'cat' => 'Phones', 'price' => $price, 'stock' => 2, 'branchStock' => (object) ['1' => 2], 'serialized' => true, 'storage' => $gb.'GB', 'colour' => $colour,
@@ -265,7 +274,15 @@ final class RaThemeShop
         $repair = fn ($id, $name, $brand, $services) => ['id' => 'repair-'.$id, 'channel' => 'repair', 'repairOffers' => [], 'name' => $name, 'cat' => 'Phones', 'brand' => $brand,
             'services' => array_map(fn ($s) => [$s[0], $s[1], 'wrench'], $services), 'branchRepairPrices' => (object) array_combine(array_column($services, 0),
                 array_map(fn ($s) => (object) ['1' => (int) round($s[1] * 100)], $services))];
-        return [
+        $part = fn ($id, $name, $cat, $price, $models) => ['id' => 'stock-'.$id, 'channel' => 'parts', 'name' => $name, 'cat' => $cat, 'price' => $price,
+            'stock' => 25, 'branchStock' => (object) ['1' => 25], 'models' => $models, 'modelIds' => [], 'universal' => !$models];
+        $parts = $parts ? [
+            $part(301, 'Sample Phone 12 screen assembly', 'Screens', 64.80, ['Sample Phone 12']),
+            $part(302, 'Sample Phone 12 battery', 'Batteries', 21.60, ['Sample Phone 12']),
+            $part(303, 'Demo Galaxy S charging port flex', 'Charging ports', 14.40, ['Demo Galaxy S']),
+            $part(304, 'Sample adhesive strips (pack of 10)', 'Tools and adhesives', 6.00, []),
+        ] : [];
+        return [...$parts,
             $phone(101, 'Sample Phone 12', 'Samplecorp', 128, 'Black', 'A', 349.00), $phone(102, 'Sample Phone 11', 'Samplecorp', 64, 'White', 'B', 249.00),
             $phone(103, 'Demo Galaxy S', 'Demofone', 256, 'Blue', 'A', 399.00),
             $acc(201, 'Sample USB-C cable 1m', 9.99), $acc(202, 'Sample clear case', 14.99), $acc(203, 'Sample 20W charger', 19.99),
