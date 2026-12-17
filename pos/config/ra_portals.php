@@ -33,5 +33,24 @@ return [
     // with, and the till PIN on the staff address only, because the operator portal has no till. Off by
     // default: nothing changes. Every path keeps its own auth middleware and feature gate either way.
     'account_pages_on_portal_hosts' => env('RA_ACCOUNT_PAGES_ON_PORTAL_HOSTS', false),
+    // The public shop images at /website-media/{shop}/{file}: the logo, favicon and banner a shop
+    // uploads in Website Management. They carry no session and belong to no portal, but both portals
+    // show them (the logo and favicon previews on the Website settings page, the branding bar and cards
+    // in the Theme gallery) and the website API hands their URLs to a shop's own storefront, built on
+    // whichever host answered that API call. With the portals split the path matches no allow-list, so
+    // every one of those images 404s. On, it is served on both portal addresses and on a service origin,
+    // exactly as storage/* already is. Off by default: nothing changes. The controller keeps its own
+    // filename and existence checks either way, so this only decides which host answers.
+    'website_media_on_portal_hosts' => env('RA_WEBSITE_MEDIA_ON_PORTAL_HOSTS', false),
+    // The Theme Store's preview and demo pages: /storefront-preview/{token}/* (a shop's private
+    // staging preview of its own storefront, linked from Website Management) and /theme-demo/* (the
+    // public sample-data demos behind "Live demo" in the gallery and "Open demo" in the Super Admin
+    // theme catalogue). Neither sits under pos/ or admin/, so the split strands both: the links are on
+    // the portal pages, and the pages they open 404. On, the demos are served on both portal addresses
+    // and the private preview on the staff address only, and when RA_THEME_DEMO_DOMAIN is set, a host
+    // under that demo domain serves the demos too - the address RaThemeShop::demoUrl() itself builds.
+    // Off by default. Each page keeps its own feature gate (RA_THEMES_ENABLED, RA_THEME_SHOP_ENABLED,
+    // RA_STOREFRONT_PREVIEW_ENABLED) and the preview keeps its signed-token check.
+    'theme_pages_on_portal_hosts' => env('RA_THEME_PAGES_ON_PORTAL_HOSTS', false),
     'service_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_SERVICE_HOSTS', ''))))),
 ];

@@ -94,6 +94,65 @@ final class RaPortalHosts
         return $request->is('account/till-pin');
     }
 
+    public static function websiteMediaOnPortalHosts(): bool
+    {
+        return self::enabled() && config('ra_portals.website_media_on_portal_hosts') === true;
+    }
+
+    /**
+     * The public shop images: the logo, favicon and banner a shop uploads in Website Management, served
+     * from /website-media/{shop}/{file}. No session, no portal of their own, but both portals display
+     * them and the website API hands their URLs to a shop's storefront, so with the portals split every
+     * one of those images 404s. The controller keeps the strict filename and existence checks; the
+     * boundary only needs to recognise the shape of the path.
+     */
+    public static function websiteMediaPath(Request $request): bool
+    {
+        return in_array($request->method(), ['GET', 'HEAD'], true)
+            && preg_match('~^website-media/[0-9]+/[A-Za-z0-9._-]{1,64}$~D', $request->path()) === 1;
+    }
+
+    public static function themePagesOnPortalHosts(): bool
+    {
+        return self::enabled() && config('ra_portals.theme_pages_on_portal_hosts') === true;
+    }
+
+    /**
+     * The public Theme Store demos, sample data only: "Live demo" in the shop gallery and "Open demo"
+     * in the Super Admin theme catalogue both open them, so both portals serve them.
+     */
+    public static function themeDemoPath(Request $request): bool
+    {
+        return $request->is('theme-demo/*');
+    }
+
+    /**
+     * A shop's own private storefront preview, linked from Website Management in the POS: a staff-side
+     * page, so the staff address only. The route constrains the token and the controller checks its
+     * signature, so the boundary names the prefix and leaves the secret to them.
+     */
+    public static function storefrontPreviewPath(Request $request): bool
+    {
+        return in_array($request->method(), ['GET', 'HEAD', 'POST'], true) && $request->is('storefront-preview/*');
+    }
+
+    /**
+     * True when this host is "<something>.<RA_THEME_DEMO_DOMAIN>", the per-theme demo address that
+     * RaThemeShop::demoUrl() builds when that domain is configured. Nothing matches while it is unset,
+     * which is the current state: the wildcard DNS and HTTPS for it is still hosting work.
+     */
+    public static function themeDemoHost(Request $request): bool
+    {
+        $domain = strtolower(trim((string) config('ra_storefront_themes.demo_domain'), " \t\n\r\0\x0B."));
+        if ($domain === '' || !str_contains($domain, '.')
+            || !filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            return false;
+        }
+        $host = strtolower($request->getHost());
+
+        return $host !== $domain && str_ends_with($host, '.'.$domain);
+    }
+
     public static function machineEndpointsOnServiceHosts(): bool
     {
         return self::enabled() && config('ra_portals.machine_endpoints_on_service_hosts') === true;

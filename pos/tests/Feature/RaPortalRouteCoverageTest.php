@@ -53,20 +53,6 @@ class RaPortalRouteCoverageTest extends TestCase
         'features',
         'pricing',
         'demo',
-        // Theme Store preview and demo pages. They are meant for the wildcard demo and shop-site hosts
-        // (*.demo.*, *.sites.*), which are not provisioned: the DNS and wildcard HTTPS for them is the
-        // hosting work still waiting on the product owner. Once those hosts exist they need a rule here
-        // in the same shape as the api/v1 one, or the Theme Store will launch 404ing. Raised 17 Dec 2026.
-        'storefront-preview/{token}',
-        'storefront-preview/{token}/assets/{file}',
-        'storefront-preview/{token}/retail-account.js',
-        'storefront-preview/{token}/shop-catalogue.php',
-        'storefront-preview/{token}/shop-request.php',
-        'theme-demo/{slug}/{version}',
-        'theme-demo/api/blocked',
-        'theme-demo/api/retail-account.js',
-        'theme-demo/api/shop-catalogue.php',
-        'website-media/{shop}/{file}',
     ];
 
     /** Values tried for a route parameter; one of them satisfies the usual `where` constraints. */
@@ -90,6 +76,8 @@ class RaPortalRouteCoverageTest extends TestCase
             'ra_portals.customer_links_on_staff_host' => true,
             'ra_portals.machine_endpoints_on_service_hosts' => true,
             'ra_portals.account_pages_on_portal_hosts' => true,
+            'ra_portals.website_media_on_portal_hosts' => true,
+            'ra_portals.theme_pages_on_portal_hosts' => true,
         ]);
     }
 

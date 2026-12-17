@@ -56,6 +56,27 @@ final class RaPortalBoundary
             abort_unless($portal !== null || $serviceOrigin, 404);
             return $next($request);
         }
+        // The public shop images (logo, favicon, banner) belong to no portal, but both portals show them
+        // and the website API hands their URLs to a shop's storefront built on the host that answered it.
+        // Behind the flag they follow the storage/* rule above: either portal, or a service origin.
+        if (RaPortalHosts::websiteMediaOnPortalHosts() && RaPortalHosts::websiteMediaPath($request)) {
+            abort_unless($portal !== null || $serviceOrigin, 404);
+            return $next($request);
+        }
+        // The Theme Store's public demos and a shop's private storefront preview sit outside pos/ and
+        // admin/, so the split strands the pages the gallery's own links open. Behind the flag the demos
+        // are served on both portals and on a host under the configured demo domain - the address
+        // RaThemeShop::demoUrl() builds - and the private preview on the staff address only.
+        if (RaPortalHosts::themePagesOnPortalHosts()) {
+            if (RaPortalHosts::themeDemoPath($request)) {
+                abort_unless($portal !== null || RaPortalHosts::themeDemoHost($request), 404);
+                return $next($request);
+            }
+            if (RaPortalHosts::storefrontPreviewPath($request)) {
+                abort_unless($portal === RaPortalHosts::STAFF, 404);
+                return $next($request);
+            }
+        }
         if ($serviceOrigin && $portal === null && $request->is('trade/workshop/apply')) {
             return $next($request);
         }
