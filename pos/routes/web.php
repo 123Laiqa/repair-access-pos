@@ -307,3 +307,4 @@ require __DIR__ . '/ra_supplier_catalogue.php';
 require __DIR__ . '/ra_trade_website.php';
 require __DIR__ . '/ra_device_pricing.php';
 require __DIR__ . '/ra_spt.php';
+require __DIR__ . '/ra_notification_panel.php';

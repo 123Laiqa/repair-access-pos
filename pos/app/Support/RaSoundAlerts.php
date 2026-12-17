@@ -77,7 +77,9 @@ class RaSoundAlerts
     /** What the shop decides for an event in a branch, before the person's own choice. */
     public static function shopSays(array $defaults, string $event, int $branch): bool
     {
-        return $defaults[$branch][$event] ?? $defaults[0][$event] ?? self::EVENTS[$event]['default'];
+        // With the bell panel on, alerts start silent until the owner or the person picks a sound.
+        return $defaults[$branch][$event] ?? $defaults[0][$event]
+            ?? (\App\Services\RaNotificationPanel::enabled() ? false : self::EVENTS[$event]['default']);
     }
 
     public static function plays(array $prefs, array $defaults, string $event, int $branch): bool
