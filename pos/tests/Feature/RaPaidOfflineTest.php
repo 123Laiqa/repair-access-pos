@@ -69,11 +69,12 @@ class RaPaidOfflineTest extends TestCase
     {
         $this->assertTrue(DB::table(RaPaidOffline::TABLE)->where('domain', 'sptmanchester.co.uk')->where('enabled', true)->exists());
 
-        $verify = $this->startSignup('owner@sptmanchester.example.test', 'spt-manchester', 'https://www.SPTManchester.co.uk/');
+        $this->assertSame('pos@sptmanchester.co.uk', DB::table(RaPaidOffline::TABLE)->where('domain', 'sptmanchester.co.uk')->value('email'));
+        $verify = $this->startSignup('POS@sptmanchester.co.uk', 'spt-manchester', 'https://www.SPTManchester.co.uk/');
         $this->get($verify)->assertRedirect(route('ra.trial.welcome'));
         $this->assertAuthenticated();
 
-        $s = DB::table('ra_trial_signups')->where('email', 'owner@sptmanchester.example.test')->first();
+        $s = DB::table('ra_trial_signups')->where('email', 'pos@sptmanchester.co.uk')->first();
         $this->assertSame('provisioned', $s->status);
         $this->assertSame('offline', $s->payment_gateway);
         $this->assertNull($s->payment_ref, 'no card session was started');
@@ -100,7 +101,7 @@ class RaPaidOfflineTest extends TestCase
 
     public function test_a_listing_lets_one_shop_through_and_others_use_the_card_step(): void
     {
-        $this->get($this->startSignup('first@sptmanchester.example.test', 'spt-one', 'sptmanchester.co.uk'))->assertRedirect(route('ra.trial.welcome'));
+        $this->get($this->startSignup('pos@sptmanchester.co.uk', 'spt-one', 'sptmanchester.co.uk'))->assertRedirect(route('ra.trial.welcome'));
         $this->post('/logout');
         auth()->logout();
 
@@ -166,8 +167,48 @@ class RaPaidOfflineTest extends TestCase
         $this->assertCount(1, app(RaSubscriptions::class)->due($day8));
 
         // Bad input is refused and changes nothing.
-        $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.add'), ['domain' => 'demo.sptmanchester.co.uk'])->assertSessionHasErrors('domain');
-        $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.add'), ['domain' => 'sptmanchester.co.uk'])->assertSessionHasErrors('domain');
+        $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.add'), ['domain' => 'demo.sptmanchester.co.uk', 'email' => 'x@example.test'])->assertSessionHasErrors('domain');
+        $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.add'), ['domain' => 'sptmanchester.co.uk', 'email' => 'x@example.test'])->assertSessionHasErrors('domain');
+        $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.add'), ['domain' => 'domain-only.co.uk'])->assertSessionHasErrors('email');
+        $this->assertFalse(DB::table(RaPaidOffline::TABLE)->where('domain', 'domain-only.co.uk')->exists(), 'never a domain-only listing');
         $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.shop'), ['shop' => 999999, 'enabled' => '1'])->assertNotFound();
+    }
+
+    public function test_the_spt_listing_only_lets_the_exact_verified_owner_through(): void
+    {
+        $verify = $this->startSignup('someone-else@sptmanchester.co.uk', 'spt-other-mailbox', 'sptmanchester.co.uk');
+        $id = DB::table('ra_trial_signups')->where('email', 'someone-else@sptmanchester.co.uk')->value('public_id');
+        $this->get($verify)->assertRedirect(route('ra.trial.payment', ['signup' => $id]));
+        $this->assertNull(DB::table(RaPaidOffline::TABLE)->where('domain', 'sptmanchester.co.uk')->value('ra_shop_id'), 'listing not used');
+
+        // A domain-only row (from an older build) is never usable at signup.
+        DB::table(RaPaidOffline::TABLE)->insert(['domain' => 'legacy-domain-only.co.uk', 'enabled' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $verify = $this->startSignup('owner@legacy-domain-only.example.test', 'legacy-shop', 'legacy-domain-only.co.uk');
+        $id = DB::table('ra_trial_signups')->where('email', 'owner@legacy-domain-only.example.test')->value('public_id');
+        $this->get($verify)->assertRedirect(route('ra.trial.payment', ['signup' => $id]));
+    }
+
+    public function test_an_existing_shop_on_the_domain_is_never_duplicated(): void
+    {
+        // Stands in for live shop #23, already on Repair Access with this domain and owner.
+        $shop = $this->cardPlanShop('SPT Manchester (existing)');
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $shop, 'domain' => 'sptmanchester.co.uk', 'created_at' => now(), 'updated_at' => now()]);
+        User::query()->forceCreate(['name' => 'SPT', 'email' => 'pos@sptmanchester.co.uk', 'password' => bcrypt('x-synthetic'),
+            'ra_role' => 'owner', 'ra_status' => 'active', 'ra_shop_id' => $shop]);
+        $before = DB::table('ra_shops')->count();
+
+        foreach (['pos@sptmanchester.co.uk' => 'email', 'new-owner@example.test' => 'domain'] as $email => $field) {
+            $this->post('/start-trial', ['shop_name' => 'SPT again', 'slug' => 'spt-again-'.Str::random(4), 'business_mode' => 'retail', 'owner_name' => 'Sam',
+                'email' => $email, 'phone' => '07000 000000', 'password' => 'a-long-test-password', 'password_confirmation' => 'a-long-test-password',
+                'terms' => '1', 'domain' => 'www.sptmanchester.co.uk'])->assertSessionHasErrors($field);
+        }
+        $this->assertSame($before, DB::table('ra_shops')->count(), 'no second shop');
+        $this->assertNull(DB::table(RaPaidOffline::TABLE)->where('domain', 'sptmanchester.co.uk')->value('ra_shop_id'));
+        $this->assertSame(0, DB::table('ra_trial_signups')->where('domain', 'sptmanchester.co.uk')->count());
+
+        // Super Admin cannot list the domain again; the existing shop is switched on directly instead.
+        $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.add'), ['domain' => 'sptmanchester.co.uk', 'email' => 'pos@sptmanchester.co.uk'])
+            ->assertSessionHasErrors('domain');
+        $this->assertFalse((bool) DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->value('paid_offline'), 'billing unchanged');
     }
 }

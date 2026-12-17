@@ -30,8 +30,8 @@ class RaPaidOfflineController extends Controller
     public function add(Request $r)
     {
         $actor = $this->admin($r);
-        $d = $r->validate(['domain' => 'required|string|max:190', 'email' => 'nullable|email|max:255', 'note' => 'nullable|string|max:255']);
-        $row = $this->offline->add($d['domain'], $d['email'] ?? null, $d['note'] ?? null, $actor);
+        $d = $r->validate(['domain' => 'required|string|max:190', 'email' => 'required|email|max:255', 'note' => 'nullable|string|max:255']);
+        $row = $this->offline->add($d['domain'], $d['email'], $d['note'] ?? null, $actor);
         return redirect()->route('ra.admin.billing.offline')->with('message', "{$row->domain} can now sign up without the online card step.");
     }
 

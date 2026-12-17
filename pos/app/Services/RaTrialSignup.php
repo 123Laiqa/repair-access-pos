@@ -109,6 +109,10 @@ final class RaTrialSignup
         }
         if (Schema::hasColumn('ra_trial_signups', 'domain')) {
             $row['domain'] = RaHostingAutoSetup::normaliseDomain($d['domain'] ?? null);
+            // 17 Dec review: a domain an existing shop already uses must not create a second shop.
+            if ($row['domain'] && \App\Support\RaShopDomains::shopFor($row['domain']) !== null) {
+                throw ValidationException::withMessages(['domain' => 'This domain is already set up on Repair Access. Please sign in to that shop instead.']);
+            }
         }
         if (Schema::hasColumn('ra_trial_signups', 'domain_choice')) {
             $row['domain_choice'] = ($d['domain_choice'] ?? null) === 'new' && \App\Services\Domains\RaEnom::signupOpen() ? 'new' : 'existing';

@@ -173,7 +173,7 @@ class RaHostingPublishAndEnomTest extends TestCase
                 ['domain' => 'addon-shop.example', 'domain_type' => 'addon', 'user' => 'mainshop', 'docroot' => '/home/mainshop/addon-shop.example', 'parent_domain' => 'addon-shop.example.main-shop.example', 'ipv4' => '203.0.113.10'],
                 ['domain' => 'pos.addon-shop.example', 'domain_type' => 'sub', 'user' => 'mainshop', 'docroot' => '/home/mainshop/pos.addon-shop.example', 'parent_domain' => 'main-shop.example', 'ipv4' => '203.0.113.10'],
             ]]]),
-            'whm.example.test:2087/json-api/accountsummary*' => Http::response(['metadata' => ['result' => 1], 'data' => ['acct' => [['email' => 'Owner@Example.test', 'suspended' => 0, 'ip' => '203.0.113.10']]]]),
+            'whm.example.test:2087/json-api/accountsummary*' => Http::response(['metadata' => ['result' => 1], 'data' => ['acct' => [['owner' => 'synthetic', 'email' => 'Owner@Example.test', 'suspended' => 0, 'ip' => '203.0.113.10']]]]),
         ]);
         $whm = app(WhmHostingDriver::class);
         $this->assertSame(['main-shop.example', 'addon-shop.example'], $whm->domains());
