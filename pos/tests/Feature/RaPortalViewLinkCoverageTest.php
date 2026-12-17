@@ -67,6 +67,7 @@ class RaPortalViewLinkCoverageTest extends TestCase
         // according to the signed-in role, never both, so the links it emits on either host are that
         // host's own. Not a defect.
         'ra/layout.blade.php' => 'shared shell; role decides which navigation is printed',
+        'ra/partials/full_nav.blade.php' => 'the shared shell navigation, moved out of the layout; role decides which half is printed',
         // These four print a genuine cross-portal link: a Super Admin page linking to a pos/ page, or a
         // staff page linking to an admin/ page. Clicking it 404s today. Which address should serve the
         // link - and whether a reader signed in to one portal should be sent to the other at all, given
