@@ -51,7 +51,7 @@ class RaGiveawaysController extends Controller
         $g = G::find($shop, $giveaway);
         return view('ra.giveaways.show', ['g' => $g, 'terms' => $g->terms_snapshot ?: G::terms($g, $this->shopName($shop)), 'counts' => G::counts($g),
             'draw' => DB::table('ra_giveaway_draws')->where('ra_giveaway_id', $g->id)->first(), 'winners' => G::winners($g),
-            'publicUrl' => route('ra.giveaways.public', $g->public_token)]);
+            'publicUrl' => \App\Support\RaPortalHosts::customerLinkUrl('giveaway/'.$g->public_token, route('ra.giveaways.public', $g->public_token))]);
     }
 
     public function update(Request $r, int $giveaway)
