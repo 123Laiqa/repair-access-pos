@@ -11,7 +11,7 @@ live setting on.
 | # | Item | Status | Evidence / blocker |
 |---|------|--------|--------------------|
 | 1 | Simpler first-time POS, shortcut audit, one Customer Services entry | to build | Card hubs exist (`RaHubController`: Website, Marketplace, Customer Services). Shortcut audit pending. |
-| 2 | Flat sidebar + full-page card hubs, starting with Delivery Methods | to build | No Delivery Methods hub yet. |
+| 2 | Flat sidebar + full-page card hubs, starting with Delivery Methods | **built** (switch off) | `ra_delivery_hub.enabled` (env `RA_DELIVERY_METHODS_HUB`, default off). Delivery Methods hub for owner and manager: cards for website collection and UK delivery, repair options and charges, Royal Mail Click & Drop, postal repair packaging and repair pickup codes. Each card has an icon, two-line text, click-through and a separate ? link to a full-page guide. Optional features have an On/Off switch at the top right (owner only, plan-included only) using the existing Manage Features rules, so records are kept and dependent features pause; the success message links to Manage Features. Core cards show "Always available". Flattening the rest of the sidebar is not done. Test: `RaDeliveryMethodsHubTest`. |
 | 3 | Starter menus on new shop creation (Retail / Trade) | to build | No starter menu code on main. |
 | 4 | Manage Features as a searchable grouped catalogue | check | `features/shop.blade.php`, `RaShopFeatures` exist; search/grouping/dependencies to confirm. |
 | 5 | Download Desktop App; Print Agent signed installer | partly blocked | Desktop download route exists (`ra.desktop.download`), needs staging check. A *signed* installer needs a code-signing certificate (owner purchase): blocked. |
