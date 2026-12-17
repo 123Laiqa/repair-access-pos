@@ -154,3 +154,7 @@ reseller token does not have; if so the setup waits at the HTTPS step and Super 
   restore files with `tar xzf "$B/files.tgz" -C ~/repair-access`, delete the 15 new files listed in step 2,
   `php artisan optimize:clear`. Database restore if ever needed: `gunzip -c "$B/db.sql.gz" | mysql ...`.
 - Subdomains created in a shop's cPanel are not removed automatically; remove them in that cPanel if wanted.
+
+## Next: Paid offline
+
+After this guide, deploy the Paid offline change (`paid-offline-20261217.md`), which lists `sptmanchester.co.uk` as Paid offline so the pilot shop signs up without a card.

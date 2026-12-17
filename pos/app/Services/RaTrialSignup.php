@@ -209,6 +209,26 @@ final class RaTrialSignup
         return $this->provision($signup->id);
     }
 
+    /**
+     * A signup that Super Admin listed as Paid offline: no card step. The shop is created straight after email
+     * verification, its plan is marked Paid offline (never charged automatically), and the list entry is used up.
+     */
+    public function provisionPaidOffline(object $signup): ?object
+    {
+        if ($signup->status === 'provisioned') return $signup;
+        $entry = RaPaidOffline::matchFor($signup);
+        if (!$entry || !in_array($signup->status, ['verified', 'payment_ready'], true)) return null;
+        $today = CarbonImmutable::now('Europe/London')->startOfDay();
+        DB::table('ra_trial_signups')->where('id', $signup->id)->whereIn('status', ['verified', 'payment_ready'])->update([
+            'status' => 'payment_ready', 'payment_gateway' => 'offline', 'payment_ref' => null, 'payment_method_ref' => null,
+            'payment_method_label' => 'Paid offline', 'payment_confirmed_at' => now(), 'paid_offline' => true,
+            'first_charge_on' => $signup->first_charge_on ?: self::firstChargeOn($today)->toDateString(), 'updated_at' => now()]);
+        $this->audit(null, null, 'trial.paid_offline', ['signup' => $signup->public_id, 'domain' => $entry->domain]);
+        $done = $this->provision($signup->id);
+        if ($done && $done->ra_shop_id) RaPaidOffline::claim($entry, (int) $done->ra_shop_id);
+        return $done;
+    }
+
     public function provision(int $signupId): ?object
     {
         $created = false;
@@ -245,7 +265,8 @@ final class RaTrialSignup
                 'monthly_pence' => $s->monthly_pence, 'trial_ends_on' => $first->subDay()->toDateString(), 'first_charge_on' => $first->toDateString(),
                 'payment_gateway' => $s->payment_gateway, 'payment_mode' => self::modeOf((string) $s->payment_gateway),
                 'payment_method_ref' => $s->payment_method_ref, 'payment_method_label' => $s->payment_method_label]
-                + (Schema::hasColumn('ra_shop_plans', 'payment_customer_ref') ? ['payment_customer_ref' => $s->payment_customer_ref ?? null] : []) + [
+                + (Schema::hasColumn('ra_shop_plans', 'payment_customer_ref') ? ['payment_customer_ref' => $s->payment_customer_ref ?? null] : [])
+                + (Schema::hasColumn('ra_shop_plans', 'paid_offline') ? ['paid_offline' => (bool) ($s->paid_offline ?? false)] : []) + [
                 'terms_version' => $s->terms_version, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('ra_trial_signups')->where('id', $s->id)->update(['status' => 'provisioned', 'ra_shop_id' => $shop->id, 'user_id' => $user->id,
                 'provisioned_at' => now(), 'verify_token_hash' => null, 'updated_at' => now()]);
@@ -282,6 +303,13 @@ final class RaTrialSignup
         if (!$claimed) return;
         $first = CarbonImmutable::parse($signup->first_charge_on)->format('j F Y');
         $price = '£'.number_format($signup->monthly_pence / 100, 2);
+        if ((bool) ($signup->paid_offline ?? false)) {
+            $this->mail($signup->email, 'Welcome to Repair Access',
+                "Hello {$signup->owner_name},\n\n{$signup->shop_name} is ready. Sign in at ".route('ra.login')." with this email.\n\n"
+                ."Your account is set up as paid offline, so no card is needed and nothing is charged automatically. "
+                ."Repair Access will arrange payment with you directly.\n");
+            return;
+        }
         $snap = RaSubscriptions::accepted($signup);
         if ($snap || self::advance()) {
             $d = $snap ? RaSubscriptions::dates(CarbonImmutable::parse($snap['dates']['start']), $signup)
@@ -309,10 +337,10 @@ final class RaTrialSignup
         }
     }
 
-    /** stripe_test -> test, stripe_live -> live, anything else -> simulated. */
+    /** stripe_test -> test, stripe_live -> live, offline -> offline (Paid offline), anything else -> simulated. */
     public static function modeOf(string $gateway): string
     {
-        return ['stripe_test' => 'test', 'stripe_live' => 'live'][$gateway] ?? 'simulated';
+        return ['stripe_test' => 'test', 'stripe_live' => 'live', 'offline' => 'offline'][$gateway] ?? 'simulated';
     }
 
     private function audit(?int $actor, ?int $shop, string $action, array $details): void
