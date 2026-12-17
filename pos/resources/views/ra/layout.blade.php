@@ -550,7 +550,27 @@
                 @endif
                 @endif
                 <div class="top-actions">
-                    @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))
+                    @php($raNotifyPanel = \App\Services\RaNotificationPanel::available(auth()->user()) ? \App\Services\RaNotificationPanel::panel(auth()->user()) : null)
+                    @if($raNotifyPanel)
+                    <details class="ra-notify" data-ra-notify>
+                        <summary aria-label="Notifications, {{ $raNotifyPanel['unread'] }} unread"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 6-2.5 7-2.5 8.5h17C20.5 15 18 14 18 8ZM10 20a2.3 2.3 0 0 0 4 0"/></svg>@if($raNotifyPanel['unread'])<span class="ra-notify-badge">{{ $raNotifyPanel['unread'] > 99 ? '99+' : $raNotifyPanel['unread'] }}</span>@endif</summary>
+                        <div class="ra-notify-panel" role="region" aria-label="Unread notifications">
+                            <div class="ra-notify-head"><b>Notifications</b><a href="{{ route('ra.notifications.settings') }}">Settings</a></div>
+                            @forelse($raNotifyPanel['items'] as $item)
+                            <a class="ra-notify-item" href="{{ $item['url'] }}"><b>{{ $item['title'] }}</b>@if($item['body'])<small>{{ $item['body'] }}</small>@endif</a>
+                            @empty
+                            <p class="ra-notify-empty">You're all caught up.</p>
+                            @endforelse
+                            <div class="ra-notify-foot">@if($raNotifyPanel['unread'])<form method="POST" action="{{ route('ra.notifications.read-all') }}">@csrf<button class="btn light small" type="submit">Mark all as read</button></form>@endif
+                            @if(Route::has('ra.repair_notifications.index') && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))<a href="{{ route('ra.repair_notifications.index') }}">Repair notifications</a>@endif</div>
+                        </div>
+                    </details>
+                    <style>.ra-notify{position:relative}.ra-notify summary{list-style:none;cursor:pointer;display:grid;place-items:center;min-width:40px;height:40px;border-radius:10px;position:relative}.ra-notify summary::-webkit-details-marker{display:none}
+                    .ra-notify-badge{position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:9px;background:#c62828;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+                    .ra-notify-panel{position:absolute;right:0;top:46px;z-index:210;width:min(340px,92vw);background:#fff;border:1px solid #d6e0ea;border-radius:12px;box-shadow:0 12px 30px #10264126;padding:10px}
+                    .ra-notify-head,.ra-notify-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 2px}.ra-notify-item{display:block;border-top:1px solid #eef2f6;padding:9px 2px;color:inherit;text-decoration:none}.ra-notify-item:hover,.ra-notify-item:focus{background:#f6f9fc}
+                    .ra-notify-item small{display:block;color:#4c5e6b}.ra-notify-empty{color:#4c5e6b;margin:8px 2px}</style>
+                    @elseif(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))
                     <a class="ra-bell" hidden aria-label="Repair notifications" title="Repair notifications">
                         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 6-2.5 7-2.5 8.5h17C20.5 15 18 14 18 8ZM10 20a2.3 2.3 0 0 0 4 0"/></svg>
                     </a>
