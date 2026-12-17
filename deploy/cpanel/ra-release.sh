@@ -118,7 +118,8 @@ rehearse)
   (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
   echo "== 1. old code on the copy"; smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP1=ok" || { echo "STEP1=FAIL"; OK=0; }
   pending "$W" "$R/database/migrations" > "$H/.rareh-pending"; echo "release migrations not yet run on the copy: $(wc -l < "$H/.rareh-pending")"
-  same_as_expected "$H/.rareh-pending" && echo "PENDING_MATCHES_EXPECTED=yes" || { echo "PENDING_MATCHES_EXPECTED=NO"; OK=0; }
+  sort "$EXPECTED" > "$H/.rareh-exp"; EXTRA=$(comm -23 "$H/.rareh-pending" "$H/.rareh-exp"); rm -f "$H/.rareh-exp"
+  [ -z "$EXTRA" ] && echo "PENDING_WITHIN_EXPECTED=yes" || { echo "PENDING_WITHIN_EXPECTED=NO: $EXTRA"; OK=0; }
   rm -f "$H/.rareh-pending"
   echo "== 2. upgrade the copy"
   rsync -a "${EXCL[@]}" "$R/" "$W/"; ai_require "$W"
@@ -148,9 +149,13 @@ release)
   rsync -a --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' "$L/" "$PRE/" && echo "code copy ok: $PRE" \
     || { echo "FAIL: code copy failed; nothing changed"; exit 1; }
   echo "== pending check"
+  # Pending must be the expected list, or part of it when an earlier attempt already ran some (the tables are
+  # additive and the code rollback keeps them). Anything outside the expected list stops the release.
   pending "$L" "$R/database/migrations" > "$H/.rarel-pending"
-  if ! same_as_expected "$H/.rarel-pending"; then echo "FAIL: live pending migrations differ from the release; nothing changed"; cat "$H/.rarel-pending"; rm -f "$H/.rarel-pending"; exit 1; fi
-  rm -f "$H/.rarel-pending"; echo "pending matches the expected $(wc -l < "$EXPECTED") migrations"
+  sort "$EXPECTED" > "$H/.rarel-exp"
+  EXTRA=$(comm -23 "$H/.rarel-pending" "$H/.rarel-exp"); N=$(wc -l < "$H/.rarel-pending"); rm -f "$H/.rarel-pending" "$H/.rarel-exp"
+  [ -z "$EXTRA" ] || { echo "FAIL: unexpected pending migrations; nothing changed:"; echo "$EXTRA"; exit 1; }
+  echo "pending: $N of the expected $(wc -l < "$EXPECTED") migrations (the rest already ran)"
   BEFORE=$(caches "$L"); echo "caches before: $BEFORE"
   rollback() {
     echo "== ROLLBACK (code only; the new tables stay, they are additive)"
@@ -169,7 +174,11 @@ release)
   echo "== smoke"
   smoke "$L" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" || rollback
   for p in "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}"; do
-    code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://${p%%|*}${p#*|}"); echo "  web: $code ${p%%|*}${p#*|}"
+    # A single error page can be the hosting's database refusing one connection; re-check before deciding.
+    for try in 1 2 3; do
+      code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://${p%%|*}${p#*|}"); echo "  web: $code ${p%%|*}${p#*|} (try $try)"
+      case "$code" in 5*|000) sleep 10;; *) break;; esac
+    done
     case "$code" in 5*|000) rollback;; esac
   done
   echo "RELEASE=ok $(git -C "$ROOT" rev-parse HEAD)"
