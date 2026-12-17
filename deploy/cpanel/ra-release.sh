@@ -99,9 +99,16 @@ rehearse)
   mycnf "$L/.env" "$H/.rareh-live.cnf"
   printf '[client]\nuser=%s\npassword=%s\nhost=localhost\n' "$DBU" "$PW" > "$H/.rareh-copy.cnf"
   LIVEDB=$(envget DB_DATABASE "$L/.env")
+  # The live triggers name their owner (DEFINER); a copy may not recreate that owner, so it is left out and the
+  # triggers are created under the copy's own user instead.
   mysqldump --defaults-extra-file="$H/.rareh-live.cnf" --single-transaction --quick --no-tablespaces --routines "$LIVEDB" \
+    | sed -E 's#/\*!50017 DEFINER=[^*]*\*/##g; s#DEFINER=`[^`]*`@`[^`]*`##g' \
     | mysql --defaults-extra-file="$H/.rareh-copy.cnf" "$DBN"
-  echo "copy rc=${PIPESTATUS[0]}/${PIPESTATUS[1]} tables=$(mysql --defaults-extra-file="$H/.rareh-copy.cnf" -N -e 'show tables' $DBN | wc -l)"
+  CP="${PIPESTATUS[0]}/${PIPESTATUS[2]}"
+  LIVE_T=$(mysql --defaults-extra-file="$H/.rareh-live.cnf" -N -e 'show tables' "$LIVEDB" | wc -l)
+  COPY_T=$(mysql --defaults-extra-file="$H/.rareh-copy.cnf" -N -e 'show tables' $DBN | wc -l)
+  echo "copy rc=$CP tables live=$LIVE_T copy=$COPY_T"
+  OK=1; [ "$CP" = "0/0" ] && [ "$LIVE_T" = "$COPY_T" ] || { echo "FAIL: database copy incomplete"; OK=0; }
   echo "== isolate the copy (database, mail, queue, cache, outside services)"
   E=$W/.env
   setenv DB_DATABASE $DBN "$E"; setenv DB_USERNAME $DBU "$E"; setenv DB_PASSWORD "$PW" "$E"; setenv DB_HOST localhost "$E"
@@ -109,25 +116,28 @@ rehearse)
   sed -i -E 's/^((STRIPE|WHM|CPANEL|SUMUP|DOJO|ENOM|OPENAI|OLLAMA|ANTHROPIC|TWILIO|META|WHATSAPP|ZAPIER|ROYAL_MAIL|XERO|QUICKBOOKS|AWS|MAILGUN|POSTMARK|RESEND|GOOGLE|PAYPAL|EBAY|SHOPIFY|AMAZON|ETSY|BACKMARKET|MAIL_PASSWORD)[A-Z0-9_]*)=.*/\1=/' "$E"
   sed -i -E 's/^(RA_[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|API_KEY))=.*/\1=/' "$E"
   (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
-  echo "== 1. old code on the copy"; smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP1=ok" || echo "STEP1=FAIL"
+  echo "== 1. old code on the copy"; smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP1=ok" || { echo "STEP1=FAIL"; OK=0; }
   pending "$W" "$R/database/migrations" > "$H/.rareh-pending"; echo "release migrations not yet run on the copy: $(wc -l < "$H/.rareh-pending")"
-  same_as_expected "$H/.rareh-pending" && echo "PENDING_MATCHES_EXPECTED=yes" || echo "PENDING_MATCHES_EXPECTED=NO"
+  same_as_expected "$H/.rareh-pending" && echo "PENDING_MATCHES_EXPECTED=yes" || { echo "PENDING_MATCHES_EXPECTED=NO"; OK=0; }
   rm -f "$H/.rareh-pending"
   echo "== 2. upgrade the copy"
   rsync -a "${EXCL[@]}" "$R/" "$W/"; ai_require "$W"
-  (cd "$W" && "$PHP" artisan migrate --force --no-ansi); echo "MIGRATE_EXIT=$?"
-  echo "pending after: $(pending "$W" | wc -l)"
-  (cd "$W" && "$PHP" artisan route:cache --no-ansi && "$PHP" artisan route:clear --no-ansi >/dev/null) && echo "ROUTE_CACHE=ok" || echo "ROUTE_CACHE=FAIL"
-  smoke "$W" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" && echo "STEP2=ok" || echo "STEP2=FAIL"
+  (cd "$W" && "$PHP" artisan migrate --force --no-ansi); MIG=$?; echo "MIGRATE_EXIT=$MIG"; [ "$MIG" = 0 ] || OK=0
+  LEFT=$(pending "$W" | wc -l); echo "pending after: $LEFT"; [ "$LEFT" = 0 ] || OK=0
+  (cd "$W" && "$PHP" artisan route:cache --no-ansi && "$PHP" artisan route:clear --no-ansi >/dev/null) && echo "ROUTE_CACHE=ok" || { echo "ROUTE_CACHE=FAIL"; OK=0; }
+  smoke "$W" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" && echo "STEP2=ok" || { echo "STEP2=FAIL"; OK=0; }
   echo "== 3. roll the code back, keep the upgraded database"
   rsync -a --delete "${EXCL[@]}" "$L/" "$W/"
   (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
-  smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP3=ok" || echo "STEP3=FAIL"
+  smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP3=ok" || { echo "STEP3=FAIL"; OK=0; }
   cleanup
+  if [ "$OK" = 1 ]; then echo "REHEARSAL=PASS"; git -C "$ROOT" rev-parse HEAD > "$CTL/rehearsed-rev"; else echo "REHEARSAL=FAIL"; rm -f "$CTL/rehearsed-rev"; fi
   ;;
 
 release)
   PRE=$H/ra-prerelease-$TS
+  [ "$(cat "$CTL/rehearsed-rev" 2>/dev/null)" = "$(git -C "$ROOT" rev-parse HEAD)" ] \
+    || { echo "FAIL: this revision has no passing rehearsal; nothing changed"; exit 1; }
   echo "== backup"
   mycnf "$L/.env" "$H/.rarel.cnf"
   mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces --routines "$(envget DB_DATABASE "$L/.env")" \
