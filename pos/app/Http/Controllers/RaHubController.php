@@ -76,6 +76,19 @@ class RaHubController extends Controller
             self::card('Raise a Ticket', 'Ask Soft Access for help: website/development, POS support, marketing or billing.', $portal ? 'ra.business' : 'ra.support', $portal ? [] : []),
             self::card('My Tickets', 'Your tickets and the latest replies.', $portal ? 'ra.business' : 'ra.support'),
         ];
+        if (config('ra_customer_services.one_entry')) {
+            // One entry point (item 1): the pages that used to sit in the sidebar, with the same access checks.
+            $mgr = in_array($u->ra_role, ['owner', 'manager'], true);
+            if ($mgr && !$portal) $cards[] = self::card('Support', 'Your support requests to Soft Access.', 'ra.support');
+            if ($portal) $cards[] = self::card('My Business Services', 'Website, marketing and support work from Soft Access, and your approvals.', 'ra.business');
+            if (in_array($u->ra_role, ['owner', 'manager', 'cashier'], true)) {
+                $cards[] = self::card('Customer Complaints', 'Log and follow up complaints from your customers.', 'ra.w111.complaints.index');
+                $cards[] = self::card('Complaint Notifications', 'Updates on complaints that need a reply.', 'ra.w116.notifications.index');
+            }
+            if ($mgr && !$u->ra_support_grant_id) $cards[] = self::card('Support Access', 'Let Soft Access support see your POS for a limited time, and end it.', 'ra.support_access');
+            if (\App\Services\RaLiveSupport::enabled() && \App\Services\RaLiveSupport::canShare($u)) $cards[] = self::card('Live help', 'Share your screen with Soft Access support while you talk.', 'ra.live_support');
+            if (\App\Services\RaHelpGuides::available()) $cards[] = self::card('Help guides', 'Step-by-step guides for the features in your POS.', 'ra.help');
+        }
         return view('ra.hubs.cards', ['title' => 'Customer Services', 'intro' => 'Get help from Soft Access. Your tickets are tied to your shop and only people at your shop can see them.', 'cards' => $cards]);
     }
 
