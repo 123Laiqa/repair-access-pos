@@ -21,8 +21,8 @@ return new class extends Migration {
                 $t->string('eligibility', 600)->nullable();
                 $t->unsignedTinyInteger('min_age')->nullable();
                 $t->string('pickup_rule', 400)->nullable();
-                $t->timestamp('starts_at');
-                $t->timestamp('ends_at');
+                $t->dateTime('starts_at');
+                $t->dateTime('ends_at');
                 $t->string('status', 12)->default('draft'); // draft, open, closed, drawn
                 $t->text('terms_snapshot')->nullable(); // the terms entrants saw, fixed when it opened
                 $t->timestamp('opened_at')->nullable();
