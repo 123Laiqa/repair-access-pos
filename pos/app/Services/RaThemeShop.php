@@ -88,6 +88,11 @@ final class RaThemeShop
 
     public static function siteHost(int $shop): string
     {
+        // A shop whose own testweb.<domain> is set up previews its designs there (signup for existing domains, 17 Dec 2026).
+        if (\App\Services\RaExistingDomainSetup::installed()) {
+            $testweb = DB::table('ra_hosting_setups')->where('ra_shop_id', $shop)->where('status', 'done')->whereNotNull('testweb_host')->orderByDesc('id')->value('testweb_host');
+            if ($testweb) return $testweb;
+        }
         $slug = Str::slug((string) DB::table('ra_shops')->where('id', $shop)->value('slug')) ?: 'shop-'.$shop;
         $slug = substr($slug, 0, 50);
         $domain = trim((string) config('ra_storefront_themes.sites_domain'), '.');
