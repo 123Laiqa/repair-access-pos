@@ -281,6 +281,7 @@ require __DIR__ . '/ra_trade_pos.php';
 require __DIR__ . '/ra_trade_invites.php';
 require __DIR__ . '/ra_storefront_themes.php';
 require __DIR__ . '/ra_live_support.php';
+require __DIR__ . '/ra_live_chat.php';
 require __DIR__ . '/ra_website_renewal.php';
 require __DIR__.'/ra_newsletter.php';
 require __DIR__.'/ra_email_management.php';

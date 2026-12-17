@@ -68,7 +68,14 @@ final class RaDedicatedStorefrontController extends Controller
             ?? file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
         abort_if($template === false, 503);
         $nonce = base64_encode(random_bytes(24));
-        return response(self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token()))
+        $html = self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token());
+        if (\App\Services\RaLiveChat::liveFor($shop)) {
+            // Website live chat: one script from this domain, only when the switch and the shop's own setting are both on.
+            $tag = '<script nonce="'.$nonce.'" src="/storefront/account/chat/widget.js" defer></script>';
+            $at = strripos($html, '</body>');
+            $html = $at === false ? $html.$tag : substr_replace($html, $tag, $at, 0);
+        }
+        return response($html)
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')
           ->header('Referrer-Policy','strict-origin-when-cross-origin')
