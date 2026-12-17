@@ -1,5 +1,6 @@
 <?php
 require __DIR__.'/repair_access.php';
+require __DIR__.'/ra_ai_agents.php';
 require __DIR__.'/ra_k_sprint_routes.php';
 
 // T16 private evidence; the controller also enforces per-job sender/provider authorization.

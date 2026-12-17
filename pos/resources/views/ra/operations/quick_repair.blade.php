@@ -281,7 +281,7 @@
     }
 </style>
 <section id="repair-booking" aria-labelledby="rb-title">
-    <header class="rb-header">
+    <header class="rb-header"><meta charset="utf-8">
         <div><h1 id="rb-title">Book a repair</h1></div>
         <div style="display:flex;gap:8px;align-items:center">@include('ra.partials.manage_prices', ['context' => 'repair'])
         <a class="rb-header-link" href="{{ route('ra.repairs') }}">All tickets <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>

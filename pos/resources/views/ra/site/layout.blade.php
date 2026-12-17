@@ -8,8 +8,8 @@
 @endphp
 <!doctype html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
+<head><meta charset="utf-8">
+    
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f9ff">
     @if(config('ra_trial.show_test_links'))<meta name="robots" content="noindex,nofollow">@endif

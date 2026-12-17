@@ -196,3 +196,8 @@ Artisan::command('ra:theme-holds-expire', function () {
     $this->info('Released '.\App\Services\RaThemeStore::expireHolds().' expired design hold(s).');
     return 0;
 })->purpose('Release Theme Store design holds whose checkout expired');
+
+// Feature chat receipts are short-lived. Approved changes remain in the existing POS audit log.
+\Illuminate\Support\Facades\Schedule::call(function () {
+    \Illuminate\Support\Facades\DB::table('ra_ai_feature_requests')->where('expires_at', '<=', now())->delete();
+})->name('ra-ai-feature-chat-expiry')->everyTenMinutes();

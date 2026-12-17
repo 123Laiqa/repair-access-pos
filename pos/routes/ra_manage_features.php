@@ -11,3 +11,19 @@ Route::middleware('auth')->controller(RaManageFeaturesController::class)->group(
     Route::post('/admin/manage-features/plans/{plan?}', 'plan')->whereNumber('plan')->name('ra.features.plan');
     Route::post('/admin/manage-features/shops/{shop}', 'assign')->whereNumber('shop')->name('ra.features.assign');
 });
+
+Route::middleware('auth')->prefix('pos/ai-feature-chat')->name('ra.ai-feature-chat.')
+    ->controller(\App\Http\Controllers\RaAiFeatureChatController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'submit')->middleware('throttle:12,1')->name('submit');
+        Route::get('/{job}', 'status')->whereUuid('job')->middleware('throttle:90,1')->name('status');
+        Route::post('/{job}/apply', 'apply')->whereUuid('job')->middleware('throttle:12,1')->name('apply');
+    });
+
+Route::prefix('api/v1/ai-feature-chat')
+    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+    ->middleware('throttle:30,1')
+    ->controller(\App\Http\Controllers\RaAiFeatureChatController::class)->group(function () {
+        Route::post('/claim', 'claim');
+        Route::post('/{job}/finish', 'finish')->whereUuid('job');
+    });

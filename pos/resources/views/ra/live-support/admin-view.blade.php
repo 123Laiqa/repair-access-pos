@@ -35,7 +35,7 @@
             const age = Math.round((Date.now() - Date.parse(f.at)) / 1000);
             if (f.hidden) {
                 status.textContent = 'The shop is on a page that is hidden from support (' + (f.title || 'hidden') + ').';
-                const doc = '<!doctype html><html><head>' + csp + '</head><body style="font:16px system-ui;display:grid;place-items:center;height:90vh;color:#475467">This page is hidden from support.</body></html>';
+                const doc = '<!doctype html><html><head><meta charset="utf-8">' + csp + '</head><body style="font:16px system-ui;display:grid;place-items:center;height:90vh;color:#475467">This page is hidden from support.</body></html>';
                 if (shown !== doc) { frame.srcdoc = doc; shown = doc; }
                 return;
             }
