@@ -31,6 +31,7 @@ function Brand() {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 22 }}>
       <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: c.brandDark, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '800' }}>RA</Text></View>
       <Text style={{ fontSize: 19, fontWeight: '800', color: c.dark }}>Repair Access <Text style={{ color: c.brand }}>Staff</Text></Text>
+      {api.locked ? <Pill text="STAGING" tone="warn" /> : null}
     </View>
   );
 }
@@ -48,6 +49,7 @@ function SignIn({ server, onDone }) {
       if (step === 'password') {
         await api.setServer(f.server);
         const r = await api.login(f.email.trim(), f.password, Device.deviceName || Device.modelName || 'Phone');
+        if (r.token) { onDone(await api.context()); return; } // staging fixture: no code on staging
         setChallenge(r.challenge_token); setStep('code');
       } else {
         await api.verify(challenge, f.code.trim());
@@ -69,7 +71,8 @@ function SignIn({ server, onDone }) {
           <Muted style={{ marginBottom: 16 }}>{step === 'password' ? 'Use your POS staff account. One shop per account in this pilot.' : 'Open your authenticator app and enter the 6-digit code, or a recovery code.'}</Muted>
           <Notice text={err} />
           {step === 'password' ? <>
-            <Field label="POS address" value={f.server} onChangeText={set('server')} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://pos.example.co.uk" />
+            {api.locked ? <Notice tone="ok" text={'Staging test app. It only connects to ' + api.defaultServer + '.'} />
+              : <Field label="POS address" value={f.server} onChangeText={set('server')} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://pos.example.co.uk" />}
             <Field label="Email" value={f.email} onChangeText={set('email')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" />
             <Field label="Password" value={f.password} onChangeText={set('password')} secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={go} />
           </> : <Field label="Code" value={f.code} onChangeText={set('code')} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={11} autoFocus onSubmitEditing={go} />}

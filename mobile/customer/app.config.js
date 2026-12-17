@@ -13,8 +13,21 @@ const variants = {
 const v = variants[process.env.APP_VARIANT || 'market'];
 if (!v) throw new Error('Unknown APP_VARIANT');
 
-module.exports = {
+
+// EAS project (for iPhone test builds): `eas init` writes the ID into app.json for one variant at a time and
+// mobile/scripts/test-builds.sh copies it into eas-projects.json, keyed by variant. IDs are not secret.
+const easProject = (variant, config) => {
+  const fromInit = config && config.extra && config.extra.eas && config.extra.eas.projectId;
+  let saved = {};
+  try { saved = require('./eas-projects.json')[variant] || {}; } catch (e) { /* none yet */ }
+  return { projectId: fromInit || saved.projectId, owner: (config && config.owner) || saved.owner };
+};
+
+module.exports = ({ config } = {}) => {
+  const eas = easProject(process.env.APP_VARIANT || 'market', config);
+  return {
   expo: {
+    ...(eas.owner ? { owner: eas.owner } : {}),
     name: v.name,
     slug: v.slug,
     version: '0.1.0',
@@ -29,6 +42,7 @@ module.exports = {
       blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.CAMERA'],
     },
     web: { favicon: './assets/favicon.png' },
-    extra: { serverUrl: process.env.RA_SERVER_URL || '', variant: process.env.APP_VARIANT || 'market', seller: v.seller || '', appName: v.name, brand: v.brand },
+    extra: { eas: eas.projectId ? { projectId: eas.projectId } : {}, serverUrl: process.env.RA_SERVER_URL || '', variant: process.env.APP_VARIANT || 'market', seller: v.seller || '', appName: v.name, brand: v.brand },
   },
+};
 };

@@ -20,6 +20,15 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::post('/sessions/{id}/revoke', [Api::class, 'revoke'])->whereNumber('id')->middleware('throttle:30,1')->name('revoke');
 });
 
+// Trade buyer apps (17 Dec 2026): an invited shop's owner or manager orders from its suppliers. Also needs trade buying on.
+Route::prefix('api/v1/staff/trade')->name('ra.staff-api.trade.')->controller(\App\Http\Controllers\RaMobileTradeApiController::class)->group(function () {
+    Route::get('/suppliers', 'suppliers')->middleware('throttle:120,1')->name('suppliers');
+    Route::get('/catalogue', 'catalogue')->middleware('throttle:120,1')->name('catalogue');
+    Route::get('/orders', 'orders')->middleware('throttle:120,1')->name('orders');
+    Route::post('/orders', 'place')->middleware('throttle:30,1')->name('place');
+    Route::post('/orders/{id}/cancel', 'cancel')->whereNumber('id')->middleware('throttle:30,1')->name('cancel');
+});
+
 Route::middleware(['auth', 'throttle:60,1'])->group(function () {
     Route::get('/account/phones', [Web::class, 'index'])->name('ra.mobile_sessions.index');
     Route::post('/account/phones/{id}/sign-out', [Web::class, 'revoke'])->whereNumber('id')->name('ra.mobile_sessions.revoke');

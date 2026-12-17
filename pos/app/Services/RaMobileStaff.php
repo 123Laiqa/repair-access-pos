@@ -44,6 +44,10 @@ class RaMobileStaff
             if ($u) $this->audit($u, 'mobile.sign_in_failed', []);
             return [401, ['error' => 'invalid_credentials', 'message' => 'Email or password is not right, or this account cannot use the app.']];
         }
+        if (self::stagingPasswordOnly($u)) {
+            // Isolated staging fixture only (Dot's 16 Dec brief): never in production, never for any other account.
+            return DB::transaction(fn () => $this->issue($u, mb_substr(trim($device), 0, 80), $platform, ['staging_password_only' => true]));
+        }
         if (!$u->hasMfa()) {
             return [403, ['error' => 'mfa_setup_required', 'message' => 'Set up two-step sign-in in the POS on the web first, then sign in here.']];
         }
@@ -85,16 +89,33 @@ class RaMobileStaff
                 return [422, ['error' => 'invalid_code', 'message' => 'That code is not right.']];
             }
             DB::table('ra_mobile_challenges')->where('id', $c->id)->update(['used_at' => now(), 'updated_at' => now()]);
-            $token = 'ramob_'.rtrim(strtr(base64_encode(random_bytes(36)), '+/', '-_'), '=');
-            $branches = $this->branches($u);
-            $id = DB::table('ra_mobile_sessions')->insertGetId(['user_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id,
-                'active_branch_id' => count($branches) === 1 ? $branches[0]['id'] : null,
-                'device_name' => $c->device_name, 'platform' => $c->platform, 'token_hash' => hash('sha256', $token),
-                'credential_stamp' => self::stamp($u), 'last_used_at' => now(),
-                'expires_at' => now()->addDays((int) config('ra_mobile_staff.absolute_days', 60)), 'created_at' => now(), 'updated_at' => now()]);
-            $this->audit($u, 'mobile.signed_in', ['session_id' => $id, 'device' => $c->device_name, 'platform' => $c->platform] + ($recovery ? ['recovery_code' => true] : []));
-            return [200, ['token' => $token, 'session_id' => $id]];
+            return $this->issue($u, $c->device_name, $c->platform, $recovery ? ['recovery_code' => true] : []);
         });
+    }
+
+    private function issue(User $u, string $device, string $platform, array $extra): array
+    {
+        $token = 'ramob_'.rtrim(strtr(base64_encode(random_bytes(36)), '+/', '-_'), '=');
+        $branches = $this->branches($u);
+        $id = DB::table('ra_mobile_sessions')->insertGetId(['user_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id,
+            'active_branch_id' => count($branches) === 1 ? $branches[0]['id'] : null,
+            'device_name' => $device, 'platform' => $platform, 'token_hash' => hash('sha256', $token),
+            'credential_stamp' => self::stamp($u), 'last_used_at' => now(),
+            'expires_at' => now()->addDays((int) config('ra_mobile_staff.absolute_days', 60)), 'created_at' => now(), 'updated_at' => now()]);
+        $this->audit($u, 'mobile.signed_in', ['session_id' => $id, 'device' => $device, 'platform' => $platform] + $extra);
+        return [200, ['token' => $token, 'session_id' => $id]];
+    }
+
+    /**
+     * Password-only phone sign-in for the one disposable staging fixture account (authenticator off during development).
+     * Needs APP_ENV=staging exactly and the account's email in RA_MOBILE_STAFF_STAGING_PASSWORD_ONLY. Every other
+     * environment and every other account still needs the authenticator code, and the account can turn it back on.
+     */
+    public static function stagingPasswordOnly(User $u): bool
+    {
+        if (!app()->environment('staging') || app()->environment('production')) return false;
+        $allowed = array_filter(array_map(fn ($e) => mb_strtolower(trim($e)), explode(',', (string) config('ra_mobile_staff.staging_password_only', ''))));
+        return $allowed && in_array(mb_strtolower((string) $u->email), $allowed, true) && !$u->hasMfa();
     }
 
     /** Resolves a bearer token to [user, session], or [null, [status, body]]. */
