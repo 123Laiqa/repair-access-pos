@@ -295,6 +295,7 @@
                         <a href="{{ route('ra.corporate.operations.report') }}" class="nav-link {{ request()->routeIs('ra.corporate.operations.report') ? 'active' : '' }}"><span class="nav-icon">▤</span> Operations Report</a>
                     @endif
 @endif
+                <div class="nav-label">Stock &amp; customers</div>
                 <a href="{{ route('ra.products') }}" class="nav-link {{ request()->routeIs('ra.products*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Products</a>
                 @php
                     [$raStockRequestsOn, $raStockRequestsBadge] = app(\App\Services\RaStockRequests::class)->nav(auth()->user());
@@ -322,10 +323,10 @@
                   @endif
                 @endif
 <a href="{{ route('ra.customers') }}" class="nav-link {{ request()->routeIs('ra.customers*') ? 'active' : '' }}"><span class="nav-icon">♙</span> Customers</a>
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true))
+                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && !config('ra_customer_services.one_entry'))
                     <a href="{{ route('ra.support') }}" class="nav-link {{ request()->routeIs('ra.support*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Support</a>
                 <!-- RA_W112_ORDERED_OWNER -->
-                @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true) && Route::has('ra.w111.complaints.index'))
+                @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true) && Route::has('ra.w111.complaints.index') && !config('ra_customer_services.one_entry'))
                 <div class="nav-label">Customer Service</div>
                 <a href="{{ route('ra.w111.complaints.index') }}" class="nav-link {{ request()->routeIs('ra.w111.complaints.*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Customer Complaints</a>
                 <!-- RA_W116_NOTIFICATION_LINK -->
@@ -365,13 +366,13 @@
                     @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.billing'))<a href="{{ route('ra.billing') }}" class="nav-link {{ request()->routeIs('ra.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Billing</a>@endif
                     @endif
                 @endif
-                @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
+                @if(!config('ra_customer_services.one_entry') && in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.email.index') && app(\App\Services\RaBusinessEmail::class)->hasAny(auth()->user()))<a href="{{ route('ra.email.index') }}" class="nav-link {{ request()->routeIs('ra.email.*') ? 'active' : '' }}"><span class="nav-icon">✉</span> {{ \App\Services\RaEmailManagement::enabled() ? 'Email Management' : 'Business Email' }}</a>@endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.live_chat.index') && \App\Services\RaLiveChat::enabled() && \App\Services\RaLiveChat::staff(auth()->user()))@php $raChatUnread = \App\Services\RaLiveChat::unreadCount(auth()->user()); @endphp<a href="{{ route('ra.live_chat.index') }}" class="nav-link {{ request()->routeIs('ra.live_chat.*') ? 'active' : '' }}"><span class="nav-icon">💬</span> Live Chat @if($raChatUnread)<span class="pill pending" aria-label="{{ $raChatUnread }} unread">{{ $raChatUnread }}</span>@endif</a>@endif
                 <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.support_access'))<a href="{{ route('ra.support_access') }}" class="nav-link {{ request()->routeIs('ra.support_access*') ? 'active' : '' }}"><span class="nav-icon">⚿</span> Support Access</a>@endif
-                @if(\App\Services\RaLiveSupport::enabled() && \App\Services\RaLiveSupport::canShare(auth()->user()))<a href="{{ route('ra.live_support') }}" class="nav-link {{ request()->routeIs('ra.live_support*') ? 'active' : '' }}"><span class="nav-icon">◉</span> Live help</a>@endif
-                @if(\App\Services\RaHelpGuides::available())<a href="{{ route('ra.help') }}" class="nav-link {{ request()->routeIs('ra.help') || request()->routeIs('ra.help.show') ? 'active' : '' }}"><span class="nav-icon">?</span> Help guides</a>@endif
+                @if(!config('ra_customer_services.one_entry') && in_array(auth()->user()->ra_role, ['owner','manager'], true) && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.support_access'))<a href="{{ route('ra.support_access') }}" class="nav-link {{ request()->routeIs('ra.support_access*') ? 'active' : '' }}"><span class="nav-icon">⚿</span> Support Access</a>@endif
+                @if(!config('ra_customer_services.one_entry') && \App\Services\RaLiveSupport::enabled() && \App\Services\RaLiveSupport::canShare(auth()->user()))<a href="{{ route('ra.live_support') }}" class="nav-link {{ request()->routeIs('ra.live_support*') ? 'active' : '' }}"><span class="nav-icon">◉</span> Live help</a>@endif
+                @if(!config('ra_customer_services.one_entry') && \App\Services\RaHelpGuides::available())<a href="{{ route('ra.help') }}" class="nav-link {{ request()->routeIs('ra.help') || request()->routeIs('ra.help.show') ? 'active' : '' }}"><span class="nav-icon">?</span> Help guides</a>@endif
                 @if(config('ra_desktop_devices.enabled') && in_array(auth()->user()->ra_role ?? null,['owner','manager'],true))<a href="{{ route('ra.devices.index') }}" class="nav-link {{ request()->routeIs('ra.devices.*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Desktop tills</a>@endif
                 @if(auth()->user()->ra_role === 'owner')
                     <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
