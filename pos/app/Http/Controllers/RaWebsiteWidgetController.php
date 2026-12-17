@@ -213,7 +213,9 @@ class RaWebsiteWidgetController extends Controller
         abort_unless(RaLabels::available(), 403);
         $u = $this->shopUser($r, ['owner', 'manager', 'staff', 'cashier']);
         $q = (string) $r->query('q', '');
-        return view('ra.labels.index', ['q' => $q, 'products' => RaLabels::search((int) $u->ra_shop_id, $q), 'layouts' => RaLabels::LAYOUTS]);
+        $shop = (int) $u->ra_shop_id;
+        return view('ra.labels.index', ['q' => $q, 'products' => RaLabels::search($shop, $q), 'layouts' => RaLabels::layouts($shop),
+            'custom' => RaLabels::customLayouts($shop), 'canSave' => RaLabels::presetsInstalled() && in_array($u->ra_role, ['owner', 'manager'], true)]);
     }
 
     public function printLabels(Request $r)
@@ -221,7 +223,14 @@ class RaWebsiteWidgetController extends Controller
         abort_unless(RaLabels::available(), 403);
         $u = $this->shopUser($r, ['owner', 'manager', 'staff', 'cashier']);
         $d = $r->validate(['copies' => 'nullable|array|max:200', 'copies.*' => 'nullable|integer|min:0|max:200', 'repairs' => 'nullable|string|max:500',
-            'layout' => 'required|in:'.implode(',', array_keys(RaLabels::LAYOUTS)), 'show_price' => 'nullable|boolean', 'skip' => 'nullable|integer|min:0|max:64']);
+            'layout' => 'required|string|max:40', 'show_price' => 'nullable|boolean', 'skip' => 'nullable|integer|min:0|max:64', 'test' => 'nullable|boolean']);
+        $layouts = RaLabels::layouts((int) $u->ra_shop_id);
+        if (!isset($layouts[$d['layout']])) return back()->withErrors(['layout' => 'Choose a label size.']);
+        if (!empty($d['test'])) {
+            // Test page: sample labels only, no shop records, so size and barcode can be checked at 100% scale.
+            return response()->view('ra.labels.print', ['labels' => RaLabels::testLabels(), 'layout' => $layouts[$d['layout']], 'layoutKey' => $d['layout'], 'test' => true])
+                ->header('Cache-Control', 'no-store, private');
+        }
         $repairs = [];
         foreach (preg_split('/[\s,]+/', strtoupper((string) ($d['repairs'] ?? ''))) as $ref) {
             if ($ref !== '' && preg_match('/^(?:RA-?R)?(\d{1,10})$/', $ref, $m)) $repairs[] = (int) $m[1];
@@ -235,6 +244,31 @@ class RaWebsiteWidgetController extends Controller
         if (!array_filter($labels)) return back()->withErrors(['copies' => 'Choose at least one product or repair to print.']);
         DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'labels.printed',
             'details' => json_encode(['labels' => count(array_filter($labels)), 'layout' => $d['layout'], 'repairs' => $repairs]), 'created_at' => now(), 'updated_at' => now()]);
-        return response()->view('ra.labels.print', ['labels' => $labels, 'layout' => RaLabels::LAYOUTS[$d['layout']], 'layoutKey' => $d['layout']])->header('Cache-Control', 'no-store, private');
+        return response()->view('ra.labels.print', ['labels' => $labels, 'layout' => $layouts[$d['layout']], 'layoutKey' => $d['layout']])->header('Cache-Control', 'no-store, private');
+    }
+
+    /** Owner or manager saves a custom label size for one of the shop's printers. */
+    public function saveLabelPreset(Request $r)
+    {
+        abort_unless(RaLabels::available() && RaLabels::presetsInstalled(), 403);
+        $u = $this->shopUser($r, ['owner', 'manager']);
+        $d = $r->validate(['printer' => 'required|string|max:80', 'name' => 'required|string|max:80', 'page' => 'required|in:roll,a4',
+            'orientation' => 'required|in:portrait,landscape', 'w_mm' => 'required|numeric|min:10|max:300', 'h_mm' => 'required|numeric|min:10|max:300',
+            'cols' => 'nullable|integer|min:1|max:10', 'rows' => 'nullable|integer|min:1|max:30', 'top_mm' => 'nullable|numeric|min:0|max:30',
+            'left_mm' => 'nullable|numeric|min:0|max:30', 'gapx_mm' => 'nullable|numeric|min:0|max:20', 'gapy_mm' => 'nullable|numeric|min:0|max:20']);
+        $id = RaLabels::savePreset((int) $u->ra_shop_id, $d, (int) $u->id);
+        DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'labels.preset_saved',
+            'details' => json_encode(['preset' => $id]), 'created_at' => now(), 'updated_at' => now()]);
+        return redirect()->route('ra.labels')->with('status', 'Label size saved. Print a test page to check it at 100% scale.');
+    }
+
+    public function deleteLabelPreset(Request $r, int $id)
+    {
+        abort_unless(RaLabels::available() && RaLabels::presetsInstalled(), 403);
+        $u = $this->shopUser($r, ['owner', 'manager']);
+        abort_unless(DB::table('ra_label_presets')->where('ra_shop_id', $u->ra_shop_id)->where('id', $id)->delete(), 404);
+        DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'labels.preset_deleted',
+            'details' => json_encode(['preset' => $id]), 'created_at' => now(), 'updated_at' => now()]);
+        return redirect()->route('ra.labels')->with('status', 'Label size deleted.');
     }
 }

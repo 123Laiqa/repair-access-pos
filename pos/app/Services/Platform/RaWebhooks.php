@@ -18,8 +18,12 @@ final class RaWebhooks
         'repair.created' => 'A repair is booked in',
         'repair.status_changed' => 'A repair changes status',
         'sale.completed' => 'A sale is completed',
+        'buyback.completed' => 'A device bought from a customer is completed',
     ];
-    private const SOURCES = ['customers', 'repairs', 'repair_events', 'sales'];
+    private const SOURCES = ['customers', 'repairs', 'repair_events', 'sales', 'buybacks'];
+
+    /** A buyback held for ID or payout checks is waited for this long before the cursor moves past it. */
+    private const BUYBACK_HOLD_DAYS = 14;
 
     /** Tests replace this so no real DNS lookup happens. Returns the host's IP addresses. */
     public static $resolver = null;
@@ -112,6 +116,7 @@ final class RaWebhooks
             'repairs' => DB::table('ra_repairs')->where('ra_shop_id', $shop)->max('id'),
             'repair_events' => DB::table('ra_repair_events')->max('id'),
             'sales' => DB::table('ra_sales')->where('ra_shop_id', $shop)->max('id'),
+            'buybacks' => Schema::hasTable('ra_catalog_buy_intakes') ? DB::table('ra_catalog_buy_intakes')->where('ra_shop_id', $shop)->max('id') : 0,
         };
         DB::table('ra_webhook_cursors')->insertOrIgnore(['ra_shop_id' => $shop, 'source' => $source, 'last_id' => $max, 'created_at' => now(), 'updated_at' => now()]);
         return (int) DB::table('ra_webhook_cursors')->where('ra_shop_id', $shop)->where('source', $source)->value('last_id');
@@ -185,6 +190,28 @@ final class RaWebhooks
                 $events[] = ['repair.status_changed', 'repair.status_changed:'.$r->event_id, ['repair' => self::repair($r),
                     'from_status' => $r->old_status, 'to_status' => $r->new_status, 'changed_at' => self::iso($r->changed_at)], $cs[$r->ra_customer_id] ?? null];
             }
+        } elseif ($source === 'buybacks') {
+            // Only committed buybacks ("recorded"). One held for verification keeps the cursor just before it until it is
+            // released (then it is sent) or is older than BUYBACK_HOLD_DAYS. Rows read again are not sent twice: each
+            // delivery is unique per endpoint and event key. No IMEI, and customer contact details only if the endpoint opted in.
+            if (!Schema::hasTable('ra_catalog_buy_intakes')) return [[], $from];
+            $rows = DB::table('ra_catalog_buy_intakes as b')->leftJoin('ra_products as p', 'p.id', '=', 'b.product_id')
+                ->where('b.ra_shop_id', $shop)->where('b.id', '>', $from)->orderBy('b.id')->limit($batch)
+                ->get(['b.id', 'b.ra_branch_id', 'b.customer_id', 'b.acquisition_pence', 'b.payment_method', 'b.status', 'b.created_at', 'b.updated_at', 'p.name as product_name']);
+            $cs = $customers($rows->pluck('customer_id')->all());
+            $hold = null; $cutoff = now()->subDays(self::BUYBACK_HOLD_DAYS);
+            foreach ($rows as $b) {
+                $last = (int) $b->id;
+                if ($b->status === 'pending_verification') {
+                    if ($hold === null && $b->created_at > $cutoff) $hold = (int) $b->id - 1;
+                    continue;
+                }
+                if ($b->status !== 'recorded') continue;
+                $events[] = ['buyback.completed', 'buyback.completed:'.$b->id, ['buyback' => ['id' => (int) $b->id, 'branch_id' => (int) $b->ra_branch_id,
+                    'device' => $b->product_name, 'paid_pence' => (int) $b->acquisition_pence, 'payment_method' => $b->payment_method,
+                    'created_at' => self::iso($b->created_at), 'completed_at' => self::iso($b->updated_at)]], $cs[$b->customer_id] ?? null];
+            }
+            if ($hold !== null) $last = max($from, $hold);
         } else {
             $rows = DB::table('ra_sales')->where('ra_shop_id', $shop)->where('id', '>', $from)->orderBy('id')->limit($batch)->get();
             $cs = $customers($rows->pluck('ra_customer_id')->all());
@@ -207,13 +234,14 @@ final class RaWebhooks
      */
     public static function samples(int $shop, string $event, bool $details, int $limit = 3): array
     {
-        $source = ['customer.created' => 'customers', 'repair.created' => 'repairs', 'repair.status_changed' => 'repair_events', 'sale.completed' => 'sales'][$event] ?? null;
+        $source = ['customer.created' => 'customers', 'repair.created' => 'repairs', 'repair.status_changed' => 'repair_events', 'sale.completed' => 'sales', 'buyback.completed' => 'buybacks'][$event] ?? null;
         if (!$source) return [];
         $max = (int) match ($source) {
             'customers' => DB::table('ra_customers')->where('ra_shop_id', $shop)->max('id'),
             'repairs' => DB::table('ra_repairs')->where('ra_shop_id', $shop)->max('id'),
             'repair_events' => DB::table('ra_repair_events as e')->join('ra_repairs as r', 'r.id', '=', 'e.ra_repair_id')->where('r.ra_shop_id', $shop)->max('e.id'),
             'sales' => DB::table('ra_sales')->where('ra_shop_id', $shop)->max('id'),
+            'buybacks' => Schema::hasTable('ra_catalog_buy_intakes') ? DB::table('ra_catalog_buy_intakes')->where('ra_shop_id', $shop)->max('id') : 0,
         };
         [$events] = self::read($shop, $source, max(0, $max - 200), 200); // look back over the last 200 records only
         $out = [];
