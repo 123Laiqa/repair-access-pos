@@ -100,7 +100,8 @@ final class RaTrialSignup
             'shop_name' => trim($d['shop_name']), 'business_mode' => $d['business_mode'], 'slug' => $slug,
             'password_hash' => Hash::make($d['password']),
             'verify_token_hash' => hash('sha256', $token), 'verify_expires_at' => now()->addHours((int) config('ra_trial.token_ttl_hours', 48)),
-            'terms_version' => (string) config('ra_trial.terms_version'), 'terms_accepted_at' => now(),
+            'terms_version' => (string) (self::advance() ? config('ra_trial.terms_version_advance', config('ra_trial.terms_version')) : config('ra_trial.terms_version')),
+            'terms_accepted_at' => now(),
             'monthly_pence' => (int) config('ra_trial.monthly_pence', 2000), 'updated_at' => now(),
         ];
         if (Schema::hasColumn('ra_trial_signups', 'company_number')) {
@@ -113,7 +114,8 @@ final class RaTrialSignup
             // A restarted signup keeps its id but its earlier verification and payment steps no longer count.
             DB::table('ra_trial_signups')->where('id', $existing->id)->update($row + ['status' => 'pending_verification',
                 'email_verified_at' => null, 'payment_ref' => null, 'payment_method_ref' => null, 'payment_method_label' => null,
-                'payment_confirmed_at' => null, 'payment_gateway' => null]);
+                'payment_confirmed_at' => null, 'payment_gateway' => null]
+                + (Schema::hasColumn('ra_trial_signups', 'accepted_terms') ? ['accepted_terms' => null] : []));
             $id = $existing->id;
         } else {
             $id = DB::table('ra_trial_signups')->insertGetId($row + ['public_id' => (string) Str::uuid(), 'status' => 'pending_verification', 'created_at' => now()]);
@@ -140,16 +142,28 @@ final class RaTrialSignup
         return DB::table('ra_trial_signups')->find($signup->id);
     }
 
-    /** Step 3. Send the owner to the provider to add a payment method (no charge). */
-    public function startPayment(object $signup, string $returnUrl, string $cancelUrl): string
+    /**
+     * Step 3. Send the owner to the provider to add a payment method (no charge).
+     * $quotedStart is the start date the payment page showed. If the day has moved on since, the owner is asked to look
+     * at the new dates again instead of being held to dates they never saw. The accepted terms are stored as a snapshot.
+     */
+    public function startPayment(object $signup, string $returnUrl, string $cancelUrl, ?string $quotedStart = null): string
     {
         if (!in_array($signup->status, ['verified', 'payment_ready'], true)) {
             throw ValidationException::withMessages(['payment' => 'Confirm your email first.']);
         }
+        $today = CarbonImmutable::now('Europe/London')->startOfDay();
+        if (self::advance() && $quotedStart !== null && $quotedStart !== $today->toDateString()) {
+            throw ValidationException::withMessages(['charge_terms' => 'The trial dates have moved on by a day since this page was opened. Please check the new dates and confirm again.']);
+        }
+        $set = ['first_charge_on' => self::firstChargeOn($today)->toDateString()];
+        if (self::advance() && Schema::hasColumn('ra_trial_signups', 'accepted_terms')) {
+            $set['accepted_terms'] = json_encode(RaSubscriptions::snapshot($today, (int) $signup->monthly_pence), JSON_UNESCAPED_UNICODE);
+        }
         $gateway = $this->gateway();
         $out = $gateway->start($signup, $returnUrl, $cancelUrl);
-        DB::table('ra_trial_signups')->where('id', $signup->id)->update(['payment_gateway' => $gateway->name(), 'payment_ref' => $out['ref'],
-            'first_charge_on' => self::firstChargeOn()->toDateString(), 'updated_at' => now()]);
+        DB::table('ra_trial_signups')->where('id', $signup->id)->update($set + ['payment_gateway' => $gateway->name(), 'payment_ref' => $out['ref'], 'updated_at' => now()]);
+        if (isset($set['accepted_terms'])) $this->audit(null, null, 'trial.terms_accepted', ['signup' => $signup->public_id, 'version' => RaSubscriptions::accepted((object) $set)['version'] ?? null]);
         return $out['url'];
     }
 
@@ -213,8 +227,17 @@ final class RaTrialSignup
             $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main branch', 'email' => $s->email, 'phone' => $s->phone, 'is_active' => true]);
             if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
             $first = CarbonImmutable::parse($s->first_charge_on ?: self::firstChargeOn()->toDateString());
-            // Advance schedule: the dates the owner was shown, counted from the day the collection date was set (day 8 = start + 7).
-            $v2 = self::advance() ? RaSubscriptions::planColumns($first->subDays((int) config('ra_trial.no_charge_days'))) : [];
+            // Advance schedule: exactly the dates and numbers the owner accepted (snapshot), or, for a signup from before
+            // snapshots, the dates counted from the day the collection date was set (day 8 = start + 7).
+            $snap = RaSubscriptions::accepted($s);
+            $v2 = [];
+            if ($snap && ($snap['schedule_name'] ?? null) === RaSubscriptions::SCHEDULE && RaSubscriptions::available()) {
+                $first = CarbonImmutable::parse($snap['dates']['first_collect']);
+                $v2 = RaSubscriptions::planColumns(CarbonImmutable::parse($snap['dates']['start']), $s)
+                    + (Schema::hasColumn('ra_shop_plans', 'accepted_terms') ? ['accepted_terms' => $s->accepted_terms] : []);
+            } elseif (self::advance()) {
+                $v2 = RaSubscriptions::planColumns($first->subDays((int) config('ra_trial.no_charge_days')));
+            }
             DB::table('ra_shop_plans')->insert($v2 + ['ra_shop_id' => $shop->id, 'plan' => 'pos_monthly', 'status' => 'trialing',
                 'monthly_pence' => $s->monthly_pence, 'trial_ends_on' => $first->subDay()->toDateString(), 'first_charge_on' => $first->toDateString(),
                 'payment_gateway' => $s->payment_gateway, 'payment_mode' => self::modeOf((string) $s->payment_gateway),
@@ -249,8 +272,10 @@ final class RaTrialSignup
         if (!$claimed) return;
         $first = CarbonImmutable::parse($signup->first_charge_on)->format('j F Y');
         $price = '£'.number_format($signup->monthly_pence / 100, 2);
-        if (self::advance()) {
-            $d = RaSubscriptions::dates(CarbonImmutable::parse($signup->first_charge_on)->subDays((int) config('ra_trial.no_charge_days')));
+        $snap = RaSubscriptions::accepted($signup);
+        if ($snap || self::advance()) {
+            $d = $snap ? RaSubscriptions::dates(CarbonImmutable::parse($snap['dates']['start']), $signup)
+                : RaSubscriptions::dates(CarbonImmutable::parse($signup->first_charge_on)->subDays((int) config('ra_trial.no_charge_days')));
             $this->mail($signup->email, 'Welcome to Repair Access',
                 "Hello {$signup->owner_name},\n\n{$signup->shop_name} is ready. Sign in at ".route('ra.login')." with this email.\n\n"
                 ."Your 30-day free trial runs to {$d['trial_end']->format('j F Y')}. Cancel by {$d['no_charge_until']->format('j F Y')} and you pay nothing.\n"

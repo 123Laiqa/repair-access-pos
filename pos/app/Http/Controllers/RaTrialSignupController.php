@@ -103,8 +103,10 @@ class RaTrialSignupController extends Controller
         $this->on();
         $s = $this->owned($r, $signup);
         if ($s->status === 'provisioned') return redirect()->route('ra.login');
-        $r->validate(['charge_terms' => 'accepted'], ['charge_terms.accepted' => 'Please confirm you understand when the first payment is taken.']);
-        $url = $this->trial->startPayment($s, route('ra.trial.return', ['signup' => $s->public_id]), route('ra.trial.payment', ['signup' => $s->public_id]));
+        $d = $r->validate(['charge_terms' => 'accepted', 'terms_start' => 'nullable|date_format:Y-m-d'],
+            ['charge_terms.accepted' => 'Please confirm you understand when the first payment is taken.']);
+        $url = $this->trial->startPayment($s, route('ra.trial.return', ['signup' => $s->public_id]), route('ra.trial.payment', ['signup' => $s->public_id]),
+            $d['terms_start'] ?? null);
         return redirect()->away($url);
     }
 

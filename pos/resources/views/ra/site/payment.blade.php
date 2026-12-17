@@ -25,7 +25,8 @@
     @endif
     <form method="POST" action="{{ route('ra.trial.payment.start', ['signup' => $signup->public_id]) }}">
         @csrf
-        <label class="check"><input type="checkbox" name="charge_terms" value="1"><span>@if($adv)I understand {{ $price }} will be taken on {{ $adv['first_collect']->format('j F Y') }} for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }}, and for each following 30 days, unless I cancel as described above.@else I understand {{ $price }} will be taken on {{ $firstCharge->format('j F Y') }} and every month after, unless I cancel before then.@endif</span></label>
+        @if($adv)<input type="hidden" name="terms_start" value="{{ $adv['start']->toDateString() }}">@endif
+        <label class="check"><input type="checkbox" name="charge_terms" value="1"><span id="accept-terms">@if($adv){{ \App\Services\RaSubscriptions::termsText($adv, (int) $signup->monthly_pence) }} A copy of these terms is kept with your account.@else I understand {{ $price }} will be taken on {{ $firstCharge->format('j F Y') }} and every month after, unless I cancel before then.@endif</span></label>
         <button class="btn big" type="submit" style="width:100%">Add payment method</button>
     </form>
 </div>

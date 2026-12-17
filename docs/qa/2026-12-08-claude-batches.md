@@ -36,6 +36,12 @@ JSON endpoints or small additions to existing pages until designs are approved.
 | Marketing idea filters | 9dbd87c + CRM | 2 tests; CRM live smoke | POS side done. CRM (8 Dec, applied on the server, source not in a repo): `daily_tips.topic` + `channels` (additive migration `2026_12_09_210000`), office editor fields, portal tips feed returns them. Rollback: restore the backed-up files and roll back that migration. Branch limits stay POS-side (CRM tips are shared by every shop, so CRM sends no branch list) |
 | Online order dispatch cut-off | b1bac4c | 5 tests | Branch-local cut-off, weekdays, closures, both 2026 UK clock changes. Storefront display needs design |
 
+## Trial billing test mode (17 Dec 2026)
+
+| Item | Branch | Sandbox | Notes |
+|---|---|---|---|
+| Accepted trial terms kept per shop; dates re-confirmed if they moved; repeated failed-payment notices fixed | claude/trial-billing-test-mode-20261217 | 7 end-to-end tests (fake Stripe test client, signed webhook) | Not deployed. Stripe test keys not entered. Live charging off. See docs/ops/trial-billing-test-mode-20261217.md |
+
 ## Rollback
 
 Each release backed up the database and replaced files on the server first

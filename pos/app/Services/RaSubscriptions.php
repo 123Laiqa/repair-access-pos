@@ -41,37 +41,86 @@ final class RaSubscriptions
         return $plan && ($plan->schedule ?? null) === self::SCHEDULE;
     }
 
+    /** Schedule numbers a plan's terms are built from; a plan that accepted a snapshot keeps its own numbers. */
+    public const TERM_KEYS = ['trial_days', 'no_charge_days', 'period_days', 'renewal_lead_days', 'retry_every_days', 'notice_days'];
+
     private static function c(string $k): int
     {
         return (int) config('ra_trial.'.$k);
     }
 
+    /** The schedule numbers for $plan: its accepted snapshot when it has one, otherwise the configured schedule. */
+    public static function terms(?object $plan = null): array
+    {
+        $out = [];
+        foreach (self::TERM_KEYS as $k) $out[$k] = self::c($k);
+        $snap = $plan ? self::accepted($plan) : null;
+        foreach ((array) ($snap['schedule'] ?? []) as $k => $v) if (in_array($k, self::TERM_KEYS, true) && is_int($v) && $v > 0) $out[$k] = $v;
+        return $out;
+    }
+
+    /** The accepted terms snapshot stored on a signup or a plan, or null. */
+    public static function accepted(object $row): ?array
+    {
+        $raw = $row->accepted_terms ?? null;
+        $d = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        return is_array($d) ? $d : null;
+    }
+
+    private static function k(?object $plan, string $k): int
+    {
+        return self::terms($plan)[$k];
+    }
+
     /** The dates a shop starting on $start is shown before signing up, and the plan is built from. */
-    public static function dates(CarbonImmutable $start): array
+    public static function dates(CarbonImmutable $start, ?object $plan = null): array
     {
         $start = $start->startOfDay();
-        return ['start' => $start, 'no_charge_until' => $start->addDays(self::c('no_charge_days') - 1), 'first_collect' => $start->addDays(self::c('no_charge_days')),
-            'trial_end' => $start->addDays(self::c('trial_days') - 1), 'first_period_start' => $start->addDays(self::c('trial_days')),
-            'first_period_end' => $start->addDays(self::c('trial_days') + self::c('period_days') - 1)];
+        $t = self::terms($plan);
+        return ['start' => $start, 'no_charge_until' => $start->addDays($t['no_charge_days'] - 1), 'first_collect' => $start->addDays($t['no_charge_days']),
+            'trial_end' => $start->addDays($t['trial_days'] - 1), 'first_period_start' => $start->addDays($t['trial_days']),
+            'first_period_end' => $start->addDays($t['trial_days'] + $t['period_days'] - 1)];
+    }
+
+    /** The words the owner ticks on the payment step; the same words are stored with the signup. */
+    public static function termsText(array $d, int $pence, ?object $plan = null): string
+    {
+        $t = self::terms($plan);
+        $gbp = '£'.number_format($pence / 100, 2);
+        return 'I agree to the trial terms: free from '.$d['start']->format('j F Y').' to '.$d['trial_end']->format('j F Y').'. '
+            .'If I cancel by '.$d['no_charge_until']->format('j F Y').' I pay nothing. Otherwise '.$gbp.' is collected on '.$d['first_collect']->format('j F Y')
+            .' in advance for '.$d['first_period_start']->format('j F Y').' to '.$d['first_period_end']->format('j F Y').', and refunded if I cancel by '
+            .$d['trial_end']->format('j F Y').'. After that, '.$gbp.' is collected for each following '.$t['period_days'].' days, '
+            .$t['renewal_lead_days'].' days before each period starts, until I cancel with '.$t['notice_days'].' days\' notice.';
+    }
+
+    /** The snapshot stored when the owner accepts the terms on the payment step. Dates never change after this. */
+    public static function snapshot(CarbonImmutable $start, int $pence): array
+    {
+        $d = self::dates($start);
+        $fmt = fn (CarbonImmutable $x) => $x->toDateString();
+        return ['version' => (string) config('ra_trial.terms_version_advance', config('ra_trial.terms_version')), 'schedule_name' => self::SCHEDULE,
+            'amount_pence' => $pence, 'currency' => 'GBP', 'schedule' => self::terms(),
+            'dates' => array_map($fmt, $d), 'text' => self::termsText($d, $pence), 'accepted_at' => now()->toIso8601String()];
     }
 
     /** Plan columns for a new advance_v2 plan. */
-    public static function planColumns(CarbonImmutable $start): array
+    public static function planColumns(CarbonImmutable $start, ?object $snapshotRow = null): array
     {
-        $d = self::dates($start);
+        $d = self::dates($start, $snapshotRow);
         return ['schedule' => self::SCHEDULE, 'started_on' => $d['start']->toDateString(), 'trial_ends_on' => $d['trial_end']->toDateString(),
             'first_charge_on' => $d['first_collect']->toDateString(), 'next_period_start' => $d['first_period_start']->toDateString()];
     }
 
     public static function collectOn(object $plan, CarbonImmutable $periodStart): CarbonImmutable
     {
-        $first = CarbonImmutable::parse($plan->started_on, 'Europe/London')->addDays(self::c('trial_days'));
-        return $periodStart->equalTo($first) ? CarbonImmutable::parse($plan->first_charge_on, 'Europe/London') : $periodStart->subDays(self::c('renewal_lead_days'));
+        $first = CarbonImmutable::parse($plan->started_on, 'Europe/London')->addDays(self::k($plan, 'trial_days'));
+        return $periodStart->equalTo($first) ? CarbonImmutable::parse($plan->first_charge_on, 'Europe/London') : $periodStart->subDays(self::k($plan, 'renewal_lead_days'));
     }
 
-    public static function periodEnd(CarbonImmutable $periodStart): CarbonImmutable
+    public static function periodEnd(CarbonImmutable $periodStart, ?object $plan = null): CarbonImmutable
     {
-        return $periodStart->addDays(self::c('period_days') - 1);
+        return $periodStart->addDays(self::k($plan, 'period_days') - 1);
     }
 
     /** The next collection: [period start, collect on] or null when nothing more will be collected. */
@@ -138,7 +187,7 @@ final class RaSubscriptions
             $next = self::nextCollection($plan);
             if (!$next || $next[1]->gt($day)) return null;
             [$p, $on] = $next;
-            DB::table('ra_shop_plan_charges')->insertOrIgnore(['ra_shop_id' => $shop, 'period_start' => $p->toDateString(), 'period_end' => self::periodEnd($p)->toDateString(),
+            DB::table('ra_shop_plan_charges')->insertOrIgnore(['ra_shop_id' => $shop, 'period_start' => $p->toDateString(), 'period_end' => self::periodEnd($p, $plan)->toDateString(),
                 'collect_on' => $on->toDateString(), 'amount_pence' => self::priceFor($plan, $p), 'mode' => $plan->payment_mode, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
             $c = DB::table('ra_shop_plan_charges')->where('ra_shop_id', $shop)->where('period_start', $p->toDateString())->lockForUpdate()->first();
             if ($c->status === 'succeeded') { $this->advance($plan, $p); return null; }
@@ -169,6 +218,9 @@ final class RaSubscriptions
             $c = DB::table('ra_shop_plan_charges')->where('id', $chargeId)->lockForUpdate()->first();
             $plan = DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->lockForUpdate()->first();
             if ($c->status === 'succeeded') return;   // a repeated answer or callback changes nothing
+            // A failure is recorded once per attempt: from the direct answer (processing) or a later bank answer (requires_action).
+            // A repeated or late failure callback, or a direct answer arriving after the callback, changes nothing and sends no second email.
+            if ($r['status'] !== 'succeeded' && ($c->status !== 'processing' && !($c->status === 'requires_action' && $r['status'] === 'failed'))) return;
             $p = CarbonImmutable::parse($c->period_start, 'Europe/London');
             if ($r['status'] === 'succeeded') {
                 DB::table('ra_shop_plan_charges')->where('id', $chargeId)->update(['status' => 'succeeded', 'provider_ref' => $r['ref'] ?? $c->provider_ref,
@@ -179,12 +231,12 @@ final class RaSubscriptions
                 if (!$wasAbandoned) $this->advance($plan, $p);
                 $this->audit($shop, 'subscription.collected', ['period' => $c->period_start, 'attempt' => $attempt, 'ref' => $r['ref'] ?? null]);
                 $mail = ['Payment received', '£'.number_format($c->amount_pence / 100, 2).' was collected for your Repair Access POS service from '
-                    .$p->format('j F Y').' to '.self::periodEnd($p)->format('j F Y').'.'];
+                    .$p->format('j F Y').' to '.self::periodEnd($p, $plan)->format('j F Y').'.'];
                 if ($wasAbandoned) DB::afterCommit(fn () => $this->refund($chargeId));
                 return;
             }
             if ($c->status === 'abandoned') return;   // cancelled meanwhile: nothing more to try
-            $retry = $day->addDays(self::c('retry_every_days'));
+            $retry = $day->addDays(self::k($plan, 'retry_every_days'));
             DB::table('ra_shop_plan_charges')->where('id', $chargeId)->update(['status' => $r['status'], 'provider_ref' => $r['ref'] ?? $c->provider_ref,
                 'last_error' => mb_substr((string) ($r['error'] ?? ''), 0, 255), 'next_retry_on' => $retry->toDateString(), 'updated_at' => now()]);
             DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->update(['status' => 'past_due', 'past_due_since' => $plan->past_due_since ?: $day->toDateString(), 'updated_at' => now()]);
@@ -197,7 +249,7 @@ final class RaSubscriptions
 
     private function advance(object $plan, CarbonImmutable $p): void
     {
-        $next = $p->addDays(self::c('period_days'));
+        $next = $p->addDays(self::k($plan, 'period_days'));
         $set = ['status' => 'active', 'next_period_start' => $next->toDateString(), 'past_due_since' => null, 'updated_at' => now()];
         if ($plan->pending_plan && $plan->pending_plan_from && $p->toDateString() >= $plan->pending_plan_from) {
             $set += ['plan' => $plan->pending_plan, 'monthly_pence' => self::priceFor($plan, $p), 'pending_plan' => null, 'pending_plan_from' => null];
@@ -223,7 +275,7 @@ final class RaSubscriptions
     public static function cancelOutcome(object $plan, ?CarbonImmutable $day = null): array
     {
         $day ??= RaTrialBilling::today();
-        $d = self::dates(CarbonImmutable::parse($plan->started_on, 'Europe/London'));
+        $d = self::dates(CarbonImmutable::parse($plan->started_on, 'Europe/London'), $plan);
         if ($day->lte($d['trial_end'])) {
             $paid = DB::table('ra_shop_plan_charges')->where('ra_shop_id', $plan->ra_shop_id)->where('period_start', $d['first_period_start']->toDateString())
                 ->where('status', 'succeeded')->whereNull('refund_status')->first();
@@ -231,11 +283,12 @@ final class RaSubscriptions
                 'text' => ($paid ? 'Your £'.number_format($paid->amount_pence / 100, 2).' advance payment will be refunded.' : 'Nothing will be charged.')
                     .' Your POS stays available until the end of your free trial on '.$d['trial_end']->format('j F Y').'.'];
         }
-        $eff = $day->addDays(self::c('notice_days'));
+        $notice = self::k($plan, 'notice_days');
+        $eff = $day->addDays($notice);
         $due = DB::table('ra_shop_plan_charges')->where('ra_shop_id', $plan->ra_shop_id)->where('status', '!=', 'succeeded')->where('period_start', '<', $eff->toDateString())->exists()
             || (($n = self::nextCollection($plan)) && $n[0]->lt($eff));
         return ['kind' => 'notice', 'access_until' => $eff->subDay(), 'effective' => $eff, 'refund_pence' => 0,
-            'text' => self::c('notice_days').' days\' notice applies: your service ends on '.$eff->subDay()->format('j F Y').'. '
+            'text' => $notice.' days\' notice applies: your service ends on '.$eff->subDay()->format('j F Y').'. '
                 .($due ? 'A service period that starts before then is still collected.' : 'Nothing more will be collected.')];
     }
 

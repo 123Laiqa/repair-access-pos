@@ -37,6 +37,8 @@ return [
     // Core POS plans an owner can move between in Manage Subscriptions. Only one exists today.
     'core_plans' => ['pos_monthly' => ['name' => 'Repair Access POS', 'monthly_pence' => (int) env('RA_TRIAL_MONTHLY_PENCE', 2000)]],
     'terms_version' => '2026-12-10',
+    // Version of the advance_v2 trial terms (brief 14 Dec 03:39; approved by Abbas, Dot's note 17 Dec). Stored with each signup.
+    'terms_version_advance' => '2026-12-14',
     'token_ttl_hours' => 48,
     'reserved_slugs' => ['admin', 'api', 'app', 'auth', 'billing', 'demo', 'features', 'help', 'login', 'logout', 'mail',
         'pos', 'pricing', 'register', 'repair-access', 'root', 'shop', 'signup', 'start-trial', 'staging', 'status',
