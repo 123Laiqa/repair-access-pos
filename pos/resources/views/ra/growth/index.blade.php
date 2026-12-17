@@ -9,6 +9,11 @@
 @if(request('paid'))<div class="notice">Thanks — we’re confirming your payment with the card processor. Your agreement shows “active” once it is confirmed.</div>@endif
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
 <div class="grid" style="margin-bottom:14px">@foreach(\App\Services\RaGrowthCentre::MODES as $k => $l)<div class="stat"><div class="label">{{ $l }}</div><span class="hint">{{ \App\Services\RaGrowthCentre::MODE_TEXT[$k] }}</span></div>@endforeach</div>
+<nav class="tabs" aria-label="Service types" style="display:flex;gap:8px;margin-bottom:12px">
+<a class="btn {{ $tab === null ? '' : 'light' }} small" href="{{ route('ra.growth') }}" @if($tab === null) aria-current="page" @endif>All</a>
+@foreach(\App\Services\RaGrowthCentre::TABS as $k => $t)@if(($tabCounts[$k] ?? 0) > 0 || $tab === $k)
+<a class="btn {{ $tab === $k ? '' : 'light' }} small" href="{{ route('ra.growth', ['tab' => $k]) }}" @if($tab === $k) aria-current="page" @endif>{{ $t['label'] }}</a>
+@endif @endforeach</nav>
 @if($services->isEmpty())<div class="card"><p>No services are available yet.</p></div>@else
 <form method="POST" action="{{ route('ra.growth.review') }}">@csrf
 @foreach($services as $s)

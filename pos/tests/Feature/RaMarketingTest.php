@@ -75,7 +75,9 @@ class RaMarketingTest extends TestCase
     {
         $this->on();
         $this->actingAs($this->manager)->get('/pos/marketing/connect/google_ads')->assertForbidden();
+        $this->actingAs($this->owner)->get('/pos/marketing')->assertOk()->assertSee('Connect Google Ads')->assertSee("These aren't your results", false);
         $this->connect($this->owner, 'google_ads');
+        $this->actingAs($this->owner)->get('/pos/marketing')->assertOk()->assertDontSee("These aren't your results", false);
         $c = DB::table('ra_marketing_connections')->where('platform', 'google_ads')->first();
         $this->assertSame(['active', 'fake', '1234567890'], [$c->status, $c->provider, $c->account_id]);
         $this->assertNotSame('fake-access', $c->token_encrypted, 'token is stored encrypted');
