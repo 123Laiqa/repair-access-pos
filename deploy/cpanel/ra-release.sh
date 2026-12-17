@@ -48,7 +48,10 @@ setenv() { if grep -qE "^$1=" "$3"; then sed -i "s|^$1=.*|$1=$2|" "$3"; else ech
 mycnf() { # $1=env file, $2=cnf path
   printf '[client]\nuser=%s\npassword=%s\nhost=%s\n' "$(envget DB_USERNAME "$1")" "$(envget DB_PASSWORD "$1")" "$(envget DB_HOST "$1" | sed 's/^$/localhost/')" > "$2"
 }
-pending() { (cd "$1" && "$PHP" artisan migrate:status --no-ansi 2>&1) | awk '/Pending/ {print $1}' | sort; }
+pending() { # $1=app dir, $2=optional migrations folder (defaults to the app's own); lists migrations not yet run
+  if [ -n "${2:-}" ]; then (cd "$1" && "$PHP" artisan migrate:status --no-ansi --realpath --path="$2" 2>&1)
+  else (cd "$1" && "$PHP" artisan migrate:status --no-ansi 2>&1); fi | awk '/Pending/ {print $1}' | sort; }
+same_as_expected() { sort "$EXPECTED" > "$H/.ra-exp"; diff "$1" "$H/.ra-exp" >/dev/null; local rc=$?; rm -f "$H/.ra-exp"; return $rc; }
 smoke() { # $1=app dir, rest=pages; prints statuses, returns 1 on any 5xx or exception
   local out; out=$("$PHP" "$SMOKE" "$@" 2>&1); echo "$out" | sed 's/^/  smoke: /'
   ! echo "$out" | grep -qE '^(5[0-9][0-9]|EXC) '
@@ -70,9 +73,10 @@ case "$ACTION" in
 status)
   echo "live caches: $(caches "$L")"
   [ -f "$L/storage/framework/down" ] && echo "live maintenance: ON" || echo "live maintenance: off"
-  echo "live pending migrations:"; pending "$L" | sed 's/^/  /'
-  echo "expected (from release):"; sed 's/^/  /' "$EXPECTED"
-  if diff <(pending "$L") <(sort "$EXPECTED") >/dev/null; then echo "PENDING_MATCHES_EXPECTED=yes"; else echo "PENDING_MATCHES_EXPECTED=NO"; fi
+  echo "live pending against live's own migrations: $(pending "$L" | wc -l)"
+  pending "$L" "$R/database/migrations" > "$H/.ra-pend"
+  echo "live database: release migrations not yet run ($(wc -l < "$H/.ra-pend")):"; sed 's/^/  /' "$H/.ra-pend"
+  same_as_expected "$H/.ra-pend" && echo "PENDING_MATCHES_EXPECTED=yes" || echo "PENDING_MATCHES_EXPECTED=NO"; rm -f "$H/.ra-pend"
   ;;
 
 rehearse)
@@ -106,8 +110,8 @@ rehearse)
   sed -i -E 's/^(RA_[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|API_KEY))=.*/\1=/' "$E"
   (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
   echo "== 1. old code on the copy"; smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP1=ok" || echo "STEP1=FAIL"
-  echo "pending before:"; pending "$W" | tee "$H/.rareh-pending" | sed 's/^/  /'
-  diff <(sort "$H/.rareh-pending") <(sort "$EXPECTED") >/dev/null && echo "PENDING_MATCHES_EXPECTED=yes" || echo "PENDING_MATCHES_EXPECTED=NO"
+  pending "$W" "$R/database/migrations" > "$H/.rareh-pending"; echo "release migrations not yet run on the copy: $(wc -l < "$H/.rareh-pending")"
+  same_as_expected "$H/.rareh-pending" && echo "PENDING_MATCHES_EXPECTED=yes" || echo "PENDING_MATCHES_EXPECTED=NO"
   rm -f "$H/.rareh-pending"
   echo "== 2. upgrade the copy"
   rsync -a "${EXCL[@]}" "$R/" "$W/"; ai_require "$W"
@@ -134,8 +138,8 @@ release)
   rsync -a --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' "$L/" "$PRE/" && echo "code copy ok: $PRE" \
     || { echo "FAIL: code copy failed; nothing changed"; exit 1; }
   echo "== pending check"
-  pending "$L" > "$H/.rarel-pending"
-  if ! diff "$H/.rarel-pending" <(sort "$EXPECTED"); then echo "FAIL: live pending migrations differ from the release; nothing changed"; rm -f "$H/.rarel-pending"; exit 1; fi
+  pending "$L" "$R/database/migrations" > "$H/.rarel-pending"
+  if ! same_as_expected "$H/.rarel-pending"; then echo "FAIL: live pending migrations differ from the release; nothing changed"; cat "$H/.rarel-pending"; rm -f "$H/.rarel-pending"; exit 1; fi
   rm -f "$H/.rarel-pending"; echo "pending matches the expected $(wc -l < "$EXPECTED") migrations"
   BEFORE=$(caches "$L"); echo "caches before: $BEFORE"
   rollback() {
