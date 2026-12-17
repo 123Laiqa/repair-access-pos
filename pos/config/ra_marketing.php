@@ -43,4 +43,8 @@ return [
         'higgsfield_video_path' => env('RA_HIGGSFIELD_VIDEO_PATH', '/v1/image2video/dop'),
         'timeout' => 60,
     ],
+    // Business Listings (item 9 of the 17 Dec brief): a checklist of directories, with links the owner opens themselves.
+    'listings' => [
+        'enabled' => (bool) env('RA_BUSINESS_LISTINGS', false),
+    ],
 ];

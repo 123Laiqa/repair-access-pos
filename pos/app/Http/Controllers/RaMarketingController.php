@@ -98,12 +98,32 @@ class RaMarketingController extends Controller
         abort_unless(RaMarketing::designOn(), 403);
         $shop = (int) $u->ra_shop_id;
         if ($r->isMethod('post')) {
-            $d = $r->validate(['product' => 'required|string|max:60', 'prompt' => 'required|string|min:5|max:1000', 'headline' => 'nullable|string|max:120']);
+            $d = $r->validate(['product' => 'required|string|max:60', 'prompt' => 'required|string|min:5|max:1000', 'headline' => 'nullable|string|max:120',
+                'details_ok' => 'accepted'], ['details_ok.accepted' => 'Check your shop details and tick the box before ordering a design.']);
+            // An outside design service (item 9) gets the description only with the shop's consent for this order.
+            $provider = (string) DB::table('ra_design_products')->where('key', $d['product'])->value('provider');
+            if ($provider !== '' && $provider !== 'fake') {
+                $r->validate(['plugin_consent' => 'accepted'], ['plugin_consent.accepted' => 'Tick the box to agree to send your description to the design service.']);
+            }
             RaMarketing::createDesign($shop, $u->id, $d['product'], $d['prompt'], $d['headline'] ?? null);
             return redirect()->route('ra.marketing.designs')->with('message', 'Design ordered. It appears below when it is ready.');
         }
         return view('ra.marketing.designs', ['products' => DB::table('ra_design_products')->where('active', true)->orderBy('kind')->orderBy('price_pence')->get(),
-            'jobs' => DB::table('ra_design_jobs')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(30)->get(), 'balance' => RaMarketing::balance($shop)]);
+            'jobs' => DB::table('ra_design_jobs')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(30)->get(), 'balance' => RaMarketing::balance($shop),
+            'details' => $this->publicDetails($shop)]);
+    }
+
+    /** The public details a design may show, for the shop to check before ordering. */
+    private function publicDetails(int $shop): array
+    {
+        $s = DB::table('ra_shops')->where('id', $shop)->first();
+        $b = DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'main_branch_id') && $s?->main_branch_id, fn ($q) => $q->orderByRaw('id = ? desc', [$s->main_branch_id]))
+            ->orderBy('id')->first();
+        $col = fn ($o, $k) => $o && property_exists($o, $k) ? $o->$k : null;
+
+        return ['name' => (string) $col($s, 'name'), 'town' => $col($b, 'city') ?: $col($b, 'town'), 'postcode' => $col($b, 'postcode'),
+            'phone' => $col($b, 'phone') ?: $col($s, 'phone'), 'website' => $col($s, 'website_url'), 'logo' => (bool) $col($s, 'logo_path')];
     }
 
     public function designFile(Request $r, int $id)
@@ -202,5 +222,24 @@ class RaMarketingController extends Controller
         DB::transaction(fn () => RaMarketing::adjust((int) $d['shop_id'], (int) round($d['amount'] * 100), $d['amount'] > 0 ? 'grant' : 'adjust',
             ['actor_id' => $u->id, 'note' => $d['note']]));
         return back()->with('message', 'Marketing balance updated.');
+    }
+
+    public function listings(Request $r)
+    {
+        $u = $this->staff($r);
+        abort_unless(\App\Services\RaBusinessListings::available(), 404);
+        $shop = (int) $u->ra_shop_id;
+        if ($r->isMethod('post')) {
+            abort_unless($u->ra_role === 'owner', 403);
+            $d = $r->validate([
+                'directory' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Services\RaBusinessListings::DIRECTORIES))],
+                'status' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Services\RaBusinessListings::STATUSES))],
+                'listing_url' => ['nullable', 'url:https', 'max:255'],
+            ]);
+            \App\Services\RaBusinessListings::save($shop, (int) $u->id, $d['directory'], $d['status'], $d['listing_url'] ?? null);
+            return redirect()->route('ra.marketing.listings')->with('message', 'Listing saved.');
+        }
+        return view('ra.marketing.listings', ['rows' => \App\Services\RaBusinessListings::rows($shop), 'town' => \App\Services\RaBusinessListings::town($shop),
+            'details' => $this->publicDetails($shop), 'isOwner' => $u->ra_role === 'owner']);
     }
 }
