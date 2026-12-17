@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Repair Status Update</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Repair Status Update</title></head>
 <body style="margin:0;padding:0;background:#f1f5f9;color:#16324f;font-family:Arial,Helvetica,sans-serif;">
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#f1f5f9;padding:28px 12px;"><tr><td align="center">
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:580px;background:white;border:1px solid #dce6f1;border-radius:12px;overflow:hidden;">

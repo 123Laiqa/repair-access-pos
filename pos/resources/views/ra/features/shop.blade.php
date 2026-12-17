@@ -13,6 +13,9 @@
 mark.mf-hit{background:#fff1a8;padding:0 2px;border-radius:3px}
 </style>
 <h1>Manage Features</h1>
+@if($aiFeatureChat ?? false)
+<a class="btn secondary" href="{{ route('ra.ai-feature-chat.index') }}">Open POS AI chat</a>
+@endif
 <p class="sub">Turn shop modules and their navigation on or off. Disabled pages also refuse direct access. Records stay saved. Only the shop owner can change these.</p>
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
 @if(\Illuminate\Support\Facades\Schema::hasTable('ra_shop_trade_settings'))

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\RaFeaturePreferences;
 use App\Support\RaShopFeatures;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +37,9 @@ final class RaManageFeaturesController extends Controller
             ['name' => 'Instant courier delivery', 'on' => false, 'where' => 'Not available yet — courier connections are a later release'],
         ];
         return view('ra.features.shop', ['features' => RaShopFeatures::states($shop), 'services' => $services,
-            'tradePreset' => \App\Services\RaTradeLines::preset($shop), 'connections' => $this->connections($shop)]);
+            'tradePreset' => \App\Services\RaTradeLines::preset($shop), 'connections' => $this->connections($shop),
+            'aiFeatureChat' => RaAiFeatureChatController::isEnrolled($shop) && !$request->user()->ra_support_grant_id,
+        ]);
     }
 
     /**
@@ -74,7 +77,7 @@ final class RaManageFeaturesController extends Controller
         return redirect()->route('ra.features.shop')->with('message', 'Set up for '.\App\Services\RaTradeLines::PRESETS[$data['preset']]['name'].'. You can still change each switch below. Stock, prices and past sales are unchanged.');
     }
 
-    public function preference(Request $request, string $feature)
+    public function preference(Request $request, string $feature, RaFeaturePreferences $preferences)
     {
         $shop = $this->shop($request);
         abort_unless(isset(RaShopFeatures::DEFINITIONS[$feature]), 404);
@@ -84,24 +87,7 @@ final class RaManageFeaturesController extends Controller
             return view('ra.features.vat_confirm', ['tax' => DB::table('ra_tax_settings')->where('ra_shop_id', $shop)->first(),
                 'branchTax' => DB::table('ra_branch_tax_settings')->where('ra_shop_id', $shop)->count()]);
         }
-        // Switching a feature off pauses the sub-features that need it; their own choices are kept and come back
-        // when it is switched on again (see RaShopFeatures::applyParents). Nothing else is changed here.
-        $before = RaShopFeatures::states($shop);
-        $effect = DB::transaction(function () use ($shop, $feature, $data, $before) {
-            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
-            $enabled = (bool) $data['enabled'];
-            abort_if($enabled && !RaShopFeatures::states($shop)[$feature]['entitled'], 403, 'This feature is outside your plan.');
-            DB::table('ra_feature_preferences')->upsert(
-                [['ra_shop_id' => $shop, 'feature' => $feature, 'enabled' => $enabled]],
-                ['ra_shop_id', 'feature'], ['enabled']
-            );
-            $after = RaShopFeatures::states($shop);
-            $paused = array_keys(array_filter($after, fn ($st, $k) => $k !== $feature && ($before[$k]['enabled'] ?? false) && !$st['enabled'], ARRAY_FILTER_USE_BOTH));
-            $resumed = array_keys(array_filter($after, fn ($st, $k) => $k !== $feature && !($before[$k]['enabled'] ?? false) && $st['enabled'], ARRAY_FILTER_USE_BOTH));
-            DB::table('ra_audit_logs')->insert(['actor_id' => request()->user()->id, 'ra_shop_id' => $shop, 'action' => 'feature.preference_changed',
-                'details' => json_encode(['feature' => $feature, 'enabled' => (bool) $data['enabled'], 'paused' => $paused, 'resumed' => $resumed]), 'created_at' => now(), 'updated_at' => now()]);
-            return ['paused' => $paused, 'resumed' => $resumed];
-        }, 3);
+        $effect = $preferences->apply($shop, (int) $request->user()->id, [$feature => (bool) $data['enabled']]);
         $names = fn ($keys) => implode(', ', array_map(fn ($k) => RaShopFeatures::DEFINITIONS[$k]['name'], $keys));
         $msg = 'Feature preference saved.' . ($effect['paused'] ? ' Paused until it is back on: ' . $names($effect['paused']) . '. Their own settings are kept.' : '')
             . ($effect['resumed'] ? ' Back on as you left them: ' . $names($effect['resumed']) . '.' : '');

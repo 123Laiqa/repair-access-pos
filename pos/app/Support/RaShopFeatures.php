@@ -185,6 +185,17 @@ final class RaShopFeatures
         return self::applyParents($states);
     }
 
+    public static function previewPreferences(array $states, array $changes): array
+    {
+        foreach ($states as $key => &$state) {
+            $state['preferred'] = $changes[$key] ?? $state['preferred'];
+            $state['enabled'] = $state['entitled'] && $state['preferred'];
+            $state['paused_by'] = [];
+        }
+        unset($state);
+        return self::applyParents($states);
+    }
+
     /**
      * A sub-feature is paused while a feature it needs is off. Its own saved choice is untouched, so switching the
      * parent back on restores it. Repeats until stable so chains (warehouses -> stock requests -> stock) resolve.
