@@ -99,4 +99,35 @@ class RaHubController extends Controller
         return view('ra.hubs.tips', ['res' => $res, 'tips' => $shown, 'allCount' => $all->count(), 'filters' => $active,
             'options' => \App\Support\RaTipFilters::options($all), 'branches' => $branches]);
     }
+
+    /** Delivery Methods card hub (off until config ra_delivery_hub.enabled). */
+    public function delivery(Request $r)
+    {
+        abort_unless((bool) config('ra_delivery_hub.enabled'), 404);
+        $u = $this->member($r, ['owner', 'manager']);
+        $states = RaShopFeatures::states((int) $u->ra_shop_id);
+        $cards = [];
+        foreach (\App\Support\RaDeliveryMethods::CARDS as $slug => $c) {
+            if (!in_array($u->ra_role, $c['roles'], true)) continue;
+            $feature = $c['feature'];
+            $on = $feature ? ($states[$feature]['enabled'] ?? false) : ($c['needs'] ? ($states[$c['needs']]['enabled'] ?? false) : true);
+            $off = null;
+            if (!$on) $off = $feature ? 'Switched off. Turn it on to use it.' : 'Needs your shop website switched on in Manage Features.';
+            $cards[] = self::card($c['title'], $c['text'], $c['route'], [], $off) + ['slug' => $slug, 'icon' => $c['icon'],
+                'feature' => $feature, 'on' => $on,
+                // Only the owner switches features, and only ones the plan includes. Core cards have no switch.
+                'toggle' => $feature && $u->ra_role === 'owner' && ($states[$feature]['entitled'] ?? false),
+                'paused_by' => $feature ? ($states[$feature]['paused_by'] ?? []) : []];
+        }
+        return view('ra.hubs.delivery', ['cards' => $cards]);
+    }
+
+    public function deliveryGuide(Request $r, string $slug)
+    {
+        abort_unless((bool) config('ra_delivery_hub.enabled'), 404);
+        $this->member($r, ['owner', 'manager']);
+        $card = \App\Support\RaDeliveryMethods::CARDS[$slug] ?? null;
+        abort_unless($card, 404);
+        return view('ra.hubs.delivery_guide', ['card' => $card]);
+    }
 }
