@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth')->group(function () {
     Route::get('/pos/device-checks', [C::class, 'checks'])->name('ra.device-checks');
     Route::post('/pos/device-checks', [C::class, 'runCheck'])->middleware('throttle:20,1')->name('ra.device-checks.run');
+    Route::post('/pos/device-checks/format', [C::class, 'formatCheck'])->middleware('throttle:60,1')->name('ra.device-checks.format');
     Route::get('/pos/woocommerce', [C::class, 'woo'])->name('ra.woocommerce');
     Route::post('/pos/woocommerce', [C::class, 'saveWoo'])->middleware('throttle:10,1')->name('ra.woocommerce.save');
     Route::post('/pos/woocommerce/{action}', [C::class, 'wooAction'])->whereIn('action', ['test', 'start', 'pause', 'sync', 'disconnect'])

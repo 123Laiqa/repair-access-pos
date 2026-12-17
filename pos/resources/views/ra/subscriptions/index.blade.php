@@ -19,8 +19,11 @@
 <dt>Status</dt><dd>{{ $plan->cancelled_at ? 'Cancelled' : ($plan->cancel_requested_at ? 'Cancelling' : ucfirst(str_replace('_', ' ', $plan->status))) }}</dd>
 @if($v2)
 <dt>Free trial</dt><dd>{{ $date($plan->started_on) }} to {{ $date($plan->trial_ends_on) }}</dd>
-@if($next)<dt>Next payment</dt><dd id="sub-next">{{ $gbp(\App\Services\RaSubscriptions::priceFor($plan, $next[0])) }} on {{ $date($next[1]) }}, for {{ $date($next[0]) }} to {{ $date(\App\Services\RaSubscriptions::periodEnd($next[0])) }}</dd>@endif
+@if(\App\Services\RaPaidOffline::planIsOffline($plan))<dt>Payment</dt><dd id="sub-paid-offline">Paid offline. Repair Access arranges payment with you directly, and nothing is charged automatically.</dd>
+@elseif($next)<dt>Next payment</dt><dd id="sub-next">{{ $gbp(\App\Services\RaSubscriptions::priceFor($plan, $next[0])) }} on {{ $date($next[1]) }}, for {{ $date($next[0]) }} to {{ $date(\App\Services\RaSubscriptions::periodEnd($next[0], $plan)) }}</dd>@endif
 @if($plan->access_until)<dt>Access until</dt><dd>{{ $date($plan->access_until) }}</dd>@endif
+@php $accepted = \App\Services\RaSubscriptions::accepted($plan); @endphp
+@if($accepted)<dt>Terms you accepted</dt><dd id="sub-accepted-terms">{{ $accepted['text'] ?? '' }} <span class="tiny">(version {{ $accepted['version'] ?? '?' }}, accepted {{ isset($accepted['accepted_at']) ? \Carbon\Carbon::parse($accepted['accepted_at'])->timezone('Europe/London')->format('j F Y') : '' }})</span></dd>@endif
 @if($plan->pending_plan)<dt>Plan change</dt><dd>{{ $corePlans[$plan->pending_plan]['name'] ?? $plan->pending_plan }} from {{ $date($plan->pending_plan_from) }}</dd>@endif
 @endif
 </dl>

@@ -19,9 +19,9 @@ use Throwable;
  * rows cannot be read, and the storefront then falls back to its own fixed list. That keeps the
  * approved storefront intact on every shop that has not opted in.
  *
- * PARTS is stored but not published yet: the storefront has no parts catalogue until batch 2 of
- * docs/specs/trade-website-gaps-20261216.md. Saving the switch early means batch 2 only has to
- * add the catalogue, not another settings screen.
+ * PARTS is published only while RA_TRADE_PARTS_SECTION_ENABLED is on: the storefront then shows a
+ * Parts page with the trade account application, trade prices excluding VAT and pay-on-account
+ * ordering (see docs/specs/trade-website-gaps-20261216.md).
  */
 final class RaWebsiteSections
 {
@@ -34,8 +34,14 @@ final class RaWebsiteSections
         'parts' => 'Parts',
     ];
 
-    /** Sections today's storefront can actually render. Parts joins this list with batch 2. */
+    /** Sections the standard storefront always renders. */
     public const PUBLISHED = ['repair', 'buy', 'sell', 'accessories'];
+
+    /** Sections the storefront can render now: Parts joins while RA_TRADE_PARTS_SECTION_ENABLED is on. */
+    public static function published(): array
+    {
+        return RaTradeWebsite::partsEnabled() ? [...self::PUBLISHED, 'parts'] : self::PUBLISHED;
+    }
 
     public static function installed(): bool
     {
@@ -57,8 +63,9 @@ final class RaWebsiteSections
         foreach (self::SECTIONS as $key => $name) {
             $states[$key] = [
                 'name' => $name,
-                'enabled' => $rows->has($key) ? (bool) $rows->get($key) : true,
-                'published' => in_array($key, self::PUBLISHED, true),
+                // Parts is opt-in: a shop that never chose it keeps the storefront it has.
+                'enabled' => $rows->has($key) ? (bool) $rows->get($key) : $key !== 'parts',
+                'published' => in_array($key, self::published(), true),
             ];
         }
         return $states;
@@ -76,7 +83,7 @@ final class RaWebsiteSections
         if (!self::installed()) {
             throw ValidationException::withMessages(['section' => 'Website sections are not available yet.']);
         }
-        if (!$enabled && in_array($section, self::PUBLISHED, true)) {
+        if (!$enabled && in_array($section, self::published(), true)) {
             $remaining = array_filter(
                 self::states($shop),
                 static fn (array $s, string $key) => $s['published'] && $s['enabled'] && $key !== $section,
@@ -111,8 +118,8 @@ final class RaWebsiteSections
             return null;
         }
         $sections = array_values(array_filter(
-            self::PUBLISHED,
-            static fn (string $key) => !$rows->has($key) || (bool) $rows->get($key)
+            self::published(),
+            static fn (string $key) => $key === 'parts' ? (bool) $rows->get($key) : (!$rows->has($key) || (bool) $rows->get($key))
         ));
         return $sections ?: null;
     }

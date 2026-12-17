@@ -48,6 +48,21 @@ final class RaHostingAutoSetup
         return RaFrontendSites::validHost($d) ? $d : null;
     }
 
+    /**
+     * True for a registrable root domain (shop.co.uk, shop.com), false for any subdomain (demo.shop.co.uk, pos.shop.com).
+     * Signup takes root domains only, because the system makes its own subdomains on them.
+     */
+    public static function isRootDomain(?string $domain): bool
+    {
+        if ($domain === null || !RaFrontendSites::validHost($domain)) return false;
+        $labels = explode('.', $domain);
+        $n = count($labels);
+        if ($n < 2) return false;
+        $suffix2 = $labels[$n - 2].'.'.$labels[$n - 1];
+        $twoLevel = in_array($suffix2, (array) config('ra_hosting_setup.two_level_suffixes', []), true);
+        return $n === ($twoLevel ? 3 : 2);
+    }
+
     public static function posHost(string $domain): string
     {
         return config('ra_hosting_setup.pos_prefix', 'pos').'.'.$domain;
@@ -76,18 +91,19 @@ final class RaHostingAutoSetup
         $n = 0;
         foreach ($list as $raw) {
             $d = self::normaliseDomain((string) $raw);
-            if (!$d || self::ours($d)) continue;
+            if (!$d || self::ours($d) || !self::isRootDomain($d)) continue;
             $n += DB::table('ra_reseller_domains')->insertOrIgnore(['domain' => $d, 'source' => 'reseller', 'created_at' => now(), 'updated_at' => now()]);
         }
         return $n;
     }
 
-    /** Why this domain cannot be set up automatically, or null when it can. */
-    public static function problem(?string $domain, int $shopId): ?string
+    /** Why this domain cannot be set up automatically, or null when it can. $requireListed: must be in the reseller list. */
+    public static function problem(?string $domain, int $shopId, bool $requireListed = true): ?string
     {
         if ($domain === null) return 'That is not a domain name.';
         if (self::ours($domain)) return 'That domain belongs to our own hosting.';
-        if (!self::recognised($domain)) return 'That domain is not in our hosting account.';
+        if (!self::isRootDomain($domain)) return 'Use your main domain, like yourshop.co.uk, not a subdomain.';
+        if ($requireListed && !self::recognised($domain)) return 'That domain is not in our hosting account.';
         $host = self::posHost($domain);
         if (RaPortalHosts::reservedForPortal($host)) {
             $mine = DB::table(RaFrontendSites::TABLE)->where('host', $host)->where('ra_shop_id', $shopId)->exists();
@@ -95,6 +111,11 @@ final class RaHostingAutoSetup
         }
         if (Schema::hasTable('ra_storefront_domains')
             && DB::table('ra_storefront_domains')->whereIn('domain', [$domain, $host])->where('ra_shop_id', '!=', $shopId)->exists()) {
+            return 'Another shop already uses that domain.';
+        }
+        if (Schema::hasColumn('ra_hosting_setups', 'verification_status')
+            && DB::table('ra_hosting_setups')->where('domain', $domain)->where('ra_shop_id', '!=', $shopId)
+                ->whereNotIn('status', ['cancelled'])->where(fn ($q) => $q->whereNull('verification_status')->orWhere('verification_status', '!=', 'rejected'))->exists()) {
             return 'Another shop already uses that domain.';
         }
         return null;
@@ -106,7 +127,13 @@ final class RaHostingAutoSetup
      */
     public function queue(int $shopId, string $domain, ?int $signupId = null, ?int $actorId = null): ?object
     {
-        if (!self::enabled() || self::problem($domain, $shopId) !== null) return null;
+        if (!self::enabled()) return null;
+        // Pilot: while a pilot list is set, only those domains are set up automatically. Other shops keep the central POS.
+        if (!self::inPilot($domain)) return null;
+        // A WHM connection: check the shop owns the domain, then set up pos. and testweb. step by step.
+        $existing = app(RaExistingDomainSetup::class);
+        if ($existing->applies()) return $existing->start($shopId, $domain, $signupId, $actorId);
+        if (self::problem($domain, $shopId) !== null) return null;
         $host = self::posHost($domain);
         $id = DB::transaction(function () use ($shopId, $domain, $host, $signupId, $actorId) {
             $existing = DB::table('ra_hosting_setups')->where('pos_host', $host)
@@ -132,10 +159,18 @@ final class RaHostingAutoSetup
         return $this->run($id);
     }
 
+    /** True when no pilot list is set, or the domain is on it. */
+    public static function inPilot(string $domain): bool
+    {
+        $pilot = (array) config('ra_hosting_setup.pilot_domains', []);
+        return $pilot === [] || in_array(strtolower(trim($domain)), $pilot, true);
+    }
+
     /** Hands one setup to the driver. A finished setup is never run again. */
     public function run(int $setupId): object
     {
         $setup = DB::table('ra_hosting_setups')->find($setupId);
+        if (($setup->verification_status ?? null) !== null) return app(RaExistingDomainSetup::class)->advance($setupId);
         if (!in_array($setup->status, ['queued', 'waiting_for_operator', 'failed'], true)) return $setup;
         $site = DB::table(RaFrontendSites::TABLE)->find($setup->ra_frontend_site_id);
         $driver = $this->driver();

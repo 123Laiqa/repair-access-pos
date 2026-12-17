@@ -17,4 +17,13 @@ return [
     'blocked_extensions' => ['exe', 'bat', 'cmd', 'com', 'scr', 'js', 'vbs', 'msi', 'ps1', 'jar', 'sh', 'apk', 'dll', 'hta', 'lnk'],
     // Creating new mailboxes on the hosting account needs the hosting mapping and credentials: blocked.
     'provisioning_enabled' => false,
+
+    // Email Management hub (17 Dec 2026 brief): templates, auto-replies, signatures, From selector and new-address
+    // requests. Needs `enabled` as well. Off by default; while off, Business Email behaves exactly as before.
+    'management_enabled' => (bool) env('RA_EMAIL_MANAGEMENT_ENABLED', false),
+    // Mailboxes a shop may have (connected plus requested). Shown as "N of M mailboxes used".
+    'mailbox_limit' => (int) env('RA_EMAIL_MAILBOX_LIMIT', 5),
+    // Auto-replies: at most one reply to the same sender per rule in this many minutes, newest inbox messages scanned per run.
+    'auto_reply_cooldown_minutes' => 1440,
+    'auto_reply_scan_limit' => 25,
 ];

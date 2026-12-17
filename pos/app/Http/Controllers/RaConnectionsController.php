@@ -53,6 +53,22 @@ class RaConnectionsController extends Controller
         return redirect()->route('ra.device-checks')->with('check_id', $check->id);
     }
 
+    /**
+     * Free format check (brief 17 Dec, item 14): 15 digits and a valid check digit, worked out here. Nothing is sent to a provider,
+     * saved or counted towards the daily limit, and it says nothing about lost, stolen, blocked or finance status.
+     */
+    public function formatCheck(Request $r)
+    {
+        abort_unless(Checks::available(), 403);
+        $this->shopUser($r, ['owner', 'manager', 'staff']);
+        $d = $r->validate(['format_imei' => 'required|string|max:30']);
+        $digits = preg_replace('/[\s-]+/', '', $d['format_imei']);
+        $ok = Checks::normalise($d['format_imei']) !== null;
+        $why = $ok ? null : (preg_match('/^\d{15}$/', $digits) ? 'The last digit (check digit) does not match, so it was probably typed or read wrongly.'
+            : 'An IMEI has exactly 15 digits. This one has '.strlen(preg_replace('/\D/', '', $digits)).(preg_match('/\D/', $digits) ? ' digits and other characters.' : ' digits.'));
+        return redirect()->route('ra.device-checks')->with('format_check', ['ok' => $ok, 'why' => $why])->withInput(['format_imei' => $d['format_imei']]);
+    }
+
     public function woo(Request $r)
     {
         abort_unless(Woo::available(), 403);

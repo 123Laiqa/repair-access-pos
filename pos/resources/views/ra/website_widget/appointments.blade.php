@@ -3,11 +3,24 @@
 @section('topbar','Appointment settings')
 @section('content')
 <div class="page-head"><div><div class="eyebrow">BOOKINGS</div><h1>Appointment settings</h1>
-<p class="muted">Close days to online bookings, cap bookings per day and send reminder emails the day before.</p></div></div>
+<p class="muted">See each branch’s weekly hours, close days to online bookings, cap bookings per day and send reminder emails the day before.</p></div></div>
 @if(session('status'))<div class="alert success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="alert error">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 @if($clashes)<div class="alert warning"><strong>Bookings on closed days.</strong> Please contact these customers to move them:
 <ul>@foreach($clashes as $c)<li>{{ \Carbon\Carbon::parse($c['date'])->format('D j M') }} {{ $c['time'] }}: {{ $c['customer'] }} ({{ $c['reference'] }})</li>@endforeach</ul></div>@endif
+<div class="card" id="weekly-hours"><h2>Opening hours</h2>
+<p class="muted">Online booking slots follow each branch’s weekly hours. Closed days and the daily limit below apply on top of these.</p>
+@foreach($branches as $b)
+<h3 style="margin:14px 0 6px">{{ $b->name }}</h3>
+@if(!empty($hours[$b->id]))
+<table class="table" style="max-width:420px"><tbody>
+@foreach($hours[$b->id] as $day)<tr><th scope="row" style="width:130px">{{ $day['day'] }}</th>
+<td>@if($day['closed'] || !$day['opens'] || !$day['closes'])<span class="muted">Closed</span>@else{{ $day['opens'] }} to {{ $day['closes'] }}@endif</td></tr>@endforeach
+</tbody></table>
+@else<p class="muted">No weekly hours set for this branch yet, so it shows no online booking times.</p>@endif
+@if($isOwner && \Illuminate\Support\Facades\Route::has('ra.website.settings.branches.edit'))<a class="btn soft" href="{{ route('ra.website.settings.branches.edit', $b->id) }}">Edit hours for {{ $b->name }}</a>
+@elseif(!$isOwner)<small>The shop owner can change these hours.</small>@endif
+@endforeach</div>
 <div class="card"><h2>Reminder emails</h2>
 @if($isOwner)<form method="POST" action="{{ route('ra.appointments.reminders') }}">@csrf
 <label class="check-row"><input type="hidden" name="reminders_enabled" value="0"><input type="checkbox" name="reminders_enabled" value="1" @checked($settings->reminders_enabled)> Email customers before their appointment</label>

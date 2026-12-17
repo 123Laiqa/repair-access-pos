@@ -19,6 +19,12 @@
 <div class="field"><label for="customer-email">Email</label><input id="customer-email" name="email" type="email" value="{{ old('email', $customer->email) }}" maxlength="255"></div>
 <div class="field"><label for="customer-address">Address (optional)</label><textarea id="customer-address" name="address" maxlength="2000" rows="3">{{ old('address', $customer->address) }}</textarea></div>
 <div class="field"><label for="customer-notes">Notes</label><textarea id="customer-notes" name="notes" maxlength="2000" rows="3">{{ old('notes', $customer->notes) }}</textarea></div>
+@if(\App\Services\RaCustomerRecords::sourcesAvailable())
+<div class="field" id="customer-source"><span class="label">Customer source</span>
+@if(!empty($customer->first_source))<p><b>{{ \App\Services\RaCustomerRecords::sourceLabel($customer->first_source) }}</b>@if($customer->first_source_recorded_at)<span class="table-sub"> · recorded {{ \Illuminate\Support\Carbon::parse($customer->first_source_recorded_at)->format('j M Y') }}</span>@endif</p><p class="tiny">This is how the customer first came to the shop. It stays the same on later visits, bookings and sales.</p>
+@else<p><b>Unknown</b></p><label for="customer-source-select" class="tiny">If you know how they first found you, choose it once:</label><select id="customer-source-select" name="customer_source"><option value="">Unknown</option>@foreach(\App\Services\RaCustomerRecords::STAFF_SOURCES as $value => $label)<option value="{{ $value }}" @selected(old('customer_source') === $value)>{{ $label }}</option>@endforeach</select>
+@endif</div>
+@endif
 </div><div class="actions"><button class="btn">Save changes</button><button class="btn soft" formaction="{{ route('ra.customer-records.review') }}">Review matching contacts</button></div>
 </form></section>
 @if($matches->total())

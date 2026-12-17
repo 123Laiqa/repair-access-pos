@@ -4,10 +4,19 @@
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">Business Email</div><h1>{{ ['new'=>'Write email','reply'=>'Reply','replyall'=>'Reply all','forward'=>'Forward'][$mode] }}</h1><p class="sub">From {{ $mb->display_name ? $mb->display_name.' <'.$mb->email.'>' : $mb->email }}</p></div></div>
 @include('ra.business_email._tabs', ['folder' => 'compose', 'canSend' => true])
+@if(($mgmt ?? false) && $templates)
+<form method="get" action="{{ route('ra.email.compose',$mb->id) }}" class="card" style="display:flex;gap:8px;align-items:end">
+<input type="hidden" name="mode" value="{{ $mode }}"><input type="hidden" name="folder" value="{{ $folder }}">@if($uid)<input type="hidden" name="uid" value="{{ $uid }}">@endif
+<div style="flex:1"><label for="template">Use a template</label><select id="template" name="template"><option value="">Choose a template</option>
+@foreach($templates as $t)<option value="{{ $t['ref'] }}" @selected($templateRef===$t['ref'])>{{ $t['name'] }}{{ $t['source']==='shop' ? ' (yours)' : '' }}</option>@endforeach</select>
+<span class="tiny">This replaces what you have typed. Fill in anything shown in [square brackets] before sending.</span></div><button class="btn light" type="submit">Insert</button></form>
+@endif
 <form method="post" action="{{ route('ra.email.send',$mb->id) }}" enctype="multipart/form-data" class="card">@csrf
 <input type="hidden" name="client_token" value="{{ old('client_token',$token) }}"><input type="hidden" name="mode" value="{{ $mode }}">
 <input type="hidden" name="folder" value="{{ $folder }}"><input type="hidden" name="uid" value="{{ $uid }}">@if($draftId)<input type="hidden" name="draft_id" value="{{ $draftId }}">@endif
 <div style="display:grid;gap:12px">
+@if(($mgmt ?? false) && $fromBoxes->count() > 1)<div><label for="from_mailbox">From</label><select id="from_mailbox" name="from_mailbox">
+@foreach($fromBoxes as $b)<option value="{{ $b->id }}" @selected((int) old('from_mailbox',$mb->id)===$b->id)>{{ $b->display_name ? $b->display_name.' <'.$b->email.'>' : $b->email }}</option>@endforeach</select></div>@endif
 <div><label for="to">To</label><input id="to" name="to" value="{{ old('to',$pre['to']) }}" placeholder="name@example.com, another@example.com" autocomplete="off"></div>
 <div><label for="cc">Cc</label><input id="cc" name="cc" value="{{ old('cc',$pre['cc']) }}" autocomplete="off"></div>
 <div><label for="subject">Subject</label><input id="subject" name="subject" maxlength="250" value="{{ old('subject',$pre['subject']) }}"></div>

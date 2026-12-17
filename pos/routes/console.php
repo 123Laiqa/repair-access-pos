@@ -201,3 +201,39 @@ Artisan::command('ra:theme-holds-expire', function () {
 \Illuminate\Support\Facades\Schedule::call(function () {
     \Illuminate\Support\Facades\DB::table('ra_ai_feature_requests')->where('expires_at', '<=', now())->delete();
 })->name('ra-ai-feature-chat-expiry')->everyTenMinutes();
+
+// Signup for existing domains: re-checks ownership proof, DNS and certificates. Does nothing while auto-setup is off.
+\Illuminate\Support\Facades\Schedule::command('ra:hosting-setup')->everyFifteenMinutes()->withoutOverlapping(30);
+
+// Device buying & selling prices: opt-in recurring rules. Does nothing while RA_REFERENCE_PRICES_ENABLED is off.
+Artisan::command('ra:device-prices-recurring', function () {
+    if (!\App\Services\DevicePricing\RaReferencePrices::enabled()) { $this->info('Reference prices are off.'); return 0; }
+    foreach (app(\App\Services\DevicePricing\RaDevicePricing::class)->runRecurring() as $line) $this->line($line);
+    return 0;
+})->purpose('Apply opt-in recurring device price rules (pauses on stale references)');
+\Illuminate\Support\Facades\Schedule::command('ra:device-prices-recurring')->dailyAt('06:15')->withoutOverlapping(30);
+
+// Load the released-device list as draft master catalogue entries (nothing is published).
+Artisan::command('ra:device-catalogue-load', function () {
+    if (!\App\Services\DevicePricing\RaReferencePrices::enabled()) { $this->info('Reference prices are off.'); return 0; }
+    $n = app(\App\Services\DevicePricing\RaReferencePrices::class)->seedCatalogue();
+    $this->info("{$n['created']} new draft entries, {$n['filled']} filled.");
+    return 0;
+})->purpose('Load the released-device list as draft master catalogue entries');
+
+// Email Management: opt-in auto-replies. Only scheduled when Business Email and Email Management are both switched on.
+if (config('ra_business_email.enabled') && config('ra_business_email.management_enabled')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:email-auto-replies')->everyFiveMinutes()->withoutOverlapping(15);
+}
+
+// Website live chat: hand back AI answers that timed out and remove conversations past the retention period.
+// Does nothing while RA_LIVE_CHAT_ENABLED is off.
+Artisan::command('ra:live-chat-maintain', function () {
+    if (!\App\Services\RaLiveChat::enabled()) { $this->info('Live chat is switched off. Nothing changed.'); return 0; }
+    $chat = app(\App\Services\RaLiveChat::class);
+    $this->info('Handed '.$chat->expireClaims().' timed-out automated answer(s) to the team; removed '.$chat->purge().' old conversation(s).');
+    return 0;
+})->purpose('Hand timed-out automated chat answers to staff and remove old conversations');
+if (config('ra_live_chat.enabled')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:live-chat-maintain')->everyMinute()->withoutOverlapping(5);
+}

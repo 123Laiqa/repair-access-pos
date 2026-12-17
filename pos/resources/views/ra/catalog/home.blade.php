@@ -7,6 +7,9 @@
 @if(\App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'shared-catalogue'))
 <a class="card" href="{{ route('ra.master.available') }}"><h2>Shared device catalogue →</h2><p>Browse published models and enable them for your shop.</p></a>
 @endif
+@if(\App\Services\DevicePricing\RaReferencePrices::enabled() && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'device-pricing') && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))
+<a class="card" href="{{ route('ra.device-pricing') }}"><h2>£ Device buying &amp; selling prices →</h2><p>Set buyback offers and selling prices beside reference prices, preview changes and undo them.</p></a>
+@endif
 <a class="card" href="{{ route('ra.category.manager') }}"><h2>▧ Category Images →</h2><p>Add optional thumbnails to categories and subcategories.</p></a>
 <a class="card" href="{{ route('ra.catalog2.library') }}"><h2>▣ Device Types, Brands & Models →</h2><p>Manage the device hierarchy once, for all store operations.</p></a>
 <a class="card" href="{{ route('ra.catalog2.repairs') }}"><h2>⚒ Repair Services →</h2><p>Add model-specific repair services and prices using the existing repair catalogue.</p></a>

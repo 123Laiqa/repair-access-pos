@@ -52,3 +52,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .maintabs .active{color:#fff}
 .feature.dark .eyebrow,.darkcard .eyebrow{color:var(--logo-accent)}
 .feature.dark p{color:rgba(255,255,255,.82)}
+/* Trade Parts page (shown when the shop publishes Parts): list and trade price table in the design's colours. */
+retail-trade [data-parts]{list-style:none;margin:0;padding:0;gap:0}
+retail-trade [data-parts] li{padding:12px 0;border-bottom:1px solid var(--line)}
+retail-trade [data-parts] li:last-child{border-bottom:0}
+retail-trade [data-parts] small{color:var(--muted)}
+retail-trade input[type=search]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:var(--r-btn);background:var(--surface);color:var(--ink);font:inherit}
+retail-trade table{width:100%;border-collapse:collapse}
+retail-trade th{text-align:left;font-size:13px;color:var(--muted);border-bottom:2px solid var(--green);padding:8px 6px}
+retail-trade td{border-bottom:1px solid var(--line);padding:9px 6px}

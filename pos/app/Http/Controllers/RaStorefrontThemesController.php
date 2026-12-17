@@ -86,7 +86,7 @@ final class RaStorefrontThemesController extends Controller
         $banner = '<div role="note" style="position:fixed;z-index:9999;left:0;right:0;bottom:0;background:#fff4df;color:#7a5508;font:13px/1.4 system-ui,sans-serif;text-align:center;padding:6px 10px;border-top:1px solid #f1dcae">'
             .'Private preview of “'.e($t['name']).'” with your shop’s details. Orders and requests are switched off here.</div>';
         $html = preg_replace('~<body([^>]*)>~', '<body$1>'.$banner, $html, 1);
-        $html = preg_replace('~<head([^><meta charset="utf-8">]*)>~', '<head$1><meta name="robots" content="noindex,nofollow">', $html, 1);
+        $html = preg_replace('~<head([^>]*)>~', '<head$1><meta name="robots" content="noindex,nofollow">', $html, 1);
         // Theme Shop: the shop's one branding draft is applied to every theme it previews.
         if (RaThemeShop::enabled()) $html = self::withBranding($html, RaThemeShop::css($t, RaThemeShop::branding($shop)));
         return response($html)->header('Content-Type', 'text/html; charset=UTF-8')->header('X-Robots-Tag', 'noindex, nofollow')

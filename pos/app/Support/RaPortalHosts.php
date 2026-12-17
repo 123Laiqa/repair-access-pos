@@ -59,7 +59,7 @@ final class RaPortalHosts
      */
     public static function customerLinkPath(Request $request): bool
     {
-        return $request->is('newsletter/unsubscribe/*', 'trade-invite/*');
+        return $request->is('newsletter/unsubscribe/*', 'trade-invite/*', 'giveaway/*');
     }
 
     public static function accountPagesOnPortalHosts(): bool
@@ -206,12 +206,12 @@ final class RaPortalHosts
 
     /**
      * Machine endpoints that sit outside api/v1 and belong to no portal: the Zapier app's API and Meta's
-     * WhatsApp webhook. Both are called by another system, carry no session, and keep their own feature
+     * WhatsApp webhook, and the live chat AI worker. All are called by another system, carry no session, and keep their own feature
      * gate and token or signature check, so the only question the split raises is which host answers them.
      */
     public static function machineEndpointPath(Request $request): bool
     {
-        return $request->is('api/zapier/v1/*', 'hooks/whatsapp');
+        return $request->is('api/zapier/v1/*', 'hooks/whatsapp', 'api/live-chat/ai/*');
     }
 
     /** The staff portal host, or '' when it is unset or malformed. */
@@ -244,11 +244,17 @@ final class RaPortalHosts
 
     /**
      * The https base of the static sales site, when this request is not already on it.
-     * Null when RA_PUBLIC_SITE_HOST is unset, malformed, or is the host being served.
+     * Null when neither RA_PUBLIC_SITE_HOST nor the Super Admin sales website address is set, when it is
+     * malformed, or when it is the host being served.
      */
     public static function salesSiteBase(?Request $request = null): ?string
     {
         $host = strtolower(trim((string) config('ra_portals.public_site_host')));
+        if ($host === '') {
+            // Super Admin → Company & legal details → Sales website address, so the sign-up pages' links
+            // can be fixed without a server setting. The environment value still wins when it is set.
+            $host = \App\Services\RaCompanyDetails::salesSiteHost();
+        }
         if ($host === '' || !str_contains($host, '.')
             || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
             return null;

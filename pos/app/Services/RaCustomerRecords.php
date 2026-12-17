@@ -25,6 +25,33 @@ final class RaCustomerRecords
     ];
     public const DECISIONS = ['granted' => 'Agreed', 'declined' => 'Declined', 'withdrawn' => 'Withdrawn'];
     public const METHODS = ['in_person' => 'In person', 'telephone' => 'Telephone', 'written' => 'Written confirmation'];
+    /** Sources staff may choose when they know how the customer first found the shop. */
+    public const STAFF_SOURCES = ['walk_in' => 'Walk-in', 'phone' => 'Phone call', 'referral' => 'Referral',
+        'social' => 'Social media', 'advert' => 'Advert', 'other' => 'Other'];
+    /** Set only by code that has verified the channel, never from a form. */
+    public const VERIFIED_SOURCES = ['website' => 'Website', 'app' => 'App'];
+
+    public static function sourcesAvailable(): bool
+    {
+        return Schema::hasTable('ra_customers') && Schema::hasColumn('ra_customers', 'first_source');
+    }
+
+    public static function sourceLabel(?string $source): string
+    {
+        return self::STAFF_SOURCES[$source] ?? self::VERIFIED_SOURCES[$source] ?? 'Unknown';
+    }
+
+    /**
+     * Record that a customer first came through the shop's website or app. Call this only after the
+     * channel itself is verified (a signed-in storefront or app account). An existing first source,
+     * staff-chosen or verified, is never replaced.
+     */
+    public function markVerifiedSource(int $shop, int $customerId, string $source): bool
+    {
+        if (!isset(self::VERIFIED_SOURCES[$source]) || !self::sourcesAvailable()) return false;
+        return DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customerId)
+            ->whereNull('first_source')->update(['first_source' => $source, 'first_source_recorded_at' => now()]) > 0;
+    }
 
     public function canManage(Request $request): bool
     {
@@ -90,13 +117,15 @@ final class RaCustomerRecords
             'duplicate_review' => 'nullable|string|max:6000',
             'duplicate_confirmed' => 'nullable|boolean',
             'duplicate_reason' => 'nullable|string|max:1000',
+            'customer_source' => ['nullable', Rule::in(array_keys(self::STAFF_SOURCES))],
         ])->validate();
     }
 
     private function customers(int $shop, bool $lock = false)
     {
         $query = DB::table('ra_customers')->where('ra_shop_id', $shop)->orderBy('id')
-            ->select(['id', 'ra_shop_id', 'name', 'phone', 'email', 'notes', 'address', 'created_at', 'updated_at']);
+            ->select(array_merge(['id', 'ra_shop_id', 'name', 'phone', 'email', 'notes', 'address', 'created_at', 'updated_at'],
+                self::sourcesAvailable() ? ['first_source', 'first_source_recorded_at'] : []));
         if ($lock) $query->lockForUpdate();
         return $query->get();
     }
@@ -170,6 +199,7 @@ final class RaCustomerRecords
         ], JSON_THROW_ON_ERROR));
         return ['customer' => $customer, 'proposed' => $proposed, 'matches' => $matches,
             'review' => $review, 'customerVersion' => $version,
+            'customerSource' => $options['customer_source'] ?? null,
             'requestKey' => $options['customer_request_key'] ?? (string) Str::uuid()];
     }
 
@@ -238,7 +268,8 @@ final class RaCustomerRecords
             'actor' => (int) $request->user()->id, 'customer' => $id, 'data' => $data,
             'version' => $options['customer_version'] ?? null,
             'duplicate_confirmed' => (bool) ($options['duplicate_confirmed'] ?? false),
-            'duplicate_reason' => $options['duplicate_reason'] ?? null]);
+            'duplicate_reason' => $options['duplicate_reason'] ?? null,
+            'source' => $options['customer_source'] ?? null]);
 
         return DB::transaction(function () use ($request, $shop, $id, $data, $options, $key, $hash) {
             $this->lockShop($shop);
@@ -265,18 +296,24 @@ final class RaCustomerRecords
             $needsReview = $matches && (!$customer || $this->contacts($before) !== $this->contacts($proposed));
             if ($needsReview) $this->verifyReview($request, $shop, $customer, $proposed, $matches, $options);
 
+            // The first source is written once: on creation, or later only while it is still Unknown.
+            $source = !empty($options['customer_source']) && self::sourcesAvailable()
+                && (!$customer || empty($customer->first_source)) ? $options['customer_source'] : null;
+            $sourceColumns = $source ? ['first_source' => $source, 'first_source_recorded_at' => now()] : [];
             if ($customer) {
                 DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $id)
                     ->update($proposed + ['updated_at' => now()]);
+                if ($source) DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $id)
+                    ->whereNull('first_source')->update($sourceColumns);
             } else {
-                $id = (int) DB::table('ra_customers')->insertGetId($proposed + [
+                $id = (int) DB::table('ra_customers')->insertGetId($proposed + $sourceColumns + [
                     'ra_shop_id' => $shop, 'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
             $event = $this->append($request, $shop, $id, $key, $hash, [
                 'event' => $customer ? 'customer.updated' : 'customer.created',
                 'reason' => $needsReview ? trim($options['duplicate_reason']) : null,
-                'details' => ['before' => $before, 'after' => $proposed,
+                'details' => ['before' => $before, 'after' => $proposed] + ($source ? ['first_source' => $source] : []) + [
                     'reviewed_duplicate_ids' => $needsReview ? array_map(fn ($match) => (int) $match['customer']->id, $matches) : []],
             ]);
             if ($customer) {

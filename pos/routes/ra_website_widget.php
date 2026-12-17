@@ -19,6 +19,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pos/labels', [C::class, 'labels'])->name('ra.labels');
     Route::post('/pos/labels/print', [C::class, 'printLabels'])->middleware('throttle:30,1')->name('ra.labels.print');
+    Route::post('/pos/labels/presets', [C::class, 'saveLabelPreset'])->middleware('throttle:30,1')->name('ra.labels.presets.save');
+    Route::post('/pos/labels/presets/{id}/delete', [C::class, 'deleteLabelPreset'])->whereNumber('id')->middleware('throttle:30,1')->name('ra.labels.presets.delete');
 });
 
 // Widget pages open inside the shop's own website, where browsers don't send our session cookie,

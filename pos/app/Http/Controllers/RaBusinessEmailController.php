@@ -27,7 +27,9 @@ final class RaBusinessEmailController extends Controller
         abort_unless(RaBusinessEmail::member($u), 403);
         $boxes = $this->mail->mailboxesFor($u);
         abort_unless($u->ra_role === 'owner' || $boxes->isNotEmpty(), 403, 'No mailbox has been shared with you yet.');
-        return view('ra.business_email.index', ['boxes' => $boxes, 'owner' => $u->ra_role === 'owner']);
+        $mgmt = \App\Services\RaEmailManagement::enabled();
+        return view('ra.business_email.index', ['boxes' => $boxes, 'owner' => $u->ra_role === 'owner', 'mgmt' => $mgmt,
+            'usage' => $mgmt ? \App\Services\RaEmailManagement::usage((int) $u->ra_shop_id) : null]);
     }
 
     public function connectForm(Request $r)
@@ -118,7 +120,8 @@ final class RaBusinessEmailController extends Controller
     public function compose(Request $r, int $mb)
     {
         $box = $this->mail->access($r->user(), $mb, true);
-        $q = $r->validate(['mode' => 'nullable|in:new,reply,replyall,forward', 'folder' => 'nullable|in:inbox,sent', 'uid' => 'nullable|integer|min:1', 'draft' => 'nullable|integer']);
+        $q = $r->validate(['mode' => 'nullable|in:new,reply,replyall,forward', 'folder' => 'nullable|in:inbox,sent', 'uid' => 'nullable|integer|min:1', 'draft' => 'nullable|integer',
+            'template' => 'nullable|string|max:80']);
         $mode = $q['mode'] ?? 'new';
         $pre = ['to' => '', 'cc' => '', 'subject' => '', 'body' => '', 'attachments' => []];
         $draftId = null;
@@ -131,9 +134,27 @@ final class RaBusinessEmailController extends Controller
             abort_unless(!empty($q['uid']), 404);
             $pre = $this->mail->prefill($r->user(), $mb, $mode, $q['folder'] ?? 'inbox', (int) $q['uid']);
         }
+        $extra = ['mgmt' => false, 'fromBoxes' => collect(), 'templates' => [], 'templateRef' => null];
+        if (\App\Services\RaEmailManagement::enabled()) {
+            $mgmt = app(\App\Services\RaEmailManagement::class);
+            $lib = app(\App\Services\RaEmailTemplates::class);
+            $extra = ['mgmt' => true, 'fromBoxes' => $mode === 'new' ? $mgmt->sendable($r->user()) : collect(),
+                'templates' => $lib->list((int) $r->user()->ra_shop_id), 'templateRef' => null];
+            if (!empty($q['template'])) {
+                // "Use a template": insert the rendered text; anything the POS cannot fill in shows as [placeholder] to complete.
+                $t = $lib->find((int) $r->user()->ra_shop_id, (string) $q['template']);
+                $out = \App\Services\RaEmailTemplates::render($t, \App\Services\RaEmailTemplates::shopValues((int) $r->user()->ra_shop_id)
+                    + ['staff_name' => (string) $r->user()->name, 'signature' => (string) ($mgmt->signature($r->user(), $box->id) ?? '')], 'marker');
+                if ($out['subject'] !== '' && $mode === 'new') $pre['subject'] = $out['subject'];
+                $pre['body'] = $out['text'].($pre['body'] !== '' ? "\n".$pre['body'] : '');
+                $extra['templateRef'] = $t['ref'];
+            } elseif (!$draftId && ($sig = $mgmt->signature($r->user(), $box->id))) {
+                $pre['body'] = ($mode === 'new' ? "\n\n" : '')."\n-- \n".$sig.$pre['body'];
+            }
+        }
         return view('ra.business_email.compose', ['mb' => $box, 'mode' => $mode, 'folder' => $q['folder'] ?? 'inbox', 'uid' => $q['uid'] ?? null,
             'pre' => $pre, 'draftId' => $draftId, 'token' => Str::random(40), 'drafts' => $this->mail->drafts($r->user(), $mb),
-            'maxFiles' => (int) config('ra_business_email.max_attachments', 5)]);
+            'maxFiles' => (int) config('ra_business_email.max_attachments', 5)] + $extra);
     }
 
     public function send(Request $r, int $mb)
@@ -146,8 +167,22 @@ final class RaBusinessEmailController extends Controller
             $id = $this->mail->saveDraft($r->user(), $mb, $in);
             return redirect()->route('ra.email.compose', [$mb, 'draft' => $id])->with('message', 'Draft saved. Attachments are added when you send.');
         }
-        $this->mail->send($r->user(), $mb, $in, (array) $r->file('attachments', []));
-        return redirect()->route('ra.email.folder', [$mb, 'inbox'])->with('message', 'Email sent.');
+        // From selector (Email Management, new emails only): send from another mailbox this person may send from.
+        // The send re-checks access to that mailbox; the draft saved under this mailbox is removed once sent.
+        $target = $mb;
+        if (\App\Services\RaEmailManagement::enabled() && ($in['mode'] ?? 'new') === 'new' && filled($r->input('from_mailbox'))) {
+            $target = (int) $r->input('from_mailbox');
+        }
+        if ($target !== $mb) {
+            $this->mail->access($r->user(), $target, true);
+            $draftId = $in['draft_id'] ?? null;
+            unset($in['draft_id']);
+            $this->mail->send($r->user(), $target, $in, (array) $r->file('attachments', []));
+            if (filled($draftId)) $this->mail->deleteDraft($r->user(), $mb, (int) $draftId);
+        } else {
+            $this->mail->send($r->user(), $mb, $in, (array) $r->file('attachments', []));
+        }
+        return redirect()->route('ra.email.folder', [$target, 'inbox'])->with('message', 'Email sent.');
     }
 
     public function deleteDraft(Request $r, int $mb, int $draft)

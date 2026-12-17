@@ -27,13 +27,30 @@
                 <option value="both" @selected(old('business_mode')==='both')>Both retail and trade</option>
             </select>
         </div>
+        @if(\App\Services\RaStarterMenus::available())
+        <div class="field" data-trade-focus @if(!in_array(old('business_mode'), ['trade','both'], true)) hidden @endif>
+            <label for="trade_focus">What do you mainly sell to other businesses?</label>
+            <select id="trade_focus" name="trade_focus">
+                <option value="parts" @selected(old('trade_focus','parts')==='parts')>Parts and accessories</option>
+                <option value="devices" @selected(old('trade_focus')==='devices')>Phones and other devices</option>
+            </select>
+            <div class="hint">This sets up your first menu and stock pages. You can change what you sell later.</div>
+        </div>
+        <script>(function(){var m=document.getElementById('business_mode'),f=document.querySelector('[data-trade-focus]');if(!m||!f)return;m.addEventListener('change',function(){f.hidden=m.value==='retail';});})();</script>
+        @endif
         <div class="row2">
             <div class="field"><label for="owner_name">Your name</label><input id="owner_name" name="owner_name" value="{{ old('owner_name') }}" required maxlength="100" autocomplete="name"></div>
             <div class="field"><label for="phone">Phone (optional)</label><input id="phone" name="phone" value="{{ old('phone') }}" maxlength="40" autocomplete="tel" inputmode="tel"></div>
         </div>
         @if(\App\Services\RaHostingAutoSetup::enabled())
-        <div class="field" id="domain-field"><label for="domain">Your domain, if you have one with us (optional)</label><input id="domain" name="domain" value="{{ old('domain') }}" maxlength="190" autocomplete="url" inputmode="url" placeholder="yourshop.co.uk" aria-describedby="domain-hint"></div>
-        <div class="hint" id="domain-hint">If your domain is already hosted with us, we set up your POS at pos.yourshop.co.uk. You can still use POS straight away on our address.</div>
+        @if(\App\Services\Domains\RaEnom::signupOpen())
+        <fieldset class="field" id="domain-choice"><legend>Domain</legend>
+            <label><input type="radio" name="domain_choice" value="existing" @checked(old('domain_choice', 'existing') === 'existing')> I already have a domain</label>
+            <label><input type="radio" name="domain_choice" value="new" @checked(old('domain_choice') === 'new')> I want a new domain</label>
+        </fieldset>
+        @endif
+        <div class="field" id="domain-field"><label for="domain">Your shop's domain (optional)</label><input id="domain" name="domain" value="{{ old('domain') }}" maxlength="190" autocomplete="url" inputmode="url" placeholder="yourshop.co.uk" aria-describedby="domain-hint"></div>
+        <div class="hint" id="domain-hint">If your domain is hosted with us, we check it belongs to your shop, then set up your POS at pos.yourshop.co.uk and a test website at testweb.yourshop.co.uk. Your current website and email stay as they are. You can use POS straight away on our address.</div>
         @endif
         @if(\App\Services\RaShopVerification::enabled())
         <div class="row2" id="verify-fields">
@@ -47,7 +64,7 @@
             <div class="field"><label for="password">Password (12+ characters)</label><input id="password" name="password" type="password" required minlength="12" autocomplete="new-password"></div>
             <div class="field"><label for="password_confirmation">Confirm password</label><input id="password_confirmation" name="password_confirmation" type="password" required minlength="12" autocomplete="new-password"></div>
         </div>
-        <label class="check"><input type="checkbox" name="terms" value="1" @checked(old('terms'))><span>@if($adv)I agree to the trial terms: 30 days free; {{ $price }} collected on {{ $adv['first_collect']->format('j F Y') }} in advance for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }}, then {{ $price }} for each following 30 days, collected 10 days before each period, until I cancel with 30 days' notice. Cancelling by {{ $adv['no_charge_until']->format('j F Y') }} costs nothing; cancelling by {{ $adv['trial_end']->format('j F Y') }} refunds the advance payment.@else I agree to the trial terms: one month free, then {{ $price }} a month for the POS plan, charged monthly until I cancel. I can cancel before my first payment and pay nothing.@endif</span></label>
+        <label class="check"><input type="checkbox" name="terms" value="1" @checked(old('terms'))><span>@if($adv)I agree to the trial terms: 30 days free; {{ $price }} collected on {{ $adv['first_collect']->format('j F Y') }} in advance for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }}, then {{ $price }} for each following 30 days, collected 10 days before each period, until I cancel with 30 days' notice. Cancelling by {{ $adv['no_charge_until']->format('j F Y') }} costs nothing; cancelling by {{ $adv['trial_end']->format('j F Y') }} refunds the advance payment.@else I agree to the trial terms: one month free, then {{ $price }} a month for the POS plan, charged monthly until I cancel. I can cancel before my first payment and pay nothing.@endif I also agree to the <a href="{{ route('ra.legal.terms') }}" target="_blank" rel="noopener" id="terms-link">Terms of service</a> and have read the <a href="{{ route('ra.legal.privacy') }}" target="_blank" rel="noopener" id="privacy-link">Privacy policy</a>.</span></label>
         <button class="btn big" type="submit" style="width:100%">Continue</button>
     </form>
     <p class="small" style="margin-top:16px">Already have an account? <a href="{{ route('ra.login') }}">Sign in</a></p>

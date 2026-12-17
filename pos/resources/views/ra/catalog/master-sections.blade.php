@@ -31,6 +31,7 @@
     <a href="{{ route('ra.master.manage', ['section' => 'all']) }}">Manage series and all entries</a>
     @if(\App\Services\RaPriceDrafts::enabled())<a class="btn soft" href="{{ route('ra.price-drafts') }}">Price drafts</a> <a class="btn soft" href="{{ route('ra.admin.stock-preview') }}">Stock preview</a>@endif
     @if(\App\Services\RaStockDrafts::enabled())<a class="btn soft" href="{{ route('ra.stock-drafts') }}">Stock drafts</a>@endif
+    @if(\App\Services\DevicePricing\RaReferencePrices::enabled())<a class="btn soft" href="{{ route('ra.reference-prices') }}">Device details &amp; reference prices</a>@endif
 </nav>
 @if($errors->any())
     <p role="alert">{{ $errors->first() }}</p>

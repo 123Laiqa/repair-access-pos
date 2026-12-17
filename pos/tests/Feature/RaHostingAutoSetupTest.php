@@ -126,9 +126,13 @@ class RaHostingAutoSetupTest extends TestCase
         $other = DB::table('ra_shops')->value('id');
         DB::table(RaFrontendSites::TABLE)->insert(['host' => 'pos.synthetic-shop.example', 'slug' => 'pos-synthetic-shop-example', 'ra_shop_id' => $other,
             'secret' => 'x', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
-        $this->signUp(['domain' => 'synthetic-shop.example', 'email' => 'second@example.test', 'slug' => 'second-shop', 'shop_name' => 'Second Shop']);
+        // 17 Dec release review: a domain another shop already uses is refused at signup, so no second shop is created.
+        $shops = DB::table('ra_shops')->count();
+        $this->post('/start-trial', ['domain' => 'synthetic-shop.example', 'email' => 'second@example.test', 'slug' => 'second-shop', 'shop_name' => 'Second Shop',
+            'business_mode' => 'retail', 'owner_name' => 'Sam Sample', 'password' => 'a-long-test-password', 'password_confirmation' => 'a-long-test-password',
+            'terms' => '1'])->assertSessionHasErrors('domain');
         $this->assertSame(0, DB::table('ra_hosting_setups')->count());
-        $this->assertSame(2, DB::table('ra_shops')->count());
+        $this->assertSame($shops, DB::table('ra_shops')->count());
     }
 
     public function test_off_by_default_nothing_is_recorded_and_the_field_is_hidden(): void

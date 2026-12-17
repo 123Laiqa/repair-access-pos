@@ -50,7 +50,7 @@ final class RaStorefrontPreviewController extends Controller
         ]);
         $banner = '<div role="note" style="position:fixed;z-index:9999;left:0;right:0;bottom:0;background:#fff4df;color:#7a5508;font:13px/1.4 system-ui,sans-serif;text-align:center;padding:6px 10px;border-top:1px solid #f1dcae">Staging preview of the storefront. Sample data only: no payments are taken.</div>';
         $html = preg_replace('~<body([^>]*)>~', '<body$1>'.$banner, $html, 1);
-        $html = str_replace('<head><meta charset="utf-8">', '<head><meta name="robots" content="noindex,nofollow">', $html);
+        $html = str_replace('<head>', '<head><meta name="robots" content="noindex,nofollow">', $html);
         StorefrontTenant::reset();
         return response($html)->header('Content-Type', 'text/html; charset=UTF-8')->header('X-Robots-Tag', 'noindex, nofollow')
             ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff')->header('Referrer-Policy', 'same-origin')

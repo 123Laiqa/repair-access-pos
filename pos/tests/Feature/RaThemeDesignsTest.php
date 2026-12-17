@@ -77,4 +77,42 @@ class RaThemeDesignsTest extends TestCase
         $this->actingAs($owner)->get('/pos/website/themes?filter=accessories_only')->assertOk()->assertSee('Accessories Only (5)', false)
             ->assertSee('Mobile view of Case Studio');
     }
+
+    public function test_every_design_is_standard_for_now_and_a_super_admin_can_still_set_a_premium_price(): void
+    {
+        // 17 Dec 2026: all designs are standard (no design charge); premium designs get their own price later.
+        foreach (RaStorefrontThemes::all() as $t) {
+            $this->assertNotSame('premium', $t['tier'] ?? 'standard', $t['slug'].' manifest');
+            $this->assertSame('standard', \App\Services\RaThemeStore::tier($t), $t['slug']);
+            $this->assertSame(0, \App\Services\RaThemeStore::designPrice($t), $t['slug']);
+        }
+        $admin = User::query()->forceCreate(['name' => 'A', 'email' => 'a@designs.test', 'password' => bcrypt('x-long-password-1'),
+            'ra_role' => 'super_admin', 'ra_status' => 'active', 'ra_shop_id' => null]);
+        config(['ra_storefront_themes.store_enabled' => true]);
+        $this->actingAs($admin)->post('/admin/theme-catalogue/urban-fix/price', ['tier' => 'premium', 'price' => '120.00'])->assertSessionHasNoErrors();
+        $t = RaStorefrontThemes::find('urban-fix', '1.0.0');
+        $this->assertSame(['premium', 12000], [\App\Services\RaThemeStore::tier($t), \App\Services\RaThemeStore::designPrice($t)]);
+    }
+
+    public function test_parts_supplier_designs_show_the_trade_parts_page_in_their_demo(): void
+    {
+        $parts = array_values(array_filter($this->skinned(), fn ($t) => in_array('trade_parts', $t['filters'], true)));
+        $this->assertCount(5, $parts);
+        foreach ($parts as $t) {
+            $html = $this->get("/theme-demo/{$t['slug']}/{$t['version']}")->assertOk()->getContent();
+            $this->assertStringContainsString('"websiteSections":["buy","accessories","parts"]', $html, $t['slug']);
+            $this->assertStringContainsString("'/theme-demo/api/shop-catalogue.php?parts=1'", $html, $t['slug']);
+            $this->assertStringContainsString('retail-trade [data-parts]', $html, $t['slug'].' parts styling from the shared skin');
+        }
+        foreach (['urban-fix', 'stock-hub'] as $slug) {   // repair and device-trade designs keep their usual sections
+            $html = $this->get("/theme-demo/$slug/1.0.0")->assertOk()->getContent();
+            $this->assertStringNotContainsString('"websiteSections":', $html, $slug);
+            $this->assertStringNotContainsString('shop-catalogue.php?parts=1', $html, $slug);
+        }
+        $items = $this->getJson('/theme-demo/api/shop-catalogue.php?parts=1')->assertOk()->json('items');
+        $this->assertCount(4, array_filter($items, fn ($i) => $i['channel'] === 'parts'));
+        $this->assertSame([], array_filter($this->getJson('/theme-demo/api/shop-catalogue.php')->json('items'), fn ($i) => $i['channel'] === 'parts'));
+        $this->get('/theme-demo/api/retail-account.js')->assertOk()->assertSee("customElements.define('retail-trade'", false)
+            ->assertSee('trade accounts, trade prices and ordering are switched off');
+    }
 }

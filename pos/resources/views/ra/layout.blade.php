@@ -118,377 +118,12 @@
                 <div id="ra-nav-results" role="status"></div>
             </div>
             <nav id="ra-workspace-pages" aria-label="Workspace pages">
+            @if(\App\Services\RaStarterMenus::active(auth()->user()))
+            @include('ra.partials.starter_nav')
+            @else
             {{-- RA_W64_ROLE_SIDEBAR_START --}}
             @php ob_start(); @endphp
-            <div class="nav-label">Workspace</div>
-            @if(auth()->user()->ra_role === 'super_admin')
-                <a href="{{ route('ra.admin') }}" class="nav-link {{ request()->routeIs('ra.admin') ? 'active' : '' }}"><span class="nav-icon">◫</span> Overview & Shops</a>
-                    <a href="{{ route('ra.master.manage') }}" class="nav-link {{ request()->routeIs('ra.master.manage') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">▦</span> Catalogue</a>
-                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.billing'))<a href="{{ route('ra.admin.billing') }}" class="nav-link {{ request()->routeIs('ra.admin.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Commissions &amp; billing</a>@endif
-                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.store'))<a href="{{ route('ra.admin.store') }}" class="nav-link {{ request()->routeIs('ra.admin.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online platform prices</a>@endif
-                    @if(config('ra_customer_market.enabled'))<a href="{{ route('ra.admin.customer_app') }}" class="nav-link {{ request()->routeIs('ra.admin.customer_app*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Customer app listings</a>@endif
-                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.frontend'))<a href="{{ route('ra.admin.frontend') }}" class="nav-link {{ request()->routeIs('ra.admin.frontend*') ? 'active' : '' }}"><span class="nav-icon">◎</span> Shop POS addresses</a>@endif
-                    @if(\Illuminate\Support\Facades\Route::has('ra.admin.hosting') && \App\Services\RaHostingAutoSetup::installed())<a href="{{ route('ra.admin.hosting') }}" class="nav-link {{ request()->routeIs('ra.admin.hosting*') ? 'active' : '' }}"><span class="nav-icon">◎</span> Signup auto-setup</a>@endif
-                    @if(\Illuminate\Support\Facades\Route::has('ra.trade-invite-terms.index') && \App\Services\RaTradeInvites::enabled() && \App\Services\RaTradeInviteTerms::available())<a href="{{ route('ra.trade-invite-terms.index') }}" class="nav-link {{ request()->routeIs('ra.trade-invite-terms*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Invited shop pricing</a>@endif
-                <!-- RA_W272_OVERVIEW_FIRST -->
-    <div class="nav-label">Wholesale Marketplace</div>
-    <a href="{{ route('ra.wholesale.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.admin*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Applications</a>
-    <a href="{{ route('ra.wholesale.catalogue.review') }}" class="nav-link {{ request()->routeIs('ra.wholesale.catalogue.review*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Product Reviews</a>
-    <!-- RA_W42_LINK -->
-    <a href="{{ route('ra.wholesale.stock.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.stock.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Quantity Change Audit</a>
-    <!-- RA_W28_ORDER_NAV -->
-    <a href="{{ route('ra.wholesale.orders.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.orders.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Order Oversight</a>
-    <!-- RA_W55_LINK -->
-    <a href="{{ route('ra.wholesale.exposure.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.exposure.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Availability Risk</a>
-    <!-- RA_W58_LINK -->
-    <a href="{{ route('ra.wholesale.launch.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.launch.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Launch Readiness</a>
-    <!-- RA_W46_LINK -->
-    <a href="{{ route('ra.wholesale.fees.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.fees.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Fee Estimate Review</a>
-    <!-- RA_W47_LINK -->
-    <a href="{{ route('ra.wholesale.reconcile.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.reconcile.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Reconciliation Oversight</a>
-    <!-- RA_W45_LINK -->
-    <a href="{{ route('ra.wholesale.terms.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.terms.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Payment Terms Oversight</a>
-    <!-- RA_W43_LINK -->
-    <a href="{{ route('ra.wholesale.reviews.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.reviews.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Feedback Moderation</a>
-    <!-- RA_W32_HANDOFF -->
-    <a href="{{ route('ra.wholesale.handoffs.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.handoffs.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Handover Oversight</a>
-    <!-- RA_W34_LINK -->
-    <a href="{{ route('ra.wholesale.intake.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.intake.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Intake Oversight</a>
-    <!-- RA_W48_LINK -->
-    <a href="{{ route('ra.wholesale.inspection.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.inspection.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Inspection Oversight</a>
-    <!-- RA_W49_LINK -->
-    <a href="{{ route('ra.wholesale.grnlink.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.grnlink.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> PO Handoff Oversight</a>
-    <!-- RA_W52_GRN_READINESS -->
-    <a href="{{ route('ra.wholesale.grnreadiness.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.grnreadiness.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> GRN Readiness Oversight</a>
-    <!-- RA_W33_LINK -->
-    <a href="{{ route('ra.wholesale.disputes.admin') }}" class="nav-link {{ request()->routeIs('ra.wholesale.disputes.admin') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Dispute Oversight</a>
-    <!-- RA_W31_TIER_PRICING -->
-    <a href="{{ route('ra.wholesale.tiers.review') }}" class="nav-link {{ request()->routeIs('ra.wholesale.tiers.review') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Pricing Reviews</a>
-                <div class="nav-label">Platform modules</div>
-                @if(Route::has('ra.admin.theme-catalogue') && \App\Services\RaThemeShop::enabled())
-                    <a href="{{ route('ra.admin.theme-catalogue') }}" class="nav-link {{ request()->routeIs('ra.admin.theme-catalogue*') ? 'active' : '' }}"><span class="nav-icon">🎨</span> Theme Catalogue</a>
-                @endif
-                @if(Route::has('ra.admin.verifications') && \App\Services\RaShopVerification::enabled())
-                    <a href="{{ route('ra.admin.verifications') }}" class="nav-link {{ request()->routeIs('ra.admin.verifications*') ? 'active' : '' }}"><span class="nav-icon">✓</span> Shop Verification</a>
-                @endif
-                @if(Route::has('ra.trade.admin'))
-                    <a href="{{ route('ra.trade.admin') }}" class="nav-link {{ request()->routeIs('ra.trade.admin*') ? 'active' : '' }}"><span class="nav-icon">◇</span> Trade Provider Approvals</a>
-                @endif
-                <div class="nav-label">Trade Finance</div>
-                @if(Route::has('ra.trade.finance.ledger'))
-                    <a href="{{ route('ra.trade.finance.ledger') }}" class="nav-link {{ request()->routeIs('ra.trade.finance.ledger*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Payment Ledger</a>
-                @endif
-                @if(Route::has('ra.trade.finance.rates'))
-                    <a href="{{ route('ra.trade.finance.rates') }}" class="nav-link {{ request()->routeIs('ra.trade.finance.rates*') ? 'active' : '' }}"><span class="nav-icon">%</span> Commission Settings</a>
-                @endif
-                @if(Route::has('ra.trade.finance.preview'))
-                    <a href="{{ route('ra.trade.finance.preview') }}" class="nav-link {{ request()->routeIs('ra.trade.finance.preview*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Invoice Previews</a>
-                @endif
-                <a href="{{ route('ra.trade.admin.jobs') }}" class="nav-link {{ request()->routeIs('ra.trade.admin.jobs*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Trade Job Oversight</a>
-                <a href="{{ route('ra.support') }}" class="nav-link {{ request()->routeIs('ra.support*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Support centre</a>
-                <!-- RA_W112_ORDERED_ADMIN -->
-                @if(Route::has('ra.w111.complaints.index'))
-                <div class="nav-label">Customer Service</div>
-                <a href="{{ route('ra.w111.complaints.index') }}" class="nav-link {{ request()->routeIs('ra.w111.complaints.*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Customer Complaints</a>
-                <!-- RA_W116_NOTIFICATION_LINK -->
-                @if(Route::has('ra.w116.notifications.index'))
-                <a href="{{ route('ra.w116.notifications.index') }}" class="nav-link {{ request()->routeIs('ra.w116.notifications.*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Complaint Notifications</a>
-                @endif
-                @endif
-
-                @if(\Illuminate\Support\Facades\Route::has('ra.admin.marketing') && \App\Services\RaMarketing::enabled())<a href="{{ route('ra.admin.marketing') }}" class="nav-link {{ request()->routeIs('ra.admin.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio prices</a>@endif
-                @if(\Illuminate\Support\Facades\Route::has('ra.admin.growth'))<a href="{{ route('ra.admin.growth') }}" class="nav-link {{ request()->routeIs('ra.admin.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Growth Centre offers</a>@endif
-                <a href="{{ route('ra.w128.apis.index') }}" class="nav-link {{ request()->routeIs('ra.w128.apis.*') ? 'active' : '' }}"><span class="nav-icon">⌁</span> Website APIs</a>
-<!-- RA_W26_ADMIN_LINK -->
-<span class="nav-link unavailable"><span class="nav-icon">▣</span> Marketplace · Upcoming</span>
-            @else
-                <a href="{{ route('ra.pos') }}" class="nav-link {{ request()->routeIs('ra.pos') ? 'active' : '' }}"><span class="nav-icon">◫</span> Overview</a>
-                <!-- RA_W272_OVERVIEW_FIRST -->
-                @if(\Illuminate\Support\Facades\Route::has('ra.hub.marketplace') && in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                <a href="{{ route('ra.hub.marketplace') }}" class="nav-link {{ request()->routeIs('ra.hub.marketplace') ? 'active' : '' }}"><span class="nav-icon">▦</span> Marketplace</a>
-                @endif
-                @if(\Illuminate\Support\Facades\Route::has('ra.hub.customer_services') && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
-                <a href="{{ route('ra.hub.customer_services') }}" class="nav-link {{ request()->routeIs('ra.hub.customer_services') ? 'active' : '' }}"><span class="nav-icon">◷</span> Customer Services</a>
-                @endif
-                @if(\Illuminate\Support\Facades\Route::has('ra.marketing') && \App\Services\RaMarketing::enabled() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                <a href="{{ route('ra.marketing') }}" class="nav-link {{ request()->routeIs('ra.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.discounts') && (\App\Services\RaTillDiscounts::available() || \App\Services\RaMultibuy::available()))
-                <a href="{{ route('ra.discounts') }}" class="nav-link {{ request()->routeIs('ra.discounts*') ? 'active' : '' }}"><span class="nav-icon">%</span> Discounts and promo codes</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.templates') && \App\Services\RaRepairAftercare::waiversOn())
-                <a href="{{ route('ra.aftercare.templates') }}" class="nav-link {{ request()->routeIs('ra.aftercare.templates') ? 'active' : '' }}"><span class="nav-icon">✎</span> Repair forms</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.aftercare.reviews') && \App\Services\RaRepairAftercare::reviewsOn())
-                <a href="{{ route('ra.aftercare.reviews') }}" class="nav-link {{ request()->routeIs('ra.aftercare.reviews') ? 'active' : '' }}"><span class="nav-icon">★</span> Review requests</a>
-                @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.customers.duplicates') && \App\Services\Platform\RaCustomerMerge::available())
-                <a href="{{ route('ra.customers.duplicates') }}" class="nav-link {{ request()->routeIs('ra.customers.duplicates','ra.customers.merge*') ? 'active' : '' }}"><span class="nav-icon">⧉</span> Duplicate customers</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.integrations') && (\App\Services\Platform\RaWebhooks::available() || (config('ra_platform_tools.api_keys_enabled') && \Illuminate\Support\Facades\Schema::hasTable('ra_api_clients'))))
-                <a href="{{ route('ra.integrations') }}" class="nav-link {{ request()->routeIs('ra.integrations*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Integrations</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.website-widget') && \App\Services\Website\RaWebsiteWidget::available())
-                <a href="{{ route('ra.website-widget') }}" class="nav-link {{ request()->routeIs('ra.website-widget*') ? 'active' : '' }}"><span class="nav-icon">⌘</span> Website booking widget</a>
-                @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.appointments') && \App\Services\Website\RaAppointments::available())
-                <a href="{{ route('ra.appointments') }}" class="nav-link {{ request()->routeIs('ra.appointments*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Appointment settings</a>
-                @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager','staff'], true) && \Illuminate\Support\Facades\Route::has('ra.device-checks') && \App\Services\Connections\RaDeviceChecks::available())
-                <a href="{{ route('ra.device-checks') }}" class="nav-link {{ request()->routeIs('ra.device-checks*') ? 'active' : '' }}"><span class="nav-icon">⊘</span> IMEI checks</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.woocommerce') && \App\Services\Connections\RaWooCommerce::available())
-                <a href="{{ route('ra.woocommerce') }}" class="nav-link {{ request()->routeIs('ra.woocommerce*') ? 'active' : '' }}"><span class="nav-icon">⇅</span> WooCommerce</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.google-calendar') && \App\Services\Connections\RaGoogleCalendar::available())
-                <a href="{{ route('ra.google-calendar') }}" class="nav-link {{ request()->routeIs('ra.google-calendar*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Google Calendar</a>
-                @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.print-agent') && \App\Services\Printing\RaPrintAgent::available())
-                <a href="{{ route('ra.print-agent') }}" class="nav-link {{ request()->routeIs('ra.print-agent*') ? 'active' : '' }}"><span class="nav-icon">⎙</span> Print agent</a>
-                @endif
-                @if(\Illuminate\Support\Facades\Route::has('ra.labels') && \App\Services\RaLabels::available())
-                <a href="{{ route('ra.labels') }}" class="nav-link {{ request()->routeIs('ra.labels*') ? 'active' : '' }}"><span class="nav-icon">▥</span> Print labels</a>
-                @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.email-reports') && \App\Services\Platform\RaEmailReports::available())
-                <a href="{{ route('ra.email-reports') }}" class="nav-link {{ request()->routeIs('ra.email-reports*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Email reports</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.growth') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'growth-centre'))
-                <a href="{{ route('ra.growth') }}" class="nav-link {{ request()->routeIs('ra.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Business Growth Centre</a>
-                @endif
-                @if(\Illuminate\Support\Facades\Route::has('ra.hub.tips') && in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                <a href="{{ route('ra.hub.tips') }}" class="nav-link {{ request()->routeIs('ra.hub.tips') ? 'active' : '' }}"><span class="nav-icon">✦</span> Free Daily Marketing Tips</a>
-                @endif
-    <div class="nav-label">Wholesale Marketplace</div>
-    <a href="{{ route('ra.wholesale.application') }}" class="nav-link {{ request()->routeIs('ra.wholesale.application*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Supplier Application</a>
-    <a href="{{ route('ra.wholesale.catalogue.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.catalogue.supplier*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Listings</a>
-    <!-- RA_W42_LINK -->
-    <a href="{{ route('ra.wholesale.stock.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.stock.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Stock Updates</a>
-    <!-- RA_W55_LINK -->
-    <a href="{{ route('ra.wholesale.exposure.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.exposure.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Availability Risk</a>
-    <!-- RA_W54_LINK -->
-    <a href="{{ route('ra.wholesale.csv.index') }}" class="nav-link {{ request()->routeIs('ra.wholesale.csv.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier CSV Imports</a>
-    <!-- RA_W61_LINK -->
-    <a href="{{ route('ra.wholesale.visibility.index') }}" class="nav-link {{ request()->routeIs('ra.wholesale.visibility.*') ? 'active' : '' }}"><span class="nav-icon">◫</span> Supplier Listing Visibility</a>
-    <!-- RA_W28_ORDER_NAV -->
-    <a href="{{ route('ra.wholesale.orders.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.orders.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Incoming Wholesale Enquiries</a>
-    <!-- RA_W46_LINK -->
-    <a href="{{ route('ra.wholesale.fees.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.fees.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Fee Estimates</a>
-    <!-- RA_W47_LINK -->
-    <a href="{{ route('ra.wholesale.reconcile.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.reconcile.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Reconciliation</a>
-    <!-- RA_W45_LINK -->
-    <a href="{{ route('ra.wholesale.terms.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.terms.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Payment Terms</a>
-    <!-- RA_W43_LINK -->
-    <a href="{{ route('ra.wholesale.reviews.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.reviews.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Feedback</a>
-    <!-- RA_W32_HANDOFF -->
-    <a href="{{ route('ra.wholesale.handoffs.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.handoffs.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Handover</a>
-    <!-- RA_W33_LINK -->
-    <a href="{{ route('ra.wholesale.disputes.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.disputes.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Disputes</a>
-    <!-- RA_W31_TIER_PRICING -->
-    <a href="{{ route('ra.wholesale.tiers.supplier') }}" class="nav-link {{ request()->routeIs('ra.wholesale.tiers.supplier') ? 'active' : '' }}"><span class="nav-icon">▤</span> Supplier Volume Pricing</a>
-    <!-- RA_W63_MARKETPLACE_LINK -->
-    <a href="{{ route('ra.wholesale.marketplace.home') }}" class="nav-link {{ request()->routeIs('ra.wholesale.marketplace.*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Wholesale Marketplace</a>
-    <a href="{{ route('ra.wholesale.catalogue.browse') }}" class="nav-link {{ request()->routeIs('ra.wholesale.catalogue.browse*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Catalogue</a>
-    <!-- RA_W28_ORDER_NAV -->
-    <a href="{{ route('ra.wholesale.orders.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.orders.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Order Requests</a>
-    <!-- RA_W46_LINK -->
-    <a href="{{ route('ra.wholesale.fees.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.fees.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Buyer Fee Estimates</a>
-    <!-- RA_W47_LINK -->
-    <a href="{{ route('ra.wholesale.reconcile.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.reconcile.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Buyer Reconciliation</a>
-    <!-- RA_W45_LINK -->
-    <a href="{{ route('ra.wholesale.terms.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.terms.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Buyer Payment Terms</a>
-    <!-- RA_W44_LINK -->
-    <a href="{{ route('ra.wholesale.cart.index') }}" class="nav-link {{ request()->routeIs('ra.wholesale.cart.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Multi-Supplier Cart</a>
-    <!-- RA_W43_LINK -->
-    <a href="{{ route('ra.wholesale.reviews.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.reviews.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Buyer Feedback</a>
-    <!-- RA_W32_HANDOFF -->
-    <a href="{{ route('ra.wholesale.handoffs.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.handoffs.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Handover</a>
-    <!-- RA_W34_LINK -->
-    <a href="{{ route('ra.wholesale.intake.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.intake.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Intake Drafts</a>
-    <!-- RA_W48_LINK -->
-    <a href="{{ route('ra.wholesale.inspection.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.inspection.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Buyer Inspections</a>
-    <!-- RA_W49_LINK -->
-    <a href="{{ route('ra.wholesale.grnlink.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.grnlink.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> PO / GRN Handoff</a>
-    <!-- RA_W52_GRN_READINESS -->
-    <a href="{{ route('ra.wholesale.grnreadiness.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.grnreadiness.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Goods Receipt Readiness</a>
-    <!-- RA_W51_READINESS -->
-    <a href="{{ route('ra.wholesale.po.readiness') }}" class="nav-link {{ request()->routeIs('ra.wholesale.po.readiness') ? 'active' : '' }}"><span class="nav-icon">▤</span> PO Readiness</a>
-    <!-- RA_W33_LINK -->
-    <a href="{{ route('ra.wholesale.disputes.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.disputes.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Disputes</a>
-    <!-- RA_W31_TIER_PRICING -->
-    <a href="{{ route('ra.wholesale.tiers.buyer') }}" class="nav-link {{ request()->routeIs('ra.wholesale.tiers.buyer') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Volume Pricing</a>
-                <div class="nav-label">Store operations</div>
-                @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true))
-                    @include('ra.counter-shortcuts', ['sidebar' => true])
-                    <a href="{{ route('ra.hardware') }}" class="nav-link {{ request()->routeIs('ra.hardware') ? 'active' : '' }}"><span class="nav-icon">▤</span> Hardware & Printing</a>
-                    <!-- RA_UNIVERSAL_HARDWARE_NAV_20261202 -->
-                    <a href="{{ route('ra.hardware.universal.index') }}" class="nav-link {{ request()->routeIs('ra.hardware.universal.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Universal Hardware Settings</a>
-                    <a href="{{ route('ra.returns.index') }}" class="nav-link {{ request()->routeIs('ra.returns.*', 'ra.financial.refund.*') ? 'active' : '' }}"><span class="nav-icon">↩</span> Returns &amp; Refunds</a>
-                    <a href="{{ route('ra.invoices.index') }}" class="nav-link {{ request()->routeIs('ra.invoices.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Invoices &amp; Payments</a>
-                    <a href="{{ route('ra.financial') }}" class="nav-link {{ request()->routeIs('ra.financial*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Financial</a>
-                    <!-- RA_W772_CLEAN_VOID_MENU -->
-                    @if(auth()->user()->ra_role === 'owner')
-                    <a href="{{ route('ra.financial.clean-void.index') }}" class="nav-link {{ request()->routeIs('ra.financial.clean-void*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Clean Sale VOID Review</a>
-                    @endif
-<a href="{{ route('ra.reports') }}" class="nav-link {{ request()->routeIs('ra.reports') ? 'active' : '' }}"><span class="nav-icon">▤</span> Reports</a>
-
-@if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-vat'))
-<a href="{{ route('ra.tax.review') }}" class="nav-link {{ request()->routeIs('ra.tax.review') ? 'active' : '' }}"><span class="nav-icon">▤</span> VAT Review</a>
-<a href="{{ route('ra.tax.settings') }}" class="nav-link {{ request()->routeIs('ra.tax.settings*') ? 'active' : '' }}"><span class="nav-icon">▤</span> VAT Settings</a>
-<a href="{{ route('ra.tax.branch.index') }}" class="nav-link {{ request()->routeIs('ra.tax.branch.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Branch VAT Settings</a>
-<a href="{{ route('ra.tax.margin.index') }}" class="nav-link {{ request()->routeIs('ra.tax.margin.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Margin Evidence</a>
-<a href="{{ route('ra.tax.preflight') }}" class="nav-link {{ request()->routeIs('ra.tax.preflight') ? 'active' : '' }}"><span class="nav-icon">▤</span> Margin Preflight</a>
-@endif
-                    @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                    <!-- RA_P23_PROCUREMENT_NAV -->
-                    <a href="{{ route('ra.procurement.overview') }}" class="nav-link {{ request()->routeIs('ra.procurement.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Procurement Overview</a>
-<!-- RA_W27_LINKS -->
-<!-- RA_W26_OWNER_LINK -->
-<a href="{{ route('ra.po.index') }}" class="nav-link {{ request()->routeIs('ra.po.*', 'ra.grn.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Purchase Orders</a>
-                    @endif
-                @endif
-                @if(in_array(auth()->user()->ra_role,['owner','manager','cashier'],true))
-                    <a href="{{ route('ra.fast_repair') }}" class="nav-link {{ request()->routeIs('ra.fast_repair*') ? 'active' : '' }}"><span class="nav-icon">＋</span> New Repair</a>
-                @elseif(auth()->user()->ra_role === 'technician' && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-repairs'))
-                    <a href="{{ route('ra.fast_repair') }}" class="nav-link counter-action {{ request()->routeIs('ra.fast_repair*') ? 'active' : '' }}">Book Repair</a>
-                @endif
-                <a data-ra-repair-notifications href="{{ route('ra.repair_notifications.index') }}" class="nav-link {{ request()->routeIs('ra.repair_notifications.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Notifications</a>
-
-<!-- RA_W98_REPAIR_OPERATIONS_NAV -->
-@if(auth()->check() && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))
-<a href="{{ route('ra.w98.operations.index') }}" class="nav-link {{ request()->routeIs('ra.w98.operations.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Operations (10)</a>
-@endif
-
-<!-- RA_W91_REPAIR_REVIEW_HUB_NAV -->
-@if(auth()->check() && in_array(auth()->user()->ra_role,['owner','manager'],true))
-    <a href="{{ route('ra.w91.repair_review.index') }}" class="nav-link {{ request()->routeIs('ra.w91.repair_review.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Review Hub</a>
-@endif
-<a href="{{ route('ra.repairs') }}" class="nav-link {{ request()->routeIs('ra.repairs*') ? 'active' : '' }}"><span class="nav-icon">◇</span> Repairs</a>
-
-@if(auth()->check() && in_array(auth()->user()->ra_role,['owner','manager','staff'],true))
-<a href="{{ route('ra.pos_repair_requests.create') }}" class="nav-link {{ request()->routeIs('ra.pos_repair_requests.*') ? 'active' : '' }}"><span class="nav-icon">◇</span> New Repair Request</a>
-<a href="{{ route('ra.storefront.inbox') }}" class="nav-link"><span class="nav-icon">▤</span> Website Requests</a>
-<a href="{{ route('ra.online_requests.index') }}" class="nav-link {{ request()->routeIs('ra.online_requests.*') ? 'active' : '' }}"><span class="nav-icon">◇</span> Online Repair Requests</a>
-@endif
-<a href="{{ route('ra.repair_quotes.index') }}" class="nav-link {{ request()->routeIs('ra.repair_quotes.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Quotes</a>
-<a href="{{ route('ra.repair_board') }}" class="nav-link {{ request()->routeIs('ra.repair_board','ra.repair_diag.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Jobs Board</a>
-                @if(auth()->user()->ra_role === 'owner' && !\App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-trade') && Route::has('ra.trade.jobs'))
-                    <div class="nav-label">Trade Repairs</div>
-                    <a href="{{ route('ra.trade.jobs') }}" class="nav-link {{ request()->routeIs('ra.trade.jobs*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Trade jobs (history)</a>
-                @endif
-                @if(auth()->user()->ra_role === 'owner' && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-trade'))
-                    <div class="nav-label">Trade Repairs</div>
-                    @if(Route::has('ra.trade.directory'))
-                        <a href="{{ route('ra.trade.directory') }}" class="nav-link {{ request()->routeIs('ra.trade.directory') ? 'active' : '' }}"><span class="nav-icon">⌕</span> Find Trade Providers</a>
-                    @endif
-                    @if(Route::has('ra.trade.notifications.index'))
-<a href="{{ route('ra.trade.notifications.index') }}" class="nav-link {{ request()->routeIs('ra.trade.notifications.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Trade Notifications</a>
-@endif
-                    @if(Route::has('ra.trade.jobs'))
-                        <a href="{{ route('ra.trade.jobs') }}" class="nav-link {{ request()->routeIs('ra.trade.jobs*') ? 'active' : '' }}"><span class="nav-icon">▤</span> My Trade Jobs</a>
-                    @endif
-                    @if(Route::has('ra.trade.mine'))
-                        <a href="{{ route('ra.trade.mine') }}" class="nav-link {{ request()->routeIs('ra.trade.mine*', 'ra.trade.services.*') ? 'active' : '' }}"><span class="nav-icon">◇</span> Offer Trade Repairs</a>
-                    @endif
-                @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && Route::has('ra.corporate.index') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-corporate'))
-                    <div class="nav-label">Corporate Repairs</div>
-                    <a href="{{ route('ra.corporate.index') }}" class="nav-link {{ request()->routeIs('ra.corporate.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Corporate Accounts & Batches</a>                    @if(Route::has('ra.corporate.finance.register'))<a href="{{ route('ra.corporate.finance.register') }}" class="nav-link {{ request()->routeIs('ra.corporate.finance.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Finance Register</a>@endif
-                                    @if(Route::has('ra.corporate.workload'))
-                        <a href="{{ route('ra.corporate.workload') }}" class="nav-link {{ request()->routeIs('ra.corporate.workload') ? 'active' : '' }}"><span class="nav-icon">▤</span> Workload</a>
-                    @endif
-                    @if(Route::has('ra.corporate.ageing'))
-                        <a href="{{ route('ra.corporate.ageing') }}" class="nav-link {{ request()->routeIs('ra.corporate.ageing') ? 'active' : '' }}"><span class="nav-icon">▤</span> Ageing Watchlist</a>
-                    @endif
-                    @if(Route::has('ra.corporate.followups'))
-                        <a href="{{ route('ra.corporate.followups') }}" class="nav-link {{ request()->routeIs('ra.corporate.followups') ? 'active' : '' }}"><span class="nav-icon">▤</span> Follow-ups</a>
-                    @endif
-                    @if(Route::has('ra.corporate.reminders'))
-                        <a href="{{ route('ra.corporate.reminders') }}" class="nav-link {{ request()->routeIs('ra.corporate.reminders') ? 'active' : '' }}"><span class="nav-icon">▤</span> Reminder Queue</a>
-                    @endif
-                    @if(Route::has('ra.corporate.operations.report'))
-                        <a href="{{ route('ra.corporate.operations.report') }}" class="nav-link {{ request()->routeIs('ra.corporate.operations.report') ? 'active' : '' }}"><span class="nav-icon">▤</span> Operations Report</a>
-                    @endif
-@endif
-                <a href="{{ route('ra.products') }}" class="nav-link {{ request()->routeIs('ra.products*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Products</a>
-                @php
-                    [$raStockRequestsOn, $raStockRequestsBadge] = app(\App\Services\RaStockRequests::class)->nav(auth()->user());
-                @endphp
-                @if($raStockRequestsOn)
-                    <a href="{{ route('ra.stock-requests.index') }}" class="nav-link {{ request()->routeIs('ra.stock-requests.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Stock Requests @if($raStockRequestsBadge)<span class="pill warn" aria-label="{{ $raStockRequestsBadge }} waiting">{{ $raStockRequestsBadge }}</span>@endif</a>
-                @endif
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                    @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                    <a href="{{ route('ra.stock.index') }}" class="nav-link {{ request()->routeIs('ra.stock.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Stock Controls</a>
-                    @endif
-                    <a href="{{ route('ra.inventory') }}" class="nav-link {{ request()->routeIs('ra.inventory*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Inventory</a>
-                @endif
-                
-                @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                <a href="{{ route('ra.w101.devices.index') }}" class="nav-link {{ request()->routeIs('ra.w101.devices.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Customer Devices</a>
-                @endif
-                <!-- RA_W112_ORDERED_DEVICE -->
-                @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'],true))
-                  @if(Route::has('ra.w105.assets.index'))
-                    <a href="{{ route('ra.w105.assets.index') }}" class="nav-link {{ request()->routeIs('ra.w105.assets.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Loaner Assets</a>
-                  @endif
-                  @if(Route::has('ra.w106.storage.index'))
-                    <a href="{{ route('ra.w106.storage.index') }}" class="nav-link {{ request()->routeIs('ra.w106.storage.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Repair Storage Bins</a>
-                  @endif
-                @endif
-<a href="{{ route('ra.customers') }}" class="nav-link {{ request()->routeIs('ra.customers*') ? 'active' : '' }}"><span class="nav-icon">♙</span> Customers</a>
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true))
-                    <a href="{{ route('ra.support') }}" class="nav-link {{ request()->routeIs('ra.support*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Support</a>
-                <!-- RA_W112_ORDERED_OWNER -->
-                @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true) && Route::has('ra.w111.complaints.index'))
-                <div class="nav-label">Customer Service</div>
-                <a href="{{ route('ra.w111.complaints.index') }}" class="nav-link {{ request()->routeIs('ra.w111.complaints.*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Customer Complaints</a>
-                <!-- RA_W116_NOTIFICATION_LINK -->
-                @if(Route::has('ra.w116.notifications.index'))
-                <a href="{{ route('ra.w116.notifications.index') }}" class="nav-link {{ request()->routeIs('ra.w116.notifications.*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Complaint Notifications</a>
-                @endif
-                @endif
-
-                @endif
-                <div class="nav-label">Catalogue Management</div>
-                <a href="{{ route('ra.catalog2.home') }}" class="nav-link {{ request()->routeIs('ra.catalog2.home') ? 'active' : '' }}"><span class="nav-icon">▧</span> Catalogue Overview</a>
-                <a href="{{ route('ra.category.manager') }}" class="nav-link {{ request()->routeIs('ra.category.manager') ? 'active' : '' }}"><span class="nav-icon">▧</span> Categories</a>
-                <a href="{{ route('ra.catalog2.library') }}" class="nav-link {{ request()->routeIs('ra.catalog2.library') ? 'active' : '' }}"><span class="nav-icon">▣</span> Device Types, Brands &amp; Models</a>
-                <a href="{{ route('ra.catalog2.repairs') }}" class="nav-link"><span class="nav-icon">⚒</span> Repair Services</a>
-                <a href="{{ route('ra.retail.index') }}" class="nav-link"><span class="nav-icon">▤</span> Buy From Us</a>
-                <a href="{{ route('ra.sell.index') }}" class="nav-link"><span class="nav-icon">⇄</span> Sell To Us</a>
-                <a href="{{ route('ra.accessory.manage') }}" class="nav-link {{ request()->routeIs('ra.catalog2.accessories') ? 'active' : '' }}"><span class="nav-icon">◉</span> Accessories</a>
-                <a href="{{ route('ra.junk.index') }}" class="nav-link {{ request()->routeIs('ra.junk.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> All Junk</a>
-                <div class="nav-label">Management</div>
-                @if(in_array(auth()->user()->ra_role,['owner','manager'],true))
-                    <a href="{{ route('ra.repair.settings') }}" class="nav-link {{ request()->routeIs('ra.repair.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Repair Methods</a>
-                    @if(\Illuminate\Support\Facades\Route::has('ra.trade-buying.index') && \App\Services\RaTradeBuying::enabled() && \App\Services\RaTradeInvites::link((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.trade-buying.index') }}" class="nav-link {{ request()->routeIs('ra.trade-buying*') ? 'active' : '' }}"><span class="nav-icon">⇩</span> Trade Buying</a>@endif
-                    @if(auth()->user()->ra_role === 'owner')
-                    @if(\Illuminate\Support\Facades\Route::has('ra.migration.index'))<a href="{{ route('ra.migration.index') }}" class="nav-link {{ request()->routeIs('ra.migration.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Migration review</a>@endif
-                    <a data-ra-counter-settings href="{{ route('ra.counter.settings') }}" class="nav-link {{ request()->routeIs('ra.counter.settings*') ? 'active' : '' }}"><span class="nav-icon">⚙</span> Counter Preferences</a>
-                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.website.hub'))<a href="{{ route('ra.website.hub') }}" class="nav-link {{ request()->routeIs('ra.website.*') ? 'active' : '' }}"><span class="nav-icon">🌐</span> Website Management</a>@endif
-                    @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.pricing.bulk'))<a href="{{ route('ra.pricing.bulk') }}" class="nav-link {{ request()->routeIs('ra.pricing.bulk*') ? 'active' : '' }}"><span class="nav-icon">%</span> Bulk Pricing</a>@endif
-                    @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.price-lists.index') && \App\Services\RaPriceLists::available())<a href="{{ route('ra.price-lists.index') }}" class="nav-link {{ request()->routeIs('ra.price-lists*') ? 'active' : '' }}"><span class="nav-icon">£</span> Price Lists</a>@endif
-                    @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.trade-website.accounts') && \App\Services\RaTradeWebsite::accountsEnabled())<a href="{{ route('ra.trade-website.accounts') }}" class="nav-link {{ request()->routeIs('ra.trade-website*') ? 'active' : '' }}"><span class="nav-icon">T</span> Website Trade</a>@endif
-                    @if(\Illuminate\Support\Facades\Route::has('ra.trade-notify.inbox') && \App\Services\RaTradeNotify::enabled() && \App\Services\RaTradeInvites::link((int) auth()->user()->ra_shop_id))@php $raAlerts = \App\Services\RaTradeNotify::unread((int) auth()->id()); @endphp<a href="{{ route('ra.trade-notify.inbox') }}" class="nav-link {{ request()->routeIs('ra.trade-notify.inbox') ? 'active' : '' }}"><span class="nav-icon">🔔</span> Supplier Alerts @if($raAlerts)<span class="pill pending">{{ $raAlerts }}</span>@endif</a>@endif
-                    @if(\Illuminate\Support\Facades\Route::has('ra.trade-supplier.show') && \App\Services\RaTradeInvites::enabled() && \App\Services\RaTradeInvites::link((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.trade-supplier.show') }}" class="nav-link {{ request()->routeIs('ra.trade-supplier*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Trade Supplier</a>@endif
-                    @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.trade-invites.index') && \App\Services\RaTradeInvites::enabled() && \App\Services\RaTradeInvites::isTrader((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.trade-invites.index') }}" class="nav-link {{ request()->routeIs('ra.trade-invites*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Invited Shops</a>@endif
-                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.terminals'))<a href="{{ route('ra.terminals') }}" class="nav-link {{ request()->routeIs('ra.terminals*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Card Terminals</a>@endif
-                    @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.marketplaces'))<a href="{{ route('ra.marketplaces') }}" class="nav-link {{ request()->routeIs('ra.marketplaces*') ? 'active' : '' }}"><span class="nav-icon">🛒</span> Marketplaces</a>@endif
-                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.store'))<a href="{{ route('ra.store') }}" class="nav-link {{ request()->routeIs('ra.store*') ? 'active' : '' }}"><span class="nav-icon">★</span> Online Platforms</a>@endif
-                    @if(auth()->user()->ra_role==='owner' && \Illuminate\Support\Facades\Route::has('ra.billing'))<a href="{{ route('ra.billing') }}" class="nav-link {{ request()->routeIs('ra.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Billing</a>@endif
-                    @endif
-                @endif
-                @if(in_array(auth()->user()->ra_role,['owner','manager'],true) && \Illuminate\Support\Facades\Route::has('ra.business') && app(\App\Services\RaCrmPortal::class)->configured())<a href="{{ route('ra.business') }}" class="nav-link {{ request()->routeIs('ra.business*') ? 'active' : '' }}"><span class="nav-icon">✦</span> My Business Services</a>@endif
-                @if(\Illuminate\Support\Facades\Route::has('ra.email.index') && app(\App\Services\RaBusinessEmail::class)->hasAny(auth()->user()))<a href="{{ route('ra.email.index') }}" class="nav-link {{ request()->routeIs('ra.email.*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Business Email</a>@endif
-                <a href="{{ route('ra.branches') }}" class="nav-link {{ request()->routeIs('ra.branches*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Branches</a>
-                @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.support_access'))<a href="{{ route('ra.support_access') }}" class="nav-link {{ request()->routeIs('ra.support_access*') ? 'active' : '' }}"><span class="nav-icon">⚿</span> Support Access</a>@endif
-                @if(\App\Services\RaLiveSupport::enabled() && \App\Services\RaLiveSupport::canShare(auth()->user()))<a href="{{ route('ra.live_support') }}" class="nav-link {{ request()->routeIs('ra.live_support*') ? 'active' : '' }}"><span class="nav-icon">◉</span> Live help</a>@endif
-                @if(config('ra_desktop_devices.enabled') && in_array(auth()->user()->ra_role ?? null,['owner','manager'],true))<a href="{{ route('ra.devices.index') }}" class="nav-link {{ request()->routeIs('ra.devices.*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Desktop tills</a>@endif
-                @if(auth()->user()->ra_role === 'owner')
-                    <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
-                @endif
-            @endif
-            @include('ra.features.nav')
+            @include('ra.partials.full_nav')
             <div class="nav-bottom"><b>Release 1.8 · Pilot</b><p>POS, stock and trade job management. Check payment settings for the current online payment setup.</p></div>
                         
             @php
@@ -503,6 +138,7 @@
                 );
             @endphp
             {{-- RA_W64_ROLE_SIDEBAR_END --}}
+            @endif
             </nav>
           </div>
         </aside>
@@ -544,7 +180,27 @@
                 @endif
                 @endif
                 <div class="top-actions">
-                    @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))
+                    @php($raNotifyPanel = \App\Services\RaNotificationPanel::available(auth()->user()) ? \App\Services\RaNotificationPanel::panel(auth()->user()) : null)
+                    @if($raNotifyPanel)
+                    <details class="ra-notify" data-ra-notify>
+                        <summary aria-label="Notifications, {{ $raNotifyPanel['unread'] }} unread"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 6-2.5 7-2.5 8.5h17C20.5 15 18 14 18 8ZM10 20a2.3 2.3 0 0 0 4 0"/></svg>@if($raNotifyPanel['unread'])<span class="ra-notify-badge">{{ $raNotifyPanel['unread'] > 99 ? '99+' : $raNotifyPanel['unread'] }}</span>@endif</summary>
+                        <div class="ra-notify-panel" role="region" aria-label="Unread notifications">
+                            <div class="ra-notify-head"><b>Notifications</b><a href="{{ route('ra.notifications.settings') }}">Settings</a></div>
+                            @forelse($raNotifyPanel['items'] as $item)
+                            <a class="ra-notify-item" href="{{ $item['url'] }}"><b>{{ $item['title'] }}</b>@if($item['body'])<small>{{ $item['body'] }}</small>@endif</a>
+                            @empty
+                            <p class="ra-notify-empty">You're all caught up.</p>
+                            @endforelse
+                            <div class="ra-notify-foot">@if($raNotifyPanel['unread'])<form method="POST" action="{{ route('ra.notifications.read-all') }}">@csrf<button class="btn light small" type="submit">Mark all as read</button></form>@endif
+                            @if(Route::has('ra.repair_notifications.index') && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))<a href="{{ route('ra.repair_notifications.index') }}">Repair notifications</a>@endif</div>
+                        </div>
+                    </details>
+                    <style>.ra-notify{position:relative}.ra-notify summary{list-style:none;cursor:pointer;display:grid;place-items:center;min-width:40px;height:40px;border-radius:10px;position:relative}.ra-notify summary::-webkit-details-marker{display:none}
+                    .ra-notify-badge{position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:9px;background:#c62828;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+                    .ra-notify-panel{position:absolute;right:0;top:46px;z-index:210;width:min(340px,92vw);background:#fff;border:1px solid #d6e0ea;border-radius:12px;box-shadow:0 12px 30px #10264126;padding:10px}
+                    .ra-notify-head,.ra-notify-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 2px}.ra-notify-item{display:block;border-top:1px solid #eef2f6;padding:9px 2px;color:inherit;text-decoration:none}.ra-notify-item:hover,.ra-notify-item:focus{background:#f6f9fc}
+                    .ra-notify-item small{display:block;color:#4c5e6b}.ra-notify-empty{color:#4c5e6b;margin:8px 2px}</style>
+                    @elseif(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))
                     <a class="ra-bell" hidden aria-label="Repair notifications" title="Repair notifications">
                         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 6-2.5 7-2.5 8.5h17C20.5 15 18 14 18 8ZM10 20a2.3 2.3 0 0 0 4 0"/></svg>
                     </a>

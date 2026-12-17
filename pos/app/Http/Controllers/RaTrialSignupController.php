@@ -54,11 +54,28 @@ class RaTrialSignupController extends Controller
         $d = $r->validate([
             'shop_name' => 'required|string|max:160', 'owner_name' => 'required|string|max:100',
             'email' => 'required|email|max:255', 'phone' => 'nullable|string|max:40',
-            'business_mode' => 'required|in:retail,trade,both', 'slug' => 'required|string|max:40',
+            'business_mode' => 'required|in:retail,trade,both', 'trade_focus' => 'nullable|in:parts,devices', 'slug' => 'required|string|max:40',
             'password' => 'required|string|min:12|confirmed', 'terms' => 'accepted',
             'company_number' => 'nullable|string|max:20', 'postcode' => 'nullable|string|max:12',
-            'domain' => 'nullable|string|max:190',
+            'domain' => 'nullable|string|max:190', 'domain_choice' => 'nullable|in:existing,new',
         ], ['terms.accepted' => 'Please accept the trial terms to continue.']);
+        if (filled($d['domain'] ?? null) && \App\Services\RaHostingAutoSetup::installed()) {
+            // Root domains only (yourshop.co.uk). Subdomains such as demo. or pos. are made by the system and are never taken at signup.
+            $dom = \App\Services\RaHostingAutoSetup::normaliseDomain($d['domain']);
+            if (!$dom) throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Enter a domain like yourshop.co.uk.']);
+            if (!\App\Services\RaHostingAutoSetup::isRootDomain($dom)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Enter your main domain, like yourshop.co.uk, not a subdomain like demo.yourshop.co.uk.']);
+            }
+        }
+        if (($d['domain_choice'] ?? 'existing') === 'new') {
+            // Buying a domain is offered only while eNom is switched on and verified; otherwise the option is not shown.
+            if (!\App\Services\Domains\RaEnom::signupOpen()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Buying a new domain is not available yet. Enter a domain you already have, or leave it blank.']);
+            }
+            if (!\App\Services\RaHostingAutoSetup::normaliseDomain($d['domain'] ?? null)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Enter the domain you want, like yourshop.co.uk.']);
+            }
+        }
         $out = $this->trial->start($d);
         $r->session()->put(self::SESSION, $out['signup']->public_id);
         return redirect()->route('ra.trial.sent')->with('ra_trial_test_link', config('ra_trial.show_test_links') ? $out['verify_url'] : null);
@@ -86,7 +103,30 @@ class RaTrialSignupController extends Controller
         if (!$signup) return redirect()->route('ra.trial.form')->withErrors(['email' => 'That link has expired or was already replaced. Please start again with the same email.']);
         if ($signup->status === 'provisioned') return redirect()->route('ra.login')->with('message', 'Your shop is ready. Please sign in.');
         $r->session()->put(self::SESSION, $signup->public_id);
+        // Listed as Paid offline in Super Admin: no card step, the shop is created now.
+        if (\App\Services\RaPaidOffline::matchFor($signup)) return $this->paidOffline($r, $signup);
         return redirect()->route('ra.trial.payment', ['signup' => $signup->public_id]);
+    }
+
+    private function paidOffline(Request $r, object $signup)
+    {
+        $done = $this->trial->provisionPaidOffline($signup);
+        if (!$done || $done->status !== 'provisioned') {
+            return redirect()->route('ra.trial.payment', ['signup' => $signup->public_id]);
+        }
+        return $this->signedIn($r, $done);
+    }
+
+    private function signedIn(Request $r, object $done)
+    {
+        $r->session()->forget(self::SESSION);
+        $user = User::find($done->user_id);
+        if (Auth::check() && Auth::id() !== $user?->id) Auth::logout();
+        if ($user && !Auth::check()) {
+            Auth::login($user);
+            $r->session()->regenerate();
+        }
+        return redirect()->route('ra.trial.welcome');
     }
 
     public function payment(Request $r, string $signup)
@@ -95,6 +135,10 @@ class RaTrialSignupController extends Controller
         $s = $this->owned($r, $signup);
         if ($s->status === 'provisioned') return redirect()->route('ra.login')->with('message', 'Your shop is ready. Please sign in.');
         if ($s->status === 'pending_verification') return redirect()->route('ra.trial.sent');
+        if (\App\Services\RaPaidOffline::matchFor($s)) {
+            $done = $this->trial->provisionPaidOffline($s);
+            if ($done && $done->status === 'provisioned') return $this->signedIn($r, $done);
+        }
         return view('ra.site.payment', $this->common() + ['signup' => $s, 'gateway' => $this->trial->gateway()->name()]);
     }
 
@@ -103,8 +147,10 @@ class RaTrialSignupController extends Controller
         $this->on();
         $s = $this->owned($r, $signup);
         if ($s->status === 'provisioned') return redirect()->route('ra.login');
-        $r->validate(['charge_terms' => 'accepted'], ['charge_terms.accepted' => 'Please confirm you understand when the first payment is taken.']);
-        $url = $this->trial->startPayment($s, route('ra.trial.return', ['signup' => $s->public_id]), route('ra.trial.payment', ['signup' => $s->public_id]));
+        $d = $r->validate(['charge_terms' => 'accepted', 'terms_start' => 'nullable|date_format:Y-m-d'],
+            ['charge_terms.accepted' => 'Please confirm you understand when the first payment is taken.']);
+        $url = $this->trial->startPayment($s, route('ra.trial.return', ['signup' => $s->public_id]), route('ra.trial.payment', ['signup' => $s->public_id]),
+            $d['terms_start'] ?? null);
         return redirect()->away($url);
     }
 
@@ -134,14 +180,7 @@ class RaTrialSignupController extends Controller
         if (!$done || $done->status !== 'provisioned') {
             return redirect()->route('ra.trial.payment', ['signup' => $s->public_id])->withErrors(['payment' => 'We could not confirm your payment method yet. Please try again.']);
         }
-        $r->session()->forget(self::SESSION);
-        $user = User::find($done->user_id);
-        if (Auth::check() && Auth::id() !== $user?->id) Auth::logout();
-        if ($user && !Auth::check()) {
-            Auth::login($user);
-            $r->session()->regenerate();
-        }
-        return redirect()->route('ra.trial.welcome');
+        return $this->signedIn($r, $done);
     }
 
     public function welcome(Request $r)

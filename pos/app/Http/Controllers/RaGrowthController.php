@@ -27,7 +27,10 @@ class RaGrowthController extends Controller
             return $s;
         });
         $agreements = DB::table('ra_growth_agreements')->where('ra_shop_id', $u->ra_shop_id)->orderByDesc('id')->limit(20)->get();
-        return view('ra.growth.index', compact('services', 'agreements'));
+        $tab = array_key_exists((string) $r->query('tab'), RaGrowthCentre::TABS) ? (string) $r->query('tab') : null;
+        $tabCounts = collect(RaGrowthCentre::TABS)->map(fn ($t, $k) => $services->filter(fn ($s) => in_array($k, RaGrowthCentre::tabOf($s->key), true))->count());
+        if ($tab) $services = $services->filter(fn ($s) => in_array($tab, RaGrowthCentre::tabOf($s->key), true))->values();
+        return view('ra.growth.index', compact('services', 'agreements', 'tab', 'tabCounts'));
     }
 
     public function review(Request $r, RaGrowthCentre $g)

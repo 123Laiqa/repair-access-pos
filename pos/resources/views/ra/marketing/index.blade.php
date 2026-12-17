@@ -12,6 +12,9 @@
 @if(!$ads['connected'])
 <p>Connect your own Google Ads account to see clicks, spend and enquiries here every day. Repair Access only reads your figures; it can’t change your ads or budget.</p>
 @if($isOwner)<a class="btn primary" href="{{ route('ra.marketing.connect','google_ads') }}">Connect Google Ads</a>@else<p class="muted">The shop owner can connect it.</p>@endif
+<div class="card" aria-label="Sample figures" style="opacity:.6;pointer-events:none;margin-top:14px"><p><span class="badge">Sample</span> <span class="muted">Made-up figures to show what you'll see once you connect. These aren't your results.</span></p>
+<table class="table"><thead><tr><th>Spend</th><th>Clicks</th><th>Shown</th><th>Click rate</th><th>Cost per click</th><th>Enquiries</th><th>Cost per enquiry</th></tr></thead><tbody>
+<tr><td>£120.00</td><td>240</td><td>6,000</td><td>4%</td><td>£0.50</td><td>12</td><td>£10.00</td></tr></tbody></table></div>
 @else
 <p class="muted">{{ $ads['account'] }} · last {{ $days }} days to yesterday · <a href="{{ route('ra.marketing',['days'=> $days === 7 ? 30 : 7]) }}">Show {{ $days === 7 ? 30 : 7 }} days</a></p>
 @if($ads['last_error'])<div class="alert danger">{{ $ads['last_error'] }}</div>@endif
@@ -44,6 +47,17 @@
 </tbody></table>
 @if($socialOn)<p class="muted">Facebook and Instagram connect together through your Facebook Page. Google Business Profile posts use your existing Google Business connection under SEO.</p>@endif
 </div>
+@endif
+
+@php $socialLive = collect(['facebook','instagram','tiktok'])->contains(fn($k) => ($connections->get($k)->status ?? null) === 'active'); @endphp
+@if(!$socialLive)
+<div class="card" aria-label="Sample posts"><h2>What your social posts could look like</h2>
+<p><span class="badge">Sample</span> <span class="muted">Made-up examples. Nothing here is posted, and these buttons do nothing.@if($socialOn) To post for real, connect your pages above.@endif</span></p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;opacity:.6;pointer-events:none" aria-hidden="true">
+@foreach(['Facebook' => 'Cracked screen? Most iPhone screens fixed while you wait. Pop in today.', 'Instagram' => 'Before and after: a water-damaged phone back to life this morning.', 'TikTok' => '30 seconds of a battery swap, start to finish.', 'Google Business Profile' => 'Open late on Thursdays. Walk in for a free repair quote.'] as $net => $text)
+<div class="card" style="margin:0"><p><strong>{{ $net }}</strong> <span class="badge">Sample</span></p><p>{{ $text }}</p><p class="muted">Example shop · just now</p><button class="btn light small" type="button" disabled tabindex="-1">Post</button></div>
+@endforeach
+</div></div>
 @endif
 
 <div class="card"><h2>Marketing balance: {{ $gbp($balance) }}</h2>

@@ -12,6 +12,7 @@
 @if(!$f['entitled'])<span class="mf-state plan">Outside your plan</span>
 @elseif($paused)<span class="mf-state paused">Paused</span>
 @else<span class="mf-state {{ $f['enabled'] ? 'on' : 'off' }}">{{ $f['enabled'] ? 'On' : 'Off' }}</span>@endif
+@isset($connections[$key])<span class="mf-state {{ $connections[$key]['connected'] ? 'on' : 'off' }}">{{ $connections[$key]['connected'] ? 'Connected' : 'Not connected' }}</span>@endisset
 </h3>
 @if($f['entitled'])
 <form method="POST" action="{{ route('ra.features.preference', $key) }}">@csrf
@@ -20,6 +21,7 @@
 @endif
 </div>
 <p>{{ $f['description'] }}</p>
+@isset($connections[$key])<p class="mf-meta">{{ $connections[$key]['label'] }}. Turning a feature on and connecting its account are separate steps.</p>@endisset
 @if($paused)<p class="mf-meta">Paused because {{ implode(' and ', $f['paused_by']) }} {{ count($f['paused_by']) > 1 ? 'are' : 'is' }} off. Your choice is kept and comes back when {{ count($f['paused_by']) > 1 ? 'they are' : 'it is' }} switched on.</p>
 @elseif(!$f['entitled'])<p class="mf-meta">Contact your platform administrator for access. Your saved preference is {{ $f['preferred'] ? 'on' : 'off' }}.</p>
 @elseif(!$f['preferred'] && collect($F::DEPENDS[$key] ?? [])->contains(fn ($d) => !($features[$d]['enabled'] ?? false)))<p class="mf-meta">Also needs {{ collect($F::DEPENDS[$key])->filter(fn ($d) => !($features[$d]['enabled'] ?? false))->map(fn ($d) => $F::DEFINITIONS[$d]['name'])->join(' and ') }} to be on before it works.</p>@endif
