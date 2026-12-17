@@ -79,6 +79,9 @@ final class RaManageFeaturesController extends Controller
         $names = fn ($keys) => implode(', ', array_map(fn ($k) => RaShopFeatures::DEFINITIONS[$k]['name'], $keys));
         $msg = 'Feature preference saved.' . ($effect['paused'] ? ' Paused until it is back on: ' . $names($effect['paused']) . '. Their own settings are kept.' : '')
             . ($effect['resumed'] ? ' Back on as you left them: ' . $names($effect['resumed']) . '.' : '');
+        if ($request->input('return') === 'delivery-methods' && \App\Support\RaDeliveryMethods::enabled()) {
+            return redirect()->route('ra.hub.delivery')->with('message', $msg)->with('features_link', true);
+        }
         return redirect()->route('ra.features.shop')->with('message', $msg);
     }
 
