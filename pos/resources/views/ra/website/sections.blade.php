@@ -13,7 +13,7 @@ Your website must keep at least one section.</p>
         <h2>{{ $section['name'] }}</h2>
         <p><strong>{{ $section['enabled'] ? 'Shown on your website' : 'Hidden' }}</strong></p>
         @unless($section['published'])
-            <p class="sub">This section is saved now and appears on your website when the parts catalogue is released.</p>
+            <p class="sub">This section is saved now and appears on your website once trade parts are switched on for your shop.</p>
         @endunless
         <form method="POST" action="{{ route('ra.website.sections.update', $key) }}">
             @csrf
