@@ -199,3 +199,19 @@ Artisan::command('ra:theme-holds-expire', function () {
 
 // Signup for existing domains: re-checks ownership proof, DNS and certificates. Does nothing while auto-setup is off.
 \Illuminate\Support\Facades\Schedule::command('ra:hosting-setup')->everyFifteenMinutes()->withoutOverlapping(30);
+
+// Device buying & selling prices: opt-in recurring rules. Does nothing while RA_REFERENCE_PRICES_ENABLED is off.
+Artisan::command('ra:device-prices-recurring', function () {
+    if (!\App\Services\DevicePricing\RaReferencePrices::enabled()) { $this->info('Reference prices are off.'); return 0; }
+    foreach (app(\App\Services\DevicePricing\RaDevicePricing::class)->runRecurring() as $line) $this->line($line);
+    return 0;
+})->purpose('Apply opt-in recurring device price rules (pauses on stale references)');
+\Illuminate\Support\Facades\Schedule::command('ra:device-prices-recurring')->dailyAt('06:15')->withoutOverlapping(30);
+
+// Load the released-device list as draft master catalogue entries (nothing is published).
+Artisan::command('ra:device-catalogue-load', function () {
+    if (!\App\Services\DevicePricing\RaReferencePrices::enabled()) { $this->info('Reference prices are off.'); return 0; }
+    $n = app(\App\Services\DevicePricing\RaReferencePrices::class)->seedCatalogue();
+    $this->info("{$n['created']} new draft entries, {$n['filled']} filled.");
+    return 0;
+})->purpose('Load the released-device list as draft master catalogue entries');

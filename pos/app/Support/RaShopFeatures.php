@@ -107,6 +107,10 @@ final class RaShopFeatures
             'name' => 'Accessories sales',
             'description' => 'Sell accessories at the counter and in bulk sales, and add accessories stock in bulk. Switching off stops new accessories sales only; stock and past invoices are kept.',
         ],
+        'device-pricing' => [
+            'name' => 'Device buying & selling prices',
+            'description' => 'Set buyback offers and selling prices for devices by hand or from approved reference prices, with a preview, a log and undo. Saving a price never lists a device: stock and publishing stay separate. Switching off keeps your prices.',
+        ],
         'sell-devices' => [
             'name' => 'Device sales',
             'description' => 'Sell phones and other tracked devices (one IMEI or serial each) at the counter and in bulk sales, and add devices in bulk. Switching off stops new device sales only; devices in stock and past invoices are kept.',
@@ -120,7 +124,7 @@ final class RaShopFeatures
     /** POS-01 groups, in display order. Every definition belongs to exactly one group. */
     public const GROUPS = [
         'Repairs' => ['retail-repairs', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'retail-trade', 'retail-corporate'],
-        'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'staff-commissions', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'retail-hardware', 'accounting-sync'],
+        'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'staff-commissions', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
@@ -131,13 +135,13 @@ final class RaShopFeatures
     public const DEPENDS = [
         'sell-parts' => ['retail-checkout'], 'sell-accessories' => ['retail-checkout'], 'sell-devices' => ['retail-checkout'],
         'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'], 'loyalty-points' => ['retail-checkout', 'retail-customers'], 'staff-commissions' => ['retail-checkout'], 'accounting-sync' => ['retail-checkout'],
-        'repair-packaging' => ['retail-repairs'], 'repair-pickup-codes' => ['retail-repairs'], 'repair-diagnostics' => ['retail-repairs'], 'customer-display-signatures' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'],
+        'repair-packaging' => ['retail-repairs'], 'repair-pickup-codes' => ['retail-repairs'], 'repair-diagnostics' => ['retail-repairs'], 'customer-display-signatures' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'], 'device-pricing' => ['retail-catalogue'],
         'stock-requests' => ['retail-stock'], 'stock-warehouses' => ['stock-requests'], 'stock-requests-peer' => ['stock-requests'],
         'website-order-alerts' => ['retail-website'], 'website-customer-receipts' => ['retail-website'], 'website-merchandising' => ['retail-website'],
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync'];
+    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover

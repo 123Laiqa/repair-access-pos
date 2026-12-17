@@ -373,6 +373,10 @@
 @endif
 <a href="{{ route('ra.repair_quotes.index') }}" class="nav-link {{ request()->routeIs('ra.repair_quotes.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Quotes</a>
 <a href="{{ route('ra.repair_board') }}" class="nav-link {{ request()->routeIs('ra.repair_board','ra.repair_diag.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Jobs Board</a>
+@if(config('ra_spt.enabled') && in_array(auth()->user()->ra_role, ['owner','manager'], true) && in_array((int) auth()->user()->ra_shop_id, config('ra_spt.shop_ids', []), true) && Route::has('ra.spt'))
+                    <div class="nav-label">App Management</div>
+                    <a href="{{ route('ra.spt') }}" class="nav-link {{ request()->routeIs('ra.spt*') ? 'active' : '' }}"><span class="nav-icon">▣</span> SPT Manchester app</a>
+                @endif
                 @if(auth()->user()->ra_role === 'owner' && !\App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-trade') && Route::has('ra.trade.jobs'))
                     <div class="nav-label">Trade Repairs</div>
                     <a href="{{ route('ra.trade.jobs') }}" class="nav-link {{ request()->routeIs('ra.trade.jobs*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Trade jobs (history)</a>
