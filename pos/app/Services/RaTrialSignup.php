@@ -104,6 +104,9 @@ final class RaTrialSignup
             'terms_accepted_at' => now(),
             'monthly_pence' => (int) config('ra_trial.monthly_pence', 2000), 'updated_at' => now(),
         ];
+        if (Schema::hasColumn('ra_trial_signups', 'trade_focus')) {
+            $row['trade_focus'] = $d['business_mode'] !== 'retail' && in_array($d['trade_focus'] ?? null, ['parts', 'devices'], true) ? $d['trade_focus'] : null;
+        }
         if (Schema::hasColumn('ra_trial_signups', 'company_number')) {
             $row += ['company_number' => ($d['company_number'] ?? null) ?: null, 'business_postcode' => ($d['postcode'] ?? null) ?: null];
         }
@@ -253,6 +256,7 @@ final class RaTrialSignup
                 'ra_shop_id' => $shop->id, 'ra_status' => 'active']);
             $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main branch', 'email' => $s->email, 'phone' => $s->phone, 'is_active' => true]);
             if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
+            if (Schema::hasColumn('ra_shops', 'trade_focus') && !empty($s->trade_focus)) DB::table('ra_shops')->where('id', $shop->id)->update(['trade_focus' => $s->trade_focus]);
             $first = CarbonImmutable::parse($s->first_charge_on ?: self::firstChargeOn()->toDateString());
             // Advance schedule: exactly the dates and numbers the owner accepted (snapshot), or, for a signup from before
             // snapshots, the dates counted from the day the collection date was set (day 8 = start + 7).

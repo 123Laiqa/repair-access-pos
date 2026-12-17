@@ -1,0 +1,36 @@
+@extends('ra.layout')
+@section('title', $title)
+@section('topbar', $title)
+@section('content')
+<style>.sm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.sm-grid a{display:block;border:1px solid var(--stroke,#d6e0ea);border-radius:12px;padding:14px;background:#fff;color:inherit;text-decoration:none;font-weight:600}
+.sm-grid a:hover,.sm-grid a:focus-visible{border-color:#12568d;box-shadow:0 4px 14px #182f4818}.sm-group{margin:22px 0 8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#4c5e6b}</style>
+<div class="pagehead"><div><h1>{{ $title }}</h1><p class="sub">{{ $intro }}</p></div></div>
+@if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
+@if($links === [])
+<div class="card"><p>Nothing here yet. Pages appear here when they're switched on in Manage Features and your role can open them.</p></div>
+@else
+@if(count($links) > 12)
+<div class="field" style="max-width:420px"><label for="sm-find">Find a page</label><input id="sm-find" type="search" autocomplete="off" placeholder="e.g. Branches" data-sm-find></div>
+@endif
+@foreach(collect($links)->groupBy('group') as $group => $items)
+<section data-sm-section><h2 class="sm-group">{{ $group }}</h2><div class="sm-grid">
+@foreach($items as $l)<a href="{{ $l['href'] }}" data-sm-item>{{ $l['text'] }}</a>@endforeach
+</div></section>
+@endforeach
+<p class="muted" data-sm-none hidden>No page matches that.</p>
+@endif
+@if($section === 'settings' && $style !== null && auth()->user()->ra_role === 'owner')
+<div class="card" style="margin-top:24px"><h2>Sidebar</h2>
+@if($style === 'full')
+<p class="muted">Your shop uses the full sidebar with every page listed. You can go back to the short starter sidebar. Nothing else changes.</p>
+<form method="POST" action="{{ route('ra.starter.style') }}">@csrf<input type="hidden" name="starter" value="1"><button class="btn light" type="submit">Use the starter sidebar</button></form>
+@else
+<p class="muted">Your shop uses the short starter sidebar. You can switch to the full sidebar with every page listed, and switch back here at any time. Nothing else changes.</p>
+<form method="POST" action="{{ route('ra.starter.style') }}">@csrf<input type="hidden" name="starter" value="0"><button class="btn light" type="submit">Use the full sidebar</button></form>
+@endif
+</div>
+@endif
+<script>(function(){var f=document.querySelector('[data-sm-find]');if(!f)return;f.addEventListener('input',function(){var q=f.value.trim().toLowerCase(),any=false;
+document.querySelectorAll('[data-sm-section]').forEach(function(s){var shown=0;s.querySelectorAll('[data-sm-item]').forEach(function(a){var m=!q||a.textContent.toLowerCase().indexOf(q)>-1;a.hidden=!m;if(m)shown++;});s.hidden=!shown;if(shown)any=true;});
+document.querySelector('[data-sm-none]').hidden=any;});})();</script>
+@endsection

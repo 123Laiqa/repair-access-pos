@@ -312,3 +312,4 @@ require __DIR__ . '/ra_spt.php';
 require __DIR__ . '/ra_notification_panel.php';
 require __DIR__ . '/ra_delivery_hub.php';
 require __DIR__ . '/ra_giveaways.php';
+require __DIR__ . '/ra_starter_menus.php';

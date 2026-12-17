@@ -54,7 +54,7 @@ class RaTrialSignupController extends Controller
         $d = $r->validate([
             'shop_name' => 'required|string|max:160', 'owner_name' => 'required|string|max:100',
             'email' => 'required|email|max:255', 'phone' => 'nullable|string|max:40',
-            'business_mode' => 'required|in:retail,trade,both', 'slug' => 'required|string|max:40',
+            'business_mode' => 'required|in:retail,trade,both', 'trade_focus' => 'nullable|in:parts,devices', 'slug' => 'required|string|max:40',
             'password' => 'required|string|min:12|confirmed', 'terms' => 'accepted',
             'company_number' => 'nullable|string|max:20', 'postcode' => 'nullable|string|max:12',
             'domain' => 'nullable|string|max:190', 'domain_choice' => 'nullable|in:existing,new',

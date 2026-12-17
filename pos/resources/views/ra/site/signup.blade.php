@@ -27,6 +27,17 @@
                 <option value="both" @selected(old('business_mode')==='both')>Both retail and trade</option>
             </select>
         </div>
+        @if(\App\Services\RaStarterMenus::available())
+        <div class="field" data-trade-focus @if(!in_array(old('business_mode'), ['trade','both'], true)) hidden @endif>
+            <label for="trade_focus">What do you mainly sell to other businesses?</label>
+            <select id="trade_focus" name="trade_focus">
+                <option value="parts" @selected(old('trade_focus','parts')==='parts')>Parts and accessories</option>
+                <option value="devices" @selected(old('trade_focus')==='devices')>Phones and other devices</option>
+            </select>
+            <div class="hint">This sets up your first menu and stock pages. You can change what you sell later.</div>
+        </div>
+        <script>(function(){var m=document.getElementById('business_mode'),f=document.querySelector('[data-trade-focus]');if(!m||!f)return;m.addEventListener('change',function(){f.hidden=m.value==='retail';});})();</script>
+        @endif
         <div class="row2">
             <div class="field"><label for="owner_name">Your name</label><input id="owner_name" name="owner_name" value="{{ old('owner_name') }}" required maxlength="100" autocomplete="name"></div>
             <div class="field"><label for="phone">Phone (optional)</label><input id="phone" name="phone" value="{{ old('phone') }}" maxlength="40" autocomplete="tel" inputmode="tel"></div>
