@@ -1,0 +1,81 @@
+@extends('ra.site.layout')
+@section('title','Privacy policy')
+@section('content')
+@include('ra.site.legal._styles')
+<section class="hero" style="padding-bottom:24px"><div class="wrap">
+    <div class="eyebrow">Privacy policy</div>
+    <h1>How we handle your data</h1>
+    <p class="lead">This policy covers our sales website, the free trial sign-up and the Repair Access POS, under UK data protection law (the UK GDPR and the Data Protection Act 2018).</p>
+</div></section>
+<section class="block" style="padding-top:0"><div class="wrap"><div class="card legal">
+<p class="small">Last updated {{ $updated }}.</p>
+<ol class="toc">
+    <li><a href="#who">Who we are</a></li><li><a href="#roles">Two kinds of data</a></li><li><a href="#collect">What we collect</a></li>
+    <li><a href="#use">Why we use it</a></li><li><a href="#cookies">Cookies</a></li><li><a href="#share">Who we share it with</a></li>
+    <li><a href="#transfers">Outside the UK</a></li><li><a href="#keep">How long we keep it</a></li><li><a href="#security">Security</a></li>
+    <li><a href="#rights">Your rights</a></li><li><a href="#changes">Changes</a></li>
+</ol>
+
+<h2 id="who">1. Who we are</h2>
+<p>Repair Access is run by the company below (“we”, “us”). Contact us about your data using these details.</p>
+@include('ra.site.legal._company')
+
+<h2 id="roles">2. Two kinds of data</h2>
+<p><b>Your account.</b> When a business signs up or its staff use Repair Access, we decide how the account details are used, so we are the controller for them. This policy explains that use.</p>
+<p><b>A shop’s records.</b> The customers, repairs, sales and stock a shop records in the POS belong to the shop. The shop is the controller, and we process that data only to run the service for the shop, under our <a href="{{ route('ra.legal.terms') }}#processing">Terms</a>. If you are a customer of a shop, please contact the shop about your data.</p>
+
+<h2 id="collect">3. What we collect</h2>
+<ul>
+    <li><b>Sign-up and account details:</b> your name, email, phone, shop name and address, business type, website domain, and company or VAT number if you give them.</li>
+    <li><b>Checks on new businesses:</b> the details above, which we check to confirm a business is genuine before its shop opens.</li>
+    <li><b>Sign-in and security records:</b> sign-in times, IP address, browser and device, two-step sign-in settings, and a record of changes to stock and money.</li>
+    <li><b>Billing details:</b> your plan, the trial terms you accepted, payments, refunds and invoices. Card payments are handled by our payment provider. We never see or store full card numbers.</li>
+    <li><b>Messages:</b> support requests, demo bookings and other messages you send us.</li>
+    <li><b>Usage information:</b> which features are switched on and error logs, used to keep the service working.</li>
+</ul>
+
+<h2 id="use">4. Why we use it</h2>
+<ul>
+    <li>To create and run your account and provide the POS (to perform our contract with you).</li>
+    <li>To take payments, keep business and tax records and meet our other legal duties (legal obligation).</li>
+    <li>To check new businesses, keep accounts and the service secure, and prevent fraud and misuse (our legitimate interests).</li>
+    <li>To send service messages, such as sign-in codes, payment reminders and notice of changes (contract and legitimate interests).</li>
+    <li>To send marketing emails, only if you agree. You can stop them at any time with the link in each email.</li>
+</ul>
+<p>We do not make decisions about you based only on automated processing that have legal or similarly significant effects. Where a sign-up does not pass our automatic checks, a person reviews it.</p>
+
+<h2 id="cookies">5. Cookies</h2>
+<p>Our sales website sets no cookies and runs no tracking or advertising code. The sign-up pages and the POS use only the cookies needed to make them work: one that keeps you signed in, and one that protects forms from being sent by another website. They are removed when you sign out or they expire. Because they are strictly necessary, we do not ask for consent to use them.</p>
+
+<h2 id="share">6. Who we share it with</h2>
+<p>We share personal data only as needed to run Repair Access:</p>
+<ul>
+    <li>our hosting provider, which stores the service and its backups;</li>
+    <li>our payment provider, which handles card payments;</li>
+    <li>our email provider, which delivers sign-in codes and service emails;</li>
+    <li>providers a shop chooses to switch on, such as text messages, card terminals, accounting or delivery, which receive the data needed when the shop uses them; and</li>
+    <li>professional advisers, and authorities when the law requires it.</li>
+</ul>
+<p>We do not sell personal data. Contact us for the current list of our providers.</p>
+
+<h2 id="transfers">7. Outside the UK</h2>
+<p>Some providers may process data outside the UK. When they do, we use safeguards that UK law accepts, such as UK adequacy regulations or the UK International Data Transfer Agreement.</p>
+
+<h2 id="keep">8. How long we keep it</h2>
+<ul>
+    <li>Account details: while the account is open, then deleted or anonymised.</li>
+    <li>Billing and tax records: six years after the end of the financial year they relate to.</li>
+    <li>Security and sign-in records: up to 12 months.</li>
+    <li>A shop’s records: while the shop uses Repair Access. A shop can export its records before it leaves; we then delete them, and remove them from backups as those backups are replaced.</li>
+</ul>
+
+<h2 id="security">9. Security</h2>
+<p>Each shop has its own separate account. We use encrypted connections, role-based staff access, two-step sign-in for owners and managers, backups, and records of changes to stock and money. If a breach puts people at risk, we will tell those affected and the Information Commissioner’s Office as the law requires.</p>
+
+<h2 id="rights">10. Your rights</h2>
+<p>You can ask to see, correct or delete your personal data, to restrict or object to how we use it, and to receive a copy to take elsewhere. Where we rely on your consent, you can withdraw it at any time. Contact us using the details in section 1. We answer within one month. If you are unhappy with our answer you can complain to the Information Commissioner’s Office at <a href="https://ico.org.uk/make-a-complaint/">ico.org.uk</a>.</p>
+
+<h2 id="changes">11. Changes</h2>
+<p>We will post any change to this policy here, with a new date at the top, and tell account holders by email when it matters to them.</p>
+</div></div></section>
+@endsection

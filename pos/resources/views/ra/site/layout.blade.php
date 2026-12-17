@@ -76,7 +76,7 @@
 <main>@yield('content')</main>
 <footer class="site"><div class="wrap">
     <span>© {{ date('Y') }} Repair Access</span>
-    <span><a href="{{ $raSiteFeatures }}">Features</a> · <a href="{{ $raSitePricing }}">Pricing</a> · <a href="{{ $raSiteDemo }}">Demo</a> · <a href="{{ route('ra.login') }}">Sign in</a></span>
+    <span><a href="{{ $raSiteFeatures }}">Features</a> · <a href="{{ $raSitePricing }}">Pricing</a> · <a href="{{ $raSiteDemo }}">Demo</a> · <a href="{{ route('ra.legal.terms') }}">Terms</a> · <a href="{{ route('ra.legal.privacy') }}">Privacy</a> · <a href="{{ route('ra.login') }}">Sign in</a></span>
 </div></footer>
 </body>
 </html>

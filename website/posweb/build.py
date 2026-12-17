@@ -24,13 +24,8 @@ ap.add_argument('--email', default='', help='public contact email shown on Conta
 ap.add_argument('--phone', default='', help='public contact phone shown on Contact and Demo')
 ap.add_argument('--noindex', action='store_true', help='hide from search engines')
 ap.add_argument('--site', default='https://phonelabsburnley.co.uk')
-# Privacy policy and Terms (16 Dec 2026). The wording is a draft until the owner approves it in chat;
-# without --legal-approved both pages carry a visible draft notice and the build prints a warning.
-ap.add_argument('--company', default='', help='legal name of the business that runs Repair Access')
-ap.add_argument('--company-address', default='', help='registered or trading address for the legal pages')
-ap.add_argument('--company-number', default='', help='Companies House number, if a limited company')
-ap.add_argument('--ico', default='', help='ICO registration number')
-ap.add_argument('--legal-approved', action='store_true', help='the owner has approved the Privacy and Terms wording')
+# Privacy policy and Terms (17 Dec 2026) live in the POS at /terms and /privacy, where Super Admin edits the company
+# details they name. This site links there, and /privacy.html and /terms.html redirect there for old links.
 a = ap.parse_args()
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, 'dist')
@@ -38,6 +33,7 @@ POS = a.pos.rstrip('/')
 signup = a.signup or (POS + '/start-trial' if a.trial else POS + '/register')
 SIGNUP, LOGIN = html.escape(signup, quote=True), html.escape(a.login or POS + '/login', quote=True)
 CTA = 'Start free trial' if a.trial else 'Get started'
+TERMS_URL, PRIVACY_URL = html.escape(POS + '/terms', quote=True), html.escape(POS + '/privacy', quote=True)
 EMAIL, PHONE = a.email.strip(), a.phone.strip()
 ROBOTS = 'noindex,nofollow' if a.noindex else 'index,follow'
 SITE = a.site.rstrip('/')
@@ -78,8 +74,8 @@ MENU = [
             ('/switching.html', 'Moving from another POS', 'Import with a preview first'),
             ('/contact.html', 'Contact us', 'Questions before you start')]),
         ('Legal', 'rich', [
-            ('/privacy.html', 'Privacy policy', 'How we handle your data'),
-            ('/terms.html', 'Terms', 'Terms of service')])],
+            (PRIVACY_URL, 'Privacy policy', 'How we handle your data'),
+            (TERMS_URL, 'Terms', 'Terms of service')])],
         'Need a hand choosing? Book a demo.'),
     ('About', '/about.html'),
 ]
@@ -159,7 +155,7 @@ def page(file, title, desc, body):
   <div><a class="logo" href="/"><i aria-hidden="true">RA</i>Repair Access</a><p>POS for mobile repair shops and phone stores in the UK.</p></div>
   <div><h2 class="fh">Solutions</h2><a href="/repair-shops.html">Mobile repair shops</a><a href="/phone-stores.html">Phone and accessory stores</a><a href="/trade-suppliers.html">Trade suppliers</a><a href="/multi-branch.html">Multi-branch shops</a></div>
   <div><h2 class="fh">Product</h2><a href="/features.html">Features</a><a href="/websites.html">Shop websites</a><a href="/pricing.html">Pricing</a><a href="/switching.html">Switching POS</a></div>
-  <div><h2 class="fh">Company</h2><a href="/about.html">About</a><a href="/demo.html">Book a demo</a><a href="/contact.html">Contact</a><a href="{LOGIN}">Log in</a><a href="/privacy.html">Privacy policy</a><a href="/terms.html">Terms</a></div>
+  <div><h2 class="fh">Company</h2><a href="/about.html">About</a><a href="/demo.html">Book a demo</a><a href="/contact.html">Contact</a><a href="{LOGIN}">Log in</a><a href="{PRIVACY_URL}">Privacy policy</a><a href="{TERMS_URL}">Terms</a></div>
 </div><div class="wrap copy">© 2026 Repair Access</div></footer>
 </body>
 </html>
@@ -445,60 +441,17 @@ ABOUT = f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
 {cta()}'''
 
 
-# ---------------------------------------------------------------- legal pages (draft 16 Dec 2026)
-LEGAL_DATE = '16 December 2026'
-COMPANY = html.escape(a.company.strip()) or '[Company legal name]'
-ADDRESS = html.escape(a.company_address.strip()) or '[Registered address]'
-COMPANY_NO = html.escape(a.company_number.strip())
-ICO = html.escape(a.ico.strip())
-LEGAL_FILLED = bool(a.company.strip() and a.company_address.strip())
-CONTACT_LINE = (f'<a href="mailto:{html.escape(EMAIL, quote=True)}">{html.escape(EMAIL)}</a>' if EMAIL else 'the email address on our <a href="/contact.html">Contact page</a>')
-DRAFT_NOTE = '' if a.legal_approved else '<p class="muted"><strong>Draft.</strong> This wording is awaiting approval and may change.</p>'
-WHO = (f'{COMPANY}' + (f', a company registered in England and Wales (number {COMPANY_NO})' if COMPANY_NO else '')
-       + f', of {ADDRESS}' + (f'. ICO registration number {ICO}' if ICO else ''))
-
-
-def legal_page(eyebrow, h1, lead, sections):
-    body = ''.join(f'<h2 class="h3" id="{sid}">{title}</h2>{text}' for sid, title, text in sections)
+# ---------------------------------------------------------------- legal pages (17 Dec 2026)
+# The wording lives in the POS (resources/views/ra/site/legal), so it is written once and the company details come
+# from Super Admin. These two pages only remain for old links; .htaccess sends them straight to the POS pages.
+def legal_moved(h1, url):
     return f'''<header class="hero small"><div class="wrap"><div class="hero-copy">
-  <div class="eyebrow">{eyebrow}</div><h1>{h1}</h1>
-  <p class="lead">{lead}</p>{DRAFT_NOTE}
-</div></div></header>
-<section><div class="wrap"><div class="card legal">{body}<p class="muted">Last updated {LEGAL_DATE}.</p></div></div></section>'''
+  <h1>{h1}</h1><p class="lead">This page has moved. <a href="{url}">Read our {h1[0].lower() + h1[1:]} here</a>.</p>
+</div></div></header>'''
 
 
-PRIVACY = legal_page('Privacy policy', 'How we handle your data', 'This policy covers our website, the free trial sign-up and the Repair Access POS.', [
-    ('who', 'Who we are', f'<p>Repair Access is run by {WHO}. In this policy “we” means us. Contact us about your data at {CONTACT_LINE}.</p>'),
-    ('roles', 'Two kinds of data', '<p><b>Your account.</b> When you sign up or use the POS, we decide how your account details are used, so we are the controller for them.</p>'
-        '<p><b>Your shop’s records.</b> The customers, repairs, sales and stock a shop records in the POS belong to the shop. The shop is the controller and we process that data only to run the service for the shop, under our <a href="/terms.html#data">Terms</a>. Questions about those records go to the shop.</p>'),
-    ('collect', 'What we collect', '<ul><li>Account details: your name, email, phone, shop name, business type, and company number or postcode if you give them.</li>'
-        '<li>Sign-in and security records: sign-in times, IP address, browser, two-step sign-in settings, and a record of changes to stock and money.</li>'
-        '<li>Billing details: your plan, payments and invoices. Card payments are handled by our payment provider; we do not store full card numbers.</li>'
-        '<li>Messages you send us, such as support requests or a demo booking.</li></ul>'),
-    ('website', 'This website and cookies', '<p>This sales website sets no cookies, runs no tracking or advertising code and loads nothing from other companies. The POS uses a sign-in cookie, which is needed to keep you signed in and is removed when you sign out or it expires.</p>'),
-    ('use', 'Why we use it', '<ul><li>To provide the POS and your account (our contract with you).</li>'
-        '<li>To keep accounts and the service secure and to prevent fraud (our legitimate interests).</li>'
-        '<li>To keep business and tax records we are required to keep (legal obligation).</li>'
-        '<li>To tell you about changes to the service. We send marketing emails only if you agree, and you can stop them at any time.</li></ul>'),
-    ('share', 'Who we share it with', '<p>Our hosting provider stores the service. Our payment provider handles card payments. If your shop switches on a connection such as text messages, email, card terminals, accounting or a marketplace, the data needed for it is sent to that provider when you use it. We do not sell personal data.</p>'),
-    ('keep', 'How long we keep it', '<p>We keep account details while your account is open. After it closes we delete or anonymise them, except billing and tax records, which we keep for six years, and security records, which we keep for up to 12 months. A shop can ask for its records to be exported or deleted when it leaves.</p>'),
-    ('rights', 'Your rights', '<p>You can ask to see, correct or delete your data, to restrict or object to how we use it, and to receive a copy to take elsewhere. Contact us at the address above; we answer within one month. If you are unhappy with our answer you can complain to the Information Commissioner’s Office at ico.org.uk.</p>'),
-    ('changes', 'Changes', '<p>We will post any change here and tell account holders by email when it matters to them.</p>'),
-])
-
-TERMS = legal_page('Terms', 'Terms of service', 'These terms apply when a business signs up for and uses Repair Access.', [
-    ('who', 'Who we are', f'<p>Repair Access is provided by {WHO}. Contact: {CONTACT_LINE}.</p>'),
-    ('service', 'The service', '<p>Repair Access is a point of sale and shop management service for repair shops, phone stores and trade suppliers, used in a web browser. It is for business use; by signing up you confirm you are acting for a business.</p>'),
-    ('account', 'Your account', '<p>Keep your sign-in details safe and give each member of staff their own login with the right role. You are responsible for what is done under your account. Owners and managers must use two-step sign-in.</p>'),
-    ('price', 'Trial, price and payment', '<p>The POS costs £20 a month per shop, with the first month free. The exact dates and amounts are shown when you sign up and before any payment is taken. Cancel before your first payment and you pay nothing. A shop website is a separate one-off charge of £850. Prices exclude VAT where VAT applies. We give at least 30 days’ notice of any price change.</p>'),
-    ('cancel', 'Cancelling', '<p>You can cancel at any time from your account or by contacting us. Notice periods and refunds are as shown when you signed up. When your account closes you can export your records first; we then delete them as described in our <a href="/privacy.html#keep">Privacy policy</a>.</p>'),
-    ('data', 'Your shop’s data', '<p>Your shop’s records belong to you. You are the controller of your customers’ personal data and we process it only on your instructions to provide the service. We keep it confidential, protect it with appropriate security, use only providers bound by the same duties, help you answer your customers’ requests, tell you without undue delay about any breach affecting it, and delete or return it when you leave. You are responsible for having a lawful basis for the data you record and for telling your customers how you use it.</p>'),
-    ('use', 'Fair use', '<p>Do not use Repair Access to break the law, to send unwanted marketing, to sell stolen devices, or to try to reach other shops’ data or disrupt the service. We may suspend an account that does, and will tell you why.</p>'),
-    ('connections', 'Connections to other services', '<p>Card payments, text messages, email, accounting, marketplaces and similar connections are provided by other companies under their own terms. They are off until you switch them on, and their charges are yours.</p>'),
-    ('availability', 'Availability and changes', '<p>We work to keep Repair Access available and your data backed up, but we cannot promise it will never be interrupted. We may improve or change features; if we remove something you rely on we will tell you first.</p>'),
-    ('liability', 'Liability', '<p>Nothing in these terms limits liability for death or personal injury caused by negligence, for fraud, or for anything else the law does not allow us to limit. Otherwise we are not liable for loss of profit, business or data that you could have avoided, and our total liability in any 12 months is limited to the fees you paid us in that period.</p>'),
-    ('law', 'Law', '<p>These terms are governed by the law of England and Wales, and the courts of England and Wales deal with any dispute.</p>'),
-])
+PRIVACY = legal_moved('Privacy policy', PRIVACY_URL)
+TERMS = legal_moved('Terms of service', TERMS_URL)
 
 ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#1f5fd6"/><text x="32" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="26" fill="#fff">RA</text></svg>\n'
 
@@ -521,10 +474,12 @@ Header always set Referrer-Policy "strict-origin-when-cross-origin"
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
 Header always set X-Robots-Tag "%ROBOTS%"
 </IfModule>
+Redirect 301 /privacy.html %PRIVACY%
+Redirect 301 /terms.html %TERMS%
 <FilesMatch "\.(py|md|sh|sha256)$">
 Require all denied
 </FilesMatch>
-'''.replace('%ROBOTS%', ROBOTS.replace(',', ', '))
+'''.replace('%ROBOTS%', ROBOTS.replace(',', ', ')).replace('%PRIVACY%', POS + '/privacy').replace('%TERMS%', POS + '/terms')
 
 css = open(os.path.join(HERE, 'site.css'), encoding='utf-8').read()
 CSS_V = hashlib.sha256(css.encode()).hexdigest()[:10]
@@ -532,7 +487,7 @@ CSS_V = hashlib.sha256(css.encode()).hexdigest()[:10]
 shutil.rmtree(DIST, ignore_errors=True)
 os.makedirs(os.path.join(DIST, 'assets'))
 PAGES = ['', 'features.html', 'pricing.html', 'switching.html', 'repair-shops.html', 'phone-stores.html', 'trade-suppliers.html',
-         'multi-branch.html', 'websites.html', 'demo.html', 'contact.html', 'about.html', 'privacy.html', 'terms.html']
+         'multi-branch.html', 'websites.html', 'demo.html', 'contact.html', 'about.html']
 SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(
     f'  <url><loc>{SITE}/{p}</loc></url>\n' for p in PAGES) + '</urlset>\n'
 files = {
@@ -562,9 +517,5 @@ for name, body in files.items():
         f.write(body)
 if not (EMAIL or PHONE):
     print('WARNING: no --email or --phone given; Contact and Demo show a placeholder. Pass them before going public.')
-if not LEGAL_FILLED:
-    print('WARNING: no --company / --company-address given; Privacy and Terms show placeholders. Pass them before going public.')
-if not a.legal_approved:
-    print('WARNING: Privacy and Terms are marked Draft. Build with --legal-approved once the owner approves the wording.')
 for name in sorted(files):
     print(hashlib.sha256(files[name].encode()).hexdigest(), name)

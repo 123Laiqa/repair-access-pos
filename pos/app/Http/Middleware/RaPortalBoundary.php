@@ -85,7 +85,8 @@ final class RaPortalBoundary
         // sits outside pos/ and admin/, so the split strands it although it belongs beside the two-step
         // pages below. Behind the flag it is common to both portals, exactly as those pages are.
         $account = RaPortalHosts::accountPagesOnPortalHosts();
-        $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*')
+        // The Terms and Privacy pages are public and linked from both portals' sign-in and sign-up pages.
+        $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*', 'terms', 'privacy')
             || $this->identityPath($request)
             || ($account && RaPortalHosts::accountSessionPath($request));
         $allowed = $portal === RaPortalHosts::OPERATOR
