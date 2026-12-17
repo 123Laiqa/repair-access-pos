@@ -19,6 +19,10 @@ class RaLoyaltyTest extends TestCase
 
     protected function setUp(): void
     {
+        // The refund / cash-session routes this test drives sit behind ra_financial.actions_enabled,
+        // which is off by default. Routes are registered while the app boots, so the flag has to be
+        // set before parent::setUp(), and is cleared again in tearDown so other tests are unaffected.
+        putenv('RA_FINANCIAL_ACTIONS_ENABLED=true');
         parent::setUp();
         $this->shop = RaShop::create(['name' => 'LP Shop', 'slug' => 'lp-shop', 'contact_email' => 'lp@example.test', 'status' => 'approved']);
         $this->owner = User::create(['name' => 'LP Owner', 'email' => 'lp-owner@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $this->shop->id, 'ra_role' => 'owner', 'ra_status' => 'active']);
@@ -26,6 +30,12 @@ class RaLoyaltyTest extends TestCase
         $this->product = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->shop->id, 'sku' => 'LP-1', 'name' => 'Charger', 'price_pence' => 2550, 'cost_pence' => 300, 'vat_bps' => 2000, 'serialized' => false, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('ra_stocks')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->branch->id, 'ra_product_id' => $this->product, 'quantity' => 10, 'created_at' => now(), 'updated_at' => now()]);
         $this->customer = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $this->shop->id, 'name' => 'Pat Sample', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('RA_FINANCIAL_ACTIONS_ENABLED');
+        parent::tearDown();
     }
 
     private function switchOn(): void

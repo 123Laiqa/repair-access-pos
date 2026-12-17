@@ -49,3 +49,35 @@ All behind a flag, off by default; staging with sample data only.
 - Screens built in the existing POS style unless a design is supplied.
 - Tests: tenant isolation, role/branch checks, price-list selection, approval
   states, rollback notes.
+
+## What is built (16 Dec 2026)
+
+- **Batch 1** (branch `claude/trade-website-sections-20261216`): POS → Website
+  section switches behind `RA_TRADE_WEBSITE_ENABLED`.
+- **Batch 2** (branch `claude/trade-website-batch2-20261216`, behind
+  `RA_TRADE_WEBSITE_ENABLED` plus `RA_TRADE_ACCOUNTS_ENABLED`, and
+  `RA_TRADE_PARTS_SECTION_ENABLED` for parts):
+  - Trade account application from a signed-in website account
+    (`POST /storefront/account/trade/apply`: business name, company number,
+    VAT number, contact, phone, address, note) and status
+    (`GET /storefront/account/trade`).
+  - POS screen **Website Trade** (`/pos/trade-website`, owner or manager):
+    approve with a price list, minimum order (ex VAT) and pay-on-account; turn
+    down; suspend. Quantity breaks per price list (up to five). Website trade
+    orders listed with Accept / Cancel.
+  - Trade prices (`GET /storefront/account/trade/prices`): the approved
+    account's POS price list, shown ex VAT at each product's VAT rate, with
+    quantity breaks. Only active products published on the website, in a
+    product line the shop sells.
+  - Pay-on-account order (`POST /storefront/account/trade/order`): checks the
+    account is approved and may pay on account, stock at the website branch,
+    and the minimum order; saves company, VAT number, PO reference and lines.
+    No card is charged and no stock moves; staff accept it and sell it at the
+    counter with the customer's price list.
+  - Parts in the website catalogue payload (`channel: "parts"`, retail website
+    price, fitting models) when the parts flag is on.
+- **Not built yet:** the storefront screens in `dedicated-shop.html` (Parts
+  tab, trade sign-up form, trade price view, trade basket and order screen).
+  The API above is ready for them. Until they exist, keep
+  `RA_TRADE_PARTS_SECTION_ENABLED` off and leave Parts out of the published
+  section list. Online card payment for trade orders waits for Stripe approval.

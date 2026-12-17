@@ -132,7 +132,8 @@ return new class extends Migration
             $t->string('postcode_prefix', 8); // area (BB), district (BB11) or sector (BB11 1)
             $t->unsignedInteger('price_pence');
             $t->timestamps();
-            $t->unique(['ra_shop_id', 'booking_type', 'postcode_prefix']);
+            // Explicit name: the generated one is 66 characters, over the MySQL/MariaDB limit of 64 (16 Dec 2026).
+            $t->unique(['ra_shop_id', 'booking_type', 'postcode_prefix'], 'ra_postcode_tariffs_shop_type_prefix_unique');
         });
 
         $this->addColumn('ra_public_repair_requests', 'appointment_at', fn (Blueprint $t) => $t->timestamp('appointment_at')->nullable());

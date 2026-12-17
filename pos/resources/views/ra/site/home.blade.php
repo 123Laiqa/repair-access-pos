@@ -7,7 +7,7 @@
     <p class="lead">Book repairs, sell at the till, track stock across branches and buy devices from customers. It works in your browser, so you can start today without a website or domain.</p>
     <div class="cta-row">
         <a class="btn big" href="{{ route('ra.trial.form') }}">{{ $adv ? 'Start your free 30 days' : 'Start your free month' }}</a>
-        <a class="btn soft big" href="{{ route('ra.site.demo') }}">See a demo</a>
+        <a class="btn soft big" href="{{ \App\Support\RaPortalHosts::salesUrl('demo', route('ra.site.demo')) }}">See a demo</a>
     </div>
     @if($adv)<p class="small" style="margin-top:14px">30 days free, then {{ $price }} for each 30 days. Cancel in the first 7 days and you pay nothing; cancel within 30 days and your advance payment is refunded.</p>
     @else<p class="small" style="margin-top:14px">One month free, then {{ $price }} a month. Cancel before your first payment and you pay nothing.</p>@endif
@@ -31,6 +31,6 @@
         <div class="card"><h3>Add a payment method</h3><p>Nothing is taken today. Your first payment date is shown before you confirm.</p></div>
         <div class="card"><h3>Open your POS</h3><p>Your shop is created straight away, with a main branch ready to use.</p></div>
     </div>
-    <div class="cta-row" style="margin-top:26px"><a class="btn" href="{{ route('ra.trial.form') }}">Start free trial</a><a href="{{ route('ra.site.pricing') }}">See pricing</a></div>
+    <div class="cta-row" style="margin-top:26px"><a class="btn" href="{{ route('ra.trial.form') }}">Start free trial</a><a href="{{ \App\Support\RaPortalHosts::salesUrl('pricing', route('ra.site.pricing')) }}">See pricing</a></div>
 </div></section>
 @endsection

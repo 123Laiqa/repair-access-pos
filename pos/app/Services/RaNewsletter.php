@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\RaPortalHosts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -56,7 +57,9 @@ final class RaNewsletter
 
     public static function unsubscribeUrl(object $subscriber): string
     {
-        return url('/newsletter/unsubscribe/'.$subscriber->id.'/'.self::token($subscriber));
+        $path = '/newsletter/unsubscribe/'.$subscriber->id.'/'.self::token($subscriber);
+
+        return RaPortalHosts::customerLinkUrl($path, url($path));
     }
 
     public static function findByToken(int $id, string $token): ?object
