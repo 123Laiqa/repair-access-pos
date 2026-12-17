@@ -26,7 +26,7 @@ Needs Node 22, the repository checked out, an Expo account, and (for iPhones) an
 You type every sign-in into the terminal yourself; the script never sees or stores a password, code or key.
 
 ```
-RA_SERVER_URL=https://<staging host> bash mobile/scripts/test-builds.sh setup   # Expo sign-in, one EAS project per app
+RA_SERVER_URL=https://<staging host> RA_TRADE_SUPPLIER_ID=<staging supplier shop ID> bash mobile/scripts/test-builds.sh setup   # Expo sign-in, one EAS project per app
 bash mobile/scripts/test-builds.sh sim       # iPhone simulator builds (no Apple account needed)
 bash mobile/scripts/test-builds.sh device    # register each test iPhone: open the link it shows on that iPhone
 bash mobile/scripts/test-builds.sh phone     # ad hoc iPhone builds; the first one asks for your Apple sign-in

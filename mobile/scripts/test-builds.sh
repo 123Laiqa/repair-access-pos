@@ -15,7 +15,8 @@
 #
 # Test server: the staging-locked Staff app, the Retail apps and the Trade apps are built against one HTTPS staging
 # address. Give it once in RA_SERVER_URL (for example: RA_SERVER_URL=https://<staging host> bash ... setup); it is saved
-# as an EAS environment variable in each project and is never written into the repository.
+# as an EAS environment variable in each project and is never written into the repository. The standalone Trade app
+# also needs RA_TRADE_SUPPLIER_ID, the staging shop ID of the synthetic Sample Parts Supply supplier.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -47,6 +48,10 @@ need_origin() {
     echo "Set RA_SERVER_URL to the HTTPS staging address (no path), for example RA_SERVER_URL=https://<staging host>" >&2
     exit 1
   fi
+  if [[ ! "${RA_TRADE_SUPPLIER_ID:-}" =~ ^[0-9]+$ ]]; then
+    echo "Set RA_TRADE_SUPPLIER_ID to the staging shop ID of the synthetic Sample Parts Supply supplier" >&2
+    exit 1
+  fi
 }
 
 init_one() {
@@ -72,6 +77,10 @@ init_one() {
   fi
   if [[ "$server" == yes ]]; then
     APP_VARIANT="$variant" $EAS env:create --environment preview --name RA_SERVER_URL --value "$RA_SERVER_URL" \
+      --visibility plaintext --non-interactive --force
+  fi
+  if [[ "$variant" == samplesupply ]]; then
+    APP_VARIANT="$variant" $EAS env:create --environment preview --name RA_TRADE_SUPPLIER_ID --value "$RA_TRADE_SUPPLIER_ID" \
       --visibility plaintext --non-interactive --force
   fi
 }

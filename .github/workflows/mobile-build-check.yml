@@ -14,6 +14,7 @@ permissions:
 env:
   RA_SERVER_URL: https://staging.example.test
   RA_STRICT_CONFIG: '1'
+  RA_TRADE_SUPPLIER_ID: '1'
   CI: '1'
 
 jobs:
