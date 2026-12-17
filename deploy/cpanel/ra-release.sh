@@ -1,0 +1,166 @@
+#!/bin/bash
+# Repair Access POS: release runner for cPanel Git deployment (.cpanel.yml calls this on every deploy).
+#
+# It does nothing unless ~/ra-release-control/action holds one action word, written just before the deploy:
+#   status    read-only: PHP version, release revision, live pending migrations, caches, maintenance flag
+#   rehearse  copy live code + a copy of the live database into ~/ra-rehearsal and a throwaway database,
+#             upgrade it, smoke test, then roll the code back and smoke test again; deletes the copies after
+#   release   fresh backup, pending-migration check, upgrade live, smoke test; rolls the code back on failure
+# The action file is removed as soon as it is read, so a later deploy never repeats an action by accident.
+# Output goes to ~/backups/ra-release-<time>-<action>.log. Secrets are never printed.
+# Never touches: testweb, DNS, cron, mail, payments, other cPanel accounts.
+
+set -u
+umask 077
+H=/home/phonelabs
+CTL=$H/ra-release-control
+L=$H/repair-access
+ROOT=$H/ra-release-repo
+R=$ROOT/pos
+EXPECTED=$ROOT/deploy/cpanel/expected-pending-migrations.txt
+SMOKE=$ROOT/deploy/cpanel/smoke.php
+
+ACTION=$(tr -dc 'a-z' < "$CTL/action" 2>/dev/null)
+rm -f "$CTL/action"
+[ -z "$ACTION" ] && { echo "ra-release: no action requested"; exit 0; }
+
+TS=$(date +%Y%m%d-%H%M%S)
+mkdir -p "$H/backups" && chmod 700 "$H/backups"
+LOG=$H/backups/ra-release-$TS-$ACTION.log
+exec >"$LOG" 2>&1
+echo "ACTION=$ACTION REV=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) START $(date -u '+%F %T') UTC"
+
+PHP=""
+for c in /usr/local/bin/php /opt/cpanel/ea-php84/root/usr/bin/php /opt/cpanel/ea-php83/root/usr/bin/php /opt/cpanel/ea-php82/root/usr/bin/php; do
+  if [ -x "$c" ] && "$c" -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then PHP=$c; break; fi
+done
+[ -z "$PHP" ] && { echo "FAIL: no PHP 8.2+ found"; exit 1; }
+echo "PHP=$PHP $($PHP -r 'echo PHP_VERSION;')"
+
+EXCL=(--exclude='.env' --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' --exclude='bootstrap/cache/' --exclude='tests/')
+SMOKE_PAGES=("phonelabsburnley.co.uk|/" "pos.phonelabsburnley.co.uk|/login" "superadmin.phonelabsburnley.co.uk|/login"
+  "pos.phonelabsburnley.co.uk|/pos" "superadmin.phonelabsburnley.co.uk|/admin")
+NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.phonelabsburnley.co.uk|/pos/help"
+  "pos.phonelabsburnley.co.uk|/pos/labels")
+
+envget() { grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
+setenv() { if grep -qE "^$1=" "$3"; then sed -i "s|^$1=.*|$1=$2|" "$3"; else echo "$1=$2" >> "$3"; fi; }
+mycnf() { # $1=env file, $2=cnf path
+  printf '[client]\nuser=%s\npassword=%s\nhost=%s\n' "$(envget DB_USERNAME "$1")" "$(envget DB_PASSWORD "$1")" "$(envget DB_HOST "$1" | sed 's/^$/localhost/')" > "$2"
+}
+pending() { (cd "$1" && "$PHP" artisan migrate:status --no-ansi 2>&1) | awk '/Pending/ {print $1}' | sort; }
+smoke() { # $1=app dir, rest=pages; prints statuses, returns 1 on any 5xx or exception
+  local out; out=$("$PHP" "$SMOKE" "$@" 2>&1); echo "$out" | sed 's/^/  smoke: /'
+  ! echo "$out" | grep -qE '^(5[0-9][0-9]|EXC) '
+}
+caches() { ls "$1/bootstrap/cache/" 2>/dev/null | grep -E '^(config|routes-v7|events)\.php$' | tr '\n' ' '; }
+recache() { # $1=app dir, $2=list of cache files that existed before
+  (cd "$1" && "$PHP" artisan optimize:clear --no-ansi >/dev/null 2>&1)
+  case " $2 " in *" config.php "*) (cd "$1" && "$PHP" artisan config:cache --no-ansi);; esac
+  case " $2 " in *" routes-v7.php "*) (cd "$1" && "$PHP" artisan route:cache --no-ansi);; esac
+  case " $2 " in *" events.php "*) (cd "$1" && "$PHP" artisan event:cache --no-ansi);; esac
+}
+ai_require() { # keep the live-only Ollama agent routes loaded
+  grep -q "ra_ai_agents.php" "$1/routes/web.php" && echo "ai_agents require present" || {
+    sed -i "0,\|require __DIR__.'/repair_access.php';|s||require __DIR__.'/repair_access.php';\nrequire __DIR__.'/ra_ai_agents.php';|" "$1/routes/web.php"
+    echo "ai_agents require reinserted"; }
+}
+
+case "$ACTION" in
+status)
+  echo "live caches: $(caches "$L")"
+  [ -f "$L/storage/framework/down" ] && echo "live maintenance: ON" || echo "live maintenance: off"
+  echo "live pending migrations:"; pending "$L" | sed 's/^/  /'
+  echo "expected (from release):"; sed 's/^/  /' "$EXPECTED"
+  if diff <(pending "$L") <(sort "$EXPECTED") >/dev/null; then echo "PENDING_MATCHES_EXPECTED=yes"; else echo "PENDING_MATCHES_EXPECTED=NO"; fi
+  ;;
+
+rehearse)
+  W=$H/ra-rehearsal; DBN=phonelabs_rareh; DBU=phonelabs_rareh
+  cleanup() {
+    rm -rf "$W"; uapi --output=json Mysql delete_database name=$DBN >/dev/null 2>&1; uapi --output=json Mysql delete_user name=$DBU >/dev/null 2>&1
+    rm -f "$H/.rareh-live.cnf" "$H/.rareh-copy.cnf"; echo "rehearsal copies deleted"
+  }
+  cleanup
+  echo "== copy live code to $W"
+  mkdir -p "$W"
+  rsync -a --exclude='storage/logs/*' --exclude='storage/framework/sessions/*' --exclude='storage/framework/cache/data/*' \
+    --exclude='storage/framework/views/*' --exclude='storage/app/*' --exclude='bootstrap/cache/*.php' --exclude='tests/' "$L/" "$W/"
+  mkdir -p "$W/storage/app/public" "$W/storage/framework/cache/data" "$W/storage/framework/sessions" "$W/storage/framework/views" "$W/storage/logs"
+  echo "== throwaway database"
+  PW=$(openssl rand -hex 20)
+  uapi --output=json Mysql create_database name=$DBN | grep -o '"status":[01]'
+  uapi --output=json Mysql create_user name=$DBU password="$PW" | grep -o '"status":[01]'
+  uapi --output=json Mysql set_privileges_on_database user=$DBU database=$DBN privileges='ALL PRIVILEGES' | grep -o '"status":[01]'
+  mycnf "$L/.env" "$H/.rareh-live.cnf"
+  printf '[client]\nuser=%s\npassword=%s\nhost=localhost\n' "$DBU" "$PW" > "$H/.rareh-copy.cnf"
+  LIVEDB=$(envget DB_DATABASE "$L/.env")
+  mysqldump --defaults-extra-file="$H/.rareh-live.cnf" --single-transaction --quick --no-tablespaces --routines "$LIVEDB" \
+    | mysql --defaults-extra-file="$H/.rareh-copy.cnf" "$DBN"
+  echo "copy rc=${PIPESTATUS[0]}/${PIPESTATUS[1]} tables=$(mysql --defaults-extra-file="$H/.rareh-copy.cnf" -N -e 'show tables' $DBN | wc -l)"
+  echo "== isolate the copy (database, mail, queue, cache, outside services)"
+  E=$W/.env
+  setenv DB_DATABASE $DBN "$E"; setenv DB_USERNAME $DBU "$E"; setenv DB_PASSWORD "$PW" "$E"; setenv DB_HOST localhost "$E"
+  setenv MAIL_MAILER log "$E"; setenv QUEUE_CONNECTION sync "$E"; setenv CACHE_STORE file "$E"; setenv CACHE_DRIVER file "$E"; setenv SESSION_DRIVER file "$E"
+  sed -i -E 's/^((STRIPE|WHM|CPANEL|SUMUP|DOJO|ENOM|OPENAI|OLLAMA|ANTHROPIC|TWILIO|META|WHATSAPP|ZAPIER|ROYAL_MAIL|XERO|QUICKBOOKS|AWS|MAILGUN|POSTMARK|RESEND|GOOGLE|PAYPAL|EBAY|SHOPIFY|AMAZON|ETSY|BACKMARKET|MAIL_PASSWORD)[A-Z0-9_]*)=.*/\1=/' "$E"
+  sed -i -E 's/^(RA_[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|API_KEY))=.*/\1=/' "$E"
+  (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
+  echo "== 1. old code on the copy"; smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP1=ok" || echo "STEP1=FAIL"
+  echo "pending before:"; pending "$W" | tee "$H/.rareh-pending" | sed 's/^/  /'
+  diff <(sort "$H/.rareh-pending") <(sort "$EXPECTED") >/dev/null && echo "PENDING_MATCHES_EXPECTED=yes" || echo "PENDING_MATCHES_EXPECTED=NO"
+  rm -f "$H/.rareh-pending"
+  echo "== 2. upgrade the copy"
+  rsync -a "${EXCL[@]}" "$R/" "$W/"; ai_require "$W"
+  (cd "$W" && "$PHP" artisan migrate --force --no-ansi); echo "MIGRATE_EXIT=$?"
+  echo "pending after: $(pending "$W" | wc -l)"
+  (cd "$W" && "$PHP" artisan route:cache --no-ansi && "$PHP" artisan route:clear --no-ansi >/dev/null) && echo "ROUTE_CACHE=ok" || echo "ROUTE_CACHE=FAIL"
+  smoke "$W" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" && echo "STEP2=ok" || echo "STEP2=FAIL"
+  echo "== 3. roll the code back, keep the upgraded database"
+  rsync -a --delete "${EXCL[@]}" "$L/" "$W/"
+  (cd "$W" && "$PHP" artisan optimize:clear --no-ansi >/dev/null)
+  smoke "$W" "${SMOKE_PAGES[@]}" && echo "STEP3=ok" || echo "STEP3=FAIL"
+  cleanup
+  ;;
+
+release)
+  PRE=$H/ra-prerelease-$TS
+  echo "== backup"
+  mycnf "$L/.env" "$H/.rarel.cnf"
+  mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces --routines "$(envget DB_DATABASE "$L/.env")" \
+    | gzip > "$H/backups/pos-db-$TS.sql.gz"; DUMP_RC=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+  gzip -t "$H/backups/pos-db-$TS.sql.gz" && [ "$DUMP_RC" = 0 ] && [ "$(zcat "$H/backups/pos-db-$TS.sql.gz" | grep -c 'CREATE TABLE')" -gt 50 ] \
+    || { echo "FAIL: database backup did not verify (rc=$DUMP_RC); nothing changed"; exit 1; }
+  echo "db backup ok: $(du -h "$H/backups/pos-db-$TS.sql.gz" | cut -f1), $(zcat "$H/backups/pos-db-$TS.sql.gz" | grep -c 'CREATE TABLE') tables"
+  rsync -a --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' "$L/" "$PRE/" && echo "code copy ok: $PRE" \
+    || { echo "FAIL: code copy failed; nothing changed"; exit 1; }
+  echo "== pending check"
+  pending "$L" > "$H/.rarel-pending"
+  if ! diff "$H/.rarel-pending" <(sort "$EXPECTED"); then echo "FAIL: live pending migrations differ from the release; nothing changed"; rm -f "$H/.rarel-pending"; exit 1; fi
+  rm -f "$H/.rarel-pending"; echo "pending matches the expected $(wc -l < "$EXPECTED") migrations"
+  BEFORE=$(caches "$L"); echo "caches before: $BEFORE"
+  rollback() {
+    echo "== ROLLBACK (code only; the new tables stay, they are additive)"
+    rsync -a --delete "${EXCL[@]}" "$PRE/" "$L/"; recache "$L" "$BEFORE"; (cd "$L" && "$PHP" artisan up --no-ansi)
+    smoke "$L" "${SMOKE_PAGES[@]}" && echo "ROLLED_BACK=ok" || echo "ROLLED_BACK=CHECK_NOW"
+    exit 1
+  }
+  echo "== upgrade"
+  (cd "$L" && "$PHP" artisan down --retry=30 --no-ansi)
+  rsync -a "${EXCL[@]}" "$R/" "$L/" || rollback
+  ai_require "$L"
+  (cd "$L" && "$PHP" artisan migrate --force --no-ansi); MIG=$?; echo "MIGRATE_EXIT=$MIG"; [ "$MIG" = 0 ] || rollback
+  echo "pending after: $(pending "$L" | wc -l)"
+  recache "$L" "$BEFORE" || rollback
+  (cd "$L" && "$PHP" artisan up --no-ansi)
+  echo "== smoke"
+  smoke "$L" "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}" || rollback
+  for p in "${SMOKE_PAGES[@]}" "${NEW_PAGES[@]}"; do
+    code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://${p%%|*}${p#*|}"); echo "  web: $code ${p%%|*}${p#*|}"
+    case "$code" in 5*|000) rollback;; esac
+  done
+  echo "RELEASE=ok $(git -C "$ROOT" rev-parse HEAD)"
+  ;;
+
+*) echo "unknown action: $ACTION";;
+esac
+echo "END $(date -u '+%F %T') UTC"

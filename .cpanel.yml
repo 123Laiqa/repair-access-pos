@@ -1,0 +1,4 @@
+---
+deployment:
+  tasks:
+    - /bin/bash /home/phonelabs/ra-release-repo/deploy/cpanel/ra-release.sh
