@@ -35,8 +35,10 @@ return new class extends Migration
                 Schema::table($table, fn (Blueprint $t) => $t->boolean('paid_offline')->default(false));
             }
         }
-        DB::table('ra_paid_offline_customers')->insertOrIgnore(['domain' => 'sptmanchester.co.uk', 'enabled' => true,
-            'note' => 'Existing-domain pilot shop (owner, 17 Dec 2026)', 'created_at' => now(), 'updated_at' => now()]);
+        // The owner gave the exact POS owner (17 Dec review): never a domain-only listing. If a shop already uses the
+        // domain (existing shop on live), signups are refused by RaShopDomains and the listing is never used.
+        DB::table('ra_paid_offline_customers')->insertOrIgnore(['domain' => 'sptmanchester.co.uk', 'email' => 'pos@sptmanchester.co.uk',
+            'enabled' => true, 'note' => 'Existing-domain pilot shop (owner, 17 Dec 2026)', 'created_at' => now(), 'updated_at' => now()]);
     }
 
     public function down(): void

@@ -127,13 +127,19 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
                     'main_domain' => strtolower((string) $a['domain']), 'ip' => $a['ip'] ?? null];
             }
         }
-        foreach ($rows as &$row) {
+        $reseller = strtolower($this->cfg('user'));
+        $kept = [];
+        foreach ($rows as $row) {
             $acct = (array) (($this->whm('accountsummary', ['user' => $row['user']])['acct'] ?? [])[0] ?? []);
+            // 17 Dec release review: only accounts this reseller owns (or the reseller's own account) are ever used.
+            $owner = strtolower(trim((string) ($acct['owner'] ?? '')));
+            if ($owner === '' || ($owner !== $reseller && strtolower($row['user']) !== $reseller)) continue;
             $row['contact_email'] = isset($acct['email']) && str_contains((string) $acct['email'], '@') ? strtolower(trim((string) $acct['email'])) : null;
             $row['suspended'] = (int) ($acct['suspended'] ?? 0) === 1;
             $row['ip'] = $row['ip'] ?? ($acct['ip'] ?? null);
+            $kept[] = $row;
         }
-        return $rows;
+        return $kept;
     }
 
     public function subdomains(string $user): array

@@ -140,10 +140,13 @@ class RaExistingDomainSetupTest extends TestCase
         $this->assertSame('done', $this->latest()->status);
         $this->post('/logout');
 
-        // Same domain, other shop: no setup at all.
-        $this->signUp(['domain' => 'addon-shop.example', 'slug' => 'second-shop', 'email' => 'second@example.test', 'shop_name' => 'Second Shop']);
+        // Same domain, other shop: refused at signup (17 Dec release review), so no second shop and no setup.
+        $shops = DB::table('ra_shops')->count();
+        $this->post('/start-trial', ['domain' => 'addon-shop.example', 'slug' => 'second-shop', 'email' => 'second@example.test', 'shop_name' => 'Second Shop',
+            'business_mode' => 'retail', 'owner_name' => 'Sam Sample', 'password' => 'a-long-test-password', 'password_confirmation' => 'a-long-test-password',
+            'terms' => '1'])->assertSessionHasErrors('domain');
         $this->assertSame(1, DB::table('ra_hosting_setups')->count());
-        $this->post('/logout');
+        $this->assertSame($shops, DB::table('ra_shops')->count());
 
         // The other domain in the same cPanel account, other shop: held for review, nothing changed, and approval is refused.
         $this->cp->accounts['shopone']['email'] = 'third@example.test';

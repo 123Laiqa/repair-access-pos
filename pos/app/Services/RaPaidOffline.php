@@ -10,8 +10,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * "Paid offline" customers (owner's request, 17 Dec 2026), controlled from Super Admin.
  *
- * - Before signup, Super Admin lists a customer by domain, with an optional email. A signup whose domain matches
- *   (and whose verified email matches, when one is set) skips the online card step. Each entry is used by one shop.
+ * - Before signup, Super Admin lists a customer by domain AND the owner's email (17 Dec review: never a domain-only
+ *   exception). A signup whose domain and verified email both match skips the online card step. Each entry is used by
+ *   one shop, and never for a domain that an existing shop already uses (that shop is switched on directly instead).
  * - For a shop that exists, Super Admin can turn Paid offline on or off. While it is on, the plan is never charged
  *   automatically; Repair Access collects payment outside the system.
  */
@@ -29,7 +30,7 @@ class RaPaidOffline
         return $plan !== null && (bool) ($plan->paid_offline ?? false);
     }
 
-    /** The enabled, unused entry this signup matches, or null. Email is compared only when the entry has one. */
+    /** The enabled, unused entry this signup matches, or null. The entry's email must match the verified email. */
     public static function matchFor(object $signup): ?object
     {
         if (!self::available() || $signup->status === 'pending_verification' || !$signup->email_verified_at) return null;
@@ -37,7 +38,9 @@ class RaPaidOffline
         if (!$domain) return null;
         $row = DB::table(self::TABLE)->where('domain', $domain)->where('enabled', true)->whereNull('ra_shop_id')->first();
         if (!$row) return null;
-        if ($row->email !== null && $row->email !== '' && Str::lower(trim($row->email)) !== Str::lower(trim($signup->email))) return null;
+        if ($row->email === null || trim($row->email) === '') return null;
+        if (Str::lower(trim($row->email)) !== Str::lower(trim((string) $signup->email))) return null;
+        if (\App\Support\RaShopDomains::shopFor($domain) !== null) return null;
         return $row;
     }
 
@@ -48,9 +51,12 @@ class RaPaidOffline
         if (!$d || !RaHostingAutoSetup::isRootDomain($d)) throw ValidationException::withMessages(['domain' => 'Enter a main domain like yourshop.co.uk.']);
         if (DB::table(self::TABLE)->where('domain', $d)->exists()) throw ValidationException::withMessages(['domain' => 'That domain is already listed.']);
         $email = $email !== null && trim($email) !== '' ? Str::lower(trim($email)) : null;
+        if ($email === null) throw ValidationException::withMessages(['email' => "Enter the owner's email. Only that person can use the listing."]);
+        $shop = \App\Support\RaShopDomains::shopFor($d);
+        if ($shop !== null) throw ValidationException::withMessages(['domain' => "That domain already belongs to shop #{$shop}. Turn on Paid offline for that shop below instead."]);
         $id = DB::table(self::TABLE)->insertGetId(['domain' => $d, 'email' => $email, 'enabled' => true, 'note' => $note ? trim($note) : null,
             'changed_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
-        $this->audit($actor, null, 'paid_offline.listed', ['domain' => $d, 'email_set' => $email !== null]);
+        $this->audit($actor, null, 'paid_offline.listed', ['domain' => $d, 'email_set' => true]);
         return DB::table(self::TABLE)->find($id);
     }
 
