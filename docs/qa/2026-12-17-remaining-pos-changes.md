@@ -15,20 +15,20 @@ live setting on.
 | 3 | Starter menus on new shop creation (Retail / Trade) | to build | No starter menu code on main. |
 | 4 | Manage Features as a searchable grouped catalogue | check | `features/shop.blade.php`, `RaShopFeatures` exist; search/grouping/dependencies to confirm. |
 | 5 | Download Desktop App; Print Agent signed installer | partly blocked | Desktop download route exists (`ra.desktop.download`), needs staging check. A *signed* installer needs a code-signing certificate (owner purchase): blocked. |
-| 6 | One Website Management hub incl. Booking Widget; Marketplace links | check | Website hub shipped; Booking Widget card to add. |
+| 6 | One Website Management hub incl. Booking Widget; Marketplace links | **built** (widget card) | Booking widget card in the Website Management hub (`RaHubController::website`), separate sidebar link removed while the hub exists. Marketplace Website/Marketing tabs still to do. `RaRemainingPosChangesTest`. |
 | 7 | Paid external AI plan cards visible but disabled | check | `RaGrowthCentre`. |
 | 8 | Marketing Studio samples, inert sample cards, separate Connect, real ad spend | check | `RaMarketing` exists. |
 | 9 | Business Listings, Design a Banner, Make a Video | to build | Not on main. |
 | 10 | Giveaways under Discounts & Promo Codes | to build | Not on main. |
 | 11 | Customer source (first verified channel, Walk-in, Unknown) | check | |
 | 12 | Customer Buyback Completed webhook | **built** | `buyback.completed` in `RaWebhooks`; only committed buybacks, held ones wait for release (14-day limit), stable event id `buyback.completed:<id>`, no IMEI, contact details only if the endpoint opted in, no backfill, one-way. `tests/Feature/RaBuybackWebhookTest.php` (6). |
-| 13 | Appointment Settings: Mon–Sun hours and Closed, linked to branch schedule | check | `website_widget/appointments.blade.php` has closed days. |
-| 14 | IMEI format validation separate from provider checks | check | `Connections/RaDeviceChecks`. Live provider checks stay off without approval. |
+| 13 | Appointment Settings: Mon–Sun hours and Closed, linked to branch schedule | **built** | Opening hours card reads `ra_branch_hours` (same source as booking slots) with Closed, and links owners to Website › Branches to edit. Reminders, caps and closed days unchanged. `RaRemainingPosChangesTest`. |
+| 14 | IMEI format validation separate from provider checks | **built** | Free format check (15 digits + check digit) on IMEI checks: not saved, not counted, no provider. Simulated provider results now say "Test result, not a real check" and never show as plain Clear. Live provider checks stay off. `RaRemainingPosChangesTest`. |
 | 15 | First-party IMEI history network | blocked | Needs separate privacy and written licensing approvals before any build beyond a design note. |
 | 16 | Google Calendar | shipped | `RaGoogleCalendar*`; stays disabled until server OAuth is configured. |
 | 17 | Label presets (thermal, A4, custom mm per printer) | **built** | 10 new built-in sizes (A4 21/14/8, thermal 38x25, 40x30, 57x32, 62x29, 100x50, 4x6 shipping); existing four unchanged. Custom sizes per printer (`ra_label_presets`, owner/manager, A4 fit check, orientation, margins, gaps, max 50). Test page with one sample product and one sample repair label plus a 50 mm check line; uses no shop records. `tests/Feature/RaLabelPresetsTest.php` (6). Physical 100% print check on a real printer still needed on staging. |
 | 18 | Support knowledge base + developer handover notes | to build | Not on main. |
-| 19 | Daily Marketing Tips layout | check | `hubs/tips.blade.php`. |
+| 19 | Daily Marketing Tips layout | **built** | `hubs/_tip.blade.php`: text left, banner/video right on desktop, stacked text first on mobile; banner only with alt text, video with captions track and no autoplay, https only. Needs CRM tips to carry `image_url`/`image_alt`/`video_url`/`captions_url`. `RaRemainingPosChangesTest`. |
 | 20 | eBay guided setup | blocked | Marketplace integrations are on discussion hold (CLAUDE.md); connector stays off. |
 | 21 | Manage Repair Prices grid | check | `manage_prices.blade.php`. |
 | 22 | Notification bell panel | check | `RaSoundAlerts` exists. |

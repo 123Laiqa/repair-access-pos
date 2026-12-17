@@ -156,14 +156,21 @@ class RaWebsiteWidgetController extends Controller
         $u = $this->shopUser($r, ['owner', 'manager']);
         $ids = $this->branchIds($u);
         $branches = DB::table('ra_branches as b')->leftJoin('ra_branch_booking_limits as l', 'l.ra_branch_id', '=', 'b.id')
-            ->where('b.ra_shop_id', $u->ra_shop_id)->whereIn('b.id', $ids)->orderBy('b.name')->get(['b.id', 'b.name', 'l.daily_cap']);
+            ->where('b.ra_shop_id', $u->ra_shop_id)->whereIn('b.id', $ids)->orderBy('b.name')
+            ->get(array_merge(['b.id', 'b.name', 'l.daily_cap'], \Illuminate\Support\Facades\Schema::hasColumn('ra_branches', 'hours_structured') ? ['b.hours_structured'] : []));
         $blocked = DB::table('ra_branch_blocked_dates as d')->join('ra_branches as b', 'b.id', '=', 'd.ra_branch_id')->where('d.ra_shop_id', $u->ra_shop_id)
             ->whereIn('d.ra_branch_id', $ids)->where('d.blocked_on', '>=', now(RaAppointments::TZ)->toDateString())->orderBy('d.blocked_on')
             ->get(['d.id', 'd.blocked_on', 'd.reason', 'b.name as branch']);
         $settings = RaAppointments::settings((int) $u->ra_shop_id);
         $sent = DB::table('ra_appointment_reminders')->where('ra_shop_id', $u->ra_shop_id)->where('created_at', '>=', now()->subDays(30))
             ->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
-        return view('ra.website_widget.appointments', ['branches' => $branches, 'blocked' => $blocked, 'settings' => $settings, 'sent' => $sent,
+        // Weekly hours come from the branch schedule (Website › Branches), the same source the booking slots use.
+        $hours = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('ra_branch_hours')) {
+            $settingsSvc = app(\App\Services\RaWebsiteSettings::class);
+            foreach ($branches as $b) $hours[$b->id] = !empty($b->hours_structured) ? $settingsSvc->hours((int) $b->id) : null;
+        }
+        return view('ra.website_widget.appointments', ['branches' => $branches, 'hours' => $hours, 'blocked' => $blocked, 'settings' => $settings, 'sent' => $sent,
             'clashes' => RaAppointments::clashes((int) $u->ra_shop_id), 'isOwner' => $u->ra_role === 'owner']);
     }
 
