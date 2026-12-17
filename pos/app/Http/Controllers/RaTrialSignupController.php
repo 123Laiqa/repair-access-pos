@@ -57,8 +57,25 @@ class RaTrialSignupController extends Controller
             'business_mode' => 'required|in:retail,trade,both', 'slug' => 'required|string|max:40',
             'password' => 'required|string|min:12|confirmed', 'terms' => 'accepted',
             'company_number' => 'nullable|string|max:20', 'postcode' => 'nullable|string|max:12',
-            'domain' => 'nullable|string|max:190',
+            'domain' => 'nullable|string|max:190', 'domain_choice' => 'nullable|in:existing,new',
         ], ['terms.accepted' => 'Please accept the trial terms to continue.']);
+        if (filled($d['domain'] ?? null) && \App\Services\RaHostingAutoSetup::installed()) {
+            // Root domains only (yourshop.co.uk). Subdomains such as demo. or pos. are made by the system and are never taken at signup.
+            $dom = \App\Services\RaHostingAutoSetup::normaliseDomain($d['domain']);
+            if (!$dom) throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Enter a domain like yourshop.co.uk.']);
+            if (!\App\Services\RaHostingAutoSetup::isRootDomain($dom)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Enter your main domain, like yourshop.co.uk, not a subdomain like demo.yourshop.co.uk.']);
+            }
+        }
+        if (($d['domain_choice'] ?? 'existing') === 'new') {
+            // Buying a domain is offered only while eNom is switched on and verified; otherwise the option is not shown.
+            if (!\App\Services\Domains\RaEnom::signupOpen()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Buying a new domain is not available yet. Enter a domain you already have, or leave it blank.']);
+            }
+            if (!\App\Services\RaHostingAutoSetup::normaliseDomain($d['domain'] ?? null)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Enter the domain you want, like yourshop.co.uk.']);
+            }
+        }
         $out = $this->trial->start($d);
         $r->session()->put(self::SESSION, $out['signup']->public_id);
         return redirect()->route('ra.trial.sent')->with('ra_trial_test_link', config('ra_trial.show_test_links') ? $out['verify_url'] : null);
@@ -103,8 +120,10 @@ class RaTrialSignupController extends Controller
         $this->on();
         $s = $this->owned($r, $signup);
         if ($s->status === 'provisioned') return redirect()->route('ra.login');
-        $r->validate(['charge_terms' => 'accepted'], ['charge_terms.accepted' => 'Please confirm you understand when the first payment is taken.']);
-        $url = $this->trial->startPayment($s, route('ra.trial.return', ['signup' => $s->public_id]), route('ra.trial.payment', ['signup' => $s->public_id]));
+        $d = $r->validate(['charge_terms' => 'accepted', 'terms_start' => 'nullable|date_format:Y-m-d'],
+            ['charge_terms.accepted' => 'Please confirm you understand when the first payment is taken.']);
+        $url = $this->trial->startPayment($s, route('ra.trial.return', ['signup' => $s->public_id]), route('ra.trial.payment', ['signup' => $s->public_id]),
+            $d['terms_start'] ?? null);
         return redirect()->away($url);
     }
 
