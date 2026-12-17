@@ -52,5 +52,22 @@ return [
     // Off by default. Each page keeps its own feature gate (RA_THEMES_ENABLED, RA_THEME_SHOP_ENABLED,
     // RA_STOREFRONT_PREVIEW_ENABLED) and the preview keeps its signed-token check.
     'theme_pages_on_portal_hosts' => env('RA_THEME_PAGES_ON_PORTAL_HOSTS', false),
+    // The authenticated supplier product image at /wholesale/verified-image/{id}. It is a staff path,
+    // and the staff pages that show it (the wholesale product details and the supplier's own submission
+    // history) are served correctly. The Super Admin image-review page at admin/wholesale/image-reviews
+    // shows the same image, so with the portals split every photo on the page a reviewer has to look at
+    // is a broken image. On, the path is served on both portal addresses; off by default, which leaves
+    // it staff-only exactly as today. The controller keeps its own signed-in role check (super admin,
+    // the submitting supplier, or a buyer of an approved image) and its filename and existence checks,
+    // so this only decides which host answers.
+    'verified_images_on_portal_hosts' => env('RA_VERIFIED_IMAGES_ON_PORTAL_HOSTS', false),
+    // The provider webhook addresses the POS prints for an operator to paste into Stripe's and Dojo's
+    // own dashboards. Both are payments/* paths, which with the portals split are served ONLY on a
+    // RA_SERVICE_HOSTS origin - but route() builds them on whichever portal address the operator is
+    // reading, so the address on screen is one the provider will get a 404 from. On, these two
+    // addresses are printed on the first configured service host. Off by default, and inert unless
+    // RA_SERVICE_HOSTS is set. This changes only the address shown; it opens no route and moves no
+    // endpoint, and the webhooks keep their own signature checks.
+    'provider_webhook_urls_on_service_host' => env('RA_PROVIDER_WEBHOOK_URLS_ON_SERVICE_HOST', false),
     'service_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_SERVICE_HOSTS', ''))))),
 ];

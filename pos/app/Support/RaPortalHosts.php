@@ -153,6 +153,52 @@ final class RaPortalHosts
         return $host !== $domain && str_ends_with($host, '.'.$domain);
     }
 
+    public static function verifiedImagesOnPortalHosts(): bool
+    {
+        return self::enabled() && config('ra_portals.verified_images_on_portal_hosts') === true;
+    }
+
+    /**
+     * The authenticated supplier product photo at /wholesale/verified-image/{id}. It is reached from a
+     * staff page and from the Super Admin image-review page, so with the portals split the reviewer's
+     * own page shows broken images. Behind the flag both portals serve it. The controller keeps its
+     * role check and its strict storage-name check; the boundary only recognises the shape of the path.
+     */
+    public static function verifiedImagePath(Request $request): bool
+    {
+        return in_array($request->method(), ['GET', 'HEAD'], true)
+            && preg_match('~^wholesale/verified-image/[0-9]+$~D', $request->path()) === 1;
+    }
+
+    public static function providerWebhookUrlsOnServiceHost(): bool
+    {
+        return self::enabled() && config('ra_portals.provider_webhook_urls_on_service_host') === true;
+    }
+
+    /** The first configured service origin, or '' when none is set or the first one is malformed. */
+    private static function validServiceHost(): string
+    {
+        $hosts = (array) config('ra_portals.service_hosts', []);
+        $host = strtolower(trim((string) ($hosts[0] ?? '')));
+
+        return $host !== '' && str_contains($host, '.')
+            && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) ? $host : '';
+    }
+
+    /**
+     * An address for a path that only a service origin serves, for printing on a portal page so an
+     * operator can paste it into a provider's dashboard. Falls back to the given in-app URL when the
+     * portals are not split or no service host is configured, so a single-host install is unchanged.
+     */
+    public static function serviceUrl(string $path, string $fallback): string
+    {
+        if (!self::providerWebhookUrlsOnServiceHost() || ($host = self::validServiceHost()) === '') {
+            return $fallback;
+        }
+
+        return 'https://'.$host.'/'.ltrim($path, '/');
+    }
+
     public static function machineEndpointsOnServiceHosts(): bool
     {
         return self::enabled() && config('ra_portals.machine_endpoints_on_service_hosts') === true;
