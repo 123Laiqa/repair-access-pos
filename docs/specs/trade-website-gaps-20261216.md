@@ -76,8 +76,29 @@ All behind a flag, off by default; staging with sample data only.
     counter with the customer's price list.
   - Parts in the website catalogue payload (`channel: "parts"`, retail website
     price, fitting models) when the parts flag is on.
-- **Not built yet:** the storefront screens in `dedicated-shop.html` (Parts
-  tab, trade sign-up form, trade price view, trade basket and order screen).
-  The API above is ready for them. Until they exist, keep
-  `RA_TRADE_PARTS_SECTION_ENABLED` off and leave Parts out of the published
-  section list. Online card payment for trade orders waits for Stripe approval.
+- **Batch 3 (17 Dec 2026): storefront Parts page.** The standard storefront
+  (`dedicated-shop.html`) shows a **Parts** tab when the shop switched Parts on in
+  POS → Website sections *and* both `RA_TRADE_WEBSITE_ENABLED` and
+  `RA_TRADE_PARTS_SECTION_ENABLED` are on. Parts is opt-in per shop: turning the
+  flags on changes no shop until its owner clicks "Show Parts". A shop can run
+  Parts only (a parts supplier); its home page is then the Parts page.
+  The page is the `<retail-trade>` element in `dedicated-account.js`:
+  - signed-out visitors: parts in stock with the normal price incl. VAT, search,
+    and a sign-in link;
+  - signed in, no trade account: the trade application form
+    (`POST trade/apply`); pending, rejected and suspended states are explained;
+  - approved: the trade price list **ex VAT** with quantity breaks, a trade basket
+    (break price per line, VAT shown as an estimate, minimum order warning) and
+    a pay-on-account order with PO reference and note (`POST trade/order`). The
+    confirmation shows the totals the server recorded. Accounts without pay on
+    account are told to contact the shop.
+  Nothing is charged; staff accept or cancel the order in POS → Website Trade.
+  Tests: `tests/Feature/RaTradeWebsiteStorefrontTest.php` (6) plus the batch 1 and
+  2 suites; browser-checked with sample data (guest, apply, approved basket,
+  minimum order, order, accounts switched off, mobile, retail tabs unchanged).
+- **Still open:** the 25 Theme Store designs do not have the Parts page yet (only
+  the standard storefront does); a Parts-only shop keeps the retail footer links.
+  Online card payment for trade orders waits for Stripe approval.
+- **To switch on (staging first):** set both flags, run migrations, approve a
+  test trade account with a price list in POS → Website Trade, then in POS →
+  Website sections click "Show Parts".
