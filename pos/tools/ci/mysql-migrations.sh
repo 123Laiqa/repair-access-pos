@@ -38,4 +38,20 @@ if [ "$count" -gt 0 ]; then php artisan migrate --force --no-interaction --realp
 php artisan migrate --force --no-interaction
 pending=$(php artisan migrate:status --no-interaction | grep -c Pending || true)
 [ "$pending" = "0" ] || { echo "Upgrade left $pending migrations pending"; exit 1; }
+
+# 3. Rollback rehearsal (ROLLBACK_CHECK=1, 17 Dec 2026): undo only the migrations added since BASE_REF,
+#    check exactly those are pending again, then upgrade once more. Production rollback keeps the
+#    additive tables; this only proves each new migration's down() and a second up() work.
+if [ "${ROLLBACK_CHECK:-0}" = "1" ]; then
+  added=$(( $(ls database/migrations/*.php | wc -l) - count ))
+  echo "== Rollback rehearsal: $added migrations added since $BASE_REF"
+  if [ "$added" -gt 0 ]; then
+    php artisan migrate:rollback --force --no-interaction --step="$added"
+    pending=$(php artisan migrate:status --no-interaction | grep -c Pending || true)
+    [ "$pending" = "$added" ] || { echo "Rollback left $pending pending, expected $added"; exit 1; }
+    php artisan migrate --force --no-interaction
+    pending=$(php artisan migrate:status --no-interaction | grep -c Pending || true)
+    [ "$pending" = "0" ] || { echo "Re-upgrade left $pending migrations pending"; exit 1; }
+  fi
+fi
 echo "== MySQL migration checks passed on $DB_CONNECTION"

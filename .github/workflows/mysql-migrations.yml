@@ -8,6 +8,15 @@ on:
   pull_request:
     paths: ['pos/database/migrations/**', 'pos/tools/ci/**', '.github/workflows/mysql-migrations.yml']
   workflow_dispatch:
+    inputs:
+      base_ref:
+        description: 'Revision to upgrade from (for example the live revision). Default origin/main.'
+        required: false
+        default: ''
+      rollback_check:
+        description: 'Also roll back and re-apply the new migrations (1 = yes)'
+        required: false
+        default: '0'
 
 permissions:
   contents: read
@@ -56,5 +65,6 @@ jobs:
           DB_DATABASE: ra_ci
           DB_USERNAME: root
           DB_PASSWORD: ci
-          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          BASE_REF: ${{ inputs.base_ref != '' && inputs.base_ref || (github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main') }}
+          ROLLBACK_CHECK: ${{ inputs.rollback_check || '0' }}
         run: pos/tools/ci/mysql-migrations.sh
