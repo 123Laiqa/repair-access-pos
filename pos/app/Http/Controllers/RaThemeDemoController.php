@@ -27,9 +27,11 @@ final class RaThemeDemoController extends Controller
         abort_unless($t && $listed && RaStorefrontThemes::template($t) !== null, 404);
         $nonce = base64_encode(random_bytes(24));
         $api = self::API;
-        $html = RaDedicatedStorefrontController::fill((string) RaStorefrontThemes::template($t), RaThemeShop::sampleFields(), $nonce, '');
+        // Parts supplier designs show the trade Parts page with sample parts (read-only in a demo).
+        $parts = RaThemeShop::showsParts($listed);
+        $html = RaDedicatedStorefrontController::fill((string) RaStorefrontThemes::template($t), RaThemeShop::sampleFields($parts), $nonce, '');
         $html = strtr($html, [
-            "'/shop-catalogue.php'" => "'$api/shop-catalogue.php'",
+            "'/shop-catalogue.php'" => "'$api/shop-catalogue.php".($parts ? '?parts=1' : '')."'",
             "'/shop-request.php'" => "'$api/blocked'",
             "'/shop-postcode.php?postcode='" => "'$api/blocked?postcode='",
             "'/storefront/account/repair-quotations'" => "'$api/blocked'",
@@ -44,10 +46,11 @@ final class RaThemeDemoController extends Controller
             ->header('Content-Security-Policy', "script-src 'nonce-{$nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; object-src 'none'");
     }
 
-    public function catalogue()
+    public function catalogue(Request $r)
     {
         $this->on();
-        return response()->json(['items' => RaThemeShop::sampleItems(), 'homeSections' => [], 'shop' => RaThemeShop::sampleFields()['profile']])
+        $parts = $r->query('parts') === '1';
+        return response()->json(['items' => RaThemeShop::sampleItems($parts), 'homeSections' => [], 'shop' => RaThemeShop::sampleFields($parts)['profile']])
             ->header('Cache-Control', 'no-store');
     }
 
@@ -57,9 +60,49 @@ final class RaThemeDemoController extends Controller
         return response()->json(['error' => 'This is a demo with sample data. Orders, bookings and requests are switched off.', 'preview' => true], 403);
     }
 
+    /**
+     * Demo stand-in for retail-account.js: customer accounts are off, and the Parts page lists the sample parts
+     * read-only (no sign-in, trade application or ordering). Every value is written with textContent.
+     */
     public function accountScript()
     {
         $this->on();
-        return response('/* Customer accounts are not available in demos. */', 200, ['Content-Type' => 'application/javascript; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
+        $js = <<<'JS'
+/* Customer accounts are not available in demos. */
+(() => {
+  if (customElements.get('retail-trade')) return;
+  const gbp = v => new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(Number(v)||0);
+  const el = (tag, text, attrs) => { const n = document.createElement(tag); if (text != null) n.textContent = String(text);
+    for (const [k,v] of Object.entries(attrs||{})) n.setAttribute(k, v); return n; };
+  class DemoTrade extends HTMLElement {
+    connectedCallback() {
+      const parts = Array.isArray(window.raPartsCatalogue) ? window.raPartsCatalogue : [];
+      const head = el('div', null, {class:'pagehead'});
+      head.append(el('h1','Parts'), el('p','Replacement parts for repairers and trade customers. Trade accounts see their own prices excluding VAT.'));
+      const box = el('section', null, {class:'card stack'});
+      box.append(el('h2','Parts in stock'));
+      const search = el('input', null, {type:'search', placeholder:'Search parts or models', 'aria-label':'Search parts'});
+      const list = el('ul', null, {class:'stack', 'data-parts':''});
+      const draw = () => {
+        const q = search.value.trim().toLowerCase(); list.replaceChildren();
+        for (const p of parts) {
+          if (q && ![p.name, p.cat, ...(p.models||[])].join(' ').toLowerCase().includes(q)) continue;
+          const li = el('li'); li.append(el('b', p.name), document.createTextNode(' · '+gbp(p.price)+' inc VAT'));
+          if (Array.isArray(p.models) && p.models.length) li.append(el('small',' · Fits '+p.models.join(', ')));
+          list.append(li);
+        }
+        if (!list.children.length) list.append(el('li', parts.length ? 'No parts match your search.' : 'No parts are listed online at the moment.'));
+      };
+      search.oninput = draw;
+      box.append(search, list); draw();
+      const account = el('section', null, {class:'card stack'});
+      account.append(el('h2','Trade account'), el('p','In this demo, trade accounts, trade prices and ordering are switched off.'));
+      this.replaceChildren(head, box, account);
+    }
+  }
+  customElements.define('retail-trade', DemoTrade);
+})();
+JS;
+        return response($js, 200, ['Content-Type' => 'application/javascript; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
     }
 }
