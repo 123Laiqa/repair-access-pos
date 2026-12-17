@@ -122,20 +122,22 @@ final class ImapSmtpConnector implements MailConnector
         } finally { $c->disconnect(); }
     }
 
-    private function find(Client $c, string $folder, int $uid)
+    private function find(Client $c, string $folder, int $uid, bool $peek = false)
     {
         $f = $c->getFolderByPath($folder);
         if (!$f) return null;
-        try { return $f->query()->getMessageByUid($uid); } catch (\Throwable) { return null; }
+        try { $q = $f->query(); if ($peek) $q->leaveUnread(); return $q->getMessageByUid($uid); } catch (\Throwable) { return null; }
     }
 
-    public function message(array $cfg, string $folder, int $uid): ?array
+    public function message(array $cfg, string $folder, int $uid, bool $markSeen = true): ?array
     {
         $c = $this->imap($cfg);
         try {
-            $m = $this->find($c, $folder, $uid);
+            $m = $this->find($c, $folder, $uid, !$markSeen);
             if (!$m) return null;
-            try { $m->setFlag('Seen'); } catch (\Throwable) {}
+            if ($markSeen) { try { $m->setFlag('Seen'); } catch (\Throwable) {} }
+            $rawHeader = '';
+            try { $rawHeader = (string) ($m->getHeader()?->raw ?? ''); } catch (\Throwable) {}
             $from = self::addr($m->getFrom())[0] ?? ['email' => '', 'name' => ''];
             $date = $m->getDate()?->first();
             $atts = [];
@@ -146,7 +148,8 @@ final class ImapSmtpConnector implements MailConnector
                 'to' => self::addr($m->getTo()), 'cc' => self::addr($m->getCc()), 'reply_to' => self::addr($m->getReplyTo())[0]['email'] ?? null,
                 'subject' => (string) $m->getSubject(), 'date' => $date ? \Carbon\Carbon::parse($date)->toIso8601String() : null,
                 'message_id' => (string) $m->getMessageId(), 'references' => (string) $m->getReferences(),
-                'text' => $m->hasTextBody() ? $m->getTextBody() : '', 'html' => $m->hasHTMLBody() ? $m->getHTMLBody() : '', 'attachments' => $atts];
+                'text' => $m->hasTextBody() ? $m->getTextBody() : '', 'html' => $m->hasHTMLBody() ? $m->getHTMLBody() : '', 'attachments' => $atts,
+                'automated' => AutomatedMail::reason($rawHeader, $from['email'])];
         } catch (MailConnectorException $e) { throw $e;
         } catch (\Throwable $e) { throw new MailConnectorException('Could not open this message.');
         } finally { $c->disconnect(); }

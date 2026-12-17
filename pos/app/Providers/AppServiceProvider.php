@@ -13,6 +13,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Business Email: one connector per request so an SMTP connection can be reused within a run.
         $this->app->singleton(\App\Services\BusinessEmail\MailConnector::class, \App\Services\BusinessEmail\ImapSmtpConnector::class);
+        $this->app->singleton(\App\Services\BusinessEmail\MailboxProvisioner::class, \App\Services\BusinessEmail\UnconfiguredMailboxProvisioner::class);
     }
 
     /**

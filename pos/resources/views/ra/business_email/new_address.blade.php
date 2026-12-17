@@ -1,0 +1,20 @@
+@extends('ra.layout')
+@section('title','New email address')
+@section('topbar','Email Management')
+@section('content')
+<div class="pagehead"><div><div class="eyebrow">Email Management</div><h1>Request a new email address</h1>
+<p class="sub">{{ $usage['used'] }} of {{ $usage['limit'] }} mailboxes used. New addresses can only be on your shop's own website domain.</p></div></div>
+@include('ra.business_email._hub', ['hub' => 'mailboxes'])
+@if($domains)
+<form method="post" action="{{ route('ra.email.new-address.store') }}" class="card" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">@csrf
+<input type="hidden" name="idempotency_key" value="{{ old('idempotency_key',$key) }}">
+<div><label for="local_part">Address</label><input id="local_part" name="local_part" maxlength="64" value="{{ old('local_part') }}" placeholder="bookings"></div>
+<div><label for="domain">&nbsp;</label><select id="domain" name="domain">@foreach($domains as $d)<option value="{{ $d }}">@ {{ $d }}</option>@endforeach</select></div>
+<button class="btn" type="submit" @disabled($usage['available']<1)>Request address</button></form>
+@else<p class="notice">Your shop has no website domain yet. Add your domain first, then come back here.</p>@endif
+<div class="card"><h2>Requests</h2><div class="table-wrap"><table><thead><tr><th>Address</th><th>Status</th><th></th></tr></thead><tbody>
+@forelse($requests as $q)<tr><td>{{ $q->address }}</td>
+<td>{{ ['requested'=>'Requested','working'=>'Being created','blocked'=>'Waiting: not set up yet','failed'=>'Could not be created','created'=>'Created'][$q->status] ?? $q->status }}@if($q->last_error && $q->status!=='created')<div class="table-sub">{{ $q->last_error }}</div>@endif</td>
+<td>@if(in_array($q->status,['blocked','failed'],true))<form method="post" action="{{ route('ra.email.new-address.retry',$q->id) }}">@csrf<button class="btn light small" type="submit">Try again</button></form>@endif</td></tr>
+@empty<tr><td colspan="3">No requests yet.</td></tr>@endforelse</tbody></table></div></div>
+@endsection
