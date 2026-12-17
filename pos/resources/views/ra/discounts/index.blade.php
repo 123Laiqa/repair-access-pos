@@ -8,6 +8,11 @@
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 
+@if(\App\Services\RaGiveaways::available())
+<div class="card"><h2>Giveaways</h2><p class="muted">Free prize draws with local and UK-wide winners, terms shown up front and a random draw once they close.</p>
+<a class="btn light" href="{{ route('ra.giveaways') }}">Manage giveaways</a></div>
+@endif
+
 @if($codesOn)
 <div class="card"><h2>Highest manual discount by role</h2>
 <form method="POST" action="{{ route('ra.discounts.limits') }}" class="grid">@csrf

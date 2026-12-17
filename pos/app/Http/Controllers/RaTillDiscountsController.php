@@ -11,7 +11,7 @@ class RaTillDiscountsController extends Controller
 {
     private function owner(Request $r): int
     {
-        abort_unless(D::available() || \App\Services\RaMultibuy::available(), 403);
+        abort_unless(D::available() || \App\Services\RaMultibuy::available() || \App\Services\RaGiveaways::available(), 403);
         $u = $r->user();
         abort_unless($u && $u->ra_role === 'owner' && $u->ra_status === 'active' && $u->ra_shop_id, 403);
         abort_unless(DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists(), 403);

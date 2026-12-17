@@ -41,6 +41,7 @@ class RaHubController extends Controller
             ...(\App\Services\RaWebsiteHome::installed() && (\App\Services\RaWebsiteHome::homeEnabled() || \App\Services\RaWebsiteHome::repairModesEnabled())
                 ? [self::card('Homepage and repair options', 'Slides and sections for each page, repair option wording, coverage areas and repair payment terms.', 'ra.website.home-content')] : []),
             self::card('Customer emails', 'Confirmation emails customers receive.', 'ra.website.customer-emails'),
+            ...(\App\Services\RaGiveaways::available() ? [self::card('Offers & Giveaways', 'Free prize draws with an entry page you can link from your website.', 'ra.giveaways')] : []),
             self::card('Newsletter subscribers', 'Email addresses that signed up on your website, and marketing emails to them.', 'ra.newsletter.index'),
         ];
         return view('ra.hubs.cards', ['title' => 'Website Management', 'intro' => 'Everything that controls your shop website, in one place. Changes apply only to your shop.', 'cards' => $cards]);
