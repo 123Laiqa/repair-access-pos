@@ -206,12 +206,12 @@ final class RaPortalHosts
 
     /**
      * Machine endpoints that sit outside api/v1 and belong to no portal: the Zapier app's API and Meta's
-     * WhatsApp webhook. Both are called by another system, carry no session, and keep their own feature
+     * WhatsApp webhook, and the live chat AI worker. All are called by another system, carry no session, and keep their own feature
      * gate and token or signature check, so the only question the split raises is which host answers them.
      */
     public static function machineEndpointPath(Request $request): bool
     {
-        return $request->is('api/zapier/v1/*', 'hooks/whatsapp');
+        return $request->is('api/zapier/v1/*', 'hooks/whatsapp', 'api/live-chat/ai/*');
     }
 
     /** The staff portal host, or '' when it is unset or malformed. */

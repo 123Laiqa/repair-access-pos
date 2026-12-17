@@ -220,3 +220,15 @@ Artisan::command('ra:device-catalogue-load', function () {
 if (config('ra_business_email.enabled') && config('ra_business_email.management_enabled')) {
     \Illuminate\Support\Facades\Schedule::command('ra:email-auto-replies')->everyFiveMinutes()->withoutOverlapping(15);
 }
+
+// Website live chat: hand back AI answers that timed out and remove conversations past the retention period.
+// Does nothing while RA_LIVE_CHAT_ENABLED is off.
+Artisan::command('ra:live-chat-maintain', function () {
+    if (!\App\Services\RaLiveChat::enabled()) { $this->info('Live chat is switched off. Nothing changed.'); return 0; }
+    $chat = app(\App\Services\RaLiveChat::class);
+    $this->info('Handed '.$chat->expireClaims().' timed-out automated answer(s) to the team; removed '.$chat->purge().' old conversation(s).');
+    return 0;
+})->purpose('Hand timed-out automated chat answers to staff and remove old conversations');
+if (config('ra_live_chat.enabled')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:live-chat-maintain')->everyMinute()->withoutOverlapping(5);
+}

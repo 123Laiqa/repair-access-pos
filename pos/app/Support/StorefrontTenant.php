@@ -82,6 +82,12 @@ final class StorefrontTenant
         self::$branch = $branch ?: null;
     }
 
+    /** A shop has been chosen for this request (not the fallback). */
+    public static function bound(): bool
+    {
+        return self::$shop !== null;
+    }
+
     public static function reset(): void
     {
         self::$shop = self::$branch = null;
