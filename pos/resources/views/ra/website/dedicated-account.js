@@ -243,3 +243,264 @@
   }
   customElements.define('retail-account', RetailAccount);
 })();
+
+// Trade website: Parts section, trade application, trade prices excluding VAT and pay-on-account orders.
+// Only appears where the storefront renders <retail-trade>, which it does only when the shop published the
+// Parts section (RA_TRADE_WEBSITE_ENABLED + RA_TRADE_PARTS_SECTION_ENABLED). Every value is written with
+// textContent. Nothing here charges a card: trade orders wait in POS until staff accept them.
+(() => {
+  const base = '/storefront/account/';
+  const gbp = value => new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(Number(value)||0);
+  const basket = new Map(); // id -> quantity; survives re-renders of the page
+  const el = (tag, text, attrs) => {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = String(text);
+    for (const [k,v] of Object.entries(attrs||{})) node.setAttribute(k, v);
+    return node;
+  };
+
+  /** Unit price ex VAT for a quantity: the largest break the quantity reaches. */
+  function unitFor(item, qty) {
+    let unit = Number(item.unitExVat) || 0;
+    for (const b of item.breaks || []) if (qty >= Number(b.minQty)) unit = Number(b.unitExVat);
+    return unit;
+  }
+  /** Estimate only: the order reply carries the totals the shop recorded. */
+  function totals(items) {
+    let sub = 0, vat = 0;
+    for (const [id, qty] of basket) {
+      const item = items.get(id);
+      if (!item) continue;
+      const line = Math.round(unitFor(item, qty) * 100) * qty;
+      sub += line; vat += Math.round(line * (Number(item.vatBps)||0) / 10000);
+    }
+    return {sub: sub/100, vat: vat/100, total: (sub+vat)/100};
+  }
+
+  class RetailTrade extends HTMLElement {
+    connectedCallback() {
+      this.replaceChildren(el('h1','Parts'), el('p','Loading…'));
+      this.abort = new AbortController();
+      this.load().catch(() => this.fail());
+    }
+    disconnectedCallback() { this.abort?.abort(); }
+
+    async request(path, body) {
+      const options = {credentials:'same-origin', cache:'no-store', redirect:'error', signal:this.abort.signal,
+        headers:{Accept:'application/json'}};
+      if (body !== undefined) {
+        options.method = 'POST';
+        options.headers['Content-Type'] = 'application/json';
+        options.headers['X-CSRF-TOKEN'] = this.token || '';
+        options.body = JSON.stringify(body);
+      }
+      const response = await fetch(base+path, options);
+      const data = await response.json().catch(() => null);
+      if (!response.ok) { const error = new Error(); error.status = response.status; error.data = data; throw error; }
+      return data;
+    }
+
+    async load() {
+      const session = await this.request('session');
+      this.token = session.csrf;
+      this.signedIn = session.signed_in === true;
+      this.trade = {status:'unavailable'};
+      if (this.signedIn) {
+        try { this.trade = await this.request('trade'); }
+        catch (error) { if (error.status !== 404) throw error; }
+      }
+      if (this.trade.status === 'approved') {
+        this.prices = await this.request('trade/prices');
+        this.items = new Map(this.prices.items.map(i => [i.id, i]));
+        for (const id of [...basket.keys()]) if (!this.items.has(id)) basket.delete(id);
+      }
+      this.render();
+    }
+
+    fail(message) {
+      this.replaceChildren(el('h1','Parts'), el('p', message || 'Trade parts could not be loaded. Please try again.', {role:'status'}));
+      const again = el('button','Try again',{type:'button'});
+      again.onclick = () => this.connectedCallback();
+      this.append(again);
+    }
+
+    render() {
+      const head = el('div', null, {class:'pagehead'});
+      head.append(el('h1','Parts'));
+      const status = this.trade.status;
+      head.append(el('p', status === 'approved'
+        ? 'Trade prices for '+(this.trade.company||'your account')+'. All prices exclude VAT.'
+        : 'Replacement parts for repairers and trade customers. Trade accounts see their own prices excluding VAT.'));
+      this.notice = el('p', '', {role:'status','aria-live':'polite'});
+      this.replaceChildren(head, this.notice);
+      if (status === 'approved') return this.renderTrade();
+      this.renderPublic();
+      this.renderAccount(status);
+    }
+
+    /** Signed-out and not-yet-approved visitors: the published parts with their normal price incl. VAT. */
+    renderPublic() {
+      const parts = Array.isArray(window.raPartsCatalogue) ? window.raPartsCatalogue : [];
+      const box = el('section', null, {class:'card stack'});
+      box.append(el('h2','Parts in stock'));
+      if (!parts.length) { box.append(el('p','No parts are listed online at the moment.')); this.append(box); return; }
+      const search = el('input', null, {type:'search', placeholder:'Search parts or models', 'aria-label':'Search parts'});
+      const list = el('ul', null, {class:'stack', 'data-parts':''});
+      const draw = () => {
+        const q = search.value.trim().toLowerCase();
+        list.replaceChildren();
+        for (const p of parts) {
+          const text = [p.name, p.cat, ...(p.models||[])].join(' ').toLowerCase();
+          if (q && !text.includes(q)) continue;
+          const li = el('li');
+          li.append(el('b', p.name), document.createTextNode(' · '+gbp(p.price)+' inc VAT'));
+          if (Array.isArray(p.models) && p.models.length) li.append(el('small',' · Fits '+p.models.join(', ')));
+          list.append(li);
+        }
+        if (!list.children.length) list.append(el('li','No parts match your search.'));
+      };
+      search.oninput = draw;
+      box.append(search, list);
+      draw();
+      this.append(box);
+    }
+
+    renderAccount(status) {
+      const box = el('section', null, {class:'card stack'});
+      box.append(el('h2','Trade account'));
+      if (!this.signedIn) {
+        box.append(el('p','Sign in to your account to apply for trade prices or to see them.'));
+        box.append(el('a','Sign in', {class:'btn', href:'#/account'}));
+      } else if (status === 'unavailable') {
+        box.append(el('p','Trade accounts are not open on this website. Please contact the shop.'));
+      } else if (status === 'pending') {
+        box.append(el('p','Thanks, your application for '+(this.trade.company||'your business')+' is with the shop. You will see trade prices here once it is approved.'));
+      } else if (status === 'suspended') {
+        box.append(el('p','This trade account is on hold. Please contact the shop.'));
+      } else {
+        if (status === 'rejected') box.append(el('p','Your last application was not approved. You can update your details and apply again.'));
+        box.append(this.applicationForm());
+      }
+      this.append(box);
+    }
+
+    applicationForm() {
+      const form = el('form', null, {class:'stack', 'data-trade-apply':''});
+      const fields = [['company_name','Business name',160,true],['contact_name','Contact name',100,true],['company_number','Company number (optional)',20],
+        ['vat_number','VAT number (optional)',32],['phone','Phone (optional)',40],['address','Business address (optional)',300],['note','Anything the shop should know (optional)',500]];
+      for (const [name,label,max,required] of fields) {
+        const wrap = el('label', label);
+        const input = el(name==='address'||name==='note' ? 'textarea' : 'input', null, {name, maxlength:String(max)});
+        if (required) input.required = true;
+        wrap.append(input); form.append(wrap);
+      }
+      form.append(el('button','Apply for a trade account',{type:'submit'}));
+      form.onsubmit = event => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(form));
+        this.run(form, async () => {
+          this.trade = await this.request('trade/apply', values);
+          this.render();
+          this.notice.textContent = 'Application sent.';
+        });
+      };
+      return form;
+    }
+
+    renderTrade() {
+      const prices = el('section', null, {class:'card stack'});
+      prices.append(el('h2','Trade price list'));
+      const search = el('input', null, {type:'search', placeholder:'Search parts', 'aria-label':'Search trade parts'});
+      const table = el('table', null, {'data-trade-prices':''});
+      const headRow = el('tr');
+      for (const h of ['Part','Price ex VAT','Quantity breaks','']) headRow.append(el('th', h));
+      const thead = el('thead'); thead.append(headRow); table.append(thead);
+      const body = el('tbody');
+      table.append(body);
+      const draw = () => {
+        const q = search.value.trim().toLowerCase();
+        body.replaceChildren();
+        for (const item of this.items.values()) {
+          if (q && !String(item.name).toLowerCase().includes(q)) continue;
+          const row = el('tr');
+          row.append(el('td', item.name), el('td', gbp(item.unitExVat)),
+            el('td', (item.breaks||[]).map(b => b.minQty+'+ '+gbp(b.unitExVat)).join(' · ') || '—'));
+          const cell = el('td');
+          const qty = el('input', null, {type:'number', min:'1', max:'9999', value:'1', 'aria-label':'Quantity of '+item.name, style:'width:5em'});
+          const add = el('button','Add',{type:'button'});
+          add.onclick = () => {
+            const n = Math.max(1, Math.min(9999, parseInt(qty.value,10) || 1));
+            basket.set(item.id, Math.min(9999, (basket.get(item.id)||0) + n));
+            this.drawBasket();
+            this.notice.textContent = item.name+' added to your trade basket.';
+          };
+          cell.append(qty, add); row.append(cell); body.append(row);
+        }
+        if (!body.children.length) { const row = el('tr'); row.append(el('td','No parts match your search.',{colspan:'4'})); body.append(row); }
+      };
+      search.oninput = draw;
+      prices.append(search, table);
+      draw();
+      this.basketBox = el('section', null, {class:'card stack', 'data-trade-basket':''});
+      this.append(prices, this.basketBox);
+      this.drawBasket();
+    }
+
+    drawBasket() {
+      const box = this.basketBox;
+      box.replaceChildren(el('h2','Trade basket'));
+      if (!basket.size) { box.append(el('p','Your trade basket is empty.')); return; }
+      const list = el('ul', null, {class:'stack'});
+      for (const [id, qty] of basket) {
+        const item = this.items.get(id);
+        const li = el('li');
+        const unit = unitFor(item, qty);
+        li.append(el('b', item.name), document.createTextNode(' · '+qty+' × '+gbp(unit)+' = '+gbp(Math.round(unit*100)*qty/100)+' ex VAT '));
+        const remove = el('button','Remove',{type:'button', class:'link'});
+        remove.onclick = () => { basket.delete(id); this.drawBasket(); };
+        li.append(remove); list.append(li);
+      }
+      const t = totals(this.items);
+      box.append(list, el('p','Subtotal ex VAT: '+gbp(t.sub)), el('p','VAT (estimate): '+gbp(t.vat)), el('p','Total: '+gbp(t.total)));
+      const min = Number(this.prices.minOrderExVat) || 0;
+      if (min && t.sub < min) box.append(el('p','The minimum trade order is '+gbp(min)+' before VAT.'));
+      if (!this.prices.payOnAccount) {
+        box.append(el('p','This account cannot order on account online yet. Please contact the shop to place this order.'));
+        return;
+      }
+      const form = el('form', null, {class:'stack', 'data-trade-order':''});
+      const po = el('label','Your PO reference (optional)'); po.append(el('input',null,{name:'po_reference', maxlength:'60'}));
+      const note = el('label','Note for the shop (optional)'); note.append(el('textarea',null,{name:'note', maxlength:'500'}));
+      form.append(po, note, el('p','Payment: on your trade account. Nothing is charged now; the shop confirms stock and invoices you.'),
+        el('button','Place trade order',{type:'submit'}));
+      form.onsubmit = event => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(form));
+        const items = [...basket].map(([id, quantity]) => ({id, quantity}));
+        this.run(form, async () => {
+          const reply = await this.request('trade/order', {...values, items});
+          basket.clear();
+          const o = reply.order;
+          box.replaceChildren(el('h2','Order received'), el('p','Reference '+o.reference+'. The shop will confirm your order.', {'data-trade-reference':o.reference}),
+            el('p','Subtotal ex VAT '+gbp(o.subtotalExVat)+' · VAT '+gbp(o.vat)+' · Total '+gbp(o.total)+' · Pay on account'));
+        });
+      };
+      box.append(form);
+    }
+
+    async run(form, action) {
+      if (this.busy) return;
+      this.busy = true; form.inert = true; this.notice.textContent = '';
+      try { await action(); }
+      catch (error) {
+        if (error.name === 'AbortError') return;
+        const errors = error.data && error.data.errors;
+        const first = errors && Object.values(errors)[0];
+        this.notice.textContent = (Array.isArray(first) && first[0]) || ({401:'Please sign in again.',403:'This account cannot see trade prices.',
+          419:'Your session changed. Reload the page to continue.',429:'Too many attempts. Please try again later.'})[error.status]
+          || 'That did not go through. Please try again.';
+      } finally { this.busy = false; form.inert = false; }
+    }
+  }
+  if (!customElements.get('retail-trade')) customElements.define('retail-trade', RetailTrade);
+})();
