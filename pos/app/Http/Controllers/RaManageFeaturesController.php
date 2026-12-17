@@ -36,7 +36,33 @@ final class RaManageFeaturesController extends Controller
             ['name' => 'Instant courier delivery', 'on' => false, 'where' => 'Not available yet — courier connections are a later release'],
         ];
         return view('ra.features.shop', ['features' => RaShopFeatures::states($shop), 'services' => $services,
-            'tradePreset' => \App\Services\RaTradeLines::preset($shop)]);
+            'tradePreset' => \App\Services\RaTradeLines::preset($shop), 'connections' => $this->connections($shop)]);
+    }
+
+    /**
+     * For features that also need an outside account: whether that account is connected. Turning a feature on
+     * and connecting its account are separate steps, so the catalogue shows both. Read-only.
+     *
+     * @return array<string, array{connected: bool, label: string}>
+     */
+    private function connections(int $shop): array
+    {
+        $has = fn (string $t) => DB::getSchemaBuilder()->hasTable($t);
+        $out = [];
+        if ($has('ra_royal_mail_connections')) {
+            $on = DB::table('ra_royal_mail_connections')->where('ra_shop_id', $shop)->exists();
+            $out['royal-mail'] = ['connected' => $on, 'label' => $on ? 'Royal Mail account connected' : 'Royal Mail account not connected'];
+        }
+        if ($has('ra_accounting_connections')) {
+            $c = DB::table('ra_accounting_connections')->where('ra_shop_id', $shop)->where('status', 'connected')->first(['provider', 'organisation_name']);
+            $out['accounting-sync'] = ['connected' => (bool) $c, 'label' => $c ? 'Connected to '.ucfirst((string) $c->provider).' ('.$c->organisation_name.')' : 'Accounting software not connected'];
+        }
+        if ($has('ra_api_clients')) {
+            $n = DB::table('ra_api_clients')->where('ra_shop_id', $shop)->whereNull('revoked_at')->count();
+            $out['catalogue-api'] = ['connected' => $n > 0, 'label' => $n ? $n.' active API key'.($n === 1 ? '' : 's') : 'No API key yet'];
+        }
+
+        return $out;
     }
 
     /** Trade POS: one-click setup of the Parts / Accessories / Device sales switches. */

@@ -12,6 +12,9 @@
 @if(!$ads['connected'])
 <p>Connect your own Google Ads account to see clicks, spend and enquiries here every day. Repair Access only reads your figures; it can’t change your ads or budget.</p>
 @if($isOwner)<a class="btn primary" href="{{ route('ra.marketing.connect','google_ads') }}">Connect Google Ads</a>@else<p class="muted">The shop owner can connect it.</p>@endif
+<div class="card" aria-label="Sample figures" style="opacity:.6;pointer-events:none;margin-top:14px"><p><span class="badge">Sample</span> <span class="muted">Made-up figures to show what you'll see once you connect. These aren't your results.</span></p>
+<table class="table"><thead><tr><th>Spend</th><th>Clicks</th><th>Shown</th><th>Click rate</th><th>Cost per click</th><th>Enquiries</th><th>Cost per enquiry</th></tr></thead><tbody>
+<tr><td>£120.00</td><td>240</td><td>6,000</td><td>4%</td><td>£0.50</td><td>12</td><td>£10.00</td></tr></tbody></table></div>
 @else
 <p class="muted">{{ $ads['account'] }} · last {{ $days }} days to yesterday · <a href="{{ route('ra.marketing',['days'=> $days === 7 ? 30 : 7]) }}">Show {{ $days === 7 ? 30 : 7 }} days</a></p>
 @if($ads['last_error'])<div class="alert danger">{{ $ads['last_error'] }}</div>@endif

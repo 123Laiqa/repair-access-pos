@@ -12,6 +12,20 @@ use Illuminate\Validation\ValidationException;
  */
 class RaGrowthCentre
 {
+    /** Tabs on the Growth Centre page (item 6 of the 17 Dec brief). Services not listed go under Other services. */
+    public const TABS = [
+        'website' => ['label' => 'Website', 'services' => ['website', 'seo']],
+        'marketing' => ['label' => 'Marketing', 'services' => ['google_ads', 'social', 'design', 'video', 'seo']],
+        'other' => ['label' => 'Other services', 'services' => null],
+    ];
+
+    public static function tabOf(string $service): array
+    {
+        $in = [];
+        foreach (self::TABS as $tab => $t) if ($t['services'] !== null && in_array($service, $t['services'], true)) $in[] = $tab;
+        return $in ?: ['other'];
+    }
+
     public const MODES = ['ai' => 'AI Plan', 'human' => 'Human Plan', 'hybrid' => 'AI + Human Plan'];
     public const MODE_TEXT = [
         'ai' => 'Approved work is handled by AI agents. Exceptions go to a person.',

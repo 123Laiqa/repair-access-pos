@@ -146,4 +146,14 @@ class RaGrowthCentreTest extends TestCase
             RaPlatformStore::$stripeFactory = null;
         }
     }
+
+    public function test_marketplace_opens_website_and_marketing_tabs(): void
+    {
+        $this->enable('website'); $this->enable('social'); $this->enable('support');
+        $hub = $this->actingAs($this->ownerA)->get('/pos/marketplace')->assertOk();
+        $hub->assertSee('Website Services')->assertSee('Marketing Services')->assertSee('tab=website', false)->assertSee('tab=marketing', false);
+        $this->actingAs($this->ownerA)->get('/pos/growth?tab=website')->assertOk()->assertSee('Website development and maintenance')->assertDontSee('Social media management');
+        $this->actingAs($this->ownerA)->get('/pos/growth?tab=marketing')->assertOk()->assertSee('Social media management')->assertDontSee('Website development and maintenance');
+        $this->actingAs($this->ownerA)->get('/pos/growth')->assertOk()->assertSee('Customer support')->assertSee('Other services');
+    }
 }

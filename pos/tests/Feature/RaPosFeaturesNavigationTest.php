@@ -158,4 +158,13 @@ class RaPosFeaturesNavigationTest extends TestCase
         // A cashier can sell but cannot edit prices: no shortcut, prices still shown.
         $this->actingAs($this->cashier)->get('/pos/repairs/fast/new')->assertOk()->assertDontSee('Manage Repair Prices');
     }
+
+    public function test_catalogue_shows_connected_separately_from_on(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()
+            ->assertSee('Royal Mail account not connected')->assertSee('Accounting software not connected')->assertSee('No API key yet');
+        DB::table('ra_api_clients')->insert(['ra_shop_id' => $this->shop, 'name' => 'Synthetic key', 'token_hash' => str_repeat('a', 64), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_api_clients')->insert(['ra_shop_id' => $this->shopB, 'name' => 'Other shop', 'token_hash' => str_repeat('b', 64), 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()->assertSee('1 active API key');
+    }
 }
