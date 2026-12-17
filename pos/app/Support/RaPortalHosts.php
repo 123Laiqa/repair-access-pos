@@ -244,11 +244,17 @@ final class RaPortalHosts
 
     /**
      * The https base of the static sales site, when this request is not already on it.
-     * Null when RA_PUBLIC_SITE_HOST is unset, malformed, or is the host being served.
+     * Null when neither RA_PUBLIC_SITE_HOST nor the Super Admin sales website address is set, when it is
+     * malformed, or when it is the host being served.
      */
     public static function salesSiteBase(?Request $request = null): ?string
     {
         $host = strtolower(trim((string) config('ra_portals.public_site_host')));
+        if ($host === '') {
+            // Super Admin → Company & legal details → Sales website address, so the sign-up pages' links
+            // can be fixed without a server setting. The environment value still wins when it is set.
+            $host = \App\Services\RaCompanyDetails::salesSiteHost();
+        }
         if ($host === '' || !str_contains($host, '.')
             || !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
             return null;
