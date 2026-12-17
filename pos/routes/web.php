@@ -283,6 +283,7 @@ require __DIR__ . '/ra_storefront_themes.php';
 require __DIR__ . '/ra_live_support.php';
 require __DIR__ . '/ra_website_renewal.php';
 require __DIR__.'/ra_newsletter.php';
+require __DIR__.'/ra_email_management.php';
 require __DIR__.'/ra_business_email.php';
 require __DIR__ . '/ra_trial.php';
 require __DIR__ . '/ra_website_home.php';

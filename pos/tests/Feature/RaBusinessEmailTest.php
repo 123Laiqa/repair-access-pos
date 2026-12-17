@@ -41,7 +41,7 @@ final class FakeMailConnector implements MailConnector
         $items = array_values(array_map(fn ($m) => ['uid' => $m['uid'], 'from' => $m['from'], 'from_name' => $m['from_name'], 'subject' => $m['subject'], 'date' => $m['date'], 'seen' => false], $rows));
         return ['total' => count($items), 'items' => array_slice($items, ($page - 1) * $perPage, $perPage)];
     }
-    public function message(array $cfg, string $folder, int $uid): ?array
+    public function message(array $cfg, string $folder, int $uid, bool $markSeen = true): ?array
     {
         $m = $this->messages[$folder][$uid] ?? null;
         if (!$m) return null;

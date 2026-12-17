@@ -215,3 +215,8 @@ Artisan::command('ra:device-catalogue-load', function () {
     $this->info("{$n['created']} new draft entries, {$n['filled']} filled.");
     return 0;
 })->purpose('Load the released-device list as draft master catalogue entries');
+
+// Email Management: opt-in auto-replies. Only scheduled when Business Email and Email Management are both switched on.
+if (config('ra_business_email.enabled') && config('ra_business_email.management_enabled')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:email-auto-replies')->everyFiveMinutes()->withoutOverlapping(15);
+}

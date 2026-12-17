@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Services;
+
+use App\Services\BusinessEmail\MailboxProvisioner;
+use App\Services\BusinessEmail\ProvisioningException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Email Management hub on top of Business Email: mailbox usage, the From selector, staff signatures and requests
+ * for new business addresses on the shop's own verified domains. Never deletes or bills a mailbox.
+ */
+final class RaEmailManagement
+{
+    public function __construct(private RaBusinessEmail $mail, private MailboxProvisioner $provisioner) {}
+
+    public static function enabled(): bool
+    {
+        return RaBusinessEmail::enabled() && (bool) config('ra_business_email.management_enabled');
+    }
+
+    public static function limit(): int
+    {
+        return max(0, (int) config('ra_business_email.mailbox_limit', 5));
+    }
+
+    /** "N of M mailboxes used": connected mailboxes plus new addresses being created. Storage is not reported yet. */
+    public static function usage(int $shop): array
+    {
+        $connected = DB::table('ra_business_mailboxes')->where('ra_shop_id', $shop)->where('status', 'connected')->count();
+        $pending = DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->whereIn('status', ['requested', 'working'])->count();
+        return ['used' => $connected + $pending, 'limit' => self::limit(), 'available' => max(0, self::limit() - $connected - $pending), 'storage' => null];
+    }
+
+    /** Connected mailboxes this user may send from (the From selector). The send itself re-checks access. */
+    public function sendable($u)
+    {
+        return $this->mail->mailboxesFor($u)->filter(function ($b) use ($u) {
+            if ($b->status !== 'connected') return false;
+            return $u->ra_role === 'owner' || (bool) DB::table('ra_business_mailbox_users')->where('mailbox_id', $b->id)->where('user_id', $u->id)->value('can_send');
+        })->values();
+    }
+
+    // ---- signatures ---------------------------------------------------------------------------------------
+
+    /** Suggested signature: staff name, shop name and the shop's confirmed public phone and email only. */
+    public static function suggestedSignature($u): string
+    {
+        $v = RaEmailTemplates::shopValues((int) $u->ra_shop_id);
+        return implode("\n", array_filter([trim((string) $u->name), $v['shop_name'], $v['branch_phone'], $v['branch_email']], fn ($l) => $l !== ''));
+    }
+
+    public function signature($u, int $mailboxId): ?string
+    {
+        $mb = $this->mail->access($u, $mailboxId, true, false);
+        return DB::table('ra_email_signatures')->where('user_id', $u->id)->where('mailbox_id', $mb->id)->value('body');
+    }
+
+    public function saveSignature($u, int $mailboxId, string $body): void
+    {
+        $mb = $this->mail->access($u, $mailboxId, true, false);
+        $body = trim(str_replace("\r", '', $body));
+        if (mb_strlen($body) > 2000) throw ValidationException::withMessages(['body' => 'Keep the signature to 2,000 characters or fewer.']);
+        if ($body === '') { DB::table('ra_email_signatures')->where('user_id', $u->id)->where('mailbox_id', $mb->id)->delete(); return; }
+        DB::table('ra_email_signatures')->updateOrInsert(['user_id' => $u->id, 'mailbox_id' => $mb->id],
+            ['ra_shop_id' => $mb->ra_shop_id, 'body' => $body, 'updated_at' => now(), 'created_at' => now()]);
+    }
+
+    // ---- new business addresses ---------------------------------------------------------------------------
+
+    /** The shop's own website domains (registered storefront domains), without www./pos./testweb. prefixes. */
+    public static function verifiedDomains(int $shop): array
+    {
+        $out = [];
+        foreach (DB::table('ra_storefront_domains')->where('ra_shop_id', $shop)->pluck('domain') as $d) {
+            $d = strtolower(trim((string) $d, " .\t"));
+            $d = preg_replace('/^(www|pos|testweb|superadmin)\./', '', $d);
+            if (preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $d)) $out[$d] = $d;
+        }
+        ksort($out);
+        return array_values($out);
+    }
+
+    /**
+     * Ask for a new address on a verified domain. Repeating the same request (same key) never creates twice; a blocked
+     * or failed request is tried again. Returns the request row.
+     */
+    public function requestAddress($owner, string $localPart, string $domain, string $key): object
+    {
+        abort_unless(RaBusinessEmail::isOwner($owner), 403);
+        $shop = (int) $owner->ra_shop_id;
+        if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/', $key)) throw ValidationException::withMessages(['local_part' => 'Please reload the page and try again.']);
+        $local = strtolower(trim($localPart));
+        $domain = strtolower(trim($domain));
+        if (!preg_match('/^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/', $local) || str_contains($local, '..')) {
+            throw ValidationException::withMessages(['local_part' => 'Use letters, numbers, dots, dashes or underscores, for example hello or bookings.']);
+        }
+        if (!in_array($domain, self::verifiedDomains($shop), true)) throw ValidationException::withMessages(['domain' => 'Choose one of your shop\'s own website domains.']);
+        $address = $local.'@'.$domain;
+
+        $req = DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->where('idempotency_key', $key)->first()
+            ?? DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->where('address', $address)->first();
+        if ($req && $req->status === 'created') {
+            if ($req->idempotency_key === $key) return $req;
+            throw ValidationException::withMessages(['local_part' => 'That address has already been created.']);
+        }
+        if ($req && $req->address !== $address) throw ValidationException::withMessages(['local_part' => 'Please reload the page and try again.']);
+        if (DB::table('ra_business_mailboxes')->where('ra_shop_id', $shop)->where('email', $address)->exists()) {
+            throw ValidationException::withMessages(['local_part' => 'That address is already connected.']);
+        }
+        if (!$req) {
+            if (self::usage($shop)['available'] < 1) throw ValidationException::withMessages(['local_part' => 'All '.self::limit().' mailboxes are in use.']);
+            try {
+                $id = DB::table('ra_email_provision_requests')->insertGetId(['ra_shop_id' => $shop, 'requested_by' => $owner->id, 'idempotency_key' => $key,
+                    'address' => $address, 'status' => 'requested', 'created_at' => now(), 'updated_at' => now()]);
+            } catch (\Illuminate\Database\QueryException) {
+                return DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->where('address', $address)->first();
+            }
+            RaEmailTemplates::audit($shop, (int) $owner->id, 'address_requested', ['request' => $id, 'address' => $address]);
+            $req = DB::table('ra_email_provision_requests')->find($id);
+        }
+        return $this->attempt($owner, $req);
+    }
+
+    private function attempt($owner, object $req): object
+    {
+        // Claim the request so two clicks never run the provisioner twice at once.
+        $claimed = DB::table('ra_email_provision_requests')->where('id', $req->id)->whereIn('status', ['requested', 'blocked', 'failed'])
+            ->update(['status' => 'working', 'updated_at' => now()]);
+        if (!$claimed) return DB::table('ra_email_provision_requests')->find($req->id);
+        $shop = (int) $req->ra_shop_id;
+        if (!config('ra_business_email.provisioning_enabled') || !$this->provisioner->configured()) {
+            DB::table('ra_email_provision_requests')->where('id', $req->id)->update(['status' => 'blocked',
+                'last_error' => \App\Services\BusinessEmail\UnconfiguredMailboxProvisioner::MESSAGE, 'updated_at' => now()]);
+            RaEmailTemplates::audit($shop, (int) $owner->id, 'address_blocked', ['request' => $req->id]);
+            return DB::table('ra_email_provision_requests')->find($req->id);
+        }
+        DB::table('ra_email_provision_requests')->where('id', $req->id)->increment('attempts');
+        try {
+            $srv = $this->provisioner->create($shop, $req->address, 1024);
+            $mailboxId = $this->mail->connect($owner, ['email' => $req->address, 'display_name' => DB::table('ra_shops')->where('id', $shop)->value('name'),
+                'username' => $req->address] + $srv);
+        } catch (ProvisioningException|ValidationException $e) {
+            $msg = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
+            DB::table('ra_email_provision_requests')->where('id', $req->id)->update(['status' => 'failed', 'last_error' => mb_substr((string) $msg, 0, 300), 'updated_at' => now()]);
+            RaEmailTemplates::audit($shop, (int) $owner->id, 'address_failed', ['request' => $req->id]);
+            return DB::table('ra_email_provision_requests')->find($req->id);
+        }
+        DB::table('ra_email_provision_requests')->where('id', $req->id)->update(['status' => 'created', 'mailbox_id' => $mailboxId, 'last_error' => null, 'updated_at' => now()]);
+        RaEmailTemplates::audit($shop, (int) $owner->id, 'address_created', ['request' => $req->id, 'mailbox' => $mailboxId]);
+        return DB::table('ra_email_provision_requests')->find($req->id);
+    }
+
+    public static function requests(int $shop)
+    {
+        return DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(50)->get();
+    }
+}
