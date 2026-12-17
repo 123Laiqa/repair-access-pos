@@ -30,6 +30,7 @@
 <input type="hidden" name="customer_version" value="{{ $customerVersion }}">
 <input type="hidden" name="duplicate_review" value="{{ $review }}">
 @foreach($proposed as $field => $value)<input type="hidden" name="{{ $field }}" value="{{ $value }}">@endforeach
+@if(!empty($customerSource))<input type="hidden" name="customer_source" value="{{ $customerSource }}">@endif
 @if($matches)
 <div class="field"><label for="duplicate-reason">Why are these separate customer records?</label><textarea id="duplicate-reason" name="duplicate_reason" required minlength="8" maxlength="1000" rows="3">{{ old('duplicate_reason') }}</textarea></div>
 <p><label><input type="checkbox" name="duplicate_confirmed" value="1" required> I reviewed the matching records and confirmed that these details should be kept on a separate customer record.</label></p>
