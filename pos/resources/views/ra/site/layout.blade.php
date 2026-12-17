@@ -1,3 +1,11 @@
+@php
+    // The staff portal address serves the free-trial pages but not /features, /pricing or /demo, which live
+    // on the static sales site. With RA_PUBLIC_SITE_HOST set these point there; unset, they stay as they were.
+    $raSiteHome = \App\Support\RaPortalHosts::salesUrl('/', url('/'));
+    $raSiteFeatures = \App\Support\RaPortalHosts::salesUrl('features', route('ra.site.features'));
+    $raSitePricing = \App\Support\RaPortalHosts::salesUrl('pricing', route('ra.site.pricing'));
+    $raSiteDemo = \App\Support\RaPortalHosts::salesUrl('demo', route('ra.site.demo'));
+@endphp
 <!doctype html>
 <html lang="en">
 <head>
@@ -56,11 +64,11 @@
 <body>
 @if($testMode ?? false)<div class="testbar" role="note">Test site: sample data only. No real payments are taken and no real emails are sent.</div>@endif
 <header class="site"><div class="wrap">
-    <a class="brand" href="{{ url('/') }}"><span class="mark">R</span>Repair Access</a>
+    <a class="brand" href="{{ $raSiteHome }}"><span class="mark">R</span>Repair Access</a>
     <nav class="main" aria-label="Main">
-        <a class="hide-sm {{ request()->routeIs('ra.site.features') ? 'on' : '' }}" href="{{ route('ra.site.features') }}">Features</a>
-        <a class="hide-sm {{ request()->routeIs('ra.site.pricing') ? 'on' : '' }}" href="{{ route('ra.site.pricing') }}">Pricing</a>
-        <a class="hide-sm {{ request()->routeIs('ra.site.demo') ? 'on' : '' }}" href="{{ route('ra.site.demo') }}">See a demo</a>
+        <a class="hide-sm {{ request()->routeIs('ra.site.features') ? 'on' : '' }}" href="{{ $raSiteFeatures }}">Features</a>
+        <a class="hide-sm {{ request()->routeIs('ra.site.pricing') ? 'on' : '' }}" href="{{ $raSitePricing }}">Pricing</a>
+        <a class="hide-sm {{ request()->routeIs('ra.site.demo') ? 'on' : '' }}" href="{{ $raSiteDemo }}">See a demo</a>
         @auth<a href="{{ route('ra.home') }}">Open POS</a>@else<a href="{{ route('ra.login') }}">Sign in</a>@endauth
         @guest<a class="btn" href="{{ route('ra.trial.form') }}">Start free trial</a>@endguest
     </nav>
@@ -68,7 +76,7 @@
 <main>@yield('content')</main>
 <footer class="site"><div class="wrap">
     <span>© {{ date('Y') }} Repair Access</span>
-    <span><a href="{{ route('ra.site.features') }}">Features</a> · <a href="{{ route('ra.site.pricing') }}">Pricing</a> · <a href="{{ route('ra.site.demo') }}">Demo</a> · <a href="{{ route('ra.login') }}">Sign in</a></span>
+    <span><a href="{{ $raSiteFeatures }}">Features</a> · <a href="{{ $raSitePricing }}">Pricing</a> · <a href="{{ $raSiteDemo }}">Demo</a> · <a href="{{ route('ra.login') }}">Sign in</a></span>
 </div></footer>
 </body>
 </html>

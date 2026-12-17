@@ -22,7 +22,7 @@
 @elseif($t->provider==='dojo')
 <div class="field"><label>Dojo terminal ID</label><input name="terminal_id" value="{{ $s['terminal_id'] }}" maxlength="64"></div>
 <div class="field"><label>Dojo API key (leave blank to keep {{ $s['api_key'] }})</label><input name="api_key" type="password" autocomplete="off"></div>
-<p class="tiny">Webhook address for the Dojo developer portal (payment_intent.status_updated): {{ route('ra.terminals.dojo.webhook', $t->webhook_token) }}</p>
+<p class="tiny">Webhook address for the Dojo developer portal (payment_intent.status_updated): {{ \App\Support\RaPortalHosts::serviceUrl('payments/terminals/dojo/'.$t->webhook_token, route('ra.terminals.dojo.webhook', $t->webhook_token)) }}</p>
 @else
 <div class="field"><label>Paypoint reference</label><input name="paypoint_ref" value="{{ $s['paypoint_ref'] }}"></div>
 <div class="field"><label>Till ID (6 letters/numbers)</label><input name="pos_id" value="{{ $s['pos_id'] }}" maxlength="6"></div>

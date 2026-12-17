@@ -45,7 +45,10 @@ final class RaPortalBoundary
         if ($portal === null && $request->is('storefront/account/*')) {
             return $next($request);
         }
-        if ($request->is('api/v1/*', 'payments/*')) {
+        // api/zapier/v1/* and hooks/whatsapp are machine endpoints outside api/v1: with the portals split
+        // they match no portal's paths and so reach no host. Behind the flag they follow the api/v1 rule.
+        if ($request->is('api/v1/*', 'payments/*')
+            || (RaPortalHosts::machineEndpointsOnServiceHosts() && RaPortalHosts::machineEndpointPath($request))) {
             abort_unless($serviceOrigin, 404);
             return $next($request);
         }
@@ -53,20 +56,56 @@ final class RaPortalBoundary
             abort_unless($portal !== null || $serviceOrigin, 404);
             return $next($request);
         }
+        // The public shop images (logo, favicon, banner) belong to no portal, but both portals show them
+        // and the website API hands their URLs to a shop's storefront built on the host that answered it.
+        // Behind the flag they follow the storage/* rule above: either portal, or a service origin.
+        if (RaPortalHosts::websiteMediaOnPortalHosts() && RaPortalHosts::websiteMediaPath($request)) {
+            abort_unless($portal !== null || $serviceOrigin, 404);
+            return $next($request);
+        }
+        // The Theme Store's public demos and a shop's private storefront preview sit outside pos/ and
+        // admin/, so the split strands the pages the gallery's own links open. Behind the flag the demos
+        // are served on both portals and on a host under the configured demo domain - the address
+        // RaThemeShop::demoUrl() builds - and the private preview on the staff address only.
+        if (RaPortalHosts::themePagesOnPortalHosts()) {
+            if (RaPortalHosts::themeDemoPath($request)) {
+                abort_unless($portal !== null || RaPortalHosts::themeDemoHost($request), 404);
+                return $next($request);
+            }
+            if (RaPortalHosts::storefrontPreviewPath($request)) {
+                abort_unless($portal === RaPortalHosts::STAFF, 404);
+                return $next($request);
+            }
+        }
         if ($serviceOrigin && $portal === null && $request->is('trade/workshop/apply')) {
             return $next($request);
         }
         abort_unless($portal !== null, 404);
+        // /account/* self-service (devices, phones, sign out everywhere, the two-step "later" button)
+        // sits outside pos/ and admin/, so the split strands it although it belongs beside the two-step
+        // pages below. Behind the flag it is common to both portals, exactly as those pages are.
+        $account = RaPortalHosts::accountPagesOnPortalHosts();
         $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*')
-            || $this->identityPath($request);
+            || $this->identityPath($request)
+            || ($account && RaPortalHosts::accountSessionPath($request));
         $allowed = $portal === RaPortalHosts::OPERATOR
             ? $request->is('admin', 'admin/*')
             : ($request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
+                || ($account && RaPortalHosts::accountStaffOnlyPath($request))
                 || ($request->isMethod('GET') && $request->is('support-access/enter')));
         // The sales site sends sign-ups to the staff address; only that exact host, never a shop-branded one.
         $trial = $portal === RaPortalHosts::STAFF && !$viaOrigin && RaPortalHosts::trialOnStaffHost()
             && RaPortalHosts::trialPath($request) && strtolower($request->getHost()) === RaPortalHosts::host(RaPortalHosts::STAFF);
-        abort_unless($common || $allowed || $trial, 404);
+        // A public customer link (newsletter unsubscribe, trade invite) belongs to no portal: with the
+        // portals split it reaches no host at all unless the staff address serves it. A shop-branded
+        // address may serve its own shop's links, so this is allowed via the origin too.
+        $customer = $portal === RaPortalHosts::STAFF && RaPortalHosts::customerLinksOnStaffHost()
+            && RaPortalHosts::customerLinkPath($request);
+        // The supplier product photo is a staff path, but the Super Admin image-review page shows the
+        // same image, so the split leaves a reviewer looking at broken images. Behind the flag both
+        // portals serve it; with the flag off the staff allow-list above still does, exactly as today.
+        $verifiedImage = RaPortalHosts::verifiedImagesOnPortalHosts() && RaPortalHosts::verifiedImagePath($request);
+        abort_unless($common || $allowed || $trial || $customer || $verifiedImage, 404);
         $request->attributes->set(RaPortalHosts::REQUEST_KEY, $portal);
         $request->attributes->set(RaPortalHosts::TRIAL_KEY, $trial);
 
