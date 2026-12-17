@@ -103,7 +103,30 @@ class RaTrialSignupController extends Controller
         if (!$signup) return redirect()->route('ra.trial.form')->withErrors(['email' => 'That link has expired or was already replaced. Please start again with the same email.']);
         if ($signup->status === 'provisioned') return redirect()->route('ra.login')->with('message', 'Your shop is ready. Please sign in.');
         $r->session()->put(self::SESSION, $signup->public_id);
+        // Listed as Paid offline in Super Admin: no card step, the shop is created now.
+        if (\App\Services\RaPaidOffline::matchFor($signup)) return $this->paidOffline($r, $signup);
         return redirect()->route('ra.trial.payment', ['signup' => $signup->public_id]);
+    }
+
+    private function paidOffline(Request $r, object $signup)
+    {
+        $done = $this->trial->provisionPaidOffline($signup);
+        if (!$done || $done->status !== 'provisioned') {
+            return redirect()->route('ra.trial.payment', ['signup' => $signup->public_id]);
+        }
+        return $this->signedIn($r, $done);
+    }
+
+    private function signedIn(Request $r, object $done)
+    {
+        $r->session()->forget(self::SESSION);
+        $user = User::find($done->user_id);
+        if (Auth::check() && Auth::id() !== $user?->id) Auth::logout();
+        if ($user && !Auth::check()) {
+            Auth::login($user);
+            $r->session()->regenerate();
+        }
+        return redirect()->route('ra.trial.welcome');
     }
 
     public function payment(Request $r, string $signup)
@@ -112,6 +135,10 @@ class RaTrialSignupController extends Controller
         $s = $this->owned($r, $signup);
         if ($s->status === 'provisioned') return redirect()->route('ra.login')->with('message', 'Your shop is ready. Please sign in.');
         if ($s->status === 'pending_verification') return redirect()->route('ra.trial.sent');
+        if (\App\Services\RaPaidOffline::matchFor($s)) {
+            $done = $this->trial->provisionPaidOffline($s);
+            if ($done && $done->status === 'provisioned') return $this->signedIn($r, $done);
+        }
         return view('ra.site.payment', $this->common() + ['signup' => $s, 'gateway' => $this->trial->gateway()->name()]);
     }
 
@@ -153,14 +180,7 @@ class RaTrialSignupController extends Controller
         if (!$done || $done->status !== 'provisioned') {
             return redirect()->route('ra.trial.payment', ['signup' => $s->public_id])->withErrors(['payment' => 'We could not confirm your payment method yet. Please try again.']);
         }
-        $r->session()->forget(self::SESSION);
-        $user = User::find($done->user_id);
-        if (Auth::check() && Auth::id() !== $user?->id) Auth::logout();
-        if ($user && !Auth::check()) {
-            Auth::login($user);
-            $r->session()->regenerate();
-        }
-        return redirect()->route('ra.trial.welcome');
+        return $this->signedIn($r, $done);
     }
 
     public function welcome(Request $r)

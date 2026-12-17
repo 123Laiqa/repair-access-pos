@@ -59,6 +59,7 @@ final class RaTrialBilling
         $out = [];
         $plans = DB::table('ra_shop_plans')->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
             ->when(RaSubscriptions::available(), fn ($q) => $q->where('schedule', '!=', RaSubscriptions::SCHEDULE))   // advance_v2 plans: RaSubscriptions
+            ->when(Schema::hasColumn('ra_shop_plans', 'paid_offline'), fn ($q) => $q->where('paid_offline', false))   // Paid offline: never charged here
             ->whereRaw('coalesce(next_charge_on, first_charge_on) <= ?', [$day->toDateString()])->orderBy('id')->get();
         foreach ($plans as $plan) {
             $c = DB::table('ra_shop_plan_charges')->where('ra_shop_id', $plan->ra_shop_id)->where('period_start', self::dueOn($plan)->toDateString())->first();

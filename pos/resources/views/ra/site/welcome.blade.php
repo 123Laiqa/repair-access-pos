@@ -8,8 +8,12 @@
     <p><b>{{ $shop->name }}</b> has been created with a main branch. You are signed in as the owner.</p>
     <dl class="summary">
         <dt>{{ ($plan->schedule ?? null) === 'advance_v2' ? 'Free trial ends' : 'Free month ends' }}</dt><dd>{{ \Carbon\Carbon::parse($plan->trial_ends_on)->format('l j F Y') }}</dd>
+        @if(\App\Services\RaPaidOffline::planIsOffline($plan))
+        <dt>Payment</dt><dd id="welcome-paid-offline">Paid offline. No card is needed, and Repair Access arranges payment with you directly.</dd>
+        @else
         <dt>First payment</dt><dd>{{ '£'.number_format($plan->monthly_pence / 100, 2) }} on {{ \Carbon\Carbon::parse($plan->first_charge_on)->format('l j F Y') }}@if(($plan->schedule ?? null) === 'advance_v2'), in advance for {{ \Carbon\Carbon::parse($plan->next_period_start)->format('j F Y') }} to {{ \App\Services\RaSubscriptions::periodEnd(\Carbon\CarbonImmutable::parse($plan->next_period_start), $plan)->format('j F Y') }}@endif</dd>
         <dt>Payment method</dt><dd>{{ $plan->payment_method_label }}@if($plan->payment_mode !== 'live') <span class="sample">Test</span>@endif</dd>
+        @endif
         <dt>Where to sign in</dt><dd>{{ route('ra.login') }}</dd>
     </dl>
     @if($mfaNeeded)

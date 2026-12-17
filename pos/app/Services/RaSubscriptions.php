@@ -157,7 +157,9 @@ final class RaSubscriptions
         $out = [];
         // A shop still waiting for approval (for example, verification not passed) is never collected from.
         $plans = DB::table('ra_shop_plans')->where('schedule', self::SCHEDULE)->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
-            ->whereNotIn('ra_shop_id', DB::table('ra_shops')->where('status', 'pending')->select('id'))->orderBy('id')->get();
+            ->whereNotIn('ra_shop_id', DB::table('ra_shops')->where('status', 'pending')->select('id'))
+            // Paid offline (set in Super Admin): Repair Access collects outside the system, so never charged here.
+            ->when(Schema::hasColumn('ra_shop_plans', 'paid_offline'), fn ($q) => $q->where('paid_offline', false))->orderBy('id')->get();
         foreach ($plans as $plan) {
             $next = self::nextCollection($plan);
             if (!$next || $next[1]->gt($day)) continue;
