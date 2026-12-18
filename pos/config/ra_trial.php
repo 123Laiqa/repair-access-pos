@@ -19,6 +19,9 @@ return [
     // Product owner request 13 Dec 2026: free month, then charge the saved card. Both off by default.
     'live_payments' => (bool) env('RA_TRIAL_LIVE_PAYMENTS', false),
     'billing_enabled' => (bool) env('RA_TRIAL_BILLING_ENABLED', false),
+    // 18 Dec build list item 10: shops that signed up while Keep it free was on can save a card (Stripe Checkout in
+    // setup mode: nothing is charged) on Plan and billing, ready for when Keep it free is switched off.
+    'add_card_step' => (bool) env('RA_ADD_CARD_STEP', false),
     // After a failed charge: try again this many days later (one entry per retry); then the plan is marked unpaid.
     'retry_days' => [3, 4],
     'monthly_pence' => (int) env('RA_TRIAL_MONTHLY_PENCE', 2000),

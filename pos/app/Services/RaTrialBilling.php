@@ -194,6 +194,22 @@ final class RaTrialBilling
         return $out['url'];
     }
 
+    /** Item 10: a shop that signed up free (no card yet) may save one now, ready for when Keep it free ends. */
+    public static function canAddCard(?object $plan): bool
+    {
+        return (bool) config('ra_trial.add_card_step') && $plan && !$plan->cancelled_at && $plan->payment_gateway === 'free' && empty($plan->payment_method_ref);
+    }
+
+    public function startAddCard(int $shop, string $email, string $name, string $returnUrl, string $cancelUrl): string
+    {
+        $plan = $this->plan($shop);
+        if (!self::canAddCard($plan)) throw ValidationException::withMessages(['card' => 'There is no card step for this plan.']);
+        $out = (new StripeTrialGateway(app(RaPlatformBilling::class)))->startAddCard($plan, $email, $name, $returnUrl, $cancelUrl);
+        DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->update(['card_ref' => $out['ref'], 'payment_customer_ref' => $out['customer'], 'updated_at' => now()]);
+        $this->audit($shop, 'plan.add_card_started', []);
+        return $out['url'];
+    }
+
     /** Stores the new card, and lets a failed payment be tried again straight away. */
     public function finishCardUpdate(int $shop, string $ref, int $actor): bool
     {
@@ -201,7 +217,10 @@ final class RaTrialBilling
         if (!$plan || $plan->cancelled_at) return false;
         $r = (new StripeTrialGateway(app(RaPlatformBilling::class)))->confirmCardUpdate($plan, $ref);
         if (!$r) return false;
-        DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->update(['payment_method_ref' => $r['method'], 'payment_method_label' => $r['label'],
+        // A free signup's first card moves the plan onto Stripe; Keep it free still stops every charge while it is on.
+        $first = $plan->payment_gateway === 'free' && ($mode = StripeTrialGateway::mode(app(RaPlatformBilling::class)))
+            ? ['payment_gateway' => 'stripe_'.$mode, 'payment_mode' => $mode, 'payment_customer_ref' => $r['customer'] ?? $plan->payment_customer_ref] : [];
+        DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->update($first + ['payment_method_ref' => $r['method'], 'payment_method_label' => $r['label'],
             'card_ref' => null, 'status' => $plan->status === 'unpaid' ? 'past_due' : $plan->status, 'updated_at' => now()]);
         DB::table('ra_shop_plan_charges')->where('ra_shop_id', $shop)->whereIn('status', ['failed', 'requires_action'])
             ->update(['next_retry_on' => self::today()->toDateString(), 'updated_at' => now()]);
