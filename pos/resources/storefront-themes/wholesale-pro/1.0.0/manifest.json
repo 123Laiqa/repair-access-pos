@@ -1,0 +1,21 @@
+{
+    "slug": "wholesale-pro",
+    "name": "Wholesale Pro",
+    "description": "Dense, deep-blue wholesale layout with a brand mega-menu, shop-by-device tiles and trade sign-in front and centre.",
+    "category": "trade",
+    "version": "1.0.0",
+    "contract": "ra-storefront-v1",
+    "template": "index.html",
+    "status": "packaging",
+    "feature": "spt_trade_designs",
+    "source": "SPT Manchester design set, Dec 2026 (MobileSentrix UK style). Design source: tools/storefront-themes/spt-designs/themes/sentrix",
+    "filters": [
+        "trade_website",
+        "trade_parts",
+        "accessories_parts"
+    ],
+    "sections": [
+        "parts",
+        "accessories"
+    ]
+}

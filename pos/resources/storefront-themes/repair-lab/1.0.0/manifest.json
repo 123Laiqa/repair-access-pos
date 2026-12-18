@@ -1,0 +1,21 @@
+{
+    "slug": "repair-lab",
+    "name": "Repair Lab",
+    "description": "Clean bench-side trade store: warm greys, mustard actions, a device finder up front and tidy product cards with grade guides.",
+    "category": "trade",
+    "version": "1.0.0",
+    "contract": "ra-storefront-v1",
+    "template": "index.html",
+    "status": "packaging",
+    "feature": "spt_trade_designs",
+    "source": "SPT Manchester design set, Dec 2026 (The Screen Surgery style). Design source: tools/storefront-themes/spt-designs/themes/surgery",
+    "filters": [
+        "trade_website",
+        "trade_parts",
+        "accessories_parts"
+    ],
+    "sections": [
+        "parts",
+        "accessories"
+    ]
+}
