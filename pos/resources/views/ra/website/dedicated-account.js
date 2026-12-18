@@ -313,6 +313,9 @@
         this.prices = await this.request('trade/prices');
         this.items = new Map(this.prices.items.map(i => [i.id, i]));
         for (const id of [...basket.keys()]) if (!this.items.has(id)) basket.delete(id);
+        // Bulk tools (quick order, orders and invoices, bulk repair booking) answer 404 while their switch is off.
+        try { this.orders = (await this.request('trade/orders')).orders; this.repairs = (await this.request('trade/repairs')).repairs; this.bulk = true; }
+        catch (error) { if (error.status !== 404) throw error; this.bulk = false; }
       }
       this.render();
     }
@@ -442,8 +445,96 @@
       prices.append(search, table);
       draw();
       this.basketBox = el('section', null, {class:'card stack', 'data-trade-basket':''});
+      if (this.bulk) this.append(this.quickOrder());
       this.append(prices, this.basketBox);
       this.drawBasket();
+      if (this.bulk) { this.ordersBox = el('section', null, {class:'card stack', 'data-trade-orders':''}); this.repairsBox = el('section', null, {class:'card stack', 'data-trade-repairs':''});
+        this.append(this.ordersBox, this.repairsBox); this.drawOrders(); this.drawRepairs(); }
+    }
+
+    /** "SKU or part name, quantity" per line. Matches by SKU first, then exact name, then a single partial name match. */
+    quickOrder() {
+      const box = el('section', null, {class:'card stack', 'data-trade-quick':''});
+      box.append(el('h2','Quick order'), el('p','Paste or type one part per line: SKU or part name, then the quantity. For example: IP13-LCD, 10'));
+      const text = el('textarea', null, {rows:'6', 'aria-label':'Parts list', maxlength:'20000'});
+      const add = el('button','Add to basket',{type:'button'});
+      const out = el('ul', null, {class:'stack'});
+      add.onclick = () => {
+        out.replaceChildren();
+        const items = [...this.items.values()];
+        let added = 0;
+        for (const raw of text.value.split(/\r?\n/).slice(0, 200)) {
+          const line = raw.trim(); if (!line) continue;
+          const m = line.match(/^(.*?)[\s,;\t]+(?:x\s*)?(\d{1,4})$/i);
+          const key = (m ? m[1] : line).trim().replace(/[,;]$/, '').toLowerCase();
+          const qty = Math.max(1, Math.min(9999, m ? parseInt(m[2],10) : 1));
+          let hit = items.find(i => i.sku && String(i.sku).toLowerCase() === key) || items.find(i => String(i.name).toLowerCase() === key);
+          if (!hit) { const partial = items.filter(i => String(i.name).toLowerCase().includes(key)); if (partial.length === 1) hit = partial[0];
+            else { out.append(el('li', partial.length ? '"'+line+'": '+partial.length+' parts match. Use the SKU or the full name.' : '"'+line+'": not found on your price list.')); continue; } }
+          basket.set(hit.id, Math.min(9999, (basket.get(hit.id)||0) + qty)); added++;
+        }
+        this.drawBasket();
+        this.notice.textContent = added ? added+' line'+(added===1?'':'s')+' added to your trade basket.' : 'Nothing was added.';
+        if (added && !out.children.length) text.value = '';
+      };
+      box.append(text, add, out);
+      return box;
+    }
+
+    drawOrders() {
+      const box = this.ordersBox;
+      box.replaceChildren(el('h2','Your orders and invoices'));
+      if (!this.orders.length) { box.append(el('p','You have no trade orders yet.')); return; }
+      const table = el('table'); const head = el('tr');
+      for (const h of ['Order','Date','Status','Total','']) head.append(el('th', h));
+      const thead = el('thead'); thead.append(head); const body = el('tbody'); table.append(thead, body);
+      for (const o of this.orders) {
+        const row = el('tr');
+        row.append(el('td', o.reference + (o.po ? ' · PO '+o.po : '')), el('td', String(o.date).slice(0,10)), el('td', o.statusLabel), el('td', gbp(o.total)));
+        const cell = el('td');
+        if (o.invoice) cell.append(el('a','Invoice',{href:base+'trade/orders/'+encodeURIComponent(o.reference)+'/invoice', target:'_blank', rel:'noopener'}));
+        row.append(cell); body.append(row);
+      }
+      box.append(table);
+    }
+
+    drawRepairs() {
+      const box = this.repairsBox;
+      box.replaceChildren(el('h2','Book repairs in bulk'), el('p','Add one row per device. The shop reviews the booking and confirms each device. Nothing is charged now.'));
+      const form = el('form', null, {class:'stack', 'data-trade-repair-form':''});
+      const rows = el('div', null, {class:'stack'});
+      const addRow = () => {
+        if (rows.children.length >= 50) { this.notice.textContent = 'Book up to 50 devices at a time.'; return; }
+        const row = el('fieldset', null, {class:'stack'});
+        row.append(el('legend','Device '+(rows.children.length+1)));
+        for (const [name,label,max,req] of [['brand','Make',100,true],['model','Model',130,true],['identifier','IMEI or serial (optional)',40,false],['fault','Fault',1000,true]]) {
+          const wrap = el('label', label); const input = el(name==='fault'?'textarea':'input', null, {'data-field':name, maxlength:String(max)});
+          if (req) input.required = true; wrap.append(input); row.append(wrap);
+        }
+        rows.append(row);
+      };
+      addRow();
+      const more = el('button','Add another device',{type:'button'}); more.onclick = addRow;
+      const note = el('label','Note for the shop (optional)'); note.append(el('textarea',null,{name:'note', maxlength:'500'}));
+      form.append(rows, more, note, el('button','Book these repairs',{type:'submit'}));
+      form.onsubmit = event => {
+        event.preventDefault();
+        const devices = [...rows.children].map(r => Object.fromEntries([...r.querySelectorAll('[data-field]')].map(i => [i.dataset.field, i.value.trim()])));
+        this.run(form, async () => {
+          const reply = await this.request('trade/repairs', {devices, note: form.elements.note.value});
+          this.repairs = (await this.request('trade/repairs')).repairs;
+          this.drawRepairs();
+          this.notice.textContent = devices.length+' device'+(devices.length===1?'':'s')+' booked under batch '+reply.batch+'.';
+        });
+      };
+      box.append(form, el('h3','Your repair bookings'));
+      if (!this.repairs.length) { box.append(el('p','No repair bookings yet.')); return; }
+      const list = el('ul', null, {class:'stack', 'data-trade-repair-list':''});
+      for (const r of this.repairs) {
+        const li = el('li'); li.append(el('b', r.device), document.createTextNode(' · '+r.statusLabel+' · '+r.reference+(r.identifier ? ' · '+r.identifier : '')+(r.batch ? ' · batch '+r.batch : '')));
+        list.append(li);
+      }
+      box.append(list, el('p','Once the shop starts a repair, its progress shows in your account history.'));
     }
 
     drawBasket() {
@@ -480,6 +571,7 @@
         this.run(form, async () => {
           const reply = await this.request('trade/order', {...values, items});
           basket.clear();
+          if (this.bulk) { this.orders = (await this.request('trade/orders')).orders; this.drawOrders(); }
           const o = reply.order;
           box.replaceChildren(el('h2','Order received'), el('p','Reference '+o.reference+'. The shop will confirm your order.', {'data-trade-reference':o.reference}),
             el('p','Subtotal ex VAT '+gbp(o.subtotalExVat)+' · VAT '+gbp(o.vat)+' · Total '+gbp(o.total)+' · Pay on account'));

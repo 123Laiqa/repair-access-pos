@@ -95,6 +95,11 @@ final class RaTradeWebsite
     }
 
     /** Products a trade buyer may order: active, published on the website, in a line the shop sells. */
+    public static function approvedList(int $shop, ?object $buyer): object
+    {
+        return self::approved($shop, $buyer);
+    }
+
     private static function products(int $shop, ?array $ids = null)
     {
         $q = DB::table('ra_products')->where('ra_shop_id', $shop)->where('is_active', 1)->where('publish_website', 1);
@@ -139,7 +144,7 @@ final class RaTradeWebsite
         foreach ($products as $p) {
             $unit = (int) $gross[$p->id];
             $vat = (int) $p->vat_bps;
-            $items[] = ['id' => 'stock-'.$p->id, 'name' => $p->name, 'line' => $p->line, 'vatBps' => $vat,
+            $items[] = ['id' => 'stock-'.$p->id, 'name' => $p->name, 'sku' => (string) ($p->sku ?? ''), 'line' => $p->line, 'vatBps' => $vat,
                 'unitExVat' => self::exVat($unit, $vat) / 100,
                 'breaks' => $breaks->map(fn ($b) => ['minQty' => (int) $b->min_qty, 'unitExVat' => self::exVat(self::unitAt($unit, $breaks, (int) $b->min_qty), $vat) / 100])->values()->all()];
         }

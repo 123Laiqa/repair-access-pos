@@ -300,3 +300,20 @@ Rollback:
 - **Blocked:** `RA_SPT_SITE_SWITCH_ENABLED` stays off until the designs have their own sign-in and checkout (today they send customers to sptmanchester.co.uk for both).
 - Tests: `RaSptWebsiteTest` (3), full suite run before release.
 - Rollback: switches off; the sites fall back to `spt-sections.json` defaults; the migration `ra_spt_website` is additive.
+
+## Trade website: quick order, orders and invoices, bulk repair booking (18 Dec 2026)
+
+Item 1 of the 18 Dec build list. Extends the existing trade website (apply, approval, price list, basket,
+pay-on-account order); nothing there is rebuilt.
+
+- Switch: `RA_TRADE_WEBSITE_BULK_ENABLED` (off by default; also needs `RA_TRADE_WEBSITE_ENABLED` and
+  `RA_TRADE_ACCOUNTS_ENABLED`). Off: the four new routes answer 404 and the storefront shows the old trade page.
+- Migration `2026_12_18_230000_trade_website_bulk_repairs` (additive): nullable `trade_buyer_id`,
+  `batch_reference`, `device_identifier` on `ra_public_repair_requests`. Rollback: `migrate:rollback --step=1`.
+- `GET storefront/account/trade/orders`, `GET .../orders/{ref}/invoice` (accepted orders only, printable, noindex),
+  `GET|POST .../trade/repairs` (max 50 devices, one batch reference, lands in the shop's Online repair requests
+  inbox as pending; staff accept/decline as usual). Approved buyer of this shop only; nothing is charged.
+- Storefront `<retail-trade>`: Quick order (SKU or name, quantity per line), Orders and invoices, Book repairs in bulk.
+- Tests: `RaTradeWebsiteBulkTest` (7 new plus the 7 batch 2 tests rerun with the switch on): switch off, signed out,
+  unapproved, other account, other shop, validation and cap, invoice only after acceptance, status labels.
+  Browser check with a stubbed API at 360 px: no page errors, no sideways scroll.

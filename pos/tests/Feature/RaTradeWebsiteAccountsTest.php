@@ -18,9 +18,9 @@ class RaTradeWebsiteAccountsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private RaShop $shop; private RaBranch $branch; private User $owner; private User $manager; private User $cashier;
-    private int $screen; private int $case; private int $list; private int $account;
-    private string $host = 'http://trade-a.example.test';
+    protected RaShop $shop; protected RaBranch $branch; protected User $owner; protected User $manager; protected User $cashier;
+    protected int $screen; protected int $case; protected int $list; protected int $account;
+    protected string $host = 'http://trade-a.example.test';
 
     protected function setUp(): void
     {
@@ -40,28 +40,28 @@ class RaTradeWebsiteAccountsTest extends TestCase
         $this->account = DB::table('ra_storefront_accounts')->insertGetId(['ra_shop_id' => $this->shop->id, 'email' => 'buyer@example.test', 'verified_at' => now()]);
     }
 
-    private function user(string $role, int $shop, string $prefix = ''): User
+    protected function user(string $role, int $shop, string $prefix = ''): User
     {
         return User::create(['name' => ucfirst($role), 'email' => $prefix.$role.$shop.'@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $shop, 'ra_role' => $role, 'ra_status' => 'active']);
     }
 
-    private function product(string $sku, string $name, int $price, array $extra = [], ?int $shop = null): int
+    protected function product(string $sku, string $name, int $price, array $extra = [], ?int $shop = null): int
     {
         return DB::table('ra_products')->insertGetId($extra + ['ra_shop_id' => $shop ?? $this->shop->id, 'sku' => $sku, 'name' => $name, 'price_pence' => $price, 'cost_pence' => 100,
             'vat_bps' => 2000, 'serialized' => false, 'is_active' => true, 'publish_website' => true, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    private function stock(int $product, int $qty, ?int $branch = null, ?int $shop = null): void
+    protected function stock(int $product, int $qty, ?int $branch = null, ?int $shop = null): void
     {
         DB::table('ra_stocks')->insert(['ra_shop_id' => $shop ?? $this->shop->id, 'ra_branch_id' => $branch ?? $this->branch->id, 'ra_product_id' => $product, 'quantity' => $qty, 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    private function as(?int $account = null)
+    protected function as(?int $account = null)
     {
         return $this->withSession([StorefrontAccountController::ACCOUNT => $account ?? $this->account]);
     }
 
-    private function applyAndApprove(array $terms = []): int
+    protected function applyAndApprove(array $terms = []): int
     {
         $this->as()->postJson($this->host.'/storefront/account/trade/apply', ['company_name' => 'Sample Fixers Ltd', 'contact_name' => 'Sam Sample', 'vat_number' => 'gb 123 4567 89'])
             ->assertCreated()->assertJson(['status' => 'pending', 'company' => 'Sample Fixers Ltd', 'vatNumber' => 'GB123456789']);

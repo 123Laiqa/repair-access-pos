@@ -14,4 +14,7 @@ return [
     // Batch 2: trade account applications from website accounts, trade prices (ex VAT, from the POS price
     // list, quantity breaks, minimum order) and pay-on-account trade orders into the POS.
     'accounts_enabled' => (bool) env('RA_TRADE_ACCOUNTS_ENABLED', false),
+    // 18 Dec: order by pasted list, order history with invoices, and bulk repair booking for approved accounts.
+    'bulk_enabled' => (bool) env('RA_TRADE_WEBSITE_BULK_ENABLED', false),
+    'bulk_repairs_max' => 50,
 ];

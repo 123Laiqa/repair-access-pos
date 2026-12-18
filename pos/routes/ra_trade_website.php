@@ -16,6 +16,10 @@ Route::middleware([\App\Http\Middleware\ResolveRegisteredStorefrontDomain::class
     Route::post('apply', 'apply')->middleware('throttle:10,60,trade-apply');
     Route::get('prices', 'prices')->middleware('throttle:60,1,trade-prices');
     Route::post('order', 'order')->middleware('throttle:20,10,trade-order');
+    Route::get('orders', 'orders')->middleware('throttle:60,1,trade-orders');
+    Route::get('orders/{reference}/invoice', 'invoice')->where('reference', 'TW[A-Za-z0-9]{8}')->middleware('throttle:60,1,trade-orders');
+    Route::get('repairs', 'repairs')->middleware('throttle:60,1,trade-orders');
+    Route::post('repairs', 'bookRepairs')->middleware('throttle:10,10,trade-repairs');
 });
 Route::middleware('auth')->controller(\App\Http\Controllers\RaTradeWebsitePosController::class)->group(function () {
     Route::get('/pos/trade-website', 'index')->name('ra.trade-website.accounts');
