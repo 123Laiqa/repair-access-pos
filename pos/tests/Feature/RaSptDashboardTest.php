@@ -200,7 +200,10 @@ class RaSptDashboardTest extends TestCase
         $this->actingAs($manager)->post(route('ra.spt.copy.step', 'apply'), ['sha' => $plan['sha'], 'confirm' => '1'])->assertForbidden();
         $this->actingAs($this->owner)->post(route('ra.spt.copy.step', 'apply'), ['sha' => str_repeat('0', 64), 'confirm' => '1'])->assertSessionHas('spt_error');
         $this->assertSame(0, DB::table('ra_catalog_devices')->count());
-        $this->actingAs($this->owner)->post(route('ra.spt.copy.step', 'apply'), ['sha' => $plan['sha'], 'confirm' => '1'])->assertSessionHas('spt_ok');
+        $this->artisan('ra:spt-copy-apply', ['shop' => $this->spt, 'reference' => 'abcdef123456'])->assertFailed()->expectsOutputToContain('NOT APPLIED');
+        $this->assertSame(0, DB::table('ra_catalog_devices')->count());
+        $this->artisan('ra:spt-copy-apply', ['shop' => $this->spt, 'reference' => substr($plan['sha'], 0, 12)])->assertSuccessful()->expectsOutputToContain('APPLIED: Copied from SPT');
+        $this->assertSame((int) $this->owner->id, (int) DB::table('ra_audit_logs')->where('action', 'spt.import_applied')->value('actor_id'));
 
         $this->assertEqualsCanonicalizing(['Phone', 'Tablet'], DB::table('ra_device_types')->where('ra_shop_id', $this->spt)->pluck('name')->all());
         $this->assertSame(2, DB::table('ra_catalog_devices')->where('ra_shop_id', $this->spt)->count());
