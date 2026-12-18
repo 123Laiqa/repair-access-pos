@@ -334,3 +334,20 @@ which already existed and is unchanged while the switch is off.
 - Migration `2026_12_18_240000_create_ra_catalogue_photos` (additive). Rollback: `migrate:rollback --step=1`.
 - Tests: `RaSeoServicePagesTest` (4 new plus the 7 SEO A1 tests rerun with the switch on): switch off, unpublished and
   other-shop models have no page, booking path override, photo upload/remove, file type, cap, cashier refused, other shop refused.
+
+## Integrations, first group (18 Dec 2026)
+
+Item 3 of the 18 Dec build list. Reconciled the first group against the code: QuickBooks, Xero (and Sage) accounting,
+SumUp and Worldpay card readers, Dojo, Royal Mail Click & Drop, Twilio SMS and WhatsApp Business were already built,
+each behind its own switch. Added the two that were missing, plus a status list:
+
+- **Stripe Terminal** (`RA_STRIPE_TERMINAL`, off): a new card-terminal provider. The shop's own secret or restricted key
+  (stored encrypted) and reader ID; the POS creates a `card_present` PaymentIntent (idempotency key = payment reference),
+  sends it to the reader, and counts the payment only when Stripe shows it succeeded for the same amount in GBP. Covers
+  decline, wrong amount, a reader-reported failure, cancel, and a refused cancel once the card is being read.
+- **PhoneCheck**: the diagnostics import now also reads one-row-per-device CSV exports (IMEI/serial column, test columns
+  of Pass/Fail, "Failed"/"Passed" lists). One device per file. A live PhoneCheck API connection is blocked on API access.
+- **All integrations** list on the Integrations page (`RA_INTEGRATIONS_DIRECTORY`, off): every agreed integration with its
+  real state (Ready / Built, switched off / Coming soon / On hold), so nothing is promised that does not work today.
+- No provider is switched on live: that needs each provider's account and the owner's approval per provider.
+- Tests: `RaStripeTerminalTest` (4), `RaIntegrationsDirectoryTest` (2), one new diagnostics test.

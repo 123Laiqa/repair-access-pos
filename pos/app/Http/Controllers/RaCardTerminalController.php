@@ -50,6 +50,10 @@ final class RaCardTerminalController extends RaOperationsController
     {
         $shop = $this->member($request, ['owner']);
         $terminal = $terminals->terminal($shop, $id);
+        if ($terminal->provider === 'stripe') {
+            $list = $terminals->stripeReaders($terminal);
+            return back()->with('message', 'Connected to Stripe. '.count($list).' reader(s) found.')->with('readers', [$id => $list]);
+        }
         if ($terminal->provider === 'dojo') {
             $list = $terminals->dojoTerminals($terminal);
             return back()->with('message', 'Connected to Dojo. '.count($list).' terminal(s) found.')->with('readers', [$id => $list]);

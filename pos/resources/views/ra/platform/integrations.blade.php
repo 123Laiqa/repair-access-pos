@@ -7,6 +7,20 @@
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 
+@if(!empty($directory))
+<div class="card" data-integrations-directory><h2>All integrations</h2>
+<p class="muted">What each one does and whether it works for your shop today. "Built, switched off" means it is ready in the POS but needs the provider account and Repair Access to switch it on.</p>
+@foreach($directory as $group => $items)
+<h3>{{ $group }}</h3>
+<ul class="stack" style="list-style:none;padding:0">
+@foreach($items as $i)
+<li><strong>{{ $i['name'] }}</strong> · <span class="badge">{{ \App\Support\RaIntegrationsDirectory::LABELS[$i['state']] }}</span> <span class="muted">{{ $i['note'] }}</span>@if($i['url']) <a href="{{ $i['url'] }}">Set up</a>@endif</li>
+@endforeach
+</ul>
+@endforeach
+</div>
+@endif
+
 @if($hooks)
 <div class="card"><h2>Webhooks</h2>
 <p class="muted">Each event is posted as JSON to your https address within a few minutes. Check the header X-RepairAccess-Signature: it is t=time,v1=HMAC-SHA256 of "time.body" with your signing secret. Failed deliveries are retried for about 9 hours.</p>

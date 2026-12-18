@@ -108,7 +108,7 @@
                 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Route::has('ra.customers.duplicates') && \App\Services\Platform\RaCustomerMerge::available())
                 <a href="{{ route('ra.customers.duplicates') }}" class="nav-link {{ request()->routeIs('ra.customers.duplicates','ra.customers.merge*') ? 'active' : '' }}"><span class="nav-icon">⧉</span> Duplicate customers</a>
                 @endif
-                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.integrations') && (\App\Services\Platform\RaWebhooks::available() || (config('ra_platform_tools.api_keys_enabled') && \Illuminate\Support\Facades\Schema::hasTable('ra_api_clients'))))
+                @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.integrations') && (config('ra_platform_tools.integrations_directory') || \App\Services\Platform\RaWebhooks::available() || (config('ra_platform_tools.api_keys_enabled') && \Illuminate\Support\Facades\Schema::hasTable('ra_api_clients'))))
                 <a href="{{ route('ra.integrations') }}" class="nav-link {{ request()->routeIs('ra.integrations*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Integrations</a>
                 @endif
                 {{-- Website booking widget now opens from the Website Management hub (brief 17 Dec, item 6). --}}
