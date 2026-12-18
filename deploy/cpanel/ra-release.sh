@@ -6,6 +6,8 @@
 #   rehearse  copy live code + a copy of the live database into ~/ra-rehearsal and a throwaway database,
 #             upgrade it, smoke test, then roll the code back and smoke test again; deletes the copies after
 #   release   fresh backup, pending-migration check, upgrade live, smoke test; rolls the code back on failure
+#   menulist  read-only shop/sidebar inventory and live on/off switches
+#   menuconvert / menurevert  move the shops in ~/ra-release-control/menu-shops onto the starter sidebar, or undo the last batch
 # The action file is removed as soon as it is read, so a later deploy never repeats an action by accident.
 # Output goes to ~/backups/ra-release-<time>-<action>.log. Secrets are never printed.
 # Never touches: testweb, DNS, cron, mail, payments, other cPanel accounts.
@@ -197,7 +199,33 @@ release)
     done
     case "$code" in 5*|000) rollback;; esac
   done
+  # Lets Super Admin publish a POS version only once the server runs its revision (Update POS, 18 Dec brief).
+  printf '{"rev":"%s","released_at":"%s"}\n' "$(git -C "$ROOT" rev-parse HEAD)" "$(date -u '+%FT%TZ')" > "$L/storage/app/ra-release.json"
   echo "RELEASE=ok $(git -C "$ROOT" rev-parse HEAD)"
+  ;;
+
+menulist)
+  # Read-only: shop inventory with sidebar style, and which RA_* on/off switches the live .env sets (names and
+  # true/false only; any other value is not printed).
+  (cd "$L" && "$PHP" artisan ra:menus --list --no-ansi)
+  echo "live switches:"; grep -E '^RA_[A-Z0-9_]+=(true|false|0|1|"true"|"false")$' "$L/.env" | sed 's/^/  /'
+  ;;
+
+menuconvert|menurevert)
+  # Layout only. Shop ids come from ~/ra-release-control/menu-shops (comma separated), written just before the deploy.
+  # Takes a database backup first; the command records every change so "menurevert" undoes the last batch exactly.
+  mycnf "$L/.env" "$H/.rarel.cnf"
+  mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$L/.env")" ra_shops ra_menu_style_changes \
+    | gzip > "$H/backups/menus-$TS.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+  [ "$rc" = 0 ] && gzip -t "$H/backups/menus-$TS.sql.gz" || { echo "FAIL: backup did not verify; nothing changed"; exit 1; }
+  echo "backup ok: ~/backups/menus-$TS.sql.gz"
+  if [ "$ACTION" = menuconvert ]; then
+    IDS=$(tr -dc '0-9,' < "$CTL/menu-shops" 2>/dev/null); rm -f "$CTL/menu-shops"
+    [ -n "$IDS" ] || { echo "FAIL: no shop ids in menu-shops; nothing changed"; exit 1; }
+    (cd "$L" && "$PHP" artisan ra:menus --shops="$IDS" --no-ansi)
+  else
+    (cd "$L" && "$PHP" artisan ra:menus --revert=last --no-ansi)
+  fi
   ;;
 
 *) echo "unknown action: $ACTION";;

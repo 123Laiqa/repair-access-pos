@@ -148,6 +148,7 @@
     #repair-booking .rb-extras summary span{margin-left:auto;font-size:10px;font-weight:400;color:#9aa8ba}
     #repair-booking .rb-extras .rb-field-grid{padding:2px 12px 12px}
     #repair-booking .rb-extras-footer{margin:0 12px 10px;font-size:10px}
+    #repair-booking .rb-setup-notice{padding:12px 14px;border-radius:11px;background:#f6faff;border:1px solid #d1dfed;color:#213c59;font-size:13px;line-height:1.5;margin:0 0 14px}#repair-booking .rb-setup-notice p{margin:4px 0 0}#repair-booking .rb-setup-notice a{color:#2583eb;font-weight:600}
     #repair-booking .rb-alert{padding:10px 12px;border-radius:10px;background:#fff6f4;border:1px solid #f1d6d0;color:#a14b3f;font-size:12px;line-height:1.5;margin:0 0 14px}
     #repair-booking .rb-alert ul{margin:0;padding-left:16px}#repair-booking .rb-inline-alert{margin:0;flex:none}
     #repair-booking .rb-matches{border:1px solid #dfebf8;background:#f7faff;border-radius:10px;padding:10px}
@@ -312,6 +313,17 @@
                     </div>
                     </div>
                     <p id="repair-choice-error" class="rb-alert rb-inline-alert" role="alert" hidden></p>
+                    @if(collect($deviceModels)->isEmpty())
+                    <div class="rb-setup-notice" data-catalogue-empty>
+                        <strong>Set up your devices first</strong>
+                        @if(in_array(auth()->user()->ra_role, ['owner','manager'], true))
+                        <p>Your shop has no device models yet, so there is nothing to book. Add a device type, brand and model, then a repair price, and they will appear here.</p>
+                        <p>@if(Route::has('ra.master.available'))<a href="{{ route('ra.master.available', ['pick' => 'model']) }}">Choose from the master catalogue</a> · @endif<a href="{{ route('ra.catalog2.library') }}">Add devices yourself</a>@if(Route::has('ra.catalog2.repairs')) · <a href="{{ route('ra.catalog2.repairs') }}">Set repair prices</a>@endif</p>
+                        @else
+                        <p>Your shop has no device models yet. Ask a manager or the owner to add devices and repair prices in Catalogue Management.</p>
+                        @endif
+                    </div>
+                    @endif
                     <div id="repair-results" class="rb-results" aria-label="Repair search results" hidden></div>
                     <div id="customer-lookup" class="rb-customer-lookup" hidden>
                         <div class="rb-field"><label for="existing-customer-search">Existing customer</label><input id="existing-customer-search" type="search" placeholder="Search by name, phone or email" autocomplete="off" aria-controls="customer-search-results"></div>
