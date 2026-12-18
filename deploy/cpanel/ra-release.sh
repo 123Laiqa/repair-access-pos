@@ -9,6 +9,7 @@
 #   menulist  read-only shop/sidebar inventory and live on/off switches
 #   starteron / starteroff  set RA_STARTER_MENUS in the live .env (copy kept), smoke test, restore on failure
 #   switchesundo  put back the .env copy the last switches action kept (smoke tested, restored on failure)
+#   sptcopy   apply the SPT copy preview the owner approved in words (reference in ~/ra-release-control/spt-copy)
 #   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
 #   switches  set owner-approved RA_* switches listed in ~/ra-release-control/switches (NAME=value lines); only the names
 #             and values in SWITCH_ALLOW are accepted, anything else stops the action with nothing changed
@@ -284,6 +285,14 @@ switchesundo)
   echo "live switches:"; grep -E '^RA_[A-Z0-9_]+=(true|false|0|1|"true"|"false")$' "$L/.env" | sed 's/^/  /'
   smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-undo-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, .env from before the undo restored"; exit 1; }
   echo "UNDO=ok"
+  ;;
+
+sptcopy)
+  # Owner-approved in words: applies the saved "Copy SPT into the POS" preview whose reference is in ~/ra-release-control/spt-copy.
+  REF=$(tr -dc 'a-f0-9' < "$CTL/spt-copy" 2>/dev/null | head -c 64); rm -f "$CTL/spt-copy"
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ ${#REF} -ge 12 ] && [ -n "$SHOP" ] || { echo "FAIL: no reference or shop; nothing changed"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:spt-copy-apply "$SHOP" "$REF" --no-ansi 2>&1 | tail -20)
   ;;
 
 sptcheck)
