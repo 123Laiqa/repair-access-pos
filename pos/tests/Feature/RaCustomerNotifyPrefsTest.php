@@ -139,4 +139,40 @@ class RaCustomerNotifyPrefsTest extends TestCase
         $this->assertSame('Customer turned off email repair updates.', $row->last_error);
         Mail::assertNothingSent();
     }
+
+    public function test_status_email_uses_the_shops_design_only_when_design_sending_is_on(): void
+    {
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp' => ['transport' => 'array']]);
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        DB::table('ra_repair_email_preferences')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch, 'ra_repair_id' => $this->repair,
+            'ra_customer_id' => $this->customer, 'recipient_email' => 'sam@example.test', 'enabled' => 1, 'last_event_id' => 999999] + $now);
+        $this->moveTo('ready');
+        $event = DB::table('ra_repair_events')->where('ra_repair_id', $this->repair)->max('id');
+        $send = function () use ($event, $now) {
+            DB::table('ra_repair_email_outbox')->delete();
+            DB::table('ra_repair_email_outbox')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch, 'ra_repair_id' => $this->repair,
+                'ra_repair_event_id' => $event, 'recipient_email' => 'sam@example.test', 'subject' => 'Update', 'body' => 'x', 'status' => 'pending'] + $now);
+            $transport = app('mail.manager')->mailer('smtp')->getSymfonyTransport();
+            $transport->flush();
+            $this->artisan('ra:repair-status-email')->assertSuccessful();
+            return [DB::table('ra_repair_email_outbox')->value('status'), $transport->messages()->count() ? $transport->messages()->first()->getOriginalMessage()->getHtmlBody() : ''];
+        };
+        // Switch off (default): the plain status email is unchanged.
+        [$status, $html] = $send();
+        $this->assertSame('sent', $status);
+        $this->assertStringNotContainsString('ready for collection', strtolower(strip_tags($html)));
+        // Designs on: the shop's chosen design and colour are used.
+        config(['ra_email_designs.enabled' => true, 'ra_email_designs.sending' => true]);
+        \App\Services\Email\RaEmailDesigns::save($this->shop, $this->owner->id, 'ready_for_collection', 'bold', '#B91C1C', true);
+        [$status, $html] = $send();
+        $this->assertSame('sent', $status);
+        $this->assertStringContainsString('Fix Phones', $html);
+        $this->assertStringContainsString('iPhone 13', $html);
+        $this->assertStringContainsStringIgnoringCase('#B91C1C', $html);
+        // The shop turned that email off: nothing is sent.
+        \App\Services\Email\RaEmailDesigns::save($this->shop, $this->owner->id, 'ready_for_collection', 'bold', null, false);
+        [$status, $html] = $send();
+        $this->assertSame('cancelled', $status);
+        $this->assertSame('', $html);
+    }
 }

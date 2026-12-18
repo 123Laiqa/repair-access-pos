@@ -1,0 +1,364 @@
+{
+ "base": {
+  "shop_name": "Sample Phone Shop",
+  "shop_tagline": "Repairs  •  Sales  •  Trade",
+  "shop_address": "12 Example Street, Burnley BB11 1AA",
+  "shop_phones": [
+   {
+    "label": "",
+    "number": "01282 000 000",
+    "tel": "+441282000000"
+   }
+  ],
+  "shop_email": "hello@example.co.uk",
+  "shop_website": "www.example.co.uk",
+  "shop_website_url": "https://example.com/",
+  "footer_note": "",
+  "unsubscribe_url": "https://example.com/unsubscribe",
+  "review_url": "https://example.com/review",
+  "opening_hours": [
+   {
+    "days": "Mon to Sat",
+    "times": "9:30 AM to 6 PM"
+   },
+   {
+    "days": "Sunday",
+    "times": "11 AM to 4 PM"
+   }
+  ],
+  "customer_first_name": "Sarah",
+  "job_number": "RA-10482",
+  "device_name": "iPhone 14 Pro",
+  "repair_type": "Screen replacement",
+  "order_number": "RA-50211",
+  "estimated_ready": "Today, 4 PM",
+  "promotion_image_url": "",
+  "articles": [
+   {
+    "title": "Christmas opening hours",
+    "summary": "We're open every day until Christmas Eve, then back on 27 December.",
+    "url": "https://example.com/"
+   },
+   {
+    "title": "Gift ideas under £20",
+    "summary": "Fast chargers, cases and screen protectors, all fitted free in store.",
+    "url": "https://example.com/"
+   },
+   {
+    "title": "Free phone health check",
+    "summary": "Pop in for a free battery and screen check before the holidays.",
+    "url": "https://example.com/"
+   }
+  ],
+  "booking_url": "https://example.com/booking",
+  "tracking_url": "https://example.com/tracking",
+  "quote_url": "https://example.com/quote",
+  "shop_phone_url": "https://example.com/shop_phone",
+  "directions_url": "https://example.com/directions",
+  "receipt_url": "https://example.com/receipt",
+  "order_url": "https://example.com/order",
+  "parcel_tracking_url": "https://example.com/parcel_tracking",
+  "refund_url": "https://example.com/refund",
+  "trade_login_url": "https://example.com/trade_login",
+  "invoice_url": "https://example.com/invoice",
+  "offer_url": "https://example.com/offer",
+  "reschedule_url": "https://example.com/reschedule",
+  "promotion_url": "https://example.com/promotion",
+  "account_url": "https://example.com/account",
+  "reset_url": "https://example.com/reset",
+  "statement_url": "https://example.com/statement"
+ },
+ "templates": {
+  "booking_confirmed": {
+   "booking_ref": "BK-20931",
+   "booking_datetime": "Sat 20 Dec, 11:30 AM",
+   "estimated_price": "£89.00"
+  },
+  "device_checked_in": {
+   "fault_description": "Cracked screen, touch not working",
+   "estimated_ready": "Today, 4 PM",
+   "deposit_paid": "£20.00"
+  },
+  "quote_ready": {
+   "diagnosis": "Battery health 71%, swollen battery",
+   "quote_total": "£69.00",
+   "quote_expires": "Mon 22 Dec"
+  },
+  "repair_in_progress": {
+   "technician_name": "Adam",
+   "estimated_ready": "Today, 4 PM"
+  },
+  "parts_delayed": {
+   "part_name": "OLED screen assembly",
+   "new_estimated_date": "Tue 23 Dec"
+  },
+  "ready_for_collection": {
+   "warranty_period": "6 months",
+   "balance_due": "£129.00",
+   "storage_days": "30"
+  },
+  "collection_reminder": {
+   "ready_date": "Fri 12 Dec",
+   "balance_due": "£129.00",
+   "collect_by_date": "Sat 10 Jan"
+  },
+  "repair_completed": {
+   "collected_date": "Thu 18 Dec",
+   "warranty_expires": "18 Jun 2027",
+   "amount_paid": "£129.00"
+  },
+  "order_receipt": {
+   "order_date": "18 Dec 2026",
+   "payment_method": "Card ending 4242",
+   "items": [
+    {
+     "name": "Tempered glass screen protector",
+     "meta": "Qty 2 × £9.99",
+     "total": "£19.98"
+    },
+    {
+     "name": "USB-C fast charger 20W",
+     "meta": "Qty 1 × £14.99",
+     "total": "£14.99"
+    }
+   ],
+   "totals": [
+    {
+     "label": "Subtotal",
+     "value": "£34.97"
+    },
+    {
+     "label": "Delivery",
+     "value": "£3.99"
+    },
+    {
+     "label": "Total paid",
+     "value": "£38.96"
+    }
+   ]
+  },
+  "order_shipped": {
+   "courier_name": "Royal Mail Tracked 24",
+   "parcel_tracking_number": "RM123456785GB",
+   "estimated_delivery": "Sat 20 Dec",
+   "delivery_address": "4 Sample Close, Burnley BB10 2XX",
+   "items": [
+    {
+     "name": "Tempered glass screen protector",
+     "meta": "Qty 2 × £9.99",
+     "total": "£19.98"
+    },
+    {
+     "name": "USB-C fast charger 20W",
+     "meta": "Qty 1 × £14.99",
+     "total": "£14.99"
+    }
+   ],
+   "totals": []
+  },
+  "click_collect_ready": {
+   "collection_code": "C-4821",
+   "collect_by_date": "Sat 27 Dec",
+   "items": [
+    {
+     "name": "Tempered glass screen protector",
+     "meta": "Qty 2 × £9.99",
+     "total": "£19.98"
+    },
+    {
+     "name": "USB-C fast charger 20W",
+     "meta": "Qty 1 × £14.99",
+     "total": "£14.99"
+    }
+   ],
+   "totals": [
+    {
+     "label": "Total paid",
+     "value": "£34.97"
+    }
+   ]
+  },
+  "refund_issued": {
+   "refund_reference": "RF-3302",
+   "original_reference": "Order RA-50211",
+   "refund_amount": "£24.99",
+   "refund_method": "Card ending 4242",
+   "refund_date": "18 Dec 2026"
+  },
+  "trade_account_approved": {
+   "business_name": "Fix It Fast Ltd",
+   "trade_account_number": "TR-1044",
+   "price_list_name": "Wholesale",
+   "credit_limit": "£2,000.00",
+   "payment_terms": "30 days"
+  },
+  "trade_order_confirmed": {
+   "po_number": "PO-7781",
+   "business_name": "Fix It Fast Ltd",
+   "delivery_method": "Next day delivery",
+   "dispatch_date": "Today",
+   "items": [
+    {
+     "name": "iPhone 13 OLED screen",
+     "meta": "Qty 5 × £42.00",
+     "total": "£210.00"
+    },
+    {
+     "name": "Samsung A54 battery",
+     "meta": "Qty 10 × £8.50",
+     "total": "£85.00"
+    }
+   ],
+   "totals": [
+    {
+     "label": "Subtotal (ex VAT)",
+     "value": "£295.00"
+    },
+    {
+     "label": "VAT 20%",
+     "value": "£59.00"
+    },
+    {
+     "label": "Total",
+     "value": "£354.00"
+    }
+   ]
+  },
+  "trade_invoice": {
+   "invoice_number": "INV-2291",
+   "invoice_date": "18 Dec 2026",
+   "due_date": "17 Jan 2027",
+   "trade_account_number": "TR-1044",
+   "items": [
+    {
+     "name": "iPhone 13 OLED screen",
+     "meta": "Qty 5 × £42.00",
+     "total": "£210.00"
+    },
+    {
+     "name": "Samsung A54 battery",
+     "meta": "Qty 10 × £8.50",
+     "total": "£85.00"
+    }
+   ],
+   "totals": [
+    {
+     "label": "Subtotal (ex VAT)",
+     "value": "£295.00"
+    },
+    {
+     "label": "VAT 20%",
+     "value": "£59.00"
+    },
+    {
+     "label": "Total",
+     "value": "£354.00"
+    }
+   ]
+  },
+  "payment_overdue": {
+   "invoice_number": "INV-2240",
+   "due_date": "10 Dec 2026",
+   "days_overdue": "8",
+   "amount_due": "£486.00"
+  },
+  "buyback_offer": {
+   "device_name": "iPhone 15",
+   "device_storage": "128GB",
+   "device_condition": "Good",
+   "offer_amount": "£310.00",
+   "offer_expires": "Sun 28 Dec"
+  },
+  "device_received": {
+   "device_name": "iPhone 15",
+   "buyback_reference": "BB-0912",
+   "received_date": "18 Dec 2026",
+   "offer_amount": "£310.00",
+   "check_days": "2"
+  },
+  "buyback_payment_sent": {
+   "device_name": "iPhone 15",
+   "buyback_reference": "BB-0912",
+   "payment_amount": "£310.00",
+   "payment_destination": "Bank account ending 1234",
+   "payment_date": "18 Dec 2026"
+  },
+  "appointment_reminder": {
+   "appointment_datetime": "Sat 20 Dec, 11:30 AM",
+   "service_name": "Screen repair",
+   "appointment_location": "Our Burnley shop"
+  },
+  "appointment_changed": {
+   "appointment_status": "moved",
+   "previous_datetime": "Sat 20 Dec, 11:30 AM",
+   "appointment_datetime": "Mon 22 Dec, 2:00 PM",
+   "service_name": "Screen repair",
+   "change_reason": "Part arriving Monday"
+  },
+  "review_request": {},
+  "thank_you": {},
+  "loyalty_offer": {
+   "offer_label": "Happy birthday",
+   "offer_message": "Happy birthday from all of us. Here's a gift to spend on your next repair or accessory.",
+   "offer_details": "20% off any accessory",
+   "offer_code": "BDAY20",
+   "offer_expires": "31 Jan 2027"
+  },
+  "promotion_giveaway": {
+   "promotion_label": "Giveaway",
+   "promotion_title": "Win a free screen protector every month",
+   "promotion_message": "Enter our December giveaway. One winner is picked every Friday.",
+   "promotion_ends": "31 Dec 2026",
+   "promotion_button_text": "Enter the giveaway",
+   "offer_code": "",
+   "offer_details": ""
+  },
+  "we_miss_you": {
+   "last_visit_date": "June",
+   "offer_details": "10% off",
+   "offer_code": "BACK10",
+   "offer_expires": "28 Feb 2027"
+  },
+  "newsletter": {
+   "newsletter_label": "December news",
+   "newsletter_title": "Christmas opening hours and gift ideas",
+   "newsletter_intro": "Here's what's new at the shop this month."
+  },
+  "welcome": {},
+  "password_reset": {
+   "reset_expires_minutes": "60"
+  },
+  "invoice_statement": {
+   "statement_period": "December 2026",
+   "trade_account_number": "TR-1044",
+   "statement_date": "31 Dec 2026",
+   "opening_balance": "£320.00",
+   "payments_received": "£320.00",
+   "new_invoices": "£486.00",
+   "statement_balance": "£486.00",
+   "items": [
+    {
+     "name": "Invoice INV-2240",
+     "meta": "10 Nov 2026",
+     "total": "£320.00"
+    },
+    {
+     "name": "Payment received",
+     "meta": "2 Dec 2026",
+     "total": "-£320.00"
+    },
+    {
+     "name": "Invoice INV-2291",
+     "meta": "18 Dec 2026",
+     "total": "£486.00"
+    }
+   ],
+   "totals": [
+    {
+     "label": "Balance due",
+     "value": "£486.00"
+    }
+   ]
+  }
+ }
+}

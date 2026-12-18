@@ -421,3 +421,23 @@ Search Console connection and the panel that uses it.
   still blocks every collection while it is on. Paid-offline and cancelled plans get no card step; managers cannot.
 - Super Admin → Keep it free lists free signups still without a card (when the switch is on).
 - Tests: `RaAddCardStepTest` (3). Full suite 2611 passed. Rollback: switch off (no migration).
+
+### 18 Dec — Customer email designs (120 designs: 30 emails × 4 looks)
+
+- Source: `pos/resources/email-templates-design/` (from branch `claude/email-template-designs`, 8f200c6), kept as
+  designed; copied unchanged to `resources/views/emails/designs/{design}/{key}.blade.php`.
+- Switches: `RA_EMAIL_DESIGNS` (picker in Settings → Customer emails) and `RA_EMAIL_DESIGNS_SENDING` (real emails use
+  the picked design). Both off by default. Migration `2026_12_18_280000_create_ra_shop_email_designs` (additive: per-shop
+  per-email design/colour/on-off, and Super Admin design blocks).
+- Owner only: pick a design and colour (shop brand colour, 8 swatches or custom), live preview at desktop/mobile width,
+  "Send me a test" goes only to the signed-in owner's own address with sample data, reset one or all. Managers are
+  refused; another shop's settings are untouched. Super Admin can switch a design off (Classic cannot be); emails
+  then fall back to Classic. Marketing emails default off and always carry unsubscribe.
+- Layout checks (automated): all 120 compile with sample data, show the shop name and colour, leave no template tags;
+  long names/addresses and any colour (light colours get dark text); logos scaled into the 200×52 box.
+- Real sending (when `RA_EMAIL_DESIGNS_SENDING` is on): repair status emails map pending → checked in, waiting approval
+  → quote ready, waiting parts → parts delayed, in progress → in progress, ready → ready for collection, completed /
+  collected → completed. An email the shop turned off is cancelled, not sent. Unmapped statuses keep the plain email.
+- Tests: `RaEmailDesignsTest` (6), `RaCustomerNotifyPrefsTest::test_status_email_uses_the_shops_design_only_when_design_sending_is_on`.
+- Not yet verified: rendering in real Gmail/Outlook inboxes (needs a test send to an owner's own inbox).
+- Rollback: switches off; the tables are additive and unused when off.
