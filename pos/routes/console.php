@@ -253,3 +253,10 @@ Artisan::command('ra:wallet-referrals', function () {
     $this->info('Credited: '.\App\Services\RaWallet::settleReferrals());
 })->purpose('Add invite credit for referred shops after their first month');
 \Illuminate\Support\Facades\Schedule::command('ra:wallet-referrals')->dailyAt('06:20')->withoutOverlapping();
+
+// Mailchimp audience sync (RA_MAILCHIMP, off by default): does nothing while the switch is off.
+Artisan::command('ra:mailchimp-sync', function () {
+    $c = \App\Services\Connections\RaMailchimp::sync();
+    $this->info("Added {$c['added']}, unsubscribed there {$c['unsubscribed_there']}, unsubscribed here {$c['unsubscribed_here']}, failed {$c['failed']}");
+})->purpose('Send newsletter subscribers to connected Mailchimp audiences and bring unsubscribes back');
+\Illuminate\Support\Facades\Schedule::command('ra:mailchimp-sync')->everyFifteenMinutes()->withoutOverlapping();

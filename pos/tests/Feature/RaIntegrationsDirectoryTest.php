@@ -37,7 +37,8 @@ class RaIntegrationsDirectoryTest extends TestCase
         $this->assertSame('ready', $find('Xero')['state']);
         $this->assertSame('ready', $find('SumUp')['state']);
         $this->assertSame('hold', $find('eBay')['state']);
-        $this->assertSame('soon', $find('Mailchimp')['state']);
+        $this->assertSame('off', $find('Mailchimp')['state']);
+        $this->assertSame('soon', $find('Klaviyo')['state']);
         $this->assertNull($find('Stripe Terminal')['url'], 'no set-up link while switched off');
         $this->actingAs($owner)->get('/pos/integrations')->assertOk()->assertSee('Stripe Terminal')->assertSee('Built, switched off')->assertSee('Coming soon')->assertSee('On hold');
     }

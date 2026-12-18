@@ -126,4 +126,65 @@ class RaConnectionsController extends Controller
         };
         return redirect()->route('ra.woocommerce')->with('status', $msg);
     }
+
+    public function mailchimp(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaMailchimp::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $c = \App\Services\Connections\RaMailchimp::connection((int) $u->ra_shop_id);
+        $counts = DB::table('ra_newsletter_subscribers')->where('ra_shop_id', $u->ra_shop_id)->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status');
+        $waiting = DB::table('ra_newsletter_subscribers')->where('ra_shop_id', $u->ra_shop_id)->where(fn ($q) => $q->whereNull('mailchimp_status')->orWhereColumn('mailchimp_status', '!=', 'status'))->count();
+        return view('ra.connections.mailchimp', compact('c', 'counts', 'waiting'));
+    }
+
+    public function mailchimpSave(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaMailchimp::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['api_key' => 'nullable|string|max:60', 'list_id' => 'required|string|max:20']);
+        \App\Services\Connections\RaMailchimp::save((int) $u->ra_shop_id, (int) $u->id, $d['api_key'] ?? null, $d['list_id']);
+        return redirect()->route('ra.mailchimp')->with('status', 'Saved. Use Start syncing when you are ready.');
+    }
+
+    public function mailchimpAction(Request $r, string $action)
+    {
+        abort_unless(\App\Services\Connections\RaMailchimp::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $shop = (int) $u->ra_shop_id;
+        $msg = match ($action) {
+            'start' => (\App\Services\Connections\RaMailchimp::setActive($shop, (int) $u->id, true) ?? 'Syncing started.'),
+            'pause' => (\App\Services\Connections\RaMailchimp::setActive($shop, (int) $u->id, false) ?? 'Syncing paused.'),
+            'sync' => (function () use ($shop) { $c = \App\Services\Connections\RaMailchimp::sync($shop);
+                return "Added {$c['added']}, unsubscribed in Mailchimp {$c['unsubscribed_there']}, unsubscribed here from Mailchimp {$c['unsubscribed_here']}, failed {$c['failed']}."; })(),
+            'disconnect' => (\App\Services\Connections\RaMailchimp::disconnect($shop, (int) $u->id) ?? 'Disconnected. The key is deleted from Repair Access.'),
+            default => abort(404),
+        };
+        return redirect()->route('ra.mailchimp')->with('status', $msg);
+    }
+
+    public function paypal(Request $r)
+    {
+        abort_unless(config('ra_paypal.enabled'), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $s = DB::table('ra_paypal_settings')->where('ra_shop_id', $u->ra_shop_id)->first();
+        return view('ra.connections.paypal', compact('s'));
+    }
+
+    public function paypalSave(Request $r)
+    {
+        abort_unless(config('ra_paypal.enabled'), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['client_id' => 'required|string|max:120|regex:/^[A-Za-z0-9_-]{20,120}$/', 'secret' => 'nullable|string|max:120|regex:/^[A-Za-z0-9_-]{20,120}$/',
+            'sandbox' => 'nullable|boolean', 'enabled' => 'nullable|boolean']);
+        $old = DB::table('ra_paypal_settings')->where('ra_shop_id', $u->ra_shop_id)->first();
+        if (empty($d['secret']) && !$old) return back()->withErrors(['secret' => 'Paste the secret from your PayPal app.']);
+        $row = ['client_id' => $d['client_id'], 'sandbox' => $r->boolean('sandbox'), 'enabled' => $r->boolean('enabled'), 'updated_by' => $u->id, 'updated_at' => now()]
+            + (!empty($d['secret']) ? ['secret_encrypted' => \Illuminate\Support\Facades\Crypt::encryptString($d['secret'])] : []);
+        // Check the app before saving: a wrong key would otherwise only show up when a customer tries to pay.
+        \App\Services\RepairPay\PayPalRepairPayGateway::token((object) ($row + ['secret_encrypted' => $row['secret_encrypted'] ?? $old->secret_encrypted]));
+        DB::table('ra_paypal_settings')->updateOrInsert(['ra_shop_id' => $u->ra_shop_id], $row + ['checked_at' => now()] + ($old ? [] : ['created_at' => now()]));
+        DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'paypal.saved',
+            'details' => json_encode(['sandbox' => $row['sandbox'], 'enabled' => $row['enabled']]), 'created_at' => now(), 'updated_at' => now()]);
+        return redirect()->route('ra.paypal')->with('status', $row['enabled'] ? 'Saved. Customers now see "Pay with PayPal" on payment links.' : 'Saved. PayPal is not offered to customers until you tick "Offer PayPal".');
+    }
 }

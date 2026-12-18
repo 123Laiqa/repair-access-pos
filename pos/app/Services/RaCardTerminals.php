@@ -29,6 +29,7 @@ final class RaCardTerminals
     public const PROVIDERS = ['sumup' => 'SumUp (Solo reader)', 'worldpay' => 'Worldpay (IPS Cloud)'];
     public const DOJO = ['dojo' => 'Dojo, formerly Paymentsense (Pay at Counter)'];
     public const STRIPE = ['stripe' => 'Stripe Terminal (smart reader)'];
+    public const SQUARE = ['square' => 'Square Terminal'];
     private const SUMUP_API = 'https://api.sumup.com';
     private const DOJO_FINAL_FAIL = ['Declined' => 'Card declined.', 'Expired' => 'The terminal timed out.',
         'SignatureVerificationRejected' => 'Signature rejected.', 'Authorized' => 'Authorised but not taken. Check the Dojo portal before trying again.'];
@@ -36,13 +37,65 @@ final class RaCardTerminals
     /** Providers a shop can add now. Dojo appears only when RA_DOJO is on. */
     public static function providers(): array
     {
-        return self::PROVIDERS + (config('ra_dojo.enabled') ? self::DOJO : []) + (config('ra_stripe_terminal.enabled') ? self::STRIPE : []);
+        return self::PROVIDERS + (config('ra_dojo.enabled') ? self::DOJO : []) + (config('ra_stripe_terminal.enabled') ? self::STRIPE : [])
+            + (config('ra_square.terminal_enabled') ? self::SQUARE : []);
     }
 
     /** Labels for every provider, including ones switched off, so existing terminals still show their name. */
     public static function labels(): array
     {
-        return self::PROVIDERS + self::DOJO + self::STRIPE;
+        return self::PROVIDERS + self::DOJO + self::STRIPE + self::SQUARE;
+    }
+
+    private function square(array $s)
+    {
+        return Http::withToken((string) $s['api_key'])->acceptJson()->asJson()->timeout(20)->withHeaders(['Square-Version' => config('ra_square.version')])
+            ->baseUrl(!empty($s['sandbox']) ? config('ra_square.sandbox_api') : config('ra_square.api'));
+    }
+
+    private function squareOn(): void
+    {
+        if (!config('ra_square.terminal_enabled')) throw ValidationException::withMessages(['terminal' => 'Square Terminal is switched off.']);
+    }
+
+    /** Square Terminals paired to the shop's account (also proves the token works). */
+    public function squareDevices(object $terminal): array
+    {
+        $this->squareOn();
+        $response = $this->square($this->settings($terminal))->get('/v2/devices/codes', ['product_type' => 'TERMINAL_API', 'status' => 'PAIRED']);
+        if (!$response->successful()) throw ValidationException::withMessages(['terminal' => 'Square did not accept this access token (HTTP '.$response->status().').']);
+        DB::table('ra_card_terminals')->where('id', $terminal->id)->update(['last_checked_at' => now()]);
+        return array_map(fn ($d) => ['id' => $d['device_id'] ?? '', 'name' => $d['name'] ?? '', 'status' => $d['status'] ?? '', 'model' => 'Square Terminal'],
+            $response->json('device_codes') ?? []);
+    }
+
+    /** Settle a Square checkout from Square's own payment record. */
+    public function refreshSquare(object $terminal, object $payment): string
+    {
+        if (!$payment->provider_reference || !config('ra_square.terminal_enabled')) return $payment->status;
+        $s = $this->settings($terminal);
+        $response = $this->square($s)->get('/v2/terminals/checkouts/'.rawurlencode($payment->provider_reference));
+        if (!$response->successful()) return $payment->status;
+        $status = (string) $response->json('checkout.status');
+        $new = 'pending';
+        $reason = null;
+        $paymentId = $response->json('checkout.payment_ids.0');
+        if ($status === 'COMPLETED' && $paymentId) {
+            $pay = $this->square($s)->get('/v2/payments/'.rawurlencode($paymentId));
+            if (!$pay->successful()) return $payment->status;
+            $ok = $pay->json('payment.status') === 'COMPLETED' && (int) $pay->json('payment.total_money.amount') === (int) $payment->amount_pence
+                && $pay->json('payment.total_money.currency') === 'GBP';
+            $new = $ok ? 'successful' : 'failed';
+            if (!$ok) $reason = 'Amount, currency or payment status did not match. Check the Square dashboard.';
+        } elseif ($status === 'CANCELED') {
+            $new = 'failed';
+            $reason = 'Card payment cancelled'.($response->json('checkout.cancel_reason') ? ' ('.strtolower((string) $response->json('checkout.cancel_reason')).')' : '').'.';
+        }
+        if ($new !== 'pending') {
+            DB::table('ra_terminal_payments')->where('id', $payment->id)->where('status', 'pending')->update(['status' => $new, 'failure_reason' => $reason,
+                'provider_payload' => json_encode(['status' => $status, 'payment_id' => $paymentId]), 'updated_at' => now()]);
+        }
+        return $new;
     }
 
     private function stripe(array $s)
@@ -149,7 +202,7 @@ final class RaCardTerminals
         $existing = $existingRow ? $this->settings($existingRow) : [];
         $fields = match ($provider) {
             'sumup' => ['api_key', 'merchant_code', 'affiliate_key', 'app_id', 'reader_id', 'sandbox'],
-            'dojo', 'stripe' => ['api_key', 'terminal_id', 'sandbox'],
+            'dojo', 'stripe', 'square' => ['api_key', 'terminal_id', 'sandbox'],
             default => ['paypoint_ref', 'pos_id', 'pos_reference', 'license_key', 'publisher_id', 'sandbox'],
         };
         $settings = [];
@@ -172,6 +225,14 @@ final class RaCardTerminals
                 throw ValidationException::withMessages(['terminal_id' => 'The Stripe reader ID starts with tmr_ (use Test connection to list your readers).']);
             }
             $settings['sandbox'] = str_contains($settings['api_key'], '_test_');
+        }
+        if ($provider === 'square') {
+            if (!$settings['api_key'] || !preg_match('/^[A-Za-z0-9_-]{20,200}$/', $settings['api_key'])) {
+                throw ValidationException::withMessages(['api_key' => 'Enter the Square access token from your Square developer dashboard.']);
+            }
+            if ($settings['terminal_id'] && !preg_match('/^[A-Za-z0-9:_-]{4,64}$/', $settings['terminal_id'])) {
+                throw ValidationException::withMessages(['terminal_id' => 'Use Test connection to pick the Square Terminal device ID.']);
+            }
         }
         if ($provider === 'worldpay' && (!$settings['paypoint_ref'] || !preg_match('/^[A-Za-z0-9_-]{1,20}$/', $settings['paypoint_ref']))) {
             throw ValidationException::withMessages(['paypoint_ref' => 'Enter the Worldpay paypoint reference (up to 20 letters, numbers, - or _).']);
@@ -273,6 +334,20 @@ final class RaCardTerminals
             }
             return ['id' => $id, 'provider' => 'stripe', 'status' => 'pending'];
         }
+        if ($terminal->provider === 'square') {
+            if (!config('ra_square.terminal_enabled')) $this->fail($id, 'Square Terminal is switched off.');
+            if (empty($s['terminal_id'])) $this->fail($id, 'No Square Terminal is chosen for this terminal.');
+            try {
+                $res = $this->square($s)->post('/v2/terminals/checkouts', ['idempotency_key' => $reference, 'checkout' => [
+                    'amount_money' => ['amount' => $amount, 'currency' => 'GBP'], 'reference_id' => $reference, 'note' => 'Repair Access sale',
+                    'device_options' => ['device_id' => $s['terminal_id']]]]);
+                if (!$res->successful() || !$res->json('checkout.id')) $this->fail($id, 'Square did not accept the payment (HTTP '.$res->status().'). Check the Terminal is on and paired.');
+                DB::table('ra_terminal_payments')->where('id', $id)->update(['provider_reference' => $res->json('checkout.id'), 'updated_at' => now()]);
+            } catch (\Illuminate\Http\Client\ConnectionException) {
+                $this->fail($id, 'Could not reach Square. Check the internet connection and try again.');
+            }
+            return ['id' => $id, 'provider' => 'square', 'status' => 'pending'];
+        }
         if ($terminal->provider === 'sumup') {
             if (empty($s['reader_id'])) $this->fail($id, 'No Solo reader is paired to this terminal.');
             $body = ['total_amount' => ['currency' => 'GBP', 'minor_unit' => 2, 'value' => $amount], 'description' => 'Repair Access sale '.$reference,
@@ -350,6 +425,9 @@ final class RaCardTerminals
                 $p = $this->payment($shop, $id);
             } elseif ($terminal->provider === 'stripe') {
                 $this->refreshStripe($terminal, $p);
+                $p = $this->payment($shop, $id);
+            } elseif ($terminal->provider === 'square') {
+                $this->refreshSquare($terminal, $p);
                 $p = $this->payment($shop, $id);
             } elseif ($terminal->provider === 'dojo') {
                 $action = $this->refreshDojo($terminal, $p) === 'SignatureVerificationRequired' ? 'signature' : null;
@@ -470,6 +548,13 @@ final class RaCardTerminals
             if (!$c->successful()) {
                 // Already paid or being paid: settle it from Stripe instead of marking it cancelled.
                 if ($this->refreshStripe($terminal, $p) !== 'pending') return;
+                throw ValidationException::withMessages(['terminal' => 'The card is already being read, so the payment cannot be cancelled now. Wait for the result.']);
+            }
+        }
+        if ($terminal->provider === 'square' && $p->provider_reference && config('ra_square.terminal_enabled')) {
+            $c = $this->square($this->settings($terminal))->post('/v2/terminals/checkouts/'.rawurlencode($p->provider_reference).'/cancel');
+            if (!$c->successful()) {
+                if ($this->refreshSquare($terminal, $p) !== 'pending') return;
                 throw ValidationException::withMessages(['terminal' => 'The card is already being read, so the payment cannot be cancelled now. Wait for the result.']);
             }
         }

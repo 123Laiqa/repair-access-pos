@@ -12,6 +12,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/woocommerce', [C::class, 'saveWoo'])->middleware('throttle:10,1')->name('ra.woocommerce.save');
     Route::post('/pos/woocommerce/{action}', [C::class, 'wooAction'])->whereIn('action', ['test', 'start', 'pause', 'sync', 'disconnect'])
         ->middleware('throttle:10,1')->name('ra.woocommerce.action');
+    Route::get('/pos/mailchimp', [C::class, 'mailchimp'])->name('ra.mailchimp');
+    Route::post('/pos/mailchimp', [C::class, 'mailchimpSave'])->middleware('throttle:10,1')->name('ra.mailchimp.save');
+    Route::post('/pos/mailchimp/{action}', [C::class, 'mailchimpAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.mailchimp.action');
+    Route::get('/pos/settings/paypal', [C::class, 'paypal'])->name('ra.paypal');
+    Route::post('/pos/settings/paypal', [C::class, 'paypalSave'])->middleware('throttle:10,1')->name('ra.paypal.save');
     Route::post('/pos/woocommerce/orders/{id}/{action}', [C::class, 'wooOrder'])->whereNumber('id')->whereIn('action', ['accept', 'complete', 'ignore'])
         ->middleware('throttle:30,1')->name('ra.woocommerce.order');
 });
