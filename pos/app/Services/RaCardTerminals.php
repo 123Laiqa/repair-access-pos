@@ -28,6 +28,7 @@ final class RaCardTerminals
 {
     public const PROVIDERS = ['sumup' => 'SumUp (Solo reader)', 'worldpay' => 'Worldpay (IPS Cloud)'];
     public const DOJO = ['dojo' => 'Dojo, formerly Paymentsense (Pay at Counter)'];
+    public const STRIPE = ['stripe' => 'Stripe Terminal (smart reader)'];
     private const SUMUP_API = 'https://api.sumup.com';
     private const DOJO_FINAL_FAIL = ['Declined' => 'Card declined.', 'Expired' => 'The terminal timed out.',
         'SignatureVerificationRejected' => 'Signature rejected.', 'Authorized' => 'Authorised but not taken. Check the Dojo portal before trying again.'];
@@ -35,13 +36,69 @@ final class RaCardTerminals
     /** Providers a shop can add now. Dojo appears only when RA_DOJO is on. */
     public static function providers(): array
     {
-        return self::PROVIDERS + (config('ra_dojo.enabled') ? self::DOJO : []);
+        return self::PROVIDERS + (config('ra_dojo.enabled') ? self::DOJO : []) + (config('ra_stripe_terminal.enabled') ? self::STRIPE : []);
     }
 
     /** Labels for every provider, including ones switched off, so existing terminals still show their name. */
     public static function labels(): array
     {
-        return self::PROVIDERS + self::DOJO;
+        return self::PROVIDERS + self::DOJO + self::STRIPE;
+    }
+
+    private function stripe(array $s)
+    {
+        return Http::withToken((string) $s['api_key'])->acceptJson()->asForm()->timeout(20)->baseUrl(config('ra_stripe_terminal.api', 'https://api.stripe.com'));
+    }
+
+    private function stripeOn(): void
+    {
+        if (!config('ra_stripe_terminal.enabled')) throw ValidationException::withMessages(['terminal' => 'Stripe Terminal is switched off.']);
+    }
+
+    /** Stripe readers on the shop's account (also proves the key works). */
+    public function stripeReaders(object $terminal): array
+    {
+        $this->stripeOn();
+        $response = $this->stripe($this->settings($terminal))->get('/v1/terminal/readers', ['limit' => 100]);
+        if (!$response->successful()) throw ValidationException::withMessages(['terminal' => 'Stripe did not accept this key (HTTP '.$response->status().').']);
+        DB::table('ra_card_terminals')->where('id', $terminal->id)->update(['last_checked_at' => now()]);
+        return array_map(fn ($r) => ['id' => $r['id'] ?? '', 'name' => $r['label'] ?? '', 'status' => $r['status'] ?? '', 'model' => $r['device_type'] ?? ''],
+            $response->json('data') ?? []);
+    }
+
+    /** Ask Stripe for the payment intent (and the reader's action) and settle the payment from what Stripe says. */
+    public function refreshStripe(object $terminal, object $payment): string
+    {
+        if (!$payment->provider_reference || !config('ra_stripe_terminal.enabled')) return $payment->status;
+        $s = $this->settings($terminal);
+        $response = $this->stripe($s)->get('/v1/payment_intents/'.rawurlencode($payment->provider_reference));
+        if (!$response->successful()) return $payment->status;
+        $status = (string) $response->json('status');
+        $reason = null;
+        $new = 'pending';
+        if ($status === 'succeeded') {
+            $ok = (int) $response->json('amount_received') === (int) $payment->amount_pence && strtolower((string) $response->json('currency')) === 'gbp';
+            $new = $ok ? 'successful' : 'failed';
+            if (!$ok) $reason = 'Amount or currency did not match.';
+        } elseif ($status === 'canceled') {
+            $new = 'failed'; $reason = 'Card payment cancelled.';
+        } elseif ($status === 'requires_capture') {
+            $new = 'failed'; $reason = 'Authorised but not taken. Check the Stripe dashboard before trying again.';
+        } elseif ($response->json('last_payment_error')) {
+            $new = 'failed'; $reason = 'Card declined: '.mb_substr((string) $response->json('last_payment_error.message'), 0, 150);
+        } elseif (!empty($s['terminal_id'])) {
+            $reader = $this->stripe($s)->get('/v1/terminal/readers/'.rawurlencode($s['terminal_id']));
+            if ($reader->successful() && $reader->json('action.status') === 'failed'
+                && $reader->json('action.process_payment_intent.payment_intent') === $payment->provider_reference) {
+                $new = 'failed'; $reason = 'The reader reported: '.mb_substr((string) $reader->json('action.failure_message'), 0, 150);
+            }
+        }
+        if ($new !== 'pending') {
+            DB::table('ra_terminal_payments')->where('id', $payment->id)->where('status', 'pending')->update(['status' => $new, 'failure_reason' => $reason,
+                'provider_payload' => json_encode(['status' => $status, 'amount_received' => $response->json('amount_received'), 'charge' => $response->json('latest_charge')]),
+                'updated_at' => now()]);
+        }
+        return $new;
     }
 
     private function dojo(): DojoClient
@@ -92,7 +149,7 @@ final class RaCardTerminals
         $existing = $existingRow ? $this->settings($existingRow) : [];
         $fields = match ($provider) {
             'sumup' => ['api_key', 'merchant_code', 'affiliate_key', 'app_id', 'reader_id', 'sandbox'],
-            'dojo' => ['api_key', 'terminal_id', 'sandbox'],
+            'dojo', 'stripe' => ['api_key', 'terminal_id', 'sandbox'],
             default => ['paypoint_ref', 'pos_id', 'pos_reference', 'license_key', 'publisher_id', 'sandbox'],
         };
         $settings = [];
@@ -106,6 +163,15 @@ final class RaCardTerminals
         }
         if ($provider === 'dojo' && (!$settings['api_key'] || !$settings['terminal_id'] || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $settings['terminal_id']))) {
             throw ValidationException::withMessages(['api_key' => 'Enter the Dojo API key and the terminal ID (use Test connection to list your terminals).']);
+        }
+        if ($provider === 'stripe') {
+            if (!$settings['api_key'] || !preg_match('/^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/', $settings['api_key'])) {
+                throw ValidationException::withMessages(['api_key' => 'Enter a Stripe secret key or restricted key (starts sk_ or rk_).']);
+            }
+            if ($settings['terminal_id'] && !preg_match('/^tmr_[A-Za-z0-9]{6,60}$/', $settings['terminal_id'])) {
+                throw ValidationException::withMessages(['terminal_id' => 'The Stripe reader ID starts with tmr_ (use Test connection to list your readers).']);
+            }
+            $settings['sandbox'] = str_contains($settings['api_key'], '_test_');
         }
         if ($provider === 'worldpay' && (!$settings['paypoint_ref'] || !preg_match('/^[A-Za-z0-9_-]{1,20}$/', $settings['paypoint_ref']))) {
             throw ValidationException::withMessages(['paypoint_ref' => 'Enter the Worldpay paypoint reference (up to 20 letters, numbers, - or _).']);
@@ -188,6 +254,25 @@ final class RaCardTerminals
             DB::table('ra_terminal_payments')->where('id', $id)->update(['provider_reference' => $session, 'updated_at' => now()]);
             return ['id' => $id, 'provider' => 'dojo', 'status' => 'pending'];
         }
+        if ($terminal->provider === 'stripe') {
+            if (!config('ra_stripe_terminal.enabled')) $this->fail($id, 'Stripe Terminal is switched off.');
+            if (empty($s['terminal_id'])) $this->fail($id, 'No Stripe reader is chosen for this terminal.');
+            try {
+                $intent = $this->stripe($s)->withHeaders(['Idempotency-Key' => $reference])->post('/v1/payment_intents', ['amount' => $amount, 'currency' => 'gbp',
+                    'payment_method_types' => ['card_present'], 'capture_method' => 'automatic', 'description' => 'Repair Access sale '.$reference,
+                    'metadata' => ['ra_reference' => $reference]]);
+                if (!$intent->successful() || !$intent->json('id')) $this->fail($id, 'Stripe did not accept the payment (HTTP '.$intent->status().').');
+                DB::table('ra_terminal_payments')->where('id', $id)->update(['provider_reference' => $intent->json('id'), 'updated_at' => now()]);
+                $process = $this->stripe($s)->post('/v1/terminal/readers/'.rawurlencode($s['terminal_id']).'/process_payment_intent', ['payment_intent' => $intent->json('id')]);
+                if (!$process->successful()) {
+                    $this->stripe($s)->post('/v1/payment_intents/'.rawurlencode($intent->json('id')).'/cancel');
+                    $this->fail($id, 'The reader did not accept the payment (HTTP '.$process->status().'). Check it is switched on and online.');
+                }
+            } catch (\Illuminate\Http\Client\ConnectionException) {
+                $this->fail($id, 'Could not reach Stripe. Check the internet connection and try again.');
+            }
+            return ['id' => $id, 'provider' => 'stripe', 'status' => 'pending'];
+        }
         if ($terminal->provider === 'sumup') {
             if (empty($s['reader_id'])) $this->fail($id, 'No Solo reader is paired to this terminal.');
             $body = ['total_amount' => ['currency' => 'GBP', 'minor_unit' => 2, 'value' => $amount], 'description' => 'Repair Access sale '.$reference,
@@ -262,6 +347,9 @@ final class RaCardTerminals
             $terminal = $this->terminal($shop, (int) $p->ra_card_terminal_id);
             if ($terminal->provider === 'sumup' && $p->created_at < now()->subSeconds(5)->toDateTimeString()) {
                 $this->refreshSumup($terminal, $p);
+                $p = $this->payment($shop, $id);
+            } elseif ($terminal->provider === 'stripe') {
+                $this->refreshStripe($terminal, $p);
                 $p = $this->payment($shop, $id);
             } elseif ($terminal->provider === 'dojo') {
                 $action = $this->refreshDojo($terminal, $p) === 'SignatureVerificationRequired' ? 'signature' : null;
@@ -374,6 +462,16 @@ final class RaCardTerminals
             $this->refreshDojo($terminal, $p);
             if ($this->payment($shop, $id)->status !== 'pending') return;
             throw ValidationException::withMessages(['terminal' => 'The card is already being read, so the payment cannot be cancelled now. Wait for the result.']);
+        }
+        if ($terminal->provider === 'stripe' && $p->provider_reference && config('ra_stripe_terminal.enabled')) {
+            $s = $this->settings($terminal);
+            if (!empty($s['terminal_id'])) $this->stripe($s)->post('/v1/terminal/readers/'.rawurlencode($s['terminal_id']).'/cancel_action');
+            $c = $this->stripe($s)->post('/v1/payment_intents/'.rawurlencode($p->provider_reference).'/cancel');
+            if (!$c->successful()) {
+                // Already paid or being paid: settle it from Stripe instead of marking it cancelled.
+                if ($this->refreshStripe($terminal, $p) !== 'pending') return;
+                throw ValidationException::withMessages(['terminal' => 'The card is already being read, so the payment cannot be cancelled now. Wait for the result.']);
+            }
         }
         if ($terminal->provider === 'sumup') {
             $s = $this->settings($terminal);

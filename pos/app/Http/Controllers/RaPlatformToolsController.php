@@ -25,7 +25,7 @@ class RaPlatformToolsController extends Controller
     private function mergeShop(Request $r): int { abort_unless(RaCustomerMerge::available(), 403); return $this->staff($r, ['owner', 'manager']); }
     private function ownerShop(Request $r): int
     {
-        abort_unless(RaWebhooks::available() || $this->apiKeysOn(), 403);
+        abort_unless(RaWebhooks::available() || $this->apiKeysOn() || config('ra_platform_tools.integrations_directory'), 403);
         return $this->staff($r, ['owner']);
     }
     /** Key scopes on offer: the fixed ones, plus Zapier when it is switched on (batch 13). */
@@ -68,7 +68,7 @@ class RaPlatformToolsController extends Controller
         $shop = $this->ownerShop($r);
         $hooks = RaWebhooks::available();
         return view('ra.platform.integrations', [
-            'hooks' => $hooks, 'apiKeys' => $this->apiKeysOn(), 'events' => RaWebhooks::EVENTS, 'scopes' => $this->scopes(),
+            'hooks' => $hooks, 'apiKeys' => $this->apiKeysOn(), 'directory' => config('ra_platform_tools.integrations_directory') ? \App\Support\RaIntegrationsDirectory::groups($shop) : [], 'events' => RaWebhooks::EVENTS, 'scopes' => $this->scopes(),
             'endpoints' => $hooks ? DB::table('ra_webhook_endpoints')->where('ra_shop_id', $shop)->orderByDesc('id')->get() : collect(),
             'deliveries' => $hooks ? DB::table('ra_webhook_deliveries')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(30)->get() : collect(),
             'keys' => $this->apiKeysOn() ? DB::table('ra_api_clients')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(100)->get() : collect(),

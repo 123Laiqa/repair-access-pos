@@ -19,6 +19,10 @@
 <div class="field"><label>Affiliate key (leave blank to keep {{ $s['affiliate_key'] ?? 'none' }})</label><input name="affiliate_key" type="password" autocomplete="off"></div>
 <div class="field"><label>App ID</label><input name="app_id" value="{{ $s['app_id'] }}"></div>
 <p class="tiny">Paired reader: {{ $s['reader_id'] ?: 'none yet' }}</p>
+@elseif($t->provider==='stripe')
+<div class="field"><label>Stripe reader ID (tmr_…)</label><input name="terminal_id" value="{{ $s['terminal_id'] }}" maxlength="64"></div>
+<div class="field"><label>Stripe secret or restricted key (leave blank to keep {{ $s['api_key'] }})</label><input name="api_key" type="password" autocomplete="off"></div>
+<p class="tiny">{{ ($s['sandbox'] ?? false) ? 'Test key: no real cards are charged.' : 'Live key: real cards are charged to your own Stripe account.' }}</p>
 @elseif($t->provider==='dojo')
 <div class="field"><label>Dojo terminal ID</label><input name="terminal_id" value="{{ $s['terminal_id'] }}" maxlength="64"></div>
 <div class="field"><label>Dojo API key (leave blank to keep {{ $s['api_key'] }})</label><input name="api_key" type="password" autocomplete="off"></div>
@@ -38,6 +42,9 @@
 <form method="POST" action="{{ route('ra.terminals.pair',$t->id) }}" style="display:flex;gap:8px;flex-wrap:wrap">@csrf<input name="pairing_code" placeholder="Code shown on the Solo" maxlength="12" required><input name="reader_name" placeholder="Reader name, e.g. Till 1" maxlength="64"><button class="btn soft">Pair reader</button></form>
 </div>
 @if(isset($readers[$t->id]))<ul>@foreach($readers[$t->id] as $r)<li>{{ $r['name'] ?: $r['id'] }} · {{ $r['model'] }} · {{ $r['status'] }}</li>@endforeach</ul>@endif
+@elseif($t->provider==='stripe')
+<form method="POST" action="{{ route('ra.terminals.readers',$t->id) }}" style="margin-top:12px">@csrf<button class="btn soft">Test connection and list readers</button></form>
+@if(isset($readers[$t->id]))<ul>@foreach($readers[$t->id] as $r)<li>{{ $r['name'] ?: 'Reader' }} · ID {{ $r['id'] }} · {{ $r['model'] }} · {{ $r['status'] }}</li>@endforeach</ul>@endif
 @elseif($t->provider==='dojo')
 <form method="POST" action="{{ route('ra.terminals.readers',$t->id) }}" style="margin-top:12px">@csrf<button class="btn soft">Test connection and list terminals</button></form>
 @if(isset($readers[$t->id]))<ul>@foreach($readers[$t->id] as $r)<li>{{ $r['name'] ?: 'Terminal' }} · ID {{ $r['id'] }} · {{ $r['status'] }}</li>@endforeach</ul>@endif
@@ -57,12 +64,14 @@
 <div class="field" data-for="sumup"><label>SumUp app ID</label><input name="app_id"></div>
 <div class="field" data-for="dojo" hidden><label>Dojo API key</label><input name="api_key" type="password" autocomplete="off" disabled></div>
 <div class="field" data-for="dojo" hidden><label>Dojo terminal ID</label><input name="terminal_id" maxlength="64" placeholder="Save, then use Test connection to list terminals" disabled></div>
+<div class="field" data-for="stripe" hidden><label>Stripe secret or restricted key</label><input name="api_key" type="password" autocomplete="off" disabled></div>
+<div class="field" data-for="stripe" hidden><label>Stripe reader ID (tmr_…)</label><input name="terminal_id" maxlength="64" placeholder="Save, then use Test connection to list readers" disabled></div>
 <div class="field" data-for="worldpay" hidden><label>Worldpay paypoint reference</label><input name="paypoint_ref" maxlength="20"></div>
 <div class="field" data-for="worldpay" hidden><label>Till ID (6 letters/numbers)</label><input name="pos_id" maxlength="6"></div>
 <div class="field" data-for="worldpay" hidden><label>Till reference</label><input name="pos_reference" maxlength="15"></div>
 <label class="ra-check"><input type="checkbox" name="sandbox" value="1"> Test (sandbox) mode</label>
 <button class="btn primary">Add terminal</button></form>
-<p class="tiny">SumUp: create an API key and affiliate key in your SumUp developer settings, then pair the Solo reader using the code it shows. Worldpay: Worldpay gives you the paypoint reference and a till activation code.@if(isset($providers['dojo'])) Dojo: create an API key in the Dojo developer portal; the terminal ID is shown on the terminal list.@endif</p></div>
+<p class="tiny">SumUp: create an API key and affiliate key in your SumUp developer settings, then pair the Solo reader using the code it shows. Worldpay: Worldpay gives you the paypoint reference and a till activation code.@if(isset($providers['dojo'])) Dojo: create an API key in the Dojo developer portal; the terminal ID is shown on the terminal list.@endif @if(isset($providers['stripe'])) Stripe Terminal: register the reader in your Stripe dashboard, create a restricted key with Terminal and PaymentIntents write access, then pick the reader. Payments go to your own Stripe account.@endif</p></div>
 <script>
 (()=>{const p=document.getElementById('new-provider');const sw=()=>document.querySelectorAll('[data-for]').forEach(e=>{e.hidden=e.dataset.for!==p.value;e.querySelectorAll('input').forEach(i=>i.disabled=e.hidden)});p.addEventListener('change',sw);sw();
 const csrf=document.querySelector('input[name=_token]')?.value||'';

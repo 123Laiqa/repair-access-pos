@@ -87,6 +87,18 @@ class RaDiagnosticImportsTest extends TestCase
         $this->preview(json_encode(['device' => ['imei' => '1'], 'results' => []]))->assertStatus(422);
     }
 
+    public function test_one_row_per_device_csv_like_phonecheck_exports(): void
+    {
+        $csv = "IMEI,Model,Date,Bluetooth,Wifi,Front Camera,Colour,Failed\n990000862471854,Phone 12,2026-12-02 09:30,Pass,Passed,Fail,Blue,\"Speaker; Microphone\"\n";
+        $p = $this->preview($csv, 'csv')->assertOk()->json();
+        $this->assertSame($this->other, $p['matched_repair_id']);
+        // Bluetooth and Wifi pass; Front Camera, Speaker and Microphone fail; Colour is not a test.
+        $this->assertSame(['passed' => 2, 'failed' => 3, 'other' => 0], $p['summary']);
+        $this->preview("IMEI,Wifi\n1111,Pass\n2222,Pass\n", 'csv')->assertStatus(422)->assertJsonPath('errors.report.0', 'This file has 2 devices. Export or import one device per file.');
+        $this->preview("Model,Wifi\nPhone,Pass\n", 'csv')->assertStatus(422);
+        $this->preview("IMEI,Colour\n990000862471854,Blue\n", 'csv')->assertStatus(422)->assertJsonPath('errors.report.0', 'The report has no test results.');
+    }
+
     public function test_switch_and_tenant_scope(): void
     {
         $other = RaShop::create(['name' => 'O', 'slug' => 'o-di', 'contact_email' => 'o@example.test', 'status' => 'approved']);

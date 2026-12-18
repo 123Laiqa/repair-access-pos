@@ -68,7 +68,7 @@ final class RaDiagnosticImports
         $lines = array_values(array_filter(preg_split('/\r\n|\r|\n/', trim($raw)), fn ($l) => trim($l) !== ''));
         if (count($lines) < 2) throw ValidationException::withMessages(['report' => 'The CSV needs a header row and at least one test row.']);
         $head = array_map(fn ($h) => strtolower(trim($h)), str_getcsv(array_shift($lines)));
-        foreach (['test', 'result'] as $need) if (!in_array($need, $head, true)) throw ValidationException::withMessages(['report' => 'The CSV needs "test" and "result" columns.']);
+        if (!in_array('test', $head, true) || !in_array('result', $head, true)) return $this->parseWideCsv($head, $lines);
         $ids = []; $models = []; $times = []; $results = [];
         foreach ($lines as $line) {
             $r = array_combine($head, array_pad(array_slice(str_getcsv($line), 0, count($head)), count($head), null));
@@ -80,6 +80,36 @@ final class RaDiagnosticImports
         if (count($ids) > 1) throw ValidationException::withMessages(['report' => 'The CSV mixes more than one device. Import one device per file.']);
         return ['device_identifier' => $ids[0] ?? null, 'device_model' => ($m = array_filter($models)) ? mb_substr((string) reset($m), 0, 130) : null,
             'tested_at' => $this->time(($t = array_filter($times)) ? reset($t) : null), 'source_name' => 'CSV', 'results' => $results];
+    }
+
+    /**
+     * One row per device, one column per test (the layout of PhoneCheck and similar exports): an IMEI or serial column,
+     * optional model and date columns, test columns holding Pass/Fail, and optional "Failed"/"Passed" columns that list
+     * test names. Columns that hold anything else are ignored.
+     */
+    private function parseWideCsv(array $head, array $lines): array
+    {
+        $pick = fn (array $names) => ($k = array_values(array_intersect($head, $names))) ? $k[0] : null;
+        $idCol = $pick(['imei', 'imei1', 'imei 1', 'imei number', 'serial', 'serial number', 'serial no', 'serialnumber']);
+        if ($idCol === null) throw ValidationException::withMessages(['report' => 'The CSV needs "test" and "result" columns, or one row per device with an IMEI or serial column.']);
+        if (count($lines) > 1) throw ValidationException::withMessages(['report' => 'This file has '.count($lines).' devices. Export or import one device per file.']);
+        $row = array_combine($head, array_pad(array_slice(str_getcsv($lines[0]), 0, count($head)), count($head), null));
+        $modelCol = $pick(['model', 'model name', 'device model', 'device']);
+        $dateCol = $pick(['tested_at', 'tested at', 'test date', 'date', 'date tested', 'created', 'timestamp']);
+        $skip = array_filter([$idCol, $modelCol, $dateCol, 'imei2', 'imei 2', 'make', 'brand', 'manufacturer', 'colour', 'color', 'memory', 'storage', 'carrier', 'grade', 'notes']);
+        $results = [];
+        foreach (['failed' => 'fail', 'failed tests' => 'fail', 'defects' => 'fail', 'passed' => 'pass', 'passed tests' => 'pass', 'working' => 'pass'] as $col => $result) {
+            if (!isset($row[$col])) continue;
+            $skip[] = $col;
+            foreach (preg_split('/[,;|]/', (string) $row[$col]) as $name) if (trim($name) !== '') $results[] = $this->row($name, $result, null);
+        }
+        foreach ($row as $col => $value) {
+            if (in_array($col, $skip, true) || $col === '') continue;
+            $v = strtolower(trim((string) $value));
+            if (in_array($v, ['pass', 'passed', 'fail', 'failed', 'skip', 'skipped', 'n/a', 'not supported'], true)) $results[] = $this->row($col, $v, null);
+        }
+        return ['device_identifier' => self::identifier($row[$idCol] ?? null), 'device_model' => $modelCol && $row[$modelCol] ? mb_substr((string) $row[$modelCol], 0, 130) : null,
+            'tested_at' => $this->time($dateCol ? $row[$dateCol] : null), 'source_name' => 'CSV (one row per device)', 'results' => $results];
     }
 
     private function row($test, $result, $detail): array

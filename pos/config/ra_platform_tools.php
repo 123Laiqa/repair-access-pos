@@ -22,4 +22,6 @@ return [
 
     // Email reports go out after this hour, shop time (Europe/London).
     'report_hour' => 7,
+    // 18 Dec: "All integrations" list on the Integrations page (status of every agreed integration). Opens the page for owners.
+    'integrations_directory' => (bool) env('RA_INTEGRATIONS_DIRECTORY', false),
 ];
