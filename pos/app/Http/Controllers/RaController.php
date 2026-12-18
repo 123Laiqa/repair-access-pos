@@ -132,7 +132,12 @@ class RaController extends Controller
         return redirect()->route('ra.login');
     }
 
-    public function registerForm() { return view('ra.register'); }
+    public function registerForm(Request $request)
+    {
+        // Item 8: remember an invite code from ?ref= so the shop that invited them gets credit later.
+        if (\App\Services\RaWallet::invitesOn() && ($ref = \App\Services\RaWallet::validCode($request->query('ref')))) $request->session()->put('ra_referral_code', $ref);
+        return view('ra.register');
+    }
 
     public function register(Request $request)
     {
@@ -159,6 +164,7 @@ class RaController extends Controller
             $this->audit(null, $shop->id, 'shop.applied');
             return $shop->id;
         });
+        \App\Services\RaWallet::attachReferral((int) $shopId, $request->input('ref') ?: $request->session()->pull('ra_referral_code'));
         // Brief 14 Dec: a verified retail shop is approved straight away; anything else waits for the team.
         $v = app(\App\Services\RaShopVerification::class)->check($shopId, $data['company_number'] ?? null, $data['postcode'] ?? null, 'register');
         return redirect()->route('ra.login')

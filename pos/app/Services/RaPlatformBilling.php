@@ -27,6 +27,7 @@ final class RaPlatformBilling
         'online_payment' => ['Online card payment commission', 'Per card payment a shop takes through its own Stripe (website and POS payment links).', 'both'],
         'online_booking' => ['Website order and booking fee', 'Per order, trade-in or repair booking received from the shop\'s website or connected apps.', 'fixed'],
         'wholesale_order' => ['Wholesale marketplace commission', 'Default rate for wholesale fee estimates; the reviewed estimate is charged to the supplier shop.', 'percent'],
+        'trade_payment' => ['Trade payment commission', 'Per trade order an invited shop pays through Repair Access; Stripe takes it before paying the trader (wallet switch). With no rule, 1%.', 'percent'],
     ];
 
     // ---- Stripe keys ----------------------------------------------------------

@@ -111,7 +111,7 @@
 .ra-rail .sidebar{width:68px;padding:20px 8px;overflow-x:hidden;transition:width .15s;z-index:60}
 .ra-rail .sidebar:not(:hover):not(:focus-within) .nav-link{font-size:0;justify-content:center;padding:11px 0;gap:0}
 .ra-rail .sidebar:not(:hover):not(:focus-within) .nav-link .nav-icon{font-size:17px}
-.ra-rail .sidebar:not(:hover):not(:focus-within) :is(.nav-label,.nav-bottom,.ra-nav-search,.ra-nav-group,.ra-menu-edit-panel,.ra-menu-tools,.ra-menu-handle,.ra-menu-edit-btn){display:none!important}
+.ra-rail .sidebar:not(:hover):not(:focus-within) :is(.nav-label,.nav-bottom,.ra-nav-search,.ra-nav-group,.ra-menu-edit-panel,.ra-menu-tools,.ra-menu-handle,.ra-menu-edit-btn,.ra-invite-nav){display:none!important}
 .ra-rail .sidebar:not(:hover):not(:focus-within) .brand{font-size:0;justify-content:center}
 .ra-rail .sidebar:not(:hover):not(:focus-within) .brand .brand-mark{font-size:16px}
 .ra-rail .sidebar:is(:hover,:focus-within){width:246px;margin-right:-178px;box-shadow:8px 0 24px rgba(15,23,42,.12)}
@@ -154,6 +154,7 @@
             {{-- RA_W64_ROLE_SIDEBAR_END --}}
             @endif
             </nav>
+            @include('ra.partials.invite_nudge', ['where' => 'nav'])
           </div>
         </aside>
         <dialog id="ra-nav-dialog" aria-label="Workspace navigation">
@@ -194,6 +195,7 @@
                 @endif
                 @endif
                 <div class="top-actions">
+                    @include('ra.partials.invite_nudge', ['where' => 'header'])
                     @php($raNotifyPanel = \App\Services\RaNotificationPanel::available(auth()->user()) ? \App\Services\RaNotificationPanel::panel(auth()->user()) : null)
                     @if($raNotifyPanel)
                     <details class="ra-notify" data-ra-notify>
@@ -261,6 +263,7 @@
                             @if(\App\Services\RaAppearance::enabled() && \App\Services\RaAppearance::eligible(auth()->user()))<a href="{{ route('ra.appearance.index') }}">Appearance</a>@endif
                             @if(\App\Services\RaTrialBilling::ownerHasPlan(auth()->user()))<a href="{{ route('ra.plan.index') }}">Plan and billing</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.subscriptions.index') && \App\Services\RaSubscriptions::available())<a href="{{ route('ra.subscriptions.index') }}">Manage Subscriptions</a>@endif
+                            @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id && \App\Services\RaWallet::walletOn())<a href="{{ route('ra.wallet') }}">Wallet</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>

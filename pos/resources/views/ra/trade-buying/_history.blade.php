@@ -19,6 +19,15 @@
 <tr><td colspan="4"><strong>Order total</strong></td><td><strong>{{ $money($o->total_pence) }}</strong></td></tr>
 </tbody></table></div>
 <ul class="th-time">@foreach($o->timeline as $ev)<li>{{ \Illuminate\Support\Carbon::parse($ev['at'])->format('j M Y H:i') }} · {{ $ev['what'] }}@if($ev['note']) — “{{ $ev['note'] }}”@endif</li>@endforeach</ul>
+@if($o->status === 'accepted' && \App\Services\RaWallet::walletOn())
+@php $raPay = \App\Services\RaWallet::payment((int) $o->id); @endphp
+@if($raPay && $raPay->status === 'paid')<p><span class="pill approved">Paid</span> <span class="tiny">{{ \Illuminate\Support\Carbon::parse($raPay->paid_at)->format('j M Y H:i') }}@if($side === 'trader') · commission {{ $money($raPay->commission_pence) }}, you receive {{ $money($raPay->net_pence) }}@endif</span></p>
+@elseif($side === 'buyer')
+@php $raWhy = \App\Services\RaWallet::payBlocker($o); @endphp
+@if($raWhy === null)<form method="post" action="{{ route('ra.wallet.trade-pay', $o->id) }}" class="th-actions">@csrf<button class="btn small primary" type="submit">Pay {{ $money($o->total_pence) }} by card</button><span class="tiny">Paid straight to your supplier through Stripe.</span></form>
+@else<p class="tiny">{{ $raWhy }}</p>@endif
+@endif
+@endif
 @if($o->status === 'requested')
 @if($side === 'trader')
 <form method="post" action="{{ route('ra.trade-buying.decide', $o->id) }}" class="th-actions">@csrf
