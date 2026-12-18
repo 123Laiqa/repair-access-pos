@@ -69,7 +69,7 @@ class RaSptDashboardTest extends TestCase
         $this->connect();
         $this->actingAs($this->owner)->get(route('ra.spt.page', ['orders', 'payment' => 'paid']))->assertOk()
             ->assertSee('Order ID')->assertSee('SPT-1001')->assertDontSee('SPT-1002')->assertSee('Sample Customer')->assertSee('£49.99')->assertSee('Total Orders')->assertSee('Showing 1 to 1 of 1')
-            ->assertSee('Change in SPT admin');
+            ->assertSee('Change in SPT admin')->assertSee('<body  class="ra-rail" >', false);
         $this->actingAs($this->owner)->get(route('ra.spt.page', ['brands', 'category' => 'parts']))->assertOk()->assertSee('SampleBrand')->assertDontSee('OtherBrand')->assertSee('Parts Brands');
         $this->actingAs($this->owner)->get(route('ra.spt.page', 'app-customers'))->assertOk()
             ->assertSee('s***@example.test')->assertDontSee('sample.person@example.test')->assertSee('••• 123')->assertSee('5% off');
