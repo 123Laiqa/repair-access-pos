@@ -368,3 +368,13 @@ Search Console connection and the panel that uses it.
 - Tests: `RaGoogleInsightsTest` (4): off by default, UK date ranges across the clock change, sample mode, faked live flow
   with forged state refused, unverified sites hidden, tokens encrypted, disconnect.
 - Not done here: the Ollama browser layer (Ollama and the VPS are Dot's; recorded as a hand-over note, not built).
+
+### 18 Dec item 6 — SEO and AI search plans in Marketing → Plans
+
+- Data migration `2026_12_18_260000_add_seo_marketing_plans` adds five rows to the existing `ra_marketing_plans` table
+  (skips any key that exists): SEO Basic £10, SEO Plus £20 (owner's prices), and AEO, GEO and AI Overviews under "AI search"
+  with no price ("Price to be confirmed", cannot be chosen until Super Admin sets one).
+- Uses the existing plans page and Super Admin → Marketing plans editor; choosing a plan only records a request, nothing is
+  charged (Keep it free stays on). Visible only where `RA_MARKETING_PLANS_ENABLED` is on.
+- Rollback: `migrate:rollback --step=1` removes the five rows unless a shop has already requested one.
+- Tests: `RaMarketingPlansTest` (6, one new; priced-plan count 15 → 17). Full suite 2599 passed.
