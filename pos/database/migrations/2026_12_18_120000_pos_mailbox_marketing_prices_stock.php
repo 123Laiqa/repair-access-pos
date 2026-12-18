@@ -56,6 +56,16 @@ return new class extends Migration
                 $t->boolean('active')->default(true);
                 $t->timestamps();
             });
+            // Draft plans for the owner to edit in Super Admin > Marketing plans. Prices stay empty until they set them.
+            $now = now();
+            foreach ([
+                ['starter', 'Starter', 'Get your shop seen online.', "Google Business Profile posts\nFacebook and Instagram posts\nMarketing Studio chat"],
+                ['growth', 'Growth', 'More posts and paid ads.', "Everything in Starter\nTikTok posts\nGoogle Ads results on your POS\nBanners and short videos"],
+                ['pro', 'Pro', 'Done-with-you marketing for busy shops.', "Everything in Growth\nMonthly campaign plan\nPriority help from the Repair Access team"],
+            ] as $i => [$key, $name, $summary, $features]) {
+                \Illuminate\Support\Facades\DB::table('ra_marketing_plans')->insert(['key' => $key, 'name' => $name, 'summary' => $summary, 'features' => $features,
+                    'price_pence' => null, 'sort' => $i, 'active' => true, 'created_at' => $now, 'updated_at' => $now]);
+            }
         }
         if (!Schema::hasTable('ra_marketing_plan_requests')) {
             Schema::create('ra_marketing_plan_requests', function (Blueprint $t) {

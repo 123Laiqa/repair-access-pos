@@ -102,7 +102,7 @@ class RaStarterMenus
         }
     }
 
-    private static function under(string $path, array $prefixes): bool
+    public static function under(string $path, array $prefixes): bool
     {
         foreach ($prefixes as $p) if ($path === $p || str_starts_with($path, $p.'/')) return true;
         return false;

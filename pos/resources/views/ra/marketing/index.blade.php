@@ -33,7 +33,10 @@
 </div>
 @endif
 
-@if($socialOn || $adsOn)
+@if(\App\Services\RaMarketingPlans::channelCardsOn())
+@include('ra.marketing._channels')
+@endif
+@if(($socialOn || $adsOn) && !\App\Services\RaMarketingPlans::channelCardsOn())
 <div class="card"><h2>Connected accounts</h2>
 <table class="table"><tbody>
 @foreach(\App\Services\RaMarketing::PLATFORMS as $key => $label)

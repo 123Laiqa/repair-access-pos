@@ -459,7 +459,9 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
         })
         .filter(Boolean)
         .sort((a, b) => b.score - a.score);
-    const selected = candidates[0]?.link;
+    // A section the server marked (the page sits inside it) wins over a loose prefix match such as Overview.
+    const sectionLink = navigation.querySelector('a.nav-link[data-ra-section-active="1"]');
+    const selected = (sectionLink && !(candidates[0]?.score >= 10000)) ? sectionLink : candidates[0]?.link;
     if (selected) {
         navigation.querySelectorAll('a.nav-link[aria-current="page"]').forEach(link => {
             if (link !== selected) link.removeAttribute('aria-current');
