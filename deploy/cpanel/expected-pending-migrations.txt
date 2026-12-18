@@ -18,3 +18,4 @@
 2026_12_18_050000_create_ra_support_chat
 2026_12_18_090000_create_ra_website_setup_steps
 2026_12_18_200000_create_ra_spt_sync_state
+2026_12_18_210000_create_ra_shop_menu_prefs
