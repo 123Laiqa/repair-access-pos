@@ -44,4 +44,16 @@ class RaIntegrationsDirectoryTest extends TestCase
         $this->assertNull($find('Stripe Terminal')['url'], 'no set-up link while switched off');
         $this->actingAs($owner)->get('/pos/integrations')->assertOk()->assertSee('Stripe Terminal')->assertDontSee('Built, switched off')->assertSee('Coming soon')->assertSee('On hold');
     }
+
+    public function test_shopify_is_held_until_switched_on_then_links_to_its_set_up_page(): void
+    {
+        config(['ra_platform_tools.integrations_directory' => true, 'ra_marketplaces.shopify.enabled' => false]);
+        $shop = (int) $this->user('owner')->ra_shop_id;
+        $find = fn (string $name) => collect(\App\Support\RaIntegrationsDirectory::groups($shop))->flatten(1)->firstWhere('name', $name);
+        $this->assertSame(['hold', null], [$find('Shopify')['state'], $find('Shopify')['url']]);
+        config(['ra_marketplaces.shopify.enabled' => true]);
+        $this->assertSame('ready', $find('Shopify')['state']);
+        $this->assertStringEndsWith('/pos/marketplaces/shopify', $find('Shopify')['url']);
+        $this->assertSame('hold', $find('eBay')['state'], 'eBay stays on hold');
+    }
 }

@@ -67,7 +67,7 @@ final class RaIntegrationsDirectory
             ],
             'Sales channels' => [
                 ['WooCommerce', $state(true, $on('ra_connections.woocommerce_enabled')), 'Stock and orders with a WooCommerce shop.', 'ra.woocommerce'],
-                ['Shopify', 'hold', 'On hold.', null],
+                ['Shopify', $on('ra_marketplaces.shopify.enabled') ? 'ready' : 'hold', 'Stock, prices and orders with your own Shopify store (your custom-app access token).', $on('ra_marketplaces.shopify.enabled') ? ['ra.marketplaces.show', 'shopify'] : null],
                 ['eBay', 'hold', 'On hold.', null],
                 ['Back Market', 'hold', 'On hold.', null],
             ],

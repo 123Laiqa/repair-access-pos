@@ -557,3 +557,17 @@ RA_AIRCALL, RA_PARCEL2GO, RA_SQUARE_TERMINAL, RA_STRIPE_TERMINAL, RA_PAYPAL, RA_
 Kept off: Xero, QuickBooks, Sage, Microsoft 365 calendar (need platform developer apps); eBay, Amazon (developer
 accounts); Shopify and Back Market (marketplace discussion hold); Trustpilot (needs review requests, which email
 customers). Rollback: switches off (`switchesundo`).
+
+## 18 Dec — "Switch on all features that could be available for customers" (Taswar, voice call)
+
+- Code: Shopify entry in the integrations directory follows `RA_MARKETPLACE_SHOPIFY` (Taswar's yes for Shopify; eBay and
+  Amazon stay on hold) and links to `/pos/marketplaces/shopify`, where a shop enters its own custom-app token.
+- Release allowlist gains the shop-facing switches that need no platform account: Shopify, business listings,
+  customer services single entry, delivery methods hub, giveaways, help guides, notification panel, reference prices,
+  refurbishment, passcodes, repair photos, waivers, review requests, shop API keys, stocktake, supplier catalogue,
+  switch-from-another-POS import, price grid for every shop, booking copy emails (shop staff only), newsletter sending.
+- Review requests and newsletter sending stay off per shop until that shop turns them on; nothing is sent by the platform.
+- Kept off: repair pay links (live charging, needs a specific yes), SMS (needs a platform SMS account), invites and wallet
+  (credit amount and Stripe Connect), add-card step, Microsoft calendar, Google Ads API / Business Profile / insights /
+  social posting (platform accounts), AI replies, hosting/eNom/DNS/mailbox creation, eBay, Amazon, shop verification.
+- Tests: `RaIntegrationsDirectoryTest` (+1). Rollback: `run.sh switchesundo`, or set the switches false.
