@@ -14,6 +14,8 @@ return [
     'shop_ids' => $csv('RA_SPT_DASHBOARD_SHOP_IDS'),
     'base_url' => env('RA_SPT_API_BASE_URL'),
     'writes_enabled' => (bool) env('RA_SPT_WRITES_ENABLED', false),
+    // Spreadsheet-style price grid for every shop (SPT's allowlisted shops have it whenever the dashboard is on).
+    'price_grid_all_shops' => (bool) env('RA_PRICE_GRID_ENABLED', false),
     // Two-way sync of linked products (stock, name, SKU, shown, prices) between the POS and SPT. Needs writes_enabled too.
     'sync_enabled' => (bool) env('RA_SPT_SYNC_ENABLED', false),
     // Also send POS price changes to SPT's App channel (SPT then tells app users that prices changed). Off: Web channel only.

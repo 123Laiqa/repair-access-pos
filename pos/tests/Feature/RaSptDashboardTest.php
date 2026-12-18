@@ -282,4 +282,36 @@ class RaSptDashboardTest extends TestCase
         config(['ra_spt.sync_enabled' => false]);
         $this->actingAs($this->owner)->post(route('ra.spt.sync.step', 'now'))->assertNotFound();
     }
+
+    public function test_price_grid_shows_models_by_parts_and_saves_cells_for_this_shop_only(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $branch = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Main', 'is_active' => true] + $now);
+        $type = DB::table('ra_device_types')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Phone'] + $now);
+        $brand = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $this->spt, 'device_type_id' => $type, 'name' => 'Apple'] + $now);
+        $model = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $this->spt, 'device_type_id' => $type, 'device_brand_id' => $brand, 'device_type' => 'Phone', 'brand' => 'Apple', 'model' => 'iPhone 15', 'active' => 1] + $now);
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->spt, 'sku' => 'SMP-SCR', 'name' => 'iPhone 15 Screen', 'category' => 'Display', 'price_pence' => 4999] + $now);
+        DB::table('ra_catalog_product_details')->insert(['ra_shop_id' => $this->spt, 'product_id' => $p, 'device_id' => $model, 'channel' => 'parts'] + $now);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->spt, 'ra_branch_id' => $branch, 'ra_product_id' => $p, 'quantity' => 4] + $now);
+        $list = DB::table('ra_price_lists')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'WHOLESALE', 'basis' => 'retail', 'adjust_bps' => 0, 'rounding' => 'none', 'active' => true] + $now);
+
+        config(['ra_spt.enabled' => false, 'ra_spt.price_grid_all_shops' => false]);
+        $this->actingAs($this->owner)->get(route('ra.price-grid'))->assertNotFound();
+        config(['ra_spt.enabled' => true]);
+        $this->actingAs($this->cashier)->get(route('ra.price-grid'))->assertNotFound();
+        $this->actingAs($this->owner)->get(route('ra.price-grid'))->assertOk()->assertSee('iPhone 15')->assertSee('Screen')->assertSee('49.99')->assertSee('WHOLESALE price');
+
+        $this->actingAs($this->owner)->postJson(route('ra.price-grid.cell'), ['product_id' => $p, 'mode' => 'till', 'value' => '52.50'])->assertOk()->assertJson(['display' => '52.50']);
+        $this->assertSame(5250, (int) DB::table('ra_products')->where('id', $p)->value('price_pence'));
+        $this->actingAs($this->owner)->postJson(route('ra.price-grid.cell'), ['product_id' => $p, 'mode' => 'list:'.$list, 'value' => '40'])->assertOk();
+        $this->assertSame(4000, (int) DB::table('ra_price_list_items')->where('price_list_id', $list)->where('ra_product_id', $p)->value('price_pence'));
+        $this->actingAs($this->owner)->postJson(route('ra.price-grid.cell'), ['product_id' => $p, 'mode' => 'stock', 'value' => '7'])->assertOk();
+        $this->assertSame(7, (int) DB::table('ra_stocks')->where('ra_product_id', $p)->value('quantity'));
+        $this->assertTrue(DB::table('ra_stock_movements')->where('ra_product_id', $p)->where('reason', 'price_grid')->where('quantity_change', 3)->exists());
+        $this->actingAs($this->owner)->postJson(route('ra.price-grid.cell'), ['product_id' => $p, 'mode' => 'till', 'value' => 'abc'])->assertStatus(422);
+
+        config(['ra_spt.price_grid_all_shops' => true]);
+        $this->actingAs($this->otherOwner)->postJson(route('ra.price-grid.cell'), ['product_id' => $p, 'mode' => 'till', 'value' => '1'])->assertNotFound();
+        $this->assertSame(5250, (int) DB::table('ra_products')->where('id', $p)->value('price_pence'));
+    }
 }

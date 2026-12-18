@@ -146,6 +146,7 @@ class RaStarterMenus
         if (\App\Services\Spt\RaSptDashboard::enabled() && in_array($u->ra_role, ['owner', 'manager'], true) && in_array((int) $u->ra_shop_id, config('ra_spt.shop_ids', []), true)) {
             $items[] = ['app-dashboard', 'Old dashboard', '▣', $route('ra.spt'), 'ra.spt*'];
         }
+        if (\App\Http\Controllers\RaPriceGridController::allowed($u)) $items[] = ['price-grid', 'Price grid', '▦', $route('ra.price-grid'), 'ra.price-grid*'];
         if ($u->ra_role === 'owner' && empty($u->ra_support_grant_id)) $items[] = ['features', 'Manage features', '☰', $route('ra.features.shop'), 'ra.features.*'];
         $items[] = ['settings', 'Settings', '⚙', $route('ra.starter.section', ['section' => 'settings']), 'ra.starter.section'];
 
