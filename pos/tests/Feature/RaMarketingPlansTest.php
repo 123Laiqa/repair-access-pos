@@ -53,8 +53,8 @@ class RaMarketingPlansTest extends TestCase
     public function test_plans_without_a_price_cannot_be_chosen_and_choosing_charges_nothing(): void
     {
         config(['ra_marketing.plans' => true]);
-        // Owner-approved prices: five services, each AI / Human / AI + Human.
-        $this->assertSame(15, DB::table('ra_marketing_plans')->whereNotNull('price_pence')->count());
+        // Owner-approved prices: five services, each AI / Human / AI + Human, plus SEO Basic and SEO Plus.
+        $this->assertSame(17, DB::table('ra_marketing_plans')->whereNotNull('price_pence')->count());
         $this->assertSame([7900, 17900, 13900], DB::table('ra_marketing_plans')->where('service', 'Google Ads management')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
         $this->assertSame([2900, 8900, 5900], DB::table('ra_marketing_plans')->where('service', 'Banners and graphics')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
         $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Local SEO')->assertSee('AI + Human')->assertSee('£199')
@@ -88,6 +88,29 @@ class RaMarketingPlansTest extends TestCase
         $this->assertSame('cancelled', DB::table('ra_marketing_plan_requests')->where('plan_id', $ads)->value('status'));
         $this->assertSame([17900], DB::table('ra_marketing_plan_requests')->where('status', 'requested')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
         $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Your plan')->assertSee('Chosen');
+    }
+
+    public function test_seo_and_ai_search_plans_are_listed_and_editable_in_super_admin(): void
+    {
+        config(['ra_marketing.plans' => true]);
+        $this->assertSame([1000, 2000], DB::table('ra_marketing_plans')->where('service', 'SEO')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
+        $this->assertSame(3, DB::table('ra_marketing_plans')->where('service', 'AI search')->whereNull('price_pence')->count());
+        $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('SEO Basic')->assertSee('£10')->assertSee('SEO Plus')->assertSee('£20')
+            ->assertSee('AEO: answer engines')->assertSee('GEO: AI chat search')->assertSee('AI Overviews')->assertSee('Price to be confirmed');
+
+        // No price yet: can't be chosen.
+        $geo = DB::table('ra_marketing_plans')->where('key', 'ai-search-geo')->value('id');
+        $this->actingAs($this->owner)->from('/pos/marketing/plans')->post('/pos/marketing/plans', ['plan_id' => $geo])->assertSessionHasErrors('plan_id');
+
+        // Super Admin sets a price; then it can be requested (recorded only, nothing charged).
+        $this->actingAs($this->admin)->post('/admin/marketing/plans', ['id' => $geo, 'name' => 'GEO: AI chat search', 'service' => 'AI search', 'price' => '15', 'active' => 1])->assertRedirect();
+        $this->assertSame(1500, (int) DB::table('ra_marketing_plans')->where('id', $geo)->value('price_pence'));
+        $this->actingAs($this->owner)->post('/pos/marketing/plans', ['plan_id' => $geo])->assertRedirect()->assertSessionHas('message', fn ($m) => str_contains($m, 'nothing is charged'));
+        $this->assertSame('requested', DB::table('ra_marketing_plan_requests')->where('plan_id', $geo)->value('status'));
+
+        $basic = DB::table('ra_marketing_plans')->where('key', 'seo-basic')->value('id');
+        $this->actingAs($this->manager)->post('/admin/marketing/plans', ['id' => $basic, 'name' => 'SEO Basic', 'price' => '1'])->assertForbidden();
+        $this->assertSame(1000, (int) DB::table('ra_marketing_plans')->where('id', $basic)->value('price_pence'));
     }
 
     public function test_studio_chat_asks_to_subscribe_until_the_shop_is_on_a_plan(): void
