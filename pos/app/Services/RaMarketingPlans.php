@@ -78,6 +78,7 @@ final class RaMarketingPlans
 
     public static function subscribed(int $shop): bool
     {
+        if (RaKeepFree::on()) return true;   // Keep it free: the Studio works for every shop
         return Schema::hasTable('ra_marketing_plan_requests')
             && DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'subscribed')->exists();
     }

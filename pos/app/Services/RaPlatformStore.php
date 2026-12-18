@@ -74,6 +74,13 @@ final class RaPlatformStore
         if ($product->annual_fee_pence < 1 && $product->setup_fee_pence < 1) throw ValidationException::withMessages(['store' => 'This product has no price yet.']);
         $active = DB::table('ra_platform_subscriptions')->where('ra_shop_id', $shop)->where('ra_platform_product_id', $productId)->whereIn('status', ['active', 'past_due'])->exists();
         if ($active) throw ValidationException::withMessages(['store' => 'You already have this product.']);
+        if (RaKeepFree::on()) {
+            // Keep it free: the product is switched on now and nothing is charged.
+            $id = DB::table('ra_platform_subscriptions')->insertGetId(['ra_shop_id' => $shop, 'ra_platform_product_id' => $productId, 'status' => 'active',
+                'setup_fee_pence' => 0, 'annual_fee_pence' => 0, 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
+            RaKeepFree::audit($shop, $actor, 'platform.free_while_testing', ['subscription' => $id, 'product' => $productId]);
+            return $successUrl;
+        }
         $shopRow = DB::table('ra_shops')->where('id', $shop)->first(['name', 'contact_email']);
         $id = DB::table('ra_platform_subscriptions')->insertGetId(['ra_shop_id' => $shop, 'ra_platform_product_id' => $productId, 'status' => 'pending',
             'setup_fee_pence' => $product->setup_fee_pence, 'annual_fee_pence' => $product->annual_fee_pence, 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);

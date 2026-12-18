@@ -174,6 +174,63 @@ class RaPaidOfflineTest extends TestCase
         $this->actingAs($this->admin)->post(route('ra.admin.billing.offline.shop'), ['shop' => 999999, 'enabled' => '1'])->assertNotFound();
     }
 
+    public function test_keep_free_stops_all_collection_and_signs_up_without_a_card(): void
+    {
+        $shop = $this->cardPlanShop('Card Shop');
+        $owner = User::query()->forceCreate(['name' => 'Owner', 'email' => 'owner-'.Str::random(6).'@example.test', 'password' => bcrypt('x-synthetic'),
+            'ra_role' => 'owner', 'ra_status' => 'active', 'ra_shop_id' => $shop]);
+        $day8 = CarbonImmutable::parse('2027-01-08', 'Europe/London');
+        $this->assertFalse(\App\Services\RaKeepFree::on(), 'off by default');
+        $this->assertCount(1, app(RaSubscriptions::class)->due($day8));
+
+        // Only Super Admin can switch it.
+        $this->actingAs($owner)->get(route('ra.admin.keep-free'))->assertForbidden();
+        $this->actingAs($owner)->post(route('ra.admin.keep-free.save'), ['keep_free' => '1'])->assertForbidden();
+        $this->actingAs($this->admin)->get(route('ra.admin.keep-free'))->assertOk()->assertSee('Keep it free is OFF.');
+        $this->actingAs($this->admin)->post(route('ra.admin.keep-free.save'), ['keep_free' => '1'])->assertRedirect(route('ra.admin.keep-free'));
+        $this->assertTrue(\App\Services\RaKeepFree::on());
+        $this->actingAs($this->admin)->get(route('ra.admin.keep-free'))->assertOk()->assertSee('Keep it free is ON.')->assertSee('Keep it free: ON');
+
+        // Nothing is collected: the day-8 advance and any direct collect are skipped.
+        $this->assertSame([], app(RaSubscriptions::class)->due($day8));
+        $this->assertSame('skipped', app(RaSubscriptions::class)->collect($shop, $day8)['status']);
+        $this->assertSame([], app(\App\Services\RaTrialBilling::class)->due($day8));
+        $this->assertSame(0, DB::table('ra_shop_plan_charges')->count());
+        $this->assertFalse(app(\App\Services\RaPlatformBilling::class)->chargingEnabled());
+
+        // A new shop signs up with no card step.
+        $verify = $this->startSignup('free-'.Str::random(5).'@example.test', 'free-shop', null);
+        $this->get($verify)->assertRedirect(route('ra.trial.welcome'));
+        $s = DB::table('ra_trial_signups')->where('payment_gateway', 'free')->first();
+        $this->assertSame(['provisioned', 'Free while testing', null], [$s->status, $s->payment_method_label, $s->payment_ref]);
+        $this->assertNotNull($s->ra_shop_id);
+        $this->assertFalse((bool) DB::table('ra_shop_plans')->where('ra_shop_id', $s->ra_shop_id)->value('paid_offline'), 'not paid offline: normal prices apply later');
+
+        // Switching it off needs the typed confirmation; then collection works again.
+        $this->actingAs($this->admin)->post(route('ra.admin.keep-free.save'), ['keep_free' => '0'])->assertSessionHasErrors('confirm');
+        $this->assertTrue(\App\Services\RaKeepFree::on());
+        $this->actingAs($this->admin)->post(route('ra.admin.keep-free.save'), ['keep_free' => '0', 'confirm' => 'START CHARGING'])->assertRedirect();
+        $this->assertFalse(\App\Services\RaKeepFree::on());
+        $this->assertCount(1, app(RaSubscriptions::class)->due($day8));
+        $this->assertSame(1, DB::table('ra_audit_logs')->where('action', 'platform.keep_free_off')->count());
+
+        // The env default switches it on until Super Admin decides.
+        DB::table('ra_platform_flags')->delete();
+        config(['ra_keep_free.default' => true]);
+        $this->assertTrue(\App\Services\RaKeepFree::on());
+    }
+
+    public function test_keep_free_makes_marketing_free_and_opens_the_studio(): void
+    {
+        $shop = $this->cardPlanShop('Promo Shop');
+        $this->assertFalse(\App\Services\RaMarketingPlans::subscribed($shop));
+        \App\Services\RaKeepFree::set(true, $this->admin->id);
+        $this->assertTrue(\App\Services\RaMarketingPlans::subscribed($shop));
+        $bal = DB::transaction(fn () => \App\Services\RaMarketing::adjust($shop, -500, 'banner'));
+        $this->assertSame(0, $bal, 'no balance needed and nothing taken');
+        $this->assertTrue(DB::table('ra_audit_logs')->where('action', 'marketing.free_while_testing')->where('ra_shop_id', $shop)->exists());
+    }
+
     public function test_the_spt_listing_only_lets_the_exact_verified_owner_through(): void
     {
         $verify = $this->startSignup('someone-else@sptmanchester.co.uk', 'spt-other-mailbox', 'sptmanchester.co.uk');

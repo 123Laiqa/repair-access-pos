@@ -324,3 +324,9 @@ require __DIR__ . '/ra_pos_updates.php';
 require __DIR__ . '/ra_support_chat.php';
 require __DIR__ . '/ra_accessories_theme.php';
 require __DIR__ . '/ra_trade_tracking.php';
+
+// Super Admin > Keep it free (owner, 18 Dec 2026): one switch that stops every Repair Access charge.
+Route::middleware(['web', 'auth'])->group(function () {
+    Route::get('/admin/keep-free', [\App\Http\Controllers\RaKeepFreeController::class, 'show'])->name('ra.admin.keep-free');
+    Route::post('/admin/keep-free', [\App\Http\Controllers\RaKeepFreeController::class, 'save'])->name('ra.admin.keep-free.save');
+});

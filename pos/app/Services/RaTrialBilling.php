@@ -55,11 +55,14 @@ final class RaTrialBilling
     /** Plans with a payment to take or retry on $day. */
     public function due(?CarbonImmutable $day = null): array
     {
+        if (RaKeepFree::on()) return [];   // Keep it free: nothing is collected
         $day ??= self::today();
         $out = [];
         $plans = DB::table('ra_shop_plans')->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
             ->when(RaSubscriptions::available(), fn ($q) => $q->where('schedule', '!=', RaSubscriptions::SCHEDULE))   // advance_v2 plans: RaSubscriptions
             ->when(Schema::hasColumn('ra_shop_plans', 'paid_offline'), fn ($q) => $q->where('paid_offline', false))   // Paid offline: never charged here
+            // Signed up while Keep it free was on: no card on file, so nothing to charge until the shop adds one.
+            ->where(fn ($q) => $q->whereNull('payment_gateway')->orWhere('payment_gateway', '!=', 'free'))
             ->when(RaShopDelivery::available(), fn ($q) => $q->where('awaiting_delivery', false))   // not delivered yet: never charged
             ->whereRaw('coalesce(next_charge_on, first_charge_on) <= ?', [$day->toDateString()])->orderBy('id')->get();
         foreach ($plans as $plan) {
@@ -85,6 +88,7 @@ final class RaTrialBilling
 
     public function chargePlan(int $shop, ?CarbonImmutable $day = null): array
     {
+        if (RaKeepFree::on()) return ['shop' => $shop, 'period' => null, 'status' => 'skipped', 'error' => 'Keep it free is on'];
         $day ??= self::today();
         // 1. Claim this period's payment row (only one process can).
         $claim = DB::transaction(function () use ($shop, $day) {

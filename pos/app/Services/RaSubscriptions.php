@@ -165,6 +165,7 @@ final class RaSubscriptions
     public function due(CarbonImmutable $day): array
     {
         if (!self::available()) return [];
+        if (RaKeepFree::on()) return [];   // Keep it free: nothing is collected
         $out = [];
         // A shop still waiting for approval (for example, verification not passed) is never collected from.
         $plans = DB::table('ra_shop_plans')->where('schedule', self::SCHEDULE)->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
@@ -172,6 +173,8 @@ final class RaSubscriptions
             // Paid offline (set in Super Admin): Repair Access collects outside the system, so never charged here.
             ->when(Schema::hasColumn('ra_shop_plans', 'paid_offline'), fn ($q) => $q->where('paid_offline', false))
             // Not delivered to the customer yet (owner, 18 Dec 2026): never collected until a Super Admin sets the delivered date.
+            // Signed up while Keep it free was on: no card on file, so nothing to charge until the shop adds one.
+            ->where(fn ($q) => $q->whereNull('payment_gateway')->orWhere('payment_gateway', '!=', 'free'))
             ->when(RaShopDelivery::available(), fn ($q) => $q->where('awaiting_delivery', false))->orderBy('id')->get();
         foreach ($plans as $plan) {
             $next = self::nextCollection($plan);
@@ -196,6 +199,7 @@ final class RaSubscriptions
 
     public function collect(int $shop, CarbonImmutable $day): array
     {
+        if (RaKeepFree::on()) return ['shop' => $shop, 'period' => null, 'status' => 'skipped', 'error' => 'Keep it free is on'];
         $claim = DB::transaction(function () use ($shop, $day) {
             $plan = DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->lockForUpdate()->first();
             if (!self::isV2($plan) || $plan->cancelled_at || !in_array($plan->status, ['trialing', 'active', 'past_due'], true)) return null;

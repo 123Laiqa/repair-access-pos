@@ -52,7 +52,7 @@ final class RaPlatformBilling
 
     public function chargingEnabled(): bool
     {
-        return (bool) $this->settings()->charging_enabled && $this->secret() !== null;
+        return !RaKeepFree::on() && (bool) $this->settings()->charging_enabled && $this->secret() !== null;
     }
 
     /** Safe summary for screens: never the secret values. */
