@@ -85,7 +85,9 @@ final class RaIntegrationsDirectory
         foreach ($g as &$items) {
             $items = array_map(function ($i) {
                 [$name, $params] = is_array($i[3]) ? [$i[3][0], array_slice($i[3], 1)] : [$i[3], []];
-                return ['name' => $i[0], 'state' => $i[1], 'note' => $i[2],
+                // Shops only see what they can connect themselves: anything built but waiting on a platform account or
+                // an owner switch shows as "Coming soon" (Taswar, 18 Dec). 'built' keeps the real state for admins.
+                return ['name' => $i[0], 'state' => $i[1] === 'off' ? 'soon' : $i[1], 'built' => in_array($i[1], ['ready', 'off'], true), 'note' => $i[2],
                     'url' => $i[1] === 'ready' && $name && Route::has($name) && $name !== 'ra.integrations' ? route($name, $params) : null];
             }, $items);
         }

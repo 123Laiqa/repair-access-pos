@@ -33,15 +33,15 @@ class RaIntegrationsDirectoryTest extends TestCase
         $owner = $this->user('owner');
         $groups = \App\Support\RaIntegrationsDirectory::groups((int) $owner->ra_shop_id);
         $find = fn (string $name) => collect($groups)->flatten(1)->firstWhere('name', $name);
-        $this->assertSame('off', $find('Stripe Terminal')['state']);
+        $this->assertSame(['soon', true], [$find('Stripe Terminal')['state'], $find('Stripe Terminal')['built']]);
         $this->assertSame('ready', $find('Xero')['state']);
         $this->assertSame('ready', $find('SumUp')['state']);
         $this->assertSame('hold', $find('eBay')['state']);
-        $this->assertSame('off', $find('Mailchimp')['state']);
-        $this->assertSame('off', $find('Klaviyo')['state']);
-        $this->assertSame('off', $find('Trustpilot')['state']);
-        $this->assertSame('soon', $find('Deputy')['state']);
+        $this->assertSame(['soon', true], [$find('Mailchimp')['state'], $find('Mailchimp')['built']]);
+        $this->assertSame(['soon', true], [$find('Klaviyo')['state'], $find('Klaviyo')['built']]);
+        $this->assertSame(['soon', true], [$find('Trustpilot')['state'], $find('Trustpilot')['built']]);
+        $this->assertSame(['soon', false], [$find('Deputy')['state'], $find('Deputy')['built']]);
         $this->assertNull($find('Stripe Terminal')['url'], 'no set-up link while switched off');
-        $this->actingAs($owner)->get('/pos/integrations')->assertOk()->assertSee('Stripe Terminal')->assertSee('Built, switched off')->assertSee('Coming soon')->assertSee('On hold');
+        $this->actingAs($owner)->get('/pos/integrations')->assertOk()->assertSee('Stripe Terminal')->assertDontSee('Built, switched off')->assertSee('Coming soon')->assertSee('On hold');
     }
 }
