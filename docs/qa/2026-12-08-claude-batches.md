@@ -260,3 +260,6 @@ Rollback:
 - Tests: RaSptCatalogueTest (stateful SPT fake: order survives a reload; SPT ignoring the order is reported). Browser check
   with Playwright on the rendered page. Full suite 2549 passed.
 - Rollback: redeploy the previous release; no migration.
+- Follow-up: live SPT sends /models 100 at a time (453 in total), so the Models page only listed the first 100 and a
+  device's later models could not be reordered. Lists the POS pages itself are now read in full (all SPT pages), for both
+  the page and the reorder check. Test: `test_a_paged_spt_list_is_read_in_full`. Full suite 2550 passed.

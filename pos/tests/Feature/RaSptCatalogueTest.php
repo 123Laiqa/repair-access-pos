@@ -14,7 +14,7 @@ class RaSptCatalogueTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $owner; private User $cashier; private int $spt; private array $models = []; private array $brands = []; private bool $sptIgnoresOrder = false;
+    private User $owner; private User $cashier; private int $spt; private array $models = []; private array $brands = []; private bool $sptIgnoresOrder = false; private int $pageSize = 0;
     private const B1 = 'b00000000000000000000001', B2 = 'b00000000000000000000002', D1 = 'd00000000000000000000001', D2 = 'd00000000000000000000002', D3 = 'd00000000000000000000003';
 
     protected function setUp(): void
@@ -40,7 +40,13 @@ class RaSptCatalogueTest extends TestCase
             'spt-api.example.test/api/models/reorder' => function (HttpRequest $r) use ($apply) { $apply($this->models, $r['orderedIds']); return Http::response(['success' => true]); },
             'spt-api.example.test/api/brands/reorder' => function (HttpRequest $r) use ($apply) { $apply($this->brands, $r['orderedIds']); return Http::response(['success' => true]); },
             'spt-api.example.test/api/models/'.sprintf('a%023d', 1) => Http::response(['success' => true, 'data' => $models[0]]),
-            'spt-api.example.test/api/models' => fn () => Http::response(['success' => true, 'data' => $this->models]),
+            'spt-api.example.test/api/models*' => function (HttpRequest $r) {
+                if (!$this->pageSize) return Http::response(['success' => true, 'data' => $this->models]);
+                // Like live SPT's /models: one page per answer with a pagination block.
+                parse_str((string) parse_url($r->url(), PHP_URL_QUERY), $q);
+                $page = (int) ($q['page'] ?? 1); $size = (int) ($q['limit'] ?? $this->pageSize);
+                return Http::response(['success' => true, 'data' => array_slice($this->models, ($page - 1) * $size, $size), 'pagination' => ['total' => count($this->models), 'page' => $page, 'pages' => (int) ceil(count($this->models) / $size)]]);
+            },
             'spt-api.example.test/api/devices' => Http::response(['success' => true, 'data' => [['_id' => self::D1, 'name' => 'iPhone', 'brand' => $brand(self::B1, 'Apple'), 'order' => 1], ['_id' => self::D2, 'name' => 'iPad', 'brand' => $brand(self::B1, 'Apple'), 'order' => 2], ['_id' => self::D3, 'name' => 'Galaxy', 'brand' => $brand(self::B2, 'Samsung'), 'order' => 1]]]),
             'spt-api.example.test/api/brands/'.self::B1 => Http::response(['success' => true, 'data' => ['_id' => self::B1, 'name' => 'Apple']]),
             'spt-api.example.test/api/brands' => fn () => Http::response(['success' => true, 'data' => $this->brands]),
@@ -107,6 +113,17 @@ class RaSptCatalogueTest extends TestCase
         // A model from another device can't be slipped into this device's order.
         $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'group' => self::D1, 'ids' => [$a(2), sprintf('e%023d', 1)]])->assertStatus(422);
         $this->assertSame(2, DB::table('ra_audit_logs')->where('action', 'like', 'spt.%-reorder')->where('details', 'like', '%"ok":true%')->count());
+    }
+
+    public function test_a_paged_spt_list_is_read_in_full(): void
+    {
+        $this->pageSize = 12;
+        $this->actingAs($this->owner)->get(route('ra.spt.page', ['models', 'brand' => self::B2]))->assertOk()->assertSee('Galaxy Sample 2')->assertSee('Showing 1 to 2 of 2 models');
+        $this->actingAs($this->owner)->get(route('ra.spt.page', ['models', 'brand' => self::B1, 'device' => self::D1]))->assertOk()->assertSee('Showing 1 to 25 of 25 models');
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/api/models?') && str_contains($r->url(), 'page=3'));
+        // Reordering a device whose models sit on later SPT pages still works and is checked.
+        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'group' => self::D2, 'ids' => [sprintf('c%023d', 3), sprintf('c%023d', 1), sprintf('c%023d', 2)]])
+            ->assertOk()->assertJson(['ok' => true, 'message' => 'New order saved in SPT.']);
     }
 
     public function test_add_edit_and_delete_go_to_spt_and_delete_needs_the_name(): void
