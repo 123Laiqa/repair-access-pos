@@ -51,7 +51,7 @@ class RaSptDashboard
         'products' => ['group' => 'Device Management', 'label' => 'Products', 'path' => '/products', 'search' => ['name', 'sku', 'model.name'],
             'columns' => ['Product' => 'name', 'SKU' => 'sku', 'Category' => 'category', 'Brand' => 'brand.name|brand', 'Device' => 'device.name|device', 'Model' => 'model.name|model', 'Stock' => 'stock'],
             'filters' => ['category' => ['label' => 'All Categories', 'path' => 'category', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand.name', 'dynamic' => true], 'model' => ['label' => 'All Models', 'path' => 'model.name', 'dynamic' => true]],
-            'stats' => [['Total Products', null], ['Display Products', 'category=display'], ['Parts Products', 'category=parts']]],
+            'stats' => [['Total Products', null], ['Display Products', 'category=display'], ['Parts Products', 'category=parts']], 'actions' => ['product']],
         'accessory-categories' => ['group' => 'Accessories Management', 'label' => 'Categories', 'path' => '/category', 'search' => ['name'],
             'columns' => ['Category' => 'name', 'Description' => 'short:description', 'Image' => 'img:image', 'Status' => 'bool:isActive'],
             'empty' => 'No Category Added Yet. Categories help organise accessories so customers can find them.'],
@@ -62,8 +62,8 @@ class RaSptDashboard
             'sub' => 'Customer pricing groups (Retail, Wholesale, VIP, etc.)',
             'card' => ['title' => 'name', 'text' => 'description', 'badges' => ['bool:isActive', 'flag:isDefaultForWebsite:Website default'], 'meta' => 'pct:discountPercentage']],
         'product-pricing' => ['group' => 'Pricing', 'label' => 'Product Pricing', 'path' => '/products/price-management', 'search' => ['name', 'sku'],
-            'sub' => 'Prices per product, price list and channel (Web / App). Editing prices comes in the next update; use SPT admin meanwhile.',
-            'columns' => ['Item' => 'name', 'SKU' => 'sku', 'Category' => 'category', 'Model' => 'model.name|model']],
+            'sub' => 'Prices per product, price list and channel (Web / App). A changed App price makes SPT send its "prices updated" notice to app users.',
+            'columns' => ['Item' => 'name', 'SKU' => 'sku', 'Category' => 'category', 'Model' => 'model.name|model'], 'actions' => ['price']],
         'website-pricing' => ['group' => 'Pricing', 'label' => 'Website Pricing', 'path' => '/price-lists', 'kind' => 'cards',
             'sub' => 'Public retail prices on the website come from the default website price list.',
             'card' => ['title' => 'name', 'text' => 'description', 'badges' => ['flag:isDefaultForWebsite:Current website default'], 'meta' => 'pct:discountPercentage']],
@@ -295,6 +295,7 @@ class RaSptDashboard
             }
             $rows[] = $row;
         }
+        if ($page === 'product-pricing') [$rows, $out['priceLists'], $out['pricesMissing']] = $this->withPrices($rows);
         $out['rows'] = $rows;
         $out['total'] = $total;
         $out['pages'] = max(1, (int) ceil($total / $perPage));
@@ -327,6 +328,44 @@ class RaSptDashboard
         }
         $top = is_array($json) && !array_is_list($json) ? array_map('strval', array_keys($json)) : [];
         return ['status' => (string) $res->status(), 'keys' => array_slice($keys, 0, 40), 'top' => array_slice($top, 0, 12)];
+    }
+
+    /** SPT's set prices for one item: [priceListId][web|app] => price. */
+    private static function priceMap(array $all): array
+    {
+        $map = [];
+        foreach ($all as $p) {
+            if (!is_array($p)) continue;
+            $item = $p['itemId'] ?? null; $item = is_array($item) ? ($item['_id'] ?? null) : $item;
+            $list = $p['priceList'] ?? null; $list = is_array($list) ? ($list['_id'] ?? null) : $list;
+            if (!is_string($item) || !is_string($list) || !in_array($p['channel'] ?? '', ['web', 'app'], true) || !is_numeric($p['price'] ?? null)) continue;
+            if (($p['itemType'] ?? 'Product') !== 'Product') continue;
+            $map[$item][$list][$p['channel']] = (float) $p['price'];
+        }
+        return $map;
+    }
+
+    /** Adds one column per price list ("Web £x · App £y") and the raw prices for editing. */
+    private function withPrices(array $rows): array
+    {
+        $lists = $this->priceLists();
+        try { $map = self::priceMap(self::listFrom($this->getJson('/product-prices'))); $missing = false; }
+        catch (\Throwable $e) { Log::warning('SPT dashboard read failed', ['page' => 'product-prices', 'reason' => mb_substr($e->getMessage(), 0, 60)]); $map = []; $missing = true; }
+        foreach ($rows as &$row) {
+            $row['prices'] = $row['id'] ? ($map[$row['id']] ?? []) : [];
+            foreach ($lists as $lid => $lname) {
+                $p = $row['prices'][$lid] ?? [];
+                $row['cells'][$lname] = $missing ? '' : implode(' · ', array_filter([isset($p['web']) ? 'Web £'.number_format($p['web'], 2) : '', isset($p['app']) ? 'App £'.number_format($p['app'], 2) : '']));
+            }
+        }
+        return [$rows, $lists, $missing];
+    }
+
+    /** Fresh copy straight from SPT (no cache), for the "changed since you opened it" check before a write. */
+    private function fresh(string $path): ?array
+    {
+        $res = $this->call('GET', $path);
+        return $res->successful() && is_array($res->json()) ? $res->json() : null;
     }
 
     /** SPT's dashboard, worked out from SPT's real orders, customers, approvals and tickets (SPT's own cards are placeholders). */
@@ -400,7 +439,15 @@ class RaSptDashboard
     {
         if (!self::writesEnabled()) return [false, 'Changes from the POS are switched off.'];
         if ($action !== 'broadcast' && !preg_match(self::ID, $id)) return [false, 'That record was not found.'];
+        $int = fn ($v, $max) => is_string($v) && preg_match('/^\d{1,6}$/', $v) && (int) $v <= $max;
+        $money = fn ($v) => is_string($v) && preg_match('/^\d{1,6}(\.\d{1,2})?$/', $v) && (float) $v <= 100000;
         $req = match ($action) {
+            'product-edit' => $int($in['stock'] ?? null, 100000) && in_array($in['active'] ?? '', ['0', '1'], true) && is_string($in['version'] ?? null) && $in['version'] !== ''
+                && mb_strlen(trim((string) ($in['name'] ?? ''))) >= 2 && trim((string) ($in['sku'] ?? '')) !== ''
+                ? ['PUT', "/products/$id", ['stock' => (int) $in['stock'], 'isActive' => $in['active'] === '1', 'name' => mb_substr(trim((string) $in['name']), 0, 200), 'sku' => mb_substr(trim((string) $in['sku']), 0, 100)]] : null,
+            'price-set' => preg_match(self::ID, (string) ($in['price_list_id'] ?? '')) && in_array($in['channel'] ?? '', ['web', 'app'], true) && $money($in['price'] ?? null)
+                && (($in['was'] ?? '') === '' || $money($in['was']))
+                ? ['POST', '/product-prices/set', ['itemId' => $id, 'itemType' => 'Product', 'priceListId' => $in['price_list_id'], 'channel' => $in['channel'], 'price' => round((float) $in['price'], 2)]] : null,
             'order-status' => isset(self::ORDER_STATUSES[$in['status'] ?? '']) && preg_match(self::ID, (string) ($in['user_id'] ?? ''))
                 ? ['PUT', "/orders/$id/status", ['status' => $in['status'], 'userId' => $in['user_id']]] : null,
             'device-approve' => ['PUT', "/device-login-requests/$id/approve", []],
@@ -421,6 +468,20 @@ class RaSptDashboard
         [$method, $path, $body] = $req;
         $ok = false;
         try {
+            // Never overwrite a change someone made in SPT after this page was opened.
+            if ($action === 'product-edit') {
+                $now = $this->fresh("/products/$id");
+                $cur = is_array($now['data'] ?? null) ? $now['data'] : $now;
+                if (!is_array($cur) || ($cur['_id'] ?? null) !== $id) return [false, 'That product was not found in SPT.'];
+                if ((string) ($cur['updatedAt'] ?? '') !== (string) $in['version']) return [false, 'This product was changed in SPT after you opened the page. Nothing was saved: reload and try again.'];
+            }
+            if ($action === 'price-set') {
+                $all = $this->fresh('/product-prices');
+                if ($all === null) return [false, 'SPT did not send its current prices, so nothing was saved. Try again in a minute.'];
+                $cur = self::priceMap(self::listFrom($all))[$id][$in['price_list_id']][$in['channel']] ?? null;
+                $was = ($in['was'] ?? '') === '' ? null : round((float) $in['was'], 2);
+                if (($cur === null ? null : round($cur, 2)) !== $was) return [false, 'This price was changed in SPT after you opened the page. Nothing was saved: reload and try again.'];
+            }
             $res = $this->call($method, $path, $body);
             $ok = $res->successful();
             $msg = $ok ? 'Saved in SPT.' : (in_array($res->status(), [400, 404, 409, 422], true) && is_string($res->json('message')) ? 'SPT said: '.mb_substr($res->json('message'), 0, 160) : 'SPT did not accept the change. Nothing was changed.');
@@ -431,7 +492,9 @@ class RaSptDashboard
         Cache::forever('ra_spt:v', self::version() + 1);
         if (Schema::hasTable('ra_audit_logs')) {
             DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shopId, 'actor_id' => $actorId, 'action' => 'spt.'.$action,
-                'details' => json_encode(['spt_id' => $action === 'broadcast' ? null : $id, 'ok' => $ok, 'status' => $in['status'] ?? null]), 'created_at' => now(), 'updated_at' => now()]);
+                'details' => json_encode(['spt_id' => $action === 'broadcast' ? null : $id, 'ok' => $ok, 'status' => $in['status'] ?? null]
+                    + ($action === 'product-edit' ? ['stock' => (int) $in['stock'], 'active' => $in['active'] === '1'] : [])
+                    + ($action === 'price-set' ? ['price_list' => $in['price_list_id'], 'channel' => $in['channel'], 'was' => $in['was'] ?? null, 'price' => round((float) $in['price'], 2)] : [])), 'created_at' => now(), 'updated_at' => now()]);
         }
         return [$ok, $msg];
     }
@@ -458,7 +521,9 @@ class RaSptDashboard
     {
         return ['user_id' => is_string(Arr::get($item, 'user._id') ?? Arr::get($item, 'user')) ? (string) (Arr::get($item, 'user._id') ?? Arr::get($item, 'user')) : null,
             'orderStatus' => $item['orderStatus'] ?? null, 'status' => $item['status'] ?? null, 'isActive' => $item['isActive'] ?? null,
-            'discountType' => $item['discountType'] ?? null, 'discountValue' => $item['discountValue'] ?? null];
+            'discountType' => $item['discountType'] ?? null, 'discountValue' => $item['discountValue'] ?? null,
+            'stock' => is_numeric($item['stock'] ?? null) ? (int) $item['stock'] : null, 'updatedAt' => is_string($item['updatedAt'] ?? null) ? $item['updatedAt'] : null,
+            'name' => is_scalar($item['name'] ?? null) ? mb_substr((string) $item['name'], 0, 200) : null, 'sku' => is_scalar($item['sku'] ?? null) ? mb_substr((string) $item['sku'], 0, 100) : null];
     }
 
     public static function cell(array $item, string $spec): string

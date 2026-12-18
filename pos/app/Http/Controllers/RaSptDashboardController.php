@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
  */
 class RaSptDashboardController extends Controller
 {
-    private const ACTIONS = ['order-status', 'device-approve', 'device-reject', 'verify-approve', 'customer-status', 'customer-discount', 'ticket-reply', 'ticket-status', 'broadcast'];
+    private const ACTIONS = ['order-status', 'device-approve', 'device-reject', 'verify-approve', 'customer-status', 'customer-discount', 'ticket-reply', 'ticket-status', 'broadcast', 'product-edit', 'price-set'];
 
     public function __construct(private RaSptDashboard $spt) {}
 
@@ -63,10 +63,13 @@ class RaSptDashboardController extends Controller
         $this->guard($r);
         abort_unless(RaSptDashboard::writesEnabled(), 404);
         abort_unless(in_array($action, self::ACTIONS, true), 404);
-        $in = $r->only(['status', 'user_id', 'reason', 'price_list_id', 'pricing_mode', 'active', 'type', 'value', 'body', 'title', 'message', 'confirm']);
+        $in = array_map(fn ($v) => is_scalar($v) ? (string) $v : null, $r->only(['status', 'user_id', 'reason', 'price_list_id', 'pricing_mode', 'active', 'type', 'value', 'body', 'title', 'message', 'confirm',
+            'stock', 'name', 'sku', 'version', 'channel', 'price', 'was']));
         // Steps that reach customers or can't be undone in SPT need a tick to confirm.
         $needsConfirm = ($action === 'order-status' && ($in['status'] ?? '') === 'cancelled') || $action === 'broadcast'
-            || ($action === 'customer-status' && ($in['active'] ?? '') === '0') || $action === 'device-reject';
+            || ($action === 'customer-status' && ($in['active'] ?? '') === '0') || $action === 'device-reject'
+            || ($action === 'price-set' && ($in['channel'] ?? '') === 'app'); // SPT tells app users when App prices change
+
         if ($needsConfirm && ($in['confirm'] ?? '') !== '1') return back()->with('spt_error', 'Tick the box to confirm, then try again.');
         [$ok, $msg] = $this->spt->change((int) $r->user()->ra_shop_id, (int) $r->user()->id, $action, (string) ($id ?? ''), $in);
         return back()->with($ok ? 'spt_ok' : 'spt_error', $msg);
