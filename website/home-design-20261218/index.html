@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repair Access home page</title>
+<meta name="claude:search" content="A home page design for Repair Access, a point of sale, CRM and website platform for phone repair shops and trade sellers. Menus for the theme store, features, integrations and mobile apps open their own pages. A screen recording style demo shows the Repair Agent AI booking a repair and ordering a part from a trade supplier with live delivery tracking. Visitors can click through a working POS repair booking, watch a sample IMEI history check, browse a gallery of website themes and preview a phone lock screen widget. Teal, mint and orange-red, like a SaaS landing page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--teal:#0A4F4A;--teal2:#0B6B63;--deep:#08332F;--mint:#DDF4EC;--mint2:#C5EBDD;--or:#D9441F;--or2:#B8371A;--cream:#FFF7EC;--ink:#23403D;--mut:#4F6A66;--gold:#F5B83D;--line:#D7E6E1;--card:#fff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:'Space Grotesk',Inter,sans-serif;margin:0;line-height:1.08;color:var(--teal)}
+h2{font-size:clamp(30px,4.4vw,48px);letter-spacing:-.02em}
+h3{font-size:20px}
+p{margin:0}
+a{color:var(--teal2)}
+button{font:inherit;cursor:pointer}
+button,a,input,select{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:999px;border:0;font-weight:600;text-decoration:none;transition:transform .2s,background .2s,box-shadow .2s}
+.btn.p{background:var(--or);color:#fff;box-shadow:0 8px 20px -8px rgba(217,68,31,.7)}
+.btn.p:hover{background:var(--or2);transform:translateY(-2px)}
+.btn.g{background:#fff;color:var(--teal);box-shadow:inset 0 0 0 2px var(--teal)}
+.btn.g:hover{background:var(--teal);color:#fff}
+.btn.w{background:#fff;color:var(--teal)}
+.btn.w:hover{transform:translateY(-2px)}
+.tag{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:var(--teal2);background:var(--mint);padding:6px 12px;border-radius:999px}
+.tag.d{background:rgba(255,255,255,.1);color:var(--gold)}
+.sample{font-size:13px;color:var(--mut);margin-top:12px;text-align:center}
+.sample.d{color:#A9CFC6}
+.lead{font-size:18px;color:var(--mut);max-width:60ch}
+
+/* progress + cursor */
+#bar{position:fixed;top:0;left:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,var(--teal2),var(--or));z-index:60}
+.cur{position:fixed;top:0;left:0;pointer-events:none;z-index:70;border-radius:50%;opacity:0;transition:opacity .3s}
+#cdot{width:8px;height:8px;margin:-4px 0 0 -4px;background:var(--or)}
+#cring{width:38px;height:38px;margin:-19px 0 0 -19px;border:2px solid var(--teal2);transition:opacity .3s,width .25s,height .25s,margin .25s,background .25s,border-color .25s}
+body.hot #cring{width:64px;height:64px;margin:-32px 0 0 -32px;background:rgba(217,68,31,.12);border-color:var(--or)}
+@media(pointer:fine){body.cm .cur{opacity:1}}
+
+/* header */
+header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.9);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:border-color .3s,box-shadow .3s}
+header.sc{border-color:var(--line);box-shadow:0 6px 24px -18px rgba(8,51,47,.5)}
+.nav{display:flex;align-items:center;gap:16px;height:68px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 20px 'Space Grotesk',sans-serif;color:var(--teal);white-space:nowrap}
+.mark{width:34px;height:34px;border-radius:10px;background:var(--teal);display:grid;place-items:center;flex:none}
+.links{display:flex;align-items:center;gap:2px;margin-left:8px}
+.links>a,.ddb{color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;padding:10px 11px;border-radius:10px;position:relative;border:0;background:transparent;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;line-height:1.55}
+.links>a::after,.ddb::after{content:"";position:absolute;left:11px;right:11px;bottom:6px;height:2px;background:var(--or);transform:scaleX(0);transform-origin:0 50%;transition:transform .25s}
+.links>a:hover::after,.ddb:hover::after,.dd.open .ddb::after{transform:scaleX(1)}
+.ddb svg{transition:transform .25s;color:var(--mut)}
+.dd.open .ddb svg{transform:rotate(180deg);color:var(--or)}
+.dd{position:relative}
+.ddm{position:absolute;top:100%;left:0;margin-top:8px;width:300px;background:#fff;border-radius:20px;padding:10px;box-shadow:0 30px 60px -24px rgba(8,51,47,.45),0 0 0 1px var(--line);opacity:0;visibility:hidden;transform:translateY(-8px);transition:opacity .2s,transform .2s,visibility 0s .2s;z-index:55}
+.ddm::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px}
+.dd.open .ddm{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
+.ddm a.di{display:flex;gap:12px;align-items:flex-start;padding:10px;border-radius:14px;color:var(--ink);text-decoration:none;transition:background .15s}
+.ddm a.di:hover,.ddm a.di:focus-visible{background:var(--mint)}
+.di .dic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;flex:none;background:var(--mint);color:var(--teal2)}
+.di b{display:block;font-weight:600;color:var(--teal);font-size:15px;line-height:1.3}
+.di small{display:block;color:var(--mut);font-size:13px;line-height:1.35;margin-top:2px}
+.dd.wide .ddm{width:620px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px}
+.dd.r .ddm{left:auto;right:-120px}
+.ddh{grid-column:1/-1;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 10px 2px}
+.ddall{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px;padding:12px 14px;border-radius:14px;background:var(--cream);font-weight:600;color:var(--teal);text-decoration:none}
+.ddall:hover{background:#FCEBD3}
+.tsd{grid-column:1/-1;display:flex;gap:8px;padding:4px 4px 8px}
+.tsd input{flex:1;font:15px Inter;min-height:44px;padding:0 14px;border:1px solid #BFD3CD;border-radius:12px;color:var(--ink)}
+.tsd input:focus{outline:3px solid var(--mint2);border-color:var(--teal2)}
+.tsd .btn{min-height:44px;padding:0 16px}
+.tmini{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 4px 4px}
+.tmini button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:6px;text-align:left;color:var(--teal);font-weight:600;font-size:13px;display:flex;flex-direction:column;gap:6px;transition:border-color .2s,transform .2s}
+.tmini button:hover{border-color:var(--or);transform:translateY(-2px)}
+.tmini .scr9{aspect-ratio:9/12}
+.tchips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding:4px}
+.tchips a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--teal);font-weight:600;font-size:13px;text-decoration:none}
+.tchips a:hover{background:var(--teal);color:#fff;border-color:var(--teal)}
+.nav .sp{flex:1}
+.login{color:var(--teal);font-weight:600;text-decoration:none;padding:10px;white-space:nowrap}
+.burger{display:none;width:44px;height:44px;border:0;background:var(--mint);border-radius:12px;align-items:center;justify-content:center}
+#mnav{display:none;border-top:1px solid var(--line);padding:8px 20px 16px;max-height:calc(100vh - 68px);max-height:calc(100dvh - 68px);overflow:auto;overscroll-behavior:contain}
+#mnav>a,#mnav summary{display:flex;align-items:center;justify-content:space-between;min-height:50px;padding:12px 0;color:var(--ink);text-decoration:none;font-weight:500;border-bottom:1px solid var(--line);cursor:pointer;list-style:none}
+#mnav summary::-webkit-details-marker{display:none}
+#mnav summary svg{transition:transform .25s;color:var(--mut)}
+#mnav details[open] summary{color:var(--teal);font-weight:600;border-bottom-color:transparent}
+#mnav details[open] summary svg{transform:rotate(180deg);color:var(--or)}
+.mgrp{display:flex;flex-direction:column;gap:2px;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.mgrp a.di{display:flex;gap:12px;align-items:flex-start;padding:10px;border-radius:14px;color:var(--ink);text-decoration:none;min-height:48px}
+.mgrp a.di:active{background:var(--mint)}
+.mgrp .ddh{padding:10px 10px 2px}
+.mgrp .tsd,.mgrp .tchips,.mgrp .tmini{padding-left:0;padding-right:0}
+.mgrp .tmini{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mgrp .ddall{margin-top:8px}
+header.open #mnav{display:block}
+@media(max-width:1180px){.links,.login{display:none}.burger{display:inline-flex}.nav .btn{display:none}}
+
+/* hero */
+.hero{background:var(--mint);position:relative;overflow:hidden;padding:56px 0 80px}
+.hero::before{content:"";position:absolute;width:640px;height:640px;border-radius:50%;background:radial-gradient(circle,rgba(11,107,99,.18),transparent 65%);left:var(--hx,70%);top:var(--hy,30%);transform:translate(-50%,-50%);pointer-events:none;transition:left .4s ease-out,top .4s ease-out}
+.hgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px;align-items:center;position:relative}
+.hero h1{font-size:clamp(40px,6vw,68px);letter-spacing:-.03em;margin:18px 0 18px}
+.hero h1 .w{display:inline-block;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+.hero .lead{color:#335a55}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 24px}
+.ticks{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;font-weight:500;color:var(--teal)}
+.ticks span{display:inline-flex;align-items:center;gap:6px}
+.stage{position:relative;perspective:1400px;min-height:460px}
+.tilt{transform-style:preserve-3d;transition:transform .2s ease-out}
+.desk{background:#fff;border-radius:18px;box-shadow:0 40px 80px -30px rgba(8,51,47,.45),0 0 0 1px rgba(8,51,47,.06);overflow:hidden;animation:float 7s ease-in-out infinite}
+.dtop{display:flex;align-items:center;gap:6px;padding:10px 14px;background:#F2F7F5;border-bottom:1px solid var(--line)}
+.dtop i{width:10px;height:10px;border-radius:50%;background:#E3B6A8}.dtop i:nth-child(2){background:#F1D9A2}.dtop i:nth-child(3){background:#A9D8C6}
+.dtop b{margin-left:10px;font:500 12px Inter;color:var(--mut);background:#fff;border-radius:6px;padding:3px 10px}
+.dbody{display:grid;grid-template-columns:130px minmax(0,1fr);min-height:330px}
+.dside{background:var(--teal);color:#CFE9E2;padding:16px 10px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.dside span{padding:7px 10px;border-radius:8px}.dside span.on{background:rgba(255,255,255,.14);color:#fff;font-weight:600}
+.dmain{padding:18px;display:flex;flex-direction:column;gap:12px}
+.dstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.dstats div{background:#F6FAF8;border-radius:12px;padding:10px 12px;font-size:12px;color:var(--mut)}
+.dstats b{display:block;font:700 24px 'Space Grotesk';color:var(--teal)}
+.trow{display:flex;align-items:center;gap:10px;font-size:13px;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid var(--line);animation:slidein .6s both}
+.trow b{color:var(--teal);font-weight:600;width:44px}
+.trow .pill{margin-left:auto;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px}
+.hphone{position:absolute;right:-6px;bottom:-26px;width:190px;transform:translateZ(60px);animation:float 6s ease-in-out -2s infinite}
+.toast{position:absolute;display:flex;gap:10px;align-items:center;background:#fff;border-radius:14px;padding:10px 14px;font-size:13px;font-weight:500;box-shadow:0 18px 40px -16px rgba(8,51,47,.45);transform:translateZ(90px);animation:pop 5.4s ease-in-out infinite}
+.toast i{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;font-style:normal;color:#fff;font-weight:700}
+.t1{left:-28px;top:70px}.t2{left:24px;bottom:-14px;animation-delay:-1.8s}.t3{right:150px;top:-18px;animation-delay:-3.6s}
+@media(max-width:900px){.hgrid{grid-template-columns:minmax(0,1fr)}.stage{min-height:0;margin-top:12px}.t1{left:6px;top:-18px}.t3{display:none}.hphone{width:140px;right:-4px}.dbody{grid-template-columns:minmax(0,1fr)}.dside{display:none}}
+@media(max-width:520px){.dstats b{font-size:18px}.hphone{display:none}.t2{left:8px}}
+
+/* marquee */
+.marq{background:var(--teal);color:#DDF4EC;overflow:hidden;padding:16px 0;font:600 17px 'Space Grotesk'}
+.mtrack{display:flex;gap:48px;width:max-content;animation:marq 38s linear infinite}
+.marq:hover .mtrack{animation-play-state:paused}
+.mtrack span{display:inline-flex;align-items:center;gap:12px;white-space:nowrap}
+.mtrack span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--gold)}
+
+/* sections */
+section{padding:96px 0}
+.shead{display:flex;flex-direction:column;gap:14px;margin-bottom:40px;max-width:760px}
+.shead.c{text-align:center;align-items:center;margin-left:auto;margin-right:auto}
+.dark{background:var(--deep);color:#CFE9E2}
+.dark h2,.dark h3{color:#fff}
+.dark .lead{color:#A9CFC6}
+
+/* reveal */
+.rv{opacity:0;transform:translateY(34px);transition:opacity .8s cubic-bezier(.2,.8,.2,1),transform .8s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d,0s)}
+.rv.in{opacity:1;transform:none}
+.rv.l{transform:translateX(-40px)}.rv.r{transform:translateX(40px)}.rv.s{transform:scale(.92)}
+.rv.l.in,.rv.r.in,.rv.s.in{transform:none}
+
+/* POS demo */
+.demo{background:linear-gradient(180deg,#fff 0,#fff 30%,var(--cream) 30%)}
+.dgrid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:40px;align-items:center}
+.dsteps{list-style:none;padding:0;margin:24px 0 0;display:flex;flex-direction:column;gap:10px}
+.dsteps li{display:flex;gap:12px;align-items:center;font-weight:500;color:var(--mut);transition:color .3s}
+.dsteps li i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:#EEF4F2;color:var(--mut);transition:background .3s,color .3s;flex:none}
+.dsteps li.on{color:var(--teal)}.dsteps li.on i{background:var(--or);color:#fff}
+.dsteps li.ok i{background:var(--teal2);color:#fff}
+.term{background:#13211F;border-radius:28px;padding:14px;box-shadow:0 50px 90px -40px rgba(8,51,47,.6)}
+.scr{background:#F6FAF8;border-radius:18px;overflow:hidden;display:grid;grid-template-columns:150px minmax(0,1fr);height:560px;position:relative}
+.side{background:var(--teal);padding:16px 10px;display:flex;flex-direction:column;gap:4px}
+.side .logo{color:#fff;font-size:16px;padding:4px 8px 14px}
+.side .logo .mark{width:28px;height:28px;background:var(--or);border-radius:8px}
+.sb{display:flex;align-items:center;gap:10px;border:0;background:transparent;color:#CFE9E2;padding:10px;border-radius:10px;font-size:14px;font-weight:500;text-align:left;min-height:44px}
+.sb:hover{background:rgba(255,255,255,.08)}
+.sb.on{background:rgba(255,255,255,.16);color:#fff}
+.pane{display:flex;flex-direction:column;min-height:0}
+.ptop{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#fff;border-bottom:1px solid var(--line);min-height:62px}
+.ptop h4{font-size:18px}
+.ptop .sp{flex:1}
+.back{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--teal);flex:none}
+.pbody{flex:1;overflow:auto;padding:20px;position:relative}
+.view{animation:vin .45s cubic-bezier(.2,.8,.2,1) both}
+.prog{display:flex;gap:6px;padding:12px 20px 0}
+.prog span{flex:1;height:5px;border-radius:4px;background:#DCE8E4;position:relative;overflow:hidden}
+.prog span::after{content:"";position:absolute;inset:0;background:var(--or);transform:scaleX(0);transform-origin:0 50%;transition:transform .45s}
+.prog span.f::after{transform:scaleX(1)}
+.psearch{position:relative;margin-bottom:16px}
+.psearch input{width:100%;font:16px Inter;min-height:50px;padding:0 14px 0 44px;border:2px solid var(--teal2);border-radius:14px;background:#fff;color:var(--ink)}
+.psearch input:focus{outline:3px solid var(--mint2)}
+.psearch svg{position:absolute;left:14px;top:15px}
+.sres{display:flex;flex-direction:column;gap:6px;margin:-6px 0 16px}
+.sres .opt{min-height:48px}
+.sres p{font-size:14px;color:var(--mut);padding:6px 2px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tile{border:0;background:#fff;border-radius:18px;padding:20px;text-align:left;display:flex;flex-direction:column;gap:10px;min-height:130px;box-shadow:0 1px 0 var(--line),0 10px 24px -18px rgba(8,51,47,.4);transition:transform .2s,box-shadow .2s;position:relative;color:var(--ink)}
+.tile:hover{transform:translateY(-3px);box-shadow:0 1px 0 var(--line),0 18px 30px -18px rgba(8,51,47,.5)}
+.tile b{font:600 18px 'Space Grotesk';color:var(--teal)}
+.tile small{color:var(--mut);font-size:13px}
+.tile .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center}
+.hint{position:relative}
+.hint::before{content:"";position:absolute;inset:-4px;border-radius:22px;border:3px solid var(--or);animation:pulse 1.6s ease-out infinite;pointer-events:none}
+.hint .tapme{position:absolute;top:-12px;right:12px;background:var(--or);color:#fff;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px}
+.list{display:flex;flex-direction:column;gap:10px}
+.opt{display:flex;align-items:center;gap:14px;width:100%;border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px 16px;min-height:56px;text-align:left;color:var(--ink);transition:border-color .2s,background .2s,transform .2s}
+.opt:hover{border-color:var(--teal2);transform:translateX(3px)}
+.opt.sel{border-color:var(--or);background:#FFF4EF}
+.opt .pr{margin-left:auto;font-weight:600;color:var(--teal);white-space:nowrap}
+.opt small{color:var(--mut);font-size:13px}
+.opt .ck{width:24px;height:24px;border-radius:7px;border:2px solid #B9CFC8;display:grid;place-items:center;flex:none}
+.opt.sel .ck{background:var(--or);border-color:var(--or)}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.brand{border:1px solid var(--line);background:#fff;border-radius:16px;padding:16px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:600;color:var(--teal);min-height:104px;transition:transform .2s,border-color .2s;text-align:center;font-size:14px}
+.brand:hover{transform:translateY(-3px);border-color:var(--teal2)}
+.foot{display:flex;align-items:center;gap:12px;padding:14px 20px;background:#fff;border-top:1px solid var(--line)}
+.foot .tot{font-size:14px;color:var(--mut)}.foot .tot b{display:block;font:700 22px 'Space Grotesk';color:var(--teal)}
+.foot .btn{margin-left:auto}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.fld{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;font-size:14px;font-weight:600;color:var(--teal)}
+.fld input,.fld select{font:16px Inter;padding:12px 14px;border:1px solid #BFD3CD;border-radius:12px;min-height:48px;color:var(--ink);background:#fff}
+.fld input:focus{outline:3px solid var(--mint2);border-color:var(--teal2)}
+.days{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:0 16px;min-height:44px;font-weight:600;color:var(--teal);transition:background .2s,color .2s}
+.chip.sel{background:var(--teal);color:#fff;border-color:var(--teal)}
+.sum{background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px 16px;margin-bottom:16px}
+.sum div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #EAF1EE;font-size:14px}
+.sum div:last-child{border:0}
+.sum span{color:var(--mut)}.sum b{text-align:right;color:var(--ink)}
+.done{text-align:center;padding-top:10px}
+.done svg{width:96px;height:96px}
+.done .ring{stroke-dasharray:283;stroke-dashoffset:283;animation:draw .7s .1s forwards}
+.done .tick{stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .7s forwards}
+.done h4{font-size:26px;margin:14px 0 6px}
+.sms{margin:18px auto 0;max-width:340px;background:#E9F6F1;border-radius:18px 18px 18px 6px;padding:12px 14px;font-size:14px;text-align:left;animation:slidein .6s 1s both}
+.sms small{display:block;color:var(--mut);font-size:12px;margin-bottom:4px}
+.drow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+.ticket{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px}
+.ticket b{color:var(--teal);width:52px;flex:none}
+.ticket .pill{margin-left:auto;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.ticket.new{border-color:var(--or);animation:flash 1.8s}
+.ptoast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;animation:slidein .4s both;z-index:3;white-space:nowrap}
+@media(max-width:980px){.dgrid{grid-template-columns:minmax(0,1fr)}.dsteps{flex-direction:row;flex-wrap:wrap;gap:8px 16px}}
+@media(max-width:640px){.term{padding:8px;border-radius:20px}.scr{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;height:620px}.side{flex-direction:row;order:2;padding:6px;justify-content:space-around}.side .logo{display:none}.sb{flex-direction:column;gap:2px;font-size:11px;padding:6px}.pbody{padding:14px}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles{gap:10px}.tile{padding:14px;min-height:112px}}
+
+/* video */
+.vid{background:linear-gradient(180deg,var(--mint) 0,#fff 70%)}
+.vgrid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:40px;align-items:center}
+.scenes{list-style:none;padding:0;margin:22px 0 0;display:flex;flex-direction:column;gap:10px}
+.scenes li{display:flex;gap:12px;align-items:flex-start;color:var(--mut);font-weight:500;transition:color .3s}
+.scenes li i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:#EEF4F2;flex:none;transition:background .3s,color .3s}
+.scenes li.on{color:var(--teal)}.scenes li.on i{background:var(--or);color:#fff}
+.scenes li.ok i{background:var(--teal2);color:#fff}
+.vctl{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.laptop{position:relative}
+.lid{background:#1A1F1E;border-radius:22px 22px 8px 8px;padding:14px 14px 18px;box-shadow:0 0 0 2px #2D3533 inset,0 50px 90px -40px rgba(8,51,47,.6)}
+.cam{width:8px;height:8px;border-radius:50%;background:#33403D;margin:-6px auto 6px}
+.lscr{position:relative;overflow:hidden;border-radius:6px;background:#0E1513;aspect-ratio:16/10}
+.rec{position:absolute;left:0;top:0;width:960px;height:600px;transform-origin:0 0;transform:scale(var(--k,1));background:#F6FAF8;font-size:14px;display:flex;flex-direction:column;overflow:hidden}
+.base{height:16px;margin:0 -4%;background:linear-gradient(#C9D2D0,#9AA6A3);border-radius:0 0 18px 18px;position:relative}
+.base::after{content:"";position:absolute;left:42%;right:42%;top:0;height:6px;background:#86928F;border-radius:0 0 8px 8px}
+.osbar{height:28px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#E9EFED;border-bottom:1px solid var(--line);font-size:12px;color:var(--mut)}
+.osbar i{width:10px;height:10px;border-radius:50%;background:#E3B6A8}.osbar i:nth-child(2){background:#F1D9A2}.osbar i:nth-child(3){background:#A9D8C6}
+.osbar .u{margin-left:10px;background:#fff;border-radius:6px;padding:2px 10px}
+.recd{margin-left:auto;display:flex;align-items:center;gap:6px;font-weight:600;color:#B42318}
+.recd b{width:9px;height:9px;border-radius:50%;background:#E5372B;animation:blink 1s steps(1) infinite}
+.app{flex:1;display:grid;grid-template-columns:150px minmax(0,1fr) 300px;min-height:0}
+.vside{background:var(--teal);padding:12px 8px;display:flex;flex-direction:column;gap:3px}
+.vside .logo{color:#fff;font-size:14px;padding:2px 6px 10px}
+.vside .logo .mark{width:24px;height:24px;background:var(--or);border-radius:7px}
+.vside span{color:#CFE9E2;padding:8px 10px;border-radius:9px;font-weight:500}
+.vside span.on{background:rgba(255,255,255,.16);color:#fff}
+.vmain{display:flex;flex-direction:column;min-height:0;position:relative}
+.vtop{display:flex;align-items:center;gap:10px;padding:12px 18px;background:#fff;border-bottom:1px solid var(--line);min-height:54px}
+.vtop h4{font-size:17px}
+.vbody{flex:1;padding:16px 18px;overflow:hidden;position:relative}
+.vbody .tiles{gap:10px}.vbody .tile{min-height:96px;padding:14px}
+.vbody .grid4{gap:8px}.vbody .brand{min-height:84px;padding:10px 6px}
+.vbody .opt{min-height:44px;padding:8px 12px}
+.vbody .fld{margin-bottom:10px}.vbody .fld input{min-height:42px;padding:8px 12px}
+.vf{background:#fff;border:2px solid var(--teal2);border-radius:12px;min-height:42px;padding:9px 12px;font:15px Inter;color:var(--ink)}
+.vf:empty::before{content:attr(data-ph);color:#9AB0AB}
+.chat{background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.chead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.chead .av{width:32px;height:32px;border-radius:10px;background:var(--or);display:grid;place-items:center;flex:none}
+.chead b{display:block;color:var(--teal);font-family:'Space Grotesk'}
+.chead small{display:flex;align-items:center;gap:5px;color:var(--mut);font-size:12px}
+.chead small::before{content:"";width:7px;height:7px;border-radius:50%;background:#22A06B}
+.cmsgs{flex:1;overflow:hidden;padding:12px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px}
+.bub{max-width:88%;padding:8px 11px;border-radius:14px;font-size:13px;line-height:1.4;animation:slidein .3s both}
+.bub.me{align-self:flex-end;background:var(--teal);color:#fff;border-bottom-right-radius:4px}
+.bub.ai{align-self:flex-start;background:#EEF4F2;color:var(--ink);border-bottom-left-radius:4px}
+.bub.ai b{color:var(--teal)}
+.bub .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.bub .chips span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;color:var(--teal)}
+.bub .chips span.pk{background:var(--or);border-color:var(--or);color:#fff}
+.prov{display:flex;flex-direction:column;gap:5px;margin-top:7px}
+.prov div{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:12px}
+.prov div.pk{border-color:var(--or);background:#FFF4EF}
+.prov em{font-style:normal;color:#B7791F;font-weight:700}
+.prov b{margin-left:auto}
+.dots3{display:inline-flex;gap:3px}.dots3 i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:bounce 1s infinite}.dots3 i:nth-child(2){animation-delay:.15s}.dots3 i:nth-child(3){animation-delay:.3s}
+.cin{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+.cin div{flex:1;border:1px solid #BFD3CD;border-radius:12px;padding:8px 10px;font-size:13px;min-height:38px;color:var(--ink)}
+.cin div:empty::before{content:"Ask Repair Agent to do anything";color:#9AB0AB}
+.cin span{width:38px;height:38px;border-radius:11px;background:var(--or);display:grid;place-items:center;flex:none}
+.vcur{position:absolute;left:0;top:0;z-index:9;pointer-events:none;transition:transform .55s cubic-bezier(.4,.1,.2,1);transform:translate(560px,300px)}
+.vcur .lb{position:absolute;left:18px;top:20px;background:var(--or);color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.vcur.fast{transition-duration:.35s}
+.ripple{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid var(--or);pointer-events:none;z-index:8;animation:rip .5s ease-out forwards}
+.vhi{outline:3px solid var(--or);outline-offset:2px}
+.prov3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.pcard b{font-family:'Space Grotesk';color:var(--teal);font-size:15px}
+.pcard .st{color:#B7791F;font-weight:700}
+.pcard .pp{font:700 20px 'Space Grotesk';color:var(--ink)}
+.pcard.pk{border-color:var(--or);box-shadow:0 0 0 3px rgba(217,68,31,.15)}
+.scan2{height:4px;border-radius:4px;background:var(--mint);overflow:hidden;margin:10px 0}
+.scan2 i{display:block;height:100%;width:40%;background:var(--or);animation:scan 1s ease-in-out infinite}
+.map{position:relative;height:300px;border-radius:14px;overflow:hidden;background:#E8EFE9;border:1px solid var(--line)}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;font-size:11px;font-weight:700;color:var(--teal)}
+.pin span{background:#fff;border-radius:8px;padding:2px 7px;box-shadow:0 4px 10px -4px rgba(0,0,0,.3);white-space:nowrap;margin-bottom:3px}
+.rider{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--or);display:grid;place-items:center;box-shadow:0 0 0 6px rgba(217,68,31,.2);transition:left 4s linear,top 4s linear;z-index:2}
+.track{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:12px}
+.tsteps{list-style:none;margin:0;padding:12px;background:#fff;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.tsteps li{display:flex;gap:8px;color:var(--mut)}
+.tsteps li::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid #B9CFC8;flex:none;margin-top:3px}
+.tsteps li.ok{color:var(--ink)}.tsteps li.ok::before{background:var(--teal2);border-color:var(--teal2)}
+.tsteps li.on{color:var(--or);font-weight:600}.tsteps li.on::before{border-color:var(--or);background:#FFE1D6;animation:pulse2 1s infinite}
+.vend{position:absolute;inset:0;z-index:10;background:rgba(8,51,47,.72);display:grid;place-items:center;text-align:center;color:#fff}
+.vend[hidden]{display:none}
+.vend h3{color:#fff;font-size:30px;margin-bottom:14px}
+.cap{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(8,51,47,.88);color:#fff;font-size:14px;font-weight:600;padding:7px 14px;border-radius:10px;z-index:9;white-space:nowrap;transition:opacity .3s}
+.cap:empty{opacity:0}
+@media(max-width:980px){.vgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.lid{padding:8px 8px 12px;border-radius:14px 14px 6px 6px}.cam{display:none}}
+
+/* IMEI */
+.igrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px;align-items:center}
+.pts{list-style:none;padding:0;margin:24px 0 0;display:flex;flex-direction:column;gap:12px}
+.pts li{display:flex;gap:12px;align-items:flex-start}
+.pts li::before{content:"";flex:none;width:22px;height:22px;margin-top:2px;border-radius:50%;background:var(--or) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/14px no-repeat}
+.icard{background:#fff;color:var(--ink);border-radius:24px;padding:22px;box-shadow:0 40px 80px -30px rgba(0,0,0,.55);position:relative;overflow:hidden}
+.icard::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,0%),rgba(11,107,99,.10),transparent 60%);pointer-events:none}
+.ihead{display:flex;align-items:center;gap:10px;font:600 15px 'Space Grotesk';color:var(--teal);margin-bottom:14px}
+.ibox{display:flex;gap:10px}
+.iin{flex:1;display:flex;align-items:center;gap:10px;border:2px solid var(--teal2);border-radius:14px;padding:0 14px;min-height:54px;background:#F6FAF8}
+.iin input{border:0;background:transparent;font:600 19px 'Space Grotesk';letter-spacing:.06em;color:var(--teal);width:100%;outline:0}
+.caret{width:2px;height:24px;background:var(--or);animation:blink 1s steps(1) infinite}
+.iin:focus-within{outline:3px solid var(--gold);outline-offset:2px}
+.idev{display:flex;align-items:center;gap:12px;margin:16px 0 4px;padding:12px;border-radius:14px;background:var(--mint);opacity:0;transform:translateY(8px);transition:.5s}
+.idev b{font:600 16px 'Space Grotesk';color:var(--teal)}.idev small{display:block;color:#335a55;font-size:13px}
+.counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.cnt{border-radius:16px;padding:14px;text-align:center;opacity:0;transform:translateY(14px) scale(.96);transition:.55s cubic-bezier(.2,.8,.2,1)}
+.cnt b{display:block;font:700 40px/1 'Space Grotesk'}
+.cnt span{font-size:13px;font-weight:600}
+.cnt.a{background:#E6F0FF;color:#1D4ED8}.cnt.b{background:#DDF4EC;color:var(--teal)}.cnt.c{background:#FDE5DD;color:#8A2B12}
+.cnt.a b{color:#1D4ED8}.cnt.c b{color:var(--or2)}
+.isub{font:600 13px Inter;color:var(--mut);margin:14px 0 8px}
+.parts{display:flex;flex-wrap:wrap;gap:8px}
+.part{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;background:#F2F7F5;border:1px solid var(--line);padding:6px 10px;border-radius:999px;opacity:0;transform:scale(.8);transition:.4s}
+.tl{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.tl li{position:relative;font-size:14px;display:flex;gap:10px;opacity:0;transform:translateX(12px);transition:.45s}
+.tl li::before{content:"";position:absolute;left:-25px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px #fff}
+.tl li b{color:var(--teal);font-weight:600}.tl li span{color:var(--mut)}.tl li em{margin-left:auto;font-style:normal;color:var(--mut);font-size:13px;white-space:nowrap}
+.icard.show .idev,.icard.show .cnt,.icard.show .part,.icard.show .tl li{opacity:1;transform:none}
+.scan{height:3px;border-radius:3px;background:var(--mint);margin-top:12px;overflow:hidden;opacity:0}
+.scan i{display:block;height:100%;width:40%;background:var(--or);animation:scan 1s ease-in-out infinite}
+.icard.busy .scan{opacity:1}
+@media(max-width:900px){.igrid{grid-template-columns:minmax(0,1fr);gap:36px}}
+@media(max-width:480px){.cnt b{font-size:30px}.ibox{flex-direction:column}.tl li{flex-wrap:wrap}.tl li em{margin-left:0;width:100%}}
+
+/* website + theme store */
+.web{background:var(--cream)}
+.launch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:36px}
+.lstep{background:#fff;border-radius:18px;padding:18px 20px;display:flex;gap:14px;align-items:center;border:1px solid #F0E3CF;transition:border-color .3s,transform .3s}
+.lstep i{width:40px;height:40px;border-radius:12px;background:var(--mint);color:var(--teal);font:700 18px 'Space Grotesk';display:grid;place-items:center;flex:none;font-style:normal;transition:background .3s,color .3s}
+.lstep b{display:block;color:var(--teal);font-family:'Space Grotesk'}
+.lstep small{color:var(--mut);font-size:14px}
+.lstep.on{border-color:var(--or);transform:translateY(-3px)}.lstep.on i{background:var(--or);color:#fff}
+.wgrid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px;align-items:start}
+.brow{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 40px 70px -40px rgba(8,51,47,.55),0 0 0 1px #EADBC4}
+.bbar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#F6F1E8}
+.bbar .dots{display:flex;gap:6px}.bbar .dots i{width:10px;height:10px;border-radius:50%;background:#E0CDB0}
+.url{flex:1;display:flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;color:var(--mut);overflow:hidden;white-space:nowrap}
+.url b{color:var(--ink);font-weight:600;transition:color .3s}
+.url .lk{width:12px;height:12px;flex:none}
+.golive{border:0;background:var(--or);color:#fff;font-weight:600;font-size:13px;border-radius:999px;padding:0 14px;min-height:36px;white-space:nowrap}
+.golive.live{background:var(--teal2)}
+.site{--sb:#DDF4EC;--sf:#0A4F4A;--sa:#D9441F;--sc:#fff;background:var(--sc);transition:background .5s}
+.shd{display:flex;align-items:center;gap:12px;padding:14px 22px;color:var(--sf);font:700 16px 'Space Grotesk'}
+.snav{margin-left:auto;display:flex;gap:16px;font:500 13px Inter;opacity:.8}
+.shero{background:var(--sb);color:var(--sf);padding:34px 22px;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:center;transition:background .5s,color .5s}
+.shero h4{font-size:clamp(22px,3vw,32px);color:inherit}
+.shero p{font-size:14px;margin:10px 0 16px;opacity:.85}
+.shero .sbtn{display:inline-block;background:var(--sa);color:#fff;font-weight:600;font-size:14px;padding:10px 16px;border-radius:999px;transition:background .5s}
+.sart{aspect-ratio:1;border-radius:24px;background:var(--sa);opacity:.9;display:grid;place-items:center;transition:background .5s}
+.sserv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:18px 22px 24px}
+.sserv div{border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:12px;font-size:13px;color:var(--sf);background:rgba(255,255,255,.6)}
+.sserv b{display:block;font-family:'Space Grotesk';font-size:15px}
+.store{display:flex;flex-direction:column;gap:14px}
+.shelf{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 4px 12px;scrollbar-width:thin}
+.th{flex:0 0 220px;scroll-snap-align:start;border:2px solid transparent;background:#fff;border-radius:18px;padding:10px;text-align:left;color:var(--ink);transition:transform .25s,border-color .25s,box-shadow .25s;box-shadow:0 8px 20px -14px rgba(8,51,47,.4)}
+.th:hover{transform:translateY(-4px) rotate(-.5deg)}
+.th.sel{border-color:var(--or)}
+.th .mini{height:120px;border-radius:12px;overflow:hidden;display:grid;grid-template-rows:18px minmax(0,1fr) 30px}
+.th .mini i{display:block}
+.th .meta{display:flex;align-items:center;justify-content:space-between;padding:10px 4px 2px}
+.th .meta b{font-family:'Space Grotesk';color:var(--teal)}
+.free{font-size:12px;font-weight:700;color:var(--teal2);background:var(--mint);padding:3px 8px;border-radius:999px}
+.arrows{display:flex;gap:8px}
+.arrows button{width:44px;height:44px;border-radius:50%;border:1px solid #E3D3BA;background:#fff;color:var(--teal);display:grid;place-items:center}
+.arrows button:hover{background:var(--teal);color:#fff}
+.price{background:var(--teal);color:#DDF4EC;border-radius:18px;padding:18px 20px;font-size:15px}
+.price b{color:#fff;font:700 22px 'Space Grotesk';display:block}
+/* theme store page */
+.tsx{position:fixed;inset:0;z-index:65;background:var(--cream);display:flex;flex-direction:column}
+.tsx[hidden]{display:none}
+body.lock{overflow:hidden}
+.thead{background:#fff;border-bottom:1px solid #F0E3CF}
+.thead .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:16px;padding-bottom:16px}
+.thead small{display:block;color:var(--mut);font-size:14px;margin-top:4px}
+.thead h3{font-size:26px}
+.tfil{background:#fff;border-bottom:1px solid #F0E3CF}
+.tfil .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-top:12px;padding-bottom:12px}
+.tsearch{font:16px Inter;padding:0 14px;min-height:48px;border:1px solid #BFD3CD;border-radius:12px;color:var(--ink);background:#fff;flex:1 1 260px}
+.tsearch:focus{outline:3px solid var(--mint2);border-color:var(--teal2)}
+.tfil .days{flex-wrap:nowrap;overflow-x:auto;margin:0;scrollbar-width:none;padding:2px}
+.tfil .chip{white-space:nowrap;min-height:40px;flex:none}
+.tbody{flex:1;overflow:auto}
+.tbody .wrap{padding-top:22px;padding-bottom:40px}
+.tcount{font-size:14px;color:var(--mut);margin-bottom:16px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:26px 22px}
+.tcard{display:flex;flex-direction:column;gap:10px}
+.tphone{display:block;border:0;padding:9px;background:#1C2B29;border-radius:34px;box-shadow:0 30px 50px -30px rgba(8,51,47,.6);transition:transform .3s,box-shadow .3s;position:relative;width:100%;max-width:290px;margin:0 auto}
+.tphone:hover{transform:translateY(-6px);box-shadow:0 40px 60px -30px rgba(8,51,47,.7)}
+.tphone .open{position:absolute;left:50%;bottom:22px;transform:translate(-50%,8px);opacity:0;background:var(--or);color:#fff;font-weight:600;font-size:13px;padding:8px 14px;border-radius:999px;transition:.25s;white-space:nowrap}
+.tphone:hover .open,.tphone:focus-visible .open{opacity:1;transform:translate(-50%,0)}
+.scr9{border-radius:26px;overflow:hidden;aspect-ratio:9/19;display:flex;flex-direction:column;font-family:Inter;text-align:left;position:relative}
+.scr9 .sb9{height:8%;display:flex;align-items:center;justify-content:center}
+.scr9 .sb9 i{width:30%;height:38%;border-radius:999px;background:#000;opacity:.9}
+.scr9 .h9{display:flex;align-items:center;gap:6px;padding:0 9%;height:7%;font:700 13px 'Space Grotesk'}
+.scr9 .h9 span{width:16px;height:16px;border-radius:5px}
+.scr9 .h9 em{margin-left:auto;width:16px;height:10px;border-top:2px solid currentColor;border-bottom:2px solid currentColor;opacity:.7}
+.scr9 .hero9{padding:9%;display:flex;flex-direction:column;gap:8px}
+.scr9 .hero9 b{font:700 20px/1.1 'Space Grotesk'}
+.scr9 .hero9 small{font-size:11px;opacity:.8}
+.scr9 .hero9 .bt{align-self:flex-start;font-size:11px;font-weight:700;color:#fff;padding:7px 12px;border-radius:999px}
+.scr9 .g9{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:0 9% 9%}
+.scr9 .g9 div{border-radius:10px;padding:8px;font-size:10px;line-height:1.3;background:rgba(255,255,255,.65);border:1px solid rgba(0,0,0,.06)}
+.scr9 .g9 div i{display:block;height:34px;border-radius:7px;margin-bottom:6px;opacity:.85}
+.scr9 .g9 div b{display:block;font-size:11px}
+.tmeta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+.tmeta b{font:600 17px 'Space Grotesk';color:var(--teal)}
+.ttags{font-size:13px;color:var(--mut);padding:0 4px}
+.tacts{display:flex;gap:8px;padding:0 4px}
+.tacts .btn{min-height:40px;flex:1;padding:0 12px;font-size:14px}
+.prem{font-size:12px;font-weight:700;color:#6B4A0E;background:#FFF1D6;padding:3px 8px;border-radius:999px}
+.tview{position:fixed;inset:0;z-index:80;background:rgba(8,51,47,.6);display:flex;flex-direction:column}
+.tview[hidden]{display:none}
+.tvbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#fff}
+.tvbar b{color:var(--teal);font-family:'Space Grotesk'}
+.tvbar small{color:var(--mut)}
+.tvbar .sp{flex:1}
+.tview iframe{flex:1;border:0;background:#fff;width:100%}
+@media(max-width:640px){.thead h3{font-size:22px}.tgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 12px}.tphone{padding:6px;border-radius:24px}.scr9{border-radius:19px}.scr9 .hero9 b{font-size:14px}.scr9 .g9 div{font-size:8px}.scr9 .g9 div i{height:20px}.tacts{flex-direction:column}}
+@media(max-width:980px){.wgrid{grid-template-columns:minmax(0,1fr)}.launch{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.shero{grid-template-columns:minmax(0,1fr)}.sart{display:none}.sserv{grid-template-columns:minmax(0,1fr)}.snav{display:none}}
+
+/* features */
+.fgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.fc{position:relative;background:#fff;border-radius:22px;padding:22px;border:1px solid var(--line);overflow:hidden;transition:transform .3s,box-shadow .3s}
+.fc::before{content:"";position:absolute;inset:0;background:radial-gradient(300px circle at var(--mx,-100px) var(--my,-100px),rgba(217,68,31,.10),transparent 60%);pointer-events:none}
+.fc:hover{transform:translateY(-6px);box-shadow:0 30px 50px -30px rgba(8,51,47,.45)}
+.fc h3{margin:18px 0 8px}
+.fc p{color:var(--mut);font-size:15px}
+.fc .more{display:inline-flex;margin-top:12px;font-weight:600;color:var(--or);text-decoration:none;position:relative;z-index:1}
+.fc .more:hover{text-decoration:underline}
+.fv{height:170px;border-radius:16px;background:#F3F8F6;padding:14px;display:flex;flex-direction:column;gap:8px;justify-content:center;overflow:hidden}
+.mrow{display:flex;align-items:center;gap:8px;background:#fff;border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 1px 0 var(--line)}
+.mrow b{color:var(--teal)}.mrow .pill{margin-left:auto;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
+.fc:hover .mrow{animation:nudge .6s both}.fc:hover .mrow:nth-child(2){animation-delay:.08s}.fc:hover .mrow:nth-child(3){animation-delay:.16s}
+.bars{display:flex;flex-direction:column;gap:9px}
+.bars div{display:grid;grid-template-columns:90px minmax(0,1fr) 28px;gap:8px;align-items:center;font-size:12px}
+.bars span{height:10px;border-radius:6px;background:#E2ECE8;overflow:hidden}
+.bars span i{display:block;height:100%;border-radius:6px;background:var(--teal2);width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.bars span i.lo{background:var(--or)}
+.in .bars span i{width:var(--w)}
+.sw{display:flex;flex-direction:column;gap:6px}
+.sw label{display:flex;align-items:center;justify-content:space-between;background:#fff;border-radius:10px;padding:4px 10px;font-size:13px;font-weight:500;min-height:36px;cursor:pointer}
+.tg{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:999px;background:#C9D8D3;position:relative;cursor:pointer;transition:background .25s;margin:0}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .25s}
+.tg:checked{background:var(--teal2)}.tg:checked::after{transform:translateX(16px)}
+.posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:100%}
+.posts div{border-radius:12px;padding:10px;font-size:11px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;transition:transform .4s}
+.fc:hover .posts div:nth-child(1){transform:rotate(-4deg) translateY(-4px)}.fc:hover .posts div:nth-child(3){transform:rotate(4deg) translateY(-4px)}
+.posts b{font:600 13px 'Space Grotesk'}
+.receipt{background:#fff;border-radius:12px;padding:12px;font-size:12px;display:flex;flex-direction:column;gap:5px;box-shadow:0 1px 0 var(--line)}
+.receipt div{display:flex;justify-content:space-between}
+.receipt .t{border-top:1px dashed #BFD3CD;padding-top:6px;font-weight:700;color:var(--teal)}
+.paid{align-self:flex-start;background:var(--teal2);color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;transform:rotate(-6deg)}
+.link2{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);align-items:center;gap:6px;height:100%}
+.link2 div{background:#fff;border-radius:12px;padding:10px;font-size:12px;text-align:center;box-shadow:0 1px 0 var(--line)}
+.link2 div b{display:block;font-family:'Space Grotesk';color:var(--teal);font-size:14px}
+.flow{height:4px;border-radius:4px;background:repeating-linear-gradient(90deg,var(--or) 0 8px,transparent 8px 14px);background-size:28px 4px;animation:dash 1s linear infinite}
+@media(max-width:980px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+
+/* integrations */
+.intg{background:#F3F8F6}
+.igrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.icat{display:flex;flex-direction:column;gap:12px;background:#fff;border-radius:20px;padding:20px;border:1px solid var(--line);text-decoration:none;color:var(--ink);transition:transform .25s,box-shadow .25s,border-color .25s}
+.icat:hover{transform:translateY(-4px);border-color:var(--teal2);box-shadow:0 24px 40px -28px rgba(8,51,47,.5)}
+.icat .ih{display:flex;align-items:center;gap:12px}
+.icat .ih i{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;font-style:normal}
+.icat b{font:600 18px 'Space Grotesk';color:var(--teal);display:block}
+.icat small{color:var(--mut);font-size:13px}
+.lgs{display:flex;flex-wrap:wrap;gap:6px}
+.lg{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink);background:#F6FAF8;border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 4px}
+.lg u{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:700;text-decoration:none;flex:none}
+.icat .go{margin-top:auto;font-weight:600;color:var(--or);font-size:14px}
+.ibar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:28px}
+.ibar p{color:var(--mut)}
+
+/* pages */
+#pg[hidden]{display:none}
+.pghero{background:var(--mint);padding:40px 0 64px;position:relative;overflow:hidden}
+.pghero::after{content:"";position:absolute;width:420px;height:420px;border-radius:50%;border:60px solid rgba(11,107,99,.07);right:-120px;top:-140px}
+.crumb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--mut);margin-bottom:22px}
+.crumb a{color:var(--teal2);font-weight:600;text-decoration:none}
+.crumb a:hover{text-decoration:underline}
+.pgh{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:40px;align-items:center;position:relative;z-index:1}
+.pgh h1{font-size:clamp(34px,5vw,56px);letter-spacing:-.03em;margin:16px 0 14px}
+.pgvis{background:#fff;border-radius:24px;padding:22px;box-shadow:0 40px 70px -40px rgba(8,51,47,.55);display:flex;flex-direction:column;gap:10px}
+.pgvis .vrow{display:flex;align-items:center;gap:10px;background:#F6FAF8;border-radius:12px;padding:10px 12px;font-size:14px}
+.pgvis .vrow i{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;font-style:normal;color:#fff;font-weight:700;font-size:13px}
+.pgvis .vrow b{color:var(--teal)}
+.pgvis .vrow em{margin-left:auto;font-style:normal;font-size:12px;font-weight:600;color:var(--mut)}
+.pgpts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.pgpt{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;gap:14px}
+.pgpt i{width:40px;height:40px;border-radius:12px;background:var(--mint);color:var(--teal2);display:grid;place-items:center;flex:none;font-style:normal;font:700 16px 'Space Grotesk'}
+.pgpt b{display:block;font:600 18px 'Space Grotesk';color:var(--teal);margin-bottom:4px}
+.pgpt p{color:var(--mut);font-size:15px}
+.ilist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.iitem{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.iitem .ih{display:flex;align-items:center;gap:10px}
+.iitem .ih u{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:700;text-decoration:none;flex:none}
+.iitem b{font:600 17px 'Space Grotesk';color:var(--teal)}
+.iitem p{font-size:14px;color:var(--mut)}
+.iitem .cnt2{font-size:12px;font-weight:600;color:var(--teal2);background:var(--mint);border-radius:999px;padding:3px 9px;align-self:flex-start}
+.rel{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.rel a{display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;text-decoration:none;color:var(--ink);transition:border-color .2s,transform .2s}
+.rel a:hover{border-color:var(--or);transform:translateY(-3px)}
+.rel a b{color:var(--teal);font-family:'Space Grotesk'}
+.rel a small{color:var(--mut);font-size:13px}
+.pgsec{padding:64px 0}
+.pgsec.alt{background:var(--cream)}
+.pgsec h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:22px}
+.pnote{font-size:13px;color:var(--mut);margin-top:16px}
+@media(max-width:900px){.pgh{grid-template-columns:minmax(0,1fr)}.pgpts{grid-template-columns:minmax(0,1fr)}}
+
+/* mode */
+.mode{background:var(--teal);color:#DDF4EC}
+.mode h2{color:#fff}
+.mbox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center}
+.seg{display:inline-flex;background:rgba(255,255,255,.1);border-radius:999px;padding:5px;margin:24px 0}
+.seg button{border:0;background:transparent;color:#DDF4EC;font-weight:600;padding:0 22px;min-height:44px;border-radius:999px;transition:background .25s,color .25s}
+.seg button.on{background:#fff;color:var(--teal)}
+.mcard{background:#fff;color:var(--ink);border-radius:22px;padding:26px}
+.mcard h3{margin-bottom:8px}
+.mcard ul{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-direction:column;gap:10px}
+.mcard li{display:flex;gap:10px;animation:slidein .4s both}
+.mcard li::before{content:"";flex:none;width:20px;height:20px;margin-top:2px;border-radius:50%;background:var(--mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230B6B63' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/12px no-repeat}
+@media(max-width:860px){.mbox{grid-template-columns:minmax(0,1fr)}}
+
+/* wallpaper */
+.wall{background:#0E1B19;color:#CFE9E2;overflow:hidden;position:relative}
+.wall h2{color:#fff}.wall .lead{color:#A9CFC6}
+.wpg{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:56px;align-items:center}
+.phone{width:min(320px,86vw);aspect-ratio:9/19.3;margin:0 auto;border-radius:48px;padding:11px;background:#1C2B29;box-shadow:0 0 0 2px #2F4542,0 60px 90px -30px rgba(0,0,0,.8);position:relative}
+.lock{position:relative;height:100%;border-radius:38px;overflow:hidden;color:#fff;display:flex;flex-direction:column;align-items:center}
+.wp{position:absolute;inset:0;transition:opacity .8s}
+.wp svg{width:100%;height:100%;display:block}
+.island{position:relative;width:96px;height:28px;border-radius:999px;background:#000;margin-top:10px}
+.ltime{position:relative;font:600 76px/1 'Space Grotesk';letter-spacing:-.03em;margin-top:22px;text-shadow:0 2px 20px rgba(0,0,0,.2)}
+.ldate{position:relative;font-weight:600;font-size:15px;opacity:.9;margin-top:4px}
+.wid{position:relative;width:calc(100% - 28px);margin-top:18px;border-radius:24px;padding:14px;background:rgba(255,255,255,.18);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.wtop{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;opacity:.95}
+.wtop .mark{width:20px;height:20px;border-radius:6px;background:var(--or)}
+.wtop em{margin-left:auto;font-style:normal;opacity:.75;font-weight:500}
+.wnum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 12px}
+.wnum div{background:rgba(0,0,0,.16);border-radius:12px;padding:8px;font-size:11px;opacity:.95}
+.wnum b{display:block;font:700 20px 'Space Grotesk'}
+.feed{display:flex;flex-direction:column;gap:6px;height:162px;overflow:hidden}
+.note{display:flex;gap:9px;align-items:flex-start;background:rgba(255,255,255,.9);color:#16302C;border-radius:14px;padding:8px 10px;font-size:12px;line-height:1.35;animation:drop .6s cubic-bezier(.2,.8,.2,1) both}
+.note i{width:24px;height:24px;border-radius:7px;flex:none;display:grid;place-items:center;font-style:normal;color:#fff;font-weight:700;font-size:12px}
+.note b{display:block;font-size:12px}
+.note em{margin-left:auto;font-style:normal;color:#5B726E;font-size:11px;white-space:nowrap}
+.lbot{position:absolute;bottom:16px;left:0;right:0;display:flex;justify-content:space-between;padding:0 28px}
+.lbot span{width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.25);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:grid;place-items:center}
+.picks{display:flex;gap:12px;margin:26px 0 6px;flex-wrap:wrap}
+.pick{border:2px solid transparent;background:transparent;padding:4px;border-radius:16px;color:#CFE9E2;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:600;transition:border-color .25s,transform .25s}
+.pick:hover{transform:translateY(-3px)}
+.pick.sel{border-color:var(--gold)}
+.pick span{width:64px;height:96px;border-radius:12px;display:block}
+.wfeat{list-style:none;padding:0;margin:22px 0 0;display:flex;flex-direction:column;gap:14px}
+.wfeat li{display:flex;gap:12px}
+.wfeat li i{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;flex:none}
+.wfeat b{color:#fff;display:block}
+.stores{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.store-b{display:inline-flex;align-items:center;gap:10px;background:#000;color:#fff;border:1px solid #3A4E4B;border-radius:12px;padding:8px 16px;min-height:48px;font-size:12px;line-height:1.2;text-decoration:none}
+.store-b b{display:block;font-size:16px}
+.applinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.applinks a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font-size:14px;font-weight:600;text-decoration:none;border:1px solid rgba(255,255,255,.14)}
+.applinks a:hover{background:rgba(255,255,255,.16)}
+@media(max-width:900px){.wpg{grid-template-columns:minmax(0,1fr)}}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;position:relative}
+.steps::before{content:"";position:absolute;top:30px;left:16%;right:16%;height:3px;background:var(--line)}
+.steps::after{content:"";position:absolute;top:30px;left:16%;right:16%;height:3px;background:var(--or);transform:scaleX(0);transform-origin:0 50%;transition:transform 1.6s .3s cubic-bezier(.2,.8,.2,1)}
+.steps.in::after{transform:scaleX(1)}
+.step{text-align:center;padding:0 10px;position:relative;z-index:1}
+.step i{width:62px;height:62px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;background:#fff;border:3px solid var(--or);color:var(--or);font:700 24px 'Space Grotesk';font-style:normal}
+.step p{color:var(--mut);margin-top:8px}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}.steps::before,.steps::after{display:none}}
+
+/* cta + footer */
+.cband{background:var(--or);color:#fff;border-radius:32px;padding:56px 40px;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;align-items:center;position:relative;overflow:hidden}
+.cband h2{color:#fff}
+.cband p{font-size:18px;margin-top:12px;opacity:.95}
+.cband .cta{justify-content:flex-end;margin:0}
+.cband .btn.g{background:transparent;color:#fff;box-shadow:inset 0 0 0 2px #fff}
+.cband .btn.g:hover{background:#fff;color:var(--or)}
+.cband::after{content:"";position:absolute;width:300px;height:300px;border-radius:50%;border:40px solid rgba(255,255,255,.12);right:-90px;top:-120px;animation:spin 30s linear infinite}
+@media(max-width:760px){.cband{grid-template-columns:minmax(0,1fr);padding:40px 24px}.cband .cta{justify-content:flex-start}}
+footer{background:var(--deep);color:#A9CFC6;padding:72px 0 28px;margin-top:96px}
+.fgrid2{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) minmax(0,2fr);gap:32px}
+footer h4{color:#fff;font-size:15px;margin-bottom:12px}
+footer a{color:#CFE9E2;text-decoration:none;display:block;padding:5px 0;font-size:15px}
+footer a:hover{color:#fff}
+.fbot{border-top:1px solid #1D4A45;margin-top:48px;padding-top:20px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;font-size:14px}
+.fbot div{display:flex;gap:18px}
+.fapp{background:#0C433E;border-radius:20px;padding:20px}
+.fapp p{font-size:14px;margin:6px 0 12px}
+@media(max-width:980px){.fgrid2{grid-template-columns:repeat(2,minmax(0,1fr))}.fgrid2>div:first-child,.fapp{grid-column:1/-1}}
+
+@keyframes rise{from{opacity:0;transform:translateY(40px) rotate(3deg)}}
+@keyframes float{50%{transform:translateY(-12px)}}
+@keyframes pop{0%,100%{transform:translateZ(90px) translateY(0)}50%{transform:translateZ(90px) translateY(-10px)}}
+@keyframes slidein{from{opacity:0;transform:translateY(10px)}}
+@keyframes vin{from{opacity:0;transform:translateX(24px)}}
+@keyframes drop{from{opacity:0;transform:translateY(-24px) scale(.96)}}
+@keyframes marq{to{transform:translateX(-50%)}}
+@keyframes pulse{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.08)}}
+@keyframes pulse2{50%{box-shadow:0 0 0 5px rgba(217,68,31,.2)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes blink{50%{opacity:0}}
+@keyframes scan{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+@keyframes flash{0%,40%{background:#FFF1EA}}
+@keyframes nudge{50%{transform:translateX(6px)}}
+@keyframes dash{to{background-position:28px 0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes rip{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.4)}}
+@keyframes bounce{50%{transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){
+*,*::before,*::after{animation:none!important;transition:none!important}
+html{scroll-behavior:auto}
+.rv{opacity:1;transform:none}
+.cur{display:none}
+.icard .idev,.icard .cnt,.icard .part,.icard .tl li{opacity:1;transform:none}
+.bars span i{width:var(--w)}
+.steps::after{transform:scaleX(1)}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div class="cur" id="cdot"></div><div class="cur" id="cring"></div>
+
+<header id="hdr">
+  <div class="wrap nav">
+    <a class="logo" href="#top"><span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/></svg></span>Repair Access</a>
+    <nav class="links" id="links" aria-label="Main"></nav>
+    <span class="sp"></span>
+    <a class="login" href="#top">Log in</a>
+    <a class="btn p" href="#start">Start free trial</a>
+    <button class="burger" id="burger" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0A4F4A" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+  <nav id="mnav" aria-label="Menu"></nav>
+</header>
+
+<main id="top">
+<section class="hero" id="hero">
+  <div class="wrap hgrid">
+    <div>
+      <span class="tag">Built for phone repair shops and trade</span>
+      <h1><span class="w">Fix&nbsp;it.</span> <span class="w" style="animation-delay:.12s">Sell&nbsp;it.</span><br><span class="w" style="animation-delay:.24s">Run&nbsp;it&nbsp;all</span> <span class="w" style="animation-delay:.36s">from&nbsp;one&nbsp;place.</span></h1>
+      <p class="lead rv" style="--d:.4s">Book in repairs, take payments, check any phone's history and launch your shop website, all from one POS on the counter or on your phone.</p>
+      <div class="cta rv" style="--d:.5s"><a class="btn p" href="#start">Start free trial</a><a class="btn g" href="#video">Watch Repair Agent work</a></div>
+      <div class="ticks rv" style="--d:.6s"><span>✓ Central IMEI history</span><span>✓ Website theme store</span><span>✓ Free Repair Agent AI</span><span>✓ iPhone and Android apps</span></div>
+    </div>
+    <div class="stage rv s" style="--d:.2s">
+      <div class="tilt" id="tilt">
+        <div class="desk">
+          <div class="dtop"><i></i><i></i><i></i><b>pos.yourshop.co.uk</b></div>
+          <div class="dbody">
+            <div class="dside"><span class="on">Today</span><span>Repairs</span><span>Checkout</span><span>Stock</span><span>Customers</span><span>Website</span><span>IMEI check</span></div>
+            <div class="dmain">
+              <div class="dstats"><div>Booked in<b data-count="12">12</b></div><div>Ready<b data-count="5">5</b></div><div>Takings<b data-count="1240" data-pre="£">£1240</b></div></div>
+              <div class="trow" style="animation-delay:.5s"><b>#1042</b>iPhone 13 · Screen<span class="pill" style="background:#FDE5DD;color:#8A2B12">Ready</span></div>
+              <div class="trow" style="animation-delay:.65s"><b>#1041</b>Galaxy S23 · Battery<span class="pill" style="background:#DDF4EC;color:#0A4F4A">Repairing</span></div>
+              <div class="trow" style="animation-delay:.8s"><b>#1040</b>iPad Air · Charging port<span class="pill" style="background:#FFF1D6;color:#6B4A0E">Parts ordered</span></div>
+              <div class="trow" style="animation-delay:.95s"><b>#1039</b>Pixel 8 · Back glass<span class="pill" style="background:#EEF2F1;color:#23403D">Booked in</span></div>
+            </div>
+          </div>
+        </div>
+        <svg class="hphone" viewBox="0 0 190 380" aria-hidden="true">
+          <rect x="2" y="2" width="186" height="376" rx="30" fill="#13211F"/>
+          <rect x="10" y="10" width="170" height="360" rx="24" fill="#F6FAF8"/>
+          <rect x="65" y="18" width="60" height="14" rx="7" fill="#13211F"/>
+          <rect x="10" y="40" width="170" height="60" fill="#0A4F4A"/>
+          <text x="22" y="66" fill="#fff" font-family="Space Grotesk" font-size="14" font-weight="700">Repair 1042</text>
+          <text x="22" y="86" fill="#CFE9E2" font-family="Inter" font-size="11">iPhone 13 · Screen</text>
+          <rect x="22" y="114" width="146" height="30" rx="15" fill="#FDE5DD"/>
+          <text x="95" y="133" fill="#8A2B12" font-family="Inter" font-size="11" font-weight="600" text-anchor="middle">Ready to collect</text>
+          <rect x="22" y="156" width="146" height="70" rx="12" fill="#fff" stroke="#D7E6E1"/>
+          <text x="34" y="178" fill="#4F6A66" font-family="Inter" font-size="10">Text sent to customer</text>
+          <text x="34" y="196" fill="#23403D" font-family="Inter" font-size="11">“Your phone is ready</text>
+          <text x="34" y="212" fill="#23403D" font-family="Inter" font-size="11">to collect.”</text>
+          <rect x="22" y="300" width="146" height="40" rx="20" fill="#D9441F"/>
+          <text x="95" y="325" fill="#fff" font-family="Inter" font-size="12" font-weight="600" text-anchor="middle">Take payment</text>
+        </svg>
+        <div class="toast t1"><i style="background:#0B6B63">✓</i>Repair 1042 is ready</div>
+        <div class="toast t2"><i style="background:#1D4ED8">#</i>IMEI checked: repaired 3×</div>
+        <div class="toast t3"><i style="background:#D9441F">★</i>Your website is live</div>
+      </div>
+      <p class="sample">Sample screens</p>
+    </div>
+  </div>
+</section>
+
+<div class="marq" aria-hidden="true"><div class="mtrack" id="mtrack"></div></div>
+
+<!-- demo video -->
+<section class="vid" id="video">
+  <div class="wrap vgrid">
+    <div class="rv l">
+      <span class="tag">Watch Repair Agent work</span>
+      <h2 style="margin-top:14px">Ask in the chat. Repair Agent does the clicking.</h2>
+      <p class="lead" style="margin-top:14px">A look at the POS on a shop laptop. Repair Agent books a repair in seconds, finds the part from trade suppliers, orders it with immediate delivery and tracks the rider to your shop.</p>
+      <ol class="scenes" id="scenes"></ol>
+      <div class="vctl"><button class="btn p" id="vplay">Pause</button><button class="btn g" id="vrestart">Watch again</button></div>
+    </div>
+    <div class="rv r">
+      <div class="laptop">
+        <div class="lid"><div class="cam"></div>
+          <div class="lscr" id="lscr">
+            <div class="rec" id="rec" aria-hidden="true">
+              <div class="osbar"><i></i><i></i><i></i><span class="u">pos.yourshop.co.uk</span><span class="recd"><b></b>REC <span id="vtime">00:00</span></span></div>
+              <div class="app">
+                <div class="vside"><span class="logo"><span class="mark"></span>Repair Access</span><span data-v="home">Home</span><span data-v="repairs">Repairs</span><span data-v="trade">Trade parts</span><span>Stock</span><span>Customers</span><span>Website</span></div>
+                <div class="vmain"><div class="vtop" id="vtop"></div><div class="vbody" id="vbody"></div></div>
+                <div class="chat"><div class="chead"><span class="av"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l2.2 5.3L20 9l-4.5 3.8L17 19l-5-3-5 3 1.5-6.2L4 9l5.8-.7z"/></svg></span><div><b>Repair Agent</b><small>Free AI helper, built in</small></div></div><div class="cmsgs" id="cmsgs"></div><div class="cin"><div id="cin"></div><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div></div>
+              </div>
+              <div class="vcur" id="vcur"><svg width="24" height="28" viewBox="0 0 24 28" aria-hidden="true"><path d="M2 2l18 11-8 1.6L8.6 24z" fill="#13211F" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><span class="lb">Repair Agent</span></div>
+            </div>
+            <div class="cap" id="vcap" aria-live="polite"></div>
+            <div class="vend" id="vend" hidden><div><h3>The rider is on the way to your shop</h3><button class="btn p" id="vagain">Watch again</button></div></div>
+          </div>
+        </div>
+        <div class="base"></div>
+      </div>
+      <p class="sample">A simulated screen recording with sample customers, suppliers and prices</p>
+    </div>
+  </div>
+</section>
+
+<!-- POS demo -->
+<section class="demo" id="demo">
+  <div class="wrap dgrid">
+    <div class="rv l">
+      <span class="tag">Try it yourself</span>
+      <h2 style="margin-top:14px">Book a repair in under a minute.</h2>
+      <p class="lead" style="margin-top:14px">This is the Repair Access counter screen. Search for a model, or tap <b>Repair</b>, then <b>Book a repair</b>. Pick the device, the repair and add the customer's name and phone. That's it.</p>
+      <ol class="dsteps" id="dsteps"></ol>
+      <button class="btn g" id="dreset" style="margin-top:24px">Start again</button>
+    </div>
+    <div class="rv r">
+      <div class="term">
+        <div class="scr" id="scr">
+          <nav class="side" id="side" aria-label="POS menu"></nav>
+          <div class="pane">
+            <div class="ptop" id="ptop"></div>
+            <div class="prog" id="prog"></div>
+            <div class="pbody" id="pbody" aria-live="polite"></div>
+            <div class="foot" id="pfoot" hidden></div>
+          </div>
+        </div>
+      </div>
+      <p class="sample">A demo with sample data. Nothing you type here is saved or sent.</p>
+    </div>
+  </div>
+</section>
+
+<!-- IMEI -->
+<section class="dark" id="imei">
+  <div class="wrap igrid">
+    <div class="rv l">
+      <span class="tag d">Only on Repair Access</span>
+      <h2 style="margin-top:14px">Know a phone's past before you buy, sell or fix it.</h2>
+      <p class="lead" style="margin-top:16px">Type an IMEI and see how many times the phone has been bought in, sold and repaired, which parts went in, and which repairs were done. Shops on Repair Access build the record together, so every check gets better.</p>
+      <ul class="pts">
+        <li>Spot a phone with a hidden repair history before you buy it in</li>
+        <li>Give buyers a clear record with every refurbished sale</li>
+        <li>See which parts were fitted, and when</li>
+      </ul>
+    </div>
+    <div class="rv r">
+      <div class="icard" id="icard">
+        <div class="ihead"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6B63" stroke-width="2.2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg>Central IMEI history</div>
+        <form class="ibox" id="iform">
+          <label class="iin" for="imeiIn"><input id="imeiIn" inputmode="numeric" maxlength="15" autocomplete="off" aria-label="IMEI number" placeholder="Enter a 15 digit IMEI"><span class="caret" id="caret"></span></label>
+          <button class="btn p" type="submit">Check</button>
+        </form>
+        <div class="scan"><i></i></div>
+        <div class="idev"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#0A4F4A" stroke-width="1.8" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="18" r="1"/></svg><div><b>iPhone 13 · 128GB · Midnight</b><small>First seen March 2024 · 6 events from 4 shops</small></div></div>
+        <div class="counts">
+          <div class="cnt a" style="transition-delay:.05s"><b data-n="1">0</b><span>Bought in</span></div>
+          <div class="cnt b" style="transition-delay:.15s"><b data-n="2">0</b><span>Sold</span></div>
+          <div class="cnt c" style="transition-delay:.25s"><b data-n="3">0</b><span>Repaired</span></div>
+        </div>
+        <p class="isub">Parts used</p>
+        <div class="parts" id="parts"></div>
+        <p class="isub">History</p>
+        <ul class="tl" id="tl"></ul>
+      </div>
+      <p class="sample d">Sample record. Any IMEI you type shows this same example.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Website + theme store -->
+<section class="web" id="website">
+  <div class="wrap">
+    <div class="shead rv">
+      <span class="tag">Launch your website</span>
+      <h2>Pick a theme. Your shop website builds itself.</h2>
+      <p class="lead">Choose a design from the theme store inside your POS. Your repair prices, services and stock appear on it straight away. Try it on a test address, then go live on your own domain with one button.</p>
+    </div>
+    <div class="launch" id="launch">
+      <div class="lstep rv on" style="--d:0s"><i>1</i><div><b>Pick a theme</b><small>Free standard designs to choose from</small></div></div>
+      <div class="lstep rv" style="--d:.1s"><i>2</i><div><b>Try it on a test address</b><small>testweb.yourshop.co.uk</small></div></div>
+      <div class="lstep rv" style="--d:.2s"><i>3</i><div><b>Go live</b><small>One button puts it on your domain</small></div></div>
+    </div>
+    <div class="wgrid">
+      <div class="rv l">
+        <div class="brow">
+          <div class="bbar"><span class="dots"><i></i><i></i><i></i></span><span class="url"><svg class="lk" viewBox="0 0 24 24" fill="none" stroke="#0B6B63" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b id="addr">testweb.yourshop.co.uk</b></span><button class="golive" id="golive">Go live</button></div>
+          <div class="site" id="site">
+            <div class="shd"><span class="mark" id="smark" style="width:26px;height:26px;border-radius:8px;background:var(--sa)"></span><span id="sname" style="margin:0;opacity:1;font:700 16px 'Space Grotesk'">Your Shop</span><span class="snav"><i style="font-style:normal">Repairs</i><i style="font-style:normal">Shop</i><i style="font-style:normal">Sell my device</i><i style="font-style:normal">Contact</i></span></div>
+            <div class="shero">
+              <div><h4 id="shl">Cracked screen? Fixed today.</h4><p>Book online, drop in, collect the same day. Prices shown straight from our shop.</p><span class="sbtn">Book a repair</span></div>
+              <div class="sart"><svg width="60%" viewBox="0 0 80 120" aria-hidden="true"><rect x="8" y="4" width="64" height="112" rx="12" fill="rgba(255,255,255,.9)"/><path d="M20 30l18 22-10 14 22 30" stroke="var(--sa)" stroke-width="3" fill="none"/></svg></div>
+            </div>
+            <div class="sserv"><div><b>Screen repair</b>iPhone 13 from £89</div><div><b>Battery</b>iPhone 12 from £49</div><div><b>Sell my device</b>Get a quote</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="store rv r">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <h3>Theme store</h3>
+          <div class="arrows"><button id="tprev" aria-label="Previous themes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="tnext" aria-label="Next themes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+        </div>
+        <div class="shelf" id="shelf"></div>
+        <div class="price"><b>All themes are free standard designs</b>Pick any of them with your website. Premium themes are on the way.</div>
+        <button class="btn g" data-store>Browse all themes</button>
+      </div>
+    </div>
+    <p class="sample">Sample shop and prices</p>
+  </div>
+</section>
+
+<!-- features -->
+<section id="features">
+  <div class="wrap">
+    <div class="shead c rv">
+      <span class="tag">Everything at the counter</span>
+      <h2>Everything a repair shop needs, nothing it doesn't.</h2>
+      <p class="lead">Start with a short menu. Switch on more features when you're ready, like plugins.</p>
+    </div>
+    <div class="fgrid" id="fgrid">
+      <article class="fc rv" style="--d:0s">
+        <div class="fv">
+          <div class="mrow"><b>#1043</b>iPhone 14 · Screen<span class="pill" style="background:#EEF2F1">Booked in</span></div>
+          <div class="mrow"><b>#1042</b>iPhone 13 · Screen<span class="pill" style="background:#FDE5DD;color:#8A2B12">Ready</span></div>
+          <div class="mrow"><b>#1041</b>Galaxy S23 · Battery<span class="pill" style="background:#DDF4EC">Repairing</span></div>
+        </div>
+        <h3>Repairs and tickets</h3><p>Book in a device, fault and quote in seconds, then track every job to collection.</p><a class="more" href="#/features/repairs">More about repairs</a>
+      </article>
+      <article class="fc rv" style="--d:.1s">
+        <div class="fv"><div class="receipt"><span class="paid">Paid</span><div><span>Screen repair</span><span>£89.00</span></div><div><span>Glass protector</span><span>£9.99</span></div><div><span>USB-C cable</span><span>£7.99</span></div><div class="t"><span>Total, card</span><span>£106.98</span></div></div></div>
+        <h3>One checkout</h3><p>Take payment for repairs, accessories and devices at one till.</p><a class="more" href="#/features/checkout">More about checkout</a>
+      </article>
+      <article class="fc rv" style="--d:.2s">
+        <div class="fv"><div class="bars">
+          <div><span>13 screens</span><span><i style="--w:82%"></i></span><b>18</b></div>
+          <div><span>13 batteries</span><span><i class="lo" style="--w:12%"></i></span><b>2</b></div>
+          <div><span>S23 screens</span><span><i style="--w:55%"></i></span><b>11</b></div>
+          <div><span>USB-C ports</span><span><i style="--w:70%"></i></span><b>14</b></div>
+        </div></div>
+        <h3>Stock that warns you</h3><p>Know what parts and devices you have. Low stock shows in orange before you run out.</p><a class="more" href="#/features/stock">More about stock</a>
+      </article>
+      <article class="fc rv" style="--d:0s">
+        <div class="fv"><div class="link2"><div><b>Retail</b>Walk-in customers</div><span class="flow"></span><div><b>Trade</b>Business buyers</div></div></div>
+        <h3>Retail and trade connected</h3><p>Both sides in one system, with stock and devices tracked as they move between them.</p><a class="more" href="#/features/trade">More about retail and trade</a>
+      </article>
+      <article class="fc rv" style="--d:.1s">
+        <div class="fv"><div class="posts"><div style="background:#1877F2"><b>Facebook</b>Screens fixed same day</div><div style="background:#C13584"><b>Instagram</b>New in: refurbished iPhone 13</div><div style="background:#0B6B63"><b>Google</b>4 new reviews</div></div></div>
+        <h3>Marketing built in</h3><p>Connect Facebook, Instagram, Google Business Profile and Google Ads. Repair Agent can help write your posts.</p><a class="more" href="#/features/marketing">More about marketing</a>
+      </article>
+      <article class="fc rv" style="--d:.2s">
+        <div class="fv"><div class="sw">
+          <label>Appointments<input type="checkbox" class="tg" id="sw1" checked></label>
+          <label>Trade buying<input type="checkbox" class="tg" id="sw2"></label>
+          <label>Customer texts<input type="checkbox" class="tg" id="sw3" checked></label>
+          <label>Live chat<input type="checkbox" class="tg" id="sw4"></label>
+        </div></div>
+        <h3>Feature manager</h3><p>Turn features on and off like plugins, so your menu only shows what you use. Try the switches.</p><a class="more" href="#/features/manager">More about the feature manager</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- integrations -->
+<section class="intg" id="integrations">
+  <div class="wrap">
+    <div class="shead rv">
+      <span class="tag">Integrations</span>
+      <h2>Works with the tools your shop already uses.</h2>
+      <p class="lead">Card terminals, accounting, marketplaces, parts suppliers, texts and more. Every integration the top repair and retail POS systems offer, in one place.</p>
+    </div>
+    <div class="igrid2" id="igrid2"></div>
+    <div class="ibar"><p id="icount"></p><a class="btn g" href="#/integrations">See all integrations</a></div>
+  </div>
+</section>
+
+<!-- retail / trade -->
+<section class="mode" id="modes">
+  <div class="wrap mbox">
+    <div class="rv l">
+      <h2>Retail, Trade or Both. You choose at sign-up.</h2>
+      <p class="lead" style="color:#CFE9E2;margin-top:14px">Repair Access sets up the right menu for how you sell, and you can change it later.</p>
+      <div class="seg" id="seg" role="group" aria-label="Choose how you sell"></div>
+    </div>
+    <div class="mcard rv r" id="mcard" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- wallpaper -->
+<section class="wall" id="wallpaper">
+  <div class="wrap wpg">
+    <div class="rv l">
+      <span class="tag d">Your shop on your lock screen</span>
+      <h2 style="margin-top:14px">Set the Repair Access wallpaper and see your shop at a glance.</h2>
+      <p class="lead" style="margin-top:16px">Pick a wallpaper in the app and your lock screen shows today's numbers and your latest shop notifications. No unlocking, no digging through apps.</p>
+      <div class="picks" id="picks" role="group" aria-label="Choose a wallpaper"></div>
+      <ul class="wfeat">
+        <li><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F5B83D" stroke-width="2.2" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></i><div><b>Today's numbers</b>Repairs booked, ready to collect and takings, kept up to date.</div></li>
+        <li><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F5B83D" stroke-width="2.2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg></i><div><b>Only shop news</b>Repairs ready, trade orders, bookings and low stock. Nothing else.</div></li>
+        <li><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F5B83D" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></i><div><b>Repair Agent, free and built in</b>Ask the app how to do anything, from adding a price to setting up your website.</div></li>
+      </ul>
+      <div class="applinks" id="applinks"></div>
+      <div class="stores">
+        <span class="store-b"><svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16 2c0 2-1.5 3.5-3.4 3.4C12.4 3.5 14 2 16 2zM19 17c-1 2-2 4-3.6 4-1.5 0-2-.9-3.6-.9s-2.1.9-3.5.9C6.6 21 4 16.7 4 12.9 4 9.5 6.2 7.7 8.3 7.7c1.4 0 2.4.9 3.5.9 1 0 2.3-1 3.9-.9 1.2 0 2.7.6 3.6 1.9-3 1.8-2.6 6 0 7.4z"/></svg><span>Coming soon on the<b>App Store</b></span></span>
+        <span class="store-b"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l10 9-10 9z" fill="#34A853"/><path d="M4 3l13 7.5L14 12z" fill="#FBBC04"/><path d="M4 21l13-7.5L14 12z" fill="#EA4335"/><path d="M17 10.5l3 1.5-3 1.5-3-1.5z" fill="#4285F4"/></svg><span>Coming soon on<b>Google Play</b></span></span>
+      </div>
+    </div>
+    <div class="rv s">
+      <div class="phone">
+        <div class="lock">
+          <div class="wp" id="wp"></div>
+          <div class="island"></div>
+          <div class="ldate" id="ldate" style="margin-top:22px">Thursday 18 December</div>
+          <div class="ltime" id="ltime" style="margin-top:2px">9:41</div>
+          <div class="wid">
+            <div class="wtop"><span class="mark"></span>Repair Access<em>Today</em></div>
+            <div class="wnum"><div>Booked<b>12</b></div><div>Ready<b>5</b></div><div>Takings<b>£1,240</b></div></div>
+            <div class="feed" id="feed" aria-live="off"></div>
+          </div>
+          <div class="lbot"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M9 2h6l-1 7h3l-7 13 1-9H8z"/></svg></span><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l2-3h4l2 3"/></svg></span></div>
+        </div>
+      </div>
+      <p class="sample d">Sample lock screen</p>
+    </div>
+  </div>
+</section>
+
+<!-- how it works -->
+<section id="how">
+  <div class="wrap">
+    <div class="shead c rv"><h2>Open for business in three steps.</h2></div>
+    <div class="steps rv" id="steps">
+      <div class="step"><i>1</i><h3>Sign up and choose</h3><p>Pick Retail, Trade or Both. Your starter menu is set up for you.</p></div>
+      <div class="step"><i>2</i><h3>Add your prices</h3><p>Add repair prices and stock, or let Repair Agent walk you through it.</p></div>
+      <div class="step"><i>3</i><h3>Pick a theme</h3><p>Your website goes up on a test address, then live with one button.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap" id="start">
+  <div class="cband rv s">
+    <div><h2>Ready when your shop is.</h2><p>Try Repair Access free, then pick the plan that fits.</p></div>
+    <div class="cta"><a class="btn w" href="#top">Start free trial</a><a class="btn g" href="#demo">Try the POS</a></div>
+  </div>
+</div>
+</main>
+
+<div id="pg" hidden></div>
+
+<div class="tsx" id="tsx" hidden role="dialog" aria-modal="true" aria-labelledby="tsxh">
+  <div class="thead"><div class="wrap"><div><h3 id="tsxh">Theme store</h3><small>Every website theme built into the POS. Tap a theme to open it in a new tab.</small></div><button class="back" id="tsxc" aria-label="Close theme store"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+  <div class="tfil"><div class="wrap"><input class="tsearch" id="tq" type="search" placeholder="Search themes" aria-label="Search themes" autocomplete="off"><div class="days" id="tcat" role="group" aria-label="Filter by type"></div><div class="days" id="ttier" role="group" aria-label="Free or premium"></div></div></div>
+  <div class="tbody"><div class="wrap"><p class="tcount" id="tcount" aria-live="polite"></p><div class="tgrid" id="tgrid"></div></div></div>
+</div>
+
+<div class="tview" id="tview" hidden role="dialog" aria-modal="true" aria-label="Theme preview">
+  <div class="tvbar"><div><b id="tvname">Theme</b><br><small>Preview. On the real site this opens in a new tab.</small></div><span class="sp"></span><button class="back" id="tvc" aria-label="Close preview"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <iframe id="tvf" title="Theme preview"></iframe>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="fgrid2">
+      <div><a class="logo" href="#top" style="color:#fff;display:flex;padding:0"><span class="mark" style="background:var(--or)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/></svg></span>Repair Access</a><p style="margin-top:14px;max-width:30ch">The POS, CRM and website platform for phone repair shops and trade sellers.</p></div>
+      <div><h4>Product</h4><a href="#demo">POS demo</a><a href="#video">Repair Agent video</a><a href="#imei">IMEI history</a><a href="#website" data-store>Theme store</a><a href="#features">Features</a><a href="#/integrations">Integrations</a></div>
+      <div><h4>For</h4><a href="#top">Repair shops</a><a href="#top">Trade sellers</a><a href="#top">Retail and trade</a></div>
+      <div><h4>Company</h4><a href="#top">About</a><a href="#top">Contact</a><a href="#top">Book a demo</a></div>
+      <div class="fapp"><h4>Take your shop with you</h4><p>Repair Access for iPhone and Android, plus apps for your own retail and trade customers.</p><a class="store-b" style="display:inline-flex" href="#/apps/pos">See our apps</a></div>
+    </div>
+    <div class="fbot"><span>© 2026 Repair Access</span><div><a href="#top" style="padding:0">Terms</a><a href="#top" style="padding:0">Privacy</a><a href="#top" style="padding:0">Cookies</a></div></div>
+  </div>
+</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const reduce=()=>RM.matches;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const svg=(d,c='currentColor',w=20)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const chev='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const ini=n=>n.replace(/[^A-Za-z0-9 ]/g,'').split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+
+/* marquee */
+const words=['Repair tickets','Fast checkout','Central IMEI history','Website theme store','Stock and parts','Trade buying','Customer texts','Repair Agent AI','Integrations','Sell my device','Retail and trade','Lock screen widget'];
+$('#mtrack').innerHTML=[...words,...words].map(w=>`<span>${w}</span>`).join('');
+
+/* header, progress bar */
+const hdr=$('#hdr'),bar=$('#bar');
+const onScroll=()=>{const y=scrollY,h=document.documentElement.scrollHeight-innerHeight;bar.style.transform=`scaleX(${h>0?y/h:0})`;hdr.classList.toggle('sc',y>8)};
+addEventListener('scroll',onScroll,{passive:true});onScroll();
+const closeMob=()=>{hdr.classList.remove('open');$('#burger').setAttribute('aria-expanded','false')};
+$('#burger').addEventListener('click',()=>{const o=hdr.classList.toggle('open');$('#burger').setAttribute('aria-expanded',o)});
+$('#mnav').addEventListener('click',e=>{if(e.target.closest('a'))closeMob()});
+
+/* reveal on scroll */
+const countUp=el=>{const n=+el.dataset.count||+el.dataset.n,pre=el.dataset.pre||'';if(reduce()){el.textContent=pre+n.toLocaleString('en-GB');return}const t0=performance.now(),d=1100;const f=t=>{const k=Math.min(1,(t-t0)/d),v=Math.round(n*(1-(1-k)**3));el.textContent=pre+v.toLocaleString('en-GB');if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');e.target.querySelectorAll?.('[data-count]').forEach(countUp);io.unobserve(e.target)}}),{threshold:.15,rootMargin:'0px 0px -40px 0px'});
+const watchRv=root=>root.querySelectorAll('.rv,.fc').forEach(el=>io.observe(el));
+watchRv(document);
+
+/* cursor */
+const dot=$('#cdot'),ring=$('#cring');let mx=-100,my=-100,rx=-100,ry=-100,cOn=false;
+const loop=()=>{rx+=(mx-rx)*.18;ry+=(my-ry)*.18;ring.style.transform=`translate(${rx}px,${ry}px)`;if(cOn)requestAnimationFrame(loop)};
+const startCursor=()=>{if(cOn||reduce()||!matchMedia('(pointer:fine)').matches)return;cOn=true;document.body.classList.add('cm');requestAnimationFrame(loop)};
+const stopCursor=()=>{cOn=false;document.body.classList.remove('cm')};
+addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;mx=e.clientX;my=e.clientY;dot.style.transform=`translate(${mx}px,${my}px)`;startCursor();document.body.classList.toggle('hot',!!e.target.closest('a,button,label,input,.th,.tile,.opt'))});
+document.addEventListener('mouseleave',()=>document.body.classList.remove('cm'));
+document.addEventListener('mouseenter',()=>{if(cOn)document.body.classList.add('cm')});
+
+/* hero tilt + glow */
+const hero=$('#hero'),tilt=$('#tilt');
+hero.addEventListener('pointermove',e=>{if(reduce())return;const r=hero.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;hero.style.setProperty('--hx',x*100+'%');hero.style.setProperty('--hy',y*100+'%');tilt.style.transform=`rotateY(${(x-.5)*10}deg) rotateX(${(.5-y)*8}deg)`});
+hero.addEventListener('pointerleave',()=>{tilt.style.transform=''});
+
+/* card spotlights */
+$$('.fc,.icard').forEach(c=>c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();c.style.setProperty('--mx',e.clientX-r.left+'px');c.style.setProperty('--my',e.clientY-r.top+'px')}));
+
+/* ---------- Data: themes ---------- */
+const TH=[['Fresh','#DDF4EC','#0A4F4A','#D9441F','#ffffff','Cracked screen? Fixed today.'],['Bold','#1E2A44','#ffffff','#F5B83D','#141C2E','Repairs done right, done fast.'],['Clean','#F4F1EA','#3A3A3A','#0B6B63','#ffffff','Your local phone experts.'],['Sunset','#FFE3D3','#5A1E0E','#E0532B','#FFF8F3','Fixed, tested, back to you.'],['Night','#101418','#E8F0EE','#2BD4A4','#0A0D10','Screens, batteries and more.'],['Lilac','#ECE6FF','#2E1A66','#6D4AE8','#ffffff','Book your repair online.'],['Trade Desk','#E8EEF3','#1B2A3A','#0B6B63','#ffffff','Trade prices after sign-up.'],['Accessory Bar','#FFF1D6','#4A3206','#D9441F','#ffffff','Cases, chargers and screen protectors.'],['Buyback','#DDF4EC','#08332F','#B8371A','#ffffff','Sell us your old phone today.']];
+const TAGS=[['Retail'],['Retail','Sell'],['Retail','Accessories'],['Retail','Buy'],['Trade','Parts'],['Retail','Sell'],['Trade','Parts','Buy'],['Retail','Accessories'],['Buy','Sell']];
+const PREM=[['Showroom','#0E1B19','#ffffff','#F5B83D','#08332F','Refurbished phones, graded and guaranteed.','Retail,Sell,Accessories'],['Wholesale Pro','#F2F7F5','#0A4F4A','#1D4ED8','#ffffff','Bulk devices and parts for the trade.','Trade,Parts,Buy'],['Parts Hub','#FFF7EC','#5A1E0E','#D9441F','#ffffff','Screens, batteries and parts in stock.','Trade,Parts,Accessories']];
+const CATS=['All','Retail','Trade','Buy','Sell','Accessories','Parts'],TIERS=['All','Free','Premium'];
+const ALLT=[...TH.map((t,i)=>({t,i,tags:TAGS[i]||['Retail'],p:0})),...PREM.map(t=>({t,i:-1,tags:t[6].split(','),p:1}))];
+const nth=n=>`${n} theme${n===1?'':'s'}`;
+const nCat=c=>c==='All'?ALLT.length:ALLT.filter(o=>o.tags.includes(c)).length;
+const nTier=t=>ALLT.filter(o=>(t==='Premium')===!!o.p).length;
+const CARDS={Retail:['Screen repair','From £89'],Trade:['Trade prices','Sign up to see'],Buy:['Refurbished phones','Graded A to C'],Sell:['Sell my device','Instant quote'],Accessories:['Cases and chargers','In stock'],Parts:['Screens and batteries','Bulk prices']};
+const shot=o=>{const t=o.t,c=o.tags.slice(0,2).concat(o.tags.length<2?['Accessories']:[]).slice(0,2);return `<span class="scr9" style="background:${t[4]};color:${t[2]}"><span class="sb9"><i></i></span><span class="h9" style="color:${t[2]}"><span style="background:${t[3]}"></span>${esc(t[0])}<em></em></span><span class="hero9" style="background:${t[1]};color:${t[2]}"><b>${esc(t[5])}</b><small>Prices straight from the shop's POS.</small><span class="bt" style="background:${t[3]}">${o.tags.includes('Trade')?'Trade sign-up':'Book a repair'}</span></span><span class="g9" style="padding-top:9%">${c.map(k=>`<div style="color:${t[2]}"><i style="background:${t[3]}"></i><b>${CARDS[k][0]}</b>${CARDS[k][1]}</div>`).join('')}${['Sell','Accessories'].filter(k=>!c.includes(k)).slice(0,2).map(k=>`<div style="color:${t[2]}"><i style="background:${t[1]}"></i><b>${CARDS[k][0]}</b>${CARDS[k][1]}</div>`).join('')}</span></span>`};
+const themeDoc=o=>{const t=o.t,tr=o.tags.includes('Trade');const cards=[...new Set([...o.tags,'Retail','Sell','Accessories'])].slice(0,4);return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(t[0])} theme · Your Shop</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"><style>body{margin:0;font:16px/1.5 Inter,sans-serif;background:${t[4]};color:${t[2]}}a{color:inherit}h1,h2,h3{font-family:'Space Grotesk',sans-serif;margin:0;line-height:1.1}.w{max-width:1100px;margin:0 auto;padding:0 20px}.bar{background:${t[3]};color:#fff;text-align:center;font-size:14px;padding:8px}header .w{display:flex;align-items:center;gap:14px;height:70px}.lg{display:flex;align-items:center;gap:10px;font:700 22px 'Space Grotesk'}.lg i{width:30px;height:30px;border-radius:9px;background:${t[3]}}nav{margin-left:auto;display:flex;gap:20px;font-weight:600;font-size:15px}.hero{background:${t[1]};padding:72px 0}.hero h1{font-size:clamp(36px,6vw,64px);max-width:14ch}.hero p{font-size:19px;opacity:.85;margin:16px 0 26px;max-width:46ch}.b{display:inline-block;background:${t[3]};color:#fff;font-weight:600;padding:14px 24px;border-radius:999px;text-decoration:none}.b2{display:inline-block;margin-left:10px;font-weight:600;padding:14px 20px;border-radius:999px;border:2px solid currentColor;text-decoration:none}.sec{padding:60px 0}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:24px}.c{border-radius:18px;padding:20px;background:rgba(127,127,127,.08);border:1px solid rgba(127,127,127,.15)}.c i{display:block;height:120px;border-radius:12px;background:${t[1]};margin-bottom:14px}.c b{display:block;font:600 19px 'Space Grotesk'}.c span{opacity:.75}.p{font-weight:700;color:${t[3]};margin-top:8px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}.steps div{border-left:4px solid ${t[3]};padding:6px 14px}footer{background:${t[1]};padding:40px 0;font-size:14px;opacity:.95}.note{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#08332F;color:#fff;font-size:13px;padding:8px 14px;border-radius:10px}@media(max-width:700px){nav{display:none}.steps{grid-template-columns:1fr}}</style></head><body><div class="bar">${tr?'Trade prices show once your trade account is approved':'Same day repairs on most phones. Walk in or book online.'}</div><header><div class="w"><span class="lg"><i></i>Your Shop</span><nav><a>Repairs</a><a>Shop</a><a>Sell my device</a><a>${tr?'Trade sign-up':'Contact'}</a></nav></div></header><section class="hero"><div class="w"><h1>${esc(t[5])}</h1><p>${tr?'Browse every device and part. Sign up for a trade account to see prices and order in bulk.':'Book online, drop in and collect the same day. Every price comes straight from our shop POS.'}</p><a class="b">${tr?'Apply for a trade account':'Book a repair'}</a><a class="b2">${tr?'Browse parts':'See prices'}</a></div></section><section class="sec"><div class="w"><h2>${tr?'Popular with the trade':'Popular repairs'}</h2><div class="g">${(tr?[['iPhone 17 battery','Trade price after sign-up'],['iPhone 16 screen','Trade price after sign-up'],['Galaxy S25 screen','Trade price after sign-up'],['USB-C charging port','Trade price after sign-up']]:[['Screen repair','iPhone 13 from £89'],['Battery','iPhone 12 from £49'],['Charging port','From £45'],['Back glass','From £69']]).map(x=>`<div class="c"><i></i><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div></div></section><section class="sec" style="padding-top:0"><div class="w"><h2>Shop by</h2><div class="g">${cards.map(k=>`<div class="c"><b>${CARDS[k][0]}</b><span>${CARDS[k][1]}</span><div class="p">Browse</div></div>`).join('')}</div></div></section><section class="sec" style="padding-top:0"><div class="w"><h2>How it works</h2><div class="steps"><div><b>1. Book</b><br>Pick your phone and repair online.</div><div><b>2. Drop in</b><br>Bring it to the shop at a time that suits you.</div><div><b>3. Collect</b><br>We text you when it's ready.</div></div></div></section><footer><div class="w"><b>Your Shop</b> · 1 High Street · Built with the ${esc(t[0])} theme from the Repair Access theme store</div></footer><div class="note">Theme preview with sample shop details</div></body></html>`};
+
+/* ---------- Data: integrations (from the top 20 competitor research, 18 Dec 2026) ---------- */
+const INT=[
+ {k:'payments',n:'Payments and card terminals',s:'Card, contactless and online payments',c:'#0B6B63',ic:'M3 6h18v12H3zM3 10h18M7 15h3',items:[['SumUp','Card terminals and online payments',1],['Worldpay','Card terminals for UK shops',1],['Stripe','Online payments with Apple Pay, Google Pay and Klarna',7],['Square','Card readers and payments',5],['PayPal','Online and in-person payments',4],['Paymentsense','UK card terminals',3],['Dojo','UK card terminals',0],['Apple Pay and Google Pay','Phone and watch payments',2],['Klarna and Clearpay','Let customers pay in instalments',1]]},
+ {k:'accounting',n:'Accounting',s:'Sales, VAT and invoices sent to your books',c:'#1D4ED8',ic:'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',items:[['Xero','Sales, refunds and VAT sent to Xero every day',9],['QuickBooks','Sales and invoices sent to QuickBooks',8],['Sage','Daily takings sent to Sage',3],['FreeAgent','Sales and expenses for sole traders',1],['KashFlow','Invoices and takings for small UK shops',1]]},
+ {k:'ecommerce',n:'Online shops and marketplaces',s:'Sell your stock online, kept in sync',c:'#6D4AE8',ic:'M5 7h14l-1.5 9h-11zM9 7a3 3 0 0 1 6 0M9 20h.01M16 20h.01',items:[['WooCommerce','Stock and prices kept in sync with your WordPress shop',8],['Shopify','Sell online with one stock count',7],['BigCommerce','Online store sync',2],['eBay','List phones and parts on eBay',1],['Back Market','Sell refurbished phones on Back Market',0],['Amazon','List accessories on Amazon',0],['Etsy','List handmade and custom accessories',1],['OpenCart','Online store sync',1]]},
+ {k:'parts',n:'Parts suppliers and trade',s:'Order parts without leaving the POS',c:'#D9441F',ic:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',items:[['Repair Access Trade','Order from trade sellers on Repair Access with live delivery tracking',0],['MobileSentrix','Order parts, including MobileSentrix UK',1],['Injured Gadgets','Parts ordering and price lists',1],['Wholesale Gadget Parts','Parts ordering',2],['Mobile Defenders','Parts ordering',1],['Phone LCD Parts','Screens and parts ordering',1],['iFixit','Parts and repair guides',1],['Reusely','Trade-in and buyback quotes',1]]},
+ {k:'checks',n:'Device checks',s:'IMEI, blacklist and diagnostics',c:'#0A4F4A',ic:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM9 11l2 2 4-4',items:[['Central IMEI history','Built in: how often a phone was sold, bought in and repaired',0],['M360','IMEI network and blacklist check, diagnostics and data erasure',1],['CheckMEND','Lost and stolen checks for the UK',0],['PhoneCheck','Device diagnostics and certified data erasure',0]]},
+ {k:'messaging',n:'Texts, email and calls',s:'Keep customers posted automatically',c:'#B7791F',ic:'M4 5h16v11H8l-4 4z',items:[['Twilio','Text messages when a repair is ready',2],['The SMS Works','UK text messages',1],['Clickatell','Text messages',1],['WhatsApp Business','Repair updates and replies on WhatsApp',2],['Messenger and Instagram Direct','Answer messages from the POS',1],['Outlook and Office 365','Send and log email',2],['Resend','Repair and receipt emails',1],['Aircall','Calls logged against customers',1],['3CX','Phone system with caller pop-ups',1]]},
+ {k:'marketing',n:'Marketing and reviews',s:'Posts, ads and review requests',c:'#C13584',ic:'M3 11l14-6v14L3 13zM17 9h3M17 13h3',items:[['Mailchimp','Email campaigns to your customers',5],['Klaviyo','Email and text campaigns',2],['Facebook and Instagram','Post offers and new stock',2],['Google Business Profile','Posts, opening hours and review replies',0],['Google Ads','Daily ad results on your POS screen',0],['TikTok','Post short videos of repairs and stock',0],['Birdeye','Ask happy customers for a Google review',1]]},
+ {k:'shipping',n:'Shipping and delivery',s:'Labels, couriers and tracking',c:'#4F6A66',ic:'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1.5 0 1 0 0-.1',items:[['ShipStation','Shipping labels for online orders',3],['Shippo','Shipping labels and tracking',1],['ShipRush','Shipping labels',1],['Royal Mail','UK postage and tracking',0],['DPD','Next day courier labels',0],['Same-day rider','Immediate delivery between trade sellers and shops',0]]},
+ {k:'calendar',n:'Calendar and booking',s:'Bookings straight into your calendar',c:'#1877F2',ic:'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',items:[['Google Calendar','Online bookings in your Google Calendar',4],['Outlook Calendar','Online bookings in Outlook',2],['iCal','Calendar feed for any calendar app',1]]},
+ {k:'automation',n:'Automation and reports',s:'Connect anything else',c:'#23403D',ic:'M13 2L4 14h7l-1 8 9-12h-7z',items:[['Zapier','Connect thousands of apps without code',7],['Make','Visual automations',2],['n8n','Open source automations',2],['Webhooks and API','Send POS events to your own systems',0],['Power BI','Reports on your sales and repairs',1],['Looker Studio','Dashboards from your POS data',1],['AI agents (MCP)','Let AI tools like Claude read and act on your POS data',1]]}
+];
+const INTN=INT.reduce((a,c)=>a+c.items.length,0);
+const lgChip=(n,c)=>`<span class="lg"><u style="background:${c}">${esc(ini(n))}</u>${esc(n)}</span>`;
+const cntTxt=n=>n?`Offered by ${n} of the top 20`:'Extra on Repair Access';
+
+/* ---------- Data: features and apps ---------- */
+const IC={repairs:'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z',checkout:'M3 6h18v12H3zM3 10h18M7 15h3',stock:'M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8',trade:'M7 7h11l-3-3M17 17H6l3 3',marketing:'M3 11l14-6v14L3 13zM17 9h3M17 13h3',manager:'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',imei:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM9 11l2 2 4-4',modes:'M4 6h16M4 12h10M4 18h16',pos:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',retail:'M4 9l1.5-5h13L20 9M4 9h16v11H4zM9 20v-6h6v6',tradeapp:'M3 7h18v13H3zM8 7V4h8v3M3 12h18',desktop:'M3 4h18v12H3zM8 20h8M12 16v4',widget:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM9 7h6v4H9z',agent:'M12 3l2.2 5.3L20 9l-4.5 3.8L17 19l-5-3-5 3 1.5-6.2L4 9l5.8-.7z',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',store:'M4 9l1.5-5h13L20 9M4 9h16v11H4z',all:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'};
+const FEAT=[
+ {k:'repairs',n:'Repairs and tickets',s:'Book in, quote and track every job',t:'Book in a repair in under a minute, then track it to collection.',p:[['Search first','Type a model like iPhone 17 and jump straight to its repairs.'],['Step by step booking','Device type, model, repair, then just the customer\'s name and phone.'],['Job done in one tap','The booking lands in your repairs list with its quote and status.'],['Texts when ready','The customer gets a text when the repair is ready to collect.']],v:[['#1044','iPhone 17 · Battery','Booked in'],['#1043','Galaxy S25 · Screen','Repairing'],['#1042','iPad Air · Charging port','Ready']],demo:1},
+ {k:'checkout',n:'One checkout',s:'Repairs, accessories and devices at one till',t:'Take payment for repairs, accessories and devices at one till.',p:[['Card terminals','Works with SumUp and Worldpay card terminals.'],['Split and deposit','Take a deposit at booking and the rest at collection.'],['Receipts by text or email','Or print them, if your customer prefers.'],['End of day','Takings by card, cash and online, ready for your books.']],v:[['Screen repair','iPhone 13','£89'],['Tempered glass','Accessory','£12'],['Total paid','Card on SumUp','£101']]},
+ {k:'stock',n:'Stock and parts',s:'Low stock warnings before you run out',t:'Know what parts and devices you have, and order before you run out.',p:[['Low stock in orange','Parts below your level show in orange on the home screen.'],['Order from trade sellers','Repair Agent can find the part and order it with delivery.'],['Devices with IMEI','Every phone you buy in or sell is tracked by its IMEI.'],['Stock takes','Count with your phone camera and fix the differences.']],v:[['iPhone 17 battery','2 left','Low'],['iPhone 16 screen','14 in stock','OK'],['USB-C port flex','6 in stock','OK']]},
+ {k:'trade',n:'Retail and trade',s:'Both sides in one system',t:'Serve walk-in customers and trade buyers from one POS.',p:[['Trade prices','Your trade buyers see their own prices after sign-up.'],['Retail to trade jobs','Send a repair to a trade repairer and track it back.'],['One stock count','Stock moves between retail and trade without double entry.'],['Reports split','See retail and trade takings side by side.']],v:[['Retail','Walk-ins and online','62%'],['Trade','Bulk orders and repairs','38%'],['Stock moves today','Between both sides','24']]},
+ {k:'marketing',n:'Marketing',s:'Posts, ads and reviews from the POS',t:'Post offers, run ads and win reviews without leaving the POS.',p:[['Social posts','Post to Facebook and Instagram. Repair Agent can write them.'],['Google Business Profile','Update hours and reply to reviews.'],['Google Ads results','See what your ads brought in, every day.'],['Review requests','Ask happy customers for a Google review by text.']],v:[['New 5 star review','"Fixed in an hour."','Now'],['Instagram post','Black Friday screens','Scheduled'],['Google Ads','12 calls this week','+20%']]},
+ {k:'manager',n:'Feature manager',s:'Turn features on and off like plugins',t:'Turn features on and off like plugins, so your menu only shows what you use.',p:[['Starter menu','New shops start with the basics switched on.'],['Switch on when ready','Add trade, marketing or online booking when you need them.'],['Per staff member','Choose what each person can see and do.'],['Nothing lost','Switching a feature off keeps its data safe.']],v:[['Repairs','Always on','On'],['Online booking','Website slots','On'],['Trade buying','For trade sellers','Off']]}
+];
+const APPS=[
+ {k:'pos',ic:'pos',n:'POS app',s:'For owners and staff, iPhone and Android',t:'Run your shop from your phone.',p:[['Book and track repairs','The same booking flow as the counter screen.'],['Take payments','With a card terminal or tap to pay.'],['Check IMEI history','See a phone\'s full history before you buy it in.'],['Repair Agent in your pocket','Ask it to book, find parts or check stock.']],v:[['Booked today','12 repairs','+3'],['Ready to collect','5 repairs','Texted'],['Takings','£1,240','Today']]},
+ {k:'retail',ic:'retail',n:'Retail customer app',s:'Your shop\'s own branded app for your customers',t:'Give your customers your own branded app.',p:[['Your name and colours','Built from your website theme, with your logo.'],['Book and track repairs','Customers book online and see live repair status.'],['Sell my device','Customers get a quote and book a drop-off.'],['Offers and loyalty','Send offers to customers who opted in.']],v:[['Your repair','iPhone 13 screen','Ready'],['Sell my device','iPhone 14 quote','£210'],['Offer','10% off cases','This week']]},
+ {k:'trade',ic:'tradeapp',n:'Trade buyer app',s:'For the trade customers who buy from you',t:'Let your trade customers order from you on their phone.',p:[['Trade prices after sign-up','Buyers see prices once you approve their account.'],['Order in bulk','Parts and devices with stock shown live.'],['Delivery options','Collect, standard delivery or immediate delivery.'],['Live tracking','Buyers follow the rider on a map.']],v:[['Order TR-2291','iPhone 17 battery','On the way'],['Order TR-2287','20 iPhone 12 screens','Delivered'],['Credit','30 day account','£1,800']]},
+ {k:'desktop',ic:'desktop',n:'Desktop app',s:'For Windows and Mac counters',t:'The full POS on your counter computer.',p:[['Works with your hardware','Receipt printers, label printers and barcode scanners.'],['Fast at the counter','Keyboard shortcuts for busy days.'],['Same account everywhere','Phone, tablet and desktop stay in sync.'],['Updates itself','New features arrive without reinstalling.']],v:[['Receipt printer','Connected','Ready'],['Label printer','Connected','Ready'],['Barcode scanner','Connected','Ready']]},
+ {k:'widget',ic:'widget',n:'Lock screen widget',s:'Today\'s numbers on your lock screen',t:'See your shop at a glance without unlocking your phone.',p:[['Today\'s numbers','Booked, ready and takings on your lock screen.'],['Live alerts','New bookings, trade orders and low stock.'],['Shop wallpapers','Wallpapers in your shop colours.'],['iPhone and Android','Works on both.']],v:[['Booked','12','Today'],['Ready','5','Today'],['Takings','£1,240','Today']]},
+ {k:'agent',ic:'agent',n:'Repair Agent AI',s:'An AI helper that does the clicking for you',t:'Ask Repair Agent in plain words. It does the clicking.',p:[['Books repairs','"Book an iPhone 17 battery for John" and it\'s done.'],['Finds parts','Searches trade sellers and shows ratings and prices.'],['Orders with delivery','Collect, standard or immediate delivery, then tracks the rider.'],['Asks first','It checks with you before it orders or spends money.']],v:[['You','Book an iPhone 17 battery for John',''],['Repair Agent','Done. Repair #1044 is booked.','✓'],['Repair Agent','Should I order the part?','?']],demo:2}
+];
+
+/* ---------- Nav ---------- */
+const di=(href,ic,n,s,extra='')=>`<a class="di" href="${href}" ${extra}><span class="dic">${svg(IC[ic]||ic,'currentColor',18)}</span><span><b>${esc(n)}</b><small>${esc(s)}</small></span></a>`;
+const intIc=c=>`<span class="dic" style="background:${c.c}1A;color:${c.c}">${svg(c.ic,'currentColor',18)}</span>`;
+const MINI=[0,1,6,7];
+const storeMenu=()=>`<div class="ddh">Find a theme</div><form class="tsd" data-tsd><input type="search" placeholder="Search ${ALLT.length} themes" aria-label="Search themes"><button class="btn p" type="submit">Search</button></form><div class="tmini">${MINI.map(i=>{const o=ALLT[i];return `<button type="button" data-topen="${i}" aria-label="Open the ${esc(o.t[0])} theme in a new tab">${shot(o)}<span style="display:block;padding:6px 4px 2px">${esc(o.t[0])}</span></button>`}).join('')}</div><div class="ddh">Filter the store</div><div class="tchips">${CATS.slice(1).map(c=>`<a href="#website" data-store data-cat="${c}">${c} <small style="margin-left:5px;opacity:.6">${nCat(c)}</small></a>`).join('')}${TIERS.slice(1).map(t=>`<a href="#website" data-store data-tier="${t}">${t} <small style="margin-left:5px;opacity:.6">${nTier(t)}</small></a>`).join('')}</div><a class="ddall" href="#website" data-store><span><b>Open the full theme store</b><br><small>${ALLT.length} themes with large previews</small></span>${svg('M5 12h14M13 6l6 6-6 6')}</a>`;
+const featMenu=()=>FEAT.map(f=>di('#/features/'+f.k,f.k,f.n,f.s)).join('')+di('#imei','imei','Central IMEI history','A phone\'s sales and repairs across shops')+di('#modes','modes','Retail, trade or both','Pick the setup that fits your shop')+`<a class="ddall" href="#features"><span><b>See all features</b></span>${svg('M5 12h14M13 6l6 6-6 6')}</a>`;
+const appMenu=()=>APPS.map(a=>di('#/apps/'+a.k,a.ic,a.n,a.s)).join('')+`<a class="ddall" href="#/apps/pos"><span><b>All our apps</b><br><small>iPhone, Android, Windows and Mac</small></span>${svg('M5 12h14M13 6l6 6-6 6')}</a>`;
+const intMenu=()=>INT.map(c=>`<a class="di" href="#/integrations/${c.k}">${intIc(c)}<span><b>${esc(c.n)}</b><small>${c.items.slice(0,3).map(i=>esc(i[0])).join(', ')} and more</small></span></a>`).join('')+`<a class="ddall" href="#/integrations"><span><b>See all ${INTN} integrations</b><br><small>Built from what the top 20 repair POS systems offer</small></span>${svg('M5 12h14M13 6l6 6-6 6')}</a>`;
+const NAV=[['store','Theme store',storeMenu,'wide'],['feat','Features',featMenu,''],['apps','Mobile',appMenu,''],['int','Integrations',intMenu,'wide r'],['demo','Try the POS',null,'#demo']];
+$('#links').innerHTML=NAV.map(([k,n,m,c])=>m?`<div class="dd ${c}" data-dd="${k}"><button class="ddb" aria-expanded="false" aria-controls="dd-${k}">${n}${chev}</button><div class="ddm" id="dd-${k}">${m()}</div></div>`:`<a href="${c}">${n}</a>`).join('');
+$('#mnav').innerHTML=NAV.map(([k,n,m,c])=>m?`<details data-md="${k}"><summary>${n}${chev}</summary><div class="mgrp">${m()}</div></details>`:`<a href="${c}">${n}</a>`).join('')+`<a href="#top">Log in</a><a class="btn p" href="#start" style="margin-top:12px;justify-content:center">Start free trial</a>`;
+const closeDD=except=>$$('.dd.open').forEach(d=>{if(d!==except){d.classList.remove('open');d.querySelector('.ddb').setAttribute('aria-expanded','false')}});
+const openDD=d=>{closeDD(d);d.classList.add('open');d.querySelector('.ddb').setAttribute('aria-expanded','true')};
+let ddT;
+$$('.dd').forEach(d=>{
+  d.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;clearTimeout(ddT);openDD(d)});
+  d.addEventListener('pointerleave',e=>{if(e.pointerType!=='mouse')return;ddT=setTimeout(()=>{d.classList.remove('open');d.querySelector('.ddb').setAttribute('aria-expanded','false')},180)});
+  d.querySelector('.ddb').addEventListener('click',()=>{d.classList.contains('open')?closeDD():openDD(d)});
+  d.querySelector('.ddm').addEventListener('click',e=>{if(e.target.closest('a'))closeDD()});
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.dd'))closeDD()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.dd.open')){const d=$('.dd.open');closeDD();d.querySelector('.ddb').focus()}});
+$$('#mnav details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)$$('#mnav details').forEach(o=>{if(o!==d)o.open=false})}));
+
+/* ---------- Theme store ---------- */
+let sel=0,live=false,touched=false;
+const shelf=$('#shelf'),site=$('#site');
+const drawShelf=()=>{shelf.innerHTML=TH.map((t,i)=>`<button class="th ${i===sel?'sel':''}" data-th="${i}" aria-pressed="${i===sel}"><span class="mini" style="background:${t[4]}"><i style="background:${t[4]};border-bottom:1px solid rgba(0,0,0,.06)"></i><i style="background:${t[1]};display:flex;align-items:center;padding:0 12px"><span style="display:block;width:60%;height:10px;border-radius:5px;background:${t[2]};opacity:.85"></span></i><i style="display:flex;align-items:center;padding:0 12px;gap:6px"><span style="display:block;width:44px;height:14px;border-radius:7px;background:${t[3]}"></span><span style="display:block;flex:1;height:6px;border-radius:3px;background:${t[2]};opacity:.2"></span></i></span><span class="meta"><b>${t[0]}</b><span class="free">Free</span></span></button>`).join('')};
+const applyTheme=()=>{const t=TH[sel];site.style.setProperty('--sb',t[1]);site.style.setProperty('--sf',t[2]);site.style.setProperty('--sa',t[3]);site.style.setProperty('--sc',t[4]);$('#shl').textContent=t[5];$('#sname').style.color=t[2];$$('.snav i').forEach(i=>i.style.color=t[2])};
+const setLive=v=>{live=v;$('#addr').textContent=v?'yourshop.co.uk':'testweb.yourshop.co.uk';const g=$('#golive');g.textContent=v?'Live ✓':'Go live';g.classList.toggle('live',v);$$('#launch .lstep').forEach((s,i)=>s.classList.toggle('on',v?i===2:i===(sel===0&&!touched?0:1)))};
+shelf.addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;sel=+b.dataset.th;touched=true;drawShelf();applyTheme();setLive(false)});
+$('#golive').addEventListener('click',()=>setLive(!live));
+const shelfStep=d=>{const c=shelf.querySelector('.th');shelf.scrollBy({left:d*((c?.offsetWidth||220)+14),behavior:reduce()?'auto':'smooth'})};
+$('#tprev').addEventListener('click',()=>shelfStep(-1));$('#tnext').addEventListener('click',()=>shelfStep(1));
+shelf.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();shelfStep(1)}if(e.key==='ArrowLeft'){e.preventDefault();shelfStep(-1)}});
+drawShelf();applyTheme();
+
+let tc='All',tt='All',lastFocus=null;
+const tsx=$('#tsx'),tq=$('#tq'),tview=$('#tview');
+const openTheme=k=>{const o=ALLT[k];if(!o)return;const html=themeDoc(o);let w=null;try{w=window.open('','_blank')}catch(_){}if(w&&w.document){try{w.document.open();w.document.write(html);w.document.close();return}catch(_){try{w.close()}catch(__){}}}$('#tvname').textContent=o.t[0]+' theme';$('#tvf').srcdoc=html;tview.hidden=false;document.body.classList.add('lock');$('#tvc').focus()};
+const closeView=()=>{tview.hidden=true;$('#tvf').srcdoc='';if(tsx.hidden)document.body.classList.remove('lock')};
+$('#tvc').addEventListener('click',closeView);
+const drawStore=()=>{
+  const q=tq.value.trim().toLowerCase();
+  const L=ALLT.map((o,k)=>({...o,k})).filter(o=>(tc==='All'||o.tags.includes(tc))&&(tt==='All'||(tt==='Premium')===!!o.p)&&(!q||(o.t[0]+' '+o.t[5]+' '+o.tags.join(' ')+(o.p?' premium':' free')).toLowerCase().includes(q)));
+  $('#tcat').innerHTML=CATS.map(c=>`<button class="chip ${c===tc?'sel':''}" data-tc="${c}" aria-pressed="${c===tc}">${c}</button>`).join('');
+  $('#ttier').innerHTML=TIERS.map(c=>`<button class="chip ${c===tt?'sel':''}" data-tt="${c}" aria-pressed="${c===tt}">${c==='All'?'Free and premium':c}</button>`).join('');
+  $('#tcount').textContent=L.length?`${nth(L.length)}. Tap a theme to open it in a new tab.`:'No themes match. Try another word or filter.';
+  $('#tgrid').innerHTML=L.map(o=>`<div class="tcard"><button class="tphone" data-topen="${o.k}" aria-label="Open the ${esc(o.t[0])} theme in a new tab">${shot(o)}<span class="open">Open theme ↗</span></button><div class="tmeta"><b>${esc(o.t[0])}</b><span class="${o.p?'prem':'free'}">${o.p?'Premium':'Free'}</span></div><div class="ttags">${o.tags.join(' · ')}</div><div class="tacts"><button class="btn g" data-topen="${o.k}">Open theme</button>${o.p?'<button class="btn g" disabled>Coming soon</button>':`<button class="btn ${o.i===sel?'g':'p'}" data-use="${o.i}">${o.i===sel?'In use':'Use theme'}</button>`}</div></div>`).join('');
+};
+const openStore=()=>{lastFocus=document.activeElement;drawStore();tsx.hidden=false;document.body.classList.add('lock');tq.focus({preventScroll:true})};
+const closeStore=()=>{tsx.hidden=true;document.body.classList.remove('lock');lastFocus?.focus?.({preventScroll:true})};
+document.addEventListener('click',e=>{
+  const o=e.target.closest('[data-topen]');if(o&&!o.closest('#tsx')){e.preventDefault();closeDD();openTheme(+o.dataset.topen);return}
+  const a=e.target.closest('[data-store]');if(a){e.preventDefault();closeMob();closeDD();tc=a.dataset.cat||'All';tt=a.dataset.tier||'All';tq.value=a.dataset.q||'';openStore()}
+});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-tsd]');if(f){e.preventDefault();closeMob();closeDD();tc='All';tt='All';tq.value=f.querySelector('input').value;openStore()}});
+$('#tsxc').addEventListener('click',closeStore);
+tsx.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.topen){openTheme(+b.dataset.topen);return}
+  if(b.dataset.tc){tc=b.dataset.tc;drawStore();return}
+  if(b.dataset.tt){tt=b.dataset.tt;drawStore();return}
+  if(b.dataset.use){sel=+b.dataset.use;touched=true;drawShelf();applyTheme();setLive(false);closeStore();const s=shelf.querySelector('.th.sel');if(s)shelf.scrollLeft=s.offsetLeft-shelf.offsetLeft-4;showMain('website')}
+});
+tq.addEventListener('input',drawStore);
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!tview.hidden){closeView();return}if(!tsx.hidden)closeStore()});
+
+/* ---------- Integrations on the home page ---------- */
+$('#igrid2').innerHTML=INT.map(c=>`<a class="icat rv" href="#/integrations/${c.k}"><span class="ih"><i style="background:${c.c}1A;color:${c.c}">${svg(c.ic,c.c,22)}</i><span><b>${esc(c.n)}</b><small>${esc(c.s)}</small></span></span><span class="lgs">${c.items.slice(0,5).map(i=>lgChip(i[0],c.c)).join('')}${c.items.length>5?`<span class="lg">+${c.items.length-5} more</span>`:''}</span><span class="go">See ${c.items.length} integrations →</span></a>`).join('');
+$('#icount').textContent=`${INTN} integrations in ${INT.length} groups, based on what the top 20 repair shop POS systems offer.`;
+watchRv($('#igrid2'));
+$('#applinks').innerHTML=APPS.map(a=>`<a href="#/apps/${a.k}">${esc(a.n)}</a>`).join('');
+
+/* ---------- Pages (each dropdown item opens its own page) ---------- */
+const pg=$('#pg'),mainEl=$('main');
+const vis=rows=>`<div class="pgvis">${rows.map((r,i)=>`<div class="vrow"><i style="background:${['#0B6B63','#D9441F','#1D4ED8'][i%3]}">${i+1}</i><span><b>${esc(r[0])}</b><br><small style="color:var(--mut)">${esc(r[1])}</small></span><em>${esc(r[2])}</em></div>`).join('')}</div>`;
+const pts=p=>`<div class="pgpts">${p.map(x=>`<div class="pgpt"><i>${svg('M5 12l5 5 9-10','currentColor',20)}</i><div><b>${esc(x[0])}</b><p>${esc(x[1])}</p></div></div>`).join('')}</div>`;
+const rel=(list,base)=>`<div class="rel">${list.map(x=>`<a href="${base}${x.k}"><b>${esc(x.n)}</b><small>${esc(x.s)}</small></a>`).join('')}</div>`;
+const phero=(crumb,tag,h,lead,right,ctas)=>`<section class="pghero"><div class="wrap"><div class="crumb"><a href="#top">Home</a>›${crumb}</div><div class="pgh"><div><span class="tag">${tag}</span><h1>${esc(h)}</h1><p class="lead">${esc(lead)}</p><div class="cta" style="margin-top:26px">${ctas}</div></div><div>${right}</div></div></div></section>`;
+const intItems=c=>`<div class="ilist">${c.items.map(i=>`<div class="iitem"><span class="ih"><u style="background:${c.c}">${esc(ini(i[0]))}</u><b>${esc(i[0])}</b></span><p>${esc(i[1])}</p><span class="cnt2">${cntTxt(i[2])}</span></div>`).join('')}</div>`;
+const PAGE={
+  features:k=>{const f=FEAT.find(x=>x.k===k);if(!f)return null;return {title:f.n,html:phero(`<a href="#features">Features</a>›<span>${esc(f.n)}</span>`,'Feature',f.t,f.s+'.',vis(f.v),`<a class="btn p" href="#start">Start free trial</a><a class="btn g" href="${f.demo?'#demo':'#features'}">${f.demo?'Try the booking demo':'All features'}</a>`)+`<section class="pgsec"><div class="wrap"><h2>What you get</h2>${pts(f.p)}</div></section><section class="pgsec alt"><div class="wrap"><h2>More features</h2>${rel(FEAT.filter(x=>x.k!==k),'#/features/')}</div></section>`}},
+  apps:k=>{const a=APPS.find(x=>x.k===k);if(!a)return null;return {title:a.n,html:phero(`<span>Mobile</span>›<span>${esc(a.n)}</span>`,'App',a.t,a.s+'.',vis(a.v),`<a class="btn p" href="#start">Start free trial</a><a class="btn g" href="${a.demo===2?'#video':'#demo'}">${a.demo===2?'Watch Repair Agent work':'Try the POS demo'}</a>`)+`<section class="pgsec"><div class="wrap"><h2>What it does</h2>${pts(a.p)}<p class="pnote">Apps are in testing and not in the app stores yet.</p></div></section><section class="pgsec alt"><div class="wrap"><h2>Our other apps</h2>${rel(APPS.filter(x=>x.k!==k),'#/apps/')}</div></section>`}},
+  integrations:k=>{
+    if(!k)return {title:'Integrations',html:phero('<span>Integrations</span>','Integrations',`${INTN} integrations for repair shops`,'Payments, accounting, parts suppliers, device checks, messaging and more. Picked from what the top 20 repair shop POS systems offer, plus a few only we have.',`<div class="pgvis">${INT.slice(0,4).map(c=>`<div class="vrow"><i style="background:${c.c}">${svg(c.ic,'#fff',16)}</i><span><b>${esc(c.n)}</b><br><small style="color:var(--mut)">${c.items.slice(0,3).map(i=>esc(i[0])).join(', ')}</small></span><em>${c.items.length}</em></div>`).join('')}</div>`,'<a class="btn p" href="#start">Start free trial</a>')+INT.map((c,i)=>`<section class="pgsec ${i%2?'alt':''}" id="ig-${c.k}"><div class="wrap"><h2><a href="#/integrations/${c.k}" style="color:inherit;text-decoration:none">${esc(c.n)}</a></h2>${intItems(c)}</div></section>`).join('')};
+    const c=INT.find(x=>x.k===k);if(!c)return null;
+    return {title:c.n,html:phero(`<a href="#/integrations">Integrations</a>›<span>${esc(c.n)}</span>`,'Integrations',c.n,c.s+'. Connect them from Settings in your POS.',`<div class="pgvis">${c.items.slice(0,4).map(i=>`<div class="vrow"><i style="background:${c.c}">${esc(ini(i[0]))}</i><span><b>${esc(i[0])}</b><br><small style="color:var(--mut)">${esc(i[1])}</small></span><em>Connect</em></div>`).join('')}</div>`,'<a class="btn p" href="#start">Start free trial</a><a class="btn g" href="#/integrations">All integrations</a>')+`<section class="pgsec"><div class="wrap"><h2>${c.items.length} integrations</h2>${intItems(c)}</div></section><section class="pgsec alt"><div class="wrap"><h2>Other integrations</h2>${rel(INT.filter(x=>x.k!==k).map(x=>({k:x.k,n:x.n,s:x.s})),'#/integrations/')}</div></section>`}
+  }
+};
+let curPage='';
+const showMain=id=>{pg.hidden=true;pg.innerHTML='';mainEl.hidden=false;curPage='';document.title=baseTitle;if(id){const t=document.getElementById(id);if(t)requestAnimationFrame(()=>t.scrollIntoView({behavior:'auto'}))}};
+const baseTitle=document.title;
+const route=()=>{
+  const h=location.hash;
+  const m=h.match(/^#\/(features|apps|integrations)(?:\/([\w-]+))?\/?$/);
+  if(m){const r=PAGE[m[1]](m[2]||'');if(r){closeDD();closeMob();if(!tsx.hidden)closeStore();curPage=h;mainEl.hidden=true;pg.hidden=false;pg.innerHTML=r.html+`<section class="pgsec"><div class="wrap"><div class="cband"><div><h2>Ready when your shop is.</h2><p>Try Repair Access free, then pick the plan that fits.</p></div><div class="cta"><a class="btn w" href="#start">Start free trial</a><a class="btn g" href="#demo">Try the POS</a></div></div></div></section>`;document.title=r.title+' · Repair Access';scrollTo(0,0);onScroll();return}}
+  if(curPage||mainEl.hidden){const id=h.slice(1);showMain(id&&!id.startsWith('/')?id:'');if(!id)scrollTo(0,0);onScroll()}
+};
+addEventListener('hashchange',route);
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||a.hasAttribute('data-store'))return;const h=a.getAttribute('href');if(h.startsWith('#/'))return;if(mainEl.hidden){e.preventDefault();const id=h.slice(1);if(location.hash===h){showMain(id)}else{history.pushState(null,'',h);showMain(id==='top'?'':id);if(id==='top'||!id)scrollTo(0,0)}onScroll()}});
+
+/* ---------- POS demo: search first, device type, model, repair, name and phone, job done ---------- */
+const DEV={iPhone:{ic:'M16 2c0 2-1.5 3.5-3.4 3.4C12.4 3.5 14 2 16 2zM19 17c-1 2-2 4-3.6 4-1.5 0-2-.9-3.6-.9s-2.1.9-3.5.9C6.6 21 4 16.7 4 12.9 4 9.5 6.2 7.7 8.3 7.7c1.4 0 2.4.9 3.5.9 1 0 2.3-1 3.9-.9 1.2 0 2.7.6 3.6 1.9-3 1.8-2.6 6 0 7.4z',m:['iPhone 17 Pro Max','iPhone 17 Pro','iPhone 17','iPhone 16 Pro','iPhone 16','iPhone 15','iPhone 14','iPhone 13']},
+ Samsung:{ic:'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',m:['Galaxy S25 Ultra','Galaxy S25','Galaxy S24','Galaxy A56','Galaxy Z Flip7']},
+ Google:{ic:'M21 12a9 9 0 1 1-3-6.7M21 12h-9',m:['Pixel 10 Pro','Pixel 10','Pixel 9','Pixel 9a']},
+ Huawei:{ic:'M12 21c-4-3-7-7-7-11a7 7 0 0 1 14 0c0 4-3 8-7 11zM12 6v6',m:['Pura 70 Pro','P60 Pro','Nova 12']},
+ MacBook:{ic:'M4 5h16v10H4zM2 19h20',m:['MacBook Air M3','MacBook Air M2','MacBook Pro 14"','MacBook Pro 16"'],lap:1},
+ Laptops:{ic:'M3 5h18v11H3zM1 19h22',m:['Dell XPS 13','HP Spectre x360','Lenovo ThinkPad X1','Surface Laptop'],lap:1},
+ Tablets:{ic:'M5 2h14a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',m:['Galaxy Tab S10','Lenovo Tab P12','Surface Pro']},
+ iPad:{ic:'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',m:['iPad Pro 13"','iPad Air 11"','iPad 10th gen','iPad mini']}};
+const ALLM=Object.entries(DEV).flatMap(([c,d])=>d.m.map(m=>({c,m})));
+const FAULTS=[['Cracked screen',89],['Battery',49],['Charging port',45],['Back glass',69],['Rear camera',59],['Water damage check',25]];
+const LFAULTS=[['Screen',149],['Battery',99],['Keyboard',119],['Charging port',79],['Data recovery',89],['Liquid damage check',35]];
+const mult=m=>/17 Pro Max|Ultra|16"|13"/.test(m)?1.8:/17|Pixel 10|Pro 14/.test(m)?1.62:/16|S25|Pura|Pixel 9|M3|XPS|Spectre|X1|Tab S10/.test(m)?1.35:/15|S24|Air|P60|Flip|Surface/.test(m)?1.15:1;
+const faultsFor=c=>DEV[c]?.lap?LFAULTS:FAULTS;
+const priceFor=(m,p)=>Math.round(p*mult(m));
+const LIST0=[['#1044','iPhone 17 · Battery','Booked in','#EEF2F1','#23403D'],['#1043','Galaxy S25 · Cracked screen','Repairing','#DDF4EC','#0A4F4A'],['#1042','iPad Air 11" · Charging port','Ready','#FDE5DD','#8A2B12']];
+const PSTEPS=['Device','Model','Repair','Customer'];
+const fresh=()=>({v:'home',cat:'',model:'',faults:[],name:'Sam Taylor',phone:'07700 900123',q:'',booked:[]});
+let S=fresh();
+const pbody=$('#pbody'),ptop=$('#ptop'),pfoot=$('#pfoot'),prog=$('#prog');
+const ico={Home:'M3 11l9-8 9 8v10H3z',Repairs:IC.repairs,Sell:'M3 6h18v12H3zM3 10h18',Stock:IC.stock,Customers:'M16 19v-1a4 4 0 0 0-8 0v1M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6'};
+const stepIdx={home:0,repairs:1,cat:2,model:3,fault:4,cust:5,done:6};
+const pIdx={cat:0,model:1,fault:2,cust:3};
+const total=()=>S.faults.reduce((a,f)=>a+priceFor(S.model,(faultsFor(S.cat).find(x=>x[0]===f)||[0,0])[1]),0);
+const go=v=>{S.v=v;render();pbody.scrollTop=0};
+let toastT;
+const ptoast=t=>{clearTimeout(toastT);$('.ptoast')?.remove();const d=document.createElement('div');d.className='ptoast';d.textContent=t;$('#scr').appendChild(d);toastT=setTimeout(()=>d.remove(),2200)};
+const nextNo=()=>'#'+(1045+S.booked.length);
+const sbar=ph=>`<div class="psearch">${svg(IC.search,'#5E7470',20)}<input id="psq" type="search" placeholder="${ph}" aria-label="Search models" autocomplete="off" value="${esc(S.q)}"></div><div class="sres" id="psr">${sres()}</div>`;
+const sres=()=>{const q=S.q.trim().toLowerCase();if(!q)return '';const L=ALLM.filter(o=>(o.c+' '+o.m).toLowerCase().includes(q)).slice(0,5);return L.length?L.map(o=>`<button class="opt" data-pick="${esc(o.c)}|${esc(o.m)}">${svg(DEV[o.c].ic,'#0B6B63')}<span>${esc(o.m)}<br><small>${esc(o.c)}</small></span><span class="pr">${svg('M9 6l6 6-6 6','#0B6B63',18)}</span></button>`).join(''):'<p>No model matches. Try iPhone 17, Galaxy or MacBook.</p>'};
+function side(){const on=S.v==='home'?'Home':['sell','stock','cust0'].includes(S.v)?({sell:'Sell',stock:'Stock',cust0:'Customers'})[S.v]:'Repairs';$('#side').innerHTML=`<span class="logo"><span class="mark"></span>Repair Access</span>`+Object.keys(ico).map(k=>`<button class="sb ${k===on?'on':''}" data-nav="${k}">${svg(ico[k])}<span>${k}</span></button>`).join('')}
+function head(title,back){ptop.innerHTML=(back?`<button class="back" data-go="${back}" aria-label="Back">${svg('M15 6l-6 6 6 6')}</button>`:'')+`<h4>${esc(title)}</h4><span class="sp"></span>${S.v==='home'?'<span style="font-size:13px;color:var(--mut)">Thursday 18 December</span>':''}`}
+function foot(label,next,ok){pfoot.hidden=!label;if(!label)return;pfoot.innerHTML=`<div class="tot">Quote<b>£${total()}</b></div><button class="btn p" data-go="${next}" ${ok?'':'disabled'}>${label}</button>`}
+function progress(){const i=pIdx[S.v];if(i===undefined){prog.innerHTML='';prog.style.display='none';return}prog.style.display='flex';prog.innerHTML=PSTEPS.map((s,k)=>`<span class="${k<=i?'f':''}" title="${s}"></span>`).join('')}
+function steps(){const i=stepIdx[S.v]??-1;const L=['Tap Repair','Tap Book a repair','Pick the device','Pick the model','Choose the repair','Add name and phone','Tap Book repair'];$('#dsteps').innerHTML=L.map((t,n)=>{const ok=n<i||S.v==='done';return `<li class="${n===i&&S.v!=='done'?'on':ok?'ok':''}"><i>${ok?'✓':n+1}</i>${t}</li>`}).join('')}
+function render(){
+  side();progress();steps();pfoot.hidden=true;let h='';
+  if(S.v==='home'){
+    head('Good morning, Your Shop');
+    const T=[['Repair','Book in and track repairs','#FDE5DD','#D9441F',ico.Repairs,'repairs',1],['Sell','Phones and accessories','#DDF4EC','#0B6B63',ico.Sell,'sell'],['Stock','Parts and devices','#FFF1D6','#B7791F',ico.Stock,'stock'],['Customers','Look up a customer','#E6F0FF','#1D4ED8',ico.Customers,'cust0']];
+    h=sbar('Search a model, e.g. iPhone 17')+`<div class="tiles">${T.map(t=>`<button class="tile ${t[6]?'hint':''}" data-go="${t[5]}">${t[6]?'<span class="tapme">Tap here</span>':''}<span class="ic" style="background:${t[2]}">${svg(t[4],t[3],24)}</span><b>${t[0]}</b><small>${t[1]}</small></button>`).join('')}</div>
+    <div style="margin-top:16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${[['Booked in',12+S.booked.length],['Ready',5],['Takings','£1,240']].map(x=>`<div style="background:#fff;border-radius:14px;padding:12px;font-size:13px;color:var(--mut);box-shadow:0 1px 0 var(--line)">${x[0]}<b style="display:block;font:700 22px 'Space Grotesk';color:var(--teal)">${x[1]}</b></div>`).join('')}</div>`;
+  }else if(S.v==='repairs'){
+    head('Repairs','home');
+    const rows=[...S.booked.map(b=>[b.no,`${b.model} · ${b.faults[0]}${b.faults.length>1?' +'+(b.faults.length-1):''}`,'Booked in','#FFF4EF','#8A2B12',1]).reverse(),...LIST0];
+    h=sbar('Search a model to book')+`<button class="tile hint" data-go="cat" style="width:100%;min-height:0;flex-direction:row;align-items:center;margin-bottom:16px"><span class="tapme">Tap here</span><span class="ic" style="background:var(--or)">${svg('M12 5v14M5 12h14','#fff',24)}</span><span><b>Book a repair</b><br><small>New job for a walk-in or phone booking</small></span></button>
+    <p style="font-weight:600;color:var(--teal);margin-bottom:10px">Today's bookings</p><div class="list">${rows.map(r=>`<div class="ticket ${r[5]?'new':''}"><b>${esc(r[0])}</b>${esc(r[1])}<span class="pill" style="background:${r[3]};color:${r[4]}">${r[2]}</span></div>`).join('')}</div>`;
+  }else if(S.v==='cat'){
+    head('What are we fixing?','repairs');
+    h=sbar('Search all models')+`<p style="color:var(--mut);margin-bottom:12px">Or pick the device type</p><div class="grid4">${Object.keys(DEV).map(c=>`<button class="brand" data-cat="${esc(c)}">${svg(DEV[c].ic,'#0A4F4A',28)}${esc(c)}</button>`).join('')}</div>`;
+  }else if(S.v==='model'){
+    head(S.cat,'cat');
+    h=`<p style="color:var(--mut);margin-bottom:14px">Pick the model</p><div class="list">${DEV[S.cat].m.map(m=>`<button class="opt" data-model="${esc(m)}">${svg(DEV[S.cat].ic,'#0B6B63')}${esc(m)}<span class="pr">${svg('M9 6l6 6-6 6','#0B6B63',18)}</span></button>`).join('')}</div>`;
+  }else if(S.v==='fault'){
+    head(`What's wrong with the ${S.model}?`,'model');
+    h=`<p style="color:var(--mut);margin-bottom:14px">Pick one or more. Prices come from your price list.</p><div class="list">${faultsFor(S.cat).map(([f,p])=>`<button class="opt ${S.faults.includes(f)?'sel':''}" data-fault="${esc(f)}" aria-pressed="${S.faults.includes(f)}"><span class="ck">${S.faults.includes(f)?svg('M5 12l5 5 9-10','#fff',14):''}</span>${esc(f)}<span class="pr">£${priceFor(S.model,p)}</span></button>`).join('')}</div>`;
+    foot('Next: customer','cust',S.faults.length);
+  }else if(S.v==='cust'){
+    head('Customer','fault');
+    h=`<p style="color:var(--mut);margin-bottom:14px">Just a name and phone number.</p><div class="fld"><label for="cname">Name</label><input id="cname" value="${esc(S.name)}" autocomplete="off"></div><div class="fld"><label for="cphone">Phone</label><input id="cphone" value="${esc(S.phone)}" inputmode="tel" autocomplete="off"></div><div class="sum"><div><span>Device</span><b>${esc(S.model)}</b></div><div><span>Repair</span><b>${esc(S.faults.join(', '))}</b></div></div>`;
+    foot('Book repair','done',S.name.trim()&&S.phone.trim());
+  }else if(S.v==='done'){
+    const b=S.booked[S.booked.length-1];head('Job done');
+    h=`<div class="done"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="45" fill="none" stroke="#0B6B63" stroke-width="6"/><path class="tick" d="M30 52l13 13 27-30" fill="none" stroke="#D9441F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h4>Job done. Repair ${esc(b.no)} is booked</h4><p style="color:var(--mut)">${esc(b.name)} · ${esc(b.model)} · ${esc(b.faults.join(', '))} · £${b.total}</p><p style="color:var(--teal);font-weight:600;margin-top:8px">Added to today's bookings</p>
+    <div class="drow"><button class="btn g" data-act="label">Print job label</button><button class="btn p" data-go="repairs">See it in bookings</button></div></div>`;
+  }else{
+    const t={sell:'Sell',stock:'Stock',cust0:'Customers'}[S.v];head(t,'home');
+    h=`<div style="text-align:center;padding:40px 10px;color:var(--mut)"><p style="font:600 18px 'Space Grotesk';color:var(--teal);margin-bottom:8px">${t} is part of the full POS</p><p>This demo shows repair booking. Go back and tap Repair to try it.</p><button class="btn p" data-go="home" style="margin-top:18px">Back to home</button></div>`;
+  }
+  pbody.innerHTML=`<div class="view">${h}</div>`;
+}
+$('#scr').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.nav){S.q='';go(b.dataset.nav==='Home'?'home':b.dataset.nav==='Repairs'?'repairs':({Sell:'sell',Stock:'stock',Customers:'cust0'})[b.dataset.nav]);return}
+  if(b.dataset.pick){const [c,m]=b.dataset.pick.split('|');S.cat=c;S.model=m;S.faults=[];S.q='';go('fault');return}
+  if(b.dataset.cat){S.cat=b.dataset.cat;S.faults=[];S.q='';go('model');return}
+  if(b.dataset.model){S.model=b.dataset.model;S.faults=[];go('fault');return}
+  if(b.dataset.fault){const f=b.dataset.fault;S.faults=S.faults.includes(f)?S.faults.filter(x=>x!==f):[...S.faults,f];const y=pbody.scrollTop;render();pbody.scrollTop=y;return}
+  if(b.dataset.act==='label'){ptoast('Label sent to the shop printer (demo)');return}
+  if(b.dataset.go){const g=b.dataset.go;if(g==='done'){S.booked.push({no:nextNo(),name:S.name.trim(),model:S.model,faults:[...S.faults],total:total()})}if(g==='cat'){S.cat='';S.model='';S.faults=[];S.q=''}go(g)}
+});
+pbody.addEventListener('input',e=>{const t=e.target;if(t.id==='psq'){S.q=t.value;$('#psr').innerHTML=sres();return}if(t.id==='cname')S.name=t.value;if(t.id==='cphone')S.phone=t.value;const nb=pfoot.querySelector('.btn');if(nb&&S.v==='cust')nb.disabled=!(S.name.trim()&&S.phone.trim())});
+pbody.addEventListener('keydown',e=>{if(e.target.id==='psq'&&e.key==='Enter'){e.preventDefault();$('#psr .opt')?.click()}});
+$('#dreset').addEventListener('click',()=>{S=fresh();render()});
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>S);
+const boot=d=>{if(d&&d.v&&Array.isArray(d.booked)&&(d.v in stepIdx||['sell','stock','cust0'].includes(d.v)))S=Object.assign(fresh(),d);render()};
+hot?.ready?hot.ready(boot):boot(hot?.data);
+
+/* ---------- IMEI ---------- */
+const PARTS=['OLED screen','Battery','Charging port flex','Screen adhesive','Rear camera lens'];
+const HIST=[['Sold new','First sale recorded','Mar 2024','#0B6B63'],['Screen replaced','Genuine OLED screen fitted','Nov 2024','#D9441F'],['Bought in by a shop','Graded B','Jun 2025','#1D4ED8'],['Battery replaced','New battery, 100% health','Jun 2025','#D9441F'],['Sold refurbished','90 day shop warranty','Jul 2025','#0B6B63'],['Charging port repaired','Charging port flex and camera lens','Feb 2026','#D9441F']];
+$('#parts').innerHTML=PARTS.map((p,i)=>`<span class="part" style="transition-delay:${.35+i*.07}s">${svg('M4 4h16v16H4zM9 9h6v6H9z','#0B6B63',14)}${p}</span>`).join('');
+$('#tl').innerHTML=HIST.map((h,i)=>`<li style="--c:${h[3]};transition-delay:${.5+i*.1}s"><div><b>${h[0]}</b><br><span>${h[1]}</span></div><em>${h[2]}</em></li>`).join('');
+const icard=$('#icard'),iin=$('#imeiIn'),SAMPLE='356938035643809';
+let typing=0;
+const showRes=()=>{icard.classList.remove('busy');icard.classList.remove('show');void icard.offsetWidth;icard.classList.add('show');$$('#icard [data-n]').forEach(countUp)};
+const check=()=>{icard.classList.remove('show');icard.classList.add('busy');setTimeout(showRes,reduce()?0:900)};
+const typeIt=()=>{if(reduce()){iin.value=SAMPLE;showRes();return}const id=++typing;iin.value='';let k=0;const step=()=>{if(id!==typing)return;iin.value=SAMPLE.slice(0,++k);if(k<SAMPLE.length)setTimeout(step,70+Math.random()*60);else setTimeout(check,300)};setTimeout(step,400)};
+new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){typeIt();o.disconnect()}},{threshold:.4}).observe(icard);
+iin.addEventListener('input',()=>{typing++;iin.value=iin.value.replace(/\D/g,'').slice(0,15)});
+iin.addEventListener('focus',()=>typing++);
+$('#iform').addEventListener('submit',e=>{e.preventDefault();typing++;if(!iin.value)iin.value=SAMPLE;check()});
+
+/* ---------- Retail / trade ---------- */
+const MD={Retail:['For shops that fix and sell to the public','Book in repairs at the counter, sell accessories and phones, and keep customers posted.',['Repair tickets with device, fault and quote','Fast checkout for repairs, accessories and phones','Texts when a repair is ready to collect','Your own shop website from a theme']],Trade:['For trade and wholesale sellers','Sell devices and parts to other businesses with stock you can trust.',['Device catalogue with your own trade prices','Bulk stock in and out','Trade customers kept apart from walk-ins','Trade website where prices show after sign-up']],Both:['Retail and trade under one login','Serve walk-in customers and trade buyers from the same POS.',['One stock count for both sides','Retail and trade menus side by side','Reports split by retail and trade','Switch features on for either side']]};
+let mode='Retail';
+const drawMode=()=>{$('#seg').innerHTML=Object.keys(MD).map(k=>`<button class="${k===mode?'on':''}" aria-pressed="${k===mode}" data-m="${k}">${k}</button>`).join('');const m=MD[mode];$('#mcard').innerHTML=`<h3>${m[0]}</h3><p style="color:var(--mut)">${m[1]}</p><ul>${m[2].map((p,i)=>`<li style="animation-delay:${i*.07}s">${p}</li>`).join('')}</ul>`};
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b){mode=b.dataset.m;drawMode()}});
+drawMode();
+
+/* ---------- Wallpaper ---------- */
+const WP={Tide:['#0B6B63','#0A4F4A','#2BB39A','#F5B83D','#D9441F'],Sunrise:['#F08A4B','#C2410C','#FDBA74','#FDE68A','#7C2D12'],Midnight:['#1E1B4B','#0F172A','#4F46E5','#22D3EE','#A78BFA']};
+const wpSvg=c=>`<svg viewBox="0 0 300 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g${c[0].slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient><filter id="b${c[0].slice(1)}"><feGaussianBlur stdDeviation="30"/></filter></defs><rect width="300" height="640" fill="url(#g${c[0].slice(1)})"/><g filter="url(#b${c[0].slice(1)})"><circle cx="40" cy="120" r="110" fill="${c[2]}" opacity=".8"/><circle cx="270" cy="300" r="120" fill="${c[4]}" opacity=".7"/><circle cx="120" cy="560" r="130" fill="${c[3]}" opacity=".55"/></g><path d="M0 470 C80 430 160 520 300 450 L300 640 L0 640Z" fill="${c[1]}" opacity=".45"/><path d="M0 520 C100 480 190 580 300 520 L300 640 L0 640Z" fill="${c[1]}" opacity=".6"/><g fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1.2">${[0,1,2,3,4].map(i=>`<circle cx="230" cy="110" r="${30+i*26}"/>`).join('')}</g></svg>`;
+let wp='Tide';
+const drawWp=()=>{$('#picks').innerHTML=Object.keys(WP).map(k=>{const c=WP[k];return `<button class="pick ${k===wp?'sel':''}" data-wp="${k}" aria-pressed="${k===wp}"><span style="background:linear-gradient(160deg,${c[2]},${c[0]} 45%,${c[1]} 75%,${c[4]})"></span>${k}</button>`}).join('');$('#wp').innerHTML=wpSvg(WP[wp])};
+$('#picks').addEventListener('click',e=>{const b=e.target.closest('[data-wp]');if(b){wp=b.dataset.wp;drawWp()}});
+drawWp();
+const NOTES=[['✓','#0B6B63','Repair 1042 ready','iPad Air charging port. Customer texted.'],['£','#D9441F','Trade order','20 iPhone 12 screens from a trade buyer.'],['!','#B7791F','Low stock','iPhone 17 batteries, 2 left.'],['+','#1D4ED8','New online booking','Galaxy S25 battery, tomorrow 10:30.'],['★','#6D4AE8','New Google review','5 stars: "Fixed in an hour."'],['#','#0A4F4A','IMEI checked','iPhone 14 Pro, repaired 2×.'],['→','#D9441F','Part on the way','PrimeCell Trade rider, 12 minutes.']];
+const feed=$('#feed');let ni=0;const ago=['now','2m','9m','25m'];
+const drawFeed=()=>{const items=[0,1,2,3].map(k=>NOTES[(ni-k+NOTES.length*9)%NOTES.length]);feed.innerHTML=items.map((n,k)=>`<div class="note" style="${k?'animation:none':''}"><i style="background:${n[1]}">${n[0]}</i><div><b>${n[2]}</b>${n[3]}</div><em>${ago[k]}</em></div>`).join('')};
+ni=3;drawFeed();
+let feedT=null;
+const runFeed=()=>{clearInterval(feedT);if(reduce())return;feedT=setInterval(()=>{ni++;drawFeed()},3200)};
+new IntersectionObserver(es=>{es[0].isIntersecting?runFeed():clearInterval(feedT)}).observe(feed);
+
+/* ---------- Repair Agent video (simulated screen recording) ---------- */
+const rec=$('#rec'),lscr=$('#lscr'),vbody=$('#vbody'),vtop=$('#vtop'),cmsgs=$('#cmsgs'),cin=$('#cin'),vcur=$('#vcur'),vcap=$('#vcap'),vend=$('#vend'),vplay=$('#vplay');
+const SCN=['Books a repair for John in seconds','Searches trade sellers for the part','Orders it with immediate delivery','Tracks the rider to your shop'];
+const scen=i=>{$('#scenes').innerHTML=SCN.map((s,k)=>`<li class="${k===i?'on':k<i?'ok':''}"><i>${k<i?'✓':k+1}</i>${s}</li>`).join('')};scen(-1);
+let K=1;const fit=()=>{K=lscr.clientWidth/960||1;rec.style.setProperty('--k',K)};
+new ResizeObserver(fit).observe(lscr);fit();
+const V={run:0,paused:false,on:false,sec:0,auto:false};
+class Stop{}
+const wait=ms=>new Promise((res,rej)=>{const id=V.run;let left=ms,last=performance.now();const tick=()=>{if(id!==V.run)return rej(new Stop());const now=performance.now();if(!V.paused)left-=now-last;last=now;left<=0?res():setTimeout(tick,40)};setTimeout(tick,40)});
+setInterval(()=>{if(V.on&&!V.paused){V.sec+=.25;const s=Math.floor(V.sec);$('#vtime').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}},250);
+const at=el=>{const r=el.getBoundingClientRect(),R=rec.getBoundingClientRect();return [(r.left-R.left+r.width/2)/K,(r.top-R.top+r.height/2)/K]};
+const cur=(who)=>{vcur.querySelector('.lb').textContent=who};
+const move=async(el,ms=650)=>{const [x,y]=at(el);vcur.style.transitionDuration=ms+'ms';vcur.style.transform=`translate(${x}px,${y}px)`;await wait(ms+60)};
+const click=async el=>{await move(el);const [x,y]=at(el);const r=document.createElement('span');r.className='ripple';r.style.left=x+'px';r.style.top=y+'px';rec.appendChild(r);setTimeout(()=>r.remove(),700);el.classList.add('vhi');await wait(260);el.classList.remove('vhi')};
+const typeIn=async(el,t,ms=34)=>{el.textContent='';for(let i=1;i<=t.length;i++){el.textContent=t.slice(0,i);await wait(ms)}};
+const cap=t=>{vcap.textContent=t};
+const vsideOn=k=>$$('.vside span[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===k));
+const top=(t,sub='')=>{vtop.innerHTML=`<h4>${t}</h4><span class="sp" style="flex:1"></span><span style="font-size:13px;color:var(--mut)">${sub}</span>`};
+const body=h=>{vbody.innerHTML=`<div class="view">${h}</div>`};
+const msg=(who,h)=>{const d=document.createElement('div');d.className='bub '+who;d.innerHTML=h;cmsgs.appendChild(d);while(cmsgs.children.length>9)cmsgs.firstChild.remove();return d};
+const think=async(ms=900)=>{const d=msg('ai','<span class="dots3"><i></i><i></i><i></i></span>');await wait(ms);d.remove()};
+const say=async(text)=>{await typeIn(cin,text,reduce()?0:30);await wait(250);await click($('.cin span'));cin.textContent='';msg('me',esc(text));await wait(300)};
+const PROV=[['Northgate Parts','4.8','£38.50','Tomorrow'],['Volt Trade Supply','4.6','£34.20','In 2 days'],['PrimeCell Trade','4.9','£36.90','Today']];
+const mapH=(rx,ry)=>`<div class="map" style="height:250px"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="100" fill="#E8EFE9"/><path d="M0 22H100M0 58H100M0 86H100M16 0V100M48 0V100M80 0V100" stroke="#fff" stroke-width="3.2"/><path d="M0 40H100M32 0V100M64 0V100" stroke="#F6F1E4" stroke-width="1.6"/><rect x="50" y="62" width="12" height="9" fill="#D4E6DA"/><rect x="18" y="62" width="12" height="20" fill="#D4E6DA"/><path d="M16 22H48V58H80V72" fill="none" stroke="#D9441F" stroke-width="1.4" stroke-dasharray="3 2"/></svg><span class="pin" style="left:16%;top:22%;color:#0A4F4A"><span>PrimeCell Trade</span>${svg('M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z','#0A4F4A',22)}</span><span class="pin" style="left:80%;top:72%;color:#D9441F"><span>Your shop</span>${svg('M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z','#D9441F',22)}</span><span class="rider" id="rider" style="left:${rx}%;top:${ry}%">${svg('M5 17a2 2 0 1 0 0-.1M19 17a2 2 0 1 0 0-.1M7 17h8l3-6h-4l-2-3H8M14 11l-3 6','#fff',18)}</span></div>`;
+const tsteps=i=>`<ul class="tsteps">${['Order TR-2291 placed with PrimeCell Trade','Rider on the way to pick up the part','Part picked up, on the way to your shop','Delivered to your shop'].map((t,k)=>`<li class="${k<i?'ok':k===i?'on':''}">${t}</li>`).join('')}</ul>`;
+const resetScreen=()=>{cmsgs.innerHTML='';cin.textContent='';vend.hidden=true;cap('');vsideOn('home');top('Good morning, Your Shop','Thursday 18 December');
+  body(`<div class="psearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E7470" stroke-width="2" aria-hidden="true"><path d="${IC.search}"/></svg><div class="vf" data-ph="Search a model, e.g. iPhone 17" style="padding-left:44px"></div></div><div class="tiles">${[['Repair','Book in and track repairs','#FDE5DD','#D9441F',ico.Repairs],['Sell','Phones and accessories','#DDF4EC','#0B6B63',ico.Sell],['Stock','Parts and devices','#FFF1D6','#B7791F',ico.Stock],['Customers','Look up a customer','#E6F0FF','#1D4ED8',ico.Customers]].map(t=>`<div class="tile"><span class="ic" style="background:${t[2]}">${svg(t[4],t[3],22)}</span><b>${t[0]}</b><small>${t[1]}</small></div>`).join('')}</div>`);
+  msg('ai','Hi, I\'m <b>Repair Agent</b>. Ask me to book repairs, find parts or check stock.');
+  vcur.style.transitionDuration='0ms';vcur.style.transform='translate(560px,300px)';$('#vtime').textContent='00:00';V.sec=0;scen(-1)};
+async function film(){
+  resetScreen();await wait(900);
+  /* scene 1 */
+  scen(0);cap('The shop owner asks Repair Agent to book a repair');cur('You');
+  await click(cin);
+  await say('Book an iPhone 17 battery replacement for John Smith, john.smith@example.com, 07700 900456');
+  await think(700);msg('ai','On it. Booking now.');const tb=V.sec;cur('Repair Agent');cap('Repair Agent does the clicking');
+  vsideOn('repairs');await click($('.vside span[data-v="repairs"]'));top('Repairs');
+  body(`<div class="tile" id="vbook" style="flex-direction:row;align-items:center;min-height:0;margin-bottom:12px"><span class="ic" style="background:var(--or)">${svg('M12 5v14M5 12h14','#fff',22)}</span><span><b>Book a repair</b><br><small>New job</small></span></div><div class="list">${LIST0.slice(1).map(r=>`<div class="ticket"><b>${r[0]}</b>${r[1]}<span class="pill" style="background:${r[3]};color:${r[4]}">${r[2]}</span></div>`).join('')}</div>`);
+  await wait(250);await click($('#vbook'),);
+  top('What are we fixing?');body(`<div class="grid4">${Object.keys(DEV).map(c=>`<div class="brand" data-c="${c}">${svg(DEV[c].ic,'#0A4F4A',24)}${c}</div>`).join('')}</div>`);
+  await wait(250);await click($('[data-c="iPhone"]'));
+  top('iPhone');body(`<div class="list">${DEV.iPhone.m.slice(0,6).map(m=>`<div class="opt" data-m="${m}">${m}<span class="pr">›</span></div>`).join('')}</div>`);
+  await wait(250);await click($('[data-m="iPhone 17"]'));
+  top('What\'s wrong with the iPhone 17?');body(`<div class="list">${FAULTS.slice(0,5).map(([f,p])=>`<div class="opt" data-f="${f}"><span class="ck"></span>${f}<span class="pr">£${priceFor('iPhone 17',p)}</span></div>`).join('')}</div>`);
+  await wait(250);const fb=$('[data-f="Battery"]');await click(fb);fb.classList.add('sel');fb.querySelector('.ck').innerHTML=svg('M5 12l5 5 9-10','#fff',14);await wait(300);
+  top('Customer');body(`<div class="fld"><label>Name</label><div class="vf" id="vf1"></div></div><div class="fld"><label>Phone</label><div class="vf" id="vf2"></div></div><div class="fld"><label>Email</label><div class="vf" id="vf3"></div></div><button class="btn p" id="vbk" style="margin-top:6px">Book repair · £79</button>`);
+  await click($('#vf1'));await typeIn($('#vf1'),'John Smith',22);await typeIn($('#vf2'),'07700 900456',22);await typeIn($('#vf3'),'john.smith@example.com',16);
+  await click($('#vbk'));
+  top('Job done');body(`<div class="done"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="45" fill="none" stroke="#0B6B63" stroke-width="6"/><path class="tick" d="M30 52l13 13 27-30" fill="none" stroke="#D9441F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><h4>Repair #1044 is booked</h4><p style="color:var(--mut)">John Smith · iPhone 17 · Battery · £79</p></div>`);
+  await wait(500);msg('ai','Job done. Repair <b>#1044</b> is booked for John Smith: iPhone 17 battery, £79. I\'ve texted John his booking.');
+  cap(`Booked in ${Math.max(1,Math.round(V.sec-tb))} seconds`);await wait(2400);
+  /* scene 2 */
+  scen(1);cur('You');cap('Now the owner needs the part');
+  await click(cin);await say('Search iPhone 17 battery for me from trade repairs');
+  cur('Repair Agent');await think(500);msg('ai','Searching trade sellers…');
+  vsideOn('trade');await click($('.vside span[data-v="trade"]'));top('Trade parts','Live stock from trade sellers');
+  body(`<div class="psearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E7470" stroke-width="2" aria-hidden="true"><path d="${IC.search}"/></svg><div class="vf" id="vq" style="padding-left:44px"></div></div><div class="scan2"><i></i></div><p style="color:var(--mut);font-size:13px">Checking trade sellers near you</p>`);
+  await click($('#vq'));await typeIn($('#vq'),'iPhone 17 battery',30);await wait(1300);
+  body(`<div class="psearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5E7470" stroke-width="2" aria-hidden="true"><path d="${IC.search}"/></svg><div class="vf" style="padding-left:44px">iPhone 17 battery</div></div><p style="font-weight:600;color:var(--teal);margin-bottom:10px">3 trade sellers have it in stock</p><div class="prov3">${PROV.map((p,i)=>`<div class="pcard" id="pc${i}" style="animation:slidein .35s ${i*.12}s both"><b>${p[0]}</b><span class="st">★ ${p[1]}</span><span class="pp">${p[2]}</span><small style="color:var(--mut)">Delivery: ${p[3]}</small></div>`).join('')}</div>`);
+  await wait(700);
+  const pm=msg('ai',`I found 3 trade sellers with the iPhone 17 battery in stock:<div class="prov">${PROV.map((p,i)=>`<div data-p="${i}"><span>${p[0]}</span><em>★ ${p[1]}</em><b>${p[2]}</b></div>`).join('')}</div>Which one would you like?`);
+  cap('Repair Agent shows 3 trade sellers with ratings');await wait(1600);
+  cur('You');cap('The owner picks the top rated seller');const pk=pm.querySelector('[data-p="2"]');await click(pk);pk.classList.add('pk');$('#pc2').classList.add('pk');msg('me','PrimeCell Trade');await wait(600);
+  /* scene 3 */
+  scen(2);cur('Repair Agent');await think(600);
+  const q1=msg('ai','Should I place the order with <b>PrimeCell Trade</b> for you for the iPhone 17 parts?<div class="chips"><span>Yes</span><span>No</span></div>');cap('Repair Agent asks before it orders');await wait(1200);
+  cur('You');let c=q1.querySelector('.chips span');await click(c);c.classList.add('pk');msg('me','Yes');await wait(400);
+  cur('Repair Agent');await think(500);
+  const q2=msg('ai','How would you like it?<div class="chips"><span>Collect</span><span>Standard delivery</span><span>Immediate delivery</span></div>');cap('Collect, standard delivery or immediate delivery');await wait(1300);
+  cur('You');c=q2.querySelectorAll('.chips span')[2];await click(c);c.classList.add('pk');msg('me','Immediate delivery');await wait(400);
+  cur('Repair Agent');await think(500);
+  const q3=msg('ai','Don\'t worry, I\'m here for you. Immediate delivery will cost you <b>£7 extra</b> and takes 10 to 20 minutes from PrimeCell Trade to your shop. Should I go ahead?<div class="chips"><span>Yes, go ahead</span><span>No</span></div>');cap('Immediate delivery: £7 extra, 10 to 20 minutes');await wait(1800);
+  cur('You');c=q3.querySelector('.chips span');await click(c);c.classList.add('pk');msg('me','Yes, go ahead');await wait(300);
+  cur('Repair Agent');top('Trade order','PrimeCell Trade');
+  body(`<div class="sum"><div><span>Part</span><b>iPhone 17 battery</b></div><div><span>Seller</span><b>PrimeCell Trade ★ 4.9</b></div><div><span>Price</span><b>£36.90</b></div><div><span>Immediate delivery</span><b>£7.00</b></div><div><span>Total</span><b style="color:var(--or);font-size:17px">£43.90</b></div></div><button class="btn p" id="vpo" style="width:100%">Place order</button>`);
+  await wait(300);await click($('#vpo'));await think(500);
+  msg('ai','Done. Order <b>TR-2291</b> is placed with PrimeCell Trade. Here\'s the tracking.');cap('Order placed');await wait(900);
+  /* scene 4 */
+  scen(3);top('Tracking TR-2291','Immediate delivery · 10 to 20 minutes');
+  body(`<div class="track" style="grid-template-columns:minmax(0,1fr)">${mapH(6,92)}${tsteps(1)}</div>`);
+  cap('Rider on the way to pick up the part');vcur.style.transitionDuration='400ms';vcur.style.transform='translate(900px,560px)';
+  await wait(500);const rd=$('#rider');rd.style.left='16%';rd.style.top='22%';await wait(4300);
+  $('.tsteps').outerHTML=tsteps(2);cap('Part picked up, on the way to your shop');msg('ai','The rider has picked up your part and is on the way to your shop.');
+  await wait(400);rd.style.left='48%';rd.style.top='40%';await wait(4200);
+  scen(4);vend.hidden=false;V.on=false;vplay.textContent='Play';cap('');
+}
+const startFilm=async()=>{V.run++;V.paused=false;V.on=true;vplay.textContent='Pause';try{await film()}catch(e){if(!(e instanceof Stop))console.error(e)}};
+vplay.addEventListener('click',()=>{if(!V.on){V.auto=false;startFilm();return}V.paused=!V.paused;V.auto=false;vplay.textContent=V.paused?'Play':'Pause'});
+$('#vrestart').addEventListener('click',()=>startFilm());
+$('#vagain').addEventListener('click',()=>startFilm());
+resetScreen();
+if(reduce()){vplay.textContent='Play'}
+let vSeen=false;
+new IntersectionObserver(es=>{const inV=es[0].isIntersecting;if(inV&&!vSeen&&!reduce()){vSeen=true;V.auto=true;startFilm();return}if(V.on&&V.auto){V.paused=!inV}},{threshold:.35}).observe(lscr);
+
+RM.addEventListener?.('change',()=>{if(reduce()){clearInterval(feedT);stopCursor()}else runFeed()});
+route();
+}
+</script>
+</body>
+</html>
