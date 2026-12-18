@@ -32,3 +32,4 @@
 2026_12_18_270000_create_ra_wallet
 2026_12_18_280000_create_ra_shop_email_designs
 2026_12_18_290000_add_woocommerce_orders_in
+2026_12_18_300000_create_ra_paypal_and_mailchimp

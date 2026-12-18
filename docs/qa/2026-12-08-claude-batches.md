@@ -465,3 +465,21 @@ Search Console connection and the panel that uses it.
 - Tests: `RaMarketplaceConnectorsTest` (4: off by default, Shopify, eBay state/replay, Amazon no buyer data, tenant),
   `RaConnectionsTest::test_paid_web_orders_come_in_only_when_switched_on_and_accepting_takes_pos_stock`.
 - Rollback: switches off; the migration only adds nullable/default columns.
+
+### 18 Dec — Integrations batch B: Square Terminal, PayPal, Mailchimp (all off)
+
+- **Square Terminal** (`RA_SQUARE_TERMINAL`): new provider in Settings → Card terminals, using the shop's own Square
+  access token (encrypted). Terminal API checkout with an idempotency key; a payment counts only when Square's own
+  payment is COMPLETED for the exact amount in GBP. Cancel at the till cancels the checkout, or settles from Square if
+  the card is already being read. Test connection lists paired Terminals. Tests: `RaSquareTerminalTest` (3).
+- **PayPal** (`RA_PAYPAL`): owner saves their own PayPal REST app (client ID + secret, checked with PayPal before
+  saving, secret encrypted) and ticks "Offer PayPal". Repair payment links then show "Pay with PayPal" next to card.
+  Orders v2 with the link id as custom_id; captured once after approval (request id); paid only when the capture is
+  COMPLETED for the link's amount in GBP, otherwise the existing amount-mismatch review applies. Test:
+  `RaCustomerCommsTest::test_paypal_is_offered_only_when_switched_on_and_counts_only_a_completed_capture_for_the_right_amount`.
+- **Mailchimp** (`RA_MAILCHIMP`): owner saves their own API key (encrypted, checked) and Audience ID. Only newsletter
+  subscribers (recorded consent) are sent, with `status_if_new` so nobody is ever re-subscribed; unsubscribes in
+  Mailchimp are pulled back first and unsubscribes here are sent there. Scheduled every 15 minutes (no-op while off).
+  Tests: `RaMailchimpTest` (2).
+- Migration `2026_12_18_300000_create_ra_paypal_and_mailchimp` (two new tables, two nullable columns).
+- Rollback: switches off.

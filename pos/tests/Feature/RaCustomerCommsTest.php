@@ -321,4 +321,48 @@ class RaCustomerCommsTest extends TestCase
         $this->on();
         $this->get($page)->assertOk()->assertSee('Customer links and texts');
     }
+
+    public function test_paypal_is_offered_only_when_switched_on_and_counts_only_a_completed_capture_for_the_right_amount(): void
+    {
+        $this->on();
+        $captured = 0;
+        \Illuminate\Support\Facades\Http::fake(function (\Illuminate\Http\Client\Request $r) use (&$captured) {
+            if (!str_starts_with($r->url(), 'https://api-m.sandbox.paypal.com/')) return \Illuminate\Support\Facades\Http::response([], 404);
+            if (str_ends_with($r->url(), '/v1/oauth2/token')) return $r->hasHeader('Authorization', 'Basic '.base64_encode('client_ABCDEFGHIJKLMNOPQRSTU:secret_ABCDEFGHIJKLMNOPQRSTU'))
+                ? \Illuminate\Support\Facades\Http::response(['access_token' => 'A21']) : \Illuminate\Support\Facades\Http::response([], 401);
+            if ($r->method() === 'POST' && str_ends_with($r->url(), '/v2/checkout/orders')) return \Illuminate\Support\Facades\Http::response(['id' => 'ORDER1', 'status' => 'PAYER_ACTION_REQUIRED',
+                'links' => [['rel' => 'payer-action', 'href' => 'https://www.sandbox.paypal.com/checkoutnow?token=ORDER1']]], 201);
+            $link = DB::table('ra_repair_pay_links')->first();
+            if ($r->method() === 'GET' && str_ends_with($r->url(), '/v2/checkout/orders/ORDER1')) return \Illuminate\Support\Facades\Http::response(['id' => 'ORDER1', 'status' => 'APPROVED',
+                'purchase_units' => [['custom_id' => (string) $link->id]]]);
+            if (str_ends_with($r->url(), '/capture')) { $captured++; return \Illuminate\Support\Facades\Http::response(['id' => 'ORDER1', 'status' => 'COMPLETED',
+                'purchase_units' => [['custom_id' => (string) $link->id, 'payments' => ['captures' => [['status' => 'COMPLETED', 'amount' => ['value' => '20.00', 'currency_code' => 'GBP']]]]]]]); }
+            return \Illuminate\Support\Facades\Http::response([], 404);
+        });
+        $this->actingAs($this->cashier)->post("/pos/repairs/{$this->repair}/pay-links", ['purpose' => 'deposit', 'amount' => '20.00'])->assertSessionHas('pay_url');
+        $path = parse_url(session('pay_url'), PHP_URL_PATH);
+        // Switch off: no PayPal button, settings page refused.
+        $this->actingAs($this->owner)->get('/pos/settings/paypal')->assertForbidden();
+        auth()->logout();
+        $this->get($path)->assertOk()->assertDontSee('Pay with PayPal');
+        $this->post($path, ['method' => 'paypal'])->assertNotFound();
+        config(['ra_paypal.enabled' => true]);
+        // Owner only; the app is checked with PayPal before saving; not offered until ticked.
+        $this->actingAs($this->cashier)->get('/pos/settings/paypal')->assertForbidden();
+        $this->actingAs($this->owner)->post('/pos/settings/paypal', ['client_id' => 'client_ABCDEFGHIJKLMNOPQRSTU', 'secret' => 'wrongsecret_ABCDEFGHIJKL', 'sandbox' => 1, 'enabled' => 1])->assertSessionHasErrors('paypal');
+        $this->actingAs($this->owner)->post('/pos/settings/paypal', ['client_id' => 'client_ABCDEFGHIJKLMNOPQRSTU', 'secret' => 'secret_ABCDEFGHIJKLMNOPQRSTU', 'sandbox' => 1, 'enabled' => 0])->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString('secret_ABCDEFGHIJKLMNOPQRSTU', (string) DB::table('ra_paypal_settings')->value('secret_encrypted'));
+        auth()->logout();
+        $this->get($path)->assertDontSee('Pay with PayPal');
+        DB::table('ra_paypal_settings')->update(['enabled' => true]);
+        $this->get($path)->assertOk()->assertSee('Pay with PayPal');
+        $this->post($path, ['method' => 'paypal'])->assertRedirect('https://www.sandbox.paypal.com/checkoutnow?token=ORDER1');
+        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_ends_with($r->url(), '/v2/checkout/orders') && $r['purchase_units'][0]['amount'] === ['currency_code' => 'GBP', 'value' => '20.00']
+            && $r->hasHeader('PayPal-Request-Id'));
+        $this->assertSame('paypal', DB::table('ra_repair_pay_links')->value('gateway'));
+        $this->get($path.'/done')->assertOk()->assertSee('Paid. Thank you.');
+        $this->get($path.'/done')->assertOk();
+        $this->assertSame(1, $captured, 'captured once');
+        $this->assertSame('paid', DB::table('ra_repair_pay_links')->value('status'));
+    }
 }

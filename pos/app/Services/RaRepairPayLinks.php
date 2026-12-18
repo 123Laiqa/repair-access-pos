@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Services\RepairPay\{FakeRepairPayGateway, RepairPayGateway, StripeRepairPayGateway};
+use App\Services\RepairPay\{FakeRepairPayGateway, PayPalRepairPayGateway, RepairPayGateway, StripeRepairPayGateway};
 use Illuminate\Support\Facades\{Crypt, DB, Schema};
 use Illuminate\Support\Str;
 
@@ -16,8 +16,15 @@ final class RaRepairPayLinks
         return (bool) config('ra_customer_comms.pay_links_enabled') && Schema::hasTable(self::TABLE);
     }
 
-    public static function gateway(): RepairPayGateway
+    /** PayPal is offered next to card only when RA_PAYPAL is on and the shop has switched its own PayPal account on. */
+    public static function paypalFor(int $shop): bool
     {
+        return Schema::hasTable('ra_paypal_settings') && PayPalRepairPayGateway::settings($shop) !== null;
+    }
+
+    public static function gateway(?string $name = null): RepairPayGateway
+    {
+        if ($name === 'paypal') return new PayPalRepairPayGateway();
         return config('ra_customer_comms.pay_gateway') === 'stripe'
             ? app(StripeRepairPayGateway::class) : new FakeRepairPayGateway();
     }
@@ -64,15 +71,16 @@ final class RaRepairPayLinks
     }
 
     /** Customer pressed Pay. Returns the gateway's checkout address. */
-    public static function start(object $link, string $token): string
+    public static function start(object $link, string $token, string $method = 'card'): string
     {
+        if ($method === 'paypal') abort_unless(self::paypalFor((int) $link->ra_shop_id), 404);
         $claimed = DB::transaction(function () use ($link) {
             $row = DB::table(self::TABLE)->where('id', $link->id)->lockForUpdate()->first();
             abort_unless($row && in_array($row->status, ['open', 'paying'], true) && $row->expires_at > now(), 410, 'This payment link is no longer open.');
             DB::table(self::TABLE)->where('id', $row->id)->update(['status' => 'paying', 'updated_at' => now()]);
             return DB::table(self::TABLE)->where('id', $row->id)->first();
         }, 3);
-        $gateway = self::gateway();
+        $gateway = self::gateway($method === 'paypal' ? 'paypal' : null);
         $session = $gateway->start($claimed, route('ra.public.pay.done', $token), route('ra.public.pay', $token));
         DB::table(self::TABLE)->where('id', $link->id)->update(['gateway' => $gateway->name(), 'gateway_session_id' => $session['session_id'], 'updated_at' => now()]);
         return $session['redirect_url'];
@@ -84,7 +92,7 @@ final class RaRepairPayLinks
         $link = DB::table(self::TABLE)->where('id', $link->id)->first();
         if ($link->status === 'paid') return 'paid';
         if ($link->status !== 'paying' || !$link->gateway_session_id) return $link->status;
-        $result = self::gateway()->verify($link);
+        $result = self::gateway($link->gateway === 'paypal' ? 'paypal' : null)->verify($link);
         if (!$result['paid']) return 'paying';
         return DB::transaction(function () use ($link, $result) {
             $row = DB::table(self::TABLE)->where('id', $link->id)->lockForUpdate()->first();
