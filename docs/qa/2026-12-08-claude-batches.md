@@ -441,3 +441,27 @@ Search Console connection and the panel that uses it.
 - Tests: `RaEmailDesignsTest` (6), `RaCustomerNotifyPrefsTest::test_status_email_uses_the_shops_design_only_when_design_sending_is_on`.
 - Not yet verified: rendering in real Gmail/Outlook inboxes (needs a test send to an owner's own inbox).
 - Rollback: switches off; the tables are additive and unused when off.
+
+### 18 Dec — Integrations batch A: WooCommerce web orders, Shopify, eBay, Amazon (all off)
+
+- **WooCommerce web orders in** (`RA_WOOCOMMERCE_ORDERS`, needs `RA_WOOCOMMERCE`). Owner ticks "Bring paid web orders into
+  the POS"; only orders placed after that come in (status `processing`, read-only pull, no back-fill, no duplicates).
+  Orders wait in the WooCommerce page: Accept takes each line out of POS stock by SKU (once; lines without a matching SKU
+  are refused), Leave out touches nothing, Mark completed sets the order completed in the shop's own store (WooCommerce
+  then sends its usual email) with a private tracking note (`customer_note: false`). Owner only. Migration
+  `2026_12_18_290000_add_woocommerce_orders_in` (additive columns).
+- **Shopify / eBay / Amazon** connectors in the existing marketplace framework. Marketplace hold stays: each has its own
+  switch (`RA_MARKETPLACE_SHOPIFY`, `RA_MARKETPLACE_EBAY`, `RA_MARKETPLACE_AMAZON`), all off, **not** in SWITCH_ALLOW.
+  Back Market unchanged.
+  - Shopify: shop's own custom-app Admin API token + myshopify address; GraphQL; stock by SKU, prices only if chosen;
+    paid unfulfilled orders; fulfil with tracking and `notifyCustomer: false`.
+  - eBay: sign-in through eBay's consent page (state checked once, 15 min); refresh token stored encrypted; inventory
+    by SKU; orders carry the buyer's eBay username only; shipping fulfilment with tracking. Needs Repair Access eBay
+    developer keys (`EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_RUNAME`; sandbox by default).
+  - Amazon: Seller Central authorisation (SP-API app, LWA); stock (and optional price) on the seller's own listings;
+    merchant-fulfilled orders **without buyer names or addresses** (no restricted-data token ever requested);
+    shipment confirmation. Needs `AMAZON_SPAPI_APP_ID`, `AMAZON_LWA_CLIENT_ID`, `AMAZON_LWA_CLIENT_SECRET`.
+  - New listings are created on the marketplace itself and link by SKU; marketplace messages are not read.
+- Tests: `RaMarketplaceConnectorsTest` (4: off by default, Shopify, eBay state/replay, Amazon no buyer data, tenant),
+  `RaConnectionsTest::test_paid_web_orders_come_in_only_when_switched_on_and_accepting_takes_pos_stock`.
+- Rollback: switches off; the migration only adds nullable/default columns.

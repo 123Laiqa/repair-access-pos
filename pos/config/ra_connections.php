@@ -12,4 +12,6 @@ return [
     'woocommerce_enabled' => (bool) env('RA_WOOCOMMERCE', false),
     'woocommerce_timeout_seconds' => 15,
     'woocommerce_batch' => 50,
+    // Bring paid web orders (WooCommerce status "processing") into the POS. Needs RA_WOOCOMMERCE too.
+    'woocommerce_orders' => (bool) env('RA_WOOCOMMERCE_ORDERS', false),
 ];

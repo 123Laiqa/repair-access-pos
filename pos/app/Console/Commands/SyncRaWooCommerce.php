@@ -14,6 +14,7 @@ class SyncRaWooCommerce extends Command
     {
         $c = RaWooCommerce::sync();
         $this->info("Updated {$c['updated']}, unchanged {$c['unchanged']}, not found {$c['not_found']}, failed {$c['failed']}");
+        if (RaWooCommerce::ordersOn()) $this->info('New web orders: '.RaWooCommerce::importOrders());
         return self::SUCCESS;
     }
 }

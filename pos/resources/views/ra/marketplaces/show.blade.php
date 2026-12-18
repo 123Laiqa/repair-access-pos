@@ -10,15 +10,21 @@
 @if(!$available)<div class="card"><p>{{ $label }} is coming soon.</p></div>@else
 <details class="card" @if(!$connection || !$connection->enabled) open @endif><summary><b>Connection settings</b>@if($connection && $connection->last_error) · Problem: {{ $connection->last_error }}@endif</summary>
 <form method="POST" action="{{ route('ra.marketplaces.connect',$platform) }}" class="form-grid">@csrf
-<div class="field"><label>API token @if($connection)(leave blank to keep the saved token)@endif</label><input name="token" type="password" autocomplete="off" maxlength="500"><small>{{ $label }} seller Back Office → Options → Integrations → create API token.</small></div>
-<div class="field"><label>Marketplace</label><select name="region">@foreach($regions as $r)<option value="{{ $r }}" @selected(($connection->region??'uk')===$r)>{{ strtoupper($r) }}</option>@endforeach</select></div>
+@if($kind === 'oauth')
+<div class="field"><label>{{ $label }} account</label>@if($keysReady)<a class="btn {{ $connection ? '' : 'primary' }}" href="{{ route('ra.marketplaces.authorize',$platform) }}">{{ $connection ? 'Connect again' : 'Connect with '.$label }}</a>@else<small>{{ $label }} needs Repair Access's developer keys before shops can connect.</small>@endif
+<small>{{ $platform === 'amazon' ? 'Stock and orders only. Buyer names and addresses are not read.' : 'You sign in on '.$label.'\'s own page; Repair Access never sees your password.' }}</small></div>
+@else
+@if($kind === 'store_token')<div class="field"><label>Shopify address</label><input name="store" maxlength="120" placeholder="yourshop.myshopify.com"><small>Needed with a new token.</small></div>@endif
+<div class="field"><label>{{ $kind === 'store_token' ? 'Admin API access token' : 'API token' }} {{ $connection ? '(leave blank to keep the saved token)' : '' }}</label><input name="token" type="password" autocomplete="off" maxlength="500"><small>{{ $kind === 'store_token' ? 'Shopify admin → Settings → Apps → Develop apps → create an app with products, inventory, orders and fulfillment access.' : $label.' seller Back Office → Options → Integrations → create API token.' }}</small></div>
+@if($kind === 'token')<div class="field"><label>Marketplace</label><select name="region">@foreach($regions as $r)<option value="{{ $r }}" @selected(($connection->region??'uk')===$r)>{{ strtoupper($r) }}</option>@endforeach</select></div>@endif
+@endif
 <div class="field"><label>Stock from branch</label><select name="stock_branch_id"><option value="">All active branches</option>@foreach($branches as $b)<option value="{{ $b->id }}" @selected((int)($connection->stock_branch_id??0)===(int)$b->id)>{{ $b->name }}</option>@endforeach</select></div>
 <div class="field"><label>Price to send</label><select name="price_source">@foreach(['web'=>'Website price','retail'=>'Retail price','app'=>'App price','trade'=>'Trade price'] as $k=>$v)<option value="{{ $k }}" @selected(($connection->price_source??'web')===$k)>{{ $v }}</option>@endforeach</select></div>
 <label class="ra-check"><input type="checkbox" name="sync_orders" value="1" @checked($connection->sync_orders ?? true)> Import orders</label>
 <label class="ra-check"><input type="checkbox" name="sync_stock" value="1" @checked($connection->sync_stock ?? true)> Send POS stock</label>
 <label class="ra-check"><input type="checkbox" name="sync_prices" value="1" @checked($connection->sync_prices ?? false)> Send POS prices</label>
 <label class="ra-check"><input type="checkbox" name="sync_messages" value="1" @checked($connection->sync_messages ?? true)> Import customer messages</label>
-<button class="btn primary">{{ $connection && $connection->enabled ? 'Save' : 'Connect' }}</button></form>
+@if($kind !== 'oauth' || $connection)<button class="btn primary">{{ $connection && $connection->enabled ? 'Save' : 'Connect' }}</button>@endif</form>
 @if($connection && $connection->enabled)<form method="POST" action="{{ route('ra.marketplaces.disconnect',$platform) }}" style="margin-top:8px">@csrf<button class="btn">Switch off</button></form>@endif
 </details>
 @if($connection && $connection->enabled)
@@ -33,11 +39,11 @@
 @forelse($listings as $l)<tr><td>{{ $l->external_sku }}</td><td>{{ $l->title }}</td><td>{{ $l->remote_quantity ?? '—' }} @ {{ $l->remote_price_pence!==null?number_format($l->remote_price_pence/100,2):'—' }}</td><td>{{ $l->pushed_quantity ?? '—' }}@if($l->pushed_price_pence!==null) @ {{ number_format($l->pushed_price_pence/100,2) }}@endif</td>
 <td><form method="POST" action="{{ route('ra.marketplaces.link',[$platform,$l->id]) }}" style="display:flex;gap:6px">@csrf<select name="ra_product_id"><option value="">Not linked</option>@foreach($products as $p)<option value="{{ $p->id }}" @selected((int)$l->ra_product_id===(int)$p->id)>{{ $p->name }} ({{ $p->sku }})</option>@endforeach</select><button class="btn">Save</button></form></td></tr>
 @empty<tr><td colspan="5">No listings loaded yet.</td></tr>@endforelse</tbody></table></div>
-<h3>Create a new listing</h3><form method="POST" action="{{ route('ra.marketplaces.listings.create',$platform) }}" class="form-grid">@csrf
+@if($kind === 'token')<h3>Create a new listing</h3><form method="POST" action="{{ route('ra.marketplaces.listings.create',$platform) }}" class="form-grid">@csrf
 <div class="field"><label>POS product</label><select name="ra_product_id" required>@foreach($products as $p)<option value="{{ $p->id }}">{{ $p->name }} ({{ $p->sku }})</option>@endforeach</select></div>
 <div class="field"><label>{{ $label }} product ID</label><input name="marketplace_product_id" required maxlength="64"><small>The marketplace's catalogue ID for this exact model.</small></div>
 <div class="field"><label>Grade</label><select name="grade">@foreach([10=>'Excellent',11=>'Good',12=>'Fair'] as $k=>$v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-<button class="btn">Create listing</button></form></div>
+<button class="btn">Create listing</button></form>@endif</div>
 <div class="card"><h2>Customer messages</h2>
 @forelse($threads as $thread=>$msgs)<details><summary><b>Case {{ $thread }}</b>@if($msgs->first()->external_order_id) · order {{ $msgs->first()->external_order_id }}@endif · {{ $msgs->count() }} message(s)@if($msgs->where('direction','in')->whereNull('read_at')->count()) · <span class="badge">New</span>@endif</summary>
 @foreach($msgs as $msg)<p style="margin:8px 0;padding:8px;background:{{ $msg->direction==='in'?'#f2f6fb':'#eef8ef' }}"><b>{{ $msg->direction==='in' ? ($msg->author ?: 'Customer') : 'You' }}</b> <span class="tiny">{{ $msg->sent_at }}</span><br>{{ $msg->body }}</p>@endforeach

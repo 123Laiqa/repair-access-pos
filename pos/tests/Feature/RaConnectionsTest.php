@@ -183,4 +183,54 @@ class RaConnectionsTest extends TestCase
         $this->actingAs($this->owner)->post('/pos/woocommerce/disconnect')->assertRedirect();
         $this->assertSame(0, DB::table('ra_woocommerce_connections')->count() + DB::table('ra_woocommerce_product_links')->count());
     }
+
+    public function test_paid_web_orders_come_in_only_when_switched_on_and_accepting_takes_pos_stock(): void
+    {
+        $this->wooOn();
+        $this->connect();
+        $product = $this->product('CASE-1', 5);
+        $calls = [];
+        Http::fake(function (HttpRequest $r) use (&$calls) {
+            $calls[] = $r->method().' '.$r->url();
+            if (str_contains($r->url(), '/wc/v3/orders?')) return Http::response([
+                ['id' => 501, 'number' => '501', 'status' => 'processing', 'currency' => 'GBP', 'total' => '39.98', 'date_created_gmt' => now()->utc()->addMinute()->format('Y-m-d\TH:i:s'),
+                    'billing' => ['first_name' => 'Web', 'last_name' => 'Buyer', 'email' => 'buyer@example.test'], 'line_items' => [['id' => 1, 'sku' => 'CASE-1', 'quantity' => 2, 'total' => '39.98', 'name' => 'Case CASE-1']]],
+                ['id' => 502, 'number' => '502', 'status' => 'processing', 'currency' => 'GBP', 'total' => '5.00', 'date_created_gmt' => now()->utc()->addMinutes(2)->format('Y-m-d\TH:i:s'),
+                    'billing' => [], 'line_items' => [['id' => 2, 'sku' => '', 'quantity' => 1, 'total' => '5.00', 'name' => 'Gift wrap']]],
+            ]);
+            if (str_contains($r->url(), '/notes')) return Http::response(['id' => 9], 201);
+            if ($r->method() === 'PUT' && str_contains($r->url(), '/orders/501')) return Http::response(['id' => 501, 'status' => 'completed']);
+            return Http::response([], 200);
+        });
+        // Switch off: nothing is pulled, no orders section.
+        $this->assertSame(0, RaWooCommerce::importOrders());
+        $this->actingAs($this->owner)->get('/pos/woocommerce')->assertOk()->assertDontSee('Bring paid web orders');
+        config(['ra_connections.woocommerce_orders' => true]);
+        $this->actingAs($this->owner)->post('/pos/woocommerce', ['store_url' => 'https://shop.example.co.uk', 'branch_id' => $this->branch->id, 'import_orders' => 1])->assertRedirect();
+        $this->actingAs($this->owner)->post('/pos/woocommerce/start')->assertRedirect();
+        $this->assertSame(2, RaWooCommerce::importOrders());
+        $this->assertSame(0, RaWooCommerce::importOrders()); // repeated pull: no duplicates
+        $this->assertTrue(collect($calls)->every(fn ($c) => !str_starts_with($c, 'PUT') && !str_starts_with($c, 'POST')), 'importing must not change the store');
+        $o = DB::table('ra_marketplace_orders')->where('external_order_id', '501')->first();
+        $this->assertSame('woocommerce', $o->platform);
+        $this->assertSame(3998, (int) $o->total_pence);
+        $this->actingAs($this->owner)->get('/pos/woocommerce')->assertOk()->assertSee('Web orders')->assertSee('#501')->assertSee('Web Buyer');
+        // Staff can't act; another shop can't see or act on it.
+        $this->actingAs($this->staff)->post("/pos/woocommerce/orders/{$o->id}/accept")->assertForbidden();
+        // Accept takes POS stock from the chosen branch once.
+        $this->actingAs($this->owner)->post("/pos/woocommerce/orders/{$o->id}/accept")->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(3, (int) DB::table('ra_stocks')->where('ra_branch_id', $this->branch->id)->where('ra_product_id', $product)->value('quantity'));
+        $this->actingAs($this->owner)->post("/pos/woocommerce/orders/{$o->id}/accept")->assertSessionHasErrors('order');
+        $this->assertSame(3, (int) DB::table('ra_stocks')->where('ra_branch_id', $this->branch->id)->where('ra_product_id', $product)->value('quantity'));
+        // A line with no matching SKU can't be accepted; it can be left out without touching stock.
+        $gift = DB::table('ra_marketplace_orders')->where('external_order_id', '502')->value('id');
+        $this->actingAs($this->owner)->post("/pos/woocommerce/orders/{$gift}/accept")->assertSessionHasErrors('order');
+        $this->actingAs($this->owner)->post("/pos/woocommerce/orders/{$gift}/ignore")->assertRedirect();
+        $this->assertSame('ignored', DB::table('ra_marketplace_orders')->where('id', $gift)->value('status'));
+        // Complete sends a private note and the completed status.
+        $this->actingAs($this->owner)->post("/pos/woocommerce/orders/{$o->id}/complete", ['carrier' => 'Royal Mail', 'tracking' => 'AB123456789GB'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('shipped', DB::table('ra_marketplace_orders')->where('id', $o->id)->value('status'));
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/orders/501/notes') && $r['customer_note'] === false);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r['status'] === 'completed');
+    }
 }

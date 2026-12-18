@@ -25,12 +25,41 @@ final class Marketplaces
 
     public static ?\Closure $factory = null;
 
+    /** Back Market keeps its existing behaviour; Shopify, eBay and Amazon each need their own switch (on hold, off). */
+    public static function isAvailable(string $platform): bool
+    {
+        if (!isset(self::PLATFORMS[$platform])) return false;
+        return self::PLATFORMS[$platform][1] || (bool) config('ra_marketplaces.'.$platform.'.enabled', false);
+    }
+
+    /** [platform => [label, available]] for the pages. */
+    public static function platforms(): array
+    {
+        $out = [];
+        foreach (self::PLATFORMS as $k => [$label]) $out[$k] = [$label, self::isAvailable($k)];
+        return $out;
+    }
+
+    /** How a shop connects: a pasted token (Back Market), store + token (Shopify) or the marketplace's own sign-in page. */
+    public static function connectKind(string $platform): string
+    {
+        return match ($platform) { 'shopify' => 'store_token', 'ebay', 'amazon' => 'oauth', default => 'token' };
+    }
+
+    public static function keysReady(string $platform): bool
+    {
+        return match ($platform) { 'ebay' => EbayConnector::keysReady(), 'amazon' => AmazonConnector::keysReady(), default => true };
+    }
+
     public function connector(object $connection): MarketplaceConnector
     {
         $creds = json_decode(Crypt::decryptString($connection->encrypted_credentials), true, 512, JSON_THROW_ON_ERROR);
         if (self::$factory) return (self::$factory)($connection, $creds);
         return match ($connection->platform) {
             'backmarket' => new BackMarketConnector($creds['token'], $connection->region, 'Shop'.$connection->ra_shop_id),
+            'shopify' => new ShopifyConnector($creds['store'], $creds['token']),
+            'ebay' => new EbayConnector($creds['refresh_token']),
+            'amazon' => new AmazonConnector($creds['refresh_token'], $creds['seller_id']),
             default => throw ValidationException::withMessages(['platform' => 'This marketplace is not available yet.']),
         };
     }
@@ -42,21 +71,44 @@ final class Marketplaces
 
     public function connect(int $shop, int $actor, string $platform, array $input): object
     {
-        if (!(self::PLATFORMS[$platform][1] ?? false)) throw ValidationException::withMessages(['platform' => 'This marketplace is not available yet.']);
+        if (!self::isAvailable($platform)) throw ValidationException::withMessages(['platform' => 'This marketplace is not available yet.']);
         $token = trim((string) ($input['token'] ?? ''));
         $existing = $this->connection($shop, $platform);
+        $kind = self::connectKind($platform);
+        // Marketplaces with their own sign-in page only save settings here; the sign-in goes through authorize/callback.
+        if ($kind === 'oauth') { $token = ''; if (!$existing) throw ValidationException::withMessages(['token' => 'Use "Connect with '.self::PLATFORMS[$platform][0].'" first.']); }
         if ($token === '' && !$existing) throw ValidationException::withMessages(['token' => 'Paste the API token from your marketplace seller account.']);
+        $store = null;
+        if ($kind === 'store_token' && $token !== '') {
+            $store = ShopifyConnector::normaliseStore((string) ($input['store'] ?? ''));
+            if (!$store) throw ValidationException::withMessages(['store' => 'Enter your Shopify address, for example yourshop.myshopify.com.']);
+        }
         $region = array_key_exists($input['region'] ?? '', BackMarketConnector::REGIONS) ? $input['region'] : 'uk';
         $row = ['region' => $region, 'enabled' => true, 'updated_at' => now(),
             'stock_branch_id' => $input['stock_branch_id'] ?? null,
             'sync_stock' => !empty($input['sync_stock']), 'sync_prices' => !empty($input['sync_prices']),
             'sync_orders' => !empty($input['sync_orders']), 'sync_messages' => !empty($input['sync_messages']),
             'price_source' => in_array($input['price_source'] ?? null, ['retail', 'web', 'app', 'trade'], true) ? $input['price_source'] : 'web'];
-        if ($token !== '') $row['encrypted_credentials'] = Crypt::encryptString(json_encode(['token' => $token], JSON_THROW_ON_ERROR));
+        if ($kind !== 'token') $row['region'] = 'uk';
+        if ($token !== '') $row['encrypted_credentials'] = Crypt::encryptString(json_encode(['token' => $token] + ($store ? ['store' => $store] : []), JSON_THROW_ON_ERROR));
         // Verify before saving new credentials.
         $probe = (object) ($row + ['platform' => $platform, 'ra_shop_id' => $shop, 'encrypted_credentials' => $row['encrypted_credentials'] ?? $existing->encrypted_credentials]);
         $this->connector($probe)->verify();
         DB::table('ra_marketplace_connections')->updateOrInsert(['ra_shop_id' => $shop, 'platform' => $platform], $row + ['created_at' => $existing->created_at ?? now(), 'last_error' => null]);
+        $this->audit($shop, $actor, 'marketplace.connected', ['platform' => $platform]);
+        return $this->connection($shop, $platform);
+    }
+
+    /** Save credentials returned by a marketplace's sign-in page (eBay, Amazon), verify them, then keep the shop's settings. */
+    public function connectSignedIn(int $shop, int $actor, string $platform, array $creds): object
+    {
+        if (!self::isAvailable($platform) || self::connectKind($platform) !== 'oauth') throw ValidationException::withMessages(['platform' => 'This marketplace is not available yet.']);
+        $existing = $this->connection($shop, $platform);
+        $row = ['encrypted_credentials' => Crypt::encryptString(json_encode($creds, JSON_THROW_ON_ERROR)), 'region' => 'uk', 'enabled' => true, 'updated_at' => now(), 'last_error' => null];
+        $this->connector((object) ($row + ['platform' => $platform, 'ra_shop_id' => $shop]))->verify();
+        // First connection: orders and stock on, prices and messages off until the owner chooses.
+        $defaults = $existing ? [] : ['sync_stock' => true, 'sync_prices' => false, 'sync_orders' => true, 'sync_messages' => false, 'price_source' => 'web', 'created_at' => now()];
+        DB::table('ra_marketplace_connections')->updateOrInsert(['ra_shop_id' => $shop, 'platform' => $platform], $row + $defaults);
         $this->audit($shop, $actor, 'marketplace.connected', ['platform' => $platform]);
         return $this->connection($shop, $platform);
     }
@@ -194,7 +246,7 @@ final class Marketplaces
     {
         $n = 0;
         foreach (DB::table('ra_marketplace_connections')->where('enabled', 1)->get() as $c) {
-            if (!(self::PLATFORMS[$c->platform][1] ?? false)) continue;
+            if (!self::isAvailable($c->platform)) continue;
             $this->sync($c);
             $n++;
         }

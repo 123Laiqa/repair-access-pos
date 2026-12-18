@@ -12,4 +12,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/woocommerce', [C::class, 'saveWoo'])->middleware('throttle:10,1')->name('ra.woocommerce.save');
     Route::post('/pos/woocommerce/{action}', [C::class, 'wooAction'])->whereIn('action', ['test', 'start', 'pause', 'sync', 'disconnect'])
         ->middleware('throttle:10,1')->name('ra.woocommerce.action');
+    Route::post('/pos/woocommerce/orders/{id}/{action}', [C::class, 'wooOrder'])->whereNumber('id')->whereIn('action', ['accept', 'complete', 'ignore'])
+        ->middleware('throttle:30,1')->name('ra.woocommerce.order');
 });
