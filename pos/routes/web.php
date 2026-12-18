@@ -315,3 +315,4 @@ require __DIR__ . '/ra_delivery_hub.php';
 require __DIR__ . '/ra_giveaways.php';
 require __DIR__ . '/ra_starter_menus.php';
 require __DIR__ . '/ra_help_guides.php';
+require __DIR__ . '/ra_pos_updates.php';
