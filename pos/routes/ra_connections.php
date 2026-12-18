@@ -15,9 +15,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/shipstation', [C::class, 'shipstation'])->name('ra.shipstation');
     Route::post('/pos/shipstation', [C::class, 'shipstationSave'])->middleware('throttle:10,1')->name('ra.shipstation.save');
     Route::post('/pos/shipstation/{action}', [C::class, 'shipstationAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.shipstation.action');
+    Route::get('/pos/klaviyo', [C::class, 'klaviyo'])->name('ra.klaviyo');
+    Route::post('/pos/klaviyo', [C::class, 'klaviyoSave'])->middleware('throttle:10,1')->name('ra.klaviyo.save');
+    Route::post('/pos/klaviyo/{action}', [C::class, 'klaviyoAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.klaviyo.action');
     Route::get('/pos/mailchimp', [C::class, 'mailchimp'])->name('ra.mailchimp');
     Route::post('/pos/mailchimp', [C::class, 'mailchimpSave'])->middleware('throttle:10,1')->name('ra.mailchimp.save');
     Route::post('/pos/mailchimp/{action}', [C::class, 'mailchimpAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.mailchimp.action');
+    Route::get('/pos/settings/pay-later/{provider}', [C::class, 'payLater'])->whereIn('provider', ['klarna', 'clearpay'])->name('ra.pay-later');
+    Route::post('/pos/settings/pay-later/{provider}', [C::class, 'payLaterSave'])->whereIn('provider', ['klarna', 'clearpay'])->middleware('throttle:10,1')->name('ra.pay-later.save');
     Route::get('/pos/settings/paypal', [C::class, 'paypal'])->name('ra.paypal');
     Route::post('/pos/settings/paypal', [C::class, 'paypalSave'])->middleware('throttle:10,1')->name('ra.paypal.save');
     Route::post('/pos/woocommerce/orders/{id}/{action}', [C::class, 'wooOrder'])->whereNumber('id')->whereIn('action', ['accept', 'complete', 'ignore'])

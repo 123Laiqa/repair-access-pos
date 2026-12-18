@@ -113,7 +113,7 @@ class RaRepairAftercareController extends Controller
         abort_unless(A::reviewsOn(), 403);
         if ($r->isMethod('post')) {
             $d = $r->validate(['enabled' => 'nullable|boolean', 'channel' => 'required|in:email,sms', 'delay_hours' => 'required|integer|min:0|max:72',
-                'review_url' => 'nullable|string|max:255']);
+                'review_url' => 'nullable|string|max:255', 'trustpilot_bcc' => 'nullable|string|max:191']);
             A::saveReviewSettings($shop, $d, $r->user()->id);
             return redirect()->route('ra.aftercare.reviews')->with('message', 'Review request settings saved.');
         }

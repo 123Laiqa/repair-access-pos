@@ -365,4 +365,72 @@ class RaCustomerCommsTest extends TestCase
         $this->assertSame(1, $captured, 'captured once');
         $this->assertSame('paid', DB::table('ra_repair_pay_links')->value('status'));
     }
+
+    public function test_klarna_and_clearpay_are_offered_only_when_switched_on_and_count_only_a_capture_for_the_right_amount(): void
+    {
+        $this->on();
+        $created = ['klarna' => 0, 'clearpay' => 0]; $captures = 0;
+        $kAuth = 'Basic '.base64_encode('PK_test_user:klarna-test-password-1');
+        $cAuth = 'Basic '.base64_encode('400123:clearpay-test-secret-1');
+        Http::fake(function (\Illuminate\Http\Client\Request $r) use (&$created, &$captures, $kAuth, $cAuth) {
+            $link = DB::table('ra_repair_pay_links')->first();
+            $path = parse_url($r->url(), PHP_URL_PATH);
+            if (str_starts_with($r->url(), 'https://api.playground.klarna.com/')) {
+                if (!$r->hasHeader('Authorization', $kAuth)) return Http::response([], 401);
+                if ($path === '/ordermanagement/v1/orders/ra-credential-check') return Http::response(['error_code' => 'NO_SUCH_ORDER'], 404);
+                if ($path === '/payments/v1/sessions') { $created['klarna']++; return Http::response(['session_id' => 'KS1', 'client_token' => 'x']); }
+                if ($path === '/hpp/v1/sessions' && $r->method() === 'POST') return Http::response(['session_id' => 'HPP1', 'redirect_url' => 'https://pay.playground.klarna.com/eu/hpp/payments/HPP1']);
+                if ($path === '/hpp/v1/sessions/HPP1') return Http::response(['status' => 'COMPLETED', 'order_id' => 'KO1']);
+                if ($path === '/ordermanagement/v1/orders/KO1') return Http::response(['order_id' => 'KO1', 'status' => 'CAPTURED', 'fraud_status' => 'ACCEPTED',
+                    'order_amount' => 2000, 'captured_amount' => 2000, 'purchase_currency' => 'GBP', 'merchant_reference1' => 'ra-pay-link-'.$link->id]);
+                return Http::response([], 404);
+            }
+            if (str_starts_with($r->url(), 'https://global-api-sandbox.clearpay.co.uk/')) {
+                if (!$r->hasHeader('Authorization', $cAuth)) return Http::response([], 401);
+                if ($path === '/v2/configuration') return Http::response([['type' => 'PAY_BY_INSTALLMENT']]);
+                if ($path === '/v2/checkouts') { $created['clearpay']++; return Http::response(['token' => 'CPTOKEN1', 'redirectCheckoutUrl' => 'https://portal.sandbox.clearpay.co.uk/uk/checkout/?token=CPTOKEN1']); }
+                if ($path === '/v2/payments/token:CPTOKEN1') return $captures ? Http::response(['status' => 'APPROVED', 'merchantReference' => 'ra-pay-link-'.$link->id,
+                    'originalAmount' => ['amount' => '20.00', 'currency' => 'GBP']]) : Http::response(['errorCode' => 'not_found'], 404);
+                if ($path === '/v2/payments/capture') { $captures++; return Http::response(['status' => 'APPROVED', 'merchantReference' => 'ra-pay-link-'.$link->id,
+                    'originalAmount' => ['amount' => '20.00', 'currency' => 'GBP']], 201); }
+                return Http::response([], 404);
+            }
+            return Http::response([], 404);
+        });
+        $this->actingAs($this->cashier)->post("/pos/repairs/{$this->repair}/pay-links", ['purpose' => 'deposit', 'amount' => '20.00'])->assertSessionHas('pay_url');
+        $path = parse_url(session('pay_url'), PHP_URL_PATH);
+        // Switches off: no buttons, settings refused.
+        $this->actingAs($this->owner)->get('/pos/settings/pay-later/klarna')->assertForbidden();
+        auth()->logout();
+        $this->get($path)->assertOk()->assertDontSee('Klarna')->assertDontSee('Clearpay');
+        $this->post($path, ['method' => 'klarna'])->assertNotFound();
+        config(['ra_pay_later.klarna.enabled' => true, 'ra_pay_later.clearpay.enabled' => true]);
+        // Owner only; checked before saving; secret encrypted; not offered until ticked.
+        $this->actingAs($this->cashier)->get('/pos/settings/pay-later/klarna')->assertForbidden();
+        $this->actingAs($this->owner)->post('/pos/settings/pay-later/klarna', ['account_id' => 'PK_test_user', 'secret' => 'wrong-password-123', 'sandbox' => 1, 'enabled' => 1])->assertSessionHasErrors('secret');
+        $this->actingAs($this->owner)->post('/pos/settings/pay-later/klarna', ['account_id' => 'PK_test_user', 'secret' => 'klarna-test-password-1', 'sandbox' => 1, 'enabled' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post('/pos/settings/pay-later/clearpay', ['account_id' => '400123', 'secret' => 'clearpay-test-secret-1', 'sandbox' => 1, 'enabled' => 1])->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString('klarna-test-password-1', (string) DB::table('ra_pay_later_settings')->where('provider', 'klarna')->value('secret_encrypted'));
+        auth()->logout();
+        $this->get($path)->assertOk()->assertDontSee('Pay later with Klarna')->assertSee('Pay in 4 with Clearpay');
+        $this->post($path, ['method' => 'klarna'])->assertNotFound();
+        DB::table('ra_pay_later_settings')->update(['enabled' => true]);
+        // Klarna: hosted page; paid when Klarna's own order for this link is captured in full.
+        $this->post($path, ['method' => 'klarna'])->assertRedirect('https://pay.playground.klarna.com/eu/hpp/payments/HPP1');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/payments/v1/sessions') && $r['order_amount'] === 2000 && $r['purchase_currency'] === 'GBP');
+        $this->assertSame(['klarna', 'HPP1'], [DB::table('ra_repair_pay_links')->value('gateway'), DB::table('ra_repair_pay_links')->value('gateway_session_id')]);
+        $this->get($path.'/done')->assertOk()->assertSee('Paid. Thank you.');
+        $this->assertSame('paid', DB::table('ra_repair_pay_links')->value('status'));
+        // Clearpay on a second link: captured once even when the customer comes back twice.
+        DB::table('ra_repair_pay_links')->delete();
+        $this->actingAs($this->cashier)->post("/pos/repairs/{$this->repair}/pay-links", ['purpose' => 'balance', 'amount' => '20.00'])->assertSessionHas('pay_url');
+        $path = parse_url(session('pay_url'), PHP_URL_PATH);
+        auth()->logout(); $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->post($path, ['method' => 'clearpay'])->assertRedirect('https://portal.sandbox.clearpay.co.uk/uk/checkout/?token=CPTOKEN1');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/v2/checkouts') && $r['amount'] === ['amount' => '20.00', 'currency' => 'GBP'] && $r['consumer']['email'] === 'sam@example.test');
+        $this->get($path.'/done')->assertOk()->assertSee('Paid. Thank you.');
+        DB::table('ra_repair_pay_links')->update(['status' => 'paying']); // even if asked again, the token lookup finds the earlier capture
+        $this->get($path.'/done')->assertOk();
+        $this->assertSame(1, $captures, 'captured once');
+    }
 }

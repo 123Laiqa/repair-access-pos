@@ -503,3 +503,26 @@ Search Console connection and the panel that uses it.
 - Migrations `2026_12_18_310000_add_calendar_two_way_and_microsoft`, `2026_12_18_320000_create_ra_shipstation_connections`
   (additive).
 - Rollback: switches off.
+
+### 18 Dec — Integrations batch D: Klarna, Clearpay, Klaviyo, Trustpilot (all off)
+
+Taswar asked (relayed 18 Dec) for every listed integration to be built with room for each shop's own keys or account,
+and tested on each provider's test service. No provider test accounts exist yet, so these are tested against pretend
+services shaped like each provider's published API; a real sandbox run needs the shop's (or Taswar's) test keys.
+
+- **Klarna** (`RA_KLARNA`): owner saves the shop's Klarna API username + password (checked, encrypted), with a
+  test-account tick (Playground). Repair payment links show "Pay later with Klarna": Klarna Payments session on
+  Klarna's Hosted Payment Page with `place_order_mode=CAPTURE_ORDER`. Paid only when Klarna's order carries this
+  link's reference and is CAPTURED for the full amount in GBP.
+- **Clearpay** (`RA_CLEARPAY`): merchant ID + secret key (checked, encrypted), test tick. "Pay in 4 with Clearpay"
+  (API v2 checkout; needs the customer's email). Captured once: retries look the payment up by token first.
+  Test for both: `RaCustomerCommsTest::test_klarna_and_clearpay_are_offered_only_when_switched_on_and_count_only_a_capture_for_the_right_amount`.
+- **Klaviyo** (`RA_KLAVIYO`): shop's private key + list ID. Pulls Klaviyo unsubscribes first, then sends consented
+  subscribers with their consent time in bulk jobs; unsubscribes are sent too. Nobody is re-subscribed. Every 15
+  minutes (no-op while off). Test: `RaKlaviyoTest`.
+- **Trustpilot** (`RA_TRUSTPILOT`, needs `RA_REVIEW_REQUESTS`): the shop's own Automatic Feedback Service address
+  (must end in @invite.trustpilot.com) is copied (BCC) on email review requests, with the repair reference. Uses
+  only the existing review-request rules (consent, opt-out, collected repairs). Test in `RaRepairAftercareTest`.
+- Migrations `2026_12_18_330000_create_ra_pay_later_settings`, `2026_12_18_340000_create_ra_klaviyo_connections`,
+  `2026_12_18_350000_add_trustpilot_to_review_settings` (additive).
+- Rollback: switches off.

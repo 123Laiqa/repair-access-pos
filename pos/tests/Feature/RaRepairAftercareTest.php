@@ -175,6 +175,35 @@ class RaRepairAftercareTest extends TestCase
         $this->assertFalse(A::wantsReviews($this->shop, $this->customer));
     }
 
+    public function test_trustpilot_invitation_address_is_copied_only_when_its_switch_is_on(): void
+    {
+        $this->on();
+        $form = ['enabled' => 1, 'channel' => 'email', 'delay_hours' => 0, 'review_url' => 'https://g.page/r/x', 'trustpilot_bcc' => 'fixphones.co.uk+abc123@invite.trustpilot.com'];
+        // Switch off: the field is ignored and not shown.
+        $this->actingAs($this->owner)->post('/pos/reviews', $form)->assertRedirect();
+        $this->assertNull(DB::table('ra_review_settings')->value('trustpilot_bcc'));
+        $this->actingAs($this->owner)->get('/pos/reviews')->assertOk()->assertDontSee('Trustpilot invitation address');
+        config(['ra_aftercare.trustpilot_enabled' => true]);
+        $this->actingAs($this->owner)->get('/pos/reviews')->assertOk()->assertSee('Trustpilot invitation address');
+        $this->actingAs($this->owner)->post('/pos/reviews', ['trustpilot_bcc' => 'someone@example.test'] + $form)->assertSessionHasErrors('trustpilot_bcc');
+        $this->actingAs($this->owner)->post('/pos/reviews', $form)->assertSessionHasNoErrors();
+        $this->assertSame('fixphones.co.uk+abc123@invite.trustpilot.com', DB::table('ra_review_settings')->value('trustpilot_bcc'));
+        $this->travel(1)->minutes();
+        $this->moveTo('collected');
+        A::queueReviews();
+        A::sendDue();
+        $mail = $this->sentMail();
+        $this->assertCount(1, $mail);
+        $msg = $mail[0]->getOriginalMessage();
+        $this->assertSame(['fixphones.co.uk+abc123@invite.trustpilot.com'], array_map(fn ($a) => $a->getAddress(), $msg->getBcc()));
+        $this->assertSame('RA-R'.$this->repair, $msg->getHeaders()->get('X-Ra-Reference')->getBodyAsString());
+        // Switching Trustpilot off stops the copy at once.
+        config(['ra_aftercare.trustpilot_enabled' => false]);
+        DB::table('ra_review_requests')->update(['status' => 'queued']);
+        A::sendDue();
+        $this->assertSame([], $this->sentMail()[1]->getOriginalMessage()->getBcc());
+    }
+
     public function test_customers_who_said_no_or_have_no_text_consent_are_skipped(): void
     {
         $this->on();
