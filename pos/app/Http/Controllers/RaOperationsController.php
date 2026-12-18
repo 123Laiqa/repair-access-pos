@@ -291,10 +291,19 @@ class RaOperationsController extends Controller
             'change'=>'required|integer|between:-10000,10000|not_in:0',
             'serial'=>'nullable|string|max:120','reason'=>['required',Rule::in(['opening_stock','purchase','correction','damage','return'])],
             'box_number'=>'nullable|string|max:40','row_number'=>'nullable|string|max:40',
+            'price'=>['nullable','regex:/^(£)?\d{1,7}(\.\d{1,2})?$/u'],
         ]);
         $branch=$this->branch($request,(int)$data['branch_id'],['owner','manager']);
+        $price=isset($data['price']) ? (int)round((float)ltrim((string)$data['price'],'£')*100) : null;
+        unset($data['price']);
         $this->recordStockAdjustment($request, $shopId, $branch, $data);
-        return back()->with('message','Stock movement recorded.');
+        // Owner, 18 Dec 2026: the sale price is shown when adding stock; a changed price is saved on the product.
+        $priced=false;
+        if ($price!==null && (int)$data['change']>0) {
+            $priced=(bool)DB::table('ra_products')->where('ra_shop_id',$shopId)->where('id',(int)$data['product_id'])->where('price_pence','<>',$price)
+                ->update(['price_pence'=>$price,'updated_at'=>now()]);
+        }
+        return back()->with('message','Stock movement recorded.'.($priced?' Sale price updated.':''));
     }
 
     /** POS-05: optional Box / Row text, set only when entered (blank keeps the current value). */

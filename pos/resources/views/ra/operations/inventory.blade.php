@@ -8,9 +8,10 @@
 <form method="POST" action="{{ route('ra.inventory.adjust') }}">@csrf
 <div class="form-grid">
 <div class="field"><label>Branch *</label><select required name="branch_id"><option value="">Select branch</option>@foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
-<div class="field"><label for="stock-product">Product *</label><select id="stock-product" required name="product_id"><option value="">Select product</option>@foreach($products as $p)<option value="{{ $p->id }}" data-unit-tracked="{{ $p->serialized ? '1' : '0' }}">{{ $p->name }} ({{ $p->sku }}){{ $p->serialized ? ' — IMEI' : '' }}</option>@endforeach</select></div>
+<div class="field"><label for="stock-product">Product *</label><select id="stock-product" required name="product_id"><option value="">Select product</option>@foreach($products as $p)<option value="{{ $p->id }}" data-unit-tracked="{{ $p->serialized ? '1' : '0' }}" data-price="{{ number_format(((int) $p->price_pence) / 100, 2, '.', '') }}">{{ $p->name }} ({{ $p->sku }}){{ $p->serialized ? ' — IMEI' : '' }}</option>@endforeach</select></div>
 <div class="field"><label>Quantity change *</label><input required name="change" type="number" min="-10000" max="10000" placeholder="+10 or -1"><small class="field-help">Add positive quantity, remove negative. For IMEI items use +1 or -1.</small></div>
 <div class="field"><label for="stock-imei">IMEI</label><input data-camera-scan id="stock-imei" name="serial" type="text" maxlength="120" aria-describedby="stock-imei-help"><small class="field-help" id="stock-imei-help">For a tracked device without an IMEI, enter its manufacturer serial. Leave blank for quantity-tracked stock.</small></div>
+<div class="field" id="stock-price-field" hidden><label for="stock-price">Sale price £</label><input id="stock-price" name="price" inputmode="decimal" maxlength="12"><small class="field-help">Already filled in from your prices. Keep it, or change it for this product.</small></div>
 <div class="field"><label for="stock-box">Box number</label><input id="stock-box" name="box_number" maxlength="40" inputmode="text" placeholder="Optional, e.g. 007"></div>
 <div class="field"><label for="stock-row">Row number</label><input id="stock-row" name="row_number" maxlength="40" inputmode="text" placeholder="Optional"></div>
 <div class="field"><label>Reason *</label><select name="reason"><option value="opening_stock">Opening stock</option><option value="purchase">Goods received</option><option value="correction">Stock correction</option><option value="damage">Damage / write-off</option><option value="return">Return / re-entry</option></select></div>
@@ -35,7 +36,14 @@
         imei.disabled = !tracked;
         if (!tracked) imei.value = '';
     }
-    product.addEventListener('change', () => { imei.value = ''; syncIdentifier(); });
+    product.addEventListener('change', () => { imei.value = ''; syncIdentifier(); syncPrice(); });
+    const priceField = document.getElementById('stock-price-field'), price = document.getElementById('stock-price');
+    function syncPrice() {
+        const opt = product.options[product.selectedIndex];
+        const has = !!(opt && opt.value);
+        priceField.hidden = !has; price.value = has ? (opt.dataset.price || '') : ''; price.dataset.was = price.value;
+    }
+    syncPrice();
     syncIdentifier();
 })();
 </script>
