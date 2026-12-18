@@ -370,4 +370,10 @@
   ];
 
   window.SPT_DATA = { brands, models, partCategories, accessoryCategories, phoneCategories, products, accounts, deliveryTypes, sampleOrders };
+  // Test websites: spt-live.php (loaded first) sets window.SPT_LIVE with SPT's real catalogue. It replaces the sample
+  // catalogue, and the sample accounts and orders are removed, so nothing made-up is shown.
+  const L = window.SPT_LIVE;
+  if (L && L.data) {
+    Object.assign(window.SPT_DATA, L.data, { accounts: {}, sampleOrders: [] });
+  }
 })();

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Bundle the shared SPT preview engine with one theme into a single HTML file.
 
-Usage: python3 build.py [slug ...]      (no slug = every folder in themes/)
-Output: dist/<slug>.html
+Usage: python3 build.py [--live] [slug ...]      (no slug = every folder in themes/)
+Output: dist/<slug>.html, or with --live dist/live/<slug>.html for the SPT test websites (testweb2-6): those load
+spt-live.php from the same folder first, which gives the real SPT catalogue and the admin's section switches.
 """
 import json
 import os
@@ -19,7 +20,7 @@ def read(*p):
         return f.read()
 
 
-def build(slug):
+def build(slug, live=False):
     tdir = os.path.join(THEMES, slug)
     meta = json.loads(read(tdir, 'theme.json'))
     fonts = meta.get('fonts', '')
@@ -31,14 +32,20 @@ def build(slug):
         read(tdir, 'theme.js'),
         read(ENGINE, 'js', 'app.js'),
     ]).replace('</script', '<\\/script')
+    live_tag = ''
+    if live:
+        js = js.replace('Private preview build · sample data · not the live site', 'Test website · live SPT catalogue · not the live site')
+        js = js.replace('sample data', 'live catalogue')
+        live_tag = '<script src="spt-live.php"></script>'
     html = f"""<!doctype html>
 <html lang="en-GB">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SPT Manchester · {meta['name']} design (preview)</title>
+  <title>SPT Manchester · {meta['name']} design ({'test website' if live else 'preview'})</title>
   <meta name="robots" content="noindex, nofollow">
   {font_link}
+  {live_tag}
   <style>
 {css}
   </style>
@@ -57,14 +64,18 @@ def build(slug):
 </body>
 </html>
 """
-    os.makedirs(DIST, exist_ok=True)
-    out = os.path.join(DIST, slug + '.html')
+    dist = os.path.join(DIST, 'live') if live else DIST
+    os.makedirs(dist, exist_ok=True)
+    out = os.path.join(dist, slug + '.html')
     with open(out, 'w', encoding='utf-8') as f:
         f.write(html)
     print(f'{out} {len(html) // 1024} KB')
 
 
 if __name__ == '__main__':
-    slugs = sys.argv[1:] or sorted(d for d in os.listdir(THEMES) if os.path.isdir(os.path.join(THEMES, d)))
+    args = sys.argv[1:]
+    live = '--live' in args
+    args = [a for a in args if a != '--live']
+    slugs = args or sorted(d for d in os.listdir(THEMES) if os.path.isdir(os.path.join(THEMES, d)))
     for s in slugs:
-        build(s)
+        build(s, live)

@@ -11,6 +11,7 @@
   // footer. Every other page (listing, product, Quick Order, basket, checkout,
   // sign-in, apply, account) is shared, so all themes keep the same features.
   const T = window.SPT_THEME || {};
+  const LIVE = window.SPT_LIVE || null;   // set on the test websites: real SPT catalogue, no mock accounts
 
   // Departments ("sections"). A theme lists the sections it has (default parts + accessories). The shop admin
   // switches each one on or off; a switched-off section disappears from the header, home pages and search.
@@ -26,6 +27,7 @@
   };
   const themeSections = (T.sections || ['parts', 'accessories']).filter((d) => DEPTS[d]);
   function sectionSwitches() {
+    if (LIVE && LIVE.sections && typeof LIVE.sections === 'object') return LIVE.sections;
     if (window.SPT_SECTIONS && typeof window.SPT_SECTIONS === 'object') return window.SPT_SECTIONS;
     try { return JSON.parse(localStorage.getItem('spt.sections') || '{}'); } catch { return {}; }
   }
@@ -142,10 +144,18 @@
   const modelName = (id) => (D.models.find((m) => m.id === id) || {}).name || id;
   const catOf = (p) => API.categoryFor(p.dept, p.category) || { name: p.category, icon: 'box' };
 
-  function thumb(p, size = '') {
+  function thumb(p, size = '', n = 0) {
     const c = catOf(p);
     const tint = c.tint || (p.dept === 'parts' ? '#2563EB' : p.dept === 'phones' ? '#111827' : '#8B5CF6');
+    const img = LIVE && p.images && p.images[n];
+    if (img && /^https:\/\/ik\.imagekit\.io\//.test(img)) return `<div class="thumb ${size} photo" style="--tint:${tint}"><img src="${esc(img)}" alt="" loading="lazy" decoding="async"></div>`;
     return `<div class="thumb ${size}" style="--tint:${tint}">${icon(c.icon)}<span>Image</span></div>`;
+  }
+  function pdpMedia(p) {
+    const photos = LIVE && p.images ? p.images.filter((u) => /^https:\/\/ik\.imagekit\.io\//.test(u)).length : 0;
+    if (!photos) return `${thumb(p, 'lg')}<div class="thumbs">${thumb(p, 'xs')}${thumb(p, 'xs')}${thumb(p, 'xs')}</div><p class="muted small">Image placeholder — product photography to be supplied.</p>`;
+    const extra = [1, 2, 3].filter((i) => i < photos).map((i) => thumb(p, 'xs', i)).join('');
+    return `${thumb(p, 'lg')}${extra ? `<div class="thumbs">${thumb(p, 'xs')}${extra}</div>` : ''}`;
   }
   function stockBadge(v) {
     if (v.stock <= 0) return '<span class="stock out">Out of stock</span>';
@@ -579,7 +589,7 @@
     view().innerHTML = `<div class="wrap pdp">
       ${crumbs([[DEPTS[dept].href, DEPTS[dept].label], [`#/c/${dept}/${p.category}`, c.name], ['', p.name]])}
       <div class="pdp-grid">
-        <div class="pdp-media">${thumb(p, 'lg')}<div class="thumbs">${thumb(p, 'xs')}${thumb(p, 'xs')}${thumb(p, 'xs')}</div><p class="muted small">Image placeholder — product photography to be supplied.</p></div>
+        <div class="pdp-media">${pdpMedia(p)}</div>
         <div class="pdp-info">
           <span class="cat-tag">${esc(c.name)}</span>
           <h1>${esc(p.name)}</h1>
@@ -741,6 +751,7 @@
   }
 
   async function checkoutPage() {
+    if (LIVE) { view().innerHTML = liveOnly('Checkout', 'Orders are placed on sptmanchester.co.uk today. Checkout on this design opens when SPT chooses it for sptmanchester.co.uk, so no test orders reach SPT.', 'https://sptmanchester.co.uk/', 'Order on sptmanchester.co.uk'); return; }
     if (!canPurchase()) { basketPage(); return; }
     const lines = basketLines();
     if (!lines.length) { location.hash = '#/basket'; return; }
@@ -788,6 +799,7 @@
   }
 
   function signinPage() {
+    if (LIVE) { view().innerHTML = liveOnly('Trade sign in', 'Trade accounts sign in on sptmanchester.co.uk or in the SPT app today. Sign-in on this design opens when SPT chooses it for sptmanchester.co.uk.', 'https://sptmanchester.co.uk/', 'Sign in on sptmanchester.co.uk'); return; }
     view().innerHTML = `<div class="wrap auth">
       <div class="panel auth-card">
         <h1>Trade sign in</h1>
@@ -805,6 +817,7 @@
   }
 
   function applyPage() {
+    if (LIVE) { view().innerHTML = liveOnly('Apply for a trade account', 'Trade applications are made on sptmanchester.co.uk or in the SPT app today. Nothing is sent from this test website.', 'https://sptmanchester.co.uk/', 'Apply on sptmanchester.co.uk'); return; }
     view().innerHTML = `<div class="wrap narrow">
       <h1>Apply for a trade account</h1>
       <p class="muted">For UK repair shops and mobile retailers. Applications are reviewed by the SPT team; prices unlock once approved.</p>
@@ -898,7 +911,11 @@
     if (go && location.hash !== go) location.hash = go; else route();
     toast(k === 'guest' ? 'Signed out (guest)' : `Viewing as ${D.accounts[k].businessName}`);
   }
+  function liveOnly(h, p, href, label) {
+    return `<div class="wrap narrow"><div class="state empty">${icon('lock')}<h2>${esc(h)}</h2><p>${esc(p)}</p><p><a class="btn primary" href="${href}" rel="noopener">${esc(label)}</a></p></div></div>`;
+  }
   function renderPreviewPanel() {
+    if (LIVE) { const pp = $('#preview-panel'); if (pp) pp.remove(); return; }
     const k = state.accountKey;
     $('#preview-panel').innerHTML = `
       <button class="pp-toggle" aria-expanded="false">${icon('alert')}Preview</button>

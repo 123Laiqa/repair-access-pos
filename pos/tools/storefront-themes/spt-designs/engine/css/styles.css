@@ -470,3 +470,9 @@ body[data-dept=accessories] .model-pill:hover { border-color: var(--violet); col
 .pp-sections { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 8px; margin: 8px 0; }
 .pp-sections legend { font-size: .8rem; font-weight: 700; padding: 0 4px; }
 .pp-sections label { display: flex; gap: 6px; align-items: center; font-size: .88rem; }
+.thumb.photo { background: #fff; }
+.thumb.photo img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Real SPT model names carry long code lists such as "A2436/A2764/A2437" with no spaces:
+   let them break instead of pushing the page sideways on a phone. */
+body { overflow-wrap: anywhere; }
