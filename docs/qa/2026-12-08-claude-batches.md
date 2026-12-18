@@ -546,3 +546,14 @@ services shaped like each provider's published API; a real sandbox run needs the
     imported as CSV in the supplier catalogue.
 - Migrations `2026_12_18_360000_create_ra_aircall_connections`, `2026_12_18_370000_create_ra_parcel2go_settings`.
 - Rollback: switches off.
+
+### 18 Dec — Integrations shops connect themselves: switched on (Taswar, relayed 18 Dec)
+
+Taswar: every feature that works without him signing up for an account, where the shop uses its own keys or
+account, shows in the POS (Manage features / Integrations) for the shop to pick and connect; anything that needs his
+account stays hidden. Change: shops now see built-but-off integrations as "Coming soon" (directory keeps `built`
+internally). Switched on live: RA_WOOCOMMERCE, RA_WOOCOMMERCE_ORDERS, RA_MAILCHIMP, RA_KLAVIYO, RA_SHIPSTATION,
+RA_AIRCALL, RA_PARCEL2GO, RA_SQUARE_TERMINAL, RA_STRIPE_TERMINAL, RA_PAYPAL, RA_KLARNA, RA_CLEARPAY.
+Kept off: Xero, QuickBooks, Sage, Microsoft 365 calendar (need platform developer apps); eBay, Amazon (developer
+accounts); Shopify and Back Market (marketplace discussion hold); Trustpilot (needs review requests, which email
+customers). Rollback: switches off (`switchesundo`).

@@ -9,7 +9,7 @@
 
 @if(!empty($directory))
 <div class="card" data-integrations-directory><h2>All integrations</h2>
-<p class="muted">What each one does and whether it works for your shop today. "Built, switched off" means it is ready in the POS but needs the provider account and Repair Access to switch it on.</p>
+<p class="muted">What each one does and whether it works for your shop today. "Ready" means you can connect it now with your own account: use Set up.</p>
 @foreach($directory as $group => $items)
 <h3>{{ $group }}</h3>
 <ul class="stack" style="list-style:none;padding:0">
