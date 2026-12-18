@@ -72,7 +72,12 @@ final class RaSeoPublicController extends Controller
             $page = $pages[$path];
             $related = $page['type'] === 'repair'
                 ? array_values(array_filter($pages, fn ($p) => $p['type'] === 'repair' && $p['brand_slug'] === $page['brand_slug'] && $p['path'] !== $path))
-                : [];
+                : ($page['type'] === 'service'
+                    ? array_values(array_filter($pages, fn ($p) => $p['type'] === 'service' && $p['model_path'] === $page['model_path'] && $p['path'] !== $path))
+                    : []);
+            if ($page['type'] === 'repair') {
+                $page['service_pages'] = array_column(array_filter($pages, fn ($p) => $p['type'] === 'service' && $p['model_path'] === $path), 'path', 'service');
+            }
             return $this->render($site, $base, $page, ['related' => array_slice($related, 0, 12), 'booking' => $booking]);
         }
         // Index pages: all repairs, one brand's repairs, all branches.

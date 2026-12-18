@@ -28,6 +28,9 @@ Route::middleware('auth')->prefix('pos/seo')->name('ra.seo.')->group(function ()
     Route::get('/media/{media}', [RaSeoMediaController::class, 'show'])->whereNumber('media')->name('media.show');
     Route::post('/media/{media}/decide', [RaSeoMediaController::class, 'decide'])->whereNumber('media')->name('media.decide');
     Route::post('/media/{media}/withdraw', [RaSeoMediaController::class, 'withdraw'])->whereNumber('media')->name('media.withdraw');
+    Route::get('/photos', [\App\Http\Controllers\RaCataloguePhotosController::class, 'index'])->name('photos');
+    Route::post('/photos', [\App\Http\Controllers\RaCataloguePhotosController::class, 'store'])->middleware('throttle:60,1')->name('photos.add');
+    Route::post('/photos/{photo}/remove', [\App\Http\Controllers\RaCataloguePhotosController::class, 'destroy'])->whereNumber('photo')->middleware('throttle:60,1')->name('photos.remove');
     Route::get('/report', [RaSeoReportController::class, 'index'])->name('report');
     Route::get('/listings', [RaSeoListingsController::class, 'index'])->name('listings');
     Route::post('/listings', [RaSeoListingsController::class, 'save'])->name('listings.save');

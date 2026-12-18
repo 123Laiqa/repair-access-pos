@@ -87,7 +87,7 @@ final class RaSeoSettingsController extends Controller
     public function override(Request $request)
     {
         $u = self::admin($request);
-        $data = $request->validate(['page_key' => ['required', 'regex:/^(repair|product|branch)-[0-9]+$/D'],
+        $data = $request->validate(['page_key' => ['required', 'regex:/^((repair|product|branch)-[0-9]+|service-[0-9]+-[a-z0-9-]{1,90})$/D'],
             'title' => 'nullable|string|max:190', 'description' => 'nullable|string|max:300']);
         $key = ['ra_shop_id' => $u->ra_shop_id, 'page_key' => $data['page_key']];
         if (trim((string) ($data['title'] ?? '')) === '' && trim((string) ($data['description'] ?? '')) === '') {

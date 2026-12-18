@@ -21,9 +21,9 @@ Route::controller(RaDedicatedStorefrontController::class)->group(function () {
 Route::controller(\App\Http\Controllers\RaSeoPublicController::class)->group(function () {
     Route::get('/robots.txt', 'robots');
     Route::get('/sitemap.xml', 'sitemap');
-    foreach (['repairs', 'repairs/{brand}', 'repairs/{brand}/{model}', 'branches', 'branches/{branch}', 'shop/{product}'] as $uri) {
+    foreach (['repairs', 'repairs/{brand}', 'repairs/{brand}/{model}', 'repairs/{brand}/{model}/{service}', 'branches', 'branches/{branch}', 'shop/{product}'] as $uri) {
         Route::get('/'.$uri, 'show')
-            ->where(['brand' => '[a-z0-9-]+', 'model' => '[a-z0-9-]+', 'branch' => '[a-z0-9-]+', 'product' => '[a-z0-9-]+']);
+            ->where(['brand' => '[a-z0-9-]+', 'model' => '[a-z0-9-]+', 'branch' => '[a-z0-9-]+', 'product' => '[a-z0-9-]+', 'service' => '[a-z0-9-]+']);
     }
 });
 

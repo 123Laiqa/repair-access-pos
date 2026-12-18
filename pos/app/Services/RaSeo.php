@@ -75,6 +75,9 @@ final class RaSeo
         $area = self::area($shopId, $site);
         $vars = ['shop' => $site['name'], 'area' => $area];
         $pages = [];
+        // 18 Dec (RA_SEO_SERVICE_PAGES_ENABLED): photos, Book/Buy links into the website and one page per repair service.
+        $plus = (bool) config('ra_seo_pages.enabled');
+        $photos = $plus ? RaCataloguePhotos::forShop($shopId) : [];
         if ($s->include_repairs) {
             $seen = [];
             foreach ($items as $i) {
@@ -92,6 +95,27 @@ final class RaSeo
                 $pages[$path] = ['key' => 'repair-'.$id, 'type' => 'repair', 'path' => $path, 'item' => $i,
                     'title' => self::fill($s->repair_title, $v), 'description' => self::fill($s->repair_description, $v),
                     'h1' => $i['name'].' repair'.self::in($area), 'brand' => (string) ($i['brand'] ?? ''), 'brand_slug' => $brand];
+                if (!$plus) continue;
+                $book = $s->booking_path ?: '/#/repair/product/repair-'.$id;
+                $pages[$path] += ['photos' => $photos['model'][$id] ?? [], 'book_url' => $book, 'model_path' => $path];
+                $seenService = [];
+                foreach ($i['services'] as $sv) {
+                    $svSlug = self::slug((string) $sv[0]);
+                    if (isset($seenService[$svSlug])) continue;
+                    $seenService[$svSlug] = true;
+                    $svPrice = self::money((float) $sv[1]);
+                    $multi = count(array_unique(array_values((array) ($i['branchRepairPrices']->{$sv[0]} ?? [])))) > 1;
+                    $from = $multi ? 'from ' : '';
+                    $sp = $path.'/'.$svSlug;
+                    $pages[$sp] = ['key' => 'service-'.$id.'-'.$svSlug, 'type' => 'service', 'path' => $sp, 'item' => $i, 'service' => (string) $sv[0],
+                        'price' => (float) $sv[1], 'from' => $multi,
+                        'title' => self::fit([$i['name'].' '.$sv[0].self::in($area).' – '.$from.'£'.$svPrice.' | '.$site['name'],
+                            $i['name'].' '.$sv[0].self::in($area).' – '.$from.'£'.$svPrice, $i['name'].' '.$sv[0].' – £'.$svPrice], self::TITLE_MAX),
+                        'description' => self::cut($sv[0].' for '.($i['brand'] ? $i['brand'].' ' : '').$i['name'].' at '.$site['name'].self::in($area).', '.$from.'£'.$svPrice
+                            .'. Book online, then bring your device in or arrange collection.', self::DESCRIPTION_MAX),
+                        'h1' => $i['name'].' '.$sv[0].self::in($area), 'brand' => (string) ($i['brand'] ?? ''), 'brand_slug' => $brand,
+                        'model_path' => $path, 'photos' => $photos['model'][$id] ?? [], 'book_url' => $book];
+                }
             }
         }
         if ($s->include_products) {
@@ -102,6 +126,7 @@ final class RaSeo
                 $v = $vars + ['name' => (string) $i['name'], 'price' => self::money((float) $i['price'])];
                 $pages[$path] = ['key' => 'product-'.$id, 'type' => 'product', 'path' => $path, 'item' => $i,
                     'title' => self::fill($s->product_title, $v), 'description' => self::fill($s->product_description, $v), 'h1' => (string) $i['name']];
+                if ($plus) $pages[$path] += ['photos' => $photos['product'][$id] ?? [], 'buy_url' => '/#/'.$i['channel'].'/product/stock-'.$id];
             }
         }
         if ($s->include_branches) {
@@ -188,6 +213,7 @@ final class RaSeo
         } elseif ($page['type'] === 'repair') {
             $i = $page['item'];
             $graph[] = ['@type' => 'Service', 'name' => $i['name'].' repair', 'serviceType' => 'Phone repair',
+                ...(!empty($page['photos']) ? ['image' => array_column($page['photos'], 'url')] : []),
                 'provider' => ['@type' => 'MobilePhoneStore', 'name' => $site['name'], 'url' => $base.'/'],
                 'areaServed' => ($page['area'] ?? '') ?: null,
                 'hasOfferCatalog' => ['@type' => 'OfferCatalog', 'name' => $i['name'].' repairs', 'itemListElement' => array_map(fn ($sv) => [
@@ -195,9 +221,21 @@ final class RaSeo
             $crumbs[] = ['Repairs', $base.'/repairs'];
             $crumbs[] = [$page['brand'], $base.'/repairs/'.$page['brand_slug']];
             $crumbs[] = [$i['name'], $base.'/'.$page['path']];
+        } elseif ($page['type'] === 'service') {
+            $i = $page['item'];
+            $graph[] = array_filter(['@type' => 'Service', 'name' => $i['name'].' '.$page['service'], 'serviceType' => $page['service'],
+                'provider' => ['@type' => 'MobilePhoneStore', 'name' => $site['name'], 'url' => $base.'/'],
+                'areaServed' => ($page['area'] ?? '') ?: null, 'url' => $base.'/'.$page['path'],
+                'image' => array_column($page['photos'] ?? [], 'url') ?: null,
+                'offers' => ['@type' => 'Offer', 'price' => number_format($page['price'], 2, '.', ''), 'priceCurrency' => 'GBP', 'url' => $base.'/'.$page['path']]]);
+            $crumbs[] = ['Repairs', $base.'/repairs'];
+            $crumbs[] = [$page['brand'], $base.'/repairs/'.$page['brand_slug']];
+            $crumbs[] = [$i['name'], $base.'/'.$page['model_path']];
+            $crumbs[] = [$page['service'], $base.'/'.$page['path']];
         } elseif ($page['type'] === 'product') {
             $i = $page['item'];
             $graph[] = array_filter(['@type' => 'Product', 'name' => $i['name'], 'brand' => !empty($i['brand']) ? ['@type' => 'Brand', 'name' => $i['brand']] : null,
+                'image' => array_column($page['photos'] ?? [], 'url') ?: null,
                 'itemCondition' => self::condition($i['grade'] ?? null),
                 'offers' => ['@type' => 'Offer', 'price' => number_format((float) $i['price'], 2, '.', ''), 'priceCurrency' => 'GBP',
                     'availability' => 'https://schema.org/InStock', 'url' => $base.'/'.$page['path'],
