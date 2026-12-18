@@ -122,6 +122,16 @@ final class RaShopFeatures
     ];
 
     /** POS-01 groups, in display order. Every definition belongs to exactly one group. */
+    /** Item 9: where each feature is set up, shown as a Settings link on its card (only when the route exists and the feature is on). */
+    public const SETTINGS = [
+        'royal-mail' => 'ra.royal-mail.settings', 'accounting-sync' => 'ra.accounting.index', 'retail-website' => 'ra.website.hub',
+        'retail-hardware' => 'ra.hardware', 'gift-cards' => 'ra.gift-cards.index', 'loyalty-points' => 'ra.loyalty.settings',
+        'staff-commissions' => 'ra.staff-commissions.rules', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
+        'growth-centre' => 'ra.growth', 'website-customer-receipts' => 'ra.website.customer-emails', 'website-merchandising' => 'ra.website.home-sections',
+        'retail-trade' => 'ra.trade.directory', 'retail-corporate' => 'ra.corporate.index', 'retail-wholesale' => 'ra.wholesale.marketplace.home',
+        'stock-requests' => 'ra.stock-requests.index', 'device-pricing' => 'ra.device-pricing', 'repair-diagnostics' => 'ra.diagnostics.index',
+    ];
+
     public const GROUPS = [
         'Repairs' => ['retail-repairs', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'retail-trade', 'retail-corporate'],
         'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'staff-commissions', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],

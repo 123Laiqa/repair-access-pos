@@ -398,3 +398,16 @@ Search Console connection and the panel that uses it.
   connect Stripe, and using trade earnings (held in the trader's own Stripe account) for subscriptions.
 - Migration `2026_12_18_270000_create_ra_wallet` (additive). Rollback: `migrate:rollback --step=1`.
 - Tests: `RaWalletTest` (8). Full suite 2607 passed.
+
+### 18 Dec item 9 — Manage Features as a catalogue (filters, switches, cards, integrations)
+
+- Switch: `RA_FEATURES_CATALOGUE` (off by default). Adds status filters (All, On, Off, Paused, Outside your plan,
+  Integrations) and a group filter that combine with the existing search; features laid out as cards; the Turn on/off
+  button becomes an on/off switch (same form and rules); a Settings link on each card whose feature is on and has a
+  settings page (`RaShopFeatures::SETTINGS`); an Integrations section built from `RaIntegrationsDirectory` with each
+  service's real state and a Settings link where it works today.
+- eBay: **blocked** (marketplaces on discussion hold) — shown as "On hold", no connector built or switched on.
+- Filters only show and hide cards; they never change a setting. Owner only, as before.
+- Tests: `RaPosFeaturesNavigationTest` (11, one new). Browser check at 360px: filters, group select, search,
+  no-match message, no horizontal scroll, no page errors. Full suite 2608 passed.
+- Rollback: switch off `RA_FEATURES_CATALOGUE` (no migration).

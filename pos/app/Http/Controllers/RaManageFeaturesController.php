@@ -39,6 +39,8 @@ final class RaManageFeaturesController extends Controller
         return view('ra.features.shop', ['features' => RaShopFeatures::states($shop), 'services' => $services,
             'tradePreset' => \App\Services\RaTradeLines::preset($shop), 'connections' => $this->connections($shop),
             'aiFeatureChat' => RaAiFeatureChatController::isEnrolled($shop) && !$request->user()->ra_support_grant_id,
+            'catalogue' => (bool) config('ra_platform_tools.features_catalogue'),
+            'integrations' => config('ra_platform_tools.features_catalogue') ? \App\Support\RaIntegrationsDirectory::groups($shop) : [],
         ]);
     }
 

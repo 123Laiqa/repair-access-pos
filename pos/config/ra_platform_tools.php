@@ -24,4 +24,7 @@ return [
     'report_hour' => 7,
     // 18 Dec: "All integrations" list on the Integrations page (status of every agreed integration). Opens the page for owners.
     'integrations_directory' => (bool) env('RA_INTEGRATIONS_DIRECTORY', false),
+    // 18 Dec build list item 9: Manage Features as a catalogue: status and group filters, on/off switches,
+    // Settings links on each card, and an Integrations section (eBay and other marketplaces shown On hold).
+    'features_catalogue' => (bool) env('RA_FEATURES_CATALOGUE', false),
 ];

@@ -34,6 +34,28 @@ class RaPosFeaturesNavigationTest extends TestCase
         return $this->actingAs($this->owner)->post("/pos/manage-features/{$feature}", ['enabled' => $on ? 1 : 0] + $extra);
     }
 
+    public function test_catalogue_filters_switches_settings_links_and_integrations_behind_a_switch(): void
+    {
+        $html = $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()->getContent();
+        foreach (['class="mf-chip"', 'role="switch"', 'data-mf-integrations>', 'small mf-settings'] as $t) $this->assertStringNotContainsString($t, $html);
+        $this->assertStringContainsString('>Turn off</button>', $html);
+
+        config(['ra_platform_tools.features_catalogue' => true]);
+        $this->toggle('gift-cards', true)->assertRedirect();
+        $html = $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()->getContent();
+        foreach (['data-mf-filter="on"', 'data-mf-filter="paused"', 'data-mf-filter="integrations"', 'Outside your plan', '<option value="Integrations">',
+            'role="switch" aria-checked="true"', 'data-mf-status="on"', 'data-mf-status="off"', 'data-mf-integrations', 'eBay', 'On hold', 'QuickBooks', 'No features match your search or filters.'] as $t) {
+            $this->assertStringContainsString($t, $html, $t);
+        }
+        // Settings links only for features that are on and whose page exists; the switch still posts the same form.
+        $this->assertStringContainsString('href="'.route('ra.gift-cards.index').'"', $html);
+        $this->assertStringNotContainsString('href="'.route('ra.loyalty.settings').'"', $html);
+        $this->assertStringNotContainsString('>Turn off</button>', $html);
+        $this->toggle('gift-cards', false)->assertRedirect();
+        $this->assertFalse(RaShopFeatures::allows($this->shop, 'gift-cards'));
+        $this->actingAs($this->cashier)->get('/pos/manage-features')->assertForbidden();
+    }
+
     public function test_groups_cover_every_feature_and_page_is_searchable(): void
     {
         $grouped = array_merge(...array_values(RaShopFeatures::GROUPS));
