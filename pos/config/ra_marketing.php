@@ -7,6 +7,14 @@
 return [
     'enabled' => (bool) env('RA_MARKETING_ENABLED', false),
 
+    // Owner's list, 18 Dec 2026. Each is off by default and only shows while Marketing Studio itself is on.
+    // Channel cards: Facebook, Instagram, TikTok and Google Business Profile each as a card with a Connect button.
+    'channel_cards' => (bool) env('RA_MARKETING_CHANNEL_CARDS', false),
+    // Marketing plans: the shop picks a plan before marketing starts. Prices are set in Super Admin; no card is charged here.
+    'plans' => (bool) env('RA_MARKETING_PLANS_ENABLED', false),
+    // Studio chat: a chat window with sample prompts. Until the shop is on a plan every reply asks them to subscribe.
+    'studio_chat' => (bool) env('RA_MARKETING_STUDIO_CHAT', false),
+
     'google_ads' => [
         'enabled' => (bool) env('RA_GOOGLE_ADS_ENABLED', false),
         'provider' => env('RA_GOOGLE_ADS_PROVIDER', 'fake'), // fake | google

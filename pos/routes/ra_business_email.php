@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 // Business Email inside POS. Every route 404s while RA_BUSINESS_EMAIL_ENABLED is off.
 Route::middleware(['web', 'auth'])->prefix('pos/email')->name('ra.email.')->group(function () {
     Route::get('/', [E::class, 'index'])->name('index');
+    Route::get('/settings', [E::class, 'manage'])->name('manage');
     Route::get('/connect', [E::class, 'connectForm'])->name('connect');
     Route::post('/connect', [E::class, 'connect'])->middleware('throttle:6,1')->name('connect.store');
     Route::get('/{mb}/settings', [E::class, 'settings'])->whereNumber('mb')->name('settings');

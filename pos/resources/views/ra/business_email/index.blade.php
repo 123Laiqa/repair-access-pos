@@ -2,11 +2,23 @@
 @section('title', ($mgmt ?? false) ? 'Email Management' : 'Business Email')
 @section('topbar', ($mgmt ?? false) ? 'Email Management' : 'Business Email')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">{{ ($mgmt ?? false) ? 'Email Management' : 'Business Email' }}</div><h1>Mailboxes</h1>
+<div class="pagehead"><div><div class="eyebrow">{{ ($inboxFirst ?? false) ? 'Mailbox settings' : (($mgmt ?? false) ? 'Email Management' : 'Business Email') }}</div><h1>Mailboxes</h1>
 <p class="sub">Read and send your shop's email from the POS. {{ $owner ? 'Connect a mailbox from your email provider, then choose which staff can use it.' : 'These mailboxes have been shared with you by the shop owner.' }}</p></div>
 @if($owner)<div class="actions"><a class="btn" href="{{ route('ra.email.connect') }}">Connect a mailbox</a>@if($mgmt ?? false)<a class="btn light" href="{{ route('ra.email.new-address') }}">Create a new address</a>@endif</div>@endif</div>
 @if($mgmt ?? false)@include('ra.business_email._hub', ['hub' => 'mailboxes'])
 @if($owner && $usage)<p class="sub">{{ $usage['used'] }} of {{ $usage['limit'] }} mailboxes used · Storage: not reported yet</p>@endif
+@endif
+@if($inboxFirst ?? false)@php($openBox = \App\Services\RaPosMailbox::openFor(auth()->user(), $boxes))
+@if($openBox)<p class="actions"><a class="btn light small" href="{{ route('ra.email.folder',[$openBox->id,'inbox']) }}">← Back to inbox</a></p>@endif
+@endif
+@if($posAddress ?? null)
+<div class="card" style="margin-bottom:14px"><h2>Your POS mailbox: {{ $posAddress }}</h2>
+@if($boxes->contains(fn ($b) => strtolower($b->email) === $posAddress && $b->status === 'connected'))<p class="sub">Connected. Website enquiries, quote requests and "can't find my device" forms arrive here.</p>
+@elseif($posRequest && $posRequest->status === 'blocked')<p class="sub">Asked for, and waiting: creating addresses on your hosting is not switched on yet. It is created automatically once it is.</p>
+@elseif($posRequest && $posRequest->status === 'failed')<p class="sub">Asked for, but it could not be created yet: {{ $posRequest->last_error }}</p>
+@elseif($posRequest)<p class="sub">Asked for. It is connected here as soon as it is created.</p>
+@else<p class="sub">This address is made for you when your shop is set up. Website enquiries go to it.</p>@endif
+</div>
 @endif
 <div class="card"><div class="table-wrap"><table><thead><tr><th>Mailbox</th><th>Status</th><th>Used for</th><th></th></tr></thead><tbody>
 @forelse($boxes as $b)<tr>

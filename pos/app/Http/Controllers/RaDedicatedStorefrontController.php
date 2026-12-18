@@ -194,6 +194,15 @@ final class RaDedicatedStorefrontController extends Controller
                 return response()->json(['available'=>false,'error'=>collect($e->errors())->flatten()->first()],422);
             }
         }
+        // Owner, 18 Dec 2026: quote requests, "Can't find my device" and contact messages go to the shop's pos@ mailbox.
+        $enquiry = ['quote_request' => 'quote', 'device_not_listed' => 'not_listed', 'contact_message' => 'contact'][$data['action'] ?? ''] ?? null;
+        if ($enquiry && \App\Services\RaWebsiteEnquiries::enabled()) {
+            try {
+                return response()->json(\App\Services\RaWebsiteEnquiries::submit(StorefrontTenant::shop(), $enquiry, $data));
+            } catch (ValidationException $e) {
+                return response()->json(['error'=>collect($e->errors())->flatten()->first()],422);
+            }
+        }
         if (($data['action'] ?? null) === 'status') {
             $ref = $data['ref'] ?? null;
             $email = $data['email'] ?? null;

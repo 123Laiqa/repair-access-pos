@@ -89,7 +89,7 @@ final class RaEmailManagement
      * Ask for a new address on a verified domain. Repeating the same request (same key) never creates twice; a blocked
      * or failed request is tried again. Returns the request row.
      */
-    public function requestAddress($owner, string $localPart, string $domain, string $key): object
+    public function requestAddress($owner, string $localPart, string $domain, string $key, bool $signupDomainOk = false): object
     {
         abort_unless(RaBusinessEmail::isOwner($owner), 403);
         $shop = (int) $owner->ra_shop_id;
@@ -99,7 +99,10 @@ final class RaEmailManagement
         if (!preg_match('/^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/', $local) || str_contains($local, '..')) {
             throw ValidationException::withMessages(['local_part' => 'Use letters, numbers, dots, dashes or underscores, for example hello or bookings.']);
         }
-        if (!in_array($domain, self::verifiedDomains($shop), true)) throw ValidationException::withMessages(['domain' => 'Choose one of your shop\'s own website domains.']);
+        $own = self::verifiedDomains($shop);
+        // The default pos@ address may also use the domain the shop signed up with, before its website is registered.
+        if ($signupDomainOk && ($signup = RaPosMailbox::signupDomain($shop))) $own[] = $signup;
+        if (!in_array($domain, $own, true)) throw ValidationException::withMessages(['domain' => 'Choose one of your shop\'s own website domains.']);
         $address = $local.'@'.$domain;
 
         $req = DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->where('idempotency_key', $key)->first()
