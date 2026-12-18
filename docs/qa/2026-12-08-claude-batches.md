@@ -276,3 +276,17 @@ Rollback:
   card is added (follow-up: a "add a card" step for those shops before charging starts).
 - Tests: RaPaidOfflineTest (2 new), RaThemeStoreTest (1 new). Full suite 2553 passed.
 - Rollback: set `RA_KEEP_FREE` back to its previous value via switches, or `switchesundo`; the migration only adds a table.
+
+### Repair Access home page design live (18 Dec 2026)
+
+- The owner-approved 18 Dec home page design (`website/home-design-20261218`) is live on phonelabsburnley.co.uk. Its
+  links go to the POS subdomain. Integrations that are not built yet, the trade ordering and delivery parts of the
+  Repair Agent video, and the app store apps are marked Coming soon.
+- The first upload was blocked by the site's strict security policy (no scripts and no inline styles), so it was
+  restored from backup within minutes. The page was then split into `home.css` and `home.js`, and the policy was
+  widened only for same-site scripts, Google Fonts, inline styles and `data:` images.
+- Checks: in a headless browser against live, there were no console or policy errors; the nav dropdowns, feature,
+  app and integration pages, the theme store (including opening a theme in a new tab) and the booking demo all
+  worked; and there was no sideways scroll on a phone. The POS login, start-trial, terms and privacy pages, the
+  Super Admin login and the SPT POS login all return 200.
+- Rollback: see `website/home-design-20261218/README.md` ("Live").
