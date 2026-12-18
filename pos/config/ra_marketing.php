@@ -14,6 +14,9 @@ return [
     'plans' => (bool) env('RA_MARKETING_PLANS_ENABLED', false),
     // Studio chat: a chat window with sample prompts. Until the shop is on a plan every reply asks them to subscribe.
     'studio_chat' => (bool) env('RA_MARKETING_STUDIO_CHAT', false),
+    // Google Ads sample window (approved design, 18 Dec 2026): calls and "Get directions" taps from ads, sample rows only.
+    // It never calls Google, and "Mark as visited" saves nothing yet.
+    'google_ads_sample' => (bool) env('RA_MARKETING_GOOGLE_ADS_SAMPLE', false),
 
     'google_ads' => [
         'enabled' => (bool) env('RA_GOOGLE_ADS_ENABLED', false),

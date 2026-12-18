@@ -22,6 +22,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::post('/pos/marketing/plans', [P::class, 'choose'])->middleware('throttle:10,1')->name('ra.marketing.plans.choose');
     Route::get('/pos/marketing/studio/{id?}', [P::class, 'chat'])->whereNumber('id')->name('ra.marketing.chat');
     Route::post('/pos/marketing/studio', [P::class, 'send'])->middleware('throttle:30,1')->name('ra.marketing.chat.send');
+    Route::get('/pos/marketing/google-ads', [P::class, 'adsSample'])->name('ra.marketing.ads-sample');
     Route::get('/admin/marketing/plans', [P::class, 'adminPlans'])->name('ra.admin.marketing.plans');
     Route::post('/admin/marketing/plans', [P::class, 'adminSavePlan'])->name('ra.admin.marketing.plans.save');
     Route::post('/admin/marketing/plan-requests/{id}', [P::class, 'adminDecide'])->whereNumber('id')->name('ra.admin.marketing.plans.decide');

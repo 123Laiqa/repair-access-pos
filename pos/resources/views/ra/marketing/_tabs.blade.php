@@ -3,6 +3,7 @@
 @else<a class="btn light small" href="{{ route('ra.marketing') }}" data-ra-back>← Back to Marketing Studio</a>@endif</p>
 <p class="actions">
 <a class="btn {{ request()->routeIs('ra.marketing') ? 'primary' : 'light' }}" href="{{ route('ra.marketing') }}">Overview</a>
+@if(\App\Services\RaMarketingPlans::adsSampleOn())<a class="btn {{ request()->routeIs('ra.marketing.ads-sample') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.ads-sample') }}">Google Ads calls</a>@endif
 @if(\App\Services\RaMarketingPlans::chatOn())<a class="btn {{ request()->routeIs('ra.marketing.chat') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.chat') }}">Studio chat</a>@endif
 @if(\App\Services\RaMarketing::designOn())<a class="btn {{ request()->routeIs('ra.marketing.designs') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.designs') }}">Banners and videos</a>@endif
 @if(\App\Services\RaMarketing::socialOn())<a class="btn {{ request()->routeIs('ra.marketing.posts') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.posts') }}">Posts</a>@endif
