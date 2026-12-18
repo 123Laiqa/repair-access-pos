@@ -6,6 +6,7 @@
     <p class="sub" style="margin-bottom:20px">The basic POS is free. Your application will be reviewed before activation.</p>
     <form action="{{ route('ra.register.submit') }}" method="POST">
         @csrf
+        @if(\App\Services\RaWallet::invitesOn() && session('ra_referral_code'))<input type="hidden" name="ref" value="{{ session('ra_referral_code') }}"><p class="muted">You were invited by another Repair Access shop.</p>@endif
         <div class="field"><label for="shop_name">Business / shop name</label><input id="shop_name" name="shop_name" value="{{ old('shop_name') }}" required maxlength="160"></div>
         <div class="field"><label for="name">Owner name</label><input id="name" name="name" value="{{ old('name') }}" required maxlength="100"></div>
         <div class="field"><label for="email">Business email</label><input id="email" name="email" value="{{ old('email') }}" required type="email"></div>

@@ -378,3 +378,23 @@ Search Console connection and the panel that uses it.
   charged (Keep it free stays on). Visible only where `RA_MARKETING_PLANS_ENABLED` is on.
 - Rollback: `migrate:rollback --step=1` removes the five rows unless a shop has already requested one.
 - Tests: `RaMarketingPlansTest` (6, one new; priced-plan count 15 → 17). Full suite 2599 passed.
+
+### 18 Dec item 8 — Invite buttons, referral credit, wallet on Stripe Connect
+
+- Switches (both off): `RA_INVITE_BUTTONS` (header Invite button with hover message, always-visible left-menu message,
+  See more page `/pos/invite`), `RA_WALLET_ENABLED` (wallet `/pos/wallet`, Stripe Connect sign-up, trade order payment
+  step). `RA_WALLET_PROVIDER=fake` (default) is sample-only and refused on production; `stripe` uses the platform Stripe
+  keys from Platform billing with Connect (Express accounts, destination charges, commission as application fee).
+- Traders: "Invite shops for free", explained and linked to the existing Invited shops page. Retailers: "Invite shops and
+  get credit": personal link `/register?ref=CODE`; credit added once the referred shop has been approved for a month and
+  Super Admin has set an amount (Super Admin → Invites & wallet; empty = "to be confirmed", nothing credited).
+  Self-referral, unknown codes and trader codes never count; settling is idempotent (daily `ra:wallet-referrals`).
+- Trade payment: buyer owner/manager pays an accepted order by card; the trader must have connected Stripe. Commission
+  is the new Platform billing fee type "Trade payment commission" (per shop or global), else 1%. Stripe confirms payment
+  before it is recorded; trader wallet shows earnings, commission, net. One payment per order.
+- Subscriptions: `RaWallet::splitSubscription` takes wallet credit first, then card, idempotent per source, with a
+  per-shop switch. **Not yet wired into subscription charging** (charging is off; Keep it free stays on).
+- Not built (owner decisions): credit amount, when payouts start, monthly commission billing for traders who won't
+  connect Stripe, and using trade earnings (held in the trader's own Stripe account) for subscriptions.
+- Migration `2026_12_18_270000_create_ra_wallet` (additive). Rollback: `migrate:rollback --step=1`.
+- Tests: `RaWalletTest` (8). Full suite 2607 passed.

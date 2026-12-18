@@ -246,3 +246,10 @@ if (config('ra_spt.sync_enabled')) {
 // Retail <-> trade tracking (18 Dec 2026): send queued trade job and order emails to the two shops.
 // The command does nothing unless RA_TRADE_MAIL_AUTO_SEND is on (off by default).
 \Illuminate\Support\Facades\Schedule::command('ra:trade-send-mail --auto')->everyFiveMinutes()->withoutOverlapping(10);
+
+// 18 Dec build list item 8: add invite credit for referred shops that have completed their first month.
+// Does nothing unless RA_INVITE_BUTTONS is on and Super Admin has set a credit amount.
+Artisan::command('ra:wallet-referrals', function () {
+    $this->info('Credited: '.\App\Services\RaWallet::settleReferrals());
+})->purpose('Add invite credit for referred shops after their first month');
+\Illuminate\Support\Facades\Schedule::command('ra:wallet-referrals')->dailyAt('06:20')->withoutOverlapping();
