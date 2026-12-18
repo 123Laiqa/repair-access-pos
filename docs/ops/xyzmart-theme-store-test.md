@@ -50,3 +50,10 @@ Remove the three subdomains (removes their A records), delete themestore-test fo
 - Account clean-up (owner's yes, 17 Dec): the old site folders, subdomains, parked domain, databases and mailboxes on the xyzmart cPanel were removed, with no backup, at the owner's request. The account now uses about 0.3 GB of its 20 GB quota.
 - Install: not done yet. It needs this branch uploaded to /home/xyzmart/themestore-test (with `composer install --no-dev`), a new MySQL database, the .env above typed on the server, then the commands in this plan. A person (the owner or Dot) runs it; Claude can't upload to or run commands on that server.
 - The build zip (about 485 MB, vendor included) is too big for git; build it from this branch with `composer install --no-dev --optimize-autoloader` in pos/.
+
+## Install route (18 Dec 2026)
+- The owner saved a cPanel API token for the xyzmart account as a network secret; a read-only check on 18 Dec worked (account xyzmart, main domain xyzmart.shop, no subdomains yet).
+- `.cpanel.yml` now picks the script by account: phonelabs runs `ra-release.sh` exactly as before; xyzmart runs `deploy/cpanel/xyzmart-install.sh`.
+- On xyzmart: a cPanel Git repo at ~/themestore-repo tracks the public branch; the action (probe | install | status) is written to ~/themestore-control/action, then a deployment runs it. Logs: ~/themestore-logs.
+- The script creates the test database/user itself and writes the generated password only into the server `.env`. Sample-shop logins go to ~/themestore-test-logins.txt (mode 600), never into a log.
+- Subdomains themestore, *.demo, *.sites are added with the document root themestore-test/pos/public after the first install.
