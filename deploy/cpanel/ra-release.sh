@@ -37,7 +37,12 @@ done
 [ -z "$PHP" ] && { echo "FAIL: no PHP 8.2+ found"; exit 1; }
 echo "PHP=$PHP $($PHP -r 'echo PHP_VERSION;')"
 
-EXCL=(--exclude='.env' --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' --exclude='bootstrap/cache/' --exclude='tests/')
+# Anchored ("/...") so they only match at the app root: an unanchored 'vendor/' also skipped public/js/vendor.
+EXCL=(--exclude='/.env' --exclude='/storage/' --exclude='/vendor/' --exclude='/node_modules/' --exclude='/bootstrap/cache/' --exclude='/tests/')
+# The web server serves ~/public_html, not the app's public/ folder; release copies new or changed static
+# assets there too. public_html's own index.php and .htaccess point at the app and are never replaced.
+PUB=$H/public_html
+PUBEXCL=(--exclude='/index.php' --exclude='/.htaccess' --exclude='/storage' --exclude='/build/' --exclude='/hot' --exclude='/robots.txt' --exclude='/favicon.ico')
 SMOKE_PAGES=("phonelabsburnley.co.uk|/" "pos.phonelabsburnley.co.uk|/login" "superadmin.phonelabsburnley.co.uk|/login"
   "pos.phonelabsburnley.co.uk|/pos" "superadmin.phonelabsburnley.co.uk|/admin")
 NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.phonelabsburnley.co.uk|/pos/help"
@@ -146,7 +151,7 @@ release)
   gzip -t "$H/backups/pos-db-$TS.sql.gz" && [ "$DUMP_RC" = 0 ] && [ "$(zcat "$H/backups/pos-db-$TS.sql.gz" | grep -c 'CREATE TABLE')" -gt 50 ] \
     || { echo "FAIL: database backup did not verify (rc=$DUMP_RC); nothing changed"; exit 1; }
   echo "db backup ok: $(du -h "$H/backups/pos-db-$TS.sql.gz" | cut -f1), $(zcat "$H/backups/pos-db-$TS.sql.gz" | grep -c 'CREATE TABLE') tables"
-  rsync -a --exclude='storage/' --exclude='vendor/' --exclude='node_modules/' "$L/" "$PRE/" && echo "code copy ok: $PRE" \
+  rsync -a --exclude='/storage/' --exclude='/vendor/' --exclude='/node_modules/' "$L/" "$PRE/" && echo "code copy ok: $PRE" \
     || { echo "FAIL: code copy failed; nothing changed"; exit 1; }
   echo "== pending check"
   # Pending must be the expected list, or part of it when an earlier attempt already ran some (the tables are
@@ -160,6 +165,8 @@ release)
   rollback() {
     echo "== ROLLBACK (code only; the new tables stay, they are additive)"
     rsync -a --delete "${EXCL[@]}" "$PRE/" "$L/"; recache "$L" "$BEFORE"; (cd "$L" && "$PHP" artisan up --no-ansi)
+    # Assets that were replaced in public_html go back; files the release added stay (nothing old uses them).
+    [ -d "$PRE-public" ] && rsync -a "$PRE-public/" "$PUB/" && echo "public assets restored from $PRE-public"
     smoke "$L" "${SMOKE_PAGES[@]}" && echo "ROLLED_BACK=ok" || echo "ROLLED_BACK=CHECK_NOW"
     exit 1
   }
@@ -167,6 +174,7 @@ release)
   (cd "$L" && "$PHP" artisan down --retry=30 --no-ansi)
   rsync -a "${EXCL[@]}" "$R/" "$L/" || rollback
   ai_require "$L"
+  echo "public assets:"; rsync -a --itemize-changes "${PUBEXCL[@]}" --backup --backup-dir="$PRE-public" "$R/public/" "$PUB/" || rollback
   (cd "$L" && "$PHP" artisan migrate --force --no-ansi); MIG=$?; echo "MIGRATE_EXIT=$MIG"; [ "$MIG" = 0 ] || rollback
   echo "pending after: $(pending "$L" | wc -l)"
   recache "$L" "$BEFORE" || rollback

@@ -205,7 +205,7 @@
                         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 6-2.5 7-2.5 8.5h17C20.5 15 18 14 18 8ZM10 20a2.3 2.3 0 0 0 4 0"/></svg>
                     </a>
                     @endif
-                    @php($orderAlertsEnabled = in_array(auth()->user()->ra_role, ['owner','manager','staff','cashier'], true) && auth()->user()->ra_status === 'active' && Route::has('ra.storefront.order-alerts'))
+                    @php($orderAlertsEnabled = in_array(auth()->user()->ra_role, ['owner','manager','staff','cashier'], true) && auth()->user()->ra_status === 'active' && Route::has('ra.storefront.order-alerts') && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'website-order-alerts'))
                     @if($orderAlertsEnabled)
                     <a hidden class="ra-order-alert" href="{{ route('ra.storefront.inbox',['unread'=>1]) }}"
                         data-order-alerts="{{ route('ra.storefront.order-alerts') }}" data-audience="{{ auth()->user()->ra_shop_id }}-{{ auth()->id() }}">
