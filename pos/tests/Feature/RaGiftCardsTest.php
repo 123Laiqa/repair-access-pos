@@ -161,6 +161,27 @@ class RaGiftCardsTest extends TestCase
         $this->assertSame(0, DB::table('ra_cash_entries')->where('type', 'cash_refund')->count());
     }
 
+    public function test_returns_page_offers_the_card_back_only_for_card_paid_sales_and_409_reads_clearly(): void
+    {
+        $this->switchOn();
+        $card = $this->issue();
+        $this->sell($card['code'], 1)->assertSessionHasNoErrors();
+        $sale = DB::table('ra_sales')->first();
+        $line = DB::table('ra_sale_lines')->where('ra_sale_id', $sale->id)->first();
+        $this->actingAs($this->owner)->post('/pos/returns', ['sale_id' => $sale->id, 'reason' => 'Unwanted', 'reason_category' => 'unwanted',
+            'receipt_verified' => '1', 'items' => [['sale_line_id' => $line->id, 'quantity' => 1]]])->assertRedirect();
+        $return = DB::table('ra_sale_returns')->first();
+        // Approving before inspection is refused with a readable page, not a bare error screen.
+        $this->actingAs($this->owner)->post('/pos/returns/'.$return->id.'/approve', ['condition_verified' => '1'])
+            ->assertStatus(409)->assertSee('All returned products must be inspected before approval.')->assertDontSee('Oops');
+        $rl = DB::table('ra_sale_return_lines')->where('ra_sale_return_id', $return->id)->first();
+        $this->actingAs($this->owner)->post('/pos/returns/lines/'.$rl->id.'/condition', ['condition' => 'good', 'notes' => 'ok'])->assertRedirect();
+        $this->actingAs($this->owner)->post('/pos/returns/'.$return->id.'/approve', ['condition_verified' => '1'])->assertRedirect();
+        $receipt = 'RA-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT);
+        $this->actingAs($this->owner)->get('/pos/returns?receipt='.$receipt)->assertOk()
+            ->assertSee('<option value="gift_card">', false)->assertDontSee('<option value="loyalty_points">', false);
+    }
+
     public function test_gift_card_refund_refused_for_a_cash_sale(): void
     {
         $this->switchOn();
