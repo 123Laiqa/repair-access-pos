@@ -90,6 +90,33 @@ final class RaLiveChat
         });
     }
 
+    /** The name customers see on the website chat icon and panel. */
+    public const AGENT_NAME = 'Repair Agent';
+
+    /** Repair Agent asks the owner once before it replies to website chats; "Not now" waits this many days. */
+    public const ASK_AGAIN_DAYS = 7;
+
+    public static function shouldAskOwner($owner): bool
+    {
+        if (!$owner || $owner->ra_role !== 'owner' || !self::aiAvailable()) return false;
+        $s = self::settings((int) $owner->ra_shop_id);
+        return $s->enabled && !$s->ai_replies_enabled && !\Illuminate\Support\Facades\Cache::has('live-chat-agent-ask:'.$owner->ra_shop_id);
+    }
+
+    /** The owner's answer to Repair Agent's request: allow turns AI replies on with the shop's other settings unchanged. */
+    public function answerAgentRequest($owner, bool $allow): void
+    {
+        $shop = (int) $owner->ra_shop_id;
+        if (!$allow) {
+            \Illuminate\Support\Facades\Cache::put('live-chat-agent-ask:'.$shop, true, now()->addDays(self::ASK_AGAIN_DAYS));
+            self::audit($shop, null, (int) $owner->id, 'agent_request_declined', []);
+            return;
+        }
+        $s = self::settings($shop);
+        $this->saveSettings($owner, ['enabled' => $s->enabled, 'ai_replies_enabled' => true, 'ai_channels' => $s->ai_channels,
+            'ai_branch_ids' => $s->ai_branch_ids, 'welcome_message' => $s->welcome_message, 'offline_message' => $s->offline_message]);
+    }
+
     // ---- staff access ----------------------------------------------------------------------------------------
 
     /** An active member of an approved shop in a chat role, not a support-access session. */
@@ -319,7 +346,12 @@ final class RaLiveChat
     {
         $s = self::settings($shop);
         $online = self::staffOnline($shop, $branch);
-        return ['enabled' => true, 'online' => $online, 'automated' => self::aiEligible($shop, $branch, $channel),
+        $automated = self::aiEligible($shop, $branch, $channel);
+        // Short messages the chat icon shows one at a time on each visit (plain text; the widget writes them with textContent).
+        $tips = [$s->welcome_message ?: 'Hi, I\'m '.self::AGENT_NAME.'. How can we help?',
+            $automated ? 'Ask me for a repair price, for example a screen or battery.' : 'Ask about repairs, prices or your order.',
+            $online ? 'Our team is online now.' : 'Leave a message and the team will reply here.'];
+        return ['enabled' => true, 'online' => $online, 'automated' => $automated, 'agentName' => self::AGENT_NAME, 'tips' => $tips,
             'note' => $online ? 'A member of the team is online.' : ($s->offline_message ?: "We're offline right now. Leave a message and the team will reply here when they're back.")];
     }
 

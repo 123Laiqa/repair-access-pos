@@ -26,6 +26,7 @@ Route::middleware('auth')->prefix('pos/live-chat')->name('ra.live_chat.')->contr
     Route::get('/counts', 'counts')->middleware('throttle:60,1')->name('counts');
     Route::get('/settings', 'settings')->name('settings');
     Route::post('/settings', 'saveSettings')->middleware('throttle:20,1')->name('settings.save');
+    Route::post('/agent-request', 'agentRequest')->middleware('throttle:20,1')->name('agent_request');
     Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     Route::get('/{id}/poll', 'poll')->whereNumber('id')->middleware('throttle:120,1')->name('poll');
     Route::post('/{id}/reply', 'reply')->whereNumber('id')->middleware('throttle:60,1')->name('reply');
