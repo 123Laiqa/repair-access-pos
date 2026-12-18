@@ -57,7 +57,10 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
 declare -A SWITCH_ALLOW=([RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
   [RA_SUPPORT_CHAT_ENABLED]='true|false' [RA_THEME_PAGES_ON_PORTAL_HOSTS]='true|false' [RA_BUSINESS_EMAIL_ENABLED]='true|false'
-  [RA_EMAIL_MANAGEMENT_ENABLED]='true|false')
+  [RA_EMAIL_MANAGEMENT_ENABLED]='true|false' [RA_EMAIL_PROVISIONING_ENABLED]='true|false'
+  [RA_EMAIL_INBOX_FIRST]='true|false' [RA_EMAIL_DEFAULT_POS_MAILBOX]='true|false' [RA_WEBSITE_ENQUIRIES_TO_MAILBOX]='true|false'
+  [RA_MARKETING_CHANNEL_CARDS]='true|false' [RA_MARKETING_PLANS_ENABLED]='true|false' [RA_MARKETING_STUDIO_CHAT]='true|false'
+  [RA_REPAIR_PRICE_GRID_ENABLED]='true|false' [RA_STOCK_WIZARD_ENABLED]='true|false')
 
 envget() { grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
 setenv() { if grep -qE "^$1=" "$3"; then sed -i "s|^$1=.*|$1=$2|" "$3"; else echo "$1=$2" >> "$3"; fi; }
