@@ -23,8 +23,8 @@ exec >>"$LOG" 2>&1   # no /dev/fd on this host, so no tee
 echo "START $ACTION $TS commit $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)"
 
 PHP=""
-for p in /opt/cpanel/ea-php84/root/usr/bin/php /opt/cpanel/ea-php83/root/usr/bin/php /opt/cpanel/ea-php82/root/usr/bin/php /usr/local/bin/php /usr/bin/php; do
-  [ -x "$p" ] && "$p" -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);' 2>/dev/null && { PHP=$p; break; }
+for p in /opt/alt/php84/usr/bin/php /opt/alt/php83/usr/bin/php /opt/alt/php82/usr/bin/php /opt/cpanel/ea-php84/root/usr/bin/php /opt/cpanel/ea-php83/root/usr/bin/php /opt/cpanel/ea-php82/root/usr/bin/php /usr/local/bin/php /usr/bin/php; do
+  [ -x "$p" ] && "$p" -r 'exit(PHP_VERSION_ID >= 80200 && extension_loaded("zip") ? 0 : 1);' 2>/dev/null && { PHP=$p; break; }
 done
 COMPOSER=""
 for c in /opt/cpanel/composer/bin/composer /usr/local/bin/composer /usr/bin/composer; do [ -f "$c" ] && { COMPOSER=$c; break; }; done
@@ -33,6 +33,7 @@ case "$ACTION" in
 probe)
   echo "php: ${PHP:-none >= 8.2} $( [ -n "$PHP" ] && "$PHP" -r 'echo PHP_VERSION;')"
   [ -n "$PHP" ] && echo "php ext: $("$PHP" -m | tr '\n' ' ' | grep -oE 'pdo_mysql|mbstring|intl|gd|zip|bcmath|curl|openssl' | sort -u | tr '\n' ' ')"
+  for q in /opt/alt/php8*/usr/bin/php /opt/cpanel/ea-php8*/root/usr/bin/php; do [ -x "$q" ] && echo "candidate $q $("$q" -r 'echo PHP_VERSION, extension_loaded("zip")?" zip":" no-zip";' 2>/dev/null)"; done
   echo "composer: ${COMPOSER:-none}"
   echo "unzip: $(command -v unzip || echo none)"
   echo "uapi: $(command -v uapi || echo none)"
