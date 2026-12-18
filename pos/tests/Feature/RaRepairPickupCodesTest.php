@@ -72,6 +72,18 @@ class RaRepairPickupCodesTest extends TestCase
         $this->assertSame(['replaced', 'active'], DB::table('ra_repair_pickup_codes')->orderBy('id')->pluck('status')->all());
     }
 
+    public function test_a_wrong_attempt_does_not_move_the_expiry(): void
+    {
+        $this->on();
+        $code = $this->actingAs($this->owner)->postJson($this->url(), ['collector_name' => 'Jo Sample', 'valid_hours' => 24])->assertCreated()->json('code');
+        $expires = (string) DB::table('ra_repair_pickup_codes')->value('expires_at');
+        $this->travel(2)->seconds();
+        $wrong = $code === '000000' ? '111111' : '000000';
+        $this->actingAs($this->owner)->postJson($this->url('/check'), ['pickup_code' => $wrong, 'receiver_name' => 'Jo Sample'])->assertStatus(422);
+        $this->assertSame($expires, (string) DB::table('ra_repair_pickup_codes')->value('expires_at'));
+        $this->actingAs($this->owner)->postJson($this->url('/check'), ['pickup_code' => $code, 'receiver_name' => 'Jo Sample'])->assertOk()->assertJsonPath('valid', true);
+    }
+
     public function test_code_expires_and_is_single_use(): void
     {
         $this->on();
