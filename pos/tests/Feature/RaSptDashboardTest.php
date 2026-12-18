@@ -130,4 +130,43 @@ class RaSptDashboardTest extends TestCase
             ->doesntExpectOutputToContain('synthetic-pass');
         Http::assertNotSent(fn (HttpRequest $r) => $r->method() !== 'GET' && !str_ends_with($r->url(), '/admin/login'));
     }
+
+    public function test_product_and_price_edits_refuse_stale_pages_and_confirm_app_prices(): void
+    {
+        $this->connect();
+        $P = '999999999999999999999991'; $L = '111111111111111111111111';
+        $product = ['_id' => $P, 'name' => 'Sample Screen', 'sku' => 'SMP-1', 'category' => 'display', 'stock' => 4, 'isActive' => true, 'updatedAt' => '2026-12-18T09:00:00.000Z'];
+        Http::fake([
+            'spt-api.example.test/api/products/price-management' => Http::response(['success' => true, 'data' => [$product]]),
+            'spt-api.example.test/api/products/'.$P => Http::sequence()->push(['success' => true, 'data' => $product])->push(['success' => true, 'data' => $product]) // check, then the save
+                ->whenEmpty(Http::response(['success' => true, 'data' => ['updatedAt' => '2026-12-18T09:05:00.000Z'] + $product])), // later: changed in SPT,
+            'spt-api.example.test/api/products' => Http::response(['success' => true, 'data' => [$product]]),
+            'spt-api.example.test/api/product-prices/set' => Http::response(['success' => true]),
+            'spt-api.example.test/api/product-prices' => Http::response(['success' => true, 'data' => [['itemId' => ['_id' => $P], 'itemType' => 'Product', 'priceList' => ['_id' => $L, 'name' => 'WHOLESALE'], 'channel' => 'web', 'price' => 12.5]]]),
+        ]);
+        config(['ra_spt.writes_enabled' => true]);
+        $this->actingAs($this->owner)->get(route('ra.spt.page', 'products'))->assertOk()->assertSee('Save in SPT')->assertSee('2026-12-18T09:00:00.000Z');
+        $this->actingAs($this->owner)->get(route('ra.spt.page', 'product-pricing'))->assertOk()->assertSee('Web £12.50')->assertSee('app users are told');
+
+        $edit = ['stock' => '7', 'active' => '1', 'name' => 'Sample Screen', 'sku' => 'SMP-1', 'version' => '2026-12-18T09:00:00.000Z'];
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['product-edit', $P]), $edit)->assertSessionHas('spt_ok');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/products/'.$P) && $r['stock'] === 7 && $r['isActive'] === true);
+        // SPT's copy changed after the page was opened: nothing is sent
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['product-edit', $P]), ['stock' => '1'] + $edit)->assertSessionHas('spt_error');
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['product-edit', $P]), ['stock' => '-3'] + $edit)->assertSessionHas('spt_error');
+        $this->assertCount(1, Http::recorded(fn (HttpRequest $r) => $r->method() === 'PUT'));
+
+        $price = ['price_list_id' => $L, 'channel' => 'web', 'price' => '13.00', 'was' => '12.50'];
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), $price)->assertSessionHas('spt_ok');
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), ['was' => '11.00'] + $price)->assertSessionHas('spt_error');
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), ['channel' => 'app', 'was' => ''] + $price)->assertSessionHas('spt_error', 'Tick the box to confirm, then try again.');
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), ['channel' => 'app', 'was' => '', 'confirm' => '1'] + $price)->assertSessionHas('spt_ok');
+        $sets = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/product-prices/set'));
+        $this->assertCount(2, $sets);
+        $this->assertSame(['itemId' => $P, 'itemType' => 'Product', 'priceListId' => $L, 'channel' => 'web', 'price' => 13.0], $sets->first()[0]->data());
+        $this->assertSame(3, DB::table('ra_audit_logs')->where('action', 'like', 'spt.p%')->where('details', 'like', '%"ok":true%')->count());
+
+        config(['ra_spt.writes_enabled' => false]);
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), $price)->assertNotFound();
+    }
 }
