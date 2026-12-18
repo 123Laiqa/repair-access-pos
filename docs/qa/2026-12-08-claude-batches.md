@@ -199,3 +199,16 @@ Rollback:
 - Release switches added: RA_SPT_DASHBOARD_ENABLED, RA_SPT_WRITES_ENABLED, RA_SPT_DASHBOARD_SHOP_IDS. The API address and sign-in are typed into the live .env by the owner or Dot.
 - Blocked: live check needs the POS's SPT admin account in the live .env. Next: stock/catalogue edits with a version check, product pricing grid, app orders and stock linked to the regular POS.
 - Rollback: RA_SPT_DASHBOARD_ENABLED=false, or revert this PR.
+
+## 18 Dec 2026: SPT Manchester App dashboard (live check + phase B)
+
+- PR 145 (112aff5): `ra:spt-check` read-only operator check (counts, column fill, field names; never values), release
+  actions `sptcheck` and `switchesundo`, newline-safe switch writes. Released live; dashboard switched on for one shop.
+- Live check: all 21 pages answered with SPT's real data; column mappings matched SPT's field names. Blank cells
+  come from gaps in SPT's own data (phones, unlinked orders, release years).
+- PR 147 (e83513a): phase B. Product edits (name, SKU, stock, shown) and product price grid with per list/channel
+  price setting. Both refuse to save when SPT changed the record after the page opened; App prices need a confirm
+  tick because SPT notifies app users. Behind `RA_SPT_WRITES_ENABLED` (still off). Released live; grid reads real prices.
+- Tests: full suite 2489 passed. Rollback: switch `RA_SPT_DASHBOARD_ENABLED=false`, or `switchesundo`.
+- Blocked on SPT's side: stock adjust/history calls, a "changed since" filter and paging for orders/products, needed
+  for a reliable two-way stock and order sync with the POS.
