@@ -7,6 +7,7 @@
 #             upgrade it, smoke test, then roll the code back and smoke test again; deletes the copies after
 #   release   fresh backup, pending-migration check, upgrade live, smoke test; rolls the code back on failure
 #   menulist  read-only shop/sidebar inventory and live on/off switches
+#   starteron / starteroff  set RA_STARTER_MENUS in the live .env (copy kept), smoke test, restore on failure
 #   menuconvert / menurevert  move the shops in ~/ra-release-control/menu-shops onto the starter sidebar, or undo the last batch
 # The action file is removed as soon as it is read, so a later deploy never repeats an action by accident.
 # Output goes to ~/backups/ra-release-<time>-<action>.log. Secrets are never printed.
@@ -226,6 +227,17 @@ menuconvert|menurevert)
   else
     (cd "$L" && "$PHP" artisan ra:menus --revert=last --no-ansi)
   fi
+  ;;
+
+starteron|starteroff)
+  # Sets only RA_STARTER_MENUS in the live .env (a dated copy is kept first, owner-readable only); prints no values.
+  # It affects shops converted with menuconvert and shops created from now on; every other shop keeps the full sidebar.
+  cp -p "$L/.env" "$H/backups/env-$TS" && chmod 600 "$H/backups/env-$TS" || { echo "FAIL: could not copy .env; nothing changed"; exit 1; }
+  V=$([ "$ACTION" = starteron ] && echo true || echo false)
+  BEFORE=$(caches "$L"); setenv RA_STARTER_MENUS "$V" "$L/.env"; recache "$L" "$BEFORE"
+  echo "RA_STARTER_MENUS=$(envget RA_STARTER_MENUS "$L/.env") (copy of the previous .env: ~/backups/env-$TS)"
+  smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, previous .env restored"; exit 1; }
+  echo "SWITCH=ok"
   ;;
 
 *) echo "unknown action: $ACTION";;
