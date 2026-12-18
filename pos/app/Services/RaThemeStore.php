@@ -189,6 +189,14 @@ final class RaThemeStore
         if ($open) return ['order' => $open, 'url' => $open->checkout_url ?? null];
         $quote = self::quote($shop, $t);
         if ($quote['kind'] === 'unavailable') self::fail('This premium design has no price yet. Please try again later.');
+        $freeLicence = false;
+        if (RaKeepFree::on() && $quote['total'] > 0) {
+            $freeLicence = array_sum(array_column(array_filter($quote['lines'], fn ($l) => $l['key'] === 'licence'), 'pence')) > 0;
+            // Keep it free: the design is licensed at no cost (the order is recorded at £0).
+            self::audit($shop, $actor, 'themes.free_while_testing', ['theme' => $t['slug'], 'price_pence' => $quote['total']]);
+            $quote['total'] = 0;
+            $quote['lines'] = array_map(fn ($l) => ['pence' => 0] + $l, $quote['lines']);
+        }
         if ($quote['kind'] === 'same') {
             self::install($shop, $actor, $t);
             return ['order' => null, 'url' => null];
@@ -218,6 +226,9 @@ final class RaThemeStore
         }
         if ($order->total_pence === 0) {
             self::fulfil((int) $order->id, $actor);
+            // Keep it free: the website licence is recorded as given free (source "free"), so it can be reviewed later.
+            if ($freeLicence) DB::table('ra_website_licences')->insertOrIgnore(['ra_shop_id' => $shop, 'source' => 'free', 'ra_theme_order_id' => $order->id,
+                'amount_pence' => 0, 'created_at' => now(), 'updated_at' => now()]);
             return ['order' => DB::table('ra_theme_orders')->where('id', $order->id)->first(), 'url' => null];
         }
         $g = self::gateway();

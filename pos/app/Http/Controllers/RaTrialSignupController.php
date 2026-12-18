@@ -105,6 +105,8 @@ class RaTrialSignupController extends Controller
         $r->session()->put(self::SESSION, $signup->public_id);
         // Listed as Paid offline in Super Admin: no card step, the shop is created now.
         if (\App\Services\RaPaidOffline::matchFor($signup)) return $this->paidOffline($r, $signup);
+        // Keep it free (Super Admin): no card step, the shop is created now.
+        if (\App\Services\RaKeepFree::on() && ($done = $this->trial->provisionKeepFree($signup)) && $done->status === 'provisioned') return $this->signedIn($r, $done);
         return redirect()->route('ra.trial.payment', ['signup' => $signup->public_id]);
     }
 
@@ -139,6 +141,7 @@ class RaTrialSignupController extends Controller
             $done = $this->trial->provisionPaidOffline($s);
             if ($done && $done->status === 'provisioned') return $this->signedIn($r, $done);
         }
+        if (\App\Services\RaKeepFree::on() && ($done = $this->trial->provisionKeepFree($s)) && $done->status === 'provisioned') return $this->signedIn($r, $done);
         return view('ra.site.payment', $this->common() + ['signup' => $s, 'gateway' => $this->trial->gateway()->name()]);
     }
 

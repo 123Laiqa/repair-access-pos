@@ -4,10 +4,10 @@
 @section('content')
 <div class="page-head"><div><div class="eyebrow">SUPER ADMIN</div><h1>Mailbox settings</h1>
 <p class="muted">Set the price for each mailbox and the free trial period, ready for when mailbox charging is turned on.</p></div></div>
-@if($charging)
+@if($charging && !\App\Services\RaKeepFree::on())
 <div class="alert">Mailbox charging is on.</div>
 @else
-<div class="alert" data-mailbox-charging="off"><strong>Mailbox charging is off.</strong> Shops can create mailboxes without being charged. The price and trial below are saved for later and only apply once charging is turned on.</div>
+<div class="alert" data-mailbox-charging="off">@if(\App\Services\RaKeepFree::on())<strong>Keep it free is on.</strong> @endif<strong>Mailbox charging is off.</strong> Shops can create mailboxes without being charged. The price and trial below are saved for later and only apply once charging is turned on.</div>
 @endif
 <div class="card">
 <form method="POST" action="{{ route('ra.admin.mailbox-settings.save') }}">@csrf

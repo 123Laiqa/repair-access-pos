@@ -121,6 +121,18 @@ class RaThemeStoreTest extends TestCase
         $this->buy($this->rival, 'bright-repair')->assertSessionHasErrors('theme');
     }
 
+    public function test_keep_free_licenses_a_design_at_no_cost_even_with_purchases_closed(): void
+    {
+        config(['ra_storefront_themes.gateway' => 'off']);
+        \App\Services\RaKeepFree::set(true, $this->admin->id);
+        $this->buy($this->owner, 'bright-repair', 85000)->assertSessionHasNoErrors();
+        $order = DB::table('ra_theme_orders')->where('ra_shop_id', $this->shop)->first();
+        $this->assertSame([0, null], [(int) $order->total_pence, $order->provider_ref], 'recorded at £0, no payment page');
+        $this->assertSame('free', DB::table('ra_website_licences')->where('ra_shop_id', $this->shop)->value('source'));
+        $this->assertSame('sold', DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->value('status'));
+        $this->assertTrue(DB::table('ra_audit_logs')->where('action', 'themes.free_while_testing')->exists());
+    }
+
     public function test_with_purchases_closed_no_payment_page_opens_but_a_granted_licence_still_installs_a_standard_design(): void
     {
         // Live, 18 Dec 2026: themes on for browsing and previews, paid checkout closed (RA_THEME_GATEWAY=off).

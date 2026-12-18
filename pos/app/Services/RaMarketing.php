@@ -156,6 +156,12 @@ class RaMarketing
     public static function adjust(int $shop, int $change, string $reason, array $extra = []): int
     {
         DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
+        if ($change < 0 && RaKeepFree::on()) {
+            // Keep it free: the item is made but the marketing balance is not charged.
+            RaKeepFree::audit($shop, null, 'marketing.free_while_testing', ['would_charge_pence' => -$change, 'reason' => $reason]);
+            $change = 0;
+            $reason .= ' (free while testing)';
+        }
         $balance = self::balance($shop) + $change;
         abort_if($balance < 0, 409, 'Not enough marketing balance. Ask Repair Access to top it up.');
         DB::table('ra_marketing_wallet')->insert($extra + ['ra_shop_id' => $shop, 'change_pence' => $change, 'balance_after_pence' => $balance,

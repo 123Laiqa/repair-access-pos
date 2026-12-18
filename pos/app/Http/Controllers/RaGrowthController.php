@@ -48,6 +48,10 @@ class RaGrowthController extends Controller
         $d = $r->validate(['selection' => 'required|array', 'hash' => 'required|string|size:64', 'key' => 'required|string|max:80', 'agree' => 'accepted']);
         $a = $g->accept((int) $u->ra_shop_id, (int) $u->id, $d['selection'], $d['key'], $d['hash']);
         $g->syncToCrm($a, $u);
+        if ($a->status === 'pending_payment' && !$a->stripe_subscription_id && \App\Services\RaKeepFree::on()) {
+            \App\Services\RaKeepFree::audit((int) $u->ra_shop_id, (int) $u->id, 'growth.free_while_testing', ['agreement' => $a->id]);
+            return redirect()->route('ra.growth')->with('message', 'Thanks — your choice is saved. Repair Access is free while we test, so nothing is charged. Soft Access will contact you before anything starts.');
+        }
         if ($a->status === 'pending_payment' && !$a->stripe_subscription_id) {
             return redirect()->away($store->growthCheckout($a, route('ra.growth', ['paid' => $a->id]), route('ra.growth', ['cancelled' => $a->id])));
         }

@@ -236,6 +236,20 @@ final class RaTrialSignup
         return $done;
     }
 
+    /** Keep it free: the shop is created without a card. Nothing is collected while Keep it free stays on. */
+    public function provisionKeepFree(object $signup): ?object
+    {
+        if ($signup->status === 'provisioned') return $signup;
+        if (!RaKeepFree::on() || !in_array($signup->status, ['verified', 'payment_ready'], true)) return null;
+        $today = CarbonImmutable::now('Europe/London')->startOfDay();
+        DB::table('ra_trial_signups')->where('id', $signup->id)->whereIn('status', ['verified', 'payment_ready'])->update([
+            'status' => 'payment_ready', 'payment_gateway' => 'free', 'payment_ref' => null, 'payment_method_ref' => null,
+            'payment_method_label' => RaKeepFree::LABEL, 'payment_confirmed_at' => now(),
+            'first_charge_on' => $signup->first_charge_on ?: self::firstChargeOn($today)->toDateString(), 'updated_at' => now()]);
+        $this->audit(null, null, 'trial.keep_free', ['signup' => $signup->public_id]);
+        return $this->provision($signup->id);
+    }
+
     public function provision(int $signupId): ?object
     {
         $created = false;

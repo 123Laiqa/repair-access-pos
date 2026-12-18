@@ -263,3 +263,16 @@ Rollback:
 - Follow-up: live SPT sends /models 100 at a time (453 in total), so the Models page only listed the first 100 and a
   device's later models could not be reordered. Lists the POS pages itself are now read in full (all SPT pages), for both
   the page and the reorder check. Test: `test_a_paged_spt_list_is_read_in_full`. Full suite 2550 passed.
+
+### Keep it free (18 Dec 2026, owner request relayed from the main chat)
+
+- One platform-wide Super Admin setting, `/admin/keep-free` (table `ra_platform_flags`, key `keep_free`; falls back to
+  `RA_KEEP_FREE`, default off). While on, nothing can charge: subscription and trial collection return nothing due,
+  platform billing statements are off, platform store and theme purchases complete at £0 (theme licences recorded with
+  source `free`), Growth Centre offers accept without checkout, marketing balance is not deducted, marketing Studio is open,
+  and new trial signups skip the card step (gateway `free`, label "Free while testing", not paid offline).
+- Switching it off needs the typed confirmation START CHARGING; both directions are audited (`platform.keep_free_on/off`).
+- Shops that signed up while free have no card on file, so they stay out of collection after the switch goes off until a
+  card is added (follow-up: a "add a card" step for those shops before charging starts).
+- Tests: RaPaidOfflineTest (2 new), RaThemeStoreTest (1 new). Full suite 2553 passed.
+- Rollback: set `RA_KEEP_FREE` back to its previous value via switches, or `switchesundo`; the migration only adds a table.
