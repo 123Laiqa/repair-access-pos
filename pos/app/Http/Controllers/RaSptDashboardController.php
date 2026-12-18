@@ -79,6 +79,36 @@ class RaSptDashboardController extends Controller
         return redirect()->route('ra.spt.copy')->with($ok ? 'spt_ok' : 'spt_error', $msg);
     }
 
+    /** POS <-> SPT sync status, "Sync now" and the products that need a decision. */
+    public function sync(Request $r)
+    {
+        $this->guard($r);
+        $shop = (int) $r->user()->ra_shop_id;
+        $has = \Illuminate\Support\Facades\Schema::hasTable('ra_spt_sync_state');
+        $q = fn () => \Illuminate\Support\Facades\DB::table('ra_spt_sync_state')->where('ra_spt_sync_state.ra_shop_id', $shop);
+        return view('ra.spt.sync', ['menu' => $this->menu(), 'page' => 'sync', 'configured' => RaSptDashboard::configured(), 'writes' => RaSptDashboard::writesEnabled(),
+            'enabled' => \App\Services\Spt\RaSptSync::enabled(), 'linked' => $has ? $q()->count() : 0, 'last' => $has ? $q()->max('synced_at') : null,
+            'review' => $has ? $q()->where('ra_spt_sync_state.status', 'review')->join('ra_products as p', 'p.id', '=', 'ra_spt_sync_state.ra_product_id')->orderBy('p.name')->limit(200)->get(['p.id', 'p.sku', 'p.name', 'ra_spt_sync_state.note']) : collect(),
+            'failing' => $has ? $q()->where('ra_spt_sync_state.status', 'ok')->where('ra_spt_sync_state.note', 'like', 'Last try failed%')->join('ra_products as p', 'p.id', '=', 'ra_spt_sync_state.ra_product_id')->limit(100)->get(['p.sku', 'p.name', 'ra_spt_sync_state.note']) : collect(),
+            'lastRun' => \Illuminate\Support\Facades\DB::table('ra_audit_logs')->where('ra_shop_id', $shop)->where('action', 'spt.sync')->orderByDesc('id')->first()]);
+    }
+
+    public function syncStep(Request $r, string $step)
+    {
+        $this->guard($r);
+        abort_unless(\App\Services\Spt\RaSptSync::enabled(), 404);
+        $shop = (int) $r->user()->ra_shop_id;
+        $sync = app(\App\Services\Spt\RaSptSync::class);
+        if ($step === 'decide') {
+            $ok = $sync->decide($shop, (int) $r->input('product_id'), (string) $r->input('keep'), (int) $r->user()->id);
+            return back()->with($ok ? 'spt_ok' : 'spt_error', $ok ? 'Saved. The next sync copies those values across.' : 'That product could not be updated. Reload and try again.');
+        }
+        $c = $sync->run($shop, (int) $r->user()->id);
+        if (isset($c['skipped'])) return back()->with('spt_error', 'Sync did not run: '.$c['skipped'].'.');
+        return back()->with('spt_ok', sprintf('Sync done: %d products checked, %d updated in SPT, %d updated in the POS, %d prices to SPT, %d prices to the POS%s.',
+            $c['checked'], $c['to_spt'], $c['to_pos'], $c['prices_to_spt'], $c['prices_to_pos'], $c['failed'] ? ', '.$c['failed'].' to retry' : ''));
+    }
+
     public function ticket(Request $r, string $id)
     {
         $this->guard($r);
