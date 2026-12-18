@@ -65,3 +65,22 @@ Changes:
 Tests: `RaStorefrontSellAndGiveawayTemplateTest` (3), `RaGiveawaysTest` (+1, cross-shop and switch checks), `RaThemeShopTest` demo test extended. Full suite 2468 passed.
 Browser evidence (local, sample data): multi-storage model → specs chooser → 128GB → Good £200 → step 3 summary "128GB storage · Good"; single-option model → conditions directly; empty offers → notice → Get started → /stores; giveaway banner on Repair and Sell home pages, demo button toast.
 Rollback: revert the merge commit and re-run the release (no migration, no data change). The giveaway banner stays hidden while `RA_GIVEAWAYS` is off (live: off).
+
+## 18 Dec 2026 — Repair Agent chat (website icon, owner permission, POS support chat)
+
+Requested by the owner (relayed from the other session, voice): website live chat as one small "Repair Agent" icon at the bottom right that shows short messages; Repair Agent asks the POS admin before replying to website chats; the same Repair Agent in the POS lets shop staff talk to the Repair Access support team; Ollama answers (prices with a greeting, human handover) are Dot's side.
+
+Batch 1 — website chat (`RA_LIVE_CHAT_ENABLED`, off on live):
+- `widget.js`: round icon with a "Repair Agent" name tag; short messages (welcome or the shop's welcome message, price help when automated replies are on, online/offline) shown one at a time each visit; × hides them for the visit; panel title "Repair Agent". Messages are written with textContent.
+- `RaLiveChat::publicStatus` adds `agentName` and `tips`.
+- Owner permission: Live Chat inbox shows "Repair Agent would like to reply to your website chats" (owner only, only while `RA_LIVE_CHAT_AI_AVAILABLE` is on, chat on, AI replies off). Allow turns AI replies on with the shop's other settings unchanged (audited); Not now hides it for 7 days (audited).
+
+Batch 2 — POS support chat (`RA_SUPPORT_CHAT_ENABLED`, new, off by default):
+- Migration `2026_12_18_050000_create_ra_support_chat` (additive: `ra_support_chat_threads`, `ra_support_chat_messages`).
+- POS: Repair Agent icon bottom right for active shop users (not support-access sessions); greeting warns not to share passwords or card details; unread badge and "You have a reply" message; idempotent sends (client token).
+- Super Admin → Support chats: inbox (open/closed), thread, reply (idempotent), close. Each shop user sees only their own conversations; no email or outside sending.
+
+Tests: `RaLiveChatTest` +2, new `RaSupportChatTest` (4). Full suite 2474 passed. Migration also run on local MariaDB 10.11.
+Browser evidence (local, synthetic shop/users): website icon + tips + panel title; POS owner sends "How do I print a repair label?", Super Admin inbox shows "1 new", reply appears in the POS panel within one poll.
+Rollback: switches off = no change visible. Code: revert the merge and re-run the release; the two new tables can stay (unused) or be dropped by the migration's down().
+Not built here: Ollama answers for support chat (Dot's AI side; the website chat already has the AI worker connection).

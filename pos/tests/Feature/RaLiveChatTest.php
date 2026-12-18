@@ -329,4 +329,37 @@ class RaLiveChatTest extends TestCase
         $r = $this->withHeaders(['X-RA-Site' => $host, 'X-RA-Ts' => $ts, 'X-RA-Sig' => $sig, 'X-RA-Client-IP' => '203.0.113.9', 'Accept' => 'application/json'])->get('https://pos-origin.phonelabsburnley.co.uk/storefront/account/chat/status');
         $r->assertOk()->assertJson(['enabled' => true]);
     }
+
+    public function test_widget_status_names_repair_agent_with_short_messages(): void
+    {
+        $s = $this->getJson($this->host.'/storefront/account/chat/status')->assertOk();
+        $s->assertJson(['agentName' => 'Repair Agent', 'automated' => false]);
+        $this->assertCount(3, $s->json('tips'));
+        $this->assertSame("Hi, I'm Repair Agent. How can we help?", $s->json('tips.0'));
+        $this->settings(['welcome_message' => 'Welcome to Sample Repairs!']);
+        $this->assertSame('Welcome to Sample Repairs!', $this->getJson($this->host.'/storefront/account/chat/status')->json('tips.0'));
+    }
+
+    public function test_repair_agent_asks_the_owner_before_replying(): void
+    {
+        // Not offered while AI replies are unavailable on the platform.
+        $this->actingAs($this->owner)->get('/pos/live-chat')->assertOk()->assertDontSee('data-agent-request', false);
+        $this->actingAs($this->owner)->post('/pos/live-chat/agent-request', ['decision' => 'allow'])->assertNotFound();
+        config(['ra_live_chat.ai_available' => true]);
+        $this->actingAs($this->manager)->get('/pos/live-chat')->assertOk()->assertDontSee('data-agent-request', false);
+        $this->actingAs($this->manager)->post('/pos/live-chat/agent-request', ['decision' => 'allow'])->assertForbidden();
+        $this->actingAs($this->owner)->get('/pos/live-chat')->assertOk()->assertSee('Repair Agent would like to reply to your website chats');
+        // "Not now" hides the request; nothing changes.
+        $this->actingAs($this->owner)->post('/pos/live-chat/agent-request', ['decision' => 'later'])->assertRedirect();
+        $this->assertFalse(RaLiveChat::settings($this->shop->id)->ai_replies_enabled);
+        $this->actingAs($this->owner)->get('/pos/live-chat')->assertDontSee('data-agent-request', false);
+        // Allow turns AI replies on and keeps the shop's other settings.
+        $this->settings(['offline_message' => 'Back at nine.']);
+        $this->actingAs($this->owner)->post('/pos/live-chat/agent-request', ['decision' => 'allow'])->assertRedirect();
+        $s = RaLiveChat::settings($this->shop->id);
+        $this->assertTrue($s->ai_replies_enabled && $s->enabled);
+        $this->assertSame('Back at nine.', $s->offline_message);
+        $this->assertSame(['retail', 'trade'], $s->ai_channels);
+        $this->assertTrue($this->getJson($this->host.'/storefront/account/chat/status')->json('automated'));
+    }
 }
