@@ -243,6 +243,8 @@ class RaSptDashboard
                 foreach ($filters as $k => $v) $query[$k] = $v;
             }
             $json = $this->getJson(self::endpoint($page), $query);
+            // Lists we page ourselves must be complete: SPT may still send them 100 at a time (live /models does).
+            if (empty($def['server_pages'])) $json = $this->restOf($json, fn ($q) => $this->getJson(self::endpoint($page), $q + $query));
         } catch (\Throwable $e) {
             Log::warning('SPT dashboard read failed', ['page' => $page, 'reason' => mb_substr($e->getMessage(), 0, 60)]);
             return ['error' => 'SPT did not answer just now. Try again in a minute.'] + $out;
@@ -423,11 +425,47 @@ class RaSptDashboard
         return [$rows, $lists, $missing];
     }
 
+    /**
+     * When SPT answers with only the first page of a list (a "pagination" block with more pages or a bigger total),
+     * fetch the remaining pages and return one complete list. Other answers come back unchanged.
+     */
+    private function restOf(array $json, callable $get): array
+    {
+        $p = Arr::get($json, 'pagination') ?? Arr::get($json, 'data.pagination');
+        $list = self::listFrom($json);
+        if (!is_array($p) || !$list) return $json;
+        $total = (int) ($p['total'] ?? 0);
+        $pages = (int) ($p['pages'] ?? $p['totalPages'] ?? 0);
+        if ($pages <= 1 && $total <= count($list)) return $json;
+        $size = max(1, count($list));
+        $all = $list;
+        for ($n = 2; $n <= 200 && ($pages ? $n <= $pages : count($all) < $total); $n++) {
+            $more = $get(['page' => $n, 'limit' => $size]);
+            $rows = is_array($more) ? self::listFrom($more) : [];
+            if (!$rows) break;
+            $all = array_merge($all, $rows);
+            if (count($rows) < $size) break;
+        }
+        // Keep SPT's total for the stat cards; the rows are now complete.
+        $seen = [];
+        $all = array_values(array_filter($all, function ($r) use (&$seen) {
+            $id = is_array($r) ? ($r['_id'] ?? null) : null;
+            if (!is_string($id)) return is_array($r);
+            if (isset($seen[$id])) return false;
+            return $seen[$id] = true;
+        }));
+        return ['data' => $all, 'pagination' => ['total' => max($total, count($all))]];
+    }
+
     /** Ids of a brand list, or of one parent's devices / models / products, in SPT's current order (no cache). */
     private function groupOrder(string $base, string $kind, ?string $group): ?array
     {
         $json = $this->fresh($base);
         if ($json === null) return null;
+        $json = $this->restOf($json, function ($q) use ($base) {
+            $res = $this->call('GET', $base, $q);
+            return $res->successful() && is_array($res->json()) ? $res->json() : null;
+        });
         $by = ['brand' => null, 'device' => 'brand', 'model' => 'device', 'product' => 'model'][$kind] ?? null;
         $rows = array_values(array_filter(self::listFrom($json), fn ($r) => is_array($r) && is_string($r['_id'] ?? null)
             && ($by === null || self::refId($r[$by] ?? null) === $group)));
