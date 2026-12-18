@@ -57,7 +57,8 @@ class RaSptSync
     public function run(int $shop, ?int $actor = null, bool $dry = false): array
     {
         $c = ['checked' => 0, 'to_spt' => 0, 'to_pos' => 0, 'stock_moves' => 0, 'prices_to_spt' => 0, 'prices_to_pos' => 0, 'new_baselines' => 0, 'needs_decision' => 0, 'failed' => 0];
-        if (!self::enabled()) return $c + ['skipped' => 'switched off'];
+        // A dry run writes nothing, so it may run before the sync is switched on (to check what the first run would do).
+        if (!($dry ? RaSptDashboard::configured() && Schema::hasTable('ra_spt_sync_state') : self::enabled())) return $c + ['skipped' => 'switched off'];
         $lock = Cache::lock("ra_spt_sync:$shop", 600);
         if (!$lock->get()) return $c + ['skipped' => 'already running'];
         try {
