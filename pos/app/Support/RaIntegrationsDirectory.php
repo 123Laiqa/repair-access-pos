@@ -41,13 +41,13 @@ final class RaIntegrationsDirectory
                 ['Twilio SMS', $state(true, $sms), 'Repair updates and links by text message.', null],
                 ['WhatsApp Business', $state(true, $on('ra_whatsapp.enabled')), 'Repair updates on WhatsApp.', null],
                 ['RingCentral', 'soon', 'Calls and caller look-up.', null],
-                ['Aircall', 'soon', 'Calls and caller look-up.', null],
+                ['Aircall', $state(true, $on('ra_aircall.enabled')), 'Caller look-up: customer and open repairs on incoming calls.', $on('ra_aircall.enabled') ? 'ra.aircall' : null],
                 ['Microsoft Teams Phone', 'soon', 'Calls and caller look-up.', null],
             ],
             'Shipping' => [
                 ['Royal Mail Click & Drop', $state(true, $feature('royal-mail')), 'Postage labels for online orders.', 'ra.royal-mail.settings'],
                 ['DPD', 'soon', 'Courier labels.', null],
-                ['Parcel2Go', 'soon', 'Courier price comparison and labels.', null],
+                ['Parcel2Go', $state(true, $on('ra_parcel2go.enabled')), 'Courier price comparison.', $on('ra_parcel2go.enabled') ? 'ra.parcel2go' : null],
                 ['ShipStation', $state(true, $on('ra_shipstation.enabled')), 'Tracking numbers from ShipStation onto your web orders.', $on('ra_shipstation.enabled') ? 'ra.shipstation' : null],
             ],
             'Device checks' => [

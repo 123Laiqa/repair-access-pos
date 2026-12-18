@@ -526,3 +526,23 @@ services shaped like each provider's published API; a real sandbox run needs the
 - Migrations `2026_12_18_330000_create_ra_pay_later_settings`, `2026_12_18_340000_create_ra_klaviyo_connections`,
   `2026_12_18_350000_add_trustpilot_to_review_settings` (additive).
 - Rollback: switches off.
+
+### 18 Dec — Integrations batch E: Aircall caller look-up, Parcel2Go price comparison (all off)
+
+- **Aircall** (`RA_AIRCALL`): owner saves the shop's Aircall API ID + token (checked with `/v1/ping`, encrypted) and
+  optional webhook token. The page shows a secret per-shop webhook address (`/api/v1/aircall/{48 chars}`) for the
+  `call.created` event. For an inbound call from a number matching exactly one customer of that shop, an Insight
+  Card (name, up to 3 open repairs) is added to the call. Unknown or ambiguous numbers, other shops' customers,
+  outbound calls and other events send nothing. Test: `RaAircallTest`.
+- **Parcel2Go** (`RA_PARCEL2GO`): owner saves the shop's API client (checked by getting a token, encrypted), sandbox
+  tick. Owners and managers compare courier prices (cheapest first). Quotes only: booking a label spends money and
+  is not offered. Test: `RaParcel2GoTest`.
+- Not built, still "Coming soon", with the reason:
+  - DPD direct: DPD UK's API documents are only given to account holders. ShipStation (built) already covers DPD.
+  - RingCentral and Microsoft Teams Phone: each needs an app registered with the provider (RingCentral app review;
+    Microsoft Graph calling permissions with admin consent).
+  - Deputy: needs a Deputy developer account to check the API before building. BrightHR: no public API found.
+  - Mobile Sentrix and Injured Gadgets: supplier APIs need partner access. Their price lists can already be
+    imported as CSV in the supplier catalogue.
+- Migrations `2026_12_18_360000_create_ra_aircall_connections`, `2026_12_18_370000_create_ra_parcel2go_settings`.
+- Rollback: switches off.
