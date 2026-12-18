@@ -57,6 +57,11 @@ function pos_sections(string $cacheDir): ?array
     $old = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;   // last good copy
     return is_array($old) && is_array($old['sections'] ?? null) ? $old['sections'] : null;
 }
+function stripe_pk(): ?string
+{
+    $k = trim((string) @file_get_contents(dirname(__DIR__) . '/spt-site-designs/stripe-pk.txt'));
+    return preg_match('/^pk_(live|test)_[A-Za-z0-9]{20,200}$/', $k) ? $k : null;
+}
 function slug(string $s): string { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($s)), '-'); }
 function clip(?string $s, int $n): string { $s = trim((string) $s); return mb_strlen($s) > $n ? mb_substr($s, 0, $n - 1) . '…' : $s; }
 
@@ -99,7 +104,7 @@ foreach ($productsJ['data'] as $p) {
     if ($mname !== '' && stripos($pname, $mname) === false) $pname = $mname . ' ' . $pname;
     $specs = [];
     foreach ((array) ($p['specifications'] ?? []) as $k => $v) if (is_scalar($v) && count($specs) < 8) $specs[clip((string) $k, 40)] = clip((string) $v, 80);
-    $products[] = ['id' => $id, 'dept' => 'parts', 'category' => $cat['id'], 'models' => $mid ? [$mid] : [], 'name' => clip($pname, 120),
+    $products[] = ['id' => $id, 'dept' => 'parts', 'category' => $cat['id'], 'models' => $mid ? [$mid] : [], 'name' => clip($pname, 120), 'sptId' => (string) ($p['_id'] ?? ''), 'itemType' => 'Product',
         'baseSku' => (string) $p['sku'], 'desc' => clip((string) ($p['description'] ?? ''), 900), 'specs' => (object) $specs, 'images' => array_slice($img, 0, 3),
         'variants' => [['sku' => (string) $p['sku'], 'grade' => 'Standard', 'basePrice' => (float) ($p['defaultWebPrice'] ?? 0), 'stock' => max(0, (int) ($p['stock'] ?? 0))]]];
 }
@@ -114,7 +119,7 @@ foreach ((array) ($accJ['data'] ?? []) as $a) {
     $cid = $accCatId[(string) ($a['categoryId']['_id'] ?? $a['categoryId'] ?? '')] ?? null; if (!$cid) continue;
     $id = 'acc-' . slug((string) $a['sku']); if (isset($pid[$id])) continue; $pid[$id] = true;
     $price = (float) ($a['defaultWebPrice'] ?? $a['price']['standard'] ?? 0);
-    $products[] = ['id' => $id, 'dept' => 'accessories', 'category' => $cid, 'models' => [], 'name' => clip((string) $a['name'], 120), 'baseSku' => (string) $a['sku'],
+    $products[] = ['id' => $id, 'dept' => 'accessories', 'category' => $cid, 'models' => [], 'name' => clip((string) $a['name'], 120), 'sptId' => (string) ($a['_id'] ?? ''), 'itemType' => 'Accessory', 'baseSku' => (string) $a['sku'],
         'desc' => clip((string) ($a['description'] ?? ''), 900), 'specs' => (object) [], 'images' => array_slice(array_values(array_filter((array) ($a['images'] ?? []), 'is_string')), 0, 3),
         'variants' => [['sku' => (string) $a['sku'], 'grade' => 'Standard', 'basePrice' => $price, 'stock' => max(0, (int) ($a['stock'] ?? 0))]]];
 }
@@ -127,7 +132,10 @@ if (is_array($sw)) foreach (['parts', 'accessories', 'phones'] as $k) if (array_
 
 $live = ['data' => ['brands' => array_map(fn ($b) => ['id' => $b['id'], 'name' => $b['name']], $brands), 'models' => $models,
     'partCategories' => array_values($usedCats ?: [$partCats['Display']]), 'accessoryCategories' => $accCats, 'phoneCategories' => [], 'products' => $products],
-    'sections' => $sections, 'source' => 'sptmanchester.co.uk', 'at' => gmdate('c')];
+    'sections' => $sections, 'source' => 'sptmanchester.co.uk', 'at' => gmdate('c'),
+    // SPT's Stripe publishable key (public by design, the same one its current site uses), kept beside the
+    // design builds in the hosting account rather than in code. Card checkout only runs on sptmanchester.co.uk.
+    'stripePk' => stripe_pk()];
 $js = 'window.SPT_LIVE = ' . json_encode($live, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
 @file_put_contents($out . '.tmp', $js, LOCK_EX) && @rename($out . '.tmp', $out);
 if (!$background) echo $js;

@@ -1694,6 +1694,55 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
   // sign-in, apply, account) is shared, so all themes keep the same features.
   const T = window.SPT_THEME || {};
   const LIVE = window.SPT_LIVE || null;   // set on the test websites: real SPT catalogue, no mock accounts
+  // REAL: on sptmanchester.co.uk itself, where SPT's backend accepts the browser (its CORS list), sign-in and
+  // checkout use SPT's own website API and Stripe set-up, exactly as SPT's current site does. On the test
+  // websites they stay closed and send people to sptmanchester.co.uk.
+  const REAL = !!(LIVE && /^(www\.)?sptmanchester\.co\.uk$/.test(location.hostname));
+  const SPTA = (() => {
+    const BASE = 'https://backend.sptmanchester.co.uk/api';
+    const TK = 'website_token', UK = 'website_user', DK = 'spt_website_device_id';   // same keys as SPT's current site
+    async function call(method, path, body) {
+      const h = { 'Content-Type': 'application/json', Accept: 'application/json' };
+      const t = localStorage.getItem(TK); if (t) h.Authorization = 'Bearer ' + t;
+      let r; try { r = await fetch(BASE + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }); }
+      catch { throw new Error('Could not reach SPT. Check your connection and try again.'); }
+      let j = null; try { j = await r.json(); } catch { /* empty body */ }
+      if (r.status === 401 && !/auth\/login|verify-device/.test(path)) { localStorage.removeItem(TK); localStorage.removeItem(UK); }
+      if (!r.ok) { const e = new Error((j && j.message) || `SPT could not do that (${r.status}). Please try again.`); e.data = j; throw e; }
+      return j;
+    }
+    function deviceId() {
+      let d = localStorage.getItem(DK);
+      if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : `web-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`); localStorage.setItem(DK, d); }
+      return d;
+    }
+    const keep = (t, u) => { localStorage.setItem(TK, t); localStorage.setItem(UK, JSON.stringify(u)); };
+    return {
+      raw() { try { return localStorage.getItem(TK) ? JSON.parse(localStorage.getItem(UK) || 'null') : null; } catch { return null; } },
+      async login(email, password) {
+        const r = await call('POST', '/website/auth/login', { email, password, deviceId: deviceId() });
+        if (r && r.token && r.user) keep(r.token, r.user);
+        return r || {};
+      },
+      async verify(email, otp) { const r = await call('POST', '/user/verify-device', { email, otp }); if (!r || !r.token) throw new Error((r && r.message) || 'That code did not work.'); keep(r.token, r.user); return r; },
+      async refresh() { if (!localStorage.getItem(TK)) return null; const r = await call('GET', '/user/me'); if (r && r.user) localStorage.setItem(UK, JSON.stringify(r.user)); return r && r.user; },
+      signOut() { localStorage.removeItem(TK); localStorage.removeItem(UK); },
+      async deliveryTypes() { const r = await call('GET', '/delivery-types'); return Array.isArray(r) ? r : (r && r.data) || []; },
+      createIntent: (payload) => call('POST', '/website/payments/create-intent', payload),
+      async orders(id) { const r = await call('GET', `/orders/user/${encodeURIComponent(id)}`); return Array.isArray(r) ? r : (r && (r.data || r.orders)) || []; },
+    };
+  })();
+  function realUser() {
+    const u = SPTA.raw(); if (!u) return null;
+    return { _id: u._id, name: u.name || 'Member', email: u.email || '', businessName: u.businessName || u.name || 'Your business', verificationStatus: u.verificationStatus,
+      priceList: u.priceListId && typeof u.priceListId === 'object' ? u.priceListId : null, discountType: u.discountType || 'none', discountValue: Number(u.discountValue) || 0 };
+  }
+  let stripeJs = null;
+  function loadStripe() {
+    if (window.Stripe) return Promise.resolve(window.Stripe);
+    if (!stripeJs) stripeJs = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://js.stripe.com/v3/'; sc.onload = () => ok(window.Stripe); sc.onerror = () => no(new Error('The card form could not load. Please try again.')); document.head.appendChild(sc); });
+    return stripeJs;
+  }
 
   // Departments ("sections"). A theme lists the sections it has (default parts + accessories). The shop admin
   // switches each one on or off; a switched-off section disappears from the header, home pages and search.
@@ -1757,7 +1806,7 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
   const state = {
     get accountKey() { return localStorage.getItem('spt.account') || 'guest'; },
     set accountKey(v) { localStorage.setItem('spt.account', v); },
-    get user() { return D.accounts[this.accountKey] || null; },
+    get user() { return REAL ? realUser() : D.accounts[this.accountKey] || null; },
     get basket() { try { return JSON.parse(localStorage.getItem('spt.basket') || '[]'); } catch { return []; } },
     set basket(v) { localStorage.setItem('spt.basket', JSON.stringify(v)); updateBasketCount(); },
   };
@@ -2432,7 +2481,79 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
     bindSteppers(view());
   }
 
+  async function realCheckout() {
+    if (!canPurchase()) { basketPage(); return; }
+    const lines = basketLines();
+    if (!lines.length) { location.hash = '#/basket'; return; }
+    view().innerHTML = `<div class="wrap">${skeleton(3)}</div>`;
+    let types;
+    try { types = await SPTA.deliveryTypes(); } catch (e) { view().innerHTML = `<div class="wrap narrow">${errorState(e)}</div>`; $('[data-retry]').onclick = checkoutPage; return; }
+    if (!types.length) { view().innerHTML = `<div class="wrap narrow">${errorState(new Error('No delivery options are available right now. Please contact the trade desk.'))}</div>`; return; }
+    const u = state.user;
+    let sel = types[0]._id;
+    const fee = () => Number((types.find((x) => x._id === sel) || {}).fee) || 0;
+    view().innerHTML = `<div class="wrap checkout">
+      ${crumbs([['#/basket', 'Basket'], ['', 'Checkout']])}
+      <h1>Checkout</h1>
+      <div class="two-col">
+        <form id="ck-form">
+          <section class="panel step"><h3><span>1</span>Delivery address</h3>
+            <div class="form-grid">
+              <label>Phone<input name="phone" required autocomplete="tel"></label><label>Business<input value="${esc(u.businessName)}" disabled></label>
+              <label class="full">Address line 1<input name="addressLine1" required autocomplete="address-line1"></label>
+              <label class="full">Address line 2<input name="addressLine2" autocomplete="address-line2"></label>
+              <label>Town or city<input name="city" required autocomplete="address-level2"></label><label>Postcode<input name="postalCode" required autocomplete="postal-code"></label>
+            </div></section>
+          <section class="panel step"><h3><span>2</span>Delivery method</h3>
+            <div class="radios" id="dtypes">${types.map((d, i) => `<label class="opt ${i === 0 ? 'on' : ''}"><input type="radio" name="dt" value="${esc(d._id)}" ${i === 0 ? 'checked' : ''}><span><b>${esc(d.name || 'Delivery')}</b><small>${esc(d.description || d.eta || '')}</small></span><em>${Number(d.fee) ? gbp(Number(d.fee)) : 'Free'}</em></label>`).join('')}</div></section>
+          <section class="panel step"><h3><span>3</span>Payment</h3><div id="pay-box"><p class="muted">Card details are taken securely by Stripe on the next step.</p></div></section>
+        </form>
+        <aside class="panel sticky">
+          <h3>Your order</h3>
+          <ul class="mini-lines">${lines.map((l) => `<li><span>${l.qty} × ${esc(l.product.name)} <code class="sku">${esc(l.sku)}</code></span><b>${gbp(l.variant.basePrice * l.qty)}</b></li>`).join('')}</ul>
+          <div id="ck-sum"></div>
+          <button class="btn primary block" id="place" type="submit" form="ck-form">Continue to payment</button>
+          <p class="muted small center">SPT confirms the final price, stock and delivery before payment.</p>
+        </aside>
+      </div></div>`;
+    const sum = () => { $('#ck-sum').innerHTML = summaryHtml(totals(lines, fee()), { delivery: true }); };
+    $$('#dtypes input').forEach((i) => i.addEventListener('change', () => { sel = i.value; $$('#dtypes .opt').forEach((o) => o.classList.toggle('on', o.contains(i))); sum(); }));
+    sum();
+    $('#ck-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('#place'); btn.disabled = true; btn.textContent = 'Starting payment…';
+      const f = new FormData(e.target);
+      const addr = { phone: String(f.get('phone')).trim(), addressLine1: String(f.get('addressLine1')).trim(), addressLine2: String(f.get('addressLine2')).trim() || undefined,
+        city: String(f.get('city')).trim(), postalCode: String(f.get('postalCode')).trim(), country: 'GB' };
+      try {
+        const intent = await SPTA.createIntent({ items: lines.map((l) => ({ productId: l.product.sptId, itemType: l.product.itemType || 'Product', name: l.product.name, quantity: l.qty, image: (l.product.images || [])[0] })),
+          deliveryAddress: addr, deliveryTypeId: sel });
+        if (!intent || !intent.clientSecret) throw new Error('SPT could not start the payment. Please try again.');
+        if (!(LIVE && LIVE.stripePk)) throw new Error('Card payments are not available right now. Please contact the trade desk.');
+        const Stripe = await loadStripe();
+        const stripe = Stripe(LIVE.stripePk);
+        const elements = stripe.elements({ clientSecret: intent.clientSecret });
+        $$('#ck-form input').forEach((i) => { i.disabled = true; });
+        $('#pay-box').innerHTML = '<div id="pay-el"></div><p class="err small" id="pay-err" role="alert"></p>';
+        elements.create('payment', { layout: 'tabs' }).mount('#pay-el');
+        const total = Number(intent.total ?? intent.amount ?? totals(lines, fee()).total);
+        btn.disabled = false; btn.textContent = `Pay ${gbp(total)}`; btn.removeAttribute('form'); btn.type = 'button';
+        btn.onclick = async () => {
+          btn.disabled = true; btn.textContent = 'Processing…'; $('#pay-err').textContent = '';
+          const { error } = await stripe.confirmPayment({ elements, confirmParams: { return_url: `${location.origin}/order-done` }, redirect: 'if_required' });
+          if (error) { $('#pay-err').textContent = error.message || 'Payment failed. Please try again.'; btn.disabled = false; btn.textContent = `Pay ${gbp(total)}`; return; }
+          state.basket = [];
+          location.hash = '#/order-done';
+        };
+      } catch (err) { btn.disabled = false; btn.textContent = 'Continue to payment'; toast(err.message, 'warn'); }
+    };
+  }
+  function orderDonePage() {
+    view().innerHTML = `<div class="wrap narrow"><div class="state done">${icon('check')}<h2>Thank you, your order is placed</h2><p>SPT has your payment and will confirm dispatch by email. You can follow it in your order history.</p><a class="btn primary" href="#/account">Order history</a> <a class="btn ghost" href="#/">Back to parts</a></div></div>`;
+  }
+
   async function checkoutPage() {
+    if (REAL) return realCheckout();
     if (LIVE) { view().innerHTML = liveOnly('Checkout', 'Orders are placed on sptmanchester.co.uk today. Checkout on this design opens when SPT chooses it for sptmanchester.co.uk, so no test orders reach SPT.', 'https://sptmanchester.co.uk/', 'Order on sptmanchester.co.uk'); return; }
     if (!canPurchase()) { basketPage(); return; }
     const lines = basketLines();
@@ -2480,7 +2601,37 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
     };
   }
 
+  function realSignin() {
+    if (state.user) { location.hash = '#/account'; return; }
+    view().innerHTML = `<div class="wrap auth"><div class="panel auth-card">
+        <h1>Trade sign in</h1>
+        <p class="muted">Use the same email and password as the SPT app.</p>
+        <form id="login"><label>Email<input type="email" name="email" required autocomplete="username"></label><label>Password<input type="password" name="pw" required autocomplete="current-password"></label><p class="err small" id="login-err" role="alert"></p><button class="btn primary block">Sign in</button></form>
+        <p class="small">Forgot your password? Reset it in the SPT app. New to SPT? <a href="#/apply">Apply for a trade account</a></p>
+      </div></div>`;
+    const done = () => { renderHeader(); toast('Signed in'); location.hash = '#/'; };
+    $('#login').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target); const email = String(f.get('email')).trim();
+      const b = $('#login button'); b.disabled = true; b.textContent = 'Signing in…'; $('#login-err').textContent = '';
+      try {
+        const r = await SPTA.login(email, String(f.get('pw')));
+        if (r.token) return done();
+        if (r.code === 'EMAIL_NOT_VERIFIED') throw new Error('Please verify your email address in the SPT app first, then sign in here.');
+        if (!r.requireDeviceVerification) throw new Error(r.message || 'Sign-in did not work. Check your email and password.');
+        $('.auth-card').innerHTML = `<h1>Check your email</h1><p class="muted">This is a new device, so SPT has sent a code to ${esc(r.email || email)}.</p>
+          <form id="otp"><label>Code<input name="otp" required inputmode="numeric" autocomplete="one-time-code"></label><p class="err small" id="otp-err" role="alert"></p><button class="btn primary block">Confirm</button></form>`;
+        $('#otp').onsubmit = async (ev) => {
+          ev.preventDefault(); const ob = $('#otp button'); ob.disabled = true;
+          try { await SPTA.verify(r.email || email, String(new FormData(ev.target).get('otp')).trim()); done(); }
+          catch (err) { ob.disabled = false; $('#otp-err').textContent = err.message; }
+        };
+      } catch (err) { b.disabled = false; b.textContent = 'Sign in'; $('#login-err').textContent = err.message; }
+    };
+  }
+
   function signinPage() {
+    if (REAL) return realSignin();
     if (LIVE) { view().innerHTML = liveOnly('Trade sign in', 'Trade accounts sign in on sptmanchester.co.uk or in the SPT app today. Sign-in on this design opens when SPT chooses it for sptmanchester.co.uk.', 'https://sptmanchester.co.uk/', 'Sign in on sptmanchester.co.uk'); return; }
     view().innerHTML = `<div class="wrap auth">
       <div class="panel auth-card">
@@ -2499,6 +2650,7 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
   }
 
   function applyPage() {
+    if (REAL) { view().innerHTML = liveOnly('Apply for a trade account', 'Trade accounts are opened in the SPT app: download it, apply with your business details, and the SPT team reviews your application. Once approved, sign in here with the same email and password.', '#/signin', 'Sign in'); return; }
     if (LIVE) { view().innerHTML = liveOnly('Apply for a trade account', 'Trade applications are made on sptmanchester.co.uk or in the SPT app today. Nothing is sent from this test website.', 'https://sptmanchester.co.uk/', 'Apply on sptmanchester.co.uk'); return; }
     view().innerHTML = `<div class="wrap narrow">
       <h1>Apply for a trade account</h1>
@@ -2542,8 +2694,15 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
           <div id="orders">${st === 'approved' ? skeleton(3) : '<p class="muted">Orders appear here once your account is approved.</p>'}</div>
         </div>
       </div></div>`;
-    $('#logout').onclick = () => switchAccount('guest', '#/');
+    $('#logout').onclick = () => { if (REAL) { SPTA.signOut(); renderHeader(); toast('Signed out'); location.hash = '#/'; } else switchAccount('guest', '#/'); };
     if (st !== 'approved') return;
+    if (REAL) {
+      try {
+        const orders = await SPTA.orders(u._id);
+        $('#orders').innerHTML = orders.length ? `<div class="table-scroll"><table class="orders"><thead><tr><th>Order</th><th>Date</th><th>Status</th><th>Items</th><th>Total</th></tr></thead><tbody>${orders.map((o) => `<tr><td><code class="sku">${esc(o.orderId || o._id || '')}</code></td><td>${o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-GB') : ''}</td><td><span class="status">${esc(o.orderStatus || o.status || '')}</span></td><td>${Array.isArray(o.items) ? o.items.length : ''}</td><td>${o.total != null ? gbp(Number(o.total)) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No orders yet.</p>';
+      } catch (e) { $('#orders').innerHTML = errorState(e); $('[data-retry]').onclick = accountPage; }
+      return;
+    }
     try {
       const orders = await API.orders();
       $('#orders').innerHTML = `<div class="table-scroll"><table class="orders"><thead><tr><th>Order</th><th>Date</th><th>Status</th><th>Items</th><th>Total</th></tr></thead><tbody>${orders.map((o) => `<tr><td><code class="sku">${o.id}</code></td><td>${o.date}</td><td><span class="status s-${o.status.split(' ')[0].toLowerCase()}">${o.status}</span></td><td>${o.items}</td><td>${gbp(o.total)}</td></tr>`).join('')}</tbody></table></div><p class="muted small">Sample orders (mock of /orders/user/:id).</p>`;
@@ -2664,7 +2823,7 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
     else if (parts[0] === 'p') { const p = D.products.find((x) => x.id === parts[1]); dept = p ? p.dept : currentDept; fn = () => productPage(parts[1]); }
     else {
       dept = live.includes(currentDept) ? currentDept : live[0];
-      fn = { 'quick-order': quickOrder, basket: basketPage, checkout: checkoutPage, signin: signinPage, apply: applyPage, account: accountPage, orders: accountPage, contact: contactPage, delivery: deliveryPage }[parts[0]] || (() => { view().innerHTML = notFoundHtml(); });
+      fn = { 'quick-order': quickOrder, basket: basketPage, checkout: checkoutPage, 'order-done': orderDonePage, signin: signinPage, apply: applyPage, account: accountPage, orders: accountPage, contact: contactPage, delivery: deliveryPage }[parts[0]] || (() => { view().innerHTML = notFoundHtml(); });
     }
     // A section the admin has switched off (or this theme does not have) is not shown.
     if (!live.includes(dept)) {
@@ -2688,7 +2847,18 @@ body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(
     if (b) toast('Preview only: on the test website this button sends the design to sptmanchester.co.uk after the owner confirms', 'warn');
   });
   window.addEventListener('hashchange', route);
-  document.addEventListener('DOMContentLoaded', () => { if (T.id) document.body.classList.add('theme-' + T.id); renderFooter(); renderPreviewPanel(); route(); });
+  document.addEventListener('DOMContentLoaded', () => {
+    if (T.id) document.body.classList.add('theme-' + T.id);
+    // Back from a card check (3-D Secure): Stripe returns to /order-done; the site serves this page there.
+    if (REAL && location.pathname === '/order-done') {
+      const ok = new URLSearchParams(location.search).get('redirect_status');
+      if (ok === 'succeeded' || ok === 'processing') state.basket = [];
+      history.replaceState(null, '', '/' + (ok === 'succeeded' || ok === 'processing' ? '#/order-done' : '#/checkout'));
+      if (ok && ok !== 'succeeded' && ok !== 'processing') setTimeout(() => toast('The payment was not completed. Please try again.', 'warn'), 300);
+    }
+    renderFooter(); renderPreviewPanel(); route();
+    if (REAL) SPTA.refresh().then(() => renderHeader()).catch(() => renderHeader());
+  });
 })();
 
   </script>
