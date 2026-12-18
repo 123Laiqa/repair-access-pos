@@ -28,8 +28,10 @@ final class RaThemeDemoController extends Controller
         $nonce = base64_encode(random_bytes(24));
         $api = self::API;
         // Parts supplier designs show the trade Parts page with sample parts (read-only in a demo).
-        $parts = RaThemeShop::showsParts($listed);
-        $html = RaDedicatedStorefrontController::fill((string) RaStorefrontThemes::template($t), RaThemeShop::sampleFields($parts), $nonce, '');
+        // Each shop type's demo shows only its own sections (e.g. Accessories & Parts); parts designs add sample parts.
+        $sections = RaThemeShop::demoSections($listed);
+        $parts = in_array('parts', $sections ?? [], true);
+        $html = RaDedicatedStorefrontController::fill((string) RaStorefrontThemes::template($t), RaThemeShop::sampleFields($parts, $sections), $nonce, '');
         $html = strtr($html, [
             "'/shop-catalogue.php'" => "'$api/shop-catalogue.php".($parts ? '?parts=1' : '')."'",
             "'/shop-request.php'" => "'$api/blocked'",

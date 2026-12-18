@@ -22,6 +22,15 @@ final class RaThemeShop
     public const FILTERS = [
         'retail_repair' => 'Retail Repair', 'retail_website' => 'Retail Website', 'trade_website' => 'Trade Website',
         'trade_parts' => 'Trade Parts', 'trade_devices' => 'Trade Devices', 'accessories_only' => 'Accessories Only',
+        'accessories_parts' => 'Accessories & Parts', 'accessories_devices' => 'Accessories & Devices', 'all_in_one' => 'Devices, Accessories & Parts',
+    ];
+
+    /** The sections a design's live demo shows, by its shop type; null keeps the standard four-section website. */
+    private const DEMO_SECTIONS = [
+        'all_in_one' => ['buy', 'accessories', 'parts'],
+        'accessories_parts' => ['accessories', 'parts'],
+        'accessories_devices' => ['buy', 'accessories'],
+        'accessories_only' => ['accessories'],
     ];
     private const DEFAULT_FILTERS = ['retail' => ['retail_repair', 'retail_website'], 'trade' => ['trade_website']];
 
@@ -245,6 +254,14 @@ final class RaThemeShop
     /** Sections a trade parts demo shows: a parts supplier has no Sell or Repair section. */
     public const DEMO_PARTS_SECTIONS = ['buy', 'accessories', 'parts'];
 
+    /** Sections for a design's demo: parts suppliers and the combined shop types show only what that kind of shop sells. */
+    public static function demoSections(array $theme): ?array
+    {
+        $filters = $theme['filter_keys'] ?? $theme['filters'] ?? [];
+        foreach (self::DEMO_SECTIONS as $filter => $sections) if (in_array($filter, $filters, true)) return $sections;
+        return self::showsParts($theme) ? self::DEMO_PARTS_SECTIONS : null;
+    }
+
     /** Whether a gallery design is for parts suppliers, so its demo shows the trade Parts page. */
     public static function showsParts(array $theme): bool
     {
@@ -252,7 +269,7 @@ final class RaThemeShop
     }
 
     /** Sample shop for public demos. Nothing here belongs to a real shop. */
-    public static function sampleFields(bool $parts = false): array
+    public static function sampleFields(bool $parts = false, ?array $sections = null): array
     {
         $branch = ['id' => 1, 'name' => 'High Street', 'address' => '1 Sample Street, Sampletown, SA1 1AA', 'phone' => '01000 000000'];
         $hours = 'Mon–Sat 9:00–17:30, Sun closed';
@@ -262,7 +279,7 @@ final class RaThemeShop
             'warranty' => '6-month warranty on repairs (sample)', 'sample' => true,
             // Sample giveaway banner: no entry page in a demo (url empty), the button says entries are off.
             'giveaway' => ['title' => 'Win a refurbished phone (sample)', 'prizes' => '1 sample phone for a local winner and 2 sample accessory bundles UK-wide',
-                'endsAt' => '31 January 2027, 23:59', 'url' => '']] + ($parts ? ['websiteSections' => self::DEMO_PARTS_SECTIONS] : []),
+                'endsAt' => '31 January 2027, 23:59', 'url' => '']] + ($sections !== null ? ['websiteSections' => $sections] : ($parts ? ['websiteSections' => self::DEMO_PARTS_SECTIONS] : [])),
             'headline' => 'Life happens. Get connected again.', 'intro' => 'A live demo with sample products and prices. Nothing here can be ordered.', 'canQuote' => false];
     }
 

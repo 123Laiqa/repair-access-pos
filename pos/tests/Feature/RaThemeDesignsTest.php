@@ -10,12 +10,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** Brief 16 Dec 2026: the 25 Theme Store designs shipped in resources/storefront-themes. */
+/** Theme Store designs in resources/storefront-themes: 25 from the 16 Dec 2026 brief and 6 combined-shop designs (18 Dec 2026). */
 class RaThemeDesignsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const NEW = 25;
+    private const NEW = 31;
 
     protected function setUp(): void
     {
@@ -34,7 +34,8 @@ class RaThemeDesignsTest extends TestCase
         $designs = $this->skinned();
         $this->assertCount(self::NEW, $designs);
         $by = fn ($f) => count(array_filter($designs, fn ($t) => in_array($f, $t['filters'], true)));
-        $this->assertSame([10, 5, 5, 5], [$by('retail_repair'), $by('trade_parts'), $by('trade_devices'), $by('accessories_only')]);
+        $this->assertSame([10, 5, 5, 5, 2, 2, 2], [$by('retail_repair'), $by('trade_parts'), $by('trade_devices'), $by('accessories_only'),
+            $by('accessories_parts'), $by('accessories_devices'), $by('all_in_one')]);
         $this->assertSame(10, $by('trade_website'));
         $this->assertCount(self::NEW, array_unique(array_column($designs, 'slug')));
         $this->assertArrayHasKey('accessories_only', RaThemeShop::FILTERS);
@@ -114,5 +115,25 @@ class RaThemeDesignsTest extends TestCase
         $this->assertSame([], array_filter($this->getJson('/theme-demo/api/shop-catalogue.php')->json('items'), fn ($i) => $i['channel'] === 'parts'));
         $this->get('/theme-demo/api/retail-account.js')->assertOk()->assertSee("customElements.define('retail-trade'", false)
             ->assertSee('trade accounts, trade prices and ordering are switched off');
+    }
+
+    public function test_each_combined_shop_demo_shows_only_its_own_sections(): void
+    {
+        $sections = fn ($slug) => RaThemeShop::demoSections(RaThemeShop::catalogue()[$slug]);
+        $this->assertSame(['accessories', 'parts'], $sections('fix-and-kit'));
+        $this->assertSame(['buy', 'accessories'], $sections('phone-and-more'));
+        $this->assertSame(['buy', 'accessories', 'parts'], $sections('tech-superstore'));
+        $this->assertSame(['accessories'], $sections('case-studio'));
+        $this->assertSame(RaThemeShop::DEMO_PARTS_SECTIONS, $sections('parts-depot'));
+        $this->assertNull($sections('classic-retail'));
+        foreach (['accessories_parts' => 'Accessories & Parts', 'accessories_devices' => 'Accessories & Devices', 'all_in_one' => 'Devices, Accessories & Parts'] as $k => $label) {
+            $this->assertSame($label, RaThemeShop::FILTERS[$k]);
+        }
+        // The demo page carries the sections and, with Parts, the sample parts catalogue.
+        $this->get('/theme-demo/tech-superstore/1.0.0')->assertOk()->assertSee('"websiteSections":["buy","accessories","parts"]', false)
+            ->assertSee('/theme-demo/api/shop-catalogue.php?parts=1', false);
+        $this->get('/theme-demo/phone-and-more/1.0.0')->assertOk()->assertSee('"websiteSections":["buy","accessories"]', false)
+            ->assertDontSee('shop-catalogue.php?parts=1', false);
+        $this->get('/theme-demo/classic-retail/1.0.0')->assertOk()->assertDontSee('"websiteSections"', false);
     }
 }
