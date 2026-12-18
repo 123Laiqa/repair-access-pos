@@ -259,7 +259,10 @@ final class RaThemeShop
         return ['profile' => ['name' => 'Sample Phone Repairs', 'mainBranchId' => 1, 'branches' => [$branch, ['id' => 2, 'name' => 'Market Hall',
                 'address' => '2 Example Road, Sampletown, SA2 2BB', 'phone' => '01000 000001']],
             'main_branch' => ['name' => 'High Street', 'address' => $branch['address'], 'phone' => $branch['phone'], 'hours_text' => $hours],
-            'warranty' => '6-month warranty on repairs (sample)', 'sample' => true] + ($parts ? ['websiteSections' => self::DEMO_PARTS_SECTIONS] : []),
+            'warranty' => '6-month warranty on repairs (sample)', 'sample' => true,
+            // Sample giveaway banner: no entry page in a demo (url empty), the button says entries are off.
+            'giveaway' => ['title' => 'Win a refurbished phone (sample)', 'prizes' => '1 sample phone for a local winner and 2 sample accessory bundles UK-wide',
+                'endsAt' => '31 January 2027, 23:59', 'url' => '']] + ($parts ? ['websiteSections' => self::DEMO_PARTS_SECTIONS] : []),
             'headline' => 'Life happens. Get connected again.', 'intro' => 'A live demo with sample products and prices. Nothing here can be ordered.', 'canQuote' => false];
     }
 
@@ -276,6 +279,24 @@ final class RaThemeShop
                 array_map(fn ($s) => (object) ['1' => (int) round($s[1] * 100)], $services))];
         $part = fn ($id, $name, $cat, $price, $models) => ['id' => 'stock-'.$id, 'channel' => 'parts', 'name' => $name, 'cat' => $cat, 'price' => $price,
             'stock' => 25, 'branchStock' => (object) ['1' => 25], 'models' => $models, 'modelIds' => [], 'universal' => !$models];
+        // Trade-in (Sell) sample offers: one row per model, storage and condition, the shape StorefrontCatalogue sends.
+        $conditions = [1 => ['Excellent', ['Like new, no visible marks', 'Everything works']], 2 => ['Good', ['Light signs of use', 'Everything works']],
+            3 => ['Faulty', ['Cracked screen or other faults', 'Still powers on']]];
+        $sell = function (int $model, string $name, string $brand, string $cat, array $prices) use ($conditions): array {
+            $rows = [];
+            foreach ($prices as $gb => $byCondition) foreach ($byCondition as $cid => $price) {
+                $rows[] = ['id' => 'sell-'.$model.$gb.$cid, 'channel' => 'sell', 'modelId' => $model, 'name' => $name, 'brand' => $brand, 'cat' => $cat,
+                    'storage' => $gb.'GB', 'memory' => '', 'colour' => null, 'conditionId' => $cid, 'condition' => $conditions[$cid][0],
+                    'conditionBullets' => $conditions[$cid][1], 'price' => $price, 'offerVersion' => 'sample', 'grade' => $conditions[$cid][0]];
+            }
+            return $rows;
+        };
+        $trade = [
+            ...$sell(401, 'Sample Phone 12', 'Samplecorp', 'Phones', [128 => [1 => 240.00, 2 => 200.00, 3 => 80.00], 256 => [1 => 280.00, 2 => 235.00, 3 => 95.00]]),
+            ...$sell(402, 'Sample Phone 11', 'Samplecorp', 'Phones', [64 => [1 => 150.00, 2 => 120.00, 3 => 45.00]]),
+            ...$sell(403, 'Demo Galaxy S', 'Demofone', 'Phones', [256 => [1 => 210.00, 2 => 170.00, 3 => 60.00]]),
+            ...$sell(404, 'Sample Tab 10', 'Samplecorp', 'Tablets', [64 => [1 => 120.00, 2 => 95.00, 3 => 35.00]]),
+        ];
         $parts = $parts ? [
             $part(301, 'Sample Phone 12 screen assembly', 'Screens', 64.80, ['Sample Phone 12']),
             $part(302, 'Sample Phone 12 battery', 'Batteries', 21.60, ['Sample Phone 12']),
@@ -288,6 +309,7 @@ final class RaThemeShop
             $acc(201, 'Sample USB-C cable 1m', 9.99), $acc(202, 'Sample clear case', 14.99), $acc(203, 'Sample 20W charger', 19.99),
             $repair(101, 'Sample Phone 12', 'Samplecorp', [['Screen replacement', 129.00], ['Battery replacement', 69.00]]),
             $repair(103, 'Demo Galaxy S', 'Demofone', [['Screen replacement', 149.00], ['Charging port', 59.00]]),
+            ...$trade,
         ];
     }
 }

@@ -183,7 +183,14 @@ class RaThemeShopTest extends TestCase
         $demo->assertSee('Sample Phone Repairs')->assertSee('Live demo of “Calm Retail”', false)->assertDontSee('Sample Theme Phones')
             ->assertSee('/theme-demo/api/shop-catalogue.php', false)->assertSee('/theme-demo/api/blocked', false)->assertHeader('X-Robots-Tag', 'noindex, nofollow');
         $items = $this->getJson('/theme-demo/api/shop-catalogue.php')->assertOk()->json('items');
-        $this->assertEqualsCanonicalizing(['buy', 'accessories', 'repair'], array_values(array_unique(array_column($items, 'channel'))));
+        $this->assertEqualsCanonicalizing(['buy', 'accessories', 'repair', 'sell'], array_values(array_unique(array_column($items, 'channel'))));
+        // Trade-in works in demos: priced offers per model, storage and condition, and one model has two storage options.
+        $sell = array_values(array_filter($items, fn ($i) => $i['channel'] === 'sell'));
+        foreach ($sell as $i) $this->assertTrue($i['modelId'] && $i['conditionId'] && $i['condition'] && $i['price'] > 0);
+        $this->assertCount(count($sell), array_unique(array_column($sell, 'id')));
+        $this->assertGreaterThan(1, count(array_unique(array_column(array_filter($sell, fn ($i) => $i['modelId'] === $sell[0]['modelId']), 'storage'))));
+        // The sample giveaway banner has no entry link in a demo.
+        $demo->assertSee('Win a refurbished phone (sample)');
         $this->postJson('/theme-demo/api/blocked')->assertStatus(403);
         $this->getJson('/theme-demo/api/blocked?postcode=SA11AA')->assertStatus(403);
         // Hidden themes have no demo; demo hosts follow the staging domain when one is set.
