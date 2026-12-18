@@ -96,6 +96,8 @@ final class StorefrontRequests
             'address.house'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.street'=>'required_if:method,delivery,post,postal,collect,home|string|max:160',
             'address.town'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.postcode'=>'required_if:method,delivery,post,postal,collect,home|string|max:12',
             'address.extra'=>'nullable|string|max:160','branch'=>'sometimes|nullable|integer|min:1',
+            // Accessories theme website promo codes (RA_ACCESSORIES_THEME_ENABLED). Not read at all while the flag is off.
+            ...(\App\Services\RaAccessoriesTheme::promosReady() ? ['promo_code'=>'sometimes|nullable|prohibited_unless:type,buy|string|max:30'] : []),
         ])->validate();
         $delivery=$d['method']==='delivery';
         $post=$d['method']==='post';
@@ -272,6 +274,9 @@ final class StorefrontRequests
                         'storage'=>$p['storage'],'memory'=>$p['memory'],'condition_id'=>$p['conditionId'],
                         'condition'=>$p['condition'],'condition_bullets'=>$p['conditionBullets'],'colour'=>$p['colour']];
                 }
+            }
+            if ($d['type']==='buy' && ($d['promo_code'] ?? '')!=='') {
+                $total=\App\Services\RaAccessoriesTheme::applyPromoToOrder($shop,(string)$d['promo_code'],$details,$postageId,$total);
             }
             if ($d['type']==='buy' && $total===0) self::reject('This basket has no payable total. Please contact the shop about collecting these items.');
             if ($total!=$d['total']) self::reject('The total has changed. Please review the current price.');

@@ -237,3 +237,7 @@ Artisan::command('ra:live-chat-maintain', function () {
 if (config('ra_live_chat.enabled')) {
     \Illuminate\Support\Facades\Schedule::command('ra:live-chat-maintain')->everyMinute()->withoutOverlapping(5);
 }
+
+// Retail <-> trade tracking (18 Dec 2026): send queued trade job and order emails to the two shops.
+// The command does nothing unless RA_TRADE_MAIL_AUTO_SEND is on (off by default).
+\Illuminate\Support\Facades\Schedule::command('ra:trade-send-mail --auto')->everyFiveMinutes()->withoutOverlapping(10);
