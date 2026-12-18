@@ -135,3 +135,8 @@ Rollback: revert the merge; no migration and no data change. Theme Store stays o
 - Live chat stays off for every shop until that shop turns it on in its Live Chat settings. AI replies stay off (`RA_LIVE_CHAT_AI_AVAILABLE` is not touched).
 - Tests: RaThemeStoreTest +1 (14 passed).
 - Rollback: restore the `.env` copy named in the log, or run `switches` with the earlier values.
+
+### 18 Dec 2026: switches set on live, plus one more allowed switch (PR 137)
+
+- Live `switches` run (log `ra-release-20261218-002549-switches.log`) set `RA_THEME_GATEWAY=off`, `RA_THEMES_ENABLED=true`, `RA_LIVE_CHAT_ENABLED=true` and `RA_SUPPORT_CHAT_ENABLED=true`. Smoke test same as the last release (the main domain answers 404 from the app because it is served by the separate website). `.env` copy: `~/backups/env-20261218-002549`.
+- The theme demos still answered 404: the portal split serves `/theme-demo/*` and `/storefront-preview/*` only with `RA_THEME_PAGES_ON_PORTAL_HOSTS=true`. Added that name (true/false) to the allowed switches.
