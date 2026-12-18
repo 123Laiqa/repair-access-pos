@@ -212,3 +212,14 @@ Rollback:
 - Tests: full suite 2489 passed. Rollback: switch `RA_SPT_DASHBOARD_ENABLED=false`, or `switchesundo`.
 - Blocked on SPT's side: stock adjust/history calls, a "changed since" filter and paging for orders/products, needed
   for a reliable two-way stock and order sync with the POS.
+
+## 18 Dec 2026: SPT copy into the POS, two-way sync, price grid
+
+- PRs 150–152 and follow-ups: "Copy SPT into the POS" (preview with fingerprint, owner approval, one transaction,
+  undo while unused), `ra_spt_sync_state` (additive migration), two-way sync (`ra:spt-sync`, every 5 minutes),
+  Old dashboard name, price grid (`/pos/price-grid`).
+- Live: the owner approved preview 3d9844b35829 in chat; copy applied 18 Dec 09:00 UK (453 models, 1,021 products,
+  45,473 units, 683 prices, 100 customers). Sync dry run: 1,021 checked, 0 differences; `RA_SPT_SYNC_ENABLED=true`.
+  `RA_SPT_SYNC_APP_PRICES` stays off (SPT notifies app users on App price changes).
+- Tests: full suite 2492 passed. Rollback: `RA_SPT_SYNC_ENABLED=false`; copy undo on the copy page while unused.
+- Open: SPT staff logins (owner to supply names/roles/emails); App price sync decision.
