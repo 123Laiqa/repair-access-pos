@@ -49,6 +49,36 @@ class RaSptDashboardController extends Controller
             'priceLists' => $writes && in_array('verify', $def['actions'] ?? [], true) ? $this->spt->priceLists() : []]);
     }
 
+    /** Copy SPT's catalogue, stock, prices and customers into the POS: preview first, owner approves that exact preview. */
+    public function copy(Request $r)
+    {
+        $this->guard($r);
+        $shop = (int) $r->user()->ra_shop_id;
+        $plan = app(\App\Services\Spt\RaSptImport::class)->saved($shop);
+        return view('ra.spt.copy', ['menu' => $this->menu(), 'page' => 'copy-to-pos', 'plan' => $plan, 'summary' => $plan ? \App\Services\Spt\RaSptImport::summary($plan) : null,
+            'last' => \App\Services\Spt\RaSptImport::lastCopy($shop), 'owner' => $r->user()->ra_role === 'owner', 'configured' => RaSptDashboard::configured(), 'writes' => RaSptDashboard::writesEnabled()]);
+    }
+
+    public function copyStep(Request $r, string $step)
+    {
+        $this->guard($r);
+        $shop = (int) $r->user()->ra_shop_id;
+        $import = app(\App\Services\Spt\RaSptImport::class);
+        if ($step === 'preview') {
+            try { $import->preview($shop); } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('SPT copy preview failed', ['reason' => mb_substr($e->getMessage(), 0, 80)]);
+                return back()->with('spt_error', 'SPT did not send everything, so no preview was made. Try again in a minute.');
+            }
+            return redirect()->route('ra.spt.copy')->with('spt_ok', 'Preview made. Nothing has been copied yet: check it, then approve.');
+        }
+        abort_unless($r->user()->ra_role === 'owner', 403);
+        if ($r->input('confirm') !== '1') return back()->with('spt_error', 'Tick the box to confirm, then try again.');
+        [$ok, $msg] = $step === 'apply'
+            ? $import->apply($shop, (int) $r->user()->id, (string) $r->input('sha', ''))
+            : $import->undo($shop, (int) $r->user()->id);
+        return redirect()->route('ra.spt.copy')->with($ok ? 'spt_ok' : 'spt_error', $msg);
+    }
+
     public function ticket(Request $r, string $id)
     {
         $this->guard($r);

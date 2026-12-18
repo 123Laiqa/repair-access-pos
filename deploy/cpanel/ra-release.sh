@@ -287,7 +287,8 @@ switchesundo)
 
 sptcheck)
   # Read-only: each SPT App dashboard page against SPT's live API (counts, column fill and field names; never values).
-  (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi 2>&1 | tail -80)
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi ${SHOP:+--copy-preview=$SHOP} 2>&1 | tail -90)
   ;;
 
 *) echo "unknown action: $ACTION";;

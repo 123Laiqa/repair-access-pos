@@ -12,7 +12,7 @@ use Illuminate\Console\Command;
  */
 class RaSptCheck extends Command
 {
-    protected $signature = 'ra:spt-check';
+    protected $signature = 'ra:spt-check {--copy-preview= : Also make the copy-into-POS preview for this shop id and print its counts}';
 
     protected $description = 'Read-only: check each SPT App dashboard page against SPT (counts and field names only)';
 
@@ -42,6 +42,13 @@ class RaSptCheck extends Command
             $this->line($line);
             if (!empty($p['top'])) $this->line('    top: '.implode(',', $p['top']));
             if (!empty($p['keys'])) $this->line('    fields: '.implode(',', $p['keys']));
+        }
+        if ($shop = (int) $this->option('copy-preview')) {
+            $plan = app(\App\Services\Spt\RaSptImport::class)->preview($shop);
+            foreach (\App\Services\Spt\RaSptImport::summary($plan) as $kind => $counts) {
+                $this->line('copy '.$kind.': '.(is_array($counts) ? implode(', ', array_map(fn ($k, $v) => "$k=$v", array_keys($counts), $counts)) : $counts));
+            }
+            $this->line('copy reference '.substr($plan['sha'], 0, 12).' (nothing copied; the owner approves in the POS)');
         }
         return self::SUCCESS;
     }
