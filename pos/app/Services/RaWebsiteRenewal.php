@@ -60,6 +60,7 @@ class RaWebsiteRenewal
     public static function websiteOffline(int $shop): bool
     {
         if (!config('ra_website_renewal.enforce') || !self::installed()) return false;
+        if (RaShopDelivery::shopAwaiting($shop)) return false;   // not delivered yet (owner, 18 Dec 2026): never taken offline for payment
         return app(self::class)->status($shop) === 'suspended';
     }
 

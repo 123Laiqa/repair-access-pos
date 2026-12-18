@@ -34,6 +34,13 @@ return [
     'renewal_lead_days' => 10,
     'retry_every_days' => 5,
     'notice_days' => 30,
+    // Owner, 18 Dec 2026: no payment is taken until the shop is delivered to the customer, and the trial starts on the
+    // delivery day. When on, every new shop's plan waits for a delivered date that a Super Admin sets
+    // (Super Admin > Billing > Shop delivery); before that date there is no trial countdown, no charge and no suspension.
+    // Off by default. A plan already held keeps waiting even if this is turned off, so nothing is charged by surprise.
+    'start_on_delivery' => (bool) env('RA_TRIAL_START_ON_DELIVERY', false),
+    // Version of the payment-step wording used while start_on_delivery is on (needs the owner's approval before use).
+    'terms_version_delivery' => '2026-12-18',
     // Core POS plans an owner can move between in Manage Subscriptions. Only one exists today.
     'core_plans' => ['pos_monthly' => ['name' => 'Repair Access POS', 'monthly_pence' => (int) env('RA_TRIAL_MONTHLY_PENCE', 2000)]],
     'terms_version' => '2026-12-10',

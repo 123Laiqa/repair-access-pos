@@ -16,9 +16,10 @@
 @else
 <dl class="summary">
 <dt>Plan</dt><dd>{{ $corePlans[$plan->plan]['name'] ?? $plan->plan }}, {{ $gbp($plan->monthly_pence) }} {{ $v2 ? 'per 30 days' : 'a month' }}</dd>
-<dt>Status</dt><dd>{{ $plan->cancelled_at ? 'Cancelled' : ($plan->cancel_requested_at ? 'Cancelling' : ucfirst(str_replace('_', ' ', $plan->status))) }}</dd>
+<dt>Status</dt><dd>{{ $plan->cancelled_at ? 'Cancelled' : ($plan->cancel_requested_at ? 'Cancelling' : (\App\Services\RaShopDelivery::awaiting($plan) ? 'Waiting for delivery' : ucfirst(str_replace('_', ' ', $plan->status)))) }}</dd>
 @if($v2)
-<dt>Free trial</dt><dd>{{ $date($plan->started_on) }} to {{ $date($plan->trial_ends_on) }}</dd>
+@if(\App\Services\RaShopDelivery::awaiting($plan))<dt>Free trial</dt><dd id="sub-awaiting-delivery">Starts on the day Repair Access delivers your shop to you. Nothing is charged before then.</dd>
+@else<dt>Free trial</dt><dd>{{ $date($plan->started_on) }} to {{ $date($plan->trial_ends_on) }}</dd>@endif
 @if(\App\Services\RaPaidOffline::planIsOffline($plan))<dt>Payment</dt><dd id="sub-paid-offline">Paid offline. Repair Access arranges payment with you directly, and nothing is charged automatically.</dd>
 @elseif($next)<dt>Next payment</dt><dd id="sub-next">{{ $gbp(\App\Services\RaSubscriptions::priceFor($plan, $next[0])) }} on {{ $date($next[1]) }}, for {{ $date($next[0]) }} to {{ $date(\App\Services\RaSubscriptions::periodEnd($next[0], $plan)) }}</dd>@endif
 @if($plan->access_until)<dt>Access until</dt><dd>{{ $date($plan->access_until) }}</dd>@endif

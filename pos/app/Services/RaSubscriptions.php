@@ -87,6 +87,14 @@ final class RaSubscriptions
     {
         $t = self::terms($plan);
         $gbp = '£'.number_format($pence / 100, 2);
+        if ($plan === null && RaShopDelivery::enabled()) {
+            // Trial starts on delivery (owner, 18 Dec 2026): the same schedule, counted from the delivery day.
+            return 'I agree to the trial terms: my '.$t['trial_days'].'-day free trial starts on the day Repair Access delivers my shop to me, '
+                .'and nothing is charged before then. If I cancel within the first '.$t['no_charge_days'].' days of the trial I pay nothing. '
+                .'Otherwise '.$gbp.' is collected on day '.($t['no_charge_days'] + 1).' of the trial in advance for days '.($t['trial_days'] + 1).' to '
+                .($t['trial_days'] + $t['period_days']).', and refunded if I cancel by day '.$t['trial_days'].'. After that, '.$gbp.' is collected for each following '
+                .$t['period_days'].' days, '.$t['renewal_lead_days'].' days before each period starts, until I cancel with '.$t['notice_days'].' days\' notice.';
+        }
         return 'I agree to the trial terms: free from '.$d['start']->format('j F Y').' to '.$d['trial_end']->format('j F Y').'. '
             .'If I cancel by '.$d['no_charge_until']->format('j F Y').' I pay nothing. Otherwise '.$gbp.' is collected on '.$d['first_collect']->format('j F Y')
             .' in advance for '.$d['first_period_start']->format('j F Y').' to '.$d['first_period_end']->format('j F Y').', and refunded if I cancel by '
@@ -99,7 +107,9 @@ final class RaSubscriptions
     {
         $d = self::dates($start);
         $fmt = fn (CarbonImmutable $x) => $x->toDateString();
-        return ['version' => (string) config('ra_trial.terms_version_advance', config('ra_trial.terms_version')), 'schedule_name' => self::SCHEDULE,
+        $onDelivery = RaShopDelivery::enabled();
+        return ['version' => (string) ($onDelivery ? config('ra_trial.terms_version_delivery') : config('ra_trial.terms_version_advance', config('ra_trial.terms_version'))),
+            'schedule_name' => self::SCHEDULE, 'starts_on_delivery' => $onDelivery,
             'amount_pence' => $pence, 'currency' => 'GBP', 'schedule' => self::terms(),
             'dates' => array_map($fmt, $d), 'text' => self::termsText($d, $pence), 'accepted_at' => now()->toIso8601String()];
     }
@@ -127,6 +137,7 @@ final class RaSubscriptions
     public static function nextCollection(object $plan): ?array
     {
         if (!self::isV2($plan) || !$plan->next_period_start || $plan->cancelled_at) return null;
+        if (RaShopDelivery::awaiting($plan)) return null;   // not delivered yet: nothing is collected and the trial has not started
         $p = CarbonImmutable::parse($plan->next_period_start, 'Europe/London');
         if ($plan->cancel_effective_on && $p->toDateString() >= $plan->cancel_effective_on) return null;
         return [$p, self::collectOn($plan, $p)];
@@ -159,7 +170,9 @@ final class RaSubscriptions
         $plans = DB::table('ra_shop_plans')->where('schedule', self::SCHEDULE)->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
             ->whereNotIn('ra_shop_id', DB::table('ra_shops')->where('status', 'pending')->select('id'))
             // Paid offline (set in Super Admin): Repair Access collects outside the system, so never charged here.
-            ->when(Schema::hasColumn('ra_shop_plans', 'paid_offline'), fn ($q) => $q->where('paid_offline', false))->orderBy('id')->get();
+            ->when(Schema::hasColumn('ra_shop_plans', 'paid_offline'), fn ($q) => $q->where('paid_offline', false))
+            // Not delivered to the customer yet (owner, 18 Dec 2026): never collected until a Super Admin sets the delivered date.
+            ->when(RaShopDelivery::available(), fn ($q) => $q->where('awaiting_delivery', false))->orderBy('id')->get();
         foreach ($plans as $plan) {
             $next = self::nextCollection($plan);
             if (!$next || $next[1]->gt($day)) continue;
@@ -277,6 +290,10 @@ final class RaSubscriptions
     public static function cancelOutcome(object $plan, ?CarbonImmutable $day = null): array
     {
         $day ??= RaTrialBilling::today();
+        if (RaShopDelivery::awaiting($plan)) {
+            return ['kind' => 'trial', 'access_until' => $day, 'effective' => $day, 'refund_pence' => 0,
+                'text' => 'Your shop has not been delivered yet, so your free trial has not started. Nothing will be charged.'];
+        }
         $d = self::dates(CarbonImmutable::parse($plan->started_on, 'Europe/London'), $plan);
         if ($day->lte($d['trial_end'])) {
             $paid = DB::table('ra_shop_plan_charges')->where('ra_shop_id', $plan->ra_shop_id)->where('period_start', $d['first_period_start']->toDateString())
@@ -361,6 +378,7 @@ final class RaSubscriptions
         return DB::transaction(function () use ($shop, $actor, $code, $plans) {
             $plan = DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->lockForUpdate()->first();
             abort_unless(self::isV2($plan), 404);
+            if (RaShopDelivery::awaiting($plan)) throw ValidationException::withMessages(['plan' => 'Your plan starts when your shop is delivered. You can change it after that.']);
             $next = self::nextCollection($plan);
             if (!$next) throw ValidationException::withMessages(['plan' => 'This plan is cancelled, so it cannot be changed.']);
             $from = $next[0]->toDateString();

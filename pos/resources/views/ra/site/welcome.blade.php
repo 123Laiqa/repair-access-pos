@@ -7,11 +7,19 @@
     <h1>Welcome to Repair Access</h1>
     <p><b>{{ $shop->name }}</b> has been created with a main branch. You are signed in as the owner.</p>
     <dl class="summary">
+        @if(\App\Services\RaShopDelivery::awaiting($plan))
+        <dt>Free trial</dt><dd id="welcome-awaiting-delivery">Starts on the day Repair Access delivers your shop to you. Nothing is charged before then.</dd>
+        @else
         <dt>{{ ($plan->schedule ?? null) === 'advance_v2' ? 'Free trial ends' : 'Free month ends' }}</dt><dd>{{ \Carbon\Carbon::parse($plan->trial_ends_on)->format('l j F Y') }}</dd>
+        @endif
         @if(\App\Services\RaPaidOffline::planIsOffline($plan))
         <dt>Payment</dt><dd id="welcome-paid-offline">Paid offline. No card is needed, and Repair Access arranges payment with you directly.</dd>
         @else
+        @if(\App\Services\RaShopDelivery::awaiting($plan))
+        <dt>First payment</dt><dd>{{ '£'.number_format($plan->monthly_pence / 100, 2) }} {{ ($plan->schedule ?? null) === 'advance_v2' ? 'on day 8 of your trial' : 'when your free month ends' }}, counted from delivery.</dd>
+        @else
         <dt>First payment</dt><dd>{{ '£'.number_format($plan->monthly_pence / 100, 2) }} on {{ \Carbon\Carbon::parse($plan->first_charge_on)->format('l j F Y') }}@if(($plan->schedule ?? null) === 'advance_v2'), in advance for {{ \Carbon\Carbon::parse($plan->next_period_start)->format('j F Y') }} to {{ \App\Services\RaSubscriptions::periodEnd(\Carbon\CarbonImmutable::parse($plan->next_period_start), $plan)->format('j F Y') }}@endif</dd>
+        @endif
         <dt>Payment method</dt><dd>{{ $plan->payment_method_label }}@if($plan->payment_mode !== 'live') <span class="sample">Test</span>@endif</dd>
         @endif
         <dt>Where to sign in</dt><dd>{{ route('ra.login') }}</dd>
