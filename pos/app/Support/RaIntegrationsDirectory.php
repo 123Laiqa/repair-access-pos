@@ -48,7 +48,7 @@ final class RaIntegrationsDirectory
                 ['Royal Mail Click & Drop', $state(true, $feature('royal-mail')), 'Postage labels for online orders.', 'ra.royal-mail.settings'],
                 ['DPD', 'soon', 'Courier labels.', null],
                 ['Parcel2Go', 'soon', 'Courier price comparison and labels.', null],
-                ['ShipStation', 'soon', 'Multi-carrier labels.', null],
+                ['ShipStation', $state(true, $on('ra_shipstation.enabled')), 'Tracking numbers from ShipStation onto your web orders.', $on('ra_shipstation.enabled') ? 'ra.shipstation' : null],
             ],
             'Device checks' => [
                 ['PhoneCheck', $state(true, $feature('repair-diagnostics') && Schema::hasTable('ra_diagnostic_imports')),
@@ -73,7 +73,7 @@ final class RaIntegrationsDirectory
             ],
             'Staff and calendars' => [
                 ['Google Calendar', $state(true, $on('ra_google_calendar.enabled')), 'Repair bookings in your Google Calendar.', 'ra.google-calendar'],
-                ['Outlook Calendar', 'soon', 'Repair bookings in Outlook.', null],
+                ['Outlook Calendar', $state(true, $on('ra_google_calendar.microsoft.enabled')), 'Repair bookings in your Microsoft 365 calendar.', $on('ra_google_calendar.microsoft.enabled') ? 'ra.google-calendar' : null],
                 ['Deputy', 'soon', 'Staff rotas.', null],
                 ['BrightHR', 'soon', 'Staff holidays and absence.', null],
             ],

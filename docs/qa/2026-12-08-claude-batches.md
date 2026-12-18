@@ -483,3 +483,23 @@ Search Console connection and the panel that uses it.
   Tests: `RaMailchimpTest` (2).
 - Migration `2026_12_18_300000_create_ra_paypal_and_mailchimp` (two new tables, two nullable columns).
 - Rollback: switches off.
+
+### 18 Dec — Integrations batch C: two-way calendar, Microsoft 365 calendar, ShipStation (all off)
+
+- **Two-way calendar** (`RA_CALENDAR_TWO_WAY`): per branch, "Read busy times back" makes the website booking slots
+  skip times that are busy in the connected calendar (free/transparent events ignored). A booking moved in the calendar
+  is flagged on the Calendars page for staff; the POS booking itself is never changed. Tests in `RaGoogleCalendarTest`.
+- **Microsoft 365 calendar** (`RA_MICROSOFT_CALENDAR`): same booking sync through Microsoft Graph, one provider per
+  branch. Needs a Microsoft Entra app registration (client id/secret in the server .env). Test in `RaGoogleCalendarTest`.
+- **ShipStation** (`RA_SHIPSTATION`): read-only tracking import. Owner saves their own API key + secret (checked with a
+  read call, encrypted). Shipments are matched to open web orders of the same shop by order number; accepted orders are
+  marked shipped, unaccepted ones only get the tracking number (no stock change). Ambiguous or unknown numbers are left
+  alone. Never writes to ShipStation. Every 30 minutes (no-op while off). Tests: `RaShipStationTest` (2).
+  Veeqo not built (ShipStation chosen; one of the two was asked for).
+- **CheckMEND**: blocked. Needs CheckMEND API documents and a partner account; the docs host was not reachable from the
+  build environment, so no provider was guessed. The existing IMEI check framework (fake provider) is unchanged.
+- **UK parts supplier price lists**: already built (supplier catalogue CSV import with preview/apply). Live supplier
+  feeds need each supplier's own API access; none added.
+- Migrations `2026_12_18_310000_add_calendar_two_way_and_microsoft`, `2026_12_18_320000_create_ra_shipstation_connections`
+  (additive).
+- Rollback: switches off.

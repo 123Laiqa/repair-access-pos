@@ -162,6 +162,40 @@ class RaConnectionsController extends Controller
         return redirect()->route('ra.mailchimp')->with('status', $msg);
     }
 
+    public function shipstation(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaShipStation::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $c = \App\Services\Connections\RaShipStation::connection((int) $u->ra_shop_id);
+        $open = DB::table('ra_marketplace_orders')->where('ra_shop_id', $u->ra_shop_id)->whereIn('status', ['new', 'accepted'])->whereNull('tracking_number')->count();
+        return view('ra.connections.shipstation', compact('c', 'open'));
+    }
+
+    public function shipstationSave(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaShipStation::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['api_key' => 'nullable|string|max:80', 'api_secret' => 'nullable|string|max:80']);
+        \App\Services\Connections\RaShipStation::save((int) $u->ra_shop_id, (int) $u->id, $d['api_key'] ?? null, $d['api_secret'] ?? null);
+        return redirect()->route('ra.shipstation')->with('status', 'Saved. Use Start importing when you are ready.');
+    }
+
+    public function shipstationAction(Request $r, string $action)
+    {
+        abort_unless(\App\Services\Connections\RaShipStation::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $shop = (int) $u->ra_shop_id;
+        $msg = match ($action) {
+            'start' => (\App\Services\Connections\RaShipStation::setActive($shop, (int) $u->id, true) ?? 'Tracking import started.'),
+            'pause' => (\App\Services\Connections\RaShipStation::setActive($shop, (int) $u->id, false) ?? 'Tracking import paused.'),
+            'sync' => (function () use ($shop) { $c = \App\Services\Connections\RaShipStation::sync($shop);
+                return "Tracking added to {$c['tracked']} orders ({$c['shipped']} marked shipped). Shipments not matched: {$c['unmatched']}."; })(),
+            'disconnect' => (\App\Services\Connections\RaShipStation::disconnect($shop, (int) $u->id) ?? 'Disconnected. The key and secret are deleted from Repair Access.'),
+            default => abort(404),
+        };
+        return redirect()->route('ra.shipstation')->with('status', $msg);
+    }
+
     public function paypal(Request $r)
     {
         abort_unless(config('ra_paypal.enabled'), 403);

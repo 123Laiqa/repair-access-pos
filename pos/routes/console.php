@@ -260,3 +260,10 @@ Artisan::command('ra:mailchimp-sync', function () {
     $this->info("Added {$c['added']}, unsubscribed there {$c['unsubscribed_there']}, unsubscribed here {$c['unsubscribed_here']}, failed {$c['failed']}");
 })->purpose('Send newsletter subscribers to connected Mailchimp audiences and bring unsubscribes back');
 \Illuminate\Support\Facades\Schedule::command('ra:mailchimp-sync')->everyFifteenMinutes()->withoutOverlapping();
+
+// ShipStation tracking import (RA_SHIPSTATION, off by default): read only; does nothing while the switch is off.
+Artisan::command('ra:shipstation-sync', function () {
+    $c = \App\Services\Connections\RaShipStation::sync();
+    $this->info("Tracking added {$c['tracked']}, shipped {$c['shipped']}, unmatched {$c['unmatched']}.");
+})->purpose('Bring ShipStation tracking numbers onto matching web orders');
+\Illuminate\Support\Facades\Schedule::command('ra:shipstation-sync')->everyThirtyMinutes()->withoutOverlapping();

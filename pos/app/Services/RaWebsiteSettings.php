@@ -380,11 +380,16 @@ class RaWebsiteSettings
             ->whereNotIn('status', ['cancelled', 'rejected'])
             ->whereBetween('appointment_at', [$start->copy()->utc(), $close->copy()->utc()])
             ->pluck('appointment_at')->map(fn ($t) => Carbon::parse($t, 'UTC')->setTimezone($tz)->format('H:i'))->countBy();
+        // Two-way calendars (RA_CALENDAR_TWO_WAY): other events in the branch's calendar block the slots they overlap.
+        $busy = \App\Services\Connections\RaGoogleCalendar::busy((int) $b->id, $start, $close)
+            ->map(fn ($x) => [Carbon::parse($x->starts_at, 'UTC'), Carbon::parse($x->ends_at, 'UTC')]);
         $slots = [];
         for ($t = $start->copy(); $t->copy()->addMinutes($b->slot_minutes)->lte($close); $t->addMinutes($b->slot_minutes)) {
             if ($t->lte($now)) continue;
             $used = $taken[$t->format('H:i')] ?? 0;
-            $slots[] = ['time' => $t->format('H:i'), 'starts_at' => $t->toIso8601String(), 'available' => $used < $b->slot_capacity];
+            $end = $t->copy()->addMinutes($b->slot_minutes);
+            $blocked = $busy->contains(fn ($x) => $x[0]->lt($end) && $x[1]->gt($t));
+            $slots[] = ['time' => $t->format('H:i'), 'starts_at' => $t->toIso8601String(), 'available' => $used < $b->slot_capacity && !$blocked];
         }
         // Batch 7: a branch that reached its daily booking cap shows every slot as full.
         if ($slots && \App\Services\Website\RaAppointments::capReached($shopId, (int) $b->id, $day->format('Y-m-d'))) {

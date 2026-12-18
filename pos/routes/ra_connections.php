@@ -12,6 +12,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/woocommerce', [C::class, 'saveWoo'])->middleware('throttle:10,1')->name('ra.woocommerce.save');
     Route::post('/pos/woocommerce/{action}', [C::class, 'wooAction'])->whereIn('action', ['test', 'start', 'pause', 'sync', 'disconnect'])
         ->middleware('throttle:10,1')->name('ra.woocommerce.action');
+    Route::get('/pos/shipstation', [C::class, 'shipstation'])->name('ra.shipstation');
+    Route::post('/pos/shipstation', [C::class, 'shipstationSave'])->middleware('throttle:10,1')->name('ra.shipstation.save');
+    Route::post('/pos/shipstation/{action}', [C::class, 'shipstationAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.shipstation.action');
     Route::get('/pos/mailchimp', [C::class, 'mailchimp'])->name('ra.mailchimp');
     Route::post('/pos/mailchimp', [C::class, 'mailchimpSave'])->middleware('throttle:10,1')->name('ra.mailchimp.save');
     Route::post('/pos/mailchimp/{action}', [C::class, 'mailchimpAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.mailchimp.action');

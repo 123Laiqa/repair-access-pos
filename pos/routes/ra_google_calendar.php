@@ -9,6 +9,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/google-calendar/callback', [C::class, 'callback'])->middleware('throttle:10,1')->name('ra.google-calendar.callback');
     Route::post('/pos/google-calendar/{branch}/connect', [C::class, 'start'])->whereNumber('branch')->middleware('throttle:10,1')->name('ra.google-calendar.connect');
     Route::post('/pos/google-calendar/{branch}/calendar', [C::class, 'calendar'])->whereNumber('branch')->name('ra.google-calendar.calendar');
-    Route::post('/pos/google-calendar/{branch}/{action}', [C::class, 'action'])->whereNumber('branch')->whereIn('action', ['sync', 'pause', 'resume', 'disconnect'])
+    Route::post('/pos/google-calendar/{branch}/{action}', [C::class, 'action'])->whereNumber('branch')->whereIn('action', ['sync', 'pause', 'resume', 'disconnect', 'read-on', 'read-off'])
         ->middleware('throttle:10,1')->name('ra.google-calendar.action');
 });

@@ -145,4 +145,93 @@ class RaGoogleCalendarTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/revoke') && $r['token'] === 'refresh-1');
         $this->assertSame(0, DB::table('ra_google_calendar_links')->count());
     }
+
+    private function openBranch(): void
+    {
+        DB::table('ra_branches')->where('id', $this->branch->id)->update(['hours_structured' => true, 'slot_minutes' => 30, 'slot_capacity' => 1]);
+        foreach (range(1, 7) as $d) DB::table('ra_branch_hours')->insert(['ra_branch_id' => $this->branch->id, 'weekday' => $d, 'opens' => '09:00', 'closes' => '17:00', 'closed' => false,
+            'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function free(string $time): bool
+    {
+        return (bool) collect(app(\App\Services\RaWebsiteSettings::class)->slots($this->shop->id, $this->branch->id, '2026-12-16'))->firstWhere('time', $time)['available'];
+    }
+
+    public function test_two_way_read_back_blocks_busy_slots_and_flags_moved_bookings_only_when_switched_on(): void
+    {
+        $this->on();
+        $this->openBranch();
+        $link = $this->link();
+        $booking = $this->booking('RB-1', '2026-12-16 10:00');
+        Http::fake(function (HttpRequest $r) {
+            if ($r->method() === 'POST') return Http::response(['id' => 'ours-1']);
+            if ($r->method() === 'GET' && str_contains($r->url(), '/events?')) return Http::response(['items' => [
+                ['id' => 'ours-1', 'status' => 'confirmed', 'start' => ['dateTime' => '2026-12-16T11:00:00Z'], 'end' => ['dateTime' => '2026-12-16T11:30:00Z']],
+                ['id' => 'dentist', 'status' => 'confirmed', 'start' => ['dateTime' => '2026-12-16T14:00:00Z'], 'end' => ['dateTime' => '2026-12-16T15:00:00Z']],
+                ['id' => 'free-note', 'status' => 'confirmed', 'transparency' => 'transparent', 'start' => ['dateTime' => '2026-12-16T15:00:00Z'], 'end' => ['dateTime' => '2026-12-16T16:00:00Z']],
+            ]]);
+            return Http::response([], 404);
+        });
+        // Two-way switch off: nothing is read back, slots unchanged.
+        RaGoogleCalendar::sync();
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'GET');
+        $this->assertTrue($this->free('14:00'));
+        config(['ra_google_calendar.two_way' => true]);
+        // Switch on, but the branch hasn't ticked read back: still nothing read.
+        RaGoogleCalendar::sync();
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'GET');
+        $this->actingAs($this->manager)->post('/pos/google-calendar/'.$this->branch->id.'/read-on')->assertForbidden();
+        $this->actingAs($this->owner)->post('/pos/google-calendar/'.$this->branch->id.'/read-on')->assertRedirect();
+        $n = RaGoogleCalendar::sync();
+        $this->assertSame(1, $n['busy']);
+        $this->assertSame(1, $n['moved']);
+        $this->assertFalse($this->free('14:00'));
+        $this->assertFalse($this->free('14:30'));
+        $this->assertTrue($this->free('15:00'), 'free/transparent events do not block');
+        $this->assertTrue($this->free('13:30'));
+        // The booking itself is never changed; the page lists it for staff.
+        $this->assertSame('2026-12-16 10:00:00', Carbon::parse(DB::table('ra_public_repair_requests')->where('id', $booking)->value('appointment_at'), 'UTC')->setTimezone('Europe/London')->format('Y-m-d H:i:s'));
+        $this->actingAs($this->owner)->get('/pos/google-calendar')->assertOk()->assertSee('Moved in the calendar')->assertSee('RB-1');
+        // Another shop's branch is not blocked.
+        $other = RaShop::create(['name' => 'Other', 'slug' => 'other-cal', 'contact_email' => 'oc@example.test', 'status' => 'approved']);
+        $ob = RaBranch::create(['ra_shop_id' => $other->id, 'name' => 'Else', 'is_active' => true]);
+        $this->assertCount(0, RaGoogleCalendar::busy($ob->id, Carbon::parse('2026-12-16 00:00'), Carbon::parse('2026-12-17 00:00')));
+        // Stop reading back: busy blocks are removed.
+        $this->actingAs($this->owner)->post('/pos/google-calendar/'.$this->branch->id.'/read-off')->assertRedirect();
+        $this->assertTrue($this->free('14:00'));
+        $this->assertSame(0, DB::table('ra_calendar_busy')->count());
+    }
+
+    public function test_microsoft_365_connects_with_its_own_switch_and_syncs_through_graph(): void
+    {
+        config(['ra_google_calendar.microsoft.enabled' => true, 'ra_google_calendar.microsoft.client_id' => 'ms-client', 'ra_google_calendar.microsoft.client_secret' => 'ms-secret']);
+        $this->actingAs($this->owner)->get('/pos/google-calendar')->assertOk()->assertSee('Connect Microsoft 365 / Outlook')->assertDontSee('Connect Google Calendar');
+        $this->actingAs($this->owner)->post('/pos/google-calendar/'.$this->branch->id.'/connect', ['provider' => 'google'])->assertNotFound();
+        $go = $this->actingAs($this->owner)->post('/pos/google-calendar/'.$this->branch->id.'/connect', ['provider' => 'microsoft']);
+        $this->assertStringStartsWith('https://login.microsoftonline.com/common/oauth2/v2.0/authorize?', $go->headers->get('Location'));
+        $state = session('ra_gcal_state')['state'];
+        Http::fake(function (HttpRequest $r) {
+            if (str_contains($r->url(), 'login.microsoftonline.com')) {
+                return $r['grant_type'] === 'authorization_code'
+                    ? Http::response(['access_token' => 'ms-a1', 'refresh_token' => 'ms-r1', 'expires_in' => 3600, 'scope' => 'https://graph.microsoft.com/Calendars.ReadWrite offline_access'])
+                    : Http::response(['access_token' => 'ms-a2', 'refresh_token' => 'ms-r2', 'expires_in' => 3600]);
+            }
+            if ($r->method() === 'POST' && $r->url() === 'https://graph.microsoft.com/v1.0/me/calendar/events') return Http::response(['id' => 'AAMk-1'], 201);
+            return Http::response([], 404);
+        });
+        $this->actingAs($this->owner)->get('/pos/google-calendar/callback?state='.$state.'&code=c1')->assertRedirect('/pos/google-calendar')->assertSessionHasNoErrors();
+        $link = DB::table('ra_google_calendar_links')->first();
+        $this->assertSame('microsoft', $link->provider);
+        $this->assertSame('ms-r1', Crypt::decryptString($link->refresh_token_encrypted));
+        $this->booking('RB-2', '2026-12-17 12:00');
+        $n = RaGoogleCalendar::sync();
+        $this->assertSame(1, $n['added']);
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://graph.microsoft.com/v1.0/me/calendar/events' && $r['start'] === ['dateTime' => '2026-12-17T12:00:00', 'timeZone' => 'UTC']
+            && str_contains($r['subject'], 'Sam') && !str_contains(json_encode($r->data()), '07700'));
+        // Disconnecting doesn't call Google's revoke endpoint for a Microsoft link.
+        $this->actingAs($this->owner)->post('/pos/google-calendar/'.$this->branch->id.'/disconnect')->assertRedirect();
+        Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'oauth2.googleapis.com/revoke'));
+        $this->assertSame(0, DB::table('ra_google_calendar_links')->count());
+    }
 }
