@@ -1,0 +1,24 @@
+{
+  "slug": "parts-pro-elite",
+  "name": "Parts Pro Elite",
+  "description": "Premium. Midnight blue with orange highlights and monospace headings. A precise, high-end parts supplier catalogue.",
+  "category": "trade",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "status": "ready",
+  "source": "Repair Access Theme Store design (approved brief 16 Dec 2026), on the approved storefront",
+  "filters": [
+    "trade_parts",
+    "trade_website"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "tier": "premium",
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}
