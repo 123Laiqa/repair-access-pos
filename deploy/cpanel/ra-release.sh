@@ -10,6 +10,7 @@
 #   starteron / starteroff  set RA_STARTER_MENUS in the live .env (copy kept), smoke test, restore on failure
 #   switchesundo  put back the .env copy the last switches action kept (smoke tested, restored on failure)
 #   sptcopy   apply the SPT copy preview the owner approved in words (reference in ~/ra-release-control/spt-copy)
+#   whmcheck  read-only WHM connection check (which RA_WHM_* settings are present, account count; never values)
 #   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
 #   switches  set owner-approved RA_* switches listed in ~/ra-release-control/switches (NAME=value lines); only the names
 #             and values in SWITCH_ALLOW are accepted, anything else stops the action with nothing changed
@@ -305,6 +306,11 @@ sptcheck)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi --writes ${SHOP:+--copy-preview=$SHOP} 2>&1 | tail -90)
   (cd "$L" && "$PHP" artisan ra:spt-sync --dry-run --no-ansi 2>&1 | sed 's/^/sync dry run: /' | tail -5)
+  ;;
+
+whmcheck)
+  # Read-only: refresh the cached settings (so newly added RA_WHM_* lines are read), then list accounts and print the count only.
+  (cd "$L" && "$PHP" artisan config:cache --no-ansi >/dev/null 2>&1; "$PHP" artisan ra:whm-check --no-ansi 2>&1 | tail -8)
   ;;
 
 *) echo "unknown action: $ACTION";;
