@@ -87,7 +87,7 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 <button class="spt-btn soft">Apply</button>
 @if(count(array_filter($in, fn ($v) => $v !== null && $v !== '')))<a class="spt-btn ghost" href="{{ route('ra.spt.page', $page) }}" style="text-decoration:none">Clear</a>@endif
 </form>
-@if($canDrag)<div class="spt-hint">Drag rows by the handle to change the order. It saves in SPT straight away.</div>
+@if($canDrag)<div class="spt-hint">Drag rows by the handle to change the order{{ $ro['group'] === '*' ? ' within each '.$ro['by'] : '' }}. It saves in SPT straight away.</div>
 @elseif($canCrud && !empty($result['hint']))<div class="spt-hint {{ str_starts_with($result['hint'], 'Drag') ? 'warn' : '' }}">{{ $result['hint'] }}</div>@endif
 </div>
 <div class="spt-box">
@@ -96,7 +96,7 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 @else
 <div class="spt-wrap"><table class="spt-table"><thead><tr>@if($canDrag)<th class="spt-grip"><span class="sr-only">Order</span></th>@endif @foreach(array_keys($result['rows'][0]['cells']) as $h)<th>{{ $h }}</th>@endforeach @if($acts || $canCrud)<th @if($canCrud && !$acts) style="text-align:right" @endif>{{ in_array('order', $acts, true) ? 'Update status' : 'Actions' }}</th>@endif</tr></thead><tbody @if($canDrag) data-spt-sortable data-kind="{{ $crud }}" data-group="{{ $ro['group'] }}" @endif>
 @foreach($result['rows'] as $row)
-<tr @if($canDrag && $row['id']) data-id="{{ $row['id'] }}" @endif>
+<tr @if($canDrag && $row['id']) data-id="{{ $row['id'] }}" data-group="{{ $ro['group'] === '*' ? ($row['raw'][$ro['by']] ?? '') : $ro['group'] }}" @endif>
 @if($canDrag)<td class="spt-grip" title="Drag to reorder" aria-label="Drag to reorder {{ $row['raw']['name'] ?? '' }}">{!! $svg('M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01') !!}</td>@endif
 @foreach($row['cells'] as $h => $v)
 <td>@if($h === 'Categories' && $v !== '')@foreach(array_filter(array_map('trim', explode(',', $v))) as $c)<span class="spt-pill {{ $c }}">{{ $c }}</span>@endforeach

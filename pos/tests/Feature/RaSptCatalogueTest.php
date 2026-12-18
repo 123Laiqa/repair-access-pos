@@ -14,7 +14,7 @@ class RaSptCatalogueTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $owner; private User $cashier; private int $spt;
+    private User $owner; private User $cashier; private int $spt; private array $models = []; private array $brands = []; private bool $sptIgnoresOrder = false;
     private const B1 = 'b00000000000000000000001', B2 = 'b00000000000000000000002', D1 = 'd00000000000000000000001', D2 = 'd00000000000000000000002', D3 = 'd00000000000000000000003';
 
     protected function setUp(): void
@@ -28,19 +28,22 @@ class RaSptCatalogueTest extends TestCase
         config(['ra_spt.enabled' => true, 'ra_spt.writes_enabled' => true, 'ra_spt.shop_ids' => [$this->spt], 'ra_spt.base_url' => 'https://spt-api.example.test/api',
             'ra_spt.token' => 'synthetic-token', 'ra_spt.cache_seconds' => 0, 'ra_identity.mfa_enforce' => false]);
         $brand = fn ($id, $n) => ['_id' => $id, 'name' => $n];
-        $models = [];
+        $models = &$this->models;
         // 25 phone models for Apple > iPhone (listed in reverse order to prove SPT's order is used), 3 for Apple > iPad, 2 for Samsung > Galaxy.
         for ($i = 1; $i <= 25; $i++) $models[] = ['_id' => sprintf('a%023d', $i), 'name' => "iPhone Sample $i", 'order' => 26 - $i, 'categories' => ['Display', 'Parts'], 'isActive' => true, 'brand' => $brand(self::B1, 'Apple'), 'device' => ['_id' => self::D1, 'name' => 'iPhone']];
         for ($i = 1; $i <= 3; $i++) $models[] = ['_id' => sprintf('c%023d', $i), 'name' => "iPad Sample $i", 'order' => $i, 'categories' => ['Parts'], 'brand' => $brand(self::B1, 'Apple'), 'device' => ['_id' => self::D2, 'name' => 'iPad']];
         for ($i = 1; $i <= 2; $i++) $models[] = ['_id' => sprintf('e%023d', $i), 'name' => "Galaxy Sample $i", 'order' => $i, 'categories' => ['Parts'], 'brand' => $brand(self::B2, 'Samsung'), 'device' => ['_id' => self::D3, 'name' => 'Galaxy']];
+        $this->brands = [['_id' => self::B2, 'name' => 'Samsung', 'order' => 2, 'categories' => ['Parts']], ['_id' => self::B1, 'name' => 'Apple', 'order' => 1, 'categories' => ['Display', 'Parts']]];
+        // A stateful fake: SPT's reorder sets order = position + 1, as SPT's controllers do.
+        $apply = function (array &$rows, array $ids) { if ($this->sptIgnoresOrder) return; foreach ($rows as &$r) { $p = array_search($r['_id'], $ids, true); if ($p !== false) $r['order'] = $p + 1; } };
         Http::fake([
-            'spt-api.example.test/api/models/reorder' => Http::response(['success' => true]),
-            'spt-api.example.test/api/brands/reorder' => Http::response(['success' => true]),
+            'spt-api.example.test/api/models/reorder' => function (HttpRequest $r) use ($apply) { $apply($this->models, $r['orderedIds']); return Http::response(['success' => true]); },
+            'spt-api.example.test/api/brands/reorder' => function (HttpRequest $r) use ($apply) { $apply($this->brands, $r['orderedIds']); return Http::response(['success' => true]); },
             'spt-api.example.test/api/models/'.sprintf('a%023d', 1) => Http::response(['success' => true, 'data' => $models[0]]),
-            'spt-api.example.test/api/models' => Http::response(['success' => true, 'data' => $models]),
+            'spt-api.example.test/api/models' => fn () => Http::response(['success' => true, 'data' => $this->models]),
             'spt-api.example.test/api/devices' => Http::response(['success' => true, 'data' => [['_id' => self::D1, 'name' => 'iPhone', 'brand' => $brand(self::B1, 'Apple'), 'order' => 1], ['_id' => self::D2, 'name' => 'iPad', 'brand' => $brand(self::B1, 'Apple'), 'order' => 2], ['_id' => self::D3, 'name' => 'Galaxy', 'brand' => $brand(self::B2, 'Samsung'), 'order' => 1]]]),
             'spt-api.example.test/api/brands/'.self::B1 => Http::response(['success' => true, 'data' => ['_id' => self::B1, 'name' => 'Apple']]),
-            'spt-api.example.test/api/brands' => Http::response(['success' => true, 'data' => [['_id' => self::B2, 'name' => 'Samsung', 'order' => 2, 'categories' => ['Parts']], ['_id' => self::B1, 'name' => 'Apple', 'order' => 1, 'categories' => ['Display', 'Parts']]]]),
+            'spt-api.example.test/api/brands' => fn () => Http::response(['success' => true, 'data' => $this->brands]),
             'spt-api.example.test/api/products' => Http::response(['success' => true, 'data' => []]),
         ]);
     }
@@ -56,7 +59,8 @@ class RaSptCatalogueTest extends TestCase
     public function test_brand_then_device_filter_and_full_group_with_drag_handles(): void
     {
         // Apple: only Apple's devices are offered, and no Samsung models are listed.
-        $r = $this->actingAs($this->owner)->get(route('ra.spt.page', ['models', 'brand' => self::B1]))->assertOk()->assertDontSee('Galaxy Sample 1')->assertSee('Choose a device to reorder its models.');
+        $r = $this->actingAs($this->owner)->get(route('ra.spt.page', ['models', 'brand' => self::B1]))->assertOk()->assertDontSee('Galaxy Sample 1')->assertSee('within each device')
+            ->assertSee('data-group="'.self::D1.'"', false)->assertSee('data-group="'.self::D2.'"', false);
         $filter = substr($r->getContent(), strpos($r->getContent(), 'name="device"'), 600);
         $this->assertStringContainsString(self::D2, $filter);
         $this->assertStringNotContainsString(self::D3, $filter);
@@ -68,19 +72,40 @@ class RaSptCatalogueTest extends TestCase
         $this->actingAs($this->owner)->get(route('ra.spt.page', ['models', 'brand' => self::B2, 'device' => self::D1]))->assertOk()->assertDontSee('iPhone Sample 1')->assertSee('Galaxy Sample 1');
         // Searching switches drag and drop off.
         $this->actingAs($this->owner)->get(route('ra.spt.page', ['models', 'brand' => self::B1, 'device' => self::D1, 'q' => 'Sample 2']))->assertOk()->assertDontSee('data-spt-sortable data-kind', false)->assertSee('Drag and drop is off while searching');
+        // No filter at all: models are still draggable, each within its own device, with paging kept.
+        $this->actingAs($this->owner)->get(route('ra.spt.page', 'models'))->assertOk()->assertSee('data-spt-sortable data-kind="model"', false)
+            ->assertSee('Showing 1 to 10 of 30 models')->assertSee('data-group="'.self::D3.'"', false);
+        $this->actingAs($this->owner)->get(route('ra.spt.page', 'devices'))->assertOk()->assertSee('data-spt-sortable data-kind="device"', false)->assertSee('within each brand');
         // Brands are always draggable (no search), in SPT's order.
         $this->actingAs($this->owner)->get(route('ra.spt.page', 'brands'))->assertOk()->assertSee('data-spt-sortable', false)->assertSeeInOrder(['Apple', 'Samsung'])->assertSee('Add Brand');
     }
 
     public function test_reorder_sends_the_whole_group_to_spt(): void
     {
-        $ids = [sprintf('a%023d', 2), sprintf('a%023d', 1)];
-        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'group' => self::D1, 'ids' => $ids])->assertOk()->assertJson(['ok' => true]);
-        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/models/reorder') && $r['deviceId'] === self::D1 && $r['orderedIds'] === $ids);
-        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'brand', 'ids' => [self::B2, self::B1]])->assertOk();
+        $a = fn ($i) => sprintf('a%023d', $i);
+        // Only the first three rows of the device are on the page (SPT order 25, 24, 23); moving the third to the top
+        // keeps every other row of the device in its place.
+        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'group' => self::D1, 'ids' => [$a(23), $a(25), $a(24)]])
+            ->assertOk()->assertJson(['ok' => true, 'message' => 'New order saved in SPT.']);
+        $expected = array_merge([$a(23), $a(25), $a(24)], array_map($a, range(22, 1)));
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/models/reorder') && $r['deviceId'] === self::D1 && $r['orderedIds'] === $expected);
+        // After a refresh the new order is what the page shows.
+        $this->actingAs($this->owner)->get(route('ra.spt.page', ['models', 'brand' => self::B1, 'device' => self::D1]))->assertSeeInOrder(['iPhone Sample 23<', 'iPhone Sample 25<', 'iPhone Sample 24<', 'iPhone Sample 22<', 'iPhone Sample 1<'], false);
+
+        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'brand', 'group' => '', 'ids' => [self::B2, self::B1]])->assertOk()->assertJson(['ok' => true]);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/brands/reorder') && $r['orderedIds'] === [self::B2, self::B1] && !isset($r['brandId']));
-        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'ids' => $ids])->assertStatus(422);
-        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'group' => self::D1, 'ids' => ['not-an-id', $ids[0]]])->assertStatus(422);
+        $this->actingAs($this->owner)->get(route('ra.spt.page', 'brands'))->assertSeeInOrder(['Samsung', 'Apple']);
+
+        // SPT says OK but keeps the old order: the shop is told it was not saved.
+        $this->sptIgnoresOrder = true;
+        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'brand', 'ids' => [self::B1, self::B2]])->assertStatus(422)
+            ->assertJson(['message' => 'SPT answered but did not keep the new order. Nothing was changed.']);
+        $this->sptIgnoresOrder = false;
+
+        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'ids' => [$a(2), $a(1)]])->assertStatus(422);
+        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'group' => self::D1, 'ids' => ['not-an-id', $a(2)]])->assertStatus(422);
+        // A model from another device can't be slipped into this device's order.
+        $this->actingAs($this->owner)->postJson(route('ra.spt.do', 'reorder'), ['kind' => 'model', 'group' => self::D1, 'ids' => [$a(2), sprintf('e%023d', 1)]])->assertStatus(422);
         $this->assertSame(2, DB::table('ra_audit_logs')->where('action', 'like', 'spt.%-reorder')->where('details', 'like', '%"ok":true%')->count());
     }
 

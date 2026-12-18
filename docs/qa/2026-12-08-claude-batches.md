@@ -236,7 +236,7 @@ Rollback:
 ## 18 Dec 2026 — PR 143 release batch (mailbox, marketing, repair price grid, stock flow) + budget + mailbox settings
 
 - PR 143 merged into main (conflicts in `deploy/cpanel/ra-release.sh`, `manage_prices.blade.php`, `starter_nav.blade.php` resolved by keeping both sides).
-- Marketing plans: the three unpriced drafts are replaced by the owner-approved prices (GBP per shop per month, AI / Human / AI + Human):
+- Marketing plans: the three unpriced drafts are replaced by Dot's draft prices, awaiting the owner's review (GBP per shop per month, AI / Human / AI + Human). Marketing channel cards, plans and Studio chat were switched back off on live at 12:12 UTC until the access fix is done:
   Google Ads management 79/179/139, Local SEO 69/199/149, Social media management 59/159/119, Banners and graphics 29/89/59,
   Short videos and reels 49/149/99. Ad spend is separate. A shop can combine services; a new choice replaces only a pending
   choice in the same service. Wider services show "Request a quote". Choosing never charges.
@@ -248,3 +248,15 @@ Rollback:
 - Tests: RaMarketingPlansTest, RaMarketingTest (budget), RaMailboxPricingTest (new). Full suite 2549 passed.
 - Rollback: the single additive migration `2026_12_18_120000_pos_mailbox_marketing_prices_stock` drops its own tables on
   rollback; switches revert with `run.sh switchesundo`.
+
+## 18 Dec 2026 — Old dashboard drag and drop fix (brands, devices, models, products)
+
+- Devices, models and products show drag handles without a filter: rows are grouped by parent and drag only within their own
+  brand / device / model; paging stays. Choosing a parent still shows the whole group on one page.
+- Saving merges the dragged rows into the parent's full current order from SPT (rows on other pages keep their places),
+  then reads SPT again and only says "saved" if SPT kept the new order; otherwise it says it was not saved.
+- Letting go anywhere on the screen (even outside the table) now saves; before, the drop could be missed.
+- Audit rows record SPT's HTTP status; `sptcheck` lists the last 15 catalogue writes (action, ok, status, count only).
+- Tests: RaSptCatalogueTest (stateful SPT fake: order survives a reload; SPT ignoring the order is reported). Browser check
+  with Playwright on the rendered page. Full suite 2549 passed.
+- Rollback: redeploy the previous release; no migration.
