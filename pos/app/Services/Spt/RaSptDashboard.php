@@ -3,123 +3,488 @@
 namespace App\Services\Spt;
 
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
- * Read-only view of SPT Manchester's app admin inside the POS (App Management). Mirrors SPT's own menus so staff
- * find things where they expect them. Only GET requests are ever sent, the token is read from the environment and
- * never shown, customer contact details are masked, and every action that changes something stays in SPT's admin.
+ * SPT Manchester's app admin inside the POS ("App dashboard"). Same menus, columns, filters and actions as SPT's own
+ * admin (admin.sptmanchester.co.uk), read live from SPT's API, so the two always show the same data.
+ *
+ * Reads: GET only. Changes (order status, approvals, customer status/discount, ticket replies, push broadcast) go
+ * through SPT's own API, are switched off unless RA_SPT_WRITES_ENABLED=true, and each one is written to the POS audit
+ * log. The POS signs in to SPT with its own SPT admin account (from the server environment, never code or chat) and
+ * reuses that session until it expires. Nothing secret is ever shown or logged.
  */
 class RaSptDashboard
 {
-    /** SPT's menu, in SPT's order. Columns are [field path(s) => label]; 'mask' marks contact details. */
+    private const ID = '/^[a-f0-9]{24}$/';
+
+    /**
+     * SPT's menu in SPT's order (walkthrough of 18 Dec 2026). Column spec: label => 'kind:path|path'.
+     * kinds: text (default), date, money, bool (Active/Inactive), list, img, count, mask-email, mask-phone, short.
+     */
     public const PAGES = [
-        'dashboard' => ['group' => 'Dashboard', 'label' => 'Dashboard', 'kind' => 'summary'],
-        'users' => ['group' => 'Roles and Users', 'label' => 'Users', 'columns' => ['name' => 'Name', 'email' => 'Email', 'role|role.name' => 'Role', 'status' => 'Status'], 'mask' => ['email' => 'email']],
-        'roles' => ['group' => 'Roles and Users', 'label' => 'Roles', 'columns' => ['name' => 'Role', 'users_count' => 'Users']],
-        'brands' => ['group' => 'Device Management', 'label' => 'Brands', 'columns' => ['name' => 'Brand', 'status' => 'Status']],
-        'devices' => ['group' => 'Device Management', 'label' => 'Devices', 'columns' => ['name' => 'Device', 'brand|brand.name' => 'Brand', 'status' => 'Status']],
-        'models' => ['group' => 'Device Management', 'label' => 'Models', 'columns' => ['name' => 'Model', 'device|device.name' => 'Device', 'brand|brand.name' => 'Brand', 'status' => 'Status']],
-        'products' => ['group' => 'Device Management', 'label' => 'Products', 'columns' => ['name' => 'Product', 'sku' => 'SKU', 'price' => 'Price', 'stock|quantity' => 'Stock (read-only)', 'status' => 'Status']],
-        'accessory-categories' => ['group' => 'Accessories Management', 'label' => 'Categories', 'columns' => ['name' => 'Category', 'products_count' => 'Products', 'status' => 'Status']],
-        'accessory-products' => ['group' => 'Accessories Management', 'label' => 'Products', 'columns' => ['name' => 'Product', 'category|category.name' => 'Category', 'price' => 'Price', 'stock|quantity' => 'Stock (read-only)', 'status' => 'Status']],
-        'price-lists' => ['group' => 'Pricing', 'label' => 'Price Lists', 'columns' => ['name' => 'Price list', 'customer_type|type' => 'For', 'status' => 'Status']],
-        'product-pricing' => ['group' => 'Pricing', 'label' => 'Product Pricing', 'columns' => ['product|product.name' => 'Product', 'price_list|price_list.name' => 'Price list', 'price' => 'Price']],
-        'website-pricing' => ['group' => 'Pricing', 'label' => 'Website Pricing', 'columns' => ['product|product.name' => 'Product', 'price' => 'Website price', 'status' => 'Status']],
-        'app-content' => ['group' => 'App Content', 'label' => 'App Content', 'columns' => ['title|name' => 'Title', 'type' => 'Type', 'status' => 'Status', 'updated_at' => 'Updated']],
-        'push-notifications' => ['group' => 'App Content', 'label' => 'Push Notifications', 'columns' => ['title' => 'Title', 'audience' => 'Audience', 'sent_at|created_at' => 'Sent', 'status' => 'Status']],
-        'business-verification' => ['group' => 'Verification', 'label' => 'Business Verification', 'columns' => ['business_name|company_name|name' => 'Business', 'email' => 'Email', 'status' => 'Status', 'created_at' => 'Requested'], 'mask' => ['email' => 'email']],
-        'device-logins' => ['group' => 'Verification', 'label' => 'New Device Logins', 'columns' => ['customer|customer.name|user.name' => 'Account', 'device|device_name' => 'Device', 'status' => 'Status', 'created_at' => 'When']],
-        'app-customers' => ['group' => 'Customers', 'label' => 'App Customers', 'columns' => ['name' => 'Name', 'email' => 'Email', 'phone' => 'Phone', 'status' => 'Status'], 'mask' => ['email' => 'email', 'phone' => 'phone']],
-        'referrals' => ['group' => 'Customers', 'label' => 'Referral Program', 'columns' => ['referrer|referrer.name' => 'Referrer', 'referred|referred.name' => 'Referred', 'reward' => 'Reward', 'status' => 'Status']],
-        'orders' => ['group' => 'Orders', 'label' => 'Orders', 'columns' => ['order_id|order_number|id' => 'Order ID', 'customer|customer.name|customer_name' => 'Customer', 'date|created_at' => 'Date', 'items|items_count' => 'Items', 'total' => 'Total', 'payment|payment_status' => 'Payment', 'method|payment_method' => 'Method', 'status' => 'Status'],
-            'statuses' => ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']],
-        'delivery-types' => ['group' => 'Orders', 'label' => 'Delivery Types', 'columns' => ['name' => 'Delivery type', 'price' => 'Price', 'status' => 'Status']],
-        'ads' => ['group' => 'Marketing', 'label' => 'Ads Management', 'columns' => ['title|name' => 'Ad', 'placement' => 'Placement', 'starts_at' => 'Starts', 'ends_at' => 'Ends', 'status' => 'Status']],
-        'support-tickets' => ['group' => 'Support', 'label' => 'Support Tickets', 'columns' => ['id|ticket_id' => 'Ticket', 'subject' => 'Subject', 'customer|customer.name' => 'Customer', 'status' => 'Status', 'updated_at' => 'Updated']],
+        'dashboard' => ['group' => null, 'label' => 'Dashboard', 'kind' => 'summary'],
+        'roles' => ['group' => 'User Management', 'label' => 'Roles', 'path' => '/roles', 'kind' => 'cards',
+            'sub' => 'Create roles and control what each team member can access',
+            'card' => ['title' => 'name', 'text' => 'description', 'badges' => ['bool:isActive', 'flag:isSystem:System', 'flag:isSuperAdmin:All permissions'], 'meta' => 'count:permissions:permissions']],
+        'users' => ['group' => 'User Management', 'label' => 'Users', 'path' => '/admin', 'search' => ['username', 'email'],
+            'columns' => ['Username' => 'username', 'Email' => 'mask-email:email', 'Role' => 'roleId.name|role', 'Department' => 'department', 'Status' => 'bool:isActive', 'Last login' => 'date:lastLogin'],
+            'stats' => [['Total Users', null], ['Active Users', 'isActive=true'], ['Inactive', 'isActive=false']]],
+        'brands' => ['group' => 'Device Management', 'label' => 'Brands', 'path' => '/brands', 'search' => ['name'],
+            'columns' => ['Brand name' => 'name', 'Description' => 'short:description', 'Categories' => 'list:categories', 'Logo' => 'img:logo', 'Status' => 'bool:isActive'],
+            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']]],
+            'stats' => [['Total Brands', null], ['Display Brands', 'categories~display'], ['Parts Brands', 'categories~parts']]],
+        'devices' => ['group' => 'Device Management', 'label' => 'Devices', 'path' => '/devices', 'search' => ['name'],
+            'columns' => ['Device name' => 'name', 'Brand' => 'brand.name|brand', 'Categories' => 'list:categories', 'Image' => 'img:image', 'Status' => 'bool:isActive'],
+            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand.name', 'dynamic' => true]],
+            'stats' => [['Total Devices', null], ['Display Devices', 'categories~display'], ['Parts Devices', 'categories~parts']]],
+        'models' => ['group' => 'Device Management', 'label' => 'Models', 'path' => '/models', 'search' => ['name'],
+            'columns' => ['Model name' => 'name', 'Brand' => 'brand.name|brand', 'Device' => 'device.name|device', 'Categories' => 'list:categories', 'Release year' => 'releaseYear', 'Image' => 'img:image', 'Status' => 'bool:isActive'],
+            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand.name', 'dynamic' => true], 'device' => ['label' => 'All Devices', 'path' => 'device.name', 'dynamic' => true]],
+            'stats' => [['Total Models', null], ['Display Models', 'categories~display'], ['Parts Models', 'categories~parts']]],
+        'products' => ['group' => 'Device Management', 'label' => 'Products', 'path' => '/products', 'search' => ['name', 'sku', 'model.name'],
+            'columns' => ['Product' => 'name', 'SKU' => 'sku', 'Category' => 'category', 'Brand' => 'brand.name|brand', 'Device' => 'device.name|device', 'Model' => 'model.name|model', 'Stock' => 'stock'],
+            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'category', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand.name', 'dynamic' => true], 'model' => ['label' => 'All Models', 'path' => 'model.name', 'dynamic' => true]],
+            'stats' => [['Total Products', null], ['Display Products', 'category=display'], ['Parts Products', 'category=parts']]],
+        'accessory-categories' => ['group' => 'Accessories Management', 'label' => 'Categories', 'path' => '/category', 'search' => ['name'],
+            'columns' => ['Category' => 'name', 'Description' => 'short:description', 'Image' => 'img:image', 'Status' => 'bool:isActive'],
+            'empty' => 'No Category Added Yet. Categories help organise accessories so customers can find them.'],
+        'accessory-products' => ['group' => 'Accessories Management', 'label' => 'Accessory products', 'path' => '/accessory-product', 'search' => ['name', 'sku'],
+            'columns' => ['Product' => 'name', 'SKU' => 'sku', 'Category' => 'categoryId.name|categoryId', 'Price' => 'money:price.basic|price', 'Stock' => 'stock', 'Status' => 'bool:isActive'],
+            'empty' => 'No Product Added Yet. Add accessories in SPT to see them here.'],
+        'price-lists' => ['group' => 'Pricing', 'label' => 'Price Lists', 'path' => '/price-lists', 'kind' => 'cards',
+            'sub' => 'Customer pricing groups (Retail, Wholesale, VIP, etc.)',
+            'card' => ['title' => 'name', 'text' => 'description', 'badges' => ['bool:isActive', 'flag:isDefaultForWebsite:Website default'], 'meta' => 'pct:discountPercentage']],
+        'product-pricing' => ['group' => 'Pricing', 'label' => 'Product Pricing', 'path' => '/products/price-management', 'search' => ['name', 'sku'],
+            'sub' => 'Prices per product, price list and channel (Web / App). Editing prices comes in the next update; use SPT admin meanwhile.',
+            'columns' => ['Item' => 'name', 'SKU' => 'sku', 'Category' => 'category', 'Model' => 'model.name|model']],
+        'website-pricing' => ['group' => 'Pricing', 'label' => 'Website Pricing', 'path' => '/price-lists', 'kind' => 'cards',
+            'sub' => 'Public retail prices on the website come from the default website price list.',
+            'card' => ['title' => 'name', 'text' => 'description', 'badges' => ['flag:isDefaultForWebsite:Current website default'], 'meta' => 'pct:discountPercentage']],
+        'app-content' => ['group' => 'App Settings', 'label' => 'App Content', 'path' => '/app-pages/manage', 'kind' => 'cards',
+            'sub' => 'Mobile app content pages. Ticket conversations are in Support Tickets.',
+            'card' => ['title' => 'title', 'text' => 'subtitle', 'badges' => ['bool:isActive', 'flag:showInMenu:In More menu', 'text:pageType'], 'meta' => 'text:slug']],
+        'push-notifications' => ['group' => 'App Settings', 'label' => 'Push Notifications', 'path' => '/notifications/broadcast/history',
+            'sub' => 'Send announcements to all verified users in the mobile app',
+            'columns' => ['Title' => 'title', 'Message' => 'short:message', 'Recipients' => 'recipientCount', 'Sent by' => 'sentBy.username|sentBy.email|sentBy', 'Date' => 'date:createdAt']],
+        'business-verification' => ['group' => 'Approvals', 'label' => 'Business Verification', 'path' => '/verification', 'search' => ['businessName', 'ownerName', 'email', 'contact'],
+            'columns' => ['Business name' => 'businessName', 'Owner' => 'ownerName', 'Contact' => 'mask-email:email', 'Phone' => 'mask-phone:contact', 'Address' => 'address.town|address.postcode', 'Business type' => 'businessType', 'Requested on' => 'date:createdAt', 'Status' => 'status', 'Price list' => 'priceListId.name|priceListId'],
+            'filters' => ['status' => ['label' => 'All Status', 'path' => 'status', 'options' => ['pending' => 'Pending', 'accepted' => 'Accepted']]],
+            'stats' => [['Total Requests', null], ['Pending', 'status=pending'], ['Accepted', 'status=accepted']], 'actions' => ['verify']],
+        'device-logins' => ['group' => 'Approvals', 'label' => 'New Device Logins', 'path' => '/device-login-requests', 'query' => ['status' => 'all'],
+            'sub' => 'Review when customers try to sign in from a phone or tablet that is not yet trusted on their account.',
+            'columns' => ['Customer' => 'userName', 'Email' => 'mask-email:email', 'Device' => 'devicePlatform', 'Requested' => 'date:createdAt', 'Expires' => 'date:expiresAt', 'Status' => 'status'],
+            'filters' => ['status' => ['label' => 'All', 'path' => 'status', 'options' => ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'expired' => 'Expired']]],
+            'stats' => [['Waiting for review', 'status=pending']], 'actions' => ['device']],
+        'app-customers' => ['group' => null, 'label' => 'App Customers', 'path' => '/customers', 'server_pages' => true, 'search' => ['name', 'email', 'phone'],
+            'sub' => 'Manage app users, discounts, and suspend or reactivate accounts',
+            'columns' => ['Customer' => 'name', 'Email' => 'mask-email:email', 'Phone' => 'mask-phone:phone', 'Verification' => 'verificationStatus', 'Price list' => 'priceListId.name|priceListId', 'Discount' => 'discount', 'Account' => 'bool:isActive:Active:Suspended'],
+            'filters' => ['verificationStatus' => ['label' => 'All verification statuses', 'path' => 'verificationStatus', 'options' => ['not_submitted' => 'Not submitted', 'pending' => 'Pending', 'approved' => 'Approved']],
+                'accountStatus' => ['label' => 'All accounts', 'path' => 'isActive', 'options' => ['active' => 'Active only', 'suspended' => 'Suspended only']]],
+            'actions' => ['customer']],
+        'referrals' => ['group' => null, 'label' => 'Referral Program', 'path' => '/admin/referrals', 'server_pages' => true, 'search' => ['codeUsed'],
+            'sub' => 'Rewards and referrals from the refer-a-friend system',
+            'columns' => ['Referrer' => 'referrer.name|referrer', 'Friend' => 'referredUser.name|referredUser', 'Code' => 'codeUsed', 'Status' => 'status', 'Date' => 'date:createdAt'],
+            'filters' => ['status' => ['label' => 'All Statuses', 'path' => 'status', 'options' => ['pending' => 'Pending', 'rewarded' => 'Rewarded', 'rejected' => 'Rejected']]],
+            'empty' => 'No referrals yet. Customers get a code in the app to share with friends.'],
+        'orders' => ['group' => null, 'label' => 'Orders', 'path' => '/orders', 'search' => ['orderId', 'user.name'],
+            'columns' => ['Order ID' => 'orderId', 'Customer' => 'user.name', 'Date' => 'date:createdAt', 'Items' => 'count:items', 'Total' => 'money:total', 'Payment' => 'paymentStatus', 'Method' => 'paymentMethod', 'Status' => 'orderStatus'],
+            'filters' => ['status' => ['label' => 'All Statuses', 'path' => 'orderStatus', 'options' => ['pending' => 'Pending', 'processing' => 'Processing', 'Shipped' => 'Shipped', 'Delivered' => 'Delivered', 'cancelled' => 'Cancelled']],
+                'payment' => ['label' => 'All Payments', 'path' => 'paymentStatus', 'options' => ['pending' => 'Pending', 'paid' => 'Paid', 'failed' => 'Failed']],
+                'method' => ['label' => 'All Methods', 'path' => 'paymentMethod', 'options' => ['card' => 'Card', 'apple_pay' => 'Apple Pay', 'google_pay' => 'Google Pay']]],
+            'stats' => [['Total Orders', null], ['Paid', 'paymentStatus=paid'], ['Pending', 'orderStatus=pending'], ['Processing', 'orderStatus=processing'], ['Shipped', 'orderStatus=Shipped'], ['Delivered', 'orderStatus=Delivered'], ['Cancelled', 'orderStatus=cancelled']],
+            'dates' => 'createdAt', 'actions' => ['order']],
+        'delivery-types' => ['group' => null, 'label' => 'Delivery Types', 'path' => '/delivery-types/manage', 'kind' => 'cards',
+            'sub' => 'Delivery options and fees shown to customers at checkout',
+            'card' => ['title' => 'name', 'text' => 'description', 'badges' => ['bool:isActive'], 'meta' => 'money:fee']],
+        'ads' => ['group' => null, 'label' => 'Ads Management', 'path' => '/ads', 'kind' => 'cards',
+            'sub' => 'Only one ad can be active at a time. The active ad is shown in the app.',
+            'card' => ['title' => 'title', 'image' => 'image', 'badges' => ['flag:isActive:ACTIVE'], 'meta' => 'text:linkType']],
+        'support-tickets' => ['group' => null, 'label' => 'Support Tickets', 'path' => '/queries', 'server_pages' => true, 'search' => ['ticketNumber', 'subject', 'name'],
+            'sub' => 'Customer support conversations',
+            'columns' => ['Ticket' => 'ticketNumber', 'Customer' => 'name', 'Subject' => 'subject', 'Status' => 'status', 'Last updated' => 'date:lastMessageAt|updatedAt'],
+            'filters' => ['status' => ['label' => 'All', 'path' => 'status', 'options' => ['open' => 'Open', 'in_progress' => 'In Progress', 'resolved' => 'Resolved', 'closed' => 'Closed']]],
+            'stats' => [['Total Tickets', null], ['Needs Attention', 'unreadByAdmin=true']], 'actions' => ['ticket']],
     ];
+
+    /** SPT's order statuses as its API expects them (mixed case is SPT's own). */
+    public const ORDER_STATUSES = ['pending' => 'Pending', 'processing' => 'Processing', 'Shipped' => 'Shipped', 'Delivered' => 'Delivered', 'cancelled' => 'Cancelled'];
+    public const TICKET_STATUSES = ['open' => 'Open', 'in_progress' => 'In Progress', 'resolved' => 'Resolved', 'closed' => 'Closed'];
 
     public static function enabled(): bool
     {
         return (bool) config('ra_spt.enabled');
     }
 
-    /** API address and token are both set, and the address is https. */
+    public static function writesEnabled(): bool
+    {
+        return self::enabled() && (bool) config('ra_spt.writes_enabled');
+    }
+
+    /** https address plus either a sign-in (email + password) or a fixed token. */
     public static function configured(): bool
     {
         $url = (string) config('ra_spt.base_url');
-        return str_starts_with(strtolower($url), 'https://') && filter_var($url, FILTER_VALIDATE_URL) && (string) config('ra_spt.token') !== '';
+        $auth = (string) config('ra_spt.token') !== '' || ((string) config('ra_spt.admin_email') !== '' && (string) config('ra_spt.admin_password') !== '');
+        return str_starts_with(strtolower($url), 'https://') && filter_var($url, FILTER_VALIDATE_URL) && $auth;
     }
 
     public static function endpoint(string $page): ?string
     {
-        $path = trim((string) (config('ra_spt.endpoints.'.$page) ?? ''));
-        // Relative paths only, so a setting can never send the token to another host.
+        $path = trim((string) (config('ra_spt.endpoints.'.$page) ?? (self::PAGES[$page]['path'] ?? '')));
+        // Relative paths only, so a setting can never send the session to another host.
         if ($path === '' || preg_match('#^[a-z][a-z0-9+.-]*:|^//|\.\.|\s#i', $path)) return null;
         return '/'.ltrim($path, '/');
     }
 
     public static function connected(string $page): bool
     {
+        if (($page === 'dashboard')) return self::configured();
         return self::configured() && self::endpoint($page) !== null;
     }
 
+    // ---- HTTP ---------------------------------------------------------------------------------------------------
+
+    private function client(string $token)
+    {
+        return Http::baseUrl(rtrim((string) config('ra_spt.base_url'), '/'))->withToken($token)->acceptJson()
+            ->timeout(max(2, (int) config('ra_spt.timeout', 8)))->withOptions(['allow_redirects' => false]);
+    }
+
+    /** SPT admin session for the POS: the fixed token if set, else sign in with the POS's own SPT account and keep the session (encrypted) until shortly before it expires. */
+    private function token(bool $fresh = false): ?string
+    {
+        if ((string) config('ra_spt.token') !== '') return (string) config('ra_spt.token');
+        if ($fresh) Cache::forget('ra_spt:session');
+        $enc = Cache::get('ra_spt:session');
+        if (is_string($enc)) {
+            try { return Crypt::decryptString($enc); } catch (\Throwable) { Cache::forget('ra_spt:session'); }
+        }
+        $res = Http::baseUrl(rtrim((string) config('ra_spt.base_url'), '/'))->acceptJson()->timeout(max(2, (int) config('ra_spt.timeout', 8)))
+            ->withOptions(['allow_redirects' => false])->post('/admin/login', ['email' => (string) config('ra_spt.admin_email'), 'password' => (string) config('ra_spt.admin_password')]);
+        $token = $res->successful() ? $res->json('token') : null;
+        if (!is_string($token) || $token === '') throw new \RuntimeException('sign-in '.$res->status());
+        Cache::put('ra_spt:session', Crypt::encryptString($token), now()->addHours(20));
+        return $token;
+    }
+
+    /** One call to SPT with the POS session; signs in again once if SPT says the session has expired. */
+    private function call(string $method, string $path, array $data = [])
+    {
+        $res = $this->client($this->token())->send($method, $path, $method === 'GET' ? ['query' => $data] : ['json' => $data]);
+        if ($res->status() === 401 && (string) config('ra_spt.token') === '') {
+            $res = $this->client($this->token(true))->send($method, $path, $method === 'GET' ? ['query' => $data] : ['json' => $data]);
+        }
+        return $res;
+    }
+
+    private static function version(): int
+    {
+        return (int) Cache::get('ra_spt:v', 1);
+    }
+
+    private function getJson(string $path, array $query = []): array
+    {
+        $key = 'ra_spt:'.self::version().':'.md5($path.'?'.json_encode($query));
+        return Cache::remember($key, max(0, (int) config('ra_spt.cache_seconds', 60)), function () use ($path, $query) {
+            $res = $this->call('GET', $path, $query);
+            if (!$res->successful()) throw new \RuntimeException('HTTP '.$res->status());
+            $json = $res->json();
+            if (!is_array($json)) throw new \RuntimeException('Not JSON');
+            return $json;
+        });
+    }
+
+    public static function listFrom(array $json): array
+    {
+        if (array_is_list($json)) return $json;
+        foreach (['data', 'items', 'notifications', 'referrals', 'pages', 'deliveryTypes', 'results'] as $k) {
+            if (is_array($json[$k] ?? null) && array_is_list($json[$k])) return $json[$k];
+        }
+        foreach (['data.data', 'data.items', 'data.referrals', 'data.pages', 'data.deliveryTypes'] as $k) {
+            $v = Arr::get($json, $k);
+            if (is_array($v) && array_is_list($v)) return $v;
+        }
+        return [];
+    }
+
+    // ---- Reading pages ------------------------------------------------------------------------------------------
+
     /**
-     * Reads one page from SPT. Returns ['ok' => bool, 'rows' => [...], 'summary' => [...], 'total' => ?int, 'error' => ?string].
-     * Only GET. Errors never include the token or the response body.
+     * One SPT page with SPT's own filters, search, stat cards and paging.
+     * Returns ['ok', 'rows' (each: ['id', 'cells', 'raw']), 'stats', 'total', 'from', 'to', 'pages', 'options', 'error'].
      */
-    public function fetch(string $page, int $pageNo = 1, string $search = '', string $status = ''): array
+    public function fetch(string $page, array $in = []): array
     {
         $def = self::PAGES[$page] ?? null;
-        if (!$def) return ['ok' => false, 'rows' => [], 'summary' => [], 'total' => null, 'error' => 'Unknown page.'];
-        if (!self::connected($page)) return ['ok' => false, 'rows' => [], 'summary' => [], 'total' => null, 'error' => null];
-        $query = array_filter(['page' => max(1, $pageNo), 'per_page' => (int) config('ra_spt.page_size', 50),
-            'search' => mb_substr(trim($search), 0, 100), 'status' => in_array($status, $def['statuses'] ?? [], true) ? $status : ''], fn ($v) => $v !== '' && $v !== null);
-        $key = 'ra_spt:'.$page.':'.md5(json_encode($query));
+        $out = ['ok' => false, 'rows' => [], 'cards' => [], 'stats' => [], 'total' => 0, 'from' => 0, 'to' => 0, 'pages' => 1, 'options' => [], 'error' => null];
+        if (!$def) return ['error' => 'Unknown page.'] + $out;
+        if (!self::connected($page)) return $out;
+        if ($page === 'dashboard') return $this->summary();
+
+        $perPage = in_array((int) ($in['per_page'] ?? 10), [10, 25, 50, 100], true) ? (int) ($in['per_page'] ?? 10) : 10;
+        $pageNo = max(1, min(10000, (int) ($in['page'] ?? 1)));
+        $search = mb_substr(trim((string) ($in['q'] ?? '')), 0, 100);
+        $filters = [];
+        foreach ($def['filters'] ?? [] as $name => $f) {
+            $v = (string) ($in[$name] ?? '');
+            if ($v !== '' && (isset($f['options'][$v]) || !empty($f['dynamic']))) $filters[$name] = mb_substr($v, 0, 100);
+        }
         try {
-            $json = Cache::remember($key, max(0, (int) config('ra_spt.cache_seconds', 60)), function () use ($page, $query) {
-                $res = Http::baseUrl(rtrim((string) config('ra_spt.base_url'), '/'))->withToken((string) config('ra_spt.token'))
-                    ->acceptJson()->timeout(max(2, (int) config('ra_spt.timeout', 8)))->withOptions(['allow_redirects' => false])
-                    ->get(self::endpoint($page), $query);
-                if (!$res->successful()) throw new \RuntimeException('HTTP '.$res->status());
-                $json = $res->json();
-                if (!is_array($json)) throw new \RuntimeException('Not JSON');
-                return $json;
-            });
+            $query = $def['query'] ?? [];
+            if (!empty($def['server_pages'])) {
+                $query += ['page' => $pageNo, 'limit' => $perPage] + ($search !== '' ? ['search' => $search] : []);
+                foreach ($filters as $k => $v) $query[$k] = $v;
+            }
+            $json = $this->getJson(self::endpoint($page), $query);
         } catch (\Throwable $e) {
             Log::warning('SPT dashboard read failed', ['page' => $page, 'reason' => mb_substr($e->getMessage(), 0, 60)]);
-            return ['ok' => false, 'rows' => [], 'summary' => [], 'total' => null, 'error' => 'SPT did not answer just now. Try again in a minute.'];
+            return ['error' => 'SPT did not answer just now. Try again in a minute.'] + $out;
         }
-        if (($def['kind'] ?? null) === 'summary') {
-            $data = is_array($json['data'] ?? null) && !array_is_list($json['data']) ? $json['data'] : $json;
-            $summary = [];
-            foreach ($data as $k => $v) if (is_scalar($v) && count($summary) < 24) $summary[(string) $k] = $v;
-            return ['ok' => true, 'rows' => [], 'summary' => $summary, 'total' => null, 'error' => null];
+        $list = array_values(array_filter(self::listFrom($json), 'is_array'));
+
+        // Dynamic filter choices (brands, devices, models) come from the data itself.
+        foreach ($def['filters'] ?? [] as $name => $f) {
+            $out['options'][$name] = $f['options'] ?? collect($list)->map(fn ($r) => Arr::get($r, $f['path']))->filter(fn ($v) => is_string($v) && $v !== '')->unique()->sort()->mapWithKeys(fn ($v) => [$v => $v])->all();
         }
-        $list = match (true) {
-            array_is_list($json) => $json,
-            is_array($json['data'] ?? null) && array_is_list($json['data']) => $json['data'],
-            is_array($json['data']['data'] ?? null) => $json['data']['data'],
-            is_array($json['items'] ?? null) => $json['items'],
-            default => [],
-        };
-        $total = $json['meta']['total'] ?? $json['total'] ?? $json['data']['total'] ?? null;
+        if (empty($def['server_pages'])) {
+            if ($search !== '') {
+                $needle = mb_strtolower($search);
+                $list = array_values(array_filter($list, function ($r) use ($def, $needle) {
+                    foreach ($def['search'] ?? ['name'] as $p) { $v = Arr::get($r, $p); if (is_scalar($v) && str_contains(mb_strtolower((string) $v), $needle)) return true; }
+                    return false;
+                }));
+            }
+            foreach ($filters as $name => $v) {
+                $path = $def['filters'][$name]['path'];
+                $list = array_values(array_filter($list, fn ($r) => self::matches(Arr::get($r, $path), $v)));
+            }
+            if (!empty($def['dates'])) {
+                foreach (['from' => '>=', 'to' => '<='] as $k => $op) {
+                    $d = (string) ($in[$k] ?? '');
+                    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) continue;
+                    $list = array_values(array_filter($list, function ($r) use ($def, $d, $op) {
+                        $v = substr((string) Arr::get($r, $def['dates']), 0, 10);
+                        return $v !== '' && ($op === '>=' ? $v >= $d : $v <= $d);
+                    }));
+                }
+            }
+        }
+        foreach ($def['stats'] ?? [] as [$label, $rule]) $out['stats'][$label] = self::countWhere($list, $rule, $json);
+
+        $total = !empty($def['server_pages']) ? (int) (Arr::get($json, 'pagination.total') ?? Arr::get($json, 'data.pagination.total') ?? count($list)) : count($list);
+        $slice = !empty($def['server_pages']) ? $list : array_slice($list, ($pageNo - 1) * $perPage, $perPage);
+        if (($def['kind'] ?? 'list') === 'cards') { $slice = $list; $total = count($list); }
         $rows = [];
-        foreach (array_slice($list, 0, 200) as $item) {
-            if (!is_array($item)) continue;
-            $row = [];
-            foreach ($def['columns'] as $paths => $label) {
-                $val = null;
-                foreach (explode('|', $paths) as $p) { $v = Arr::get($item, $p); if (is_scalar($v) && $v !== '') { $val = $v; break; } if (is_array($v) && array_is_list($v)) { $val = count($v); break; } }
-                $field = explode('|', $paths)[0];
-                if ($val !== null && isset($def['mask'][$field])) $val = self::mask((string) $val, $def['mask'][$field]);
-                $row[$label] = $val === null ? '' : mb_substr((string) $val, 0, 200);
+        foreach ($slice as $item) {
+            $id = is_string($item['_id'] ?? null) && preg_match(self::ID, $item['_id']) ? $item['_id'] : null;
+            $cells = [];
+            foreach ($def['columns'] ?? [] as $label => $spec) $cells[$label] = self::cell($item, $spec);
+            $row = ['id' => $id, 'cells' => $cells, 'raw' => self::safeRaw($item)];
+            if (!empty($def['card'])) {
+                $c = $def['card'];
+                $row['card'] = ['title' => self::cell($item, $c['title']), 'text' => isset($c['text']) ? self::cell($item, 'short:'.$c['text']) : '',
+                    'image' => isset($c['image']) ? self::cell($item, 'img:'.$c['image']) : '', 'meta' => isset($c['meta']) ? self::cell($item, $c['meta']) : '',
+                    'badges' => array_values(array_filter(array_map(fn ($b) => self::cell($item, $b), $c['badges'] ?? []), fn ($v) => $v !== ''))];
             }
             $rows[] = $row;
         }
-        return ['ok' => true, 'rows' => $rows, 'summary' => [], 'total' => is_numeric($total) ? (int) $total : null, 'error' => null];
+        $out['rows'] = $rows;
+        $out['total'] = $total;
+        $out['pages'] = max(1, (int) ceil($total / $perPage));
+        $out['from'] = $total ? ($pageNo - 1) * $perPage + 1 : 0;
+        $out['to'] = min($total, ($pageNo - 1) * $perPage + count($slice));
+        $out['ok'] = true;
+        return $out;
+    }
+
+    /**
+     * Read-only health check for one page, for the operator check (ra:spt-check): the HTTP status SPT gave and the
+     * field names of the first record. Never returns values, so nothing about a customer can be printed.
+     */
+    public function probe(string $page): array
+    {
+        $path = $page === 'dashboard' ? '/orders' : self::endpoint($page);
+        if (!self::configured() || $path === null) return ['status' => 'not set up', 'keys' => []];
+        try {
+            $res = $this->call('GET', $path, self::PAGES[$page]['query'] ?? (!empty(self::PAGES[$page]['server_pages']) ? ['page' => 1, 'limit' => 1] : []));
+        } catch (\Throwable $e) {
+            return ['status' => preg_match('/^sign-in \d+$/', $e->getMessage()) ? $e->getMessage() : 'no answer', 'keys' => []];
+        }
+        $json = $res->json();
+        $first = is_array($json) ? (self::listFrom($json)[0] ?? null) : null;
+        $keys = [];
+        if (is_array($first)) {
+            foreach ($first as $k => $v) {
+                $keys[] = is_array($v) && !array_is_list($v) ? $k.'{'.implode(',', array_slice(array_map('strval', array_keys($v)), 0, 12)).'}' : (string) $k;
+            }
+        }
+        $top = is_array($json) && !array_is_list($json) ? array_map('strval', array_keys($json)) : [];
+        return ['status' => (string) $res->status(), 'keys' => array_slice($keys, 0, 40), 'top' => array_slice($top, 0, 12)];
+    }
+
+    /** SPT's dashboard, worked out from SPT's real orders, customers, approvals and tickets (SPT's own cards are placeholders). */
+    private function summary(): array
+    {
+        $out = ['ok' => false, 'rows' => [], 'cards' => [], 'stats' => [], 'total' => 0, 'from' => 0, 'to' => 0, 'pages' => 1, 'options' => [], 'error' => null];
+        try {
+            $orders = array_values(array_filter(self::listFrom($this->getJson('/orders')), 'is_array'));
+            $verifications = array_values(array_filter(self::listFrom($this->getJson('/verification')), 'is_array'));
+            $logins = array_values(array_filter(self::listFrom($this->getJson('/device-login-requests', ['status' => 'pending'])), 'is_array'));
+            $customers = $this->getJson('/customers', ['page' => 1, 'limit' => 1]);
+        } catch (\Throwable $e) {
+            Log::warning('SPT dashboard read failed', ['page' => 'dashboard', 'reason' => mb_substr($e->getMessage(), 0, 60)]);
+            return ['error' => 'SPT did not answer just now. Try again in a minute.'] + $out;
+        }
+        $paid = array_filter($orders, fn ($o) => ($o['paymentStatus'] ?? '') === 'paid');
+        $out['stats'] = [
+            'Revenue (paid)' => '£'.number_format(array_sum(array_map(fn ($o) => (float) ($o['total'] ?? 0), $paid)), 2),
+            'Total Orders' => count($orders),
+            'Paid Orders' => count($paid),
+            'App Customers' => (int) (Arr::get($customers, 'pagination.total') ?? count(self::listFrom($customers))),
+            'Business approvals waiting' => count(array_filter($verifications, fn ($v) => ($v['status'] ?? '') === 'pending')),
+            'Device logins waiting' => count($logins),
+        ];
+        foreach (array_slice($orders, 0, 8) as $o) {
+            $out['rows'][] = ['id' => null, 'raw' => [], 'cells' => ['Order ID' => self::cell($o, 'orderId'), 'Customer' => self::cell($o, 'user.name'), 'Date' => self::cell($o, 'date:createdAt'),
+                'Amount' => self::cell($o, 'money:total'), 'Payment' => self::cell($o, 'paymentStatus'), 'Status' => self::cell($o, 'orderStatus')]];
+        }
+        $out['ok'] = true;
+        return $out;
+    }
+
+    /** One support ticket with its messages. */
+    public function ticket(string $id): array
+    {
+        if (!preg_match(self::ID, $id) || !self::connected('support-tickets')) return ['ok' => false, 'ticket' => null, 'error' => null];
+        try {
+            $json = $this->getJson('/queries/'.$id);
+        } catch (\Throwable $e) {
+            Log::warning('SPT dashboard read failed', ['page' => 'ticket', 'reason' => mb_substr($e->getMessage(), 0, 60)]);
+            return ['ok' => false, 'ticket' => null, 'error' => 'SPT did not answer just now. Try again in a minute.'];
+        }
+        $t = is_array($json['data'] ?? null) ? $json['data'] : $json;
+        $messages = [];
+        foreach (array_slice(is_array($t['messages'] ?? null) ? $t['messages'] : [], -100) as $m) {
+            if (!is_array($m)) continue;
+            $messages[] = ['from' => ($m['senderType'] ?? '') === 'admin' ? 'SPT' : 'Customer', 'body' => mb_substr((string) ($m['body'] ?? ''), 0, 4000), 'at' => self::cell($m, 'date:createdAt')];
+        }
+        return ['ok' => true, 'error' => null, 'ticket' => ['id' => $id, 'number' => self::cell($t, 'ticketNumber'), 'subject' => self::cell($t, 'subject'), 'customer' => self::cell($t, 'name'),
+            'status' => (string) ($t['status'] ?? ''), 'first' => mb_substr((string) ($t['message'] ?? ''), 0, 4000), 'messages' => $messages]];
+    }
+
+    /** Price lists for the approval form. */
+    public function priceLists(): array
+    {
+        try {
+            return collect(self::listFrom($this->getJson('/price-lists')))->filter(fn ($p) => is_array($p) && preg_match(self::ID, (string) ($p['_id'] ?? '')))
+                ->mapWithKeys(fn ($p) => [$p['_id'] => (string) ($p['name'] ?? 'Price list')])->all();
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    // ---- Changes ------------------------------------------------------------------------------------------------
+
+    /**
+     * Sends one change to SPT. $action is one of the keys below; returns [ok, message]. Every attempt is audited
+     * (action, SPT record id, outcome; no customer details). Never retried automatically, so nothing is sent twice.
+     */
+    public function change(int $shopId, int $actorId, string $action, string $id, array $in): array
+    {
+        if (!self::writesEnabled()) return [false, 'Changes from the POS are switched off.'];
+        if ($action !== 'broadcast' && !preg_match(self::ID, $id)) return [false, 'That record was not found.'];
+        $req = match ($action) {
+            'order-status' => isset(self::ORDER_STATUSES[$in['status'] ?? '']) && preg_match(self::ID, (string) ($in['user_id'] ?? ''))
+                ? ['PUT', "/orders/$id/status", ['status' => $in['status'], 'userId' => $in['user_id']]] : null,
+            'device-approve' => ['PUT', "/device-login-requests/$id/approve", []],
+            'device-reject' => ['PUT', "/device-login-requests/$id/reject", ['reason' => mb_substr(trim((string) ($in['reason'] ?? '')), 0, 300)]],
+            'verify-approve' => preg_match(self::ID, (string) ($in['price_list_id'] ?? ''))
+                ? ['POST', '/verification/approve', ['requestId' => $id, 'priceListId' => $in['price_list_id'], 'appPricingMode' => in_array($in['pricing_mode'] ?? '', ['default', 'business'], true) ? $in['pricing_mode'] : 'business']] : null,
+            'customer-status' => in_array($in['active'] ?? '', ['0', '1'], true)
+                ? ['PATCH', "/customers/$id/status", ['isActive' => $in['active'] === '1', 'reason' => mb_substr(trim((string) ($in['reason'] ?? '')), 0, 300)]] : null,
+            'customer-discount' => in_array($in['type'] ?? '', ['none', 'percentage', 'fixed'], true) && is_numeric($in['value'] ?? '0') && (float) ($in['value'] ?? 0) >= 0 && (($in['type'] ?? '') !== 'percentage' || (float) $in['value'] <= 100)
+                ? ['PATCH', "/customers/$id/discount", ['discountType' => $in['type'], 'discountValue' => round((float) ($in['value'] ?? 0), 2)]] : null,
+            'ticket-reply' => trim((string) ($in['body'] ?? '')) !== '' ? ['POST', "/queries/$id/messages", ['body' => mb_substr(trim((string) $in['body']), 0, 4000)]] : null,
+            'ticket-status' => isset(self::TICKET_STATUSES[$in['status'] ?? '']) ? ['PATCH', "/queries/$id/status", ['status' => $in['status']]] : null,
+            'broadcast' => mb_strlen(trim((string) ($in['title'] ?? ''))) >= 3 && mb_strlen(trim((string) ($in['message'] ?? ''))) >= 10
+                ? ['POST', '/notifications/broadcast', ['title' => mb_substr(trim((string) $in['title']), 0, 100), 'message' => mb_substr(trim((string) $in['message']), 0, 500)]] : null,
+            default => null,
+        };
+        if ($req === null) return [false, 'Please check the details and try again.'];
+        [$method, $path, $body] = $req;
+        $ok = false;
+        try {
+            $res = $this->call($method, $path, $body);
+            $ok = $res->successful();
+            $msg = $ok ? 'Saved in SPT.' : (in_array($res->status(), [400, 404, 409, 422], true) && is_string($res->json('message')) ? 'SPT said: '.mb_substr($res->json('message'), 0, 160) : 'SPT did not accept the change. Nothing was changed.');
+        } catch (\Throwable $e) {
+            Log::warning('SPT dashboard change failed', ['action' => $action, 'reason' => mb_substr($e->getMessage(), 0, 60)]);
+            $msg = 'SPT did not answer, so the change may not have been made. Check the page before trying again.';
+        }
+        Cache::forever('ra_spt:v', self::version() + 1);
+        if (Schema::hasTable('ra_audit_logs')) {
+            DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shopId, 'actor_id' => $actorId, 'action' => 'spt.'.$action,
+                'details' => json_encode(['spt_id' => $action === 'broadcast' ? null : $id, 'ok' => $ok, 'status' => $in['status'] ?? null]), 'created_at' => now(), 'updated_at' => now()]);
+        }
+        return [$ok, $msg];
+    }
+
+    // ---- Formatting ---------------------------------------------------------------------------------------------
+
+    private static function matches($value, string $want): bool
+    {
+        if (is_array($value)) return in_array(mb_strtolower($want), array_map(fn ($v) => mb_strtolower((string) $v), array_filter($value, 'is_scalar')), true);
+        if (is_bool($value)) return in_array($want, $value ? ['true', 'active', '1'] : ['false', 'suspended', '0'], true);
+        return mb_strtolower((string) $value) === mb_strtolower($want);
+    }
+
+    private static function countWhere(array $list, ?string $rule, array $json): int
+    {
+        if ($rule === null) return (int) (Arr::get($json, 'pagination.total') ?? count($list));
+        if (str_contains($rule, '~')) { [$p, $v] = explode('~', $rule, 2); return count(array_filter($list, fn ($r) => self::matches(Arr::get($r, $p), $v))); }
+        [$p, $v] = explode('=', $rule, 2);
+        return count(array_filter($list, fn ($r) => self::matches(Arr::get($r, $p), $v)));
+    }
+
+    /** Fields the action forms need (ids, statuses), never contact details. */
+    private static function safeRaw(array $item): array
+    {
+        return ['user_id' => is_string(Arr::get($item, 'user._id') ?? Arr::get($item, 'user')) ? (string) (Arr::get($item, 'user._id') ?? Arr::get($item, 'user')) : null,
+            'orderStatus' => $item['orderStatus'] ?? null, 'status' => $item['status'] ?? null, 'isActive' => $item['isActive'] ?? null,
+            'discountType' => $item['discountType'] ?? null, 'discountValue' => $item['discountValue'] ?? null];
+    }
+
+    public static function cell(array $item, string $spec): string
+    {
+        [$kind, $paths] = str_contains($spec, ':') && preg_match('/^(date|money|bool|list|img|count|mask-email|mask-phone|short|text|pct|flag):/', $spec) ? explode(':', $spec, 2) : ['text', $spec];
+        $extra = [];
+        if (in_array($kind, ['bool', 'flag', 'count'], true) && str_contains($paths, ':')) { $parts = explode(':', $paths); $paths = array_shift($parts); $extra = $parts; }
+        $val = null;
+        foreach (explode('|', $paths) as $p) { $v = Arr::get($item, $p); if ($v !== null && $v !== '' && $v !== []) { $val = $v; break; } }
+        if ($paths === 'discount') {
+            $t = $item['discountType'] ?? 'none'; $d = (float) ($item['discountValue'] ?? 0);
+            return $t === 'percentage' && $d > 0 ? rtrim(rtrim(number_format($d, 2), '0'), '.').'% off' : ($t === 'fixed' && $d > 0 ? '£'.number_format($d, 2).' off' : 'No discount');
+        }
+        return match ($kind) {
+            'date' => is_string($val) && strtotime($val) ? Carbon::parse($val)->timezone('Europe/London')->format('j M Y, H:i') : '',
+            'money' => is_numeric($val) ? '£'.number_format((float) $val, 2) : '',
+            'pct' => is_numeric($val) && (float) $val > 0 ? rtrim(rtrim(number_format((float) $val, 2), '0'), '.').'% off' : '',
+            'bool' => $val === null ? '' : ($val ? ($extra[0] ?? 'Active') : ($extra[1] ?? 'Inactive')),
+            'flag' => $val ? ($extra[0] ?? 'Yes') : '',
+            'list' => is_array($val) ? implode(', ', array_map(fn ($v) => ucfirst((string) $v), array_filter($val, 'is_scalar'))) : (is_scalar($val) ? (string) $val : ''),
+            'count' => is_array($val) ? count($val).(isset($extra[0]) ? ' '.$extra[0] : '') : (is_numeric($val) ? (string) $val : ''),
+            'img' => is_string($val) && str_starts_with($val, 'https://') ? $val : '',
+            'mask-email', 'mask-phone' => is_scalar($val) && $val !== '' ? (config('ra_spt.mask_contacts', true) ? self::mask((string) $val, $kind === 'mask-email' ? 'email' : 'phone') : mb_substr((string) $val, 0, 120)) : '',
+            'short' => is_scalar($val) ? mb_strimwidth((string) $val, 0, 90, '…') : '',
+            default => is_scalar($val) ? mb_substr((string) $val, 0, 200) : (is_array($val) && is_scalar($val['name'] ?? null) ? mb_substr((string) $val['name'], 0, 200) : ''),
+        };
     }
 
     public static function mask(string $value, string $type): string

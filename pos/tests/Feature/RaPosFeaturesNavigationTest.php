@@ -139,7 +139,7 @@ class RaPosFeaturesNavigationTest extends TestCase
         $html = $this->actingAs($this->owner)->get('/pos')->assertOk()->getContent();
         foreach (['Website Management', 'Marketplace', 'Customer Services', 'Free Daily Marketing Tips'] as $t) $this->assertStringContainsString($t, $html);
         $this->assertStringNotContainsString('Website Domains</a>', $html); // folded into Website Management
-        $this->actingAs($this->owner)->get('/pos/website-management')->assertOk()->assertSee('Services &amp; charges', false)->assertSee('Website domains');
+        $this->actingAs($this->owner)->get('/pos/website-management?view=all')->assertOk()->assertSee('Services &amp; charges', false)->assertSee('Website domains');
         $m = $this->actingAs($this->owner)->get('/pos/marketplace')->assertOk();
         foreach (['Buy Parts &amp; Accessories', 'Buy Phones', 'Book Trade Repair', 'Website &amp; Marketing Services'] as $t) $m->assertSee($t, false);
         $m->assertSee('Not connected yet'); // no CRM connection configured in tests: honest state, no fake link

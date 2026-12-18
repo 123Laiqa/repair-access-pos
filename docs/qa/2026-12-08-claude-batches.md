@@ -46,3 +46,156 @@ JSON endpoints or small additions to existing pages until designs are approved.
 
 Each release backed up the database and replaced files on the server first
 (`ra-run/deploy-backups/`). New tables roll back with `migrate:rollback`.
+
+## 18 Dec 2026 — Retail themes: trade-in (Sell) journey and giveaway banner
+
+Reported by the owner: the device trade option in the retail website themes was not working, and "Sell my device" showed iPhone 17 256 GB.
+
+Findings (local browser walk-through of the core storefront that every retail theme skin uses):
+- Theme Store live demos had **no trade-in sample offers**, so Sell showed "0 products" / "No matching items available" in every retail theme demo.
+- Choosing a device to sell **preselected its highest-priced storage option** (for example 256 GB) instead of letting the customer choose; with a live shop's offers this shows e.g. "iPhone 17 256GB" without the customer picking it.
+- A shop with no published trade-in prices showed empty Sell grids and "Get started" led to an empty catalogue.
+- Premium Repair (V3) (`phonelabs-v3`) hides Sell on live shops by design ("Selling online isn't part of this website yet"); its preview-only sell form is unchanged.
+
+Changes:
+- `dedicated-shop.html`: `sellStartVariant()` — a model with several storage/RAM/colour options starts with none chosen ("Choose your device specifications", Continue disabled); one-option models go straight to conditions. No trade-in prices → "Get your valuation in store" notice and Get started opens the store page.
+- `RaThemeShop::sampleItems()`: sample trade-in offers (4 models, one with two storage options, 3 conditions each).
+- Giveaway banner: `RaGiveaways::websiteBanner()` adds `profile.giveaway` only while `RA_GIVEAWAYS` is on and the shop has an open giveaway that has started; the storefront links only to `/giveaway/{32-char token}`. Demos show a sample banner whose button says entries are off.
+
+Tests: `RaStorefrontSellAndGiveawayTemplateTest` (3), `RaGiveawaysTest` (+1, cross-shop and switch checks), `RaThemeShopTest` demo test extended. Full suite 2468 passed.
+Browser evidence (local, sample data): multi-storage model → specs chooser → 128GB → Good £200 → step 3 summary "128GB storage · Good"; single-option model → conditions directly; empty offers → notice → Get started → /stores; giveaway banner on Repair and Sell home pages, demo button toast.
+Rollback: revert the merge commit and re-run the release (no migration, no data change). The giveaway banner stays hidden while `RA_GIVEAWAYS` is off (live: off).
+
+## 18 Dec 2026 — Repair Agent chat (website icon, owner permission, POS support chat)
+
+Requested by the owner (relayed from the other session, voice): website live chat as one small "Repair Agent" icon at the bottom right that shows short messages; Repair Agent asks the POS admin before replying to website chats; the same Repair Agent in the POS lets shop staff talk to the Repair Access support team; Ollama answers (prices with a greeting, human handover) are Dot's side.
+
+Batch 1 — website chat (`RA_LIVE_CHAT_ENABLED`, off on live):
+- `widget.js`: round icon with a "Repair Agent" name tag; short messages (welcome or the shop's welcome message, price help when automated replies are on, online/offline) shown one at a time each visit; × hides them for the visit; panel title "Repair Agent". Messages are written with textContent.
+- `RaLiveChat::publicStatus` adds `agentName` and `tips`.
+- Owner permission: Live Chat inbox shows "Repair Agent would like to reply to your website chats" (owner only, only while `RA_LIVE_CHAT_AI_AVAILABLE` is on, chat on, AI replies off). Allow turns AI replies on with the shop's other settings unchanged (audited); Not now hides it for 7 days (audited).
+
+Batch 2 — POS support chat (`RA_SUPPORT_CHAT_ENABLED`, new, off by default):
+- Migration `2026_12_18_050000_create_ra_support_chat` (additive: `ra_support_chat_threads`, `ra_support_chat_messages`).
+- POS: Repair Agent icon bottom right for active shop users (not support-access sessions); greeting warns not to share passwords or card details; unread badge and "You have a reply" message; idempotent sends (client token).
+- Super Admin → Support chats: inbox (open/closed), thread, reply (idempotent), close. Each shop user sees only their own conversations; no email or outside sending.
+
+Tests: `RaLiveChatTest` +2, new `RaSupportChatTest` (4). Full suite 2474 passed. Migration also run on local MariaDB 10.11.
+Browser evidence (local, synthetic shop/users): website icon + tips + panel title; POS owner sends "How do I print a repair label?", Super Admin inbox shows "1 new", reply appears in the POS panel within one poll.
+Rollback: switches off = no change visible. Code: revert the merge and re-run the release; the two new tables can stay (unused) or be dropped by the migration's down().
+Not built here: Ollama answers for support chat (Dot's AI side; the website chat already has the AI worker connection).
+
+## 18 Dec 2026 — Theme Store: combined-shop designs (step 1 of the owner's design order)
+
+Owner-approved order (18 Dec): combined shops → premium themes → POS public website → own multi-vendor marketplace design.
+
+- Six new look-only designs on the approved storefront (`tools/storefront-themes/generate_skins.py`, 31 designs; the 25 earlier designs regenerate byte-identical):
+  - Accessories & Parts: Fix & Kit, Spare & Case
+  - Accessories & Devices: Phone & More, Handset House
+  - Devices, Accessories & Parts (all-in-one): Tech Superstore, One Stop Mobile
+- New Theme Store filters `accessories_parts`, `accessories_devices`, `all_in_one`.
+- Live demos now show only the shop type's sections (`RaThemeShop::demoSections`): all-in-one Buy/Accessories/Parts, accessories+parts Accessories/Parts, accessories+devices Buy/Accessories, and accessories-only now Accessories only (it previously showed all four sections). Repair-shop designs are unchanged.
+- Thumbnails 640×1600 desktop and 390×2400 mobile, taken from the local demos.
+
+Evidence: local demos (theme shop on, synthetic sample data) showed the expected header tabs for all six plus Case Studio and Classic Retail, with no page errors. Tests: `RaThemeDesignsTest` updated (31 designs, groups) and a new demo-sections test. Full suite 2475 passed.
+Rollback: revert the merge; no migration and no data change. Theme Store stays off on the Burnley live hosts (`RA_THEME_SHOP_ENABLED`).
+
+## PR 135 (18 Dec 2026): nine premium (paid) Theme Store designs
+
+- Step 2 of the order the owner approved on 18 Dec: combined shops → **premium** → POS website → marketplace design.
+- `generate_skins.py` gains a premium look layer. It adds:
+  - glow shapes behind the hero;
+  - gradient buttons that lift;
+  - cards that rise, with a picture zoom;
+  - a gradient rule under section headings and a gradient edge on the footer.
+- Each design also has one signature style:
+  - **glass**: frosted header and search;
+  - **aurora**: a slowly moving hero gradient;
+  - **editorial**: large display headlines and rules between sections;
+  - **luxe**: a spotlight hero and a gradient logo.
+- Motion turns off under `prefers-reduced-motion`. All colours come from the design variables, so shop branding still recolours the page. The underlying storefront is unchanged (the test strips the skin and compares the page with the core template).
+- The nine designs, by group:
+  - Retail repair: aurora-repair, glasshouse, noir-gold, editorial-fix
+  - All-in-one: flagship-store
+  - Accessories & devices: pulse-mobile
+  - Accessories only: atelier
+  - Trade devices: prime-devices
+  - Trade parts: parts-pro-elite
+- Manifests carry `"tier": "premium"`. **No price is set.** Each card shows "Premium design: price coming soon", a quote returns `unavailable`, and checkout refuses the design until Super Admin sets a price in the Theme catalogue. Setting prices is the owner's decision.
+- Total designs: 40. The existing 31 regenerated byte-identical.
+- Tests: RaThemeDesignsTest updated (40 designs, group counts, a premium tier/price test). Theme tests: 34 passed. Full suite: 2475 passed.
+- Local browser: all nine demos load with no page errors. Each shows its own section tabs. A contact sheet was reviewed.
+- Rollback: delete the nine folders, or revert the merge. No migration, no switch change.
+
+## PR 136 (18 Dec 2026): theme purchases closed on live, and a whitelisted switches action
+
+- The owner asked to turn on the themes and live chat on live. On live, the Theme Store and theme shop switches were already on but `RA_THEMES_ENABLED` was off. The theme gateway was unset, which means the *simulated* gateway, so a shop could have "paid" on a test page and received a licence.
+- New `RA_THEME_GATEWAY=off`: `RaThemeStore::purchasesClosed()` refuses any checkout with a total above £0 before a hold or order is made. The use page shows "Theme purchases open soon" with a preview link and no payment button. Super Admin licence grants and free switches still install.
+- `deploy/cpanel/ra-release.sh` has a new `switches` action. It accepts only `RA_THEMES_ENABLED`, `RA_LIVE_CHAT_ENABLED` and `RA_SUPPORT_CHAT_ENABLED` (true/false) and `RA_THEME_GATEWAY=off`. Any other name or value stops the action with nothing changed. A dated `.env` copy is kept and restored if the smoke test fails. Tested locally with a fake `.env`: allowed set applied; live payments, `stripe` and injected values refused.
+- Live chat stays off for every shop until that shop turns it on in its Live Chat settings. AI replies stay off (`RA_LIVE_CHAT_AI_AVAILABLE` is not touched).
+- Tests: RaThemeStoreTest +1 (14 passed).
+- Rollback: restore the `.env` copy named in the log, or run `switches` with the earlier values.
+
+### 18 Dec 2026: switches set on live, plus one more allowed switch (PR 137)
+
+- Live `switches` run (log `ra-release-20261218-002549-switches.log`) set `RA_THEME_GATEWAY=off`, `RA_THEMES_ENABLED=true`, `RA_LIVE_CHAT_ENABLED=true` and `RA_SUPPORT_CHAT_ENABLED=true`. Smoke test same as the last release (the main domain answers 404 from the app because it is served by the separate website). `.env` copy: `~/backups/env-20261218-002549`.
+- The theme demos still answered 404: the portal split serves `/theme-demo/*` and `/storefront-preview/*` only with `RA_THEME_PAGES_ON_PORTAL_HOSTS=true`. Added that name (true/false) to the allowed switches.
+
+## PR 138 (18 Dec 2026): POS UX batch from the owner's live walkthrough
+
+The owner's requests (18 Dec, after logging in to the live POS):
+- improve the UI/UX;
+- add Manage features and a Mailbox to the sidebar;
+- let shops create and use business email (cPanel), with instructions and a default `pos@` address;
+- make Website Management a few steps the shop can follow, with optional steps it can skip;
+- improve the Stock In, Stock Out and Book Repair cards.
+
+What changed:
+- **Sidebar (starter menu):**
+  - **Mailbox** appears when Business Email is on and the user can use a mailbox.
+  - **Manage features** appears for the owner, not during a support session.
+  - Both sit just above Settings, and the Settings page no longer lists them twice.
+- **Mailbox:**
+  - new `WhmMailboxProvisioner`. It creates `name@shop-domain` inside the reseller-owned cPanel account that hosts the shop's verified domain, using the WHM driver's server-only token.
+  - Only the `Email::list_pops` and `Email::add_pop` calls are used. It never deletes, edits or reads an existing mailbox. An address that already exists is reported, not recreated, and another reseller's domain is refused.
+  - The password is 20 random characters, stored encrypted by the POS connection and shown to the owner once.
+  - The form suggests `pos` for a shop's first address.
+  - A "How to create and use your business email" guide on the Mailboxes and new-address pages gives the steps and the IMAP/SMTP settings.
+  - Off unless `RA_EMAIL_PROVISIONING_ENABLED=true` and `RA_HOSTING_DRIVER=whm` with the WHM settings. Until then requests are saved as "Waiting: not set up yet", as before.
+- **Website Management:**
+  - opens as **Set up your website**: 10 ordered steps, a progress bar, Mark as done, Skip for now (optional steps only) and Reopen.
+  - A saved website domain counts as done automatically.
+  - "All settings" keeps the earlier page.
+  - New table `ra_website_setup_steps` (additive migration `2026_12_18_090000`). Each change is audited. Owner only, per shop.
+  - Switch `RA_WEBSITE_SETUP_STEPS` (default on); off shows the earlier page.
+- **Overview cards:**
+  - Stock In, Stock Out and Book Repair redesigned with line icons, a coloured header strip, a visible start button, quick links (Inventory/Products, Customers, Repair tickets) and a hover lift. Reduced motion is respected.
+  - Permissions, disabled reasons and active-branch links are unchanged. The Book Repair wording no longer says "walk-in".
+- **Release switches:** `RA_BUSINESS_EMAIL_ENABLED` and `RA_EMAIL_MANAGEMENT_ENABLED` (true/false) added. Mailbox creation (`RA_EMAIL_PROVISIONING_ENABLED`) is deliberately not on that list.
+- **Not found:** `pos@phonelabsburnley.co.uk` does not exist on the phonelabs cPanel (read-only list of addresses). `phonelabs.co.uk` is on another cPanel account that this session has no token for.
+
+Tests:
+- new RaWhmMailboxProvisionerTest (3) and RaWebsiteSetupStepsTest (3);
+- RaStarterMenusTest +1, RaEmailManagementTest +1;
+- navigation test uses `?view=all`;
+- full suite: 2484 passed.
+
+Local browser checks:
+- sidebar shows Overview, Checkout, Repairs, Stock, Website Management, Marketing, Mailbox, Manage features, Settings;
+- the overview (desktop and phone), setup steps, Mailboxes guide and new-address pages render with no page errors.
+
+Rollback:
+- revert the merge;
+- `RA_WEBSITE_SETUP_STEPS=false` restores the earlier Website Management page;
+- the new table can stay, or be dropped by the migration's down().
+
+## 18 Dec 2026: SPT Manchester "App dashboard" in the POS (phase A)
+- Owner request (18 Dec): the SPT shop gets a copy of its app admin inside the POS, same menus and look; changes made in either place show in both because both use SPT's own API.
+- Built from SPT's documented dashboard API and a read-only walkthrough of its admin (shared folder, 18 Dec).
+- Sidebar button "App dashboard" (allowlisted shop, owner/manager); 21 pages in SPT's order plus a support-ticket thread. SPT-style stat cards, filters, page sizes and paging. Dashboard cards use real orders, customers and approvals.
+- Changes behind a second switch, RA_SPT_WRITES_ENABLED (off): order status (Cancelled needs a confirm tick), device login approve/reject, business verification approve with price list, customer discount and suspend/reactivate, ticket reply/status, push broadcast (confirm tick, minimum length). Each change sent is audited (spt.<action>). No stock or catalogue edits yet: they need a version check first.
+- Sign-in: the POS uses its own SPT admin account from the server environment only; the session is kept encrypted for up to 20h. Contact details partly hidden by default (RA_SPT_MASK_CONTACTS).
+- Tests: RaSptDashboardTest 4; full suite 2487 passed.
+- Release switches added: RA_SPT_DASHBOARD_ENABLED, RA_SPT_WRITES_ENABLED, RA_SPT_DASHBOARD_SHOP_IDS. The API address and sign-in are typed into the live .env by the owner or Dot.
+- Blocked: live check needs the POS's SPT admin account in the live .env. Next: stock/catalogue edits with a version check, product pricing grid, app orders and stock linked to the regular POS.
+- Rollback: RA_SPT_DASHBOARD_ENABLED=false, or revert this PR.

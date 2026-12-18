@@ -1,4 +1,6 @@
 ---
+# One file serves two cPanel accounts: the Burnley POS release (phonelabs) and the
+# xyzmart.shop Theme Store test install (xyzmart). Each account can only see its own script.
 deployment:
   tasks:
-    - /bin/bash /home/phonelabs/ra-release-repo/deploy/cpanel/ra-release.sh
+    - /bin/bash -c 'if [ -f /home/phonelabs/ra-release-repo/deploy/cpanel/ra-release.sh ]; then exec /bin/bash /home/phonelabs/ra-release-repo/deploy/cpanel/ra-release.sh; else exec /bin/bash /home/xyzmart/themestore-repo/deploy/cpanel/xyzmart-install.sh; fi'

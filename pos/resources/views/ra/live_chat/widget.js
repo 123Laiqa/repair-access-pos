@@ -16,7 +16,12 @@
   }
   function firstError(d) { if (d && d.errors) { for (var k in d.errors) return d.errors[k][0]; } return (d && d.message) || 'Something went wrong. Please try again.'; }
 
-  var css = '.rac-btn{position:fixed;right:20px;bottom:20px;z-index:2147483000;border:0;border-radius:999px;padding:14px 20px;font:600 15px/1.2 system-ui,sans-serif;background:#111827;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}' +
+  var css = '.rac-btn{position:fixed;right:20px;bottom:20px;z-index:2147483000;width:58px;height:58px;border:0;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;background:#111827;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}' +
+    '.rac-btn svg{width:28px;height:28px}.rac-btn .rac-dot{position:absolute;right:3px;top:3px;margin:0;border:2px solid #fff;width:12px;height:12px}' +
+    '.rac-name{position:fixed;right:20px;bottom:82px;z-index:2147483000;font:600 12px/1 system-ui,sans-serif;color:#111827;background:#fff;border-radius:999px;padding:5px 9px;box-shadow:0 2px 10px rgba(0,0,0,.15)}' +
+    '.rac-tip{position:fixed;right:88px;bottom:26px;z-index:2147483000;max-width:240px;display:flex;gap:6px;align-items:flex-start;background:#fff;color:#111827;border-radius:14px 14px 4px 14px;padding:10px 12px;font:14px/1.35 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.18)}' +
+    '.rac-tip[hidden],.rac-name[hidden]{display:none}.rac-tip p{margin:0;cursor:pointer}.rac-tip button{border:0;background:none;color:#6b7280;font-size:16px;line-height:1;cursor:pointer;padding:0 2px}' +
+    '@media (prefers-reduced-motion:no-preference){.rac-tip{animation:rac-in .2s ease-out}}@keyframes rac-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}' +
     '.rac-btn:focus-visible,.rac-panel button:focus-visible,.rac-panel input:focus-visible,.rac-panel textarea:focus-visible{outline:3px solid #2563eb;outline-offset:2px}' +
     '.rac-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:#9ca3af}.rac-dot.on{background:#22c55e}' +
     '.rac-panel{position:fixed;right:20px;bottom:84px;z-index:2147483001;width:360px;max-width:calc(100vw - 24px);height:520px;max-height:calc(100vh - 110px);display:flex;flex-direction:column;background:#fff;color:#111827;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);font:15px/1.4 system-ui,sans-serif;overflow:hidden}' +
@@ -34,18 +39,34 @@
 
   function boot(status) {
     var style = el('style', {}, css); document.head.appendChild(style);
-    var btn = el('button', {type: 'button', 'class': 'rac-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'rac-panel'});
+    var agent = String(status.agentName || 'Repair Agent');
+    var btn = el('button', {type: 'button', 'class': 'rac-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'rac-panel', 'aria-label': 'Chat with ' + agent});
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>';
     var dot = el('span', {'class': 'rac-dot' + (status.online ? ' on' : ''), 'aria-hidden': 'true'});
-    btn.appendChild(dot); btn.appendChild(document.createTextNode('Chat with us'));
+    btn.appendChild(dot);
+    var nameTag = el('span', {'class': 'rac-name', 'aria-hidden': 'true'}, agent);
+    // Short messages beside the icon, one at a time on each visit. Closing one hides them for this visit.
+    var tip = el('div', {'class': 'rac-tip', role: 'status', hidden: ''}), tipText = el('p'), tipClose = el('button', {type: 'button', 'aria-label': 'Hide messages'}, '\u00d7');
+    tip.appendChild(tipText); tip.appendChild(tipClose);
+    var tips = (Array.isArray(status.tips) ? status.tips : []).map(String).filter(function (t) { return t.trim(); }).slice(0, 5), tipIndex = 0, tipTimer = null, tipsOff = false;
+    try { tipsOff = sessionStorage.getItem('ra-live-chat-tips') === 'off'; } catch (e) {}
+    function stopTips() { tipsOff = true; clearTimeout(tipTimer); tip.hidden = true; try { sessionStorage.setItem('ra-live-chat-tips', 'off'); } catch (e) {} }
+    function showTip() {
+      if (tipsOff || open || !tips.length) { tip.hidden = true; return; }
+      tipText.textContent = tips[tipIndex % tips.length]; tip.hidden = false; tipIndex++;
+      tipTimer = setTimeout(function () { tip.hidden = true; if (tipIndex < tips.length) tipTimer = setTimeout(showTip, 1500); }, 6000);
+    }
+    tipClose.addEventListener('click', stopTips);
+    tipText.addEventListener('click', function () { stopTips(); setOpen(true); });
     var panel = el('section', {id: 'rac-panel', 'class': 'rac-panel', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'rac-title', hidden: ''});
-    var head = el('div', {'class': 'rac-head'}); head.appendChild(el('h2', {id: 'rac-title'}, 'Chat with us'));
+    var head = el('div', {'class': 'rac-head'}); head.appendChild(el('h2', {id: 'rac-title'}, agent));
     var close = el('button', {type: 'button', 'aria-label': 'Close chat'}, '\u00d7'); head.appendChild(close);
     var note = el('p', {'class': 'rac-note', 'aria-live': 'polite'}, status.note || '');
     var log = el('ol', {'class': 'rac-log', 'aria-live': 'polite', 'aria-label': 'Conversation'});
     var form = el('form', {'class': 'rac-form', novalidate: ''});
     var err = el('p', {'class': 'rac-err', role: 'alert'});
     panel.appendChild(head); panel.appendChild(note); panel.appendChild(log); panel.appendChild(form);
-    document.body.appendChild(btn); document.body.appendChild(panel);
+    document.body.appendChild(nameTag); document.body.appendChild(tip); document.body.appendChild(btn); document.body.appendChild(panel);
 
     function field(id, label, tag, attrs) { var w = el('div'); w.appendChild(el('label', {'for': id}, label)); var f = el(tag, attrs); f.id = id; w.appendChild(f); form.appendChild(w); return f; }
     var nameF, emailF, msgF;
@@ -102,14 +123,14 @@
       }).catch(function () { sending = false; err.textContent = 'Not sent. Check your connection and try again.'; });
     });
     function setOpen(v) {
-      open = v; panel.hidden = !v; btn.setAttribute('aria-expanded', v ? 'true' : 'false');
+      open = v; panel.hidden = !v; btn.setAttribute('aria-expanded', v ? 'true' : 'false'); nameTag.hidden = v; if (v) { clearTimeout(tipTimer); tip.hidden = true; }
       if (v) { poll(); (msgF && !state ? nameF : msgF).focus(); } else btn.focus();
       schedule();
     }
     btn.addEventListener('click', function () { setOpen(!open); });
     close.addEventListener('click', function () { setOpen(false); });
     panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
-    buildForm(); if (state) poll(); schedule();
+    buildForm(); if (state) poll(); schedule(); tipTimer = setTimeout(showTip, 2500);
   }
 
   fetch(BASE + '/status', {headers: {Accept: 'application/json'}, credentials: 'same-origin'})

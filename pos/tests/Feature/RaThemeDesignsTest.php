@@ -10,12 +10,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** Brief 16 Dec 2026: the 25 Theme Store designs shipped in resources/storefront-themes. */
+/** Theme Store designs in resources/storefront-themes: 25 from the 16 Dec 2026 brief and 6 combined-shop designs (18 Dec 2026). */
 class RaThemeDesignsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const NEW = 25;
+    private const NEW = 40;
+
+    private const PREMIUM = ['aurora-repair', 'glasshouse', 'noir-gold', 'editorial-fix', 'flagship-store', 'pulse-mobile', 'atelier',
+        'prime-devices', 'parts-pro-elite'];
 
     protected function setUp(): void
     {
@@ -34,8 +37,9 @@ class RaThemeDesignsTest extends TestCase
         $designs = $this->skinned();
         $this->assertCount(self::NEW, $designs);
         $by = fn ($f) => count(array_filter($designs, fn ($t) => in_array($f, $t['filters'], true)));
-        $this->assertSame([10, 5, 5, 5], [$by('retail_repair'), $by('trade_parts'), $by('trade_devices'), $by('accessories_only')]);
-        $this->assertSame(10, $by('trade_website'));
+        $this->assertSame([14, 6, 6, 6, 2, 3, 3], [$by('retail_repair'), $by('trade_parts'), $by('trade_devices'), $by('accessories_only'),
+            $by('accessories_parts'), $by('accessories_devices'), $by('all_in_one')]);
+        $this->assertSame(12, $by('trade_website'));
         $this->assertCount(self::NEW, array_unique(array_column($designs, 'slug')));
         $this->assertArrayHasKey('accessories_only', RaThemeShop::FILTERS);
     }
@@ -74,30 +78,50 @@ class RaThemeDesignsTest extends TestCase
             'ra_role' => 'owner', 'ra_status' => 'active', 'ra_shop_id' => $shop]);
         $this->actingAs($owner)->get('/pos/website/themes/case-studio/1.0.0/thumb')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->actingAs($owner)->get('/pos/website/themes/case-studio/1.0.0/thumb?view=mobile')->assertOk();
-        $this->actingAs($owner)->get('/pos/website/themes?filter=accessories_only')->assertOk()->assertSee('Accessories Only (5)', false)
+        $this->actingAs($owner)->get('/pos/website/themes?filter=accessories_only')->assertOk()->assertSee('Accessories Only (6)', false)
             ->assertSee('Mobile view of Case Studio');
     }
 
-    public function test_every_design_is_standard_for_now_and_a_super_admin_can_still_set_a_premium_price(): void
+    public function test_premium_designs_sit_in_the_paid_section_without_a_price_until_super_admin_sets_one(): void
     {
-        // 17 Dec 2026: all designs are standard (no design charge); premium designs get their own price later.
+        // 17 Dec 2026: the first 31 designs are standard (no design charge). 18 Dec 2026: 9 premium designs go in the paid
+        // section; none can be bought until Super Admin sets its price, which stays the owner's decision.
+        $premium = [];
         foreach (RaStorefrontThemes::all() as $t) {
-            $this->assertNotSame('premium', $t['tier'] ?? 'standard', $t['slug'].' manifest');
-            $this->assertSame('standard', \App\Services\RaThemeStore::tier($t), $t['slug']);
-            $this->assertSame(0, \App\Services\RaThemeStore::designPrice($t), $t['slug']);
+            if (($t['tier'] ?? 'standard') === 'premium') $premium[] = $t['slug'];
+            $isPremium = in_array($t['slug'], self::PREMIUM, true);
+            $this->assertSame($isPremium ? 'premium' : 'standard', \App\Services\RaThemeStore::tier($t), $t['slug']);
+            $this->assertSame($isPremium ? null : 0, \App\Services\RaThemeStore::designPrice($t), $t['slug']);
         }
+        sort($premium);
+        $expected = self::PREMIUM;
+        sort($expected);
+        $this->assertSame($expected, $premium);
+        foreach (self::PREMIUM as $slug) {
+            $css = file_get_contents(resource_path("storefront-themes/$slug/1.0.0/skin.css"));
+            $this->assertStringContainsString('prefers-reduced-motion', $css, $slug);
+            $this->assertStringContainsString('.hero:before', $css, $slug);
+        }
+
+        $shop = DB::table('ra_shops')->insertGetId(['name' => 'Sample', 'slug' => 'sample', 'contact_email' => 's@example.test', 'status' => 'approved',
+            'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame('unavailable', \App\Services\RaThemeStore::quote($shop, RaStorefrontThemes::find('noir-gold', '1.0.0'))['kind']);
+        $this->get('/theme-demo/noir-gold/1.0.0')->assertOk()->assertSee('ra-theme-skin', false);
+
         $admin = User::query()->forceCreate(['name' => 'A', 'email' => 'a@designs.test', 'password' => bcrypt('x-long-password-1'),
             'ra_role' => 'super_admin', 'ra_status' => 'active', 'ra_shop_id' => null]);
         config(['ra_storefront_themes.store_enabled' => true]);
-        $this->actingAs($admin)->post('/admin/theme-catalogue/urban-fix/price', ['tier' => 'premium', 'price' => '120.00'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/admin/theme-catalogue/noir-gold/price', ['tier' => 'premium', 'price' => '120.00'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/admin/theme-catalogue/urban-fix/price', ['tier' => 'premium', 'price' => '80.00'])->assertSessionHasNoErrors();
+        $this->assertSame(12000, \App\Services\RaThemeStore::designPrice(RaStorefrontThemes::find('noir-gold', '1.0.0')));
         $t = RaStorefrontThemes::find('urban-fix', '1.0.0');
-        $this->assertSame(['premium', 12000], [\App\Services\RaThemeStore::tier($t), \App\Services\RaThemeStore::designPrice($t)]);
+        $this->assertSame(['premium', 8000], [\App\Services\RaThemeStore::tier($t), \App\Services\RaThemeStore::designPrice($t)]);
     }
 
     public function test_parts_supplier_designs_show_the_trade_parts_page_in_their_demo(): void
     {
         $parts = array_values(array_filter($this->skinned(), fn ($t) => in_array('trade_parts', $t['filters'], true)));
-        $this->assertCount(5, $parts);
+        $this->assertCount(6, $parts);
         foreach ($parts as $t) {
             $html = $this->get("/theme-demo/{$t['slug']}/{$t['version']}")->assertOk()->getContent();
             $this->assertStringContainsString('"websiteSections":["buy","accessories","parts"]', $html, $t['slug']);
@@ -114,5 +138,25 @@ class RaThemeDesignsTest extends TestCase
         $this->assertSame([], array_filter($this->getJson('/theme-demo/api/shop-catalogue.php')->json('items'), fn ($i) => $i['channel'] === 'parts'));
         $this->get('/theme-demo/api/retail-account.js')->assertOk()->assertSee("customElements.define('retail-trade'", false)
             ->assertSee('trade accounts, trade prices and ordering are switched off');
+    }
+
+    public function test_each_combined_shop_demo_shows_only_its_own_sections(): void
+    {
+        $sections = fn ($slug) => RaThemeShop::demoSections(RaThemeShop::catalogue()[$slug]);
+        $this->assertSame(['accessories', 'parts'], $sections('fix-and-kit'));
+        $this->assertSame(['buy', 'accessories'], $sections('phone-and-more'));
+        $this->assertSame(['buy', 'accessories', 'parts'], $sections('tech-superstore'));
+        $this->assertSame(['accessories'], $sections('case-studio'));
+        $this->assertSame(RaThemeShop::DEMO_PARTS_SECTIONS, $sections('parts-depot'));
+        $this->assertNull($sections('classic-retail'));
+        foreach (['accessories_parts' => 'Accessories & Parts', 'accessories_devices' => 'Accessories & Devices', 'all_in_one' => 'Devices, Accessories & Parts'] as $k => $label) {
+            $this->assertSame($label, RaThemeShop::FILTERS[$k]);
+        }
+        // The demo page carries the sections and, with Parts, the sample parts catalogue.
+        $this->get('/theme-demo/tech-superstore/1.0.0')->assertOk()->assertSee('"websiteSections":["buy","accessories","parts"]', false)
+            ->assertSee('/theme-demo/api/shop-catalogue.php?parts=1', false);
+        $this->get('/theme-demo/phone-and-more/1.0.0')->assertOk()->assertSee('"websiteSections":["buy","accessories"]', false)
+            ->assertDontSee('shop-catalogue.php?parts=1', false);
+        $this->get('/theme-demo/classic-retail/1.0.0')->assertOk()->assertDontSee('"websiteSections"', false);
     }
 }

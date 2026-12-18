@@ -13,6 +13,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class RaEmailManagement
 {
+    /** Password of the mailbox created by the last requestAddress() call, shown to the owner once and never stored in plain text. */
+    public ?string $createdPassword = null;
+
     public function __construct(private RaBusinessEmail $mail, private MailboxProvisioner $provisioner) {}
 
     public static function enabled(): bool
@@ -138,7 +141,7 @@ final class RaEmailManagement
         }
         DB::table('ra_email_provision_requests')->where('id', $req->id)->increment('attempts');
         try {
-            $srv = $this->provisioner->create($shop, $req->address, 1024);
+            $srv = $this->provisioner->create($shop, $req->address, (int) config('ra_business_email.provision_quota_mb', 2048));
             $mailboxId = $this->mail->connect($owner, ['email' => $req->address, 'display_name' => DB::table('ra_shops')->where('id', $shop)->value('name'),
                 'username' => $req->address] + $srv);
         } catch (ProvisioningException|ValidationException $e) {
@@ -148,6 +151,7 @@ final class RaEmailManagement
             return DB::table('ra_email_provision_requests')->find($req->id);
         }
         DB::table('ra_email_provision_requests')->where('id', $req->id)->update(['status' => 'created', 'mailbox_id' => $mailboxId, 'last_error' => null, 'updated_at' => now()]);
+        $this->createdPassword = (string) $srv['password'];
         RaEmailTemplates::audit($shop, (int) $owner->id, 'address_created', ['request' => $req->id, 'mailbox' => $mailboxId]);
         return DB::table('ra_email_provision_requests')->find($req->id);
     }

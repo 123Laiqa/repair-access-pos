@@ -27,6 +27,12 @@ final class RaThemeStore
         return RaThemeShop::enabled() && (bool) config('ra_storefront_themes.store_enabled') && Schema::hasTable('ra_theme_orders');
     }
 
+    /** True while paid checkout is closed on this server, so no payment page (real or simulated) can be opened. */
+    public static function purchasesClosed(): bool
+    {
+        return !self::$gateway && config('ra_storefront_themes.gateway') === 'off';
+    }
+
     public static function gateway(): ThemeCheckoutGateway
     {
         if (self::$gateway) return self::$gateway;
@@ -187,6 +193,8 @@ final class RaThemeStore
             self::install($shop, $actor, $t);
             return ['order' => null, 'url' => null];
         }
+        // Purchases closed (RA_THEME_GATEWAY=off): browsing, previews, included designs and Super Admin grants still work.
+        if ($quote['total'] > 0 && self::purchasesClosed()) self::fail('Theme purchases open soon. Repair Access can add a design to your account in the meantime.');
         // One open checkout per shop: starting another design releases the earlier hold.
         foreach (DB::table('ra_theme_orders')->where('ra_shop_id', $shop)->where('status', 'pending')->pluck('id') as $other) self::cancel((int) $other);
         $holdUntil = now()->addMinutes(max(5, (int) config('ra_storefront_themes.hold_minutes', 30)));

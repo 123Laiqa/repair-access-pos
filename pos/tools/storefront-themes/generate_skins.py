@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the 25 Theme Store designs (brief 16 Dec 2026) as look-only skins on the approved storefront.
+"""Generates the Theme Store designs (25 from the brief of 16 Dec 2026, 6 combined-shop and 9 premium designs from 18 Dec 2026) as look-only skins on the approved storefront.
 
 Each design is resources/storefront-themes/<slug>/1.0.0/{manifest.json,skin.css}. Pages, booking (no Walk-in),
 checkout and delivery rules come unchanged from the core template; only the look differs. Main colours are darkened
@@ -146,10 +146,60 @@ def skin(d):
         extra.append('.product,.card{border-width:2px}.btn{border:2px solid var(--ink)}')
     if bg != '#ffffff':
         extra.append('.trust{background:var(--page)}')
+    if d.get('premium'):
+        extra.append(premium_css(d, v, p, header))
     return css + ''.join(extra) + d.get('css', '')
+
+def premium_css(d, v, p, header):
+    """Premium designs (18 Dec 2026): a richer layer on the same storefront. Motion, glass, glow and display type only;
+    every colour still comes from the design variables, so shop branding recolours it too, and reduced-motion is honoured."""
+    second = d['second']
+    css = [
+        # Glow shapes behind the hero content.
+        '.hero{position:relative;isolation:isolate}.hero:before,.hero:after{content:"";position:absolute;border-radius:50%%;pointer-events:none;'
+        'z-index:-1;filter:blur(64px);opacity:.55}.hero:before{width:440px;height:440px;top:-150px;right:-90px;background:%s}'
+        '.hero:after{width:340px;height:340px;bottom:-170px;left:6%%;background:%s}'
+        '@media(max-width:700px){.hero:before{width:240px;height:240px;top:-90px;right:-70px}.hero:after{display:none}}' % (p, second),
+        # Gradient buttons that lift, cards that rise and zoom their picture.
+        '.btn:not(.dark):not(.outline):not(.light){background:linear-gradient(135deg,var(--green),var(--accent));box-shadow:0 6px 16px %s38}' % p,
+        '.btn{transition:transform .18s ease,box-shadow .18s ease}.btn:hover{transform:translateY(-1px)}',
+        '.product,.card,.tile{transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}',
+        '@media(hover:hover){.product:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(15,23,42,.13);border-color:var(--green)}'
+        '.product .pic{transition:transform .35s ease}.product:hover .pic{transform:scale(1.045)}.tile:hover{transform:translateY(-3px)}}',
+        # Accent rule under section headings and a gradient edge on the footer.
+        '.sectionhead h2:after{content:"";display:block;width:64px;height:4px;border-radius:4px;margin-top:10px;'
+        'background:linear-gradient(90deg,var(--green),%s)}' % second,
+        '.footer{border-top:4px solid var(--green);border-image:linear-gradient(90deg,var(--green),%s) 1}' % second,
+        '.pill{background:linear-gradient(135deg,var(--soft),#fff);border:1px solid var(--line)}',
+    ]
+    style = d['style']
+    if style == 'glass':
+        bgc = v['--header-bg'] if v['--header-bg'].startswith('#') else '#ffffff'
+        css.append('.header{background:%scc;-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px);'
+                   'box-shadow:0 1px 0 rgba(255,255,255,.4),0 8px 24px rgba(15,23,42,.08)}' % bgc)
+        css.append('@media(min-width:701px){.hero .searchwrap,.hero .searchbar{background:rgba(255,255,255,.72);'
+                   '-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}}')
+    elif style == 'aurora':
+        css.append('.hero{background:linear-gradient(120deg,%s,%s,%s,%s);background-size:300%% 300%%;animation:raAurora 18s ease infinite}'
+                   '@keyframes raAurora{0%%{background-position:0%% 50%%}50%%{background-position:100%% 50%%}100%%{background-position:0%% 50%%}}'
+                   % (mix(p, '#ffffff', .86), mix(second, '#ffffff', .82), mix(p, '#ffffff', .74), mix(p, '#ffffff', .86)))
+    elif style == 'editorial':
+        css.append('@media(min-width:701px){.hero h1{font-size:clamp(46px,5.2vw,74px);line-height:1.02;letter-spacing:-.035em}'
+                   '.section+.section{border-top:1px solid var(--line)}.sectionhead h2{font-size:34px}}')
+        css.append('.hero h1 em,.hero h1 i{font-style:italic;color:var(--accent)}')
+    elif style == 'luxe':
+        css.append('.hero{background:radial-gradient(1100px 420px at 78%% 10%%,%s55,transparent 60%%),%s}' % (second, v['--hero-bg']))
+        css.append('.topstrip{letter-spacing:.08em;text-transform:uppercase;font-size:12px}'
+                   '.logo b{background:linear-gradient(90deg,%s,%s);-webkit-background-clip:text;background-clip:text;color:transparent}'
+                   % (mix(second, '#ffffff', .2), second))
+    css.append('@media(prefers-reduced-motion:reduce){.hero{animation:none}.btn,.product,.card,.tile,.product .pic{transition:none}'
+               '.product:hover,.tile:hover,.btn:hover,.product:hover .pic{transform:none}}')
+    return ''.join(css)
 
 R, TP, TD, AO = (['retail_repair', 'retail_website'], ['trade_parts', 'trade_website'], ['trade_devices', 'trade_website'],
                  ['accessories_only', 'retail_website'])
+# Combined shops (18 Dec 2026): accessories with parts, accessories with devices, and all-in-one.
+AP, AD, AIO = (['accessories_parts', 'retail_website'], ['accessories_devices', 'retail_website'], ['all_in_one', 'retail_website'])
 
 DESIGNS = [
     # ---- 10 retail repair ----
@@ -230,15 +280,74 @@ DESIGNS = [
     dict(slug='pocket-style', name='Pocket Style', cat='retail', f=AO, primary='#0d9488', font='rounded', weight=800, hero='split',
          cards='shadow', radius='22px', nav='pills', trust='brand', footer='brand', layout=['hero-tall'],
          desc='Bright teal with soft pills and rounded cards for everyday phone accessories.'),
+    # ---- 2 accessories & parts ----
+    dict(slug='fix-and-kit', name='Fix & Kit', cat='retail', f=AP, primary='#3f6212', font='system', head='mono', weight=700, track='-.01em',
+         header='dark', nav='dark', dark='#1a2410', hero='split', cards='outline', radius='8px', btn_radius='8px', density='compact',
+         price='accent', section_mark='side', layout=['nav-left'],
+         desc='Olive and charcoal with a workshop feel. Accessories for walk-in customers and a trade Parts page for repairers.'),
+    dict(slug='spare-and-case', name='Spare & Case', cat='retail', f=AP, primary='#c2410c', font='rounded', weight=800, tint='#ffeadf',
+         hero='tint', cards='shadow', radius='20px', nav='pills', trust='cards', footer='ink', section_mark='bar', layout=['hero-reverse'],
+         desc='Warm coral with rounded cards. Cases and chargers up front, with replacement parts for trade buyers alongside.'),
+    # ---- 2 accessories & devices ----
+    dict(slug='phone-and-more', name='Phone & More', cat='retail', f=AD, primary='#1d4ed8', font='geometric', hero='brand', cards='shadow',
+         radius='18px', nav='pills', strip='brand', trust='cards', price='accent', layout=['hero-tall'],
+         desc='Confident blue with a bold hero for shops selling new and refurbished phones with the accessories to match.'),
+    dict(slug='handset-house', name='Handset House', cat='retail', f=AD, primary='#0f766e', font='system', head='serif', weight=700,
+         bg='#f7faf9', hero='plain', cards='lift', radius='10px', btn_radius='10px', footer='brand', logo='serif', section_mark='bar',
+         layout=['hero-centered'], desc='Calm teal with serif headings and roomy device cards. A trusted place to buy a phone and its case.'),
+    # ---- 2 all-in-one: devices, accessories and parts ----
+    dict(slug='tech-superstore', name='Tech Superstore', cat='retail', f=AIO, primary='#b91c1c', font='condensed', weight=900, case='uppercase',
+         track='0', header='dark', nav='brand', dark='#1c1414', hero='dark', cards='flat', radius='6px', btn_radius='6px', btn_case='uppercase',
+         density='compact', price='accent', logo='caps', section_mark='caps',
+         desc='Big-store red and charcoal with compact grids. Devices, accessories and a trade Parts page under one roof.'),
+    dict(slug='one-stop-mobile', name='One Stop Mobile', cat='retail', f=AIO, primary='#6d28d9', font='humanist', hero='gradient',
+         cards='lift', radius='16px', nav='pills', trust='brand', footer='dark', dark='#1b1036', section_mark='bar',
+         desc='Friendly violet with soft cards and clear sections, so customers find phones, accessories and parts easily.'),
+    # ---- 9 premium (paid section; Super Admin sets each price, none is sold until it has one) ----
+    dict(slug='aurora-repair', name='Aurora Repair', cat='retail', f=R, premium=True, style='aurora', primary='#7c3aed', second='#06b6d4',
+         font='geometric', weight=900, cards='shadow', radius='22px', nav='pills', trust='cards', layout=['hero-tall'],
+         desc='Premium. A slowly shifting violet-to-aqua hero, glowing shapes and cards that lift as you browse. A standout repair brand.'),
+    dict(slug='glasshouse', name='Glasshouse', cat='retail', f=R, premium=True, style='glass', primary='#0e7490', second='#22c55e',
+         font='system', hero='dots', cards='lift', radius='18px', trust='cards', footer='dark', dark='#082f38', layout=['hero-reverse'],
+         desc='Premium. Frosted-glass header and search over a soft glow, with crisp teal cards. Modern and calm for a busy repair counter.'),
+    dict(slug='noir-gold', name='Noir & Gold', cat='retail', f=R, premium=True, style='luxe', primary='#a16207', second='#facc15',
+         font='system', head='didone', weight=600, track='0', header='dark', nav='dark', hero='dark', dark='#0c0a09', strip='ink',
+         footer='dark', cards='outline', radius='2px', btn_radius='2px', btn_case='uppercase', logo='serif', layout=['hero-centered', 'hero-tall'],
+         desc='Premium. Black and gold with elegant serif headings and a spotlight hero. For high-end repair and device care.'),
+    dict(slug='editorial-fix', name='Editorial Fix', cat='retail', f=R, premium=True, style='editorial', primary='#be123c', second='#f59e0b',
+         font='humanist', head='serif', weight=700, bg='#fffcf8', tint='#fde8ec', hero='plain', cards='flat', radius='4px', btn_radius='999px',
+         footer='ink', logo='serif', layout=['hero-short'],
+         desc='Premium. Magazine-style headlines, fine rules between sections and a warm ivory page. Repair with personality.'),
+    dict(slug='flagship-store', name='Flagship Store', cat='retail', f=AIO, premium=True, style='glass', primary='#2563eb', second='#9333ea',
+         font='geometric', weight=800, hero='brand', cards='shadow', radius='16px', nav='pills', strip='brand', density='compact',
+         price='accent', layout=['hero-tall'],
+         desc='Premium. A flagship look for shops selling devices, accessories and parts together: glass header, bold blue hero and quick grids.'),
+    dict(slug='pulse-mobile', name='Pulse Mobile', cat='retail', f=AD, premium=True, style='aurora', primary='#db2777', second='#8b5cf6',
+         font='rounded', weight=900, cards='shadow', radius='24px', nav='pills', trust='brand', footer='dark', dark='#1e0b24',
+         desc='Premium. Pink-to-violet moving hero and big rounded cards for shops selling phones with the accessories to match.'),
+    dict(slug='atelier', name='Atelier', cat='retail', f=AO, premium=True, style='editorial', primary='#57534e', second='#d4a373',
+         font='system', head='didone', weight=600, track='0', bg='#faf7f2', tint='#efe7dc', hero='plain', cards='flat', radius='0px',
+         btn_radius='0px', btn_case='uppercase', footer='light', logo='serif', layout=['hero-centered'],
+         desc='Premium. Gallery-like accessories boutique with large display type, ivory and sand tones, and square edges.'),
+    dict(slug='prime-devices', name='Prime Devices', cat='trade', f=TD, premium=True, style='glass', primary='#0f766e', second='#0ea5e9',
+         font='system', weight=800, header='light', nav='dark', hero='gradient', cards='lift', radius='12px', btn_radius='12px',
+         density='compact', price='accent', trust='cards', layout=['hero-short'],
+         desc='Premium. Trade device catalogue with a glass header, glowing hero and fast compact grids for wholesale buyers.'),
+    dict(slug='parts-pro-elite', name='Parts Pro Elite', cat='trade', f=TP, premium=True, style='luxe', primary='#1e40af', second='#f97316',
+         font='system', head='mono', weight=700, track='-.01em', header='dark', nav='dark', hero='dark', dark='#0b1020', cards='outline',
+         radius='8px', btn_radius='8px', density='compact', price='accent', strip='ink', layout=['hero-short', 'nav-left'],
+         desc='Premium. Midnight blue with orange highlights and monospace headings. A precise, high-end parts supplier catalogue.'),
 ]
 
 def main():
-    assert len(DESIGNS) == 25, len(DESIGNS)
+    assert len(DESIGNS) == 40, len(DESIGNS)
+    assert sum(1 for d in DESIGNS if d.get('premium')) == 9
     counts = {}
     for d in DESIGNS:
         key = d['f'][0]
         counts[key] = counts.get(key, 0) + 1
-    assert counts == {'retail_repair': 10, 'trade_parts': 5, 'trade_devices': 5, 'accessories_only': 5}, counts
+    assert counts == {'retail_repair': 14, 'trade_parts': 6, 'trade_devices': 6, 'accessories_only': 6,
+                      'accessories_parts': 2, 'accessories_devices': 3, 'all_in_one': 3}, counts
     base = open(os.path.join(os.path.dirname(__file__), 'skin-base.css')).read()
     with open(os.path.join(ROOT, '_skin-base.css'), 'w') as fh:
         fh.write('/* Generated from tools/storefront-themes/skin-base.css. Shared by every skinned design. */\n' + base)
@@ -251,6 +360,8 @@ def main():
              'contract': 'ra-storefront-v1', 'template': 'core:dedicated-shop', 'skin': 'skin.css', 'status': 'ready',
              'source': 'Repair Access Theme Store design (approved brief 16 Dec 2026), on the approved storefront',
              'filters': d['f'], 'branding': {'primary': '--green', 'dark': '--accent', 'tint': '--soft'}}
+        if d.get('premium'):
+            m['tier'] = 'premium'   # paid section; no design is sold until Super Admin sets its price
         for k, f in (('thumbnail', 'thumb-desktop.jpg'), ('thumbnail_mobile', 'thumb-mobile.jpg')):
             if os.path.exists(os.path.join(out, f)):
                 m[k] = f

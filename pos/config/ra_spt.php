@@ -1,9 +1,10 @@
 <?php
 
-// SPT Manchester app dashboard inside the POS, under App Management (17 Dec WORK SPLIT note and SPT feature map).
-// Read-only: the POS only ever sends GET requests to SPT's API. SPT stock stays read-only here.
-// Off by default. The API address and token come from the server's environment only: never put them in code, Drive or chat.
-// Each page reads one endpoint path. A page whose path is blank shows "Not connected" until SPT's API docs confirm it.
+// SPT Manchester's app admin inside the POS ("App dashboard"), matching admin.sptmanchester.co.uk page for page.
+// Off by default. Changes (order status, approvals, customer status/discount, ticket replies, push broadcast) need
+// RA_SPT_WRITES_ENABLED=true as well; stock and catalogue edits are not offered yet.
+// The API address and the POS's own SPT admin sign-in come from the server's environment only: never code, Drive or chat.
+// Endpoint paths default to SPT's documented API (SPT Dashboard API 1.0.0); RA_SPT_EP_* only overrides one.
 
 $csv = fn (string $key) => array_values(array_filter(array_map('intval', explode(',', (string) env($key, ''))), fn ($v) => $v > 0));
 
@@ -12,14 +13,19 @@ return [
     // Only these POS shops see the dashboard (comma-separated shop ids).
     'shop_ids' => $csv('RA_SPT_DASHBOARD_SHOP_IDS'),
     'base_url' => env('RA_SPT_API_BASE_URL'),
+    'writes_enabled' => (bool) env('RA_SPT_WRITES_ENABLED', false),
+    // The POS signs in to SPT with its own SPT admin account and keeps the session until it expires (SPT: 1 day).
+    'admin_email' => env('RA_SPT_ADMIN_EMAIL'),
+    'admin_password' => env('RA_SPT_ADMIN_PASSWORD'),
+    // Or a fixed admin token instead of the sign-in (short-lived on SPT, so for testing only).
     'token' => env('RA_SPT_API_TOKEN'),
+    // Show customer emails and phone numbers partly hidden (default) or in full.
+    'mask_contacts' => (bool) env('RA_SPT_MASK_CONTACTS', true),
     'timeout' => (int) env('RA_SPT_API_TIMEOUT', 8),
     'cache_seconds' => (int) env('RA_SPT_API_CACHE_SECONDS', 60),
-    'page_size' => 50,
 
-    // Page key => API path (relative to base_url). Blank until confirmed against SPT's API documentation.
+    // Page key => API path override (relative to base_url). Unset means SPT's documented path.
     'endpoints' => [
-        'dashboard' => env('RA_SPT_EP_DASHBOARD'),
         'users' => env('RA_SPT_EP_USERS'),
         'roles' => env('RA_SPT_EP_ROLES'),
         'brands' => env('RA_SPT_EP_BRANDS'),

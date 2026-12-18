@@ -25,7 +25,12 @@ class RaHubController extends Controller
 
     public function website(Request $r)
     {
-        $this->member($r, ['owner']);
+        $u = $this->member($r, ['owner']);
+        if ($r->query('view') !== 'all' && \App\Services\RaWebsiteSetup::available()) {
+            $steps = \App\Services\RaWebsiteSetup::steps((int) $u->ra_shop_id);
+            return view('ra.hubs.website_setup', ['steps' => $steps, 'current' => collect($steps)->firstWhere('status', null)['key'] ?? null,
+                'finished' => count(array_filter($steps, fn ($s) => $s['status'] !== null))]);
+        }
         $cards = [
             self::card('Site settings', 'Logo, favicon, social links, reviews banner and booking-copy emails.', 'ra.website.settings.site'),
             ...(\App\Services\RaStorefrontThemes::enabled() ? [self::card('Themes', 'Choose a Retail or Trade design for your website and preview it with your own shop details.', 'ra.website.themes')] : []),
@@ -44,7 +49,16 @@ class RaHubController extends Controller
             ...(\App\Services\RaGiveaways::available() ? [self::card('Offers & Giveaways', 'Free prize draws with an entry page you can link from your website.', 'ra.giveaways')] : []),
             self::card('Newsletter subscribers', 'Email addresses that signed up on your website, and marketing emails to them.', 'ra.newsletter.index'),
         ];
-        return view('ra.hubs.cards', ['title' => 'Website Management', 'intro' => 'Everything that controls your shop website, in one place. Changes apply only to your shop.', 'cards' => $cards]);
+        return view('ra.hubs.cards', ['title' => 'Website Management', 'intro' => 'Everything that controls your shop website, in one place. Changes apply only to your shop.', 'cards' => $cards,
+            'stepsLink' => \App\Services\RaWebsiteSetup::available()]);
+    }
+
+    public function websiteStep(Request $r, string $step)
+    {
+        $u = $this->member($r, ['owner']);
+        abort_unless(\App\Services\RaWebsiteSetup::available() && empty($u->ra_support_grant_id), 404);
+        \App\Services\RaWebsiteSetup::set((int) $u->ra_shop_id, (int) $u->id, $step, (string) $r->input('action'));
+        return redirect()->route('ra.website.hub')->withFragment('step-'.$step);
     }
 
     public function marketplace(Request $r)

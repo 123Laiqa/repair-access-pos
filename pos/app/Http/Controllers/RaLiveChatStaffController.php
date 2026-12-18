@@ -33,7 +33,7 @@ final class RaLiveChatStaffController extends Controller
         $this->chat->expireClaims();
         $filter = array_key_exists($r->query('filter'), self::FILTERS) ? $r->query('filter') : 'open';
         return view('ra.live_chat.index', ['threads' => $this->chat->inbox($u, $filter), 'filter' => $filter, 'filters' => self::FILTERS,
-            'owner' => $u->ra_role === 'owner', 'settings' => RaLiveChat::settings((int) $u->ra_shop_id)]);
+            'owner' => $u->ra_role === 'owner', 'settings' => RaLiveChat::settings((int) $u->ra_shop_id), 'askAgent' => RaLiveChat::shouldAskOwner($u)]);
     }
 
     public function show(Request $r, int $id)
@@ -110,6 +110,17 @@ final class RaLiveChatStaffController extends Controller
         abort_unless($u->ra_role === 'owner', 403);
         return view('ra.live_chat.settings', ['s' => RaLiveChat::settings((int) $u->ra_shop_id), 'aiAvailable' => RaLiveChat::aiAvailable(),
             'branches' => DB::table('ra_branches')->where('ra_shop_id', $u->ra_shop_id)->where('is_active', 1)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name'])]);
+    }
+
+    /** Repair Agent's request to reply to website chats: the owner allows it or asks again later. */
+    public function agentRequest(Request $r)
+    {
+        $u = $this->staff($r);
+        abort_unless($u->ra_role === 'owner', 403);
+        abort_unless(RaLiveChat::aiAvailable(), 404);
+        $d = $r->validate(['decision' => 'required|in:allow,later']);
+        $this->chat->answerAgentRequest($u, $d['decision'] === 'allow');
+        return back()->with('message', $d['decision'] === 'allow' ? 'Repair Agent will reply to website chats. Your team can take over any conversation.' : 'Repair Agent will ask again in '.RaLiveChat::ASK_AGAIN_DAYS.' days.');
     }
 
     public function saveSettings(Request $r)

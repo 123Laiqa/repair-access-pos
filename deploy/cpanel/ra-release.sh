@@ -8,6 +8,10 @@
 #   release   fresh backup, pending-migration check, upgrade live, smoke test; rolls the code back on failure
 #   menulist  read-only shop/sidebar inventory and live on/off switches
 #   starteron / starteroff  set RA_STARTER_MENUS in the live .env (copy kept), smoke test, restore on failure
+#   switchesundo  put back the .env copy the last switches action kept (smoke tested, restored on failure)
+#   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
+#   switches  set owner-approved RA_* switches listed in ~/ra-release-control/switches (NAME=value lines); only the names
+#             and values in SWITCH_ALLOW are accepted, anything else stops the action with nothing changed
 #   menuconvert / menurevert  move the shops in ~/ra-release-control/menu-shops onto the starter sidebar, or undo the last batch
 # The action file is removed as soon as it is read, so a later deploy never repeats an action by accident.
 # Output goes to ~/backups/ra-release-<time>-<action>.log. Secrets are never printed.
@@ -51,8 +55,16 @@ SMOKE_PAGES=("phonelabsburnley.co.uk|/" "pos.phonelabsburnley.co.uk|/login" "sup
 NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.phonelabsburnley.co.uk|/pos/help"
   "pos.phonelabsburnley.co.uk|/pos/labels")
 
+# Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
+# AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
+declare -A SWITCH_ALLOW=([RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
+  [RA_SUPPORT_CHAT_ENABLED]='true|false' [RA_THEME_PAGES_ON_PORTAL_HOSTS]='true|false' [RA_BUSINESS_EMAIL_ENABLED]='true|false'
+  [RA_EMAIL_MANAGEMENT_ENABLED]='true|false' [RA_SPT_DASHBOARD_ENABLED]='true|false' [RA_SPT_WRITES_ENABLED]='true|false'
+  [RA_SPT_DASHBOARD_SHOP_IDS]='[0-9]{1,6}')
+
 envget() { grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
-setenv() { if grep -qE "^$1=" "$3"; then sed -i "s|^$1=.*|$1=$2|" "$3"; else echo "$1=$2" >> "$3"; fi; }
+# A new line is always started first: a .env saved without a final newline would otherwise get the setting glued onto its last line.
+setenv() { if grep -qE "^$1=" "$3"; then sed -i "s|^$1=.*|$1=$2|" "$3"; else [ -s "$3" ] && [ -n "$(tail -c1 "$3")" ] && echo >> "$3"; echo "$1=$2" >> "$3"; fi; }
 mycnf() { # $1=env file, $2=cnf path
   printf '[client]\nuser=%s\npassword=%s\nhost=%s\n' "$(envget DB_USERNAME "$1")" "$(envget DB_PASSWORD "$1")" "$(envget DB_HOST "$1" | sed 's/^$/localhost/')" > "$2"
 }
@@ -238,6 +250,44 @@ starteron|starteroff)
   echo "RA_STARTER_MENUS=$(envget RA_STARTER_MENUS "$L/.env") (copy of the previous .env: ~/backups/env-$TS)"
   smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, previous .env restored"; exit 1; }
   echo "SWITCH=ok"
+  ;;
+
+switches)
+  # Owner-approved on/off switches only. Every line is checked against SWITCH_ALLOW before anything changes; a dated copy of
+  # the .env is kept and restored if the smoke test fails. Prints only the switch names and their new values.
+  REQ=$(tr -dc 'A-Za-z0-9_=|\n' < "$CTL/switches" 2>/dev/null); rm -f "$CTL/switches"
+  [ -n "$REQ" ] || { echo "FAIL: no switches requested; nothing changed"; exit 1; }
+  while IFS='=' read -r N V; do
+    [ -z "$N" ] && continue
+    A=${SWITCH_ALLOW[$N]:-}
+    [ -n "$A" ] && echo "$V" | grep -qxE "$A" || { echo "FAIL: $N=$V is not an allowed switch value; nothing changed"; exit 1; }
+  done <<< "$REQ"
+  cp -p "$L/.env" "$H/backups/env-$TS" && chmod 600 "$H/backups/env-$TS" || { echo "FAIL: could not copy .env; nothing changed"; exit 1; }
+  BEFORE=$(caches "$L")
+  while IFS='=' read -r N V; do [ -n "$N" ] && setenv "$N" "$V" "$L/.env" && echo "$N=$(envget "$N" "$L/.env")"; done <<< "$REQ"
+  recache "$L" "$BEFORE"
+  echo "(copy of the previous .env: ~/backups/env-$TS)"
+  smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, previous .env restored"; exit 1; }
+  echo "SWITCH=ok"
+  ;;
+
+switchesundo)
+  # Puts back the .env copy the last switches/starter action kept (the copy of the current .env is kept too), then smoke tests.
+  # Prints only the RA_* on/off switch names and true/false values, as menulist does.
+  PREV=$(ls -1 "$H"/backups/env-[0-9]* 2>/dev/null | sort | tail -1)
+  [ -n "$PREV" ] || { echo "FAIL: no .env copy to put back; nothing changed"; exit 1; }
+  cp -p "$L/.env" "$H/backups/env-undo-$TS" && chmod 600 "$H/backups/env-undo-$TS" || { echo "FAIL: could not copy .env; nothing changed"; exit 1; }
+  BEFORE=$(caches "$L")
+  cp -p "$PREV" "$L/.env"; recache "$L" "$BEFORE"
+  echo "put back: ~/backups/$(basename "$PREV") (the .env before this undo: ~/backups/env-undo-$TS)"
+  echo "live switches:"; grep -E '^RA_[A-Z0-9_]+=(true|false|0|1|"true"|"false")$' "$L/.env" | sed 's/^/  /'
+  smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-undo-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, .env from before the undo restored"; exit 1; }
+  echo "UNDO=ok"
+  ;;
+
+sptcheck)
+  # Read-only: each SPT App dashboard page against SPT's live API (counts, column fill and field names; never values).
+  (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi 2>&1 | tail -80)
   ;;
 
 *) echo "unknown action: $ACTION";;

@@ -4,7 +4,7 @@
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">{{ ($mgmt ?? false) ? 'Email Management' : 'Business Email' }}</div><h1>Mailboxes</h1>
 <p class="sub">Read and send your shop's email from the POS. {{ $owner ? 'Connect a mailbox from your email provider, then choose which staff can use it.' : 'These mailboxes have been shared with you by the shop owner.' }}</p></div>
-@if($owner)<div class="actions"><a class="btn" href="{{ route('ra.email.connect') }}">Connect a mailbox</a>@if($mgmt ?? false)<a class="btn light" href="{{ route('ra.email.new-address') }}">Request a new address</a>@endif</div>@endif</div>
+@if($owner)<div class="actions"><a class="btn" href="{{ route('ra.email.connect') }}">Connect a mailbox</a>@if($mgmt ?? false)<a class="btn light" href="{{ route('ra.email.new-address') }}">Create a new address</a>@endif</div>@endif</div>
 @if($mgmt ?? false)@include('ra.business_email._hub', ['hub' => 'mailboxes'])
 @if($owner && $usage)<p class="sub">{{ $usage['used'] }} of {{ $usage['limit'] }} mailboxes used · Storage: not reported yet</p>@endif
 @endif
@@ -17,5 +17,6 @@
 @if($owner)<a class="btn light small" href="{{ route('ra.email.settings',$b->id) }}">Settings &amp; staff</a>@endif</td></tr>
 @empty<tr><td colspan="4"><div class="empty"><b>No mailboxes connected yet</b>Connect the shop's email account (for example hello@yourshop.co.uk) using the IMAP and SMTP details from your email provider.</div></td></tr>@endforelse
 </tbody></table></div></div>
+@if($owner)@include('ra.business_email._guide', ['domain' => \App\Services\RaEmailManagement::verifiedDomains((int) auth()->user()->ra_shop_id)[0] ?? null, 'open' => $boxes->isEmpty()])@endif
 @if($owner && !($mgmt ?? false))<p class="tiny">Creating a brand new email address on your hosting from the POS is not available yet. Create it with your email provider first, then connect it here.</p>@endif
 @endsection

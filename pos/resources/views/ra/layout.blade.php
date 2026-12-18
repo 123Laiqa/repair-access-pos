@@ -503,6 +503,7 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
     });
 })();
 </script>
+@auth @include('ra.support_chat._widget') @endauth
 @if(config('ra_camera_scan.enabled'))
 <script src="{{ asset('js/ra-camera-scan.js') }}?v=1" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>
 @endif

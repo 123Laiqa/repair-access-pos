@@ -316,5 +316,6 @@ require __DIR__ . '/ra_giveaways.php';
 require __DIR__ . '/ra_starter_menus.php';
 require __DIR__ . '/ra_help_guides.php';
 require __DIR__ . '/ra_pos_updates.php';
+require __DIR__ . '/ra_support_chat.php';
 require __DIR__ . '/ra_accessories_theme.php';
 require __DIR__ . '/ra_trade_tracking.php';

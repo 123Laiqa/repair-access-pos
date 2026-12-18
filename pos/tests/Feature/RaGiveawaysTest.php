@@ -105,4 +105,28 @@ class RaGiveawaysTest extends TestCase
         $this->assertSame(4, DB::table('ra_giveaway_entries')->count());
         $this->assertTrue(RaGiveaways::isLocal('BB11', 'BB') && !RaGiveaways::isLocal('BBX1', 'BB'));
     }
+
+    public function test_website_banner_only_for_a_running_open_giveaway_while_switched_on(): void
+    {
+        $profile = fn () => \App\Http\Controllers\RaDedicatedStorefrontController::withWebsiteHome($this->shop, []);
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $row = ['ra_shop_id' => $this->shop, 'title' => 'Win a phone', 'prizes' => "Refurbished phone\n£50 voucher", 'local_winners' => 1, 'uk_winners' => 1,
+            'starts_at' => now()->subHour(), 'ends_at' => now()->addDay()] + $now;
+        $draft = DB::table('ra_giveaways')->insertGetId($row + ['public_token' => str_repeat('a', 32), 'status' => 'draft']);
+        $this->assertArrayNotHasKey('giveaway', $profile());
+        config(['ra_giveaways.enabled' => true]);
+        $this->assertArrayNotHasKey('giveaway', $profile()); // a draft is not shown
+        DB::table('ra_giveaways')->insert(['ra_shop_id' => $this->shop, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2)] + $row
+            + ['public_token' => str_repeat('b', 32), 'status' => 'open']);
+        $this->assertArrayNotHasKey('giveaway', $profile()); // not started yet
+        DB::table('ra_giveaways')->where('id', $draft)->update(['status' => 'open']);
+        $banner = $profile()['giveaway'];
+        $this->assertSame(['title' => 'Win a phone', 'prizes' => 'Refurbished phone £50 voucher', 'url' => '/giveaway/'.str_repeat('a', 32)],
+            array_intersect_key($banner, array_flip(['title', 'prizes', 'url'])));
+        // Another shop's giveaway never appears.
+        $other = DB::table('ra_shops')->insertGetId(['name' => 'Other', 'slug' => 'other-give', 'contact_email' => 'x@example.test', 'status' => 'approved'] + $now);
+        $this->assertArrayNotHasKey('giveaway', \App\Http\Controllers\RaDedicatedStorefrontController::withWebsiteHome($other, []));
+        config(['ra_giveaways.enabled' => false]);
+        $this->assertArrayNotHasKey('giveaway', $profile());
+    }
 }

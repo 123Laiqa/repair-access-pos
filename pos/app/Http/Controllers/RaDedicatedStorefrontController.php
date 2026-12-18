@@ -58,6 +58,10 @@ final class RaDedicatedStorefrontController extends Controller
         if (\App\Services\RaAccessoriesTheme::enabled()) {
             $profile['websiteAccessories'] = \App\Services\RaAccessoriesTheme::publicSettings($shop, request()->getHost());
         }
+        // Giveaways (RA_GIVEAWAYS): a banner linking to the entry page while one is open.
+        if (($giveaway = \App\Services\RaGiveaways::websiteBanner($shop)) !== null) {
+            $profile['giveaway'] = $giveaway;
+        }
         return $profile;
     }
 

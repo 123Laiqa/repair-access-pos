@@ -280,6 +280,21 @@ class RaEmailManagementTest extends TestCase
         $this->assertSame(['bookings@alpha-phones.test'], $prov->created);
     }
 
+    public function test_a_created_address_shows_its_password_once_and_the_form_suggests_pos(): void
+    {
+        $o = $this->s['a']['owner'];
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->s['a']['shop'], 'domain' => 'alpha-phones.test', 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($o)->get('/pos/email/new-address')->assertOk()->assertSee('value="pos"', false)->assertSee('Create address');
+        config(['ra_business_email.provisioning_enabled' => true]);
+        $this->app->instance(MailboxProvisioner::class, new FakeProvisioner());
+        $this->actingAs($o)->post('/pos/email/new-address', ['local_part' => 'pos', 'domain' => 'alpha-phones.test', 'idempotency_key' => str_repeat('p', 20)])
+            ->assertRedirect()->assertSessionHas('mailbox_created', ['address' => 'pos@alpha-phones.test', 'password' => 'Synthetic-pass-123']);
+        $this->actingAs($o)->withSession(['mailbox_created' => ['address' => 'pos@alpha-phones.test', 'password' => 'Synthetic-pass-123']])
+            ->get('/pos/email/new-address')->assertSee('data-mailbox-password', false)->assertSee('shown only once');
+        $this->actingAs($o)->get('/pos/email/new-address')->assertDontSee('Synthetic-pass-123');
+        $this->assertNull(DB::table('ra_email_provision_requests')->where('address', 'pos@alpha-phones.test')->value('last_error'));
+    }
+
     // ---- signatures -------------------------------------------------------------------------------------------
 
     public function test_signatures_are_per_person_per_mailbox_and_suggested_from_public_details_only(): void

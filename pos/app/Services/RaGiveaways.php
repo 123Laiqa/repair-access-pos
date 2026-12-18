@@ -147,6 +147,21 @@ class RaGiveaways
         DB::table('ra_giveaways')->where('id', $id)->where('status', 'open')->update(['status' => 'closed', 'ends_at' => now(), 'updated_at' => now()]);
     }
 
+    /**
+     * The website banner for the shop's current giveaway: only while the switch is on and a giveaway is open
+     * and running now. Title, a short prize line, the end date and the public entry page; nothing about entrants.
+     */
+    public static function websiteBanner(int $shop): ?array
+    {
+        if (!self::available()) return null;
+        $now = now();
+        $g = DB::table('ra_giveaways')->where('ra_shop_id', $shop)->where('status', 'open')
+            ->where('starts_at', '<=', $now)->where('ends_at', '>', $now)->orderBy('ends_at')->first();
+        if (!$g) return null;
+        return ['title' => (string) $g->title, 'prizes' => Str::limit(preg_replace('/\s+/', ' ', (string) $g->prizes), 160),
+            'endsAt' => Carbon::parse($g->ends_at)->timezone('Europe/London')->format('j F Y, H:i'), 'url' => '/giveaway/'.$g->public_token];
+    }
+
     /** Public page: only open giveaways (or closed ones, to say so) of this switch. */
     public static function byToken(string $token): ?object
     {

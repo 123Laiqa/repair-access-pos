@@ -15,8 +15,14 @@ return [
     'max_attachment_kb' => 10240,          // per file
     'max_total_attachment_kb' => 15360,    // per message
     'blocked_extensions' => ['exe', 'bat', 'cmd', 'com', 'scr', 'js', 'vbs', 'msi', 'ps1', 'jar', 'sh', 'apk', 'dll', 'hta', 'lnk'],
-    // Creating new mailboxes on the hosting account needs the hosting mapping and credentials: blocked.
-    'provisioning_enabled' => false,
+    // Creating new mailboxes on the shop's hosting account (WHM driver, server-only token). Off until the owner
+    // approves it for live; while off, requests are saved as "Waiting: not set up yet".
+    'provisioning_enabled' => (bool) env('RA_EMAIL_PROVISIONING_ENABLED', false),
+    // Mail server name for new mailboxes (IMAP/SMTP). Empty = mail.<domain>. Set to the hosting server's own name
+    // when mail.<domain> has no certificate.
+    'provision_mail_host' => env('RA_EMAIL_PROVISION_MAIL_HOST'),
+    // Mailbox size for new addresses, in MB.
+    'provision_quota_mb' => (int) env('RA_EMAIL_PROVISION_QUOTA_MB', 2048),
 
     // Email Management hub (17 Dec 2026 brief): templates, auto-replies, signatures, From selector and new-address
     // requests. Needs `enabled` as well. Off by default; while off, Business Email behaves exactly as before.
