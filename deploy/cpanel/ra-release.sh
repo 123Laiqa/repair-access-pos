@@ -82,6 +82,14 @@ status)
   pending "$L" "$R/database/migrations" > "$H/.ra-pend"
   echo "live database: release migrations not yet run ($(wc -l < "$H/.ra-pend")):"; sed 's/^/  /' "$H/.ra-pend"
   same_as_expected "$H/.ra-pend" && echo "PENDING_MATCHES_EXPECTED=yes" || echo "PENDING_MATCHES_EXPECTED=NO"; rm -f "$H/.ra-pend"
+  # Read-only: columns other than updated_at that the server rewrites on every row update
+  # (MariaDB gives the first NOT NULL TIMESTAMP "ON UPDATE CURRENT_TIMESTAMP" when explicit_defaults_for_timestamp is off).
+  mycnf "$L/.env" "$H/.rarel.cnf"
+  echo "explicit_defaults_for_timestamp: $(mysql --defaults-extra-file="$H/.rarel.cnf" -N -e 'SELECT @@explicit_defaults_for_timestamp')"
+  echo "auto-updating timestamp columns (not updated_at):"
+  mysql --defaults-extra-file="$H/.rarel.cnf" -N -e "SELECT CONCAT('  ',TABLE_NAME,'.',COLUMN_NAME) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA='$(envget DB_DATABASE "$L/.env")' AND LOWER(EXTRA) LIKE '%on update%' AND COLUMN_NAME<>'updated_at' ORDER BY 1"
+  rm -f "$H/.rarel.cnf"
   ;;
 
 rehearse)
