@@ -25,20 +25,32 @@
 .pg-msg{position:fixed;right:18px;bottom:18px;background:#111827;color:#fff;padding:10px 14px;border-radius:10px;font-size:13px;display:none;z-index:50}
 </style>
 <div class="pg">
-<div class="pg-head"><div><h1>Price grid</h1><p>Pick a device type and brand. Models are down the left, parts across the top. Click a cell, type, press Enter to save. Tab moves to the next cell.</p></div>
+<div class="pg-head"><div><h1>Price grid</h1><p>Pick a brand, then a device (as in SPT admin). Models are down the left, parts across the top. Click a cell, type, press Enter to save. Tab moves to the next cell.</p></div>
 @if($sync)<p class="pg-note">Changes also reach SPT admin and the SPT apps within 5 minutes (POS ⇄ SPT sync).</p>@endif</div>
 
 <form method="GET" class="pg-bar" action="{{ route('ra.price-grid') }}">
-<label>Device type<select name="type" onchange="this.form.brand.value='';this.form.submit()">@foreach($types as $id => $n)<option value="{{ $id }}" @selected($id == $type)>{{ $n }}</option>@endforeach</select></label>
-<label>Brand<select name="brand" onchange="this.form.submit()">@foreach($brands as $id => $n)<option value="{{ $id }}" @selected($id == $brand)>{{ $n }}</option>@endforeach</select></label>
-@if($series->isNotEmpty())<label>Device line<select name="series" onchange="this.form.submit()"><option value="">All</option>@foreach($series as $id => $n)<option value="{{ $id }}" @selected($id == $seriesId)>{{ $n }}</option>@endforeach</select></label>@endif
+<label>Brand<select name="brand" onchange="if(this.form.device)this.form.device.value='';this.form.submit()">@foreach($brands as $k => $n)<option value="{{ $k }}" @selected($k === $brandKey)>{{ $n }}</option>@endforeach</select></label>
+@if($series->isNotEmpty())<label>Device<select name="device" onchange="this.form.submit()">@foreach($series as $k => $s)<option value="{{ $k }}" @selected($k === $seriesKey)>{{ $s['name'] }}</option>@endforeach</select></label>@endif
 <label>Show<select name="show" onchange="this.form.submit()"><option value="till" @selected($mode === 'till')>Till price</option>@foreach($lists as $id => $n)<option value="list:{{ $id }}" @selected($mode === 'list:'.$id)>{{ $n }} price</option>@endforeach<option value="stock" @selected($mode === 'stock')>Stock</option></select></label>
+@if($mode !== 'stock')<label style="flex-direction:row;align-items:center;gap:6px;margin-top:14px"><input type="checkbox" name="empty" value="1" @checked($empty) onchange="this.form.submit()"> Only models with empty prices</label>@endif
 <label>Find a model<input name="q" value="{{ $q }}" placeholder="e.g. 15 Pro" aria-label="Find a model"></label>
 <button>Show</button>
 </form>
 
-@if($types->isEmpty())
-<p class="pg-note">No device types yet. Add models in the catalogue (or copy them from SPT) to fill the grid.</p>
+@if(session('error'))<div class="notice error" role="alert">{{ session('error') }}</div>@endif
+@if($zeroTill > 0)
+<div class="pg-bar" style="justify-content:space-between">
+<span class="pg-note" style="margin:0"><b>{{ number_format($zeroTill) }}</b> products have a £0.00 till price. Tick "Only models with empty prices" to find them.</span>
+@if(auth()->user()->ra_role === 'owner' && $lists->isNotEmpty())
+<form method="POST" action="{{ route('ra.price-grid.fill') }}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">@csrf
+<label>Fill £0.00 till prices from<select name="list_id">@foreach($lists as $id => $n)<option value="{{ $id }}">{{ $n }} price</option>@endforeach</select></label>
+<label style="flex-direction:row;align-items:center;gap:6px;margin-top:14px"><input type="checkbox" name="confirm" value="1" required> Only £0.00 ones, with a price in that list</label>
+<button>Fill</button></form>
+@endif
+</div>
+@endif
+@if($brands->isEmpty())
+<p class="pg-note">No brands yet. Add models in the catalogue (or copy them from SPT) to fill the grid.</p>
 @elseif(empty($models->items()))
 <p class="pg-note">No models for this choice.</p>
 @else
@@ -58,6 +70,18 @@
 @endforeach
 </tbody></table></div>
 <div style="margin-top:10px">{{ $models->links() }}</div>
+<details class="pg-bar" style="display:block" @if($errors->any()) open @endif><summary style="cursor:pointer;font-weight:700">Add a part to a model</summary>
+<form method="POST" action="{{ route('ra.price-grid.add') }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">@csrf
+<label>Model<select name="device_id">@foreach($models->items() as $m)<option value="{{ $m->id }}" @selected(old('device_id') == $m->id)>{{ $m->model }}</option>@endforeach</select></label>
+<label>Part<input name="part" value="{{ old('part') }}" placeholder="e.g. Screen" required maxlength="60"></label>
+<label>SKU<input name="sku" value="{{ old('sku') }}" required maxlength="100"></label>
+<label>Category<select name="category"><option>Parts</option><option @selected(old('category') === 'Display')>Display</option></select></label>
+<label>Till price £<input name="price" value="{{ old('price') }}" inputmode="decimal" placeholder="0.00" style="width:90px"></label>
+<label>Stock<input name="stock" value="{{ old('stock', 0) }}" inputmode="numeric" style="width:70px"></label>
+@if($sync)<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="to_spt" value="1"> Also add to SPT (SPT tells every app user about a new product)</label>@endif
+<button>Add part</button></form>
+<p class="pg-note">Added to the POS only, unless you tick "Also add to SPT".</p>
+</details>
 @endif
 </div>
 <div class="pg-msg" id="pgMsg" role="status"></div>
