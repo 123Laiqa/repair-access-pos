@@ -58,7 +58,13 @@ class RaSoundAlertsTest extends TestCase
         $this->actingAs($this->owner)->get('/pos/account/sounds')->assertNotFound();
         $this->actingAs($this->owner)->get('/pos/settings/sounds')->assertNotFound();
         $page = $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk();
-        $page->assertDontSee('data-ra-sound=', false)->assertSee('data-order-sound class=', false);
+        // Without website order alerts there is no order poller, so no order-sound toggle either.
+        $page->assertDontSee('data-ra-sound=', false)->assertDontSee('data-order-sound class=', false);
+        foreach (['retail-website', 'website-order-alerts'] as $f) {
+            DB::table('ra_feature_entitlements')->insertOrIgnore(['plan_id' => \App\Support\RaShopFeatures::DEFAULT_PLAN, 'feature' => $f]);
+        }
+        $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()
+            ->assertDontSee('data-ra-sound=', false)->assertSee('data-order-sound class=', false);
     }
 
     public function test_first_check_plays_no_backlog_then_each_new_event_has_a_stable_id(): void
