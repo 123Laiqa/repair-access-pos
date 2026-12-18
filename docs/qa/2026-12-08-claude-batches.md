@@ -126,3 +126,12 @@ Rollback: revert the merge; no migration and no data change. Theme Store stays o
 - Tests: RaThemeDesignsTest updated (40 designs, group counts, a premium tier/price test). Theme tests: 34 passed. Full suite: 2475 passed.
 - Local browser: all nine demos load with no page errors. Each shows its own section tabs. A contact sheet was reviewed.
 - Rollback: delete the nine folders, or revert the merge. No migration, no switch change.
+
+## PR 136 (18 Dec 2026): theme purchases closed on live, and a whitelisted switches action
+
+- The owner asked to turn on the themes and live chat on live. On live, the Theme Store and theme shop switches were already on but `RA_THEMES_ENABLED` was off. The theme gateway was unset, which means the *simulated* gateway, so a shop could have "paid" on a test page and received a licence.
+- New `RA_THEME_GATEWAY=off`: `RaThemeStore::purchasesClosed()` refuses any checkout with a total above £0 before a hold or order is made. The use page shows "Theme purchases open soon" with a preview link and no payment button. Super Admin licence grants and free switches still install.
+- `deploy/cpanel/ra-release.sh` has a new `switches` action. It accepts only `RA_THEMES_ENABLED`, `RA_LIVE_CHAT_ENABLED` and `RA_SUPPORT_CHAT_ENABLED` (true/false) and `RA_THEME_GATEWAY=off`. Any other name or value stops the action with nothing changed. A dated `.env` copy is kept and restored if the smoke test fails. Tested locally with a fake `.env`: allowed set applied; live payments, `stripe` and injected values refused.
+- Live chat stays off for every shop until that shop turns it on in its Live Chat settings. AI replies stay off (`RA_LIVE_CHAT_AI_AVAILABLE` is not touched).
+- Tests: RaThemeStoreTest +1 (14 passed).
+- Rollback: restore the `.env` copy named in the log, or run `switches` with the earlier values.
