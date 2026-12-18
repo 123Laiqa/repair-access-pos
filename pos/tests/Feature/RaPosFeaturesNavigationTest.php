@@ -159,6 +159,14 @@ class RaPosFeaturesNavigationTest extends TestCase
         $this->actingAs($this->cashier)->get('/pos/repairs/fast/new')->assertOk()->assertDontSee('Manage Repair Prices');
     }
 
+    public function test_booking_asks_a_new_shop_to_set_up_devices_first(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/repairs/fast/new')->assertOk()
+            ->assertSee('Set up your devices first')->assertSee(route('ra.catalog2.library'), false);
+        $this->actingAs($this->cashier)->get('/pos/repairs/fast/new')->assertOk()
+            ->assertSee('Ask a manager or the owner')->assertDontSee(route('ra.catalog2.library'), false);
+    }
+
     public function test_catalogue_shows_connected_separately_from_on(): void
     {
         $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()
