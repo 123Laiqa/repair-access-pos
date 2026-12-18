@@ -140,3 +140,51 @@ Rollback: revert the merge; no migration and no data change. Theme Store stays o
 
 - Live `switches` run (log `ra-release-20261218-002549-switches.log`) set `RA_THEME_GATEWAY=off`, `RA_THEMES_ENABLED=true`, `RA_LIVE_CHAT_ENABLED=true` and `RA_SUPPORT_CHAT_ENABLED=true`. Smoke test same as the last release (the main domain answers 404 from the app because it is served by the separate website). `.env` copy: `~/backups/env-20261218-002549`.
 - The theme demos still answered 404: the portal split serves `/theme-demo/*` and `/storefront-preview/*` only with `RA_THEME_PAGES_ON_PORTAL_HOSTS=true`. Added that name (true/false) to the allowed switches.
+
+## PR 138 (18 Dec 2026): POS UX batch from the owner's live walkthrough
+
+The owner's requests (18 Dec, after logging in to the live POS):
+- improve the UI/UX;
+- add Manage features and a Mailbox to the sidebar;
+- let shops create and use business email (cPanel), with instructions and a default `pos@` address;
+- make Website Management a few steps the shop can follow, with optional steps it can skip;
+- improve the Stock In, Stock Out and Book Repair cards.
+
+What changed:
+- **Sidebar (starter menu):**
+  - **Mailbox** appears when Business Email is on and the user can use a mailbox.
+  - **Manage features** appears for the owner, not during a support session.
+  - Both sit just above Settings, and the Settings page no longer lists them twice.
+- **Mailbox:**
+  - new `WhmMailboxProvisioner`. It creates `name@shop-domain` inside the reseller-owned cPanel account that hosts the shop's verified domain, using the WHM driver's server-only token.
+  - Only the `Email::list_pops` and `Email::add_pop` calls are used. It never deletes, edits or reads an existing mailbox. An address that already exists is reported, not recreated, and another reseller's domain is refused.
+  - The password is 20 random characters, stored encrypted by the POS connection and shown to the owner once.
+  - The form suggests `pos` for a shop's first address.
+  - A "How to create and use your business email" guide on the Mailboxes and new-address pages gives the steps and the IMAP/SMTP settings.
+  - Off unless `RA_EMAIL_PROVISIONING_ENABLED=true` and `RA_HOSTING_DRIVER=whm` with the WHM settings. Until then requests are saved as "Waiting: not set up yet", as before.
+- **Website Management:**
+  - opens as **Set up your website**: 10 ordered steps, a progress bar, Mark as done, Skip for now (optional steps only) and Reopen.
+  - A saved website domain counts as done automatically.
+  - "All settings" keeps the earlier page.
+  - New table `ra_website_setup_steps` (additive migration `2026_12_18_090000`). Each change is audited. Owner only, per shop.
+  - Switch `RA_WEBSITE_SETUP_STEPS` (default on); off shows the earlier page.
+- **Overview cards:**
+  - Stock In, Stock Out and Book Repair redesigned with line icons, a coloured header strip, a visible start button, quick links (Inventory/Products, Customers, Repair tickets) and a hover lift. Reduced motion is respected.
+  - Permissions, disabled reasons and active-branch links are unchanged. The Book Repair wording no longer says "walk-in".
+- **Release switches:** `RA_BUSINESS_EMAIL_ENABLED` and `RA_EMAIL_MANAGEMENT_ENABLED` (true/false) added. Mailbox creation (`RA_EMAIL_PROVISIONING_ENABLED`) is deliberately not on that list.
+- **Not found:** `pos@phonelabsburnley.co.uk` does not exist on the phonelabs cPanel (read-only list of addresses). `phonelabs.co.uk` is on another cPanel account that this session has no token for.
+
+Tests:
+- new RaWhmMailboxProvisionerTest (3) and RaWebsiteSetupStepsTest (3);
+- RaStarterMenusTest +1, RaEmailManagementTest +1;
+- navigation test uses `?view=all`;
+- full suite: 2484 passed.
+
+Local browser checks:
+- sidebar shows Overview, Checkout, Repairs, Stock, Website Management, Marketing, Mailbox, Manage features, Settings;
+- the overview (desktop and phone), setup steps, Mailboxes guide and new-address pages render with no page errors.
+
+Rollback:
+- revert the merge;
+- `RA_WEBSITE_SETUP_STEPS=false` restores the earlier Website Management page;
+- the new table can stay, or be dropped by the migration's down().

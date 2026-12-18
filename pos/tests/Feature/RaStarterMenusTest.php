@@ -69,7 +69,23 @@ class RaStarterMenusTest extends TestCase
     {
         [$shop, $owner] = $this->shop('Parts Trade', 'trade', true);
         $items = array_column(RaStarterMenus::topItems($owner, false), 'label');
-        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Website Management', 'Marketing', 'Settings'], $items);
+        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Website Management', 'Marketing', 'Manage features', 'Settings'], $items);
+    }
+
+    public function test_mailbox_and_manage_features_have_their_own_sidebar_buttons(): void
+    {
+        // Owner, 18 Dec 2026: Manage features and Mailbox as sidebar buttons, not hidden under Settings.
+        [$shop, $owner] = $this->shop('New Phones', 'retail', true);
+        $this->assertNotContains('Mailbox', array_column(RaStarterMenus::topItems($owner, false), 'label'), 'Business Email off: no Mailbox button');
+        config(['ra_business_email.enabled' => true]);
+        $labels = array_column(RaStarterMenus::topItems($owner, false), 'label');
+        $this->assertSame(['Mailbox', 'Manage features', 'Settings'], array_slice($labels, -3));
+        $nav = $this->sidebar($this->actingAs($owner)->get('/pos')->assertOk()->getContent());
+        $this->assertStringContainsString('</span> Mailbox</a>', $nav);
+        $this->assertStringContainsString('</span> Manage features</a>', $nav);
+        $settings = $this->actingAs($owner)->get('/pos/menu/settings')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($settings, '/pos/manage-features"'), 'in the sidebar only, not listed again on the Settings page');
+        $this->actingAs($owner)->get('/pos/email')->assertOk()->assertSee('How to create and use your business email');
     }
 
     public function test_owner_can_switch_to_the_full_sidebar_and_back(): void

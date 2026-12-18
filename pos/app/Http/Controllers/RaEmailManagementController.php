@@ -171,7 +171,9 @@ final class RaEmailManagementController extends Controller
             'failed' => 'The address could not be created: '.$req->last_error.' You can try again.',
             default => 'Your request is saved.',
         };
-        return redirect()->route('ra.email.new-address')->with('message', $msg);
+        $back = redirect()->route('ra.email.new-address')->with('message', $msg);
+        // The new mailbox's password is shown once on the next page so the owner can use it on a phone or computer.
+        return $this->mgmt->createdPassword !== null ? $back->with('mailbox_created', ['address' => $req->address, 'password' => $this->mgmt->createdPassword]) : $back;
     }
 
     public function retryAddress(Request $r, int $id)
