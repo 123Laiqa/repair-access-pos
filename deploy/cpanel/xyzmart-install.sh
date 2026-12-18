@@ -1,7 +1,7 @@
 #!/bin/bash
 # Theme Store TEST install on the xyzmart cPanel account (plan: docs/ops/xyzmart-theme-store-test.md).
 # Run by cPanel Git deployment on the xyzmart account only. It never touches the Burnley POS.
-# Action comes from ~/themestore-control/action: probe | install | status.
+# Action comes from ~/themestore-control/action: probe | install | status | check.
 #   probe   - prints PHP / composer / uapi / disk facts, changes nothing.
 #   install - copies the app to ~/themestore-test, composer install, creates the test database and
 #             user on first run (password generated here and written only to the server .env),
@@ -44,6 +44,14 @@ status)
   [ -f "$T/pos/.env" ] || { echo "FAIL not installed"; exit 1; }
   grep -E '^(APP_ENV|APP_URL|RA_[A-Z_]+)=' "$T/pos/.env" | grep -vE 'KEY|TOKEN|SECRET|PASSWORD'
   echo "END status"; exit 0 ;;
+check)
+  # Fetch the test pages from the server itself (status codes only).
+  for u in https://themestore.xyzmart.shop/ https://themestore.xyzmart.shop/login https://themestore.xyzmart.shop/theme-demo/aurora-repair/1.0.0 \
+           https://aurora-repair.demo.xyzmart.shop/ https://demo-phone-repairs.sites.xyzmart.shop/; do
+    echo "$u $(curl -s -o /dev/null -m 30 -w '%{http_code} ssl=%{ssl_verify_result} %{redirect_url}' "$u")"
+  done
+  tail -n 5 "$T/pos/storage/logs/laravel.log" 2>/dev/null | cut -c1-300
+  echo "END check"; exit 0 ;;
 install) ;;
 *) echo "FAIL unknown action '$ACTION'"; exit 1 ;;
 esac
