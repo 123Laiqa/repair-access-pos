@@ -1,0 +1,24 @@
+{
+    "slug": "gadget-hub",
+    "name": "Gadget Hub",
+    "description": "Busy, accessories-first trade store with Phones and Phone Parts tabs: wide device search, charcoal category bar, red device finder and a phone condition guide.",
+    "category": "trade",
+    "version": "1.0.0",
+    "contract": "ra-storefront-v1",
+    "template": "index.html",
+    "status": "packaging",
+    "feature": "spt_trade_designs",
+    "source": "SPT Manchester design set, Dec 2026 (Mobile Fun style). Design source: tools/storefront-themes/spt-designs/themes/mobilefun",
+    "filters": [
+        "trade_website",
+        "trade_parts",
+        "trade_devices",
+        "accessories_parts",
+        "all_in_one"
+    ],
+    "sections": [
+        "accessories",
+        "phones",
+        "parts"
+    ]
+}

@@ -1,0 +1,8 @@
+{
+  "slug": "sentrix",
+  "name": "Wholesale Pro",
+  "inspiredBy": "MobileSentrix UK",
+  "testweb": "testweb3",
+  "fonts": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap",
+  "description": "Dense, deep-blue wholesale layout with a brand mega-menu, shop-by-device tiles and trade sign-in front and centre."
+}

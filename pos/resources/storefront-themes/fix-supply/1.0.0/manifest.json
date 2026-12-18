@@ -1,0 +1,21 @@
+{
+    "slug": "fix-supply",
+    "name": "Fix Supply",
+    "description": "Repair-bench trade store: steel-blue on light grey, big condensed headlines, round category icons, blue section bands and green add buttons.",
+    "category": "trade",
+    "version": "1.0.0",
+    "contract": "ra-storefront-v1",
+    "template": "index.html",
+    "status": "packaging",
+    "feature": "spt_trade_designs",
+    "source": "SPT Manchester design set, Dec 2026 (Replace Base style). Design source: tools/storefront-themes/spt-designs/themes/replacebase",
+    "filters": [
+        "trade_website",
+        "trade_parts",
+        "accessories_parts"
+    ],
+    "sections": [
+        "parts",
+        "accessories"
+    ]
+}

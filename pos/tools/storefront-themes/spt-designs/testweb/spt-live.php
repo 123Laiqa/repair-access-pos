@@ -1,0 +1,119 @@
+<?php
+// SPT test websites (testweb2-6.sptmanchester.co.uk): SPT's real catalogue for the design engine, as JavaScript
+// (window.SPT_LIVE). Read-only: it only reads SPT's public /website/catalog endpoints, the same ones
+// sptmanchester.co.uk uses, server side (no change to SPT's server). It never signs in, orders, pays or sends messages.
+// The section switches (Parts, Accessories, Phones) come from spt-sections.json, which the SPT admin sets in the POS.
+// Cached for 5 minutes; if SPT is briefly unreachable the last good copy is served.
+declare(strict_types=1);
+header('Content-Type: application/javascript; charset=utf-8');
+header('X-Robots-Tag: noindex');
+header('Cache-Control: public, max-age=120');
+
+const SPT_API = 'https://backend.sptmanchester.co.uk/api/website/catalog/';
+$cacheDir = __DIR__ . '/.spt-cache';
+if (!is_dir($cacheDir)) @mkdir($cacheDir, 0700);
+if (!is_file($cacheDir . '/.htaccess')) @file_put_contents($cacheDir . '/.htaccess', "Require all denied\n");
+
+// The finished script is kept for 5 minutes. After that the old copy is sent straight away and refreshed after the
+// visitor has it (SPT's catalogue can take ~15 seconds), so nobody waits on SPT unless there is no copy at all.
+$out = $cacheDir . '/spt-live.js';
+$swFile = __DIR__ . '/spt-sections.json';
+$background = false;
+$fresh = is_file($out) && filemtime($out) > time() - 300 && (!is_file($swFile) || filemtime($swFile) <= filemtime($out));
+if (is_file($out)) {
+    readfile($out);
+    if ($fresh) exit;
+    if (function_exists('litespeed_finish_request')) litespeed_finish_request();
+    elseif (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+    else exit;   // cannot refresh in the background here: keep the old copy until a request that can
+    $background = true;   // the visitor already has the old copy
+}
+
+function spt_get(string $path, string $cacheDir): ?array
+{
+    $file = $cacheDir . '/' . preg_replace('/[^a-z0-9-]/', '', $path) . '.json';
+    if (is_file($file) && filemtime($file) > time() - 60) return json_decode((string) file_get_contents($file), true);
+    $ch = curl_init(SPT_API . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Origin: https://sptmanchester.co.uk'], CURLOPT_USERAGENT => 'SPT-test-website/1.0']);
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $j = ($body !== false && $code >= 200 && $code < 300) ? json_decode((string) $body, true) : null;
+    if (is_array($j) && isset($j['data']) && is_array($j['data'])) { @file_put_contents($file, $body, LOCK_EX); return $j; }
+    return is_file($file) ? json_decode((string) file_get_contents($file), true) : null;   // last good copy
+}
+function slug(string $s): string { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($s)), '-'); }
+function clip(?string $s, int $n): string { $s = trim((string) $s); return mb_strlen($s) > $n ? mb_substr($s, 0, $n - 1) . '…' : $s; }
+
+$brandsJ = spt_get('brands', $cacheDir); $modelsJ = spt_get('models', $cacheDir);
+$productsJ = spt_get('products', $cacheDir); $accCatsJ = spt_get('accessory-categories', $cacheDir); $accJ = spt_get('accessories', $cacheDir);
+if (!$brandsJ || !$modelsJ || !$productsJ) { if (!$background) echo "window.SPT_LIVE = null; /* SPT catalogue not reachable */\n"; exit; }
+
+$brands = []; $brandId = [];
+foreach ($brandsJ['data'] as $b) {
+    if (($b['isActive'] ?? true) === false) continue;
+    $id = slug((string) $b['name']); $brandId[(string) $b['_id']] = $id;
+    $brands[] = ['id' => $id, 'name' => (string) $b['name'], 'order' => (int) ($b['order'] ?? 0)];
+}
+usort($brands, fn ($a, $b) => $a['order'] <=> $b['order']);
+
+$models = []; $modelId = []; $taken = [];
+foreach ($modelsJ['data'] as $m) {
+    if (($m['isActive'] ?? true) === false) continue;
+    $bid = $brandId[(string) ($m['brand']['_id'] ?? '')] ?? null;
+    if (!$bid) continue;
+    $id = slug((string) $m['name']); if ($bid === 'samsung' && !str_starts_with($id, 'galaxy')) $id = 'galaxy-' . $id;
+    if ($bid === 'google' && !str_starts_with($id, 'pixel')) $id = 'pixel-' . $id;
+    $base = $id; $i = 2; while (isset($taken[$id])) $id = $base . '-' . $i++;
+    $taken[$id] = true; $modelId[(string) $m['_id']] = $id;
+    $models[] = ['id' => $id, 'brand' => $bid, 'name' => (string) $m['name'], 'year' => (int) ($m['releaseYear'] ?? 0), 'order' => (int) ($m['order'] ?? 0)];
+}
+
+$partCats = ['Display' => ['id' => 'screens', 'name' => 'Screens & LCDs', 'short' => 'SCR', 'icon' => 'screen'],
+    'Parts' => ['id' => 'other-parts', 'name' => 'Parts', 'short' => 'PRT', 'icon' => 'tool']];
+$usedCats = []; $products = []; $pid = [];
+foreach ($productsJ['data'] as $p) {
+    if (($p['isActive'] ?? true) === false) continue;
+    $cat = $partCats[(string) ($p['category'] ?? '')] ?? $partCats['Parts']; $usedCats[$cat['id']] = $cat;
+    $mid = $modelId[(string) ($p['model']['_id'] ?? '')] ?? null;
+    $id = ($cat['id'] === 'screens' ? 'scr-' : 'prt-') . ($mid ?? slug((string) $p['sku']));
+    $base = $id; $i = 2; while (isset($pid[$id])) $id = $base . '-' . $i++; $pid[$id] = true;
+    $img = array_values(array_filter((array) ($p['images'] ?? []), fn ($u) => is_string($u) && str_starts_with($u, 'https://ik.imagekit.io/')));
+    // SPT names a part by its grade only ("Crown Soft OLED 1:1 Size"): lead with the model so the title says what it fits.
+    $pname = trim((string) $p['name']); $mname = trim((string) ($p['model']['name'] ?? ''));
+    if ($mname !== '' && stripos($pname, $mname) === false) $pname = $mname . ' ' . $pname;
+    $specs = [];
+    foreach ((array) ($p['specifications'] ?? []) as $k => $v) if (is_scalar($v) && count($specs) < 8) $specs[clip((string) $k, 40)] = clip((string) $v, 80);
+    $products[] = ['id' => $id, 'dept' => 'parts', 'category' => $cat['id'], 'models' => $mid ? [$mid] : [], 'name' => clip($pname, 120),
+        'baseSku' => (string) $p['sku'], 'desc' => clip((string) ($p['description'] ?? ''), 900), 'specs' => (object) $specs, 'images' => array_slice($img, 0, 3),
+        'variants' => [['sku' => (string) $p['sku'], 'grade' => 'Standard', 'basePrice' => (float) ($p['defaultWebPrice'] ?? 0), 'stock' => max(0, (int) ($p['stock'] ?? 0))]]];
+}
+
+$accCats = []; $accCatId = [];
+foreach ((array) ($accCatsJ['data'] ?? []) as $c) {
+    $id = slug((string) $c['name']); $accCatId[(string) $c['_id']] = $id;
+    $accCats[] = ['id' => $id, 'name' => (string) $c['name'], 'icon' => 'box', 'tint' => '#8B5CF6'];
+}
+foreach ((array) ($accJ['data'] ?? []) as $a) {
+    if (($a['isActive'] ?? true) === false) continue;
+    $cid = $accCatId[(string) ($a['categoryId']['_id'] ?? $a['categoryId'] ?? '')] ?? null; if (!$cid) continue;
+    $id = 'acc-' . slug((string) $a['sku']); if (isset($pid[$id])) continue; $pid[$id] = true;
+    $price = (float) ($a['defaultWebPrice'] ?? $a['price']['standard'] ?? 0);
+    $products[] = ['id' => $id, 'dept' => 'accessories', 'category' => $cid, 'models' => [], 'name' => clip((string) $a['name'], 120), 'baseSku' => (string) $a['sku'],
+        'desc' => clip((string) ($a['description'] ?? ''), 900), 'specs' => (object) [], 'images' => array_slice(array_values(array_filter((array) ($a['images'] ?? []), 'is_string')), 0, 3),
+        'variants' => [['sku' => (string) $a['sku'], 'grade' => 'Standard', 'basePrice' => $price, 'stock' => max(0, (int) ($a['stock'] ?? 0))]]];
+}
+
+// Section switches from the SPT admin (POS). Until set: Parts on, Accessories on when SPT has any, Phones off (no handsets yet).
+$hasAcc = count(array_filter($products, fn ($p) => $p['dept'] === 'accessories')) > 0;
+$sections = ['parts' => true, 'accessories' => $hasAcc, 'phones' => false];
+$sw = @json_decode((string) @file_get_contents(__DIR__ . '/spt-sections.json'), true);
+if (is_array($sw)) foreach (['parts', 'accessories', 'phones'] as $k) if (array_key_exists($k, $sw)) $sections[$k] = (bool) $sw[$k];
+
+$live = ['data' => ['brands' => array_map(fn ($b) => ['id' => $b['id'], 'name' => $b['name']], $brands), 'models' => $models,
+    'partCategories' => array_values($usedCats ?: [$partCats['Display']]), 'accessoryCategories' => $accCats, 'phoneCategories' => [], 'products' => $products],
+    'sections' => $sections, 'source' => 'sptmanchester.co.uk', 'at' => gmdate('c')];
+$js = 'window.SPT_LIVE = ' . json_encode($live, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
+@file_put_contents($out . '.tmp', $js, LOCK_EX) && @rename($out . '.tmp', $out);
+if (!$background) echo $js;

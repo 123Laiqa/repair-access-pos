@@ -1,0 +1,2695 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPT Manchester · Wholesale Pro design (preview)</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap">
+  
+  <style>
+/* SPT trade preview — brand tokens taken from sptmanchester.co.uk */
+:root {
+  --navy-950: #06111F;
+  --navy-900: #0F172A;
+  --navy-800: #10192E;
+  --navy-700: #0F1E33;
+  --blue: #2563EB;
+  --blue-700: #1D4ED8;
+  --cyan: #06B6D4;
+  --sky: #38BDF8;
+  --violet: #8B5CF6;
+  --pink: #EC4899;
+  --green: #059669;
+  --amber: #D97706;
+  --red: #DC2626;
+  --ink: #0F172A;
+  --ink-2: #334155;
+  --muted: #64748B;
+  --line: #E2E8F0;
+  --line-2: #CBD5E1;
+  --bg: #F4F7FB;
+  --card: #FFFFFF;
+  --tint-blue: #EFF6FF;
+  --radius: 10px;
+  --font: "Inter", "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-logo: "Space Grotesk", "Inter", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 16px rgba(15, 23, 42, .06);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--bg); font-size: 15px; line-height: 1.5; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2, h3, h4 { line-height: 1.2; margin: 0 0 .5em; letter-spacing: -.01em; }
+h1 { font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 800; }
+h2 { font-size: 1.25rem; font-weight: 750; }
+h3 { font-size: 1.02rem; font-weight: 700; }
+code, .mono { font-family: var(--mono); }
+input, select, textarea, button { font: inherit; color: inherit; }
+.ic { width: 18px; height: 18px; flex: none; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+.wrap.narrow { max-width: 920px; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.center { text-align: center; justify-content: center; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 8px; top: 8px; z-index: 99; background: #fff; padding: 8px 12px; }
+main { min-height: 60vh; padding-bottom: 48px; }
+:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+
+/* ---------- buttons & inputs ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line-2); background: #fff; font-weight: 650; cursor: pointer; color: var(--ink); text-decoration: none !important; transition: background .15s, border-color .15s, transform .05s; }
+.btn:hover { border-color: var(--blue); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.primary:hover { background: var(--blue-700); }
+.btn.ghost { background: transparent; }
+.btn.sm { padding: 7px 12px; font-size: .88rem; }
+.btn.block { display: flex; width: 100%; margin-top: 10px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.link { background: none; border: 0; color: var(--blue); cursor: pointer; padding: 0; font-weight: 600; font-size: .85rem; }
+.link.danger { color: var(--red); }
+.icon-btn { background: none; border: 0; cursor: pointer; color: var(--muted); padding: 6px; border-radius: 6px; }
+.icon-btn:hover { background: var(--bg); color: var(--red); }
+input:not([type=radio]):not([type=checkbox]), select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); }
+label { display: block; font-size: .85rem; font-weight: 600; color: var(--ink-2); margin-bottom: 10px; }
+label > input, label > select, label > textarea { margin-top: 4px; font-weight: 400; }
+label.check, label.radio { display: flex; gap: 8px; align-items: center; font-weight: 500; margin: 6px 0; cursor: pointer; }
+.qty { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; background: #fff; }
+.qty button { border: 0; background: var(--bg); width: 30px; cursor: pointer; font-weight: 700; }
+.qty input { width: 48px !important; border: 0 !important; text-align: center; padding: 6px 2px !important; border-radius: 0 !important; -moz-appearance: textfield; }
+.qty input::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+/* ---------- header ---------- */
+.topbar { background: var(--navy-950); color: #94A3B8; font-size: .8rem; }
+.topbar .wrap { display: flex; gap: 20px; align-items: center; height: 34px; }
+.topbar .ic { width: 15px; height: 15px; vertical-align: -3px; margin-right: 4px; color: var(--sky); }
+.preview-flag { margin-left: auto; color: #FDE68A; font-weight: 700; letter-spacing: .04em; font-size: .72rem; border: 1px solid rgba(253, 230, 138, .35); padding: 2px 8px; border-radius: 99px; }
+.mainbar { background: var(--navy-900); color: #fff; }
+.mainbar .wrap { display: grid; grid-template-columns: auto auto 1fr auto; gap: 20px; align-items: center; padding-top: 14px; padding-bottom: 14px; }
+.logo { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none !important; }
+.logo .mark { font-family: var(--font-logo); font-weight: 700; font-size: 1.35rem; letter-spacing: -.02em; padding: 5px 9px; border-radius: 9px; background: linear-gradient(135deg, var(--blue), var(--cyan)); color: #fff; }
+.logo .word { font-weight: 750; font-size: .95rem; line-height: 1.1; }
+.logo .word small { display: block; color: #94A3B8; font-weight: 500; font-size: .74rem; }
+#site-footer .logo { color: var(--ink); }
+.dept-tabs { display: flex; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .1); padding: 4px; border-radius: 11px; }
+.dept-tabs a { display: flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 8px; color: #CBD5E1; font-weight: 650; text-decoration: none; font-size: .92rem; }
+.dept-tabs a .ic { width: 16px; height: 16px; }
+.dept-tabs a.on { background: #fff; color: var(--navy-900); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+body[data-dept=accessories] .dept-tabs a.on { background: linear-gradient(135deg, var(--violet), var(--pink)); color: #fff; }
+.search { position: relative; display: flex; align-items: center; background: #fff; border-radius: 999px; padding: 4px 4px 4px 6px; box-shadow: 0 0 0 3px rgba(56, 189, 248, .0); transition: box-shadow .15s; }
+.search:focus-within { box-shadow: 0 0 0 3px rgba(56, 189, 248, .45); }
+.search .scope { flex: none; background: var(--tint-blue); color: var(--blue); font-weight: 700; font-size: .78rem; padding: 6px 10px; border-radius: 999px; }
+body[data-dept=accessories] .search .scope { background: #F5F3FF; color: var(--violet); }
+.search input { border: 0 !important; box-shadow: none !important; padding: 10px 12px !important; color: var(--ink); background: transparent !important; min-width: 0; }
+.search .go { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--blue); color: #fff; display: grid; place-items: center; cursor: pointer; }
+body[data-dept=accessories] .search .go { background: linear-gradient(135deg, var(--violet), var(--pink)); }
+.suggest { position: absolute; top: calc(100% + 8px); left: 0; right: 0; background: #fff; color: var(--ink); border-radius: 14px; box-shadow: 0 20px 50px rgba(2, 6, 23, .3); padding: 8px; z-index: 50; max-height: 70vh; overflow: auto; }
+.sg-group h6 { margin: 8px 10px 4px; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.sg { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; color: var(--ink); text-decoration: none !important; }
+.sg:hover, .sg.on { background: var(--tint-blue); }
+.sg span { flex: 1; font-weight: 550; }
+.sg em { font-style: normal; font-size: .78rem; color: var(--muted); }
+.sg code { font-size: .75rem; color: var(--muted); }
+.sg .ic { color: var(--blue); }
+.sg-empty { padding: 14px; color: var(--muted); font-size: .9rem; }
+.actions { display: flex; align-items: center; gap: 8px; }
+.acct, .basket { display: flex; align-items: center; gap: 8px; color: #fff; padding: 8px 10px; border-radius: 9px; text-decoration: none !important; }
+.acct:hover, .basket:hover { background: rgba(255, 255, 255, .08); }
+.acct span { line-height: 1.15; max-width: 170px; }
+.acct b { display: block; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acct small { color: #7DD3FC; font-size: .74rem; }
+.basket { position: relative; font-weight: 650; }
+.basket i { position: absolute; top: 1px; left: 22px; background: var(--cyan); color: var(--navy-950); font-style: normal; font-size: .7rem; font-weight: 800; min-width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; padding: 0 4px; }
+.catbar { background: #fff; border-bottom: 1px solid var(--line); }
+.catbar .wrap { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.catbar a { display: flex; align-items: center; gap: 7px; padding: 12px 12px; white-space: nowrap; color: var(--ink-2); font-weight: 600; font-size: .88rem; border-bottom: 2px solid transparent; text-decoration: none; }
+.catbar a .ic { width: 16px; height: 16px; color: var(--muted); }
+.catbar a:hover { color: var(--blue); border-bottom-color: var(--blue); }
+.catbar a.qo { margin-left: auto; color: var(--blue); }
+body[data-dept=accessories] .catbar a:hover { color: var(--violet); border-bottom-color: var(--violet); }
+
+/* ---------- common blocks ---------- */
+.section { margin-top: 36px; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.sec-head h2 { margin: 0; }
+.sec-head a { display: flex; align-items: center; gap: 2px; font-weight: 650; font-size: .9rem; }
+.sec-head a .ic { width: 15px; }
+.eyebrow { text-transform: uppercase; letter-spacing: .14em; font-size: .74rem; font-weight: 800; color: var(--cyan); margin: 0 0 10px; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); }
+.notice { display: flex; gap: 10px; align-items: flex-start; background: var(--tint-blue); border: 1px solid #BFDBFE; color: #1E3A8A; border-radius: 10px; padding: 12px 14px; margin: 14px 0; font-size: .9rem; }
+.notice.preview { background: #FFFBEB; border-color: #FDE68A; color: #78350F; }
+.crumbs { display: flex; align-items: center; gap: 4px; font-size: .82rem; color: var(--muted); padding: 16px 0 6px; flex-wrap: wrap; }
+.crumbs .ic { width: 13px; height: 13px; }
+.crumbs a { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 650; padding: 3px 8px; border-radius: 6px; background: var(--bg); color: var(--ink-2); border: 1px solid var(--line); }
+.chip .ic { width: 12px; height: 12px; }
+.chip.fit { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
+.chip.universal { background: #F5F3FF; border-color: #DDD6FE; color: #5B21B6; }
+.sku { font-family: var(--mono); font-size: .78rem; font-weight: 600; color: var(--navy-700); background: #F1F5F9; border: 1px solid var(--line); padding: 2px 6px; border-radius: 5px; letter-spacing: .01em; }
+.cat-tag { font-size: .74rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.stock { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; }
+.stock::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.stock.in { color: var(--green); }
+.stock.low { color: var(--amber); }
+.stock.out { color: var(--red); }
+.price b { font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+.price small { color: var(--muted); margin-left: 4px; font-size: .78rem; }
+.price.locked { display: flex; gap: 8px; align-items: center; background: #F8FAFC; border: 1px dashed var(--line-2); border-radius: 8px; padding: 7px 10px; }
+.price.locked .ic { color: var(--muted); }
+.price.locked b { font-size: .82rem; display: block; }
+.price.locked small { margin: 0; font-size: .76rem; }
+.thumb { --tint: var(--blue); position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; color: var(--tint); background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--tint) 16%, #fff), color-mix(in srgb, var(--tint) 6%, #fff)); border: 1px solid color-mix(in srgb, var(--tint) 18%, #fff); overflow: hidden; }
+.thumb .ic { width: 40%; height: 40%; stroke-width: 1.3; }
+.thumb span { position: absolute; bottom: 6px; right: 8px; font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .55; }
+.thumb.sm { width: 64px; }
+.thumb.sm span, .thumb.xs span { display: none; }
+.thumb.xs { width: 52px; border-radius: 8px; }
+.thumb.lg { width: 100%; border-radius: 16px; }
+.model-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.model-pill { display: inline-flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--line); padding: 8px 13px; border-radius: 999px; font-weight: 600; color: var(--ink); font-size: .88rem; text-decoration: none !important; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.model-pill .ic { width: 15px; height: 15px; color: var(--blue); }
+.model-pill:hover { border-color: var(--blue); color: var(--blue); }
+
+/* ---------- states ---------- */
+.state { text-align: center; padding: 48px 20px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.state > .ic { width: 44px; height: 44px; padding: 10px; border-radius: 50%; background: var(--tint-blue); color: var(--blue); margin-bottom: 8px; }
+.state.error > .ic { background: #FEF2F2; color: var(--red); }
+.state.done > .ic { background: #ECFDF5; color: var(--green); }
+.state p { max-width: 520px; margin: 8px auto; color: var(--ink-2); }
+.state .btn { margin: 8px 4px 0; }
+.sk { pointer-events: none; }
+.sk-img, .sk-line { background: linear-gradient(90deg, #EEF2F7 25%, #E2E8F0 50%, #EEF2F7 75%); background-size: 200% 100%; animation: sh 1.2s infinite linear; border-radius: 8px; }
+.sk-img { aspect-ratio: 1; }
+.sk-img.sm { width: 64px; flex: none; }
+.sk-line { height: 12px; margin: 8px 0; }
+.sk-line.short { width: 55%; }
+@keyframes sh { to { background-position: -200% 0; } }
+
+/* ---------- PARTS COUNTER ---------- */
+.pc-hero { background: radial-gradient(1100px 380px at 85% -10%, rgba(6, 182, 212, .28), transparent 60%), radial-gradient(800px 300px at 0% 120%, rgba(37, 99, 235, .35), transparent 60%), var(--navy-900); color: #fff; padding: 44px 0 52px; }
+.pc-hero .wrap { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; }
+.pc-hero h1 { font-size: clamp(1.9rem, 4vw, 3rem); letter-spacing: -.03em; margin-bottom: 14px; }
+.pc-hero p { color: #CBD5E1; font-size: 1.05rem; max-width: 560px; }
+.hero-stats { display: flex; gap: 26px; margin-top: 22px; flex-wrap: wrap; }
+.hero-stats span { color: #94A3B8; font-size: .85rem; }
+.hero-stats b { display: block; color: #fff; font-family: var(--mono); font-size: 1.35rem; }
+.finder { background: #fff; color: var(--ink); border-radius: 16px; padding: 22px; box-shadow: 0 30px 60px rgba(2, 6, 23, .45); }
+.finder h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; }
+.finder h2 .ic { color: var(--blue); }
+.finder-qo { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; font-size: .86rem; font-weight: 600; }
+.finder-qo .ic { width: 15px; }
+.pc-cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.pc-cat { display: flex; align-items: center; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; color: var(--ink); text-decoration: none !important; transition: border-color .15s, box-shadow .15s; }
+.pc-cat:hover { border-color: var(--blue); box-shadow: var(--shadow); }
+.pc-cat > span:nth-child(2) { flex: 1; }
+.pc-cat b { display: block; }
+.pc-cat small { color: var(--muted); font-family: var(--mono); font-size: .76rem; }
+.pc-cat > .ic { color: var(--line-2); }
+.pc-cat-ic { width: 46px; height: 46px; border-radius: 10px; background: var(--tint-blue); color: var(--blue); display: grid; place-items: center; }
+.pc-cat-ic .ic { width: 24px; height: 24px; }
+.pc-ledger { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 6px; }
+.trust { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.trust > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; }
+.trust .ic { grid-row: span 2; color: var(--cyan); width: 22px; height: 22px; }
+.trust span { color: var(--muted); font-size: .85rem; }
+
+/* parts ledger rows */
+.rows { display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 220px 220px; gap: 16px; align-items: center; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+.row.sk { display: flex; }
+.rows .row:last-child { border-bottom: 0; }
+.row-title { font-weight: 700; color: var(--ink); display: block; margin-bottom: 4px; }
+.row-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: .82rem; color: var(--muted); }
+.row-variant select { padding: 7px 9px; font-size: .86rem; margin-bottom: 6px; }
+.row-buy { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.buy-line { display: flex; gap: 8px; align-items: center; }
+.row.is-out, .card.is-out { opacity: .78; }
+.group { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 6px 18px; margin-bottom: 14px; }
+.group-h { display: flex; align-items: center; gap: 8px; font-size: .95rem; padding: 12px 0 8px; margin: 0; border-bottom: 2px solid var(--navy-900); text-transform: uppercase; letter-spacing: .05em; }
+.group-h .ic { color: var(--blue); }
+.group-h span { margin-left: auto; font-family: var(--mono); font-size: .8rem; color: var(--muted); }
+
+/* listing */
+.list-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.list-head h1 { margin: 0; }
+.list-layout { display: grid; grid-template-columns: 230px 1fr; gap: 22px; margin-top: 16px; align-items: start; }
+.filters { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px 16px 14px; position: sticky; top: 12px; }
+.filters details { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.filters details:last-of-type { border-bottom: 0; }
+.filters summary { font-weight: 750; cursor: pointer; font-size: .9rem; }
+.model-banner { display: flex; gap: 14px; align-items: center; background: var(--navy-900); color: #fff; border-radius: 12px; padding: 14px 18px; margin-top: 14px; }
+.model-banner > .ic { width: 34px; height: 34px; padding: 7px; background: rgba(56, 189, 248, .15); color: var(--sky); border-radius: 8px; }
+.model-banner div { flex: 1; }
+.model-banner b { display: block; font-size: 1.05rem; }
+.model-banner span { color: #CBD5E1; font-size: .86rem; }
+.model-banner a { color: var(--sky); font-weight: 650; display: flex; align-items: center; gap: 2px; font-size: .88rem; white-space: nowrap; }
+.model-banner.accessories { background: linear-gradient(120deg, #7C3AED, #DB2777); }
+.model-banner.accessories a { color: #fff; }
+
+/* PDP */
+.pdp-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 36px; margin-top: 8px; }
+.pdp-media { position: sticky; top: 12px; align-self: start; }
+.pdp-media .thumbs { display: flex; gap: 8px; margin: 10px 0; }
+.pdp-info h1 { margin: 6px 0 10px; }
+.pdp-sku { display: flex; align-items: center; gap: 10px; font-size: .85rem; color: var(--muted); font-weight: 600; }
+.pdp-sku .sku { font-size: .95rem; padding: 4px 9px; }
+.fit-box { margin: 18px 0; background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px; padding: 14px 16px; }
+.fit-box h3 { color: #065F46; margin-bottom: 6px; }
+.fit-box ul { list-style: none; padding: 0; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.fit-box li { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.fit-box li .ic { color: var(--green); }
+.var-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.var { text-align: left; background: #fff; border: 1.5px solid var(--line-2); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: grid; gap: 1px; }
+.var b { font-size: .9rem; }
+.var small { font-size: .74rem; color: var(--green); font-weight: 700; }
+.var em { font-style: normal; font-weight: 800; font-size: .9rem; }
+.var.on { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, .14); }
+.var.out { background: #F8FAFC; }
+.var.out small { color: var(--red); }
+.pdp-buy { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.pdp-buy .price b { font-size: 1.6rem; }
+.oos-box { display: flex; gap: 10px; align-items: flex-start; width: 100%; background: #FEF2F2; border: 1px solid #FECACA; color: #7F1D1D; padding: 10px 12px; border-radius: 10px; font-size: .88rem; }
+.oos-box b { display: block; }
+.specs { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .9rem; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.specs th, .specs td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.specs th { width: 40%; color: var(--muted); font-weight: 600; background: #F8FAFC; }
+.pdp-desc { color: var(--ink-2); }
+
+/* quick order */
+.qo-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-top: 14px; }
+.qo-head, .qo-row { display: grid; grid-template-columns: 1.3fr 70px 1.4fr 32px; gap: 8px; align-items: center; }
+.qo-head { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; padding-bottom: 6px; }
+.qo-row { padding: 5px 0; }
+.qo-row input[name=sku] { font-family: var(--mono); font-size: .85rem; text-transform: uppercase; }
+.qo-row.ok input[name=sku] { border-color: #6EE7B7; background: #F0FDF4; }
+.qo-row.bad input[name=sku] { border-color: #FCA5A5; background: #FEF2F2; }
+.qo-row.warn input[name=sku] { border-color: #FCD34D; background: #FFFBEB; }
+.qo-match { display: flex; align-items: center; gap: 4px; font-size: .8rem; line-height: 1.25; }
+.qo-row.ok .qo-match { color: #065F46; }
+.qo-row.bad .qo-match { color: var(--red); }
+.qo-row.warn .qo-match { color: #92400E; }
+.qo-match .ic { width: 14px; height: 14px; }
+.qo-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; padding: 14px 18px; background: var(--navy-900); color: #CBD5E1; border-radius: 12px; position: sticky; bottom: 12px; }
+.qo-foot b { color: #fff; }
+
+/* basket / checkout */
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.sticky { position: sticky; top: 12px; }
+.b-head, .b-line { display: grid; grid-template-columns: minmax(0, 1fr) 80px 120px 110px; gap: 12px; align-items: center; }
+.b-head { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.b-line { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.b-item { display: flex; gap: 12px; }
+.b-item a { font-weight: 650; color: var(--ink); }
+.b-total { text-align: right; display: grid; gap: 4px; justify-items: end; }
+.summary > div { display: flex; justify-content: space-between; padding: 6px 0; }
+.summary .disc { color: var(--green); font-weight: 650; }
+.summary .grand { border-top: 2px solid var(--ink); margin-top: 6px; padding-top: 10px; font-weight: 800; font-size: 1.15rem; }
+.tier { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--ink-2); background: var(--tint-blue); padding: 8px 10px; border-radius: 8px; }
+.tier .ic { color: var(--blue); width: 16px; }
+.step h3 { display: flex; align-items: center; gap: 10px; }
+.step h3 span { width: 26px; height: 26px; border-radius: 50%; background: var(--navy-900); color: #fff; display: grid; place-items: center; font-size: .8rem; }
+.checkout .step { margin-bottom: 14px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.form-grid .full { grid-column: 1 / -1; }
+.radios { display: grid; gap: 8px; }
+.opt { display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--line-2); border-radius: 10px; padding: 12px 14px; margin: 0; cursor: pointer; }
+.opt.on { border-color: var(--blue); background: var(--tint-blue); }
+.opt span { flex: 1; }
+.opt b { display: block; color: var(--ink); }
+.opt small { color: var(--muted); font-weight: 500; }
+.opt em { font-style: normal; font-weight: 800; color: var(--ink); }
+.pay-mock { display: flex; gap: 12px; align-items: flex-start; background: #F8FAFC; border: 1px dashed var(--line-2); border-radius: 10px; padding: 14px; margin-bottom: 12px; font-size: .88rem; }
+.pay-mock b { display: block; }
+.pay-mock span { color: var(--muted); }
+.mini-lines { list-style: none; padding: 0; margin: 0 0 10px; font-size: .86rem; }
+.mini-lines li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.mini-lines .sku { display: block; width: fit-content; margin-top: 2px; font-size: .7rem; }
+
+/* auth & account */
+.auth { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 920px; padding-top: 30px; }
+.demo { display: block; width: 100%; text-align: left; background: #fff; border: 1.5px solid var(--line-2); border-radius: 10px; padding: 12px 14px; margin: 8px 0; cursor: pointer; }
+.demo:hover { border-color: var(--blue); background: var(--tint-blue); }
+.demo b { display: block; }
+.demo small { color: var(--muted); }
+.acct-grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: .9rem; }
+dt { color: var(--muted); }
+dd { margin: 0; font-weight: 600; }
+.status { font-size: .76rem; font-weight: 750; padding: 3px 8px; border-radius: 6px; background: var(--bg); }
+.status.approved, .status.s-delivered { background: #ECFDF5; color: #065F46; }
+.status.pending, .status.s-partially { background: #FFFBEB; color: #92400E; }
+.status.s-dispatched { background: var(--tint-blue); color: var(--blue-700); }
+.orders { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.orders th, .orders td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+.orders th { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.prose ul { padding-left: 20px; }
+.prose li { margin: 6px 0; }
+.prose h2 { margin-top: 26px; }
+
+/* ---------- MARKET HALL (accessories) ---------- */
+body[data-dept=accessories] { background: #FBFAFF; }
+body[data-dept=accessories] .eyebrow { color: var(--pink); }
+body[data-dept=accessories] .btn.primary { background: linear-gradient(135deg, var(--violet), var(--pink)); border-color: transparent; }
+body[data-dept=accessories] .model-pill .ic { color: var(--violet); }
+body[data-dept=accessories] .model-pill:hover { border-color: var(--violet); color: var(--violet); }
+.mh-hero { background: radial-gradient(600px 300px at 90% 10%, rgba(236, 72, 153, .18), transparent 60%), radial-gradient(700px 360px at 10% 100%, rgba(6, 182, 212, .18), transparent 60%), linear-gradient(180deg, #F5F3FF, #FBFAFF); padding: 46px 0; border-bottom: 1px solid #EDE9FE; }
+.mh-hero .wrap { display: grid; grid-template-columns: 1.1fr .9fr; gap: 30px; align-items: center; }
+.mh-hero h1 { font-size: clamp(1.9rem, 4vw, 3rem); letter-spacing: -.03em; color: #1E1B4B; }
+.mh-hero p { color: #4C4A6B; font-size: 1.05rem; max-width: 540px; }
+.mh-cta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.mh-hero-art { position: relative; height: 280px; }
+.blob { position: absolute; display: grid; place-items: center; border-radius: 28px; color: #fff; box-shadow: 0 20px 40px rgba(76, 29, 149, .25); }
+.blob .ic { width: 46%; height: 46%; stroke-width: 1.5; }
+.blob.b1 { width: 150px; height: 150px; left: 8%; top: 10%; background: linear-gradient(135deg, var(--violet), #6D28D9); transform: rotate(-6deg); }
+.blob.b2 { width: 120px; height: 160px; right: 10%; top: 0; background: linear-gradient(135deg, var(--pink), #F472B6); transform: rotate(7deg); }
+.blob.b3 { width: 130px; height: 130px; left: 34%; bottom: 0; background: linear-gradient(135deg, var(--cyan), var(--sky)); transform: rotate(4deg); }
+.blob.b4 { width: 96px; height: 96px; right: 4%; bottom: 14%; background: linear-gradient(135deg, #F59E0B, #FBBF24); transform: rotate(-8deg); }
+.mh-stalls { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.stall { --tint: var(--violet); display: flex; flex-direction: column; gap: 4px; padding: 18px 16px; border-radius: 18px; background: color-mix(in srgb, var(--tint) 8%, #fff); border: 1px solid color-mix(in srgb, var(--tint) 20%, #fff); color: #1E1B4B; text-decoration: none !important; transition: transform .15s, box-shadow .15s; }
+.stall:hover { transform: translateY(-2px); box-shadow: 0 12px 24px color-mix(in srgb, var(--tint) 20%, transparent); }
+.stall-ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--tint); color: #fff; margin-bottom: 8px; }
+.stall-ic .ic { width: 24px; height: 24px; }
+.stall small { color: #6B6890; font-size: .78rem; }
+.mh-byphone { display: grid; grid-template-columns: .8fr 1.2fr; gap: 24px; align-items: center; background: #fff; border: 1px solid #EDE9FE; border-radius: 20px; padding: 26px; }
+.mh-byphone h2 { margin-bottom: 6px; }
+.mh-byphone p { color: var(--muted); margin: 0; }
+.grid.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.card { background: #fff; border: 1px solid #EEEAF7; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; transition: box-shadow .15s, transform .15s; }
+.card:hover { box-shadow: 0 12px 28px rgba(76, 29, 149, .1); transform: translateY(-1px); }
+.card .thumb { border-radius: 12px; }
+.card-body { padding: 10px 4px 4px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+.card-title { font-weight: 700; color: var(--ink); line-height: 1.3; }
+.card .sku { width: fit-content; font-size: .72rem; }
+.card select { padding: 6px 8px; font-size: .84rem; }
+.card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; gap: 8px; }
+.card-foot .btn { width: 40px; height: 40px; padding: 0; border-radius: 12px; }
+
+/* ---------- footer, preview panel, toasts ---------- */
+#site-footer { background: #fff; border-top: 1px solid var(--line); padding: 34px 0 18px; }
+.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 24px; }
+.foot-grid h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.foot-grid a:not(.logo) { display: block; color: var(--ink-2); padding: 3px 0; font-size: .9rem; }
+.foot-base { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); }
+#preview-panel { position: fixed; left: 14px; bottom: 14px; z-index: 80; }
+.pp-toggle { display: flex; align-items: center; gap: 6px; background: #FDE68A; color: #78350F; border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 800; font-size: .8rem; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); }
+.pp-toggle .ic { width: 15px; height: 15px; }
+.pp-body { position: absolute; bottom: 44px; left: 0; width: 270px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: 0 20px 50px rgba(2, 6, 23, .25); }
+.pp-body h5 { margin: 0 0 10px; font-size: .9rem; }
+.pp-body h5 small { display: block; font-weight: 500; color: var(--muted); font-size: .74rem; }
+#toasts { position: fixed; right: 16px; bottom: 16px; z-index: 90; display: grid; gap: 8px; }
+.toast { display: flex; align-items: center; gap: 8px; background: var(--navy-900); color: #fff; padding: 11px 14px; border-radius: 10px; font-size: .88rem; font-weight: 550; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); transition: opacity .3s, transform .3s; max-width: 360px; }
+.toast .ic { color: #34D399; }
+.toast.warn .ic { color: #FBBF24; }
+.toast.out { opacity: 0; transform: translateY(8px); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1080px) {
+  .mainbar .wrap { grid-template-columns: auto 1fr auto; }
+  .dept-tabs { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  .search { grid-row: 3; grid-column: 1 / -1; }
+  .row { grid-template-columns: 64px minmax(0, 1fr) 190px; }
+  .row-buy { grid-column: 2 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
+  .pc-cats { grid-template-columns: repeat(2, 1fr); }
+  .trust { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 820px) {
+  .wrap { padding: 0 14px; }
+  .hide-sm { display: none !important; }
+  .topbar .wrap > span:first-child { font-size: .74rem; }
+  .mainbar .wrap { gap: 10px; padding-top: 10px; padding-bottom: 12px; }
+  .dept-tabs { justify-self: stretch; }
+  .dept-tabs a { flex: 1; justify-content: center; }
+  .acct span { display: none; }
+  .logo .word small { display: none; }
+  .pc-hero .wrap, .mh-hero .wrap, .mh-byphone, .pdp-grid, .two-col, .qo-grid, .auth, .acct-grid { grid-template-columns: 1fr; }
+  .pc-hero { padding: 26px 0 30px; }
+  .mh-hero-art { display: none; }
+  .list-layout { grid-template-columns: 1fr; }
+  .filters { position: static; display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px; }
+  .filters details { border: 0; padding: 4px 0; min-width: 150px; }
+  .row { grid-template-columns: 56px minmax(0, 1fr); gap: 10px 12px; }
+  .thumb.sm { width: 56px; }
+  .row-variant { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
+  .row-variant select { margin: 0; flex: 1; }
+  .row-buy { grid-column: 1 / -1; }
+  .pdp-media { position: static; max-width: 360px; }
+  .pc-cats { grid-template-columns: 1fr; }
+  .b-head { display: none; }
+  .b-line { grid-template-columns: 1fr auto; }
+  .b-line > div:nth-child(2) { display: none; }
+  .b-total { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: center; }
+  .qo-head { display: none; }
+  .qo-row { grid-template-columns: 1fr 64px 32px; }
+  .qo-match { grid-column: 1 / -1; grid-row: 2; }
+  .form-grid { grid-template-columns: 1fr; }
+  .model-banner { flex-wrap: wrap; }
+  .foot-grid { grid-template-columns: 1fr 1fr; }
+  .grid.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .sticky { position: static; }
+  .qo-foot { flex-direction: column; align-items: stretch; }
+}
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.acct-grid > * { min-width: 0; }
+.b-item .thumb, .row-thumb .thumb { flex: none; }
+.basket-page, .account, .auth { padding-top: 22px; }
+.preview-flag { white-space: nowrap; }
+@media (max-width: 820px) {
+  .topbar .wrap > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .preview-flag { font-size: .66rem; }
+  .b-item .thumb.xs { width: 44px; }
+}
+.b-item { align-items: flex-start; } .b-item .thumb { height: auto; align-self: flex-start; }
+[hidden] { display: none !important; }
+
+/* ---------- design picker bar (test websites only; the live hookup wires the button) ---------- */
+.design-pick { background: #111827; color: #F9FAFB; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.design-pick .wrap { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 7px; padding-bottom: 7px; flex-wrap: wrap; }
+.design-pick .dp-btn { background: #22C55E; color: #052E16; border: 0; border-radius: 999px; padding: 6px 14px; font: 700 13px/1 system-ui, sans-serif; cursor: pointer; }
+.design-pick .dp-btn:hover { background: #4ADE80; }
+
+/* ---------- phones home (default) & section switches ---------- */
+.finder.inline { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.finder.inline label { display: grid; gap: 4px; font-weight: 600; font-size: .88rem; min-width: 180px; }
+.finder.inline select { padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
+.pp-sections { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 8px; margin: 8px 0; }
+.pp-sections legend { font-size: .8rem; font-weight: 700; padding: 0 4px; }
+.pp-sections label { display: flex; gap: 6px; align-items: center; font-size: .88rem; }
+.thumb.photo { background: #fff; }
+.thumb.photo img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Real SPT model names carry long code lists such as "A2436/A2764/A2437" with no spaces:
+   let them break instead of pushing the page sideways on a phone. */
+body { overflow-wrap: anywhere; }
+
+/* ===== theme: sentrix ===== */
+/* SPT Manchester · "Wholesale Pro" (sentrix) — deep blue wholesale look, bright amber accent */
+:root {
+  --blue: #0A4DB8;
+  --blue-700: #083B8F;
+  --tint-blue: #EAF1FC;
+  --sx-navy: #06183A;
+  --sx-deep: #0B2E6B;
+  --sx-accent: #FFB81C;
+  --sx-accent-700: #F0A400;
+  --sx-accent-ink: #1F1400;
+  --ink: #0E1A2E;
+  --ink-2: #33415A;
+  --muted: #5B6880;
+  --line: #DFE4EC;
+  --line-2: #C9D1DD;
+  --bg: #F3F5F9;
+  --card: #FFFFFF;
+  --radius: 8px;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-logo: "Poppins", "Inter", sans-serif;
+  --sx-head: "Poppins", "Inter", sans-serif;
+  --shadow: 0 1px 2px rgba(6, 24, 58, .06), 0 4px 14px rgba(6, 24, 58, .06);
+}
+body.theme-sentrix { font-size: 14.5px; background: var(--bg); }
+.theme-sentrix h1, .theme-sentrix h2 { font-family: var(--sx-head); letter-spacing: -.015em; }
+.theme-sentrix h2 { font-size: 1.15rem; font-weight: 700; }
+.theme-sentrix .section { margin-top: 26px; }
+.theme-sentrix .sec-head { margin-bottom: 10px; }
+.theme-sentrix .sec-head a { color: var(--blue); }
+
+/* shared controls */
+.theme-sentrix .btn { border-radius: 6px; font-weight: 650; padding: 9px 15px; }
+.theme-sentrix .btn.sm { padding: 6px 11px; }
+.theme-sentrix .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.theme-sentrix .btn.primary:hover { background: var(--blue-700); border-color: var(--blue-700); }
+.theme-sentrix .btn .ic { width: 16px; height: 16px; }
+.sx-btn-accent { background: var(--sx-accent) !important; border-color: var(--sx-accent) !important; color: var(--sx-accent-ink) !important; }
+.sx-btn-accent:hover { background: var(--sx-accent-700) !important; }
+.sx-btn-light { background: rgba(255, 255, 255, .1) !important; border-color: rgba(255, 255, 255, .45) !important; color: #fff !important; }
+.sx-btn-light:hover { background: rgba(255, 255, 255, .2) !important; border-color: #fff !important; }
+.theme-sentrix input:focus, .theme-sentrix select:focus, .theme-sentrix textarea:focus { box-shadow: 0 0 0 3px rgba(10, 77, 184, .18); }
+.theme-sentrix :focus-visible { outline-color: var(--sx-accent); }
+.theme-sentrix .chip { border-radius: 4px; }
+.theme-sentrix .sku { color: var(--sx-deep); border-radius: 4px; }
+.theme-sentrix .price.locked { border-radius: 6px; background: #F6F8FB; }
+.theme-sentrix .price.locked a { font-weight: 700; }
+.theme-sentrix .thumb { border-radius: 6px; }
+.theme-sentrix .panel, .theme-sentrix .group, .theme-sentrix .filters, .theme-sentrix .state { border-radius: 10px; }
+.theme-sentrix .group-h { border-bottom-color: var(--blue); font-family: var(--sx-head); }
+.theme-sentrix .model-banner { background: linear-gradient(110deg, var(--sx-deep), var(--blue)); border-radius: 10px; }
+.theme-sentrix .model-banner > .ic { background: rgba(255, 184, 28, .18); color: var(--sx-accent); }
+.theme-sentrix .model-banner a { color: var(--sx-accent); }
+.theme-sentrix .qo-foot, .theme-sentrix .toast { background: var(--sx-navy); }
+.theme-sentrix .step h3 span { background: var(--blue); }
+.theme-sentrix .summary .grand { border-top-color: var(--sx-navy); }
+.theme-sentrix .model-pill { border-radius: 6px; }
+.theme-sentrix .row { padding: 11px 4px; }
+
+/* accessories dept: keep the same blue language (engine defaults to violet/pink) */
+body.theme-sentrix[data-dept=accessories] { background: var(--bg); }
+body.theme-sentrix[data-dept=accessories] .btn.primary { background: var(--blue); border-color: var(--blue); }
+body.theme-sentrix[data-dept=accessories] .btn.primary:hover { background: var(--blue-700); }
+body.theme-sentrix[data-dept=accessories] .eyebrow { color: var(--blue); }
+body.theme-sentrix[data-dept=accessories] .model-pill .ic { color: var(--blue); }
+body.theme-sentrix[data-dept=accessories] .model-pill:hover { border-color: var(--blue); color: var(--blue); }
+.theme-sentrix .model-banner.accessories { background: linear-gradient(110deg, var(--sx-deep), var(--blue)); }
+.theme-sentrix .model-banner.accessories a { color: var(--sx-accent); }
+
+/* dense product cards */
+.theme-sentrix .card { border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.theme-sentrix .card:hover { box-shadow: 0 8px 20px rgba(6, 24, 58, .1); border-color: #B8C6DD; transform: none; }
+.theme-sentrix .card .thumb { border-radius: 6px; }
+.theme-sentrix .card-body { gap: 6px; padding-top: 8px; }
+.theme-sentrix .card-title { font-size: .9rem; }
+.theme-sentrix .card-foot .btn { border-radius: 6px; width: 38px; height: 38px; }
+.theme-sentrix .grid.cards { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+
+/* ---------- header ---------- */
+.sx-top { background: var(--sx-navy); color: #C9D4E8; font-size: .78rem; }
+.sx-top .wrap { display: flex; align-items: center; gap: 22px; height: 32px; }
+.sx-top .ic { width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; color: var(--sx-accent); }
+.sx-top b { color: #fff; font-weight: 650; }
+.sx-top > .wrap > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.sx-main { background: #fff; border-bottom: 1px solid var(--line); }
+.sx-main .wrap { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "logo dept search actions"; gap: 18px; align-items: center; padding-top: 14px; padding-bottom: 14px; }
+.sx-logo { grid-area: logo; display: flex; align-items: center; gap: 9px; color: var(--ink); text-decoration: none !important; }
+.sx-mark { font-family: var(--font-logo); font-weight: 800; font-size: 1.25rem; letter-spacing: -.02em; color: #fff; background: var(--blue); padding: 5px 9px 4px; border-radius: 6px; box-shadow: inset 0 -3px 0 var(--sx-accent); }
+.sx-word { font-family: var(--font-logo); font-weight: 700; font-size: .95rem; line-height: 1.1; color: var(--sx-navy); }
+.sx-word small { display: block; font-family: var(--font); font-weight: 600; font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
+
+.sx-dept { grid-area: dept; display: flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; }
+.sx-dept a { display: flex; align-items: center; gap: 6px; padding: 8px 12px; font-weight: 650; font-size: .86rem; color: var(--ink-2); text-decoration: none !important; }
+.sx-dept a + a { border-left: 1px solid var(--line-2); }
+.sx-dept a .ic { width: 15px; height: 15px; }
+.sx-dept a:hover { background: var(--tint-blue); color: var(--blue); }
+.sx-dept a.on { background: var(--blue); color: #fff; }
+
+.sx-search { grid-area: search; position: relative; display: flex; align-items: center; background: #EEF1F6; border: 1px solid #E1E6EE; border-radius: 999px; padding: 4px 4px 4px 8px; transition: box-shadow .15s, background .15s; }
+.sx-search:focus-within { background: #fff; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(10, 77, 184, .16); }
+.sx-search input { border: 0 !important; box-shadow: none !important; background: transparent !important; padding: 9px 10px !important; min-width: 0; color: var(--ink); }
+.sx-search input::placeholder { color: #6A768C; }
+.sx-go { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: var(--sx-accent); color: var(--sx-accent-ink); }
+.sx-go:hover { background: var(--sx-accent-700); }
+.sx-go .ic { width: 19px; height: 19px; stroke-width: 2.2; }
+.theme-sentrix .suggest { top: calc(100% + 6px); border-radius: 10px; border: 1px solid var(--line); }
+.theme-sentrix .sg { border-radius: 6px; }
+
+.sx-actions { grid-area: actions; display: flex; align-items: center; gap: 8px; }
+.sx-acct { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none !important; }
+.sx-acct > .ic { width: 30px; height: 30px; padding: 5px; border: 1.5px solid var(--line-2); border-radius: 50%; color: var(--ink-2); }
+.sx-acct:hover { background: var(--tint-blue); }
+.sx-acct span { line-height: 1.15; max-width: 160px; }
+.sx-acct b { display: block; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-acct small { color: var(--blue); font-size: .72rem; font-weight: 600; }
+.sx-basket { position: relative; display: flex; align-items: center; gap: 10px; background: #EEF1F6; border: 1px solid #E1E6EE; padding: 7px 14px 7px 9px; border-radius: 8px; color: var(--ink); text-decoration: none !important; min-width: 118px; }
+.sx-basket:hover { border-color: var(--blue); }
+.sx-basket > .ic { width: 34px; height: 34px; padding: 6px; background: #fff; border-radius: 6px; color: var(--blue); }
+.sx-basket i { position: absolute; top: -7px; left: 30px; background: var(--sx-accent); color: var(--sx-accent-ink); font-style: normal; font-size: .7rem; font-weight: 800; min-width: 19px; height: 19px; border-radius: 10px; display: grid; place-items: center; padding: 0 5px; border: 2px solid #fff; }
+.sx-basket-txt { line-height: 1.15; }
+.sx-basket-txt small { display: block; font-size: .72rem; color: var(--muted); font-weight: 600; }
+.sx-basket-txt b { font-size: .95rem; font-weight: 800; }
+.sx-basket-txt b:empty::before { content: "View"; font-weight: 650; font-size: .86rem; }
+
+/* mega nav */
+.sx-nav { background: #fff; border-bottom: 1px solid var(--line); box-shadow: 0 2px 6px rgba(6, 24, 58, .04); }
+.sx-nav .wrap { position: relative; }
+.sx-menu { list-style: none; margin: 0; padding: 0; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.sx-menu::-webkit-scrollbar { display: none; }
+.sx-menu > li { flex: none; }
+.sx-mt, .sx-ml { display: flex; align-items: center; gap: 5px; height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink); font-weight: 600; font-size: .88rem; white-space: nowrap; cursor: pointer; text-decoration: none !important; }
+.sx-mt { font-weight: 700; }
+.sx-mt:hover, .sx-ml:hover, .sx-mi.open .sx-mt { color: var(--blue); border-bottom-color: var(--blue); }
+.sx-caret { width: 13px !important; height: 13px !important; transform: rotate(90deg); color: var(--muted); transition: transform .15s; }
+.sx-mi.open .sx-caret { transform: rotate(-90deg); }
+.sx-mi:nth-child(3) { margin-right: 6px; border-right: 1px solid var(--line); padding-right: 6px; }
+.sx-qo-li { margin-left: auto; }
+.sx-qo { color: var(--blue); font-weight: 700; }
+.sx-qo .ic { width: 16px; height: 16px; }
+.sx-drop { display: none; position: absolute; left: 20px; right: 20px; top: 100%; z-index: 60; background: #fff; border: 1px solid var(--line); border-top: 3px solid var(--blue); border-radius: 0 0 10px 10px; box-shadow: 0 22px 44px rgba(6, 24, 58, .18); padding: 18px; grid-template-columns: 1fr 1fr 260px; gap: 20px; }
+.sx-mi.open .sx-drop { display: grid; }
+@media (hover: hover) and (min-width: 821px) { .sx-mi:hover .sx-drop { display: grid; } }
+.sx-drop-col h6 { margin: 0 0 8px; font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.sx-drop-col a { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; color: var(--ink); font-size: .88rem; font-weight: 550; text-decoration: none !important; }
+.sx-drop-col a .ic { width: 15px; height: 15px; color: var(--blue); }
+.sx-drop-col a:hover { background: var(--tint-blue); color: var(--blue); }
+.sx-drop-col a.sx-drop-all { color: var(--blue); font-weight: 700; margin-top: 4px; }
+.sx-drop-promo { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; background: linear-gradient(140deg, var(--sx-deep), var(--blue)); color: #fff; border-radius: 8px; padding: 16px; }
+.sx-drop-promo b { display: flex; align-items: center; gap: 6px; font-family: var(--sx-head); font-size: 1rem; }
+.sx-drop-promo b .ic { color: var(--sx-accent); width: 16px; height: 16px; }
+.sx-drop-promo span { color: #D5DFF0; font-size: .85rem; }
+.sx-drop-promo .btn.primary { background: var(--sx-accent); border-color: var(--sx-accent); color: var(--sx-accent-ink); }
+.sx-drop-promo .btn.primary:hover { background: var(--sx-accent-700); }
+.sx-drop-apply { color: #fff; font-size: .84rem; font-weight: 650; text-decoration: underline; }
+
+.sx-lockstrip { background: #FFF6E0; border-bottom: 1px solid #F5DFA6; color: #5A3D00; font-size: .84rem; }
+.sx-lockstrip .wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 7px; padding-bottom: 7px; }
+.sx-lockstrip .ic { width: 15px; height: 15px; color: #9A6700; }
+.sx-lockstrip span { font-weight: 600; }
+.sx-lockstrip a { color: var(--blue-700); font-weight: 700; text-decoration: underline; }
+
+/* ---------- home: hero ---------- */
+.sx-hero-wrap { padding: 18px 0 4px; }
+.sx-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: stretch; }
+.sx-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 10px; align-items: center; overflow: hidden; border-radius: 14px; padding: 34px 36px; color: #fff; background: radial-gradient(520px 300px at 88% 30%, rgba(77, 156, 255, .45), transparent 65%), radial-gradient(420px 260px at 0% 110%, rgba(255, 184, 28, .16), transparent 60%), linear-gradient(120deg, var(--sx-navy) 0%, var(--sx-deep) 45%, var(--blue) 100%); box-shadow: var(--shadow); }
+.sx-hero::after { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .05) 1px, transparent 1px); background-size: 28px 28px; pointer-events: none; mask-image: linear-gradient(90deg, transparent 30%, #000); -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000); }
+.sx-hero-copy { position: relative; z-index: 1; }
+.sx-eyebrow { margin: 0 0 10px; font-size: .74rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: var(--sx-accent); }
+.sx-hero h1 { font-size: clamp(1.6rem, 3.2vw, 2.45rem); font-weight: 800; line-height: 1.12; margin-bottom: 12px; }
+.sx-hero h1 em { font-style: normal; color: var(--sx-accent); }
+.sx-hero p { color: #D5DFF0; max-width: 520px; margin: 0; font-size: .98rem; }
+.sx-hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.sx-hero-facts { list-style: none; margin: 22px 0 0; padding: 14px 0 0; border-top: 1px solid rgba(255, 255, 255, .16); display: flex; flex-wrap: wrap; gap: 8px 28px; color: #B9C7E0; font-size: .82rem; }
+.sx-hero-facts b { display: block; color: #fff; font-family: var(--mono); font-size: 1.2rem; }
+.sx-hero-art { position: relative; z-index: 1; height: 220px; }
+.sx-hero-art .sx-phone { position: absolute; width: 92px; height: 186px; }
+.sx-hero-art .sx-phone:nth-child(1) { left: 6%; top: 18px; transform: rotate(-9deg); }
+.sx-hero-art .sx-phone:nth-child(2) { left: 36%; top: 0; z-index: 2; }
+.sx-hero-art .sx-phone:nth-child(3) { left: 66%; top: 22px; transform: rotate(9deg); }
+
+/* CSS phone */
+.sx-phone { --c1: #2F7BFF; --c2: #0A4DB8; position: relative; display: inline-block; width: 38px; height: 72px; border-radius: 10px; background: #0B1324; border: 2px solid #1E2A44; box-shadow: 0 10px 24px rgba(0, 0, 0, .3); flex: none; }
+.sx-phone-scr { position: absolute; inset: 4px; border-radius: 7px; background: linear-gradient(160deg, var(--c1), var(--c2)); display: grid; place-items: center; color: #fff; font-family: var(--mono); font-weight: 700; font-size: .9rem; letter-spacing: .06em; }
+.sx-phone-cam { position: absolute; z-index: 1; top: 7px; left: 50%; width: 28%; height: 4px; transform: translateX(-50%); border-radius: 4px; background: #0B1324; }
+.sx-tone-a { --c1: #3D8BFF; --c2: #0A4DB8; }
+.sx-tone-b { --c1: #22C3E6; --c2: #0B2E6B; }
+.sx-tone-c { --c1: #FFD15C; --c2: #E08E00; }
+.sx-tone-c .sx-phone-scr { color: var(--sx-accent-ink); }
+
+/* finder */
+.sx-finder { background: #fff; border: 1px solid var(--line); border-top: 4px solid var(--sx-accent); border-radius: 14px; padding: 18px 18px 16px; box-shadow: var(--shadow); }
+.sx-finder h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; margin-bottom: 4px; }
+.sx-finder h2 .ic { color: var(--blue); }
+.sx-finder p { margin: 0 0 12px; color: var(--muted); font-size: .85rem; }
+.sx-finder label { margin-bottom: 8px; }
+.sx-finder select { padding: 8px 10px; border-radius: 6px; }
+.sx-finder-qo { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; font-size: .84rem; font-weight: 650; }
+.sx-finder-qo .ic { width: 15px; height: 15px; }
+
+/* promo tiles */
+.sx-promos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.sx-promo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; border-radius: 12px; background: #E9EEF6; border: 1px solid #DCE3EE; color: var(--ink); text-decoration: none !important; transition: border-color .15s, box-shadow .15s; }
+.sx-promo:hover { border-color: var(--blue); box-shadow: var(--shadow); }
+.sx-promo small { display: block; font-size: .74rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.sx-promo b { display: block; font-family: var(--sx-head); font-size: 1.12rem; margin: 2px 0 6px; }
+.sx-promo em { display: inline-flex; align-items: center; gap: 2px; font-style: normal; color: var(--blue); font-weight: 700; font-size: .88rem; }
+.sx-promo em .ic { width: 14px; height: 14px; }
+.sx-promo-ic { flex: none; width: 64px; height: 64px; border-radius: 12px; display: grid; place-items: center; background: #fff; color: var(--blue); }
+.sx-promo-ic .ic { width: 34px; height: 34px; stroke-width: 1.4; }
+.sx-promo-b .sx-promo-ic { color: var(--sx-deep); background: #DDF3F9; }
+.sx-promo-c .sx-promo-ic { color: #8A5A00; background: #FFF1CC; }
+
+/* perks */
+.sx-perks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+.sx-perks > div { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.sx-perks .ic { width: 34px; height: 34px; padding: 7px; border-radius: 8px; background: var(--tint-blue); color: var(--blue); }
+.sx-perks b { display: block; font-size: .88rem; }
+.sx-perks small { color: var(--muted); font-size: .78rem; }
+
+/* brand tiles */
+.sx-brands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.sx-brand { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding: 20px 22px; min-height: 130px; border-radius: 12px; color: #fff; text-decoration: none !important; background: linear-gradient(130deg, var(--c2), var(--c1)); transition: transform .15s, box-shadow .15s; }
+.sx-brand::after { content: ""; position: absolute; right: -30px; bottom: -40px; width: 140px; height: 140px; border-radius: 50%; border: 18px solid rgba(255, 255, 255, .12); }
+.sx-brand:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(6, 24, 58, .2); }
+.sx-brand.sx-tone-a { --c1: #2F7BFF; --c2: var(--sx-navy); }
+.sx-brand.sx-tone-b { --c1: #1690B8; --c2: var(--sx-deep); }
+.sx-brand.sx-tone-c { --c1: #3156A8; --c2: #101C33; }
+.sx-brand-name { font-family: var(--sx-head); font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+.sx-brand small { color: #D5DFF0; font-size: .82rem; }
+.sx-brand-go { margin-top: auto; padding-top: 12px; display: inline-flex; align-items: center; gap: 2px; color: var(--sx-accent); font-weight: 700; font-size: .88rem; }
+.sx-brand-go .ic { width: 14px; height: 14px; }
+
+/* device tiles */
+.sx-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.sx-device { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; color: var(--ink); text-decoration: none !important; transition: border-color .15s, box-shadow .15s; }
+.sx-device:hover { border-color: var(--blue); box-shadow: var(--shadow); }
+.sx-device .sx-phone { width: 24px; height: 44px; border-radius: 6px; box-shadow: none; border-width: 1.5px; }
+.sx-device .sx-phone-scr { inset: 2px; border-radius: 4px; }
+.sx-device .sx-phone-cam { top: 4px; height: 2px; }
+.sx-device b { display: block; font-size: .84rem; line-height: 1.2; }
+.sx-device small { color: var(--muted); font-size: .74rem; font-family: var(--mono); }
+
+/* category tiles */
+.sx-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.sx-cat { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 11px 12px; color: var(--ink); text-decoration: none !important; transition: border-color .15s, box-shadow .15s; }
+.sx-cat:hover { border-color: var(--blue); box-shadow: var(--shadow); }
+.sx-cat-ic { flex: none; width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; background: var(--tint-blue); color: var(--blue); }
+.sx-cat-ic .ic { width: 22px; height: 22px; }
+.sx-cat b { display: block; font-size: .9rem; }
+.sx-cat small { color: var(--muted); font-size: .76rem; font-family: var(--mono); }
+
+/* trade band */
+.sx-band { margin-top: 26px; background: linear-gradient(110deg, var(--sx-navy), var(--sx-deep)); color: #fff; }
+.sx-band .wrap { display: flex; align-items: center; gap: 16px 28px; flex-wrap: wrap; padding-top: 20px; padding-bottom: 20px; }
+.sx-band-copy { display: flex; align-items: center; gap: 12px; flex: 1 1 280px; }
+.sx-band-copy > .ic { width: 40px; height: 40px; padding: 9px; border-radius: 50%; background: rgba(255, 184, 28, .16); color: var(--sx-accent); }
+.sx-band-copy b { display: block; font-family: var(--sx-head); font-size: 1.08rem; }
+.sx-band-copy span { color: #C3D0E6; font-size: .86rem; }
+.sx-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px 18px; flex-wrap: wrap; color: #DCE5F3; font-size: .84rem; }
+.sx-steps li { display: flex; align-items: center; gap: 7px; }
+.sx-steps b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--sx-accent); color: var(--sx-accent-ink); font-size: .76rem; }
+.sx-band-cta { display: flex; gap: 8px; flex-wrap: wrap; }
+.sx-band-ok { background: linear-gradient(110deg, var(--sx-deep), var(--blue)); }
+.sx-band-ok .sx-band-copy > .ic { background: rgba(255, 255, 255, .14); color: #fff; }
+.sx-band-ok .btn.primary { background: var(--sx-accent); border-color: var(--sx-accent); color: var(--sx-accent-ink); }
+
+/* product panel */
+.sx-panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 4px; }
+.sx-panel .sec-head { border-bottom: 2px solid var(--blue); padding-bottom: 8px; margin-bottom: 0; }
+
+/* accessories hero art */
+.sx-acc-art { height: 220px; }
+.sx-tile { position: absolute; display: grid; place-items: center; border-radius: 16px; box-shadow: 0 16px 30px rgba(0, 0, 0, .28); }
+.sx-tile .ic { width: 46%; height: 46%; stroke-width: 1.5; }
+.sx-tile.t1 { width: 110px; height: 110px; left: 4%; top: 10px; background: #fff; color: var(--blue); transform: rotate(-6deg); }
+.sx-tile.t2 { width: 92px; height: 130px; left: 42%; top: 0; background: var(--sx-accent); color: var(--sx-accent-ink); transform: rotate(5deg); }
+.sx-tile.t3 { width: 88px; height: 88px; left: 22%; bottom: 0; background: #22C3E6; color: var(--sx-navy); transform: rotate(4deg); }
+.sx-tile.t4 { width: 84px; height: 84px; right: 2%; bottom: 18px; background: #E6EEFB; color: var(--sx-deep); transform: rotate(-8deg); }
+
+/* ---------- footer ---------- */
+.theme-sentrix #site-footer { background: var(--sx-navy); color: #C9D4E8; border-top: 0; padding: 0 0 18px; margin-top: 20px; }
+.sx-foot-perks { background: var(--sx-deep); }
+.sx-foot-perks .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-top: 12px; padding-bottom: 12px; font-size: .84rem; color: #E3EAF6; }
+.sx-foot-perks span { display: flex; align-items: center; gap: 8px; }
+.sx-foot-perks .ic { width: 16px; height: 16px; color: var(--sx-accent); }
+.sx-foot-grid { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr 1.4fr; gap: 24px; padding-top: 30px; }
+.sx-foot-grid h4 { margin: 0 0 10px; font-size: .74rem; text-transform: uppercase; letter-spacing: .1em; color: #8FA3C4; }
+.sx-foot-grid > div > a:not(.sx-logo):not(.btn) { display: block; color: #DCE5F3; font-size: .88rem; padding: 3px 0; }
+.sx-foot-grid > div > a:not(.sx-logo):not(.btn):hover { color: var(--sx-accent); }
+.sx-foot-brand p { color: #A9B8D2; font-size: .84rem; margin: 12px 0 0; max-width: 320px; }
+#site-footer .sx-logo { color: #fff; }
+#site-footer .sx-word { color: #fff; }
+#site-footer .sx-word small { color: #8FA3C4; }
+.sx-foot-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; padding: 16px; }
+.sx-foot-cta b { color: #fff; font-family: var(--sx-head); }
+.sx-foot-cta span { font-size: .84rem; color: #A9B8D2; }
+.sx-foot-base { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 20px; margin-top: 26px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .12); font-size: .78rem; color: #8FA3C4; }
+.sx-foot-base span:last-child { color: #E3EAF6; font-weight: 600; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1180px) {
+  .sx-hero { grid-template-columns: 1fr; padding: 28px; }
+  .sx-hero-art { display: none; }
+}
+@media (max-width: 1080px) {
+  .sx-main .wrap { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "logo dept actions" "search search search"; row-gap: 10px; }
+  .sx-dept { justify-self: start; }
+  .sx-drop { grid-template-columns: 1fr 1fr; }
+  .sx-drop-promo { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .sx-perks { grid-template-columns: repeat(2, 1fr); }
+  .sx-foot-grid { grid-template-columns: 1fr 1fr 1fr; }
+  .sx-foot-brand, .sx-foot-cta { grid-column: span 3; }
+}
+@media (max-width: 900px) {
+  .sx-hero-grid { grid-template-columns: 1fr; }
+  .sx-promos { grid-template-columns: 1fr; }
+}
+@media (max-width: 820px) {
+  .sx-top .wrap { gap: 10px; height: 30px; }
+  .sx-main .wrap { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "logo actions" "search search" "dept dept"; gap: 10px; padding-top: 10px; padding-bottom: 10px; }
+  .sx-word small { display: none; }
+  .sx-word { font-size: .86rem; }
+  .sx-dept { justify-self: stretch; }
+  .sx-dept a { flex: 1; justify-content: center; }
+  .sx-acct span { display: none; }
+  .sx-acct { padding: 4px; }
+  .sx-basket { min-width: 0; padding: 5px; background: transparent; border-color: transparent; }
+  .sx-basket-txt { display: none; }
+  .sx-basket i { left: 26px; top: -4px; }
+  .sx-mt, .sx-ml { height: 40px; padding: 0 10px; font-size: .84rem; }
+  .sx-drop { left: 0; right: 0; grid-template-columns: 1fr; gap: 12px; max-height: 70vh; overflow-y: auto; border-radius: 0 0 10px 10px; padding: 14px; }
+  .sx-drop-promo { flex-direction: column; align-items: flex-start; }
+  .sx-hero-wrap { padding-top: 12px; }
+  .sx-hero { padding: 22px 18px; border-radius: 12px; }
+  .sx-hero-facts { gap: 8px 20px; }
+  .sx-brands { grid-template-columns: 1fr; }
+  .sx-brand { min-height: 0; padding: 16px 18px; }
+  .sx-brand-name { font-size: 1.35rem; }
+  .sx-devices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sx-cats { grid-template-columns: 1fr; }
+  .sx-band .wrap { padding-top: 16px; padding-bottom: 16px; }
+  .theme-sentrix .grid.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sx-foot-grid { grid-template-columns: 1fr 1fr; gap: 20px; }
+  .sx-foot-brand, .sx-foot-cta { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) {
+  .sx-perks { grid-template-columns: 1fr; }
+  .sx-mark { font-size: 1.1rem; }
+  .sx-word { font-size: .8rem; }
+  .sx-hero-cta .btn { flex: 1 1 100%; }
+}
+
+  </style>
+</head>
+<body data-dept="parts">
+  <a class="skip" href="#view">Skip to content</a>
+  <div id="design-pick" class="design-pick" data-theme-slug="sentrix"><div class="wrap"><span>You're looking at the <b>Wholesale Pro</b> design for SPT Manchester</span><button type="button" class="dp-btn" data-pick-design="sentrix">Use this design on sptmanchester.co.uk</button></div></div>
+  <header id="site-header"></header>
+  <main id="view" tabindex="-1"></main>
+  <footer id="site-footer"></footer>
+  <div id="preview-panel"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <script>
+/* SPT trade website preview — SAMPLE DATA ONLY.
+ * Shapes follow the live site's catalogue calls (/website/catalog/*), but
+ * every value here is made up. Nothing is read from or written to the
+ * real backend.
+ */
+(function () {
+  const brands = [
+    { id: 'apple', name: 'Apple' },
+    { id: 'samsung', name: 'Samsung' },
+    { id: 'google', name: 'Google' },
+  ];
+
+  const models = [
+    { id: 'iphone-15-pro-max', brand: 'apple', name: 'iPhone 15 Pro Max', year: 2023 },
+    { id: 'iphone-15-pro', brand: 'apple', name: 'iPhone 15 Pro', year: 2023 },
+    { id: 'iphone-15', brand: 'apple', name: 'iPhone 15', year: 2023 },
+    { id: 'iphone-14-pro-max', brand: 'apple', name: 'iPhone 14 Pro Max', year: 2022 },
+    { id: 'iphone-14-pro', brand: 'apple', name: 'iPhone 14 Pro', year: 2022 },
+    { id: 'iphone-14', brand: 'apple', name: 'iPhone 14', year: 2022 },
+    { id: 'iphone-13', brand: 'apple', name: 'iPhone 13', year: 2021 },
+    { id: 'iphone-12', brand: 'apple', name: 'iPhone 12', year: 2020 },
+    { id: 'galaxy-s24-ultra', brand: 'samsung', name: 'Galaxy S24 Ultra', year: 2024 },
+    { id: 'galaxy-s23', brand: 'samsung', name: 'Galaxy S23', year: 2023 },
+    { id: 'galaxy-a54', brand: 'samsung', name: 'Galaxy A54 5G', year: 2023 },
+    { id: 'pixel-8-pro', brand: 'google', name: 'Pixel 8 Pro', year: 2023 },
+    { id: 'pixel-8', brand: 'google', name: 'Pixel 8', year: 2023 },
+  ];
+
+  const partCategories = [
+    { id: 'screens', name: 'Screens & LCDs', short: 'SCR', icon: 'screen' },
+    { id: 'batteries', name: 'Batteries', short: 'BAT', icon: 'battery' },
+    { id: 'charging-ports', name: 'Charging Ports', short: 'CHG', icon: 'port' },
+    { id: 'back-glass', name: 'Back Glass & Housings', short: 'BKG', icon: 'back' },
+    { id: 'cameras', name: 'Cameras', short: 'CAM', icon: 'camera' },
+    { id: 'tools', name: 'Tools & Consumables', short: 'TLS', icon: 'tool' },
+  ];
+
+  const accessoryCategories = [
+    { id: 'cases', name: 'Cases', icon: 'case', perModel: true, tint: '#8B5CF6' },
+    { id: 'screen-protectors', name: 'Screen Protectors', icon: 'shield', perModel: true, tint: '#06B6D4' },
+    { id: 'chargers', name: 'Chargers', icon: 'plug', tint: '#2563EB' },
+    { id: 'cables', name: 'Cables', icon: 'cable', tint: '#38BDF8' },
+    { id: 'power-banks', name: 'Power Banks', icon: 'battery', tint: '#059669' },
+    { id: 'speakers', name: 'Speakers', icon: 'speaker', tint: '#EC4899' },
+    { id: 'headphones', name: 'Headphones', icon: 'headphones', tint: '#F59E0B' },
+  ];
+
+  // Phones (handsets) for trade: one product per model, storage and condition as variants.
+  const phoneCategories = [
+    { id: 'iphone', name: 'Apple iPhone', icon: 'phone', brand: 'apple', tint: '#111827' },
+    { id: 'galaxy', name: 'Samsung Galaxy', icon: 'phone', brand: 'samsung', tint: '#1D4ED8' },
+    { id: 'pixel', name: 'Google Pixel', icon: 'phone', brand: 'google', tint: '#059669' },
+  ];
+
+  function code(m) {
+    return m.id
+      .replace('iphone-', 'IP')
+      .replace('galaxy-', 'SG')
+      .replace('pixel-', 'PX')
+      .replace('-pro-max', 'PM')
+      .replace('-pro', 'P')
+      .replace('-ultra', 'U')
+      .replace(/-/g, '')
+      .toUpperCase();
+  }
+
+  // Deterministic pseudo-random so stock and prices stay stable between loads.
+  function seeded(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 4294967295;
+  }
+  function stockFor(sku) {
+    const r = seeded(sku + 'stock');
+    if (r < 0.12) return 0;
+    if (r < 0.3) return Math.ceil(r * 12);
+    return 20 + Math.floor(r * 180);
+  }
+  const tierFactor = (m) => 0.55 + (m.year - 2019) * 0.12 + (/max|ultra/i.test(m.name) ? 0.18 : /pro/i.test(m.name) ? 0.1 : 0);
+
+  const products = [];
+
+  // ---------- Parts: one product per model and part type, grades as variants ----------
+  const screenGrades = [
+    { id: 'SVC', name: 'Service Pack (Genuine)', mult: 2.1 },
+    { id: 'SOLED', name: 'Soft OLED', mult: 1.35 },
+    { id: 'HOLED', name: 'Hard OLED', mult: 1.0 },
+    { id: 'INC', name: 'Incell LCD', mult: 0.62 },
+  ];
+  const batteryGrades = [
+    { id: 'STD', name: 'Standard Capacity', mult: 1 },
+    { id: 'HC', name: 'High Capacity', mult: 1.25 },
+  ];
+
+  models.forEach((m) => {
+    const c = code(m);
+    const f = tierFactor(m);
+    const brandName = brands.find((b) => b.id === m.brand).name;
+    const isApple = m.brand === 'apple';
+
+    products.push({
+      id: `scr-${m.id}`,
+      dept: 'parts',
+      category: 'screens',
+      models: [m.id],
+      name: `${m.name} ${isApple ? 'OLED' : 'AMOLED'} Screen Assembly`,
+      baseSku: `SPT-SCR-${c}`,
+      desc: `Complete display and digitiser assembly for the ${brandName} ${m.name}. Pre-tested for touch, True Tone/brightness and dead pixels before dispatch. Frame not included unless stated.`,
+      specs: { 'Part type': 'Display assembly', Connector: 'Original FPC', Tested: '100% pre-tested', Warranty: '12 months' },
+      variants: screenGrades
+        .filter((g) => isApple || g.id !== 'INC')
+        .map((g) => ({
+          sku: `SPT-SCR-${c}-${g.id}`,
+          grade: g.name,
+          basePrice: Math.round(68 * f * g.mult * 100) / 100,
+        })),
+    });
+
+    products.push({
+      id: `bat-${m.id}`,
+      dept: 'parts',
+      category: 'batteries',
+      models: [m.id],
+      name: `${m.name} Replacement Battery`,
+      baseSku: `SPT-BAT-${c}`,
+      desc: `Zero-cycle battery cell with BMS for the ${m.name}. Supplied with adhesive strips. ${isApple ? 'Note: battery health message may show without cell transfer.' : ''}`,
+      specs: { Chemistry: 'Li-ion polymer', Cycles: '0', Adhesive: 'Included', Warranty: '6 months' },
+      variants: batteryGrades.map((g) => ({
+        sku: `SPT-BAT-${c}-${g.id}`,
+        grade: g.name,
+        basePrice: Math.round(11.5 * f * g.mult * 100) / 100,
+      })),
+    });
+
+    products.push({
+      id: `chg-${m.id}`,
+      dept: 'parts',
+      category: 'charging-ports',
+      models: [m.id],
+      name: `${m.name} Charging Port Flex`,
+      baseSku: `SPT-CHG-${c}`,
+      desc: `${isApple && m.year >= 2023 ? 'USB-C' : isApple ? 'Lightning' : 'USB-C'} charging port flex with microphone for the ${m.name}.`,
+      specs: { Connector: isApple && m.year < 2023 ? 'Lightning' : 'USB-C', Includes: 'Mic + antenna contacts', Warranty: '6 months' },
+      variants: [
+        { sku: `SPT-CHG-${c}-OEM`, grade: 'OEM Pulled', basePrice: Math.round(14 * f * 100) / 100 },
+        { sku: `SPT-CHG-${c}-AM`, grade: 'Aftermarket', basePrice: Math.round(7.2 * f * 100) / 100 },
+      ],
+    });
+
+    products.push({
+      id: `bkg-${m.id}`,
+      dept: 'parts',
+      category: 'back-glass',
+      models: [m.id],
+      name: `${m.name} Back Glass`,
+      baseSku: `SPT-BKG-${c}`,
+      desc: `Rear glass panel with pre-applied adhesive for the ${m.name}. Choose colour below.`,
+      specs: { Adhesive: 'Pre-applied', 'Camera lens': 'Not included', Warranty: '3 months' },
+      variants: ['Black', 'White', 'Blue'].map((col) => ({
+        sku: `SPT-BKG-${c}-${col.slice(0, 3).toUpperCase()}`,
+        grade: col,
+        basePrice: Math.round(9.5 * f * 100) / 100,
+      })),
+    });
+
+    if (m.year >= 2022) {
+      products.push({
+        id: `cam-${m.id}`,
+        dept: 'parts',
+        category: 'cameras',
+        models: [m.id],
+        name: `${m.name} Rear Camera Module`,
+        baseSku: `SPT-CAM-${c}`,
+        desc: `Main rear camera module for the ${m.name}. OEM pulled and tested.`,
+        specs: { Type: 'Main rear module', Tested: 'Focus + OIS', Warranty: '6 months' },
+        variants: [{ sku: `SPT-CAM-${c}-OEM`, grade: 'OEM Pulled', basePrice: Math.round(42 * f * 100) / 100 }],
+      });
+    }
+  });
+
+  // A shared part that fits more than one model (shows exact multi-model compatibility).
+  products.push({
+    id: 'scr-ip14-15-tray',
+    dept: 'parts',
+    category: 'tools',
+    models: ['iphone-14', 'iphone-15'],
+    name: 'SIM Tray Ejector & Screw Kit — iPhone 14 / 15',
+    baseSku: 'SPT-TLS-IP14-15-KIT',
+    desc: 'Pentalobe and tri-point screw set with SIM tray tool. Fits iPhone 14 and iPhone 15 only.',
+    specs: { Contents: '42 screws + tool', Warranty: 'n/a' },
+    variants: [{ sku: 'SPT-TLS-IP14-15-KIT', grade: 'Standard', basePrice: 3.2 }],
+  });
+  [
+    ['SPT-TLS-OPEN-KIT', 'Precision Opening Tool Kit (22 pc)', 8.95],
+    ['SPT-TLS-B7000-50', 'B-7000 Adhesive 50ml', 2.4],
+    ['SPT-TLS-HEATPAD', 'LCD Separator Heat Pad', 21.5],
+  ].forEach(([sku, name, price]) =>
+    products.push({
+      id: sku.toLowerCase(),
+      dept: 'parts',
+      category: 'tools',
+      models: [],
+      universal: true,
+      name,
+      baseSku: sku,
+      desc: `${name}. Workbench essential for every repair counter.`,
+      specs: { Fits: 'Universal' },
+      variants: [{ sku, grade: 'Standard', basePrice: price }],
+    })
+  );
+
+  // ---------- Accessories ----------
+  const caseStyles = [
+    ['CLR', 'Clear MagSafe Case', 3.6],
+    ['SIL', 'Silicone Case', 2.9],
+    ['ARM', 'Rugged Armour Case', 4.8],
+  ];
+  models.forEach((m) => {
+    const c = code(m);
+    caseStyles.forEach(([k, label, price]) => {
+      if (k === 'CLR' && m.brand !== 'apple') label = 'Clear Shockproof Case';
+      products.push({
+        id: `case-${k}-${m.id}`,
+        dept: 'accessories',
+        category: 'cases',
+        models: [m.id],
+        name: `${m.name} ${label}`,
+        baseSku: `SPT-CAS-${c}-${k}`,
+        desc: `${label} made to fit the ${m.name} exactly, with precise camera and button cut-outs. Retail-ready packaging.`,
+        specs: { Material: k === 'SIL' ? 'Liquid silicone' : k === 'ARM' ? 'TPU + PC' : 'Anti-yellow TPU', 'Retail pack': 'Yes' },
+        variants: (k === 'SIL' ? ['Black', 'Navy', 'Pink'] : ['Standard']).map((col) => ({
+          sku: k === 'SIL' ? `SPT-CAS-${c}-${k}-${col.slice(0, 3).toUpperCase()}` : `SPT-CAS-${c}-${k}`,
+          grade: col,
+          basePrice: price,
+        })),
+      });
+    });
+    products.push({
+      id: `tg-${m.id}`,
+      dept: 'accessories',
+      category: 'screen-protectors',
+      models: [m.id],
+      name: `${m.name} Tempered Glass (10 pack)`,
+      baseSku: `SPT-TG-${c}`,
+      desc: `9H tempered glass protectors for the ${m.name}, trade pack of 10.`,
+      specs: { Hardness: '9H', Pack: '10' },
+      variants: [
+        { sku: `SPT-TG-${c}-CLR`, grade: 'Clear', basePrice: 4.5 },
+        { sku: `SPT-TG-${c}-PRV`, grade: 'Privacy', basePrice: 6.9 },
+      ],
+    });
+  });
+
+  const universal = [
+    ['chargers', 'SPT-CHR-20W-PD', '20W USB-C PD Wall Charger (UK)', 3.95, ['White', 'Black']],
+    ['chargers', 'SPT-CHR-65W-GAN', '65W GaN 3-Port Charger (UK)', 12.5, ['Black']],
+    ['cables', 'SPT-CBL-CC-1M', 'USB-C to USB-C Braided Cable 1m', 1.6, ['Black', 'White']],
+    ['cables', 'SPT-CBL-CL-1M', 'USB-C to Lightning Cable 1m', 1.85, ['White']],
+    ['power-banks', 'SPT-PWB-10K', '10,000mAh Slim Power Bank', 8.4, ['Black', 'White']],
+    ['power-banks', 'SPT-PWB-20K-PD', '20,000mAh PD Power Bank 22.5W', 13.9, ['Black']],
+    ['speakers', 'SPT-SPK-MINI', 'Mini Bluetooth Speaker 5W', 6.5, ['Black', 'Blue', 'Red']],
+    ['speakers', 'SPT-SPK-PARTY', 'Party Bluetooth Speaker 20W RGB', 18.9, ['Black']],
+    ['headphones', 'SPT-HP-TWS-PRO', 'TWS Wireless Earbuds ANC', 9.8, ['White', 'Black']],
+    ['headphones', 'SPT-HP-OVER-BT', 'Over-Ear Bluetooth Headphones', 14.5, ['Black', 'Grey']],
+    ['headphones', 'SPT-HP-WIRED-C', 'USB-C Wired Earphones', 2.2, ['White']],
+  ];
+  universal.forEach(([cat, sku, name, price, cols]) =>
+    products.push({
+      id: sku.toLowerCase(),
+      dept: 'accessories',
+      category: cat,
+      models: [],
+      universal: true,
+      name,
+      baseSku: sku,
+      desc: `${name}. Works with any phone or Bluetooth device. Retail box, UK compliant.`,
+      specs: { Fits: 'Universal', 'Retail pack': 'Yes' },
+      variants: cols.map((col) => ({
+        sku: cols.length > 1 ? `${sku}-${col.slice(0, 3).toUpperCase()}` : sku,
+        grade: col,
+        basePrice: price,
+      })),
+    })
+  );
+
+  // ---------- Phones ----------
+  const conditions = [
+    ['NEW', 'Brand new, sealed', 1.0],
+    ['A', 'Refurbished Grade A', 0.78],
+    ['B', 'Refurbished Grade B', 0.66],
+  ];
+  models.forEach((m) => {
+    const c = code(m);
+    const f = tierFactor(m);
+    const cat = phoneCategories.find((x) => x.brand === m.brand);
+    const base = Math.round((180 + f * 420) / 5) * 5;
+    const storages = /max|ultra|pro/i.test(m.name) ? ['256GB', '512GB'] : ['128GB', '256GB'];
+    const variants = [];
+    storages.forEach((st, si) => conditions.forEach(([k, label, mult]) => {
+      if (k === 'NEW' && m.year < 2023) return;   // older models: refurbished only
+      variants.push({ sku: `SPT-PH-${c}-${st.replace('GB', '')}-${k}`, grade: `${st} · ${label}`, basePrice: Math.round(base * mult * (1 + si * 0.14)) - 0.01 });
+    }));
+    products.push({
+      id: `ph-${m.id}`,
+      dept: 'phones',
+      category: cat.id,
+      models: [m.id],
+      name: `${m.name}`,
+      baseSku: `SPT-PH-${c}`,
+      desc: `${m.name} handset for trade resale. Refurbished units are fully tested, data-wiped and graded; new units are sealed. UK stock.`,
+      specs: { Network: 'Unlocked', Warranty: '12 months (trade)', 'Battery health': 'Refurbished: 85% or above' },
+      variants,
+    });
+  });
+
+  products.forEach((p) => p.variants.forEach((v) => (v.stock = stockFor(v.sku))));
+  // Make one well-known line out of stock for testing the state.
+  const oos = products.find((p) => p.id === 'cam-iphone-14-pro-max');
+  if (oos) oos.variants.forEach((v) => (v.stock = 0));
+
+  // ---------- Preview accounts (mirror verificationStatus + discountType/discountValue from the live app) ----------
+  const accounts = {
+    guest: null,
+    pending: {
+      id: 'u-pending',
+      name: 'Amir Shah',
+      businessName: 'Fix It Fast Bolton',
+      email: 'pending@example.test',
+      verificationStatus: 'pending',
+      priceList: null,
+      discountType: 'none',
+      discountValue: 0,
+    },
+    trade: {
+      id: 'u-trade',
+      name: 'Sarah Lee',
+      businessName: 'Northern Phone Repairs Ltd',
+      email: 'trade@example.test',
+      verificationStatus: 'approved',
+      priceList: { name: 'Standard', discountPercentage: 0 },
+      discountType: 'none',
+      discountValue: 0,
+    },
+    special: {
+      id: 'u-special',
+      name: 'Daniel Okafor',
+      businessName: 'Mobile Medics Group',
+      email: 'vip@example.test',
+      verificationStatus: 'approved',
+      priceList: { name: 'VIP', discountPercentage: 10 },
+      discountType: 'percentage',
+      discountValue: 8,
+    },
+  };
+
+  const deliveryTypes = [
+    { _id: 'rm24', name: 'Royal Mail Tracked 24', eta: 'Next working day, order by 4pm', fee: 4.95 },
+    { _id: 'dpd', name: 'DPD Next Day (pre-12)', eta: 'Next working day before noon', fee: 8.95 },
+    { _id: 'collect', name: 'Trade Counter Collection — Manchester', eta: 'Ready in 1 hour', fee: 0 },
+  ];
+
+  const sampleOrders = [
+    { id: 'SPT-100482', date: '2026-12-02', status: 'Dispatched', items: 14, total: 612.4, tracking: 'RM-SAMPLE-0001' },
+    { id: 'SPT-100417', date: '2026-11-25', status: 'Delivered', items: 6, total: 238.15, tracking: 'RM-SAMPLE-0002' },
+    { id: 'SPT-100366', date: '2026-11-18', status: 'Delivered', items: 22, total: 1044.8, tracking: 'DPD-SAMPLE-03' },
+    { id: 'SPT-100301', date: '2026-11-07', status: 'Partially refunded', items: 3, total: 96.0, tracking: 'RM-SAMPLE-0004' },
+  ];
+
+  window.SPT_DATA = { brands, models, partCategories, accessoryCategories, phoneCategories, products, accounts, deliveryTypes, sampleOrders };
+  // Test websites: spt-live.php (loaded first) sets window.SPT_LIVE with SPT's real catalogue. It replaces the sample
+  // catalogue, and the sample accounts and orders are removed, so nothing made-up is shown.
+  const L = window.SPT_LIVE;
+  if (L && L.data) {
+    Object.assign(window.SPT_DATA, L.data, { accounts: {}, sampleOrders: [] });
+  }
+})();
+
+/* Mock API layer — MOCK, not connected.
+ * Each method is named after the live endpoint it stands in for, so wiring
+ * it to the real backend later is a one-function swap. Nothing here makes a
+ * network request; no orders, payments or stock changes leave the browser.
+ */
+(function () {
+  const D = window.SPT_DATA;
+  const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  const settings = {
+    get latency() { return Number(localStorage.getItem('spt.latency') ?? 450); },
+    get failNext() { return localStorage.getItem('spt.fail') === '1'; },
+  };
+
+  async function call(endpoint, fn) {
+    await sleep(settings.latency);
+    if (settings.failNext) {
+      localStorage.removeItem('spt.fail');
+      const e = new Error(`Mock ${endpoint} failed (simulated error)`);
+      e.endpoint = endpoint;
+      throw e;
+    }
+    return fn();
+  }
+
+  // Longest model name contained in the query wins, so "iPhone 14 Pro Max"
+  // never falls back to "iPhone 14 Pro" or "iPhone 14".
+  function detectModel(q) {
+    const nq = ' ' + norm(q) + ' ';
+    let best = null;
+    D.models.forEach((m) => {
+      const nm = ' ' + norm(m.name) + ' ';
+      const alt = ' ' + norm(m.name.replace(/^(iPhone|Galaxy|Pixel) /, '')) + ' ';
+      const hit = nq.includes(nm) ? nm : (m.brand !== 'apple' && nq.includes(alt) ? alt : null);
+      if (hit && (!best || hit.length > best.len)) best = { model: m, len: hit.length, matched: hit.trim() };
+    });
+    return best;
+  }
+
+  function categoryFor(dept, id) {
+    return (dept === 'parts' ? D.partCategories : dept === 'phones' ? D.phoneCategories : D.accessoryCategories).find((c) => c.id === id);
+  }
+
+  function searchSync(dept, q, opts = {}) {
+    let list = D.products.filter((p) => p.dept === dept);
+    const det = q ? detectModel(q) : null;
+    let rest = norm(q);
+    if (det) {
+      list = list.filter((p) => p.models.includes(det.model.id));
+      rest = norm(rest.replace(det.matched, ''));
+      // Drop the brand word too ("apple iphone 14 pro max", "samsung s23").
+      const brand = D.brands.find((b) => b.id === det.model.brand);
+      rest = norm((' ' + rest + ' ').replace(' ' + norm(brand.name) + ' ', ' '));
+    }
+    if (rest) {
+      const words = rest.split(' ').filter(Boolean);
+      list = list.filter((p) => {
+        const cat = categoryFor(p.dept, p.category);
+        const hay = norm([p.name, p.baseSku, cat && cat.name, p.category, ...p.variants.map((v) => v.sku + ' ' + v.grade), ...p.models.map((id) => D.models.find((m) => m.id === id).name)].join(' '));
+        return words.every((w) => hay.includes(w) || (w.endsWith('s') && hay.includes(w.slice(0, -1))));
+      });
+    }
+    if (opts.category) list = list.filter((p) => p.category === opts.category);
+    if (opts.brand) list = list.filter((p) => p.models.some((id) => D.models.find((m) => m.id === id).brand === opts.brand));
+    if (opts.model) list = list.filter((p) => p.models.includes(opts.model));
+    if (opts.inStock) list = list.filter((p) => p.variants.some((v) => v.stock > 0));
+    return { products: list, model: det ? det.model : null };
+  }
+
+  const API = {
+    detectModel,
+    categoryFor,
+    // GET /website/catalog/search/nav — grouped suggestions (sync for snappy typeahead)
+    suggest(dept, q) {
+      const nq = norm(q);
+      if (nq.length < 2) return { models: [], categories: [], products: [] };
+      const det = detectModel(q);
+      const models = D.models.filter((m) => norm(m.name).includes(nq) || nq.includes(norm(m.name)) || (det && det.model.id === m.id))
+        .sort((a, b) => (det && a.id === det.model.id ? -1 : 0) - (det && b.id === det.model.id ? -1 : 0))
+        .slice(0, 5);
+      const cats = (dept === 'parts' ? D.partCategories : dept === 'phones' ? D.phoneCategories : D.accessoryCategories)
+        .filter((c) => nq.split(' ').some((w) => w.length > 2 && norm(c.name).includes(w.replace(/s$/, ''))))
+        .slice(0, 3);
+      const products = searchSync(dept, q).products.slice(0, 5);
+      return { models, categories: cats, products };
+    },
+    // GET /website/catalog/products  |  /website/catalog/accessories
+    search: (dept, q, opts) => call(dept === 'parts' ? '/website/catalog/products' : dept === 'phones' ? '/website/catalog/phones' : '/website/catalog/accessories', () => searchSync(dept, q, opts)),
+    product: (id) => call('/website/catalog/products/:id', () => {
+      const p = D.products.find((x) => x.id === id);
+      if (!p) throw Object.assign(new Error('Product not found'), { notFound: true });
+      return p;
+    }),
+    findSku(sku) {
+      const s = (sku || '').trim().toUpperCase();
+      for (const p of D.products) {
+        const v = p.variants.find((x) => x.sku === s);
+        if (v) return { product: p, variant: v };
+      }
+      return null;
+    },
+    // GET /delivery-types
+    deliveryTypes: () => call('/delivery-types', () => D.deliveryTypes),
+    // GET /orders/user/:id
+    orders: () => call('/orders/user/:id', () => D.sampleOrders),
+    // POST /website/contact — MOCK: message is not sent
+    contact: (body) => call('/website/contact', () => ({ ok: true, ref: 'MOCK-' + Date.now().toString().slice(-6), body })),
+    // POST /user/register — MOCK: application is not submitted
+    register: (body) => call('/user/register', () => ({ ok: true, body })),
+  };
+
+  window.SPT_API = API;
+})();
+
+/* SPT Manchester theme: "Wholesale Pro" (slug sentrix).
+   Dense B2B wholesale layout: compact dark top bar, big search, brand-led mega
+   menu, blue hero banners, shop-by-brand / shop-by-device tiles, trade sign-in
+   emphasis. Only header, two home pages and footer are replaced. */
+(function () {
+  const SX = {
+  id: 'sentrix',
+  sections: ['parts', 'accessories'],
+
+  /* ---------- helpers (internal) ---------- */
+  _models(c, brand) { return c.D.models.filter((m) => m.brand === brand); },
+  _count(c, pred) { return c.D.products.filter(pred).length; },
+  _modelHref(c, id, dept) { return `#/search?dept=${dept}&q=${encodeURIComponent(c.modelName(id))}`; },
+  _phone(c, label, tone) {
+    return `<span class="sx-phone sx-tone-${tone}" aria-hidden="true"><span class="sx-phone-cam"></span><span class="sx-phone-scr">${c.esc(label)}</span></span>`;
+  },
+  _tradeBand(c) {
+    if (c.canSeePrices) {
+      return `<section class="sx-band sx-band-ok"><div class="wrap">
+        <div class="sx-band-copy">${c.icon('check')}<div><b>Trade prices are on for ${c.acctLabel}</b><span>Order by 4pm for next-day UK dispatch, or collect from the Manchester trade counter.</span></div></div>
+        <div class="sx-band-cta"><a class="btn primary" href="#/quick-order">${c.icon('list')}Quick Order</a><a class="btn sx-btn-light" href="#/account">Order history</a></div>
+      </div></section>`;
+    }
+    if (c.userState === 'pending') {
+      return `<section class="sx-band"><div class="wrap">
+        <div class="sx-band-copy">${c.icon('lock')}<div><b>Your trade application is being checked</b><span>Prices and ordering switch on as soon as your account is approved.</span></div></div>
+        <div class="sx-band-cta"><a class="btn sx-btn-accent" href="#/account">View application</a></div>
+      </div></section>`;
+    }
+    return `<section class="sx-band"><div class="wrap">
+      <div class="sx-band-copy">${c.icon('lock')}<div><b>Trade prices are for verified accounts</b><span>SPT Manchester sells to repair shops and retailers only.</span></div></div>
+      <ol class="sx-steps"><li><b>1</b>Apply with your business details</li><li><b>2</b>We verify your account</li><li><b>3</b>See prices and order</li></ol>
+      <div class="sx-band-cta"><a class="btn sx-btn-accent" href="#/apply">Apply for trade</a><a class="btn sx-btn-light" href="#/signin">Sign in</a></div>
+    </div></section>`;
+  },
+  _perks(c) {
+    return `<section class="wrap sx-perks" aria-label="Why trade with SPT">
+      <div>${c.icon('truck')}<span><b>Next-day UK dispatch</b><small>Order by 4pm</small></span></div>
+      <div>${c.icon('box')}<span><b>Trade counter</b><small>Collect in Manchester</small></span></div>
+      <div>${c.icon('check')}<span><b>Exact-model fit</b><small>Compatibility on every line</small></span></div>
+      <div>${c.icon('lock')}<span><b>Trade only</b><small>Prices for verified accounts</small></span></div>
+    </section>`;
+  },
+  _brandTiles(c, dept) {
+    const tone = { apple: 'a', samsung: 'b', google: 'c' };
+    return `<div class="sx-brands">${c.D.brands.map((b) => {
+      const ms = SX._models(c, b.id);
+      const n = SX._count(c, (p) => p.dept === dept && p.models.some((id) => ms.some((m) => m.id === id)));
+      return `<a class="sx-brand sx-tone-${tone[b.id] || 'a'}" href="#/search?dept=${dept}&q=&brand=${encodeURIComponent(b.id)}">
+        <span class="sx-brand-name">${c.esc(b.name)}</span>
+        <small>${ms.length} models · ${n} ${dept === 'parts' ? 'part lines' : 'accessory lines'}</small>
+        <span class="sx-brand-go">Shop ${c.esc(b.name)} ${c.icon('chevron')}</span>
+      </a>`;
+    }).join('')}</div>`;
+  },
+  _deviceTiles(c, dept) {
+    const tone = { apple: 'a', samsung: 'b', google: 'c' };
+    return `<div class="sx-devices">${c.D.models.map((m) => `<a class="sx-device" href="${SX._modelHref(c, m.id, dept)}">
+        ${SX._phone(c, '', tone[m.brand] || 'a')}
+        <span><b>${c.esc(m.name)}</b><small>${c.esc(m.year)}</small></span>
+      </a>`).join('')}</div>`;
+  },
+  _finder(c, dept) {
+    const cats = dept === 'parts' ? c.D.partCategories.filter((x) => x.id !== 'tools') : c.D.accessoryCategories.filter((x) => x.perModel);
+    return `<form class="sx-finder" id="finder" data-dept="${dept}">
+      <h2>${c.icon('phone')}${dept === 'parts' ? 'Find parts by device' : 'Find accessories by device'}</h2>
+      <p>${dept === 'parts' ? 'Pick the exact model to see only parts that fit it.' : 'Pick a phone to see the cases and glass made for it.'}</p>
+      <label>Brand<select name="brand">${c.D.brands.map((b) => `<option value="${c.esc(b.id)}">${c.esc(b.name)}</option>`).join('')}</select></label>
+      <label>Model<select name="model"></select></label>
+      <label>${dept === 'parts' ? 'Part type' : 'Accessory type'}<select name="cat"><option value="">${dept === 'parts' ? 'All parts' : 'All accessories'}</option>${cats.map((x) => `<option value="${c.esc(x.id)}">${c.esc(x.name)}</option>`).join('')}</select></label>
+      <button class="btn primary block" type="submit">${c.icon('search')}${dept === 'parts' ? 'Show exact-fit parts' : 'Show accessories'}</button>
+      ${dept === 'parts' || !c.sectionOn('parts') ? `<a class="sx-finder-qo" href="#/quick-order">${c.icon('list')}Know your SKUs? Use Quick Order</a>` : `<a class="sx-finder-qo" href="#/">${c.icon('screen')}Need repair parts? Go to Parts</a>`}
+    </form>`;
+  },
+
+  /* ---------- header ---------- */
+  header(c) {
+    const dept = c.dept;
+    const brandMenu = c.D.brands.map((b, i) => {
+      const ms = SX._models(c, b.id);
+      const catCol = dept === 'parts'
+        ? c.D.partCategories.filter((x) => x.id !== 'tools').map((x) => `<a href="#/c/parts/${encodeURIComponent(x.id)}?brand=${encodeURIComponent(b.id)}">${c.icon(x.icon)}${c.esc(b.name)} ${c.esc(x.name)}</a>`).join('')
+        : c.D.accessoryCategories.filter((x) => x.perModel).map((x) => `<a href="#/c/accessories/${encodeURIComponent(x.id)}?brand=${encodeURIComponent(b.id)}">${c.icon(x.icon)}${c.esc(b.name)} ${c.esc(x.name)}</a>`).join('');
+      return `<li class="sx-mi">
+        <button type="button" class="sx-mt" aria-expanded="false" aria-controls="sx-drop-${i}">${c.esc(b.name)}${c.icon('chevron', 'sx-caret')}</button>
+        <div class="sx-drop" id="sx-drop-${i}">
+          <div class="sx-drop-col">
+            <h6>${c.esc(b.name)} models</h6>
+            ${ms.map((m) => `<a href="${SX._modelHref(c, m.id, dept)}">${c.icon('phone')}${c.esc(m.name)}</a>`).join('')}
+          </div>
+          <div class="sx-drop-col">
+            <h6>${dept === 'parts' ? 'Parts by type' : 'Fitted accessories'}</h6>
+            ${catCol}
+            <a class="sx-drop-all" href="#/search?dept=${dept}&q=&brand=${encodeURIComponent(b.id)}">All ${c.esc(b.name)} ${dept === 'parts' ? 'parts' : 'accessories'} ${c.icon('chevron')}</a>
+          </div>
+          <div class="sx-drop-promo">
+            ${c.canSeePrices
+              ? `<b>Trade prices on</b><span>Reorder fast by SKU.</span><a class="btn primary sm" href="#/quick-order">Quick Order</a>`
+              : `<b>${c.icon('lock')}Trade prices</b><span>Sign in or apply to see prices and order.</span><a class="btn primary sm" href="#/signin">Sign in</a><a class="sx-drop-apply" href="#/apply">Apply for trade</a>`}
+          </div>
+        </div>
+      </li>`;
+    }).join('');
+    const strip = !c.canSeePrices
+      ? `<div class="sx-lockstrip"><div class="wrap">${c.icon('lock')}<span>${c.userState === 'pending' ? 'Your application is pending. Prices show once approved.' : 'Prices are shown to verified trade accounts only.'}</span>${c.userState === 'pending' ? '<a href="#/account">View application</a>' : '<a href="#/signin">Sign in</a><a href="#/apply">Apply for trade</a>'}</div></div>`
+      : '';
+    return `
+      <div class="sx-top"><div class="wrap">
+        <span>${c.icon('truck')}Order by 4pm for <b>next-day UK dispatch</b></span>
+        <span class="hide-sm">${c.icon('box')}Trade counter collection in Manchester</span>
+        <span class="hide-sm">${c.icon('lock')}Trade only</span>
+        <span class="preview-flag">PREVIEW · sample data</span>
+      </div></div>
+      <div class="sx-main"><div class="wrap">
+        <a class="sx-logo" href="#/" aria-label="SPT Smart Part Traders, ${c.sectionOn('parts') ? 'parts home' : 'home'}"><span class="sx-mark">SPT</span><span class="sx-word">Smart Part Traders<small>Manchester · Wholesale</small></span></a>
+        ${c.sections.length > 1 ? `<nav class="sx-dept" aria-label="Department">
+          ${c.sections.map((s) => `<a href="${s.href}" class="${s.on ? 'on' : ''}" ${s.on ? 'aria-current="page"' : ''}>${c.icon(s.icon)}${c.esc(s.label)}</a>`).join('')}
+        </nav>` : ''}
+        <form class="sx-search" id="search" role="search" autocomplete="off">
+          <label class="sr" for="q">Search ${c.esc(dept)}</label>
+          <input id="q" name="q" type="search" placeholder="${c.esc(c.searchPlaceholder)}">
+          <button class="sx-go" type="submit" aria-label="Search">${c.icon('search')}</button>
+          <div class="suggest" id="suggest" hidden></div>
+        </form>
+        <div class="sx-actions">
+          <a class="sx-acct" href="${c.esc(c.acctHref)}">${c.icon('user')}<span><b>${c.acctLabel}</b><small>${c.esc(c.acctSub)}</small></span></a>
+          <a class="sx-basket" href="#/basket" aria-label="Basket">${c.icon('cart')}<i data-basket-count hidden>0</i><span class="sx-basket-txt"><small>Basket</small><b data-basket-total></b></span></a>
+        </div>
+      </div></div>
+      <nav class="sx-nav" aria-label="Shop by brand and ${c.esc(dept)} category"><div class="wrap">
+        <ul class="sx-menu">
+          ${brandMenu}
+          ${c.cats.map((x) => `<li><a class="sx-ml" href="#/c/${c.dept}/${encodeURIComponent(x.id)}">${c.esc(x.name)}</a></li>`).join('')}
+          <li class="sx-qo-li"><a class="sx-ml sx-qo" href="#/quick-order">${c.icon('list')}Quick Order</a></li>
+        </ul>
+      </div></nav>
+      ${strip}`;
+  },
+
+  afterHeader() {
+    const items = [...document.querySelectorAll('#site-header .sx-mi')];
+    const closeAll = (except) => items.forEach((li) => {
+      if (li === except) return;
+      li.classList.remove('open');
+      const b = li.querySelector('.sx-mt');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    });
+    items.forEach((li) => {
+      const b = li.querySelector('.sx-mt');
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = !li.classList.contains('open');
+        closeAll(li);
+        li.classList.toggle('open', open);
+        b.setAttribute('aria-expanded', String(open));
+      });
+      li.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeAll(); b.focus(); } });
+      li.querySelectorAll('.sx-drop a').forEach((a) => a.addEventListener('click', () => closeAll()));
+    });
+    if (!window.__sxMenuDoc) {
+      window.__sxMenuDoc = true;
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.sx-mi')) document.querySelectorAll('#site-header .sx-mi.open').forEach((li) => { li.classList.remove('open'); const b = li.querySelector('.sx-mt'); if (b) b.setAttribute('aria-expanded', 'false'); });
+      });
+    }
+  },
+
+  /* ---------- parts home (#/) ---------- */
+  partsHome(c) {
+    const partLines = SX._count(c, (p) => p.dept === 'parts');
+    const fast = c.products(['scr-iphone-14-pro-max', 'bat-iphone-13', 'chg-iphone-15', 'scr-galaxy-s23', 'bat-iphone-14-pro-max']);
+    return `
+      <section class="sx-hero-wrap"><div class="wrap sx-hero-grid">
+        <div class="sx-hero">
+          <div class="sx-hero-copy">
+            <p class="sx-eyebrow">Wholesale repair parts</p>
+            <h1>Exact-fit parts for repair shops, <em>dispatched next day.</em></h1>
+            <p>Screens, batteries, charging ports, back glass and cameras for Apple, Samsung and Google. Every line shows SKU, grade, compatibility and live stock.</p>
+            <div class="sx-hero-cta">
+              ${c.canSeePrices
+                ? `<a class="btn sx-btn-accent" href="#/quick-order">${c.icon('list')}Quick Order</a><a class="btn sx-btn-light" href="#/c/parts/screens">Shop screens</a>`
+                : `<a class="btn sx-btn-accent" href="#/apply">Apply for a trade account</a><a class="btn sx-btn-light" href="#/signin">${c.icon('lock')}Sign in for prices</a>`}
+            </div>
+            <ul class="sx-hero-facts"><li><b>${c.esc(partLines)}</b> part lines</li><li><b>4pm</b> next-day cut-off</li><li><b>${c.esc(c.D.models.length)}</b> models covered</li></ul>
+          </div>
+          <div class="sx-hero-art" aria-hidden="true">
+            ${SX._phone(c, 'SCR', 'a')}${SX._phone(c, 'BAT', 'b')}${SX._phone(c, 'CHG', 'c')}
+          </div>
+        </div>
+        ${SX._finder(c, 'parts')}
+      </div></section>
+
+      <section class="wrap sx-promos">
+        <a class="sx-promo" href="#/c/parts/screens">
+          <span><small>Graded and tested</small><b>Screens &amp; LCDs</b><em>Shop now ${c.icon('chevron')}</em></span>
+          <span class="sx-promo-ic">${c.icon('screen')}</span>
+        </a>
+        <a class="sx-promo sx-promo-b" href="#/c/parts/batteries">
+          <span><small>Fast movers</small><b>Batteries &amp; charging ports</b><em>Shop now ${c.icon('chevron')}</em></span>
+          <span class="sx-promo-ic">${c.icon('battery')}</span>
+        </a>
+        <a class="sx-promo sx-promo-c" href="#/c/parts/tools">
+          <span><small>For the bench</small><b>Tools &amp; consumables</b><em>Shop now ${c.icon('chevron')}</em></span>
+          <span class="sx-promo-ic">${c.icon('tool')}</span>
+        </a>
+      </section>
+
+      ${SX._perks(c)}
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Shop by brand</h2><a href="#/search?dept=parts&q=">All parts ${c.icon('chevron')}</a></div>
+        ${SX._brandTiles(c, 'parts')}
+      </section>
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Shop by device</h2><span class="muted small">Tap a model for exact-fit parts</span></div>
+        ${SX._deviceTiles(c, 'parts')}
+      </section>
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Shop by part type</h2></div>
+        <div class="sx-cats">${c.D.partCategories.map((x) => {
+          const n = SX._count(c, (p) => p.category === x.id);
+          return `<a class="sx-cat" href="#/c/parts/${encodeURIComponent(x.id)}"><span class="sx-cat-ic">${c.icon(x.icon)}</span><span><b>${c.esc(x.name)}</b><small>${c.esc(n)} lines · ${c.esc(x.short)}</small></span></a>`;
+        }).join('')}</div>
+      </section>
+
+      ${SX._tradeBand(c)}
+
+      <section class="wrap section">
+        <div class="sx-panel">
+          <div class="sec-head"><h2>Trending parts this week</h2><span class="muted small">Sample data</span></div>
+          <div class="rows">${fast.map((p) => c.partRow(p)).join('')}</div>
+        </div>
+      </section>`;
+  },
+
+  /* ---------- accessories home (#/accessories) ---------- */
+  accHome(c) {
+    const accLines = SX._count(c, (p) => p.dept === 'accessories');
+    const power = c.products(['spt-chr-20w-pd', 'spt-chr-65w-gan', 'spt-cbl-cc-1m', 'spt-cbl-cl-1m', 'spt-pwb-10k', 'spt-pwb-20k-pd']);
+    const audio = c.products(['spt-spk-mini', 'spt-spk-party', 'spt-hp-tws-pro', 'spt-hp-over-bt', 'spt-hp-wired-c']);
+    const fitted = c.products(['case-CLR-iphone-15-pro-max', 'case-ARM-iphone-15', 'tg-iphone-15-pro-max', 'tg-iphone-14']);
+    const grid = (list) => `<div class="grid cards sx-cards">${list.map((p) => c.accCard(p)).join('')}</div>`;
+    return `
+      <section class="sx-hero-wrap"><div class="wrap sx-hero-grid">
+        <div class="sx-hero sx-hero-acc">
+          <div class="sx-hero-copy">
+            <p class="sx-eyebrow">Wholesale accessories</p>
+            <h1>Retail-ready accessories, <em>bought at trade.</em></h1>
+            <p>Cases and glass for the phones you repair, plus chargers, cables, power banks and audio that sell from the counter.</p>
+            <div class="sx-hero-cta">
+              <a class="btn sx-btn-accent" href="#/c/accessories/cases">Shop cases by phone</a>
+              <a class="btn sx-btn-light" href="#/c/accessories/chargers">Chargers &amp; cables</a>
+            </div>
+            <ul class="sx-hero-facts"><li><b>${c.esc(accLines)}</b> accessory lines</li><li><b>${c.esc(c.D.accessoryCategories.length)}</b> categories</li><li><b>4pm</b> next-day cut-off</li></ul>
+          </div>
+          <div class="sx-hero-art sx-acc-art" aria-hidden="true">
+            <span class="sx-tile t1">${c.icon('headphones')}</span><span class="sx-tile t2">${c.icon('case')}</span><span class="sx-tile t3">${c.icon('plug')}</span><span class="sx-tile t4">${c.icon('speaker')}</span>
+          </div>
+        </div>
+        ${SX._finder(c, 'accessories')}
+      </div></section>
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Shop by category</h2><a href="#/search?dept=accessories&q=">All accessories ${c.icon('chevron')}</a></div>
+        <div class="sx-cats sx-cats-acc">${c.D.accessoryCategories.map((x) => {
+          const n = SX._count(c, (p) => p.category === x.id);
+          return `<a class="sx-cat" href="#/c/accessories/${encodeURIComponent(x.id)}"><span class="sx-cat-ic">${c.icon(x.icon)}</span><span><b>${c.esc(x.name)}</b><small>${c.esc(n)} lines · ${x.perModel ? 'model-specific' : 'universal'}</small></span></a>`;
+        }).join('')}</div>
+      </section>
+
+      ${SX._perks(c)}
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Shop by brand</h2></div>
+        ${SX._brandTiles(c, 'accessories')}
+      </section>
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Cases &amp; glass by device</h2><span class="muted small">Only what fits that model</span></div>
+        ${SX._deviceTiles(c, 'accessories')}
+      </section>
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Charging &amp; power</h2><a href="#/c/accessories/chargers">Chargers ${c.icon('chevron')}</a></div>
+        ${grid(power)}
+      </section>
+
+      ${SX._tradeBand(c)}
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Audio</h2><a href="#/c/accessories/speakers">Speakers ${c.icon('chevron')}</a></div>
+        ${grid(audio)}
+      </section>
+
+      <section class="wrap section">
+        <div class="sec-head"><h2>Cases &amp; screen protection</h2><a href="#/c/accessories/cases">Cases ${c.icon('chevron')}</a></div>
+        ${grid(fitted)}
+      </section>`;
+  },
+
+  /* ---------- footer ---------- */
+  footer(c) {
+    return `
+      <div class="sx-foot-perks"><div class="wrap">
+        <span>${c.icon('truck')}Order by 4pm for next-day UK dispatch</span>
+        <span>${c.icon('box')}Trade counter collection in Manchester</span>
+        <span>${c.icon('shield')}Dead-on-arrival parts swapped within 30 days</span>
+      </div></div>
+      <div class="wrap sx-foot-grid">
+        <div class="sx-foot-brand">
+          <a class="sx-logo" href="#/"><span class="sx-mark">SPT</span><span class="sx-word">Smart Part Traders<small>Manchester · Wholesale</small></span></a>
+          <p>Trade supplier of mobile phone parts and accessories to repair shops and retailers. Trade only: prices are shown to verified accounts.</p>
+        </div>
+        <div><h4>Shop</h4>${c.sectionOn('parts') ? '<a href="#/">Parts</a>' : ''}${c.sectionOn('accessories') ? '<a href="#/accessories">Accessories</a>' : ''}<a href="#/quick-order">Quick Order</a><a href="#/basket">Basket</a></div>
+        <div><h4>Trade account</h4><a href="#/signin">Sign in</a><a href="#/apply">Apply for trade</a><a href="#/account">My account</a></div>
+        <div><h4>Help</h4><a href="#/contact">Contact the trade desk</a><a href="#/delivery">Delivery &amp; returns</a></div>
+        <div class="sx-foot-cta">
+          <b>${c.canSeePrices ? 'Reorder in seconds' : 'Not trading with us yet?'}</b>
+          <span>${c.canSeePrices ? 'Paste SKUs and quantities into Quick Order.' : 'Apply once, and prices and ordering switch on when you are verified.'}</span>
+          ${c.canSeePrices ? '<a class="btn sx-btn-accent sm" href="#/quick-order">Open Quick Order</a>' : '<a class="btn sx-btn-accent sm" href="#/apply">Apply for trade</a>'}
+        </div>
+      </div>
+      <div class="wrap sx-foot-base">
+        <span>OEM trademarks and model names belong to their owners and are used only to describe compatibility.</span>
+        <span>Private preview build · sample data · not the live site</span>
+      </div>`;
+  },
+};
+  window.SPT_THEME = SX;
+})();
+
+/* SPT trade website preview — app shell, router and pages. */
+(function () {
+  const D = window.SPT_DATA;
+  const API = window.SPT_API;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const gbp = (n) => '£' + Number(n).toFixed(2);
+  const r2 = (n) => Math.round(Number(n) * 100) / 100;
+  // Theme hooks: a theme can replace the header, the two home pages and the
+  // footer. Every other page (listing, product, Quick Order, basket, checkout,
+  // sign-in, apply, account) is shared, so all themes keep the same features.
+  const T = window.SPT_THEME || {};
+  const LIVE = window.SPT_LIVE || null;   // set on the test websites: real SPT catalogue, no mock accounts
+
+  // Departments ("sections"). A theme lists the sections it has (default parts + accessories). The shop admin
+  // switches each one on or off; a switched-off section disappears from the header, home pages and search.
+  // Live sites get the switches from the POS as window.SPT_SECTIONS = { parts: true, accessories: true, phones: false }.
+  // In this preview they come from the preview panel (localStorage 'spt.sections').
+  const DEPTS = {
+    parts: { id: 'parts', label: 'Parts', href: '#/', icon: 'screen', noun: 'parts', layout: 'rows', cats: () => D.partCategories,
+      placeholder: 'Search model, part or SKU, e.g. iPhone 14 Pro Max screen', modelLine: 'Showing parts that fit this exact model only', modelSuggest: 'All parts' },
+    accessories: { id: 'accessories', label: 'Accessories', href: '#/accessories', icon: 'headphones', noun: 'accessories', layout: 'cards', cats: () => D.accessoryCategories,
+      placeholder: 'Search cases, chargers, speakers…', modelLine: 'Showing accessories made for this exact model', modelSuggest: 'Compatible accessories' },
+    phones: { id: 'phones', label: 'Phones', href: '#/phones', icon: 'phone', noun: 'phones', layout: 'cards', cats: () => D.phoneCategories,
+      placeholder: 'Search phones, e.g. iPhone 15 Pro or Galaxy S24', modelLine: 'Showing this handset in every storage and condition', modelSuggest: 'Buy this phone' },
+  };
+  const themeSections = (T.sections || ['parts', 'accessories']).filter((d) => DEPTS[d]);
+  function sectionSwitches() {
+    if (LIVE && LIVE.sections && typeof LIVE.sections === 'object') return LIVE.sections;
+    if (window.SPT_SECTIONS && typeof window.SPT_SECTIONS === 'object') return window.SPT_SECTIONS;
+    try { return JSON.parse(localStorage.getItem('spt.sections') || '{}'); } catch { return {}; }
+  }
+  // Sections this site shows right now: the theme's sections that the admin has not switched off.
+  function liveSections() {
+    const sw = sectionSwitches();
+    const on = themeSections.filter((d) => sw[d] !== false);
+    return on.length ? on : [themeSections[0]];
+  }
+  const sectionOn = (d) => liveSections().includes(d);
+  const deptOf = (v) => (DEPTS[v] ? v : 'parts');
+
+  /* ---------------- icons ---------------- */
+  const I = {
+    search: '<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.3-4.3"/>',
+    cart: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    check: '<path d="m5 12 5 5 9-10"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    screen: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10.5 18.5h3"/>',
+    battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3M7 10v4M10 10v4"/>',
+    port: '<path d="M8 3v5M16 3v5"/><rect x="5" y="8" width="14" height="7" rx="3"/><path d="M12 15v6"/>',
+    back: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><rect x="8" y="4.5" width="4.5" height="4.5" rx="1.2"/>',
+    camera: '<circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8.5"/>',
+    tool: '<path d="M14.5 5.5a4 4 0 0 0 4.8 4.8l-9.6 9.6a2.1 2.1 0 0 1-3-3l9.6-9.6a4 4 0 0 0-1.8-1.8Z"/>',
+    case: '<rect x="6" y="2.5" width="12" height="19" rx="3.5"/><circle cx="10" cy="7" r="1.6"/>',
+    shield: '<path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6Z"/>',
+    plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0Zm6 9v5"/>',
+    cable: '<path d="M7 3v4M5 7h4v4a2 2 0 0 1-4 0Zm2 6v3a5 5 0 0 0 10 0V8m-2-5v4m-2 0h4v4a2 2 0 0 1-4 0Z"/>',
+    speaker: '<rect x="5" y="2.5" width="14" height="19" rx="3"/><circle cx="12" cy="14.5" r="3.5"/><circle cx="12" cy="7" r="1.2"/>',
+    headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="7" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.5"/>',
+    bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7Z"/>',
+    truck: '<path d="M2 6h11v10H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+    menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+    chevron: '<path d="m9 6 6 6-6 6"/>',
+    alert: '<path d="M12 3 2 21h20Z"/><path d="M12 10v5M12 18h.01"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/>',
+    box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5Z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>',
+  };
+  const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || I.box}</svg>`;
+
+  /* ---------------- state ---------------- */
+  const state = {
+    get accountKey() { return localStorage.getItem('spt.account') || 'guest'; },
+    set accountKey(v) { localStorage.setItem('spt.account', v); },
+    get user() { return D.accounts[this.accountKey] || null; },
+    get basket() { try { return JSON.parse(localStorage.getItem('spt.basket') || '[]'); } catch { return []; } },
+    set basket(v) { localStorage.setItem('spt.basket', JSON.stringify(v)); updateBasketCount(); },
+  };
+
+  // Mirrors the live app: visitor / unverified / pending / approved.
+  function userState() {
+    const u = state.user;
+    if (!u) return 'visitor';
+    return u.verificationStatus === 'approved' ? 'approved' : u.verificationStatus === 'pending' ? 'pending' : 'unverified';
+  }
+  const canSeePrices = () => userState() === 'approved';
+  const canPurchase = () => userState() === 'approved';
+  // Same naming rule as the live app (priceList name / discountPercentage).
+  function tierName(u) {
+    if (!u || !u.priceList) return 'Standard Trade';
+    const n = (u.priceList.name || '').toLowerCase();
+    const p = u.priceList.discountPercentage ?? 0;
+    return n.includes('vip') || p >= 10 ? 'VIP Trade' : n.includes('gold') || p >= 5 ? 'Gold Trade' : 'Standard Trade';
+  }
+  // Same rule as the live checkout: account discount applied to the subtotal.
+  function applyDiscount(subtotal, type = 'none', value = 0) {
+    const s = r2(subtotal);
+    if (!type || type === 'none' || Number(value) <= 0) return { type: 'none', value: 0, amount: 0, total: s };
+    let a = 0;
+    if (type === 'percentage') a = r2((s * Math.min(Number(value), 100)) / 100);
+    else if (type === 'fixed') a = r2(Math.min(Number(value), s));
+    return { type, value: Number(value), amount: a, total: r2(s - a) };
+  }
+
+  function basketLines() {
+    return state.basket.map((l) => {
+      const f = API.findSku(l.sku);
+      return f ? { ...l, product: f.product, variant: f.variant } : null;
+    }).filter(Boolean);
+  }
+  function addToBasket(sku, qty) {
+    if (!canPurchase()) { toast('Sign in with a verified trade account to order', 'warn'); location.hash = '#/signin'; return false; }
+    const f = API.findSku(sku);
+    if (!f) return false;
+    if (f.variant.stock <= 0) { toast(`${sku} is out of stock`, 'warn'); return false; }
+    const b = state.basket;
+    const ex = b.find((x) => x.sku === sku);
+    const want = (ex ? ex.qty : 0) + qty;
+    const capped = Math.min(want, f.variant.stock);
+    if (ex) ex.qty = capped; else b.push({ sku, qty: capped });
+    state.basket = b;
+    toast(capped < want ? `Only ${f.variant.stock} in stock — basket set to ${capped}` : `Added ${qty} × ${sku}`, capped < want ? 'warn' : 'ok');
+    return true;
+  }
+  function updateBasketCount() {
+    const n = state.basket.reduce((a, l) => a + l.qty, 0);
+    $$('[data-basket-count]').forEach((el) => { el.textContent = n; el.hidden = n === 0; });
+    const tot = canSeePrices() ? gbp(basketLines().reduce((a, l) => a + l.variant.basePrice * l.qty, 0)) : '';
+    $$('[data-basket-total]').forEach((el) => { el.textContent = tot; });
+  }
+
+  /* ---------------- shared bits ---------------- */
+  function toast(msg, kind = 'ok') {
+    const t = document.createElement('div');
+    t.className = 'toast ' + kind;
+    t.innerHTML = icon(kind === 'ok' ? 'check' : 'alert') + `<span>${esc(msg)}</span>`;
+    $('#toasts').appendChild(t);
+    setTimeout(() => t.classList.add('out'), 2600);
+    setTimeout(() => t.remove(), 3000);
+  }
+  const modelName = (id) => (D.models.find((m) => m.id === id) || {}).name || id;
+  const catOf = (p) => API.categoryFor(p.dept, p.category) || { name: p.category, icon: 'box' };
+
+  function thumb(p, size = '', n = 0) {
+    const c = catOf(p);
+    const tint = c.tint || (p.dept === 'parts' ? '#2563EB' : p.dept === 'phones' ? '#111827' : '#8B5CF6');
+    const img = LIVE && p.images && p.images[n];
+    if (img && /^https:\/\/ik\.imagekit\.io\//.test(img)) return `<div class="thumb ${size} photo" style="--tint:${tint}"><img src="${esc(img)}" alt="" loading="lazy" decoding="async"></div>`;
+    return `<div class="thumb ${size}" style="--tint:${tint}">${icon(c.icon)}<span>Image</span></div>`;
+  }
+  function pdpMedia(p) {
+    const photos = LIVE && p.images ? p.images.filter((u) => /^https:\/\/ik\.imagekit\.io\//.test(u)).length : 0;
+    if (!photos) return `${thumb(p, 'lg')}<div class="thumbs">${thumb(p, 'xs')}${thumb(p, 'xs')}${thumb(p, 'xs')}</div><p class="muted small">Image placeholder — product photography to be supplied.</p>`;
+    const extra = [1, 2, 3].filter((i) => i < photos).map((i) => thumb(p, 'xs', i)).join('');
+    return `${thumb(p, 'lg')}${extra ? `<div class="thumbs">${thumb(p, 'xs')}${extra}</div>` : ''}`;
+  }
+  function stockBadge(v) {
+    if (v.stock <= 0) return '<span class="stock out">Out of stock</span>';
+    if (v.stock < 10) return `<span class="stock low">Low · ${v.stock} left</span>`;
+    return `<span class="stock in">In stock · ${v.stock}</span>`;
+  }
+  function compatChips(p, max = 3) {
+    if (p.universal || !p.models.length) return '<span class="chip universal">Universal fit</span>';
+    const names = p.models.map(modelName);
+    return names.slice(0, max).map((n) => `<span class="chip fit">${icon('check')}${esc(n)}</span>`).join('') + (names.length > max ? `<span class="chip">+${names.length - max}</span>` : '');
+  }
+  function priceBlock(v, opts = {}) {
+    if (!canSeePrices()) {
+      const st = userState();
+      const label = st === 'pending' ? 'Price shown once approved' : 'Trade price';
+      const cta = st === 'pending' ? '<a href="#/account">Application pending</a>' : '<a href="#/signin">Sign in</a> or <a href="#/apply">apply</a>';
+      return `<div class="price locked">${icon('lock')}<div><b>${label}</b><small>${cta}</small></div></div>`;
+    }
+    return `<div class="price"><b>${gbp(v.basePrice)}</b>${opts.each ? '<small>each</small>' : ''}</div>`;
+  }
+  function qtyStepper(name, max, val = 1) {
+    return `<div class="qty"><button type="button" data-step="-1" aria-label="Decrease">−</button><input name="${name}" type="number" inputmode="numeric" min="1" max="${max}" value="${val}" aria-label="Quantity"><button type="button" data-step="1" aria-label="Increase">+</button></div>`;
+  }
+  function skeleton(rows = 5, kind = 'rows') {
+    if (kind === 'cards') return `<div class="grid cards">${'<div class="card sk"><div class="sk-img"></div><div class="sk-line"></div><div class="sk-line short"></div></div>'.repeat(rows)}</div>`;
+    return `<div class="rows">${'<div class="row sk"><div class="sk-img sm"></div><div style="flex:1"><div class="sk-line"></div><div class="sk-line short"></div></div></div>'.repeat(rows)}</div>`;
+  }
+  function errorState(e, retry) {
+    return `<div class="state error">${icon('alert')}<h3>We couldn't load this</h3><p>${esc(e.message)}. Your basket is safe.</p><button class="btn" data-retry>Try again</button><p class="muted small">Preview: errors are simulated from the preview panel.</p></div>`;
+  }
+  function crumbs(list) {
+    return `<nav class="crumbs" aria-label="Breadcrumb">${list.map(([h, t], i) => (i < list.length - 1 ? `<a href="${h}">${esc(t)}</a>${icon('chevron')}` : `<span>${esc(t)}</span>`)).join('')}</nav>`;
+  }
+
+  /* ---------------- header ---------------- */
+  let currentDept = 'parts';
+  function renderHeader() {
+    if (T.header) {
+      $('#site-header').innerHTML = T.header(ctx());
+      bindSearch();
+      updateBasketCount();
+      if (T.afterHeader) T.afterHeader(ctx());
+      return;
+    }
+    const u = state.user;
+    const st = userState();
+    const acctLabel = u ? esc(u.businessName) : 'Sign in';
+    const acctSub = u ? (st === 'approved' ? tierName(u) : st === 'pending' ? 'Pending approval' : 'Unverified') : 'Trade account';
+    const cats = DEPTS[currentDept].cats();
+    $('#site-header').innerHTML = `
+      <div class="topbar"><div class="wrap">
+        <span>${icon('truck')} Order by 4pm for next-day UK dispatch</span>
+        <span class="hide-sm">Trade only · Prices for verified accounts</span>
+        <span class="preview-flag">PREVIEW<span class="hide-sm"> · sample data</span></span>
+      </div></div>
+      <div class="mainbar"><div class="wrap">
+        <a class="logo" href="#/" aria-label="SPT home"><span class="mark">SPT</span><span class="word">Smart Part Traders<small>Manchester · Trade</small></span></a>
+        <div class="dept-tabs" role="tablist" aria-label="Department">
+          ${liveSections().map((d) => `<a role="tab" href="${DEPTS[d].href}" class="${currentDept === d ? 'on' : ''}" aria-selected="${currentDept === d}">${icon(DEPTS[d].icon)}${DEPTS[d].label}</a>`).join('')}
+        </div>
+        <form class="search" id="search" role="search" autocomplete="off">
+          <span class="scope">${DEPTS[currentDept].label}</span>
+          <input id="q" name="q" type="search" placeholder="${DEPTS[currentDept].placeholder}" aria-label="Search ${currentDept}">
+          <button class="go" aria-label="Search">${icon('search')}</button>
+          <div class="suggest" id="suggest" hidden></div>
+        </form>
+        <div class="actions">
+          <a class="acct" href="${u ? '#/account' : '#/signin'}">${icon('user')}<span><b>${acctLabel}</b><small>${acctSub}</small></span></a>
+          <a class="basket" href="#/basket" aria-label="Basket">${icon('cart')}<i data-basket-count hidden>0</i><span class="hide-sm">Basket</span></a>
+        </div>
+      </div></div>
+      <nav class="catbar" aria-label="${currentDept} categories"><div class="wrap">
+        ${cats.map((c) => `<a href="#/c/${currentDept}/${c.id}">${icon(c.icon)}${esc(c.name)}</a>`).join('')}
+        <a class="qo" href="#/quick-order">${icon('list')}Quick Order</a>
+      </div></nav>`;
+    bindSearch();
+    updateBasketCount();
+  }
+
+  function bindSearch() {
+    const form = $('#search');
+    const input = $('#q');
+    const box = $('#suggest');
+    let active = -1;
+    const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('q');
+    if (q0) input.value = q0;
+
+    function render() {
+      const q = input.value;
+      const s = API.suggest(currentDept, q);
+      if (!q.trim() || (!s.models.length && !s.categories.length && !s.products.length)) {
+        box.hidden = !q.trim();
+        box.innerHTML = q.trim() ? `<div class="sg-empty">No suggestions in ${DEPTS[currentDept].label}. Press Enter to search all.</div>` : '';
+        return;
+      }
+      const grp = (title, items) => (items.length ? `<div class="sg-group"><h6>${title}</h6>${items.join('')}</div>` : '');
+      box.innerHTML =
+        grp('Device models', s.models.map((m) => `<a class="sg" href="#/search?dept=${currentDept}&q=${encodeURIComponent(m.name)}">${icon('phone')}<span>${esc(m.name)}</span><em>${DEPTS[currentDept].modelSuggest}</em></a>`)) +
+        grp('Categories', s.categories.map((c) => `<a class="sg" href="#/c/${currentDept}/${c.id}">${icon(c.icon)}<span>${esc(c.name)}</span></a>`)) +
+        grp('Products', s.products.map((p) => `<a class="sg" href="#/p/${p.id}">${icon(catOf(p).icon)}<span>${esc(p.name)}</span><code>${esc(p.baseSku)}</code></a>`));
+      box.hidden = false;
+      active = -1;
+    }
+    input.addEventListener('input', render);
+    input.addEventListener('focus', () => input.value && render());
+    input.addEventListener('keydown', (e) => {
+      const items = $$('.sg', box);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items.forEach((x, i) => x.classList.toggle('on', i === active));
+      } else if (e.key === 'Enter' && active >= 0 && items[active]) {
+        e.preventDefault();
+        location.hash = items[active].getAttribute('href');
+        box.hidden = true;
+      } else if (e.key === 'Escape') box.hidden = true;
+    });
+    document.addEventListener('click', (e) => { if (!form.contains(e.target)) box.hidden = true; });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      box.hidden = true;
+      location.hash = `#/search?dept=${currentDept}&q=${encodeURIComponent(input.value.trim())}`;
+    });
+  }
+
+  /* ---------------- pages ---------------- */
+  const view = () => $('#view');
+
+  function bindFinder() {
+    const f = $('#finder');
+    if (!f) return;
+    const el = (n) => f.querySelector(`[name="${n}"]`);
+    const brand = el('brand'), model = el('model'), cat = el('cat');
+    if (!model) return;
+    const fillModels = () => { model.innerHTML = D.models.filter((m) => !brand || m.brand === brand.value).map((m) => `<option value="${m.id}">${m.name}</option>`).join(''); };
+    if (brand) brand.addEventListener('change', fillModels);
+    fillModels();
+    model.value = f.dataset.model || 'iphone-14-pro-max';
+    if (!model.value && model.options.length) model.selectedIndex = 0;
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const dept = f.dataset.dept || 'parts';
+      const c = cat && cat.value ? '&category=' + cat.value : '';
+      location.hash = `#/search?dept=${dept}&q=${encodeURIComponent(modelName(model.value))}${c}`;
+    });
+  }
+
+  function themeHome(fn) {
+    view().innerHTML = fn(ctx());
+    bindFinder();
+    bindRows(view());
+    if (T.afterHome) T.afterHome(ctx());
+  }
+  function partsHome() {
+    if (T.partsHome) return themeHome(T.partsHome);
+    const popular = ['iphone-15-pro-max', 'iphone-14-pro-max', 'iphone-14', 'iphone-13', 'galaxy-s24-ultra', 'galaxy-a54', 'pixel-8'];
+    view().innerHTML = `
+      <section class="pc-hero"><div class="wrap">
+        <div class="pc-hero-copy">
+          <p class="eyebrow">Parts Counter</p>
+          <h1>The exact part, for the exact model.</h1>
+          <p>Every listing shows SKU, precise compatibility, grade and live stock — so you order once and fit first time.</p>
+          <div class="hero-stats"><span><b>${D.products.filter((p) => p.dept === 'parts').length * 3}+</b> part SKUs</span><span><b>4pm</b> next-day cut-off</span><span><b>12m</b> screen warranty</span></div>
+        </div>
+        <form class="finder" id="finder">
+          <h2>${icon('phone')} Find parts by device</h2>
+          <label>Brand<select name="brand">${D.brands.map((b) => `<option value="${b.id}">${b.name}</option>`).join('')}</select></label>
+          <label>Model<select name="model"></select></label>
+          <label>Part type<select name="cat"><option value="">All parts</option>${D.partCategories.filter((c) => c.id !== 'tools').map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select></label>
+          <button class="btn primary block">Show exact-fit parts ${icon('chevron')}</button>
+          <a class="finder-qo" href="#/quick-order">${icon('list')} Know your SKUs? Use Quick Order</a>
+        </form>
+      </div></section>
+      <section class="wrap section">
+        <div class="sec-head"><h2>Popular models</h2><a href="#/search?dept=parts&q=">All parts ${icon('chevron')}</a></div>
+        <div class="model-strip">${popular.map((id) => `<a class="model-pill" href="#/search?dept=parts&q=${encodeURIComponent(modelName(id))}">${icon('phone')}<span>${esc(modelName(id))}</span></a>`).join('')}</div>
+      </section>
+      <section class="wrap section">
+        <div class="sec-head"><h2>Shop by part type</h2></div>
+        <div class="pc-cats">${D.partCategories.map((c) => {
+          const n = D.products.filter((p) => p.category === c.id).length;
+          return `<a class="pc-cat" href="#/c/parts/${c.id}"><span class="pc-cat-ic">${icon(c.icon)}</span><span><b>${c.name}</b><small>${n} lines · code ${c.short}</small></span>${icon('chevron')}</a>`;
+        }).join('')}</div>
+      </section>
+      <section class="wrap section">
+        <div class="pc-ledger">
+          <div class="sec-head"><h2>Fast movers this week</h2><span class="muted small">Sample data</span></div>
+          <div id="fast"></div>
+        </div>
+      </section>
+      <section class="wrap section trust">
+        <div>${icon('check')}<b>Pre-tested</b><span>Every screen tested before dispatch</span></div>
+        <div>${icon('truck')}<b>Next-day UK</b><span>Royal Mail & DPD, order by 4pm</span></div>
+        <div>${icon('box')}<b>Trade counter</b><span>Collect in Manchester within the hour</span></div>
+        <div>${icon('shield')}<b>Easy returns</b><span>DOA swaps within 30 days</span></div>
+      </section>`;
+    const f = $('#finder');
+    const fillModels = () => { f.model.innerHTML = D.models.filter((m) => m.brand === f.brand.value).map((m) => `<option value="${m.id}">${m.name}</option>`).join(''); };
+    f.brand.addEventListener('change', fillModels);
+    fillModels();
+    f.model.value = 'iphone-14-pro-max';
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cat = f.cat.value ? '&category=' + f.cat.value : '';
+      location.hash = `#/search?dept=parts&q=${encodeURIComponent(modelName(f.model.value))}${cat}`;
+    });
+    const fast = ['scr-iphone-14-pro-max', 'bat-iphone-13', 'chg-iphone-15', 'scr-galaxy-s23', 'bat-iphone-14-pro-max'].map((id) => D.products.find((p) => p.id === id));
+    $('#fast').innerHTML = `<div class="rows">${fast.map(partRow).join('')}</div>`;
+    bindRows($('#fast'));
+  }
+
+  function accHome() {
+    if (T.accHome) return themeHome(T.accHome);
+    view().innerHTML = `
+      <section class="mh-hero"><div class="wrap">
+        <div class="mh-hero-copy">
+          <p class="eyebrow">Market Hall</p>
+          <h1>Accessories your customers actually pick up.</h1>
+          <p>Retail-ready cases, chargers, audio and power — trade packs, fast dispatch, shelf-friendly packaging.</p>
+          <div class="mh-cta"><a class="btn primary" href="#/c/accessories/cases">Shop cases by phone</a><a class="btn ghost" href="#/c/accessories/speakers">Browse audio</a></div>
+        </div>
+        <div class="mh-hero-art" aria-hidden="true">
+          <div class="blob b1">${icon('headphones')}</div><div class="blob b2">${icon('case')}</div><div class="blob b3">${icon('speaker')}</div><div class="blob b4">${icon('plug')}</div>
+        </div>
+      </div></section>
+      <section class="wrap section">
+        <div class="sec-head"><h2>Browse the stalls</h2></div>
+        <div class="mh-stalls">${D.accessoryCategories.map((c) => {
+          const n = D.products.filter((p) => p.category === c.id).length;
+          return `<a class="stall" href="#/c/accessories/${c.id}" style="--tint:${c.tint}"><span class="stall-ic">${icon(c.icon)}</span><b>${c.name}</b><small>${c.perModel ? 'Model-specific' : 'Universal'} · ${n} lines</small></a>`;
+        }).join('')}</div>
+      </section>
+      <section class="wrap section mh-byphone">
+        <div><p class="eyebrow">Shop by phone</p><h2>Cases & glass that fit exactly</h2><p>Pick a model to see only the accessories made for it.</p></div>
+        <div class="model-strip">${['iphone-15-pro-max', 'iphone-15', 'iphone-14-pro-max', 'iphone-14', 'iphone-13', 'galaxy-s24-ultra', 'galaxy-a54', 'pixel-8'].map((id) => `<a class="model-pill" href="#/search?dept=accessories&q=${encodeURIComponent(modelName(id))}">${icon('case')}<span>${esc(modelName(id))}</span></a>`).join('')}</div>
+      </section>
+      <section class="wrap section">
+        <div class="sec-head"><h2>No phone model needed</h2><span class="muted small">Universal audio, power & charging</span></div>
+        <div class="grid cards" id="uni"></div>
+      </section>`;
+    const uni = D.products.filter((p) => p.dept === 'accessories' && p.universal).slice(0, 8);
+    $('#uni').innerHTML = uni.map(accCard).join('');
+    bindRows($('#uni'));
+  }
+
+  function phonesHome() {
+    if (T.phonesHome) return themeHome(T.phonesHome);
+    const pick = ['iphone-15-pro-max', 'iphone-15', 'iphone-14', 'iphone-13', 'galaxy-s24-ultra', 'galaxy-s23', 'galaxy-a54', 'pixel-8'];
+    view().innerHTML = `
+      <section class="wrap section">
+        <p class="eyebrow">Phones</p>
+        <h1>Trade handsets: new and graded refurbished</h1>
+        <p class="muted">Every refurbished phone is tested, data-wiped and graded. Prices for verified trade accounts.</p>
+        <form class="finder inline" id="finder" data-dept="phones">
+          <label>Brand<select name="brand">${D.brands.map((b) => `<option value="${b.id}">${b.name}</option>`).join('')}</select></label>
+          <label>Model<select name="model"></select></label>
+          <button class="btn primary">Show this phone ${icon('chevron')}</button>
+        </form>
+      </section>
+      <section class="wrap section">
+        <div class="sec-head"><h2>Shop by brand</h2></div>
+        <div class="mh-stalls">${D.phoneCategories.map((c) => `<a class="stall" href="#/c/phones/${c.id}" style="--tint:${c.tint}"><span class="stall-ic">${icon(c.icon)}</span><b>${c.name}</b><small>${D.products.filter((p) => p.category === c.id).length} models</small></a>`).join('')}</div>
+      </section>
+      <section class="wrap section">
+        <div class="sec-head"><h2>Popular handsets</h2><a href="#/search?dept=phones&q=">All phones ${icon('chevron')}</a></div>
+        <div class="grid cards">${pick.map((id) => D.products.find((p) => p.id === 'ph-' + id)).filter(Boolean).map(accCard).join('')}</div>
+      </section>`;
+    bindFinder();
+    bindRows(view());
+  }
+
+  function partRow(p) {
+    const v = p.variants.find((x) => x.stock > 0) || p.variants[0];
+    const allOut = p.variants.every((x) => x.stock <= 0);
+    return `<article class="row part ${allOut ? 'is-out' : ''}" data-pid="${p.id}">
+      <a href="#/p/${p.id}" class="row-thumb">${thumb(p, 'sm')}</a>
+      <div class="row-main">
+        <a href="#/p/${p.id}" class="row-title">${esc(p.name)}</a>
+        <div class="row-meta"><code class="sku" data-sku-label>${esc(v.sku)}</code><span class="cat-tag">${esc(catOf(p).name)}</span></div>
+        <div class="chips">${compatChips(p)}</div>
+      </div>
+      <div class="row-variant">
+        <label class="sr">Grade</label>
+        <select data-variant>${p.variants.map((x) => `<option value="${x.sku}" ${x.sku === v.sku ? 'selected' : ''} ${x.stock <= 0 ? 'data-out' : ''}>${esc(x.grade)}${x.stock <= 0 ? ' — out of stock' : ''}</option>`).join('')}</select>
+        <div data-stock>${stockBadge(v)}</div>
+      </div>
+      <div class="row-buy">
+        <div data-price>${priceBlock(v, { each: true })}</div>
+        ${canPurchase() ? `<div class="buy-line">${qtyStepper('qty', Math.max(v.stock, 1))}<button class="btn primary sm" data-add ${v.stock <= 0 ? 'disabled' : ''}>${v.stock <= 0 ? 'Out of stock' : 'Add'}</button></div>` : ''}
+      </div>
+    </article>`;
+  }
+  function accCard(p) {
+    const v = p.variants.find((x) => x.stock > 0) || p.variants[0];
+    const allOut = p.variants.every((x) => x.stock <= 0);
+    return `<article class="card ${allOut ? 'is-out' : ''}" data-pid="${p.id}">
+      <a href="#/p/${p.id}">${thumb(p)}</a>
+      <div class="card-body">
+        <div class="chips">${compatChips(p, 1)}</div>
+        <a href="#/p/${p.id}" class="card-title">${esc(p.name)}</a>
+        <code class="sku" data-sku-label>${esc(v.sku)}</code>
+        ${p.variants.length > 1 ? `<select data-variant aria-label="Option">${p.variants.map((x) => `<option value="${x.sku}" ${x.sku === v.sku ? 'selected' : ''}>${esc(x.grade)}${x.stock <= 0 ? ' — out of stock' : ''}</option>`).join('')}</select>` : `<input type="hidden" data-variant value="${v.sku}">`}
+        <div data-stock>${stockBadge(v)}</div>
+        <div class="card-foot"><div data-price>${priceBlock(v)}</div>${canPurchase() ? `<button class="btn primary sm" data-add ${v.stock <= 0 ? 'disabled' : ''}>${icon('cart')}</button>` : ''}</div>
+      </div>
+    </article>`;
+  }
+  function bindRows(root) {
+    $$('[data-pid]', root).forEach((el) => {
+      const sel = $('[data-variant]', el);
+      const refresh = () => {
+        const f = API.findSku(sel.value);
+        if (!f) return;
+        $('[data-sku-label]', el).textContent = f.variant.sku;
+        $('[data-stock]', el).innerHTML = stockBadge(f.variant);
+        $('[data-price]', el).innerHTML = priceBlock(f.variant, { each: el.classList.contains('part') });
+        const add = $('[data-add]', el);
+        if (add) { add.disabled = f.variant.stock <= 0; if (el.classList.contains('part')) add.textContent = f.variant.stock <= 0 ? 'Out of stock' : 'Add'; }
+        const q = $('input[name=qty]', el);
+        if (q) q.max = Math.max(f.variant.stock, 1);
+      };
+      if (sel && sel.tagName === 'SELECT') sel.addEventListener('change', refresh);
+      const add = $('[data-add]', el);
+      if (add) add.addEventListener('click', () => {
+        const q = $('input[name=qty]', el);
+        addToBasket(sel.value, Math.max(1, parseInt(q ? q.value : 1, 10) || 1));
+      });
+    });
+    bindSteppers(root);
+  }
+  function bindSteppers(root) {
+    $$('.qty', root).forEach((q) => {
+      const input = $('input', q);
+      $$('button', q).forEach((b) => b.addEventListener('click', () => {
+        const max = parseInt(input.max || '9999', 10);
+        input.value = Math.min(max, Math.max(1, (parseInt(input.value, 10) || 1) + Number(b.dataset.step)));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }));
+    });
+  }
+
+  async function listing(params) {
+    const dept = deptOf(params.dept);
+    const q = params.q || '';
+    const opts = { category: params.category || '', brand: params.brand || '', inStock: params.instock === '1' };
+    const cat = opts.category ? API.categoryFor(dept, opts.category) : null;
+    const title = q ? `“${q}”` : cat ? cat.name : 'All ' + DEPTS[dept].noun;
+    view().innerHTML = `<div class="wrap listing">
+      ${crumbs([[DEPTS[dept].href, DEPTS[dept].label], ['', q ? 'Search' : cat ? cat.name : 'All']])}
+      <div class="list-head"><h1>${esc(title)}</h1><span class="muted" id="count">Loading…</span></div>
+      <div id="model-banner"></div>
+      <div class="list-layout">
+        <aside class="filters" id="filters"></aside>
+        <div id="results">${skeleton(6, DEPTS[dept].layout)}</div>
+      </div></div>`;
+    const load = async () => {
+      $('#results').innerHTML = skeleton(6, DEPTS[dept].layout);
+      try {
+        const res = await API.search(dept, q, opts);
+        renderResults(dept, q, opts, res);
+      } catch (e) {
+        $('#count').textContent = '';
+        $('#results').innerHTML = errorState(e);
+        $('[data-retry]').addEventListener('click', load);
+      }
+    };
+    load();
+  }
+
+  function renderResults(dept, q, opts, res) {
+    const { products, model } = res;
+    $('#count').textContent = `${products.length} result${products.length === 1 ? '' : 's'}`;
+    const otherDept = liveSections().find((d) => d !== dept && d !== 'phones') || liveSections().find((d) => d !== dept);
+    const otherLink = !otherDept ? '' : otherDept === 'accessories' ? 'See compatible cases & glass' : otherDept === 'parts' ? 'See parts for this model' : 'See this phone';
+    $('#model-banner').innerHTML = model ? `<div class="model-banner ${dept}">${icon('phone')}<div><b>${esc(model.name)}</b><span>${DEPTS[dept].modelLine}. Other models are hidden.</span></div>${otherDept ? `<a href="#/search?dept=${otherDept}&q=${encodeURIComponent(model.name)}">${otherLink} ${icon('chevron')}</a>` : ''}</div>` : '';
+    const set = (k, v) => {
+      const p = new URLSearchParams(location.hash.split('?')[1] || '');
+      if (v) p.set(k, v); else p.delete(k);
+      p.set('dept', dept);
+      location.hash = '#/search?' + p.toString();
+    };
+    const cats = DEPTS[dept].cats();
+    $('#filters').innerHTML = `
+      <details open><summary>Category</summary>${['', ...cats.map((c) => c.id)].map((id) => `<label class="radio"><input type="radio" name="cat" value="${id}" ${opts.category === id ? 'checked' : ''}>${id ? esc(cats.find((c) => c.id === id).name) : 'All'}</label>`).join('')}</details>
+      ${model ? '' : `<details open><summary>Brand</summary>${['', ...D.brands.map((b) => b.id)].map((id) => `<label class="radio"><input type="radio" name="brand" value="${id}" ${opts.brand === id ? 'checked' : ''}>${id ? D.brands.find((b) => b.id === id).name : 'All brands'}</label>`).join('')}</details>`}
+      <details open><summary>Availability</summary><label class="check"><input type="checkbox" name="instock" ${opts.inStock ? 'checked' : ''}>In stock only</label></details>
+      ${(opts.category || opts.brand || opts.inStock) ? '<button class="btn ghost sm block" data-clear>Clear filters</button>' : ''}`;
+    $$('#filters input[name=cat]').forEach((i) => i.addEventListener('change', () => set('category', i.value)));
+    $$('#filters input[name=brand]').forEach((i) => i.addEventListener('change', () => set('brand', i.value)));
+    const ins = $('#filters input[name=instock]');
+    ins.addEventListener('change', () => set('instock', ins.checked ? '1' : ''));
+    const clr = $('[data-clear]');
+    if (clr) clr.addEventListener('click', () => { location.hash = `#/search?dept=${dept}&q=${encodeURIComponent(q)}`; });
+
+    if (!products.length) {
+      const other = liveSections().find((d) => d !== dept && q && API.suggest(d, q).products.length);
+      const otherCount = other ? API.suggest(other, q).products.length : 0;
+      $('#results').innerHTML = `<div class="state empty">${icon('search')}<h3>No ${DEPTS[dept].noun} match ${q ? `“${esc(q)}”` : 'these filters'}</h3>
+        <p>Check the model name or SKU, remove a filter, or try one of these:</p>
+        <div class="model-strip center">${['iPhone 14 Pro Max', 'Galaxy S23', 'battery', 'USB-C'].map((s) => `<a class="model-pill" href="#/search?dept=${dept}&q=${encodeURIComponent(s)}">${s}</a>`).join('')}</div>
+        ${otherCount ? `<p><a class="btn ghost" href="#/search?dept=${other}&q=${encodeURIComponent(q)}">Found ${otherCount}+ in ${other ? DEPTS[other].label : ''} ${icon('chevron')}</a></p>` : ''}
+        <p class="muted small">Can't find a part? <a href="#/contact">Ask the trade desk</a> — we source to order.</p></div>`;
+      return;
+    }
+    if (dept === 'parts') {
+      // Group by part type so a model search reads like a parts counter ledger.
+      const groups = {};
+      products.forEach((p) => (groups[p.category] = groups[p.category] || []).push(p));
+      $('#results').innerHTML = Object.entries(groups).map(([cid, list]) => `<section class="group"><h2 class="group-h">${icon(API.categoryFor('parts', cid).icon)}${esc(API.categoryFor('parts', cid).name)}<span>${list.length}</span></h2><div class="rows">${list.map(partRow).join('')}</div></section>`).join('');
+    } else {
+      $('#results').innerHTML = `<div class="grid cards">${products.map(accCard).join('')}</div>`;
+    }
+    bindRows($('#results'));
+  }
+
+  async function productPage(id) {
+    view().innerHTML = `<div class="wrap">${skeleton(1, 'cards')}</div>`;
+    let p;
+    try { p = await API.product(id); } catch (e) {
+      view().innerHTML = e.notFound ? notFoundHtml('That product isn’t in the catalogue') : `<div class="wrap">${errorState(e)}</div>`;
+      const r = $('[data-retry]'); if (r) r.addEventListener('click', () => productPage(id));
+      return;
+    }
+    const dept = p.dept;
+    if (dept !== currentDept) { currentDept = dept; document.body.dataset.dept = dept; renderHeader(); }
+    let v = p.variants.find((x) => x.stock > 0) || p.variants[0];
+    const c = catOf(p);
+    const related = D.products.filter((x) => x.id !== p.id && x.dept === 'parts' && p.models.length && x.models.some((m) => p.models.includes(m))).slice(0, 4);
+    const relAcc = sectionOn('accessories') ? D.products.filter((x) => x.dept === 'accessories' && p.models.length && x.models.some((m) => p.models.includes(m))).slice(0, 4) : [];
+    if (!sectionOn('parts')) related.length = 0;
+    view().innerHTML = `<div class="wrap pdp">
+      ${crumbs([[DEPTS[dept].href, DEPTS[dept].label], [`#/c/${dept}/${p.category}`, c.name], ['', p.name]])}
+      <div class="pdp-grid">
+        <div class="pdp-media">${pdpMedia(p)}</div>
+        <div class="pdp-info">
+          <span class="cat-tag">${esc(c.name)}</span>
+          <h1>${esc(p.name)}</h1>
+          <div class="pdp-sku">SKU <code class="sku" id="pdp-sku">${esc(v.sku)}</code><button class="link" id="copy-sku">Copy</button></div>
+          <div class="fit-box">
+            <h3>${p.universal ? 'Compatibility' : 'Fits exactly'}</h3>
+            ${p.universal ? '<p>Universal — works with any phone or Bluetooth device.</p>' : `<ul>${p.models.map((m) => `<li>${icon('check')}${esc(modelName(m))}</li>`).join('')}</ul><p class="muted small">Not compatible with any other model, including similarly named variants.</p>`}
+          </div>
+          <div class="variants"><h3>${dept === 'parts' ? 'Grade / variant' : dept === 'phones' ? 'Storage and condition' : 'Option'}</h3><div class="var-list">${p.variants.map((x) => `<button class="var ${x.sku === v.sku ? 'on' : ''} ${x.stock <= 0 ? 'out' : ''}" data-sku="${x.sku}"><b>${esc(x.grade)}</b><small>${x.stock <= 0 ? 'Out of stock' : x.stock < 10 ? `Low · ${x.stock}` : 'In stock'}</small>${canSeePrices() ? `<em>${gbp(x.basePrice)}</em>` : ''}</button>`).join('')}</div></div>
+          <div class="pdp-buy" id="pdp-buy"></div>
+          <table class="specs">${Object.entries(p.specs).map(([k, val]) => `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`).join('')}</table>
+          <p class="pdp-desc">${esc(p.desc)}</p>
+        </div>
+      </div>
+      ${related.length ? `<section class="section"><div class="sec-head"><h2>Other parts for ${esc(modelName(p.models[0]))}</h2></div><div class="rows">${related.map(partRow).join('')}</div></section>` : ''}
+      ${relAcc.length ? `<section class="section"><div class="sec-head"><h2>Compatible accessories</h2></div><div class="grid cards">${relAcc.map(accCard).join('')}</div></section>` : ''}
+    </div>`;
+    const buy = () => {
+      $('#pdp-sku').textContent = v.sku;
+      $('#pdp-buy').innerHTML = `${stockBadge(v)}${priceBlock(v, { each: true })}` +
+        (canPurchase() ? (v.stock > 0 ? `<div class="buy-line">${qtyStepper('qty', v.stock)}<button class="btn primary" id="pdp-add">${icon('cart')}Add to basket</button></div>` : `<div class="oos-box">${icon('alert')}<div><b>Out of stock</b><span>Usually back within 3–5 working days. <a href="#/contact">Ask the trade desk</a> for an ETA.</span></div></div>`) : '');
+      bindSteppers($('#pdp-buy'));
+      const add = $('#pdp-add');
+      if (add) add.addEventListener('click', () => addToBasket(v.sku, Math.max(1, parseInt($('#pdp-buy input').value, 10) || 1)));
+    };
+    $$('.var').forEach((b) => b.addEventListener('click', () => {
+      v = p.variants.find((x) => x.sku === b.dataset.sku);
+      $$('.var').forEach((x) => x.classList.toggle('on', x === b));
+      buy();
+    }));
+    $('#copy-sku').addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(v.sku); toast('SKU copied'); });
+    buy();
+    bindRows(view());
+  }
+
+  function quickOrder() {
+    const rows = (n) => Array.from({ length: n }, () => `<div class="qo-row"><input class="mono" name="sku" placeholder="SKU e.g. SPT-SCR-IP14PM-SOLED" aria-label="SKU"><input name="qty" type="number" min="1" value="1" aria-label="Quantity"><div class="qo-match muted small">—</div><button type="button" class="icon-btn" data-del aria-label="Remove row">${icon('x')}</button></div>`).join('');
+    view().innerHTML = `<div class="wrap narrow">
+      ${crumbs([['#/', 'Parts'], ['', 'Quick Order']])}
+      <h1>Quick Order</h1>
+      <p class="muted">Type or paste SKUs and quantities. We check each line against the catalogue and stock before it goes in your basket.</p>
+      ${canPurchase() ? '' : `<div class="notice">${icon('lock')}<span>You can check SKUs now. <a href="#/signin">Sign in with a verified trade account</a> to see prices and add to basket.</span></div>`}
+      <div class="qo-grid">
+        <div class="panel">
+          <div class="qo-head"><span>SKU</span><span>Qty</span><span>Match</span><span></span></div>
+          <div id="qo-rows">${rows(5)}</div>
+          <button class="btn ghost sm" id="qo-more">+ Add 5 rows</button>
+        </div>
+        <div class="panel">
+          <h3>Paste a list</h3>
+          <p class="muted small">One per line: <code>SKU, quantity</code></p>
+          <textarea id="qo-paste" rows="8" class="mono" placeholder="SPT-SCR-IP14PM-SOLED, 5&#10;SPT-BAT-IP13-STD, 10&#10;SPT-CHG-IP15-OEM, 3"></textarea>
+          <button class="btn ghost sm" id="qo-fill">Fill rows from list</button>
+        </div>
+      </div>
+      <div class="qo-foot"><span id="qo-sum" class="muted">No lines yet</span><button class="btn primary" id="qo-add">${icon('cart')}Add valid lines to basket</button></div>
+    </div>`;
+    const check = (row) => {
+      const sku = row.querySelector('[name=sku]').value.trim().toUpperCase();
+      const qty = parseInt(row.querySelector('[name=qty]').value, 10) || 0;
+      const out = row.querySelector('.qo-match');
+      row.className = 'qo-row';
+      if (!sku) { out.textContent = '—'; return null; }
+      const f = API.findSku(sku);
+      if (!f) { row.classList.add('bad'); out.innerHTML = `${icon('x')} Unknown SKU`; return null; }
+      if (f.variant.stock <= 0) { row.classList.add('warn'); out.innerHTML = `${esc(f.product.name)} · <b>Out of stock</b>`; return null; }
+      if (qty > f.variant.stock) { row.classList.add('warn'); out.innerHTML = `${esc(f.product.name)} · only ${f.variant.stock} available`; return { sku, qty: f.variant.stock, f }; }
+      row.classList.add('ok');
+      out.innerHTML = `${icon('check')} ${esc(f.product.name)} · ${esc(f.variant.grade)}${canSeePrices() ? ` · <b>${gbp(f.variant.basePrice * qty)}</b>` : ''}`;
+      return { sku, qty, f };
+    };
+    const recalc = () => {
+      const lines = $$('.qo-row').map(check).filter(Boolean);
+      const total = lines.reduce((a, l) => a + l.f.variant.basePrice * l.qty, 0);
+      $('#qo-sum').innerHTML = lines.length ? `${lines.length} valid line${lines.length > 1 ? 's' : ''}, ${lines.reduce((a, l) => a + l.qty, 0)} units${canSeePrices() ? ` · <b>${gbp(total)}</b>` : ''}` : 'No valid lines yet';
+      return lines;
+    };
+    const bind = () => {
+      $$('.qo-row input').forEach((i) => { i.oninput = recalc; });
+      $$('[data-del]').forEach((b) => { b.onclick = () => { b.closest('.qo-row').remove(); recalc(); }; });
+    };
+    bind();
+    $('#qo-more').onclick = () => { $('#qo-rows').insertAdjacentHTML('beforeend', rows(5)); bind(); };
+    $('#qo-fill').onclick = () => {
+      const lines = $('#qo-paste').value.split(/\n/).map((l) => l.split(/[,\t;]| {2,}/).map((x) => x.trim())).filter((l) => l[0]);
+      $('#qo-rows').innerHTML = rows(Math.max(lines.length, 5));
+      lines.forEach((l, i) => { const r = $$('.qo-row')[i]; r.querySelector('[name=sku]').value = l[0]; r.querySelector('[name=qty]').value = parseInt(l[1], 10) || 1; });
+      bind(); recalc();
+    };
+    $('#qo-add').onclick = () => {
+      if (!canPurchase()) { toast('Sign in with a verified trade account to order', 'warn'); location.hash = '#/signin'; return; }
+      const lines = recalc();
+      if (!lines.length) { toast('No valid lines to add', 'warn'); return; }
+      const b = state.basket;
+      lines.forEach((l) => { const ex = b.find((x) => x.sku === l.sku); const q = Math.min((ex ? ex.qty : 0) + l.qty, l.f.variant.stock); if (ex) ex.qty = q; else b.push({ sku: l.sku, qty: q }); });
+      state.basket = b;
+      toast(`Added ${lines.length} line${lines.length > 1 ? 's' : ''} to basket`);
+      location.hash = '#/basket';
+    };
+  }
+
+  function totals(lines, fee = 0) {
+    const u = state.user;
+    const sub = r2(lines.reduce((a, l) => a + l.variant.basePrice * l.qty, 0));
+    const d = applyDiscount(sub, u && u.discountType, u && u.discountValue);
+    return { sub, d, fee, total: r2(d.total + fee) };
+  }
+  function summaryHtml(t, opts = {}) {
+    return `<div class="summary">
+      <div><span>Subtotal</span><span>${gbp(t.sub)}</span></div>
+      ${t.d.amount > 0 ? `<div class="disc"><span>Account discount (${t.d.type === 'percentage' ? t.d.value + '%' : gbp(t.d.value)})</span><span>−${gbp(t.d.amount)}</span></div>` : ''}
+      ${opts.delivery ? `<div><span>Delivery</span><span>${t.fee ? gbp(t.fee) : 'Free'}</span></div>` : '<div class="muted"><span>Delivery</span><span>At checkout</span></div>'}
+      <div class="grand"><span>Total</span><span>${gbp(t.total)}</span></div>
+      <p class="muted small">VAT handling to match the live checkout — to be confirmed.</p>
+    </div>`;
+  }
+
+  function basketPage() {
+    const lines = basketLines();
+    if (!canPurchase()) {
+      view().innerHTML = `<div class="wrap narrow"><h1>Basket</h1><div class="state empty">${icon('lock')}<h3>${userState() === 'pending' ? 'Your trade application is being reviewed' : 'Trade sign-in required'}</h3><p>${userState() === 'pending' ? 'You can keep browsing. Prices and ordering unlock as soon as your account is approved.' : 'Browse freely as a guest. Prices, basket and checkout are for verified trade accounts.'}</p>${userState() === 'pending' ? '<a class="btn" href="#/account">View application</a>' : '<a class="btn primary" href="#/signin">Sign in</a> <a class="btn ghost" href="#/apply">Apply for trade</a>'}</div></div>`;
+      return;
+    }
+    if (!lines.length) {
+      view().innerHTML = `<div class="wrap narrow"><h1>Basket</h1><div class="state empty">${icon('cart')}<h3>Your basket is empty</h3><p>Search by model or SKU, or paste a list into Quick Order.</p><a class="btn primary" href="#/">Browse parts</a> <a class="btn ghost" href="#/quick-order">Quick Order</a></div></div>`;
+      return;
+    }
+    const t = totals(lines);
+    view().innerHTML = `<div class="wrap basket-page">
+      <h1>Basket <span class="muted">${lines.reduce((a, l) => a + l.qty, 0)} items</span></h1>
+      <div class="two-col">
+        <div class="panel">
+          <div class="b-head"><span>Item</span><span>Unit</span><span>Qty</span><span>Line</span></div>
+          ${lines.map((l) => `<div class="b-line" data-sku="${l.sku}">
+            <div class="b-item">${thumb(l.product, 'xs')}<div><a href="#/p/${l.product.id}">${esc(l.product.name)}</a><div class="row-meta"><code class="sku">${esc(l.sku)}</code><span>${esc(l.variant.grade)}</span></div>${l.variant.stock < l.qty ? `<span class="stock low">Only ${l.variant.stock} available</span>` : stockBadge(l.variant)}</div></div>
+            <div>${gbp(l.variant.basePrice)}</div>
+            <div>${qtyStepper('qty', l.variant.stock, l.qty)}</div>
+            <div class="b-total"><b>${gbp(l.variant.basePrice * l.qty)}</b><button class="link danger" data-remove>Remove</button></div>
+          </div>`).join('')}
+        </div>
+        <aside class="panel sticky">
+          <h3>Order summary</h3>
+          <p class="tier">${icon('shield')}${esc(state.user.businessName)} · ${tierName(state.user)}</p>
+          ${summaryHtml(t)}
+          <a class="btn primary block" href="#/checkout">Continue to checkout</a>
+          <a class="btn ghost block" href="#/quick-order">Add by SKU</a>
+        </aside>
+      </div></div>`;
+    $$('.b-line').forEach((row) => {
+      const sku = row.dataset.sku;
+      $('input', row).addEventListener('change', (e) => {
+        const b = state.basket; const l = b.find((x) => x.sku === sku);
+        l.qty = Math.max(1, Math.min(parseInt(e.target.value, 10) || 1, API.findSku(sku).variant.stock));
+        state.basket = b; basketPage();
+      });
+      $('[data-remove]', row).addEventListener('click', () => { state.basket = state.basket.filter((x) => x.sku !== sku); toast('Removed ' + sku); basketPage(); });
+    });
+    bindSteppers(view());
+  }
+
+  async function checkoutPage() {
+    if (LIVE) { view().innerHTML = liveOnly('Checkout', 'Orders are placed on sptmanchester.co.uk today. Checkout on this design opens when SPT chooses it for sptmanchester.co.uk, so no test orders reach SPT.', 'https://sptmanchester.co.uk/', 'Order on sptmanchester.co.uk'); return; }
+    if (!canPurchase()) { basketPage(); return; }
+    const lines = basketLines();
+    if (!lines.length) { location.hash = '#/basket'; return; }
+    view().innerHTML = `<div class="wrap">${skeleton(3)}</div>`;
+    let types;
+    try { types = await API.deliveryTypes(); } catch (e) {
+      view().innerHTML = `<div class="wrap narrow">${errorState(e)}</div>`; $('[data-retry]').onclick = checkoutPage; return;
+    }
+    const u = state.user;
+    let sel = types[0]._id;
+    view().innerHTML = `<div class="wrap checkout">
+      ${crumbs([['#/basket', 'Basket'], ['', 'Checkout']])}
+      <div class="notice preview">${icon('alert')}<span><b>Checkout preview.</b> No payment is taken and no order is sent. Stock is not changed.</span></div>
+      <h1>Checkout</h1>
+      <div class="two-col">
+        <div>
+          <section class="panel step"><h3><span>1</span>Delivery address</h3>
+            <div class="form-grid">
+              <label>Business<input value="${esc(u.businessName)}"></label><label>Contact<input value="${esc(u.name)}"></label>
+              <label class="full">Address<input value="Unit 4, Sample Trade Park"></label>
+              <label>Town<input value="Manchester"></label><label>Postcode<input value="M1 1AA"></label>
+            </div></section>
+          <section class="panel step"><h3><span>2</span>Delivery method</h3>
+            <div class="radios" id="dtypes">${types.map((d, i) => `<label class="opt ${i === 0 ? 'on' : ''}"><input type="radio" name="dt" value="${d._id}" ${i === 0 ? 'checked' : ''}><span><b>${esc(d.name)}</b><small>${esc(d.eta)}</small></span><em>${d.fee ? gbp(d.fee) : 'Free'}</em></label>`).join('')}</div></section>
+          <section class="panel step"><h3><span>3</span>Payment</h3>
+            <div class="pay-mock">${icon('lock')}<div><b>Card payment — not connected in preview</b><span>The live site uses Stripe (create-intent). Wiring this needs approval and a test key; no card form is shown here.</span></div></div>
+            <label class="full">PO / reference (optional)<input placeholder="e.g. PO-2291"></label></section>
+        </div>
+        <aside class="panel sticky">
+          <h3>Your order</h3>
+          <ul class="mini-lines">${lines.map((l) => `<li><span>${l.qty} × ${esc(l.product.name)} <code class="sku">${esc(l.sku)}</code></span><b>${gbp(l.variant.basePrice * l.qty)}</b></li>`).join('')}</ul>
+          <div id="ck-sum"></div>
+          <button class="btn primary block" id="place">Place preview order</button>
+          <p class="muted small center">Preview only — nothing is sent.</p>
+        </aside>
+      </div></div>`;
+    const sum = () => { const d = types.find((x) => x._id === sel); $('#ck-sum').innerHTML = summaryHtml(totals(lines, d.fee), { delivery: true }); };
+    $$('#dtypes input').forEach((i) => i.addEventListener('change', () => { sel = i.value; $$('#dtypes .opt').forEach((o) => o.classList.toggle('on', o.contains(i))); sum(); }));
+    sum();
+    $('#place').onclick = () => {
+      const t = totals(lines, types.find((x) => x._id === sel).fee);
+      state.basket = [];
+      view().innerHTML = `<div class="wrap narrow"><div class="state done">${icon('check')}<h2>Preview order complete</h2><p>Reference <code class="sku">PREVIEW-${Date.now().toString().slice(-6)}</code> · ${gbp(t.total)}</p><p class="muted">This was a preview. No order was sent, no payment taken and no stock changed.</p><a class="btn primary" href="#/">Back to parts</a> <a class="btn ghost" href="#/account">Order history</a></div></div>`;
+    };
+  }
+
+  function signinPage() {
+    if (LIVE) { view().innerHTML = liveOnly('Trade sign in', 'Trade accounts sign in on sptmanchester.co.uk or in the SPT app today. Sign-in on this design opens when SPT chooses it for sptmanchester.co.uk.', 'https://sptmanchester.co.uk/', 'Sign in on sptmanchester.co.uk'); return; }
+    view().innerHTML = `<div class="wrap auth">
+      <div class="panel auth-card">
+        <h1>Trade sign in</h1>
+        <p class="muted">Use the same login as the SPT app.</p>
+        <form id="login"><label>Email<input type="email" name="email" required placeholder="you@business.co.uk"></label><label>Password<input type="password" name="pw" required></label><button class="btn primary block">Sign in</button></form>
+        <p class="small"><a href="#/signin">Forgot password?</a> · New to SPT? <a href="#/apply">Apply for a trade account</a></p>
+      </div>
+      <div class="panel demo-card">
+        <h3>${icon('user')} Preview accounts</h3>
+        <p class="muted small">Sign-in is mocked. Pick an account to test each journey.</p>
+        ${[['trade', 'Verified trade', 'Northern Phone Repairs Ltd · Standard price list'], ['special', 'Eligible special price', 'Mobile Medics Group · VIP list + 8% account discount'], ['pending', 'Pending application', 'Fix It Fast Bolton · cannot see prices'], ['guest', 'Guest', 'Browse only']].map(([k, t, s]) => `<button class="demo" data-acct="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}
+      </div></div>`;
+    $('#login').onsubmit = (e) => { e.preventDefault(); toast('Mock sign-in: use a preview account on the right', 'warn'); };
+    $$('[data-acct]').forEach((b) => b.onclick = () => switchAccount(b.dataset.acct, '#/'));
+  }
+
+  function applyPage() {
+    if (LIVE) { view().innerHTML = liveOnly('Apply for a trade account', 'Trade applications are made on sptmanchester.co.uk or in the SPT app today. Nothing is sent from this test website.', 'https://sptmanchester.co.uk/', 'Apply on sptmanchester.co.uk'); return; }
+    view().innerHTML = `<div class="wrap narrow">
+      <h1>Apply for a trade account</h1>
+      <p class="muted">For UK repair shops and mobile retailers. Applications are reviewed by the SPT team; prices unlock once approved.</p>
+      <form class="panel" id="apply">
+        <div class="form-grid">
+          <label>Business name<input name="biz" required></label><label>Contact name<input name="name" required></label>
+          <label>Email<input type="email" name="email" required></label><label>Phone<input name="phone" required></label>
+          <label>Company number<input name="co" placeholder="Optional"></label><label>VAT number<input name="vat" placeholder="Optional"></label>
+          <label class="full">Business address<input name="addr" required></label>
+          <label>Business type<select name="type"><option>Repair shop</option><option>Mobile retailer</option><option>Online seller</option><option>Refurbisher</option></select></label>
+          <label>Referral code<input name="ref" placeholder="Optional"></label>
+          <label class="full">Proof of trade<input type="file" disabled><small class="muted">Upload is disabled in the preview.</small></label>
+          <label class="check full"><input type="checkbox" required> I confirm this account is for business use</label>
+        </div>
+        <button class="btn primary">Submit application</button>
+      </form></div>`;
+    $('#apply').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('#apply button'); btn.disabled = true; btn.textContent = 'Submitting…';
+      try { await API.register({}); view().innerHTML = `<div class="wrap narrow"><div class="state done">${icon('check')}<h2>Application received (preview)</h2><p>In the live site this goes to <code>/user/register</code> and the team reviews it. Nothing was sent.</p><button class="btn" data-acct="pending">View as pending applicant</button></div></div>`; $('[data-acct]').onclick = () => switchAccount('pending', '#/account'); }
+      catch (err) { btn.disabled = false; btn.textContent = 'Submit application'; toast(err.message, 'warn'); }
+    };
+  }
+
+  async function accountPage() {
+    const u = state.user;
+    if (!u) { location.hash = '#/signin'; return; }
+    const st = userState();
+    view().innerHTML = `<div class="wrap account">
+      <h1>${esc(u.businessName)}</h1>
+      <div class="acct-grid">
+        <div class="panel">
+          <h3>Account</h3>
+          <dl><dt>Contact</dt><dd>${esc(u.name)}</dd><dt>Email</dt><dd>${esc(u.email)}</dd><dt>Status</dt><dd><span class="status ${st}">${st === 'approved' ? 'Verified trade' : st === 'pending' ? 'Pending review' : 'Unverified'}</span></dd>
+          ${st === 'approved' ? `<dt>Price list</dt><dd>${tierName(u)}</dd><dt>Account discount</dt><dd>${u.discountType === 'none' ? 'None' : u.discountType === 'percentage' ? u.discountValue + '% off basket' : gbp(u.discountValue) + ' off basket'}</dd>` : ''}</dl>
+          <button class="btn ghost sm" id="logout">Sign out</button>
+        </div>
+        <div class="panel">
+          <h3>Order history</h3>
+          <div id="orders">${st === 'approved' ? skeleton(3) : '<p class="muted">Orders appear here once your account is approved.</p>'}</div>
+        </div>
+      </div></div>`;
+    $('#logout').onclick = () => switchAccount('guest', '#/');
+    if (st !== 'approved') return;
+    try {
+      const orders = await API.orders();
+      $('#orders').innerHTML = `<div class="table-scroll"><table class="orders"><thead><tr><th>Order</th><th>Date</th><th>Status</th><th>Items</th><th>Total</th></tr></thead><tbody>${orders.map((o) => `<tr><td><code class="sku">${o.id}</code></td><td>${o.date}</td><td><span class="status s-${o.status.split(' ')[0].toLowerCase()}">${o.status}</span></td><td>${o.items}</td><td>${gbp(o.total)}</td></tr>`).join('')}</tbody></table></div><p class="muted small">Sample orders (mock of /orders/user/:id).</p>`;
+    } catch (e) { $('#orders').innerHTML = errorState(e); $('[data-retry]').onclick = accountPage; }
+  }
+
+  function contactPage() {
+    view().innerHTML = `<div class="wrap narrow">
+      <h1>Contact the trade desk</h1>
+      <div class="two-col">
+        <form class="panel" id="contact"><label>Name<input required></label><label>Email<input type="email" required></label><label>Order or SKU (optional)<input class="mono"></label><label>Message<textarea rows="5" required></textarea></label><button class="btn primary">Send message</button></form>
+        <div class="panel"><h3>Trade counter</h3><p>Manchester · address to be confirmed from the live site.</p><p><b>Mon–Fri</b> 9:00–17:30<br><b>Sat</b> 10:00–14:00</p><p class="muted small">Phone, email and address are placeholders in this preview.</p></div>
+      </div></div>`;
+    $('#contact').onsubmit = async (e) => {
+      e.preventDefault(); const b = $('#contact button'); b.disabled = true; b.textContent = 'Sending…';
+      try { const r = await API.contact({}); $('#contact').innerHTML = `<div class="state done">${icon('check')}<h3>Message ready (preview)</h3><p>Ref ${r.ref}. In the live site this posts to <code>/website/contact</code>. Nothing was sent.</p></div>`; }
+      catch (err) { b.disabled = false; b.textContent = 'Send message'; toast(err.message, 'warn'); }
+    };
+  }
+  function deliveryPage() {
+    view().innerHTML = `<div class="wrap narrow prose">
+      <h1>Delivery & returns</h1>
+      <div class="notice">${icon('alert')}<span>Placeholder wording for review — replace with SPT's approved policy text.</span></div>
+      <h2>Delivery</h2>
+      <table class="specs">${D.deliveryTypes.map((d) => `<tr><th>${esc(d.name)}</th><td>${esc(d.eta)}</td><td>${d.fee ? gbp(d.fee) : 'Free'}</td></tr>`).join('')}</table>
+      <p>Orders placed before 4pm on a working day are dispatched the same day. Weekend and bank holiday orders dispatch the next working day.</p>
+      <h2>Returns</h2>
+      <ul><li>Dead-on-arrival parts: report within 30 days for a swap or credit.</li><li>Parts must be unfitted, undamaged and with protective films intact unless faulty.</li><li>Screens with broken glass or pulled flex cables cannot be accepted.</li><li>Start a return from your order history or contact the trade desk.</li></ul>
+      <h2>Warranty</h2><p>Warranty periods are shown on each product page.</p>
+    </div>`;
+  }
+  const notFoundHtml = (msg = 'Page not found') => `<div class="wrap narrow"><div class="state empty">${icon('search')}<h3>${esc(msg)}</h3><p>Try searching by model or SKU.</p><a class="btn primary" href="#/">Back to parts</a></div></div>`;
+
+  /* ---------------- footer & preview panel ---------------- */
+  function renderFooter() {
+    if (T.footer) { $('#site-footer').innerHTML = T.footer(ctx()); return; }
+    $('#site-footer').innerHTML = `<div class="wrap foot-grid">
+      <div><a class="logo" href="#/"><span class="mark">SPT</span><span class="word">Smart Part Traders<small>Manchester · Trade</small></span></a><p class="muted small">Independent trade distributor of mobile parts and accessories. OEM trademarks belong to their owners.</p></div>
+      <div><h4>Shop</h4><a href="#/">Parts</a><a href="#/accessories">Accessories</a><a href="#/quick-order">Quick Order</a></div>
+      <div><h4>Trade</h4><a href="#/signin">Sign in</a><a href="#/apply">Apply for trade</a><a href="#/account">Order history</a></div>
+      <div><h4>Help</h4><a href="#/contact">Contact</a><a href="#/delivery">Delivery & returns</a></div>
+    </div><div class="wrap foot-base muted small">Private preview build · sample data · not the live site</div>`;
+  }
+  function switchAccount(k, go) {
+    state.accountKey = k;
+    renderHeader(); renderPreviewPanel();
+    if (go && location.hash !== go) location.hash = go; else route();
+    toast(k === 'guest' ? 'Signed out (guest)' : `Viewing as ${D.accounts[k].businessName}`);
+  }
+  function liveOnly(h, p, href, label) {
+    return `<div class="wrap narrow"><div class="state empty">${icon('lock')}<h2>${esc(h)}</h2><p>${esc(p)}</p><p><a class="btn primary" href="${href}" rel="noopener">${esc(label)}</a></p></div></div>`;
+  }
+  function renderPreviewPanel() {
+    if (LIVE) { const pp = $('#preview-panel'); if (pp) pp.remove(); return; }
+    const k = state.accountKey;
+    $('#preview-panel').innerHTML = `
+      <button class="pp-toggle" aria-expanded="false">${icon('alert')}Preview</button>
+      <div class="pp-body" hidden>
+        <h5>Preview controls <small>not part of the site</small></h5>
+        <label>View as<select id="pp-acct">${[['guest', 'Guest'], ['pending', 'Pending applicant'], ['trade', 'Verified trade'], ['special', 'Special-price trade']].map(([v, t]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label>Network delay<select id="pp-lat">${[[0, 'None'], [450, 'Normal'], [1600, 'Slow (see loading)']].map(([v, t]) => `<option value="${v}" ${Number(localStorage.getItem('spt.latency') ?? 450) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <fieldset class="pp-sections"><legend>Sections (admin switches)</legend>${themeSections.map((d) => `<label class="check"><input type="checkbox" data-section="${d}" ${sectionSwitches()[d] !== false ? 'checked' : ''}>${DEPTS[d].label}</label>`).join('')}</fieldset>
+        <button class="btn ghost sm block" id="pp-fail">Fail the next request</button>
+        <button class="btn ghost sm block" id="pp-reset">Reset basket</button>
+        <p class="muted small">All data is mocked. Nothing reaches the SPT backend.</p>
+      </div>`;
+    const t = $('.pp-toggle'); const b = $('.pp-body');
+    t.onclick = () => { b.hidden = !b.hidden; t.setAttribute('aria-expanded', String(!b.hidden)); };
+    $('#pp-acct').onchange = (e) => switchAccount(e.target.value);
+    $('#pp-lat').onchange = (e) => localStorage.setItem('spt.latency', e.target.value);
+    $('#pp-fail').onclick = () => { localStorage.setItem('spt.fail', '1'); toast('Next data request will fail', 'warn'); };
+    $('#pp-reset').onclick = () => { state.basket = []; toast('Basket cleared'); route(); };
+    $$('[data-section]').forEach((cb) => cb.onchange = () => {
+      const sw = sectionSwitches();
+      sw[cb.dataset.section] = cb.checked;
+      if (!themeSections.some((d) => sw[d] !== false)) { cb.checked = true; sw[cb.dataset.section] = true; toast('At least one section stays on', 'warn'); }
+      localStorage.setItem('spt.sections', JSON.stringify(sw));
+      toast(`${DEPTS[cb.dataset.section].label} switched ${cb.checked ? 'on' : 'off'}`);
+      renderFooter();
+      route();
+    });
+  }
+
+  /* ---------------- theme context ---------------- */
+  function ctx() {
+    const u = state.user;
+    const st = userState();
+    return {
+      D, API, icon, esc, gbp, modelName, catOf, thumb, stockBadge, compatChips, priceBlock, partRow, accCard, tierName,
+      dept: currentDept, user: u, userState: st, canSeePrices: canSeePrices(),
+      acctLabel: u ? esc(u.businessName) : 'Sign in',
+      acctSub: u ? (st === 'approved' ? tierName(u) : st === 'pending' ? 'Pending approval' : 'Unverified') : 'Trade account',
+      acctHref: u ? '#/account' : '#/signin',
+      cats: DEPTS[currentDept].cats(),
+      searchPlaceholder: DEPTS[currentDept].placeholder,
+      // Sections switched on for this site, in theme order: [{ id, label, href, icon, on }]
+      sections: liveSections().map((d) => ({ ...DEPTS[d], on: d === currentDept })),
+      sectionOn,
+      phoneCard: accCard,
+      products: (ids) => ids.map((id) => D.products.find((p) => p.id === id)).filter(Boolean),
+    };
+  }
+
+  /* ---------------- router ---------------- */
+  function route() {
+    const h = location.hash.replace(/^#/, '') || '/';
+    const [path, qs] = h.split('?');
+    const params = Object.fromEntries(new URLSearchParams(qs || ''));
+    const parts = path.split('/').filter(Boolean);
+    const live = liveSections();
+    const homes = { parts: partsHome, accessories: accHome, phones: phonesHome };
+    let dept = live[0];
+    let fn;
+    if (!parts.length) { dept = live.includes('parts') ? 'parts' : live[0]; fn = homes[dept]; }
+    else if (parts[0] === 'accessories' || parts[0] === 'phones') { dept = parts[0]; fn = homes[dept]; }
+    else if (parts[0] === 'search') { dept = deptOf(params.dept); fn = () => listing(params); }
+    else if (parts[0] === 'c') { dept = deptOf(parts[1]); fn = () => listing({ ...params, dept, category: parts[2] }); }
+    else if (parts[0] === 'p') { const p = D.products.find((x) => x.id === parts[1]); dept = p ? p.dept : currentDept; fn = () => productPage(parts[1]); }
+    else {
+      dept = live.includes(currentDept) ? currentDept : live[0];
+      fn = { 'quick-order': quickOrder, basket: basketPage, checkout: checkoutPage, signin: signinPage, apply: applyPage, account: accountPage, orders: accountPage, contact: contactPage, delivery: deliveryPage }[parts[0]] || (() => { view().innerHTML = notFoundHtml(); });
+    }
+    // A section the admin has switched off (or this theme does not have) is not shown.
+    if (!live.includes(dept)) {
+      const off = DEPTS[dept] ? DEPTS[dept].label : 'This section';
+      dept = live[0];
+      fn = () => { view().innerHTML = `<div class="wrap narrow"><div class="state empty">${icon('lock')}<h3>${esc(off)} isn't available on this site</h3><p>Browse what we do stock.</p>${live.map((d) => `<a class="btn ${d === live[0] ? 'primary' : 'ghost'}" href="${DEPTS[d].href}">${DEPTS[d].label}</a>`).join(' ')}</div></div>`; };
+    }
+    currentDept = dept;
+    document.body.dataset.dept = dept;
+    document.body.dataset.sections = live.join(' ');
+    renderHeader();
+    window.scrollTo(0, 0);
+    fn();
+  }
+
+  // Test websites only: the live hookup replaces this with a call that asks
+  // the POS to publish this design to the main domain (owner confirms there).
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pick-design]');
+    if (b) toast('Preview only: on the test website this button sends the design to sptmanchester.co.uk after the owner confirms', 'warn');
+  });
+  window.addEventListener('hashchange', route);
+  document.addEventListener('DOMContentLoaded', () => { if (T.id) document.body.classList.add('theme-' + T.id); renderFooter(); renderPreviewPanel(); route(); });
+})();
+
+  </script>
+</body>
+</html>

@@ -93,6 +93,9 @@ final class RaStorefrontThemes
         return $t ? self::template($t) : null;
     }
 
+    /** Store sections a design can declare in its manifest ("sections"). */
+    public const SECTIONS = ['parts', 'accessories', 'phones'];
+
     private static function read(string $file): ?array
     {
         $m = json_decode((string) file_get_contents($file), true);
@@ -107,8 +110,12 @@ final class RaStorefrontThemes
         if (!isset(self::CORE[$template]) && !preg_match('/^[a-z0-9-]+\.html$/', $template)) return null;
         // A design that needs a feature switch (for now only the Accessories theme) is not listed while that switch is off.
         if (($m['feature'] ?? null) === 'accessories_theme' && !RaAccessoriesTheme::flagOn()) return null;
+        // SPT Manchester design set (18 Dec 2026): five trade designs, hidden until RA_SPT_DESIGNS_ENABLED is switched on.
+        if (($m['feature'] ?? null) === 'spt_trade_designs' && !config('ra_storefront_themes.spt_designs_enabled')) return null;
         $modes = array_values(array_intersect(RaAccessoriesTheme::MODES, array_map('strval', (array) ($m['pricing_modes'] ?? []))));
-        return ($modes ? ['pricing_modes' => $modes] : []) + [
+        // Optional store sections the design has (Parts, Accessories, Phones); the shop admin switches each on or off.
+        $sections = array_values(array_unique(array_intersect(array_map('strval', (array) ($m['sections'] ?? [])), self::SECTIONS)));
+        return ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
             'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
             'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
             'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',
