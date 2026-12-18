@@ -283,4 +283,69 @@ class RaConnectionsController extends Controller
             'details' => json_encode(['sandbox' => $row['sandbox'], 'enabled' => $row['enabled']]), 'created_at' => now(), 'updated_at' => now()]);
         return redirect()->route('ra.pay-later', $provider)->with('status', $row['enabled'] ? 'Saved. Customers now see this option on payment links.' : 'Saved. Customers don\'t see it until you tick "Offer on payment links".');
     }
+
+    public function aircall(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaAircall::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $c = \App\Services\Connections\RaAircall::connection((int) $u->ra_shop_id);
+        $hook = $c ? \App\Services\Connections\RaAircall::hookUrl($c) : null;
+        return view('ra.connections.aircall', compact('c', 'hook'));
+    }
+
+    public function aircallSave(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaAircall::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['api_id' => 'required|string|max:80', 'api_token' => 'nullable|string|max:80', 'webhook_token' => 'nullable|string|max:120']);
+        \App\Services\Connections\RaAircall::save((int) $u->ra_shop_id, (int) $u->id, $d['api_id'], $d['api_token'] ?? null, $d['webhook_token'] ?? null);
+        return redirect()->route('ra.aircall')->with('status', 'Saved. Add the webhook address below in Aircall, then use Start.');
+    }
+
+    public function aircallAction(Request $r, string $action)
+    {
+        abort_unless(\App\Services\Connections\RaAircall::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $shop = (int) $u->ra_shop_id;
+        $msg = match ($action) {
+            'start' => (\App\Services\Connections\RaAircall::setActive($shop, (int) $u->id, true) ?? 'Caller look-up started.'),
+            'pause' => (\App\Services\Connections\RaAircall::setActive($shop, (int) $u->id, false) ?? 'Caller look-up paused.'),
+            'disconnect' => (\App\Services\Connections\RaAircall::disconnect($shop, (int) $u->id) ?? 'Disconnected. The token is deleted from Repair Access. Remove the webhook in Aircall too.'),
+            default => abort(404),
+        };
+        return redirect()->route('ra.aircall')->with('status', $msg);
+    }
+
+    /** Aircall posts call events here. Always answers 200 so Aircall doesn't retry ignored events. */
+    public function aircallHook(Request $r, string $token)
+    {
+        return response()->json(['result' => \App\Services\Connections\RaAircall::handle($token, (array) $r->json()->all())]);
+    }
+
+    public function parcel2go(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaParcel2Go::available(), 403);
+        $u = $this->shopUser($r, ['owner', 'manager']);
+        $s = \App\Services\Connections\RaParcel2Go::settings((int) $u->ra_shop_id);
+        $quotes = null;
+        if ($r->isMethod('post') && $r->has('to_postcode')) {
+            abort_unless($s, 404);
+            $d = $r->validate(['from_postcode' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}$/'],
+                'to_postcode' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}$/'],
+                'weight_g' => 'required|integer|min:1|max:30000', 'length' => 'required|integer|min:1|max:200', 'width' => 'required|integer|min:1|max:200',
+                'height' => 'required|integer|min:1|max:200', 'value' => 'required|numeric|min:0|max:10000']);
+            $quotes = \App\Services\Connections\RaParcel2Go::quotes($s, strtoupper($d['from_postcode']), strtoupper($d['to_postcode']), (int) $d['weight_g'],
+                [(int) $d['length'], (int) $d['width'], (int) $d['height']], (int) round($d['value'] * 100));
+        }
+        return view('ra.connections.parcel2go', ['s' => $s, 'quotes' => $quotes, 'owner' => $u->ra_role === 'owner']);
+    }
+
+    public function parcel2goSave(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaParcel2Go::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['client_id' => 'required|string|max:120', 'secret' => 'nullable|string|max:200', 'sandbox' => 'nullable|boolean']);
+        \App\Services\Connections\RaParcel2Go::save((int) $u->ra_shop_id, (int) $u->id, $d['client_id'], $d['secret'] ?? null, $r->boolean('sandbox'));
+        return redirect()->route('ra.parcel2go')->with('status', 'Saved. You can compare courier prices below.');
+    }
 }

@@ -18,6 +18,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/klaviyo', [C::class, 'klaviyo'])->name('ra.klaviyo');
     Route::post('/pos/klaviyo', [C::class, 'klaviyoSave'])->middleware('throttle:10,1')->name('ra.klaviyo.save');
     Route::post('/pos/klaviyo/{action}', [C::class, 'klaviyoAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.klaviyo.action');
+    Route::get('/pos/aircall', [C::class, 'aircall'])->name('ra.aircall');
+    Route::post('/pos/aircall', [C::class, 'aircallSave'])->middleware('throttle:10,1')->name('ra.aircall.save');
+    Route::post('/pos/aircall/{action}', [C::class, 'aircallAction'])->whereIn('action', ['start', 'pause', 'disconnect'])->middleware('throttle:10,1')->name('ra.aircall.action');
+    Route::get('/pos/parcel2go', [C::class, 'parcel2go'])->name('ra.parcel2go');
+    Route::post('/pos/parcel2go/quote', [C::class, 'parcel2go'])->middleware('throttle:20,1')->name('ra.parcel2go.quote');
+    Route::post('/pos/parcel2go', [C::class, 'parcel2goSave'])->middleware('throttle:10,1')->name('ra.parcel2go.save');
     Route::get('/pos/mailchimp', [C::class, 'mailchimp'])->name('ra.mailchimp');
     Route::post('/pos/mailchimp', [C::class, 'mailchimpSave'])->middleware('throttle:10,1')->name('ra.mailchimp.save');
     Route::post('/pos/mailchimp/{action}', [C::class, 'mailchimpAction'])->whereIn('action', ['start', 'pause', 'sync', 'disconnect'])->middleware('throttle:10,1')->name('ra.mailchimp.action');
@@ -28,3 +34,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/woocommerce/orders/{id}/{action}', [C::class, 'wooOrder'])->whereNumber('id')->whereIn('action', ['accept', 'complete', 'ignore'])
         ->middleware('throttle:30,1')->name('ra.woocommerce.order');
 });
+
+// Aircall posts call events here (RA_AIRCALL). The secret address identifies the shop; nothing is returned about customers.
+Route::post('/api/v1/aircall/{token}', [C::class, 'aircallHook'])->where('token', '[A-Za-z0-9]{48}')
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->middleware('throttle:120,1')->name('ra.aircall.hook');
