@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the 25 Theme Store designs (brief 16 Dec 2026) as look-only skins on the approved storefront.
+"""Generates the Theme Store designs (25 from the brief of 16 Dec 2026, 6 combined-shop designs from 18 Dec 2026) as look-only skins on the approved storefront.
 
 Each design is resources/storefront-themes/<slug>/1.0.0/{manifest.json,skin.css}. Pages, booking (no Walk-in),
 checkout and delivery rules come unchanged from the core template; only the look differs. Main colours are darkened
@@ -150,6 +150,8 @@ def skin(d):
 
 R, TP, TD, AO = (['retail_repair', 'retail_website'], ['trade_parts', 'trade_website'], ['trade_devices', 'trade_website'],
                  ['accessories_only', 'retail_website'])
+# Combined shops (18 Dec 2026): accessories with parts, accessories with devices, and all-in-one.
+AP, AD, AIO = (['accessories_parts', 'retail_website'], ['accessories_devices', 'retail_website'], ['all_in_one', 'retail_website'])
 
 DESIGNS = [
     # ---- 10 retail repair ----
@@ -230,15 +232,39 @@ DESIGNS = [
     dict(slug='pocket-style', name='Pocket Style', cat='retail', f=AO, primary='#0d9488', font='rounded', weight=800, hero='split',
          cards='shadow', radius='22px', nav='pills', trust='brand', footer='brand', layout=['hero-tall'],
          desc='Bright teal with soft pills and rounded cards for everyday phone accessories.'),
+    # ---- 2 accessories & parts ----
+    dict(slug='fix-and-kit', name='Fix & Kit', cat='retail', f=AP, primary='#3f6212', font='system', head='mono', weight=700, track='-.01em',
+         header='dark', nav='dark', dark='#1a2410', hero='split', cards='outline', radius='8px', btn_radius='8px', density='compact',
+         price='accent', section_mark='side', layout=['nav-left'],
+         desc='Olive and charcoal with a workshop feel. Accessories for walk-in customers and a trade Parts page for repairers.'),
+    dict(slug='spare-and-case', name='Spare & Case', cat='retail', f=AP, primary='#c2410c', font='rounded', weight=800, tint='#ffeadf',
+         hero='tint', cards='shadow', radius='20px', nav='pills', trust='cards', footer='ink', section_mark='bar', layout=['hero-reverse'],
+         desc='Warm coral with rounded cards. Cases and chargers up front, with replacement parts for trade buyers alongside.'),
+    # ---- 2 accessories & devices ----
+    dict(slug='phone-and-more', name='Phone & More', cat='retail', f=AD, primary='#1d4ed8', font='geometric', hero='brand', cards='shadow',
+         radius='18px', nav='pills', strip='brand', trust='cards', price='accent', layout=['hero-tall'],
+         desc='Confident blue with a bold hero for shops selling new and refurbished phones with the accessories to match.'),
+    dict(slug='handset-house', name='Handset House', cat='retail', f=AD, primary='#0f766e', font='system', head='serif', weight=700,
+         bg='#f7faf9', hero='plain', cards='lift', radius='10px', btn_radius='10px', footer='brand', logo='serif', section_mark='bar',
+         layout=['hero-centered'], desc='Calm teal with serif headings and roomy device cards. A trusted place to buy a phone and its case.'),
+    # ---- 2 all-in-one: devices, accessories and parts ----
+    dict(slug='tech-superstore', name='Tech Superstore', cat='retail', f=AIO, primary='#b91c1c', font='condensed', weight=900, case='uppercase',
+         track='0', header='dark', nav='brand', dark='#1c1414', hero='dark', cards='flat', radius='6px', btn_radius='6px', btn_case='uppercase',
+         density='compact', price='accent', logo='caps', section_mark='caps',
+         desc='Big-store red and charcoal with compact grids. Devices, accessories and a trade Parts page under one roof.'),
+    dict(slug='one-stop-mobile', name='One Stop Mobile', cat='retail', f=AIO, primary='#6d28d9', font='humanist', hero='gradient',
+         cards='lift', radius='16px', nav='pills', trust='brand', footer='dark', dark='#1b1036', section_mark='bar',
+         desc='Friendly violet with soft cards and clear sections, so customers find phones, accessories and parts easily.'),
 ]
 
 def main():
-    assert len(DESIGNS) == 25, len(DESIGNS)
+    assert len(DESIGNS) == 31, len(DESIGNS)
     counts = {}
     for d in DESIGNS:
         key = d['f'][0]
         counts[key] = counts.get(key, 0) + 1
-    assert counts == {'retail_repair': 10, 'trade_parts': 5, 'trade_devices': 5, 'accessories_only': 5}, counts
+    assert counts == {'retail_repair': 10, 'trade_parts': 5, 'trade_devices': 5, 'accessories_only': 5,
+                      'accessories_parts': 2, 'accessories_devices': 2, 'all_in_one': 2}, counts
     base = open(os.path.join(os.path.dirname(__file__), 'skin-base.css')).read()
     with open(os.path.join(ROOT, '_skin-base.css'), 'w') as fh:
         fh.write('/* Generated from tools/storefront-themes/skin-base.css. Shared by every skinned design. */\n' + base)

@@ -84,3 +84,18 @@ Tests: `RaLiveChatTest` +2, new `RaSupportChatTest` (4). Full suite 2474 passed.
 Browser evidence (local, synthetic shop/users): website icon + tips + panel title; POS owner sends "How do I print a repair label?", Super Admin inbox shows "1 new", reply appears in the POS panel within one poll.
 Rollback: switches off = no change visible. Code: revert the merge and re-run the release; the two new tables can stay (unused) or be dropped by the migration's down().
 Not built here: Ollama answers for support chat (Dot's AI side; the website chat already has the AI worker connection).
+
+## 18 Dec 2026 — Theme Store: combined-shop designs (step 1 of the owner's design order)
+
+Owner-approved order (18 Dec): combined shops → premium themes → POS public website → own multi-vendor marketplace design.
+
+- Six new look-only designs on the approved storefront (`tools/storefront-themes/generate_skins.py`, 31 designs; the 25 earlier designs regenerate byte-identical):
+  - Accessories & Parts: Fix & Kit, Spare & Case
+  - Accessories & Devices: Phone & More, Handset House
+  - Devices, Accessories & Parts (all-in-one): Tech Superstore, One Stop Mobile
+- New Theme Store filters `accessories_parts`, `accessories_devices`, `all_in_one`.
+- Live demos now show only the shop type's sections (`RaThemeShop::demoSections`): all-in-one Buy/Accessories/Parts, accessories+parts Accessories/Parts, accessories+devices Buy/Accessories, and accessories-only now Accessories only (it previously showed all four sections). Repair-shop designs are unchanged.
+- Thumbnails 640×1600 desktop and 390×2400 mobile, taken from the local demos.
+
+Evidence: local demos (theme shop on, synthetic sample data) showed the expected header tabs for all six plus Case Studio and Classic Retail, with no page errors. Tests: `RaThemeDesignsTest` updated (31 designs, groups) and a new demo-sections test. Full suite 2475 passed.
+Rollback: revert the merge; no migration and no data change. Theme Store stays off on the Burnley live hosts (`RA_THEME_SHOP_ENABLED`).
