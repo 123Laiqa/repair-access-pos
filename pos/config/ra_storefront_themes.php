@@ -21,6 +21,9 @@ return [
     // Product owner's go-ahead for LIVE theme charging. Test keys work without it; live keys are refused until it is true.
     'live_payments' => (bool) env('RA_THEME_LIVE_PAYMENTS', false),
     // Owner-only "Go live on my main domain". Checks DNS, ownership and SSL before switching; off by default.
+    // SPT Manchester design set (18 Dec 2026): Gadget Hub, Wholesale Pro, Repair Lab, Parts Express, Fix Supply.
+    // Off: the five are not listed anywhere. Listed as "packaging" (not selectable) until the live hookup is packaged.
+    'spt_designs_enabled' => (bool) env('RA_SPT_DESIGNS_ENABLED', false),
     'golive_enabled' => (bool) env('RA_THEME_GOLIVE_ENABLED', false),
     'server_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_THEME_SERVER_IPS', ''))))),
     'server_host' => env('RA_THEME_SERVER_HOST'),   // CNAME target accepted instead of an A record

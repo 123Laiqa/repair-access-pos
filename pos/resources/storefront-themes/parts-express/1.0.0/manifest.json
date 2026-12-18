@@ -1,0 +1,21 @@
+{
+    "slug": "parts-express",
+    "name": "Parts Express",
+    "description": "Bold black and lime trade counter: big search, a Find my part finder in the hero, uppercase category bar and fast-mover rows.",
+    "category": "trade",
+    "version": "1.0.0",
+    "contract": "ra-storefront-v1",
+    "template": "index.html",
+    "status": "packaging",
+    "feature": "spt_trade_designs",
+    "source": "SPT Manchester design set, Dec 2026 (iParts4U style). Design source: tools/storefront-themes/spt-designs/themes/iparts",
+    "filters": [
+        "trade_website",
+        "trade_parts",
+        "accessories_parts"
+    ],
+    "sections": [
+        "parts",
+        "accessories"
+    ]
+}
