@@ -256,6 +256,12 @@ class RaSptDashboardTest extends TestCase
             'spt-api.example.test/api/product-prices' => Http::response(['data' => [['itemId' => $S, 'itemType' => 'Product', 'priceList' => $L, 'channel' => 'web', 'price' => 42.5]]]),
         ]);
 
+        config(['ra_spt.sync_enabled' => false]);
+        $dry = app(\App\Services\Spt\RaSptSync::class)->run($this->spt, null, true);
+        $this->assertSame([1, 1, 1], [$dry['to_spt'], $dry['to_pos'], $dry['prices_to_spt']]);
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() !== 'GET');
+        $this->assertSame(9, (int) DB::table('ra_stocks')->where('ra_product_id', $p)->value('quantity'));
+        config(['ra_spt.sync_enabled' => true]);
         $c = app(\App\Services\Spt\RaSptSync::class)->run($this->spt);
         // shared pool: 10 - 1 (POS) - 2 (SPT) = 7 on both sides
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/products/'.$S) && $r->data() === ['stock' => 7]);
