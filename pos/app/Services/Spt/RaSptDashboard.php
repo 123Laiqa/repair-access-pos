@@ -304,6 +304,31 @@ class RaSptDashboard
         return $out;
     }
 
+    /**
+     * Read-only health check for one page, for the operator check (ra:spt-check): the HTTP status SPT gave and the
+     * field names of the first record. Never returns values, so nothing about a customer can be printed.
+     */
+    public function probe(string $page): array
+    {
+        $path = $page === 'dashboard' ? '/orders' : self::endpoint($page);
+        if (!self::configured() || $path === null) return ['status' => 'not set up', 'keys' => []];
+        try {
+            $res = $this->call('GET', $path, self::PAGES[$page]['query'] ?? (!empty(self::PAGES[$page]['server_pages']) ? ['page' => 1, 'limit' => 1] : []));
+        } catch (\Throwable $e) {
+            return ['status' => preg_match('/^sign-in \d+$/', $e->getMessage()) ? $e->getMessage() : 'no answer', 'keys' => []];
+        }
+        $json = $res->json();
+        $first = is_array($json) ? (self::listFrom($json)[0] ?? null) : null;
+        $keys = [];
+        if (is_array($first)) {
+            foreach ($first as $k => $v) {
+                $keys[] = is_array($v) && !array_is_list($v) ? $k.'{'.implode(',', array_slice(array_map('strval', array_keys($v)), 0, 12)).'}' : (string) $k;
+            }
+        }
+        $top = is_array($json) && !array_is_list($json) ? array_map('strval', array_keys($json)) : [];
+        return ['status' => (string) $res->status(), 'keys' => array_slice($keys, 0, 40), 'top' => array_slice($top, 0, 12)];
+    }
+
     /** SPT's dashboard, worked out from SPT's real orders, customers, approvals and tickets (SPT's own cards are placeholders). */
     private function summary(): array
     {
