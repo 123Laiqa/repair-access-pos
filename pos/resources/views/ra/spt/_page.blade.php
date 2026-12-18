@@ -115,6 +115,29 @@ $acts = $def['actions'] ?? [];
 @else
 <details><summary>Suspend</summary><form method="POST" action="{{ route('ra.spt.do', ['customer-status', $row['id']]) }}">@csrf<input type="hidden" name="active" value="0"><input name="reason" maxlength="300" placeholder="Reason"><label class="tiny"><input type="checkbox" name="confirm" value="1" required> confirm</label><button class="spt-btn bad">Suspend</button></form></details>
 @endif
+@elseif(in_array('product', $acts, true))
+@if($row['raw']['updatedAt'])
+<details><summary>Edit</summary><form method="POST" action="{{ route('ra.spt.do', ['product-edit', $row['id']]) }}" class="spt-edit">@csrf<input type="hidden" name="version" value="{{ $row['raw']['updatedAt'] }}">
+<label class="tiny">Name <input name="name" required minlength="2" maxlength="200" value="{{ $row['raw']['name'] }}"></label>
+<label class="tiny">SKU <input name="sku" required maxlength="100" value="{{ $row['raw']['sku'] }}"></label>
+<label class="tiny">Stock <input name="stock" type="number" min="0" max="100000" step="1" required value="{{ $row['raw']['stock'] ?? 0 }}" style="width:90px"></label>
+<label class="tiny">Shown <select name="active"><option value="1" @selected($row['raw']['isActive'] !== false)>Active</option><option value="0" @selected($row['raw']['isActive'] === false)>Hidden</option></select></label>
+<button class="spt-btn soft">Save in SPT</button></form></details>
+@else<span class="tiny">Change in SPT admin</span>@endif
+@elseif(in_array('price', $acts, true))
+@if(!empty($result['pricesMissing']))<span class="tiny">SPT did not send prices</span>
+@elseif(empty($result['priceLists']))<span class="tiny">No price lists in SPT</span>
+@else
+<details><summary>Set price</summary>
+@foreach($result['priceLists'] as $lid => $lname)@foreach(['web' => 'Web', 'app' => 'App'] as $ch => $chl)
+@php $was = $row['prices'][$lid][$ch] ?? null; @endphp
+<form method="POST" action="{{ route('ra.spt.do', ['price-set', $row['id']]) }}" class="spt-edit">@csrf<input type="hidden" name="price_list_id" value="{{ $lid }}"><input type="hidden" name="channel" value="{{ $ch }}"><input type="hidden" name="was" value="{{ $was === null ? '' : number_format($was, 2, '.', '') }}">
+<span class="tiny" style="min-width:130px">{{ $lname }} · {{ $chl }}</span><input name="price" type="number" min="0" max="100000" step="0.01" required value="{{ $was === null ? '' : number_format($was, 2, '.', '') }}" placeholder="Not set" aria-label="{{ $lname }} {{ $chl }} price" style="width:90px">
+@if($ch === 'app')<label class="tiny" title="SPT tells app users that prices changed"><input type="checkbox" name="confirm" value="1" required> app users are told</label>@endif
+<button class="spt-btn soft">Save</button></form>
+@endforeach @endforeach
+</details>
+@endif
 @elseif(in_array('ticket', $acts, true))
 <a class="spt-btn soft" style="text-decoration:none" href="{{ route('ra.spt.ticket', $row['id']) }}">Open</a>
 @endif

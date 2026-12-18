@@ -39,6 +39,7 @@
 .spt-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.spt-act form{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
 .spt-act select,.spt-act input{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
 .spt-act details summary{cursor:pointer;color:var(--o2);font-weight:600;font-size:13px}
+.spt .spt-act form.spt-edit{flex-wrap:wrap;margin:6px 0}.spt-edit label{display:flex;flex-direction:column;gap:2px}.spt-edit label input,.spt-edit label select{width:auto}
 .spt-note{padding:12px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa;margin-bottom:12px;font-size:14px}
 .spt-note.err{background:#fef2f2;border-color:#fecaca;color:#991b1b}.spt-note.ok{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
 .spt-back{font-size:13.5px;color:var(--mut);text-decoration:none}
