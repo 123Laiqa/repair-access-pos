@@ -115,4 +115,19 @@ class RaSptDashboardTest extends TestCase
         $this->assertFalse(RaSptDashboard::configured());
         $this->actingAs($this->owner)->get(route('ra.spt.page', 'products'))->assertOk()->assertSee('Not connected yet');
     }
+
+    public function test_operator_check_prints_counts_and_field_names_but_no_values(): void
+    {
+        $this->connect();
+        Http::fake(['*' => Http::response(['success' => true, 'data' => []])]);
+        $this->artisan('ra:spt-check')->assertSuccessful()
+            ->expectsOutputToContain('sign-in=email+password')
+            ->expectsOutputToContain('orders                 http=200 OK rows=2 total=2')
+            ->expectsOutputToContain('fields: _id,orderId,user{_id,name}')
+            ->doesntExpectOutputToContain('Sample Customer')
+            ->doesntExpectOutputToContain('sample.person@example.test')
+            ->doesntExpectOutputToContain('SPT-1001')
+            ->doesntExpectOutputToContain('synthetic-pass');
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() !== 'GET' && !str_ends_with($r->url(), '/admin/login'));
+    }
 }
