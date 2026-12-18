@@ -30,6 +30,22 @@ class RaMenuEditTest extends TestCase
         return $m[1];
     }
 
+    public function test_shop_still_on_the_old_full_sidebar_gets_the_new_menu_with_edit_on_refresh(): void
+    {
+        [$shop, $owner] = $this->shop('Sample Old Sidebar Shop');
+        DB::table('ra_shops')->where('id', $shop)->update(['menu_style' => null]);
+        $this->actingAs($owner)->get(route('ra.pos'))->assertOk()->assertSee('Edit your menu');
+        $this->assertSame('starter_both', DB::table('ra_shops')->where('id', $shop)->value('menu_style'));
+        $this->assertSame(1, DB::table('ra_menu_style_changes')->where('ra_shop_id', $shop)->where('actor', 'auto: first page load')->count());
+        // An owner who chose the full menu keeps it; the switch turns the automatic move off.
+        DB::table('ra_shops')->where('id', $shop)->update(['menu_style' => 'full']);
+        $this->actingAs($owner)->get(route('ra.pos'))->assertOk()->assertDontSee('Edit your menu');
+        DB::table('ra_shops')->where('id', $shop)->update(['menu_style' => null]);
+        config(['ra_starter_menus.auto_assign' => false]);
+        $this->actingAs($owner)->get(route('ra.pos'))->assertOk()->assertDontSee('Edit your menu');
+        $this->assertNull(DB::table('ra_shops')->where('id', $shop)->value('menu_style'));
+    }
+
     public function test_owner_reorders_and_switches_buttons_off_and_manage_features_brings_them_back(): void
     {
         [$shop, $owner, $manager] = $this->shop('Sample Menu Shop');
