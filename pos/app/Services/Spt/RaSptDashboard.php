@@ -330,6 +330,28 @@ class RaSptDashboard
         return ['status' => (string) $res->status(), 'keys' => array_slice($keys, 0, 40), 'top' => array_slice($top, 0, 12)];
     }
 
+    /** Every record of one SPT list (pages through /customers-style lists), for the copy into the POS. Throws when SPT does not answer. */
+    public function all(string $path, bool $paged = false): array
+    {
+        if (!self::configured()) throw new \RuntimeException('not configured');
+        if (!$paged) return array_values(array_filter(self::listFrom($this->getJson($path)), 'is_array'));
+        $out = [];
+        for ($page = 1; $page <= 200; $page++) {
+            $json = $this->getJson($path, ['page' => $page, 'limit' => 100]);
+            $list = array_values(array_filter(self::listFrom($json), 'is_array'));
+            $out = array_merge($out, $list);
+            $pages = (int) (Arr::get($json, 'pagination.pages') ?? Arr::get($json, 'pagination.totalPages') ?? 0);
+            if (count($list) < 100 || ($pages && $page >= $pages)) break;
+        }
+        return $out;
+    }
+
+    /** All set prices: SPT product id => [price list id => ['web' => £, 'app' => £]]. */
+    public function allPrices(): array
+    {
+        return self::priceMap(self::listFrom($this->getJson('/product-prices')));
+    }
+
     /** SPT's set prices for one item: [priceListId][web|app] => price. */
     private static function priceMap(array $all): array
     {

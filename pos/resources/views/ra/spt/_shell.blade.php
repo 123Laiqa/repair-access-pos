@@ -46,8 +46,8 @@
 @media(max-width:900px){.spt{grid-template-columns:1fr}.spt-menu{position:static}}
 </style>
 <div class="spt">
-<nav class="spt-menu" aria-label="App dashboard menu">
-<div class="spt-brand"><b>SPT</b><span>SPT Manchester<small>App dashboard</small></span></div>
+<nav class="spt-menu" aria-label="Old dashboard menu">
+<div class="spt-brand"><b>SPT</b><span>SPT Manchester<small>Old dashboard</small></span></div>
 @foreach($menu as [$group, $pages])
 @if($group === '')
 @foreach($pages as $p)<a href="{{ $p['key'] === 'dashboard' ? route('ra.spt') : route('ra.spt.page', $p['key']) }}" @if($p['key'] === $page) aria-current="page" @endif>{{ $p['label'] }}</a>@endforeach
@@ -57,6 +57,7 @@
 </details>
 @endif
 @endforeach
+<a href="{{ route('ra.spt.copy') }}" @if($page === 'copy-to-pos') aria-current="page" @endif style="margin-top:10px;border-top:1px solid var(--line);padding-top:12px">Copy SPT into the POS</a>
 </nav>
 <section>
 @if(session('spt_ok'))<div class="spt-note ok" role="status">{{ session('spt_ok') }}</div>@endif

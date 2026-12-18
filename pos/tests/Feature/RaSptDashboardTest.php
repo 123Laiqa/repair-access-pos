@@ -61,7 +61,7 @@ class RaSptDashboardTest extends TestCase
         $this->actingAs($this->otherOwner)->get(route('ra.spt'))->assertNotFound();
         $this->actingAs($this->cashier)->get(route('ra.spt'))->assertForbidden();
         $this->actingAs($this->owner)->get(route('ra.spt.page', 'not-a-page'))->assertNotFound();
-        $this->actingAs($this->owner)->get(route('ra.spt'))->assertOk()->assertSee('Not connected yet')->assertSee('Device Management')->assertSee('Support Tickets')->assertSee('App dashboard');
+        $this->actingAs($this->owner)->get(route('ra.spt'))->assertOk()->assertSee('Not connected yet')->assertSee('Device Management')->assertSee('Support Tickets')->assertSee('Old dashboard');
     }
 
     public function test_pages_match_spt_and_sign_in_once_with_the_pos_account(): void
@@ -168,5 +168,66 @@ class RaSptDashboardTest extends TestCase
 
         config(['ra_spt.writes_enabled' => false]);
         $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), $price)->assertNotFound();
+    }
+
+    public function test_copy_into_the_pos_needs_the_owner_to_approve_the_exact_preview_and_can_be_undone(): void
+    {
+        config(['ra_spt.base_url' => 'https://spt-api.example.test/api', 'ra_spt.token' => 'synthetic-token']);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $id = fn ($n) => str_pad((string) $n, 24, 'a', STR_PAD_LEFT);
+        $branch = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Main', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $existing = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->spt, 'sku' => 'KEEP-1', 'name' => 'Already here', 'price_pence' => 999, 'created_at' => now(), 'updated_at' => now()]);
+        $manager = User::query()->forceCreate(['name' => 'sptmanager', 'email' => 'sptmanager@example.test', 'password' => bcrypt('x'), 'ra_role' => 'manager', 'ra_status' => 'active', 'ra_shop_id' => $this->spt]);
+        Http::fake([
+            'spt-api.example.test/api/brands' => Http::response(['data' => [['_id' => $id(1), 'name' => 'Apple']]]),
+            'spt-api.example.test/api/devices' => Http::response(['data' => [['_id' => $id(2), 'name' => 'iPhone'], ['_id' => $id(3), 'name' => 'iPad']]]),
+            'spt-api.example.test/api/models' => Http::response(['data' => [['_id' => $id(4), 'name' => 'iPhone 15', 'brand' => ['_id' => $id(1)], 'device' => ['_id' => $id(2)]], ['_id' => $id(5), 'name' => 'iPad Air 5', 'brand' => ['_id' => $id(1)], 'device' => ['_id' => $id(3)]]]]),
+            'spt-api.example.test/api/products' => Http::response(['data' => [
+                ['_id' => $id(6), 'name' => 'iPhone 15 Screen', 'sku' => 'SMP-SCR-15', 'category' => 'display', 'stock' => 5, 'model' => ['_id' => $id(4)], 'brand' => ['name' => 'Apple']],
+                ['_id' => $id(7), 'name' => 'Same SKU as POS', 'sku' => 'keep-1', 'category' => 'display', 'stock' => 9, 'model' => ['_id' => $id(4)]],
+            ]]),
+            'spt-api.example.test/api/price-lists' => Http::response(['data' => [['_id' => $id(8), 'name' => 'WHOLESALE', 'isDefaultForWebsite' => true]]]),
+            'spt-api.example.test/api/product-prices' => Http::response(['data' => [['itemId' => ['_id' => $id(6)], 'itemType' => 'Product', 'priceList' => ['_id' => $id(8)], 'channel' => 'web', 'price' => 42.5]]]),
+            'spt-api.example.test/api/customers*' => Http::response(['data' => [['_id' => $id(9), 'name' => 'Sample Trade', 'email' => 'trade@example.test', 'phone' => '07700 900111', 'priceListId' => ['_id' => $id(8)], 'discountType' => 'percentage', 'discountValue' => 5]], 'pagination' => ['total' => 1, 'pages' => 1]]),
+            'spt-api.example.test/api/verification' => Http::response(['data' => [['userId' => ['_id' => $id(9)], 'businessName' => 'Sample Fix Ltd', 'postcode' => 'M1 1AA']]]),
+        ]);
+
+        $this->actingAs($this->owner)->post(route('ra.spt.copy.step', 'preview'))->assertRedirect(route('ra.spt.copy'));
+        $this->assertSame(0, DB::table('ra_catalog_devices')->count()); // preview writes nothing
+        $page = $this->actingAs($this->owner)->get(route('ra.spt.copy'))->assertOk()->assertSee('Approve and copy')->assertSee('same SKU already in the POS');
+        $plan = app(\App\Services\Spt\RaSptImport::class)->saved($this->spt);
+
+        $this->actingAs($manager)->post(route('ra.spt.copy.step', 'apply'), ['sha' => $plan['sha'], 'confirm' => '1'])->assertForbidden();
+        $this->actingAs($this->owner)->post(route('ra.spt.copy.step', 'apply'), ['sha' => str_repeat('0', 64), 'confirm' => '1'])->assertSessionHas('spt_error');
+        $this->assertSame(0, DB::table('ra_catalog_devices')->count());
+        $this->actingAs($this->owner)->post(route('ra.spt.copy.step', 'apply'), ['sha' => $plan['sha'], 'confirm' => '1'])->assertSessionHas('spt_ok');
+
+        $this->assertEqualsCanonicalizing(['Phone', 'Tablet'], DB::table('ra_device_types')->where('ra_shop_id', $this->spt)->pluck('name')->all());
+        $this->assertSame(2, DB::table('ra_catalog_devices')->where('ra_shop_id', $this->spt)->count());
+        $new = DB::table('ra_products')->where('ra_shop_id', $this->spt)->where('sku', 'SMP-SCR-15')->first();
+        $this->assertSame(4250, (int) $new->price_pence);
+        $this->assertSame(5, (int) DB::table('ra_stocks')->where('ra_product_id', $new->id)->where('ra_branch_id', $branch)->value('quantity'));
+        $this->assertNotNull(DB::table('ra_catalog_product_details')->where('product_id', $new->id)->value('device_id'));
+        $this->assertSame(999, (int) DB::table('ra_products')->where('id', $existing)->value('price_pence')); // existing kept
+        $this->assertFalse(DB::table('ra_stocks')->where('ra_product_id', $existing)->exists());
+        $list = DB::table('ra_price_lists')->where('ra_shop_id', $this->spt)->where('name', 'WHOLESALE')->value('id');
+        $this->assertSame(4250, (int) DB::table('ra_price_list_items')->where('price_list_id', $list)->where('ra_product_id', $new->id)->value('price_pence'));
+        $cust = DB::table('ra_customers')->where('ra_shop_id', $this->spt)->where('email', 'trade@example.test')->first();
+        $this->assertSame((int) $list, (int) $cust->price_list_id);
+        $this->assertStringContainsString('Sample Fix Ltd', $cust->notes);
+        $this->assertStringContainsString('SPT discount: 5%', $cust->notes);
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() !== 'GET');
+
+        // A second preview copies nothing again
+        $this->actingAs($this->owner)->post(route('ra.spt.copy.step', 'preview'));
+        $again = \App\Services\Spt\RaSptImport::summary(app(\App\Services\Spt\RaSptImport::class)->saved($this->spt));
+        $this->assertSame(['already' => 2], $again['models']);
+        $this->assertSame(0, $again['stock_units']);
+
+        $this->actingAs($this->owner)->post(route('ra.spt.copy.step', 'undo'), ['confirm' => '1'])->assertSessionHas('spt_ok');
+        $this->assertSame(0, DB::table('ra_catalog_devices')->count());
+        $this->assertSame(1, DB::table('ra_products')->where('ra_shop_id', $this->spt)->count());
+        $this->assertSame(0, DB::table('ra_customers')->where('ra_shop_id', $this->spt)->count());
+        $this->assertSame(0, DB::table('ra_switch_links')->where('source_system', 'spt')->count());
     }
 }
