@@ -28,6 +28,11 @@ Route::middleware('auth')->prefix('pos/seo')->name('ra.seo.')->group(function ()
     Route::get('/media/{media}', [RaSeoMediaController::class, 'show'])->whereNumber('media')->name('media.show');
     Route::post('/media/{media}/decide', [RaSeoMediaController::class, 'decide'])->whereNumber('media')->name('media.decide');
     Route::post('/media/{media}/withdraw', [RaSeoMediaController::class, 'withdraw'])->whereNumber('media')->name('media.withdraw');
+    Route::get('/insights', [\App\Http\Controllers\RaGoogleInsightsController::class, 'index'])->name('insights');
+    Route::post('/insights/connect', [\App\Http\Controllers\RaGoogleInsightsController::class, 'connect'])->middleware('throttle:10,1')->name('insights.connect');
+    Route::get('/insights/callback', [\App\Http\Controllers\RaGoogleInsightsController::class, 'callback'])->middleware('throttle:20,1')->name('insights.callback');
+    Route::post('/insights/choose', [\App\Http\Controllers\RaGoogleInsightsController::class, 'choose'])->middleware('throttle:20,1')->name('insights.choose');
+    Route::post('/insights/disconnect', [\App\Http\Controllers\RaGoogleInsightsController::class, 'disconnect'])->name('insights.disconnect');
     Route::get('/photos', [\App\Http\Controllers\RaCataloguePhotosController::class, 'index'])->name('photos');
     Route::post('/photos', [\App\Http\Controllers\RaCataloguePhotosController::class, 'store'])->middleware('throttle:60,1')->name('photos.add');
     Route::post('/photos/{photo}/remove', [\App\Http\Controllers\RaCataloguePhotosController::class, 'destroy'])->whereNumber('photo')->middleware('throttle:60,1')->name('photos.remove');
