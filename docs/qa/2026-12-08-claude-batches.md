@@ -188,3 +188,14 @@ Rollback:
 - revert the merge;
 - `RA_WEBSITE_SETUP_STEPS=false` restores the earlier Website Management page;
 - the new table can stay, or be dropped by the migration's down().
+
+## 18 Dec 2026: SPT Manchester "App dashboard" in the POS (phase A)
+- Owner request (18 Dec): the SPT shop gets a copy of its app admin inside the POS, same menus and look; changes made in either place show in both because both use SPT's own API.
+- Built from SPT's documented dashboard API and a read-only walkthrough of its admin (shared folder, 18 Dec).
+- Sidebar button "App dashboard" (allowlisted shop, owner/manager); 21 pages in SPT's order plus a support-ticket thread. SPT-style stat cards, filters, page sizes and paging. Dashboard cards use real orders, customers and approvals.
+- Changes behind a second switch, RA_SPT_WRITES_ENABLED (off): order status (Cancelled needs a confirm tick), device login approve/reject, business verification approve with price list, customer discount and suspend/reactivate, ticket reply/status, push broadcast (confirm tick, minimum length). Each change sent is audited (spt.<action>). No stock or catalogue edits yet: they need a version check first.
+- Sign-in: the POS uses its own SPT admin account from the server environment only; the session is kept encrypted for up to 20h. Contact details partly hidden by default (RA_SPT_MASK_CONTACTS).
+- Tests: RaSptDashboardTest 4; full suite 2487 passed.
+- Release switches added: RA_SPT_DASHBOARD_ENABLED, RA_SPT_WRITES_ENABLED, RA_SPT_DASHBOARD_SHOP_IDS. The API address and sign-in are typed into the live .env by the owner or Dot.
+- Blocked: live check needs the POS's SPT admin account in the live .env. Next: stock/catalogue edits with a version check, product pricing grid, app orders and stock linked to the regular POS.
+- Rollback: RA_SPT_DASHBOARD_ENABLED=false, or revert this PR.
