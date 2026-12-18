@@ -104,8 +104,22 @@
     .counter-actions{display:grid;gap:6px;margin:12px 0}.counter-actions a{display:block;padding:9px 12px;border-left:4px solid #1472bd;border-radius:6px;background:#e8f2ff;color:#143f67;font-weight:700;line-height:1.35}.counter-actions a:nth-child(2){border-color:#177a59;background:#eaf6ef;color:#21533f}.counter-actions a:nth-child(3){border-color:#7454a1;background:#f3eff8;color:#52346e}.counter-actions a:nth-child(4){border-color:#ac690c;background:#fff3dc;color:#6e460a}.page .counter-actions{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.counter-actions a:hover,.counter-actions a:focus-visible{text-decoration:underline}.sidebar .counter-action{border-left:4px solid #348ac4;background:#edf5fc;color:#234561}.sidebar .counter-action:nth-of-type(2){border-color:#258862;background:#edf8f2}.sidebar .counter-action:nth-of-type(3){border-color:#8962af;background:#f6f0fa}.sidebar .counter-action:nth-of-type(4){border-color:#c37b22;background:#fff4e0}.sidebar .counter-action:hover,.sidebar .counter-action:focus-visible{text-decoration:underline}</style>
 @includeIf('ra.partials.frontend_site_theme')
 @include('ra.partials.appearance_style')
+{{-- Owner, 18 Dec 2026: on the Old dashboard (SPT) the POS sidebar folds to icons so SPT's own menu shows in full. Hover or focus opens it. --}}
+@if(request()->routeIs('ra.spt*'))
+<style>
+@media(min-width:801px){
+.ra-rail .sidebar{width:68px;padding:20px 8px;overflow-x:hidden;transition:width .15s;z-index:60}
+.ra-rail .sidebar:not(:hover):not(:focus-within) .nav-link{font-size:0;justify-content:center;padding:11px 0;gap:0}
+.ra-rail .sidebar:not(:hover):not(:focus-within) .nav-link .nav-icon{font-size:17px}
+.ra-rail .sidebar:not(:hover):not(:focus-within) :is(.nav-label,.nav-bottom,.ra-nav-search,.ra-nav-group,.ra-menu-edit-panel,.ra-menu-tools,.ra-menu-handle,.ra-menu-edit-btn){display:none!important}
+.ra-rail .sidebar:not(:hover):not(:focus-within) .brand{font-size:0;justify-content:center}
+.ra-rail .sidebar:not(:hover):not(:focus-within) .brand .brand-mark{font-size:16px}
+.ra-rail .sidebar:is(:hover,:focus-within){width:246px;margin-right:-178px;box-shadow:8px 0 24px rgba(15,23,42,.12)}
+}
+</style>
+@endif
 </head>
-<body>
+<body @if(request()->routeIs('ra.spt*')) class="ra-rail" @endif>
 @auth
     <div class="app">
         <aside class="sidebar" id="ra-sidebar" tabindex="-1">
