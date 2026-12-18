@@ -29,8 +29,8 @@ return new class extends Migration
             $t->unsignedBigInteger('ra_shop_id');
             $t->unsignedBigInteger('ra_branch_id');
             $t->string('external_id', 255);
-            $t->timestamp('starts_at');
-            $t->timestamp('ends_at');
+            $t->dateTime('starts_at');
+            $t->dateTime('ends_at');
             $t->timestamps();
             $t->unique(['ra_google_calendar_link_id', 'external_id'], 'ra_cal_busy_unique');
             $t->index(['ra_branch_id', 'starts_at']);
