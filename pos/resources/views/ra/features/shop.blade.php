@@ -18,6 +18,16 @@ mark.mf-hit{background:#fff1a8;padding:0 2px;border-radius:3px}
 @endif
 <p class="sub">Turn shop modules and their navigation on or off. Disabled pages also refuse direct access. Records stay saved. Only the shop owner can change these.</p>
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
+@php $raHiddenMenu = \App\Services\RaMenuPrefs::canEdit(auth()->user()) ? \App\Services\RaMenuPrefs::hiddenFor(auth()->user()) : []; @endphp
+@if($raHiddenMenu)
+<section class="mf-item" aria-labelledby="mf-menu-h" style="margin:14px 0">
+<h2 id="mf-menu-h" style="margin:0;font-size:17px">Menu buttons you switched off</h2>
+<p class="mf-meta">Switched off from the menu's Edit button. Show one again to put it back in the menu.</p>
+@foreach($raHiddenMenu as $k => $label)
+<form method="POST" action="{{ route('ra.menu.show') }}" style="display:flex;gap:10px;align-items:center">@csrf<input type="hidden" name="key" value="{{ $k }}"><span>{{ $label }}</span><button class="btn secondary" type="submit">Show in menu</button></form>
+@endforeach
+</section>
+@endif
 @if(\Illuminate\Support\Facades\Schema::hasTable('ra_shop_trade_settings'))
 <section class="mf-item" aria-labelledby="mf-trade-h" style="margin:14px 0">
 <h2 id="mf-trade-h" style="margin:0;font-size:17px">What you mainly sell</h2>
