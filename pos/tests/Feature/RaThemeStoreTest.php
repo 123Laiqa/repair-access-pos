@@ -121,6 +121,23 @@ class RaThemeStoreTest extends TestCase
         $this->buy($this->rival, 'bright-repair')->assertSessionHasErrors('theme');
     }
 
+    public function test_with_purchases_closed_no_payment_page_opens_but_a_granted_licence_still_installs_a_standard_design(): void
+    {
+        // Live, 18 Dec 2026: themes on for browsing and previews, paid checkout closed (RA_THEME_GATEWAY=off).
+        config(['ra_storefront_themes.gateway' => 'off']);
+        $this->actingAs($this->owner)->get('/pos/website/themes/bright-repair/1.0.0/use')->assertOk()
+            ->assertSee('data-purchases-closed', false)->assertDontSee('Continue to payment')->assertDontSee('Staging uses test payments');
+        $this->buy($this->owner, 'bright-repair', 85000)->assertSessionHasErrors('theme');
+        $this->assertSame(0, DB::table('ra_theme_orders')->count());
+        $this->assertSame(0, DB::table('ra_theme_claims')->count());
+
+        RaThemeStore::grant($this->shop, $this->admin->id, 'Pays for the website already');
+        $this->actingAs($this->owner)->get('/pos/website/themes/bright-repair/1.0.0/use')->assertOk()->assertDontSee('data-purchases-closed', false);
+        $this->buy($this->owner, 'bright-repair', 0)->assertSessionHasNoErrors();
+        $this->assertSame('sold', DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->value('status'));
+        $this->assertNull(DB::table('ra_theme_orders')->whereNotNull('provider_ref')->value('id'));
+    }
+
     public function test_premium_first_theme_adds_its_price_and_a_grant_removes_only_the_licence(): void
     {
         RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');

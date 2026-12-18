@@ -26,7 +26,7 @@
 <tr><th>Total</th><th style="text-align:right" id="use-total">£{{ number_format($quote['total'] / 100, 2) }}</th></tr></tbody></table>
 @if($quote['kind'] === 'switch')<p class="tiny">You already have a website licence, so you only pay for the new design. Designs you bought before stay reserved for you, and switching back to them is free.</p>
 @endif
-@if($quote['total'] > 0)<p class="tiny">Staging uses test payments only: no money is taken. The design is held for you for {{ (int) config('ra_storefront_themes.hold_minutes', 30) }} minutes while you pay; if payment fails it goes back to the gallery.</p>
+@if($quote['total'] > 0 && !\App\Services\RaThemeStore::purchasesClosed())<p class="tiny">Staging uses test payments only: no money is taken. The design is held for you for {{ (int) config('ra_storefront_themes.hold_minutes', 30) }} minutes while you pay; if payment fails it goes back to the gallery.</p>
 @endif
 @endif
 </div>
@@ -38,6 +38,9 @@
 <p class="notice error">Your shop already has its own design. Changing to another design is not available yet.</p>
 @elseif($store && $quote && $quote['kind'] === 'unavailable')
 <p><a class="btn light" href="{{ route('ra.website.themes') }}">Back to themes</a></p>
+@elseif($store && $quote && $quote['total'] > 0 && \App\Services\RaThemeStore::purchasesClosed())
+<p class="notice" data-purchases-closed>Theme purchases open soon. You can preview this design with your shop now, and Repair Access can add it to your account in the meantime.</p>
+<p><a class="btn light" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a> <a class="btn light" href="{{ route('ra.website.themes') }}">Back to themes</a></p>
 @else
 <form method="POST" action="{{ route('ra.website.themes.use.submit', [$t['slug'], $t['version']]) }}">@csrf
 @if($store && $quote)<input type="hidden" name="total" value="{{ $quote['total'] }}">
