@@ -14,6 +14,10 @@ return [
     'shop_ids' => $csv('RA_SPT_DASHBOARD_SHOP_IDS'),
     'base_url' => env('RA_SPT_API_BASE_URL'),
     'writes_enabled' => (bool) env('RA_SPT_WRITES_ENABLED', false),
+    // Two-way sync of linked products (stock, name, SKU, shown, prices) between the POS and SPT. Needs writes_enabled too.
+    'sync_enabled' => (bool) env('RA_SPT_SYNC_ENABLED', false),
+    // Also send POS price changes to SPT's App channel (SPT then tells app users that prices changed). Off: Web channel only.
+    'sync_app_prices' => (bool) env('RA_SPT_SYNC_APP_PRICES', false),
     // The POS signs in to SPT with its own SPT admin account and keeps the session until it expires (SPT: 1 day).
     'admin_email' => env('RA_SPT_ADMIN_EMAIL'),
     'admin_password' => env('RA_SPT_ADMIN_PASSWORD'),

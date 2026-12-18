@@ -237,3 +237,8 @@ Artisan::command('ra:live-chat-maintain', function () {
 if (config('ra_live_chat.enabled')) {
     \Illuminate\Support\Facades\Schedule::command('ra:live-chat-maintain')->everyMinute()->withoutOverlapping(5);
 }
+
+// SPT Manchester two-way sync (owner, 18 Dec 2026). Runs only when RA_SPT_SYNC_ENABLED and RA_SPT_WRITES_ENABLED are on.
+if (config('ra_spt.sync_enabled')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:spt-sync')->everyFiveMinutes()->withoutOverlapping(10);
+}

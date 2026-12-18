@@ -60,7 +60,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 declare -A SWITCH_ALLOW=([RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
   [RA_SUPPORT_CHAT_ENABLED]='true|false' [RA_THEME_PAGES_ON_PORTAL_HOSTS]='true|false' [RA_BUSINESS_EMAIL_ENABLED]='true|false'
   [RA_EMAIL_MANAGEMENT_ENABLED]='true|false' [RA_SPT_DASHBOARD_ENABLED]='true|false' [RA_SPT_WRITES_ENABLED]='true|false'
-  [RA_SPT_DASHBOARD_SHOP_IDS]='[0-9]{1,6}')
+  [RA_SPT_DASHBOARD_SHOP_IDS]='[0-9]{1,6}' [RA_SPT_SYNC_ENABLED]='true|false' [RA_SPT_SYNC_APP_PRICES]='true|false')
 
 envget() { grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
 # A new line is always started first: a .env saved without a final newline would otherwise get the setting glued onto its last line.
@@ -93,6 +93,7 @@ case "$ACTION" in
 status)
   echo "live caches: $(caches "$L")"
   [ -f "$L/storage/framework/down" ] && echo "live maintenance: ON" || echo "live maintenance: off"
+  crontab -l 2>/dev/null | grep -q "schedule:run" && echo "scheduler cron: yes" || echo "scheduler cron: no (scheduled jobs do not run by themselves)"
   echo "live pending against live's own migrations: $(pending "$L" | wc -l)"
   pending "$L" "$R/database/migrations" > "$H/.ra-pend"
   echo "live database: release migrations not yet run ($(wc -l < "$H/.ra-pend")):"; sed 's/^/  /' "$H/.ra-pend"

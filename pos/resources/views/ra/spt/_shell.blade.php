@@ -57,7 +57,8 @@
 </details>
 @endif
 @endforeach
-<a href="{{ route('ra.spt.copy') }}" @if($page === 'copy-to-pos') aria-current="page" @endif style="margin-top:10px;border-top:1px solid var(--line);padding-top:12px">Copy SPT into the POS</a>
+<a href="{{ route('ra.spt.sync') }}" @if($page === 'sync') aria-current="page" @endif style="margin-top:10px;border-top:1px solid var(--line);padding-top:12px">POS ⇄ SPT sync</a>
+<a href="{{ route('ra.spt.copy') }}" @if($page === 'copy-to-pos') aria-current="page" @endif>Copy SPT into the POS</a>
 </nav>
 <section>
 @if(session('spt_ok'))<div class="spt-note ok" role="status">{{ session('spt_ok') }}</div>@endif

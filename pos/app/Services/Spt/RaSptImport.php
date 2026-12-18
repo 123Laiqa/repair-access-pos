@@ -299,6 +299,21 @@ class RaSptImport
                 $link('customer', $cu['source_id'], $id);
             }
 
+            // Starting point for the two-way sync: what both sides held when the owner approved the copy.
+            if (Schema::hasTable('ra_spt_sync_state')) {
+                $listIds = array_column($plan['rows']['price_lists'], 'source_id');
+                $byProduct = [];
+                foreach ($plan['rows']['prices'] as $pr) $byProduct[$pr['product']][$pr['list']] = $pr['price_pence'];
+                foreach ($plan['rows']['products'] as $p) {
+                    $local = $productLocal[$p['source_id']] ?? null;
+                    if (!$local || !in_array($local, $made['products'], true)) continue;
+                    DB::table('ra_spt_sync_state')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_product_id' => $local, 'spt_id' => $p['source_id'], 'stock' => $p['stock'],
+                        'fields' => json_encode(['name' => $p['name'], 'sku' => $p['sku'], 'active' => $p['active']]),
+                        'prices' => json_encode(array_combine($listIds, array_map(fn ($l) => $byProduct[$p['source_id']][$l] ?? null, $listIds)) ?: []),
+                        'status' => 'ok', 'synced_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+                }
+            }
+
             DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $actor, 'action' => 'spt.import_applied',
                 'details' => json_encode(['sha' => $plan['sha'], 'counts' => $c, 'made' => $made]), 'created_at' => $now, 'updated_at' => $now]);
             return $c;
@@ -322,6 +337,7 @@ class RaSptImport
         if (!is_array($made)) return [false, 'There is no copy from SPT to undo.'];
         $products = $made['products'] ?? []; $customers = $made['customers'] ?? []; $models = $made['models'] ?? [];
         $used = DB::table('ra_stock_movements')->whereIn('ra_product_id', $products)->where('reason', '!=', 'spt_import_opening')->exists()
+            || (Schema::hasTable('ra_spt_sync_state') && DB::table('ra_spt_sync_state')->where('ra_shop_id', $shop)->whereIn('ra_product_id', $products)->whereColumn('synced_at', '>', 'created_at')->exists())
             || (Schema::hasTable('ra_sale_lines') && DB::table('ra_sale_lines')->whereIn('ra_product_id', $products)->exists())
             || (Schema::hasTable('ra_sales') && Schema::hasColumn('ra_sales', 'ra_customer_id') && DB::table('ra_sales')->whereIn('ra_customer_id', $customers)->exists())
             || (Schema::hasTable('ra_repairs') && Schema::hasColumn('ra_repairs', 'ra_customer_id') && DB::table('ra_repairs')->whereIn('ra_customer_id', $customers)->exists())
@@ -329,6 +345,7 @@ class RaSptImport
         if ($used) return [false, 'Some copied records have been used since (sales, repairs or stock changes), so the copy was kept. Remove single records by hand if needed.'];
         DB::transaction(function () use ($shop, $actor, $made, $products, $customers, $models, $copy) {
             DB::table('ra_switch_links')->where('ra_shop_id', $shop)->whereIn('id', $made['links'] ?? [])->delete();
+            if (Schema::hasTable('ra_spt_sync_state')) DB::table('ra_spt_sync_state')->where('ra_shop_id', $shop)->whereIn('ra_product_id', $products)->delete();
             DB::table('ra_price_list_items')->whereIn('ra_product_id', $products)->delete();
             if (Schema::hasTable('ra_catalog_product_details')) DB::table('ra_catalog_product_details')->whereIn('product_id', $products)->delete();
             DB::table('ra_stock_movements')->whereIn('ra_product_id', $products)->delete();

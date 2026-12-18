@@ -230,4 +230,47 @@ class RaSptDashboardTest extends TestCase
         $this->assertSame(0, DB::table('ra_customers')->where('ra_shop_id', $this->spt)->count());
         $this->assertSame(0, DB::table('ra_switch_links')->where('source_system', 'spt')->count());
     }
+
+    public function test_two_way_sync_shares_stock_and_lets_the_pos_win_on_conflicts(): void
+    {
+        $S = 'aaaaaaaaaaaaaaaaaaaaaaa6'; $L = 'aaaaaaaaaaaaaaaaaaaaaaa8'; $S2 = 'aaaaaaaaaaaaaaaaaaaaaab7';
+        config(['ra_spt.base_url' => 'https://spt-api.example.test/api', 'ra_spt.token' => 'synthetic-token', 'ra_spt.writes_enabled' => true, 'ra_spt.sync_enabled' => true]);
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $branch = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Main', 'is_active' => true] + $now);
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->spt, 'sku' => 'SMP-1', 'name' => 'Sample Screen', 'price_pence' => 4000] + $now);
+        $p2 = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->spt, 'sku' => 'SMP-2', 'name' => 'Older Item', 'price_pence' => 100] + $now);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->spt, 'ra_branch_id' => $branch, 'ra_product_id' => $p, 'quantity' => 9] + $now); // POS sold 1 of 10
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->spt, 'ra_branch_id' => $branch, 'ra_product_id' => $p2, 'quantity' => 3] + $now);
+        $list = DB::table('ra_price_lists')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'WHOLESALE', 'basis' => 'retail', 'adjust_bps' => 0, 'rounding' => 'none', 'active' => true] + $now);
+        DB::table('ra_price_list_items')->insert(['price_list_id' => $list, 'ra_shop_id' => $this->spt, 'ra_product_id' => $p, 'price_pence' => 4500] + $now); // POS price change from 42.50
+        foreach ([['product', $S, $p], ['product', $S2, $p2], ['price_list', $L, $list]] as [$k, $src, $loc]) DB::table('ra_switch_links')->insert(['ra_shop_id' => $this->spt, 'source_system' => 'spt', 'kind' => $k, 'source_id' => $src, 'local_id' => $loc] + $now);
+        DB::table('ra_spt_sync_state')->insert(['ra_shop_id' => $this->spt, 'ra_product_id' => $p, 'spt_id' => $S, 'stock' => 10, 'fields' => json_encode(['name' => 'Sample Screen', 'sku' => 'SMP-1', 'active' => true]), 'prices' => json_encode([$L => 4250]), 'status' => 'ok'] + $now);
+        $sptProduct = ['_id' => $S, 'name' => 'Sample Screen (new name)', 'sku' => 'SMP-1', 'stock' => 8, 'isActive' => true, 'updatedAt' => '2026-12-18T10:00:00.000Z']; // SPT sold 2, renamed
+        Http::fake([
+            'spt-api.example.test/api/products/'.$S => Http::response(['data' => $sptProduct]),
+            'spt-api.example.test/api/products' => Http::response(['data' => [$sptProduct, ['_id' => $S2, 'name' => 'Older Item', 'sku' => 'SMP-2', 'stock' => 7, 'isActive' => true]]]),
+            'spt-api.example.test/api/product-prices/set' => Http::response(['success' => true]),
+            'spt-api.example.test/api/product-prices' => Http::response(['data' => [['itemId' => $S, 'itemType' => 'Product', 'priceList' => $L, 'channel' => 'web', 'price' => 42.5]]]),
+        ]);
+
+        $c = app(\App\Services\Spt\RaSptSync::class)->run($this->spt);
+        // shared pool: 10 - 1 (POS) - 2 (SPT) = 7 on both sides
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/products/'.$S) && $r->data() === ['stock' => 7]);
+        $this->assertSame(7, (int) DB::table('ra_stocks')->where('ra_product_id', $p)->value('quantity'));
+        $this->assertSame('Sample Screen (new name)', DB::table('ra_products')->where('id', $p)->value('name')); // SPT-only change comes in
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/product-prices/set') && $r['price'] == 45.0 && $r['channel'] === 'web'); // POS price goes out
+        Http::assertNotSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/product-prices/set') && $r['channel'] === 'app');
+        $this->assertSame(1, $c['needs_decision']); // SMP-2 differs and was never agreed
+        $this->assertSame(3, (int) DB::table('ra_stocks')->where('ra_product_id', $p2)->value('quantity'));
+        $this->assertTrue(DB::table('ra_stock_movements')->where('ra_product_id', $p)->where('reason', 'spt_sync')->where('quantity_change', -2)->exists());
+
+        // Decide "keep SPT" for SMP-2: next run brings SPT's stock into the POS
+        $this->actingAs($this->owner)->post(route('ra.spt.sync.step', 'decide'), ['product_id' => $p2, 'keep' => 'spt'])->assertSessionHas('spt_ok');
+        $this->actingAs($this->owner)->post(route('ra.spt.sync.step', 'now'))->assertSessionHas('spt_ok');
+        $this->assertSame(7, (int) DB::table('ra_stocks')->where('ra_product_id', $p2)->value('quantity'));
+        $this->actingAs($this->owner)->get(route('ra.spt.sync'))->assertOk()->assertSee('Linked products')->assertSee('Sync now');
+
+        config(['ra_spt.sync_enabled' => false]);
+        $this->actingAs($this->owner)->post(route('ra.spt.sync.step', 'now'))->assertNotFound();
+    }
 }

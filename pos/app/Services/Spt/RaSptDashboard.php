@@ -175,7 +175,7 @@ class RaSptDashboard
     }
 
     /** One call to SPT with the POS session; signs in again once if SPT says the session has expired. */
-    private function call(string $method, string $path, array $data = [])
+    public function call(string $method, string $path, array $data = [])
     {
         $res = $this->client($this->token())->send($method, $path, $method === 'GET' ? ['query' => $data] : ['json' => $data]);
         if ($res->status() === 401 && (string) config('ra_spt.token') === '') {
@@ -353,7 +353,7 @@ class RaSptDashboard
     }
 
     /** SPT's set prices for one item: [priceListId][web|app] => price. */
-    private static function priceMap(array $all): array
+    public static function priceMap(array $all): array
     {
         $map = [];
         foreach ($all as $p) {
@@ -384,7 +384,7 @@ class RaSptDashboard
     }
 
     /** Fresh copy straight from SPT (no cache), for the "changed since you opened it" check before a write. */
-    private function fresh(string $path): ?array
+    public function fresh(string $path): ?array
     {
         $res = $this->call('GET', $path);
         return $res->successful() && is_array($res->json()) ? $res->json() : null;
