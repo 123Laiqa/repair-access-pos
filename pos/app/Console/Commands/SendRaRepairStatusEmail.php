@@ -84,6 +84,19 @@ class SendRaRepairStatusEmail extends Command {
       'branchName'=>(string)$repair->branch_name,
       'shopMessage'=>$row->shop_message ?? null,
     ])->render();
+    // Customer email designs (RA_EMAIL_DESIGNS_SENDING): the shop's picked design replaces the plain status email.
+    $designKey=\App\Services\Email\RaEmailDesigns::sendingOn() ? (\App\Services\Email\RaEmailDesigns::REPAIR_STATUS[$event->new_status] ?? null) : null;
+    if ($designKey) {
+     if (!\App\Services\Email\RaEmailDesigns::setting((int) $row->ra_shop_id, $designKey)['enabled']) {
+      DB::table('ra_repair_email_outbox')->where('id',$id)->where('status','sending')->update(['status'=>'cancelled','last_error'=>'The shop turned this email off in Customer emails.','updated_at'=>now()]);
+      continue;
+     }
+     $customerName=(string) DB::table('ra_customers')->where('id',$customerId)->where('ra_shop_id',$row->ra_shop_id)->value('name');
+     $html=\App\Services\Email\RaEmailDesigns::render((int) $row->ra_shop_id,$designKey,[
+      'customer_first_name'=>trim(strtok($customerName,' ') ?: ''),'job_number'=>'RA-R'.$repair->id,
+      'device_name'=>trim((string)$repair->device_brand.' '.(string)$repair->device_model),
+     ])['html'];
+    }
     if (!RaRepairStatusTemplate::canDeliver($row)) {
       DB::table('ra_repair_email_outbox')->where('id',$id)->where('status','sending')
         ->update(['status'=>'cancelled','updated_at'=>now()]);
