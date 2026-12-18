@@ -28,6 +28,8 @@ final class RaSeoPublicController extends Controller
         } catch (\RuntimeException) {
             abort(404);
         }
+        // Accessories theme trade-only mode: no product prices (and so no product pages) for crawlers or visitors.
+        [$items] = \App\Services\RaAccessoriesTheme::gate(request(), $shop, $items);
         return RaSeo::pages($shop, $site, $items);
     }
 

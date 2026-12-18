@@ -1,0 +1,472 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__RA_TITLE_HTML__</title><meta name="csrf-token" content="__RA_TOKEN_HTML__"><style>
+/* Accessories theme (ra-storefront-v1). Layout from the review of 20 UK accessories websites (18 Dec 2026).
+   Every value from the shop is written as text. No merchant data, prices or third-party embeds live in this file. */
+:root{--brand:#0f766e;--brand-dark:#134e4a;--brand-tint:#ccfbf1;--ink:#0f172a;--muted:#475569;--line:#e2e8f0;--bg:#f8fafc;--warn:#b45309;--sale:#be123c;--radius:12px}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
+a{color:var(--brand-dark)}button,input,select,textarea{font:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px}
+.topbar{background:var(--brand-dark);color:#fff;font-size:13px;text-align:center;padding:7px 12px}
+header.site{border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:20}
+.headrow{display:flex;gap:14px;align-items:center;padding:12px 0;flex-wrap:wrap}
+.logo{font-weight:800;font-size:20px;text-decoration:none;color:var(--ink);white-space:nowrap}
+.search{flex:1 1 280px;display:flex;gap:6px}.search input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
+.device-pick select{padding:9px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;max-width:220px}
+.headlinks{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:9px 16px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer;text-decoration:none}
+.btn:hover{background:var(--brand-dark)}.btn.ghost{background:#fff;color:var(--brand-dark);border:1px solid var(--brand)}.btn.small{padding:6px 12px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.basketlink{position:relative}.count{background:var(--sale);color:#fff;border-radius:999px;font-size:11px;padding:1px 6px;margin-left:2px}
+nav.types{border-top:1px solid var(--line);overflow-x:auto;white-space:nowrap}nav.types a{display:inline-block;padding:10px 12px;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px}
+nav.types a:hover,nav.types a.on{color:var(--brand)}nav.types a.deal{color:var(--sale)}
+.trust{background:var(--brand-tint);font-size:13px}.trust ul{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;list-style:none;margin:0;padding:8px 0}
+.trust li::before{content:"✓ ";color:var(--brand-dark);font-weight:700}
+.hero{background:linear-gradient(120deg,var(--brand-dark),var(--brand));color:#fff;border-radius:var(--radius);padding:38px 28px;margin:20px 0}
+.hero h1{margin:0 0 8px;font-size:clamp(26px,4vw,40px);line-height:1.15}.hero p{margin:0 0 18px;max-width:640px;opacity:.95}
+.hero .btn{background:#fff;color:var(--brand-dark)}.hero .btn.ghost{background:transparent;color:#fff;border-color:#fff}
+section.block{margin:28px 0}section.block h2{font-size:22px;margin:0 0 12px}
+.finder{border:1px solid var(--line);border-radius:var(--radius);padding:16px;background:var(--bg)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer}
+.tabs button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips a{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;text-decoration:none;color:var(--ink);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:var(--radius);padding:18px 14px;text-decoration:none;color:var(--ink);background:#fff;font-weight:700;display:flex;flex-direction:column;gap:4px}
+.tile small{color:var(--muted);font-weight:400}.tile:hover{border-color:var(--brand)}
+.promo{border-radius:var(--radius);background:#fff7ed;border:1px dashed var(--warn);padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.promo code{background:#fff;border:1px solid var(--warn);border-radius:6px;padding:2px 8px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:6px;background:#fff;position:relative}
+.thumb{aspect-ratio:1/1;border-radius:8px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:var(--brand);text-decoration:none}
+.fits{font-size:12px;color:var(--muted)}.name{font-weight:600;text-decoration:none;color:var(--ink)}
+.badge{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px}.badge.stock{background:#dcfce7;color:#166534}.badge.low{background:#fef3c7;color:#92400e}
+.badge.save{background:var(--sale);color:#fff;position:absolute;top:10px;left:10px}
+.price{font-weight:800;font-size:18px}.was{color:var(--muted);text-decoration:line-through;font-weight:400;font-size:13px;margin-left:6px}.exvat{font-size:12px;color:var(--muted);font-weight:400}
+.locked{border:1px dashed var(--brand);border-radius:8px;padding:8px;text-align:center;font-size:13px;color:var(--brand-dark);background:var(--brand-tint)}
+.qty{width:64px;padding:6px;border:1px solid var(--line);border-radius:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tradeblock{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;border-radius:var(--radius);background:var(--bg);border:1px solid var(--line);padding:18px}
+.tradeblock div{background:#fff;border-radius:10px;padding:12px;border:1px solid var(--line)}
+.panel{border:1px solid var(--line);border-radius:var(--radius);padding:18px;background:#fff;max-width:720px}
+.panel label{display:block;margin:8px 0 4px;font-weight:600;font-size:14px}.panel input,.panel textarea,.panel select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);font-size:14px}
+.note{color:var(--muted);font-size:13px}.error{color:var(--sale)}.ok{color:#166534}
+.pagehead{margin:22px 0 10px}.pagehead h1{margin:0;font-size:28px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.filters select,.filters input{padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+footer.site{margin-top:40px;background:var(--ink);color:#cbd5e1;font-size:14px}footer.site a{color:#fff}
+.foot{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;padding:28px 0}.foot h3{color:#fff;font-size:15px;margin:0 0 8px}.foot ul{list-style:none;margin:0;padding:0}.foot li{margin:4px 0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;display:none;z-index:50}
+@media (max-width:700px){.headrow{gap:8px}.device-pick select{max-width:150px}.hero{padding:26px 18px}.badge.save{position:static}}
+</style></head><body>
+<div id="topbar" class="topbar" role="note" hidden></div>
+<header class="site"><div class="wrap"><div class="headrow">
+<a class="logo" href="#/">__RA_TITLE_HTML__</a>
+<form class="search" id="search" role="search"><input id="q" type="search" placeholder="Search by device, brand or product" aria-label="Search accessories"><button class="btn" type="submit">Search</button></form>
+<label class="device-pick"><span hidden>Shop by device</span><select id="device" aria-label="Shop by device"><option value="">Shop by device</option></select></label>
+<div class="headlinks" id="headlinks"></div>
+</div></div><nav class="types wrap" id="types" aria-label="Product types"></nav></header>
+<div class="trust"><ul class="wrap" id="trust"></ul></div>
+<main class="wrap" id="app"><section class="hero"><h1>__RA_HEADING_HTML__</h1><p>__RA_INTRO_HTML__</p></section></main>
+<footer class="site"><div class="wrap foot" id="foot"></div></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<script nonce="__RA_NONCE__">
+(() => {
+const MERCHANT_COPY = __RA_COPY_JSON__;
+const SLUG = 'accessories';
+const profile = MERCHANT_COPY.profile || {};
+const settings = profile.websiteAccessories || {};
+const gbp = v => new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(Number(v)||0);
+const S = {items:[], pricing:null, mode:'public', session:{signed_in:false, csrf:''}, trade:{status:'unavailable'}, tradePrices:new Map(), tradeTerms:null,
+  basket:new Map(), tradeBasket:new Map(), promo:null, loaded:false, error:false};
+
+// ---------- tiny DOM helpers: every value is written as text ----------
+function h(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs||{})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return n;
+}
+const $ = id => document.getElementById(id);
+function toast(text){const t=$('toast');t.textContent=text;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3200)}
+const go = hash => { if (location.hash === hash) render(); else location.hash = hash; };
+
+// ---------- data ----------
+async function api(path, body) {
+  const opts = {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}};
+  if (body !== undefined) { opts.method='POST'; opts.headers['Content-Type']='application/json'; opts.headers['X-CSRF-TOKEN']=S.session.csrf||''; opts.body=JSON.stringify(body); }
+  const r = await fetch('/storefront/account/'+path, opts);
+  const data = await r.json().catch(()=>null);
+  if (!r.ok) { const e = new Error(); e.status = r.status; e.data = data; throw e; }
+  return data;
+}
+function errorText(e) {
+  const errs = e && e.data && e.data.errors; const first = errs && Object.values(errs)[0];
+  return (Array.isArray(first) && first[0]) || (e && e.data && e.data.error) || ({401:'Please sign in again.',403:'This account cannot see trade prices.',419:'Your session changed. Reload the page to continue.',422:'Please check the details and try again.',429:'Too many attempts. Please try again later.'})[e && e.status] || 'That did not go through. Please try again.';
+}
+async function loadSession() {
+  try { S.session = await api('session'); } catch { S.session = {signed_in:false, csrf:''}; }
+  S.trade = {status:'unavailable'};
+  if (S.session.signed_in && settings.tradeAccounts) {
+    try { S.trade = await api('trade'); } catch (e) { if (e.status !== 404) S.trade = {status:'unavailable'}; }
+  }
+}
+async function loadCatalogue() {
+  const r = await fetch('/shop-catalogue.php', {cache:'no-store', credentials:'same-origin'});
+  if (!r.ok) throw Error();
+  const data = await r.json();
+  S.items = (data.items||[]).filter(i => i.channel === 'accessories');
+  S.pricing = data.pricing || null;
+  // The server decides on the live website; previews fall back to the saved setting for this design.
+  S.mode = S.pricing ? S.pricing.mode : ((settings.modes && settings.modes[SLUG]) || 'public');
+  S.tradePrices = new Map(); S.tradeTerms = null;
+  for (const i of S.items) if (i.trade) S.tradePrices.set(i.id, i.trade);
+  if (S.pricing && S.pricing.trade) S.tradeTerms = {minOrderExVat:S.pricing.minOrderExVat, payOnAccount:S.pricing.payOnAccount};
+  if (!S.tradeTerms && S.trade.status === 'approved') {
+    try {
+      const p = await api('trade/prices');
+      for (const t of p.items||[]) S.tradePrices.set(t.id, {unitExVat:t.unitExVat, breaks:t.breaks, vatBps:t.vatBps});
+      S.tradeTerms = {minOrderExVat:p.minOrderExVat, payOnAccount:p.payOnAccount};
+    } catch {}
+  }
+}
+const isTrade = () => S.tradeTerms !== null;
+const tradeOnly = () => S.mode === 'trade_only';
+const byId = id => S.items.find(i => i.id === id);
+function unitFor(t, qty){let u=Number(t.unitExVat)||0;for(const b of t.breaks||[])if(qty>=Number(b.minQty))u=Number(b.unitExVat);return u}
+function devices(){const m=new Map();for(const i of S.items)for(const d of i.compatibleDevices||[])m.set(String(d.id),d);return [...m.values()].sort((a,b)=>(a.brand+a.name).localeCompare(b.brand+b.name))}
+function types(){return [...new Set(S.items.map(i=>i.cat||'Accessories'))].sort()}
+function fits(i, dev){return !dev || i.universal || (i.compatibleDevices||[]).some(d=>String(d.id)===String(dev))}
+
+// ---------- chrome: top bar, header links, nav, trust strip, footer ----------
+function chrome() {
+  const bits = [];
+  if (settings.topMessage) bits.push(settings.topMessage);
+  if (settings.freeDeliveryFrom) bits.push('Free delivery on orders over '+gbp(settings.freeDeliveryFrom));
+  if (tradeOnly()) bits.push('Trade only · prices exclude VAT');
+  const top = $('topbar'); top.textContent = bits.join('  ·  '); top.hidden = !bits.length;
+
+  const links = $('headlinks'); links.replaceChildren();
+  if (isTrade()) {
+    const n = [...S.tradeBasket.values()].reduce((a,b)=>a+b,0);
+    links.append(h('a',{class:'btn ghost small',href:'#/trade'},'Trade account'), h('a',{class:'btn small basketlink',href:'#/trade-basket'},'Trade basket ',h('span',{class:'count'},n)));
+  } else {
+    if (tradeOnly() || settings.tradeAccounts) {
+      links.append(h('a',{class:'btn ghost small',href:'#/trade'}, S.session.signed_in ? 'Trade account' : 'Trade login'));
+      if (!S.session.signed_in) links.append(h('a',{class:'btn small',href:'#/trade'},'Apply for trade account'));
+    }
+    if (!tradeOnly()) {
+      const n = [...S.basket.values()].reduce((a,b)=>a+b,0);
+      const total = [...S.basket].reduce((a,[id,q])=>a+((byId(id)||{}).price||0)*q,0);
+      links.append(h('a',{class:'btn small basketlink',href:'#/basket'},'Basket ',h('span',{class:'count'},n),' ',gbp(total)));
+    }
+  }
+  const nav = $('types'); nav.replaceChildren(h('a',{href:'#/shop'},'All accessories'));
+  for (const t of types()) nav.append(h('a',{href:'#/shop?type='+encodeURIComponent(t)},t));
+  if (!tradeOnly() && S.items.some(i=>i.wasPrice)) nav.append(h('a',{class:'deal',href:'#/shop?deals=1'},'Deals'));
+
+  const sel = $('device'); const keep = sel.value; sel.replaceChildren(h('option',{value:''},'Shop by device'));
+  for (const d of devices()) sel.append(h('option',{value:d.id},(d.brand?d.brand+' ':'')+d.name));
+  sel.value = keep;
+
+  const trust = $('trust'); trust.replaceChildren();
+  const branches = (profile.branches||[]).length;
+  trust.append(h('li',null,'Live stock from our shop'));
+  trust.append(h('li',null, branches > 1 ? 'Collect from '+branches+' branches' : 'Order online, collect in store'));
+  if (profile.warranty) trust.append(h('li',null,profile.warranty));
+  if (settings.tradeAccounts || tradeOnly()) trust.append(h('li',null,'Trade accounts with prices ex VAT'));
+  if (document.querySelector('script[src*="/chat/widget.js"]')) trust.append(h('li',null,'Live chat with our team'));
+
+  const foot = $('foot'); foot.replaceChildren();
+  const shopCol = h('div',null,h('h3',null,profile.name||''));
+  const main = profile.main_branch || {};
+  if (main.address) shopCol.append(h('p',null,main.address));
+  if (main.phone) shopCol.append(h('p',null,main.phone));
+  if (main.hours_text) shopCol.append(h('p',null,main.hours_text));
+  const shopLinks = h('ul',null,h('li',null,h('a',{href:'#/shop'},'All accessories')));
+  for (const t of types().slice(0,6)) shopLinks.append(h('li',null,h('a',{href:'#/shop?type='+encodeURIComponent(t)},t)));
+  const help = h('ul',null, h('li',null,h('a',{href:'#/trade'},'Trade account')));
+  if (!tradeOnly()) help.append(h('li',null,h('a',{href:'#/basket'},'Basket')));
+  help.append(h('li',null,h('a',{href:'#/stores'},'Our branches')));
+  foot.append(shopCol, h('div',null,h('h3',null,'Shop'),shopLinks), h('div',null,h('h3',null,'Customer service'),help),
+    h('div',null,h('h3',null,'Trade'),h('p',null,'Open a trade account to see trade prices without VAT, quantity breaks and order on account.'),h('a',{class:'btn small',href:'#/trade'},'Apply for a trade account')));
+}
+
+// ---------- product card and price box ----------
+function priceBox(i, compact) {
+  const box = h('div',{class:'pricebox'});
+  const t = S.tradePrices.get(i.id);
+  if (isTrade() && t) {
+    box.append(h('div',{class:'price'},gbp(t.unitExVat),' ',h('span',{class:'exvat'},'ex VAT')));
+    if ((t.breaks||[]).length) box.append(h('div',{class:'note'}, t.breaks.map(b=>b.minQty+'+ '+gbp(b.unitExVat)).join(' · ')));
+    const qty = h('input',{class:'qty',type:'number',min:1,max:9999,value:1,'aria-label':'Quantity of '+i.name});
+    box.append(h('div',{class:'row'},qty,h('button',{class:'btn small',type:'button',onclick:()=>{
+      const n=Math.max(1,Math.min(9999,parseInt(qty.value,10)||1));S.tradeBasket.set(i.id,Math.min(9999,(S.tradeBasket.get(i.id)||0)+n));chrome();toast(i.name+' added to your trade basket.')}},'Add')));
+    return box;
+  }
+  if (tradeOnly() || i.priceLocked || i.price === undefined) {
+    const label = S.trade.status === 'pending' ? 'Trade account pending' : 'View prices';
+    box.append(h('div',{class:'locked'}, compact ? null : h('div',null,'Trade price: sign in with an approved trade account to view.'),
+      h('a',{class:'btn small',href:'#/trade'},label)));
+    return box;
+  }
+  box.append(h('div',{class:'price'},gbp(i.price), i.wasPrice ? h('span',{class:'was'},gbp(i.wasPrice)) : null));
+  const max = Math.min(5, Number(i.stock)||0);
+  const qty = h('input',{class:'qty',type:'number',min:1,max:Math.max(1,max),value:1,'aria-label':'Quantity of '+i.name});
+  box.append(h('div',{class:'row'},qty,h('button',{class:'btn small',type:'button',disabled:max<1,onclick:()=>{
+    const n=Math.max(1,parseInt(qty.value,10)||1); const now=(S.basket.get(i.id)||0)+n;
+    if (now>max) return toast('You can order up to '+max+' of this item online.');
+    S.basket.set(i.id,now); S.promo=null; chrome(); toast(i.name+' added to your basket.')}},'Add to basket')));
+  return box;
+}
+function stockBadge(i){const n=Number(i.stock)||0;return n<=0?h('span',{class:'badge low'},'Out of stock'):n<=3?h('span',{class:'badge low'},'Only '+n+' left'):h('span',{class:'badge stock'},'In stock')}
+function card(i) {
+  const c = h('article',{class:'card'});
+  if (!tradeOnly() && !isTrade() && i.wasPrice && i.price) c.append(h('span',{class:'badge save'},'Save '+Math.round((1-i.price/i.wasPrice)*100)+'%'));
+  c.append(h('a',{class:'thumb',href:'#/product/'+encodeURIComponent(i.id),'aria-hidden':'true',tabindex:'-1'},(i.cat||i.name||'?').slice(0,1).toUpperCase()));
+  c.append(h('div',{class:'fits'}, i.universal ? 'Fits most devices' : 'Fits '+(i.models||[]).slice(0,3).join(', ')+((i.models||[]).length>3?' and more':'')));
+  c.append(h('a',{class:'name',href:'#/product/'+encodeURIComponent(i.id)},i.name), stockBadge(i), priceBox(i,true));
+  return c;
+}
+function grid(list, empty){if(!list.length)return h('p',{class:'note'},empty||'No accessories to show yet.');return h('div',{class:'grid'},list.map(card))}
+
+// ---------- pages ----------
+function home() {
+  const app = $('app'); app.replaceChildren();
+  const hero = h('section',{class:'hero'},h('h1',null,MERCHANT_COPY.headline||''),h('p',null,MERCHANT_COPY.intro||''));
+  const ctas = h('div',{class:'row'});
+  if (tradeOnly() && !isTrade()) ctas.append(h('a',{class:'btn',href:'#/trade'},'Apply for a trade account'),h('a',{class:'btn ghost',href:'#/shop'},'Browse accessories'));
+  else ctas.append(h('a',{class:'btn',href:'#/shop'},'Shop accessories'), settings.tradeAccounts && !isTrade() ? h('a',{class:'btn ghost',href:'#/trade'},'Trade customers') : null);
+  hero.append(ctas); app.append(hero);
+
+  if (settings.promoBanner) app.append(h('section',{class:'block promo',role:'note'},h('strong',null,settings.promoBanner), settings.promoCode && !tradeOnly() ? h('span',null,'Use code ',h('code',null,settings.promoCode),' in your basket') : null));
+
+  const devs = devices();
+  if (devs.length) {
+    const brands = [...new Set(devs.map(d=>d.brand||'Other'))];
+    let on = brands[0];
+    const chips = h('div',{class:'chips'});
+    const tabs = h('div',{class:'tabs',role:'tablist'});
+    const draw = () => { tabs.replaceChildren(...brands.map(b=>h('button',{type:'button',class:b===on?'on':null,'aria-selected':b===on?'true':'false',onclick:()=>{on=b;draw()}},b)));
+      chips.replaceChildren(...devs.filter(d=>(d.brand||'Other')===on).slice(0,24).map(d=>h('a',{href:'#/shop?device='+encodeURIComponent(d.id)},d.name))); };
+    draw();
+    app.append(h('section',{class:'block'},h('h2',null,'Shop by device'),h('div',{class:'finder'},tabs,chips,h('p',{class:'note'},'Not sure which model you have? Check Settings, then About on your phone, or ask us in store.'))));
+  }
+  const ts = types();
+  if (ts.length) app.append(h('section',{class:'block'},h('h2',null,'Shop by category'),h('div',{class:'tiles'},ts.map(t=>h('a',{class:'tile',href:'#/shop?type='+encodeURIComponent(t)},t,h('small',null,S.items.filter(i=>(i.cat||'Accessories')===t).length+' products'))))));
+  const inStock = S.items.filter(i=>Number(i.stock)>0);
+  app.append(h('section',{class:'block'},h('h2',null,'In stock now'),grid(inStock.slice(0,8), S.loaded ? 'No accessories are listed online at the moment.' : 'Loading…')));
+  if (!tradeOnly() && S.items.some(i=>i.wasPrice)) app.append(h('section',{class:'block'},h('h2',null,'Deals'),grid(S.items.filter(i=>i.wasPrice).slice(0,4))));
+  if (settings.tradeAccounts || tradeOnly()) app.append(h('section',{class:'block'},h('h2',null,'Trade customers'),h('div',{class:'tradeblock'},
+    h('div',null,h('strong',null,'Trade prices'),h('p',{class:'note'},'Your own prices without VAT, with quantity breaks on bigger orders.')),
+    h('div',null,h('strong',null,'Order on account'),h('p',{class:'note'},'Approved accounts can send orders to pay on account. Nothing is charged online.')),
+    h('div',null,h('strong',null,'Quick to apply'),h('p',{class:'note'},'Sign in with your email, tell us about your business and we review it.'),h('a',{class:'btn small',href:'#/trade'}, isTrade() ? 'Your trade account' : 'Apply for a trade account')))));
+}
+
+function shop(params) {
+  const app = $('app'); app.replaceChildren();
+  const type = params.get('type')||'', dev = params.get('device')||'', deals = params.get('deals')==='1';
+  let q = params.get('q')||'';
+  const head = h('div',{class:'pagehead'},h('h1',null, deals ? 'Deals' : type || 'All accessories'));
+  if (tradeOnly() && !isTrade()) head.append(h('p',{class:'note'},'Trade prices are shown to approved trade accounts. ',h('a',{href:'#/trade'},'Sign in or apply')));
+  const sort = h('select',{'aria-label':'Sort'},h('option',{value:'name'},'Sort: name'),h('option',{value:'stock'},'Most in stock'),
+    !tradeOnly() || isTrade() ? [h('option',{value:'low'},'Price: low to high'),h('option',{value:'high'},'Price: high to low')] : null);
+  const stockOnly = h('input',{type:'checkbox',id:'instock'});
+  const results = h('div');
+  const priceOf = i => isTrade() && S.tradePrices.get(i.id) ? S.tradePrices.get(i.id).unitExVat : (i.price||0);
+  const draw = () => {
+    const words = q.toLowerCase();
+    let list = S.items.filter(i => (!type || (i.cat||'Accessories')===type) && fits(i,dev) && (!deals || i.wasPrice) && (!stockOnly.checked || Number(i.stock)>0)
+      && (!words || [i.name,i.cat,i.brand,...(i.models||[])].join(' ').toLowerCase().includes(words)));
+    const s = sort.value;
+    list.sort((a,b)=> s==='stock' ? b.stock-a.stock : s==='low' ? priceOf(a)-priceOf(b) : s==='high' ? priceOf(b)-priceOf(a) : String(a.name).localeCompare(String(b.name)));
+    results.replaceChildren(h('p',{class:'note'},list.length+' products'), grid(list,'No accessories match. Try another search or device.'));
+  };
+  sort.onchange = draw; stockOnly.onchange = draw;
+  const dsel = devices().find(d=>String(d.id)===dev);
+  app.append(head, h('div',{class:'filters'},sort,h('label',null,stockOnly,' In stock only'), dsel ? h('span',{class:'note'},'Fits '+dsel.name+' · ',h('a',{href:'#/shop'+(type?'?type='+encodeURIComponent(type):'')},'clear')) : null,
+    q ? h('span',{class:'note'},'Search: “'+q+'” · ',h('a',{href:'#/shop'},'clear')) : null), results);
+  draw();
+}
+
+function product(id) {
+  const i = byId(id); const app = $('app'); app.replaceChildren();
+  if (!i) { app.append(h('div',{class:'pagehead'},h('h1',null,'Product not found')),h('a',{href:'#/shop'},'Back to all accessories')); return; }
+  const t = S.tradePrices.get(i.id);
+  const info = h('div',{class:'panel'},h('p',{class:'note'},h('a',{href:'#/shop?type='+encodeURIComponent(i.cat||'Accessories')},i.cat||'Accessories')),h('h1',null,i.name),
+    h('p',{class:'fits'}, i.universal ? 'Fits most devices' : 'Fits: '+(i.models||[]).join(', ')), stockBadge(i), priceBox(i,false));
+  if (isTrade() && t && (t.breaks||[]).length) info.append(h('table',null,h('thead',null,h('tr',null,h('th',null,'Quantity'),h('th',null,'Price each ex VAT'))),
+    h('tbody',null,h('tr',null,h('td',null,'1+'),h('td',null,gbp(t.unitExVat))),t.breaks.map(b=>h('tr',null,h('td',null,b.minQty+'+'),h('td',null,gbp(b.unitExVat)))))));
+  if (i.brand) info.append(h('p',{class:'note'},'Brand: '+i.brand));
+  const same = S.items.filter(x=>x.id!==i.id && (x.cat===i.cat || (i.models||[]).some(m=>(x.models||[]).includes(m)))).slice(0,4);
+  app.append(h('div',{class:'pagehead'}), info, same.length ? h('section',{class:'block'},h('h2',null,'You may also need'),grid(same)) : null);
+}
+
+function basketPage() {
+  const app = $('app'); app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Your basket')));
+  if (tradeOnly()) { app.append(h('p',null,'This website takes orders from trade accounts. ',h('a',{href:'#/trade'},'Sign in or apply for a trade account'))); return; }
+  const lines = [...S.basket].map(([id,qty])=>({item:byId(id),qty})).filter(l=>l.item && l.item.price!==undefined);
+  if (!lines.length) { app.append(h('p',null,'Your basket is empty. ',h('a',{href:'#/shop'},'Shop accessories'))); return; }
+  const sub = lines.reduce((a,l)=>a+Math.round(l.item.price*100)*l.qty,0);
+  const table = h('table',null,h('thead',null,h('tr',null,h('th',null,'Item'),h('th',null,'Qty'),h('th',null,'Price'),h('th',null,''))),
+    h('tbody',null,lines.map(l=>h('tr',null,h('td',null,l.item.name),h('td',null,l.qty),h('td',null,gbp(l.item.price*l.qty)),
+      h('td',null,h('button',{class:'btn ghost small',type:'button',onclick:()=>{S.basket.delete(l.item.id);S.promo=null;chrome();basketPage()}},'Remove'))))));
+  const panel = h('div',{class:'panel'},table,h('p',null,'Subtotal: ',h('strong',null,gbp(sub/100))));
+  if (settings.promoCodes) {
+    const code = h('input',{maxlength:30,'aria-label':'Promo code',placeholder:'Promo code',value:S.promo?S.promo.code:''});
+    const msg = h('p',{role:'status','aria-live':'polite',class:S.promo?'ok':'note'}, S.promo ? 'Code '+S.promo.code+': −'+gbp(S.promo.discount)+'. New total '+gbp(S.promo.total)+'.' : '');
+    const apply = h('button',{class:'btn small',type:'button',onclick:async()=>{
+      apply.disabled=true;
+      try { S.promo = await api('promo',{code:code.value.trim(),items:lines.map(l=>({id:l.item.id,qty:l.qty}))}); msg.className='ok';
+        msg.textContent='Code '+S.promo.code+': −'+gbp(S.promo.discount)+'. New total '+gbp(S.promo.total)+'.'; }
+      catch(e){ S.promo=null; msg.className='error'; msg.textContent=errorText(e); } finally { apply.disabled=false; }
+    }},'Apply');
+    panel.append(h('label',null,'Promo code'),h('div',{class:'row'},code,apply),msg);
+  }
+  panel.append(h('a',{class:'btn',href:'#/checkout'},'Checkout'));
+  app.append(panel);
+}
+
+function checkout() {
+  const app = $('app'); app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Checkout')));
+  if (tradeOnly()) return basketPage();
+  const lines = [...S.basket].map(([id,qty])=>({item:byId(id),qty})).filter(l=>l.item && l.item.price!==undefined);
+  if (!lines.length) return go('#/basket');
+  const sub = lines.reduce((a,l)=>a+Math.round(l.item.price*100)*l.qty,0);
+  const total = S.promo ? Math.round(S.promo.total*100) : sub;
+  const branches = profile.branches||[];
+  const form = h('form',{class:'panel'});
+  const field = (name,label,type,extra) => { const input = h('input',Object.assign({name,type:type||'text',required:true},extra||{})); form.append(h('label',null,label),input); return input; };
+  const branch = h('select',{name:'branch','aria-label':'Collection branch'},branches.map(b=>h('option',{value:b.id},b.name+(b.address?' – '+b.address:''))));
+  form.append(h('p',null,'Order online and collect in store. You pay when you collect.'), h('label',null,'Collect from'), branch);
+  field('name','Full name','text',{maxlength:160}); field('email','Email','email',{maxlength:200}); field('phone','Mobile number','tel',{maxlength:32});
+  const terms = h('input',{type:'checkbox',name:'terms',required:true});
+  form.append(h('label',null,terms,' I agree to the shop’s terms for this order'));
+  form.append(h('p',null, S.promo ? 'Promo code '+S.promo.code+' applied. ' : '', 'Total to pay on collection: ',h('strong',null,gbp(total/100))));
+  const status = h('p',{role:'status','aria-live':'polite'});
+  const send = h('button',{class:'btn',type:'submit'},'Place order');
+  form.append(send,status);
+  form.onsubmit = async ev => {
+    ev.preventDefault(); send.disabled = true; status.textContent = 'Sending…';
+    const fd = new FormData(form);
+    const payload = {key:crypto.randomUUID(), type:'buy', method:'store', branch:Number(fd.get('branch'))||undefined, name:fd.get('name'), email:fd.get('email'), phone:fd.get('phone'),
+      terms:terms.checked, items:lines.map(l=>({id:l.item.id,qty:l.qty,price:Math.round(l.item.price*100)})), total};
+    if (S.promo) payload.promo_code = S.promo.code;
+    try {
+      const r = await fetch('/shop-request.php',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content},body:JSON.stringify(payload)});
+      const j = await r.json().catch(()=>({}));
+      if (!r.ok) throw Object.assign(new Error(), {data:j});
+      S.basket.clear(); S.promo = null; chrome();
+      app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Thank you')),h('div',{class:'panel'},h('p',null,'Your order reference is ',h('strong',null,j.ref),'.'),
+        h('p',null,'We have sent the details to your email. Collect from '+(j.branch||'the branch')+' and pay in store.')));
+    } catch (e) { status.className='error'; status.textContent = (e.data && e.data.error) || 'Your order could not be sent. Please try again.'; send.disabled = false; }
+  };
+  app.append(form);
+}
+
+function signInPanel(after) {
+  const panel = h('div',{class:'panel'},h('h2',null,'Sign in'),h('p',{class:'note'},'We email you a one-time code. No password needed.'));
+  const status = h('p',{role:'status','aria-live':'polite'});
+  const showCode = () => {
+    const f = h('form'); const code = h('input',{name:'code',inputmode:'numeric',maxlength:8,required:true,'aria-label':'8-digit code'});
+    f.append(h('label',null,'Enter the 8-digit code from your email'),code,h('button',{class:'btn',type:'submit'},'Sign in'));
+    f.onsubmit = async ev => { ev.preventDefault(); try { await api('verify',{code:code.value.trim()}); await loadSession(); await loadCatalogue(); chrome(); after(); }
+      catch (e) { status.className='error'; status.textContent = e.status===422 ? 'That code did not work. Check it or ask for a new one.' : errorText(e); } };
+    panel.replaceChildren(panel.firstChild, f, status);
+  };
+  const f = h('form'); const email = h('input',{name:'email',type:'email',required:true,maxlength:200,'aria-label':'Email address'});
+  f.append(h('label',null,'Email address'),email,h('button',{class:'btn',type:'submit'},'Email me a code'));
+  f.onsubmit = async ev => { ev.preventDefault(); try { await api('code',{email:email.value.trim()}); showCode(); } catch (e) { status.className='error'; status.textContent = errorText(e); } };
+  panel.append(f, status);
+  if (S.session.awaiting_code) showCode();
+  return panel;
+}
+
+function tradePage() {
+  const app = $('app'); app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Trade account'),
+    h('p',{class:'note'},'Trade accounts see their own prices without VAT, with quantity breaks, and can order on account.')));
+  if (!settings.tradeAccounts) { app.append(h('p',null,'Trade accounts are not open on this website. Please contact the shop.')); return; }
+  if (!S.session.signed_in) { app.append(signInPanel(tradePage)); return; }
+  const st = S.trade.status;
+  if (st === 'approved') {
+    app.append(h('div',{class:'panel'},h('p',{class:'ok'},'Approved: '+(S.trade.company||'your business')+'. Prices on this website now show your trade prices without VAT.'),
+      h('div',{class:'row'},h('a',{class:'btn',href:'#/shop'},'Shop at trade prices'),h('a',{class:'btn ghost',href:'#/trade-basket'},'Trade basket'))));
+    return;
+  }
+  if (st === 'pending') { app.append(h('div',{class:'panel'},h('p',null,'Thanks, your application for '+(S.trade.company||'your business')+' is with the shop. You will see trade prices here once it is approved.'))); return; }
+  if (st === 'suspended') { app.append(h('div',{class:'panel'},h('p',null,'This trade account is on hold. Please contact the shop.'))); return; }
+  if (st === 'unavailable') { app.append(h('div',{class:'panel'},h('p',null,'Trade accounts are not open on this website. Please contact the shop.'))); return; }
+  const form = h('form',{class:'panel'},h('h2',null,'Apply for a trade account'));
+  if (st === 'rejected') form.append(h('p',{class:'note'},'Your last application was not approved. You can update your details and apply again.'));
+  const fields = [['company_name','Business name',160,true],['contact_name','Contact name',100,true],['company_number','Company number (optional)',20],['vat_number','VAT number (optional)',32],
+    ['phone','Phone (optional)',40],['address','Business address (optional)',300],['note','Anything the shop should know (optional)',500]];
+  for (const [name,label,max,req] of fields) form.append(h('label',null,label), h(name==='address'||name==='note'?'textarea':'input',{name,maxlength:max,required:!!req}));
+  const status = h('p',{role:'status','aria-live':'polite'}); const send = h('button',{class:'btn',type:'submit'},'Apply for a trade account');
+  form.append(send,status);
+  form.onsubmit = async ev => { ev.preventDefault(); send.disabled = true;
+    try { S.trade = await api('trade/apply', Object.fromEntries(new FormData(form))); tradePage(); toast('Application sent.'); }
+    catch (e) { status.className='error'; status.textContent = errorText(e); send.disabled = false; } };
+  app.append(form);
+}
+
+function tradeBasketPage() {
+  const app = $('app'); app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Trade basket'),h('p',{class:'note'},'All prices exclude VAT.')));
+  if (!isTrade()) return tradePage();
+  const lines = [...S.tradeBasket].map(([id,qty])=>({item:byId(id),t:S.tradePrices.get(id),qty})).filter(l=>l.item&&l.t);
+  if (!lines.length) { app.append(h('p',null,'Your trade basket is empty. ',h('a',{href:'#/shop'},'Shop accessories'))); return; }
+  let sub=0, vat=0;
+  const rows = lines.map(l=>{const unit=unitFor(l.t,l.qty);const line=Math.round(unit*100)*l.qty;sub+=line;vat+=Math.round(line*(Number(l.t.vatBps)||0)/10000);
+    return h('tr',null,h('td',null,l.item.name),h('td',null,l.qty),h('td',null,gbp(unit)),h('td',null,gbp(line/100)),h('td',null,h('button',{class:'btn ghost small',type:'button',onclick:()=>{S.tradeBasket.delete(l.item.id);chrome();tradeBasketPage()}},'Remove')))});
+  const panel = h('div',{class:'panel'},h('table',null,h('thead',null,h('tr',null,h('th',null,'Item'),h('th',null,'Qty'),h('th',null,'Each'),h('th',null,'Line'),h('th',null,''))),h('tbody',null,rows)),
+    h('p',null,'Subtotal ex VAT: '+gbp(sub/100)+' · VAT (estimate): '+gbp(vat/100)+' · Total: '+gbp((sub+vat)/100)));
+  const min = Number(S.tradeTerms.minOrderExVat)||0;
+  if (min && sub/100 < min) panel.append(h('p',{class:'error'},'The minimum trade order is '+gbp(min)+' before VAT.'));
+  if (!S.tradeTerms.payOnAccount) { panel.append(h('p',null,'This account cannot order on account online yet. Please contact the shop to place this order.')); app.append(panel); return; }
+  const form = h('form'); const po = h('input',{name:'po_reference',maxlength:60}); const note = h('textarea',{name:'note',maxlength:500});
+  const status = h('p',{role:'status','aria-live':'polite'}); const send = h('button',{class:'btn',type:'submit'},'Place trade order');
+  form.append(h('label',null,'Your PO reference (optional)'),po,h('label',null,'Note for the shop (optional)'),note,
+    h('p',{class:'note'},'Payment: on your trade account. Nothing is charged now; the shop confirms stock and invoices you.'),send,status);
+  form.onsubmit = async ev => { ev.preventDefault(); send.disabled = true;
+    try { const r = await api('trade/order',{po_reference:po.value,note:note.value,items:lines.map(l=>({id:l.item.id,quantity:l.qty}))});
+      S.tradeBasket.clear(); chrome(); const o = r.order;
+      app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Order received')),h('div',{class:'panel'},h('p',null,'Reference ',h('strong',null,o.reference),'. The shop will confirm your order.'),
+        h('p',null,'Subtotal ex VAT '+gbp(o.subtotalExVat)+' · VAT '+gbp(o.vat)+' · Total '+gbp(o.total)+' · Pay on account'))); }
+    catch (e) { status.className='error'; status.textContent = errorText(e); send.disabled = false; } };
+  panel.append(form); app.append(panel);
+}
+
+function stores() {
+  const app = $('app'); app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Our branches')));
+  const list = profile.branches||[];
+  if (!list.length) app.append(h('p',null,'Branch details are coming soon.'));
+  for (const b of list) app.append(h('div',{class:'panel'},h('h2',null,b.name||''),b.address?h('p',null,b.address):null,b.phone?h('p',null,b.phone):null));
+}
+
+function render() {
+  const [path, query] = (location.hash.replace(/^#/,'')||'/').split('?');
+  const params = new URLSearchParams(query||'');
+  chrome();
+  if (S.error) { $('app').replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Accessories could not be loaded')),h('button',{class:'btn',type:'button',onclick:start},'Try again')); return; }
+  if (path.startsWith('/product/')) return product(decodeURIComponent(path.slice(9)));
+  if (path === '/shop') return shop(params);
+  if (path === '/basket') return basketPage();
+  if (path === '/checkout') return checkout();
+  if (path === '/trade') return tradePage();
+  if (path === '/trade-basket') return tradeBasketPage();
+  if (path === '/stores') return stores();
+  home();
+  window.scrollTo(0,0);
+}
+
+async function start() {
+  S.error = false;
+  try { await loadSession(); await loadCatalogue(); S.loaded = true; } catch { S.error = true; }
+  render();
+}
+$('search').addEventListener('submit', ev => { ev.preventDefault(); go('#/shop?q='+encodeURIComponent($('q').value.trim())); });
+$('device').addEventListener('change', ev => { if (ev.target.value) go('#/shop?device='+encodeURIComponent(ev.target.value)); });
+window.addEventListener('hashchange', render);
+document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+// Keep the catalogue fetch visible to the preview and demo rewriting: '/shop-catalogue.php' and '/shop-request.php'.
+})();
+</script></body></html>

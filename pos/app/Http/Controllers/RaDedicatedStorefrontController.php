@@ -54,6 +54,10 @@ final class RaDedicatedStorefrontController extends Controller
         if (($sections = \App\Services\RaWebsiteSections::publicSections($shop)) !== null) {
             $profile['websiteSections'] = $sections;
         }
+        // Accessories theme (RA_ACCESSORIES_THEME_ENABLED, off by default): pricing mode, top bar, promo banner.
+        if (\App\Services\RaAccessoriesTheme::enabled()) {
+            $profile['websiteAccessories'] = \App\Services\RaAccessoriesTheme::publicSettings($shop, request()->getHost());
+        }
         // Giveaways (RA_GIVEAWAYS): a banner linking to the entry page while one is open.
         if (($giveaway = \App\Services\RaGiveaways::websiteBanner($shop)) !== null) {
             $profile['giveaway'] = $giveaway;
@@ -133,8 +137,11 @@ final class RaDedicatedStorefrontController extends Controller
         $this->customer($request);
         $shop = RaDedicatedStorefront::shopId($request);
         $items = StorefrontCatalogue::items(true);
-        return response()->json(['items'=>$items, 'homeSections'=>StorefrontHomeSections::publicSections($shop, $items),
-            'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))]);
+        // Accessories theme trade-only mode: product prices never leave the server for visitors without an approved trade account.
+        [$items, $pricing] = \App\Services\RaAccessoriesTheme::gate($request, $shop, $items);
+        $response = response()->json(['items'=>$items, 'homeSections'=>StorefrontHomeSections::publicSections($shop, $items),
+            'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))] + ($pricing !== null ? ['pricing'=>$pricing] : []));
+        return ($pricing['mode'] ?? null) === 'trade_only' ? $response->header('Cache-Control', 'private, no-store') : $response;
     }
 
     /** Same-origin postcode check for the storefront address form (postcodes.io via the server). */
@@ -205,6 +212,8 @@ final class RaDedicatedStorefrontController extends Controller
             return response()->json(['status'=>$status, 'ref'=>$row->reference]);
         }
         try {
+            // Accessories theme trade-only mode: the website shows no retail prices, so it takes no retail orders either.
+            if (($data['type'] ?? null) === 'buy') \App\Services\RaAccessoriesTheme::assertRetailOrdersOpen(StorefrontTenant::shop(), $request->getHost());
             return response()->json(StorefrontRequests::submit($data));
         } catch (ValidationException $e) {
             return response()->json(['error'=>collect($e->errors())->flatten()->first()],422);

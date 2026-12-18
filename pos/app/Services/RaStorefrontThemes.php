@@ -105,7 +105,10 @@ final class RaStorefrontThemes
         if (!isset(self::CATEGORIES[$m['category'] ?? '']) || ($m['contract'] ?? '') !== self::CONTRACT) return null;
         $template = (string) ($m['template'] ?? '');
         if (!isset(self::CORE[$template]) && !preg_match('/^[a-z0-9-]+\.html$/', $template)) return null;
-        return [
+        // A design that needs a feature switch (for now only the Accessories theme) is not listed while that switch is off.
+        if (($m['feature'] ?? null) === 'accessories_theme' && !RaAccessoriesTheme::flagOn()) return null;
+        $modes = array_values(array_intersect(RaAccessoriesTheme::MODES, array_map('strval', (array) ($m['pricing_modes'] ?? []))));
+        return ($modes ? ['pricing_modes' => $modes] : []) + [
             'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
             'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
             'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',
