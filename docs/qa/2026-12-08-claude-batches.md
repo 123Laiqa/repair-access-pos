@@ -290,3 +290,13 @@ Rollback:
   worked; and there was no sideways scroll on a phone. The POS login, start-trial, terms and privacy pages, the
   Super Admin login and the SPT POS login all return 200.
 - Rollback: see `website/home-design-20261218/README.md` ("Live").
+
+
+## SPT website designs on the live catalogue, section switches and "Use this design" (18 Dec 2026)
+
+- Test websites testweb2-6.sptmanchester.co.uk read SPT's public catalogue server-side, read-only (`spt-live.php`): 14 brands, 425 models, 454 parts, real photos. Browser-checked at 1366px and 360px on every site: no errors, no sideways scroll.
+- POS > Old dashboard > **Website designs** (`/pos/app-management/spt/website`): Parts/Accessories/Phones switches (owner or manager), published at `/pos/spt-site/settings.json` and read by the sites within about 2 minutes.
+- "Use this design": warning, then a second step for the owner only (tick + type `sptmanchester.co.uk`). The POS records a one-time ticket; `spt-apply.php` in the SPT hosting account backs up the current site outside the web folder, copies the chosen site build in and writes `spt-design.json`, which the POS reads back. Undo restores the last backup. No DNS change.
+- **Blocked:** `RA_SPT_SITE_SWITCH_ENABLED` stays off until the designs have their own sign-in and checkout (today they send customers to sptmanchester.co.uk for both).
+- Tests: `RaSptWebsiteTest` (3), full suite run before release.
+- Rollback: switches off; the sites fall back to `spt-sections.json` defaults; the migration `ra_spt_website` is additive.

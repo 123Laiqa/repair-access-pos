@@ -2,24 +2,26 @@
 // SPT test websites (testweb2-6.sptmanchester.co.uk): SPT's real catalogue for the design engine, as JavaScript
 // (window.SPT_LIVE). Read-only: it only reads SPT's public /website/catalog endpoints, the same ones
 // sptmanchester.co.uk uses, server side (no change to SPT's server). It never signs in, orders, pays or sends messages.
-// The section switches (Parts, Accessories, Phones) come from spt-sections.json, which the SPT admin sets in the POS.
-// Cached for 5 minutes; if SPT is briefly unreachable the last good copy is served.
+// The section switches (Parts, Accessories, Phones) come from the POS (SPT admin > Website designs), read from
+// POS_SETTINGS; spt-sections.json in this folder is only a fallback. Rebuilt every 2 minutes in the background;
+// if SPT or the POS is briefly unreachable the last good copy is used.
 declare(strict_types=1);
 header('Content-Type: application/javascript; charset=utf-8');
 header('X-Robots-Tag: noindex');
 header('Cache-Control: public, max-age=120');
 
 const SPT_API = 'https://backend.sptmanchester.co.uk/api/website/catalog/';
+const POS_SETTINGS = 'https://pos.sptmanchester.co.uk/pos/spt-site/settings.json';
 $cacheDir = __DIR__ . '/.spt-cache';
 if (!is_dir($cacheDir)) @mkdir($cacheDir, 0700);
 if (!is_file($cacheDir . '/.htaccess')) @file_put_contents($cacheDir . '/.htaccess', "Require all denied\n");
 
-// The finished script is kept for 5 minutes. After that the old copy is sent straight away and refreshed after the
+// The finished script is kept for 2 minutes. After that the old copy is sent straight away and refreshed after the
 // visitor has it (SPT's catalogue can take ~15 seconds), so nobody waits on SPT unless there is no copy at all.
 $out = $cacheDir . '/spt-live.js';
 $swFile = __DIR__ . '/spt-sections.json';
 $background = false;
-$fresh = is_file($out) && filemtime($out) > time() - 300 && (!is_file($swFile) || filemtime($swFile) <= filemtime($out));
+$fresh = is_file($out) && filemtime($out) > time() - 120 && (!is_file($swFile) || filemtime($swFile) <= filemtime($out));
 if (is_file($out)) {
     readfile($out);
     if ($fresh) exit;
@@ -42,6 +44,18 @@ function spt_get(string $path, string $cacheDir): ?array
     $j = ($body !== false && $code >= 200 && $code < 300) ? json_decode((string) $body, true) : null;
     if (is_array($j) && isset($j['data']) && is_array($j['data'])) { @file_put_contents($file, $body, LOCK_EX); return $j; }
     return is_file($file) ? json_decode((string) file_get_contents($file), true) : null;   // last good copy
+}
+function pos_sections(string $cacheDir): ?array
+{
+    $file = $cacheDir . '/pos-settings.json';
+    $ch = curl_init(POS_SETTINGS);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_USERAGENT => 'SPT-website/1.0']);
+    $body = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+    $j = ($body !== false && $code === 200) ? json_decode((string) $body, true) : null;
+    if (is_array($j) && isset($j['sections']) && is_array($j['sections'])) { @file_put_contents($file, $body, LOCK_EX); return $j['sections']; }
+    $old = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;   // last good copy
+    return is_array($old) && is_array($old['sections'] ?? null) ? $old['sections'] : null;
 }
 function slug(string $s): string { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($s)), '-'); }
 function clip(?string $s, int $n): string { $s = trim((string) $s); return mb_strlen($s) > $n ? mb_substr($s, 0, $n - 1) . '…' : $s; }
@@ -108,7 +122,7 @@ foreach ((array) ($accJ['data'] ?? []) as $a) {
 // Section switches from the SPT admin (POS). Until set: Parts on, Accessories on when SPT has any, Phones off (no handsets yet).
 $hasAcc = count(array_filter($products, fn ($p) => $p['dept'] === 'accessories')) > 0;
 $sections = ['parts' => true, 'accessories' => $hasAcc, 'phones' => false];
-$sw = @json_decode((string) @file_get_contents(__DIR__ . '/spt-sections.json'), true);
+$sw = pos_sections($cacheDir) ?? @json_decode((string) @file_get_contents(__DIR__ . '/spt-sections.json'), true);
 if (is_array($sw)) foreach (['parts', 'accessories', 'phones'] as $k) if (array_key_exists($k, $sw)) $sections[$k] = (bool) $sw[$k];
 
 $live = ['data' => ['brands' => array_map(fn ($b) => ['id' => $b['id'], 'name' => $b['name']], $brands), 'models' => $models,

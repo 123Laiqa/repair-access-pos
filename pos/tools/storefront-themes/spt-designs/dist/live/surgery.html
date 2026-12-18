@@ -835,7 +835,7 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
 </head>
 <body data-dept="parts">
   <a class="skip" href="#view">Skip to content</a>
-  <div id="design-pick" class="design-pick" data-theme-slug="surgery"><div class="wrap"><span>You're looking at the <b>Repair Lab</b> design for SPT Manchester</span><button type="button" class="dp-btn" data-pick-design="surgery">Use this design on sptmanchester.co.uk</button></div></div>
+  <div id="design-pick" class="design-pick" data-theme-slug="surgery"><div class="wrap"><span>You're looking at the <b>Repair Lab</b> design for SPT Manchester</span><button type="button" class="dp-btn" data-pick-design="surgery" data-href="https://pos.sptmanchester.co.uk/pos/app-management/spt/website?use=surgery">Use this design on sptmanchester.co.uk</button></div></div>
   <header id="site-header"></header>
   <main id="view" tabindex="-1"></main>
   <footer id="site-footer"></footer>
@@ -2621,6 +2621,7 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
   // the POS to publish this design to the main domain (owner confirms there).
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-pick-design]');
+    if (b && b.dataset.href) { location.href = b.dataset.href; return; }   // test websites: the POS asks the owner twice
     if (b) toast('Preview only: on the test website this button sends the design to sptmanchester.co.uk after the owner confirms', 'warn');
   });
   window.addEventListener('hashchange', route);

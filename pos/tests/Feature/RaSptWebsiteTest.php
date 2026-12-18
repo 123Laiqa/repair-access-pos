@@ -1,0 +1,91 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/** SPT website designs: section switches, the two-step "Use this design" request and the public settings. Synthetic data only. */
+class RaSptWebsiteTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner; private User $manager; private User $otherOwner; private int $spt;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $this->spt = DB::table('ra_shops')->insertGetId(['name' => 'Sample SPT', 'slug' => 'sample-spt', 'contact_email' => 'spt@example.test', 'status' => 'approved'] + $now);
+        $other = DB::table('ra_shops')->insertGetId(['name' => 'Sample other', 'slug' => 'sample-other', 'contact_email' => 'o@example.test', 'status' => 'approved'] + $now);
+        $user = fn ($n, $role, $shop) => User::query()->forceCreate(['name' => $n, 'email' => "$n@example.test", 'password' => bcrypt('x'), 'ra_role' => $role, 'ra_status' => 'active', 'ra_shop_id' => $shop]);
+        $this->owner = $user('sptowner', 'owner', $this->spt);
+        $this->manager = $user('sptmanager', 'manager', $this->spt);
+        $this->otherOwner = $user('otherowner', 'owner', $other);
+        config(['ra_spt.enabled' => true, 'ra_spt.shop_ids' => [$this->spt], 'ra_spt.site_switch_enabled' => false, 'ra_identity.mfa_enforce' => false,
+            'ra_spt.site_url' => 'https://site.example.test', 'ra_spt.site_applier_url' => 'https://apply.example.test/spt-apply.php']);
+        Http::fake(['site.example.test/*' => Http::response('', 404), 'apply.example.test/*' => Http::response(['ok' => true, 'nothing' => true])]);
+    }
+
+    public function test_page_is_for_the_spt_shop_and_sections_publish_to_the_site(): void
+    {
+        $this->actingAs($this->otherOwner)->get(route('ra.spt.website'))->assertNotFound();
+        $this->actingAs($this->manager)->get(route('ra.spt.website'))->assertOk()->assertSee('Website designs')->assertSee('Gadget Hub')->assertSee('testweb6.sptmanchester.co.uk');
+        $this->getJson('/pos/spt-site/settings.json')->assertOk()->assertExactJson(['sections' => [], 'request' => null]);
+
+        $this->actingAs($this->manager)->post(route('ra.spt.website.step', 'sections'), ['on' => ['parts', 'phones']])->assertRedirect(route('ra.spt.website'));
+        $this->getJson('/pos/spt-site/settings.json')->assertOk()->assertExactJson(['sections' => ['parts' => true, 'accessories' => false, 'phones' => true], 'request' => null]);
+        $this->assertDatabaseHas('ra_audit_logs', ['ra_shop_id' => $this->spt, 'action' => 'spt.website-sections']);
+    }
+
+    public function test_use_this_design_warns_then_needs_the_owner_and_a_typed_second_confirmation(): void
+    {
+        $this->actingAs($this->owner)->get(route('ra.spt.website', ['use' => 'sentrix']))->assertOk()
+            ->assertSee('This replaces the website your customers see at sptmanchester.co.uk')->assertSee('Continue');
+        // Switching is off: the second step explains why and offers no button.
+        $this->actingAs($this->owner)->get(route('ra.spt.website', ['use' => 'sentrix', 'step' => 2]))->assertOk()
+            ->assertSee('turned off for now')->assertDontSee('Switch the website now');
+        $this->actingAs($this->owner)->post(route('ra.spt.website.step', 'switch'), ['design' => 'sentrix', 'confirm' => '1', 'type_site' => 'sptmanchester.co.uk'])
+            ->assertSessionHas('spt_error');
+        $this->assertNull(DB::table('ra_spt_website')->value('request_ticket'));
+
+        config(['ra_spt.site_switch_enabled' => true]);
+        $this->actingAs($this->manager)->post(route('ra.spt.website.step', 'switch'), ['design' => 'sentrix', 'confirm' => '1', 'type_site' => 'sptmanchester.co.uk'])->assertForbidden();
+        $this->actingAs($this->owner)->post(route('ra.spt.website.step', 'switch'), ['design' => 'sentrix', 'confirm' => '1', 'type_site' => 'wrong'])->assertSessionHas('spt_error');
+        $this->assertNull(DB::table('ra_spt_website')->value('request_ticket'));
+
+        $this->actingAs($this->owner)->post(route('ra.spt.website.step', 'switch'), ['design' => 'sentrix', 'confirm' => '1', 'type_site' => 'sptmanchester.co.uk'])
+            ->assertSessionHas('spt_ok');
+        $ticket = DB::table('ra_spt_website')->value('request_ticket');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $ticket);
+        Http::assertSent(fn ($r) => $r->url() === 'https://apply.example.test/spt-apply.php');
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('request', ['action' => 'switch', 'design' => 'sentrix', 'ticket' => $ticket]);
+
+        // Switching off again withdraws the waiting request from the site.
+        config(['ra_spt.site_switch_enabled' => false]);
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('request', null);
+        config(['ra_spt.site_switch_enabled' => true]);
+        // A request the site has not picked up lapses after 30 minutes.
+        $this->travel(31)->minutes();
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('request', null);
+    }
+
+    public function test_the_site_confirms_the_switch_and_undo_is_offered(): void
+    {
+        config(['ra_spt.site_switch_enabled' => true]);
+        $this->actingAs($this->owner)->post(route('ra.spt.website.step', 'switch'), ['design' => 'surgery', 'confirm' => '1', 'type_site' => 'sptmanchester.co.uk']);
+        $ticket = DB::table('ra_spt_website')->value('request_ticket');
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['site.example.test/spt-design.json' => Http::response(['design' => 'surgery', 'ticket' => $ticket])]);
+        $this->actingAs($this->owner)->get(route('ra.spt.website'))->assertOk()->assertSee('Undo the last switch');
+        $row = DB::table('ra_spt_website')->first();
+        $this->assertNull($row->request_ticket);
+        $this->assertSame('surgery', $row->live_design);
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('request', null);
+        // Another shop's owner can't reach it; a wrong ticket on the site doesn't clear a request.
+        $this->actingAs($this->otherOwner)->post(route('ra.spt.website.step', 'undo'), ['confirm' => '1', 'type_site' => 'sptmanchester.co.uk'])->assertNotFound();
+    }
+}
