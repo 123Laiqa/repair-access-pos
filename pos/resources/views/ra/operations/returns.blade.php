@@ -555,6 +555,17 @@ document.addEventListener('DOMContentLoaded', function () {
 <option value="cash">Cash</option>
 <option value="card_recorded">Card (externally processed)</option>
 <option value="bank_transfer_recorded">Bank transfer (externally processed)</option>
+@unless($accountReturn)
+@php
+    $raShop = (int) auth()->user()->ra_shop_id;
+    $raCardBack = \Illuminate\Support\Facades\Schema::hasTable('ra_gift_card_entries')
+        ? app(\App\Services\RaGiftCards::class)->saleCardPosition($raShop, (int) $item->ra_sale_id)['available_pence'] : 0;
+    $raPointsBack = \Illuminate\Support\Facades\Schema::hasTable('ra_loyalty_entries')
+        ? app(\App\Services\RaLoyalty::class)->refundablePointsValue($raShop, (int) $item->ra_sale_id) : 0;
+@endphp
+@if($raCardBack > 0)<option value="gift_card">Back to the gift card used (up to £{{ number_format($raCardBack/100,2) }})</option>@endif
+@if($raPointsBack > 0)<option value="loyalty_points">Back to loyalty points used (up to £{{ number_format($raPointsBack/100,2) }})</option>@endif
+@endunless
 </select>
 <label for="raRefundAmount{{ $item->id }}">Total refund amount (£)</label>
 <input id="raRefundAmount{{ $item->id }}" type="number" name="amount" min="0.01" max="{{ number_format($r22Remaining/100, 2, '.', '') }}" step="0.01" inputmode="decimal" placeholder="For example, 10.00" required>
