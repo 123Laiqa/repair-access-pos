@@ -78,6 +78,7 @@
                 @endif
 
                 @if(\Illuminate\Support\Facades\Route::has('ra.admin.marketing') && \App\Services\RaMarketing::enabled())<a href="{{ route('ra.admin.marketing') }}" class="nav-link {{ request()->routeIs('ra.admin.marketing*') ? 'active' : '' }}"><span class="nav-icon">✺</span> Marketing Studio prices</a>@endif
+                @if(\Illuminate\Support\Facades\Route::has('ra.admin.mailbox-settings') && \Illuminate\Support\Facades\Schema::hasTable('ra_mailbox_pricing'))<a href="{{ route('ra.admin.mailbox-settings') }}" class="nav-link {{ request()->routeIs('ra.admin.mailbox-settings*') ? 'active' : '' }}"><span class="nav-icon">✉</span> Mailbox settings</a>@endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.admin.growth'))<a href="{{ route('ra.admin.growth') }}" class="nav-link {{ request()->routeIs('ra.admin.growth*') ? 'active' : '' }}"><span class="nav-icon">✦</span> Growth Centre offers</a>@endif
                 <a href="{{ route('ra.w128.apis.index') }}" class="nav-link {{ request()->routeIs('ra.w128.apis.*') ? 'active' : '' }}"><span class="nav-icon">⌁</span> Website APIs</a>
 <!-- RA_W26_ADMIN_LINK -->

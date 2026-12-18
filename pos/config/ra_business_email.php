@@ -42,4 +42,7 @@ return [
     'default_pos_mailbox' => (bool) env('RA_EMAIL_DEFAULT_POS_MAILBOX', false),
     // Website enquiries (Ask for quote, Can't find my device, contact) are emailed to pos@<main domain>.
     'website_enquiries' => (bool) env('RA_WEBSITE_ENQUIRIES_TO_MAILBOX', false),
+    // Mailbox charging (18 Dec 2026). Super Admin sets a price and free trial per mailbox under Mailbox settings;
+    // nothing is charged while this is off, so shops create mailboxes free. Turning it on needs the owner's approval.
+    'charging_enabled' => (bool) env('RA_MAILBOX_CHARGING_ENABLED', false),
 ];

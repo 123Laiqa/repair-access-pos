@@ -8,9 +8,21 @@
 @include('ra.marketing._tabs')
 
 @if($adsOn)
-<div class="card"><h2>Google Ads</h2>
+<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Google Ads</h2>
+@if($isOwner && \Illuminate\Support\Facades\Schema::hasTable('ra_marketing_ad_budgets'))
+<details class="ra-budget" style="position:relative" @if($errors->has('daily_budget')) open @endif><summary class="btn light" style="list-style:none;cursor:pointer">Control my budget</summary>
+<form method="POST" action="{{ route('ra.marketing.ads.budget') }}" class="card" style="position:absolute;right:0;top:calc(100% + 8px);z-index:5;width:320px;max-width:calc(100vw - 48px);box-shadow:0 12px 32px rgba(17,24,39,.14);margin:0">@csrf
+<label for="ra-daily-budget">Daily budget (£)</label>
+<input id="ra-daily-budget" name="daily_budget" inputmode="decimal" required value="{{ old('daily_budget', $budget !== null ? number_format($budget / 100, 2, '.', '') : '') }}" aria-describedby="ra-daily-budget-help">
+<p id="ra-daily-budget-help" class="muted" style="font-size:.85em;margin:6px 0 10px">Enter the daily budget you want to spend on Google. Setting the budget to zero stops all your ads.</p>
+@error('daily_budget')<p style="color:#b42318;margin:0 0 8px">{{ $message }}</p>@enderror
+<button class="btn primary" type="submit">Save budget</button>
+</form></details>
+@endif
+</div>
+@if($budget !== null)<p class="muted">Daily budget: <strong>£{{ number_format($budget / 100, 2) }}</strong>@if((int) $budget === 0) (ads stopped)@endif</p>@endif
 @if(!$ads['connected'])
-<p>Connect your own Google Ads account to see clicks, spend and enquiries here every day. Repair Access only reads your figures; it can’t change your ads or budget.</p>
+<p>Connect your own Google Ads account to see clicks, spend and enquiries here every day. Repair Access only reads your figures from Google.</p>
 @if($isOwner)<a class="btn primary" href="{{ route('ra.marketing.connect','google_ads') }}">Connect Google Ads</a>@else<p class="muted">The shop owner can connect it.</p>@endif
 <div class="card" aria-label="Sample figures" style="opacity:.6;pointer-events:none;margin-top:14px"><p><span class="badge">Sample</span> <span class="muted">Made-up figures to show what you'll see once you connect. These aren't your results.</span></p>
 <table class="table"><thead><tr><th>Spend</th><th>Clicks</th><th>Shown</th><th>Click rate</th><th>Cost per click</th><th>Enquiries</th><th>Cost per enquiry</th></tr></thead><tbody>

@@ -6,6 +6,7 @@ use App\Models\RaBranch;
 use App\Services\RaMarketing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -38,8 +39,29 @@ class RaMarketingController extends Controller
             'ads' => RaMarketing::adsOn() ? RaMarketing::adsSummary($shop, $days) : null, 'days' => $days,
             'connections' => RaMarketing::connections($shop), 'adsOn' => RaMarketing::adsOn(), 'socialOn' => RaMarketing::socialOn(),
             'designOn' => RaMarketing::designOn(), 'balance' => RaMarketing::balance($shop), 'isOwner' => $u->ra_role === 'owner',
+            'budget' => Schema::hasTable('ra_marketing_ad_budgets') ? DB::table('ra_marketing_ad_budgets')->where('ra_shop_id', $shop)->value('daily_pence') : null,
             'pending' => DB::table('ra_social_posts')->where('ra_shop_id', $shop)->where('status', 'pending')->count(),
         ]);
+    }
+
+    /**
+     * Google Ads "Control my budget" (design approved 18 Dec 2026): saves the shop's daily spend. Zero means stop all ads.
+     * Only the amount is stored and audited here; nothing is sent to Google from this action.
+     */
+    public function saveBudget(Request $r)
+    {
+        abort_unless(RaMarketing::adsOn() && Schema::hasTable('ra_marketing_ad_budgets'), 404);
+        $u = $this->staff($r, true);
+        $shop = (int) $u->ra_shop_id;
+        $d = $r->validate(['daily_budget' => ['required', 'numeric', 'min:0', 'max:10000', 'regex:/^\d+(\.\d{1,2})?$/']],
+            ['daily_budget.*' => 'Enter a daily budget in pounds, for example 10 or 12.50.']);
+        $pence = (int) round(((float) $d['daily_budget']) * 100);
+        DB::table('ra_marketing_ad_budgets')->updateOrInsert(['ra_shop_id' => $shop], ['daily_pence' => $pence, 'set_by' => $u->id, 'updated_at' => now(), 'created_at' => now()]);
+        DB::table('ra_audit_logs')->insert(['actor_id' => $u->id, 'ra_shop_id' => $shop, 'action' => 'marketing.ads_budget_set',
+            'details' => json_encode(['daily_pence' => $pence]), 'created_at' => now(), 'updated_at' => now()]);
+        return redirect()->route('ra.marketing')->with('message', $pence === 0
+            ? 'Daily budget set to £0. Your Google ads will be stopped.'
+            : 'Daily budget saved: £'.number_format($pence / 100, 2).' a day.');
     }
 
     public function connect(Request $r, string $platform)

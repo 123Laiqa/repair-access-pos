@@ -33,8 +33,9 @@ class RaMarketingPlansController extends Controller
     {
         abort_unless(RaMarketingPlans::plansOn(), 404);
         $u = $this->staff($r);
-        return view('ra.marketing.plans', ['plans' => RaMarketingPlans::plans(), 'current' => RaMarketingPlans::latestRequest((int) $u->ra_shop_id),
-            'isOwner' => $u->ra_role === 'owner']);
+        $plans = RaMarketingPlans::plans();
+        return view('ra.marketing.plans', ['groups' => $plans->groupBy(fn ($p) => RaMarketingPlans::serviceOf($p)), 'plans' => $plans,
+            'open' => RaMarketingPlans::openRequests((int) $u->ra_shop_id)->keyBy('plan_id'), 'isOwner' => $u->ra_role === 'owner']);
     }
 
     /** Records the shop's choice. Nothing is charged: Repair Access arranges payment and then switches the plan on. */
@@ -48,7 +49,10 @@ class RaMarketingPlansController extends Controller
         abort_unless($plan, 404);
         if ($plan->price_pence === null) return back()->withErrors(['plan_id' => 'This plan has no price yet, so it can’t be chosen.']);
         DB::transaction(function () use ($shop, $plan, $u) {
-            DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'requested')->update(['status' => 'cancelled', 'updated_at' => now()]);
+            // Shops can combine services: a new choice only replaces a pending choice for the same service.
+            $sameService = DB::table('ra_marketing_plans')->get()->filter(fn ($p) => RaMarketingPlans::serviceOf($p) === RaMarketingPlans::serviceOf($plan))->pluck('id');
+            DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'requested')->whereIn('plan_id', $sameService)
+                ->update(['status' => 'cancelled', 'updated_at' => now()]);
             DB::table('ra_marketing_plan_requests')->insert(['ra_shop_id' => $shop, 'plan_id' => $plan->id, 'requested_by' => $u->id, 'status' => 'requested',
                 'price_pence' => $plan->price_pence, 'created_at' => now(), 'updated_at' => now()]);
         });
@@ -113,9 +117,9 @@ class RaMarketingPlansController extends Controller
     public function adminSavePlan(Request $r)
     {
         $admin = $this->superAdmin($r);
-        $d = $r->validate(['id' => 'nullable|integer', 'name' => 'required|string|max:80', 'summary' => 'nullable|string|max:255',
+        $d = $r->validate(['id' => 'nullable|integer', 'name' => 'required|string|max:80', 'service' => 'nullable|string|max:80', 'delivery' => 'nullable|string|max:20', 'summary' => 'nullable|string|max:255',
             'features' => 'nullable|string|max:3000', 'price' => 'nullable|numeric|min:0|max:100000', 'sort' => 'nullable|integer|min:0|max:999', 'active' => 'sometimes|boolean']);
-        $row = ['name' => trim($d['name']), 'summary' => $d['summary'] ?? null, 'features' => $d['features'] ?? null,
+        $row = ['name' => trim($d['name']), 'service' => trim((string) ($d['service'] ?? '')) ?: null, 'delivery' => trim((string) ($d['delivery'] ?? '')) ?: null, 'summary' => $d['summary'] ?? null, 'features' => $d['features'] ?? null,
             'price_pence' => isset($d['price']) && $d['price'] !== '' ? (int) round($d['price'] * 100) : null,
             'sort' => (int) ($d['sort'] ?? 0), 'active' => (bool) ($d['active'] ?? false), 'updated_at' => now()];
         if (!empty($d['id'])) {

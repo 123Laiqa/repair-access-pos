@@ -20,6 +20,8 @@
 <form method="POST" action="{{ route('ra.admin.marketing.plans.save') }}">@csrf
 @if($p)<input type="hidden" name="id" value="{{ $p->id }}">@endif
 <label>Name <input name="name" maxlength="80" required value="{{ $p->name ?? '' }}"></label>
+<label>Service (plans with the same service are shown together) <input name="service" maxlength="80" value="{{ $p->service ?? '' }}"></label>
+<label>Delivery (AI, Human or AI + Human) <input name="delivery" maxlength="20" value="{{ $p->delivery ?? '' }}"></label>
 <label>Price a month (£, leave empty if not decided) <input name="price" inputmode="decimal" value="{{ $p && $p->price_pence !== null ? number_format($p->price_pence / 100, 2, '.', '') : '' }}"></label>
 <label>Summary <input name="summary" maxlength="255" value="{{ $p->summary ?? '' }}"></label>
 <label>What's included (one per line) <textarea name="features" rows="4">{{ $p->features ?? '' }}</textarea></label>

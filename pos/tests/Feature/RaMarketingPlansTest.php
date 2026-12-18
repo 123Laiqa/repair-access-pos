@@ -53,14 +53,22 @@ class RaMarketingPlansTest extends TestCase
     public function test_plans_without_a_price_cannot_be_chosen_and_choosing_charges_nothing(): void
     {
         config(['ra_marketing.plans' => true]);
-        $this->assertSame(3, DB::table('ra_marketing_plans')->whereNull('price_pence')->count(), 'draft plans start with no price');
-        $starter = DB::table('ra_marketing_plans')->where('key', 'starter')->first();
+        // Owner-approved prices: five services, each AI / Human / AI + Human.
+        $this->assertSame(15, DB::table('ra_marketing_plans')->whereNotNull('price_pence')->count());
+        $this->assertSame([7900, 17900, 13900], DB::table('ra_marketing_plans')->where('service', 'Google Ads management')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
+        $this->assertSame([2900, 8900, 5900], DB::table('ra_marketing_plans')->where('service', 'Banners and graphics')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
+        $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Local SEO')->assertSee('AI + Human')->assertSee('£199')
+            ->assertSee('Ad spend is separate and paid by the shop')->assertSee('Request a quote');
+
+        // A plan with no price can't be chosen.
+        $starter = DB::table('ra_marketing_plans')->where('key', 'local-seo-ai')->first();
+        DB::table('ra_marketing_plans')->where('id', $starter->id)->update(['price_pence' => null]);
         $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Price to be confirmed')->assertSee('← Back to Marketing Studio');
         $this->actingAs($this->owner)->from('/pos/marketing/plans')->post('/pos/marketing/plans', ['plan_id' => $starter->id])->assertSessionHasErrors('plan_id');
 
         // Super Admin sets a price; the owner chooses; Super Admin marks it subscribed.
         $this->actingAs($this->owner)->post('/admin/marketing/plans', ['id' => $starter->id, 'name' => 'Starter', 'price' => '29.99'])->assertForbidden();
-        $this->actingAs($this->admin)->post('/admin/marketing/plans', ['id' => $starter->id, 'name' => 'Starter', 'price' => '29.99', 'active' => 1])->assertRedirect();
+        $this->actingAs($this->admin)->post('/admin/marketing/plans', ['id' => $starter->id, 'name' => 'Local SEO (AI)', 'service' => 'Local SEO', 'delivery' => 'AI', 'price' => '29.99', 'active' => 1])->assertRedirect();
         $this->assertSame(2999, (int) DB::table('ra_marketing_plans')->where('id', $starter->id)->value('price_pence'));
         $this->actingAs($this->manager)->post('/pos/marketing/plans', ['plan_id' => $starter->id])->assertForbidden();
         $this->actingAs($this->owner)->post('/pos/marketing/plans', ['plan_id' => $starter->id])->assertRedirect()->assertSessionHas('message', fn ($m) => str_contains($m, 'nothing is charged'));
@@ -70,6 +78,16 @@ class RaMarketingPlansTest extends TestCase
         $this->actingAs($this->admin)->get('/admin/marketing/plans')->assertOk()->assertSee('Promo Phones')->assertSee('Mark subscribed');
         $this->actingAs($this->admin)->post('/admin/marketing/plan-requests/'.$req->id, ['status' => 'subscribed'])->assertRedirect();
         $this->assertTrue(RaMarketingPlans::subscribed($this->shop));
+
+        // Combining services: a second service keeps the first; switching delivery within a service replaces only that pending choice.
+        $ads = DB::table('ra_marketing_plans')->where('key', 'google-ads-ai')->value('id');
+        $adsHuman = DB::table('ra_marketing_plans')->where('key', 'google-ads-human')->value('id');
+        $this->actingAs($this->owner)->post('/pos/marketing/plans', ['plan_id' => $ads])->assertRedirect();
+        $this->actingAs($this->owner)->post('/pos/marketing/plans', ['plan_id' => $adsHuman])->assertRedirect();
+        $this->assertSame('subscribed', DB::table('ra_marketing_plan_requests')->where('id', $req->id)->value('status'));
+        $this->assertSame('cancelled', DB::table('ra_marketing_plan_requests')->where('plan_id', $ads)->value('status'));
+        $this->assertSame([17900], DB::table('ra_marketing_plan_requests')->where('status', 'requested')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
+        $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Your plan')->assertSee('Chosen');
     }
 
     public function test_studio_chat_asks_to_subscribe_until_the_shop_is_on_a_plan(): void

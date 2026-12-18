@@ -11,6 +11,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/pos/marketing/oauth/{group}/callback', [M::class, 'callback'])->where('group', 'google_ads|meta|tiktok')->middleware('throttle:10,1')->name('ra.marketing.callback');
     Route::post('/pos/marketing/disconnect/{platform}', [M::class, 'disconnect'])->where('platform', 'google_ads|facebook|instagram|tiktok')->name('ra.marketing.disconnect');
     Route::post('/pos/marketing/ads/sync', [M::class, 'syncAds'])->middleware('throttle:6,1')->name('ra.marketing.ads.sync');
+    Route::post('/pos/marketing/ads/budget', [M::class, 'saveBudget'])->middleware('throttle:10,1')->name('ra.marketing.ads.budget');
     Route::match(['get', 'post'], '/pos/marketing/listings', [M::class, 'listings'])->middleware('throttle:30,1')->name('ra.marketing.listings');
     Route::match(['get', 'post'], '/pos/marketing/designs', [M::class, 'designs'])->middleware('throttle:30,1')->name('ra.marketing.designs');
     Route::get('/pos/marketing/designs/{id}/file', [M::class, 'designFile'])->whereNumber('id')->name('ra.marketing.design.file');

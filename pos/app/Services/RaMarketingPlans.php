@@ -63,6 +63,19 @@ final class RaMarketingPlans
         return DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->whereIn('status', ['requested', 'subscribed'])->orderByDesc('id')->first();
     }
 
+    /** Every open request (requested or subscribed) for the shop, newest first. A shop can combine several services. */
+    public static function openRequests(int $shop)
+    {
+        if (!Schema::hasTable('ra_marketing_plan_requests')) return collect();
+        return DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->whereIn('status', ['requested', 'subscribed'])->orderByDesc('id')->get();
+    }
+
+    /** The service a plan belongs to; plans without one stand alone. */
+    public static function serviceOf(object $plan): string
+    {
+        return (string) (($plan->service ?? null) ?: $plan->name);
+    }
+
     public static function subscribed(int $shop): bool
     {
         return Schema::hasTable('ra_marketing_plan_requests')

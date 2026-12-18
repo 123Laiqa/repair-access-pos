@@ -48,6 +48,8 @@ return new class extends Migration
             Schema::create('ra_marketing_plans', function (Blueprint $t) {
                 $t->id();
                 $t->string('key', 40)->unique();
+                $t->string('service', 80)->nullable(); // e.g. Local SEO; plans with the same service are shown together
+                $t->string('delivery', 20)->nullable(); // AI | Human | AI + Human
                 $t->string('name', 80);
                 $t->string('summary', 255)->nullable();
                 $t->text('features')->nullable(); // one feature per line
@@ -56,15 +58,24 @@ return new class extends Migration
                 $t->boolean('active')->default(true);
                 $t->timestamps();
             });
-            // Draft plans for the owner to edit in Super Admin > Marketing plans. Prices stay empty until they set them.
+            // Owner-approved marketing prices (18 Dec 2026): GBP per shop per month, one row per service and delivery
+            // level. A shop can choose one service or combine several. Ad spend is separate and paid by the shop.
             $now = now();
-            foreach ([
-                ['starter', 'Starter', 'Get your shop seen online.', "Google Business Profile posts\nFacebook and Instagram posts\nMarketing Studio chat"],
-                ['growth', 'Growth', 'More posts and paid ads.', "Everything in Starter\nTikTok posts\nGoogle Ads results on your POS\nBanners and short videos"],
-                ['pro', 'Pro', 'Done-with-you marketing for busy shops.', "Everything in Growth\nMonthly campaign plan\nPriority help from the Repair Access team"],
-            ] as $i => [$key, $name, $summary, $features]) {
-                \Illuminate\Support\Facades\DB::table('ra_marketing_plans')->insert(['key' => $key, 'name' => $name, 'summary' => $summary, 'features' => $features,
-                    'price_pence' => null, 'sort' => $i, 'active' => true, 'created_at' => $now, 'updated_at' => $now]);
+            $services = [
+                ['google-ads', 'Google Ads management', [7900, 17900, 13900], "One existing Search campaign\nWeekly checks\nOne monthly report\nAd spend is separate and paid by the shop\nNew campaign builds, tracking repairs and policy appeals are quoted separately"],
+                ['local-seo', 'Local SEO', [6900, 19900, 14900], "One location\nGoogle Business Profile and local listing review\nUp to two page recommendations\nOne monthly report"],
+                ['social', 'Social media management', [5900, 15900, 11900], "Eight original posts a month across up to two agreed channels\nCaptions\nScheduling where connected\nMonthly summary"],
+                ['graphics', 'Banners and graphics', [2900, 8900, 5900], "Four static designs a month\nOne size each\nOne revision round"],
+                ['videos', 'Short videos and reels', [4900, 14900, 9900], "Two edits a month, up to 30 seconds each\nMade from shop-supplied material\nCaptions\nOne revision round"],
+            ];
+            $levels = [['ai', 'AI'], ['human', 'Human'], ['ai-human', 'AI + Human']];
+            $sort = 0;
+            foreach ($services as [$key, $name, $prices, $features]) {
+                foreach ($levels as $i => [$lk, $label]) {
+                    \Illuminate\Support\Facades\DB::table('ra_marketing_plans')->insert(['key' => $key.'-'.$lk, 'service' => $name, 'delivery' => $label,
+                        'name' => $name.' ('.$label.')', 'summary' => null, 'features' => $features, 'price_pence' => $prices[$i],
+                        'sort' => $sort++, 'active' => true, 'created_at' => $now, 'updated_at' => $now]);
+                }
             }
         }
         if (!Schema::hasTable('ra_marketing_plan_requests')) {
@@ -77,6 +88,29 @@ return new class extends Migration
                 $t->unsignedInteger('price_pence')->nullable(); // the price shown when the shop chose the plan
                 $t->foreignId('decided_by')->nullable();
                 $t->timestamp('decided_at')->nullable();
+                $t->timestamps();
+            });
+        }
+
+        // Super Admin > Mailbox settings: price per mailbox and free trial. Charging stays off (RA_MAILBOX_CHARGING_ENABLED),
+        // so shops create mailboxes free until prices are turned on.
+        if (!Schema::hasTable('ra_mailbox_pricing')) {
+            Schema::create('ra_mailbox_pricing', function (Blueprint $t) {
+                $t->id();
+                $t->unsignedInteger('price_pence')->nullable(); // per mailbox per month; null = not set
+                $t->unsignedSmallInteger('trial_days')->default(0);
+                $t->foreignId('updated_by')->nullable();
+                $t->timestamps();
+            });
+        }
+
+        // Google Ads "Control my budget": the daily amount the shop wants to spend. Stored only; nothing is sent to Google here.
+        if (!Schema::hasTable('ra_marketing_ad_budgets')) {
+            Schema::create('ra_marketing_ad_budgets', function (Blueprint $t) {
+                $t->id();
+                $t->foreignId('ra_shop_id')->unique();
+                $t->unsignedInteger('daily_pence'); // 0 = stop all ads
+                $t->foreignId('set_by');
                 $t->timestamps();
             });
         }
@@ -109,6 +143,8 @@ return new class extends Migration
         Schema::dropIfExists('ra_marketing_studio_chats');
         Schema::dropIfExists('ra_marketing_plan_requests');
         Schema::dropIfExists('ra_marketing_plans');
+        Schema::dropIfExists('ra_marketing_ad_budgets');
+        Schema::dropIfExists('ra_mailbox_pricing');
         Schema::dropIfExists('ra_website_enquiries');
         if (Schema::hasTable('ra_repair_services') && Schema::hasColumn('ra_repair_services', 'ask_quote')) {
             Schema::table('ra_repair_services', function (Blueprint $t) {
