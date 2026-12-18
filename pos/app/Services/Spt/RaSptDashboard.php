@@ -39,22 +39,22 @@ class RaSptDashboard
         'brands' => ['group' => 'Device Management', 'label' => 'Brands', 'path' => '/brands', 'search' => ['name'],
             'columns' => ['Brand name' => 'name', 'Description' => 'short:description', 'Categories' => 'list:categories', 'Logo' => 'img:logo', 'Status' => 'bool:isActive'],
             'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']]],
-            'stats' => [['Total Brands', null], ['Display Brands', 'categories~display'], ['Parts Brands', 'categories~parts']]],
+            'stats' => [['Total Brands', null], ['Display Brands', 'categories~display'], ['Parts Brands', 'categories~parts']], 'crud' => 'brand', 'reorder' => ''],
         'devices' => ['group' => 'Device Management', 'label' => 'Devices', 'path' => '/devices', 'search' => ['name'],
             'columns' => ['Device name' => 'name', 'Brand' => 'brand.name|brand', 'Categories' => 'list:categories', 'Image' => 'img:image', 'Status' => 'bool:isActive'],
-            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand.name', 'dynamic' => true]],
-            'stats' => [['Total Devices', null], ['Display Devices', 'categories~display'], ['Parts Devices', 'categories~parts']]],
+            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand._id', 'label_path' => 'brand.name', 'dynamic' => true]],
+            'stats' => [['Total Devices', null], ['Display Devices', 'categories~display'], ['Parts Devices', 'categories~parts']], 'crud' => 'device', 'reorder' => 'brand'],
         'models' => ['group' => 'Device Management', 'label' => 'Models', 'path' => '/models', 'search' => ['name'],
             'columns' => ['Model name' => 'name', 'Brand' => 'brand.name|brand', 'Device' => 'device.name|device', 'Categories' => 'list:categories', 'Release year' => 'releaseYear', 'Image' => 'img:image', 'Status' => 'bool:isActive'],
-            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand.name', 'dynamic' => true], 'device' => ['label' => 'All Devices', 'path' => 'device.name', 'dynamic' => true]],
-            'stats' => [['Total Models', null], ['Display Models', 'categories~display'], ['Parts Models', 'categories~parts']]],
+            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'categories', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand._id', 'label_path' => 'brand.name', 'dynamic' => true], 'device' => ['label' => 'All Devices', 'path' => 'device._id', 'label_path' => 'device.name', 'dynamic' => true, 'parent' => 'brand']],
+            'stats' => [['Total Models', null], ['Display Models', 'categories~display'], ['Parts Models', 'categories~parts']], 'crud' => 'model', 'reorder' => 'device'],
         'products' => ['group' => 'Device Management', 'label' => 'Products', 'path' => '/products', 'search' => ['name', 'sku', 'model.name'],
             'columns' => ['Product' => 'name', 'SKU' => 'sku', 'Category' => 'category', 'Brand' => 'brand.name|brand', 'Device' => 'device.name|device', 'Model' => 'model.name|model', 'Stock' => 'stock'],
-            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'category', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand.name', 'dynamic' => true], 'model' => ['label' => 'All Models', 'path' => 'model.name', 'dynamic' => true]],
-            'stats' => [['Total Products', null], ['Display Products', 'category=display'], ['Parts Products', 'category=parts']], 'actions' => ['product']],
+            'filters' => ['category' => ['label' => 'All Categories', 'path' => 'category', 'options' => ['display' => 'Display', 'parts' => 'Parts']], 'brand' => ['label' => 'All Brands', 'path' => 'brand._id', 'label_path' => 'brand.name', 'dynamic' => true], 'device' => ['label' => 'All Devices', 'path' => 'device._id', 'label_path' => 'device.name', 'dynamic' => true, 'parent' => 'brand'], 'model' => ['label' => 'All Models', 'path' => 'model._id', 'label_path' => 'model.name', 'dynamic' => true, 'parent' => 'device']],
+            'stats' => [['Total Products', null], ['Display Products', 'category=display'], ['Parts Products', 'category=parts']], 'actions' => ['product'], 'crud' => 'product', 'reorder' => 'model'],
         'accessory-categories' => ['group' => 'Accessories Management', 'label' => 'Categories', 'path' => '/category', 'search' => ['name'],
             'columns' => ['Category' => 'name', 'Description' => 'short:description', 'Image' => 'img:image', 'Status' => 'bool:isActive'],
-            'empty' => 'No Category Added Yet. Categories help organise accessories so customers can find them.'],
+            'empty' => 'No Category Added Yet. Categories help organise accessories so customers can find them.', 'crud' => 'category'],
         'accessory-products' => ['group' => 'Accessories Management', 'label' => 'Accessory products', 'path' => '/accessory-product', 'search' => ['name', 'sku'],
             'columns' => ['Product' => 'name', 'SKU' => 'sku', 'Category' => 'categoryId.name|categoryId', 'Price' => 'money:price.basic|price', 'Stock' => 'stock', 'Status' => 'bool:isActive'],
             'empty' => 'No Product Added Yet. Add accessories in SPT to see them here.'],
@@ -250,8 +250,23 @@ class RaSptDashboard
         $list = array_values(array_filter(self::listFrom($json), 'is_array'));
 
         // Dynamic filter choices (brands, devices, models) come from the data itself.
+        // A filter with a parent (device under brand, model under device) only offers choices inside the chosen parent.
         foreach ($def['filters'] ?? [] as $name => $f) {
-            $out['options'][$name] = $f['options'] ?? collect($list)->map(fn ($r) => Arr::get($r, $f['path']))->filter(fn ($v) => is_string($v) && $v !== '')->unique()->sort()->mapWithKeys(fn ($v) => [$v => $v])->all();
+            if (isset($f['options'])) { $out['options'][$name] = $f['options']; continue; }
+            $pool = $list;
+            for ($par = $f['parent'] ?? null; $par !== null; $par = $def['filters'][$par]['parent'] ?? null) {
+                if (isset($filters[$par])) $pool = array_filter($pool, fn ($r) => self::matches(Arr::get($r, $def['filters'][$par]['path']), $filters[$par]));
+            }
+            $opts = [];
+            foreach ($pool as $r) {
+                $v = Arr::get($r, $f['path']);
+                $l = Arr::get($r, $f['label_path'] ?? $f['path']);
+                if (is_string($v) && $v !== '' && is_scalar($l) && (string) $l !== '') $opts[$v] = (string) $l;
+            }
+            asort($opts, SORT_NATURAL | SORT_FLAG_CASE);
+            $out['options'][$name] = $opts;
+            // A child choice that no longer fits its parent is dropped.
+            if (isset($filters[$name]) && !isset($opts[$filters[$name]])) unset($filters[$name]);
         }
         if (empty($def['server_pages'])) {
             if ($search !== '') {
@@ -277,6 +292,25 @@ class RaSptDashboard
             }
         }
         foreach ($def['stats'] ?? [] as [$label, $rule]) $out['stats'][$label] = self::countWhere($list, $rule, $json);
+
+        // Drag-and-drop order, as in SPT: brands always; devices once a brand is chosen; models once a device is chosen;
+        // products once a model is chosen. Not while searching or filtering by category. The whole group is then shown.
+        $out['reorder'] = null;
+        if (array_key_exists('reorder', $def) && $search === '' && !isset($filters['category'])) {
+            $by = $def['reorder'];
+            $group = $by === '' ? '' : ($filters[$by] ?? null);
+            if ($group !== null && preg_match('/^([a-f0-9]{24})?$/', $group)) {
+                usort($list, fn ($a, $b) => ((int) ($a['order'] ?? 0)) <=> ((int) ($b['order'] ?? 0)));
+                $out['reorder'] = ['by' => $by, 'group' => $group];
+                $perPage = max($perPage, count($list));
+                $pageNo = 1;
+            }
+        }
+        $out['hint'] = array_key_exists('reorder', $def) && $out['reorder'] === null
+            ? ($search !== '' || isset($filters['category']) ? 'Drag and drop is off while searching or filtering by category. Clear them to reorder.'
+                : ['brand' => 'Choose a brand to reorder its devices.', 'device' => 'Choose a device to reorder its models.', 'model' => 'Choose a model to reorder its products.'][$def['reorder']] ?? null)
+            : null;
+        $out['filters'] = $filters;
 
         $total = !empty($def['server_pages']) ? (int) (Arr::get($json, 'pagination.total') ?? Arr::get($json, 'data.pagination.total') ?? count($list)) : count($list);
         $slice = !empty($def['server_pages']) ? $list : array_slice($list, ($pageNo - 1) * $perPage, $perPage);
@@ -460,6 +494,7 @@ class RaSptDashboard
     public function change(int $shopId, int $actorId, string $action, string $id, array $in): array
     {
         if (!self::writesEnabled()) return [false, 'Changes from the POS are switched off.'];
+        if (preg_match('/^(brand|device|model|product|category)-(save|delete)$|^reorder$/', $action)) return $this->catalogue($shopId, $actorId, $action, $id, $in);
         if ($action !== 'broadcast' && !preg_match(self::ID, $id)) return [false, 'That record was not found.'];
         $int = fn ($v, $max) => is_string($v) && preg_match('/^\d{1,6}$/', $v) && (int) $v <= $max;
         $money = fn ($v) => is_string($v) && preg_match('/^\d{1,6}(\.\d{1,2})?$/', $v) && (float) $v <= 100000;
@@ -521,6 +556,128 @@ class RaSptDashboard
         return [$ok, $msg];
     }
 
+    /** Choices for the add/edit forms: brands, devices (with brand) and models (with brand and device), in SPT's order. */
+    public function refs(): array
+    {
+        $out = ['brands' => [], 'devices' => [], 'models' => []];
+        foreach (['brands' => 'brands', 'devices' => 'devices', 'models' => 'models'] as $k => $page) {
+            try { $list = self::listFrom($this->getJson((string) self::endpoint($page))); } catch (\Throwable) { continue; }
+            usort($list, fn ($a, $b) => ((int) ($a['order'] ?? 0)) <=> ((int) ($b['order'] ?? 0)));
+            foreach ($list as $r) {
+                $id = is_array($r) ? self::refId($r['_id'] ?? null) : null;
+                if ($id === null || !is_scalar($r['name'] ?? null)) continue;
+                $out[$k][] = ['id' => $id, 'name' => mb_substr((string) $r['name'], 0, 200), 'brand' => self::refId($r['brand'] ?? null), 'device' => self::refId($r['device'] ?? null)];
+            }
+        }
+        return $out;
+    }
+
+    /** Catalogue kinds: SPT path, the page they live on, and what deleting one also removes in SPT. */
+    public const CATALOGUE = [
+        'brand' => ['page' => 'brands', 'label' => 'brand', 'cascade' => 'all its devices, models and products'],
+        'device' => ['page' => 'devices', 'label' => 'device', 'cascade' => 'all its models and products'],
+        'model' => ['page' => 'models', 'label' => 'model', 'cascade' => 'all its products'],
+        'product' => ['page' => 'products', 'label' => 'product', 'cascade' => null],
+        'category' => ['page' => 'accessory-categories', 'label' => 'accessory category', 'cascade' => null],
+    ];
+
+    /**
+     * Add, edit, delete and reorder SPT's brands, devices, models, products and accessory categories, the same calls
+     * SPT admin makes. Deleting needs the record's exact name typed back. Adding a product makes SPT tell every app user
+     * ("New product available"), so that needs a tick. Every attempt is audited.
+     */
+    private function catalogue(int $shopId, int $actorId, string $action, string $id, array $in): array
+    {
+        [$kind, $verb] = $action === 'reorder' ? [(string) ($in['kind'] ?? ''), 'reorder'] : explode('-', $action, 2);
+        if (!isset(self::CATALOGUE[$kind])) return [false, 'Please check the details and try again.'];
+        $base = self::endpoint(self::CATALOGUE[$kind]['page']);
+        if ($base === null) return [false, 'That page is not connected.'];
+        if ($id !== '' && !preg_match(self::ID, $id)) return [false, 'That record was not found.'];
+        $str = fn ($k, $max) => mb_substr(trim((string) ($in[$k] ?? '')), 0, $max);
+        $ref = fn ($k) => is_string($in[$k] ?? null) && preg_match(self::ID, $in[$k]) ? $in[$k] : null;
+        $url = function ($k) use ($str) { $v = $str($k, 500); return $v === '' || (str_starts_with(strtolower($v), 'https://') && filter_var($v, FILTER_VALIDATE_URL)) ? $v : false; };
+        $req = null;
+        $err = 'Please check the details and try again.';
+
+        if ($verb === 'reorder') {
+            $ids = array_values(array_unique(array_filter((array) ($in['ids'] ?? []), fn ($v) => is_string($v) && preg_match(self::ID, $v))));
+            if (count($ids) < 2 || count($ids) > 2000 || count($ids) !== count((array) ($in['ids'] ?? []))) return [false, 'Nothing to reorder.'];
+            $keys = ['brand' => null, 'device' => 'brandId', 'model' => 'deviceId', 'product' => 'modelId'];
+            if (!array_key_exists($kind, $keys)) return [false, 'This list cannot be reordered.'];
+            $groupKey = $keys[$kind];
+            $body = ['orderedIds' => $ids];
+            if ($groupKey !== null) {
+                $g = $ref('group');
+                if ($g === null) return [false, 'Choose the group first, then drag.'];
+                $body[$groupKey] = $g;
+            }
+            $req = ['POST', rtrim($base, '/').'/reorder', $body];
+        } elseif ($verb === 'delete') {
+            if ($id === '') return [false, 'That record was not found.'];
+            $now = $this->fresh(rtrim($base, '/')."/$id");
+            $cur = is_array($now['data'] ?? null) ? $now['data'] : $now;
+            if (!is_array($cur) || ($cur['_id'] ?? null) !== $id) return [false, 'That '.self::CATALOGUE[$kind]['label'].' was not found in SPT.'];
+            if (trim((string) ($in['confirm_name'] ?? '')) !== trim((string) ($cur['name'] ?? "\0"))) return [false, 'Type the exact name to confirm. Nothing was deleted.'];
+            $req = ['DELETE', rtrim($base, '/')."/$id", []];
+        } else {
+            $name = $str('name', 200);
+            $cats = array_values(array_intersect(['Display', 'Parts'], (array) ($in['categories'] ?? [])));
+            $active = ($in['active'] ?? '1') !== '0';
+            if (mb_strlen($name) < 2) return [false, 'Enter a name (at least 2 characters).'];
+            $img = $url('image');
+            if ($img === false) return [false, 'The image must be an https:// link.'];
+            $body = match ($kind) {
+                'brand' => $cats ? ['name' => $name, 'description' => $str('description', 1000), 'categories' => $cats, 'isActive' => $active] + ($img !== '' ? ['logo' => $img] : []) : null,
+                'device' => $cats && $ref('brand') ? ['name' => $name, 'brand' => $ref('brand'), 'categories' => $cats, 'isActive' => $active] + ($img !== '' ? ['image' => $img] : []) : null,
+                'model' => $cats && $ref('brand') && $ref('device') ? ['name' => $name, 'brand' => $ref('brand'), 'device' => $ref('device'), 'categories' => $cats, 'isActive' => $active]
+                    + (preg_match('/^(19|20)\d\d$/', (string) ($in['release_year'] ?? '')) ? ['releaseYear' => (int) $in['release_year']] : []) + ($img !== '' ? ['image' => $img] : []) : null,
+                'category' => ['name' => $name, 'description' => $str('description', 1000), 'isActive' => $active] + ($img !== '' ? ['image' => $img] : []),
+                'product' => null,
+                default => null,
+            };
+            if ($kind === 'product') {
+                if ($id !== '') return [false, 'Use Edit on the product row.'];
+                $model = $ref('model');
+                $stock = (string) ($in['stock'] ?? '0');
+                if ($model === null || !in_array($in['category'] ?? '', ['Display', 'Parts'], true) || !preg_match('/^\d{1,6}$/', $stock)) return [false, $err];
+                if (($in['confirm'] ?? '') !== '1') return [false, 'Tick the box to confirm: SPT tells every app user about a new product.'];
+                $m = $this->fresh(self::endpoint('models')."/$model");
+                $m = is_array($m['data'] ?? null) ? $m['data'] : $m;
+                $brand = self::refId($m['brand'] ?? null);
+                $device = self::refId($m['device'] ?? null);
+                if (!is_array($m) || $brand === null || $device === null) return [false, 'That model was not found in SPT.'];
+                $body = ['name' => $name, 'description' => $str('description', 2000), 'brand' => $brand, 'device' => $device, 'model' => $model,
+                    'category' => $in['category'], 'stock' => (int) $stock, 'isActive' => $active] + ($str('sku', 100) !== '' ? ['sku' => $str('sku', 100)] : []) + ($img !== '' ? ['images' => [$img]] : []);
+            }
+            if ($body === null) return [false, $kind === 'brand' || $kind === 'device' || $kind === 'model' ? 'Fill in the name, tick Display and/or Parts and pick the parent.' : $err];
+            $req = $id === '' ? ['POST', $base, $body] : ['PUT', rtrim($base, '/')."/$id", $body];
+        }
+
+        [$method, $path, $body] = $req;
+        $ok = false;
+        try {
+            $res = $this->call($method, $path, $body);
+            $ok = $res->successful();
+            $label = self::CATALOGUE[$kind]['label'];
+            $msg = $ok ? match ($verb) { 'reorder' => 'New order saved in SPT.', 'delete' => ucfirst($label).' deleted in SPT.', default => $id === '' ? ucfirst($label).' added in SPT.' : 'Saved in SPT.' }
+                : (in_array($res->status(), [400, 404, 409, 422], true) && is_string($res->json('message')) ? 'SPT said: '.mb_substr($res->json('message'), 0, 160) : 'SPT did not accept the change. Nothing was changed.');
+            if ($ok && $verb === 'delete' && Schema::hasTable('ra_switch_links')) {
+                // The POS keeps its own copy; it just stops syncing with the deleted SPT record.
+                DB::table('ra_switch_links')->where('ra_shop_id', $shopId)->where('source_system', RaSptImport::SOURCE)->where('source_id', $id)->delete();
+                if (Schema::hasTable('ra_spt_sync_state')) DB::table('ra_spt_sync_state')->where('ra_shop_id', $shopId)->where('spt_id', $id)->delete();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('SPT catalogue change failed', ['action' => $action, 'reason' => mb_substr($e->getMessage(), 0, 60)]);
+            $msg = 'SPT did not answer, so the change may not have been made. Check the page before trying again.';
+        }
+        Cache::forever('ra_spt:v', self::version() + 1);
+        if (Schema::hasTable('ra_audit_logs')) {
+            DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shopId, 'actor_id' => $actorId, 'action' => 'spt.'.$kind.'-'.$verb,
+                'details' => json_encode(['spt_id' => $id ?: null, 'ok' => $ok] + ($verb === 'reorder' ? ['count' => count($body['orderedIds'])] : [])), 'created_at' => now(), 'updated_at' => now()]);
+        }
+        return [$ok, $msg];
+    }
+
     // ---- Formatting ---------------------------------------------------------------------------------------------
 
     private static function matches($value, string $want): bool
@@ -545,7 +702,20 @@ class RaSptDashboard
             'orderStatus' => $item['orderStatus'] ?? null, 'status' => $item['status'] ?? null, 'isActive' => $item['isActive'] ?? null,
             'discountType' => $item['discountType'] ?? null, 'discountValue' => $item['discountValue'] ?? null,
             'stock' => is_numeric($item['stock'] ?? null) ? (int) $item['stock'] : null, 'updatedAt' => is_string($item['updatedAt'] ?? null) ? $item['updatedAt'] : null,
-            'name' => is_scalar($item['name'] ?? null) ? mb_substr((string) $item['name'], 0, 200) : null, 'sku' => is_scalar($item['sku'] ?? null) ? mb_substr((string) $item['sku'], 0, 100) : null];
+            'name' => is_scalar($item['name'] ?? null) ? mb_substr((string) $item['name'], 0, 200) : null, 'sku' => is_scalar($item['sku'] ?? null) ? mb_substr((string) $item['sku'], 0, 100) : null,
+            // Catalogue edit forms (brands, devices, models, products, accessory categories).
+            'description' => is_string($item['description'] ?? null) ? mb_substr($item['description'], 0, 1000) : null,
+            'categories' => is_array($item['categories'] ?? null) ? array_values(array_filter($item['categories'], 'is_string')) : null,
+            'category' => is_string($item['category'] ?? null) ? $item['category'] : null,
+            'releaseYear' => is_numeric($item['releaseYear'] ?? null) ? (int) $item['releaseYear'] : null,
+            'image' => is_string($item['image'] ?? $item['logo'] ?? null) ? (string) ($item['image'] ?? $item['logo']) : (is_string($item['images'][0] ?? null) ? $item['images'][0] : null),
+            'brand' => self::refId($item['brand'] ?? null), 'device' => self::refId($item['device'] ?? null), 'model' => self::refId($item['model'] ?? null)];
+    }
+
+    private static function refId($v): ?string
+    {
+        $id = is_array($v) ? ($v['_id'] ?? null) : $v;
+        return is_string($id) && preg_match(self::ID, $id) ? $id : null;
     }
 
     public static function cell(array $item, string $spec): string

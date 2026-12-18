@@ -48,7 +48,25 @@ class RaStarterMenus
     public static function active(?User $u): bool
     {
         if (!$u || !$u->ra_shop_id || $u->ra_role === 'super_admin' || !self::available()) return false;
-        return in_array(self::style((int) $u->ra_shop_id), self::STYLES, true);
+        $style = self::style((int) $u->ra_shop_id);
+        if ($style === null && config('ra_starter_menus.auto_assign', true)) $style = self::adopt((int) $u->ra_shop_id);
+        return in_array($style, self::STYLES, true);
+    }
+
+    /**
+     * A shop still on the old full sidebar because it never had a style picks up the new menu (with Edit menu) on its
+     * next page load. Recorded like a ra:menus convert, so `ra:menus --revert` style undo still applies. A shop whose
+     * owner chose the full menu ('full') keeps it.
+     */
+    private static function adopt(int $shop): ?string
+    {
+        $mode = Schema::hasColumn('ra_shops', 'business_mode') ? (DB::table('ra_shops')->where('id', $shop)->value('business_mode') ?: 'retail') : 'retail';
+        $to = ['trade' => 'starter_trade', 'both' => 'starter_both'][$mode] ?? 'starter_retail';
+        if (DB::table('ra_shops')->where('id', $shop)->whereNull('menu_style')->update(['menu_style' => $to]) && Schema::hasTable('ra_menu_style_changes')) {
+            DB::table('ra_menu_style_changes')->insert(['batch' => 'auto-'.$shop, 'ra_shop_id' => $shop, 'from_style' => null, 'to_style' => $to,
+                'action' => 'convert', 'actor' => 'auto: first page load', 'changed_at' => now()]);
+        }
+        return self::style($shop);
     }
 
     /** New shops only, and only while the switch is on. Never touches a shop that already has a style. */

@@ -11,7 +11,8 @@ use Illuminate\Http\Request;
  */
 class RaSptDashboardController extends Controller
 {
-    private const ACTIONS = ['order-status', 'device-approve', 'device-reject', 'verify-approve', 'customer-status', 'customer-discount', 'ticket-reply', 'ticket-status', 'broadcast', 'product-edit', 'price-set'];
+    private const ACTIONS = ['order-status', 'device-approve', 'device-reject', 'verify-approve', 'customer-status', 'customer-discount', 'ticket-reply', 'ticket-status', 'broadcast', 'product-edit', 'price-set',
+        'brand-save', 'brand-delete', 'device-save', 'device-delete', 'model-save', 'model-delete', 'product-save', 'product-delete', 'category-save', 'category-delete', 'reorder'];
 
     public function __construct(private RaSptDashboard $spt) {}
 
@@ -35,9 +36,10 @@ class RaSptDashboardController extends Controller
         return $menu;
     }
 
-    public function show(Request $r, string $page = 'dashboard')
+    public function show(Request $r, string $section = 'dashboard')
     {
         $this->guard($r);
+        $page = $section;
         abort_unless(isset(RaSptDashboard::PAGES[$page]), 404);
         $def = RaSptDashboard::PAGES[$page];
         $in = $r->only(array_merge(['q', 'page', 'per_page', 'from', 'to'], array_keys($def['filters'] ?? [])));
@@ -46,7 +48,8 @@ class RaSptDashboardController extends Controller
         return view('ra.spt.dashboard', ['page' => $page, 'def' => $def, 'result' => $result, 'menu' => $this->menu(), 'in' => $in,
             'pageNo' => max(1, (int) ($in['page'] ?? 1)), 'perPage' => in_array((int) ($in['per_page'] ?? 10), [10, 25, 50, 100], true) ? (int) ($in['per_page'] ?? 10) : 10,
             'configured' => RaSptDashboard::configured(), 'connected' => RaSptDashboard::connected($page), 'writes' => $writes,
-            'priceLists' => $writes && in_array('verify', $def['actions'] ?? [], true) ? $this->spt->priceLists() : []]);
+            'priceLists' => $writes && in_array('verify', $def['actions'] ?? [], true) ? $this->spt->priceLists() : [],
+            'refs' => $writes && in_array($def['crud'] ?? null, ['device', 'model', 'product'], true) && ($result['ok'] ?? false) ? $this->spt->refs() : ['brands' => [], 'devices' => [], 'models' => []]]);
     }
 
     /** Copy SPT's catalogue, stock, prices and customers into the POS: preview first, owner approves that exact preview. */
@@ -131,6 +134,14 @@ class RaSptDashboardController extends Controller
             || ($action === 'price-set' && ($in['channel'] ?? '') === 'app'); // SPT tells app users when App prices change
 
         if ($needsConfirm && ($in['confirm'] ?? '') !== '1') return back()->with('spt_error', 'Tick the box to confirm, then try again.');
+        if (preg_match('/^(brand|device|model|product|category)-(save|delete)$|^reorder$/', $action)) {
+            $in = array_map(fn ($v) => is_scalar($v) ? (string) $v : null, $r->only(['name', 'description', 'image', 'active', 'brand', 'device', 'model', 'release_year', 'category', 'sku', 'stock', 'confirm', 'confirm_name', 'kind', 'group']));
+            $in['categories'] = array_values(array_filter((array) $r->input('categories', []), 'is_string'));
+            $in['ids'] = array_values(array_filter((array) $r->input('ids', []), 'is_string'));
+            [$ok, $msg] = $this->spt->change((int) $r->user()->ra_shop_id, (int) $r->user()->id, $action, (string) ($id ?? ''), $in);
+            if ($r->expectsJson()) return response()->json(['ok' => $ok, 'message' => $msg], $ok ? 200 : 422);
+            return back()->with($ok ? 'spt_ok' : 'spt_error', $msg);
+        }
         [$ok, $msg] = $this->spt->change((int) $r->user()->ra_shop_id, (int) $r->user()->id, $action, (string) ($id ?? ''), $in);
         return back()->with($ok ? 'spt_ok' : 'spt_error', $msg);
     }
