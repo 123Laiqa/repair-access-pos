@@ -351,3 +351,20 @@ each behind its own switch. Added the two that were missing, plus a status list:
   real state (Ready / Built, switched off / Coming soon / On hold), so nothing is promised that does not work today.
 - No provider is switched on live: that needs each provider's account and the owner's approval per provider.
 - Tests: `RaStripeTerminalTest` (4), `RaIntegrationsDirectoryTest` (2), one new diagnostics test.
+
+## Google connections and the Search & visitors panel (18 Dec 2026)
+
+Items 4 and 5 of the 18 Dec build list. Reconciled: OAuth connect with encrypted tokens already existed for Google Ads,
+Facebook, Instagram and TikTok (Marketing) and for Google Business Profile (SEO). Added the missing Google Analytics and
+Search Console connection and the panel that uses it.
+
+- Switch: `RA_GOOGLE_INSIGHTS` (off). `RA_GOOGLE_INSIGHTS_PROVIDER=fake` (default) shows clearly-labelled sample figures and calls
+  nothing; `google` needs a Google OAuth client (`RA_GOOGLE_INSIGHTS_CLIENT_ID/SECRET`, server .env only).
+- Website SEO → Search & visitors: owner connects Google (read-only scopes analytics.readonly + webmasters.readonly; state checked;
+  tokens encrypted; disconnect deletes them), chooses a GA4 property and a verified Search Console site from what Google lists,
+  then sees visitors, visits, pages viewed, Google clicks, impressions, click rate, average position and top searches for
+  Today, Yesterday, This week (Monday to today) and Last month (UK dates), and a Countries tab. Managers can view; cashiers cannot.
+- Migration `2026_12_18_250000_create_ra_google_insights_connections` (additive). Rollback: `migrate:rollback --step=1`.
+- Tests: `RaGoogleInsightsTest` (4): off by default, UK date ranges across the clock change, sample mode, faked live flow
+  with forged state refused, unverified sites hidden, tokens encrypted, disconnect.
+- Not done here: the Ollama browser layer (Ollama and the VPS are Dot's; recorded as a hand-over note, not built).
