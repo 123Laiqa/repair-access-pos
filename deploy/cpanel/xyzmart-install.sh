@@ -19,7 +19,7 @@ mkdir -p "$CTL" "$H/themestore-logs"
 ACTION=$(tr -dc 'a-z' < "$CTL/action" 2>/dev/null)
 TS=$(date +%Y%m%d-%H%M%S)
 LOG=$H/themestore-logs/install-$TS-$ACTION.log
-exec > >(tee "$LOG") 2>&1
+exec >>"$LOG" 2>&1   # no /dev/fd on this host, so no tee
 echo "START $ACTION $TS commit $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)"
 
 PHP=""
@@ -34,6 +34,7 @@ probe)
   echo "php: ${PHP:-none >= 8.2} $( [ -n "$PHP" ] && "$PHP" -r 'echo PHP_VERSION;')"
   [ -n "$PHP" ] && echo "php ext: $("$PHP" -m | tr '\n' ' ' | grep -oE 'pdo_mysql|mbstring|intl|gd|zip|bcmath|curl|openssl' | sort -u | tr '\n' ' ')"
   echo "composer: ${COMPOSER:-none}"
+  echo "unzip: $(command -v unzip || echo none)"
   echo "uapi: $(command -v uapi || echo none)"
   echo "disk: $(du -sh $H 2>/dev/null | cut -f1)"
   echo "app present: $([ -f $T/pos/artisan ] && echo yes || echo no)"
