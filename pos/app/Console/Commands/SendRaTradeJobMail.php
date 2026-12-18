@@ -13,12 +13,18 @@ class SendRaTradeJobMail extends Command
         {--id= : Send only this pending outbox ID}
         {--retry-id= : Manually retry one failed outbox ID}
         {--approve-bulk : Explicitly authorise sending a reviewed pending batch}
-        {--dry-run : Show status counts without sending}';
+        {--dry-run : Show status counts without sending}
+        {--orders : Work on the trade order outbox instead of the trade job outbox}
+        {--auto : Scheduler mode: send pending trade job and order emails, only while RA_TRADE_MAIL_AUTO_SEND is on}';
 
     protected $description = 'Safely send reviewed trade email outbox entries';
 
     public function handle(): int
     {
+        if ($this->option('auto')) {
+            return $this->auto();
+        }
+        $table = $this->option('orders') ? 'ra_trade_order_mail_outbox' : 'ra_trade_mail_outbox';
         $limit = max(1, min(100, (int) $this->option('limit')));
         $singleId = $this->option('id');
         $retryId = $this->option('retry-id');
@@ -30,7 +36,7 @@ class SendRaTradeJobMail extends Command
             return self::FAILURE;
         }
         if ($dryRun) {
-            $counts = DB::table('ra_trade_mail_outbox')
+            $counts = DB::table($table)
                 ->select('status', DB::raw('COUNT(*) AS total'))
                 ->groupBy('status')->pluck('total', 'status');
             foreach ($counts as $status => $total) {
@@ -49,7 +55,7 @@ class SendRaTradeJobMail extends Command
             $ids = [(int) $raw];
             $expected = $retryId !== null ? 'failed' : 'pending';
         } elseif ($bulk) {
-            $ids = DB::table('ra_trade_mail_outbox')
+            $ids = DB::table($table)
                 ->where('status', 'pending')->orderBy('id')->limit($limit)->pluck('id')->all();
             $expected = 'pending';
         } else {
@@ -58,11 +64,38 @@ class SendRaTradeJobMail extends Command
             return self::SUCCESS;
         }
 
+        [$sent, $failed] = $this->sendRows($table, $ids, $expected);
+        $this->info('Sent='.$sent.' Failed='.$failed.'. No automatic retry of failed/sending rows.');
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    /** Scheduler mode (every five minutes). Does nothing unless RA_TRADE_MAIL_AUTO_SEND is on. Failed rows are never retried here. */
+    private function auto(): int
+    {
+        if (!config('ra_trade_tracking.mail_auto_send')) {
+            $this->line('Trade email auto-send is off.');
+            return self::SUCCESS;
+        }
+        $batch = max(1, min(100, (int) config('ra_trade_tracking.mail_batch', 20)));
+        $total = [0, 0];
+        foreach (['ra_trade_mail_outbox', 'ra_trade_order_mail_outbox'] as $table) {
+            if (!\Illuminate\Support\Facades\Schema::hasTable($table)) continue;
+            $ids = DB::table($table)->where('status', 'pending')->orderBy('id')->limit($batch)->pluck('id')->all();
+            [$s, $f] = $this->sendRows($table, $ids, 'pending');
+            $total[0] += $s;
+            $total[1] += $f;
+        }
+        $this->info('Sent='.$total[0].' Failed='.$total[1].'.');
+        return self::SUCCESS;
+    }
+
+    private function sendRows(string $table, array $ids, string $expected): array
+    {
         $sent = 0;
         $failed = 0;
         foreach ($ids as $id) {
             // Single atomic conditional claim prevents two workers claiming the same row.
-            $claimed = DB::table('ra_trade_mail_outbox')->where('id', $id)
+            $claimed = DB::table($table)->where('id', $id)
                 ->where('status', $expected)
                 ->update([
                     'status' => 'sending',
@@ -74,7 +107,7 @@ class SendRaTradeJobMail extends Command
                 continue;
             }
 
-            $row = DB::table('ra_trade_mail_outbox')->where('id', $id)->first();
+            $row = DB::table($table)->where('id', $id)->first();
             try {
                 if (!$row || !filter_var($row->recipient_email, FILTER_VALIDATE_EMAIL)) {
                     throw new \RuntimeException('Missing or invalid recipient email.');
@@ -82,17 +115,16 @@ class SendRaTradeJobMail extends Command
                 Mail::raw($row->body, function ($message) use ($row) {
                     $message->to($row->recipient_email)->subject($row->subject);
                 });
-                DB::table('ra_trade_mail_outbox')->where('id', $id)->where('status', 'sending')
+                DB::table($table)->where('id', $id)->where('status', 'sending')
                     ->update(['status' => 'sent', 'sent_at' => now(), 'last_error' => null, 'updated_at' => now()]);
                 $sent++;
             } catch (\Throwable $e) {
-                DB::table('ra_trade_mail_outbox')->where('id', $id)->where('status', 'sending')
+                DB::table($table)->where('id', $id)->where('status', 'sending')
                     ->update(['status' => 'failed', 'last_error' => mb_substr($e->getMessage(), 0, 1000), 'updated_at' => now()]);
                 $this->warn('Outbox #'.$id.' failed; manual review required.');
                 $failed++;
             }
         }
-        $this->info('Sent='.$sent.' Failed='.$failed.'. No automatic retry of failed/sending rows.');
-        return $failed ? self::FAILURE : self::SUCCESS;
+        return [$sent, $failed];
     }
 }

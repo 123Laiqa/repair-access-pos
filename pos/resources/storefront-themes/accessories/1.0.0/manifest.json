@@ -1,0 +1,23 @@
+{
+  "slug": "accessories",
+  "name": "Accessories",
+  "description": "Accessories shop for traders and retail: search by device, product-type menu, stock badges, promo banner and basket codes. Choose public prices or trade prices (sign up to view prices and order on account).",
+  "category": "trade",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "index.html",
+  "status": "ready",
+  "tier": "standard",
+  "feature": "accessories_theme",
+  "pricing_modes": ["public", "trade_only"],
+  "source": "Repair Access accessories theme (18 Dec 2026), layout from the review of 20 UK accessories websites",
+  "filters": [
+    "accessories_only",
+    "trade_website"
+  ],
+  "branding": {
+    "primary": "--brand",
+    "dark": "--brand-dark",
+    "tint": "--brand-tint"
+  }
+}

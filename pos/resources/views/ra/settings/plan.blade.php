@@ -23,7 +23,8 @@
     <h2>Repair Access POS <span class="pill {{ $pill[$plan->status] ?? '' }}">{{ $labels[$plan->status] ?? ucfirst($plan->status) }}</span></h2>
     <dl class="kv">
         <dt>Price</dt><dd>{{ $price }} a month</dd>
-        @if($plan->status === 'trialing')<dt>Free month</dt><dd>Until {{ $trialEnds->format('j F Y') }}</dd>@endif
+        @if(\App\Services\RaShopDelivery::awaiting($plan))<dt>Free month</dt><dd id="plan-awaiting-delivery">Starts on the day Repair Access delivers your shop to you. Nothing is charged before then.</dd>
+        @elseif($plan->status === 'trialing')<dt>Free month</dt><dd>Until {{ $trialEnds->format('j F Y') }}</dd>@endif
         @if($nextOn)<dt>Next payment</dt><dd>{{ $price }} on {{ $nextOn->format('j F Y') }}</dd>@endif
         @if($plan->cancelled_at)<dt>Cancelled</dt><dd>{{ $fmt($plan->cancelled_at) }}. No further payments will be taken.</dd>@endif
         <dt>Card</dt><dd>{{ $plan->payment_method_label ?: 'No card saved' }}@if($plan->payment_mode !== 'live') <span class="pill pending">{{ $plan->payment_mode === 'test' ? 'Test mode' : 'Test card' }}</span>@endif</dd>
@@ -52,7 +53,7 @@
 @unless($plan->cancelled_at)
 <div class="card plan-cancel">
     <h2>Cancel your plan</h2>
-    <p class="muted">@if($plan->status === 'trialing')Cancel before {{ $nextOn?->format('j F Y') }} and you won’t pay anything.@else No further payments will be taken after you cancel.@endif</p>
+    <p class="muted">@if(\App\Services\RaShopDelivery::awaiting($plan))Your free month has not started yet, so cancelling now costs nothing.@elseif($plan->status === 'trialing')Cancel before {{ $nextOn?->format('j F Y') }} and you won’t pay anything.@else No further payments will be taken after you cancel.@endif</p>
     <form method="POST" action="{{ route('ra.plan.cancel') }}">@csrf
         <label class="check"><input type="checkbox" name="confirm" value="1"> I want to cancel my Repair Access plan</label>
         <button class="btn danger" type="submit">Cancel plan</button>

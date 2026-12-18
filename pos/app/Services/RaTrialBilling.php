@@ -60,6 +60,7 @@ final class RaTrialBilling
         $plans = DB::table('ra_shop_plans')->whereIn('status', ['trialing', 'active', 'past_due'])->whereNull('cancelled_at')
             ->when(RaSubscriptions::available(), fn ($q) => $q->where('schedule', '!=', RaSubscriptions::SCHEDULE))   // advance_v2 plans: RaSubscriptions
             ->when(Schema::hasColumn('ra_shop_plans', 'paid_offline'), fn ($q) => $q->where('paid_offline', false))   // Paid offline: never charged here
+            ->when(RaShopDelivery::available(), fn ($q) => $q->where('awaiting_delivery', false))   // not delivered yet: never charged
             ->whereRaw('coalesce(next_charge_on, first_charge_on) <= ?', [$day->toDateString()])->orderBy('id')->get();
         foreach ($plans as $plan) {
             $c = DB::table('ra_shop_plan_charges')->where('ra_shop_id', $plan->ra_shop_id)->where('period_start', self::dueOn($plan)->toDateString())->first();
@@ -89,6 +90,7 @@ final class RaTrialBilling
         $claim = DB::transaction(function () use ($shop, $day) {
             $plan = DB::table('ra_shop_plans')->where('ra_shop_id', $shop)->lockForUpdate()->first();
             if (!$plan || $plan->cancelled_at || !in_array($plan->status, ['trialing', 'active', 'past_due'], true) || RaSubscriptions::isV2($plan)) return null;
+            if (RaShopDelivery::awaiting($plan)) return null;
             $period = self::dueOn($plan);
             if ($period->gt($day)) return null;
             DB::table('ra_shop_plan_charges')->insertOrIgnore(['ra_shop_id' => $shop, 'period_start' => $period->toDateString(),

@@ -3,7 +3,7 @@
 @section('topbar','Commissions & billing')
 @section('content')
 @php($gbp = fn($p) => '£'.number_format(((int)$p)/100, 2))
-<div class="pagehead"><div><div class="eyebrow">Super admin</div><h1>Commissions &amp; billing</h1><p class="sub">Your own Stripe account, the fees and commissions you charge shops, and the monthly statements they pay by card. @if(\Illuminate\Support\Facades\Route::has('ra.admin.billing.offline') && \App\Services\RaPaidOffline::available())<a href="{{ route('ra.admin.billing.offline') }}" id="paid-offline-link">Paid offline customers</a>@endif</p></div></div>
+<div class="pagehead"><div><div class="eyebrow">Super admin</div><h1>Commissions &amp; billing</h1><p class="sub">Your own Stripe account, the fees and commissions you charge shops, and the monthly statements they pay by card. @if(\Illuminate\Support\Facades\Route::has('ra.admin.billing.offline') && \App\Services\RaPaidOffline::available())<a href="{{ route('ra.admin.billing.offline') }}" id="paid-offline-link">Paid offline customers</a>@endif @if(\Illuminate\Support\Facades\Route::has('ra.admin.billing.delivery') && \App\Services\RaShopDelivery::adminVisible()) · <a href="{{ route('ra.admin.billing.delivery') }}" id="shop-delivery-link">Shop delivery and trial start</a>@endif</p></div></div>
 @if(session('message'))<div class="notice success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice">{{ $errors->first() }}</div>@endif
 

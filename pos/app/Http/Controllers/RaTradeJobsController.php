@@ -57,6 +57,9 @@ class RaTradeJobsController extends Controller
   $email=$party==='provider'?($provider->contact_email??''):
    (string)(DB::table('users')->where('ra_shop_id',$j->sender_shop_id)->where('ra_role','owner')->where('ra_status','active')->value('email')??'');
   if(filter_var($email,FILTER_VALIDATE_EMAIL))DB::table('ra_trade_mail_outbox')->insert(['job_id'=>$j->id,'recipient_email'=>$email,'subject'=>$title,'body'=>$message."\n\nSign in to Repair Access to view the trade job. Do not reply with customer details.",'status'=>'pending','created_at'=>now(),'updated_at'=>now()]);
+  // Tracking (flag off by default): also tell the person who sent the job when they are not the owner.
+  if($party==='sender'){$full=DB::table('ra_trade_jobs')->where('id',$j->id)->first();$extra=$full?\App\Services\RaTradeTracking::jobCreatorEmail($full):null;
+   if($extra && strcasecmp($extra,$email)!==0)DB::table('ra_trade_mail_outbox')->insert(['job_id'=>$j->id,'recipient_email'=>$extra,'subject'=>$title,'body'=>$message."\n\nSign in to Repair Access to view the trade job. Do not reply with customer details.",'status'=>'pending','created_at'=>now(),'updated_at'=>now()]);}
  }
  public function index(Request $r) {
   $u=$this->user($r);$shop=$this->isAdmin($u)?null:$this->senderShop($u);
