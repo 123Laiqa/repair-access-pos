@@ -53,6 +53,15 @@ final class StripeTrialGateway implements TrialPaymentGateway
         return $this->session($plan->payment_customer_ref, ['ra_shop_plan' => (string) $plan->ra_shop_id], $returnUrl, $cancelUrl);
     }
 
+    /** Item 10: first card for a shop that signed up free. Creates its Stripe customer once; setup mode, nothing charged. */
+    public function startAddCard(object $plan, string $email, string $name, string $returnUrl, string $cancelUrl): array
+    {
+        $this->guard();
+        $customer = $plan->payment_customer_ref ?: $this->billing->client()->customers->create(['email' => $email, 'name' => $name,
+            'metadata' => ['ra_shop_id' => (string) $plan->ra_shop_id]], ['idempotency_key' => 'ra-shop-cus-'.$plan->ra_shop_id])->id;
+        return ['customer' => $customer] + $this->session($customer, ['ra_shop_plan' => (string) $plan->ra_shop_id], $returnUrl, $cancelUrl);
+    }
+
     public function confirm(object $signup, string $ref): ?array
     {
         if ($signup->payment_ref !== $ref) return null;

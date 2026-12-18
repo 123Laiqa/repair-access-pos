@@ -411,3 +411,13 @@ Search Console connection and the panel that uses it.
 - Tests: `RaPosFeaturesNavigationTest` (11, one new). Browser check at 360px: filters, group select, search,
   no-match message, no horizontal scroll, no page errors. Full suite 2608 passed.
 - Rollback: switch off `RA_FEATURES_CATALOGUE` (no migration).
+
+### 18 Dec item 10 — "Add a card" step for shops that signed up free
+
+- Switch: `RA_ADD_CARD_STEP` (off). On Plan and billing, an owner whose plan was created while Keep it free was on
+  (gateway `free`, no card, not cancelled) sees "Add a card". Stripe Checkout in **setup** mode (no line items, nothing
+  charged) with a Stripe customer created once per shop (idempotency key). On return the session is re-read from
+  Stripe and must belong to this shop; the plan moves to `stripe_test`/`stripe_live` with the saved card. Keep it free
+  still blocks every collection while it is on. Paid-offline and cancelled plans get no card step; managers cannot.
+- Super Admin → Keep it free lists free signups still without a card (when the switch is on).
+- Tests: `RaAddCardStepTest` (3). Full suite 2611 passed. Rollback: switch off (no migration).

@@ -32,6 +32,11 @@
     @if($canCard)
     <form method="POST" action="{{ route('ra.plan.card') }}">@csrf<button class="btn light" type="submit">Update card</button></form>
     @endif
+    @if($canAddCard ?? false)
+    <div class="notice" id="plan-add-card" role="note"><b>Add a card</b> so your plan carries on without a break when free testing ends.
+    Nothing is charged today{{ ($keepFree ?? false) ? ' or while Repair Access keeps it free' : '' }}: Stripe only saves your card.</div>
+    <form method="POST" action="{{ route('ra.plan.card') }}">@csrf<button class="btn primary" type="submit">Add a card</button></form>
+    @endif
 </div>
 
 <div class="card">

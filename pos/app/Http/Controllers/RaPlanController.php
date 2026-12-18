@@ -26,6 +26,7 @@ class RaPlanController extends Controller
         return response()->view('ra.settings.plan', ['plan' => $plan, 'charges' => $this->billing->charges((int) $u->ra_shop_id),
             'nextOn' => $plan->cancelled_at || \App\Services\RaShopDelivery::awaiting($plan) ? null : RaTrialBilling::dueOn($plan), 'trialEnds' => CarbonImmutable::parse($plan->trial_ends_on),
             'price' => '£'.number_format($plan->monthly_pence / 100, 2), 'canCard' => str_starts_with((string) $plan->payment_gateway, 'stripe_') && !$plan->cancelled_at,
+            'canAddCard' => RaTrialBilling::canAddCard($plan), 'keepFree' => \App\Services\RaKeepFree::on(),
         ])->header('Cache-Control', 'no-store');
     }
 
@@ -39,7 +40,11 @@ class RaPlanController extends Controller
 
     public function card(Request $r)
     {
-        [$u] = $this->owner($r);
+        [$u, $plan] = $this->owner($r);
+        if (RaTrialBilling::canAddCard($plan)) {
+            return redirect()->away($this->billing->startAddCard((int) $u->ra_shop_id, (string) $u->email, (string) (\Illuminate\Support\Facades\DB::table('ra_shops')->where('id', $u->ra_shop_id)->value('name') ?? $u->name),
+                route('ra.plan.card.done'), route('ra.plan.index')));
+        }
         return redirect()->away($this->billing->startCardUpdate((int) $u->ra_shop_id, route('ra.plan.card.done'), route('ra.plan.index')));
     }
 
@@ -47,6 +52,6 @@ class RaPlanController extends Controller
     {
         [$u] = $this->owner($r);
         $ok = $this->billing->finishCardUpdate((int) $u->ra_shop_id, (string) $r->query('ref', ''), (int) $u->id);
-        return redirect()->route('ra.plan.index')->with('message', $ok ? 'Your card has been updated.' : 'The card was not saved. Please try again.');
+        return redirect()->route('ra.plan.index')->with('message', $ok ? 'Your card has been saved.' : 'The card was not saved. Please try again.');
     }
 }

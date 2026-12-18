@@ -38,7 +38,10 @@ final class RaKeepFree
     {
         $q = fn ($a) => DB::table('ra_audit_logs')->where('action', $a)->count();
         return ['Shops signed up without a card' => $q('trial.keep_free'), 'Store products' => $q('platform.free_while_testing'),
-            'Theme designs' => $q('themes.free_while_testing'), 'Marketing items' => DB::table('ra_audit_logs')->where('action', 'marketing.free_while_testing')->count()];
+            'Theme designs' => $q('themes.free_while_testing'), 'Marketing items' => DB::table('ra_audit_logs')->where('action', 'marketing.free_while_testing')->count()]
+            + (config('ra_trial.add_card_step') && Schema::hasTable('ra_shop_plans') ? ['Free signups that have since added a card' =>
+                DB::table('ra_shop_plans')->whereIn('ra_shop_id', DB::table('ra_audit_logs')->where('action', 'plan.add_card_started')->select('ra_shop_id'))->whereNotNull('payment_method_ref')->count(),
+                'Free signups still without a card' => DB::table('ra_shop_plans')->where('payment_gateway', 'free')->whereNull('cancelled_at')->whereNull('payment_method_ref')->count()] : []);
     }
 
     public static function audit(?int $shop, ?int $actor, string $action, array $details = []): void
