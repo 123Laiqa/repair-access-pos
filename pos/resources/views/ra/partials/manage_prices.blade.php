@@ -7,6 +7,8 @@
         'trade' => ['Manage Trade Repair Prices', 'ra.trade.mine', []],
         'accessories' => ['Manage Accessory Prices', 'ra.accessory.manage', []],
     ];
+    // Owner, 18 Dec 2026: the spreadsheet-style repair price grid (RA_REPAIR_PRICE_GRID_ENABLED).
+    if (config('ra_pos_tools.repair_price_grid')) $map['repair'][1] = 'ra.repair-grid';
     [$label, $route, $params] = $map[$context] ?? [null, null, []];
 @endphp
 {{-- POS-04: one context-specific price shortcut. Opens in a new tab so the current branch, basket or booking is kept. --}}

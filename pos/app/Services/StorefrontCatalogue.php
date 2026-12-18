@@ -4,6 +4,12 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use App\Support\RaRepairServiceIdentity as Identity;
 final class StorefrontCatalogue {
+    /** Quote-only repairs are kept apart only while the repair price grid is switched on. */
+    public static function askQuoteOn(): bool
+    {
+        return (bool) config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote');
+    }
+
     /** "web" for the website, "app" for the customer app: the app uses its own price when one is set. */
     public static string $channel = 'web';
     /** 0125: shops can choose app items separately (ra_products.publish_app; null follows the website). */
@@ -55,7 +61,7 @@ final class StorefrontCatalogue {
     }
     $services=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('is_active',1)->where('publish_website',true)
         ->whereNotIn('id',DB::table('ra_counter_repair_junk')->where('ra_shop_id',$shop)->select('repair_service_id'))
-        ->orderBy('repair_name')->orderBy('id')->get(['id','device_id','device_brand','device_model','repair_name','price_pence']);
+        ->orderBy('repair_name')->orderBy('id')->get(array_merge(['id','device_id','device_brand','device_model','repair_name','price_pence'], self::askQuoteOn() ? ['ask_quote'] : []));
     $bookingOffers=DB::table('ra_repair_booking_offers')->where('ra_shop_id',$shop)->get()->keyBy('device_id');
     $legacyMap=[];
     if ($services->contains(fn($row)=>$row->device_id===null)) {
@@ -79,7 +85,10 @@ final class StorefrontCatalogue {
         if (isset($webHidden[$m->id])) continue;
         $servicesForModel = [];
         $quotes = [];
+        $askQuote = [];
         foreach ($byDevice[$m->id] ?? [] as $row) {
+            // Repair price grid (RA_REPAIR_PRICE_GRID_ENABLED): quote-only repairs show as an "Ask for quote" card.
+            if (!empty($row->ask_quote)) { $askQuote[] = $row->repair_name; continue; }
             $prices = BranchRepairRules::prices($rules,$m,$row,$branches);
             if ($requirePositive) {
                 $prices = array_filter($prices, static fn($pence) => is_numeric($pence) && (int)$pence > 0);
@@ -88,9 +97,11 @@ final class StorefrontCatalogue {
             $servicesForModel[] = [$row->repair_name,min($prices)/100,'wrench'];
             $quotes[$row->repair_name] = (object)$prices;
         }
-        if (!$servicesForModel) continue;
-        $items[] = ['id'=>'repair-'.$m->id,'channel'=>'repair','repairOffers'=>array_values(RepairBookingOffers::forRow($bookingOffers->get($m->id))),'name'=>$m->model,'cat'=>$m->category,'brand'=>$m->brand,
+        if (!$servicesForModel && !$askQuote) continue;
+        $item = ['id'=>'repair-'.$m->id,'channel'=>'repair','repairOffers'=>array_values(RepairBookingOffers::forRow($bookingOffers->get($m->id))),'name'=>$m->model,'cat'=>$m->category,'brand'=>$m->brand,
             'services'=>$servicesForModel,'branchRepairPrices'=>(object)$quotes];
+        if ($askQuote) $item['askQuote'] = $askQuote;
+        $items[] = $item;
     }
     foreach (app(RaTradeConditions::class)->publishedOffers($shop) as $offer) {
         $items[] = self::tradeItem($offer);

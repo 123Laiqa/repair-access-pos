@@ -48,8 +48,9 @@
     ];
     $raCards = [
         ['title' => 'Stock In', 'text' => 'Add a device or accessory to stock, or buy one from a customer.', 'icon' => 'in', 'ink' => '#b45309', 'tint' => '#fff1db', 'edge' => '#f0dcc0', 'glow' => '#b4530940',
-         'ok' => in_array($raRole, ['owner','manager'], true) && $raRetail['retail-buyback']['enabled'], 'why' => $raRetail['retail-buyback']['enabled'] ? 'Owner or manager access needed' : 'Buy-from-customer is switched off',
-         'url' => route('ra.catalog.index', ['tab' => 'intakes', 'branch' => $raBranch]), 'cta' => 'Add stock',
+         'ok' => in_array($raRole, ['owner','manager'], true) && ($raRetail['retail-buyback']['enabled'] || config('ra_pos_tools.stock_wizard')), 'why' => ($raRetail['retail-buyback']['enabled'] || config('ra_pos_tools.stock_wizard')) ? 'Owner or manager access needed' : 'Buy-from-customer is switched off',
+         // Owner, 18 Dec 2026: step-by-step add stock (RA_STOCK_WIZARD_ENABLED).
+         'url' => config('ra_pos_tools.stock_wizard') ? route('ra.stock-wizard') : route('ra.catalog.index', ['tab' => 'intakes', 'branch' => $raBranch]), 'cta' => 'Add stock',
          'quick' => [$raQuick('Inventory', 'ra.inventory', $raRetail['retail-stock']['enabled']), $raQuick('Products', 'ra.products', $raRetail['retail-catalogue']['enabled'])]],
         ['title' => 'Stock Out', 'text' => 'Find an item by name, IMEI or barcode and start a sale.', 'icon' => 'out', 'ink' => '#047857', 'tint' => '#dcf5ea', 'edge' => '#c2e3d5', 'glow' => '#04785740',
          'ok' => $raCounter && $raRetail['retail-checkout']['enabled'], 'why' => $raRetail['retail-checkout']['enabled'] ? 'Counter access needed' : 'Checkout is switched off',
