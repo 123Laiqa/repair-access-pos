@@ -26,3 +26,4 @@
 2026_12_18_200000_create_ra_platform_flags
 2026_12_18_220000_create_ra_spt_website
 2026_12_18_230000_trade_website_bulk_repairs
+2026_12_18_240000_create_ra_catalogue_photos

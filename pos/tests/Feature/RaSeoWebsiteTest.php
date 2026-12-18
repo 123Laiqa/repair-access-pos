@@ -13,13 +13,13 @@ class RaSeoWebsiteTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const ORIGIN = 'https://pos-origin.phonelabsburnley.co.uk';
-    private const HOST = 'www.seoshop.example';
-    private string $secret = 'test-secret-0123456789abcdef0123456789abcdef';
-    private int $shop;
-    private int $other;
-    private int $branch;
-    private int $product;
+    protected const ORIGIN = 'https://pos-origin.phonelabsburnley.co.uk';
+    protected const HOST = 'www.seoshop.example';
+    protected string $secret = 'test-secret-0123456789abcdef0123456789abcdef';
+    protected int $shop;
+    protected int $other;
+    protected int $branch;
+    protected int $product;
 
     protected function setUp(): void
     {
@@ -52,14 +52,14 @@ class RaSeoWebsiteTest extends TestCase
             'secret' => Crypt::encryptString($this->secret), 'status' => 'active', 'storefront_enabled' => true, 'assets_version' => 1] + $now);
     }
 
-    private function signedGet(string $uri)
+    protected function signedGet(string $uri)
     {
         $ts = (string) time();
         $sig = hash_hmac('sha256', RaFrontendSites::signatureBase($ts, self::HOST, 'GET', $uri, '203.0.113.9'), $this->secret);
         return $this->withHeaders(['X-RA-Site' => self::HOST, 'X-RA-Ts' => $ts, 'X-RA-Sig' => $sig, 'X-RA-Client-IP' => '203.0.113.9'])->get(self::ORIGIN.$uri);
     }
 
-    private function enable(array $extra = []): void
+    protected function enable(array $extra = []): void
     {
         DB::table('ra_seo_settings')->updateOrInsert(['ra_shop_id' => $this->shop], ['enabled' => true] + $extra);
     }

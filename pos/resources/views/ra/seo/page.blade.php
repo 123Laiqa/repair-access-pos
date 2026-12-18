@@ -11,7 +11,7 @@
 <meta property="og:description" content="{{ $page['description'] }}">
 <meta property="og:url" content="{{ $base }}/{{ $page['path'] }}">
 <meta property="og:site_name" content="{{ $site['name'] }}">
-@if($site['logo'])<meta property="og:image" content="{{ $site['logo'] }}">@endif
+@if(!empty($page['photos']))<meta property="og:image" content="{{ $page['photos'][0]['url'] }}">@elseif($site['logo'])<meta property="og:image" content="{{ $site['logo'] }}">@endif
 @if($site['favicon'])<link rel="icon" href="{{ $site['favicon'] }}">@endif
 @if($jsonLd)<script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>@endif
 <style>
@@ -34,18 +34,31 @@ ul.links{columns:2;padding-left:18px}@media(max-width:600px){ul.links{columns:1}
 </header>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a>
-@if($page['type'] === 'repair') › <a href="/repairs">Repairs</a> › <a href="/repairs/{{ $page['brand_slug'] }}">{{ $page['brand'] }}</a>@endif
+@if(in_array($page['type'], ['repair', 'service'], true)) › <a href="/repairs">Repairs</a> › <a href="/repairs/{{ $page['brand_slug'] }}">{{ $page['brand'] }}</a>@endif
+@if($page['type'] === 'service') › <a href="/{{ $page['model_path'] }}">{{ $page['item']['name'] }}</a>@endif
 @if($page['type'] === 'branch') › <a href="/branches">Our shops</a>@endif
 </nav>
 <h1>{{ $page['h1'] }}</h1>
+@if(!empty($page['photos']))
+<div class="photos" style="display:flex;gap:8px;overflow-x:auto;margin:0 0 16px">@foreach($page['photos'] as $n => $ph)<img src="{{ $ph['url'] }}" alt="{{ $ph['alt'] ?: $page['h1'].' photo '.($n + 1) }}" loading="{{ $n ? 'lazy' : 'eager' }}" style="height:220px;max-width:100%;object-fit:cover;border-radius:10px;border:1px solid var(--line)">@endforeach</div>
+@endif
 
 @if($page['type'] === 'repair')
 <p>{{ $page['description'] }}</p>
 <div class="card"><table><thead><tr><th>Repair</th><th style="text-align:right">Price</th></tr></thead><tbody>
-@foreach($page['item']['services'] as $sv)<tr><td>{{ $sv[0] }}</td><td class="price">{{ count(array_unique(array_values((array) ($page['item']['branchRepairPrices']->{$sv[0]} ?? [])))) > 1 ? 'from ' : '' }}£{{ \App\Services\RaSeo::money((float) $sv[1]) }}</td></tr>@endforeach
+@foreach($page['item']['services'] as $sv)<tr><td>@if(isset($page['service_pages'][$sv[0]]))<a href="/{{ $page['service_pages'][$sv[0]] }}">{{ $sv[0] }}</a>@else{{ $sv[0] }}@endif</td><td class="price">{{ count(array_unique(array_values((array) ($page['item']['branchRepairPrices']->{$sv[0]} ?? [])))) > 1 ? 'from ' : '' }}£{{ \App\Services\RaSeo::money((float) $sv[1]) }}</td></tr>@endforeach
 </tbody></table></div>
-<p><a class="cta" href="{{ $booking }}">Request this repair</a></p>
+<p><a class="cta" href="{{ $page['book_url'] ?? $booking }}">Request this repair</a></p>
 @if($related)<div class="card"><h2>Other {{ $page['brand'] }} repairs</h2><ul class="links">@foreach($related as $r)<li><a href="/{{ $r['path'] }}">{{ $r['item']['name'] }}</a></li>@endforeach</ul></div>@endif
+
+@elseif($page['type'] === 'service')
+<p>{{ $page['description'] }}</p>
+<div class="card">
+<p style="font-size:28px;font-weight:800;margin:0">{{ $page['from'] ? 'From ' : '' }}£{{ \App\Services\RaSeo::money($page['price']) }}</p>
+<p class="muted">{{ $page['service'] }} for {{ $page['item']['brand'] ? $page['item']['brand'].' ' : '' }}{{ $page['item']['name'] }}@if($page['from']) · price depends on the branch you choose @endif</p>
+<p><a class="cta" href="{{ $page['book_url'] }}">Book this repair</a></p>
+</div>
+@if($related)<div class="card"><h2>Other {{ $page['item']['name'] }} repairs</h2><ul class="links">@foreach($related as $r)<li><a href="/{{ $r['path'] }}">{{ $r['service'] }} · £{{ \App\Services\RaSeo::money($r['price']) }}</a></li>@endforeach</ul></div>@endif
 
 @elseif($page['type'] === 'product')
 @php($i = $page['item'])
@@ -53,7 +66,7 @@ ul.links{columns:2;padding-left:18px}@media(max-width:600px){ul.links{columns:1}
 <p style="font-size:28px;font-weight:800;margin:0">£{{ \App\Services\RaSeo::money((float) $i['price']) }}</p>
 <p class="muted">{{ collect([$i['storage'] ?? null, $i['colour'] ?? null, $i['grade'] ?? null])->filter()->implode(' · ') }}</p>
 <p>In stock. Collect and pay in store.</p>
-<p><a class="cta" href="/">See it in our shop</a></p>
+<p><a class="cta" href="{{ $page['buy_url'] ?? '/' }}">{{ isset($page['buy_url']) ? 'Buy now' : 'See it in our shop' }}</a></p>
 </div>
 
 @elseif($page['type'] === 'branch')

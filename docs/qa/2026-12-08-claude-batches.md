@@ -317,3 +317,20 @@ pay-on-account order); nothing there is rebuilt.
 - Tests: `RaTradeWebsiteBulkTest` (7 new plus the 7 batch 2 tests rerun with the switch on): switch off, signed out,
   unapproved, other account, other shop, validation and cap, invoice only after acceptance, status labels.
   Browser check with a stubbed API at 360 px: no page errors, no sideways scroll.
+
+## Website pages for every repair service and product (18 Dec 2026)
+
+Item 2 of the 18 Dec build list. Extends SEO A1 (repair model, product and branch pages, sitemap, schema, overrides),
+which already existed and is unchanged while the switch is off.
+
+- Switch: `RA_SEO_SERVICE_PAGES_ENABLED` (off by default). Each shop still switches its SEO pages on itself.
+- New: `repairs/{brand}/{model}/{service}`: one page per published repair with price ("from" when branches differ),
+  SEO title and description (editable in Website SEO), `Service` + `Offer` + breadcrumb schema, and a Book button that opens
+  that model's booking on the website (`/#/repair/product/repair-{id}`, or the shop's own booking path). Listed in the sitemap;
+  the model page links each repair to its page.
+- Product pages: a Buy now button opens the item on the website (`/#/{buy|accessories}/product/stock-{id}`).
+- Website SEO → Page photos: owners and managers add up to 6 photos (JPG/PNG/WebP, 3 MB) per product or repair model.
+  Shown on the pages, as `og:image` and as schema `image`. Files in `website-media/{shop}/photo-*`; removing deletes the file.
+- Migration `2026_12_18_240000_create_ra_catalogue_photos` (additive). Rollback: `migrate:rollback --step=1`.
+- Tests: `RaSeoServicePagesTest` (4 new plus the 7 SEO A1 tests rerun with the switch on): switch off, unpublished and
+  other-shop models have no page, booking path override, photo upload/remove, file type, cap, cashier refused, other shop refused.
