@@ -314,4 +314,77 @@ class RaSptDashboardTest extends TestCase
         $this->actingAs($this->otherOwner)->postJson(route('ra.price-grid.cell'), ['product_id' => $p, 'mode' => 'till', 'value' => '1'])->assertNotFound();
         $this->assertSame(5250, (int) DB::table('ra_products')->where('id', $p)->value('price_pence'));
     }
+
+    public function test_paid_spt_app_orders_become_pos_sales_once_and_follow_cancellations(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $branch = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Main', 'is_active' => true] + $now);
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->spt, 'sku' => 'SMP-1', 'name' => 'Sample Screen', 'category' => 'Display', 'price_pence' => 4999] + $now);
+        $c = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Sample Person'] + $now);
+        foreach ([['product', 'ppppppppppppppppppppppp1', $p], ['customer', self::U1, $c]] as [$k, $src, $loc])
+            DB::table('ra_switch_links')->insert(['ra_shop_id' => $this->spt, 'source_system' => 'spt', 'kind' => $k, 'source_id' => $src, 'local_id' => $loc] + $now);
+        config(['ra_spt.base_url' => 'https://spt-api.example.test/api', 'ra_spt.admin_email' => 'pos@example.test', 'ra_spt.admin_password' => 'synthetic-pass']);
+        $order = fn ($status) => ['_id' => self::O1, 'user' => self::U1, 'createdAt' => '2026-12-17T10:00:00Z', 'paidAt' => '2026-12-17T10:01:00Z', 'total' => 104.98,
+            'items' => [['productId' => 'ppppppppppppppppppppppp1', 'name' => 'Sample Screen', 'price' => 49.99, 'quantity' => 2], ['productId' => 'unknown', 'price' => 5, 'quantity' => 1]],
+            'paymentStatus' => 'paid', 'orderStatus' => $status];
+        $unpaid = ['_id' => 'aaaaaaaaaaaaaaaaaaaaaaa2', 'total' => 10, 'paymentStatus' => 'pending', 'orderStatus' => 'pending'];
+        Http::fake(['spt-api.example.test/api/admin/login' => Http::response(['token' => 't']),
+            'spt-api.example.test/api/orders' => Http::sequence()->push([$order('processing'), $unpaid])->push([$order('processing'), $unpaid])->push([$order('cancelled'), $unpaid])]);
+        $sync = app(\App\Services\Spt\RaSptSync::class);
+
+        $this->assertSame(['orders_in' => 1, 'orders_cancelled' => 0], $sync->orders($this->spt, $branch));
+        $sale = DB::table('ra_sales')->where('ra_shop_id', $this->spt)->first();
+        $this->assertSame([10498, 'spt_app', 'completed', $c], [(int) $sale->total_pence, $sale->payment_method, $sale->status, (int) $sale->ra_customer_id]);
+        $this->assertSame(1, DB::table('ra_sale_lines')->where('ra_sale_id', $sale->id)->where('ra_product_id', $p)->where('quantity', 2)->count());
+        $this->assertSame(10498, (int) DB::table('ra_payments')->where('ra_sale_id', $sale->id)->value('amount_pence'));
+        $this->assertSame(0, DB::table('ra_stock_movements')->count());
+
+        $this->assertSame(['orders_in' => 0, 'orders_cancelled' => 0], $sync->orders($this->spt, $branch));
+        $this->assertSame(1, DB::table('ra_sales')->count());
+        $this->assertSame(['orders_in' => 0, 'orders_cancelled' => 1], $sync->orders($this->spt, $branch));
+        $this->assertSame('spt_cancelled', DB::table('ra_sales')->value('status'));
+    }
+
+    public function test_price_grid_follows_spt_brand_then_device_adds_parts_and_fills_empty_till_prices(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $branch = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Main', 'is_active' => true] + $now);
+        $phone = DB::table('ra_device_types')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Phone'] + $now);
+        $tablet = DB::table('ra_device_types')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'Tablet'] + $now);
+        $b1 = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $this->spt, 'device_type_id' => $phone, 'name' => 'Apple'] + $now);
+        $b2 = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $this->spt, 'device_type_id' => $tablet, 'name' => 'Apple'] + $now);
+        $s1 = DB::table('ra_device_series')->insertGetId(['ra_shop_id' => $this->spt, 'device_brand_id' => $b1, 'name' => 'iPhone']);
+        $s2 = DB::table('ra_device_series')->insertGetId(['ra_shop_id' => $this->spt, 'device_brand_id' => $b2, 'name' => 'iPad']);
+        $m1 = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $this->spt, 'device_type_id' => $phone, 'device_brand_id' => $b1, 'series_id' => $s1, 'device_type' => 'Phone', 'brand' => 'Apple', 'model' => 'iPhone 15', 'active' => 1] + $now);
+        DB::table('ra_catalog_devices')->insert(['ra_shop_id' => $this->spt, 'device_type_id' => $tablet, 'device_brand_id' => $b2, 'series_id' => $s2, 'device_type' => 'Tablet', 'brand' => 'Apple', 'model' => 'iPad Air 5', 'active' => 1] + $now);
+        $list = DB::table('ra_price_lists')->insertGetId(['ra_shop_id' => $this->spt, 'name' => 'RETAIL', 'basis' => 'retail', 'adjust_bps' => 0, 'rounding' => 'none', 'active' => true] + $now);
+
+        $this->actingAs($this->owner)->get(route('ra.price-grid', ['brand' => 'apple', 'device' => 'iphone']))->assertOk()->assertSee('iPhone 15')->assertDontSee('iPad Air 5');
+        $this->actingAs($this->owner)->get(route('ra.price-grid', ['brand' => 'apple', 'device' => 'ipad']))->assertOk()->assertSee('iPad Air 5')->assertDontSee('iPhone 15');
+
+        // Add a part: POS only (no SPT call), stock goes in through a stock movement, a duplicate SKU is refused.
+        Http::fake(['*' => Http::response([], 500)]);
+        $this->actingAs($this->owner)->post(route('ra.price-grid.add'), ['device_id' => $m1, 'part' => 'Battery', 'sku' => 'SMP-BAT-15', 'category' => 'Parts', 'price' => '', 'stock' => 3])->assertRedirect()->assertSessionHas('message');
+        $new = DB::table('ra_products')->where('ra_shop_id', $this->spt)->where('sku', 'SMP-BAT-15')->first();
+        $this->assertSame(['iPhone 15 Battery', 0], [$new->name, (int) $new->price_pence]);
+        $this->assertSame($m1, (int) DB::table('ra_catalog_product_details')->where('product_id', $new->id)->value('device_id'));
+        $this->assertSame(3, (int) DB::table('ra_stocks')->where('ra_product_id', $new->id)->where('ra_branch_id', $branch)->value('quantity'));
+        Http::assertNothingSent();
+        $this->actingAs($this->owner)->post(route('ra.price-grid.add'), ['device_id' => $m1, 'part' => 'Battery', 'sku' => 'smp-bat-15', 'category' => 'Parts'])->assertSessionHas('error');
+        $this->actingAs($this->otherOwner)->post(route('ra.price-grid.add'), ['device_id' => $m1, 'part' => 'X', 'sku' => 'O-1', 'category' => 'Parts'])->assertNotFound();
+
+        // Empty filter and fill from a list: only £0.00 till prices that have a list price change.
+        $this->actingAs($this->owner)->get(route('ra.price-grid', ['brand' => 'apple', 'device' => 'iphone', 'empty' => 1]))->assertOk()->assertSee('iPhone 15')->assertSee('have a £0.00 till price', false);
+        $priced = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->spt, 'sku' => 'SMP-OK', 'name' => 'iPhone 15 Screen', 'category' => 'Display', 'price_pence' => 8000] + $now);
+        DB::table('ra_price_list_items')->insert([['ra_shop_id' => $this->spt, 'price_list_id' => $list, 'ra_product_id' => $new->id, 'price_pence' => 2500] + $now, ['ra_shop_id' => $this->spt, 'price_list_id' => $list, 'ra_product_id' => $priced, 'price_pence' => 1] + $now]);
+        $this->actingAs($this->manager())->post(route('ra.price-grid.fill'), ['list_id' => $list, 'confirm' => 1])->assertForbidden();
+        $this->actingAs($this->owner)->post(route('ra.price-grid.fill'), ['list_id' => $list])->assertSessionHasErrors('confirm');
+        $this->actingAs($this->owner)->post(route('ra.price-grid.fill'), ['list_id' => $list, 'confirm' => 1])->assertStatus(302)->assertSessionHasNoErrors()->assertSessionHas('message');
+        $this->assertSame([2500, 8000], [(int) DB::table('ra_products')->where('id', $new->id)->value('price_pence'), (int) DB::table('ra_products')->where('id', $priced)->value('price_pence')]);
+    }
+
+    private function manager(): User
+    {
+        return User::query()->forceCreate(['name' => 'sptmanager', 'email' => 'sptmanager@example.test', 'password' => bcrypt('x'), 'ra_role' => 'manager', 'ra_status' => 'active', 'ra_shop_id' => $this->spt]);
+    }
 }

@@ -156,6 +156,7 @@ class RaSptSync
                 }
             }
             if (!$dry) {
+                try { $c += $this->orders($shop, $branch); } catch (\Throwable $e) { Log::warning('SPT order import failed', ['reason' => mb_substr($e->getMessage(), 0, 80)]); }
                 Cache::forever('ra_spt:v', (int) Cache::get('ra_spt:v', 1) + 1);
                 if (array_sum(array_diff_key($c, ['checked' => 1])) > 0) DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $actor ?: null, 'action' => 'spt.sync', 'details' => json_encode($c), 'created_at' => now(), 'updated_at' => now()]);
             }
@@ -166,6 +167,55 @@ class RaSptSync
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Paid SPT app orders become POS sales (payment method "spt_app"), linked so each is recorded once. Stock is not
+     * moved here: the order already lowered SPT's stock and the stock sync brings that into the POS. An order cancelled
+     * in SPT after it was recorded marks its sale "spt_cancelled", which keeps it out of the sales totals.
+     */
+    public function orders(int $shop, int $branch): array
+    {
+        $c = ['orders_in' => 0, 'orders_cancelled' => 0];
+        if (!$branch) return $c;
+        $json = $this->spt->fresh('/orders');
+        if ($json === null) return $c;
+        $linked = DB::table('ra_switch_links')->where('ra_shop_id', $shop)->where('source_system', RaSptImport::SOURCE)->where('kind', 'order')->pluck('local_id', 'source_id')->all();
+        $products = DB::table('ra_switch_links')->where('ra_shop_id', $shop)->where('source_system', RaSptImport::SOURCE)->where('kind', 'product')->pluck('local_id', 'source_id')->all();
+        $customers = DB::table('ra_switch_links')->where('ra_shop_id', $shop)->where('source_system', RaSptImport::SOURCE)->where('kind', 'customer')->pluck('local_id', 'source_id')->all();
+        foreach (RaSptDashboard::listFrom($json) as $o) {
+            $id = is_array($o) && is_string($o['_id'] ?? null) && preg_match('/^[a-f0-9]{24}$/', $o['_id']) ? $o['_id'] : null;
+            if (!$id) continue;
+            if (isset($linked[$id])) {
+                if (($o['orderStatus'] ?? '') === 'cancelled' && DB::table('ra_sales')->where('ra_shop_id', $shop)->where('id', $linked[$id])->where('status', 'completed')->update(['status' => 'spt_cancelled', 'updated_at' => now()])) $c['orders_cancelled']++;
+                continue;
+            }
+            if (($o['paymentStatus'] ?? '') !== 'paid' || ($o['orderStatus'] ?? '') === 'cancelled') continue;
+            $total = (int) round(max(0, (float) ($o['total'] ?? 0)) * 100);
+            $when = null;
+            foreach (['paidAt', 'createdAt'] as $k) if (is_string($o[$k] ?? null) && strtotime($o[$k])) { $when = \Illuminate\Support\Carbon::parse($o[$k])->utc(); break; }
+            $when ??= now();
+            $user = $o['user'] ?? null; $user = is_array($user) ? ($user['_id'] ?? null) : $user;
+            DB::transaction(function () use ($shop, $branch, $o, $id, $total, $when, $user, $products, $customers, &$c) {
+                if (DB::table('ra_switch_links')->where('ra_shop_id', $shop)->where('source_system', RaSptImport::SOURCE)->where('kind', 'order')->where('source_id', $id)->lockForUpdate()->exists()) return;
+                $vat = (int) round($total * 2000 / 12000);
+                $sale = DB::table('ra_sales')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_customer_id' => is_string($user) ? ($customers[$user] ?? null) : null,
+                    'user_id' => null, 'subtotal_pence' => $total - $vat, 'vat_pence' => $vat, 'total_pence' => $total, 'paid_pence' => $total, 'change_pence' => 0, 'tendered_pence' => $total,
+                    'payment_method' => 'spt_app', 'status' => 'completed', 'created_at' => $when, 'updated_at' => now()]);
+                foreach ((array) ($o['items'] ?? []) as $it) {
+                    $pid = is_array($it) && is_string($it['productId'] ?? null) ? ($products[$it['productId']] ?? null) : null;
+                    if (!$pid) continue;
+                    $p = DB::table('ra_products')->where('id', $pid)->first(['name', 'sku', 'vat_bps']);
+                    $qty = max(1, (int) ($it['quantity'] ?? 1)); $unit = (int) round(max(0, (float) ($it['price'] ?? 0)) * 100); $line = $unit * $qty; $rate = (int) ($p->vat_bps ?? 2000);
+                    DB::table('ra_sale_lines')->insert(['ra_sale_id' => $sale, 'ra_product_id' => $pid, 'product_name' => mb_substr((string) ($it['name'] ?? $p->name), 0, 180), 'sku' => mb_substr((string) $p->sku, 0, 100),
+                        'quantity' => $qty, 'unit_pence' => $unit, 'line_pence' => $line, 'vat_bps' => $rate, 'vat_pence' => (int) round($line * $rate / (10000 + $rate)), 'created_at' => $when, 'updated_at' => now()]);
+                }
+                DB::table('ra_payments')->insert(['ra_sale_id' => $sale, 'method' => 'spt_app', 'amount_pence' => $total, 'created_at' => $when, 'updated_at' => now()]);
+                DB::table('ra_switch_links')->insert(['ra_shop_id' => $shop, 'source_system' => RaSptImport::SOURCE, 'kind' => 'order', 'source_id' => $id, 'local_id' => $sale, 'created_at' => now(), 'updated_at' => now()]);
+                $c['orders_in']++;
+            });
+        }
+        return $c;
     }
 
     /** A person decides for a product that waits: keep the POS values or SPT's. The next run then copies them across. */
