@@ -223,3 +223,12 @@ Rollback:
   `RA_SPT_SYNC_APP_PRICES` stays off (SPT notifies app users on App price changes).
 - Tests: full suite 2492 passed. Rollback: `RA_SPT_SYNC_ENABLED=false`; copy undo on the copy page while unused.
 - Open: SPT staff logins (owner to supply names/roles/emails); App price sync decision.
+
+## 18 Dec 2026: trial starts on delivery (Super Admin delivered date)
+- Owner request (18 Dec, voice): no payment until the shop is delivered to the customer and they start using it; the trial starts on the delivery day. He said yes to a delivered date per shop in Super Admin.
+- Switch `RA_TRIAL_START_ON_DELIVERY` (off). When on, every new shop's plan is created waiting for delivery: nothing is collected or retried, no trial countdown runs, and the shop's website is never taken offline for payment.
+- Super Admin → Commissions & billing → "Shop delivery and trial start" (`/admin/billing/delivery`): Mark delivered (today or earlier) recounts every plan date from that day with the numbers the owner accepted (30-day schedule: day 8 collection, day 30 trial end; monthly plans: free month from delivery). "Hold until delivered" puts an existing shop on hold while nothing has been paid on it.
+- Unchanged after delivery: failed payments and retries, Paid offline, cancelling and refunds. A held plan keeps waiting even if the switch is turned off.
+- Owner pages (welcome, Plan and billing, Manage Subscriptions), the welcome email and the payment step say the trial starts on delivery. The payment-step terms wording while on is version 2026-12-18 and needs the owner's approval before the switch goes on. The public signup and pricing pages still show signup-day dates.
+- Tests: RaShopDeliveryTest 12; full suite 2500 passed.
+- Rollback: `RA_TRIAL_START_ON_DELIVERY=false` (held plans still wait; mark them delivered or revert); the migration's down() drops the four new columns.

@@ -274,7 +274,9 @@ final class RaTrialSignup
                 'payment_gateway' => $s->payment_gateway, 'payment_mode' => self::modeOf((string) $s->payment_gateway),
                 'payment_method_ref' => $s->payment_method_ref, 'payment_method_label' => $s->payment_method_label]
                 + (Schema::hasColumn('ra_shop_plans', 'payment_customer_ref') ? ['payment_customer_ref' => $s->payment_customer_ref ?? null] : [])
-                + (Schema::hasColumn('ra_shop_plans', 'paid_offline') ? ['paid_offline' => (bool) ($s->paid_offline ?? false)] : []) + [
+                + (Schema::hasColumn('ra_shop_plans', 'paid_offline') ? ['paid_offline' => (bool) ($s->paid_offline ?? false)] : [])
+                // Owner, 18 Dec 2026: no payment and no trial countdown until a Super Admin sets the delivered date.
+                + (RaShopDelivery::enabled() ? ['awaiting_delivery' => true] : []) + [
                 'terms_version' => $s->terms_version, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('ra_trial_signups')->where('id', $s->id)->update(['status' => 'provisioned', 'ra_shop_id' => $shop->id, 'user_id' => $user->id,
                 'provisioned_at' => now(), 'verify_token_hash' => null, 'updated_at' => now()]);
@@ -311,6 +313,14 @@ final class RaTrialSignup
         if (!$claimed) return;
         $first = CarbonImmutable::parse($signup->first_charge_on)->format('j F Y');
         $price = '£'.number_format($signup->monthly_pence / 100, 2);
+        if ($signup->ra_shop_id && RaShopDelivery::shopAwaiting((int) $signup->ra_shop_id)) {
+            // Dates are only known once the shop is delivered, so none are given here.
+            $this->mail($signup->email, 'Welcome to Repair Access',
+                "Hello {$signup->owner_name},\n\n{$signup->shop_name} has been created. Sign in at ".route('ra.login')." with this email.\n\n"
+                ."Your free trial starts on the day Repair Access delivers your shop to you. Nothing is charged before then, "
+                ."and your Plan and billing page will show your trial and payment dates from that day.\n");
+            return;
+        }
         if ((bool) ($signup->paid_offline ?? false)) {
             $this->mail($signup->email, 'Welcome to Repair Access',
                 "Hello {$signup->owner_name},\n\n{$signup->shop_name} is ready. Sign in at ".route('ra.login')." with this email.\n\n"

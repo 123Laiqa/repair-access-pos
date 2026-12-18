@@ -24,7 +24,7 @@ class RaPlanController extends Controller
     {
         [$u, $plan] = $this->owner($r);
         return response()->view('ra.settings.plan', ['plan' => $plan, 'charges' => $this->billing->charges((int) $u->ra_shop_id),
-            'nextOn' => $plan->cancelled_at ? null : RaTrialBilling::dueOn($plan), 'trialEnds' => CarbonImmutable::parse($plan->trial_ends_on),
+            'nextOn' => $plan->cancelled_at || \App\Services\RaShopDelivery::awaiting($plan) ? null : RaTrialBilling::dueOn($plan), 'trialEnds' => CarbonImmutable::parse($plan->trial_ends_on),
             'price' => '£'.number_format($plan->monthly_pence / 100, 2), 'canCard' => str_starts_with((string) $plan->payment_gateway, 'stripe_') && !$plan->cancelled_at,
         ])->header('Cache-Control', 'no-store');
     }

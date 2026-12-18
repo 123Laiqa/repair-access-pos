@@ -10,7 +10,12 @@
     <dl class="summary">
         <dt>Shop</dt><dd>{{ $signup->shop_name }}</dd>
         <dt>Plan</dt><dd>Repair Access POS, {{ $price }} a month</dd>
-        @if($adv)
+        @if($adv && \App\Services\RaShopDelivery::enabled())
+        <dt>Free trial</dt><dd id="trial-on-delivery">30 days, starting on the day Repair Access delivers your shop to you. Nothing is charged before then.</dd>
+        <dt>Cancel for free</dt><dd>In the first 7 days of your trial: nothing is charged</dd>
+        <dt>First payment</dt><dd id="first-charge">{{ $price }} on day 8 of your trial, in advance for days 31 to 60. Refunded if you cancel by day 30.</dd>
+        <dt>After that</dt><dd>{{ $price }} for each 30 days, collected 10 days before each period. 30 days' notice to cancel.</dd>
+        @elseif($adv)
         <dt>Free trial</dt><dd>Today until {{ $adv['trial_end']->format('l j F Y') }}</dd>
         <dt>Cancel for free</dt><dd>Until {{ $adv['no_charge_until']->format('l j F Y') }}: nothing is charged</dd>
         <dt>First payment</dt><dd id="first-charge">{{ $price }} on {{ $adv['first_collect']->format('l j F Y') }}, in advance for {{ $adv['first_period_start']->format('j F Y') }} to {{ $adv['first_period_end']->format('j F Y') }}. Refunded if you cancel by {{ $adv['trial_end']->format('j F Y') }}.</dd>
