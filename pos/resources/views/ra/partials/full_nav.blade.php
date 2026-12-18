@@ -260,6 +260,10 @@
                 @if(Route::has('ra.price-grid') && \App\Http\Controllers\RaPriceGridController::allowed(auth()->user()))
                     <a href="{{ route('ra.price-grid') }}" class="nav-link {{ request()->routeIs('ra.price-grid*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Price grid</a>
                 @endif
+                @if(Route::has('ra.grid.repairs') && \App\Http\Controllers\RaDevicePriceGridController::allowed(auth()->user()))
+                    <a href="{{ route('ra.grid.repairs') }}" class="nav-link {{ request()->routeIs('ra.grid.repairs*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Repair prices grid</a>
+                    <a href="{{ route('ra.grid.devices') }}" class="nav-link {{ request()->routeIs('ra.grid.devices*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Device buy and sell prices</a>
+                @endif
                 @if(auth()->user()->ra_role === 'owner' && !\App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-trade') && Route::has('ra.trade.jobs'))
                     <div class="nav-label">Trade Repairs</div>
                     <a href="{{ route('ra.trade.jobs') }}" class="nav-link {{ request()->routeIs('ra.trade.jobs*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Trade jobs (history)</a>

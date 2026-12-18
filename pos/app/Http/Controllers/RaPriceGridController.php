@@ -37,12 +37,13 @@ class RaPriceGridController extends Controller
         return $part !== '' ? mb_substr($part, 0, 60) : (trim((string) $category) !== '' ? ucfirst((string) $category) : 'Item');
     }
 
-    public function index(Request $r)
+    /**
+     * Same order as SPT admin: pick a brand, then one of its devices (iPhone, iPad, MacBook...). Only that device's
+     * models are shown, never every Apple model mixed together. Brands with the same name under different device
+     * types count as one brand here. Shared by the parts, repair and device price grids.
+     */
+    public static function deviceFilter(Request $r, int $shop): array
     {
-        $shop = $this->shop($r);
-        // Same order as SPT admin: pick a brand, then one of its devices (iPhone, iPad, MacBook...). Only that device's
-        // models are shown, never every Apple model mixed together. Brands with the same name under different device
-        // types count as one brand here.
         $brandRows = DB::table('ra_device_brands')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']);
         $brands = $brandRows->groupBy(fn ($b) => mb_strtolower(trim($b->name)))->map(fn ($g) => $g->first()->name);
         $brandKey = mb_strtolower(trim((string) $r->query('brand', '')));
@@ -58,6 +59,21 @@ class RaPriceGridController extends Controller
         $seriesKey = mb_strtolower(trim((string) $r->query('device', '')));
         if (!$series->has($seriesKey)) $seriesKey = (string) $series->keys()->first();
         $seriesIds = $series[$seriesKey]['ids'] ?? [];
+        return compact('brands', 'brandKey', 'brand', 'brandIds', 'series', 'seriesKey', 'seriesIds');
+    }
+
+    /** Models for the chosen brand and device, with an optional name search. */
+    public static function modelQuery(int $shop, array $f, string $q = '')
+    {
+        return DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->whereIn('device_brand_id', $f['brandIds'] ?: [0])
+            ->when($f['series']->isNotEmpty(), fn ($w) => $f['seriesKey'] === '__other' ? $w->whereNull('series_id') : $w->whereIn('series_id', $f['seriesIds'] ?: [0]))
+            ->when($q !== '', fn ($w) => $w->where('model', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%'));
+    }
+
+    public function index(Request $r)
+    {
+        $shop = $this->shop($r);
+        extract(self::deviceFilter($r, $shop));
         $types = collect($brands);
         $lists = Schema::hasTable('ra_price_lists') ? DB::table('ra_price_lists')->where('ra_shop_id', $shop)->where('active', true)->orderBy('name')->pluck('name', 'id') : collect();
         $mode = (string) $r->query('show', 'till');

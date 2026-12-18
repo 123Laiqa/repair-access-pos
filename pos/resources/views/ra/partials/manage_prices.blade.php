@@ -7,6 +7,12 @@
         'trade' => ['Manage Trade Repair Prices', 'ra.trade.mine', []],
         'accessories' => ['Manage Accessory Prices', 'ra.accessory.manage', []],
     ];
+    // Owner, 18 Dec 2026: repair and device prices open in the price grid view.
+    if (\App\Http\Controllers\RaDevicePriceGridController::allowed(auth()->user())) {
+        $map['repair'] = ['Manage Repair Prices', 'ra.grid.repairs', []];
+        $map['buyback'] = ['Manage Buyback Prices', 'ra.grid.devices', ['tab' => 'buy']];
+        $map['sale'] = ['Manage Sale Prices', 'ra.grid.devices', ['tab' => 'sell']];
+    }
     [$label, $route, $params] = $map[$context] ?? [null, null, []];
 @endphp
 {{-- POS-04: one context-specific price shortcut. Opens in a new tab so the current branch, basket or booking is kept. --}}
