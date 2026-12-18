@@ -13,6 +13,10 @@
 <p><label>Hours after collection <input type="number" name="delay_hours" min="0" max="72" value="{{ $settings->delay_hours }}"></label></p>
 <p><label>Review link (optional) <input type="url" name="review_url" value="{{ $settings->review_url }}" maxlength="255" style="width:100%" placeholder="https://g.page/r/..."></label></p>
 <p class="muted">Link used now: {{ $linkNow ?? 'none set. Add one here or a Google place ID in Google Business settings.' }}</p>
+@if(\App\Services\RaRepairAftercare::trustpilotOn())
+<p><label>Trustpilot invitation address (optional) <input type="email" name="trustpilot_bcc" value="{{ $settings->trustpilot_bcc ?? '' }}" maxlength="191" style="width:100%" placeholder="yourshop.co.uk+abc123@invite.trustpilot.com"></label></p>
+<p class="muted">From Trustpilot Business: Get reviews, Automatic Feedback Service. When set, email review requests are also copied to Trustpilot, and Trustpilot sends the customer its own review invitation.</p>
+@endif
 <button class="btn primary" type="submit">Save</button></form></div>
 <div class="card"><h2>Recent requests</h2>
 <table><thead><tr><th>Repair</th><th>Device</th><th>By</th><th>Status</th><th>When</th></tr></thead><tbody>

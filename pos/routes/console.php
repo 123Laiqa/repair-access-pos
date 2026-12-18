@@ -267,3 +267,10 @@ Artisan::command('ra:shipstation-sync', function () {
     $this->info("Tracking added {$c['tracked']}, shipped {$c['shipped']}, unmatched {$c['unmatched']}.");
 })->purpose('Bring ShipStation tracking numbers onto matching web orders');
 \Illuminate\Support\Facades\Schedule::command('ra:shipstation-sync')->everyThirtyMinutes()->withoutOverlapping();
+
+// Klaviyo list sync (RA_KLAVIYO, off by default): does nothing while the switch is off.
+Artisan::command('ra:klaviyo-sync', function () {
+    $c = \App\Services\Connections\RaKlaviyo::sync();
+    $this->info("Added {$c['added']}, unsubscribed there {$c['unsubscribed_there']}, unsubscribed here {$c['unsubscribed_here']}, failed {$c['failed']}");
+})->purpose('Send newsletter subscribers to connected Klaviyo lists and bring unsubscribes back');
+\Illuminate\Support\Facades\Schedule::command('ra:klaviyo-sync')->everyFifteenMinutes()->withoutOverlapping();

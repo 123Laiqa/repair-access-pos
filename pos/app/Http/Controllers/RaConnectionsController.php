@@ -127,6 +127,41 @@ class RaConnectionsController extends Controller
         return redirect()->route('ra.woocommerce')->with('status', $msg);
     }
 
+    public function klaviyo(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaKlaviyo::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $c = \App\Services\Connections\RaKlaviyo::connection((int) $u->ra_shop_id);
+        $counts = DB::table('ra_newsletter_subscribers')->where('ra_shop_id', $u->ra_shop_id)->selectRaw('status, count(*) n')->groupBy('status')->pluck('n', 'status');
+        $waiting = DB::table('ra_newsletter_subscribers')->where('ra_shop_id', $u->ra_shop_id)->where(fn ($q) => $q->whereNull('klaviyo_status')->orWhereColumn('klaviyo_status', '!=', 'status'))->count();
+        return view('ra.connections.klaviyo', compact('c', 'counts', 'waiting'));
+    }
+
+    public function klaviyoSave(Request $r)
+    {
+        abort_unless(\App\Services\Connections\RaKlaviyo::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['api_key' => 'nullable|string|max:80', 'list_id' => 'required|string|max:20']);
+        \App\Services\Connections\RaKlaviyo::save((int) $u->ra_shop_id, (int) $u->id, $d['api_key'] ?? null, $d['list_id']);
+        return redirect()->route('ra.klaviyo')->with('status', 'Saved. Use Start syncing when you are ready.');
+    }
+
+    public function klaviyoAction(Request $r, string $action)
+    {
+        abort_unless(\App\Services\Connections\RaKlaviyo::available(), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $shop = (int) $u->ra_shop_id;
+        $msg = match ($action) {
+            'start' => (\App\Services\Connections\RaKlaviyo::setActive($shop, (int) $u->id, true) ?? 'Syncing started.'),
+            'pause' => (\App\Services\Connections\RaKlaviyo::setActive($shop, (int) $u->id, false) ?? 'Syncing paused.'),
+            'sync' => (function () use ($shop) { $c = \App\Services\Connections\RaKlaviyo::sync($shop);
+                return "Added {$c['added']}, unsubscribed in Klaviyo {$c['unsubscribed_there']}, unsubscribed here from Klaviyo {$c['unsubscribed_here']}, failed {$c['failed']}."; })(),
+            'disconnect' => (\App\Services\Connections\RaKlaviyo::disconnect($shop, (int) $u->id) ?? 'Disconnected. The key is deleted from Repair Access.'),
+            default => abort(404),
+        };
+        return redirect()->route('ra.klaviyo')->with('status', $msg);
+    }
+
     public function mailchimp(Request $r)
     {
         abort_unless(\App\Services\Connections\RaMailchimp::available(), 403);
@@ -220,5 +255,32 @@ class RaConnectionsController extends Controller
         DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'paypal.saved',
             'details' => json_encode(['sandbox' => $row['sandbox'], 'enabled' => $row['enabled']]), 'created_at' => now(), 'updated_at' => now()]);
         return redirect()->route('ra.paypal')->with('status', $row['enabled'] ? 'Saved. Customers now see "Pay with PayPal" on payment links.' : 'Saved. PayPal is not offered to customers until you tick "Offer PayPal".');
+    }
+
+    public function payLater(Request $r, string $provider)
+    {
+        abort_unless(\App\Services\RepairPay\PayLaterSettings::on($provider), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $s = \App\Services\RepairPay\PayLaterSettings::row((int) $u->ra_shop_id, $provider);
+        $name = \App\Services\RepairPay\PayLaterSettings::PROVIDERS[$provider];
+        return view('ra.connections.pay_later', compact('s', 'provider', 'name'));
+    }
+
+    public function payLaterSave(Request $r, string $provider)
+    {
+        abort_unless(\App\Services\RepairPay\PayLaterSettings::on($provider), 403);
+        $u = $this->shopUser($r, ['owner']);
+        $d = $r->validate(['account_id' => 'required|string|max:120|regex:/^[A-Za-z0-9_.:-]{3,120}$/', 'secret' => 'nullable|string|max:200|regex:/^[\x21-\x7E]{8,200}$/',
+            'sandbox' => 'nullable|boolean', 'enabled' => 'nullable|boolean']);
+        $old = \App\Services\RepairPay\PayLaterSettings::row((int) $u->ra_shop_id, $provider);
+        if (empty($d['secret']) && !$old) return back()->withErrors(['secret' => 'Paste the secret from your '.\App\Services\RepairPay\PayLaterSettings::PROVIDERS[$provider].' account.']);
+        $row = ['account_id' => $d['account_id'], 'sandbox' => $r->boolean('sandbox'), 'enabled' => $r->boolean('enabled'), 'updated_by' => $u->id, 'updated_at' => now()]
+            + (!empty($d['secret']) ? ['secret_encrypted' => \Illuminate\Support\Facades\Crypt::encryptString($d['secret'])] : []);
+        // Check the account before saving, so a wrong key never reaches a customer.
+        \App\Services\RepairPay\PayLaterSettings::check($provider, (object) ($row + ['secret_encrypted' => $row['secret_encrypted'] ?? $old->secret_encrypted]));
+        DB::table('ra_pay_later_settings')->updateOrInsert(['ra_shop_id' => $u->ra_shop_id, 'provider' => $provider], $row + ['checked_at' => now()] + ($old ? [] : ['created_at' => now()]));
+        DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => $provider.'.saved',
+            'details' => json_encode(['sandbox' => $row['sandbox'], 'enabled' => $row['enabled']]), 'created_at' => now(), 'updated_at' => now()]);
+        return redirect()->route('ra.pay-later', $provider)->with('status', $row['enabled'] ? 'Saved. Customers now see this option on payment links.' : 'Saved. Customers don\'t see it until you tick "Offer on payment links".');
     }
 }

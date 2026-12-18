@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Services\RepairPay\{FakeRepairPayGateway, PayPalRepairPayGateway, RepairPayGateway, StripeRepairPayGateway};
+use App\Services\RepairPay\{ClearpayRepairPayGateway, FakeRepairPayGateway, KlarnaRepairPayGateway, PayLaterSettings, PayPalRepairPayGateway, RepairPayGateway, StripeRepairPayGateway};
 use Illuminate\Support\Facades\{Crypt, DB, Schema};
 use Illuminate\Support\Str;
 
@@ -22,9 +22,21 @@ final class RaRepairPayLinks
         return Schema::hasTable('ra_paypal_settings') && PayPalRepairPayGateway::settings($shop) !== null;
     }
 
+    /** Ways to pay offered next to card for this shop: method => button text. Each needs its switch and the shop's own account. */
+    public static function extraMethods(int $shop): array
+    {
+        $m = [];
+        if (self::paypalFor($shop)) $m['paypal'] = 'Pay with PayPal';
+        if (PayLaterSettings::offered($shop, 'klarna')) $m['klarna'] = 'Pay later with Klarna';
+        if (PayLaterSettings::offered($shop, 'clearpay')) $m['clearpay'] = 'Pay in 4 with Clearpay';
+        return $m;
+    }
+
     public static function gateway(?string $name = null): RepairPayGateway
     {
         if ($name === 'paypal') return new PayPalRepairPayGateway();
+        if ($name === 'klarna') return new KlarnaRepairPayGateway();
+        if ($name === 'clearpay') return new ClearpayRepairPayGateway();
         return config('ra_customer_comms.pay_gateway') === 'stripe'
             ? app(StripeRepairPayGateway::class) : new FakeRepairPayGateway();
     }
@@ -73,14 +85,14 @@ final class RaRepairPayLinks
     /** Customer pressed Pay. Returns the gateway's checkout address. */
     public static function start(object $link, string $token, string $method = 'card'): string
     {
-        if ($method === 'paypal') abort_unless(self::paypalFor((int) $link->ra_shop_id), 404);
+        if ($method !== 'card') abort_unless(isset(self::extraMethods((int) $link->ra_shop_id)[$method]), 404);
         $claimed = DB::transaction(function () use ($link) {
             $row = DB::table(self::TABLE)->where('id', $link->id)->lockForUpdate()->first();
             abort_unless($row && in_array($row->status, ['open', 'paying'], true) && $row->expires_at > now(), 410, 'This payment link is no longer open.');
             DB::table(self::TABLE)->where('id', $row->id)->update(['status' => 'paying', 'updated_at' => now()]);
             return DB::table(self::TABLE)->where('id', $row->id)->first();
         }, 3);
-        $gateway = self::gateway($method === 'paypal' ? 'paypal' : null);
+        $gateway = self::gateway($method === 'card' ? null : $method);
         $session = $gateway->start($claimed, route('ra.public.pay.done', $token), route('ra.public.pay', $token));
         DB::table(self::TABLE)->where('id', $link->id)->update(['gateway' => $gateway->name(), 'gateway_session_id' => $session['session_id'], 'updated_at' => now()]);
         return $session['redirect_url'];
@@ -92,7 +104,7 @@ final class RaRepairPayLinks
         $link = DB::table(self::TABLE)->where('id', $link->id)->first();
         if ($link->status === 'paid') return 'paid';
         if ($link->status !== 'paying' || !$link->gateway_session_id) return $link->status;
-        $result = self::gateway($link->gateway === 'paypal' ? 'paypal' : null)->verify($link);
+        $result = self::gateway(in_array($link->gateway, ['paypal', 'klarna', 'clearpay'], true) ? $link->gateway : null)->verify($link);
         if (!$result['paid']) return 'paying';
         return DB::transaction(function () use ($link, $result) {
             $row = DB::table(self::TABLE)->where('id', $link->id)->lockForUpdate()->first();

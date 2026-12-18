@@ -8,6 +8,6 @@
 @else
 <form method="POST" action="{{ route('ra.public.pay.start', $token) }}">@csrf<button class="btn primary" type="submit">Pay £{{ number_format($link->amount_pence/100,2) }}</button></form>
 <p class="muted">You’ll pay securely with your card on the next page.</p>
-@if($paypal ?? false)<form method="POST" action="{{ route('ra.public.pay.start', $token) }}">@csrf<input type="hidden" name="method" value="paypal"><button class="btn soft" type="submit">Pay with PayPal</button></form>@endif
+@foreach(($methods ?? []) as $m => $label)<form method="POST" action="{{ route('ra.public.pay.start', $token) }}">@csrf<input type="hidden" name="method" value="{{ $m }}"><button class="btn soft" type="submit">{{ $label }}</button></form>@endforeach
 @endif</div>
 @endsection

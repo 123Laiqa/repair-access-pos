@@ -34,8 +34,8 @@ final class RaIntegrationsDirectory
                 ['Dojo', $state(true, $on('ra_dojo.enabled')), 'Dojo (Paymentsense) Pay at Counter terminals.', 'ra.terminals'],
                 ['Square Terminal', $state(true, $on('ra_square.terminal_enabled')), 'Square Terminal at the till, paid into your own Square account.', 'ra.terminals'],
                 ['PayPal', $state(true, $on('ra_paypal.enabled')), 'Customers can pay repair payment links with PayPal.', $on('ra_paypal.enabled') ? 'ra.paypal' : null],
-                ['Klarna', 'soon', 'Pay in instalments online.', null],
-                ['Clearpay', 'soon', 'Pay in instalments online.', null],
+                ['Klarna', $state(true, $on('ra_pay_later.klarna.enabled')), 'Pay later on repair payment links.', $on('ra_pay_later.klarna.enabled') ? ['ra.pay-later', 'klarna'] : null],
+                ['Clearpay', $state(true, $on('ra_pay_later.clearpay.enabled')), 'Pay in 4 on repair payment links.', $on('ra_pay_later.clearpay.enabled') ? ['ra.pay-later', 'clearpay'] : null],
             ],
             'Messages and phone' => [
                 ['Twilio SMS', $state(true, $sms), 'Repair updates and links by text message.', null],
@@ -62,8 +62,8 @@ final class RaIntegrationsDirectory
             'Marketing and reviews' => [
                 ['Google reviews', $state(true, $on('ra_aftercare.reviews_enabled')), 'Ask customers for a Google review after collection.', null],
                 ['Mailchimp', $state(true, $on('ra_mailchimp.enabled')), 'Newsletter subscribers to your Mailchimp audience, unsubscribes both ways.', $on('ra_mailchimp.enabled') ? 'ra.mailchimp' : null],
-                ['Klaviyo', 'soon', 'Customer lists for email campaigns.', null],
-                ['Trustpilot', 'soon', 'Review invitations.', null],
+                ['Klaviyo', $state(true, $on('ra_klaviyo.enabled')), 'Newsletter subscribers to your Klaviyo list, unsubscribes both ways.', $on('ra_klaviyo.enabled') ? 'ra.klaviyo' : null],
+                ['Trustpilot', $state(true, (bool) config('ra_aftercare.trustpilot_enabled') && $on('ra_aftercare.reviews_enabled')), 'Trustpilot invitations with your review requests.', 'ra.aftercare.reviews'],
             ],
             'Sales channels' => [
                 ['WooCommerce', $state(true, $on('ra_connections.woocommerce_enabled')), 'Stock and orders with a WooCommerce shop.', 'ra.woocommerce'],
@@ -83,8 +83,11 @@ final class RaIntegrationsDirectory
             ],
         ];
         foreach ($g as &$items) {
-            $items = array_map(fn ($i) => ['name' => $i[0], 'state' => $i[1], 'note' => $i[2],
-                'url' => $i[1] === 'ready' && $i[3] && Route::has($i[3]) && $i[3] !== 'ra.integrations' ? route($i[3]) : null], $items);
+            $items = array_map(function ($i) {
+                [$name, $params] = is_array($i[3]) ? [$i[3][0], array_slice($i[3], 1)] : [$i[3], []];
+                return ['name' => $i[0], 'state' => $i[1], 'note' => $i[2],
+                    'url' => $i[1] === 'ready' && $name && Route::has($name) && $name !== 'ra.integrations' ? route($name, $params) : null];
+            }, $items);
         }
         return $g;
     }

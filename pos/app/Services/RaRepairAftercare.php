@@ -17,6 +17,7 @@ class RaRepairAftercare
     public static function passcodesOn(): bool { return (bool) config('ra_aftercare.passcodes_enabled') && Schema::hasTable('ra_repair_device_access'); }
     public static function waiversOn(): bool { return (bool) config('ra_aftercare.waivers_enabled') && Schema::hasTable('ra_repair_waivers'); }
     public static function reviewsOn(): bool { return (bool) config('ra_aftercare.reviews_enabled') && Schema::hasTable('ra_review_requests'); }
+    public static function trustpilotOn(): bool { return self::reviewsOn() && (bool) config('ra_aftercare.trustpilot_enabled') && Schema::hasColumn('ra_review_settings', 'trustpilot_bcc'); }
     public static function anyOn(): bool { return self::passcodesOn() || self::waiversOn() || self::reviewsOn(); }
 
     private static function audit(int $shop, ?int $user, string $action, array $details): void
@@ -177,8 +178,17 @@ class RaRepairAftercare
         if ($url && !preg_match('#^https://[^\s/]+\.[^\s]+$#i', $url)) throw ValidationException::withMessages(['review_url' => 'Use a full https:// link.']);
         $on = (bool) ($d['enabled'] ?? false);
         $old = DB::table('ra_review_settings')->where('ra_shop_id', $shop)->first();
+        $tp = [];
+        if (self::trustpilotOn()) {
+            $bcc = strtolower(trim((string) ($d['trustpilot_bcc'] ?? ''))) ?: null;
+            if ($bcc && (!filter_var($bcc, FILTER_VALIDATE_EMAIL) || !str_ends_with($bcc, '@invite.trustpilot.com'))) {
+                throw ValidationException::withMessages(['trustpilot_bcc' => 'Paste the invitation address from Trustpilot Business (it ends in @invite.trustpilot.com).']);
+            }
+            $tp = ['trustpilot_bcc' => $bcc];
+        }
         $values = ['enabled' => $on, 'channel' => in_array($d['channel'] ?? 'email', ['email', 'sms'], true) ? $d['channel'] : 'email',
             'delay_hours' => max(0, min(72, (int) ($d['delay_hours'] ?? 2))), 'review_url' => $url, 'updated_by' => $userId, 'updated_at' => now(),
+            ...$tp,
             'enabled_at' => $on ? (($old && $old->enabled && $old->enabled_at) ? $old->enabled_at : now()) : null];
         if ($old) DB::table('ra_review_settings')->where('id', $old->id)->update($values);
         else DB::table('ra_review_settings')->insert($values + ['ra_shop_id' => $shop, 'created_at' => now()]);
@@ -282,7 +292,12 @@ class RaRepairAftercare
             if (!$customer->email || !filter_var($customer->email, FILTER_VALIDATE_EMAIL)) { $skip('no_email'); $counts['skipped']++; continue; }
             $text = "Hi {$first},\n\nThanks for choosing {$shop->name} for your {$device} repair. If you were happy with it, would you leave us a quick Google review? It takes a minute and helps other people find us.\n\n{$url}\n\nThank you,\n{$shop->name}\n\nYou can stop review requests from us here: ".self::optOutUrl((int) $customer->id);
             try {
-                Mail::raw($text, fn ($m) => $m->to($customer->email)->subject("How was your repair at {$shop->name}?"));
+                $bcc = self::trustpilotOn() ? ($settings->trustpilot_bcc ?? null) : null;
+                Mail::raw($text, function ($m) use ($customer, $shop, $bcc, $repair) {
+                    $m->to($customer->email)->subject("How was your repair at {$shop->name}?");
+                    // Trustpilot reads the customer and the reference from the copy and sends its own invitation.
+                    if ($bcc) { $m->bcc($bcc); $m->getHeaders()->addTextHeader('X-Ra-Reference', 'RA-R'.$repair->id); }
+                });
                 DB::table('ra_review_requests')->where('id', $id)->update(['status' => 'sent', 'sent_at' => now(), 'updated_at' => now()]);
                 $counts['sent']++;
             } catch (\Throwable $e) {

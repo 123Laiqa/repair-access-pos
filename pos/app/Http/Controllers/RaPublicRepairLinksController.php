@@ -46,14 +46,14 @@ class RaPublicRepairLinksController extends Controller
         $link = RaRepairPayLinks::resolve($token);
         if (!$link) return $this->gone();
         $shop = \DB::table('ra_shops')->where('id', $link->ra_shop_id)->first(['name']);
-        return $this->page('ra.comms.public_pay', ['link' => $link, 'shop' => $shop, 'token' => $token, 'paypal' => RaRepairPayLinks::paypalFor((int) $link->ra_shop_id)]);
+        return $this->page('ra.comms.public_pay', ['link' => $link, 'shop' => $shop, 'token' => $token, 'methods' => RaRepairPayLinks::extraMethods((int) $link->ra_shop_id)]);
     }
 
     public function payStart(Request $r, string $token)
     {
         $link = RaRepairPayLinks::resolve($token);
         if (!$link) return $this->gone();
-        return redirect()->away(RaRepairPayLinks::start($link, $token, $r->input('method') === 'paypal' ? 'paypal' : 'card'));
+        return redirect()->away(RaRepairPayLinks::start($link, $token, in_array($r->input('method'), ['paypal', 'klarna', 'clearpay'], true) ? $r->input('method') : 'card'));
     }
 
     public function payDone(string $token)
@@ -62,6 +62,6 @@ class RaPublicRepairLinksController extends Controller
         if (!$link) return $this->gone();
         $status = RaRepairPayLinks::confirm($link);
         $shop = \DB::table('ra_shops')->where('id', $link->ra_shop_id)->first(['name']);
-        return $this->page('ra.comms.public_pay', ['link' => \DB::table('ra_repair_pay_links')->find($link->id), 'shop' => $shop, 'token' => $token, 'checked' => $status, 'paypal' => RaRepairPayLinks::paypalFor((int) $link->ra_shop_id)]);
+        return $this->page('ra.comms.public_pay', ['link' => \DB::table('ra_repair_pay_links')->find($link->id), 'shop' => $shop, 'token' => $token, 'checked' => $status, 'methods' => RaRepairPayLinks::extraMethods((int) $link->ra_shop_id)]);
     }
 }
