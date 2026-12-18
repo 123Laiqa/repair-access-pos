@@ -7,8 +7,9 @@ use RuntimeException;
 
 /**
  * WHM reseller API (API token auth). Works only inside cPanel accounts the reseller owns. Adds subdomains,
- * writes files into folders this application owns, and asks for certificates. It has no method that deletes an
- * account, edits the main domain's DNS zone or touches mail.
+ * writes files into folders this application owns, and asks for certificates. Since 18 Dec 2026 it can also list
+ * mailbox addresses and add a new mailbox (Business Email). It has no method that deletes an account, edits the main
+ * domain's DNS zone, or changes, reads or deletes an existing mailbox or its mail.
  *
  * Settings come from the server .env only: RA_WHM_HOST, RA_WHM_USER, RA_WHM_TOKEN. Never in Git or Drive.
  */
@@ -140,6 +141,26 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
             $kept[] = $row;
         }
         return $kept;
+    }
+
+    /** Lower-case addresses of the account's mailboxes on $domain (names only; no mail is read). */
+    public function mailboxes(string $user, string $domain): array
+    {
+        $out = [];
+        foreach ((array) $this->uapi(self::safeUser($user), 'Email', 'list_pops', ['regex' => '@'.preg_quote(strtolower($domain), '/').'$']) as $row) {
+            $email = strtolower((string) (is_array($row) ? ($row['email'] ?? '') : ''));
+            if (str_ends_with($email, '@'.strtolower($domain))) $out[] = $email;
+        }
+        return $out;
+    }
+
+    /** Adds one new mailbox. Never called for an address that already exists (the caller checks mailboxes() first). */
+    public function addMailbox(string $user, string $local, string $domain, string $password, int $quotaMb): void
+    {
+        if (!preg_match('/^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/', $local) || str_contains($local, '..')) throw new RuntimeException('Unexpected mailbox name.');
+        if (!preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $domain)) throw new RuntimeException('Unexpected mail domain.');
+        $this->uapi(self::safeUser($user), 'Email', 'add_pop', ['email' => $local, 'domain' => $domain, 'password' => $password,
+            'quota' => max(50, min(10240, $quotaMb)), 'send_welcome_email' => 0]);
     }
 
     public function subdomains(string $user): array

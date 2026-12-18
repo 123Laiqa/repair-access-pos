@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Starter menus for new shops (17 Dec brief, item 3).
  * A short flat sidebar: Retail gets Overview, Checkout, Repairs, Stock, Website Management, Marketing, Settings;
- * Trade gets Overview, Trade Orders, Stock, Website Management, Marketing, Settings.
+ * Trade gets Overview, Trade Orders, Stock, Website Management, Marketing, Settings. Mailbox (when Business Email is on)
+ * and Manage features (owner) sit just above Settings.
  * Stock, Trade Orders, Marketing and Settings open full-page lists built from the same full sidebar,
  * after the same role filter, so nobody sees a page they couldn't open before and no page is lost.
  */
@@ -137,6 +138,11 @@ class RaStarterMenus
         $items[] = ['stock', 'Stock', '▣', $route('ra.starter.section', ['section' => 'stock']), 'ra.starter.section'];
         if ($u->ra_role === 'owner') $items[] = ['website', 'Website Management', '⌘', $route('ra.website.hub'), 'ra.website.hub'];
         $items[] = ['marketing', 'Marketing', '✺', $route('ra.starter.section', ['section' => 'marketing']), 'ra.starter.section'];
+        // Owner, 18 Dec 2026: Mailbox and Manage features as their own sidebar buttons.
+        if (\App\Services\RaBusinessEmail::enabled() && app(\App\Services\RaBusinessEmail::class)->hasAny($u)) {
+            $items[] = ['mailbox', 'Mailbox', '✉', $route('ra.email.index'), 'ra.email.*'];
+        }
+        if ($u->ra_role === 'owner' && empty($u->ra_support_grant_id)) $items[] = ['features', 'Manage features', '☰', $route('ra.features.shop'), 'ra.features.*'];
         $items[] = ['settings', 'Settings', '⚙', $route('ra.starter.section', ['section' => 'settings']), 'ra.starter.section'];
 
         $out = [];

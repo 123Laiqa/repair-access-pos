@@ -12,6 +12,8 @@ Route::middleware('auth')->group(function () {
 // POS-03 destinations.
 Route::middleware('auth')->group(function () {
     Route::get('/pos/website-management', [\App\Http\Controllers\RaHubController::class, 'website'])->name('ra.website.hub');
+    Route::post('/pos/website-management/steps/{step}', [\App\Http\Controllers\RaHubController::class, 'websiteStep'])
+        ->where('step', '[a-z]{2,20}')->middleware('throttle:60,1')->name('ra.website.setup.step');
     Route::get('/pos/marketplace', [\App\Http\Controllers\RaHubController::class, 'marketplace'])->name('ra.hub.marketplace');
     Route::get('/pos/customer-services', [\App\Http\Controllers\RaHubController::class, 'customerServices'])->name('ra.hub.customer_services');
     Route::get('/pos/daily-tips', [\App\Http\Controllers\RaHubController::class, 'tips'])->name('ra.hub.tips');
