@@ -40,6 +40,12 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
             ->acceptJson()->timeout((int) config('ra_hosting_setup.whm.timeout', 30))->withOptions(['verify' => true]);
     }
 
+    /** Read-only connection check: the number of accounts this reseller can see. Creates nothing. */
+    public function accountCount(): int
+    {
+        return count((array) ($this->whm('listaccts', ['want' => 'user'])['acct'] ?? []));
+    }
+
     /** WHM API 1 call. */
     private function whm(string $fn, array $params = []): array
     {
