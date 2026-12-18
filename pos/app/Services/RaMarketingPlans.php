@@ -47,6 +47,11 @@ final class RaMarketingPlans
         return RaMarketing::enabled() && (bool) config('ra_marketing.studio_chat') && Schema::hasTable('ra_marketing_studio_chats');
     }
 
+    public static function adsSampleOn(): bool
+    {
+        return RaMarketing::enabled() && (bool) config('ra_marketing.google_ads_sample');
+    }
+
     public static function channelCardsOn(): bool
     {
         return RaMarketing::enabled() && (bool) config('ra_marketing.channel_cards');
@@ -89,5 +94,30 @@ final class RaMarketingPlans
         return self::subscribed($shop)
             ? 'Thanks, I have saved your request. The Repair Access team is finishing the Studio set-up and will switch on replies here soon.'
             : self::NOT_SUBSCRIBED;
+    }
+
+    public const ADS_SAMPLE_CAMPAIGNS = ['Phone repairs, Burnley (sample)', 'Screen repairs, Lancashire (sample)', 'All campaigns'];
+
+    /**
+     * Ten sample rows for the Google Ads window. Caller numbers are from Ofcom's drama range
+     * (07700 900000 to 07700 900999), which reaches no one. Dates are always "yesterday".
+     */
+    public static function adsSampleRows(): array
+    {
+        $day = now()->subDay();
+        $rows = [
+            ['09:14', 'iphone screen repair near me', 'BB11, Burnley', 'call', '07700 900142', 192, 62],
+            ['09:47', 'samsung battery replacement', 'BB10, Burnley', 'directions', null, null, 55],
+            ['10:22', 'phone repair burnley', 'BB12, Padiham', 'call', '07700 900387', 108, 58],
+            ['11:05', 'cracked ipad screen fix', 'BB5, Accrington', 'call', '07700 900051', 270, 67],
+            ['12:31', 'phone shop open now', 'BB11, Burnley', 'directions', null, null, 51],
+            ['13:58', 'iphone 15 back glass repair', 'BB9, Nelson', 'call', '07700 900729', 125, 70],
+            ['15:16', 'water damaged phone repair', 'BB4, Rawtenstall', 'call', '07700 900264', 341, 64],
+            ['16:40', 'sell my old iphone', 'BB11, Burnley', 'directions', null, null, 53],
+            ['17:22', 'pixel charging port repair', 'BB8, Colne', 'call', '07700 900918', 52, 57],
+            ['18:09', 'same day phone repair', 'BB10, Burnley', 'call', '07700 900603', 157, 66],
+        ];
+        return array_map(fn ($r) => ['date' => $day->format('j M'), 'time' => $r[0], 'keyword' => $r[1], 'area' => $r[2], 'action' => $r[3],
+            'caller' => $r[4], 'seconds' => $r[5], 'cost_pence' => $r[6]], $rows);
     }
 }

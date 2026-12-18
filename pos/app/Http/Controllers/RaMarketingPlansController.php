@@ -59,6 +59,20 @@ class RaMarketingPlansController extends Controller
         return back()->with('message', 'Thanks. Your choice of '.$plan->name.' is saved. Repair Access will contact you to set up payment, and nothing is charged until then.');
     }
 
+    // ---- shop: Google Ads sample window ----------------------------------------------------------------------
+
+    /** Approved design, 18 Dec 2026. Sample rows only: nothing is read from Google and nothing is saved. */
+    public function adsSample(Request $r)
+    {
+        abort_unless(RaMarketingPlans::adsSampleOn(), 404);
+        $u = $this->staff($r);
+        $rows = RaMarketingPlans::adsSampleRows();
+        return view('ra.marketing.ads_sample', ['rows' => $rows, 'campaigns' => RaMarketingPlans::ADS_SAMPLE_CAMPAIGNS,
+            'calls' => collect($rows)->where('action', 'call')->count(), 'directions' => collect($rows)->where('action', 'directions')->count(),
+            'spentPence' => collect($rows)->sum('cost_pence'), 'isOwner' => $u->ra_role === 'owner',
+            'canConnect' => \App\Services\RaMarketing::adsOn()]);
+    }
+
     // ---- shop: Studio chat ------------------------------------------------------------------------------------
 
     public function chat(Request $r, ?int $id = null)
