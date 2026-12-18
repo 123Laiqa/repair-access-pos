@@ -1,0 +1,18 @@
+# Sketch for Dot. The export/import docs don't publish this file's exact keys, so
+# Dot should run `paperclipai company export` on the VPS instance first and copy
+# its real layout, keeping these VALUES:
+#   - heartbeat enabled: false for every agent
+#   - budgetMonthlyCents: 0 for every agent
+#   - permissions: canCreateAgents false, canCreateSkills false
+#   - adapter: Dot's choice of how Paperclip reaches the local Ollama (see DOT-PACKAGE.md)
+defaults:
+  runtimeConfig:
+    heartbeat:
+      enabled: false
+  budgetMonthlyCents: 0
+  permissions:
+    canCreateAgents: false
+    canCreateSkills: false
+  adapterType: TO_BE_SET_BY_DOT        # e.g. process or http
+  adapterConfig: {}                     # e.g. model qwen2.5:1.5b on 127.0.0.1:11434
+agents: [ceo, hr, ops-manager, front-desk, repair-status, support, customer-notes, customer-caller, parts-buyer, pricing-research, frontend-dev, backend-dev, marketing-ads, social-media, banner-design, video-editor]
