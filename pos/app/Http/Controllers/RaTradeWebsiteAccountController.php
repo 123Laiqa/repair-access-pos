@@ -56,4 +56,43 @@ final class RaTradeWebsiteAccountController
         return $this->reply(['order' => ['reference' => $o->reference, 'status' => $o->status, 'subtotalExVat' => $o->subtotal_ex_vat_pence / 100,
             'vat' => $o->vat_pence / 100, 'total' => $o->total_pence / 100, 'payment' => 'on_account']], 201);
     }
+
+    private function bulk(Request $request): array
+    {
+        $account = $this->account($request);
+        abort_unless(\App\Services\RaTradeWebsiteBulk::enabled(), 404);
+        $shop = StorefrontRequests::shop();
+        return [$account, $shop, RaTradeWebsite::buyer($shop, (int) $account->id)];
+    }
+
+    public function orders(Request $request): JsonResponse
+    {
+        [, $shop, $buyer] = $this->bulk($request);
+        return $this->reply(app(\App\Services\RaTradeWebsiteBulk::class)->orders($shop, $buyer));
+    }
+
+    public function invoice(Request $request, string $reference)
+    {
+        [, $shop, $buyer] = $this->bulk($request);
+        $inv = app(\App\Services\RaTradeWebsiteBulk::class)->invoice($shop, $buyer, $reference);
+        abort_unless($inv, 404);
+        return response()->view('ra.trade-website.invoice', $inv)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex');
+    }
+
+    public function bookRepairs(Request $request): JsonResponse
+    {
+        [$account, $shop, $buyer] = $this->bulk($request);
+        $d = $request->validate(['devices' => 'required|array|min:1|max:50', 'devices.*.brand' => 'required|string|max:100', 'devices.*.model' => 'required|string|max:130',
+            'devices.*.identifier' => 'nullable|string|max:40', 'devices.*.fault' => 'required|string|min:3|max:1000', 'note' => 'nullable|string|max:500'],
+            ['devices.*.brand.required' => 'Enter the make for every device.', 'devices.*.model.required' => 'Enter the model for every device.',
+             'devices.*.fault.required' => 'Describe the fault for every device.', 'devices.*.fault.min' => 'Describe the fault for every device.']);
+        $r = app(\App\Services\RaTradeWebsiteBulk::class)->bookRepairs($shop, StorefrontRequests::branch(), $buyer, $account, $d['devices'], $d['note'] ?? null);
+        return $this->reply($r, 201);
+    }
+
+    public function repairs(Request $request): JsonResponse
+    {
+        [, $shop, $buyer] = $this->bulk($request);
+        return $this->reply(app(\App\Services\RaTradeWebsiteBulk::class)->repairs($shop, $buyer));
+    }
 }
