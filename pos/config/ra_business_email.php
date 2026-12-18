@@ -32,4 +32,17 @@ return [
     // Auto-replies: at most one reply to the same sender per rule in this many minutes, newest inbox messages scanned per run.
     'auto_reply_cooldown_minutes' => 1440,
     'auto_reply_scan_limit' => 25,
+
+    // Owner's list, 18 Dec 2026. All off by default.
+    // Mailbox button opens the default mailbox's inbox (Inbox, Sent, Compose); mailboxes, signatures and templates
+    // move behind a Settings link.
+    'inbox_first' => (bool) env('RA_EMAIL_INBOX_FIRST', false),
+    // Ask for pos@<main domain> when a shop signs up (and by `ra:email:default-mailbox`). Creating it on the hosting
+    // still needs RA_EMAIL_PROVISIONING_ENABLED; until then the request waits as "not set up yet".
+    'default_pos_mailbox' => (bool) env('RA_EMAIL_DEFAULT_POS_MAILBOX', false),
+    // Website enquiries (Ask for quote, Can't find my device, contact) are emailed to pos@<main domain>.
+    'website_enquiries' => (bool) env('RA_WEBSITE_ENQUIRIES_TO_MAILBOX', false),
+    // Mailbox charging (18 Dec 2026). Super Admin sets a price and free trial per mailbox under Mailbox settings;
+    // nothing is charged while this is off, so shops create mailboxes free. Turning it on needs the owner's approval.
+    'charging_enabled' => (bool) env('RA_MAILBOX_CHARGING_ENABLED', false),
 ];

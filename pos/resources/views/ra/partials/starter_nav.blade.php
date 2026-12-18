@@ -16,10 +16,16 @@
 @endif
 <div id="raMenuList">
 @foreach(\App\Services\RaMenuPrefs::apply(auth()->user(), \App\Services\RaStarterMenus::topItems(auth()->user())) as $i)
-@php $on = $i['active'] === 'ra.starter.section' ? request()->routeIs('ra.starter.section') && request()->route('section') === $i['key'] : request()->routeIs($i['active']); @endphp
+@php
+    $on = $i['active'] === 'ra.starter.section' ? request()->routeIs('ra.starter.section') && request()->route('section') === $i['key'] : request()->routeIs($i['active']);
+    // A page inside a section (e.g. Marketing Studio under Marketing) keeps that section highlighted, not Overview.
+    $inside = !$on && $i['active'] === 'ra.starter.section' && isset(\App\Services\RaStarterMenus::SECTIONS[$i['key']])
+        && \App\Services\RaStarterMenus::under('/'.ltrim(request()->path(), '/'), \App\Services\RaStarterMenus::SECTIONS[$i['key']]['paths']);
+    $on = $on || $inside;
+@endphp
 <div class="ra-menu-row" data-key="{{ $i['key'] }}">
 <span class="ra-menu-tools ra-menu-handle" aria-hidden="true" hidden>⠿</span>
-<a href="{{ $i['href'] }}" title="{{ $i['label'] }}" class="nav-link {{ $on ? 'active' : '' }}" @if($on) aria-current="page" @endif><span class="nav-icon" aria-hidden="true">{{ $i['icon'] }}</span> {{ $i['label'] }}</a>
+<a href="{{ $i['href'] }}" title="{{ $i['label'] }}" class="nav-link {{ $on ? 'active' : '' }}" @if($on) aria-current="page" data-ra-section-active="1" @endif><span class="nav-icon" aria-hidden="true">{{ $i['icon'] }}</span> {{ $i['label'] }}</a>
 @if($raMenuEdit)
 <span class="ra-menu-tools" hidden>
 <button type="button" data-move="-1" aria-label="Move {{ $i['label'] }} up">▲</button><button type="button" data-move="1" aria-label="Move {{ $i['label'] }} down">▼</button>

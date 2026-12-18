@@ -27,9 +27,28 @@ final class RaBusinessEmailController extends Controller
         abort_unless(RaBusinessEmail::member($u), 403);
         $boxes = $this->mail->mailboxesFor($u);
         abort_unless($u->ra_role === 'owner' || $boxes->isNotEmpty(), 403, 'No mailbox has been shared with you yet.');
+        // Owner, 18 Dec 2026: the Mailbox button opens a real inbox first (RA_EMAIL_INBOX_FIRST).
+        if (\App\Services\RaPosMailbox::inboxFirst() && ($open = \App\Services\RaPosMailbox::openFor($u, $boxes))) {
+            return redirect()->route('ra.email.folder', [$open->id, 'inbox']);
+        }
+        return $this->manage($r);
+    }
+
+    /** Mailboxes and their settings. With RA_EMAIL_INBOX_FIRST on, this sits behind the Settings link. */
+    public function manage(Request $r)
+    {
+        $u = $r->user();
+        abort_unless(RaBusinessEmail::member($u), 403);
+        $boxes = $this->mail->mailboxesFor($u);
+        abort_unless($u->ra_role === 'owner' || $boxes->isNotEmpty(), 403, 'No mailbox has been shared with you yet.');
+        $shop = (int) $u->ra_shop_id;
+        $posAddress = \App\Services\RaPosMailbox::inboxFirst() || \App\Services\RaPosMailbox::defaultOn() ? \App\Services\RaPosMailbox::address($shop) : null;
+        $posRequest = $posAddress && \Illuminate\Support\Facades\Schema::hasTable('ra_email_provision_requests')
+            ? DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->where('address', $posAddress)->orderByDesc('id')->first() : null;
         $mgmt = \App\Services\RaEmailManagement::enabled();
         return view('ra.business_email.index', ['boxes' => $boxes, 'owner' => $u->ra_role === 'owner', 'mgmt' => $mgmt,
-            'usage' => $mgmt ? \App\Services\RaEmailManagement::usage((int) $u->ra_shop_id) : null]);
+            'usage' => $mgmt ? \App\Services\RaEmailManagement::usage((int) $u->ra_shop_id) : null,
+            'inboxFirst' => \App\Services\RaPosMailbox::inboxFirst(), 'posAddress' => $posAddress, 'posRequest' => $posRequest]);
     }
 
     public function connectForm(Request $r)

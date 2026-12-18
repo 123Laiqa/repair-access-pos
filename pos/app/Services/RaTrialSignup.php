@@ -302,6 +302,8 @@ final class RaTrialSignup
                 \Illuminate\Support\Facades\Log::warning('Trial hosting auto-setup was not queued', ['signup' => $signup->public_id, 'error' => $e->getMessage()]);
             }
         }
+        // Owner, 18 Dec 2026: pos@<main domain> is asked for at sign-up (RA_EMAIL_DEFAULT_POS_MAILBOX, off by default).
+        if ($created && $signup?->ra_shop_id) RaPosMailbox::afterSignup((int) $signup->ra_shop_id);
         if ($signup && $signup->status === 'provisioned') $this->sendWelcomeOnce($signup);
         return $signup;
     }

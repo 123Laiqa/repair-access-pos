@@ -5,7 +5,7 @@
 <div class="pagehead"><div><div class="eyebrow">Business Email</div><h1>{{ $mb->email }}</h1>
 <p class="sub"><span class="pill {{ $mb->status==='connected'?'active':'disabled' }}">{{ ucfirst($mb->status) }}</span>
 @if($mb->last_checked_at) Last checked {{ \Illuminate\Support\Carbon::parse($mb->last_checked_at)->format('j M Y H:i') }}.@endif</p></div>
-<div class="actions">@if($mb->status==='connected')<a class="btn soft" href="{{ route('ra.email.folder',[$mb->id,'inbox']) }}">Open inbox</a>@endif <a class="btn light" href="{{ route('ra.email.index') }}">All mailboxes</a></div></div>
+<div class="actions">@if($mb->status==='connected')<a class="btn soft" href="{{ route('ra.email.folder',[$mb->id,'inbox']) }}">Open inbox</a>@endif <a class="btn light" href="{{ route(\App\Services\RaPosMailbox::inboxFirst() ? 'ra.email.manage' : 'ra.email.index') }}">All mailboxes</a></div></div>
 
 <div class="card"><h2>Staff who can use this mailbox</h2>
 <p class="sub">You (the owner) can always open it. Staff only see the mailboxes you share with them. Removing someone also deletes their unsent drafts.</p>

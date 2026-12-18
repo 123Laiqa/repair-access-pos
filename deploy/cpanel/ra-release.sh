@@ -62,7 +62,11 @@ declare -A SWITCH_ALLOW=([RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='of
   [RA_SUPPORT_CHAT_ENABLED]='true|false' [RA_THEME_PAGES_ON_PORTAL_HOSTS]='true|false' [RA_BUSINESS_EMAIL_ENABLED]='true|false'
   [RA_EMAIL_MANAGEMENT_ENABLED]='true|false' [RA_SPT_DASHBOARD_ENABLED]='true|false' [RA_SPT_WRITES_ENABLED]='true|false'
   [RA_SPT_DASHBOARD_SHOP_IDS]='[0-9]{1,6}' [RA_SPT_SYNC_ENABLED]='true|false' [RA_SPT_SYNC_APP_PRICES]='true|false'
-  [RA_TRADE_TRACKING_ENABLED]='true|false' [RA_ACCESSORIES_THEME_ENABLED]='true|false' [RA_TRIAL_START_ON_DELIVERY]='true|false')
+  [RA_TRADE_TRACKING_ENABLED]='true|false' [RA_ACCESSORIES_THEME_ENABLED]='true|false' [RA_TRIAL_START_ON_DELIVERY]='true|false'
+  [RA_EMAIL_PROVISIONING_ENABLED]='true|false'
+  [RA_EMAIL_INBOX_FIRST]='true|false' [RA_EMAIL_DEFAULT_POS_MAILBOX]='true|false' [RA_WEBSITE_ENQUIRIES_TO_MAILBOX]='true|false'
+  [RA_MARKETING_CHANNEL_CARDS]='true|false' [RA_MARKETING_PLANS_ENABLED]='true|false' [RA_MARKETING_STUDIO_CHAT]='true|false'
+  [RA_REPAIR_PRICE_GRID_ENABLED]='true|false' [RA_STOCK_WIZARD_ENABLED]='true|false')
 
 envget() { grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
 # A new line is always started first: a .env saved without a final newline would otherwise get the setting glued onto its last line.

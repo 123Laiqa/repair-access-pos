@@ -232,3 +232,19 @@ Rollback:
 - Owner pages (welcome, Plan and billing, Manage Subscriptions), the welcome email and the payment step say the trial starts on delivery. The payment-step terms wording while on is version 2026-12-18 and needs the owner's approval before the switch goes on. The public signup and pricing pages still show signup-day dates.
 - Tests: RaShopDeliveryTest 12; full suite 2500 passed.
 - Rollback: `RA_TRIAL_START_ON_DELIVERY=false` (held plans still wait; mark them delivered or revert); the migration's down() drops the four new columns.
+
+## 18 Dec 2026 — PR 143 release batch (mailbox, marketing, repair price grid, stock flow) + budget + mailbox settings
+
+- PR 143 merged into main (conflicts in `deploy/cpanel/ra-release.sh`, `manage_prices.blade.php`, `starter_nav.blade.php` resolved by keeping both sides).
+- Marketing plans: the three unpriced drafts are replaced by the owner-approved prices (GBP per shop per month, AI / Human / AI + Human):
+  Google Ads management 79/179/139, Local SEO 69/199/149, Social media management 59/159/119, Banners and graphics 29/89/59,
+  Short videos and reels 49/149/99. Ad spend is separate. A shop can combine services; a new choice replaces only a pending
+  choice in the same service. Wider services show "Request a quote". Choosing never charges.
+- Google Ads "Control my budget" (approved design): dropdown with one daily budget box and the helper text
+  "Enter the daily budget you want to spend on Google. Setting the budget to zero stops all your ads." Owner only; saved and
+  audited (`ra_marketing_ad_budgets`); nothing is sent to Google from this action. Shows only where Google Ads is switched on.
+- Super Admin > Mailbox settings: price per mailbox and free trial days (`ra_mailbox_pricing`). Charging stays off
+  (`RA_MAILBOX_CHARGING_ENABLED`, default false, not in the release switch allow list), so mailboxes are free.
+- Tests: RaMarketingPlansTest, RaMarketingTest (budget), RaMailboxPricingTest (new). Full suite 2549 passed.
+- Rollback: the single additive migration `2026_12_18_120000_pos_mailbox_marketing_prices_stock` drops its own tables on
+  rollback; switches revert with `run.sh switchesundo`.

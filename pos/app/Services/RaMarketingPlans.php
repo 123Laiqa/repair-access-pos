@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Marketing plans and the Studio chat (owner's list, 18 Dec 2026, item 2).
+ * A shop asks for a plan; nothing is charged here. Super Admin marks the request as subscribed once payment is
+ * arranged. Until then every Studio chat reply asks the shop to connect and subscribe.
+ */
+final class RaMarketingPlans
+{
+    public const NOT_SUBSCRIBED = 'Please connect and subscribe to a plan.';
+
+    public const SAMPLE_PROMPTS = [
+        'Design me a banner for 20% off screen repairs',
+        'Make me a short video of a battery swap',
+        'Write a Facebook post for our Saturday opening hours',
+        'Plan a week of Instagram posts',
+    ];
+
+    /** Read-only chats that explain the Studio. Shown in the sidebar for every shop. */
+    public const STARTER_CHATS = [
+        'welcome' => ['What is Marketing Studio?', [
+            ['user', 'What can Marketing Studio do for my shop?'],
+            ['assistant', "Ask here for banners, short videos and posts for Facebook, Instagram, TikTok and Google. I write them in your shop's name, you check them, and nothing is posted until you say so."],
+        ]],
+        'plans' => ['How plans work', [
+            ['user', 'Do I need a plan?'],
+            ['assistant', 'Yes. Pick a plan on the Plans tab first. Once Repair Access switches your plan on, this chat starts making designs and posts for you.'],
+        ]],
+        'connect' => ['Connecting your pages', [
+            ['user', 'How do I connect my Facebook page?'],
+            ['assistant', 'On the Marketing overview, press Connect on the Facebook card and sign in with Facebook yourself. Repair Access never sees your password.'],
+        ]],
+    ];
+
+    public static function plansOn(): bool
+    {
+        return RaMarketing::enabled() && (bool) config('ra_marketing.plans') && Schema::hasTable('ra_marketing_plans');
+    }
+
+    public static function chatOn(): bool
+    {
+        return RaMarketing::enabled() && (bool) config('ra_marketing.studio_chat') && Schema::hasTable('ra_marketing_studio_chats');
+    }
+
+    public static function channelCardsOn(): bool
+    {
+        return RaMarketing::enabled() && (bool) config('ra_marketing.channel_cards');
+    }
+
+    public static function plans(bool $activeOnly = true)
+    {
+        return DB::table('ra_marketing_plans')->when($activeOnly, fn ($q) => $q->where('active', true))->orderBy('sort')->orderBy('id')->get();
+    }
+
+    public static function latestRequest(int $shop): ?object
+    {
+        if (!Schema::hasTable('ra_marketing_plan_requests')) return null;
+        return DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->whereIn('status', ['requested', 'subscribed'])->orderByDesc('id')->first();
+    }
+
+    /** Every open request (requested or subscribed) for the shop, newest first. A shop can combine several services. */
+    public static function openRequests(int $shop)
+    {
+        if (!Schema::hasTable('ra_marketing_plan_requests')) return collect();
+        return DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->whereIn('status', ['requested', 'subscribed'])->orderByDesc('id')->get();
+    }
+
+    /** The service a plan belongs to; plans without one stand alone. */
+    public static function serviceOf(object $plan): string
+    {
+        return (string) (($plan->service ?? null) ?: $plan->name);
+    }
+
+    public static function subscribed(int $shop): bool
+    {
+        return Schema::hasTable('ra_marketing_plan_requests')
+            && DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'subscribed')->exists();
+    }
+
+    /** The reply the Studio gives today. AI keys are added later in Super Admin, so a subscribed shop gets a holding reply. */
+    public static function reply(int $shop): string
+    {
+        return self::subscribed($shop)
+            ? 'Thanks, I have saved your request. The Repair Access team is finishing the Studio set-up and will switch on replies here soon.'
+            : self::NOT_SUBSCRIBED;
+    }
+}

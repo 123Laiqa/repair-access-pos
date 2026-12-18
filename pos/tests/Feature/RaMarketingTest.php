@@ -307,4 +307,27 @@ class RaMarketingTest extends TestCase
         DB::table('ra_branches')->where('id', $this->branch)->update(['city' => null]);
         $this->actingAs($this->owner)->get('/pos/marketing/listings')->assertOk()->assertSee('people in your area look for');
     }
+
+    public function test_control_my_budget_saves_the_daily_amount_and_zero_stops_ads(): void
+    {
+        $this->on();
+        $page = $this->actingAs($this->owner)->get('/pos/marketing')->assertOk()->assertSee('Control my budget')
+            ->assertSee('Enter the daily budget you want to spend on Google. Setting the budget to zero stops all your ads.');
+        $this->assertStringContainsString('name="daily_budget"', $page->getContent());
+        $this->actingAs($this->manager)->get('/pos/marketing')->assertOk()->assertDontSee('Control my budget');
+        $this->actingAs($this->manager)->post('/pos/marketing/ads/budget', ['daily_budget' => '10'])->assertForbidden();
+
+        $this->actingAs($this->owner)->from('/pos/marketing')->post('/pos/marketing/ads/budget', ['daily_budget' => '-1'])->assertSessionHasErrors('daily_budget');
+        $this->actingAs($this->owner)->from('/pos/marketing')->post('/pos/marketing/ads/budget', ['daily_budget' => 'ten'])->assertSessionHasErrors('daily_budget');
+        $this->actingAs($this->owner)->post('/pos/marketing/ads/budget', ['daily_budget' => '12.50'])->assertRedirect('/pos/marketing')->assertSessionHas('message', 'Daily budget saved: £12.50 a day.');
+        $this->assertSame(1250, (int) DB::table('ra_marketing_ad_budgets')->where('ra_shop_id', $this->shop)->value('daily_pence'));
+        $this->actingAs($this->owner)->post('/pos/marketing/ads/budget', ['daily_budget' => '0'])->assertSessionHas('message', fn ($m) => str_contains($m, 'stopped'));
+        $this->assertSame(1, DB::table('ra_marketing_ad_budgets')->count());
+        $this->assertSame(0, (int) DB::table('ra_marketing_ad_budgets')->value('daily_pence'));
+        $this->assertSame(2, DB::table('ra_audit_logs')->where('action', 'marketing.ads_budget_set')->count());
+        $this->actingAs($this->owner)->get('/pos/marketing')->assertSee('(ads stopped)');
+
+        config(['ra_marketing.google_ads.enabled' => false]);
+        $this->actingAs($this->owner)->post('/pos/marketing/ads/budget', ['daily_budget' => '5'])->assertNotFound();
+    }
 }
