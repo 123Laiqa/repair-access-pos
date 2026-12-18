@@ -112,6 +112,42 @@ class RaSptDashboardController extends Controller
             $c['checked'], $c['to_spt'], $c['to_pos'], $c['prices_to_spt'], $c['prices_to_pos'], $c['failed'] ? ', '.$c['failed'].' to retry' : ''));
     }
 
+    /** Website designs: section switches and "Use this design" (warning, then a second confirmation). */
+    public function website(Request $r)
+    {
+        $this->guard($r);
+        $shop = (int) $r->user()->ra_shop_id;
+        abort_unless(\App\Services\Spt\RaSptWebsite::available(), 404);
+        $site = app(\App\Services\Spt\RaSptWebsite::class);
+        $site->refresh($shop);
+        $use = (string) $r->query('use', '');
+        return view('ra.spt.website', ['menu' => $this->menu(), 'page' => 'website', 'configured' => RaSptDashboard::configured(),
+            'designs' => \App\Services\Spt\RaSptWebsite::DESIGNS, 'sectionNames' => \App\Services\Spt\RaSptWebsite::SECTIONS,
+            'sections' => \App\Services\Spt\RaSptWebsite::sections($shop), 'row' => \App\Services\Spt\RaSptWebsite::row($shop),
+            'switchOn' => \App\Services\Spt\RaSptWebsite::switchEnabled(), 'owner' => $r->user()->ra_role === 'owner',
+            'use' => isset(\App\Services\Spt\RaSptWebsite::DESIGNS[$use]) ? $use : null, 'step' => $r->query('step') === '2' ? 2 : 1]);
+    }
+
+    public function websiteStep(Request $r, string $step)
+    {
+        $this->guard($r);
+        abort_unless(\App\Services\Spt\RaSptWebsite::available(), 404);
+        $shop = (int) $r->user()->ra_shop_id;
+        $site = app(\App\Services\Spt\RaSptWebsite::class);
+        if ($step === 'sections') {
+            $site->saveSections($shop, (int) $r->user()->id, array_values(array_filter((array) $r->input('on', []), 'is_string')));
+            return redirect()->route('ra.spt.website')->with('spt_ok', 'Saved. The website shows the change within about 2 minutes.');
+        }
+        abort_unless($r->user()->ra_role === 'owner', 403);
+        $design = (string) $r->input('design', '');
+        if ($r->input('confirm') !== '1' || strtolower(trim((string) $r->input('type_site'))) !== \App\Services\Spt\RaSptWebsite::CONFIRM_TEXT) {
+            return redirect()->route('ra.spt.website', $step === 'switch' ? ['use' => $design, 'step' => 2] : [])
+                ->with('spt_error', 'Tick the box and type sptmanchester.co.uk to confirm, then try again.');
+        }
+        [$ok, $msg] = $site->request($shop, (int) $r->user()->id, $step, $step === 'switch' ? $design : null);
+        return redirect()->route('ra.spt.website')->with($ok ? 'spt_ok' : 'spt_error', $msg);
+    }
+
     public function ticket(Request $r, string $id)
     {
         $this->guard($r);
