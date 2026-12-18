@@ -54,6 +54,10 @@ final class RaDedicatedStorefrontController extends Controller
         if (($sections = \App\Services\RaWebsiteSections::publicSections($shop)) !== null) {
             $profile['websiteSections'] = $sections;
         }
+        // Giveaways (RA_GIVEAWAYS): a banner linking to the entry page while one is open.
+        if (($giveaway = \App\Services\RaGiveaways::websiteBanner($shop)) !== null) {
+            $profile['giveaway'] = $giveaway;
+        }
         return $profile;
     }
 

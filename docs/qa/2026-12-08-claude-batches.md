@@ -46,3 +46,22 @@ JSON endpoints or small additions to existing pages until designs are approved.
 
 Each release backed up the database and replaced files on the server first
 (`ra-run/deploy-backups/`). New tables roll back with `migrate:rollback`.
+
+## 18 Dec 2026 — Retail themes: trade-in (Sell) journey and giveaway banner
+
+Reported by the owner: the device trade option in the retail website themes was not working, and "Sell my device" showed iPhone 17 256 GB.
+
+Findings (local browser walk-through of the core storefront that every retail theme skin uses):
+- Theme Store live demos had **no trade-in sample offers**, so Sell showed "0 products" / "No matching items available" in every retail theme demo.
+- Choosing a device to sell **preselected its highest-priced storage option** (for example 256 GB) instead of letting the customer choose; with a live shop's offers this shows e.g. "iPhone 17 256GB" without the customer picking it.
+- A shop with no published trade-in prices showed empty Sell grids and "Get started" led to an empty catalogue.
+- Premium Repair (V3) (`phonelabs-v3`) hides Sell on live shops by design ("Selling online isn't part of this website yet"); its preview-only sell form is unchanged.
+
+Changes:
+- `dedicated-shop.html`: `sellStartVariant()` — a model with several storage/RAM/colour options starts with none chosen ("Choose your device specifications", Continue disabled); one-option models go straight to conditions. No trade-in prices → "Get your valuation in store" notice and Get started opens the store page.
+- `RaThemeShop::sampleItems()`: sample trade-in offers (4 models, one with two storage options, 3 conditions each).
+- Giveaway banner: `RaGiveaways::websiteBanner()` adds `profile.giveaway` only while `RA_GIVEAWAYS` is on and the shop has an open giveaway that has started; the storefront links only to `/giveaway/{32-char token}`. Demos show a sample banner whose button says entries are off.
+
+Tests: `RaStorefrontSellAndGiveawayTemplateTest` (3), `RaGiveawaysTest` (+1, cross-shop and switch checks), `RaThemeShopTest` demo test extended. Full suite 2468 passed.
+Browser evidence (local, sample data): multi-storage model → specs chooser → 128GB → Good £200 → step 3 summary "128GB storage · Good"; single-option model → conditions directly; empty offers → notice → Get started → /stores; giveaway banner on Repair and Sell home pages, demo button toast.
+Rollback: revert the merge commit and re-run the release (no migration, no data change). The giveaway banner stays hidden while `RA_GIVEAWAYS` is off (live: off).
