@@ -58,7 +58,7 @@ return new class extends Migration
                 $t->boolean('active')->default(true);
                 $t->timestamps();
             });
-            // Owner-approved marketing prices (18 Dec 2026): GBP per shop per month, one row per service and delivery
+            // Draft marketing prices from Dot (18 Dec 2026), awaiting the owner's review: GBP per shop per month, one row per service and delivery
             // level. A shop can choose one service or combine several. Ad spend is separate and paid by the shop.
             $now = now();
             $services = [

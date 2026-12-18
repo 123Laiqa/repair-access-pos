@@ -12,12 +12,18 @@ use Illuminate\Console\Command;
  */
 class RaSptCheck extends Command
 {
-    protected $signature = 'ra:spt-check {--copy-preview= : Also make the copy-into-POS preview for this shop id and print its counts}';
+    protected $signature = 'ra:spt-check {--copy-preview= : Also make the copy-into-POS preview for this shop id and print its counts} {--writes : Also list the last 15 catalogue changes sent to SPT (action, result and HTTP status only)}';
 
     protected $description = 'Read-only: check each SPT App dashboard page against SPT (counts and field names only)';
 
     public function handle(RaSptDashboard $spt): int
     {
+        if ($this->option('writes') && \Illuminate\Support\Facades\Schema::hasTable('ra_audit_logs')) {
+            foreach (\Illuminate\Support\Facades\DB::table('ra_audit_logs')->where('action', 'like', 'spt.%')->orderByDesc('id')->limit(15)->get(['created_at', 'action', 'details']) as $a) {
+                $d = json_decode((string) $a->details, true) ?: [];
+                $this->line('write: '.$a->created_at.' '.$a->action.' ok='.json_encode($d['ok'] ?? null).' status='.json_encode($d['status'] ?? null).' count='.json_encode($d['count'] ?? null));
+            }
+        }
         $this->line('enabled='.(RaSptDashboard::enabled() ? 'yes' : 'no').' writes='.(RaSptDashboard::writesEnabled() ? 'yes' : 'no')
             .' shops='.implode(',', array_map('intval', (array) config('ra_spt.shop_ids', []))).' address='.(str_starts_with(strtolower((string) config('ra_spt.base_url')), 'https://') ? 'https' : 'missing')
             .' sign-in='.((string) config('ra_spt.token') !== '' ? 'token' : (((string) config('ra_spt.admin_email') !== '' && (string) config('ra_spt.admin_password') !== '') ? 'email+password' : 'missing')));

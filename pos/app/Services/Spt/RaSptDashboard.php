@@ -304,6 +304,12 @@ class RaSptDashboard
                 $out['reorder'] = ['by' => $by, 'group' => $group];
                 $perPage = max($perPage, count($list));
                 $pageNo = 1;
+            } elseif ($group === null) {
+                // No parent chosen: rows are grouped by parent (as SPT lists them) and each row can be dragged within
+                // its own parent. Paging stays; the save merges the page's rows into the parent's full order.
+                usort($list, fn ($a, $b) => [mb_strtolower((string) Arr::get($a, $by.'.name', '')), (string) self::refId($a[$by] ?? null), (int) ($a['order'] ?? 0)]
+                    <=> [mb_strtolower((string) Arr::get($b, $by.'.name', '')), (string) self::refId($b[$by] ?? null), (int) ($b['order'] ?? 0)]);
+                $out['reorder'] = ['by' => $by, 'group' => '*'];
             }
         }
         $out['hint'] = array_key_exists('reorder', $def) && $out['reorder'] === null
@@ -415,6 +421,18 @@ class RaSptDashboard
             }
         }
         return [$rows, $lists, $missing];
+    }
+
+    /** Ids of a brand list, or of one parent's devices / models / products, in SPT's current order (no cache). */
+    private function groupOrder(string $base, string $kind, ?string $group): ?array
+    {
+        $json = $this->fresh($base);
+        if ($json === null) return null;
+        $by = ['brand' => null, 'device' => 'brand', 'model' => 'device', 'product' => 'model'][$kind] ?? null;
+        $rows = array_values(array_filter(self::listFrom($json), fn ($r) => is_array($r) && is_string($r['_id'] ?? null)
+            && ($by === null || self::refId($r[$by] ?? null) === $group)));
+        usort($rows, fn ($a, $b) => ((int) ($a['order'] ?? 0)) <=> ((int) ($b['order'] ?? 0)));
+        return array_map(fn ($r) => $r['_id'], $rows);
     }
 
     /** Fresh copy straight from SPT (no cache), for the "changed since you opened it" check before a write. */
@@ -605,12 +623,15 @@ class RaSptDashboard
             $keys = ['brand' => null, 'device' => 'brandId', 'model' => 'deviceId', 'product' => 'modelId'];
             if (!array_key_exists($kind, $keys)) return [false, 'This list cannot be reordered.'];
             $groupKey = $keys[$kind];
-            $body = ['orderedIds' => $ids];
-            if ($groupKey !== null) {
-                $g = $ref('group');
-                if ($g === null) return [false, 'Choose the group first, then drag.'];
-                $body[$groupKey] = $g;
-            }
+            $g = $groupKey !== null ? $ref('group') : null;
+            if ($groupKey !== null && $g === null) return [false, 'Choose the group first, then drag.'];
+            // Merge the dragged rows into the group's full current order in SPT, so rows on other pages keep their places.
+            $full = $this->groupOrder($base, $kind, $g);
+            if ($full === null) return [false, 'SPT did not answer, so the order was not changed. Try again.'];
+            if (array_diff($ids, $full)) return [false, 'The list changed in SPT. Reload the page and try again.'];
+            $slots = array_keys(array_intersect($full, $ids));
+            foreach ($slots as $i => $pos) $full[$pos] = $ids[$i];
+            $body = ['orderedIds' => array_values($full)] + ($groupKey !== null ? [$groupKey => $g] : []);
             $req = ['POST', rtrim($base, '/').'/reorder', $body];
         } elseif ($verb === 'delete') {
             if ($id === '') return [false, 'That record was not found.'];
@@ -661,6 +682,15 @@ class RaSptDashboard
             $label = self::CATALOGUE[$kind]['label'];
             $msg = $ok ? match ($verb) { 'reorder' => 'New order saved in SPT.', 'delete' => ucfirst($label).' deleted in SPT.', default => $id === '' ? ucfirst($label).' added in SPT.' : 'Saved in SPT.' }
                 : (in_array($res->status(), [400, 404, 409, 422], true) && is_string($res->json('message')) ? 'SPT said: '.mb_substr($res->json('message'), 0, 160) : 'SPT did not accept the change. Nothing was changed.');
+            if ($ok && $verb === 'reorder') {
+                // Check SPT really kept the new order before saying it is saved.
+                Cache::forever('ra_spt:v', self::version() + 1);
+                $now = $this->groupOrder($base, $kind, $g);
+                if ($now !== null && $now !== $body['orderedIds']) {
+                    $ok = false;
+                    $msg = 'SPT answered but did not keep the new order. Nothing was changed.';
+                }
+            }
             if ($ok && $verb === 'delete' && Schema::hasTable('ra_switch_links')) {
                 // The POS keeps its own copy; it just stops syncing with the deleted SPT record.
                 DB::table('ra_switch_links')->where('ra_shop_id', $shopId)->where('source_system', RaSptImport::SOURCE)->where('source_id', $id)->delete();
@@ -673,7 +703,7 @@ class RaSptDashboard
         Cache::forever('ra_spt:v', self::version() + 1);
         if (Schema::hasTable('ra_audit_logs')) {
             DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shopId, 'actor_id' => $actorId, 'action' => 'spt.'.$kind.'-'.$verb,
-                'details' => json_encode(['spt_id' => $id ?: null, 'ok' => $ok] + ($verb === 'reorder' ? ['count' => count($body['orderedIds'])] : [])), 'created_at' => now(), 'updated_at' => now()]);
+                'details' => json_encode(['spt_id' => $id ?: null, 'ok' => $ok, 'status' => isset($res) ? $res->status() : null] + ($verb === 'reorder' ? ['count' => count($body['orderedIds'])] : [])), 'created_at' => now(), 'updated_at' => now()]);
         }
         return [$ok, $msg];
     }

@@ -303,7 +303,7 @@ sptcopy)
 sptcheck)
   # Read-only: each SPT App dashboard page against SPT's live API (counts, column fill and field names; never values).
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
-  (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi ${SHOP:+--copy-preview=$SHOP} 2>&1 | tail -90)
+  (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi --writes ${SHOP:+--copy-preview=$SHOP} 2>&1 | tail -90)
   (cd "$L" && "$PHP" artisan ra:spt-sync --dry-run --no-ansi 2>&1 | sed 's/^/sync dry run: /' | tail -5)
   ;;
 

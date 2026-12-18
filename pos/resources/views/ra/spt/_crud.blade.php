@@ -78,35 +78,42 @@ $sel = $result['filters'] ?? [];
   const body = document.querySelector('[data-spt-sortable]');
   if (!body) return;
   const toast = (msg, bad) => { const t = document.createElement('div'); t.className = 'spt-toast' + (bad ? ' err' : ''); t.setAttribute('role', 'status'); t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); };
-  const save = async () => {
-    const ids = [...body.querySelectorAll('tr[data-id]')].map(tr => tr.dataset.id);
-    const data = new FormData(); data.append('_token', @json(csrf_token())); data.append('kind', body.dataset.kind); data.append('group', body.dataset.group);
+  let saving = false;
+  const save = async (group) => {
+    if (saving) return; saving = true;
+    const ids = [...body.querySelectorAll('tr[data-id]')].filter(tr => tr.dataset.group === group).map(tr => tr.dataset.id);
+    const data = new FormData(); data.append('_token', @json(csrf_token())); data.append('kind', body.dataset.kind); data.append('group', group);
     ids.forEach(id => data.append('ids[]', id));
     try {
       const r = await fetch(@json(route('ra.spt.do', 'reorder')), { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-      const j = await r.json().catch(() => ({})); toast(j.message || (r.ok ? 'Saved' : 'Not saved'), !r.ok); if (!r.ok) setTimeout(() => location.reload(), 1200);
-    } catch { toast('Not saved: check your connection.', true); setTimeout(() => location.reload(), 1200); }
+      const j = await r.json().catch(() => ({})); toast(j.message || (r.ok ? 'Saved' : 'Not saved'), !r.ok); if (!r.ok) setTimeout(() => location.reload(), 2500);
+    } catch { toast('Not saved: check your connection.', true); setTimeout(() => location.reload(), 2500); }
+    saving = false;
   };
-  // Pointer dragging (mouse, touch and pen): hold the handle and move the row; it saves when let go.
-  let dragged = null;
+  // Pointer dragging (mouse, touch and pen): hold the handle and move the row within its own group; it saves when let go.
+  // Listeners sit on the window, so letting go anywhere (even outside the table) still saves.
+  let dragged = null, before = '';
+  const order = () => [...body.querySelectorAll('tr[data-id]')].map(tr => tr.dataset.id).join();
   body.addEventListener('pointerdown', e => {
     const g = e.target.closest('.spt-grip'); if (!g || e.button > 0) return;
-    dragged = g.closest('tr'); dragged.classList.add('spt-dragging'); g.setPointerCapture(e.pointerId); e.preventDefault();
+    const tr = g.closest('tr'); if (!tr || !tr.dataset.id) return;
+    before = order(); dragged = tr; dragged.classList.add('spt-dragging'); e.preventDefault();
   });
-  body.addEventListener('pointermove', e => {
+  window.addEventListener('pointermove', e => {
     if (!dragged) return;
-    const rows = [...body.querySelectorAll('tr[data-id]')].filter(tr => tr !== dragged);
+    const rows = [...body.querySelectorAll('tr[data-id]')].filter(tr => tr !== dragged && tr.dataset.group === dragged.dataset.group);
+    if (!rows.length) return;
     const next = rows.find(tr => e.clientY < tr.getBoundingClientRect().top + tr.offsetHeight / 2);
-    if (next) { if (dragged.nextElementSibling !== next) body.insertBefore(dragged, next); } else if (body.lastElementChild !== dragged) body.append(dragged);
+    if (next) { if (dragged.nextElementSibling !== next) body.insertBefore(dragged, next); }
+    else { const last = rows[rows.length - 1]; if (last.nextElementSibling !== dragged) last.after(dragged); }
   });
-  let before = '';
-  body.addEventListener('pointerdown', () => { before = [...body.querySelectorAll('tr[data-id]')].map(tr => tr.dataset.id).join(); }, true);
-  const drop = () => { if (!dragged) return; dragged.classList.remove('spt-dragging'); dragged = null;
-    if ([...body.querySelectorAll('tr[data-id]')].map(tr => tr.dataset.id).join() !== before) save(); };
-  body.addEventListener('pointerup', drop); body.addEventListener('pointercancel', drop);
+  const drop = () => { if (!dragged) return; const group = dragged.dataset.group; dragged.classList.remove('spt-dragging'); dragged = null;
+    if (order() !== before) save(group); };
+  window.addEventListener('pointerup', drop); window.addEventListener('pointercancel', drop);
   // Keyboard: focus a handle and use the arrow keys.
   body.querySelectorAll('.spt-grip').forEach(g => { g.tabIndex = 0; g.addEventListener('keydown', e => {
-    const tr = g.closest('tr'); if (e.key === 'ArrowUp' && tr.previousElementSibling) { tr.parentNode.insertBefore(tr, tr.previousElementSibling); g.focus(); save(); e.preventDefault(); }
-    if (e.key === 'ArrowDown' && tr.nextElementSibling) { tr.parentNode.insertBefore(tr.nextElementSibling, tr); g.focus(); save(); e.preventDefault(); } }); });
+    const tr = g.closest('tr'), prev = tr.previousElementSibling, next = tr.nextElementSibling;
+    if (e.key === 'ArrowUp' && prev && prev.dataset.group === tr.dataset.group) { tr.parentNode.insertBefore(tr, prev); g.focus(); save(tr.dataset.group); e.preventDefault(); }
+    if (e.key === 'ArrowDown' && next && next.dataset.group === tr.dataset.group) { tr.parentNode.insertBefore(next, tr); g.focus(); save(tr.dataset.group); e.preventDefault(); } }); });
 })();
 </script>
