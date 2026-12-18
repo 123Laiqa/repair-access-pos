@@ -22,7 +22,7 @@ final class RaMarketplaceController extends RaOperationsController
         $connections = DB::table('ra_marketplace_connections')->where('ra_shop_id', $shop)->get()->keyBy('platform');
         $counts = DB::table('ra_marketplace_orders')->where('ra_shop_id', $shop)->whereIn('status', ['new', 'accepted'])->selectRaw('platform, count(*) n')->groupBy('platform')->pluck('n', 'platform');
         $unread = DB::table('ra_marketplace_messages')->where('ra_shop_id', $shop)->where('direction', 'in')->whereNull('read_at')->selectRaw('platform, count(*) n')->groupBy('platform')->pluck('n', 'platform');
-        return view('ra.marketplaces.index', ['platforms' => Marketplaces::PLATFORMS, 'connections' => $connections, 'counts' => $counts, 'unread' => $unread]);
+        return view('ra.marketplaces.index', ['platforms' => Marketplaces::platforms(), 'connections' => $connections, 'counts' => $counts, 'unread' => $unread]);
     }
 
     public function show(Request $request, string $platform, Marketplaces $m)
@@ -36,7 +36,8 @@ final class RaMarketplaceController extends RaOperationsController
         $orders = DB::table('ra_marketplace_orders')->where('ra_shop_id', $shop)->where('platform', $platform)->orderByRaw("status = 'new' desc")->orderByDesc('ordered_at')->limit(200)->get();
         $threads = DB::table('ra_marketplace_messages')->where('ra_shop_id', $shop)->where('platform', $platform)->orderBy('sent_at')->get()->groupBy('external_thread_id');
         $products = DB::table('ra_products')->where('ra_shop_id', $shop)->where('sku', '!=', 'RA-REPAIR-SERVICE')->orderBy('name')->limit(2000)->get(['id', 'name', 'sku']);
-        return view('ra.marketplaces.show', ['platform' => $platform, 'label' => Marketplaces::PLATFORMS[$platform][0], 'available' => Marketplaces::PLATFORMS[$platform][1],
+        return view('ra.marketplaces.show', ['platform' => $platform, 'label' => Marketplaces::PLATFORMS[$platform][0], 'available' => Marketplaces::isAvailable($platform),
+            'kind' => Marketplaces::connectKind($platform), 'keysReady' => Marketplaces::keysReady($platform),
             'connection' => $connection, 'branches' => $branches, 'listings' => $listings, 'orders' => $orders, 'threads' => $threads, 'products' => $products,
             'regions' => array_keys(BackMarketConnector::REGIONS)]);
     }
@@ -44,12 +45,42 @@ final class RaMarketplaceController extends RaOperationsController
     public function connect(Request $request, string $platform, Marketplaces $m)
     {
         $shop = $this->member($request, ['owner']);
-        $data = $request->validate(['token' => 'nullable|string|max:500', 'region' => 'nullable|in:uk,eu,us',
+        $data = $request->validate(['token' => 'nullable|string|max:500', 'store' => 'nullable|string|max:120', 'region' => 'nullable|in:uk,eu,us',
             'stock_branch_id' => ['nullable', 'integer', Rule::exists('ra_branches', 'id')->where('ra_shop_id', $shop)],
             'sync_stock' => 'nullable|boolean', 'sync_prices' => 'nullable|boolean', 'sync_orders' => 'nullable|boolean', 'sync_messages' => 'nullable|boolean',
             'price_source' => 'nullable|in:retail,web,app,trade']);
         $m->connect($shop, (int) $request->user()->id, $this->platform($platform), $data);
         return back()->with('message', 'Connected. Use "Sync now" to load listings, orders and messages.');
+    }
+
+    /** Send the owner to eBay's or Amazon's own sign-in page. The state is kept in the session and checked on return. */
+    public function authorize(Request $request, string $platform)
+    {
+        $this->member($request, ['owner']);
+        $platform = $this->platform($platform);
+        abort_unless(Marketplaces::isAvailable($platform) && Marketplaces::connectKind($platform) === 'oauth', 404);
+        if (!Marketplaces::keysReady($platform)) return back()->withErrors(['marketplace' => Marketplaces::PLATFORMS[$platform][0].' needs Repair Access\'s developer keys before shops can connect.']);
+        $state = \Illuminate\Support\Str::random(40);
+        $request->session()->put('ra_mkt_oauth', ['platform' => $platform, 'state' => $state, 'at' => now()->timestamp]);
+        return redirect()->away($platform === 'ebay' ? \App\Services\Marketplaces\EbayConnector::consentUrl($state) : \App\Services\Marketplaces\AmazonConnector::consentUrl($state));
+    }
+
+    public function callback(Request $request, string $platform, Marketplaces $m)
+    {
+        $shop = $this->member($request, ['owner']);
+        $platform = $this->platform($platform);
+        abort_unless(Marketplaces::isAvailable($platform) && Marketplaces::connectKind($platform) === 'oauth', 404);
+        $saved = $request->session()->pull('ra_mkt_oauth');
+        $state = (string) $request->query('state', '');
+        if (!$saved || $saved['platform'] !== $platform || $state === '' || !hash_equals($saved['state'], $state) || now()->timestamp - $saved['at'] > 900) {
+            return redirect()->route('ra.marketplaces.show', $platform)->withErrors(['marketplace' => 'That sign-in link expired or didn\'t come from this page. Try again.']);
+        }
+        $code = (string) ($platform === 'ebay' ? $request->query('code', '') : $request->query('spapi_oauth_code', ''));
+        if ($code === '') return redirect()->route('ra.marketplaces.show', $platform)->withErrors(['marketplace' => 'The sign-in was cancelled.']);
+        $creds = $platform === 'ebay' ? \App\Services\Marketplaces\EbayConnector::exchange($code)
+            : \App\Services\Marketplaces\AmazonConnector::exchange($code, (string) $request->query('selling_partner_id', ''));
+        $m->connectSignedIn($shop, (int) $request->user()->id, $platform, $creds);
+        return redirect()->route('ra.marketplaces.show', $platform)->with('message', 'Connected. Check the settings, then use "Sync now".');
     }
 
     public function disconnect(Request $request, string $platform, Marketplaces $m)
