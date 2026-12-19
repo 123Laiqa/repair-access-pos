@@ -51,8 +51,20 @@ class RaGoogleDrive
     /** Google sign-in app keys are on the server (set by Dot or the owner). */
     public static function configured(): bool
     {
-        return (string) config('ra_google_drive.client_id') !== '' && (string) config('ra_google_drive.client_secret') !== '';
+        return self::clientId() !== '' && self::clientSecret() !== '';
     }
+
+    /** Keys pasted in Super Admin > Accounts (Google sign-in app) win; the server .env is the fallback. */
+    public static function key(string $field, string $config): string
+    {
+        try { $v = RaPlatformAccounts::get('google_signin', $field); } catch (\Throwable) { $v = null; }
+        return trim((string) ($v ?? '')) !== '' ? trim((string) $v) : (string) config($config);
+    }
+
+    public static function clientId(): string { return self::key('client_id', 'ra_google_drive.client_id'); }
+    public static function clientSecret(): string { return self::key('client_secret', 'ra_google_drive.client_secret'); }
+    public static function pickerKey(): string { return self::key('picker_api_key', 'ra_image_storage.picker_api_key'); }
+    public static function pickerAppId(): string { return self::key('project_number', 'ra_image_storage.picker_app_id'); }
 
     public static function connection(int $shop): ?object
     {
@@ -63,7 +75,7 @@ class RaGoogleDrive
 
     public function authUrl(string $redirect, string $state): string
     {
-        return config('ra_google_drive.auth_url') . '?' . http_build_query(['client_id' => config('ra_google_drive.client_id'), 'redirect_uri' => $redirect,
+        return config('ra_google_drive.auth_url') . '?' . http_build_query(['client_id' => self::clientId(), 'redirect_uri' => $redirect,
             'response_type' => 'code', 'scope' => config('ra_google_drive.scope'), 'access_type' => 'offline', 'prompt' => 'consent',
             'include_granted_scopes' => 'false', 'state' => $state]);
     }
@@ -71,8 +83,8 @@ class RaGoogleDrive
     /** Exchanges Google's sign-in code and saves the connection for a shop (or PLATFORM). */
     private function saveConnection(int $shop, ?int $actor, string $code, string $redirect, string $folderName): object
     {
-        $r = Http::asForm()->timeout($this->timeout())->post(config('ra_google_drive.token_url'), ['code' => $code, 'client_id' => config('ra_google_drive.client_id'),
-            'client_secret' => config('ra_google_drive.client_secret'), 'redirect_uri' => $redirect, 'grant_type' => 'authorization_code']);
+        $r = Http::asForm()->timeout($this->timeout())->post(config('ra_google_drive.token_url'), ['code' => $code, 'client_id' => self::clientId(),
+            'client_secret' => self::clientSecret(), 'redirect_uri' => $redirect, 'grant_type' => 'authorization_code']);
         if ($r->failed() || !$r->json('refresh_token')) throw new \RuntimeException('Google did not accept the sign-in. Try connecting again.');
         if (!str_contains(' ' . (string) $r->json('scope') . ' ', ' ' . config('ra_google_drive.scope') . ' ')) {
             throw new \RuntimeException('Google Drive access was not allowed. Tick the Drive box on Google\'s screen and try again.');
@@ -255,8 +267,8 @@ class RaGoogleDrive
     {
         $fresh = DB::table('ra_google_drive_connections')->where('id', $c->id)->first() ?? $c;
         if ($fresh->access_token_encrypted && $fresh->access_expires_at && now()->lessThan($fresh->access_expires_at)) return Crypt::decryptString($fresh->access_token_encrypted);
-        $r = Http::asForm()->timeout($this->timeout())->post(config('ra_google_drive.token_url'), ['client_id' => config('ra_google_drive.client_id'),
-            'client_secret' => config('ra_google_drive.client_secret'), 'refresh_token' => Crypt::decryptString($fresh->refresh_token_encrypted), 'grant_type' => 'refresh_token']);
+        $r = Http::asForm()->timeout($this->timeout())->post(config('ra_google_drive.token_url'), ['client_id' => self::clientId(),
+            'client_secret' => self::clientSecret(), 'refresh_token' => Crypt::decryptString($fresh->refresh_token_encrypted), 'grant_type' => 'refresh_token']);
         if ($r->failed() || !$r->json('access_token')) throw new \RuntimeException('The Google sign-in has expired or was removed. Reconnect Google Drive.');
         DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['access_token_encrypted' => Crypt::encryptString((string) $r->json('access_token')),
             'access_expires_at' => now()->addSeconds(max(60, (int) $r->json('expires_in', 3600) - 60))]);

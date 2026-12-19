@@ -29,7 +29,7 @@ class RaGoogleDriveController extends Controller
         $shop = $this->shop($r);
         $c = RaGoogleDrive::connection($shop);
         return view('ra.google-drive.index', ['c' => $c, 'files' => $c ? RaGoogleDriveSheets::files($c) : [], 'folders' => $c ? RaGoogleDriveSheets::folders($c) : [],
-            'configured' => RaGoogleDrive::configured(), 'photos' => RaProductImages::available() && config('ra_image_storage.picker_api_key') && config('ra_image_storage.picker_app_id'),
+            'configured' => RaGoogleDrive::configured(), 'photos' => RaProductImages::available() && RaGoogleDrive::pickerKey() !== '' && RaGoogleDrive::pickerAppId() !== '',
             'isOwner' => $r->user()->ra_role === 'owner',
             'held' => DB::table('ra_google_drive_changes')->where('ra_shop_id', $shop)->where('status', 'held')->orderBy('id')->limit(200)->get(),
             'log' => DB::table('ra_google_drive_changes')->where('ra_shop_id', $shop)->where('status', '!=', 'held')->orderByDesc('id')->limit(50)->get()]);
@@ -113,7 +113,7 @@ class RaGoogleDriveController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 409);
         }
-        return response()->json(['token' => $token, 'key' => config('ra_image_storage.picker_api_key'), 'app' => config('ra_image_storage.picker_app_id'),
+        return response()->json(['token' => $token, 'key' => RaGoogleDrive::pickerKey(), 'app' => RaGoogleDrive::pickerAppId(),
             'folder' => RaGoogleDriveSheets::folders($c)['images'] ?? null])->header('Cache-Control', 'no-store');
     }
 
