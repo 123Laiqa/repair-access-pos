@@ -49,7 +49,7 @@ jobs:
   android:
     if: ${{ inputs.android }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: mobile/${{ inputs.app }}
@@ -64,6 +64,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
       - run: npm ci
       - name: Generate the Android project
         run: |
@@ -102,7 +103,7 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a
       - name: Name the APK
         run: |
           V=$(node -p "require('./app.json').expo.version")
