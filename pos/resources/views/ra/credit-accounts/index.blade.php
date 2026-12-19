@@ -5,7 +5,7 @@
 @include('ra.operations.partials.retail_nav', ['active' => ''])
 @php $m = fn ($p) => '£'.number_format($p / 100, 2); @endphp
 <div class="pagehead"><div><div class="eyebrow">Trade credit</div><h1>Credit accounts</h1><p class="sub">Customers you let buy now and pay later. At checkout choose <strong>On account (trade credit)</strong> and the customer; the sale is due by their payment terms.</p></div>
-<div class="actions"><a class="btn soft" href="{{ route('ra.checkout') }}">Back to checkout</a></div></div>
+<div class="actions">@if($canManage)<a class="btn soft" href="{{ route('ra.credit-accounts.aged') }}">Aged debt</a> <a class="btn soft" href="{{ route('ra.credit-accounts.ledger') }}">Sales ledger</a> @endif<a class="btn soft" href="{{ route('ra.checkout') }}">Back to checkout</a></div></div>
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert error">{{ $errors->first() }}</div>@endif
 <div class="retail-stats" aria-label="Totals">

@@ -116,4 +116,46 @@ final class RaCreditAccountsController extends Controller
             'lines' => $this->credit->statement($shop, $customer), 'position' => $this->credit->position($shop, $customer),
             'shop' => DB::table('ra_shops')->where('id', $shop)->first()])->header('Cache-Control', 'no-store, private');
     }
+
+    public function agedDebt(Request $r)
+    {
+        $shop = $this->shop($r, RaTradeCredit::MANAGERS);
+        $report = $this->credit->agedDebt($shop);
+        if ($r->query('format') === 'csv') {
+            $out = [['Customer', 'Not yet due', '1-30 days', '31-60 days', '61-90 days', 'Over 90 days', 'Total']];
+            foreach ([...$report['rows'], ['name' => 'Total'] + $report['totals']] as $row) {
+                $out[] = [$row['name'], ...array_map(fn ($k) => number_format($row[$k] / 100, 2, '.', ''), ['current', '1_30', '31_60', '61_90', '90_plus', 'total'])];
+            }
+            return $this->csv('aged-debt-'.now()->format('Y-m-d').'.csv', $out);
+        }
+        return view('ra.credit-accounts.aged', ['report' => $report]);
+    }
+
+    public function ledger(Request $r)
+    {
+        $shop = $this->shop($r, RaTradeCredit::MANAGERS);
+        $d = $r->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
+        $ledger = $this->credit->ledger($shop, $d['from'] ?? now()->startOfMonth()->toDateString(), $d['to'] ?? now()->toDateString());
+        if ($r->query('format') === 'csv') {
+            $out = [['Date', 'Customer', 'Type', 'Reference', 'Due', 'Debit', 'Credit']];
+            $out[] = [$ledger['from'], '', 'Opening balance', '', '', number_format($ledger['opening_pence'] / 100, 2, '.', ''), ''];
+            foreach ($ledger['lines'] as $l) {
+                $out[] = [substr($l['date'], 0, 10), $l['name'], $l['type'], $l['ref'], $l['due_on'] ?? '',
+                    $l['debit'] ? number_format($l['debit'] / 100, 2, '.', '') : '', $l['credit'] ? number_format($l['credit'] / 100, 2, '.', '') : ''];
+            }
+            $out[] = [$ledger['to'], '', 'Closing balance', '', '', number_format($ledger['closing_pence'] / 100, 2, '.', ''), ''];
+            return $this->csv('sales-ledger-'.$ledger['from'].'-to-'.$ledger['to'].'.csv', $out);
+        }
+        return view('ra.credit-accounts.ledger', ['ledger' => $ledger]);
+    }
+
+    private function csv(string $name, array $rows)
+    {
+        return response()->streamDownload(function () use ($rows) {
+            $h = fopen('php://output', 'w');
+            // Cells that start with a formula character are prefixed so spreadsheets show them as text.
+            foreach ($rows as $row) fputcsv($h, array_map(fn ($v) => is_string($v) && preg_match('/^[=+\-@]/', $v) && !is_numeric($v) ? "'".$v : $v, $row));
+            fclose($h);
+        }, $name, ['Content-Type' => 'text/csv']);
+    }
 }

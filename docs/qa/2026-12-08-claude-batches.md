@@ -708,3 +708,15 @@ customers). Rollback: switches off (`switchesundo`).
 - Super Admin → Direct Debit (`/admin/direct-debit`): mandates (with "needs check"), collections and commission owed per trader.
 - Migration `2026_12_19_180000_create_ra_direct_debit` adds 4 tables, including `ra_trade_order_commissions` (the existing `ra_trade_commissions` is the older trade-jobs ledger and is untouched), plus a nullable `billing_method` column on sign-ups. Tests: RaDirectDebitTest 6 (63 assertions), using a fake Stripe client. Full suite 2691 passed.
 - Rollback: switches off hide everything and stop collections. To remove the code, redeploy the previous release.
+
+### One-go list 3: trade credit extras (19 Dec call) — built, behind the existing trade credit switches
+- Aged debt (`/pos/credit-accounts/reports/aged-debt`, owners and managers only): each customer's balance split into not yet due, 1–30, 31–60, 61–90 and over 90 days late, with totals and a CSV download.
+- Sales ledger (`/pos/credit-accounts/reports/ledger?from=&to=`, owners and managers only): every invoice, return credit and payment on account in the period. It also shows the **trade debtors (balance sheet) figure**: owed at the start + sold on account − return credits − payments received = owed at the end. CSV download available. CSV cells starting with a formula character are made safe.
+- Staff phone app: `GET /api/v1/staff/credit-accounts?q=` is a read-only lookup of owed, overdue and credit left, and shows whether the customer can buy on account now. It returns 404 unless the shop uses trade credit. The staff app has no checkout yet, so a sale on account itself still goes through the POS checkout.
+- **Not built in this batch (needs a decision or money):**
+  - SMS reminders. The SMS outbox is tied to repairs and charges the shop's SMS credits, so these will use the batch 4 per-shop messaging and cap.
+  - Pay-now links in reminders. They take real money, so they need Taswar's yes.
+  - Xero/QuickBooks posting of on-account invoices and receipts. This needs the debtors account mapping chosen per shop and a live accounting connection.
+  - Email reminders already exist (`ra:trade-credit-reminders`) and stay off (RA_TRADE_CREDIT_EMAILS).
+- Tests: RaTradeCreditTest +1 (10 total), RaMobileStaffApiTest +1. Full suite 2693 passed.
+- Rollback: the RA_TRADE_CREDIT or shop switch off hides everything. No migration in this batch.
