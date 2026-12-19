@@ -53,13 +53,21 @@ final class RaBusinessEmailController extends Controller
 
     public function connectForm(Request $r)
     {
-        $this->owner($r);
-        return view('ra.business_email.connect', ['mb' => null]);
+        $u = $this->owner($r);
+        $own = \App\Services\RaEmailManagement::enabled() ? \App\Services\RaEmailManagement::shopDomains((int) $u->ra_shop_id) : [];
+        return view('ra.business_email.connect', ['mb' => null, 'ownDomains' => $own, 'posAddress' => \App\Services\RaPosMailbox::address((int) $u->ra_shop_id)]);
     }
 
     public function connect(Request $r)
     {
-        $id = $this->mail->connect($this->owner($r), $r->only(['email', 'display_name', 'imap_host', 'imap_port', 'imap_encryption', 'smtp_host', 'smtp_port', 'smtp_encryption', 'username', 'password']));
+        $u = $this->owner($r);
+        $in = $r->only(['email', 'display_name', 'imap_host', 'imap_port', 'imap_encryption', 'smtp_host', 'smtp_port', 'smtp_encryption', 'username', 'password']);
+        // An address on the shop's own domain hosted with us: the POS fills in the servers (owner, 19 Dec call).
+        if (!filled($in['imap_host'] ?? null) && ($srv = \App\Services\RaEmailManagement::hostedServer((int) $u->ra_shop_id, (string) ($in['email'] ?? '')))) {
+            $in = $srv + array_filter($in, fn ($v) => $v !== null && $v !== '');
+            $in['display_name'] = $in['display_name'] ?? DB::table('ra_shops')->where('id', $u->ra_shop_id)->value('name');
+        }
+        $id = $this->mail->connect($u, $in);
         return redirect()->route('ra.email.settings', $id)->with('message', 'Mailbox connected. Choose which staff can use it.');
     }
 

@@ -322,6 +322,23 @@ class RaEmailManagementTest extends TestCase
         $this->actingAs($o)->get('/pos/email')->assertSee('+ Create email address')->assertSee('Connect a mailbox from another provider');
     }
 
+    public function test_19_dec_call_an_existing_address_on_our_hosting_connects_with_just_the_password(): void
+    {
+        $o = $this->s['a']['owner'];
+        DB::table('ra_frontend_sites')->insert(['host' => 'pos.alpha-phones.test', 'slug' => 'alpha-pos', 'ra_shop_id' => $this->s['a']['shop'], 'secret' => encrypt('x'), 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($o)->get('/pos/email/connect')->assertOk()->assertSee('data-hosted-connect', false)->assertSee('value="pos@alpha-phones.test"', false)
+            ->assertSee('Another email provider');
+        $this->actingAs($o)->post('/pos/email/connect', ['email' => 'pos@alpha-phones.test', 'password' => 'Existing-Box-Pass-9'])->assertRedirect();
+        $mb = DB::table('ra_business_mailboxes')->where('email', 'pos@alpha-phones.test')->first();
+        $this->assertSame(['connected', 'mail.alpha-phones.test', 993, 'mail.alpha-phones.test', 465, 'pos@alpha-phones.test'],
+            [$mb->status, $mb->imap_host, (int) $mb->imap_port, $mb->smtp_host, (int) $mb->smtp_port, $mb->username]);
+        // An address on someone else's domain still needs its server details.
+        $this->actingAs($o)->post('/pos/email/connect', ['email' => 'me@gmail.example', 'password' => 'x-pass'])->assertSessionHasErrors();
+        $this->assertFalse(DB::table('ra_business_mailboxes')->where('email', 'me@gmail.example')->exists());
+        // The other shop gets the full form only.
+        $this->actingAs($this->s['b']['owner'])->get('/pos/email/connect')->assertOk()->assertDontSee('data-hosted-connect', false);
+    }
+
     // ---- signatures -------------------------------------------------------------------------------------------
 
     public function test_signatures_are_per_person_per_mailbox_and_suggested_from_public_details_only(): void

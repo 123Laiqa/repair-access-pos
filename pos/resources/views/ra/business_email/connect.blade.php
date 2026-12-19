@@ -4,6 +4,19 @@
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">Business Email</div><h1>Connect a mailbox</h1>
 <p class="sub">Use the details your email provider gives for mail apps. The POS checks it can log in before saving, and keeps the password encrypted. Only secure (SSL or STARTTLS) connections are accepted.</p></div></div>
+@if(!empty($ownDomains))
+{{-- Owner, 19 Dec call: addresses on the shop's own domain use our mail servers, so only the address and password are asked. --}}
+<form method="post" action="{{ route('ra.email.connect.store') }}" class="card" autocomplete="off" data-hosted-connect>@csrf
+<h2>An address on {{ implode(' or ', $ownDomains) }}</h2>
+<p class="sub">Your email is hosted with Repair Access, so the POS sets up the mail servers for you.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+<div><label for="h_email">Email address</label><input id="h_email" name="email" type="email" required maxlength="190" value="{{ old('email', $posAddress) }}"></div>
+<div><label for="h_password">Password</label><input id="h_password" name="password" type="password" required maxlength="300" autocomplete="new-password"></div>
+</div>
+<p class="actions" style="margin-top:14px"><button class="btn" type="submit">Connect</button></p>
+</form>
+<details class="card"><summary style="cursor:pointer;font-weight:700">Another email provider (Gmail, Outlook and others)</summary>
+@endif
 <form method="post" action="{{ route('ra.email.connect.store') }}" class="card" autocomplete="off">@csrf
 <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
 <div><label for="email">Email address</label><input id="email" name="email" type="email" required maxlength="190" value="{{ old('email') }}" placeholder="hello@yourshop.co.uk"></div>
@@ -25,4 +38,5 @@
 </div>
 <p class="actions" style="margin-top:18px"><button class="btn" type="submit">Check and connect</button> <a class="btn light" href="{{ route('ra.email.index') }}">Cancel</a></p>
 </form>
+@if(!empty($ownDomains))</details>@endif
 @endsection
