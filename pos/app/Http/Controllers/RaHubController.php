@@ -102,6 +102,7 @@ class RaHubController extends Controller
             if ($mgr && !$u->ra_support_grant_id) $cards[] = self::card('Support Access', 'Let Soft Access support see your POS for a limited time, and end it.', 'ra.support_access');
             if (\App\Services\RaLiveSupport::enabled() && \App\Services\RaLiveSupport::canShare($u)) $cards[] = self::card('Live help', 'Share your screen with Soft Access support while you talk.', 'ra.live_support');
             if (\App\Services\RaHelpGuides::available()) $cards[] = self::card('Help guides', 'Step-by-step guides for the features in your POS.', 'ra.help');
+            if (\App\Services\RaBrowserAssist::canHelp($u) && !\App\Services\RaBrowserAssist::isSuperAdmin($u)) $cards[] = self::card('Browser assist', 'Help a customer in their own Chrome browser, with their permission.', 'ra.browser_assist');
         }
         return view('ra.hubs.cards', ['title' => 'Customer Services', 'intro' => 'Get help from Soft Access. Your tickets are tied to your shop and only people at your shop can see them.', 'cards' => $cards]);
     }

@@ -571,3 +571,24 @@ customers). Rollback: switches off (`switchesundo`).
   (credit amount and Stripe Connect), add-card step, Microsoft calendar, Google Ads API / Business Profile / insights /
   social posting (platform accounts), AI replies, hosting/eNom/DNS/mailbox creation, eBay, Amazon, shop verification.
 - Tests: `RaIntegrationsDirectoryTest` (+1). Rollback: `run.sh switchesundo`, or set the switches false.
+
+## 19 Dec — Browser assist: Chrome extension with customer consent (Taswar)
+
+- Rule from Taswar: the customer allows **view** and **control** separately; without permission neither starts.
+- Server: `RaBrowserAssist` service, `RaBrowserAssistController` (shops `/pos/browser-assist`, Super Admin
+  `/admin/browser-assist`), `RaBrowserAssistApiController` (extension and Repair Agent under `api/v1/browser-assist`).
+  Migration `2026_12_19_100000_create_ra_browser_assist` (additive). Switch `RA_BROWSER_ASSIST`, off by default.
+- Super Admin settings: shops may start sessions (off), Repair Agent may run sessions (off), and the
+  **internal Ollama browser** settings (address, allowed sites, longest session), which cannot be switched on until
+  `RA_OLLAMA_INTERNAL_BROWSER` is set for the 128 GB GPU server. Hidden from shops.
+- Extension: `browser-extension/` (Manifest V3). One-time 8-character code (10 minutes, single use), device token,
+  separate see/control ticks, red banner with "Stop sharing" on the tab, End session, action log. Pages with password,
+  card or one-time-code fields are never sent as pictures; those fields are never read or typed into. Permissions are
+  checked when an action is queued, when it is delivered, and again in the extension. Screen pictures stay in the cache
+  for 30 seconds and are never written to the database.
+- Tests: `RaBrowserAssistTest` (6). End-to-end in Chromium with the unpacked extension against a local POS: nothing
+  shared after pairing; view only → picture and page reading, typing refused; control → typed and clicked on a test
+  page; sign-in page → no picture, password typing refused; banner "Stop sharing" → both permissions off; End → ended.
+- Not done here: publishing to the Chrome Web Store (owner's developer account and Google review); the Repair Agent's
+  own decision logic (Dot's Ollama side; it uses the AI endpoints with `RA_BROWSER_ASSIST_AI_TOKEN`).
+- Rollback: set `RA_BROWSER_ASSIST=false` (every route 404s); the migration's `down()` drops the four tables.
