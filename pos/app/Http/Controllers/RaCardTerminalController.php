@@ -23,6 +23,7 @@ final class RaCardTerminalController extends RaOperationsController
         $data = $request->validate([
             'provider' => ['required', \Illuminate\Validation\Rule::in(array_keys(RaCardTerminals::providers()))], 'name' => 'nullable|string|max:80',
             'terminal_id' => 'nullable|string|max:64',
+            'location_id' => 'nullable|string|max:64',
             'ra_branch_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('ra_branches', 'id')->where('ra_shop_id', $shop)],
             'api_key' => 'nullable|string|max:300', 'merchant_code' => 'nullable|string|max:40', 'affiliate_key' => 'nullable|string|max:300',
             'app_id' => 'nullable|string|max:120', 'paypoint_ref' => 'nullable|string|max:20', 'pos_id' => 'nullable|alpha_num|size:6',

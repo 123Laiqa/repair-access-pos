@@ -61,6 +61,26 @@
         {
           "color": "#12568d"
         }
+      ],
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "neverForLocation": true,
+          "modes": [],
+          "bluetoothAlwaysPermission": "Bluetooth connects receipt printers, label printers and card readers."
+        }
+      ],
+      [
+        "@stripe/stripe-terminal-react-native",
+        {
+          "bluetoothAlwaysUsagePermission": "Bluetooth connects receipt printers, label printers and card readers.",
+          "bluetoothPeripheralPermission": "Bluetooth connects receipt printers, label printers and card readers.",
+          "locationWhenInUsePermission": "Card payments need your location, as required by the card networks.",
+          "localNetworkUsagePermission": "This app can find card readers on your shop Wi-Fi.",
+          "appDelegate": true,
+          "tapToPayCheck": true
+        }
       ]
     ],
     "extra": {

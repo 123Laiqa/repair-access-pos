@@ -126,6 +126,13 @@ class RaMobileStaffApiTest extends TestCase
         $tok = fn ($n) => 'ExponentPushToken['.str_repeat($n, 22).']';
         $this->api($owner)->postJson('/api/v1/staff/push-token', ['token' => $tok('a')])->assertNotFound();
         config(['ra_mobile_staff.push' => true]);
+        // Switched on but no Expo project ID in Super Admin yet: still off, and the app is told nothing.
+        $this->api($owner)->postJson('/api/v1/staff/push-token', ['token' => $tok('a')])->assertNotFound();
+        $this->api($owner)->getJson('/api/v1/staff/context')->assertJsonPath('app.push_project_id', null)->assertJsonPath('app.printing', false);
+        config(['ra_mobile_staff.printing' => true]);
+        $this->api($owner)->getJson('/api/v1/staff/context')->assertJsonPath('app.printing', true);
+        \App\Services\RaPlatformAccounts::save('expo', ['project_id' => 'A1B2C3D4-0000-4000-8000-00000000abcd', 'access_token' => 'expo-'.str_repeat('k', 30)], $this->owner->id);
+        $this->api($owner)->getJson('/api/v1/staff/context')->assertJsonPath('app.push_project_id', 'a1b2c3d4-0000-4000-8000-00000000abcd');
         $this->api($owner)->postJson('/api/v1/staff/push-token', ['token' => 'not-a-token'])->assertStatus(422);
         $this->api($owner)->postJson('/api/v1/staff/push-token', ['token' => $tok('a')])->assertOk()->assertJsonPath('alerts', true);
         $this->api($cash)->postJson('/api/v1/staff/push-token', ['token' => $tok('b')])->assertOk()->assertJsonPath('alerts', false);
@@ -136,7 +143,8 @@ class RaMobileStaffApiTest extends TestCase
         $this->assertSame(1, \App\Services\RaMobilePush::run());
         $this->assertSame(0, \App\Services\RaMobilePush::run());   // each event once
         \Illuminate\Support\Facades\Http::assertSentCount(1);
-        \Illuminate\Support\Facades\Http::assertSent(fn ($req) => count($req->data()) === 1 && $req->data()[0]['to'] === $tok('a') && $req->data()[0]['title'] === 'New repair');
+        \Illuminate\Support\Facades\Http::assertSent(fn ($req) => count($req->data()) === 1 && $req->data()[0]['to'] === $tok('a') && $req->data()[0]['title'] === 'New repair'
+            && $req->data()[0]['channelId'] === 'shop-alerts' && $req->hasHeader('Authorization', 'Bearer expo-'.str_repeat('k', 30)));
         config(['ra_mobile_staff.push' => false]);
         $this->assertSame(0, \App\Services\RaMobilePush::run());
     }
@@ -185,6 +193,77 @@ class RaMobileStaffApiTest extends TestCase
         $ctx = $this->api($tech)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->back->id])->assertOk()->json();
         $this->assertSame('jobs', $ctx['home']);
         $this->api($tech)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->store->id])->assertForbidden();
+    }
+
+    public function test_phone_card_payments_are_checked_with_stripe_before_the_sale(): void
+    {
+        $key = 'rk_test_'.str_repeat('m', 20);
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->shop->id, 'sku' => 'CARD-1', 'name' => 'Sample Charger', 'price_pence' => 1250, 'cost_pence' => 400,
+            'vat_bps' => 2000, 'serialized' => false, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->front->id, 'ra_product_id' => $p, 'quantity' => 5, 'created_at' => now(), 'updated_at' => now()]);
+        config(['ra_stripe_terminal.enabled' => true]);
+        $this->actingAs($this->owner)->post('/pos/settings/card-terminals', ['provider' => 'stripe', 'name' => 'Phones', 'api_key' => $key, 'location_id' => 'bad'])
+            ->assertSessionHasErrors('location_id');
+        $this->actingAs($this->owner)->post('/pos/settings/card-terminals', ['provider' => 'stripe', 'name' => 'Phones', 'api_key' => $key, 'terminal_id' => 'tmr_counter1', 'location_id' => 'tml_front123'])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post('/pos/settings/card-terminals', ['provider' => 'stripe', 'name' => 'Back only', 'api_key' => $key, 'ra_branch_id' => $this->back->id, 'location_id' => 'tml_back1234'])
+            ->assertSessionHasNoErrors();
+        [$t, $backOnly] = DB::table('ra_card_terminals')->orderBy('id')->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $this->app['auth']->forgetGuards();
+        $cash = $this->signIn($this->cashier);
+        // Off: switch not on yet.
+        $this->api($cash)->getJson('/api/v1/staff/card/setup')->assertNotFound();
+        $this->assertFalse($this->api($cash)->getJson('/api/v1/staff/context')->json('app.card_payments'));
+        config(['ra_mobile_staff.card_payments' => true]);
+        $this->assertTrue($this->api($cash)->getJson('/api/v1/staff/context')->json('app.card_payments'));
+        $this->assertSame([['id' => $t, 'name' => 'Phones', 'location_id' => 'tml_front123', 'test_mode' => true]], $this->api($cash)->getJson('/api/v1/staff/card/setup')->assertOk()->json('terminals'));
+
+        $state = ['status' => 'requires_payment_method'];
+        \Illuminate\Support\Facades\Http::fake(function ($req) use (&$state) {
+            $u = $req->url();
+            if (str_contains($u, '/v1/terminal/connection_tokens')) return \Illuminate\Support\Facades\Http::response(['secret' => 'pst_test_sample']);
+            if (str_ends_with($u, '/v1/payment_intents') && $req->method() === 'POST') return \Illuminate\Support\Facades\Http::response(['id' => 'pi_phone1', 'client_secret' => 'pi_phone1_secret_x']);
+            if (str_contains($u, '/cancel_action')) return \Illuminate\Support\Facades\Http::response(['error' => 'should not be called'], 500);
+            if (str_contains($u, '/v1/payment_intents/pi_phone1')) return \Illuminate\Support\Facades\Http::response($state + ['amount_received' => 2500, 'currency' => 'gbp']);
+            return \Illuminate\Support\Facades\Http::response([], 404);
+        });
+        $this->assertSame(['secret' => 'pst_test_sample', 'location_id' => 'tml_front123'], $this->api($cash)->postJson('/api/v1/staff/card/token', ['terminal_id' => $t])->assertOk()->json());
+        $this->api($cash)->postJson('/api/v1/staff/card/token', ['terminal_id' => $backOnly])->assertStatus(422);
+        $pay = $this->api($cash)->postJson('/api/v1/staff/card/payments', ['terminal_id' => $t, 'amount' => 2500])->assertCreated()->json();
+        $this->assertSame('pi_phone1_secret_x', $pay['client_secret']);
+        $sale = ['id' => (string) \Illuminate\Support\Str::uuid(), 'payment_id' => $pay['id'], 'items' => [['product_id' => $p, 'quantity' => 2]]];
+        // The phone cannot claim it is paid: Stripe has not taken it yet.
+        $this->api($cash)->postJson('/api/v1/staff/card/sales', $sale)->assertStatus(422)->assertJsonPath('error', 'not_paid');
+        $this->assertSame(0, DB::table('ra_sales')->count());
+        $state = ['status' => 'succeeded'];
+        $this->api($cash)->getJson('/api/v1/staff/card/payments/'.$pay['id'])->assertOk()->assertJsonPath('status', 'successful');
+        // The basket must match the amount taken.
+        $this->api($cash)->postJson('/api/v1/staff/card/sales', ['items' => [['product_id' => $p, 'quantity' => 1]], 'id' => (string) \Illuminate\Support\Str::uuid()] + $sale)->assertStatus(422);
+        $id = $this->api($cash)->postJson('/api/v1/staff/card/sales', $sale)->assertCreated()->json('sale_id');
+        $this->assertSame([$id, 'card_recorded', 2500], [(int) DB::table('ra_terminal_payments')->value('ra_sale_id'), DB::table('ra_sales')->value('payment_method'), (int) DB::table('ra_sales')->value('total_pence')]);
+        // The same payment cannot pay for a second sale.
+        $this->api($cash)->postJson('/api/v1/staff/card/sales', ['id' => (string) \Illuminate\Support\Str::uuid()] + $sale)->assertStatus(422);
+        $this->assertSame(1, DB::table('ra_sales')->count());
+
+        // Cancelling a phone payment never touches the counter reader.
+        $state = ['status' => 'requires_payment_method'];
+        \Illuminate\Support\Facades\Http::fake(function ($req) {
+            $u = $req->url();
+            if (str_contains($u, '/cancel_action')) return \Illuminate\Support\Facades\Http::response(['error' => 'should not be called'], 500);
+            if (str_ends_with($u, '/v1/payment_intents') && $req->method() === 'POST') return \Illuminate\Support\Facades\Http::response(['id' => 'pi_phone2', 'client_secret' => 'pi_phone2_secret_x']);
+            if (str_contains($u, '/pi_phone2/cancel')) return \Illuminate\Support\Facades\Http::response(['status' => 'canceled']);
+            return \Illuminate\Support\Facades\Http::response(['status' => 'requires_payment_method']);
+        });
+        $second = $this->api($cash)->postJson('/api/v1/staff/card/payments', ['terminal_id' => $t, 'amount' => 900])->assertCreated()->json('id');
+        $this->api($cash)->postJson('/api/v1/staff/card/payments/'.$second.'/cancel')->assertOk()->assertJsonPath('status', 'cancelled');
+        \Illuminate\Support\Facades\Http::assertNotSent(fn ($req) => str_contains($req->url(), '/cancel_action'));
+        // Another branch's phone cannot see this branch's payments.
+        $this->travel(61)->seconds();   // past the sign-in rate limit
+        $this->app['auth']->forgetGuards();
+        $tech = $this->signIn($this->tech);
+        $this->api($tech)->postJson('/api/v1/staff/context/branch', ['branch_id' => $this->back->id])->assertOk();
+        $this->api($tech)->getJson('/api/v1/staff/card/payments/'.$second)->assertNotFound();
+        $this->assertSame([$backOnly, $t], array_column($this->api($tech)->getJson('/api/v1/staff/card/setup')->json('terminals'), 'id'));
     }
 
     public function test_account_changes_end_every_phone_session(): void

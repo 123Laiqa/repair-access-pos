@@ -10,7 +10,7 @@ grid-auto-rows:{{ $layout['h'] }}mm;column-gap:{{ $layout['gapx'] }}mm;row-gap:{
 .bc{width:100%;height:{{ $layout['h'] > 30 ? '12mm' : '7mm' }};fill:#000}.c{font-size:6pt;text-align:center;letter-spacing:.5px}
 .noprint{padding:10px;font-family:system-ui}@media print{.noprint{display:none}}
 </style></head><body>
-<div class="noprint">@if(!empty($test))<strong>Test page with sample labels.</strong> Check the line below measures 50 mm on paper:<div style="width:50mm;height:2mm;background:#000;margin:4px 0"></div>@endif{{ count(array_filter($labels)) }} labels · {{ $layout['name'] }} · <button onclick="window.print()">Print</button> Set the printer's scale to 100% (actual size).</div>
+<div class="noprint">@if(!empty($test))<strong>Test page with sample labels.</strong> Check the line below measures 50 mm on paper:<div style="width:50mm;height:2mm;background:#000;margin:4px 0"></div>@endif{{ count(array_filter($labels)) }} labels · {{ $layout['name'] }} · <button onclick="window.print()">Print</button>@if(config('ra_desktop_devices.printing')) <button id="ra-till-labels" hidden onclick="window.raTill.printLabels().then(function (r) { if (r === 'no_printer') alert('Choose a label printer in Till › Printers and cash drawer.'); })">Print on this till's label printer</button><script>if (window.raTill) document.getElementById('ra-till-labels').hidden = false;</script>@endif Set the printer's scale to 100% (actual size).</div>
 @foreach(array_chunk($labels, $layout['cols'] * $layout['rows']) as $page)
 <div class="sheet">@foreach($page as $l)<div class="l">@if($l)
 <div class="t">{{ $l['title'] }}</div><div class="s"><span>{{ $l['line'] }}</span>@if($l['price'])<span class="p">{{ $l['price'] }}</span>@endif</div>

@@ -139,7 +139,7 @@ final class RaCardTerminals
             $new = 'failed'; $reason = 'Authorised but not taken. Check the Stripe dashboard before trying again.';
         } elseif ($response->json('last_payment_error')) {
             $new = 'failed'; $reason = 'Card declined: '.mb_substr((string) $response->json('last_payment_error.message'), 0, 150);
-        } elseif (!empty($s['terminal_id'])) {
+        } elseif (!empty($s['terminal_id']) && !$this->onPhone($payment)) {
             $reader = $this->stripe($s)->get('/v1/terminal/readers/'.rawurlencode($s['terminal_id']));
             if ($reader->successful() && $reader->json('action.status') === 'failed'
                 && $reader->json('action.process_payment_intent.payment_intent') === $payment->provider_reference) {
@@ -148,7 +148,8 @@ final class RaCardTerminals
         }
         if ($new !== 'pending') {
             DB::table('ra_terminal_payments')->where('id', $payment->id)->where('status', 'pending')->update(['status' => $new, 'failure_reason' => $reason,
-                'provider_payload' => json_encode(['status' => $status, 'amount_received' => $response->json('amount_received'), 'charge' => $response->json('latest_charge')]),
+                'provider_payload' => json_encode(['status' => $status, 'amount_received' => $response->json('amount_received'), 'charge' => $response->json('latest_charge')]
+                    + ($this->onPhone($payment) ? ['via' => 'phone'] : [])),
                 'updated_at' => now()]);
         }
         return $new;
@@ -202,7 +203,8 @@ final class RaCardTerminals
         $existing = $existingRow ? $this->settings($existingRow) : [];
         $fields = match ($provider) {
             'sumup' => ['api_key', 'merchant_code', 'affiliate_key', 'app_id', 'reader_id', 'sandbox'],
-            'dojo', 'stripe', 'square' => ['api_key', 'terminal_id', 'sandbox'],
+            'dojo', 'square' => ['api_key', 'terminal_id', 'sandbox'],
+            'stripe' => ['api_key', 'terminal_id', 'location_id', 'sandbox'],
             default => ['paypoint_ref', 'pos_id', 'pos_reference', 'license_key', 'publisher_id', 'sandbox'],
         };
         $settings = [];
@@ -223,6 +225,9 @@ final class RaCardTerminals
             }
             if ($settings['terminal_id'] && !preg_match('/^tmr_[A-Za-z0-9]{6,60}$/', $settings['terminal_id'])) {
                 throw ValidationException::withMessages(['terminal_id' => 'The Stripe reader ID starts with tmr_ (use Test connection to list your readers).']);
+            }
+            if ($settings['location_id'] && !preg_match('/^tml_[A-Za-z0-9]{6,60}$/', $settings['location_id'])) {
+                throw ValidationException::withMessages(['location_id' => 'The Stripe location ID starts with tml_ (Stripe dashboard, Terminal, Locations).']);
             }
             $settings['sandbox'] = str_contains($settings['api_key'], '_test_');
         }
@@ -543,7 +548,7 @@ final class RaCardTerminals
         }
         if ($terminal->provider === 'stripe' && $p->provider_reference && config('ra_stripe_terminal.enabled')) {
             $s = $this->settings($terminal);
-            if (!empty($s['terminal_id'])) $this->stripe($s)->post('/v1/terminal/readers/'.rawurlencode($s['terminal_id']).'/cancel_action');
+            if (!empty($s['terminal_id']) && !$this->onPhone($p)) $this->stripe($s)->post('/v1/terminal/readers/'.rawurlencode($s['terminal_id']).'/cancel_action');
             $c = $this->stripe($s)->post('/v1/payment_intents/'.rawurlencode($p->provider_reference).'/cancel');
             if (!$c->successful()) {
                 // Already paid or being paid: settle it from Stripe instead of marking it cancelled.
@@ -565,6 +570,88 @@ final class RaCardTerminals
             }
         }
         DB::table('ra_terminal_payments')->where('id', $id)->where('status', 'pending')->update(['status' => 'cancelled', 'failure_reason' => 'Cancelled at the till.', 'updated_at' => now()]);
+    }
+
+    /**
+     * 19 Dec call: card readers and Tap to Pay in the phone app (Stripe Terminal SDK on the phone).
+     * The phone connects to its own Bluetooth reader or uses Tap to Pay; the server only hands out a
+     * short-lived connection token and creates the card-present payment on the shop's own Stripe account.
+     * Whether the payment went through is always read back from Stripe here, never taken from the phone.
+     */
+    public static function phoneEnabled(): bool
+    {
+        return (bool) config('ra_mobile_staff.card_payments') && (bool) config('ra_stripe_terminal.enabled');
+    }
+
+    private function onPhone(object $payment): bool
+    {
+        return (json_decode((string) $payment->provider_payload, true)['via'] ?? null) === 'phone';
+    }
+
+    /** Stripe terminals this branch's phones may use. */
+    public function phoneTerminals(int $shop, int $branch): array
+    {
+        if (!self::phoneEnabled()) return [];
+        return $this->terminals($shop, true)->filter(fn ($t) => $t->provider === 'stripe' && ($t->ra_branch_id === null || (int) $t->ra_branch_id === $branch))
+            ->map(function ($t) {
+                $s = $this->settings($t);
+                return ['id' => (int) $t->id, 'name' => $t->name, 'location_id' => $s['location_id'] ?? null, 'test_mode' => (bool) ($s['sandbox'] ?? false)];
+            })->values()->all();
+    }
+
+    private function phoneTerminal(int $shop, int $branch, int $terminalId): object
+    {
+        abort_unless(self::phoneEnabled(), 404);
+        $terminal = $this->terminal($shop, $terminalId);
+        abort_unless($terminal->provider === 'stripe' && $terminal->active, 422, 'This terminal cannot be used from the phone.');
+        abort_unless($terminal->ra_branch_id === null || (int) $terminal->ra_branch_id === $branch, 422, 'This terminal belongs to another branch.');
+        return $terminal;
+    }
+
+    public function phoneConnectionToken(int $shop, int $branch, int $terminalId): array
+    {
+        $terminal = $this->phoneTerminal($shop, $branch, $terminalId);
+        $s = $this->settings($terminal);
+        if (empty($s['location_id'])) throw ValidationException::withMessages(['terminal' => 'Add the Stripe location ID (tml_…) to this terminal in Card terminals first.']);
+        try {
+            $r = $this->stripe($s)->post('/v1/terminal/connection_tokens', ['location' => $s['location_id']]);
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            throw ValidationException::withMessages(['terminal' => 'Could not reach Stripe. Check the internet connection and try again.']);
+        }
+        if (!$r->successful() || !is_string($r->json('secret'))) throw ValidationException::withMessages(['terminal' => 'Stripe did not accept this key (HTTP '.$r->status().').']);
+        return ['secret' => $r->json('secret'), 'location_id' => $s['location_id']];
+    }
+
+    public function phoneStart(int $shop, int $branch, int $actor, int $terminalId, int $amount): array
+    {
+        if ($amount < 1 || $amount > 99999999) throw ValidationException::withMessages(['amount' => 'Enter an amount to charge.']);
+        $terminal = $this->phoneTerminal($shop, $branch, $terminalId);
+        $s = $this->settings($terminal);
+        $reference = 'RA'.$shop.'P'.strtoupper(Str::random(16));
+        $id = DB::table('ra_terminal_payments')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_card_terminal_id' => $terminal->id,
+            'amount_pence' => $amount, 'reference' => $reference, 'status' => 'pending', 'created_by' => $actor,
+            'provider_payload' => json_encode(['via' => 'phone']), 'created_at' => now(), 'updated_at' => now()]);
+        try {
+            $intent = $this->stripe($s)->withHeaders(['Idempotency-Key' => $reference])->post('/v1/payment_intents', ['amount' => $amount, 'currency' => 'gbp',
+                'payment_method_types' => ['card_present'], 'capture_method' => 'automatic', 'description' => 'Repair Access phone sale '.$reference,
+                'metadata' => ['ra_reference' => $reference, 'ra_via' => 'phone']]);
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            $this->fail($id, 'Could not reach Stripe. Check the internet connection and try again.');
+        }
+        if (!$intent->successful() || !$intent->json('id') || !is_string($intent->json('client_secret'))) $this->fail($id, 'Stripe did not accept the payment (HTTP '.$intent->status().').');
+        DB::table('ra_terminal_payments')->where('id', $id)->update(['provider_reference' => $intent->json('id'), 'updated_at' => now()]);
+        DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => 'terminal.phone_payment_started',
+            'details' => json_encode(['payment_id' => $id, 'terminal_id' => (int) $terminal->id, 'amount' => $amount]), 'created_at' => now(), 'updated_at' => now()]);
+        return ['id' => $id, 'client_secret' => $intent->json('client_secret'), 'amount' => $amount];
+    }
+
+    /** A phone payment belonging to this branch (404 otherwise, so other branches' payments are not revealed). */
+    public function phonePayment(int $shop, int $branch, int $id): object
+    {
+        abort_unless(self::phoneEnabled(), 404);
+        $p = $this->payment($shop, $id);
+        abort_unless((int) $p->ra_branch_id === $branch && $this->onPhone($p), 404);
+        return $p;
     }
 
     /** Called inside the sale transaction: the approved terminal payment must exactly match the sale. */

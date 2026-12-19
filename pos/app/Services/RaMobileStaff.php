@@ -172,6 +172,10 @@ class RaMobileStaff
             'home' => $home,
             'tiles' => $tiles,
             'features' => $features,
+            // Push alerts: the app asks for a token only while the switch is on and an Expo project ID is saved.
+            'app' => ['push_project_id' => RaMobilePush::enabled() ? RaMobilePush::projectId() : null,
+                'printing' => (bool) config('ra_mobile_staff.printing'),
+                'card_payments' => \App\Services\RaCardTerminals::phoneEnabled()],
             'session' => ['id' => (int) $s->id, 'device' => $s->device_name, 'expires_at' => \Illuminate\Support\Carbon::parse($s->expires_at)->toIso8601String()],
         ];
     }

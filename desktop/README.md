@@ -13,6 +13,13 @@ No code-signing certificate has been bought (Q-DSK-1), and nothing has been publ
 - **Sync:** work is kept in an encrypted local queue (AES-256-GCM, with the key held by the OS keychain). It is sent when the connection returns. Each record has a client UUID, so a retry never posts twice.
 - **Offline window:** offline work is accepted for **12 hours** after the till last connected. This is the shop default; the owner can choose 4 or 24 hours.
 
+## Printers and cash drawer (19 Dec call)
+- **Till › Printers and cash drawer…** chooses this computer's receipt and label printers. Any Windows or Mac printer works, including Brother and DYMO label printers with their own drivers. The same screen sets whether to print the receipt after every sale and open the cash drawer after cash sales, and has *Test receipt* and *Test drawer*.
+- **Receipts:** after a sale, the POS receipt page tells the till (once, only for a freshly completed sale). The till then prints that receipt silently in the background.
+- **Cash drawer:** the till sends the standard pulse to the receipt printer the drawer is plugged into. On Windows this goes through the print spooler (PowerShell and winspool, nothing to install); on a Mac through CUPS (`lp -o raw`).
+- **Labels:** the label sheet opens in the till, and *Print on this till's label printer* prints it with no dialog.
+- **Who can ask:** POS pages can make only these two calls (sale finished, print labels), and only from the till's own POS address. Server switch: `RA_DESKTOP_PRINTING` (off). Tests: `node test/devices.test.js`.
+
 ## Offline PIN rules
 - Each owner, manager or cashier sets a PIN under **Account › Till PIN** while online, confirmed with their password.
 - The server stores only a slow salted verifier (PBKDF2-SHA256, 210,000 iterations).

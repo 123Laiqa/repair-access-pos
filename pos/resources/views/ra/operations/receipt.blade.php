@@ -65,4 +65,8 @@
 </div>
 @if($document['has_margin'])<p class="tiny">Margin scheme - second hand goods. VAT on margin items is not shown separately.</p>@endif
 </div>
+@if(config('ra_desktop_devices.printing') && str_starts_with((string) session('message'), 'Sale completed'))
+{{-- Desktop till only: prints this receipt and opens the cash drawer as set on that computer. Browsers ignore it. --}}
+<script>if (window.raTill) window.raTill.saleCompleted({receipt_path: '/pos/sales/{{ (int) $sale->id }}', cash: {{ ($document['payment']['method'] ?? null) === 'cash' ? 'true' : 'false' }}}).catch(function () {});</script>
+@endif
 @endsection

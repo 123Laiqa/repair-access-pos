@@ -20,19 +20,32 @@ The token is stored in the Keychain (iOS) or Keystore (Android) via `expo-secure
 ## Admin phone app additions (One-go list 5, 19 Dec)
 - **Sell (cash, works offline):** owners, managers and cashiers can take a cash sale on the phone. With no signal, the sale is kept on the phone (`src/offline.js`) and sent to the till when back online. Card payments are never taken offline. Each sale carries its own id, so sending it again is safe. The server refuses sales older than 72 hours. Server switch: `RA_MOBILE_OFFLINE_SALES` (off).
 - **Take photo** on a stock item (owners and managers): the photo goes to the shop's image storage. This needs `RA_IMAGE_STORAGE` and the ImageKit keys.
-- **Push notifications** (`src/push.js`): new repairs, low stock and trade orders go to owners and managers through Expo's push service. Server switch: `RA_MOBILE_PUSH` (off). It also needs the app's Expo project ID in `app.json` → `extra.eas.projectId`.
+- **Push notifications** (`src/push.js`): new repairs, low stock and trade orders go to owners and managers through Expo's push service. Server switch: `RA_MOBILE_PUSH` (off). It also needs the Expo project ID, which an admin saves in Super Admin › Accounts › Expo (never in the app or chat). The server sends it to the app, and the app asks for push permission only once it has one.
 - **Printing** (`src/escpos.js`, `src/printing.js`):
   - Receipts and repair tickets use ESC/POS (58 mm and 80 mm), with an optional cash drawer kick. Barcode labels use ZPL (Zebra) or TSPL (TSC/Xprinter).
   - Run `node --test test/escpos.test.mjs` to test the byte formats without a printer.
-  - Sending over Bluetooth needs a native build with `react-native-ble-plx` (not in Expo Go or on the web), so `printing.js` is not wired into a screen yet.
-  - Brother and DYMO need their own SDKs, and are not covered yet.
+  - Sending over Bluetooth uses `react-native-ble-plx` (in the app since 19 Dec). It works in the full app on Android and iPhone, but not in Expo Go or on the web.
+  - **Account › Printers:** find Bluetooth printers nearby, pick the receipt and label printers, set the paper width (58 or 80 mm) and the label language (ZPL or TSPL), choose whether the drawer opens after cash sales, and print a test or open the drawer. Settings stay on the phone.
+  - **Sell** prints the receipt after a cash sale and opens the drawer if that's set. **Stock** has a *Print label* button.
+  - Server switch: `RA_MOBILE_PRINTING` (off). While it's off, none of this shows.
 - **Android and iPhone:** every item above is built once in shared code and works on both phones. Checks done on 19 Dec:
   - `expo export --platform android` and `--platform ios` both compile.
   - `expo prebuild --platform all` generates both native projects.
   - iPhone: the camera permission text covers barcode scanning and stock photos; the push entitlement is added; alerts show while the app is open.
   - Android: alerts use the "Shop alerts" channel (`shop-alerts`), which the server's push messages target. Unused storage, overlay and microphone permissions are blocked.
   - Both phones still need a store build (EAS) and an Expo project ID before release. Store submission is held.
-- **Not in this batch:** card readers and tap-to-pay in the app (each provider's mobile SDK and account), Windows printing, and themes and email templates as phone previews.
+- **Card readers and Tap to Pay** (`src/CardPay.js`, 19 Dec call):
+  - Uses the Stripe Terminal React Native SDK (`@stripe/stripe-terminal-react-native` 6.0.0) on the shop's own Stripe account, through the shop's Stripe terminal in the POS (Settings › Card terminals). That terminal needs a **location ID** (`tml_…`).
+  - Sell › *Take card*: choose *Tap to Pay on this phone* or a *Bluetooth card reader* (Stripe M2, WisePad 3). The server makes the payment, and the phone collects the card.
+  - The phone never decides that a card was paid. The server asks Stripe, and only then records the sale on the till, using the till's own checks. The amount must match the basket, and each payment can be used once. A phone payment never cancels the counter's smart reader.
+  - Server switches: `RA_MOBILE_CARD_PAYMENTS` and `RA_STRIPE_TERMINAL`, both off. These take real card payments, so they stay off until the owner says yes. Test keys (`sk_test_`/`rk_test_`) use Stripe's simulated reader.
+  - Still needed before it works on real phones:
+    - Apple's Tap to Pay on iPhone entitlement, requested from the Apple developer account. Once Apple grants it, add `com.apple.developer.proximity-reader.payment.acceptance` to `ios.entitlements` (deliberately not added yet).
+    - Stripe live-mode approval for Tap to Pay.
+    - An Android phone with NFC (Android 11 or later, not rooted).
+    - A native EAS build (it does not run in Expo Go).
+- **Brother and DYMO:** no supported phone SDK is wired in. Brother's Print SDK needs a custom native module and its licence accepting. DYMO has no phone SDK. Both work from the Windows/Mac desktop till through the computer's printer driver (`desktop/`, *Printers and cash drawer…*).
+- **Not in this batch:** themes and email templates as phone previews.
 
 ## API
 Everything lives under `/api/v1/staff/*` and answers 404 unless `RA_MOBILE_STAFF_API_ENABLED=true` on the server.

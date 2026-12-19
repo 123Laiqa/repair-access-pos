@@ -8,7 +8,7 @@
   "main": "main.js",
   "raServerUrl": "",
   "scripts": {
-    "test": "node test/till-client.test.js",
+    "test": "node test/till-client.test.js && node test/devices.test.js",
     "start": "electron .",
     "dist:win": "electron-builder --win --x64",
     "dist:mac": "electron-builder --mac --x64 --arm64",
@@ -22,12 +22,57 @@
     "appId": "uk.co.repairaccess.till",
     "productName": "Repair Access Till",
     "artifactName": "RepairAccessTill-${version}-${os}-${arch}-UNSIGNED-TEST.${ext}",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "preload.js", "src/**", "ui/**", "package.json"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "ui/**",
+      "package.json"
+    ],
     "asar": true,
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }], "signAndEditExecutable": false },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "deleteAppDataOnUninstall": false },
-    "mac": { "target": [{ "target": "zip", "arch": ["x64", "arm64"] }], "category": "public.app-category.business", "identity": null },
-    "linux": { "target": ["dir"] }
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.business",
+      "identity": null
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    }
   }
 }

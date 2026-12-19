@@ -83,4 +83,17 @@ class RaCheckoutDuplicateSubmissionTest extends TestCase
         $this->assertSame(2, DB::table('ra_sales')->count());
         $this->assertSame(1, $this->stock());
     }
+
+    public function test_desktop_till_hook_runs_once_after_a_fresh_cash_sale_and_only_when_switched_on(): void
+    {
+        config(['ra_desktop_devices.printing' => true]);
+        $token = (string) Str::uuid();
+        $first = $this->actingAs($this->owner)->followingRedirects()->post('/pos/checkout', $this->payload($token));
+        $first->assertOk()->assertSee("window.raTill.saleCompleted({receipt_path: '/pos/sales/", false)->assertSee('cash: true', false);
+        $id = (int) DB::table('ra_sales')->value('id');
+        // Opening the receipt again later never prints or opens the drawer again.
+        $this->actingAs($this->owner)->get('/pos/sales/'.$id)->assertOk()->assertDontSee('window.raTill', false);
+        config(['ra_desktop_devices.printing' => false]);
+        $this->actingAs($this->owner)->followingRedirects()->post('/pos/checkout', $this->payload((string) Str::uuid()))->assertOk()->assertDontSee('window.raTill', false);
+    }
 }

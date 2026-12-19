@@ -769,3 +769,50 @@ customers). Rollback: switches off (`switchesundo`).
   - Checked with both `expo export --platform android` and `--platform ios` (both compile) and with `expo prebuild --platform all` (both native projects generate).
   - Platform settings added: the image-picker and notifications plugins; iPhone camera text for photos, with alerts shown while the app is open; an Android "Shop alerts" channel, which the server's push now targets (`channelId: shop-alerts`, high priority); unused Android storage and overlay permissions blocked.
   - Store builds and submission are still held.
+
+### Phone and till hardware, part 1 (19 Dec call): printers and cash drawer — built, switched off
+- **Push alerts, set up from Super Admin:**
+  - New **Super Admin → Accounts → Expo** entry: the project ID, plus an access token only if Expo's push security is turned on. The phone app gets the project ID from the server (`context.app.push_project_id`), so no app rebuild is needed.
+  - `RA_MOBILE_PUSH` stays off, and push counts as off until a valid project ID is saved. When a token is saved, the server sends it with every push.
+  - Taswar's yes is on record, but it isn't switched on yet. Still needed from him:
+    1. an Expo project;
+    2. an Apple push key and a Firebase key, uploaded to Expo;
+    3. store builds.
+- **Phone app (Android and iPhone), Bluetooth printing** (`RA_MOBILE_PRINTING`, **off**):
+  - Account › Printers: scan for printers, pick a receipt printer and a label printer, set the paper width and the ZPL/TSPL label language, choose drawer-after-cash, and test.
+  - Sell prints a receipt after a cash sale and kicks the drawer.
+  - Stock has *Print label*.
+  - The app now uses react-native-ble-plx: Android asks for Bluetooth "Nearby devices"; iPhone shows its Bluetooth permission message.
+  - Checked: export compiles for both platforms, and prebuild generates both projects with Bluetooth permissions.
+- **Desktop till (Windows and Mac): printers and the automatic cash drawer** (`RA_DESKTOP_PRINTING`, **off**):
+  - *Printers and cash drawer* screen, with silent receipt printing after a sale and a drawer pulse after cash sales (Windows spooler raw via PowerShell/winspool; Mac via `lp -o raw`).
+  - Label sheets print silently to the label printer. Brother and DYMO label printers work here through their normal drivers.
+  - POS pages get two narrow calls, accepted only from the till's own POS address. The receipt hook runs only on the page shown straight after a sale, never when a receipt is reopened.
+- Tests:
+  - desktop `test/devices.test.js` 3;
+  - RaCheckoutDuplicateSubmissionTest +1 (hook only after a fresh sale, only when on);
+  - RaMobileStaffApiTest updated (push needs a project ID; Bearer token; printing flag);
+  - escpos 4.
+- Brother and DYMO **on phones** need a native module around Brother's SDK, and DYMO has no supported phone SDK.
+- Rollback: switches off. The desktop and phone settings are local and do nothing while the switches are off.
+
+### Phone and till hardware, part 2 (19 Dec call): card readers and Tap to Pay in the phone app — built, switched off
+- **Switches:** `RA_MOBILE_CARD_PAYMENTS` together with `RA_STRIPE_TERMINAL`, both **off**. This takes real card payments, so it stays off until Taswar says yes. It is deliberately not on the release-menu allow list.
+- **Server** (staff API, `/api/v1/staff/card/*`), on the shop's own Stripe account through its Stripe terminal:
+  - `setup` lists this branch's Stripe terminals.
+  - `token` returns a connection token, tied to the terminal's new optional **location ID** (`tml_…`, set in Settings › Card terminals).
+  - `payments` creates a card-present payment that is marked as made on a phone. `payments/{id}` re-checks the payment with Stripe; `cancel` cancels it.
+  - `sales` records the sale through the till's own checkout (`card_recorded` plus `terminal_payment_id`), and only once Stripe says the payment succeeded. The amount must match the basket, and each payment can be used once.
+  - A phone payment never cancels or reads the counter reader's action. Other branches get 404.
+- **App:** `src/CardPay.js` (Stripe Terminal RN SDK 6.0.0) gives Sell a *Take card* button with *Tap to Pay on this phone* or *Bluetooth card reader*. Test keys use the simulated reader.
+  - Config plugin: Android `TerminalApplicationDelegate` and the Tap to Pay process guard; iPhone Bluetooth, location and local-network wording.
+  - The Apple Tap to Pay entitlement is **not** added until Apple grants it.
+- **Checks:** export compiles for Android and iOS; prebuild for all platforms passes.
+- **Test:** RaMobileStaffApiTest `test_phone_card_payments_are_checked_with_stripe_before_the_sale` (37 assertions; full suite 2704 passed). It covers the switch, the location-ID check, branch scope, not-paid refused, amount mismatch refused, one sale per payment, and cancel leaving the counter reader alone.
+- **Needed from Taswar before switching on:**
+  - Apple's Tap to Pay on iPhone entitlement (request it in the Apple developer account).
+  - Stripe live approval for Tap to Pay.
+  - A Stripe location, plus the shop's restricted key, entered in POS Settings › Card terminals.
+  - An NFC Android phone or iPhone XS or later.
+  - Native EAS store builds.
+- **Rollback:** switches off. The terminal's location ID field is optional and ignored while the switch is off.
