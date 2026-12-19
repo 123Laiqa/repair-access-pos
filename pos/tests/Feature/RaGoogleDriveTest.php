@@ -132,6 +132,23 @@ class RaGoogleDriveTest extends TestCase
         $this->actingAs($s['owner'])->get('/pos/google-drive')->assertOk()->assertSee('not set up on the server yet');
     }
 
+    public function test_keys_pasted_in_super_admin_accounts_switch_drive_on_without_env_keys(): void
+    {
+        config(['ra_google_drive.client_id' => null, 'ra_google_drive.client_secret' => null, 'ra_image_storage.picker_api_key' => null, 'ra_image_storage.picker_app_id' => null]);
+        $this->assertFalse(\App\Services\RaGoogleDrive::configured());
+        $admin = User::create(['name' => 'SA', 'email' => 'keys@gd.example.test', 'password' => 'test-password-123456', 'ra_role' => 'super_admin', 'ra_status' => 'active']);
+        \App\Services\RaPlatformAccounts::save('google_signin', ['client_id' => 'slot-client.apps.example', 'client_secret' => 'slot-secret',
+            'picker_api_key' => 'slot-picker', 'project_number' => '987654'], $admin->id);
+        $this->assertTrue(\App\Services\RaGoogleDrive::configured());
+        $this->assertSame('slot-picker', \App\Services\RaGoogleDrive::pickerKey());
+        $this->assertSame('987654', \App\Services\RaGoogleDrive::pickerAppId());
+        $s = $this->shop('gd-keys');
+        $this->actingAs($s['owner'])->get('/pos/google-drive')->assertOk()->assertDontSee('not set up on the server yet');
+        $go = $this->actingAs($admin)->post('/admin/google-drive/connect')->assertRedirect();
+        $this->assertStringContainsString('client_id=slot-client.apps.example', $go->headers->get('Location'));
+        $this->assertStringNotContainsString('slot-secret', $go->headers->get('Location'));
+    }
+
     private function parentName(string $name): ?string
     {
         foreach ($this->files as $f) if ($f['name'] === $name) return $this->files[$f['parent']]['name'] ?? null;
