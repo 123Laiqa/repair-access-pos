@@ -41,7 +41,7 @@
 
   // Grid of every model, drawn as CSS phones (no photos available).
   function deviceGrid(c, dept) {
-    return `<div class="mf-devgrid">${c.D.models.map((m, i) => `
+    return `<div class="mf-devgrid">${c.homeModels(12).map((m, i) => `
       <a class="mf-dev" href="${modelHref(c, dept, m.id)}">
         ${phone(i)}
         <span class="mf-dev-name"><small>${c.esc(brandName(c, m.brand))}</small>${c.esc(m.name)}</span>

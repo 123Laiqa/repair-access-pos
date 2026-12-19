@@ -488,6 +488,12 @@ body[data-dept=accessories] .model-pill:hover { border-color: var(--violet); col
    let them break instead of pushing the page sideways on a phone. */
 body { overflow-wrap: anywhere; }
 
+/* Owner, 19 Dec: shop's own logo, and the Parts / Accessories search picker. */
+.real-logo { display: block; height: 42px; width: auto; max-width: 220px; object-fit: contain; }
+.q-dept { flex: 0 0 auto; align-self: stretch; border: 0; border-right: 1px solid rgba(0,0,0,.12); background: transparent; color: inherit;
+  font: inherit; font-size: 14px; font-weight: 600; padding: 0 10px; margin: 0; cursor: pointer; max-width: 130px; }
+.q-dept:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
 /* ===== theme: surgery ===== */
 /* SPT Manchester · "Repair Lab" theme. Warm bench greys, mustard actions, near-black ink. Prefix: rl- */
 :root {
@@ -1449,13 +1455,20 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
       const byId = (id) => cats.find((x) => x.id === id);
       const heroTiles = ['screens', 'batteries', 'charging-ports'].map(byId).filter(Boolean)
         .map((cat, i) => tile(c, 'parts', cat, `${lineCount(c, cat.id)} lines · code ${cat.short}`, i === 0 ? 'yellow' : ''));
-      const screenModels = (grade) => c.D.products.filter((p) => p.category === 'screens' && p.variants.some((v) => v.grade === grade)).length;
+
       const grades = [
         { tag: 'Genuine', name: 'Service Pack', grade: 'Service Pack (Genuine)', tape: 'SVC', tone: 'yellow', panel: 'Original manufacturer panel', desc: 'Manufacturer service-pack display for repairs where the closest match to the original matters most.' },
         { tag: 'Aftermarket OLED', name: 'Hard OLED', grade: 'Hard OLED', tape: 'HARD', tone: 'sage', panel: 'Rigid OLED', desc: 'Rigid OLED panel with deep blacks, at a lower cost than a service pack.' },
         { tag: 'Aftermarket OLED', name: 'Soft OLED', grade: 'Soft OLED', tape: 'SOFT', tone: 'sky', panel: 'Flexible OLED', desc: 'Flexible OLED panel that sits closer to the original fit and thickness.' },
         { tag: 'LCD', name: 'Incell LCD', grade: 'Incell LCD', tape: 'LCD', tone: 'white', panel: 'LCD, touch built in', desc: 'Budget LCD with built-in touch for price-sensitive everyday repairs.' },
       ];
+      // Distinct models with a screen in this grade. Live catalogues name the grade in the title rather than
+      // as a variant, so match that too; if nothing carries grades at all, count every model with a screen.
+      const screens = c.D.products.filter((p) => p.category === 'screens');
+      const words = (g) => g.toLowerCase().replace(/\(.*?\)/g, '').trim();
+      const hasGrade = (p, g) => p.variants.some((v) => v.grade === g) || p.name.toLowerCase().includes(words(g));
+      const graded = screens.some((p) => grades.some((g) => hasGrade(p, g.grade)));
+      const screenModels = (grade) => new Set(screens.filter((p) => !graded || hasGrade(p, grade)).flatMap((p) => p.models.length ? p.models : [p.id])).size;
       const fast = c.products(['scr-iphone-14-pro-max', 'scr-galaxy-s23', 'bat-iphone-13', 'chg-iphone-15']);
       const ledger = c.products(['bat-iphone-14-pro-max', 'scr-iphone-15-pro-max', 'bkg-iphone-14', 'cam-iphone-15-pro', 'chg-galaxy-s24-ultra']);
       const models = ['iphone-15-pro-max', 'iphone-15-pro', 'iphone-15', 'iphone-14-pro-max', 'iphone-14', 'iphone-13', 'iphone-12', 'galaxy-s24-ultra', 'galaxy-s23', 'galaxy-a54', 'pixel-8-pro', 'pixel-8'];
@@ -1496,7 +1509,7 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
       <section class="rl-sec rl-grey"><div class="wrap">
         ${secHead(c, 'Screen grades', 'Pick the grade that suits the job.', '', '')}
         <p class="rl-sec-sub">Compare the screen grades we list, then open the screens range and choose by model. Each listing shows which grades are in stock for that model.</p>
-        <div class="rl-ranges">${grades.map((g, i) => `
+        <div class="rl-ranges">${grades.filter((g) => !graded || screenModels(g.grade) > 0).map((g, i) => `
           <article class="rl-range${i === 0 ? ' is-top' : ''}">
             <div class="rl-range-head">
               <div><span class="rl-tag">${c.esc(g.tag)}</span><h3>${c.esc(g.name)}</h3></div>
@@ -1754,8 +1767,12 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
     if (!u) return 'visitor';
     return u.verificationStatus === 'approved' ? 'approved' : u.verificationStatus === 'pending' ? 'pending' : 'unverified';
   }
-  const canSeePrices = () => userState() === 'approved';
-  const canPurchase = () => userState() === 'approved';
+  // Owner, 19 Dec: the trade admin picks who sees prices and can order, for all their websites (POS > Trade settings):
+  // 'approved' = signed in and approved by the admin; 'signed_in' = any signed-in account; 'open' = everyone.
+  const PRICE_ACCESS = ['approved', 'signed_in', 'open'].includes(LIVE && LIVE.priceAccess) ? LIVE.priceAccess : 'approved';
+  const canSeePrices = () => PRICE_ACCESS === 'open' || (PRICE_ACCESS === 'signed_in' ? !!state.user : userState() === 'approved');
+  // Ordering without an account needs guest card checkout, which is not switched on: open mode shows prices, sign-in still orders.
+  const canPurchase = () => canSeePrices() && (PRICE_ACCESS !== 'open' || !!state.user);
   // Same naming rule as the live app (priceList name / discountPercentage).
   function tierName(u) {
     if (!u || !u.priceList) return 'Standard Trade';
@@ -1863,7 +1880,9 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
   function renderHeader() {
     if (T.header) {
       $('#site-header').innerHTML = T.header(ctx());
+      addDeptPicker();
       bindSearch();
+      applyLogo($('#site-header'));
       updateBasketCount();
       if (T.afterHeader) T.afterHeader(ctx());
       return;
@@ -1903,6 +1922,30 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
     updateBasketCount();
   }
 
+  // Owner, 19 Dec: a site with both parts and accessories gets a Parts / Accessories drop-down on the search bar.
+  function addDeptPicker() {
+    const form = $('#search'); const input = $('#q');
+    const depts = liveSections().filter((d) => d === 'parts' || d === 'accessories');
+    if (!form || !input || depts.length < 2 || $('#q-dept', form)) return;
+    const sel = document.createElement('select');
+    sel.id = 'q-dept'; sel.name = 'dept'; sel.className = 'q-dept'; sel.setAttribute('aria-label', 'Search in');
+    sel.innerHTML = depts.map((d) => `<option value="${d}"${d === currentDept ? ' selected' : ''}>${DEPTS[d].label}</option>`).join('');
+    input.parentNode.insertBefore(sel, input);
+    sel.addEventListener('change', () => { input.placeholder = DEPTS[sel.value].placeholder; input.focus(); });
+  }
+  const searchDept = () => { const s = $('#q-dept'); return s ? s.value : currentDept; };
+
+  // Owner, 19 Dec: when the shop has its own logo (POS > Website > Logo), every design shows it instead of the sample mark.
+  function applyLogo(root) {
+    const url = LIVE && LIVE.logo;
+    if (!url || !root) return;
+    root.querySelectorAll('a[class*="logo"]').forEach((a) => {
+      if (a.dataset.realLogo) return;
+      a.dataset.realLogo = '1';
+      a.innerHTML = `<img class="real-logo" src="${esc(url)}" alt="${esc(LIVE.shopName || 'SPT Smart Part Traders')}">`;
+    });
+  }
+
   function bindSearch() {
     const form = $('#search');
     const input = $('#q');
@@ -1913,10 +1956,10 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
 
     function render() {
       const q = input.value;
-      const s = API.suggest(currentDept, q);
+      const s = API.suggest(searchDept(), q);
       if (!q.trim() || (!s.models.length && !s.categories.length && !s.products.length)) {
         box.hidden = !q.trim();
-        box.innerHTML = q.trim() ? `<div class="sg-empty">No suggestions in ${DEPTS[currentDept].label}. Press Enter to search all.</div>` : '';
+        box.innerHTML = q.trim() ? `<div class="sg-empty">No suggestions in ${DEPTS[searchDept()].label}. Press Enter to search all.</div>` : '';
         return;
       }
       const grp = (title, items) => (items.length ? `<div class="sg-group"><h6>${title}</h6>${items.join('')}</div>` : '');
@@ -1945,7 +1988,7 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       box.hidden = true;
-      location.hash = `#/search?dept=${currentDept}&q=${encodeURIComponent(input.value.trim())}`;
+      location.hash = `#/search?dept=${searchDept()}&q=${encodeURIComponent(input.value.trim())}`;
     });
   }
 
@@ -2675,7 +2718,7 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
 
   /* ---------------- footer & preview panel ---------------- */
   function renderFooter() {
-    if (T.footer) { $('#site-footer').innerHTML = T.footer(ctx()); return; }
+    if (T.footer) { $('#site-footer').innerHTML = T.footer(ctx()); applyLogo($('#site-footer')); return; }
     $('#site-footer').innerHTML = `<div class="wrap foot-grid">
       <div><a class="logo" href="#/"><span class="mark">SPT</span><span class="word">Smart Part Traders<small>Manchester · Trade</small></span></a><p class="muted small">Independent trade distributor of mobile parts and accessories. OEM trademarks belong to their owners.</p></div>
       <div><h4>Shop</h4><a href="#/">Parts</a><a href="#/accessories">Accessories</a><a href="#/quick-order">Quick Order</a></div>
@@ -2723,6 +2766,18 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
     });
   }
 
+  /* Owner, 19 Dec: home pages show only a few models, taken in turn from the first brands (in the shop's order). */
+  function homeModels(n = 12) {
+    // A few models per brand, in the shop's brand order: those with parts listed first, newest first.
+    const count = {};
+    D.products.forEach((p) => (p.models || []).forEach((id) => { count[id] = (count[id] || 0) + 1; }));
+    const pick = (l) => { const has = l.filter((m) => count[m.id]); return (has.length ? has : l).slice().sort((a, b) => (b.year || 0) - (a.year || 0)); };
+    const byBrand = D.brands.map((b) => pick(D.models.filter((m) => m.brand === b.id))).filter((l) => l.length);
+    const out = [];
+    for (let i = 0; out.length < n && byBrand.some((l) => l[i]); i++) byBrand.forEach((l) => { if (l[i] && out.length < n) out.push(l[i]); });
+    return out.length ? out : D.models.slice(0, n);
+  }
+
   /* ---------------- theme context ---------------- */
   function ctx() {
     const u = state.user;
@@ -2740,6 +2795,7 @@ body.theme-surgery #site-footer { background: none; border-top: 0; padding: 0; m
       sectionOn,
       phoneCard: accCard,
       products: (ids) => ids.map((id) => D.products.find((p) => p.id === id)).filter(Boolean),
+      homeModels,
     };
   }
 

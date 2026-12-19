@@ -47,10 +47,11 @@ final class RaPriceListController extends Controller
         $settings = DB::table('ra_shop_trade_settings')->where('ra_shop_id', $shop)->first();
         $default = $settings->counter_price_list_id ?? null;
         $tradeOnly = (bool) ($settings->app_prices_trade_only ?? false);
+        $priceAccess = \App\Services\RaTradeBuyers::websitePriceAccess($shop);
         $buyers = DB::table('ra_trade_buyer_accounts as b')->join('ra_storefront_accounts as a', function ($j) {
             $j->on('a.id', '=', 'b.storefront_account_id')->on('a.ra_shop_id', '=', 'b.ra_shop_id');
         })->where('b.ra_shop_id', $shop)->where('b.status', 'approved')->orderBy('a.email')->get(['b.id', 'a.email', 'b.updated_at']);
-        return view('ra.price-lists.index', compact('lists', 'counts', 'items', 'open', 'openItems', 'default', 'tradeOnly', 'buyers'));
+        return view('ra.price-lists.index', compact('lists', 'counts', 'items', 'open', 'openItems', 'default', 'tradeOnly', 'buyers', 'priceAccess'));
     }
 
     public function store(Request $request)
@@ -138,6 +139,18 @@ final class RaPriceListController extends Controller
             ['ra_shop_id'], ['app_prices_trade_only', 'updated_by', 'updated_at']);
         $this->audit($request, $shop, 'price_list.app_prices_trade_only', ['enabled' => $on]);
         return redirect()->route('ra.price-lists.index')->with('message', $on ? 'App prices are now shown only to approved, signed-in trade accounts. Everyone else sees the website price.' : 'App prices are shown to every app customer again.');
+    }
+
+    /** Who sees trade prices on all of this shop's websites. Ordering still needs an account until guest checkout is approved. */
+    public function websitePrices(Request $request)
+    {
+        $shop = $this->staff($request);
+        abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('ra_shop_trade_settings', 'website_price_access'), 404);
+        $data = $request->validate(['website_price_access' => ['required', Rule::in(array_keys(\App\Services\RaTradeBuyers::PRICE_ACCESS))]]);
+        DB::table('ra_shop_trade_settings')->upsert([['ra_shop_id' => $shop, 'website_price_access' => $data['website_price_access'], 'updated_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]],
+            ['ra_shop_id'], ['website_price_access', 'updated_by', 'updated_at']);
+        $this->audit($request, $shop, 'price_list.website_price_access', ['mode' => $data['website_price_access']]);
+        return redirect()->route('ra.price-lists.index')->with('message', 'Saved. Your websites now show trade prices to: '.\App\Services\RaTradeBuyers::PRICE_ACCESS[$data['website_price_access']].'.');
     }
 
     public function approveBuyer(Request $request)

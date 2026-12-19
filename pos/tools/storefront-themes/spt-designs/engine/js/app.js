@@ -135,8 +135,12 @@
     if (!u) return 'visitor';
     return u.verificationStatus === 'approved' ? 'approved' : u.verificationStatus === 'pending' ? 'pending' : 'unverified';
   }
-  const canSeePrices = () => userState() === 'approved';
-  const canPurchase = () => userState() === 'approved';
+  // Owner, 19 Dec: the trade admin picks who sees prices and can order, for all their websites (POS > Trade settings):
+  // 'approved' = signed in and approved by the admin; 'signed_in' = any signed-in account; 'open' = everyone.
+  const PRICE_ACCESS = ['approved', 'signed_in', 'open'].includes(LIVE && LIVE.priceAccess) ? LIVE.priceAccess : 'approved';
+  const canSeePrices = () => PRICE_ACCESS === 'open' || (PRICE_ACCESS === 'signed_in' ? !!state.user : userState() === 'approved');
+  // Ordering without an account needs guest card checkout, which is not switched on: open mode shows prices, sign-in still orders.
+  const canPurchase = () => canSeePrices() && (PRICE_ACCESS !== 'open' || !!state.user);
   // Same naming rule as the live app (priceList name / discountPercentage).
   function tierName(u) {
     if (!u || !u.priceList) return 'Standard Trade';
@@ -244,7 +248,9 @@
   function renderHeader() {
     if (T.header) {
       $('#site-header').innerHTML = T.header(ctx());
+      addDeptPicker();
       bindSearch();
+      applyLogo($('#site-header'));
       updateBasketCount();
       if (T.afterHeader) T.afterHeader(ctx());
       return;
@@ -284,6 +290,30 @@
     updateBasketCount();
   }
 
+  // Owner, 19 Dec: a site with both parts and accessories gets a Parts / Accessories drop-down on the search bar.
+  function addDeptPicker() {
+    const form = $('#search'); const input = $('#q');
+    const depts = liveSections().filter((d) => d === 'parts' || d === 'accessories');
+    if (!form || !input || depts.length < 2 || $('#q-dept', form)) return;
+    const sel = document.createElement('select');
+    sel.id = 'q-dept'; sel.name = 'dept'; sel.className = 'q-dept'; sel.setAttribute('aria-label', 'Search in');
+    sel.innerHTML = depts.map((d) => `<option value="${d}"${d === currentDept ? ' selected' : ''}>${DEPTS[d].label}</option>`).join('');
+    input.parentNode.insertBefore(sel, input);
+    sel.addEventListener('change', () => { input.placeholder = DEPTS[sel.value].placeholder; input.focus(); });
+  }
+  const searchDept = () => { const s = $('#q-dept'); return s ? s.value : currentDept; };
+
+  // Owner, 19 Dec: when the shop has its own logo (POS > Website > Logo), every design shows it instead of the sample mark.
+  function applyLogo(root) {
+    const url = LIVE && LIVE.logo;
+    if (!url || !root) return;
+    root.querySelectorAll('a[class*="logo"]').forEach((a) => {
+      if (a.dataset.realLogo) return;
+      a.dataset.realLogo = '1';
+      a.innerHTML = `<img class="real-logo" src="${esc(url)}" alt="${esc(LIVE.shopName || 'SPT Smart Part Traders')}">`;
+    });
+  }
+
   function bindSearch() {
     const form = $('#search');
     const input = $('#q');
@@ -294,10 +324,10 @@
 
     function render() {
       const q = input.value;
-      const s = API.suggest(currentDept, q);
+      const s = API.suggest(searchDept(), q);
       if (!q.trim() || (!s.models.length && !s.categories.length && !s.products.length)) {
         box.hidden = !q.trim();
-        box.innerHTML = q.trim() ? `<div class="sg-empty">No suggestions in ${DEPTS[currentDept].label}. Press Enter to search all.</div>` : '';
+        box.innerHTML = q.trim() ? `<div class="sg-empty">No suggestions in ${DEPTS[searchDept()].label}. Press Enter to search all.</div>` : '';
         return;
       }
       const grp = (title, items) => (items.length ? `<div class="sg-group"><h6>${title}</h6>${items.join('')}</div>` : '');
@@ -326,7 +356,7 @@
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       box.hidden = true;
-      location.hash = `#/search?dept=${currentDept}&q=${encodeURIComponent(input.value.trim())}`;
+      location.hash = `#/search?dept=${searchDept()}&q=${encodeURIComponent(input.value.trim())}`;
     });
   }
 
@@ -1056,7 +1086,7 @@
 
   /* ---------------- footer & preview panel ---------------- */
   function renderFooter() {
-    if (T.footer) { $('#site-footer').innerHTML = T.footer(ctx()); return; }
+    if (T.footer) { $('#site-footer').innerHTML = T.footer(ctx()); applyLogo($('#site-footer')); return; }
     $('#site-footer').innerHTML = `<div class="wrap foot-grid">
       <div><a class="logo" href="#/"><span class="mark">SPT</span><span class="word">Smart Part Traders<small>Manchester · Trade</small></span></a><p class="muted small">Independent trade distributor of mobile parts and accessories. OEM trademarks belong to their owners.</p></div>
       <div><h4>Shop</h4><a href="#/">Parts</a><a href="#/accessories">Accessories</a><a href="#/quick-order">Quick Order</a></div>
@@ -1104,6 +1134,18 @@
     });
   }
 
+  /* Owner, 19 Dec: home pages show only a few models, taken in turn from the first brands (in the shop's order). */
+  function homeModels(n = 12) {
+    // A few models per brand, in the shop's brand order: those with parts listed first, newest first.
+    const count = {};
+    D.products.forEach((p) => (p.models || []).forEach((id) => { count[id] = (count[id] || 0) + 1; }));
+    const pick = (l) => { const has = l.filter((m) => count[m.id]); return (has.length ? has : l).slice().sort((a, b) => (b.year || 0) - (a.year || 0)); };
+    const byBrand = D.brands.map((b) => pick(D.models.filter((m) => m.brand === b.id))).filter((l) => l.length);
+    const out = [];
+    for (let i = 0; out.length < n && byBrand.some((l) => l[i]); i++) byBrand.forEach((l) => { if (l[i] && out.length < n) out.push(l[i]); });
+    return out.length ? out : D.models.slice(0, n);
+  }
+
   /* ---------------- theme context ---------------- */
   function ctx() {
     const u = state.user;
@@ -1121,6 +1163,7 @@
       sectionOn,
       phoneCard: accCard,
       products: (ids) => ids.map((id) => D.products.find((p) => p.id === id)).filter(Boolean),
+      homeModels,
     };
   }
 

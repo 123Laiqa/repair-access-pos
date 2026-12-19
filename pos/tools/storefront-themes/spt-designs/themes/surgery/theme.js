@@ -110,13 +110,20 @@
       const byId = (id) => cats.find((x) => x.id === id);
       const heroTiles = ['screens', 'batteries', 'charging-ports'].map(byId).filter(Boolean)
         .map((cat, i) => tile(c, 'parts', cat, `${lineCount(c, cat.id)} lines · code ${cat.short}`, i === 0 ? 'yellow' : ''));
-      const screenModels = (grade) => c.D.products.filter((p) => p.category === 'screens' && p.variants.some((v) => v.grade === grade)).length;
+
       const grades = [
         { tag: 'Genuine', name: 'Service Pack', grade: 'Service Pack (Genuine)', tape: 'SVC', tone: 'yellow', panel: 'Original manufacturer panel', desc: 'Manufacturer service-pack display for repairs where the closest match to the original matters most.' },
         { tag: 'Aftermarket OLED', name: 'Hard OLED', grade: 'Hard OLED', tape: 'HARD', tone: 'sage', panel: 'Rigid OLED', desc: 'Rigid OLED panel with deep blacks, at a lower cost than a service pack.' },
         { tag: 'Aftermarket OLED', name: 'Soft OLED', grade: 'Soft OLED', tape: 'SOFT', tone: 'sky', panel: 'Flexible OLED', desc: 'Flexible OLED panel that sits closer to the original fit and thickness.' },
         { tag: 'LCD', name: 'Incell LCD', grade: 'Incell LCD', tape: 'LCD', tone: 'white', panel: 'LCD, touch built in', desc: 'Budget LCD with built-in touch for price-sensitive everyday repairs.' },
       ];
+      // Distinct models with a screen in this grade. Live catalogues name the grade in the title rather than
+      // as a variant, so match that too; if nothing carries grades at all, count every model with a screen.
+      const screens = c.D.products.filter((p) => p.category === 'screens');
+      const words = (g) => g.toLowerCase().replace(/\(.*?\)/g, '').trim();
+      const hasGrade = (p, g) => p.variants.some((v) => v.grade === g) || p.name.toLowerCase().includes(words(g));
+      const graded = screens.some((p) => grades.some((g) => hasGrade(p, g.grade)));
+      const screenModels = (grade) => new Set(screens.filter((p) => !graded || hasGrade(p, grade)).flatMap((p) => p.models.length ? p.models : [p.id])).size;
       const fast = c.products(['scr-iphone-14-pro-max', 'scr-galaxy-s23', 'bat-iphone-13', 'chg-iphone-15']);
       const ledger = c.products(['bat-iphone-14-pro-max', 'scr-iphone-15-pro-max', 'bkg-iphone-14', 'cam-iphone-15-pro', 'chg-galaxy-s24-ultra']);
       const models = ['iphone-15-pro-max', 'iphone-15-pro', 'iphone-15', 'iphone-14-pro-max', 'iphone-14', 'iphone-13', 'iphone-12', 'galaxy-s24-ultra', 'galaxy-s23', 'galaxy-a54', 'pixel-8-pro', 'pixel-8'];
@@ -157,7 +164,7 @@
       <section class="rl-sec rl-grey"><div class="wrap">
         ${secHead(c, 'Screen grades', 'Pick the grade that suits the job.', '', '')}
         <p class="rl-sec-sub">Compare the screen grades we list, then open the screens range and choose by model. Each listing shows which grades are in stock for that model.</p>
-        <div class="rl-ranges">${grades.map((g, i) => `
+        <div class="rl-ranges">${grades.filter((g) => !graded || screenModels(g.grade) > 0).map((g, i) => `
           <article class="rl-range${i === 0 ? ' is-top' : ''}">
             <div class="rl-range-head">
               <div><span class="rl-tag">${c.esc(g.tag)}</span><h3>${c.esc(g.name)}</h3></div>

@@ -22,6 +22,20 @@ final class RaTradeBuyers
         return (bool) DB::table('ra_shop_trade_settings')->where('ra_shop_id', $shop)->value('app_prices_trade_only');
     }
 
+    /** Who may see trade prices on the shop's trade websites. Unset means approved accounts only, as before. */
+    public const PRICE_ACCESS = [
+        'approved' => 'Sign up, sign in and my approval',
+        'signed_in' => 'Sign up and sign in is enough',
+        'open' => 'Anyone, no sign-in needed',
+    ];
+
+    public static function websitePriceAccess(int $shop): string
+    {
+        if (!Schema::hasTable('ra_shop_trade_settings') || !Schema::hasColumn('ra_shop_trade_settings', 'website_price_access')) return 'approved';
+        $v = DB::table('ra_shop_trade_settings')->where('ra_shop_id', $shop)->value('website_price_access');
+        return isset(self::PRICE_ACCESS[$v]) ? $v : 'approved';
+    }
+
     /** The signed-in storefront account for this shop on the current request, if any. */
     public static function account(int $shop): ?object
     {

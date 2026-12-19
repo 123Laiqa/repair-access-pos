@@ -476,3 +476,9 @@ body[data-dept=accessories] .model-pill:hover { border-color: var(--violet); col
 /* Real SPT model names carry long code lists such as "A2436/A2764/A2437" with no spaces:
    let them break instead of pushing the page sideways on a phone. */
 body { overflow-wrap: anywhere; }
+
+/* Owner, 19 Dec: shop's own logo, and the Parts / Accessories search picker. */
+.real-logo { display: block; height: 42px; width: auto; max-width: 220px; object-fit: contain; }
+.q-dept { flex: 0 0 auto; align-self: stretch; border: 0; border-right: 1px solid rgba(0,0,0,.12); background: transparent; color: inherit;
+  font: inherit; font-size: 14px; font-weight: 600; padding: 0 10px; margin: 0; cursor: pointer; max-width: 130px; }
+.q-dept:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

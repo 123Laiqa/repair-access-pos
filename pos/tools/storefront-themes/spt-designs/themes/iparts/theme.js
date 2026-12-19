@@ -150,7 +150,7 @@
 
     partsHome(c) {
       const rows = c.products(PART_IDS).map(c.partRow).join('');
-      const others = c.D.models.filter((m) => !DEVICE_TILES.includes(m.id));
+      const others = c.homeModels(20).filter((m) => !DEVICE_TILES.includes(m.id)).slice(0, 12);
       return `<div class="wrap ip-home">
         <section class="ip-hero-grid">
           <aside class="ip-side" aria-label="Quick links">
