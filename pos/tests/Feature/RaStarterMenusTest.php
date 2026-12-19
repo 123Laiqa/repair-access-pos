@@ -69,7 +69,7 @@ class RaStarterMenusTest extends TestCase
     {
         [$shop, $owner] = $this->shop('Parts Trade', 'trade', true);
         $items = array_column(RaStarterMenus::topItems($owner, false), 'label');
-        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Website Management', 'Marketing', 'Manage features', 'Settings'], $items);
+        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Product catalogue', 'Website Management', 'Marketing', 'Manage features', 'Settings'], $items);
     }
 
     public function test_mailbox_and_manage_features_have_their_own_sidebar_buttons(): void
@@ -107,5 +107,41 @@ class RaStarterMenusTest extends TestCase
         $nav = $this->sidebar($this->actingAs($owner)->get('/pos')->assertOk()->getContent());
         $this->assertStringContainsString('Branches', $nav);
         $this->actingAs($owner)->get('/pos/menu/settings')->assertNotFound();
+    }
+
+    public function test_19_dec_call_catalogue_button_stock_tabs_folding_menu_and_repair_price_grid(): void
+    {
+        [$shop, $owner, $cashier] = $this->shop('New Phones', 'retail', true);
+        $page = $this->actingAs($owner)->get('/pos/products')->assertOk()->getContent();
+        $this->assertStringContainsString('</span> Product catalogue</a>', $this->sidebar($page));
+        $this->assertStringContainsString(route('ra.catalog2.home'), $this->sidebar($page));
+        // Back to Stock, and across to the section's other pages (e.g. Inventory) without the menu.
+        $this->assertMatchesRegularExpression('~<nav class="ra-sec"[^>]*>.*← Stock</a>.*Inventory</a>~s', $page);
+        $this->assertStringContainsString('id="raPinMenu"', $page);
+        $this->assertStringContainsString("classList.add('ra-rail')", $page);
+        $this->assertStringNotContainsString('class="ra-sec"', $this->actingAs($owner)->get('/pos')->getContent());
+        $this->assertStringNotContainsString('Product catalogue', $this->sidebar($this->actingAs($cashier)->get('/pos')->getContent()));
+        // Book a repair: Manage Repair Prices opens the repair price grid, with resizable narrow columns.
+        config(['ra_pos_tools.repair_price_grid' => true]);
+        $this->actingAs($owner)->get('/pos/repair-prices')->assertRedirect(route('ra.grid.repairs'));
+        $view = view('ra.partials.manage_prices', ['context' => 'repair'])->render();
+        $this->assertStringContainsString('href="'.route('ra.grid.repairs').'"', $view);
+    }
+
+    public function test_products_bulk_edit_shows_every_column_for_owners_and_managers_only(): void
+    {
+        [$shop, $owner, $cashier] = $this->shop('New Phones', 'retail', true);
+        [$other] = $this->shop('Other Phones', 'retail', true);
+        $branch = (int) DB::table('ra_branches')->where('ra_shop_id', $shop)->value('id');
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'sku' => 'BULK-1', 'name' => 'Sample Screen', 'category' => 'Display', 'barcode' => '5000000000001',
+            'price_pence' => 4599, 'cost_pence' => 2000, 'vat_bps' => 2000, 'serialized' => false, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_products')->insert(['ra_shop_id' => $other, 'sku' => 'OTHER-1', 'name' => 'Other Shop Item', 'price_pence' => 1, 'cost_pence' => 1, 'vat_bps' => 2000,
+            'serialized' => false, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $p, 'quantity' => 7, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($owner)->get('/pos/products')->assertSee(route('ra.products.bulk'), false);
+        $this->actingAs($owner)->get('/pos/products/bulk')->assertOk()->assertSee('BULK-1')->assertSee('45.99')->assertSee('20.00')->assertSee('5000000000001')
+            ->assertSee('Stock: High Street')->assertSee('ra.gridcols.', false)->assertDontSee('Other Shop Item')->assertSee('← Stock', false);
+        $this->actingAs($owner)->get('/pos/products/bulk?q=nothing-like-this')->assertOk()->assertSee('No products match.');
+        $this->actingAs($cashier)->get('/pos/products/bulk')->assertForbidden();
     }
 }

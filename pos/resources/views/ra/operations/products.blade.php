@@ -3,7 +3,7 @@
 @section('topbar','Products & catalogue')
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">Inventory</div><h1>Products</h1><p class="sub">Manage SKU, barcode, VAT-inclusive GBP pricing and individual device tracking.</p></div>
-@if($canEdit)<a class="btn" href="#new-product">＋ Add product</a>@endif</div>
+@if($canEdit)<div class="actions"><a class="btn soft" href="{{ route('ra.products.bulk') }}">Bulk edit</a><a class="btn" href="#new-product">＋ Add product</a></div>@endif</div>
 @if($canEdit)
 <div class="card" id="new-product"><h2>Add product</h2><form method="POST" action="{{ route('ra.products.create') }}">@csrf
 <div class="form-grid">

@@ -816,3 +816,27 @@ customers). Rollback: switches off (`switchesundo`).
   - An NFC Android phone or iPhone XS or later.
   - Native EAS store builds.
 - **Rollback:** switches off. The terminal's location ID field is optional and ignored while the switch is off.
+
+### 19 Dec call: SPT catalogue dry run and POS layout changes — live for all shops
+- **SPT dry run** (read-only; release action `sptmatch`, command `ra:spt-catalogue-match`). Result:
+  - All 1,021 of SPT's POS products match a brand, device type and model, with SPT IDs kept. All 453 models are already in the POS catalogue.
+  - Issues found:
+    - The product names hold only the part type.
+    - The "iPads" and "Honor Pads" lines were typed as Phone (37 models), because of the plural. The type rule is now fixed for future copies; the existing models wait for the owner's OK.
+    - 556 products are at £0.00 (529 have no SPT price either).
+    - One duplicate (S22 Ultra 1:1 OLED With Frame).
+    - 12 groups of part-name spellings.
+  - The rename and the type move wait for the owner's review of the list.
+- **Manage Repair Prices** (Book a repair) opens `/pos/grids/repairs`. The older `/pos/repair-prices` redirects there, and stays reachable with `?classic=1` for its "Ask for quote" setting.
+- **Product catalogue** is a starter-menu button for owners and managers (catalogue manager home).
+- **Section tabs**: every page inside a starter section (Stock, Trade Orders, Marketing) shows "← Stock" and that section's pages as tabs, so you can go from Products to Inventory directly.
+- **Folding menu** on every page:
+  - The menu folds to icons once the pointer moves onto the page, opens over the page on hover, and folds again when the pointer leaves.
+  - "Keep menu open" pins it (saved in the browser). Phones are unchanged.
+- **Price grids** (parts grid, repair grid, device buy/sell grid):
+  - Columns are narrow by default, headings wrap, and each column, including the model column, can be dragged wider or narrower (double-click resets).
+  - Widths are kept per user in the browser, with a "Reset column widths" button.
+  - The horizontal scrollbar stays under the grid.
+- **Products › Bulk edit** (`/pos/products/bulk`, owners and managers): every product column, brand/model and stock per branch on one full-width page, in the same grid. It is view-only until the owner's bulk-edit rules arrive.
+- **Tests:** full suite 2707 passed. RaSptCatalogueMatchTest; RaStarterMenusTest +2; RaPosToolsTest (redirect); RaDevicePriceGridTest (columns). A browser check confirmed resizing, saving and reloading the widths.
+- **Rollback:** revert the release. No migrations.

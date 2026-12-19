@@ -93,7 +93,7 @@ class RaSptCatalogueMatch extends Command
             if ($sid && empty($prices[$sid])) $status['no price set in SPT'] = ($status['no price set in SPT'] ?? 0) + 1;
             $rows[] = ['status' => $st, 'reason' => $why ?? '', 'pos_id' => $p->id, 'sku' => $p->sku, 'pos_name' => $p->name, 'pos_category' => $p->category,
                 'price' => number_format($p->price_pence / 100, 2, '.', ''), 'brand' => $brand, 'device_type' => $type, 'device_line' => $line, 'model' => $modelName,
-                'suggested_name' => $why ? '' : trim("$brand $modelName ".$p->name), 'spt_product_id' => $sid ?? '', 'spt_model_id' => $mid ?? '', 'pos_model_id' => $mid ? ($modelLinks[$mid] ?? '') : ''];
+                'suggested_name' => $why ? '' : trim($brand.' '.(($modelName !== '' && mb_stripos((string) $p->name, $modelName) !== false) ? $p->name : "$modelName ".$p->name)), 'spt_product_id' => $sid ?? '', 'spt_model_id' => $mid ?? '', 'pos_model_id' => $mid ? ($modelLinks[$mid] ?? '') : ''];
         }
         $dupes = array_filter($groups, fn ($g) => count($g) > 1);
         $notInPos = array_diff_key($sptProduct, $usedSpt);

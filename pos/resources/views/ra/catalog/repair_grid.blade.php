@@ -26,7 +26,7 @@
 @if($canEdit)<button type="button" class="btn" id="rg-save-all" disabled>Save all</button>@endif</div></div>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
 <div class="notice" id="rg-msg" hidden></div>
-<form method="get" class="rg-bar">
+<form method="get" class="rg-bar">@if(request()->boolean('classic'))<input type="hidden" name="classic" value="1">@endif
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <select name="brand" aria-label="Brand"><option value="">All brands</option>@foreach($brands as $b)<option value="{{ $b }}" @selected($b===$brand)>{{ $b }}</option>@endforeach</select>
     <input name="q" value="{{ $q }}" placeholder="Find a model" aria-label="Find a model">

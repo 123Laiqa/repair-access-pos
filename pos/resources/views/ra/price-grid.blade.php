@@ -69,6 +69,7 @@
 </tr>
 @endforeach
 </tbody></table></div>
+@include('ra.grids._columns', ['gridKey' => 'parts'])
 <div style="margin-top:10px">{{ $models->links() }}</div>
 <details class="pg-bar" style="display:block" @if($errors->any()) open @endif><summary style="cursor:pointer;font-weight:700">Add a part to a model</summary>
 <form method="POST" action="{{ route('ra.price-grid.add') }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">@csrf

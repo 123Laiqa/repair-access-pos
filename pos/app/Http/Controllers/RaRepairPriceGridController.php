@@ -31,6 +31,9 @@ class RaRepairPriceGridController extends Controller
 
     public function index(Request $r)
     {
+        // Owner, 19 Dec call: Manage Repair Prices is the price grid now. This older page stays reachable only for its
+        // "Ask for quote" setting (?classic=1, linked from the grid).
+        if (config('ra_pos_tools.repair_price_grid') && !$r->boolean('classic') && RaDevicePriceGridController::allowed($r->user())) return redirect()->route('ra.grid.repairs');
         $shop = $this->shop($r);
         $brand = is_string($r->query('brand')) ? mb_substr(trim($r->query('brand')), 0, 80) : '';
         $q = is_string($r->query('q')) ? mb_substr(trim($r->query('q')), 0, 80) : '';

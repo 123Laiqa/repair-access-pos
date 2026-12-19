@@ -39,6 +39,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/customers', [\App\Http\Controllers\RaOperationsController::class, 'createCustomer'])->name('ra.customers.create');
     Route::patch('/pos/customers/{id}', [\App\Http\Controllers\RaOperationsController::class, 'updateCustomer'])->name('ra.customers.update');
     Route::get('/pos/products', [\App\Http\Controllers\RaOperationsController::class, 'products'])->name('ra.products');
+    Route::get('/pos/products/bulk', [\App\Http\Controllers\RaProductsBulkController::class, 'index'])->name('ra.products.bulk');
     Route::post('/pos/products', [\App\Http\Controllers\RaOperationsController::class, 'createProduct'])->name('ra.products.create');
     Route::patch('/pos/products/{id}', [\App\Http\Controllers\RaOperationsController::class, 'updateProduct'])->name('ra.products.update');
     Route::get('/pos/inventory', [\App\Http\Controllers\RaOperationsController::class, 'inventory'])->name('ra.inventory');

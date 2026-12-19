@@ -18,7 +18,7 @@ class RaSptCatalogueMatchTest extends TestCase
         $shop = RaShop::create(['name' => 'Sample Parts', 'slug' => 'sample-parts', 'contact_email' => 's@example.test', 'status' => 'approved'])->id;
         $id = fn (int $n) => str_pad(dechex($n), 24, 'a', STR_PAD_LEFT);
         $brands = [['_id' => $id(1), 'name' => 'Apple']];
-        $devices = [['_id' => $id(2), 'name' => 'iPhone'], ['_id' => $id(3), 'name' => 'iPad']];
+        $devices = [['_id' => $id(2), 'name' => 'iPhone'], ['_id' => $id(3), 'name' => 'iPads']];
         $models = [['_id' => $id(4), 'name' => 'iPhone 13', 'brand' => $id(1), 'device' => $id(2)], ['_id' => $id(5), 'name' => 'iPad Air 5', 'brand' => ['_id' => $id(1)], 'device' => $id(3)]];
         $products = [['_id' => $id(10), 'sku' => 'DIS-1', 'name' => 'OLED', 'model' => $id(4)], ['_id' => $id(11), 'sku' => 'DIS-2', 'name' => 'OLED', 'model' => $id(4)],
             ['_id' => $id(12), 'sku' => 'DIS-3', 'name' => 'Incell', 'model' => ['_id' => $id(5)]], ['_id' => $id(13), 'sku' => 'DIS-4', 'name' => 'Service Pack'],
@@ -39,7 +39,7 @@ class RaSptCatalogueMatchTest extends TestCase
         $text = implode("\n", $r['lines']);
         $this->assertStringContainsString('Duplicates (same model and same part name, more than one SKU): 1 groups, e.g. DIS-1 + DIS-2', $text);
         $this->assertStringContainsString('1 SPT products are not in the POS', $text);
-        $this->assertStringContainsString('Apple | iPad -> Tablet : 1', $text);
+        $this->assertStringContainsString('Apple | iPads -> Tablet : 1', $text);
         $this->assertSame($before, DB::table('ra_products')->get()->toJson());   // nothing changed
     }
 }
