@@ -66,7 +66,13 @@ jobs:
           java-version: 17
       - run: npm ci
       - name: Generate the Android project
-        run: CI=1 npx expo prebuild --platform android --no-install
+        run: |
+          CI=1 npx expo prebuild --platform android --no-install
+          # The card-reader library (Stripe Terminal) needs Android 8.0 or newer (API 26).
+          grep -q '^android.minSdkVersion=' android/gradle.properties \
+            && sed -i 's/^android.minSdkVersion=.*/android.minSdkVersion=26/' android/gradle.properties \
+            || echo 'android.minSdkVersion=26' >> android/gradle.properties
+          grep -rn "minSdkVersion" android/build.gradle android/gradle.properties
       - name: Use the owner's upload key when it has been added (optional)
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

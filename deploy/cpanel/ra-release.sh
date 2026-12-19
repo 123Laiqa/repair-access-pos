@@ -14,6 +14,7 @@
 #   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
 #   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
+#   spttype / spttypeapply / spttypeundo  preview, make or undo the owner-approved move of SPT models to their SPT device type
 #   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
 #   switches  set owner-approved RA_* switches listed in ~/ra-release-control/switches (NAME=value lines); only the names
 #             and values in SWITCH_ALLOW are accepted, anything else stops the action with nothing changed
@@ -334,6 +335,15 @@ sptsteps)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:spt-step-check "$SHOP" --no-ansi 2>&1 | tail -90)
+  ;;
+
+spttype|spttypeapply|spttypeundo)
+  # 19 Dec call (owner's yes): move SPT models whose POS device type differs from their SPT device line (iPads, Honor Pads
+  # -> Tablet). Preview by default; apply records every before-value so spttypeundo puts it back. Nothing else changes.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing done"; exit 1; }
+  case "$ACTION" in spttypeapply) OPT=--apply;; spttypeundo) OPT=--undo;; *) OPT=;; esac
+  (cd "$L" && "$PHP" artisan ra:spt-type-fix "$SHOP" $OPT --no-ansi 2>&1 | tail -40)
   ;;
 
 sptmatch)
