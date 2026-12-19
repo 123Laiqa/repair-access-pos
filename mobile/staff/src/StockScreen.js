@@ -1,11 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import * as api from './api';
 import { c, card, money } from './theme';
 import { Button, Field, Muted, Notice, Pill } from './ui';
 
-export default function StockScreen({ onError }) {
+export default function StockScreen({ onError, canPhoto }) {
+  const [note, setNote] = useState(null);
+  // "Take photo" on an item (owners and managers): the photo goes to the shop's image storage for the till and website.
+  const takePhoto = async p => {
+    setErr(null); setNote(null);
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) return setErr('Camera access is needed to take a photo.');
+    const shot = await ImagePicker.launchCameraAsync({ quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+    if (shot.canceled || !shot.assets || !shot.assets[0]) return;
+    try { await api.uploadPhoto(p.id, shot.assets[0].uri); setNote('Photo added to ' + p.name + '.'); }
+    catch (e) { setErr(e.status === 404 ? 'Photo storage is not switched on for your shop yet.' : e.message); onError(e); }
+  };
   const [q, setQ] = useState(''); const [rows, setRows] = useState(null); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
@@ -32,6 +44,7 @@ export default function StockScreen({ onError }) {
         </View>
       ) : null}
       <Notice text={err} />
+      <Notice text={note} tone="ok" />
       {rows && rows.map(p => (
         <View key={p.id} style={card}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -41,6 +54,7 @@ export default function StockScreen({ onError }) {
           <Muted>{[p.sku, p.barcode, p.category].filter(Boolean).join(' · ')}</Muted>
           <Text style={{ color: c.brand, fontWeight: '800', marginTop: 6 }}>{money(p.price_pence)}{p.cost_pence != null ? <Text style={{ color: c.muted, fontWeight: '500' }}>  cost {money(p.cost_pence)}</Text> : null}</Text>
           {p.tracked ? <Muted style={{ marginTop: 4 }}>Tracked by IMEI/serial</Muted> : null}
+          {canPhoto && Platform.OS !== 'web' ? <Button small kind="light" title="Take photo" onPress={() => takePhoto(p)} style={{ marginTop: 10, alignSelf: 'flex-start' }} /> : null}
         </View>
       ))}
       {rows && !rows.length ? <Muted style={{ textAlign: 'center', marginTop: 24 }}>Nothing matches “{q}”.</Muted> : null}

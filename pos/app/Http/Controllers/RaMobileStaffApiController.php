@@ -151,6 +151,64 @@ class RaMobileStaffApiController extends Controller
         return $this->json(['accounts' => $credit->lookup((int) $u->ra_shop_id, (string) ($d['q'] ?? ''))]);
     }
 
+    /** Admin phone app: this phone's push token (RA_MOBILE_PUSH). Owners and managers get the alerts. */
+    public function pushToken(Request $r)
+    {
+        [$u, $s, $error] = $this->auth($r);
+        if ($error) return $error;
+        if (!\App\Services\RaMobilePush::enabled()) return $this->json(['error' => 'push_off'], 404);
+        $d = $r->validate(['token' => 'required|string|max:200', 'remove' => 'sometimes|boolean']);
+        if (!empty($d['remove'])) \App\Services\RaMobilePush::forget($u, $d['token']);
+        else \App\Services\RaMobilePush::register($u, $d['token'], (string) ($s->platform ?? 'android'));
+        return $this->json(['ok' => true, 'alerts' => in_array($u->ra_role, \App\Services\RaMobilePush::ROLES, true)]);
+    }
+
+    /** Admin phone app: "Take photo" on a stock item (owners and managers; needs image storage). */
+    public function photo(Request $r, int $id)
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return $error;
+        if (!in_array($u->ra_role, ['owner', 'manager'], true)) return $this->json(['error' => 'forbidden'], 403);
+        if (!\App\Services\RaProductImages::available()) return $this->json(['error' => 'photos_off', 'message' => 'Photo storage is not switched on.'], 404);
+        $r->validate(['photo' => 'required|file|max:'.max(1, intdiv((int) config('ra_image_storage.max_bytes'), 1024))]);
+        $file = $r->file('photo');
+        $img = app(\App\Services\RaProductImages::class)->store((int) $u->ra_shop_id, $id, (string) file_get_contents($file->getRealPath()),
+            'phone-'.now()->format('Ymd-His').'.'.($file->extension() ?: 'jpg'), 'phone', null, (int) $u->id);
+        return $this->json(['id' => (int) $img->id, 'url' => $img->url], 201);
+    }
+
+    /**
+     * Admin phone app offline mode (RA_MOBILE_OFFLINE_SALES): a cash sale taken while the phone had no signal, sent
+     * when it is back online. It goes through the same till checks as the web POS. The phone's own id for the sale
+     * is the checkout token, so sending it again never records it twice.
+     */
+    public function offlineSale(Request $r)
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return $error;
+        if (!config('ra_mobile_staff.offline_sales')) return $this->json(['error' => 'offline_sales_off'], 404);
+        $d = $r->validate(['id' => 'required|uuid', 'taken_at' => 'required|date', 'tendered' => ['required', 'regex:/^\d{1,8}(\.\d{1,2})?$/'], 'items' => 'required|array|min:1|max:50',
+            'items.*.product_id' => 'required|integer', 'items.*.quantity' => 'required|integer|min:1|max:100', 'items.*.serial' => 'nullable|string|max:120']);
+        $taken = \Carbon\Carbon::parse($d['taken_at']);
+        if ($taken->isFuture() || $taken->lt(now()->subHours((int) config('ra_mobile_staff.offline_max_age_hours', 72)))) {
+            return $this->json(['error' => 'too_old', 'message' => 'This offline sale is too old to sync. Enter it on the till instead.'], 422);
+        }
+        $sub = Request::create('/pos/checkout', 'POST', ['branch_id' => $branch, 'checkout_token' => $d['id'], 'payment_method' => 'cash', 'tendered' => $d['tendered'], 'items' => $d['items']]);
+        $sub->setUserResolver(fn () => $u);
+        $sub->headers->set('Accept', 'application/json');
+        app()->instance('request', $sub);
+        try {
+            app(RaOperationsController::class)->completeSale($sub);
+        } finally {
+            app()->instance('request', $r);
+        }
+        $sale = \Illuminate\Support\Facades\DB::table('ra_checkout_requests')->where('ra_shop_id', $u->ra_shop_id)->where('token', $d['id'])->value('ra_sale_id');
+        if (!$sale) return $this->json(['error' => 'not_recorded', 'message' => 'The till did not record this sale.'], 422);
+        \Illuminate\Support\Facades\DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'mobile.offline_sale_synced',
+            'details' => json_encode(['sale_id' => (int) $sale, 'taken_at' => $taken->toIso8601String()]), 'created_at' => now(), 'updated_at' => now()]);
+        return $this->json(['sale_id' => (int) $sale], 201);
+    }
+
     public function logout(Request $r)
     {
         [$u, $s, $error] = $this->auth($r);

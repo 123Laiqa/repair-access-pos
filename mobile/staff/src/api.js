@@ -31,10 +31,11 @@ const first = errors => errors && Object.values(errors)[0] && Object.values(erro
 async function call(method, path, body) {
   if (!server) throw new ApiError(0, { message: 'Set the POS address first.' });
   const headers = { Accept: 'application/json' };
-  if (body) headers['Content-Type'] = 'application/json';
+  const form = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body && !form) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
   let r;
-  try { r = await fetch(server + '/api/v1/staff' + path, { method, headers, body: body ? JSON.stringify(body) : undefined }); }
+  try { r = await fetch(server + '/api/v1/staff' + path, { method, headers, body: body ? (form ? body : JSON.stringify(body)) : undefined }); }
   catch (e) { throw new ApiError(0, { message: 'Cannot reach the POS. Check your connection.' }); }
   let json = null; try { json = await r.json(); } catch (e) { /* empty */ }
   if (r.status === 401 && token) { token = null; await store.del('token'); }
@@ -60,3 +61,12 @@ export const setStatus = (id, status, note) => call('POST', '/repairs/' + id + '
 export const stock = q => call('GET', '/stock?' + new URLSearchParams({ q }));
 export const sessions = () => call('GET', '/sessions');
 export const revokeSession = id => call('POST', '/sessions/' + id + '/revoke');
+
+// Admin phone app (One-go list 5). Each answers 404 until its server switch is on.
+export const pushToken = (token, remove) => call('POST', '/push-token', { token, remove: !!remove });
+export const syncSale = sale => call('POST', '/sales', sale);
+export function uploadPhoto(productId, uri) {
+  const f = new FormData();
+  f.append('photo', { uri, name: 'photo.jpg', type: 'image/jpeg' });
+  return call('POST', '/stock/' + productId + '/photo', f);
+}
