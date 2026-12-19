@@ -10,5 +10,11 @@ interface WhatsAppSender
      */
     public function sendTemplate(string $toE164, array $values): array;
 
+    /**
+     * Send a plain reply. Meta only allows this within 24 hours of the customer's last message.
+     * @return array{ok: bool, id: ?string, error: ?string}
+     */
+    public function sendText(string $toE164, string $body): array;
+
     public function name(): string;
 }

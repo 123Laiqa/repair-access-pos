@@ -168,8 +168,12 @@ final class RaSms
     private static function deliverWhatsApp(object $claim): string
     {
         $wa = \App\Services\WhatsApp\RaWhatsApp::class;
-        $sender = $wa::sender();
-        $result = $wa::available() ? $sender->sendTemplate($claim->to_e164, $wa::values($claim)) : ['ok' => false, 'id' => null, 'error' => 'WhatsApp is switched off'];
+        // A shop with its own connected number sends from it, counted against its monthly WhatsApp limit.
+        $own = \App\Services\WhatsApp\RaWhatsAppNumbers::senderFor((int) $claim->ra_shop_id);
+        $sender = $own ?? $wa::sender();
+        $refused = $own && $wa::available() ? \App\Services\WhatsApp\RaWhatsAppNumbers::take((int) $claim->ra_shop_id) : null;
+        $result = !$wa::available() ? ['ok' => false, 'id' => null, 'error' => 'WhatsApp is switched off']
+            : ($refused ? ['ok' => false, 'id' => null, 'error' => $refused] : $sender->sendTemplate($claim->to_e164, $wa::values($claim)));
         $fallback = !$result['ok'] && (bool) (self::settings((int) $claim->ra_shop_id)->whatsapp_fallback_sms ?? true)
             && RaCustomerNotifyPrefs::allows((int) $claim->ra_shop_id, (int) $claim->ra_customer_id, 'sms');
         DB::transaction(function () use ($claim, $result, $sender, $fallback) {

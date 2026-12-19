@@ -6,6 +6,9 @@ return [
     'enabled' => (bool) env('RA_WHATSAPP', false),
     'provider' => env('RA_WHATSAPP_PROVIDER', 'fake'), // fake | meta
     'credits_per_message' => 1,
+    // One-go list 4 (19 Dec): each shop connects its own WhatsApp number through Repair Access's Meta Tech Provider app
+    // (embedded sign-up), replies land in the POS inbox, and use counts against the shop's monthly WhatsApp limit.
+    'shop_numbers' => (bool) env('RA_WHATSAPP_SHOP_NUMBERS', false),
     'meta' => [
         'graph_version' => env('RA_WHATSAPP_GRAPH_VERSION', 'v21.0'),
         'phone_number_id' => env('RA_WHATSAPP_PHONE_NUMBER_ID'),
