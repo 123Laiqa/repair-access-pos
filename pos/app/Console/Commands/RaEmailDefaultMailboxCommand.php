@@ -31,6 +31,8 @@ final class RaEmailDefaultMailboxCommand extends Command
                 $this->line("Shop $shop: $address is already connected."); continue;
             }
             $note = $this->option('hosting') ? self::hostingNote($address) : null;
+            $last = DB::table('ra_email_provision_requests')->where('ra_shop_id', $shop)->where('address', $address)->orderByDesc('id')->first();
+            if ($last && $note !== null) $note .= ' [last request: '.$last->status.($last->last_error ? ' - '.$last->last_error : '').']';
             if (!$this->option('apply')) { $this->line("Shop $shop: would ask for $address.".($note ? ' '.$note : '')); continue; }
             // With --hosting, apply only where the address can really be created now; everything else is left alone.
             if ($note !== null && !str_contains($note, 'would be created')) { $this->line("Shop $shop: $address left alone $note."); continue; }

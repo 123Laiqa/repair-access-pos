@@ -25,7 +25,8 @@ final class FakeManagedMailConnector implements MailConnector
     public array $seen = [];
     public ?string $failSend = null;
 
-    public function verify(array $cfg): void {}
+    public ?string $failVerify = null;
+    public function verify(array $cfg): void { if ($this->failVerify) throw new MailConnectorException($this->failVerify); }
     public function send(array $cfg, Email $email): array
     {
         if ($this->failSend) throw new MailConnectorException($this->failSend);
@@ -318,6 +319,15 @@ class RaEmailManagementTest extends TestCase
             ->assertRedirect()->assertSessionMissing('mailbox_created');
         $this->assertSame('Owner-Chosen-Pass-42', $prov->lastPassword);
         $this->assertSame('connected', DB::table('ra_business_mailboxes')->where('email', 'pos@alpha-phones.test')->value('status'));
+        // Created on the hosting but the first login check fails: the mailbox and its password are kept, never lost.
+        $this->fake->failVerify = 'Login not ready yet.';
+        $this->actingAs($o)->post('/pos/email/new-address', ['local_part' => 'bookings', 'domain' => 'alpha-phones.test', 'idempotency_key' => str_repeat('s', 20)])
+            ->assertRedirect()->assertSessionHas('mailbox_created');
+        $kept = DB::table('ra_business_mailboxes')->where('email', 'bookings@alpha-phones.test')->first();
+        $this->assertSame(['error', 'Synthetic-pass-123'], [$kept->status, \Illuminate\Support\Facades\Crypt::decryptString($kept->secret)]);
+        $this->fake->failVerify = null;
+        app(\App\Services\RaBusinessEmail::class)->reconnect($o, (int) $kept->id, []);
+        $this->assertSame('connected', DB::table('ra_business_mailboxes')->where('id', $kept->id)->value('status'));
         // The other shop cannot use this shop's domain.
         $this->actingAs($this->s['b']['owner'])->post('/pos/email/new-address', ['local_part' => 'x', 'domain' => 'alpha-phones.test', 'idempotency_key' => str_repeat('r', 20)])
             ->assertSessionHasErrors('domain');
