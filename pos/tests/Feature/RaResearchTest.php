@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\RaShop;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -41,6 +42,7 @@ class RaResearchTest extends TestCase
         config(['ra_research.enabled' => true]);
         $owner = User::create(['name' => 'o', 'email' => 'o@research.example.test', 'password' => 'test-password-123456', 'ra_role' => 'owner', 'ra_status' => 'active']);
         $this->actingAs($owner)->get('/admin/research')->assertForbidden();
+        $this->actingAs($this->admin('d'))->get('/pos/research')->assertForbidden();
         $this->actingAs($this->admin('c'))->get('/admin/research')->assertOk()->assertSee('not available until the Meta app is added');
     }
 
@@ -101,5 +103,71 @@ class RaResearchTest extends TestCase
         $this->actingAs($a)->get('/admin/research?tool=tiktok_ads&q=iphone&country=GB')->assertOk()->assertSee('Fix Fast Ltd');
         $this->actingAs($a)->get('/admin/research?tool=tiktok_ads&q=iphone&country=GB')->assertSessionHasErrors('research');
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'adlib/ad/query') && $r->hasHeader('Authorization', 'Bearer clt.app') && $r['filters']['country_code'] === 'GB');
+    }
+
+    private function shopUser(string $role, string $slug): User
+    {
+        $shop = RaShop::firstOrCreate(['slug' => $slug], ['name' => 'Shop '.$slug, 'contact_email' => $slug.'@example.test', 'status' => 'approved']);
+        return User::create(['name' => $role.' '.$slug, 'email' => $role.'.'.$slug.'@research.example.test', 'password' => 'test-password-123456',
+            'ra_shop_id' => $shop->id, 'ra_role' => $role, 'ra_status' => 'active']);
+    }
+
+    public function test_shops_use_their_own_keys_and_account_with_no_platform_fallback(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post('/admin/research/apps/meta', ['client_id' => '111111', 'client_secret' => 'platform-secret'])->assertSessionHasNoErrors();
+        $this->connect($admin);
+        $owner = $this->shopUser('owner', 'r-one');
+        $manager = $this->shopUser('manager', 'r-one');
+        $staff = $this->shopUser('staff', 'r-one');
+        $other = $this->shopUser('owner', 'r-two');
+
+        // Roles: owner and manager may open it, staff may not, and shops cannot open the admin page.
+        $this->actingAs($staff)->get('/pos/research')->assertForbidden();
+        $this->actingAs($owner)->get('/admin/research')->assertForbidden();
+        // The platform's app and admin's connection are not offered to shops.
+        $this->actingAs($owner)->get('/pos/research')->assertOk()->assertSee('not available until the Meta app is added below')->assertDontSee('111111');
+        $this->actingAs($owner)->get('/pos/research?tool=meta_ads&q=screens')->assertSessionHasErrors('meta');
+        $this->actingAs($owner)->get('/pos/research?tool=tiktok_ads&q=screens')->assertSessionHasErrors('tiktok');
+
+        // The owner adds the shop's own Meta app and connects the shop's account.
+        $this->actingAs($manager)->post('/pos/research/apps/meta', ['client_id' => '222222', 'client_secret' => 'x'])->assertForbidden();
+        $this->actingAs($owner)->post('/pos/research/apps/meta', ['client_id' => '222222', 'client_secret' => 'shop-secret'])->assertSessionHasNoErrors();
+        $this->assertSame('111111', DB::table('ra_research_apps')->whereNull('ra_shop_id')->value('client_id'));
+        $go = $this->actingAs($owner)->get('/pos/research/meta/connect')->assertRedirect();
+        parse_str(parse_url($go->headers->get('Location'), PHP_URL_QUERY), $q);
+        $this->assertSame(['222222', url('/pos/research/meta/callback')], [$q['client_id'], $q['redirect_uri']]);
+        Http::fake([
+            'graph.facebook.com/v21.0/oauth/access_token*' => Http::sequence()->push(['access_token' => 'short'])->push(['access_token' => 'shop-token', 'expires_in' => 5184000]),
+            'graph.facebook.com/v21.0/me/accounts*' => Http::response(['data' => []]),
+            'graph.facebook.com/v21.0/me*' => Http::response(['name' => 'Shop One FB']),
+            'graph.facebook.com/v21.0/ads_archive*' => Http::response(['data' => [['page_name' => 'Rival Repairs']]]),
+        ]);
+        $this->actingAs($owner)->get('/pos/research/meta/callback?code=abc&state='.$q['state'])->assertRedirect('/pos/research');
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'oauth/access_token') && str_contains($r->url(), 'client_secret=shop-secret'));
+
+        // The manager searches with the shop's connection; the other shop and Super Admin keep their own.
+        $this->actingAs($manager)->get('/pos/research?tool=meta_ads&q=screens')->assertOk()->assertSee('Rival Repairs')->assertSee('Shop One FB')->assertDontSee('Connect my Facebook account');
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'ads_archive') && str_contains($r->url(), 'access_token=shop-token'));
+        $this->actingAs($other)->get('/pos/research')->assertOk()->assertDontSee('Shop One FB')->assertDontSee('222222')->assertDontSee('screens');
+        $this->actingAs($other)->get('/pos/research?tool=meta_ads&q=x')->assertSessionHasErrors('meta');
+        $this->assertSame(1, DB::table('ra_research_log')->where('ra_shop_id', $owner->ra_shop_id)->count());
+        $this->assertSame('user-token-'.$admin->id, Crypt::decryptString(DB::table('ra_research_connections')->where('user_id', $admin->id)->value('token_encrypted')));
+
+        // Disconnecting the shop leaves Super Admin's connection alone.
+        $this->actingAs($manager)->post('/pos/research/meta/disconnect')->assertForbidden();
+        $this->actingAs($owner)->post('/pos/research/meta/disconnect')->assertRedirect();
+        $this->assertSame(0, DB::table('ra_research_connections')->where('ra_shop_id', $owner->ra_shop_id)->count());
+        $this->assertSame(1, DB::table('ra_research_connections')->whereNull('ra_shop_id')->count());
+    }
+
+    public function test_integrations_directory_lists_research_for_shops(): void
+    {
+        $owner = $this->shopUser('owner', 'r-dir');
+        $item = collect(\App\Support\RaIntegrationsDirectory::groups($owner->ra_shop_id)['Marketing and reviews'])->firstWhere('name', 'Meta and TikTok research');
+        $this->assertSame(['ready', url('/pos/research')], [$item['state'], $item['url']]);
+        config(['ra_research.enabled' => false]);
+        $item = collect(\App\Support\RaIntegrationsDirectory::groups($owner->ra_shop_id)['Marketing and reviews'])->firstWhere('name', 'Meta and TikTok research');
+        $this->assertSame(['soon', null], [$item['state'], $item['url']]);
     }
 }

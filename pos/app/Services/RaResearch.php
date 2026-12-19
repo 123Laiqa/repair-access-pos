@@ -12,8 +12,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Super Admin research tools. Official APIs only: no scraping of any site.
- * Meta searches run with the signed-in admin's own Facebook connection; TikTok's ad library uses the TikTok app's
+ * Research tools for Super Admin and for shops. Official APIs only: no scraping of any site.
+ * Each shop uses its own Meta/TikTok app keys and its own connected account (no fallback to the platform's); Super Admin
+ * keys and connections have no shop. Meta searches run with the connected Facebook account; TikTok's ad library uses the TikTok app's
  * research access (client credentials). Results are shown, never stored; only the search terms are logged.
  */
 class RaResearch
@@ -25,9 +26,33 @@ class RaResearch
         return (bool) config('ra_research.enabled') && Schema::hasTable('ra_research_apps');
     }
 
-    public static function app(string $provider): ?object
+    /** Super Admin's own scope is no shop; a shop's staff always work in their shop's scope, with its own keys. */
+    public static function shopOf(User $u): ?int
     {
-        return DB::table('ra_research_apps')->where('provider', $provider)->first();
+        return $u->ra_role === 'super_admin' ? null : (int) $u->ra_shop_id;
+    }
+
+    /** Shops' owners and managers may use research once the platform switch is on; owners manage keys and accounts. */
+    public static function canUse(?User $u): bool
+    {
+        if (!$u || $u->ra_status !== 'active' || !self::available()) return false;
+        if ($u->ra_role === 'super_admin') return true;
+        return $u->ra_shop_id && in_array($u->ra_role, ['owner', 'manager'], true) && !$u->ra_support_grant_id;
+    }
+
+    public static function canManage(?User $u): bool
+    {
+        return self::canUse($u) && in_array($u->ra_role, ['super_admin', 'owner'], true);
+    }
+
+    private static function scoped($q, ?int $shop)
+    {
+        return $shop === null ? $q->whereNull('ra_shop_id') : $q->where('ra_shop_id', $shop);
+    }
+
+    public static function app(string $provider, ?int $shop = null): ?object
+    {
+        return self::scoped(DB::table('ra_research_apps')->where('provider', $provider), $shop)->first();
     }
 
     public function saveApp(User $u, string $provider, string $clientId, ?string $secret): void
@@ -37,27 +62,34 @@ class RaResearch
         if (!preg_match('/^[A-Za-z0-9_-]{4,120}$/', $clientId)) throw ValidationException::withMessages(['client_id' => 'Enter the app ID or client key exactly as the platform shows it.']);
         $row = ['client_id' => $clientId, 'updated_by' => $u->id, 'updated_at' => now()];
         if ($secret !== null && trim($secret) !== '') $row['client_secret_encrypted'] = Crypt::encryptString(trim($secret));
-        elseif (!self::app($provider)) throw ValidationException::withMessages(['client_secret' => 'Enter the app secret.']);
-        DB::table('ra_research_apps')->updateOrInsert(['provider' => $provider], $row + ['created_at' => now()]);
+        elseif (!self::app($provider, self::shopOf($u))) throw ValidationException::withMessages(['client_secret' => 'Enter the app secret.']);
+        $shop = self::shopOf($u);
+        $existing = self::app($provider, $shop);
+        $existing ? DB::table('ra_research_apps')->where('id', $existing->id)->update($row)
+            : DB::table('ra_research_apps')->insert($row + ['provider' => $provider, 'ra_shop_id' => $shop, 'created_at' => now()]);
     }
 
     public function connection(User $u, string $provider): ?object
     {
-        $c = DB::table('ra_research_connections')->where('user_id', $u->id)->where('provider', $provider)->first();
+        $shop = self::shopOf($u);
+        $q = DB::table('ra_research_connections')->where('provider', $provider);
+        $c = ($shop === null ? $q->whereNull('ra_shop_id')->where('user_id', $u->id) : $q->where('ra_shop_id', $shop))->first();
         if ($c && $c->expires_at && now()->greaterThan($c->expires_at)) return null;
         return $c;
     }
 
     public function disconnect(User $u, string $provider): void
     {
-        DB::table('ra_research_connections')->where('user_id', $u->id)->where('provider', $provider)->delete();
+        $shop = self::shopOf($u);
+        $q = DB::table('ra_research_connections')->where('provider', $provider);
+        ($shop === null ? $q->whereNull('ra_shop_id')->where('user_id', $u->id) : $q->where('ra_shop_id', $shop))->delete();
     }
 
     // ---------- Meta login (each admin's own account) ----------
 
-    public function metaLoginUrl(string $redirect, string $state): string
+    public function metaLoginUrl(User $u, string $redirect, string $state): string
     {
-        $app = self::app('meta');
+        $app = self::app('meta', self::shopOf($u));
         if (!$app) throw ValidationException::withMessages(['meta' => 'Enter the Meta app ID and secret first.']);
         return config('ra_research.facebook_dialog') . '?' . http_build_query(['client_id' => $app->client_id, 'redirect_uri' => $redirect,
             'state' => $state, 'scope' => config('ra_research.meta_scopes'), 'response_type' => 'code']);
@@ -65,7 +97,7 @@ class RaResearch
 
     public function metaFinish(User $u, string $code, string $redirect): object
     {
-        $app = self::app('meta');
+        $app = self::app('meta', self::shopOf($u));
         abort_unless($app, 404);
         $secret = Crypt::decryptString($app->client_secret_encrypted);
         $graph = config('ra_research.graph');
@@ -77,7 +109,11 @@ class RaResearch
         $me = Http::timeout(20)->get("$graph/me", ['fields' => 'name', 'access_token' => $token])->json();
         $pages = Http::timeout(20)->get("$graph/me/accounts", ['fields' => 'name,instagram_business_account', 'access_token' => $token])->json('data') ?? [];
         $ig = collect($pages)->pluck('instagram_business_account.id')->filter()->first();
-        DB::table('ra_research_connections')->updateOrInsert(['user_id' => $u->id, 'provider' => 'meta'], [
+        $shop = self::shopOf($u);
+        $old = DB::table('ra_research_connections')->where('provider', 'meta')->where(fn ($q) => $shop === null ? $q->whereNull('ra_shop_id')->where('user_id', $u->id) : $q->where('ra_shop_id', $shop))->first();
+        DB::table('ra_research_connections')->where('provider', 'meta')->where('user_id', $u->id)->when($old, fn ($q) => $q->where('id', '!=', $old->id))->delete();
+        DB::table('ra_research_connections')->updateOrInsert($old ? ['id' => $old->id] : ['user_id' => $u->id, 'provider' => 'meta'], [
+            'user_id' => $u->id, 'ra_shop_id' => $shop,
             'account_name' => Str::limit((string) ($me['name'] ?? 'Facebook account'), 110, ''), 'ig_business_id' => $ig ? (string) $ig : null,
             'token_encrypted' => Crypt::encryptString($token), 'expires_at' => isset($long['expires_in']) ? now()->addSeconds((int) $long['expires_in']) : now()->addDays(60),
             'created_at' => now(), 'updated_at' => now()]);
@@ -136,7 +172,7 @@ class RaResearch
     /** TikTok Commercial Content API: ads shown in the chosen country over the last 30 days. */
     public function tiktokAds(User $u, string $terms, string $country): array
     {
-        $app = self::app('tiktok');
+        $app = self::app('tiktok', self::shopOf($u));
         if (!$app) throw ValidationException::withMessages(['tiktok' => 'Enter the TikTok app client key and secret first.']);
         $base = config('ra_research.tiktok_api');
         $token = $this->ok(Http::asForm()->timeout(20)->post("$base/v2/oauth/token/", ['client_key' => $app->client_id,
@@ -180,7 +216,7 @@ class RaResearch
 
     private function logged(User $u, string $tool, string $query, array $rows): array
     {
-        DB::table('ra_research_log')->insert(['user_id' => $u->id, 'tool' => $tool, 'query' => Str::limit($query, 190, ''), 'results' => count($rows), 'created_at' => now()]);
+        DB::table('ra_research_log')->insert(['user_id' => $u->id, 'ra_shop_id' => self::shopOf($u), 'tool' => $tool, 'query' => Str::limit($query, 190, ''), 'results' => count($rows), 'created_at' => now()]);
         return $rows;
     }
 }

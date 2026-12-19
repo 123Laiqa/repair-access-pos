@@ -624,3 +624,10 @@ customers). Rollback: switches off (`switchesundo`).
 - Rollback: `RA_RESEARCH_TOOLS=false`; `down()` drops the three tables.
 
 - 19 Dec follow-up (Taswar): 5% commission confirmed; 2% of each sale funds a voucher pool (he keeps 3%). Defaults Claude chose at his request, all editable: first purchase 2% off; refer a friend £3 store credit each once the friend's first order of £100+ completes; returning customers 1% back as store credit; new vouchers pause when the pool is under £20; the pool can never exceed the commission. Tests +1.
+
+### Research tools for shops (19 Dec, Taswar: "yes build it for shops with their own accounts")
+- Shops' owners and managers get `/pos/research` (listed under Integrations → Marketing and reviews as "Meta and TikTok research"); staff and support sessions cannot open it. Owners save the shop's own Meta/TikTok app keys and connect the shop's own Facebook account; managers search with it.
+- No fallback to the platform's keys or Super Admin's connection; each shop sees only its own keys, connection and search log. The page shows the shop's Facebook redirect URI to register in its own Meta app.
+- Migration `2026_12_19_130000_add_shop_scope_to_ra_research` (additive): nullable `ra_shop_id` on apps, connections and log; app keys unique per shop instead of per provider.
+- Same switch as before (RA_RESEARCH_TOOLS, already on). Tests: RaResearchTest 6 (tenant isolation, roles, no fallback, directory). Full suite 2660 passed.
+- Rollback: redeploy the previous release; the migration's down() restores the old unique index (delete any shop app rows first).
