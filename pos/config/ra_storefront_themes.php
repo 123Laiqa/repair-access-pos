@@ -14,7 +14,7 @@ return [
     'sites_domain' => env('RA_THEME_SITES_DOMAIN'),
     // Theme Store (approved brief 16 Dec 2026). Off: "Use this theme" stays free as before.
     'store_enabled' => (bool) env('RA_THEME_STORE_ENABLED', false),
-    'licence_pence' => 85000,                       // one website licence per shop, includes one standard design
+    'licence_pence' => 85000,                       // legacy fallback only: the price is Super Admin → Commercial settings (website_price_pence)
     'hold_minutes' => (int) env('RA_THEME_HOLD_MINUTES', 30),
     // Payment gateway for the Theme Store: "simulated" (staging test page) or "stripe" (Checkout on the platform account).
     'gateway' => env('RA_THEME_GATEWAY', 'simulated'),   // simulated | stripe (uses Super Admin → Platform Stripe keys) | off (paid checkout closed)

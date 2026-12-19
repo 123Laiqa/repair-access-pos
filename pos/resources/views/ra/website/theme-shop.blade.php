@@ -49,7 +49,7 @@
 
 @if($store)
 <div class="card" id="ts-store">
-<p><b>Website licence:</b> @if($licence) yours ({{ $licence->source === 'grant' ? 'granted by Repair Access' : 'paid' }}) @else not yet — the one-off £{{ number_format(config('ra_storefront_themes.licence_pence', 85000) / 100, 2) }} licence includes one standard design. You see every amount before you confirm. @endif</p>
+<p><b>Website licence:</b> @if($licence) yours ({{ $licence->source === 'grant' ? 'granted by Repair Access' : 'paid' }}) @else not yet — the one-off £{{ number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2) }} licence includes one standard design. You see every amount before you confirm. @endif</p>
 @if($site && $site->status === 'installed')<p><b>Your theme site:</b> {{ $site->subdomain }} shows {{ $site->theme_slug }} {{ $site->version }}. @if($site->live_at)Live on <b>{{ $site->live_domain }}</b>. @endif
 @if($golive)<a class="btn small light" href="{{ route('ra.website.themes.golive') }}">Go live on my main domain</a>
 @endif</p>
