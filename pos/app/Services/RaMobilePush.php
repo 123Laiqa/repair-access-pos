@@ -77,7 +77,7 @@ final class RaMobilePush
                 ->where('u.ra_shop_id', $e['shop'])->where('u.ra_status', 'active')->whereIn('u.ra_role', self::ROLES)->whereNull('u.deleted_at')
                 ->pluck('t.token')->all();
             if (!$tokens) continue;
-            $messages = array_map(fn ($t) => ['to' => $t, 'title' => $e['title'], 'body' => mb_substr($e['body'], 0, 178), 'data' => $e['data'] + ['kind' => $e['kind']], 'sound' => 'default'], $tokens);
+            $messages = array_map(fn ($t) => ['to' => $t, 'title' => $e['title'], 'body' => mb_substr($e['body'], 0, 178), 'data' => $e['data'] + ['kind' => $e['kind']], 'sound' => 'default', 'channelId' => 'shop-alerts', 'priority' => 'high'], $tokens);
             foreach (array_chunk($messages, 100) as $chunk) {
                 $r = Http::timeout(15)->acceptJson()->post(self::URL, $chunk);
                 // A phone that uninstalled the app answers DeviceNotRegistered: forget its token.

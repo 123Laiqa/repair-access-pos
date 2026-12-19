@@ -6,23 +6,65 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#f4f8fd" },
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#f4f8fd"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "uk.co.repairaccess.staff",
-      "infoPlist": { "NSCameraUsageDescription": "Scan product barcodes to look up stock at your branch." }
+      "infoPlist": {
+        "NSCameraUsageDescription": "Scan product barcodes and take stock photos at your branch."
+      }
     },
     "android": {
       "package": "uk.co.repairaccess.staff",
-      "adaptiveIcon": { "foregroundImage": "./assets/android-icon-foreground.png", "backgroundImage": "./assets/android-icon-background.png", "monochromeImage": "./assets/android-icon-monochrome.png" },
-      "permissions": ["android.permission.CAMERA"],
-      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
-    "web": { "favicon": "./assets/favicon.png" },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
       "expo-secure-store",
-      ["expo-camera", { "cameraPermission": "Scan product barcodes to look up stock at your branch.", "microphonePermission": false, "recordAudioAndroid": false }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan product barcodes and take stock photos at your branch.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take stock photos at your branch.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#12568d"
+        }
+      ]
     ],
-    "extra": { "serverUrl": "" }
+    "extra": {
+      "serverUrl": ""
+    }
   }
 }
