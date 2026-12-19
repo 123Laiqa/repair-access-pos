@@ -152,6 +152,10 @@ class RaTrialSignupController extends Controller
         if ($s->status === 'provisioned') return redirect()->route('ra.login');
         $d = $r->validate(['charge_terms' => 'accepted', 'terms_start' => 'nullable|date_format:Y-m-d'],
             ['charge_terms.accepted' => 'Please confirm you understand when the first payment is taken.']);
+        if (\App\Services\RaDirectDebit::enabled() && \Illuminate\Support\Facades\Schema::hasColumn('ra_trial_signups', 'billing_method')) {
+            $method = $r->input('billing_method') === 'card' ? 'card' : 'direct_debit';
+            \Illuminate\Support\Facades\DB::table('ra_trial_signups')->where('id', $s->id)->update(['billing_method' => $method]);
+        }
         $url = $this->trial->startPayment($s, route('ra.trial.return', ['signup' => $s->public_id]), route('ra.trial.payment', ['signup' => $s->public_id]),
             $d['terms_start'] ?? null);
         return redirect()->away($url);

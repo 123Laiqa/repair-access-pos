@@ -114,7 +114,9 @@ final class RaCustomerMarket
     {
         StorefrontTenant::use((int) $seller->ra_shop_id, $seller->default_branch_id ? (int) $seller->default_branch_id : null);
         $profile = StorefrontTenant::publicProfile();
-        return ['slug' => $seller->slug, 'name' => $seller->display_name ?: $profile['name'], 'mainBranchId' => $profile['mainBranchId'], 'branches' => $profile['branches']];
+        $shop = (int) $seller->ra_shop_id;
+        return ['slug' => $seller->slug, 'name' => $seller->display_name ?: $profile['name'], 'mainBranchId' => $profile['mainBranchId'], 'branches' => $profile['branches'],
+            'verified' => RaDirectDebit::perk($shop, 'verified_badge'), 'featured' => RaDirectDebit::perk($shop, 'nearby_repairs')];
     }
 
     /** Published sellers; optional name or town filter. Nearest-first needs customer location and is left to the app. */
@@ -137,6 +139,8 @@ final class RaCustomerMarket
             }
             $out[] = $card;
         }
+        // Direct Debit perk: featured shops come first for nearby repairs; the order is otherwise unchanged (stable sort).
+        usort($out, fn ($a, $b) => (int) $b['featured'] <=> (int) $a['featured']);
         return $out;
     }
 

@@ -58,6 +58,14 @@ final class RaCommercialSettings
         'trader_min_shop_monthly_pence' => ['Trade', 'Lowest price a trader may charge an invited shop (per month)', 'pence', 1500, ''],
         'trader_charge_notice_days' => ['Trade', 'Notice before a trader starts charging a free shop (days)', 'int', 30, ''],
         'white_label_fee_pence' => ['Trade', 'White label fee for traders (per month)', 'pence', null, 'Not decided yet.'],
+        'trade_commission_bps' => ['Trade', '1% trade commission: rate charged to the trader', 'bps', 100, 'On trade devices, parts and accessories sold between POS shops. Builds up in the trader\'s wallet.'],
+        'trade_commission_collect_at_pence' => ['Trade', 'Collect trade commission once it reaches', 'pence', 20000, 'Collected by Direct Debit at this amount or at month end, whichever comes first.'],
+        'trade_commission_pause_days' => ['Trade', 'Pause trade sales when a commission payment is unpaid for (days)', 'int', 14, ''],
+        'commission_needs_direct_debit' => ['Trade', 'Commission features need a Direct Debit', 'bool', true, 'Still open: Taswar is deciding whether card-only shops get another way (e.g. a card-topped commission wallet).'],
+        // Direct Debit
+        'perks_need_direct_debit' => ['Direct Debit', 'Best perks only for shops paying by Direct Debit', 'bool', true, 'Verified badge, top spot for nearby repairs and the free premium theme (each switched on under POS sign-up). Card-only shops keep everything they need to run.'],
+        'dd_monthly_discount_pence' => ['Direct Debit', 'Direct Debit perk: monthly discount', 'pence', null, 'Not decided yet (discount or extra trial week).'],
+        'dd_extra_trial_days' => ['Direct Debit', 'Direct Debit perk: extra trial days', 'int', null, 'Not decided yet (discount or extra trial week).'],
         'white_label_free_after_shops' => ['Trade', 'White label free once a trader has this many invited shops', 'int', null, 'Not decided yet.'],
     ];
 

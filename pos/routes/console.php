@@ -329,3 +329,17 @@ if (config('ra_google_drive.enabled')) {
 if (config('ra_trade_credit.enabled') && config('ra_trade_credit.emails')) {
     \Illuminate\Support\Facades\Schedule::command('ra:trade-credit-reminders')->dailyAt('09:13')->withoutOverlapping(30);
 }
+
+// Direct Debit (RA_DIRECT_DEBIT): collects open Repair Access statements from shops paying by Direct Debit, and trade
+// commission at the threshold or month end. Takes real money, so it is scheduled only while RA_DD_COLLECTIONS is on
+// (off by default) and still does nothing unless platform charging is on and "Keep it free" is off.
+\Illuminate\Support\Facades\Artisan::command('ra:direct-debit-run', function () {
+    $dd = app(\App\Services\RaDirectDebit::class);
+    if (!$dd->collecting()) { $this->info('Direct Debit collections are switched off.'); return 0; }
+    $out = $dd->run();
+    $this->info('Started '.$out['statements'].' statement and '.$out['commission'].' commission collection(s).');
+    return 0;
+})->purpose('Collect Repair Access bills and trade commission by Direct Debit (only when RA_DD_COLLECTIONS is on)');
+if (config('ra_direct_debit.enabled') && config('ra_direct_debit.collections')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:direct-debit-run')->dailyAt('10:17')->withoutOverlapping(30);
+}

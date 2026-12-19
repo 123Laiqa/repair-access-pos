@@ -292,6 +292,9 @@ final class RaTrialSignup
                 // Owner, 18 Dec 2026: no payment and no trial countdown until a Super Admin sets the delivered date.
                 + (RaShopDelivery::enabled() ? ['awaiting_delivery' => true] : []) + [
                 'terms_version' => $s->terms_version, 'created_at' => now(), 'updated_at' => now()]);
+            if (!empty($s->billing_method) && Schema::hasTable('ra_billing_preferences')) {
+                DB::table('ra_billing_preferences')->insertOrIgnore(['ra_shop_id' => $shop->id, 'method' => $s->billing_method, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
+            }
             DB::table('ra_trial_signups')->where('id', $s->id)->update(['status' => 'provisioned', 'ra_shop_id' => $shop->id, 'user_id' => $user->id,
                 'provisioned_at' => now(), 'verify_token_hash' => null, 'updated_at' => now()]);
             $this->audit(null, $shop->id, 'trial.shop_created', ['signup' => $s->public_id, 'branch_id' => $branch->id]);

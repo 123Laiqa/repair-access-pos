@@ -30,6 +30,14 @@
     @endif
     <form method="POST" action="{{ route('ra.trial.payment.start', ['signup' => $signup->public_id]) }}">
         @csrf
+        @if(\App\Services\RaDirectDebit::enabled())
+        <fieldset class="pay-method" id="pay-method"><legend>How you'll pay your bills</legend>
+            <label class="check"><input type="radio" name="billing_method" value="direct_debit" checked><span><b>Direct Debit from your bank</b> (recommended). Once your shop is ready you set it up in Billing &gt; How you pay, on Stripe's secure page. Direct Debit shops get a verified badge, a top spot for nearby repairs and a free premium website design.</span></label>
+            <details><summary>Other options</summary>
+            <label class="check"><input type="radio" name="billing_method" value="card"><span>Card only</span></label></details>
+            <p class="tiny">Either way, the card you add now is kept as a backup in case a payment fails.</p>
+        </fieldset>
+        @endif
         @if($adv)<input type="hidden" name="terms_start" value="{{ $adv['start']->toDateString() }}">@endif
         <label class="check"><input type="checkbox" name="charge_terms" value="1"><span id="accept-terms">@if($adv){{ \App\Services\RaSubscriptions::termsText($adv, (int) $signup->monthly_pence) }} A copy of these terms is kept with your account.@else I understand {{ $price }} will be taken on {{ $firstCharge->format('j F Y') }} and every month after, unless I cancel before then.@endif</span></label>
         <button class="btn big" type="submit" style="width:100%">Add payment method</button>

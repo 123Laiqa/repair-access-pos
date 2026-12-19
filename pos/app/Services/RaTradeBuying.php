@@ -119,6 +119,7 @@ final class RaTradeBuying
             if (!RaTradeInvites::isTrader((int) $link->trader_shop_id)) {
                 throw ValidationException::withMessages(['qty' => 'Your supplier is not taking trade orders at the moment. No order was sent.']);
             }
+            RaTradeCommission::assertOpen((int) $link->trader_shop_id);
             $items = self::catalogue($link, null, array_map('intval', array_keys($qty)))->keyBy('id');
             $missing = array_diff(array_map('intval', array_keys($qty)), $items->keys()->all());
             if ($missing) throw ValidationException::withMessages(['qty' => 'Some items are no longer offered to your shop. Refresh the page and try again. No order was sent.']);
@@ -168,7 +169,9 @@ final class RaTradeBuying
                 'decided_by' => $actor, 'decided_at' => now(), 'updated_at' => now()]);
             self::audit($actor, $trader, 'trade_order.'.$d['decision'], ['order_id' => $id, 'buyer_shop_id' => (int) $o->buyer_shop_id]);
             self::audit($actor, (int) $o->buyer_shop_id, 'trade_order.'.$d['decision'], ['order_id' => $id, 'trader_shop_id' => $trader]);
-            return DB::table('ra_trade_orders')->where('id', $id)->first();
+            $fresh = DB::table('ra_trade_orders')->where('id', $id)->first();
+            RaTradeCommission::accrue($fresh);
+            return $fresh;
         });
     }
 

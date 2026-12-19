@@ -78,6 +78,12 @@ final class RaThemeStore
         return $p > 0 ? $p : null;
     }
 
+    private static function tierOf(string $slug): ?string
+    {
+        foreach (RaStorefrontThemes::all() as $t) if ($t['slug'] === $slug) return self::tier($t);
+        return null;
+    }
+
     /** slug => ['tier' => .., 'price' => pence|null] for the gallery. */
     public static function prices(): array
     {
@@ -141,11 +147,14 @@ final class RaThemeStore
             return $base + ['lines' => [], 'total' => 0, 'kind' => 'same', 'active' => self::active($shop) === $t['slug']];
         }
         if ($price === null) return $base + ['lines' => [], 'total' => 0, 'kind' => 'unavailable'];
+        // Direct Debit perk: the shop's first premium design is free (the licence line, if any, still applies).
+        $ddFree = $tier === 'premium' && !array_filter($owned, fn ($s) => self::tierOf($s) === 'premium') && RaDirectDebit::perk($shop, 'free_premium_theme');
+        if ($ddFree) $price = 0;
         $lines = [];
         if (!$licence) $lines[] = ['label' => 'Website licence (one-off, includes one standard design)', 'pence' => (int) \App\Services\RaCommercialSettings::get('website_price_pence'), 'key' => 'licence'];
         $label = $tier === 'premium' ? ($owned ? 'New premium design: ' : 'Premium design: ').$t['name']
             : ($owned ? 'New standard design: '.$t['name'] : 'Standard design: '.$t['name'].($licence ? '' : ' (included)'));
-        $lines[] = ['label' => $label, 'pence' => $price, 'key' => 'theme'];
+        $lines[] = ['label' => $label.($ddFree ? ' (free with Direct Debit)' : ''), 'pence' => $price, 'key' => 'theme'];
         return $base + ['lines' => $lines, 'total' => array_sum(array_column($lines, 'pence')), 'kind' => $owned ? 'switch' : 'first'];
     }
 
