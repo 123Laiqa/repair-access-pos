@@ -16,6 +16,8 @@
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
 #   sptposmail / sptposmailapply  preview or ask for SPT's pos@<domain> mailbox (created on our hosting when provisioning is on)
 #   posmailall / posmailallapply  preview, then ask for pos@<domain> for every approved shop (existing addresses untouched)
+#   posmailreset  owner-approved (19 Dec call): reset the password of existing pos@ mailboxes and connect them to their POS,
+#             only for the shop ids in the control file posmailreset-shops (one line, comma-separated); passwords never printed
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
 #   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
@@ -387,6 +389,15 @@ posmailall|posmailallapply)
   # connected to its POS Mailbox. Preview says per shop what would happen; apply never resets an existing address.
   [ "$ACTION" = posmailallapply ] && OPT=--apply || OPT=
   (cd "$L" && "$PHP" artisan ra:email:default-mailbox --hosting $OPT --no-ansi 2>&1 | tail -60)
+  ;;
+
+posmailreset)
+  # Owner, 19 Dec call: "reset the password ... for all the POS". Only the shop ids listed in the control file are touched.
+  IDS=$(tr -d ' \r\n' < "$H/ra-release-control/posmailreset-shops" 2>/dev/null)
+  echo "$IDS" | grep -Eq '^[0-9]{1,6}(,[0-9]{1,6}){0,49}$' || { echo "FAIL: posmailreset-shops must list shop ids like 3,19,20; nothing done"; exit 1; }
+  for S in ${IDS//,/ }; do
+    (cd "$L" && "$PHP" artisan ra:email:default-mailbox --shop="$S" --hosting --apply --reset-existing --no-ansi 2>&1 | tail -3)
+  done
   ;;
 
 mailcheck)
