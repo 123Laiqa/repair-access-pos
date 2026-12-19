@@ -11,6 +11,7 @@
 #   switchesundo  put back the .env copy the last switches action kept (smoke tested, restored on failure)
 #   sptcopy   apply the SPT copy preview the owner approved in words (reference in ~/ra-release-control/spt-copy)
 #   whmcheck  read-only WHM connection check (which RA_WHM_* settings are present, account count; never values)
+#   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
 #   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
 #   switches  set owner-approved RA_* switches listed in ~/ra-release-control/switches (NAME=value lines); only the names
 #             and values in SWITCH_ALLOW are accepted, anything else stops the action with nothing changed
@@ -310,6 +311,13 @@ sptcheck)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi --writes ${SHOP:+--copy-preview=$SHOP} 2>&1 | tail -90)
   (cd "$L" && "$PHP" artisan ra:spt-sync --dry-run --no-ansi 2>&1 | sed 's/^/sync dry run: /' | tail -5)
+  ;;
+
+sptmatch)
+  # Read-only (19 Dec call): which POS products can be matched to SPT brand, device type and model. Changes nothing.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:spt-catalogue-match "$SHOP" --csv="$H/backups/spt-catalogue-match-$TS.csv" --no-ansi 2>&1 | tail -80)
   ;;
 
 whmcheck)
