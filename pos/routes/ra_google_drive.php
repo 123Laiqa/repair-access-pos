@@ -12,4 +12,17 @@ Route::middleware('auth')->prefix('pos/google-drive')->controller(C::class)->nam
     Route::post('/refresh', 'refresh')->middleware('throttle:5,1,ra-google-drive-sync')->name('.refresh');
     Route::post('/changes/{id}', 'decide')->whereNumber('id')->name('.decide');
     Route::post('/disconnect', 'disconnect')->name('.disconnect');
+    Route::get('/picker-token', 'pickerToken')->middleware('throttle:20,1,ra-google-drive-picker')->name('.picker');
+    Route::post('/photos', 'importPhotos')->middleware('throttle:10,1,ra-google-drive-photos')->name('.photos');
+});
+
+// Product photos on ImageKit (19 Dec). Behind RA_IMAGE_STORAGE and the ImageKit keys in Super Admin.
+Route::middleware('auth')->prefix('pos/product-photos')->controller(\App\Http\Controllers\RaProductPhotosController::class)->name('ra.product-photos')->group(function () {
+    Route::get('/{product}', 'show')->whereNumber('product');
+    Route::post('/{product}', 'store')->whereNumber('product')->middleware('throttle:30,1,ra-product-photos')->name('.store');
+    Route::post('/{product}/{image}/delete', 'destroy')->whereNumber('product')->whereNumber('image')->name('.delete');
+});
+Route::middleware('auth')->prefix('admin/image-storage')->controller(\App\Http\Controllers\RaProductPhotosController::class)->name('ra.admin.image-storage')->group(function () {
+    Route::get('/', 'admin');
+    Route::post('/', 'saveSettings')->name('.save');
 });

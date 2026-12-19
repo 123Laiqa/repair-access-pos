@@ -11,24 +11,30 @@ use Illuminate\Support\Str;
 
 /**
  * Google Drive and Sheets connector (Taswar, 19 Dec). Each shop connects its own Google account. The POS creates a
- * folder with four Google Sheets: Prices (repair prices), Products, Stock and Reports. Edits in the sheets come back:
- *   - repair and product prices update the POS after checks; a price that looks wrong is rejected, and a big jump
- *     (or a price set to zero) waits for an owner or manager to approve it in the POS;
- *   - stock counts never change straight from a sheet: each one waits for approval in the POS;
- *   - every change from a sheet is logged (ra_google_drive_changes), and the result is written in the sheet's status column.
+ * "Repair Access POS" folder with Reports, Repair Prices, Stock and Stock Images folders inside.
+ *   - Repair prices and stock: edits and new rows go into the POS after checks. A price or count that looks wrong is
+ *     rejected or held, and every deleted row is flagged for approval in the POS before anything is removed.
+ *   - Reports: written by the POS (protected with a warning, rewritten each refresh); past months kept in subfolders.
+ *   - Stock Images: photos the shop picks in Google's file picker are matched by SKU or barcode and stored on ImageKit.
+ *   - Every change from a sheet is logged (ra_google_drive_changes) and the result shown in the sheet's status column.
  * Scope drive.file only: the POS can open the files it created and nothing else in the shop's Drive.
  */
 class RaGoogleDrive
 {
-    public const AREAS = ['prices' => 'Prices', 'products' => 'Products', 'stock' => 'Stock', 'reports' => 'Reports'];
+    /** Folders inside the shop's "Repair Access POS" folder (Taswar's plan, 19 Dec). */
+    public const FOLDERS = ['reports' => 'Reports', 'prices' => 'Repair Prices', 'stock' => 'Stock', 'images' => 'Stock Images'];
 
-    /** Sheet headers. The first column is the POS row reference; the last is where the POS writes what happened. */
-    public const HEADERS = [
-        'prices' => ['POS ref (do not edit)', 'Brand', 'Model', 'Repair', 'Price (£)', 'Ask for quote (yes/no)', 'POS status'],
-        'products' => ['POS ref (do not edit)', 'SKU', 'Name', 'Category', 'Price (£)', 'POS status'],
-        'stock' => ['POS ref (do not edit)', 'Branch', 'SKU', 'Product', 'Quantity', 'POS status'],
-        'reports' => ['Date', 'Sales', 'Sales total (£)', 'Repairs booked'],
+    /** Sheets: area => [folder, sheet name]. Prices and Stock are edited by the shop; the report sheets are rewritten by the POS. */
+    public const FILES = [
+        'prices' => ['prices', 'Repair prices'],
+        'stock' => ['stock', 'Stock list'],
+        'sales' => ['reports', 'Sales'],
+        'repairs' => ['reports', 'Repairs'],
+        'stock_report' => ['reports', 'Stock value'],
+        'commissions' => ['reports', 'Staff commissions'],
     ];
+
+    public const REPORTS = ['sales', 'repairs', 'stock_report', 'commissions'];
 
     public static function available(): bool
     {
@@ -102,16 +108,58 @@ class RaGoogleDrive
 
     private function createFiles(object $c): void
     {
-        $drive = config('ra_google_drive.drive_api');
-        $folder = $this->api($c, 'post', "$drive/files", ['name' => $c->folder_name, 'mimeType' => 'application/vnd.google-apps.folder'], 'fields=id')->json('id');
-        if (!$folder) throw new \RuntimeException('Google Drive did not create the folder.');
-        $sheets = [];
-        foreach (self::AREAS as $area => $label) {
-            $id = $this->api($c, 'post', "$drive/files", ['name' => $label, 'mimeType' => 'application/vnd.google-apps.spreadsheet', 'parents' => [$folder]], 'fields=id')->json('id');
-            if (!$id) throw new \RuntimeException("Google Drive did not create the $label sheet.");
-            $sheets[$area] = $id;
+        $root = $this->folder($c, $c->folder_name, null);
+        $folders = ['root' => $root];
+        foreach (self::FOLDERS as $key => $label) $folders[$key] = $this->folder($c, $label, $root);
+        $files = [];
+        foreach (self::FILES as $area => [$folder, $label]) {
+            $files[$area] = $this->sheet($c, $label, $folders[$folder]);
+            if (in_array($area, self::REPORTS, true)) $this->protect($c, $files[$area]);
         }
-        DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['folder_id' => $folder, 'sheets' => json_encode($sheets), 'updated_at' => now()]);
+        DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['folder_id' => $root,
+            'sheets' => json_encode(['folders' => $folders, 'files' => $files]), 'updated_at' => now()]);
+    }
+
+    public function folder(object $c, string $name, ?string $parent): string
+    {
+        $id = $this->api($c, 'post', config('ra_google_drive.drive_api') . '/files', ['name' => $name, 'mimeType' => 'application/vnd.google-apps.folder']
+            + ($parent ? ['parents' => [$parent]] : []), 'fields=id')->json('id');
+        if (!$id) throw new \RuntimeException("Google Drive did not create the $name folder.");
+        return (string) $id;
+    }
+
+    public function sheet(object $c, string $name, string $parent): string
+    {
+        $id = $this->api($c, 'post', config('ra_google_drive.drive_api') . '/files', ['name' => $name, 'mimeType' => 'application/vnd.google-apps.spreadsheet', 'parents' => [$parent]], 'fields=id')->json('id');
+        if (!$id) throw new \RuntimeException("Google Drive did not create the $name sheet.");
+        return (string) $id;
+    }
+
+    /**
+     * Report sheets are for reading. Google always lets the owner of a file edit it, so the whole sheet is protected
+     * with a warning, and the POS rewrites it on every refresh, so an edit does not stay.
+     */
+    public function protect(object $c, string $sheetId): void
+    {
+        $this->api($c, 'post', config('ra_google_drive.sheets_api') . '/' . rawurlencode($sheetId) . ':batchUpdate', ['requests' => [['addProtectedRange' => ['protectedRange' => [
+            'range' => ['sheetId' => 0], 'warningOnly' => true, 'description' => 'Written by Repair Access POS. Edits here are replaced at the next refresh.']]]]]);
+    }
+
+    /** Name, type and size of a file the shop picked in Google's file picker (drive.file grants access to picked files only). */
+    public function fileInfo(object $c, string $fileId): array
+    {
+        return $this->api($c, 'get', config('ra_google_drive.drive_api') . '/files/' . rawurlencode($fileId), ['fields' => 'id,name,mimeType,size'])->json() ?? [];
+    }
+
+    public function download(object $c, string $fileId): string
+    {
+        return $this->api($c, 'get', config('ra_google_drive.drive_api') . '/files/' . rawurlencode($fileId), ['alt' => 'media'])->body();
+    }
+
+    /** A short-lived access token for Google's file picker in the shop's own browser (drive.file scope only). */
+    public function pickerToken(object $c): string
+    {
+        return $this->token($c);
     }
 
     public function modifiedTime(object $c, string $fileId): ?string
