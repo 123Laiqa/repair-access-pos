@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\DB;
 /** Read-only: why a shop's pos@ mailbox is or is not working. Prints no password, token or message content. */
 class RaMailboxCheck extends Command
 {
-    protected $signature = 'ra:mailbox-check {shop : POS shop id} {--hosting : Also ask WHM whether the domain and the pos@ address exist}';
+    protected $signature = 'ra:mailbox-check {shop : POS shop id} {--hosting : Also ask WHM whether the domain and the pos@ address exist}
+        {--send-test : Send one test message from pos@ to pos@ itself through its connected mailbox and show the public SPF/DKIM/DMARC records}';
 
     protected $description = 'Read-only check of a shop\'s pos@ mailbox setup';
 
@@ -52,7 +53,36 @@ class RaMailboxCheck extends Command
                 $this->line('hosting: could not ask WHM ('.class_basename($e).')');
             }
         }
-        $this->line('Read-only: nothing was changed.');
+        if ($this->option('send-test') && ($addr = RaPosMailbox::address($shop))) $this->sendTest($shop, $addr);
+        $this->line($this->option('send-test') ? 'Nothing was changed apart from the one test message.' : 'Read-only: nothing was changed.');
         return self::SUCCESS;
+    }
+
+    /** One message from pos@ to itself (never to anyone else), then the public records receivers use to trust it. */
+    private function sendTest(int $shop, string $addr): void
+    {
+        [, $domain] = explode('@', $addr, 2);
+        $mb = DB::table('ra_business_mailboxes')->where('ra_shop_id', $shop)->where('email', $addr)->where('status', 'connected')->first();
+        if (!$mb) { $this->line('send test: skipped, '.$addr.' is not connected in the POS.'); }
+        else {
+            try {
+                $cfg = app(\App\Services\RaBusinessEmail::class)->cfg($mb);
+                $email = (new \Symfony\Component\Mime\Email())->from($addr)->to($addr)
+                    ->subject('POS test message '.now()->format('Y-m-d H:i').' UTC')
+                    ->text("Test from the POS: checking that $addr can send through ".$cfg['smtp_host'].'. No action needed.');
+                [$id] = app(\App\Services\BusinessEmail\MailConnector::class)->send($cfg, $email);
+                $this->line('send test: sent from '.$addr.' to itself through '.$cfg['smtp_host'].':'.$cfg['smtp_port'].' ('.$cfg['smtp_encryption'].'), message id '.($id ?: '?'));
+            } catch (\Throwable $e) {
+                $this->line('send test: FAILED - '.$e->getMessage());
+            }
+        }
+        $txt = fn (string $n) => array_values(array_filter(array_map(fn ($r) => $r['txt'] ?? implode('', $r['entries'] ?? []), @dns_get_record($n, DNS_TXT) ?: [])));
+        $spf = array_values(array_filter($txt($domain), fn ($t) => str_starts_with(strtolower($t), 'v=spf1')));
+        $this->line('dns: SPF '.($spf ? implode(' | ', $spf) : 'none'));
+        $dkim = array_values(array_filter($txt('default._domainkey.'.$domain), fn ($t) => str_contains(strtolower($t), 'p=')));
+        $this->line('dns: DKIM default._domainkey '.($dkim ? 'published' : 'none'));
+        $dmarc = array_values(array_filter($txt('_dmarc.'.$domain), fn ($t) => str_starts_with(strtolower($t), 'v=dmarc1')));
+        $this->line('dns: DMARC '.($dmarc ? implode(' | ', $dmarc) : 'none'));
+        $this->line('dns: mail.'.$domain.' -> '.(gethostbyname('mail.'.$domain) ?: '?').'; backend.'.$domain.' -> '.(gethostbyname('backend.'.$domain) ?: '?'));
     }
 }

@@ -18,6 +18,7 @@
 #   posmailall / posmailallapply  preview, then ask for pos@<domain> for every approved shop (existing addresses untouched)
 #   posmailreset  owner-approved (19 Dec call): reset the password of existing pos@ mailboxes and connect them to their POS,
 #             only for the shop ids in the control file posmailreset-shops (one line, comma-separated); passwords never printed
+#   mailsendtest  one test message from SPT's pos@ to itself, plus SPF/DKIM/DMARC records
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
 #   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
@@ -405,6 +406,13 @@ mailcheck)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:mailbox-check "$SHOP" --hosting --no-ansi 2>&1 | tail -30)
+  ;;
+mailsendtest)
+  # Owner asked (19 Dec call): before moving the SPT app's sign-up emails to pos@, prove pos@ can send.
+  # One message from SPT's pos@ to itself only, plus the public SPF/DKIM/DMARC records. No password printed.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing sent"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:mailbox-check "$SHOP" --send-test --no-ansi 2>&1 | tail -20)
   ;;
 
 whmcheck)
