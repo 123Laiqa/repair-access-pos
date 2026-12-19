@@ -120,6 +120,19 @@ class RaSptStepCheck extends Command
             if ((int) round($v * 100) !== (int) $pp->price_pence) { $priceDiff++; $diffs[] = "price $pp->sku: SPT £".number_format($v, 2).", POS £".number_format($pp->price_pence / 100, 2); }
         }
         self::step($out, 'Step 5 stock and prices', $diffs, $stockDiff.' stock differences, '.$priceDiff.' price differences, '.$noPrice.' products have no SPT price');
+        // 6 Model order: SPT's old dashboard lists each device line's models by their `order` field. The POS shop catalogue
+        // has no sort column and lists models by brand then name, so compare the two sequences per device line.
+        $diffs = []; $same = 0; $lines = [];
+        foreach ($models as $m) if (($mid = self::id($m)) && ($did = self::id($m['device'] ?? null)) && isset($modelLinks[$mid], $posModels[$modelLinks[$mid]])) $lines[$did][] = ['o' => (float) ($m['order'] ?? 0), 'n' => trim((string) ($m['name'] ?? '')), 'pm' => $posModels[$modelLinks[$mid]]];
+        foreach ($lines as $did => $ms) {
+            $spt = $ms; usort($spt, fn ($a, $b) => [$a['o'], $low($a['n'])] <=> [$b['o'], $low($b['n'])]);
+            $pos = $ms; usort($pos, fn ($a, $b) => [$low($a['pm']->brand), $low($a['pm']->model)] <=> [$low($b['pm']->brand), $low($b['pm']->model)]);
+            $a = array_map(fn ($x) => $x['pm']->model, $spt); $b = array_map(fn ($x) => $x['pm']->model, $pos);
+            if ($a === $b) { $same++; continue; }
+            $i = 0; while ($i < count($a) && $a[$i] === $b[$i]) $i++;
+            $diffs[] = ($line[$did] ?? '?').' ('.count($a).' models): SPT starts '.implode(', ', array_slice($a, $i, 3)).' | POS starts '.implode(', ', array_slice($b, $i, 3)).($i ? ' (first '.$i.' agree)' : '');
+        }
+        self::step($out, 'Step 6 model order', $diffs, count($lines).' SPT device lines, '.$same.' in the same order; POS lists models by brand then name (no manual order column)');
         $out[] = 'Read-only: nothing was changed in the POS or in SPT.';
         return $out;
     }
