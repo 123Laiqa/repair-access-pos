@@ -592,3 +592,5 @@ customers). Rollback: switches off (`switchesundo`).
 - Not done here: publishing to the Chrome Web Store (owner's developer account and Google review); the Repair Agent's
   own decision logic (Dot's Ollama side; it uses the AI endpoints with `RA_BROWSER_ASSIST_AI_TOKEN`).
 - Rollback: set `RA_BROWSER_ASSIST=false` (every route 404s); the migration's `down()` drops the four tables.
+
+- 19 Dec follow-up: Taswar said yes to shops. `RA_BROWSER_ASSIST_SHOPS` sets the default until Super Admin saves its own choice (test +1, suite 2650). Switched on live.
