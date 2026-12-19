@@ -36,7 +36,7 @@ final class RaEmailDefaultMailboxCommand extends Command
             if ($note !== null && !str_contains($note, 'would be created')) { $this->line("Shop $shop: $address left alone $note."); continue; }
             try {
                 $req = RaPosMailbox::requestDefault((int) $shop);
-                $this->line("Shop $shop: $address ".($req ? $req->status : 'skipped (no active owner)').'.');
+                $this->line("Shop $shop: $address ".($req ? $req->status.($req->last_error ? ' ('.$req->last_error.')' : '') : 'skipped (no active owner)').'.');
             } catch (\Throwable $e) {
                 $this->warn("Shop $shop: $address not saved: ".mb_substr($e->getMessage(), 0, 160));
             }
