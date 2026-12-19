@@ -138,7 +138,7 @@ final class RaEmailManagement
         }
         $own = self::shopDomains($shop);
         if ($password !== null && $password !== '') {
-            if (mb_strlen($password) < 12 || mb_strlen($password) > 64 || !preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9]/', $password)) {
+            if (!self::strongPassword($password)) {
                 throw ValidationException::withMessages(['password' => 'Use 12 to 64 characters with a capital letter, a small letter and a number, or leave it empty and the POS makes one.']);
             }
         } else $password = null;
@@ -198,6 +198,43 @@ final class RaEmailManagement
         $this->createdPassword = $password === null ? (string) $srv['password'] : null;
         RaEmailTemplates::audit($shop, (int) $owner->id, 'address_created', ['request' => $req->id, 'mailbox' => $mailboxId]);
         return DB::table('ra_email_provision_requests')->find($req->id);
+    }
+
+    public static function strongPassword(string $password): bool
+    {
+        return mb_strlen($password) >= 12 && mb_strlen($password) <= 64 && preg_match('/[A-Z]/', $password) && preg_match('/[a-z]/', $password) && preg_match('/[0-9]/', $password);
+    }
+
+    /**
+     * Owner, 19 Dec call: change the password of a mailbox on our own hosting from inside the POS. Empty = the POS
+     * makes a strong one and shows it once. The new password is saved in the POS so the mailbox keeps working.
+     */
+    public function changeHostedPassword($owner, int $mailboxId, ?string $password): ?string
+    {
+        abort_unless(RaBusinessEmail::isOwner($owner), 403);
+        $shop = (int) $owner->ra_shop_id;
+        $mb = DB::table('ra_business_mailboxes')->where('ra_shop_id', $shop)->where('id', $mailboxId)->first();
+        abort_unless($mb, 404);
+        if (!self::hostedServer($shop, (string) $mb->email)) {
+            throw ValidationException::withMessages(['new_password' => 'This mailbox is with another email provider. Change its password there, then enter it under Reconnect.']);
+        }
+        if (!config('ra_business_email.provisioning_enabled') || !$this->provisioner->configured()) {
+            throw ValidationException::withMessages(['new_password' => 'Changing the password from the POS is not switched on yet.']);
+        }
+        $made = $password === null || $password === '';
+        if (!$made && !self::strongPassword($password)) {
+            throw ValidationException::withMessages(['new_password' => 'Use 12 to 64 characters with a capital letter, a small letter and a number, or leave it empty and the POS makes one.']);
+        }
+        $password = $made ? \App\Services\BusinessEmail\WhmMailboxProvisioner::password() : $password;
+        try {
+            $this->provisioner->changePassword($shop, (string) $mb->email, $password);
+        } catch (ProvisioningException $e) {
+            throw ValidationException::withMessages(['new_password' => $e->getMessage()]);
+        }
+        DB::table('ra_business_mailboxes')->where('id', $mb->id)->update(['secret' => \Illuminate\Support\Facades\Crypt::encryptString($password),
+            'status' => 'connected', 'last_error' => null, 'updated_at' => now()]);
+        RaEmailTemplates::audit($shop, (int) $owner->id, 'mailbox_password_changed', ['mailbox' => $mb->id]);
+        return $made ? $password : null;
     }
 
     public static function requests(int $shop)

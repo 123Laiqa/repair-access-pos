@@ -89,6 +89,14 @@ class RaPosMailboxTest extends TestCase
         $this->artisan('ra:email:default-mailbox', ['--shop' => $this->shop])->assertExitCode(0);
     }
 
+    public function test_all_shops_apply_with_hosting_check_leaves_shops_it_cannot_create_alone(): void
+    {
+        config(['ra_business_email.default_pos_mailbox' => true, 'ra_hosting_setup.whm.token' => '']);
+        $this->artisan('ra:email:default-mailbox', ['--hosting' => true])->expectsOutputToContain('would ask for pos@alpha-phones.test. [hosting not checked')->assertExitCode(0);
+        $this->artisan('ra:email:default-mailbox', ['--hosting' => true, '--apply' => true])->expectsOutputToContain('pos@alpha-phones.test left alone')->assertExitCode(0);
+        $this->assertSame(0, DB::table('ra_email_provision_requests')->count());
+    }
+
     public function test_signup_never_fails_when_the_default_address_cannot_be_asked_for(): void
     {
         config(['ra_business_email.default_pos_mailbox' => true]);

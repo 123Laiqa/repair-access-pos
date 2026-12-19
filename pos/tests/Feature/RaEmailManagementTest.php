@@ -62,6 +62,8 @@ final class FakeProvisioner implements MailboxProvisioner
         return ['password' => $password ?? 'Synthetic-pass-123', 'imap_host' => 'mail.example.test', 'imap_port' => 993, 'imap_encryption' => 'ssl',
             'smtp_host' => 'mail.example.test', 'smtp_port' => 465, 'smtp_encryption' => 'ssl'];
     }
+    public array $changed = [];
+    public function changePassword(int $shop, string $address, string $password): void { $this->changed[] = [$shop, $address, $password]; }
 }
 
 class RaEmailManagementTest extends TestCase
@@ -126,7 +128,8 @@ class RaEmailManagementTest extends TestCase
     {
         $this->mailbox();
         $a = $this->s['a'];
-        $this->actingAs($a['manager'])->get('/pos/email/templates')->assertOk()->assertSee('Ready for collection')->assertSee('Purchase order {{po_ref}}');
+        $this->actingAs($a['manager'])->get('/pos/email/templates')->assertOk()->assertSee('Ready for collection')->assertSee('Purchase order {{po_ref}}')
+            ->assertSee('data-template-card', false)->assertSee('data-template-search', false)->assertSee('>Select</a>', false)->assertDontSee('<table>', false);
         $this->actingAs($a['manager'])->get('/pos/email/templates?category=suppliers')->assertOk()->assertSee('Purchase order {{po_ref}}')->assertDontSee('Booking reminder');
         $this->actingAs($a['manager'])->get('/pos/email/templates?q=ready+to+collect')->assertOk()->assertSee('Ready for collection')->assertDontSee('Purchase order {{po_ref}}');
         $this->actingAs($a['cashier'])->get('/pos/email/templates')->assertForbidden();
@@ -337,6 +340,26 @@ class RaEmailManagementTest extends TestCase
         $this->assertFalse(DB::table('ra_business_mailboxes')->where('email', 'me@gmail.example')->exists());
         // The other shop gets the full form only.
         $this->actingAs($this->s['b']['owner'])->get('/pos/email/connect')->assertOk()->assertDontSee('data-hosted-connect', false);
+
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        // Settings for our own hosted mailbox: no server settings, and the password can be changed from the POS.
+        $page = $this->actingAs($o)->get('/pos/email/'.$mb->id.'/settings')->assertOk()->assertSee('data-hosted-password', false);
+        $page->assertDontSee('IMAP server')->assertDontSee('SMTP port')->assertDontSee('mail.alpha-phones.test');
+        $this->actingAs($o)->post('/pos/email/'.$mb->id.'/password', ['new_password' => 'Fresh-Box-Pass-22'])->assertSessionHasErrors('new_password'); // provisioning off
+        config(['ra_business_email.provisioning_enabled' => true]);
+        $this->app->instance(MailboxProvisioner::class, $prov = new FakeProvisioner());
+        $this->actingAs($o)->post('/pos/email/'.$mb->id.'/password', ['new_password' => 'weak'])->assertSessionHasErrors('new_password');
+        $this->actingAs($o)->post('/pos/email/'.$mb->id.'/password', ['new_password' => 'Fresh-Box-Pass-22'])->assertSessionHasNoErrors()->assertSessionMissing('mailbox_password');
+        $this->assertSame([[$this->s['a']['shop'], 'pos@alpha-phones.test', 'Fresh-Box-Pass-22']], $prov->changed);
+        $this->assertSame('Fresh-Box-Pass-22', \Illuminate\Support\Facades\Crypt::decryptString(DB::table('ra_business_mailboxes')->where('id', $mb->id)->value('secret')));
+        $this->actingAs($o)->post('/pos/email/'.$mb->id.'/password', ['new_password' => ''])->assertSessionHas('mailbox_password');
+        $this->assertSame(20, strlen($prov->changed[1][2]));
+        // Staff, other shops, and mailboxes with another provider cannot use it.
+        $this->actingAs($this->s['a']['manager'])->post('/pos/email/'.$mb->id.'/password', ['new_password' => 'Fresh-Box-Pass-33'])->assertForbidden();
+        $other = $this->mailbox('a', 'hello');
+        $this->actingAs($o)->post('/pos/email/'.$other.'/password', ['new_password' => 'Fresh-Box-Pass-33'])->assertSessionHasErrors('new_password');
+        $this->actingAs($this->s['b']['owner'])->post('/pos/email/'.$mb->id.'/password', ['new_password' => 'Fresh-Box-Pass-33'])->assertNotFound();
+        $this->assertCount(2, $prov->changed);
     }
 
     // ---- signatures -------------------------------------------------------------------------------------------

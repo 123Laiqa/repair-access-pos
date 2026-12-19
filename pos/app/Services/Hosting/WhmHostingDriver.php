@@ -169,6 +169,22 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
             'quota' => max(50, min(10240, $quotaMb)), 'send_welcome_email' => 0]);
     }
 
+    /** New password for an existing mailbox (cPanel Email::passwd_pop). */
+    public function setMailboxPassword(string $user, string $local, string $domain, string $password): void
+    {
+        if (!preg_match('/^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/', $local) || str_contains($local, '..')) throw new RuntimeException('Unexpected mailbox name.');
+        if (!preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $domain)) throw new RuntimeException('Unexpected mail domain.');
+        $this->uapi(self::safeUser($user), 'Email', 'passwd_pop', ['email' => $local, 'domain' => $domain, 'password' => $password]);
+    }
+
+    /** Read-only: the incoming/outgoing server settings cPanel gives mail apps for one address (no password). */
+    public function mailClientSettings(string $user, string $address): array
+    {
+        $d = (array) $this->uapi(self::safeUser($user), 'Email', 'get_client_settings', ['account' => strtolower($address)]);
+        return array_intersect_key($d, array_flip(['inbox_host', 'inbox_port', 'inbox_service', 'inbox_insecure_port', 'mail_domain',
+            'smtp_host', 'smtp_port', 'smtp_insecure_port', 'has_plaintext_authentication']));
+    }
+
     public function subdomains(string $user): array
     {
         $data = (array) $this->uapi(self::safeUser($user), 'DomainInfo', 'domains_data', ['format' => 'hash']);

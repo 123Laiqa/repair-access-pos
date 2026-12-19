@@ -63,4 +63,22 @@ final class WhmMailboxProvisioner implements MailboxProvisioner
         return ['password' => $password, 'imap_host' => $host, 'imap_port' => 993, 'imap_encryption' => 'ssl',
             'smtp_host' => $host, 'smtp_port' => 465, 'smtp_encryption' => 'ssl'];
     }
+
+    public function changePassword(int $shop, string $address, string $password): void
+    {
+        [$local, $domain] = explode('@', strtolower($address), 2) + [1 => ''];
+        try {
+            $accounts = array_values(array_filter($this->whm->findDomain($domain), fn ($a) => empty($a['suspended'])));
+            if (count($accounts) !== 1) throw new ProvisioningException('This address is not on Repair Access hosting, so its password is changed with your email provider.');
+            $user = (string) $accounts[0]['user'];
+            if (!in_array(strtolower($address), $this->whm->mailboxes($user, $domain), true)) {
+                throw new ProvisioningException('This address was not found on your hosting.');
+            }
+            $this->whm->setMailboxPassword($user, $local, $domain, $password);
+        } catch (ProvisioningException $e) {
+            throw $e;
+        } catch (RuntimeException) {
+            throw new ProvisioningException('The hosting server did not change the password. Please try again in a few minutes.');
+        }
+    }
 }

@@ -13,4 +13,9 @@ final class UnconfiguredMailboxProvisioner implements MailboxProvisioner
     {
         throw new ProvisioningException(self::MESSAGE);
     }
+
+    public function changePassword(int $shop, string $address, string $password): void
+    {
+        throw new ProvisioningException('Changing the password from the POS is not set up yet. Change it with your email provider, then enter it here.');
+    }
 }

@@ -37,7 +37,17 @@ class RaMailboxCheck extends Command
                 $whm = app(WhmHostingDriver::class);
                 $acc = $whm->findDomain($domain);
                 $this->line('hosting: cPanel accounts with '.$domain.': '.count($acc).(count($acc) ? ' (suspended: '.count(array_filter($acc, fn ($a) => !empty($a['suspended']))).')' : ''));
-                if (count($acc) === 1) $this->line('hosting: '.$addr.' already exists on the hosting: '.$yn(in_array($addr, $whm->mailboxes((string) $acc[0]['user'], $domain), true)));
+                if (count($acc) === 1) {
+                    $exists = in_array($addr, $whm->mailboxes((string) $acc[0]['user'], $domain), true);
+                    $this->line('hosting: '.$addr.' already exists on the hosting: '.$yn($exists));
+                    // The real settings cPanel gives mail apps, to compare with the POS defaults (no password involved).
+                    if ($exists) {
+                        $c = $whm->mailClientSettings((string) $acc[0]['user'], $addr);
+                        $this->line('cpanel mail settings: incoming '.($c['inbox_host'] ?? '?').':'.($c['inbox_port'] ?? '?').' ('.($c['inbox_service'] ?? '?').')'
+                            .'; outgoing '.($c['smtp_host'] ?? '?').':'.($c['smtp_port'] ?? '?'));
+                        $this->line('pos defaults: '.json_encode(array_intersect_key((array) RaEmailManagement::hostedServer($shop, $addr), array_flip(['imap_host', 'imap_port', 'imap_encryption', 'smtp_host', 'smtp_port', 'smtp_encryption']))));
+                    }
+                }
             } catch (\Throwable $e) {
                 $this->line('hosting: could not ask WHM ('.class_basename($e).')');
             }
