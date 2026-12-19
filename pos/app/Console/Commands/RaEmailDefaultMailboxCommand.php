@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class RaEmailDefaultMailboxCommand extends Command
 {
-    protected $signature = 'ra:email:default-mailbox {--shop= : Only this shop id} {--apply : Save the requests (otherwise only lists them)} {--hosting : In the list, also say whether the domain and address are on our hosting}';
+    protected $signature = 'ra:email:default-mailbox {--shop= : Only this shop id} {--apply : Save the requests (otherwise only lists them)} {--hosting : In the list, also say whether the domain and address are on our hosting} {--reset-existing : With --apply --hosting: where pos@ already exists on our hosting, reset its password and connect it (owner-approved; signs out devices using it). The new password is saved encrypted and never printed.}';
 
     protected $description = 'Ask for the default pos@<main domain> mailbox for approved shops that do not have one yet.';
 
@@ -35,9 +35,10 @@ final class RaEmailDefaultMailboxCommand extends Command
             if ($last && $note !== null) $note .= ' [last request: '.$last->status.($last->last_error ? ' - '.$last->last_error : '').']';
             if (!$this->option('apply')) { $this->line("Shop $shop: would ask for $address.".($note ? ' '.$note : '')); continue; }
             // With --hosting, apply only where the address can really be created now; everything else is left alone.
-            if ($note !== null && !str_contains($note, 'would be created')) { $this->line("Shop $shop: $address left alone $note."); continue; }
+            $reset = $note !== null && $this->option('reset-existing') && str_contains($note, 'already exists on hosting');
+            if ($note !== null && !$reset && !str_contains($note, 'would be created')) { $this->line("Shop $shop: $address left alone $note."); continue; }
             try {
-                $req = RaPosMailbox::requestDefault((int) $shop);
+                $req = RaPosMailbox::requestDefault((int) $shop, $reset);
                 $this->line("Shop $shop: $address ".($req ? $req->status.($req->last_error ? ' ('.$req->last_error.')' : '') : 'skipped (no active owner)').'.');
             } catch (\Throwable $e) {
                 $this->warn("Shop $shop: $address not saved: ".mb_substr($e->getMessage(), 0, 160));

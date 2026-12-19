@@ -15,15 +15,17 @@
 <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key',$key) }}">
 <div><label for="local_part">Address</label><input id="local_part" name="local_part" maxlength="64" value="{{ old('local_part', $requests->isEmpty() ? 'pos' : '') }}" placeholder="pos"></div>
 <div><label for="domain">&nbsp;</label><select id="domain" name="domain">@foreach($domains as $d)<option value="{{ $d }}">@ {{ $d }}</option>@endforeach</select></div>
-<div><label for="password">Password (optional)</label><input id="password" name="password" type="password" maxlength="64" autocomplete="new-password" placeholder="Leave empty: the POS makes one"></div>
+<div><label for="password">Password (optional)</label><input id="password" name="password" type="password" maxlength="64" autocomplete="new-password" placeholder="Optional" aria-describedby="password-help"></div>
 <button class="btn" type="submit" @disabled($usage['available']<1)>Create address</button>
-<p class="tiny" style="flex-basis:100%;margin:0">On Repair Access hosting the POS sets up the mail servers for you: the new address works in the Mailbox straight away. Your own password needs 12+ characters with a capital, a small letter and a number.</p>
+<p class="tiny" id="password-help" style="flex-basis:100%;margin:0" data-password-help><b>Password:</b> leave it empty and the POS makes a strong password and shows it to you once. If you type your own, use 12 or more characters with a capital letter, a small letter and a number. The new address works in the Mailbox straight away.</p>
 @error('password')<div class="alert danger" style="flex-basis:100%">{{ $message }}</div>@enderror</form>
 @else<p class="notice">Your shop has no website domain yet. Add your domain first, then come back here.</p>@endif
 <div class="card"><h2>Requests</h2><div class="table-wrap"><table><thead><tr><th>Address</th><th>Status</th><th></th></tr></thead><tbody>
 @forelse($requests as $q)<tr><td>{{ $q->address }}</td>
 <td>{{ ['requested'=>'Requested','working'=>'Being created','blocked'=>'Waiting: not set up yet','failed'=>'Could not be created','created'=>'Created'][$q->status] ?? $q->status }}@if($q->last_error && $q->status!=='created')<div class="table-sub">{{ $q->last_error }}</div>@endif</td>
-<td>@if(in_array($q->status,['blocked','failed'],true))<form method="post" action="{{ route('ra.email.new-address.retry',$q->id) }}">@csrf<button class="btn light small" type="submit">Try again</button></form>@endif</td></tr>
+<td>@if($q->status==='failed' && str_contains((string) $q->last_error,'already exists'))
+<form method="post" action="{{ route('ra.email.new-address.retry',$q->id) }}" data-reset-existing onsubmit="return confirm('Reset the password for {{ e($q->address) }} and connect it to the POS? Phones or computers using the old password will be signed out.')">@csrf<input type="hidden" name="reset_existing" value="1"><button class="btn small" type="submit">Reset password and connect</button></form>
+@elseif(in_array($q->status,['blocked','failed'],true))<form method="post" action="{{ route('ra.email.new-address.retry',$q->id) }}">@csrf<button class="btn light small" type="submit">Try again</button></form>@endif</td></tr>
 @empty<tr><td colspan="3">No requests yet.</td></tr>@endforelse</tbody></table></div></div>
 @include('ra.business_email._guide', ['domain' => $domains[0] ?? null, 'open' => false])
 @endsection

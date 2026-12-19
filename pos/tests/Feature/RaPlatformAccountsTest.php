@@ -141,4 +141,14 @@ class RaPlatformAccountsTest extends TestCase
         $twilio = collect($groups['Messages and phone'])->firstWhere('name', 'Twilio SMS');
         $this->assertSame('platform', $twilio['owner']);
     }
+
+    public function test_19_dec_call_find_a_page_lists_pages_that_are_not_in_the_menu(): void
+    {
+        $page = $this->actingAs($this->admin)->get(route('ra.admin.platform-accounts'))->assertOk();
+        $page->assertSee('id="ra-search-extra"', false)->assertSee('Accounts and resell')->assertSee('google sign-in client id secret', false)
+            ->assertSee(str_replace('/', '\\/', route('ra.admin.platform-accounts')), false);
+        $owner = $this->actingAs($this->owner)->get('/pos')->assertSee('id="ra-search-extra"', false);
+        $owner->assertSee('Manage features')->assertDontSee('Accounts and resell')->assertDontSee('Website designs (SPT)');
+        $this->assertSame([], \App\Services\RaSearchIndex::for(User::create(['name' => 'C', 'email' => 'c@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $this->shop->id, 'ra_role' => 'cashier', 'ra_status' => 'active'])));
+    }
 }

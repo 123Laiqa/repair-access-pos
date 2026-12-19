@@ -161,6 +161,8 @@
             {{-- RA_W64_ROLE_SIDEBAR_END --}}
             @endif
             </nav>
+            {{-- Owner, 19 Dec call: search also finds pages that are not in the menu; the links are only made while searching. --}}
+            <script type="application/json" id="ra-search-extra">@json(\App\Services\RaSearchIndex::for(auth()->user()))</script>
             @include('ra.partials.invite_nudge', ['where' => 'nav'])
           </div>
         </aside>
@@ -339,6 +341,19 @@
         const dialog = document.getElementById('ra-nav-dialog');
         const compact = window.matchMedia('(max-width:800px)');
         const account = document.querySelector('.ra-account');
+        // Pages not in the menu, findable by search only; a page already in the menu is listed once.
+        (function () {
+            let extra = [];
+            try { extra = JSON.parse(document.getElementById('ra-search-extra')?.textContent || '[]'); } catch (e) { extra = []; }
+            const menuHrefs = new Set(Array.from(pages.querySelectorAll('a.nav-link[href]')).map(a => a.href));
+            extra = extra.filter(p => p && p.url && !menuHrefs.has(new URL(p.url, location.href).href));
+            if (!extra.length) return;
+            const group = document.createElement('details');
+            group.className = 'ra-nav-group'; group.hidden = true; group.setAttribute('data-search-only', '');
+            const summary = document.createElement('summary'); summary.textContent = 'More pages'; group.append(summary);
+            extra.forEach(p => { const a = document.createElement('a'); a.className = 'nav-link'; a.href = p.url; a.textContent = p.label; a.dataset.searchWords = p.words || ''; group.append(a); });
+            pages.append(group);
+        })();
         const links = Array.from(pages.querySelectorAll('a.nav-link[href]'));
         const groups = Array.from(pages.querySelectorAll('details.ra-nav-group'));
         const groupStates = new Map();
@@ -347,7 +362,7 @@
             .map(node => node.textContent).join('').trim();
         const labels = links.map(link => {
             const heading = link.closest('details')?.querySelector('summary')?.textContent || '';
-            return (pageName(link) + ' ' + heading).toLowerCase();
+            return (pageName(link) + ' ' + heading + ' ' + (link.dataset.searchWords || '')).toLowerCase();
         });
 
         // Only offer shortcuts to links that survived the server's role and module filters.
@@ -375,7 +390,7 @@
                     group.hidden = !group.querySelector('a.nav-link[href]:not([hidden])');
                     group.open = !group.hidden;
                 } else {
-                    group.hidden = false;
+                    group.hidden = group.hasAttribute('data-search-only');
                     if (groupStates.has(group)) group.open = groupStates.get(group);
                 }
             });

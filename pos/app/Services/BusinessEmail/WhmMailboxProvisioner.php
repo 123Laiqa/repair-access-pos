@@ -50,7 +50,7 @@ final class WhmMailboxProvisioner implements MailboxProvisioner
         $user = (string) $accounts[0]['user'];
         try {
             if (in_array(strtolower($address), $this->whm->mailboxes($user, $domain), true)) {
-                throw new ProvisioningException('This address already exists on your hosting. Use "Connect a mailbox" with its password instead.');
+                throw new AddressExistsException('This address already exists on your hosting. Reset its password to connect it to the POS.');
             }
             $password = $password ?? self::password();
             $this->whm->addMailbox($user, $local, $domain, $password, $quotaMb);
