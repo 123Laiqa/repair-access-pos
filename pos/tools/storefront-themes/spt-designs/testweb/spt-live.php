@@ -143,9 +143,10 @@ $live = ['data' => ['brands' => array_map(fn ($b) => ['id' => $b['id'], 'name' =
     // design builds in the hosting account rather than in code. Card checkout only runs on sptmanchester.co.uk.
     'stripePk' => stripe_pk(),
     // The shop's own logo and name from the POS, and who may see prices (approved | signed_in | open).
-    // The logo saved in the shop's POS dashboard (owner, 19 Dec); spt-logo.png beside this file only when the POS has none.
-    'logo' => (is_string($pos['logo'] ?? null) && preg_match('#^https://[^\s"<>]+$#', $pos['logo'])) ? $pos['logo']
-        : (is_file(__DIR__ . '/spt-logo.png') ? 'spt-logo.png?v=' . filemtime(__DIR__ . '/spt-logo.png') : null),
+    // The SPT app logo (dark blue SPT, Smart Parts Trader pill) beside this file first (owner, 19 Dec 14:07);
+    // the logo saved in the shop's POS dashboard only when that file is missing.
+    'logo' => is_file(__DIR__ . '/spt-logo.png') ? 'spt-logo.png?v=' . filemtime(__DIR__ . '/spt-logo.png')
+        : ((is_string($pos['logo'] ?? null) && preg_match('#^https://[^\s"<>]+$#', $pos['logo'])) ? $pos['logo'] : null),
     'shopName' => is_string($pos['shopName'] ?? null) ? clip($pos['shopName'], 80) : null,
     'priceAccess' => in_array($pos['priceAccess'] ?? null, ['approved', 'signed_in', 'open'], true) ? $pos['priceAccess'] : 'approved'];
 $js = 'window.SPT_LIVE = ' . json_encode($live, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
