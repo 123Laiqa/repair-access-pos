@@ -15,7 +15,10 @@
 <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key',$key) }}">
 <div><label for="local_part">Address</label><input id="local_part" name="local_part" maxlength="64" value="{{ old('local_part', $requests->isEmpty() ? 'pos' : '') }}" placeholder="pos"></div>
 <div><label for="domain">&nbsp;</label><select id="domain" name="domain">@foreach($domains as $d)<option value="{{ $d }}">@ {{ $d }}</option>@endforeach</select></div>
-<button class="btn" type="submit" @disabled($usage['available']<1)>Create address</button></form>
+<div><label for="password">Password (optional)</label><input id="password" name="password" type="password" maxlength="64" autocomplete="new-password" placeholder="Leave empty: the POS makes one"></div>
+<button class="btn" type="submit" @disabled($usage['available']<1)>Create address</button>
+<p class="tiny" style="flex-basis:100%;margin:0">On Repair Access hosting the POS sets up the mail servers for you: the new address works in the Mailbox straight away. Your own password needs 12+ characters with a capital, a small letter and a number.</p>
+@error('password')<div class="alert danger" style="flex-basis:100%">{{ $message }}</div>@enderror</form>
 @else<p class="notice">Your shop has no website domain yet. Add your domain first, then come back here.</p>@endif
 <div class="card"><h2>Requests</h2><div class="table-wrap"><table><thead><tr><th>Address</th><th>Status</th><th></th></tr></thead><tbody>
 @forelse($requests as $q)<tr><td>{{ $q->address }}</td>

@@ -158,13 +158,13 @@ final class RaEmailManagementController extends Controller
     {
         $u = $this->owner($r);
         $shop = (int) $u->ra_shop_id;
-        return view('ra.business_email.new_address', ['domains' => RaEmailManagement::verifiedDomains($shop), 'usage' => RaEmailManagement::usage($shop),
+        return view('ra.business_email.new_address', ['domains' => RaEmailManagement::shopDomains($shop), 'usage' => RaEmailManagement::usage($shop),
             'requests' => RaEmailManagement::requests($shop), 'key' => Str::random(40)]);
     }
 
     public function requestAddress(Request $r)
     {
-        $req = $this->mgmt->requestAddress($this->owner($r), (string) $r->input('local_part', ''), (string) $r->input('domain', ''), (string) $r->input('idempotency_key', ''));
+        $req = $this->mgmt->requestAddress($this->owner($r), (string) $r->input('local_part', ''), (string) $r->input('domain', ''), (string) $r->input('idempotency_key', ''), false, $r->filled('password') ? (string) $r->input('password') : null);
         $msg = match ($req->status) {
             'created' => 'The address was created and connected.',
             'blocked' => \App\Services\BusinessEmail\UnconfiguredMailboxProvisioner::MESSAGE,

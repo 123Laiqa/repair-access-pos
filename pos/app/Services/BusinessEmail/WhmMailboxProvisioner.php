@@ -17,7 +17,9 @@ final class WhmMailboxProvisioner implements MailboxProvisioner
 
     public function configured(): bool
     {
-        return config('ra_hosting_setup.driver') === 'whm'
+        // Mailboxes on our own cPanel hosting (owner, 19 Dec call): RA_EMAIL_PROVISION_DRIVER=whm turns this on without
+        // changing how new POS hosting is set up (RA_HOSTING_DRIVER).
+        return (config('ra_hosting_setup.driver') === 'whm' || config('ra_business_email.provision_driver') === 'whm')
             && (string) config('ra_hosting_setup.whm.host') !== '' && (string) config('ra_hosting_setup.whm.user') !== ''
             && (string) config('ra_hosting_setup.whm.token') !== '';
     }
@@ -34,7 +36,7 @@ final class WhmMailboxProvisioner implements MailboxProvisioner
         return implode('', $chars);
     }
 
-    public function create(int $shop, string $address, int $quotaMb): array
+    public function create(int $shop, string $address, int $quotaMb, ?string $password = null): array
     {
         [$local, $domain] = explode('@', strtolower($address), 2) + [1 => ''];
         try {
@@ -50,7 +52,7 @@ final class WhmMailboxProvisioner implements MailboxProvisioner
             if (in_array(strtolower($address), $this->whm->mailboxes($user, $domain), true)) {
                 throw new ProvisioningException('This address already exists on your hosting. Use "Connect a mailbox" with its password instead.');
             }
-            $password = self::password();
+            $password = $password ?? self::password();
             $this->whm->addMailbox($user, $local, $domain, $password, $quotaMb);
         } catch (ProvisioningException $e) {
             throw $e;

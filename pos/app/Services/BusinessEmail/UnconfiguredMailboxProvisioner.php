@@ -9,7 +9,7 @@ final class UnconfiguredMailboxProvisioner implements MailboxProvisioner
 
     public function configured(): bool { return false; }
 
-    public function create(int $shop, string $address, int $quotaMb): array
+    public function create(int $shop, string $address, int $quotaMb, ?string $password = null): array
     {
         throw new ProvisioningException(self::MESSAGE);
     }
