@@ -109,6 +109,20 @@ final class RaEmailManagement
     }
 
     /**
+     * Server settings for an address on one of this shop's own domains hosted with us (owner, 19 Dec call: shops use our
+     * mail servers, so they never type servers or ports). Null for any other address.
+     */
+    public static function hostedServer(int $shop, string $email): ?array
+    {
+        $email = strtolower(trim($email));
+        if (!self::enabled() || !str_contains($email, '@')) return null;
+        $domain = substr($email, strrpos($email, '@') + 1);
+        if (!in_array($domain, self::shopDomains($shop), true)) return null;
+        $host = (string) (config('ra_business_email.provision_mail_host') ?: 'mail.'.$domain);
+        return ['imap_host' => $host, 'imap_port' => 993, 'imap_encryption' => 'ssl', 'smtp_host' => $host, 'smtp_port' => 465, 'smtp_encryption' => 'ssl', 'username' => $email];
+    }
+
+    /**
      * Ask for a new address on a verified domain. Repeating the same request (same key) never creates twice; a blocked
      * or failed request is tried again. Returns the request row.
      */
