@@ -64,6 +64,7 @@ final class RaIntegrationsDirectory
                 ['Mailchimp', $state(true, $on('ra_mailchimp.enabled')), 'Newsletter subscribers to your Mailchimp audience, unsubscribes both ways.', $on('ra_mailchimp.enabled') ? 'ra.mailchimp' : null],
                 ['Klaviyo', $state(true, $on('ra_klaviyo.enabled')), 'Newsletter subscribers to your Klaviyo list, unsubscribes both ways.', $on('ra_klaviyo.enabled') ? 'ra.klaviyo' : null],
                 ['Trustpilot', $state(true, (bool) config('ra_aftercare.trustpilot_enabled') && $on('ra_aftercare.reviews_enabled')), 'Trustpilot invitations with your review requests.', 'ra.aftercare.reviews'],
+                ['Meta and TikTok research', $state(true, \App\Services\RaResearch::available()), 'Competitors\' ads and Instagram posts, through your own Meta and TikTok accounts. Nothing is scraped.', 'ra.research'],
             ],
             'Sales channels' => [
                 ['WooCommerce', $state(true, $on('ra_connections.woocommerce_enabled')), 'Stock and orders with a WooCommerce shop.', 'ra.woocommerce'],

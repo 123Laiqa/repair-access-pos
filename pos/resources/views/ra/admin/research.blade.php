@@ -2,22 +2,22 @@
 @section('title', 'Research')
 @section('topbar', 'Research')
 @section('content')
-<div class="pagehead"><div><div class="eyebrow">Super Admin</div><h1>Research</h1>
-<p class="sub">Market and content research with the platforms' own official tools. Nothing is scraped. Meta searches run on your own Facebook account; results are shown, not stored.</p></div></div>
+<div class="pagehead"><div><div class="eyebrow">{{ $shopScope ? 'Integrations' : 'Super Admin' }}</div><h1>Research</h1>
+<p class="sub">Market and content research with the platforms' own official tools. Nothing is scraped. {{ $shopScope ? 'Your shop uses its own Meta and TikTok apps and its own connected Facebook account.' : 'Meta searches run on your own Facebook account.' }} Results are shown, not stored.</p></div></div>
 @if(session('status'))<div class="alert success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="alert error">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 
-<div class="card"><h2>Your accounts</h2>
+<div class="card"><h2>{{ $shopScope ? 'Your shop\'s account' : 'Your accounts' }}</h2>
 <p><b>Facebook and Instagram:</b>
 @if($meta) connected as {{ $meta->account_name }}{{ $meta->ig_business_id ? ' (Instagram business account found)' : ' (no Instagram business account on your Pages)' }}.
-<form method="POST" action="{{ route('ra.admin.research.disconnect', 'meta') }}" style="display:inline">@csrf<button class="btn light small" type="submit">Disconnect</button></form>
-@elseif($apps['meta'])<a class="btn" href="{{ route('ra.admin.research.meta.connect') }}">Connect my Facebook account</a>
-@else not available until the Meta app is added below. @endif</p>
+@if($canManage)<form method="POST" action="{{ route($rn . '.disconnect', 'meta') }}" style="display:inline">@csrf<button class="btn light small" type="submit">Disconnect</button></form>@endif
+@elseif($apps['meta'] && $canManage)<a class="btn" href="{{ route($rn . '.meta.connect') }}">Connect my Facebook account</a>
+@elseif($apps['meta']) not connected yet. Ask the shop owner to connect it. @else not available until the Meta app is added{{ $canManage ? ' below' : ' by the shop owner' }}. @endif</p>
 <p class="tiny">The Meta Ad Library needs your Facebook account to have completed Meta's identity confirmation. Instagram tools need an Instagram business or creator account linked to one of your Facebook Pages.</p>
 </div>
 
 <div class="card"><h2>Search</h2>
-<form method="GET" action="{{ route('ra.admin.research') }}" class="form-grid">
+<form method="GET" action="{{ route($rn) }}" class="form-grid">
 <label>Tool<select name="tool">
 <option value="meta_ads" @selected($tool === 'meta_ads')>Meta Ad Library: competitors' current ads</option>
 <option value="ig_hashtag" @selected($tool === 'ig_hashtag')>Instagram: top posts for a hashtag</option>
@@ -39,16 +39,18 @@
 </tbody></table></div></div>
 @endif
 
-<div class="card"><h2>Platform apps</h2>
-<p class="tiny">The app keys come from the Meta for Developers and TikTok for Developers accounts. They are stored encrypted and never shown again. TikTok's ad library also needs TikTok to approve research access for the app.</p>
+@if($canManage)
+<div class="card"><h2>{{ $shopScope ? 'Your apps' : 'Platform apps' }}</h2>
+<p class="tiny">The app keys come from {{ $shopScope ? 'your own' : 'the' }} Meta for Developers and TikTok for Developers accounts. In the Meta app, add this as a valid OAuth redirect URI: <code>{{ $callback }}</code>. They are stored encrypted and never shown again. TikTok's ad library also needs TikTok to approve research access for the app.</p>
 @foreach(\App\Services\RaResearch::PROVIDERS as $p => $label)
-<form method="POST" action="{{ route('ra.admin.research.app', $p) }}" class="form-grid">@csrf
+<form method="POST" action="{{ route($rn . '.app', $p) }}" class="form-grid">@csrf
 <b>{{ $label }}</b>{{ $apps[$p] ? ' · saved' : ' · not set' }}
 <label>{{ $p === 'meta' ? 'App ID' : 'Client key' }}<input name="client_id" value="{{ $apps[$p]->client_id ?? '' }}" required></label>
 <label>{{ $p === 'meta' ? 'App secret' : 'Client secret' }}<input name="client_secret" type="password" autocomplete="off" placeholder="{{ $apps[$p] ? 'Leave blank to keep' : '' }}"></label>
 <div><button class="btn light" type="submit">Save</button></div></form>
 @endforeach
 </div>
+@endif
 
 <div class="card"><h2>Your recent searches</h2><ul>@forelse($recent as $l)<li>{{ \Illuminate\Support\Carbon::parse($l->created_at)->format('j M H:i') }} · {{ $l->tool }} · {{ $l->query }} · {{ $l->results }} results</li>@empty<li>None yet.</li>@endforelse</ul></div>
 @endsection
