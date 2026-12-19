@@ -71,7 +71,7 @@ final class RaPosMailbox
      * Ask for pos@<main domain> for a shop. Safe to repeat: the same request key is used every time, so it is never
      * created twice. Returns the request row, or null when the switch is off or the shop has no domain or owner.
      */
-    public static function requestDefault(int $shop): ?object
+    public static function requestDefault(int $shop, bool $resetExisting = false): ?object
     {
         if (!self::defaultOn()) return null;
         $domain = self::mainDomain($shop);
@@ -80,7 +80,7 @@ final class RaPosMailbox
         $address = self::LOCAL_PART.'@'.$domain;
         if (DB::table('ra_business_mailboxes')->where('ra_shop_id', $shop)->where('email', $address)->exists()) return null;
         $key = 'pos-default-'.str_pad((string) $shop, 10, '0', STR_PAD_LEFT);
-        return app(RaEmailManagement::class)->requestAddress($owner, self::LOCAL_PART, $domain, $key, true);
+        return app(RaEmailManagement::class)->requestAddress($owner, self::LOCAL_PART, $domain, $key, true, null, $resetExisting);
     }
 
     /** Called after a trial signup creates the shop. Never blocks or fails the signup. */

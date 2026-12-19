@@ -126,7 +126,7 @@ final class RaEmailManagement
      * Ask for a new address on a verified domain. Repeating the same request (same key) never creates twice; a blocked
      * or failed request is tried again. Returns the request row.
      */
-    public function requestAddress($owner, string $localPart, string $domain, string $key, bool $signupDomainOk = false, ?string $password = null): object
+    public function requestAddress($owner, string $localPart, string $domain, string $key, bool $signupDomainOk = false, ?string $password = null, bool $resetExisting = false): object
     {
         abort_unless(RaBusinessEmail::isOwner($owner), 403);
         $shop = (int) $owner->ra_shop_id;
@@ -166,10 +166,10 @@ final class RaEmailManagement
             RaEmailTemplates::audit($shop, (int) $owner->id, 'address_requested', ['request' => $id, 'address' => $address]);
             $req = DB::table('ra_email_provision_requests')->find($id);
         }
-        return $this->attempt($owner, $req, $password);
+        return $this->attempt($owner, $req, $password, $resetExisting);
     }
 
-    private function attempt($owner, object $req, ?string $password = null): object
+    private function attempt($owner, object $req, ?string $password = null, bool $resetExisting = false): object
     {
         // Claim the request so two clicks never run the provisioner twice at once.
         $claimed = DB::table('ra_email_provision_requests')->where('id', $req->id)->whereIn('status', ['requested', 'blocked', 'failed'])
@@ -185,7 +185,18 @@ final class RaEmailManagement
         DB::table('ra_email_provision_requests')->where('id', $req->id)->increment('attempts');
         $srv = null;
         try {
-            $srv = $this->provisioner->create($shop, $req->address, (int) config('ra_business_email.provision_quota_mb', 2048), $password);
+            try {
+                $srv = $this->provisioner->create($shop, $req->address, (int) config('ra_business_email.provision_quota_mb', 2048), $password);
+            } catch (\App\Services\BusinessEmail\AddressExistsException $e) {
+                // Owner, 19 Dec call: an address that already exists on our hosting is connected by resetting its
+                // password, only after the owner confirmed (devices using the old password are signed out).
+                $hosted = self::hostedServer($shop, (string) $req->address);
+                if (!$resetExisting || !$hosted) throw $e;
+                $new = $password ?? \App\Services\BusinessEmail\WhmMailboxProvisioner::password();
+                $this->provisioner->changePassword($shop, (string) $req->address, $new);
+                RaEmailTemplates::audit($shop, (int) $owner->id, 'mailbox_password_reset', ['request' => $req->id]);
+                $srv = $hosted + ['password' => $new];   // a password the POS made is shown once below, like a new address
+            }
             $mailboxId = $this->mail->connect($owner, ['email' => $req->address, 'display_name' => DB::table('ra_shops')->where('id', $shop)->value('name'),
                 'username' => $req->address] + $srv);
         } catch (ProvisioningException|ValidationException $e) {

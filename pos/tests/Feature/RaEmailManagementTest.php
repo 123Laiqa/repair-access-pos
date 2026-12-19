@@ -67,6 +67,18 @@ final class FakeProvisioner implements MailboxProvisioner
     public function changePassword(int $shop, string $address, string $password): void { $this->changed[] = [$shop, $address, $password]; }
 }
 
+/** An address that already exists on the hosting. */
+final class ExistingProvisioner implements MailboxProvisioner
+{
+    public array $changed = [];
+    public function configured(): bool { return true; }
+    public function create(int $shop, string $address, int $quotaMb, ?string $password = null): array
+    {
+        throw new \App\Services\BusinessEmail\AddressExistsException('This address already exists on your hosting. Reset its password to connect it to the POS.');
+    }
+    public function changePassword(int $shop, string $address, string $password): void { $this->changed[] = [$shop, $address, $password]; }
+}
+
 class RaEmailManagementTest extends TestCase
 {
     use RefreshDatabase;
@@ -130,7 +142,7 @@ class RaEmailManagementTest extends TestCase
         $this->mailbox();
         $a = $this->s['a'];
         $this->actingAs($a['manager'])->get('/pos/email/templates')->assertOk()->assertSee('Ready for collection')->assertSee('Purchase order {{po_ref}}')
-            ->assertSee('data-template-card', false)->assertSee('data-template-search', false)->assertSee('>Select</a>', false)->assertDontSee('<table>', false);
+            ->assertSee('data-template-card', false)->assertSee('data-template-search', false)->assertSee('>Select</a>', false)->assertDontSee('<table>', false)->assertSee('data-template-frame', false)->assertSee('/pos/email/templates/preview/frame', false);
         $this->actingAs($a['manager'])->get('/pos/email/templates?category=suppliers')->assertOk()->assertSee('Purchase order {{po_ref}}')->assertDontSee('Booking reminder');
         $this->actingAs($a['manager'])->get('/pos/email/templates?q=ready+to+collect')->assertOk()->assertSee('Ready for collection')->assertDontSee('Purchase order {{po_ref}}');
         $this->actingAs($a['cashier'])->get('/pos/email/templates')->assertForbidden();
@@ -486,5 +498,39 @@ class RaEmailManagementTest extends TestCase
         $this->artisan('ra:email-auto-replies')->assertSuccessful();
         $this->assertSame(1, DB::table('ra_email_auto_reply_log')->where('status', 'failed')->count());
         $this->assertCount(1, $this->fake->sent);
+    }
+
+    public function test_19_dec_call_existing_address_is_reset_and_connected_only_after_the_owner_confirms_and_no_server_settings_show(): void
+    {
+        $o = $this->s['a']['owner'];
+        DB::table('ra_frontend_sites')->insert(['host' => 'pos.alpha-phones.test', 'slug' => 'alpha-pos', 'ra_shop_id' => $this->s['a']['shop'], 'secret' => encrypt('x'), 'created_at' => now(), 'updated_at' => now()]);
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        config(['ra_business_email.provisioning_enabled' => true]);
+        $this->app->instance(MailboxProvisioner::class, $prov = new ExistingProvisioner());
+        foreach (['/pos/email', '/pos/email/new-address'] as $url) {
+            $this->actingAs($o)->get($url)->assertOk()->assertDontSee('IMAP')->assertDontSee('SMTP')->assertDontSee('993')->assertDontSee('mail.alpha-phones.test');
+        }
+        $this->actingAs($o)->get('/pos/email/new-address')->assertSee('data-password-help', false)->assertSee('leave it empty and the POS makes a strong password');
+
+        $key = str_repeat('k', 40);
+        $this->actingAs($o)->post('/pos/email/new-address', ['local_part' => 'pos', 'domain' => 'alpha-phones.test', 'idempotency_key' => $key]);
+        $req = DB::table('ra_email_provision_requests')->where('address', 'pos@alpha-phones.test')->first();
+        $this->assertSame('failed', $req->status);
+        $this->assertSame([], $prov->changed);                       // nothing reset without the owner's confirmation
+        $this->assertFalse(DB::table('ra_business_mailboxes')->where('email', 'pos@alpha-phones.test')->exists());
+        $this->actingAs($o)->get('/pos/email/new-address')->assertSee('data-reset-existing', false)->assertSee('Reset password and connect');
+
+        $this->actingAs($this->s['a']['manager'])->post('/pos/email/new-address/'.$req->id.'/retry', ['reset_existing' => 1])->assertForbidden();
+        $this->actingAs($this->s['b']['owner'])->post('/pos/email/new-address/'.$req->id.'/retry', ['reset_existing' => 1])->assertNotFound();
+        $this->assertSame([], $prov->changed);
+
+        $this->actingAs($o)->post('/pos/email/new-address/'.$req->id.'/retry', ['reset_existing' => 1])->assertSessionHas('mailbox_created');
+        $this->assertCount(1, $prov->changed);
+        $this->assertSame('pos@alpha-phones.test', $prov->changed[0][1]);
+        $mb = DB::table('ra_business_mailboxes')->where('email', 'pos@alpha-phones.test')->first();
+        $this->assertSame(['connected', 'mail.alpha-phones.test'], [$mb->status, $mb->imap_host]);
+        $this->assertSame($prov->changed[0][2], \Illuminate\Support\Facades\Crypt::decryptString($mb->secret));
+        $this->assertSame('created', DB::table('ra_email_provision_requests')->where('id', $req->id)->value('status'));
+        $this->assertDatabaseHas('ra_audit_logs', ['ra_shop_id' => $this->s['a']['shop'], 'action' => 'business_email.mailbox_password_reset']);
     }
 }

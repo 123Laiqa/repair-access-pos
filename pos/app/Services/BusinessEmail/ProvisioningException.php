@@ -2,4 +2,4 @@
 
 namespace App\Services\BusinessEmail;
 
-final class ProvisioningException extends \RuntimeException {}
+class ProvisioningException extends \RuntimeException {}
