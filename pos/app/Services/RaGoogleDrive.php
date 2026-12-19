@@ -14,17 +14,24 @@ use Illuminate\Support\Str;
  * "Repair Access POS" folder with Reports, Repair Prices, Stock and Stock Images folders inside.
  *   - Repair prices and stock: edits and new rows go into the POS after checks. A price or count that looks wrong is
  *     rejected or held, and every deleted row is flagged for approval in the POS before anything is removed.
- *   - Reports: written by the POS (protected with a warning, rewritten each refresh); past months kept in subfolders.
+ *   - Reports: owned by the Repair Access Google account and shared with the shop as view only (Google enforces it), with a
+ *     "Reports" shortcut in the shop's folder; rewritten hourly, past months kept in subfolders.
  *   - Stock Images: photos the shop picks in Google's file picker are matched by SKU or barcode and stored on ImageKit.
  *   - Every change from a sheet is logged (ra_google_drive_changes) and the result shown in the sheet's status column.
  * Scope drive.file only: the POS can open the files it created and nothing else in the shop's Drive.
  */
 class RaGoogleDrive
 {
-    /** Folders inside the shop's "Repair Access POS" folder (Taswar's plan, 19 Dec). */
-    public const FOLDERS = ['reports' => 'Reports', 'prices' => 'Repair Prices', 'stock' => 'Stock', 'images' => 'Stock Images'];
+    /** The Repair Access Google account (Super Admin) is stored as the connection of "shop" 0; it owns every shop's reports. */
+    public const PLATFORM = 0;
 
-    /** Sheets: area => [folder, sheet name]. Prices and Stock are edited by the shop; the report sheets are rewritten by the POS. */
+    /**
+     * Folders the POS makes inside the shop's "Repair Access POS" folder (Taswar's plan, 19 Dec). Reports are not here:
+     * they live in the Repair Access Google account, shared with the shop as view only, with a "Reports" shortcut here.
+     */
+    public const FOLDERS = ['prices' => 'Repair Prices', 'stock' => 'Stock', 'images' => 'Stock Images'];
+
+    /** Sheets: area => [folder, sheet name]. Prices and Stock are in the shop's Drive; reports are in the Repair Access account. */
     public const FILES = [
         'prices' => ['prices', 'Repair prices'],
         'stock' => ['stock', 'Stock list'],
@@ -61,10 +68,9 @@ class RaGoogleDrive
             'include_granted_scopes' => 'false', 'state' => $state]);
     }
 
-    /** Finishes sign-in, saves the connection and creates the folder and sheets in the shop's Drive. */
-    public function finish(User $u, string $code, string $redirect, string $folderName): object
+    /** Exchanges Google's sign-in code and saves the connection for a shop (or PLATFORM). */
+    private function saveConnection(int $shop, ?int $actor, string $code, string $redirect, string $folderName): object
     {
-        $shop = (int) $u->ra_shop_id;
         $r = Http::asForm()->timeout($this->timeout())->post(config('ra_google_drive.token_url'), ['code' => $code, 'client_id' => config('ra_google_drive.client_id'),
             'client_secret' => config('ra_google_drive.client_secret'), 'redirect_uri' => $redirect, 'grant_type' => 'authorization_code']);
         if ($r->failed() || !$r->json('refresh_token')) throw new \RuntimeException('Google did not accept the sign-in. Try connecting again.');
@@ -73,7 +79,7 @@ class RaGoogleDrive
         }
         $row = ['account_email' => null, 'refresh_token_encrypted' => Crypt::encryptString((string) $r->json('refresh_token')),
             'access_token_encrypted' => Crypt::encryptString((string) $r->json('access_token')), 'access_expires_at' => now()->addSeconds(max(60, (int) $r->json('expires_in', 3600) - 60)),
-            'folder_name' => $folderName, 'folder_id' => null, 'sheets' => null, 'seen' => null, 'last_error' => null, 'connected_by' => $u->id, 'updated_at' => now()];
+            'folder_name' => $folderName, 'folder_id' => null, 'sheets' => null, 'seen' => null, 'exported' => null, 'exported_at' => null, 'last_error' => null, 'connected_by' => $actor, 'updated_at' => now()];
         DB::table('ra_google_drive_connections')->where('ra_shop_id', $shop)->exists()
             ? DB::table('ra_google_drive_connections')->where('ra_shop_id', $shop)->update($row)
             : DB::table('ra_google_drive_connections')->insert($row + ['ra_shop_id' => $shop, 'created_at' => now()]);
@@ -84,24 +90,85 @@ class RaGoogleDrive
             $email = null;
         }
         DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['account_email' => $email ? Str::limit((string) $email, 180, '') : null]);
-        $this->createFiles(self::connection($shop));
-        $c = self::connection($shop);
-        app(RaGoogleDriveSheets::class)->exportAll($c);
-        $this->audit($shop, $u->id, 'google_drive.connected', ['account' => $c->account_email, 'folder' => $folderName]);
         return self::connection($shop);
+    }
+
+    /** Finishes a shop's sign-in and creates its folders and sheets; reports follow when the Repair Access account is connected. */
+    public function finish(User $u, string $code, string $redirect, string $folderName): object
+    {
+        $shop = (int) $u->ra_shop_id;
+        $this->saveConnection($shop, $u->id, $code, $redirect, $folderName);
+        $this->createFiles(self::connection($shop));
+        app(RaGoogleDriveSheets::class)->exportAll(self::connection($shop));
+        $c = self::connection($shop);
+        $this->audit($shop, $u->id, 'google_drive.connected', ['account' => $c->account_email, 'folder' => $folderName]);
+        return $c;
+    }
+
+    /** Super Admin connects the Repair Access Google account that owns all shops' report sheets. */
+    public function finishPlatform(User $u, string $code, string $redirect): object
+    {
+        $c = $this->saveConnection(self::PLATFORM, $u->id, $code, $redirect, 'Repair Access shop reports');
+        $root = $this->folder($c, 'Repair Access shop reports', null);
+        DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['folder_id' => $root]);
+        DB::table('ra_audit_logs')->insert(['actor_id' => $u->id, 'ra_shop_id' => null, 'action' => 'google_drive.platform_connected',
+            'details' => json_encode(['account' => $c->account_email]), 'created_at' => now(), 'updated_at' => now()]);
+        return self::connection(self::PLATFORM);
+    }
+
+    /**
+     * Makes the shop's report folder and sheets in the Repair Access account, shares the folder with the shop's Google
+     * account as view only (Google enforces it), and puts a "Reports" shortcut in the shop's folder. False until both
+     * accounts are connected.
+     */
+    public function setupReports(object $shopConn): bool
+    {
+        $owner = self::connection(self::PLATFORM);
+        if (!$owner || !$owner->folder_id || !$shopConn->folder_id) return false;
+        if (!$shopConn->account_email) {
+            DB::table('ra_google_drive_connections')->where('id', $shopConn->id)->update(['last_error' => 'Reports could not be shared: Google did not give this account\'s email. Reconnect Google Drive.']);
+            return false;
+        }
+        $shopName = (string) DB::table('ra_shops')->where('id', $shopConn->ra_shop_id)->value('name');
+        $folder = $this->folder($owner, Str::limit($shopName, 80, '') . ' reports (shop ' . $shopConn->ra_shop_id . ')', $owner->folder_id);
+        $files = [];
+        foreach (self::REPORTS as $area) $files[$area] = $this->sheet($owner, self::FILES[$area][1], $folder);
+        $permission = $this->api($owner, 'post', config('ra_google_drive.drive_api') . '/files/' . rawurlencode($folder) . '/permissions',
+            ['type' => 'user', 'role' => 'reader', 'emailAddress' => $shopConn->account_email], 'sendNotificationEmail=false&fields=id')->json('id');
+        $shortcut = null;
+        try {
+            $shortcut = $this->api($shopConn, 'post', config('ra_google_drive.drive_api') . '/files', ['name' => 'Reports', 'mimeType' => 'application/vnd.google-apps.shortcut',
+                'parents' => [$shopConn->folder_id], 'shortcutDetails' => ['targetId' => $folder]], 'fields=id')->json('id');
+        } catch (\RuntimeException) {
+            // The reports are still shared with the shop ("Shared with me") without the shortcut.
+        }
+        $meta = json_decode((string) $shopConn->sheets, true) ?: [];
+        $meta['folders']['reports'] = $folder;
+        $meta['files'] = array_merge($meta['files'] ?? [], $files);
+        $meta['reports'] = ['owner' => 'platform', 'permission' => $permission, 'shortcut' => $shortcut];
+        DB::table('ra_google_drive_connections')->where('id', $shopConn->id)->update(['sheets' => json_encode($meta)]);
+        return true;
     }
 
     public function disconnect(User $u): void
     {
-        $c = self::connection((int) $u->ra_shop_id);
+        $c = self::connection($u->ra_role === 'super_admin' ? self::PLATFORM : (int) $u->ra_shop_id);
         if (!$c) return;
+        // Stop sharing the shop's reports; the report sheets stay in the Repair Access account.
+        $meta = json_decode((string) $c->sheets, true) ?: [];
+        if (($owner = self::connection(self::PLATFORM)) && !empty($meta['reports']['permission']) && (int) $c->ra_shop_id !== self::PLATFORM) {
+            try {
+                $this->api($owner, 'delete', config('ra_google_drive.drive_api') . '/files/' . rawurlencode($meta['folders']['reports']) . '/permissions/' . rawurlencode($meta['reports']['permission']));
+            } catch (\RuntimeException) {
+            }
+        }
         try {
             Http::asForm()->timeout($this->timeout())->post('https://oauth2.googleapis.com/revoke', ['token' => Crypt::decryptString($c->refresh_token_encrypted)]);
         } catch (\Throwable) {
             // The connection is removed here whatever Google answers; the files stay in the shop's own Drive.
         }
         DB::table('ra_google_drive_connections')->where('id', $c->id)->delete();
-        $this->audit((int) $u->ra_shop_id, $u->id, 'google_drive.disconnected', ['account' => $c->account_email]);
+        if ((int) $c->ra_shop_id !== self::PLATFORM) $this->audit((int) $u->ra_shop_id, $u->id, 'google_drive.disconnected', ['account' => $c->account_email]);
     }
 
     // ---------- Drive and Sheets calls ----------
@@ -113,8 +180,7 @@ class RaGoogleDrive
         foreach (self::FOLDERS as $key => $label) $folders[$key] = $this->folder($c, $label, $root);
         $files = [];
         foreach (self::FILES as $area => [$folder, $label]) {
-            $files[$area] = $this->sheet($c, $label, $folders[$folder]);
-            if (in_array($area, self::REPORTS, true)) $this->protect($c, $files[$area]);
+            if (!in_array($area, self::REPORTS, true)) $files[$area] = $this->sheet($c, $label, $folders[$folder]);
         }
         DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['folder_id' => $root,
             'sheets' => json_encode(['folders' => $folders, 'files' => $files]), 'updated_at' => now()]);
@@ -133,16 +199,6 @@ class RaGoogleDrive
         $id = $this->api($c, 'post', config('ra_google_drive.drive_api') . '/files', ['name' => $name, 'mimeType' => 'application/vnd.google-apps.spreadsheet', 'parents' => [$parent]], 'fields=id')->json('id');
         if (!$id) throw new \RuntimeException("Google Drive did not create the $name sheet.");
         return (string) $id;
-    }
-
-    /**
-     * Report sheets are for reading. Google always lets the owner of a file edit it, so the whole sheet is protected
-     * with a warning, and the POS rewrites it on every refresh, so an edit does not stay.
-     */
-    public function protect(object $c, string $sheetId): void
-    {
-        $this->api($c, 'post', config('ra_google_drive.sheets_api') . '/' . rawurlencode($sheetId) . ':batchUpdate', ['requests' => [['addProtectedRange' => ['protectedRange' => [
-            'range' => ['sheetId' => 0], 'warningOnly' => true, 'description' => 'Written by Repair Access POS. Edits here are replaced at the next refresh.']]]]]);
     }
 
     /** Name, type and size of a file the shop picked in Google's file picker (drive.file grants access to picked files only). */

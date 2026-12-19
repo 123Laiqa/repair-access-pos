@@ -655,3 +655,10 @@ customers). Rollback: switches off (`switchesundo`).
 - Image storage: one Repair Access ImageKit account, keys entered in Super Admin → Image storage (private key encrypted). A folder per shop, usage per shop shown to Super Admin. Switch RA_IMAGE_STORAGE (off; in SWITCH_ALLOW). Add-on price `image_storage_addon_pence` (£2) is in Commercial settings. RA_IMAGE_STORAGE_ADDON is off and not wired to billing: it needs Taswar's yes before any charge.
 - Migration `2026_12_19_150000_ra_google_drive_folders_and_images` (additive). Tests: RaGoogleDriveTest 9. Full suite 2669 passed.
 - Rollback: switches off, or redeploy the previous release.
+
+### Reports kept in the Repair Access Google account, view only (19 Dec, Taswar: "Alright, let's do that") — switched off
+- Super Admin → Google Drive reports (`/admin/google-drive`) connects the Repair Access company Google account. It is stored as connection "shop 0" and gets a "Repair Access shop reports" folder.
+- On a shop's sync, the POS creates "<shop> reports (shop N)" with Sales, Repairs, Stock value and Staff commissions in that account. It is shared with the shop's Google account as **reader** (no email sent), so Google enforces view only, and a "Reports" shortcut is added in the shop's folder. Monthly subfolders are kept in the same place.
+- The shop's own Drive now holds only Repair Prices, Stock and Stock Images. The warning-protection approach is removed.
+- Disconnecting a shop removes the reader permission; the sheets stay in the Repair Access account. No reports are made until both accounts are connected. The scheduled sync skips the platform row.
+- Tests: RaGoogleDriveTest 9 (platform connect, view-only share, shortcut, unshare on disconnect, monthly subfolder). Full suite 2669 passed. No new migration.

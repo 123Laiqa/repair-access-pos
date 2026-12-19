@@ -16,6 +16,14 @@ Route::middleware('auth')->prefix('pos/google-drive')->controller(C::class)->nam
     Route::post('/photos', 'importPhotos')->middleware('throttle:10,1,ra-google-drive-photos')->name('.photos');
 });
 
+// Super Admin: the Repair Access Google account that owns every shop's report sheets (shared with each shop as view only).
+Route::middleware('auth')->prefix('admin/google-drive')->controller(C::class)->name('ra.admin.google-drive')->group(function () {
+    Route::get('/', 'admin');
+    Route::post('/connect', 'adminConnect')->name('.connect');
+    Route::get('/callback', 'adminCallback')->middleware('throttle:10,1,ra-google-drive')->name('.callback');
+    Route::post('/disconnect', 'adminDisconnect')->name('.disconnect');
+});
+
 // Product photos on ImageKit (19 Dec). Behind RA_IMAGE_STORAGE and the ImageKit keys in Super Admin.
 Route::middleware('auth')->prefix('pos/product-photos')->controller(\App\Http\Controllers\RaProductPhotosController::class)->name('ra.product-photos')->group(function () {
     Route::get('/{product}', 'show')->whereNumber('product');

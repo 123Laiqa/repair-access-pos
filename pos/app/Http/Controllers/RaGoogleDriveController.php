@@ -145,4 +145,52 @@ class RaGoogleDriveController extends Controller
         }
         return back()->with('status', $done . ' photo' . ($done === 1 ? '' : 's') . ' added.')->with('photo_problems', array_slice($problems, 0, 50));
     }
+
+    // ---------- Super Admin: the Repair Access Google account that owns shops' reports ----------
+
+    private function superAdmin(Request $r)
+    {
+        abort_unless(RaGoogleDrive::available(), 404);
+        $u = $r->user();
+        abort_unless($u && $u->ra_role === 'super_admin' && $u->ra_status === 'active', 403);
+        return $u;
+    }
+
+    public function admin(Request $r)
+    {
+        $this->superAdmin($r);
+        return view('ra.admin.google-drive', ['c' => RaGoogleDrive::connection(RaGoogleDrive::PLATFORM), 'configured' => RaGoogleDrive::configured(),
+            'shops' => DB::table('ra_google_drive_connections as g')->leftJoin('ra_shops as s', 's.id', '=', 'g.ra_shop_id')->where('g.ra_shop_id', '>', 0)
+                ->orderBy('s.name')->get(['s.name', 'g.account_email', 'g.sheets', 'g.last_sync_at', 'g.last_error'])]);
+    }
+
+    public function adminConnect(Request $r)
+    {
+        $this->superAdmin($r);
+        abort_unless(RaGoogleDrive::configured(), 409, 'Google sign-in is not set up on the server yet.');
+        $state = Str::random(40);
+        $r->session()->put('ra_google_drive_admin', $state);
+        return redirect()->away($this->drive->authUrl(route('ra.admin.google-drive.callback'), $state));
+    }
+
+    public function adminCallback(Request $r)
+    {
+        $u = $this->superAdmin($r);
+        $state = (string) $r->session()->pull('ra_google_drive_admin', '');
+        abort_unless($state !== '' && hash_equals($state, (string) $r->query('state')), 403);
+        if (!$r->filled('code')) return redirect()->route('ra.admin.google-drive')->withErrors(['google' => 'Google sign-in was cancelled.']);
+        try {
+            $c = $this->drive->finishPlatform($u, (string) $r->query('code'), route('ra.admin.google-drive.callback'));
+        } catch (\RuntimeException $e) {
+            return redirect()->route('ra.admin.google-drive')->withErrors(['google' => $e->getMessage()]);
+        }
+        return redirect()->route('ra.admin.google-drive')->with('status', 'Connected' . ($c->account_email ? ' as ' . $c->account_email : '') . '. Shops\' reports are made in this account at their next sync and shared with them as view only.');
+    }
+
+    public function adminDisconnect(Request $r)
+    {
+        $u = $this->superAdmin($r);
+        $this->drive->disconnect($u);
+        return back()->with('status', 'Disconnected. Existing report sheets stay in that Google account; reports stop updating until an account is connected again.');
+    }
 }

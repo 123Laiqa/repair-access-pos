@@ -14,7 +14,7 @@
 <form method="POST" action="{{ route('ra.google-drive.connect') }}" class="form-grid">@csrf
 <label>Folder name in your Drive<input name="folder" maxlength="80" required value="{{ old('folder', 'Repair Access POS') }}"></label>
 <div><button class="btn" type="submit">Connect Google Drive</button></div></form>
-<p class="tiny">The POS makes this folder with four folders inside: Reports, Repair Prices, Stock and Stock Images.</p>
+<p class="tiny">The POS makes this folder with Repair Prices, Stock and Stock Images inside, plus a shortcut to your view-only Reports.</p>
 @else<p>Ask the shop owner to connect Google Drive.</p>@endif
 </div>
 @else
@@ -34,7 +34,7 @@
 <li><b>Stock</b>: change a price or quantity, or add a row (branch, SKU, name, price, quantity). A new SKU becomes a new item.</li>
 <li>Checks: a price that is not a number is rejected. A price set to £0, above £{{ number_format(config('ra_google_drive.max_price_pence') / 100) }}, or changed more than {{ config('ra_google_drive.jump_factor') }} times, and a big jump in stock, wait for your approval below.</li>
 <li><b>Deleting a row never removes anything straight away.</b> It is flagged below; approve it to remove the item from the POS.</li>
-<li><b>Reports</b> (sales, repairs, stock value, staff commissions) are written by the POS every hour. Past months are kept in monthly folders. Google shows a warning before anyone edits them, and edits are replaced at the next refresh.</li>
+<li><b>Reports</b> (sales, repairs, stock value, staff commissions) are kept by Repair Access and shared with your Google account as view only; a "Reports" shortcut is in your folder. They update every hour, and past months are kept in monthly folders.</li>
 <li>The last column of each sheet shows what the POS did with each row.</li></ul></div>
 
 @if($photos)
