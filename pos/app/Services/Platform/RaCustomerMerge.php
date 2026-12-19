@@ -20,7 +20,8 @@ final class RaCustomerMerge
         'ra_switch_invoices', 'ra_credit_invoices', 'ra_credit_receipts', 'ra_whatsapp_messages',
     ];
     /** Tables handled separately (one row per customer) or never touched by a merge. */
-    public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers', 'ra_customer_notify_prefs', 'ra_credit_accounts'];
+    public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers', 'ra_customer_notify_prefs', 'ra_credit_accounts',
+        'ra_whatsapp_promo_recipients']; // a send log: who an approved promotion went to stays as it was
     /** Other columns that point at ra_customers.id. */
     public const OTHER_COLUMNS = [['ra_catalog_buy_intakes', 'customer_id']];
 
@@ -101,7 +102,7 @@ final class RaCustomerMerge
         $notes = [];
         if ($points) $notes[] = "{$points} loyalty points will be added to #{$keepId}.";
         $fill = [];
-        foreach (['phone', 'email', 'address'] as $f) {
+        foreach (['phone', 'email', 'address', 'mobile', 'whatsapp'] as $f) {
             if (Schema::hasColumn('ra_customers', $f) && trim((string) ($keep->{$f} ?? '')) === '' && trim((string) ($merge->{$f} ?? '')) !== '') $fill[] = $f;
         }
         if ($fill) $notes[] = 'The kept record gets the '.implode(' and ', $fill).' from the other record, because it has none.';
@@ -189,7 +190,7 @@ final class RaCustomerMerge
                 }
             }
             $update = [];
-            foreach (['phone', 'email', 'address'] as $f) {
+            foreach (['phone', 'email', 'address', 'mobile', 'whatsapp'] as $f) {
                 if (Schema::hasColumn('ra_customers', $f) && trim((string) ($keep->{$f} ?? '')) === '' && trim((string) ($merge->{$f} ?? '')) !== '') $update[$f] = $merge->{$f};
             }
             $extra = [];

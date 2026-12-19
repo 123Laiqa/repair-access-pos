@@ -55,12 +55,17 @@ final class RaWhatsApp
                         ->where(fn ($q) => $q->whereNull('delivery_status')->orWhere('delivery_status', '!=', 'read'))
                         ->update(['delivery_status' => $s['status'], 'updated_at' => now()]);
                 }
+                // Coexistence: messages the shop sent from the WhatsApp Business app on its phone.
+                foreach ((array) ($v['message_echoes'] ?? []) as $m) RaWhatsAppNumbers::echo($v, (array) $m);
                 foreach ((array) ($v['messages'] ?? []) as $m) {
                     $text = strtoupper(trim((string) ($m['text']['body'] ?? $m['button']['text'] ?? '')));
                     $phone = RaSms::e164('+'.preg_replace('/\D/', '', (string) ($m['from'] ?? '')));
                     if (!$phone) continue;
+                    // Meta's "Stop promotions" button (or "STOP OFFERS") stops offers only; repair updates still arrive.
+                    if (in_array($text, ['STOP PROMOTIONS', 'STOP OFFERS'], true)) { RaWhatsAppNumbers::stopMarketing($phone); continue; }
                     if (!in_array($text, ['STOP', 'UNSUBSCRIBE', 'STOP ALL', 'OPT OUT'], true)) { RaWhatsAppNumbers::receive($v, (array) $m); continue; }
                     DB::table('ra_whatsapp_opt_outs')->insertOrIgnore(['phone_e164' => $phone, 'created_at' => now(), 'updated_at' => now()]);
+                    RaWhatsAppNumbers::stopMarketing($phone); // also recorded on the customer's marketing choices
                     // A STOP turns off repair updates for that number on every channel, as the customer would expect.
                     DB::table('ra_sms_preferences')->where('phone_e164', $phone)->update(['enabled' => false, 'updated_at' => now()]);
                     DB::table('ra_sms_outbox')->where('to_e164', $phone)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);

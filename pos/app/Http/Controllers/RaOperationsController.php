@@ -936,6 +936,9 @@ class RaOperationsController extends Controller
             $this->audit($request,$shopId,'sale.completed',['sale_id'=>$saleId,'total_pence'=>$total]);
             return ['id'=>$saleId,'replayed'=>false];
         },3);
+        if (!$saleResult['replayed'] && $request->boolean('marketing_opt_in')) {
+            $this->marketingOptIn($request, $shopId, DB::table('ra_sales')->where('id', $saleResult['id'])->value('ra_customer_id'), 'till', 'sale #'.$saleResult['id']);
+        }
         if ($stripeAttempt !== null) return (int) $saleResult['id'];
         return redirect()->route('ra.sales.show',$saleResult['id'])->with('message',
             $saleResult['replayed'] ? 'This sale was already recorded; showing the original receipt.'
@@ -1047,7 +1050,19 @@ class RaOperationsController extends Controller
                 'created_at'=>now(),'updated_at'=>now()]);
             $this->audit($request,$shopId,'repair.created',['repair_id'=>$id]);
         });
+        if ($request->boolean('marketing_opt_in')) $this->marketingOptIn($request, $shopId, (int) $data['customer_id'], 'repair booking');
         return redirect()->route('ra.repairs')->with('message','Repair ticket created.');
+    }
+
+    /** The customer ticked the unticked marketing box (RA_MARKETING_OPTIN). Never blocks the sale or booking. */
+    public function marketingOptIn(Request $request, int $shopId, mixed $customerId, string $where, ?string $reference = null): void
+    {
+        if (!$customerId || !\App\Services\RaCustomerRecords::counterOptInEnabled()) return;
+        try {
+            app(\App\Services\RaCustomerRecords::class)->counterOptIn($request, $shopId, (int) $customerId, $where, $reference);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function updateRepairStatus(Request $request, int $id)

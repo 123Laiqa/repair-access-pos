@@ -9,6 +9,13 @@ return [
     // One-go list 4 (19 Dec): each shop connects its own WhatsApp number through Repair Access's Meta Tech Provider app
     // (embedded sign-up), replies land in the POS inbox, and use counts against the shop's monthly WhatsApp limit.
     'shop_numbers' => (bool) env('RA_WHATSAPP_SHOP_NUMBERS', false),
+    // One-go list 4b (19 Dec call): separate mobile and WhatsApp numbers on customers; promotions sent only after the
+    // owner approves each one, to customers who opted in; shops may keep the WhatsApp Business app (Meta coexistence).
+    'customer_numbers' => (bool) env('RA_CUSTOMER_NUMBERS', false),
+    'promos' => (bool) env('RA_WHATSAPP_PROMOS', false),
+    'promo_template' => env('RA_WHATSAPP_PROMO_TEMPLATE', 'shop_offer'), // marketing template: {{1}} shop, {{2}} offer, {{3}} stop link
+    'promo_batch' => 50,
+    'coexistence' => (bool) env('RA_WHATSAPP_COEXISTENCE', false),
     'meta' => [
         'graph_version' => env('RA_WHATSAPP_GRAPH_VERSION', 'v21.0'),
         'phone_number_id' => env('RA_WHATSAPP_PHONE_NUMBER_ID'),

@@ -39,7 +39,7 @@
         var f = document.getElementById('wa-connect-form');
         f.code.value = res.authResponse.code; f.waba_id.value = ids.waba_id || ''; f.phone_number_id.value = ids.phone_number_id || '';
         f.submit();
-      }, { config_id: cfg.config_id, response_type: 'code', override_default_response_type: true, extras: { setup: {}, sessionInfoVersion: '3' } });
+      }, { config_id: cfg.config_id, response_type: 'code', override_default_response_type: true, extras: Object.assign({ setup: {}, sessionInfoVersion: '3' }, cfg.feature_type ? { featureType: cfg.feature_type } : {}) });
     });
   })();
   </script>

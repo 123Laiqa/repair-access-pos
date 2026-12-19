@@ -35,6 +35,9 @@
       <div class="field"><label for="advanced_due">Due date (optional)</label><input id="advanced_due" type="date" name="due_date" value="{{ old('due_date') }}"></div>
       <div class="field full"><label for="advanced_fault">Fault / customer issue *</label><textarea id="advanced_fault" name="fault" required maxlength="3000">{{ old('fault') }}</textarea></div>
       <div class="field full"><label for="advanced_notes">Internal notes (optional)</label><textarea id="advanced_notes" name="notes" maxlength="3000">{{ old('notes') }}</textarea></div>
+      @if(\App\Services\RaCustomerRecords::counterOptInEnabled())
+      <div class="field full" id="advanced-marketing-optin"><label><input type="checkbox" name="marketing_opt_in" value="1"> {{ config('ra_marketing_consent.wording') }}</label><p class="tiny">Only tick if the customer says yes.</p></div>
+      @endif
     </div>
     <button class="btn" @disabled($branches->isEmpty() || $customers->isEmpty())>Create advanced ticket</button>
   </form>

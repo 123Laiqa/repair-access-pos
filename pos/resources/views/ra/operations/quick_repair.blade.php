@@ -369,6 +369,9 @@
                     <div><div class="rb-price-label">Repair prices</div><div id="repair-prices" class="rb-price-lines"></div></div>
                     <div class="rb-confirm-options">
                         <div class="rb-field"><div class="rb-method-label"><label for="repair-mode">Repair method</label>@if(in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.repair.settings') }}">Manage methods</a>@endif</div><select id="repair-mode" name="fulfilment_mode" required></select><p id="method-error" class="rb-method-error" hidden>No repair method is enabled for this branch. Choose another branch or ask a manager.</p></div>
+                        @if(\App\Services\RaCustomerRecords::counterOptInEnabled())
+                        <div class="rb-field" id="rb-marketing-optin"><label><input type="checkbox" name="marketing_opt_in" value="1"> {{ config('ra_marketing_consent.wording') }}</label></div>
+                        @endif
                         @if($bookingPreferences['show_technician'])
                         <fieldset class="rb-branch-fieldset"><legend>Technician</legend><input type="hidden" id="technician" name="assigned_to"><div id="technician-cards" class="rb-technicians"></div></fieldset>
                         @endif
@@ -970,6 +973,7 @@
             customer_email:$('customer-email').value.trim(),
             booking_email_receipt:$('booking-receipt').checked,
             repair_status_consent:$('booking-status-email').checked,
+            marketing_opt_in:!!form.elements.marketing_opt_in?.checked,
             assigned_to:$('technician')?.value || null,
             fulfilment_mode:$('repair-mode').value,
             imei_serial:$('imei')?.value || '',

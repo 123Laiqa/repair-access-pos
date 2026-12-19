@@ -479,6 +479,9 @@ class RaFastRepairController extends Controller
             }
             throw $exception;
         }
+        if ($request->boolean('marketing_opt_in')) {
+            app(RaOperationsController::class)->marketingOptIn($request, $shop, DB::table('ra_repairs')->where('id', $ticketId)->value('ra_customer_id'), 'repair booking', 'repair #'.$ticketId);
+        }
         $ticketRoute = route('ra.repairs.show', $ticketId);
         $message = 'Repair booked.';
         if ($request->user()->ra_role === 'technician' && !DB::table('ra_repairs')->where('ra_shop_id', $shop)

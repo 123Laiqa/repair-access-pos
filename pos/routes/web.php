@@ -279,6 +279,7 @@ require __DIR__ . '/ra_trade_credit.php';
 require __DIR__ . '/ra_platform_accounts.php';
 require __DIR__ . '/ra_direct_debit.php';
 require __DIR__ . '/ra_whatsapp_inbox.php';
+require __DIR__ . '/ra_whatsapp_promos.php';
 require __DIR__ . '/ra_loyalty.php';
 require __DIR__ . '/ra_staff_commissions.php';
 require __DIR__ . '/ra_dispatch_cutoffs.php';
