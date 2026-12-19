@@ -62,6 +62,7 @@
 </tr>
 @endforeach
 </tbody></table></div>
+@include('ra.grids._columns', ['gridKey' => 'devices-'.$tab])
 <div style="margin-top:10px">{{ $models->links() }}</div>
 <p class="pg-note">A sell price you type for a new size or condition creates that device in your retail list (IMEI-tracked, no stock yet). If you already sell it in several colours, the price changes for all of them.</p>
 @endif

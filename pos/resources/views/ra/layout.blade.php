@@ -104,8 +104,9 @@
     .counter-actions{display:grid;gap:6px;margin:12px 0}.counter-actions a{display:block;padding:9px 12px;border-left:4px solid #1472bd;border-radius:6px;background:#e8f2ff;color:#143f67;font-weight:700;line-height:1.35}.counter-actions a:nth-child(2){border-color:#177a59;background:#eaf6ef;color:#21533f}.counter-actions a:nth-child(3){border-color:#7454a1;background:#f3eff8;color:#52346e}.counter-actions a:nth-child(4){border-color:#ac690c;background:#fff3dc;color:#6e460a}.page .counter-actions{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.counter-actions a:hover,.counter-actions a:focus-visible{text-decoration:underline}.sidebar .counter-action{border-left:4px solid #348ac4;background:#edf5fc;color:#234561}.sidebar .counter-action:nth-of-type(2){border-color:#258862;background:#edf8f2}.sidebar .counter-action:nth-of-type(3){border-color:#8962af;background:#f6f0fa}.sidebar .counter-action:nth-of-type(4){border-color:#c37b22;background:#fff4e0}.sidebar .counter-action:hover,.sidebar .counter-action:focus-visible{text-decoration:underline}</style>
 @includeIf('ra.partials.frontend_site_theme')
 @include('ra.partials.appearance_style')
-{{-- Owner, 18 Dec 2026: on the Old dashboard (SPT) the POS sidebar folds to icons so SPT's own menu shows in full. Hover or focus opens it. --}}
-@if(request()->routeIs('ra.spt*'))
+{{-- Owner, 18 Dec 2026: on the Old dashboard (SPT) the POS sidebar folds to icons so SPT's own menu shows in full. Hover or focus opens it.
+     Owner, 19 Dec call: the same on every page. Once the pointer moves onto the page, the menu folds to icons so the page has
+     the full width; pointing at the menu opens it again over the page, and moving away folds it. "Keep menu open" pins it. --}}
 <style>
 @media(min-width:801px){
 .ra-rail .sidebar{width:68px;padding:20px 8px;overflow-x:hidden;transition:width .15s;z-index:60}
@@ -116,8 +117,10 @@
 .ra-rail .sidebar:not(:hover):not(:focus-within) .brand .brand-mark{font-size:16px}
 .ra-rail .sidebar:is(:hover,:focus-within){width:246px;margin-right:-178px;box-shadow:8px 0 24px rgba(15,23,42,.12)}
 }
+.ra-pin{display:none;margin:10px 4px 0;font-size:11.5px;color:#6c8097;align-items:center;gap:6px;cursor:pointer}
+.ra-pin input{width:auto;min-height:0;margin:0}
+@media(min-width:801px){.ra-pin{display:flex}.ra-rail .sidebar:not(:hover):not(:focus-within) .ra-pin{display:none}}
 </style>
-@endif
 </head>
 <body @if(request()->routeIs('ra.spt*')) class="ra-rail" @endif>
 @auth
@@ -131,6 +134,7 @@
                        aria-controls="ra-workspace-pages">
                 <div id="ra-nav-results" role="status"></div>
             </div>
+            <label class="ra-pin"><input type="checkbox" id="raPinMenu"> Keep menu open</label>
             <nav id="ra-workspace-pages" aria-label="Workspace pages">
             @if(\App\Services\RaStarterMenus::active(auth()->user()))
             @include('ra.partials.starter_nav')
@@ -278,10 +282,21 @@
                 @if($errors->any())
                     <div class="notice error" role="alert"><b>Please check your details.</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
                 @endif
+                @if(\App\Services\RaStarterMenus::active(auth()->user()))@include('ra.partials.section_tabs')@endif
                 @yield('content')
             </main>
         </div>
     </div>
+    <script>
+    (function () {
+      // Owner, 19 Dec call: fold the menu to icons once the pointer moves onto the page (unless pinned open).
+      const pin = document.getElementById('raPinMenu'), page = document.querySelector('.app > .sidebar + *');
+      let pinned = false; try { pinned = localStorage.getItem('repair-access.menu-pinned') === '1'; } catch (e) {}
+      const spt = document.body.classList.contains('ra-rail');
+      if (pin) { pin.checked = pinned && !spt; pin.addEventListener('change', function () { try { localStorage.setItem('repair-access.menu-pinned', pin.checked ? '1' : '0'); } catch (e) {} document.body.classList.toggle('ra-rail', !pin.checked); }); }
+      if (page && !spt) page.addEventListener('mouseenter', function () { if (!(pin && pin.checked) && window.matchMedia('(min-width: 801px)').matches) document.body.classList.add('ra-rail'); });
+    })();
+    </script>
     <script>
     (() => {
         // Desktop app menu: put this computer's system first and close on outside click or Escape.

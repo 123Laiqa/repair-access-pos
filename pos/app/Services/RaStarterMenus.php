@@ -154,6 +154,8 @@ class RaStarterMenus
         }
         if ($trade) $items[] = ['trade', 'Trade Orders', '⇄', $route('ra.starter.section', ['section' => 'trade']), 'ra.starter.section'];
         $items[] = ['stock', 'Stock', '▣', $route('ra.starter.section', ['section' => 'stock']), 'ra.starter.section'];
+        // Owner, 19 Dec call: the product catalogue (models, repair prices, buy and sell prices) as its own button for every shop.
+        if (in_array($u->ra_role, ['owner', 'manager'], true)) $items[] = ['catalogue', 'Product catalogue', '▧', $route('ra.catalog2.home'), 'ra.catalog2.*'];
         if ($u->ra_role === 'owner') $items[] = ['website', 'Website Management', '⌘', $route('ra.website.hub'), 'ra.website.hub'];
         $items[] = ['marketing', 'Marketing', '✺', $route('ra.starter.section', ['section' => 'marketing']), 'ra.starter.section'];
         // Owner, 18 Dec 2026: Mailbox and Manage features as their own sidebar buttons.

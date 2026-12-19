@@ -49,7 +49,7 @@ class RaDevicePriceGridTest extends TestCase
         $this->actingAs($owner)->postJson(route('ra.grid.repairs.cell'), ['device_id' => $phone, 'repair' => 'Battery', 'value' => '59'])->assertOk();
         $this->assertSame(5900, (int) DB::table('ra_repair_services')->where('device_id', $phone)->where('repair_key', 'battery')->value('price_pence'));
         $this->assertSame(5900, (int) DB::table('ra_catalog_repair_types')->where('device_id', $phone)->where('name', 'Battery')->value('price_pence'));
-        $this->actingAs($owner)->get(route('ra.grid.repairs', ['brand' => 'apple', 'device' => 'iphone']))->assertSee('Battery')->assertSee('59.00');
+        $this->actingAs($owner)->get(route('ra.grid.repairs', ['brand' => 'apple', 'device' => 'iphone']))->assertSee('Battery')->assertSee('59.00')->assertSee('ra.gridcols.', false)->assertSee('Reset column widths', false);
         $this->actingAs($owner)->postJson(route('ra.grid.repairs.cell'), ['device_id' => $phone, 'repair' => 'Screen', 'value' => 'abc'])->assertStatus(422);
 
         // Another shop can't touch these.

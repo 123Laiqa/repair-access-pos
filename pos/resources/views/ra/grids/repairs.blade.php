@@ -5,7 +5,8 @@
 @include('ra.grids._style')
 <div class="pg">
 <div class="pg-head"><div><h1>Repair prices</h1><p>Pick a brand, then a device. Models are down the left, repairs across the top. Click a cell, type a price, press Enter to save. Tab moves to the next cell.</p></div>
-<a class="btn soft small" href="{{ route('ra.catalog2.repairs') }}">Repair prices list</a></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn soft small" href="{{ route('ra.catalog2.repairs') }}">Repair prices list</a>
+@if(config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Route::has('ra.repair-grid'))<a class="btn soft small" href="{{ route('ra.repair-grid', ['classic' => 1]) }}">"Ask for quote" settings</a>@endif</div></div>
 
 <form method="GET" class="pg-bar" action="{{ route('ra.grid.repairs') }}">
 @include('ra.grids._filter')
@@ -37,6 +38,7 @@
 </tr>
 @endforeach
 </tbody></table></div>
+@include('ra.grids._columns', ['gridKey' => 'repairs'])
 <div style="margin-top:10px">{{ $models->links() }}</div>
 <p class="pg-note">An empty cell means no price yet: type one to add that repair for the model. Prices here are the ones Book a Repair and the till use.</p>
 @endif

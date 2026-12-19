@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Storage;
 class RaSptImport
 {
     public const SOURCE = 'spt';
-    private const TYPES = ['Tablet' => '/\b(ipad|tab|tablet|pad)\b/i', 'Watch' => '/\bwatch\b/i', 'Laptop' => '/\b(macbook|laptop|notebook|chromebook)\b/i', 'Games console' => '/\b(switch|playstation|xbox|console)\b/i'];
+    // Plurals too: SPT's device lines are named "iPads", "Honor Pads", "Macbook" (dry run, 19 Dec).
+    private const TYPES = ['Tablet' => '/\b(ipads?|tabs?|tablets?|pads?)\b/i', 'Watch' => '/\bwatch(es)?\b/i', 'Laptop' => '/\b(macbooks?|laptops?|notebooks?|chromebooks?)\b/i', 'Games console' => '/\b(switch|playstation|xbox|consoles?)\b/i'];
 
     public function __construct(private RaSptDashboard $spt) {}
 

@@ -13,8 +13,8 @@
         $map['buyback'] = ['Manage Buyback Prices', 'ra.grid.devices', ['tab' => 'buy']];
         $map['sale'] = ['Manage Sale Prices', 'ra.grid.devices', ['tab' => 'sell']];
     }
-    // Owner, 18 Dec 2026: the spreadsheet-style repair price grid (RA_REPAIR_PRICE_GRID_ENABLED).
-    if (config('ra_pos_tools.repair_price_grid')) $map['repair'] = ['Manage Repair Prices', 'ra.repair-grid', []];
+    // The older repair grid (RA_REPAIR_PRICE_GRID_ENABLED) only when the price grids are off (owner, 19 Dec call: use the grid).
+    elseif (config('ra_pos_tools.repair_price_grid')) $map['repair'] = ['Manage Repair Prices', 'ra.repair-grid', []];
     [$label, $route, $params] = $map[$context] ?? [null, null, []];
 @endphp
 {{-- POS-04: one context-specific price shortcut. Opens in a new tab so the current branch, basket or booking is kept. --}}

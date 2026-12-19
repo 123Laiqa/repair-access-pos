@@ -52,6 +52,9 @@ class RaPosToolsTest extends TestCase
     {
         $this->actingAs($this->owner)->get('/pos/repair-prices')->assertNotFound();
         config(['ra_pos_tools.repair_price_grid' => true]);
+        // Owner, 19 Dec call: Manage Repair Prices is the price grid; this page stays for its "Ask for quote" setting.
+        $this->actingAs($this->owner)->get('/pos/repair-prices')->assertRedirect(route('ra.grid.repairs'));
+        config(['ra_price_grids.enabled' => false]);
         $this->actingAs($this->owner)->get('/pos/repair-prices')->assertOk()->assertSee('Sample Phone 1')->assertSee('Screen')->assertSee('80.00')->assertSee('Save all');
         $this->actingAs($this->cashier)->get('/pos/repair-prices')->assertOk()->assertDontSee('Save all');
         $this->actingAs($this->cashier)->postJson('/pos/repair-prices', ['cells' => [['device_id' => $this->device, 'repair' => 'Screen', 'price' => '1']]])->assertForbidden();
