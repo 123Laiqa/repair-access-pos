@@ -14,6 +14,7 @@
 #   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
 #   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
+#   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
 #   spttype / spttypeapply / spttypeundo  preview, make or undo the owner-approved move of SPT models to their SPT device type
 #   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
 #   switches  set owner-approved RA_* switches listed in ~/ra-release-control/switches (NAME=value lines); only the names
@@ -335,6 +336,14 @@ sptsteps)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:spt-step-check "$SHOP" --no-ansi 2>&1 | tail -90)
+  ;;
+
+spttrade|spttradeapply|spttradeundo)
+  # 19 Dec call: SPT Manchester was made retail-only, which hides Invite a shop. Sets it to retail + trade, undoable.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing done"; exit 1; }
+  case "$ACTION" in spttradeapply) OPT=--apply;; spttradeundo) OPT=--undo;; *) OPT=;; esac
+  (cd "$L" && "$PHP" artisan ra:shop-trade-mode "$SHOP" $OPT --no-ansi 2>&1 | tail -10)
   ;;
 
 spttype|spttypeapply|spttypeundo)

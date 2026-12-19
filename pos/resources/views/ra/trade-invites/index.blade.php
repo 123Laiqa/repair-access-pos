@@ -16,7 +16,7 @@
 <p class="tiny">WhatsApp opens with the message ready; you choose who to send it to. Nothing is sent by Repair Access.</p></div>
 @endif
 
-<div class="card">
+<div class="card" id="invite">
 <h2>Invite a shop</h2>
 <p id="ti-price">Price of your invitations: <strong>{{ \App\Services\RaTradeInviteTerms::label($terms['default_monthly_pence']) }}</strong> for the core POS, set by Repair Access. The shop owner sees it before signing up.@unless($terms['invites_allowed']) <strong>Repair Access has not enabled invitations for your account.</strong>@endunless</p>
 <p class="tiny">Only an email is needed, or leave the email empty to get a link to share on WhatsApp. Anything else is optional: the owner checks it and fills in what is missing when they sign up. If the email belongs to an existing Repair Access shop owner, they sign in and accept you as their supplier: their plan, till, stock and records stay as they are. {{ $emailing ? 'With an email, the owner is emailed the setup link.' : 'Email is switched off here, so you will get the setup link to pass on.' }}</p>
