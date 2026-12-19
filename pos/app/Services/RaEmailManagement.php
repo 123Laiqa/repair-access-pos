@@ -183,11 +183,28 @@ final class RaEmailManagement
             return DB::table('ra_email_provision_requests')->find($req->id);
         }
         DB::table('ra_email_provision_requests')->where('id', $req->id)->increment('attempts');
+        $srv = null;
         try {
             $srv = $this->provisioner->create($shop, $req->address, (int) config('ra_business_email.provision_quota_mb', 2048), $password);
             $mailboxId = $this->mail->connect($owner, ['email' => $req->address, 'display_name' => DB::table('ra_shops')->where('id', $shop)->value('name'),
                 'username' => $req->address] + $srv);
         } catch (ProvisioningException|ValidationException $e) {
+            // Created on the hosting but the first login check failed: keep the mailbox and its password in the POS so
+            // "Check and save" can finish it later; the password is never lost.
+            if ($srv !== null && $e instanceof ValidationException) {
+                $msg = (string) collect($e->errors())->flatten()->first();
+                $mailboxId = (int) (DB::table('ra_business_mailboxes')->where('ra_shop_id', $shop)->where('email', $req->address)->value('id') ?: DB::table('ra_business_mailboxes')->insertGetId([
+                    'ra_shop_id' => $shop, 'email' => $req->address, 'display_name' => DB::table('ra_shops')->where('id', $shop)->value('name'), 'username' => $req->address,
+                    'imap_host' => $srv['imap_host'], 'imap_port' => $srv['imap_port'], 'imap_encryption' => $srv['imap_encryption'],
+                    'smtp_host' => $srv['smtp_host'], 'smtp_port' => $srv['smtp_port'], 'smtp_encryption' => $srv['smtp_encryption'],
+                    'secret' => \Illuminate\Support\Facades\Crypt::encryptString((string) $srv['password']), 'status' => 'error', 'last_error' => mb_substr($msg, 0, 300),
+                    'last_checked_at' => now(), 'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now()]));
+                DB::table('ra_email_provision_requests')->where('id', $req->id)->update(['status' => 'created', 'mailbox_id' => $mailboxId,
+                    'last_error' => 'Created; first login check failed: '.mb_substr($msg, 0, 200), 'updated_at' => now()]);
+                $this->createdPassword = $password === null ? (string) $srv['password'] : null;
+                RaEmailTemplates::audit($shop, (int) $owner->id, 'address_created', ['request' => $req->id, 'mailbox' => $mailboxId, 'login_check' => 'failed']);
+                return DB::table('ra_email_provision_requests')->find($req->id);
+            }
             $msg = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
             DB::table('ra_email_provision_requests')->where('id', $req->id)->update(['status' => 'failed', 'last_error' => mb_substr((string) $msg, 0, 300), 'updated_at' => now()]);
             RaEmailTemplates::audit($shop, (int) $owner->id, 'address_failed', ['request' => $req->id]);
