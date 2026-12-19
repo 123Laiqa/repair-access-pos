@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Repair Access Browser Assist</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<h1>Browser Assist</h1>
+<section id="connect" hidden>
+  <p>Someone from Repair Access or your repair shop can help you in this browser. They give you a code. <b>Nothing is shared until you allow it.</b></p>
+  <label>Repair Access address<input id="server" type="url" value="https://pos.phonelabsburnley.co.uk" spellcheck="false"></label>
+  <label>Code<input id="code" maxlength="9" autocomplete="off" spellcheck="false" placeholder="ABCD 2345"></label>
+  <button id="pair">Connect</button>
+</section>
+<section id="session" hidden>
+  <p id="who"></p>
+  <p id="ai" class="note" hidden>This helper is the Repair Agent, an AI. It can only do what you allow below, and every action is listed here.</p>
+  <label class="switch"><input type="checkbox" id="view"> Let them <b>see</b> this tab</label>
+  <label class="switch"><input type="checkbox" id="control"> Let them <b>control</b> this tab (click, type, open pages)</label>
+  <p class="note">Pages with password or card fields are never shown to them, and they can't type into those fields.</p>
+  <button id="end" class="danger">End session</button>
+  <h2>What happened</h2><ul id="log"></ul>
+</section>
+<p id="error" role="alert"></p>
+<script src="popup.js" type="module"></script>
+</body></html>

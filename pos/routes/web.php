@@ -239,6 +239,9 @@ require __DIR__.'/ra_card_terminals.php';
 // Marketplace connections (Back Market first; Shopify, eBay, Etsy, Amazon later).
 require __DIR__.'/ra_marketplaces.php';
 
+// Browser assist: consent-based view and control of a customer's Chrome tab.
+require __DIR__.'/ra_browser_assist.php';
+
 // Websites and apps sold to shops (super admin prices, platform Stripe).
 require __DIR__.'/ra_platform_store.php';
 
