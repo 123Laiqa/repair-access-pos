@@ -140,6 +140,17 @@ class RaMobileStaffApiController extends Controller
         return $this->json(['products' => app(\App\Services\RaMobileStaffPilot::class)->stock($u, $branch, $d['q'])]);
     }
 
+    /** Trade credit lookup (read only): who may buy on account and how much credit is left. */
+    public function creditAccounts(Request $r)
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return $error;
+        $credit = app(\App\Services\RaTradeCredit::class);
+        if (!$credit->enabled((int) $u->ra_shop_id)) return $this->json(['error' => 'trade_credit_off'], 404);
+        $d = $r->validate(['q' => 'nullable|string|max:80']);
+        return $this->json(['accounts' => $credit->lookup((int) $u->ra_shop_id, (string) ($d['q'] ?? ''))]);
+    }
+
     public function logout(Request $r)
     {
         [$u, $s, $error] = $this->auth($r);

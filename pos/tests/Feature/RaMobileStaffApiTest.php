@@ -106,6 +106,19 @@ class RaMobileStaffApiTest extends TestCase
         $this->postJson('/api/v1/staff/auth/mfa', ['challenge_token' => $c2, 'code' => $code])->assertStatus(422);
     }
 
+    public function test_trade_credit_lookup_only_when_the_shop_uses_it(): void
+    {
+        $cash = $this->signIn($this->cashier, 'android');
+        $this->api($cash)->getJson('/api/v1/staff/credit-accounts')->assertNotFound();
+        config(['ra_trade_credit.enabled' => true]);
+        DB::table('ra_feature_preferences')->updateOrInsert(['ra_shop_id' => $this->shop->id, 'feature' => 'trade-credit'], ['enabled' => true]);
+        $c = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $this->shop->id, 'name' => 'Sample Trade Ltd', 'phone' => '07000000009', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_credit_accounts')->insert(['ra_shop_id' => $this->shop->id, 'ra_customer_id' => $c, 'enabled' => true, 'terms_days' => 30, 'limit_pence' => 10000,
+            'block_when_overdue' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->api($cash)->getJson('/api/v1/staff/credit-accounts?q=sample')->assertOk()
+            ->assertJsonPath('accounts.0.name', 'Sample Trade Ltd')->assertJsonPath('accounts.0.credit_left_pence', 10000)->assertJsonPath('accounts.0.can_sell', true);
+    }
+
     public function test_context_follows_role_branch_and_features(): void
     {
         $owner = $this->signIn($this->owner);

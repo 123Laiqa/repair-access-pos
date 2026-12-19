@@ -157,6 +157,37 @@ class RaTradeCreditTest extends TestCase
             ->assertSee('Statement of account')->assertSee('Sale #'.$first)->assertSee('£'.number_format(($each - 1000) / 100, 2));
     }
 
+    public function test_aged_debt_ledger_and_debtors_balance_for_managers_only(): void
+    {
+        $this->switchOn();
+        $this->open(['limit' => '']);
+        $this->sell(1)->assertSessionHasNoErrors();
+        $this->sell(2)->assertSessionHasNoErrors();
+        [$first, $second] = DB::table('ra_credit_invoices')->orderBy('id')->pluck('ra_sale_id')->all();
+        $a = (int) DB::table('ra_sales')->where('id', $first)->value('total_pence');
+        $b = (int) DB::table('ra_sales')->where('id', $second)->value('total_pence');
+        DB::table('ra_credit_invoices')->where('ra_sale_id', $first)->update(['due_on' => now()->subDays(75)->toDateString()]);
+        $report = app(\App\Services\RaTradeCredit::class)->agedDebt($this->shop->id);
+        $this->assertSame([$a, $b, $a + $b], [$report['totals']['61_90'], $report['totals']['current'], $report['totals']['total']]);
+        $this->actingAs($this->cashier)->get('/pos/credit-accounts/reports/aged-debt')->assertForbidden();
+        $this->actingAs($this->cashier)->get('/pos/credit-accounts/reports/ledger')->assertForbidden();
+        $this->actingAs($this->owner)->get('/pos/credit-accounts/reports/aged-debt')->assertOk()->assertSee('Trade Buyer Ltd')->assertSee('61–90 days');
+        $csv = $this->actingAs($this->owner)->get('/pos/credit-accounts/reports/aged-debt?format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Trade Buyer Ltd",'.number_format($b / 100, 2, '.', '').',0.00,0.00,'.number_format($a / 100, 2, '.', ''), $csv);
+        $this->pay(number_format($a / 100, 2, '.', ''))->assertSessionHasNoErrors();
+        $today = now()->toDateString();
+        $l = app(\App\Services\RaTradeCredit::class)->ledger($this->shop->id, $today, $today);
+        $this->assertSame([0, $a + $b, $a, $b], [$l['opening_pence'], $l['invoiced'], $l['received'], $l['closing_pence']]);
+        $tomorrow = now()->addDay()->toDateString();
+        $this->assertSame($b, app(\App\Services\RaTradeCredit::class)->ledger($this->shop->id, $tomorrow, $tomorrow)['opening_pence']);
+        $this->actingAs($this->owner)->get('/pos/credit-accounts/reports/ledger?from='.$today.'&to='.$today)->assertOk()->assertSee('Trade debtors (balance sheet)')->assertSee('Payment');
+        $this->actingAs($this->owner)->get('/pos/credit-accounts/reports/ledger?from='.$today.'&to='.$today.'&format=csv')->assertOk();
+        // Staff phone app lookup (read only).
+        $lookup = app(\App\Services\RaTradeCredit::class)->lookup($this->shop->id, 'trade buyer');
+        $this->assertSame([$b, true], [$lookup[0]['owed_pence'], $lookup[0]['can_sell']]);
+        $this->assertSame([], app(\App\Services\RaTradeCredit::class)->lookup($this->shop->id, 'nobody'));
+    }
+
     public function test_cashier_cannot_open_or_change_accounts(): void
     {
         $this->switchOn();

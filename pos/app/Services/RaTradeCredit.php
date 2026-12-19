@@ -207,6 +207,65 @@ final class RaTradeCredit
         return $lines;
     }
 
+    /** Aged debt: what each customer owes by days overdue (not yet due, 1-30, 31-60, 61-90, over 90). */
+    public function agedDebt(int $shop): array
+    {
+        $blank = ['current' => 0, '1_30' => 0, '31_60' => 0, '61_90' => 0, '90_plus' => 0, 'total' => 0];
+        $rows = []; $totals = $blank;
+        foreach ($this->accounts($shop) as $a) {
+            $row = $blank;
+            foreach ($this->invoices($shop, (int) $a->ra_customer_id, true) as $inv) {
+                $d = $inv->days_overdue;
+                $key = $d === 0 ? 'current' : ($d <= 30 ? '1_30' : ($d <= 60 ? '31_60' : ($d <= 90 ? '61_90' : '90_plus')));
+                $row[$key] += $inv->balance_pence;
+                $row['total'] += $inv->balance_pence;
+            }
+            if ($row['total'] === 0) continue;
+            foreach ($row as $k => $v) $totals[$k] += $v;
+            $rows[] = ['customer_id' => (int) $a->ra_customer_id, 'name' => $a->name] + $row;
+        }
+        usort($rows, fn ($a, $b) => $b['total'] <=> $a['total']);
+        return ['rows' => $rows, 'totals' => $totals];
+    }
+
+    /**
+     * Sales ledger for a period: every invoice, return credit and payment on account across customers, with the
+     * trade debtors balance at the start and end (the figure that goes on the balance sheet).
+     */
+    public function ledger(int $shop, string $from, string $to): array
+    {
+        $start = \Carbon\Carbon::parse($from)->startOfDay()->toDateTimeString();
+        $end = \Carbon\Carbon::parse($to)->endOfDay()->toDateTimeString();
+        $opening = 0; $lines = [];
+        $sum = ['invoiced' => 0, 'credited' => 0, 'received' => 0];
+        foreach ($this->accounts($shop) as $a) {
+            foreach ($this->statement($shop, (int) $a->ra_customer_id) as $l) {
+                if ($l['date'] < $start) { $opening += $l['debit'] - $l['credit']; continue; }
+                if ($l['date'] > $end) continue;
+                $lines[] = $l + ['customer_id' => (int) $a->ra_customer_id, 'name' => $a->name];
+                if ($l['type'] === 'Invoice') $sum['invoiced'] += $l['debit'];
+                elseif ($l['type'] === 'Return credit') $sum['credited'] += $l['credit'];
+                else $sum['received'] += $l['credit'];
+            }
+        }
+        usort($lines, fn ($a, $b) => strcmp($a['date'], $b['date']) ?: $a['customer_id'] <=> $b['customer_id']);
+        return ['from' => $from, 'to' => $to, 'opening_pence' => $opening, 'lines' => $lines] + $sum
+            + ['closing_pence' => $opening + $sum['invoiced'] - $sum['credited'] - $sum['received']];
+    }
+
+    /** Small lookup for the staff phone app: what a customer may still buy on account. */
+    public function lookup(int $shop, string $q): array
+    {
+        $q = trim($q);
+        return $this->accounts($shop)->filter(fn ($a) => $q === '' || str_contains(strtolower($a->name.' '.$a->phone), strtolower($q)))
+            ->take(25)->map(fn ($a) => ['customer_id' => (int) $a->ra_customer_id, 'name' => $a->name, 'enabled' => (bool) $a->enabled,
+                'terms_days' => (int) $a->terms_days, 'owed_pence' => $a->owed_pence, 'overdue_pence' => $a->overdue_pence,
+                'limit_pence' => $a->limit_pence === null ? null : (int) $a->limit_pence,
+                'credit_left_pence' => $a->limit_pence === null ? null : max(0, (int) $a->limit_pence - $a->owed_pence),
+                'can_sell' => (bool) $a->enabled && !($a->block_when_overdue && $a->overdue_pence > 0)
+                    && ($a->limit_pence === null || $a->owed_pence < (int) $a->limit_pence)])->values()->all();
+    }
+
     private function audit(int $shop, int $actor, string $action, array $details): void
     {
         DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $actor, 'action' => $action,

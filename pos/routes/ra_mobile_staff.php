@@ -16,6 +16,7 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::get('/repairs', [Api::class, 'repairs'])->middleware('throttle:120,1')->name('repairs');
     Route::get('/repairs/{id}', [Api::class, 'repair'])->whereNumber('id')->middleware('throttle:120,1')->name('repair');
     Route::post('/repairs/{id}/status', [Api::class, 'repairStatus'])->whereNumber('id')->middleware('throttle:30,1')->name('repair_status');
+    Route::get('/credit-accounts', [Api::class, 'creditAccounts'])->middleware('throttle:60,1')->name('credit_accounts');
     Route::get('/stock', [Api::class, 'stock'])->middleware('throttle:120,1')->name('stock');
     Route::post('/sessions/{id}/revoke', [Api::class, 'revoke'])->whereNumber('id')->middleware('throttle:30,1')->name('revoke');
 });
