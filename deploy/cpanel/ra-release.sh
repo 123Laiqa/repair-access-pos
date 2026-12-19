@@ -18,6 +18,7 @@
 #   posmailall / posmailallapply  preview, then ask for pos@<domain> for every approved shop (existing addresses untouched)
 #   posmailreset  owner-approved (19 Dec call): reset the password of existing pos@ mailboxes and connect them to their POS,
 #             only for the shop ids in the control file posmailreset-shops (one line, comma-separated); passwords never printed
+#   mailsetpass   owner-approved: set SPT's pos@ to the password in control file mailsetpass-pw (deleted at once, never printed)
 #   mailsendtest  one test message from SPT's pos@ to itself, plus SPF/DKIM/DMARC records
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
@@ -406,6 +407,18 @@ mailcheck)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:mailbox-check "$SHOP" --hosting --no-ansi 2>&1 | tail -30)
+  ;;
+mailsetpass)
+  # Owner-approved (19 Dec call, Allow card): set SPT's pos@ to the password left in the control file mailsetpass-pw
+  # (one line), then delete that file at once. The password is passed on standard input and never printed.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  PWF="$H/ra-release-control/mailsetpass-pw"
+  [ -n "$SHOP" ] && [ -s "$PWF" ] || { rm -f "$PWF"; echo "FAIL: no SPT shop or no password file; nothing changed"; exit 1; }
+  PW=$(head -1 "$PWF" | tr -d '\r\n'); rm -f "$PWF"
+  ADDR=$(cd "$L" && "$PHP" artisan ra:mailbox-check "$SHOP" --no-ansi 2>/dev/null | grep -oE 'pos address=pos@[a-z0-9.-]+' | cut -d= -f2)
+  [ -n "$ADDR" ] || { PW=; echo "FAIL: SPT has no pos@ address; nothing changed"; exit 1; }
+  printf '%s' "$PW" | (cd "$L" && "$PHP" artisan ra:mailbox-set-password "$SHOP" "$ADDR" --no-ansi 2>&1 | tail -5); PW=
+  [ -e "$PWF" ] && echo "WARN: password file still present" || echo "password file removed"
   ;;
 mailsendtest)
   # Owner asked (19 Dec call): before moving the SPT app's sign-up emails to pos@, prove pos@ can send.
