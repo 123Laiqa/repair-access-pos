@@ -2,15 +2,17 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import * as api from './api';
 import * as offline from './offline';
+import * as printing from './printing';
+import CardPay from './CardPay';
 import { c, card, money } from './theme';
 import { Button, Field, H2, Muted, Notice, Pill } from './ui';
 
 // Cash sale that works with no signal (One-go list 5). Items are found online when possible; while offline the
 // last search results stay usable. The sale is kept on the phone and sent to the till as soon as it can be.
-export default function SellScreen({ onError }) {
+export default function SellScreen({ onError, canPrint, canCard, shopName }) {
   const [q, setQ] = useState(''); const [found, setFound] = useState([]); const [cart, setCart] = useState([]);
   const [cash, setCash] = useState(''); const [msg, setMsg] = useState(null); const [err, setErr] = useState(null);
-  const [waiting, setWaiting] = useState([]); const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState([]); const [busy, setBusy] = useState(false); const [paying, setPaying] = useState(false);
   const refresh = useCallback(async () => setWaiting(await offline.queued()), []);
   useEffect(() => { refresh(); }, [refresh]);
   const total = cart.reduce((t, i) => t + i.price_pence * i.quantity, 0);
@@ -27,7 +29,25 @@ export default function SellScreen({ onError }) {
     await offline.add(cart, pence);
     const r = await offline.syncAll();
     setMsg((pence > total ? 'Give ' + money(pence - total) + ' change. ' : '') + (r.offline ? 'Saved on this phone: it will be sent to the till when you are back online.' : 'Sale recorded on the till.'));
+    // Receipt and cash drawer on this phone's Bluetooth printer, if one is set. The sale stands even if printing fails.
+    if (canPrint && printing.available() && (await printing.settings()).receipt) {
+      try {
+        await printing.printReceipt({ shop: shopName, lines: cart.map(i => ({ name: i.name, qty: i.quantity, total_pence: i.price_pence * i.quantity })),
+          total_pence: total, paid: [{ method: 'Cash', pence }], change_pence: pence - total, at: new Date().toLocaleString('en-GB') }, { cash: true });
+      } catch (e) { setErr('Sale saved, but the receipt did not print: ' + e.message); }
+    }
     setCart([]); setCash(''); setBusy(false); refresh();
+  };
+  // Card sale (only online, and only while the server has card payments switched on). The till records it after Stripe confirms.
+  const cardPaid = async saleId => {
+    setPaying(false); setErr(null); setMsg('Card payment taken. Sale ' + saleId + ' recorded on the till.');
+    if (canPrint && printing.available() && (await printing.settings()).receipt) {
+      try {
+        await printing.printReceipt({ shop: shopName, lines: cart.map(i => ({ name: i.name, qty: i.quantity, total_pence: i.price_pence * i.quantity })),
+          total_pence: total, paid: [{ method: 'Card', pence: total }], change_pence: 0, at: new Date().toLocaleString('en-GB') }, { cash: false });
+      } catch (e) { setErr('Sale recorded, but the receipt did not print: ' + e.message); }
+    }
+    setCart([]); setCash('');
   };
   const sendNow = async () => { setBusy(true); try { const r = await offline.syncAll(); setMsg(r.offline ? 'Still offline. Try again later.' : r.sent + ' sale(s) sent.'); } catch (e) { onError(e); } setBusy(false); refresh(); };
   return (
@@ -44,8 +64,8 @@ export default function SellScreen({ onError }) {
         </View>
       ) : null}
       <View style={card}>
-        <H2>Cash sale</H2>
-        <Muted style={{ marginBottom: 10 }}>Cash only. Works without signal; card payments need the till.</Muted>
+        <H2>{canCard ? 'Sale' : 'Cash sale'}</H2>
+        <Muted style={{ marginBottom: 10 }}>{canCard ? 'Cash works without signal. Card payments need signal.' : 'Cash only. Works without signal; card payments need the till.'}</Muted>
         <Field placeholder="Item name, SKU or barcode" value={q} onChangeText={setQ} onSubmitEditing={search} returnKeyType="search" autoCapitalize="none" />
         <Button kind="soft" title="Find item" onPress={search} />
         {found.map(p => (
@@ -66,7 +86,9 @@ export default function SellScreen({ onError }) {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 10 }}><Text style={{ fontWeight: '800' }}>Total</Text><Pill text={money(total)} /></View>
         <Field label="Cash handed over (£)" value={cash} onChangeText={setCash} keyboardType="decimal-pad" />
         <Button title="Take cash" busy={busy} onPress={take} />
+        {canCard && cart.length && !paying ? <Button kind="soft" title={'Take card ' + money(total)} onPress={() => { setErr(null); setPaying(true); }} /> : null}
       </View>
+      {paying ? <CardPay amount={total} items={cart} shopName={shopName} onPaid={cardPaid} onClose={() => setPaying(false)} /> : null}
     </ScrollView>
   );
 }

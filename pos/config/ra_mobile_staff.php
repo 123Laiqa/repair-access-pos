@@ -17,4 +17,9 @@ return [
     'offline_sales' => (bool) env('RA_MOBILE_OFFLINE_SALES', false),
     'low_stock_at' => 1,
     'offline_max_age_hours' => 72,
+    // 19 Dec call: Bluetooth receipt and label printing, and the cash drawer, in the phone app (Android and iPhone).
+    'printing' => (bool) env('RA_MOBILE_PRINTING', false),
+    // 19 Dec call: card readers (Stripe Bluetooth readers) and Tap to Pay in the phone app, on the shop's own
+    // Stripe account. Also needs RA_STRIPE_TERMINAL. Takes real card payments, so it stays off until the owner's yes.
+    'card_payments' => (bool) env('RA_MOBILE_CARD_PAYMENTS', false),
 ];

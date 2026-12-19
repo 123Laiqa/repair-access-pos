@@ -3,10 +3,11 @@ import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as api from './api';
+import * as printing from './printing';
 import { c, card, money } from './theme';
 import { Button, Field, Muted, Notice, Pill } from './ui';
 
-export default function StockScreen({ onError, canPhoto }) {
+export default function StockScreen({ onError, canPhoto, canPrint }) {
   const [note, setNote] = useState(null);
   // "Take photo" on an item (owners and managers): the photo goes to the shop's image storage for the till and website.
   const takePhoto = async p => {
@@ -54,7 +55,13 @@ export default function StockScreen({ onError, canPhoto }) {
           <Muted>{[p.sku, p.barcode, p.category].filter(Boolean).join(' · ')}</Muted>
           <Text style={{ color: c.brand, fontWeight: '800', marginTop: 6 }}>{money(p.price_pence)}{p.cost_pence != null ? <Text style={{ color: c.muted, fontWeight: '500' }}>  cost {money(p.cost_pence)}</Text> : null}</Text>
           {p.tracked ? <Muted style={{ marginTop: 4 }}>Tracked by IMEI/serial</Muted> : null}
-          {canPhoto && Platform.OS !== 'web' ? <Button small kind="light" title="Take photo" onPress={() => takePhoto(p)} style={{ marginTop: 10, alignSelf: 'flex-start' }} /> : null}
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            {canPhoto && Platform.OS !== 'web' ? <Button small kind="light" title="Take photo" onPress={() => takePhoto(p)} /> : null}
+            {canPrint && printing.available() ? <Button small kind="light" title="Print label" onPress={async () => {
+              setErr(null); setNote(null);
+              try { await printing.printLabel({ name: p.name, price_pence: p.price_pence, barcode: p.barcode, sku: p.sku }); setNote('Label sent to the printer.'); } catch (e) { setErr(e.message); }
+            }} /> : null}
+          </View>
         </View>
       ))}
       {rows && !rows.length ? <Muted style={{ textAlign: 'center', marginTop: 24 }}>Nothing matches “{q}”.</Muted> : null}

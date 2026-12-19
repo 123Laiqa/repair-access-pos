@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Printers · Repair Access Till</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'">
+<link rel="stylesheet" href="till.css"></head>
+<body>
+<header class="topbar"><div class="brand"><span class="brand-mark">RA</span> Repair Access <span class="tag">Till</span></div>
+<div class="top-actions"><button class="btn light small" id="back">Back to the POS</button></div></header>
+<div class="banner" id="banner" role="status" hidden></div>
+<main class="page"><section class="card narrow">
+  <div class="eyebrow">This computer</div><h1>Printers and cash drawer</h1>
+  <p class="sub">Receipts and labels print straight to the printers chosen here, with no print dialog. Any Windows or Mac printer works, including Brother and DYMO label printers with their own drivers installed. The cash drawer is the one plugged into the receipt printer.</p>
+  <p class="tiny" id="serveroff" hidden>Printing from the POS is switched off for this shop. These settings are saved and will be used once it is on.</p>
+  <div class="field"><label><input type="checkbox" id="enabled"> Use these printers for this till</label></div>
+  <div class="field"><label for="receipt">Receipt printer</label><select id="receipt"></select></div>
+  <div class="field"><label for="label">Label printer</label><select id="label"></select></div>
+  <div class="field"><label><input type="checkbox" id="autoReceipt"> Print the receipt after every sale</label></div>
+  <div class="field"><label><input type="checkbox" id="autoDrawer"> Open the cash drawer after cash sales</label></div>
+  <div class="field"><label for="pin">Drawer connector</label><select id="pin"><option value="2">Pin 2 (most drawers)</option><option value="5">Pin 5</option></select></div>
+  <p><button class="btn" id="save">Save</button> <button class="btn light" id="testReceipt">Test receipt</button> <button class="btn light" id="testDrawer">Test drawer</button></p>
+</section></main>
+<script src="printers.js"></script>
+</body></html>

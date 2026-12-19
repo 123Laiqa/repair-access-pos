@@ -209,6 +209,84 @@ class RaMobileStaffApiController extends Controller
         return $this->json(['sale_id' => (int) $sale], 201);
     }
 
+    // 19 Dec call: card readers and Tap to Pay in the phone app. Off unless RA_MOBILE_CARD_PAYMENTS and RA_STRIPE_TERMINAL are on.
+    private function cardScope(Request $r): array
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return [null, null, $error];
+        if (!\App\Services\RaCardTerminals::phoneEnabled()) return [null, null, $this->json(['error' => 'card_payments_off'], 404)];
+        return [$u, $branch, null];
+    }
+
+    public function cardSetup(Request $r)
+    {
+        [$u, $branch, $error] = $this->cardScope($r);
+        return $error ?? $this->json(['terminals' => app(\App\Services\RaCardTerminals::class)->phoneTerminals((int) $u->ra_shop_id, (int) $branch)]);
+    }
+
+    public function cardToken(Request $r)
+    {
+        [$u, $branch, $error] = $this->cardScope($r);
+        if ($error) return $error;
+        $d = $r->validate(['terminal_id' => 'required|integer']);
+        return $this->json(app(\App\Services\RaCardTerminals::class)->phoneConnectionToken((int) $u->ra_shop_id, (int) $branch, (int) $d['terminal_id']));
+    }
+
+    public function cardStart(Request $r)
+    {
+        [$u, $branch, $error] = $this->cardScope($r);
+        if ($error) return $error;
+        $d = $r->validate(['terminal_id' => 'required|integer', 'amount' => 'required|integer|min:1|max:99999999']);
+        return $this->json(app(\App\Services\RaCardTerminals::class)->phoneStart((int) $u->ra_shop_id, (int) $branch, (int) $u->id, (int) $d['terminal_id'], (int) $d['amount']), 201);
+    }
+
+    public function cardStatus(Request $r, int $id)
+    {
+        [$u, $branch, $error] = $this->cardScope($r);
+        if ($error) return $error;
+        $t = app(\App\Services\RaCardTerminals::class);
+        $t->phonePayment((int) $u->ra_shop_id, (int) $branch, $id);
+        return $this->json($t->status((int) $u->ra_shop_id, $id));
+    }
+
+    public function cardCancel(Request $r, int $id)
+    {
+        [$u, $branch, $error] = $this->cardScope($r);
+        if ($error) return $error;
+        $t = app(\App\Services\RaCardTerminals::class);
+        $t->phonePayment((int) $u->ra_shop_id, (int) $branch, $id);
+        $t->cancel((int) $u->ra_shop_id, $id);
+        return $this->json($t->status((int) $u->ra_shop_id, $id));
+    }
+
+    /** Record the sale once Stripe confirms the card payment; the till's own checks match the amount to the basket. */
+    public function cardSale(Request $r)
+    {
+        [$u, $branch, $error] = $this->cardScope($r);
+        if ($error) return $error;
+        $d = $r->validate(['id' => 'required|uuid', 'payment_id' => 'required|integer', 'items' => 'required|array|min:1|max:50',
+            'items.*.product_id' => 'required|integer', 'items.*.quantity' => 'required|integer|min:1|max:100', 'items.*.serial' => 'nullable|string|max:120']);
+        $t = app(\App\Services\RaCardTerminals::class);
+        $t->phonePayment((int) $u->ra_shop_id, (int) $branch, (int) $d['payment_id']);
+        $status = $t->status((int) $u->ra_shop_id, (int) $d['payment_id']);
+        if ($status['status'] !== 'successful') return $this->json(['error' => 'not_paid', 'message' => $status['reason'] ?: 'The card payment has not gone through yet.'], 422);
+        $sub = Request::create('/pos/checkout', 'POST', ['branch_id' => $branch, 'checkout_token' => $d['id'], 'payment_method' => 'card_recorded',
+            'terminal_payment_id' => (int) $d['payment_id'], 'items' => $d['items']]);
+        $sub->setUserResolver(fn () => $u);
+        $sub->headers->set('Accept', 'application/json');
+        app()->instance('request', $sub);
+        try {
+            app(RaOperationsController::class)->completeSale($sub);
+        } finally {
+            app()->instance('request', $r);
+        }
+        $sale = \Illuminate\Support\Facades\DB::table('ra_checkout_requests')->where('ra_shop_id', $u->ra_shop_id)->where('token', $d['id'])->value('ra_sale_id');
+        if (!$sale) return $this->json(['error' => 'not_recorded', 'message' => 'The till did not record this sale.'], 422);
+        \Illuminate\Support\Facades\DB::table('ra_audit_logs')->insert(['ra_shop_id' => $u->ra_shop_id, 'actor_id' => $u->id, 'action' => 'mobile.card_sale',
+            'details' => json_encode(['sale_id' => (int) $sale, 'payment_id' => (int) $d['payment_id']]), 'created_at' => now(), 'updated_at' => now()]);
+        return $this->json(['sale_id' => (int) $sale], 201);
+    }
+
     public function logout(Request $r)
     {
         [$u, $s, $error] = $this->auth($r);

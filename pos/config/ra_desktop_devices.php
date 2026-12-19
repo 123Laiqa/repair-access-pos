@@ -14,4 +14,7 @@ return [
     // Q-DSK-4: offline till PIN. Six digits, checked on the till against a slow salted verifier.
     'pin_iterations' => 210000,
     'pin_roles' => ['owner', 'manager', 'cashier'],
+    // 19 Dec call: the desktop till prints receipts and labels silently to its chosen printers (any Windows or Mac
+    // printer, Brother and DYMO included) and opens the cash drawer after cash sales. Off by default.
+    'printing' => (bool) env('RA_DESKTOP_PRINTING', false),
 ];

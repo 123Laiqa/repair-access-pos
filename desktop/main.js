@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { TillClient } = require('./src/till-client');
+const devices = require('./src/devices');
 
 const pkg = require('./package.json');
 let win, client, mode = 'starting', config;
@@ -66,6 +67,7 @@ function buildMenu() {
       { label: 'Offline till screen', accelerator: 'CmdOrCtrl+Shift+O', click: () => showTill() },
       { label: 'Open POS (online)', accelerator: 'CmdOrCtrl+Shift+P', click: () => showOnlineOrOffline() },
       { label: 'Send queued work now', click: () => syncAll() },
+      { label: 'Printers and cash drawer…', click: () => { mode = 'till'; win.loadFile(path.join(__dirname, 'ui', 'printers.html')); } },
       { type: 'separator' },
       { role: 'reload' }, { role: 'toggleDevTools', visible: !app.isPackaged }, { type: 'separator' }, { role: 'quit' },
     ] },
@@ -111,7 +113,60 @@ app.whenReady().then(async () => {
   h('sync', async () => { const r = await syncAll(); return r && r.ok ? 'sent' : (r && r.stopped) ? 'stopped' : 'offline'; });
   h('openPos', () => showOnlineOrOffline());
 
+  // ---- printers and cash drawer (src/devices.js) ----
+  const settings = () => devices.normaliseSettings(config.devices);
+  h('printers', () => win.webContents.getPrintersAsync());
+  h('deviceSettings', () => settings());
+  h('saveDeviceSettings', s => { config.devices = devices.normaliseSettings(s); saveConfig(); return config.devices; });
+  h('testPrint', printer => printHtml(printer, '<pre style="font:14px monospace">Repair Access\nTest receipt\n' + new Date().toLocaleString('en-GB') + '</pre>'));
+  h('testDrawer', (printer, pin) => devices.printRaw(printer, devices.drawerBytes(Number(pin))));
+  // Calls from POS pages: only from the till's own POS address, and only while printing is on for this till.
+  const fromPos = e => {
+    try { return !!(config.serverUrl && e.senderFrame && new URL(e.senderFrame.url).origin === new URL(config.serverUrl).origin); } catch (x) { return false; }
+  };
+  ipcMain.handle('device:saleCompleted', async (e, sale) => {
+    if (!fromPos(e)) throw new Error('Not allowed.');
+    const done = [];
+    for (const step of devices.afterSale(config.devices, sale && typeof sale === 'object' ? { receipt_path: String(sale.receipt_path || ''), cash: sale.cash === true } : null)) {
+      try {
+        if (step.action === 'printUrl') await printUrl(step.printer, config.serverUrl.replace(/\/+$/, '') + step.path);
+        if (step.action === 'drawer') await devices.printRaw(step.printer, devices.drawerBytes(step.pin));
+        done.push(step.action);
+      } catch (err) { done.push(step.action + ':failed'); }
+    }
+    return done;
+  });
+  ipcMain.handle('device:printLabels', async e => {
+    if (!fromPos(e) || !/^\/pos\/labels(\/print)?$/.test(new URL(e.senderFrame.url).pathname)) throw new Error('Not allowed.');
+    const s = settings();
+    if (!s.enabled || !s.labelPrinter) return 'no_printer';
+    await new Promise((res, rej) => e.sender.print({ silent: true, deviceName: s.labelPrinter, printBackground: true, margins: { marginType: 'none' } },
+      (ok, why) => (ok ? res() : rej(new Error(why || 'Printing failed')))));
+    return 'printed';
+  });
+
   await showOnlineOrOffline();
   setInterval(() => { if (client && client.state.token) syncAll(); }, 30000);
 });
 app.on('window-all-closed', () => app.quit());
+
+/** Silent print of a POS page (the receipt) in a hidden window that shares the till's signed-in session. */
+function printUrl(printer, url) {
+  return new Promise((resolve, reject) => {
+    const w = new BrowserWindow({ show: false, webPreferences: { session: win.webContents.session, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    const done = err => { if (!w.isDestroyed()) w.close(); err ? reject(err) : resolve(true); };
+    w.webContents.once('did-finish-load', () => w.webContents.print({ silent: true, deviceName: printer, printBackground: true, margins: { marginType: 'none' } },
+      (ok, why) => done(ok ? null : new Error(why || 'Printing failed'))));
+    w.webContents.once('did-fail-load', () => done(new Error('Could not open the receipt.')));
+    w.loadURL(url);
+  });
+}
+
+function printHtml(printer, html) {
+  return new Promise((resolve, reject) => {
+    const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, javascript: false } });
+    const done = err => { if (!w.isDestroyed()) w.close(); err ? reject(err) : resolve(true); };
+    w.webContents.once('did-finish-load', () => w.webContents.print({ silent: true, deviceName: printer }, (ok, why) => done(ok ? null : new Error(why || 'Printing failed'))));
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  });
+}

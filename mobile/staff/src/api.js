@@ -70,3 +70,11 @@ export function uploadPhoto(productId, uri) {
   f.append('photo', { uri, name: 'photo.jpg', type: 'image/jpeg' });
   return call('POST', '/stock/' + productId + '/photo', f);
 }
+
+// Card readers and Tap to Pay (19 Dec call). 404 until RA_MOBILE_CARD_PAYMENTS and RA_STRIPE_TERMINAL are on.
+export const cardSetup = () => call('GET', '/card/setup');
+export const cardToken = terminalId => call('POST', '/card/token', { terminal_id: terminalId });
+export const cardStart = (terminalId, amount) => call('POST', '/card/payments', { terminal_id: terminalId, amount });
+export const cardStatus = id => call('GET', '/card/payments/' + id);
+export const cardCancel = id => call('POST', '/card/payments/' + id + '/cancel');
+export const cardSale = sale => call('POST', '/card/sales', sale);

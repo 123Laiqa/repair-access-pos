@@ -35,6 +35,9 @@ final class RaPlatformAccounts
             'manage_route' => 'ra.admin.image-storage', 'fields' => []],
         'google_signin' => ['name' => 'Google sign-in app (Drive, Sheets, Picker)', 'priority' => 7, 'why' => 'Shops connect their Google Drive; reports are kept in the Repair Access Google account.',
             'fields' => ['client_id' => ['OAuth client ID', 'plain'], 'project_number' => ['Cloud project number', 'plain'], 'client_secret' => ['OAuth client secret', 'secret'], 'picker_api_key' => ['Picker API key', 'secret']]],
+        'expo' => ['name' => 'Expo (phone app builds and push alerts)', 'priority' => 8,
+            'why' => 'Push alerts to the admin phone app on Android and iPhone. The project ID is on the project\'s page at expo.dev.',
+            'fields' => ['project_id' => ['Expo project ID', 'plain'], 'access_token' => ['Push access token (optional, if push security is on)', 'secret']]],
         // Other accounts that run through Repair Access (resell section).
         'twilio' => ['name' => 'Twilio SMS', 'priority' => 20, 'why' => 'Text messages for shops that switch on SMS.',
             'fields' => ['account_sid' => ['Account SID', 'plain'], 'from' => ['Sender (number or name)', 'plain'], 'auth_token' => ['Auth token', 'secret']]],

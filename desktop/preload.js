@@ -6,5 +6,15 @@ if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('till', {
     status: call('status'), setup: call('setup'), claim: call('claim'), staff: call('staff'), signIn: call('signIn'), signOut: call('signOut'),
     catalogue: call('catalogue'), sale: call('sale'), repair: call('repair'), history: call('history'), sync: call('sync'), openPos: call('openPos'),
+    printers: call('printers'), deviceSettings: call('deviceSettings'), saveDeviceSettings: call('saveDeviceSettings'),
+    testPrint: call('testPrint'), testDrawer: call('testDrawer'),
+  });
+} else {
+  // POS pages from the till's own POS address get two narrow calls: tell the till a sale finished (it then prints
+  // and opens the drawer as set on this computer) and print the label sheet on screen. The main process checks the
+  // page's address again; nothing else of the computer is reachable.
+  contextBridge.exposeInMainWorld('raTill', {
+    saleCompleted: sale => ipcRenderer.invoke('device:saleCompleted', sale),
+    printLabels: () => ipcRenderer.invoke('device:printLabels'),
   });
 }

@@ -8,6 +8,7 @@ import { c, card, money } from './src/theme';
 import { Button, Eyebrow, Field, H1, H2, Muted, Notice, Pill, statusTone } from './src/ui';
 import StockScreen from './src/StockScreen';
 import SellScreen from './src/SellScreen';
+import PrintersScreen from './src/PrintersScreen';
 import * as push from './src/push';
 import * as offline from './src/offline';
 
@@ -113,7 +114,7 @@ function Main({ ctx, setCtx, onSignOut }) {
   const repairsOn = ctx.features.includes('retail-repairs');
   const tabs = TABS.filter(([k]) => (k !== 'repairs' || repairsOn) && (k !== 'sell' || SELLERS.includes(ctx.user.role)));
   // Push alerts and any cash sales kept offline: both quietly do nothing while their server switch is off.
-  useEffect(() => { push.register(); offline.syncAll().catch(() => {}); }, []);
+  useEffect(() => { push.register(ctx.app && ctx.app.push_project_id); offline.syncAll().catch(() => {}); }, [ctx.app && ctx.app.push_project_id]);
   const branch = ctx.branches.find(b => b.id === ctx.active_branch_id);
   const handle = e => { if (e.status === 401 || e.status === 423) onSignOut(); };
   return (
@@ -126,8 +127,8 @@ function Main({ ctx, setCtx, onSignOut }) {
         {openRepair ? <RepairDetail id={openRepair} onBack={() => setOpenRepair(null)} onError={handle} />
           : tab === 'home' ? <Home ctx={ctx} onError={handle} go={t => setTab(t)} />
           : tab === 'repairs' ? <Repairs onOpen={setOpenRepair} onError={handle} />
-          : tab === 'sell' ? <SellScreen onError={handle} />
-          : tab === 'stock' ? <StockScreen onError={handle} canPhoto={['owner', 'manager'].includes(ctx.user.role)} />
+          : tab === 'sell' ? <SellScreen onError={handle} canPrint={!!(ctx.app && ctx.app.printing)} canCard={!!(ctx.app && ctx.app.card_payments)} shopName={ctx.shop.name} />
+          : tab === 'stock' ? <StockScreen onError={handle} canPhoto={['owner', 'manager'].includes(ctx.user.role)} canPrint={!!(ctx.app && ctx.app.printing)} />
           : <Account ctx={ctx} setCtx={setCtx} onSignOut={onSignOut} />}
       </View>
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderColor: c.stroke, paddingBottom: 4 }}>
@@ -261,6 +262,7 @@ function Account({ ctx, setCtx, onSignOut }) {
         {ctx.branches.map(b => <Pressable key={b.id} onPress={async () => { try { setCtx(await api.chooseBranch(b.id)); } catch (e) { setErr(e.message); } }} style={{ paddingVertical: 11, flexDirection: 'row', justifyContent: 'space-between' }}>
           <Text style={{ color: c.dark, fontWeight: b.id === ctx.active_branch_id ? '800' : '500' }}>{b.name}</Text>{b.id === ctx.active_branch_id ? <Pill text="Current" tone="ok" /> : null}</Pressable>)}
       </View> : null}
+      {ctx.app && ctx.app.printing ? <PrintersScreen shopName={ctx.shop.name} /> : null}
       <View style={card}><H2>Signed-in phones</H2>
         {data && data.sessions.map(s => <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8 }}>
           <View><Text style={{ color: c.dark, fontWeight: '700' }}>{s.device}{s.id === data.current_session_id ? ' (this phone)' : ''}</Text><Muted>{s.platform === 'ios' ? 'iPhone' : 'Android'}</Muted></View>

@@ -20,7 +20,15 @@ final class RaMobilePush
 
     public static function enabled(): bool
     {
-        return (bool) config('ra_mobile_staff.enabled') && (bool) config('ra_mobile_staff.push') && Schema::hasTable('ra_mobile_push_tokens');
+        return (bool) config('ra_mobile_staff.enabled') && (bool) config('ra_mobile_staff.push') && Schema::hasTable('ra_mobile_push_tokens')
+            && self::projectId() !== null;
+    }
+
+    /** The Expo project the phone app registers its push tokens with, entered in Super Admin → Accounts. */
+    public static function projectId(): ?string
+    {
+        $id = trim((string) (RaPlatformAccounts::get('expo', 'project_id') ?? ''));
+        return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) ? strtolower($id) : null;
     }
 
     public static function register(User $u, string $token, string $platform): void
@@ -79,7 +87,8 @@ final class RaMobilePush
             if (!$tokens) continue;
             $messages = array_map(fn ($t) => ['to' => $t, 'title' => $e['title'], 'body' => mb_substr($e['body'], 0, 178), 'data' => $e['data'] + ['kind' => $e['kind']], 'sound' => 'default', 'channelId' => 'shop-alerts', 'priority' => 'high'], $tokens);
             foreach (array_chunk($messages, 100) as $chunk) {
-                $r = Http::timeout(15)->acceptJson()->post(self::URL, $chunk);
+                $token = RaPlatformAccounts::get('expo', 'access_token');
+                $r = Http::timeout(15)->acceptJson()->when($token, fn ($h) => $h->withToken((string) $token))->post(self::URL, $chunk);
                 // A phone that uninstalled the app answers DeviceNotRegistered: forget its token.
                 foreach ((array) $r->json('data') as $i => $res) {
                     if (($res['details']['error'] ?? null) === 'DeviceNotRegistered') DB::table('ra_mobile_push_tokens')->where('token', $chunk[$i]['to'] ?? '')->delete();

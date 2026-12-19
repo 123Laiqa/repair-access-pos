@@ -21,6 +21,7 @@
 <p class="tiny">Paired reader: {{ $s['reader_id'] ?: 'none yet' }}</p>
 @elseif($t->provider==='stripe')
 <div class="field"><label>Stripe reader ID (tmr_…)</label><input name="terminal_id" value="{{ $s['terminal_id'] }}" maxlength="64"></div>
+@if(config('ra_mobile_staff.card_payments'))<div class="field"><label>Stripe location ID for phones (tml_…, optional)</label><input name="location_id" value="{{ $s['location_id'] ?? '' }}" maxlength="64"></div>@endif
 <div class="field"><label>Stripe secret or restricted key (leave blank to keep {{ $s['api_key'] }})</label><input name="api_key" type="password" autocomplete="off"></div>
 <p class="tiny">{{ ($s['sandbox'] ?? false) ? 'Test key: no real cards are charged.' : 'Live key: real cards are charged to your own Stripe account.' }}</p>
 @elseif($t->provider==='square')
@@ -72,6 +73,7 @@
 <div class="field" data-for="dojo" hidden><label>Dojo terminal ID</label><input name="terminal_id" maxlength="64" placeholder="Save, then use Test connection to list terminals" disabled></div>
 <div class="field" data-for="stripe" hidden><label>Stripe secret or restricted key</label><input name="api_key" type="password" autocomplete="off" disabled></div>
 <div class="field" data-for="stripe" hidden><label>Stripe reader ID (tmr_…)</label><input name="terminal_id" maxlength="64" placeholder="Save, then use Test connection to list readers" disabled></div>
+@if(config('ra_mobile_staff.card_payments'))<div class="field" data-for="stripe" hidden><label>Stripe location ID for phones (tml_…, optional)</label><input name="location_id" maxlength="64" placeholder="Needed for card readers and Tap to Pay in the phone app" disabled></div>@endif
 @if(isset($providers['square']))<div class="field" data-for="square" hidden><label>Square access token</label><input name="api_key" type="password" autocomplete="off" disabled></div>
 <div class="field" data-for="square" hidden><label>Square Terminal device ID</label><input name="terminal_id" maxlength="64" placeholder="Save, then use Test connection to list Terminals" disabled></div>@endif
 <div class="field" data-for="worldpay" hidden><label>Worldpay paypoint reference</label><input name="paypoint_ref" maxlength="20"></div>

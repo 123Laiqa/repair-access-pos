@@ -7,7 +7,7 @@
 @if(session('status'))<div class="alert success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="alert error">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 <div class="card"><form method="GET" class="actions"><input name="q" type="search" value="{{ $q }}" placeholder="SKU, barcode or product name" aria-label="Find products"><button class="btn soft">Find</button></form></div>
-<form method="POST" action="{{ route('ra.labels.print') }}" target="_blank">@csrf
+<form method="POST" action="{{ route('ra.labels.print') }}" target="_blank" id="ra-labels-form">@csrf
 @if($products->isNotEmpty())<div class="card"><table class="table"><thead><tr><th>Product</th><th>SKU</th><th>Price</th><th>Copies</th></tr></thead><tbody>
 @foreach($products as $p)<tr><td>{{ $p->name }}</td><td>{{ $p->sku }}</td><td>£{{ number_format($p->price_pence/100,2) }}</td>
 <td><input type="number" name="copies[{{ $p->id }}]" min="0" max="200" value="0" style="width:80px" aria-label="Copies of {{ $p->name }}"></td></tr>@endforeach</tbody></table></div>
@@ -37,4 +37,5 @@
 <div class="field"><label>A4 only: gaps between labels (mm)</label><input type="number" name="gapx_mm" min="0" max="20" step="0.1" value="0" style="width:80px" aria-label="Gap across"> <input type="number" name="gapy_mm" min="0" max="20" step="0.1" value="0" style="width:80px" aria-label="Gap down"></div>
 <button class="btn primary" type="submit">Save label size</button></form></div>
 @endif
+@if(config('ra_desktop_devices.printing'))<script>if (window.raTill) document.getElementById('ra-labels-form').removeAttribute('target'); {{-- the desktop till opens the sheet in place --}}</script>@endif
 @endsection
