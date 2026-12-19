@@ -16,6 +16,10 @@
 <div class="form-grid">
 <div class="field"><label for="customer-name">Name *</label><input id="customer-name" name="name" value="{{ old('name', $customer->name) }}" maxlength="160" required></div>
 <div class="field"><label for="customer-phone">Telephone</label><input id="customer-phone" name="phone" value="{{ old('phone', $customer->phone) }}" maxlength="40"></div>
+@if(\App\Services\RaCustomerRecords::numbersEnabled())
+<div class="field"><label for="customer-mobile">Mobile (for texts)</label><input id="customer-mobile" name="mobile" value="{{ old('mobile', $customer->mobile ?? '') }}" maxlength="40" inputmode="tel"></div>
+<div class="field"><label for="customer-whatsapp">WhatsApp number (if different)</label><input id="customer-whatsapp" name="whatsapp" value="{{ old('whatsapp', $customer->whatsapp ?? '') }}" maxlength="40" inputmode="tel"><p class="tiny">Leave blank to use the mobile, or the telephone if there's no mobile.</p></div>
+@endif
 <div class="field"><label for="customer-email">Email</label><input id="customer-email" name="email" type="email" value="{{ old('email', $customer->email) }}" maxlength="255"></div>
 <div class="field"><label for="customer-address">Address (optional)</label><textarea id="customer-address" name="address" maxlength="2000" rows="3">{{ old('address', $customer->address) }}</textarea></div>
 <div class="field"><label for="customer-notes">Notes</label><textarea id="customer-notes" name="notes" maxlength="2000" rows="3">{{ old('notes', $customer->notes) }}</textarea></div>
@@ -33,6 +37,7 @@
 @foreach($matches as $match)<tr><td><a href="{{ route('ra.customer-records.show', $match['customer']->id) }}">{{ $match['customer']->name }} · #{{ $match['customer']->id }}</a></td><td>{{ $match['customer']->phone ?: '—' }}<br>{{ $match['customer']->email ?: '—' }}</td><td>{{ implode(' and ', $match['fields']) }}</td></tr>@endforeach
 </tbody></table></div>{{ $matches->fragment('customer-matches')->links() }}</section>
 @endif
+<section class="card" id="marketing-summary"><h2>Marketing at a glance</h2><p>@foreach($choices as $channel => $choice)<span class="badge">{{ str_replace('Marketing ', '', $choice['label']) }}: {{ $choice['decision'] === 'granted' ? 'On' : 'Off' }}</span> @endforeach</p><p class="tiny">To switch a channel on or off, record the customer's choice below. Repair updates, receipts and reminders are not affected.</p></section>
 <section class="card"><h2>Optional marketing choices</h2><p>Record only a choice the customer has explicitly made, with how it was received and what they agreed to. Creating a customer never opts them in.</p><p>These choices do not send messages. Receipt/order messages and existing repair-status email choices are managed separately.</p>
 @if(in_array(auth()->user()->ra_role, ['owner', 'manager'], true))<a href="{{ route('ra.repair_email.index') }}">Manage existing repair-status email choices</a>@endif
 </section>

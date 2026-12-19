@@ -16,5 +16,11 @@ interface WhatsAppSender
      */
     public function sendText(string $toE164, string $body): array;
 
+    /**
+     * Send a named Meta-approved template (for example a marketing offer) with its body values in order.
+     * @return array{ok: bool, id: ?string, error: ?string}
+     */
+    public function sendNamedTemplate(string $toE164, string $template, array $values): array;
+
     public function name(): string;
 }

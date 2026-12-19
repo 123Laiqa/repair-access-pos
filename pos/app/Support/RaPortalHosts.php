@@ -59,7 +59,7 @@ final class RaPortalHosts
      */
     public static function customerLinkPath(Request $request): bool
     {
-        return $request->is('newsletter/unsubscribe/*', 'trade-invite/*', 'giveaway/*');
+        return $request->is('newsletter/unsubscribe/*', 'trade-invite/*', 'giveaway/*', 'marketing/stop/*');
     }
 
     public static function accountPagesOnPortalHosts(): bool

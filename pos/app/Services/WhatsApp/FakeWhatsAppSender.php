@@ -22,5 +22,12 @@ final class FakeWhatsAppSender implements WhatsAppSender
         return ['ok' => true, 'id' => 'wamid.FAKE'.count(self::$sent), 'error' => null];
     }
 
+    public function sendNamedTemplate(string $toE164, string $template, array $values): array
+    {
+        if (self::$fail) return ['ok' => false, 'id' => null, 'error' => 'Simulated: not a WhatsApp number'];
+        self::$sent[] = ['to' => $toE164, 'template' => $template, 'values' => $values];
+        return ['ok' => true, 'id' => 'wamid.FAKE'.count(self::$sent), 'error' => null];
+    }
+
     public function name(): string { return 'wa-fake'; }
 }

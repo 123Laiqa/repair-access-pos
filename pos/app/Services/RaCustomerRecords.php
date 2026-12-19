@@ -22,7 +22,53 @@ final class RaCustomerRecords
     public const CHANNELS = [
         'marketing_email' => ['label' => 'Marketing email', 'field' => 'email'],
         'marketing_sms' => ['label' => 'Marketing text messages (SMS)', 'field' => 'phone'],
+        // One-go list 4b: the WhatsApp number if it differs, otherwise the mobile, otherwise the telephone.
+        'marketing_whatsapp' => ['label' => 'Marketing WhatsApp messages', 'field' => 'whatsapp'],
     ];
+    /** Short names used in stop links and the till tick box. */
+    public const SHORT = ['whatsapp' => 'marketing_whatsapp', 'sms' => 'marketing_sms', 'email' => 'marketing_email'];
+
+    /** The separate mobile and WhatsApp number columns exist (migration run). */
+    public static function numbersAvailable(): bool
+    {
+        return Schema::hasTable('ra_customers') && Schema::hasColumn('ra_customers', 'whatsapp');
+    }
+
+    /** Staff see and edit the mobile and WhatsApp fields only while RA_CUSTOMER_NUMBERS is on. */
+    public static function numbersEnabled(): bool
+    {
+        return (bool) config('ra_whatsapp.customer_numbers') && self::numbersAvailable();
+    }
+
+    private static function fields(): array
+    {
+        return self::numbersAvailable() ? array_merge(self::FIELDS, ['mobile', 'whatsapp']) : self::FIELDS;
+    }
+
+    /** Marketing channels shown and accepted. WhatsApp appears once the opt-in or promotions switch is on. */
+    public static function channels(): array
+    {
+        $on = config('ra_marketing_consent.counter_optin') || config('ra_whatsapp.promos');
+        return $on ? self::CHANNELS : array_diff_key(self::CHANNELS, ['marketing_whatsapp' => 1]);
+    }
+
+    /** The contact a channel uses: SMS prefers the mobile, WhatsApp prefers its own number, then the mobile. */
+    public static function contactRaw(array|object $customer, string $channel): ?string
+    {
+        $c = (array) $customer;
+        $pick = fn (string ...$f) => collect($f)->map(fn ($k) => trim((string) ($c[$k] ?? '')))->first(fn ($v) => $v !== '') ?: null;
+        return match ($channel) {
+            'marketing_email' => $pick('email'),
+            'marketing_sms' => $pick('mobile', 'phone'),
+            'marketing_whatsapp' => $pick('whatsapp', 'mobile', 'phone'),
+            default => null,
+        };
+    }
+
+    private function contactOf(array|object $customer, string $channel): ?string
+    {
+        return $this->normalizeContact(self::CHANNELS[$channel]['field'] === 'email' ? 'email' : 'phone', self::contactRaw($customer, $channel));
+    }
     public const DECISIONS = ['granted' => 'Agreed', 'declined' => 'Declined', 'withdrawn' => 'Withdrawn'];
     public const METHODS = ['in_person' => 'In person', 'telephone' => 'Telephone', 'written' => 'Written confirmation'];
     /** Sources staff may choose when they know how the customer first found the shop. */
@@ -86,7 +132,7 @@ final class RaCustomerRecords
     public function customerVersion(object $customer): string
     {
         $values = ['id' => (int) $customer->id, 'shop' => (int) $customer->ra_shop_id];
-        foreach (self::FIELDS as $field) $values[$field] = $customer->{$field} ?? null;
+        foreach (self::fields() as $field) $values[$field] = $customer->{$field} ?? null;
         return $this->hash($values);
     }
 
@@ -97,15 +143,16 @@ final class RaCustomerRecords
 
     private function validatedData(array $data): array
     {
-        $data = array_intersect_key($data, array_flip(self::FIELDS));
-        foreach (['name', 'phone', 'email'] as $field) {
+        $data = array_intersect_key($data, array_flip(self::numbersEnabled() ? self::fields() : self::FIELDS));
+        foreach (['name', 'phone', 'email', 'mobile', 'whatsapp'] as $field) {
             if (isset($data[$field]) && is_string($data[$field])) $data[$field] = trim($data[$field]);
-            if (in_array($field, ['phone', 'email'], true) && ($data[$field] ?? null) === '') $data[$field] = null;
+            if (in_array($field, ['phone', 'email', 'mobile', 'whatsapp'], true) && ($data[$field] ?? null) === '') $data[$field] = null;
         }
         return Validator::make($data, [
             'name' => 'required|string|max:160', 'phone' => 'nullable|string|max:40',
             'email' => 'nullable|email:rfc|max:255', 'notes' => 'nullable|string|max:2000',
             'address' => 'nullable|string|max:2000',
+            'mobile' => 'nullable|string|max:40', 'whatsapp' => 'nullable|string|max:40',
         ])->validate();
     }
 
@@ -125,7 +172,8 @@ final class RaCustomerRecords
     {
         $query = DB::table('ra_customers')->where('ra_shop_id', $shop)->orderBy('id')
             ->select(array_merge(['id', 'ra_shop_id', 'name', 'phone', 'email', 'notes', 'address', 'created_at', 'updated_at'],
-                self::sourcesAvailable() ? ['first_source', 'first_source_recorded_at'] : []));
+                self::sourcesAvailable() ? ['first_source', 'first_source_recorded_at'] : [],
+                self::numbersAvailable() ? ['mobile', 'whatsapp'] : []));
         if ($lock) $query->lockForUpdate();
         return $query->get();
     }
@@ -133,7 +181,7 @@ final class RaCustomerRecords
     private function proposed(?object $customer, array $data): array
     {
         $proposed = [];
-        foreach (self::FIELDS as $field) $proposed[$field] = array_key_exists($field, $data)
+        foreach (self::fields() as $field) $proposed[$field] = array_key_exists($field, $data)
             ? $data[$field] : ($customer->{$field} ?? null);
         return $proposed;
     }
@@ -318,9 +366,8 @@ final class RaCustomerRecords
             ]);
             if ($customer) {
                 foreach (self::CHANNELS as $channel => $definition) {
-                    $field = $definition['field'];
-                    $old = $this->normalizeContact($field, $before[$field]);
-                    $new = $this->normalizeContact($field, $proposed[$field]);
+                    $old = $this->contactOf($before, $channel);
+                    $new = $this->contactOf($proposed, $channel);
                     if ($old === $new) continue;
                     $previous = $this->latestChoice($shop, $id, $channel, true);
                     if (!$previous) continue; // A legacy unknown choice stays unknown without invented evidence.
@@ -338,15 +385,20 @@ final class RaCustomerRecords
 
     private function append(Request $request, int $shop, int $customer, string $key, string $hash, array $data): int
     {
+        return $this->appendAs($request->user()->id, (string) $request->user()->name, $shop, $customer, $key, $hash, $data);
+    }
+
+    private function appendAs(?int $actorId, string $actorName, int $shop, int $customer, string $key, string $hash, array $data): int
+    {
         $id = (int) DB::table('ra_customer_record_events')->insertGetId(array_merge([
-            'ra_shop_id' => $shop, 'ra_customer_id' => $customer, 'actor_id' => $request->user()->id,
-            'actor_name' => $request->user()->name, 'request_key' => $key, 'request_hash' => $hash,
+            'ra_shop_id' => $shop, 'ra_customer_id' => $customer, 'actor_id' => $actorId,
+            'actor_name' => $actorName, 'request_key' => $key, 'request_hash' => $hash,
             'channel' => null, 'decision' => null, 'contact_value' => null,
             'evidence_method' => null, 'purpose_statement' => null, 'reason' => null,
             'created_at' => now(),
         ], $data, ['details' => json_encode($data['details'], JSON_THROW_ON_ERROR)]));
         DB::table('ra_audit_logs')->insert([
-            'actor_id' => $request->user()->id, 'ra_shop_id' => $shop, 'action' => $data['event'],
+            'actor_id' => $actorId, 'ra_shop_id' => $shop, 'action' => $data['event'],
             'details' => json_encode(['customer_id' => $customer, 'customer_event_id' => $id,
                 'channel' => $data['channel'] ?? null, 'decision' => $data['decision'] ?? null], JSON_THROW_ON_ERROR),
             'created_at' => now(), 'updated_at' => now(),
@@ -364,9 +416,7 @@ final class RaCustomerRecords
 
     private function choiceVersion(object $customer, string $channel, ?object $event): string
     {
-        return $this->hash([(int) $customer->id, $channel,
-            $this->normalizeContact(self::CHANNELS[$channel]['field'], $customer->{self::CHANNELS[$channel]['field']}),
-            $event ? (int) $event->id : null]);
+        return $this->hash([(int) $customer->id, $channel, $this->contactOf($customer, $channel), $event ? (int) $event->id : null]);
     }
 
     /** Correlated with the outer ra_customers row in both directory and customer detail. */
@@ -393,9 +443,9 @@ final class RaCustomerRecords
         $customer = $customers->firstWhere('id', $id);
         abort_unless($customer, 404);
         $choices = [];
-        foreach (self::CHANNELS as $channel => $definition) {
+        foreach (self::channels() as $channel => $definition) {
             $event = $this->latestChoice($shop, $id, $channel);
-            $contact = $this->normalizeContact($definition['field'], $customer->{$definition['field']});
+            $contact = $this->contactOf($customer, $channel);
             $decision = $event && $event->contact_value === $contact ? $event->decision : 'unknown';
             $choices[$channel] = $definition + ['contact' => $contact, 'event' => $event,
                 'decision' => $decision, 'label_status' => self::DECISIONS[$decision] ?? 'Not recorded / unknown',
@@ -417,7 +467,7 @@ final class RaCustomerRecords
     {
         $shop = $this->scope($request);
         $data = $request->validate([
-            'customer_request_key' => 'required|uuid', 'channel' => ['required', Rule::in(array_keys(self::CHANNELS))],
+            'customer_request_key' => 'required|uuid', 'channel' => ['required', Rule::in(array_keys(self::channels()))],
             'decision' => ['required', Rule::in(array_keys(self::DECISIONS))],
             'choice_version' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
             'evidence_method' => ['required', Rule::in(array_keys(self::METHODS))],
@@ -442,8 +492,8 @@ final class RaCustomerRecords
             if (!hash_equals($this->choiceVersion($customer, $data['channel'], $previous), $data['choice_version'])) {
                 throw ValidationException::withMessages(['choice_version' => 'The contact details or recorded choice changed. Reload the record before saving this choice.']);
             }
-            $field = self::CHANNELS[$data['channel']]['field'];
-            $contact = $this->normalizeContact($field, $customer->{$field});
+            $field = self::CHANNELS[$data['channel']]['field'] === 'email' ? 'email' : 'phone';
+            $contact = $this->contactOf($customer, $data['channel']);
             if ($data['decision'] === 'granted') {
                 $rule = $field === 'email' ? 'required|email:rfc|max:255' : ['required', 'regex:/^\+?[0-9]{5,20}$/D'];
                 Validator::make(['contact' => $contact], ['contact' => $rule], [
@@ -460,5 +510,89 @@ final class RaCustomerRecords
             ]);
             return ['event_id' => $event, 'replayed' => false];
         }, 3);
+    }
+
+    /**
+     * The contact to use for marketing on a channel, or null. Only an "Agreed" choice recorded for the customer's
+     * current contact counts; a later withdrawal, a changed number or no record at all means no marketing.
+     */
+    public function marketingContact(int $shop, int $customer, string $channel): ?string
+    {
+        if (!isset(self::CHANNELS[$channel])) return null;
+        $row = DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->whereNull('erased_at')->first();
+        if (!$row) return null;
+        $contact = $this->contactOf($row, $channel);
+        $event = $this->latestChoice($shop, $customer, $channel);
+        return $contact && $event && $event->decision === 'granted' && $event->contact_value === $contact ? $contact : null;
+    }
+
+    /** True while the unticked marketing box is offered at the till and repair booking. */
+    public static function counterOptInEnabled(): bool
+    {
+        return (bool) config('ra_marketing_consent.counter_optin') && Schema::hasTable('ra_customer_record_events');
+    }
+
+    /**
+     * The customer ticked the marketing box at the till or booking. Records agreement for each channel where the
+     * customer has given a contact and is not already agreed. Returns the channels recorded.
+     */
+    public function counterOptIn(Request $request, int $shop, int $customer, string $where, ?string $reference = null): array
+    {
+        if (!self::counterOptInEnabled()) return [];
+        $wording = (string) config('ra_marketing_consent.wording');
+        return DB::transaction(function () use ($request, $shop, $customer, $where, $reference, $wording) {
+            $this->lockShop($shop);
+            $row = DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->whereNull('erased_at')->lockForUpdate()->first();
+            if (!$row || (Schema::hasTable('ra_counter_walk_in_customers')
+                && DB::table('ra_counter_walk_in_customers')->where('ra_shop_id', $shop)->where('ra_customer_id', $customer)->exists())) return [];
+            $done = [];
+            foreach (array_keys(self::channels()) as $channel) {
+                $contact = $this->contactOf($row, $channel);
+                if (!$contact) continue;
+                $previous = $this->latestChoice($shop, $customer, $channel, true);
+                if ($previous && $previous->decision === 'granted' && $previous->contact_value === $contact) continue;
+                $key = (string) Str::uuid();
+                $this->append($request, $shop, $customer, $key, $this->hash([$key, $channel]), [
+                    'event' => 'customer.marketing_choice_recorded', 'channel' => $channel, 'decision' => 'granted',
+                    'contact_value' => $contact, 'evidence_method' => 'in_person', 'purpose_statement' => $wording,
+                    'reason' => 'Customer ticked the marketing box at the '.$where.($reference ? ' ('.$reference.')' : '').'.',
+                    'details' => ['source' => 'counter_tick_box', 'where' => $where, 'previous_event_id' => $previous ? (int) $previous->id : null],
+                ]);
+                $done[] = $channel;
+            }
+            return $done;
+        }, 3);
+    }
+
+    /** Customer stopped marketing on a channel (stop link or STOP reply). Service messages are not affected. */
+    public function withdrawMarketing(int $shop, int $customer, string $channel, string $via): bool
+    {
+        if (!isset(self::CHANNELS[$channel])) return false;
+        return DB::transaction(function () use ($shop, $customer, $channel, $via) {
+            $this->lockShop($shop);
+            $row = DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->lockForUpdate()->first();
+            if (!$row) return false;
+            $previous = $this->latestChoice($shop, $customer, $channel, true);
+            if (!$previous || $previous->decision !== 'granted') return false;
+            $key = (string) Str::uuid();
+            $this->appendAs(null, 'Customer', $shop, $customer, $key, $this->hash([$key, $channel, $via]), [
+                'event' => 'customer.marketing_choice_recorded', 'channel' => $channel, 'decision' => 'withdrawn',
+                'contact_value' => $this->contactOf($row, $channel), 'evidence_method' => 'written',
+                'reason' => $via === 'whatsapp_stop' ? 'Customer replied STOP on WhatsApp.' : 'Customer used the stop link in a marketing message.',
+                'details' => ['source' => $via, 'previous_event_id' => (int) $previous->id],
+            ]);
+            return true;
+        }, 3);
+    }
+
+    /** Signed, never-expiring stop link for one customer and channel. */
+    public static function stopUrl(int $shop, int $customer, string $short): string
+    {
+        return route('ra.marketing.stop', ['customer' => $customer, 'channel' => $short, 'sig' => self::stopSig($shop, $customer, $short)]);
+    }
+
+    public static function stopSig(int $shop, int $customer, string $short): string
+    {
+        return substr(hash_hmac('sha256', "marketing-stop|{$shop}|{$customer}|{$short}", (string) config('app.key')), 0, 32);
     }
 }

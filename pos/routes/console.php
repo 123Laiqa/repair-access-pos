@@ -353,3 +353,13 @@ if (config('ra_direct_debit.enabled') && config('ra_direct_debit.collections')) 
 if (config('ra_mobile_staff.enabled') && config('ra_mobile_staff.push')) {
     \Illuminate\Support\Facades\Schedule::command('ra:mobile-push')->everyFiveMinutes()->withoutOverlapping(10);
 }
+
+// WhatsApp offers (RA_WHATSAPP_PROMOS, off by default): sends offers the shop owner has approved, in small batches.
+\Illuminate\Support\Facades\Artisan::command('ra:whatsapp-promos', function () {
+    if (!\App\Services\WhatsApp\RaWhatsAppPromos::enabled()) { $this->info('WhatsApp offers are switched off.'); return 0; }
+    $this->info('Sent '.\App\Services\WhatsApp\RaWhatsAppPromos::run()['sent'].' offer message(s).');
+    return 0;
+})->purpose('Send owner-approved WhatsApp offers (only when RA_WHATSAPP_PROMOS is on)');
+if (config('ra_whatsapp.promos') && config('ra_whatsapp.shop_numbers')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:whatsapp-promos')->everyMinute()->withoutOverlapping(10);
+}

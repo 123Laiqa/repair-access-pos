@@ -745,3 +745,23 @@ customers). Rollback: switches off (`switchesundo`).
   - phone previews of themes and email templates;
   - App Store and Play Store submission (held).
 - Rollback: both switches off. To remove the code, redeploy the previous release. Older app builds keep working, because the new endpoints are additive.
+
+### One-go list 4b: WhatsApp additions (19 Dec call) — built, switched off
+- **Customer numbers** (RA_CUSTOMER_NUMBERS, **off**): customers get separate *Mobile* and *WhatsApp number (if different)* fields next to the telephone. Repair updates on WhatsApp go to the WhatsApp number when one is saved. Marketing texts use the mobile, then the telephone. WhatsApp offers use the WhatsApp number, then the mobile, then the telephone. Incoming WhatsApp messages are matched on all three numbers. A customer merge fills these numbers in like the other contact details.
+- **Opt-in for marketing** (RA_MARKETING_OPTIN, **off**):
+  - The till, the advanced repair ticket and fast booking show an **unticked** box with the shop's wording. Ticking it records "Agreed" in the existing append-only consent history for each channel where the customer has a contact (WhatsApp, SMS, email), with the wording, the place and the sale or repair reference. Leaving it unticked records nothing, and walk-in customers are never opted in.
+  - The customer page shows a *Marketing at a glance* line (WhatsApp, SMS and email on or off). The existing per-channel choice forms (now including WhatsApp) switch each channel on or off.
+  - Service messages (repair updates, receipts, reminders) never depend on these choices.
+- **WhatsApp offers: promotions, discounts and giveaways** (RA_WHATSAPP_PROMOS, **off**; POS → WhatsApp offers):
+  - Owners and managers write a draft. **Only the owner can approve**, by ticking to confirm the exact wording and number of customers shown, and each approval sends **once**. If the wording or audience changes after the preview, the approval is refused.
+  - Offers go only to customers whose latest WhatsApp marketing choice is "Agreed" for their current number, never to numbers that replied STOP, and only from the shop's own connected number. Each message counts against its monthly WhatsApp limit.
+  - Messages are sent in batches by `ra:whatsapp-promos`, which is scheduled only while the switch is on. Anyone who stops offers after approval is skipped at send time.
+  - The offer uses a Meta-approved marketing template (`RA_WHATSAPP_PROMO_TEMPLATE`, default `shop_offer`: {{1}} shop, {{2}} offer, {{3}} stop link). **The template still has to be created and approved in Meta.**
+- **Stop and unsubscribe**:
+  - Every offer carries a signed stop link (`/marketing/stop/...`) that records a withdrawal in the consent history. It works without signing in and even if the switch is later turned off.
+  - Meta's "Stop promotions" button or a "STOP OFFERS" reply stops offers only, and repair updates continue.
+  - A plain "STOP" reply keeps its existing meaning (no more WhatsApp messages at all) and now also records the marketing withdrawal.
+- **Coexistence** (RA_WHATSAPP_COEXISTENCE, **off**): the embedded sign-up offers Meta's WhatsApp Business **app** onboarding, so a shop keeps using the Business app on its phone with the same number. Messages the shop sends from the phone (`smb_message_echoes`) appear in the POS conversation. This covers the Business app only, not other providers.
+- **Not built: the WhatsApp numbers in the Soft Access CRM (item 3).** The CRM's source isn't in this repository or any repository this session can reach; earlier CRM work was delivered as patches against it. **Blocked** until the CRM code is available. The POS pieces (per-number sender, inbox, consent, approved offers) are ready to reuse there.
+- Migration `2026_12_19_210000_add_ra_customer_numbers_and_whatsapp_promos`: 2 columns on customers and 2 tables. The recipient log is excluded from customer merges. Tests: RaWhatsAppExtrasTest 3 (64 assertions), with a fake Meta sender. The stop link is served on the staff address like the other public customer links. Full suite 2702 passed.
+- Rollback: switches off. To remove the code, redeploy the previous release. Existing consent records are unchanged.

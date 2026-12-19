@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Services\RaCustomerRecords;
 use App\Services\RaPlatformAccounts;
 use App\Services\RaResell;
 use App\Services\RaSms;
@@ -39,7 +40,9 @@ final class RaWhatsAppNumbers
     {
         $app = RaPlatformAccounts::get('meta', 'app_id');
         $cfg = RaPlatformAccounts::get('meta', 'embedded_signup_config_id');
-        return $app && $cfg ? ['app_id' => $app, 'config_id' => $cfg, 'graph_version' => (string) config('ra_whatsapp.meta.graph_version', 'v21.0')] : null;
+        // Coexistence lets a shop keep using the WhatsApp Business app on its phone with the same number.
+        return $app && $cfg ? ['app_id' => $app, 'config_id' => $cfg, 'graph_version' => (string) config('ra_whatsapp.meta.graph_version', 'v21.0'),
+            'feature_type' => config('ra_whatsapp.coexistence') ? 'whatsapp_business_app_onboarding' : null] : null;
     }
 
     /** Finish embedded sign-up: swap Meta's one-time code for the shop's token, read the number and subscribe for replies. */
@@ -156,13 +159,60 @@ final class RaWhatsAppNumbers
             'name' => $names[$last[$r->last_id]->ra_customer_id] ?? null]);
     }
 
+    /** Customers in a shop whose WhatsApp, mobile or telephone number is this one (WhatsApp number first). */
+    public static function customersByNumber(int $shop, string $phone): array
+    {
+        $tail = '%'.substr($phone, -6);
+        $cols = RaCustomerRecords::numbersAvailable() ? ['whatsapp', 'mobile', 'phone'] : ['phone'];
+        $rows = DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('erased_at')
+            ->where(function ($q) use ($cols, $tail) { foreach ($cols as $c) $q->orWhere($c, 'like', $tail); })
+            ->orderBy('id')->limit(50)->get(array_merge(['id'], $cols));
+        $ids = [];
+        foreach ($cols as $c) foreach ($rows as $r) if (RaSms::e164((string) $r->{$c}) === $phone) $ids[(int) $r->id] = true;
+        return array_keys($ids);
+    }
+
     private static function customer(int $shop, string $phone): ?int
     {
-        $tail = substr($phone, -9);
-        foreach (DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('erased_at')->where('phone', 'like', '%'.substr($tail, -6))->limit(50)->get(['id', 'phone']) as $c) {
-            if (RaSms::e164($c->phone) === $phone) return (int) $c->id;
+        return self::customersByNumber($shop, $phone)[0] ?? null;
+    }
+
+    /**
+     * Where a repair update goes on WhatsApp: the customer's separate WhatsApp number when RA_CUSTOMER_NUMBERS is on
+     * and one is saved, otherwise the number the update was queued for.
+     */
+    public static function destination(object $claim): string
+    {
+        if (!RaCustomerRecords::numbersEnabled() || empty($claim->ra_customer_id)) return $claim->to_e164;
+        $wa = DB::table('ra_customers')->where('id', $claim->ra_customer_id)->where('ra_shop_id', $claim->ra_shop_id)->value('whatsapp');
+        return ($wa && ($e = RaSms::e164((string) $wa))) ? $e : $claim->to_e164;
+    }
+
+    /** STOP on WhatsApp withdraws WhatsApp offers for every customer record with that number. */
+    public static function stopMarketing(string $phone): void
+    {
+        if (!Schema::hasTable('ra_customer_record_events')) return;
+        $shops = DB::table('ra_customer_record_events')->where('channel', 'marketing_whatsapp')->distinct()->pluck('ra_shop_id');
+        foreach ($shops as $shop) foreach (self::customersByNumber((int) $shop, $phone) as $cid) {
+            app(RaCustomerRecords::class)->withdrawMarketing((int) $shop, $cid, 'marketing_whatsapp', 'whatsapp_stop');
         }
-        return null;
+    }
+
+    /**
+     * Coexistence: a message the shop sent from the WhatsApp Business app on its phone, echoed by Meta, is filed in
+     * the POS conversation so staff see the whole thread. Repeats are ignored.
+     */
+    public static function echo(array $value, array $m): void
+    {
+        if (!self::enabled() || !config('ra_whatsapp.coexistence') || !is_string($m['id'] ?? null)) return;
+        $pid = (string) ($value['metadata']['phone_number_id'] ?? '');
+        $shop = DB::table('ra_whatsapp_numbers')->where('phone_number_id', $pid)->value('ra_shop_id');
+        $phone = RaSms::e164('+'.preg_replace('/\D/', '', (string) ($m['to'] ?? '')));
+        if (!$shop || !$phone) return;
+        $body = (string) ($m['text']['body'] ?? '['.($m['type'] ?? 'message').' sent from the WhatsApp Business app]');
+        DB::table('ra_whatsapp_messages')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_customer_id' => self::customer((int) $shop, $phone),
+            'phone_e164' => $phone, 'direction' => 'out', 'body' => mb_substr($body, 0, 4096), 'wa_message_id' => $m['id'], 'status' => 'sent',
+            'created_at' => now(), 'updated_at' => now()]);
     }
 
     private static function audit(int $shop, ?int $actor, string $action, array $details): void
