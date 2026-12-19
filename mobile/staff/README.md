@@ -26,6 +26,12 @@ The token is stored in the Keychain (iOS) or Keystore (Android) via `expo-secure
   - Run `node --test test/escpos.test.mjs` to test the byte formats without a printer.
   - Sending over Bluetooth needs a native build with `react-native-ble-plx` (not in Expo Go or on the web), so `printing.js` is not wired into a screen yet.
   - Brother and DYMO need their own SDKs, and are not covered yet.
+- **Android and iPhone:** every item above is built once in shared code and works on both phones. Checks done on 19 Dec:
+  - `expo export --platform android` and `--platform ios` both compile.
+  - `expo prebuild --platform all` generates both native projects.
+  - iPhone: the camera permission text covers barcode scanning and stock photos; the push entitlement is added; alerts show while the app is open.
+  - Android: alerts use the "Shop alerts" channel (`shop-alerts`), which the server's push messages target. Unused storage, overlay and microphone permissions are blocked.
+  - Both phones still need a store build (EAS) and an Expo project ID before release. Store submission is held.
 - **Not in this batch:** card readers and tap-to-pay in the app (each provider's mobile SDK and account), Windows printing, and themes and email templates as phone previews.
 
 ## API

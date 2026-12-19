@@ -8,6 +8,11 @@ export async function register() {
   if (Platform.OS === 'web') return false;
   let Notifications;
   try { Notifications = require('expo-notifications'); } catch (e) { return false; }
+  // iPhone: show alerts while the app is open too. Android 8+: alerts need a channel, created before asking.
+  Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('shop-alerts', { name: 'Shop alerts', importance: Notifications.AndroidImportance.HIGH });
+  }
   const current = await Notifications.getPermissionsAsync();
   const granted = current.granted || (await Notifications.requestPermissionsAsync()).granted;
   if (!granted) return false;
