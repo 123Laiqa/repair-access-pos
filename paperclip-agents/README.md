@@ -1,6 +1,6 @@
 # Repair Access virtual employees (Paperclip)
 
-Ready to review, 18 Dec 2026 (version 2, after Taswar's call). Not loaded on the VPS. Nothing is live.
+Ready to review, 19 Dec 2026 (version 3: 18 agents after Taswar's calls on 18 and 19 Dec). Not loaded on the VPS. Nothing is live.
 
 | Virtual employee | Does | Approved by |
 |---|---|---|
@@ -20,14 +20,16 @@ Ready to review, 18 Dec 2026 (version 2, after Taswar's call). Not loaded on the
 | Social Media Posting Agent | Post drafts, weekly content plan, hashtags | Shop owner / Taswar |
 | Banner Design Agent | Banner design briefs: sizes, copy, colours, layout | Shop owner / Taswar |
 | Video Editing Agent | Short-video scripts, shot lists, edit lists, captions | Shop owner / Taswar |
+| Commercial Settings Agent | Reads commissions, vouchers, store credit, fees and plan perks; drafts change previews with the working shown | Taswar, in Super Admin |
+| Market and Trend Research Agent | Price readings from approved public sites (robots and terms respected) for price research; banner and video trend ideas from allowed sources only, never scraping Instagram or Facebook | Super Admin / shop owner |
 
-All 16: read-only, drafts only, heartbeats off, £0 budget, 12 to 18 worked examples each (211 in all). Waiting on Taswar: his 20-step Google Ads campaign checklist, and the list of websites for daily price checks.
+All 18: read-only, drafts only, heartbeats off, £0 budget, 12 to 18 worked examples each (241 in all). Waiting on Taswar: his 20-step Google Ads campaign checklist, and the list of websites for daily price checks.
 
 ## Files
 - `HOW-TO-ADD-A-VIRTUAL-EMPLOYEE.md`: Taswar's steps to add or train an employee.
 - `DOT-PACKAGE.md`: what Dot does to load and test it.
 - `company/`: the Paperclip company package (agents, shared rules, POS words, playbooks).
-- `training/`: worked examples per role and `eval-cases.jsonl` (211 cases).
+- `training/`: worked examples per role and `eval-cases.jsonl` (241 cases).
 - `tools/build.py`: rebuilds playbooks and eval cases after you edit training/*.md.
 
 Sources: Dot's handoff (ollama-training/dot-handoff-2026-12-18.md), repair-access-pos main 2823f88, Paperclip docs (docs.paperclip.ing: Agents API, HTTP adapter, skills, export/import, approvals).

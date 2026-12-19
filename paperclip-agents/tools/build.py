@@ -21,6 +21,8 @@ roles = {
  "video-editor": "Use for short-video scripts, shot lists, edit lists and captions.",
  "frontend-dev": "Use for front-end changes to the POS, shop websites and themes, drafted on a branch for review.",
  "backend-dev": "Use for back-end changes (controllers, models, migrations, APIs, tests), drafted on a branch for review.",
+ "commercial-settings": "Use for commissions, vouchers, store credit, fees and plan perks: read the current Super Admin values and draft a change preview for Taswar to approve.",
+ "research-scraper": "Use for price readings from approved public sites and for banner and video trend ideas from allowed sources, never scraping Instagram or Facebook.",
 }
 out = []
 for slug, when in roles.items():

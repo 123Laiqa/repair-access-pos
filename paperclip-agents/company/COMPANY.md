@@ -19,6 +19,7 @@ A Paperclip company of virtual employees for Repair Access (POS for UK phone rep
 ```
 CEO Agent (ceo): stands in when Taswar is away; decisions queue for him
 ├── HR Agent (hr)
+├── Commercial Settings Agent (commercial-settings): commissions, vouchers, fees and plan perks; Taswar approves in Super Admin
 └── CRM Manager Agent (ops-manager): divides tasks, agrees times, tracks the 8-hour shift
     ├── Front Desk Booking Agent (front-desk)
     ├── Repair Status Agent (repair-status)
@@ -27,6 +28,7 @@ CEO Agent (ceo): stands in when Taswar is away; decisions queue for him
     ├── Customer Call Agent (customer-caller): prepares AI-disclosed calls; a person says yes to each call
     ├── Trade Parts Buyer (parts-buyer)
     ├── Daily Price Research Agent (pricing-research)
+    ├── Market and Trend Research Agent (research-scraper): price readings and banner/video trend ideas; no Instagram or Facebook scraping
     ├── Front-end Developer Agent (frontend-dev)
     ├── Back-end Developer Agent (backend-dev)
     └── Google Ads Agent (marketing-ads)
