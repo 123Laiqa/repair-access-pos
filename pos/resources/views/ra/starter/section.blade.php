@@ -6,6 +6,10 @@
 .sm-grid a:hover,.sm-grid a:focus-visible{border-color:#12568d;box-shadow:0 4px 14px #182f4818}.sm-group{margin:22px 0 8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#4c5e6b}</style>
 <div class="pagehead"><div><h1>{{ $title }}</h1><p class="sub">{{ $intro }}</p></div></div>
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
+@if($section === 'trade' && in_array(auth()->user()->ra_role, ['owner', 'manager'], true) && \Illuminate\Support\Facades\Route::has('ra.trade-invites.index') && \App\Services\RaTradeInvites::enabled() && \App\Services\RaTradeInvites::isTrader((int) auth()->user()->ra_shop_id))
+{{-- Owner, 19 Dec call: an obvious "Invite a shop" button at the top of Trade Orders. --}}
+<div class="actions" data-trade-invite style="margin:0 0 18px;gap:10px;flex-wrap:wrap"><a class="btn" href="{{ route('ra.trade-invites.index') }}#invite">✉ Invite a shop</a></div>
+@endif
 @if($section === 'stock')
 @php $raCat = collect(\App\Services\RaStarterMenus::section(auth()->user(), 'catalogue'))->keyBy('path'); @endphp
 @if($raCat->isNotEmpty())

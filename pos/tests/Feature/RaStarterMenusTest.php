@@ -145,4 +145,23 @@ class RaStarterMenusTest extends TestCase
         $this->actingAs($owner)->get('/pos/products/bulk?q=nothing-like-this')->assertOk()->assertSee('No products match.');
         $this->actingAs($cashier)->get('/pos/products/bulk')->assertForbidden();
     }
+
+    public function test_19_dec_call_retail_shop_switched_to_trade_sees_invite_a_shop_and_undo_puts_it_back(): void
+    {
+        [$shop, $owner, $cashier] = $this->shop('Parts Supplier', 'retail', true);
+        config(['ra_trade_invites.enabled' => true]);
+        $this->assertNotContains('Trade Orders', array_column(RaStarterMenus::topItems($owner, false), 'label'));
+        $this->assertStringContainsString('Preview only', implode("\n", \App\Console\Commands\RaShopTradeMode::change($shop, false)));
+        $this->assertSame('retail', DB::table('ra_shops')->where('id', $shop)->value('business_mode'));
+
+        $this->assertStringContainsString('APPLIED', implode("\n", \App\Console\Commands\RaShopTradeMode::change($shop, true)));
+        $this->assertSame(['both', 'starter_both'], array_values((array) DB::table('ra_shops')->where('id', $shop)->first(['business_mode', 'menu_style'])));
+        $this->assertContains('Trade Orders', array_column(RaStarterMenus::topItems($owner->fresh(), false), 'label'));
+        $this->actingAs($owner->fresh())->get('/pos/menu/trade')->assertOk()->assertSee('data-trade-invite', false)->assertSee('Invite a shop');
+        $this->actingAs($owner->fresh())->get('/pos/invited-shops')->assertOk()->assertSee('id="invite"', false);
+        $this->actingAs($cashier->fresh())->get('/pos/invited-shops')->assertStatus(403);
+
+        $this->assertStringContainsString('UNDONE', implode("\n", \App\Console\Commands\RaShopTradeMode::change($shop, false, true)));
+        $this->assertSame(['retail', 'starter_retail'], array_values((array) DB::table('ra_shops')->where('id', $shop)->first(['business_mode', 'menu_style'])));
+    }
 }
