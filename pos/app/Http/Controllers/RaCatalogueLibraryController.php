@@ -18,6 +18,13 @@ class RaCatalogueLibraryController extends Controller {
   $on=$r->boolean('enabled');DB::table('ra_shops')->where('id',$shop)->update(['catalogue_series_enabled'=>$on]);
   if(\Illuminate\Support\Facades\Schema::hasTable('ra_audit_logs'))DB::table('ra_audit_logs')->insert(['ra_shop_id'=>$shop,'actor_id'=>$r->user()->id,'action'=>'catalogue.series_'.($on?'on':'off'),'created_at'=>now(),'updated_at'=>now()]);
   return redirect()->route('ra.catalog2.library')->with('message','Series step turned '.($on?'on':'off').'.');}
+ /** 'brand' when the shop puts Brand before Device type; otherwise 'type' (the default for every shop). */
+ public static function brandFirst(int $shop): bool { return \Illuminate\Support\Facades\Schema::hasColumn('ra_shops','catalogue_level_order') && DB::table('ra_shops')->where('id',$shop)->value('catalogue_level_order')==='brand'; }
+ public function orderSetting(Request $r){$shop=$this->shop($r,true);abort_unless(in_array($r->user()->ra_role,['owner','manager'],true),403);abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('ra_shops','catalogue_level_order'),404);
+  $first=$r->validate(['first'=>'required|in:type,brand'])['first'];DB::table('ra_shops')->where('id',$shop)->update(['catalogue_level_order'=>$first==='brand'?'brand':null]);
+  if(\Illuminate\Support\Facades\Schema::hasTable('ra_audit_logs'))DB::table('ra_audit_logs')->insert(['ra_shop_id'=>$shop,'actor_id'=>$r->user()->id,'action'=>'catalogue.order_'.$first.'_first','created_at'=>now(),'updated_at'=>now()]);
+  if($r->expectsJson())return response()->json(['ok'=>true,'first'=>$first]);
+  return redirect()->route('ra.catalog2.library')->with('message',($first==='brand'?'Brand':'Device type').' now comes first.');}
  public function home(Request $r){$this->shop($r);return view('ra.catalog.home');}
  public function library(Request $r){$shop=$this->shop($r);return view('ra.catalog.library',[
   'types'=>DB::table('ra_device_types')->where('ra_shop_id',$shop)->orderBy('name')->get(),
@@ -25,6 +32,7 @@ class RaCatalogueLibraryController extends Controller {
   'masterImages'=>DB::table('ra_master_catalogue')->where('published',true)->whereNotNull('image_url')->get()->keyBy('id'),
   'series'=>self::seriesOn($shop)?DB::table('ra_device_series')->where('ra_shop_id',$shop)->orderBy('name')->get():collect(),
   'useSeries'=>self::seriesOn($shop),
+  'brandFirst'=>self::brandFirst($shop),
   'media'=>DB::table('ra_catalog_media')->where('ra_shop_id',$shop)->get()->keyBy(fn($x)=>$x->entity_type.':'.$x->entity_id),
   'models'=>DB::table('ra_catalog_devices as d')->leftJoin('ra_device_types as t','t.id','=','d.device_type_id')->leftJoin('ra_device_brands as b','b.id','=','d.device_brand_id')->where('d.ra_shop_id',$shop)->select('d.*','t.name as type_name','b.name as brand_name')->orderBy('d.brand')->orderBy('d.model')->get()
  ]);}

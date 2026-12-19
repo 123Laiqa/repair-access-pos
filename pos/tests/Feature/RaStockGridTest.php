@@ -27,7 +27,7 @@ class RaStockGridTest extends TestCase
     }
 
     /** Device type > brand > model and a product linked to that model; returns [productId, modelId, typeId]. */
-    private function product(int $shop, string $sku, string $type, string $brand, string $model, int $pence = 1000, bool $serial = false): array
+    protected function product(int $shop, string $sku, string $type, string $brand, string $model, int $pence = 1000, bool $serial = false): array
     {
         $now = now();
         $t = DB::table('ra_device_types')->where('ra_shop_id', $shop)->where('name', $type)->value('id')
@@ -159,5 +159,39 @@ class RaStockGridTest extends TestCase
         $r = $this->actingAs($owner)->postJson(route('ra.inventory.grid.save'), ['changes' => [['row' => (string) $p, 'col' => "q:$branch", 'value' => '1', 'orig' => '3']]])->assertStatus(422);
         $this->assertStringContainsString('now 8', $r->json('errors.0.message'));
         $this->assertSame(8, (int) DB::table('ra_stocks')->where('ra_product_id', $p)->where('ra_branch_id', $branch)->value('quantity'));
+    }
+
+    public function test_device_type_or_brand_first_is_chosen_per_shop_and_series_defaults_command_is_undoable(): void
+    {
+        [$shop, , $owner, $manager, $cashier] = $this->shop('Order Phones');
+        [$other, , $otherOwner] = $this->shop('Other Phones');
+        $this->product($shop, 'O-1', 'Phone', 'Samsung', 'Galaxy S22');
+        DB::table('ra_shops')->where('id', $other)->update(['catalogue_series_enabled' => true]);
+
+        $page = $this->actingAs($owner)->get(route('ra.catalog2.library'))->assertOk();
+        $page->assertSee('data-level-order', false)->assertSee('data-brand-first="0"', false)->assertSee('Put Brand first')->assertDontSee('id="catalogBrandName"', false);
+        $this->assertTrue(strpos($page->getContent(), 'data-level="type"') < strpos($page->getContent(), 'data-level="brand"'));
+
+        $this->actingAs($cashier)->post(route('ra.catalog2.order.setting'), ['first' => 'brand'])->assertForbidden();
+        $this->actingAs($manager)->postJson(route('ra.catalog2.order.setting'), ['first' => 'brand'])->assertOk()->assertJson(['first' => 'brand']);
+        $page = $this->actingAs($owner)->get(route('ra.catalog2.library'))->assertOk();
+        $page->assertSee('data-brand-first="1"', false)->assertSee('id="catalogBrandName"', false)->assertSee('Put Device type first');
+        $this->assertTrue(strpos($page->getContent(), 'data-level="brand"') < strpos($page->getContent(), 'data-level="type"'));
+        $this->actingAs($otherOwner)->get(route('ra.catalog2.library'))->assertSee('data-brand-first="0"', false);   // other shop unchanged
+        $this->actingAs($owner)->post(route('ra.catalog2.order.setting'), ['first' => 'type'])->assertRedirect(route('ra.catalog2.library'));
+        $this->assertNull(DB::table('ra_shops')->where('id', $shop)->value('catalogue_level_order'));
+
+        // Command: Series off for every shop, Brand first for the named shop; preview first, then undo.
+        $out = implode("\n", \App\Console\Commands\RaCatalogueDefaults::change([$shop], false));
+        $this->assertStringContainsString('(preview: nothing changed)', $out);
+        $this->assertTrue((bool) DB::table('ra_shops')->where('id', $other)->value('catalogue_series_enabled'));
+        $out = implode("\n", \App\Console\Commands\RaCatalogueDefaults::change([$shop], true));
+        $this->assertStringContainsString('APPLIED', $out);
+        $this->assertFalse((bool) DB::table('ra_shops')->where('id', $other)->value('catalogue_series_enabled'));
+        $this->assertSame('brand', DB::table('ra_shops')->where('id', $shop)->value('catalogue_level_order'));
+        $this->assertNull(DB::table('ra_shops')->where('id', $other)->value('catalogue_level_order'));
+        $this->assertSame(['UNDONE: 2 shops put back.'], \App\Console\Commands\RaCatalogueDefaults::change([], false, true));
+        $this->assertTrue((bool) DB::table('ra_shops')->where('id', $other)->value('catalogue_series_enabled'));
+        $this->assertNull(DB::table('ra_shops')->where('id', $shop)->value('catalogue_level_order'));
     }
 }

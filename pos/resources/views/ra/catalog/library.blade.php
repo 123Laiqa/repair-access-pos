@@ -14,14 +14,26 @@
 <span><strong>Series step:</strong> {{ $useSeries ? 'On' : 'Off' }}. <span class="muted">Optional level between Brand and Model (e.g. Galaxy S Series). {{ $useSeries ? 'Turn it off to hide it; saved series are kept.' : 'Turn it on only if you want to group models by series.' }}</span></span>
 <button class="btn light" type="submit">{{ $useSeries ? 'Turn Series off' : 'Turn Series on' }}</button></form>
 @endif
+@if(in_array(auth()->user()->ra_role,['owner','manager'],true))
+{{-- Owner, 19 Dec call: drag Device type and Brand to choose which comes first; Model always stays last. --}}
+<form method="POST" action="{{ route('ra.catalog2.order.setting') }}" class="card" data-level-order style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px">@csrf
+<input type="hidden" name="first" value="{{ $brandFirst ? 'type' : 'brand' }}">
+<strong>Order:</strong>
+<span data-level-chips style="display:flex;gap:8px">
+@foreach($brandFirst ? ['brand'=>'Brand','type'=>'Device type'] : ['type'=>'Device type','brand'=>'Brand'] as $k=>$v)<span class="pill" draggable="true" data-level="{{ $k }}" title="Drag to reorder" style="cursor:grab;padding:6px 12px;border:1px solid #c8d6e5;border-radius:999px;background:#f3f7fb">⠿ {{ $v }}</span>@endforeach
+<span class="pill" style="padding:6px 12px;border:1px dashed #c8d6e5;border-radius:999px;color:#4c5e6b">Model</span></span>
+<button class="btn light" type="submit">⇄ Put {{ $brandFirst ? 'Device type' : 'Brand' }} first</button>
+<span class="muted">Drag Device type or Brand, or use the button.</span></form>
+@endif
 <nav class="catalog-tabs" aria-label="Catalogue sections">
-@foreach(['types'=>'Device types','brands'=>'Manage brands','models'=>'Manage models'] as $key=>$label)
+@foreach(($brandFirst ? ['brands'=>'Manage brands','types'=>'Device types'] : ['types'=>'Device types','brands'=>'Manage brands']) + ['models'=>'Manage models'] as $key=>$label)
 <button class="btn light" type="button" data-section="{{ $key }}">{{ $label }}</button>
 @endforeach
 </nav>
-<div class="catalog-path card">
+<div class="catalog-path card" data-brand-first="{{ $brandFirst ? 1 : 0 }}">
+@if($brandFirst)<label>Brand<select class="ra-liinput" id="catalogBrandName"></select></label>@endif
 <label>Device type<select class="ra-liinput" id="catalogType">@foreach($types as $t)<option value="{{ $t->id }}">{{ $t->name }}</option>@endforeach</select></label>
-<label>Brand<select class="ra-liinput" id="catalogBrand"></select></label>
+<label @if($brandFirst) hidden @endif>Brand<select class="ra-liinput" id="catalogBrand"></select></label>
 <label id="seriesFilterLabel" hidden>Series<select class="ra-liinput" id="seriesFilter"></select></label>
 <label>Model<select class="ra-liinput" id="catalogModel"></select></label>
 </div>
@@ -88,13 +100,30 @@
      for(const row of el.querySelectorAll('tr[data-type]'))row.hidden=!!row.dataset.type&&(row.dataset.type!==type.value||('brand' in row.dataset&&(row.dataset.brand!==brand.value || (seriesFilter.value && row.dataset.series!==seriesFilter.value))));
    });
  }
+ const brandName=byId('catalogBrandName');
+ const low=s=>String(s||'').trim().toLowerCase();
  function sync(b,m){
-   fill(brand,brands.filter(x=>String(x.type)===type.value),b,'No brands yet');
+   if(brandName){
+     // Brand first: the brand name picks the device types it is in; the brand row is the one under that type.
+     const pick=brands.find(x=>String(x.id)===String(b)), name=pick?low(pick.name):low(brandName.value);
+     if(!brandName.options.length){const seen=new Map();brands.forEach(x=>{if(!seen.has(low(x.name)))seen.set(low(x.name),x.name)});[...seen].sort((a,b)=>a[1].localeCompare(b[1])).forEach(([k,v])=>brandName.add(new Option(v,k)));}
+     if(name&&[...brandName.options].some(o=>o.value===name))brandName.value=name;
+     const inTypes=new Set(brands.filter(x=>low(x.name)===brandName.value).map(x=>String(x.type)));
+     for(const o of type.options)o.hidden=!inTypes.has(o.value);
+     if(!inTypes.has(type.value)){const first=[...type.options].find(o=>inTypes.has(o.value));if(first)type.value=first.value;}
+     fill(brand,brands.filter(x=>String(x.type)===type.value&&low(x.name)===brandName.value),b,'No brands yet');
+   } else fill(brand,brands.filter(x=>String(x.type)===type.value),b,'No brands yet');
    syncModels(m);
+ }
+ if(brandName){
+   brandName.onchange=()=>sync();
+   // Brand before Device type in the tables too.
+   document.querySelectorAll('[data-panel="brands"] tr,[data-panel="models"] tr').forEach(tr=>{const c=tr.children;if(c.length>2)tr.insertBefore(c[1],c[0]);});
  }
  function syncModels(m, preferred=''){seriesOptions(seriesFilter,brand.value,preferred,'All models');fill(model,models.filter(x=>String(x.brand)===brand.value && (!seriesFilter.value || String(x.series)===seriesFilter.value)),m,'No models yet');show()}
  if([...type.options].some(o=>o.value===params.get('type')))type.value=params.get('type');
- if(!['types','brands','models'].includes(section))section='types';
+ if(!['types','brands','models'].includes(section))section='{{ $brandFirst ? 'brands' : 'types' }}';
+ if(!params.get('section')&&brandName)section='brands';
  sync(params.get('brand'),params.get('model'));
  seriesFilter.onchange=()=>syncModels(null,seriesFilter.value);
  type.onchange=()=>sync(); brand.onchange=()=>syncModels();
@@ -118,4 +147,18 @@
 })();
 </script>
 <script>document.querySelectorAll('[data-preview-image]').forEach(input=>input.addEventListener('change',()=>{const img=input.closest('div').querySelector('[data-image-preview]');const file=input.files?.[0];if(!img)return;if(!file){img.hidden=true;return;}img.src=URL.createObjectURL(file);img.hidden=false;img.onload=()=>URL.revokeObjectURL(img.src); }));</script>
+<script>
+(() => {
+ const form=document.querySelector('[data-level-order]'); if(!form) return;
+ const box=form.querySelector('[data-level-chips]'); let dragged=null;
+ box.querySelectorAll('[data-level]').forEach(chip=>{
+   chip.addEventListener('dragstart',e=>{dragged=chip;e.dataTransfer.effectAllowed='move';});
+   chip.addEventListener('dragover',e=>{if(dragged&&dragged!==chip)e.preventDefault();});
+   chip.addEventListener('drop',e=>{e.preventDefault();if(!dragged||dragged===chip)return;
+     const chips=[...box.querySelectorAll('[data-level]')];
+     const first=chips.indexOf(dragged)<chips.indexOf(chip)?chip.dataset.level:dragged.dataset.level;
+     form.elements.first.value=first;form.submit();});
+ });
+})();
+</script>
 @endsection
