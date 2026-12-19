@@ -35,6 +35,10 @@ final class RaCustomerErasure
             $cards = DB::table('ra_gift_cards')->where('ra_customer_id', $customerId)->where('balance_pence', '>', 0)->count();
             if ($cards) $blockers[] = $cards.' gift card(s) still hold money. Refund or note the balance first.';
         }
+        if (Schema::hasTable('ra_credit_invoices') && DB::table('ra_credit_invoices')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->exists()) {
+            $owed = app(\App\Services\RaTradeCredit::class)->position($shop, $customerId)['owed_pence'];
+            if ($owed > 0) $blockers[] = 'They still owe £'.number_format($owed / 100, 2).' on their credit account. Record the payment first.';
+        }
         if ($c->erased_at) $blockers = ['This customer was already erased on '.substr((string) $c->erased_at, 0, 10).'.'];
         return [
             'customer' => $c, 'blockers' => $blockers,

@@ -662,3 +662,15 @@ customers). Rollback: switches off (`switchesundo`).
 - The shop's own Drive now holds only Repair Prices, Stock and Stock Images. The warning-protection approach is removed.
 - Disconnecting a shop removes the reader permission; the sheets stay in the Repair Access account. No reports are made until both accounts are connected. The scheduled sync skips the platform row.
 - Tests: RaGoogleDriveTest 9 (platform connect, view-only share, shortcut, unshare on disconnect, monthly subfolder). Full suite 2669 passed. No new migration.
+
+### Trade credit — sell on account (19 Dec, owner: "yes and go live after testing") — built
+- Platform switch RA_TRADE_CREDIT (in SWITCH_ALLOW) plus a per-shop Manage features switch "Trade credit" (Sales & Stock, off by default, needs checkout and customers).
+- Credit accounts (`/pos/credit-accounts`): owner/manager open an account for a customer with 7/14/30/60-day terms, an optional credit limit and "stop new sales while overdue"; they can pause it. Cashiers can view, sell on account and record payments.
+- Till: new payment method "On account (trade credit)". It is stored as a split-payment sale with the whole total as balance due, so the existing payment account stays the record of what is owed, paid, credited and refunded. Refused without a customer, without an open account, over the limit, or while overdue (when set). Each sale gets a credit invoice with its due date.
+- Account page: invoices with due date, paid, returns and owed; ageing (current, 1–30, 31–60, 60+ days late); "Record a payment received" spreads one amount over the oldest invoices first, one payment event per invoice; a retried form records once. Needs RA_FINANCIAL_ACTIONS_ENABLED (on live).
+- Printable statement with running balance and ageing.
+- Overdue reminder emails: command `ra:trade-credit-reminders` (with `--dry-run`), scheduled only when RA_TRADE_CREDIT_EMAILS is on. That switch stays **off** (customer email needs owner approval) and is not in SWITCH_ALLOW.
+- Customer merge moves credit invoices, payments and the account (the kept customer's terms win); erasure is blocked while money is owed on account.
+- Not covered: the Staff Android app (no on-account option there yet).
+- Migration `2026_12_19_160000_create_ra_trade_credit` (3 new tables + feature entitlement). Tests: RaTradeCreditTest 9 (switch off, terms/due date, no account, limit, overdue block, oldest-first part payment + retry, statement, roles, tenant isolation, reminders off). Full suite 2678 passed.
+- Rollback: RA_TRADE_CREDIT off (or the shop switch off) hides the option and pages; balances stay on each sale's payment account. Redeploy the previous release to remove the code; drop the three tables to remove data.

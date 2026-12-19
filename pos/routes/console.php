@@ -294,3 +294,38 @@ Artisan::command('ra:klaviyo-sync', function () {
 if (config('ra_google_drive.enabled')) {
     \Illuminate\Support\Facades\Schedule::command('ra:google-drive-sync')->everyFiveMinutes()->withoutOverlapping(15);
 }
+
+// Trade credit (19 Dec): overdue reminders to customers by email. Customer email needs the owner's approval,
+// so this only runs while both RA_TRADE_CREDIT and RA_TRADE_CREDIT_EMAILS are on (both off by default).
+// Each overdue invoice is reminded at most once every 7 days.
+\Illuminate\Support\Facades\Artisan::command('ra:trade-credit-reminders {--dry-run}', function () {
+    $dry = (bool) $this->option('dry-run');
+    if (!config('ra_trade_credit.enabled') || (!$dry && !config('ra_trade_credit.emails'))) { $this->info('Trade credit emails are switched off.'); return 0; }
+    $credit = app(\App\Services\RaTradeCredit::class);
+    $db = \Illuminate\Support\Facades\DB::class;
+    $sent = 0;
+    $groups = $db::table('ra_credit_invoices')->where('due_on', '<', now()->toDateString())
+        ->where(fn ($q) => $q->whereNull('reminded_at')->orWhere('reminded_at', '<', now()->subDays(7)))
+        ->select('ra_shop_id', 'ra_customer_id')->distinct()->get();
+    foreach ($groups as $g) {
+        if (!$credit->enabled((int) $g->ra_shop_id)) continue;
+        $customer = $db::table('ra_customers')->where('ra_shop_id', $g->ra_shop_id)->where('id', $g->ra_customer_id)->first();
+        if (!$customer || !filter_var($customer->email ?? '', FILTER_VALIDATE_EMAIL)) continue;
+        $overdue = $credit->invoices((int) $g->ra_shop_id, (int) $g->ra_customer_id, true)->filter(fn ($i) => $i->overdue);
+        if ($overdue->isEmpty()) continue;
+        $shop = $db::table('ra_shops')->where('id', $g->ra_shop_id)->value('name');
+        $total = (int) $overdue->sum('balance_pence');
+        $body = "Hello {$customer->name},\n\nThis is a reminder from {$shop} that £".number_format($total / 100, 2)." on your account is past its due date:\n\n"
+            .$overdue->map(fn ($i) => '- Sale #'.$i->ra_sale_id.', due '.\Carbon\Carbon::parse($i->due_on)->format('j M Y').': £'.number_format($i->balance_pence / 100, 2))->implode("\n")
+            ."\n\nPlease contact us to arrange payment. If you have already paid, thank you, and please ignore this message.\n\n{$shop}";
+        if ($dry) { $this->line("Would remind customer {$customer->id} of shop {$g->ra_shop_id}: £".number_format($total / 100, 2)); continue; }
+        \Illuminate\Support\Facades\Mail::raw($body, fn ($m) => $m->to($customer->email)->subject("Payment reminder from {$shop}"));
+        $db::table('ra_credit_invoices')->whereIn('id', $overdue->pluck('id'))->update(['reminded_at' => now()]);
+        $sent++;
+    }
+    $this->info("Reminders sent: {$sent}");
+    return 0;
+})->purpose('Email overdue trade credit reminders (only when RA_TRADE_CREDIT_EMAILS is on)');
+if (config('ra_trade_credit.enabled') && config('ra_trade_credit.emails')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:trade-credit-reminders')->dailyAt('09:13')->withoutOverlapping(30);
+}

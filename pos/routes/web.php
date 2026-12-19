@@ -275,6 +275,7 @@ require __DIR__ . '/ra_paid_offline.php';
 require __DIR__ . '/ra_shop_delivery.php';
 require __DIR__ . '/ra_legal.php';
 require __DIR__ . '/ra_gift_cards.php';
+require __DIR__ . '/ra_trade_credit.php';
 require __DIR__ . '/ra_loyalty.php';
 require __DIR__ . '/ra_staff_commissions.php';
 require __DIR__ . '/ra_dispatch_cutoffs.php';

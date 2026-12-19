@@ -17,10 +17,10 @@ final class RaCustomerMerge
         'ra_repair_email_preferences', 'ra_repair_intake_conditions', 'ra_repair_invoice_drafts', 'ra_repair_issued_invoices',
         'ra_repair_loaner_checkouts', 'ra_repair_pay_links', 'ra_repair_quote_decision_evidence', 'ra_repair_quote_issue_requests',
         'ra_repair_waivers', 'ra_repairs', 'ra_retail_payment_accounts', 'ra_review_requests', 'ra_sales', 'ra_sms_outbox', 'ra_sms_preferences',
-        'ra_switch_invoices',
+        'ra_switch_invoices', 'ra_credit_invoices', 'ra_credit_receipts',
     ];
     /** Tables handled separately (one row per customer) or never touched by a merge. */
-    public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers', 'ra_customer_notify_prefs'];
+    public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers', 'ra_customer_notify_prefs', 'ra_credit_accounts'];
     /** Other columns that point at ra_customers.id. */
     public const OTHER_COLUMNS = [['ra_catalog_buy_intakes', 'customer_id']];
 
@@ -28,7 +28,7 @@ final class RaCustomerMerge
         'ra_repairs' => 'Repairs', 'ra_sales' => 'Sales', 'ra_customer_devices' => 'Saved devices', 'ra_repair_issued_invoices' => 'Issued invoices',
         'ra_gift_cards' => 'Gift cards', 'ra_loyalty_entries' => 'Loyalty history', 'ra_sms_outbox' => 'Text messages',
         'ra_customer_record_events' => 'Contact and consent history', 'ra_catalog_buy_intakes' => 'Devices bought from them',
-        'ra_switch_invoices' => 'Past invoices brought over',
+        'ra_switch_invoices' => 'Past invoices brought over', 'ra_credit_invoices' => 'Sales on account',
     ];
 
     public static function available(): bool
@@ -147,6 +147,16 @@ final class RaCustomerMerge
                         DB::table('ra_loyalty_balances')->where('id', $other->id)->update(['ra_customer_id' => $keepId, 'updated_at' => now()]);
                     }
                     $moved['ra_loyalty_balances'] = (int) $other->points;
+                }
+            }
+            // Trade credit: one account per customer. The kept customer's account (terms and limit) wins.
+            if (Schema::hasTable('ra_credit_accounts')) {
+                $other = DB::table('ra_credit_accounts')->where('ra_shop_id', $shop)->where('ra_customer_id', $mergeId)->first();
+                if ($other) {
+                    $mine = DB::table('ra_credit_accounts')->where('ra_shop_id', $shop)->where('ra_customer_id', $keepId)->lockForUpdate()->first();
+                    if ($mine) DB::table('ra_credit_accounts')->where('id', $other->id)->delete();
+                    else DB::table('ra_credit_accounts')->where('id', $other->id)->update(['ra_customer_id' => $keepId, 'updated_at' => now()]);
+                    $moved['ra_credit_accounts'] = 1;
                 }
             }
             if (Schema::hasTable('ra_customer_contact_prefs')) {
