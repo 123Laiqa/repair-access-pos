@@ -75,6 +75,10 @@ final class RaShopFeatures
             'name' => 'Gift cards',
             'description' => 'Sell and reload gift cards at the till and take them as payment. Any amount left stays on the card, and refunds for a gift card sale can go back to the card. Switching off stops new cards and redemptions; balances are kept.',
         ],
+        'trade-credit' => [
+            'name' => 'Trade credit',
+            'description' => 'Sell on account to customers you approve: set payment terms and a credit limit, see what each customer owes and when it is due, print statements and take part payments. Switching off stops new sales on account; balances and payments are kept.',
+        ],
         'loyalty-points' => [
             'name' => 'Loyalty points',
             'description' => 'Customers earn points on till sales and can use them to pay. Refunds take back the points earned and give back points that were used. Switching off stops earning and using points; balances are kept.',
@@ -125,7 +129,7 @@ final class RaShopFeatures
     /** Item 9: where each feature is set up, shown as a Settings link on its card (only when the route exists and the feature is on). */
     public const SETTINGS = [
         'royal-mail' => 'ra.royal-mail.settings', 'accounting-sync' => 'ra.accounting.index', 'retail-website' => 'ra.website.hub',
-        'retail-hardware' => 'ra.hardware', 'gift-cards' => 'ra.gift-cards.index', 'loyalty-points' => 'ra.loyalty.settings',
+        'retail-hardware' => 'ra.hardware', 'gift-cards' => 'ra.gift-cards.index', 'loyalty-points' => 'ra.loyalty.settings', 'trade-credit' => 'ra.credit-accounts.index',
         'staff-commissions' => 'ra.staff-commissions.rules', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
         'growth-centre' => 'ra.growth', 'website-customer-receipts' => 'ra.website.customer-emails', 'website-merchandising' => 'ra.website.home-sections',
         'retail-trade' => 'ra.trade.directory', 'retail-corporate' => 'ra.corporate.index', 'retail-wholesale' => 'ra.wholesale.marketplace.home',
@@ -134,7 +138,7 @@ final class RaShopFeatures
 
     public const GROUPS = [
         'Repairs' => ['retail-repairs', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'retail-trade', 'retail-corporate'],
-        'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'staff-commissions', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
+        'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
@@ -144,14 +148,14 @@ final class RaShopFeatures
     /** A feature only works while what it depends on is on. */
     public const DEPENDS = [
         'sell-parts' => ['retail-checkout'], 'sell-accessories' => ['retail-checkout'], 'sell-devices' => ['retail-checkout'],
-        'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'], 'loyalty-points' => ['retail-checkout', 'retail-customers'], 'staff-commissions' => ['retail-checkout'], 'accounting-sync' => ['retail-checkout'],
+        'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'], 'loyalty-points' => ['retail-checkout', 'retail-customers'], 'trade-credit' => ['retail-checkout', 'retail-customers'], 'staff-commissions' => ['retail-checkout'], 'accounting-sync' => ['retail-checkout'],
         'repair-packaging' => ['retail-repairs'], 'repair-pickup-codes' => ['retail-repairs'], 'repair-diagnostics' => ['retail-repairs'], 'customer-display-signatures' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'], 'device-pricing' => ['retail-catalogue'],
         'stock-requests' => ['retail-stock'], 'stock-warehouses' => ['stock-requests'], 'stock-requests-peer' => ['stock-requests'],
         'website-order-alerts' => ['retail-website'], 'website-customer-receipts' => ['retail-website'], 'website-merchandising' => ['retail-website'],
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
+    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover

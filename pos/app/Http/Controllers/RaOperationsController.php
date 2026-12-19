@@ -395,6 +395,7 @@ class RaOperationsController extends Controller
             'gift_card' => \App\Support\RaShopFeatures::allows($shopId, 'gift-cards'),
             'loyalty_points' => \App\Support\RaShopFeatures::allows($shopId, 'loyalty-points'),
             'seller' => \App\Support\RaShopFeatures::allows($shopId, 'staff-commissions'),
+            'on_account' => app(\App\Services\RaTradeCredit::class)->enabled($shopId),
         ];
         $sellers = collect();
         if ($tenderOptions['seller']) {
@@ -539,7 +540,7 @@ class RaOperationsController extends Controller
             'original_return_id'=>'nullable|integer|min:1',
             'checkout_token'=>'required|uuid',
             'payment_method'=>['required',Rule::in($stripeAttempt === null
-                ? ($quotedPrices === null ? ['cash','card_recorded','bank_transfer_recorded','split_recorded','gift_card','loyalty_points'] : ['cash','card_recorded','bank_transfer_recorded'])
+                ? ($quotedPrices === null ? ['cash','card_recorded','bank_transfer_recorded','split_recorded','gift_card','loyalty_points','on_account'] : ['cash','card_recorded','bank_transfer_recorded'])
                 : ['stripe'])],
             'gift_card_code'=>'nullable|required_if:payment_method,gift_card|string|max:40',
             'gift_card_rest_method'=>'nullable|in:cash,card_recorded,bank_transfer_recorded',
@@ -558,6 +559,17 @@ class RaOperationsController extends Controller
             // Competitor gaps batch 4: promo code or manual discount on a new counter sale (RA_TILL_DISCOUNTS).
             'promo_code'=>'nullable|string|max:30','discount_percent'=>'nullable|integer|min:1|max:100','discount_reason'=>'nullable|string|max:200',
         ]);
+        // Trade credit: a sale on account is a split-payment sale with the whole total left as the
+        // customer's balance due, so the payment account stays the record of what is owed.
+        $onAccount = $data['payment_method'] === 'on_account';
+        $tradeCredit = app(\App\Services\RaTradeCredit::class);
+        if ($onAccount) {
+            $tradeCredit->requireOn($shopId);
+            if ($request->filled('original_return_id') || !empty($data['tenders'])) {
+                throw ValidationException::withMessages(['payment_method'=>'Sell on account on its own, without part payments or a linked replacement.']);
+            }
+            $data['payment_method'] = 'split_recorded';
+        }
         $split = $data['payment_method'] === 'split_recorded';
         $giftCard = $data['payment_method'] === 'gift_card';
         $giftCards = app(\App\Services\RaGiftCards::class);
@@ -576,7 +588,7 @@ class RaOperationsController extends Controller
             }
         }
         $restMethod = $giftCard ? ($data['gift_card_rest_method'] ?? null) : ($loyaltyPay ? ($data['rest_method'] ?? null) : null);
-        $allowBalanceDue = $request->boolean('allow_balance_due');
+        $allowBalanceDue = $onAccount || $request->boolean('allow_balance_due');
         $tenderService = app(\App\Services\RaRetailTenderService::class);
         $normalizedTenders = $split ? $tenderService->normalize($data['tenders'] ?? []) : [];
         if (!$split && (!empty($data['tenders']) || $allowBalanceDue)) {
@@ -644,6 +656,7 @@ class RaOperationsController extends Controller
         // Keep the exact historical hash for ordinary checkout replays.
         if ($originalReturnId !== null) $checkoutPayload['original_return_id']=$originalReturnId;
         if ($split) { $checkoutPayload['tenders']=$normalizedTenders; $checkoutPayload['allow_balance_due']=$allowBalanceDue; }
+        if ($onAccount) $checkoutPayload['on_account']=true;
         if ($giftCard) {
             $checkoutPayload['gift_card']=\App\Services\RaGiftCards::hashCode($shopId,(string)$data['gift_card_code']);
             $checkoutPayload['gift_card_rest_method']=$restMethod;
@@ -664,7 +677,7 @@ class RaOperationsController extends Controller
             $checkoutPayload['discount']=$discountInput;
         }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput,$onAccount,$tradeCredit){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -748,10 +761,12 @@ class RaOperationsController extends Controller
             if($total>999999999999) throw ValidationException::withMessages(['items'=>'Cart total is too large.']);
             $tenderPlan = null;
             $paid = $total;
+            $creditAccount = $onAccount ? $tradeCredit->assertCanSell($shopId, $customerId ? (int)$customerId : null, $total) : null;
             if ($split) {
                 $tenderPlan = $tenderService->plan($normalizedTenders, $total, $allowBalanceDue);
                 if ($tenderPlan['balance_due_pence'] > 0) {
-                    abort_unless(in_array($request->user()->ra_role, ['owner','manager'], true), 403,
+                    // A customer with an approved credit account may be sold to on account by any till user.
+                    abort_unless($onAccount || in_array($request->user()->ra_role, ['owner','manager'], true), 403,
                         'Only an owner or manager can authorize a customer balance due.');
                     $accountCustomer = $customerId ? DB::table('ra_customers')->where('ra_shop_id',$shopId)
                         ->where('id',$customerId)->sharedLock()->first(['name']) : null;
@@ -909,6 +924,7 @@ class RaOperationsController extends Controller
                 abort_unless($consumed === count($lines), 409, 'The paid stock hold could not be consumed exactly once.');
             }
             if ($split) $tenderService->recordInitial($shopId, $saleId, (int)$request->user()->id, $token, $tenderPlan);
+            if ($onAccount) $tradeCredit->recordInvoice($shopId, (int)$customerId, $saleId, $total, (int)$request->user()->id, $creditAccount);
             \App\Support\RaRetailCashLedger::recordSale($shopId, $saleId, $request->user()->id);
             if (($giftCard || $loyaltyPay) && $restMethod === 'cash') \App\Support\RaRetailCashLedger::recordSaleRemainderCash($shopId, $saleId, $rest, $request->user()->id);
             $loyalty->earnForSale($shopId, $saleId, (int)$request->user()->id);
