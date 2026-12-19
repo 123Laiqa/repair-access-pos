@@ -40,6 +40,9 @@ Route::middleware('auth')->group(function () {
     Route::patch('/pos/customers/{id}', [\App\Http\Controllers\RaOperationsController::class, 'updateCustomer'])->name('ra.customers.update');
     Route::get('/pos/products', [\App\Http\Controllers\RaOperationsController::class, 'products'])->name('ra.products');
     Route::get('/pos/products/bulk', [\App\Http\Controllers\RaProductsBulkController::class, 'index'])->name('ra.products.bulk');
+    Route::post('/pos/products/bulk', [\App\Http\Controllers\RaProductsBulkController::class, 'save'])->middleware('throttle:60,1')->name('ra.products.bulk.save');
+    Route::get('/pos/inventory/grid', [\App\Http\Controllers\RaProductsBulkController::class, 'inventory'])->name('ra.inventory.grid');
+    Route::post('/pos/inventory/grid', [\App\Http\Controllers\RaProductsBulkController::class, 'inventorySave'])->middleware('throttle:60,1')->name('ra.inventory.grid.save');
     Route::post('/pos/products', [\App\Http\Controllers\RaOperationsController::class, 'createProduct'])->name('ra.products.create');
     Route::patch('/pos/products/{id}', [\App\Http\Controllers\RaOperationsController::class, 'updateProduct'])->name('ra.products.update');
     Route::get('/pos/inventory', [\App\Http\Controllers\RaOperationsController::class, 'inventory'])->name('ra.inventory');
@@ -143,6 +146,7 @@ Route::middleware('auth')->prefix('pos/catalog-manager')->name('ra.catalog2.')->
  Route::post('/types',[\App\Http\Controllers\RaCatalogueLibraryController::class,'typeSave'])->name('type.save');
  Route::post('/brands',[\App\Http\Controllers\RaCatalogueLibraryController::class,'brandSave'])->name('brand.save');
  Route::post('/series',[\App\Http\Controllers\RaCatalogueLibraryController::class,'seriesSave'])->name('series.save');
+ Route::post('/series-setting',[\App\Http\Controllers\RaCatalogueLibraryController::class,'seriesSetting'])->middleware('throttle:20,1')->name('series.setting');
  Route::post('/models',[\App\Http\Controllers\RaCatalogueLibraryController::class,'modelSave'])->name('model.save');
  Route::delete('/{kind}/{id}',[\App\Http\Controllers\RaCatalogueLibraryController::class,'remove'])->where('kind','types|brands|models')->name('remove');
  Route::get('/accessories',[\App\Http\Controllers\RaCatalogueLibraryController::class,'accessories'])->name('accessories');

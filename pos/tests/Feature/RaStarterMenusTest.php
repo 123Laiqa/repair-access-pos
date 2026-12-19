@@ -69,7 +69,7 @@ class RaStarterMenusTest extends TestCase
     {
         [$shop, $owner] = $this->shop('Parts Trade', 'trade', true);
         $items = array_column(RaStarterMenus::topItems($owner, false), 'label');
-        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Product catalogue', 'Website Management', 'Marketing', 'Manage features', 'Settings'], $items);
+        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Website Management', 'Marketing', 'Manage features', 'Settings'], $items);
     }
 
     public function test_mailbox_and_manage_features_have_their_own_sidebar_buttons(): void
@@ -113,8 +113,9 @@ class RaStarterMenusTest extends TestCase
     {
         [$shop, $owner, $cashier] = $this->shop('New Phones', 'retail', true);
         $page = $this->actingAs($owner)->get('/pos/products')->assertOk()->getContent();
-        $this->assertStringContainsString('</span> Product catalogue</a>', $this->sidebar($page));
-        $this->assertStringContainsString(route('ra.catalog2.home'), $this->sidebar($page));
+        // Later on the same call: no catalogue button in the sidebar; it sits at the top of the Stock page instead.
+        $this->assertStringNotContainsString('Product catalogue', $this->sidebar($page));
+        $this->assertStringNotContainsString(route('ra.catalog2.home'), $this->sidebar($page));
         // Back to Stock, and across to the section's other pages (e.g. Inventory) without the menu.
         $this->assertMatchesRegularExpression('~<nav class="ra-sec"[^>]*>.*← Stock</a>.*Inventory</a>~s', $page);
         $this->assertStringContainsString('id="raPinMenu"', $page);
@@ -140,7 +141,7 @@ class RaStarterMenusTest extends TestCase
         DB::table('ra_stocks')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $p, 'quantity' => 7, 'created_at' => now(), 'updated_at' => now()]);
         $this->actingAs($owner)->get('/pos/products')->assertSee(route('ra.products.bulk'), false);
         $this->actingAs($owner)->get('/pos/products/bulk')->assertOk()->assertSee('BULK-1')->assertSee('45.99')->assertSee('20.00')->assertSee('5000000000001')
-            ->assertSee('Stock: High Street')->assertSee('ra.gridcols.', false)->assertDontSee('Other Shop Item')->assertSee('← Stock', false);
+            ->assertSee('Stock: High Street')->assertSee('ra.gridcols.', false)->assertDontSee('Other Shop Item')->assertSee('← Products', false);
         $this->actingAs($owner)->get('/pos/products/bulk?q=nothing-like-this')->assertOk()->assertSee('No products match.');
         $this->actingAs($cashier)->get('/pos/products/bulk')->assertForbidden();
     }
