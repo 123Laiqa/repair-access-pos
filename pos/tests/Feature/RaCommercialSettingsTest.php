@@ -30,6 +30,8 @@ class RaCommercialSettingsTest extends TestCase
         $this->assertSame(30, C::get('plan_notice_days'));
         $this->assertFalse(C::get('marketplace_commission_on_deposits'));
         $this->assertNull(C::get('marketplace_repair_commission_bps'));
+        $this->assertSame([200, 200, 300, 300, 10000, 100], [C::get('marketplace_voucher_pool_bps'), C::get('marketplace_first_purchase_bps'),
+            C::get('marketplace_referral_inviter_pence'), C::get('marketplace_referral_invited_pence'), C::get('marketplace_referral_min_order_pence'), C::get('marketplace_returning_credit_bps')]);
         $this->assertSame('Not decided yet', C::show('white_label_fee_pence'));
         $this->assertSame('5%', C::show('marketplace_commission_bps'));
         $opts = C::websiteOptions();
@@ -65,6 +67,7 @@ class RaCommercialSettingsTest extends TestCase
         $this->actingAs($admin)->post('/admin/commercial-settings', ['website_price_pence' => ''])->assertSessionHasErrors('website_price_pence');
         $this->actingAs($admin)->post('/admin/commercial-settings', ['website_max_instalments' => '6'])->assertSessionHasErrors('website_max_instalments');
         $this->actingAs($admin)->post('/admin/commercial-settings', ['trader_min_shop_monthly_pence' => '-5'])->assertSessionHasErrors('trader_min_shop_monthly_pence');
+        $this->actingAs($admin)->post('/admin/commercial-settings', ['marketplace_voucher_pool_bps' => '6'])->assertSessionHasErrors('marketplace_voucher_pool_bps');
         $this->assertSame(500, C::get('marketplace_commission_bps'));
     }
 

@@ -622,3 +622,5 @@ customers). Rollback: switches off (`switchesundo`).
   only search terms and counts are logged per admin.
 - Migration `2026_12_19_120000_create_ra_research_tools`. Tests: `RaResearchTest` (4).
 - Rollback: `RA_RESEARCH_TOOLS=false`; `down()` drops the three tables.
+
+- 19 Dec follow-up (Taswar): 5% commission confirmed; 2% of each sale funds a voucher pool (he keeps 3%). Defaults Claude chose at his request, all editable: first purchase 2% off; refer a friend £3 store credit each once the friend's first order of £100+ completes; returning customers 1% back as store credit; new vouchers pause when the pool is under £20; the pool can never exceed the commission. Tests +1.
