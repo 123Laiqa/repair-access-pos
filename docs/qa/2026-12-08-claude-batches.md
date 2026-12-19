@@ -609,3 +609,16 @@ customers). Rollback: switches off (`switchesundo`).
 - Wired now: the website price (theme store checkout line, theme pages, pricing page, grant message).
 - Migration `2026_12_19_110000_create_ra_commercial_settings` (additive). Tests: `RaCommercialSettingsTest` (4).
 - Rollback: drop the two tables; the code falls back to the same defaults.
+
+## 19 Dec — Super Admin research tools (official APIs only, no scraping)
+
+- Taswar: no scraper of any kind; official Meta and TikTok tools; each admin connects their own account.
+- `/admin/research` (`RaResearch`, `RaResearchController`), switch `RA_RESEARCH_TOOLS`, off by default.
+  Meta Ad Library (active ads by words and country), Instagram hashtag top posts, Instagram business discovery
+  (public business/creator accounts), TikTok Commercial Content API (last 30 days; needs TikTok research approval),
+  links to TikTok Creative Center, the Meta Ad Library site and the existing reference-price research.
+- Meta app ID/secret and TikTok client key/secret entered in Super Admin, stored encrypted. Each admin signs in with
+  their own Facebook account (state-checked OAuth, long-lived token stored encrypted per admin). Results are not stored;
+  only search terms and counts are logged per admin.
+- Migration `2026_12_19_120000_create_ra_research_tools`. Tests: `RaResearchTest` (4).
+- Rollback: `RA_RESEARCH_TOOLS=false`; `down()` drops the three tables.
