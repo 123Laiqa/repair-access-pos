@@ -48,7 +48,7 @@
 
 @if($admin && $store)
 <div class="card" id="tc-licences"><h2>Website licences</h2>
-<p class="sub">The £{{ number_format(config('ra_storefront_themes.licence_pence', 85000) / 100, 2) }} licence includes one standard design. Grant it at no charge to a shop that already pays for its website.</p>
+<p class="sub">The £{{ number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2) }} licence includes one standard design. Grant it at no charge to a shop that already pays for its website.</p>
 <form method="POST" action="{{ route('ra.admin.theme-licences.grant') }}">@csrf
 <label>Shop <select name="shop" required>@foreach($shops as $sh)<option value="{{ $sh->id }}">{{ $sh->name }}</option>@endforeach</select></label>
 <label>Reason <input name="note" maxlength="300" required placeholder="e.g. existing website customer since 2024"></label>

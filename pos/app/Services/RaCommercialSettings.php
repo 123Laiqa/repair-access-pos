@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Every commercial figure in one place, editable from Super Admin (Taswar, 19 Dec: "all the figures, commissions,
+ * fees ... always editable from the super admin"). Code reads figures only through get(); nothing is hard-coded.
+ * Types: pence (entered in pounds), bps (entered as a percentage), int, bool, text. A null default means
+ * "not decided yet": features that need it stay unavailable until Super Admin fills it in.
+ */
+final class RaCommercialSettings
+{
+    /** key => [group, label, type, default, help] */
+    public const DEFINITIONS = [
+        // Marketplace
+        'marketplace_commission_bps' => ['Marketplace', 'Commission on marketplace sales', 'bps', 500, 'Taken from each sale paid through the marketplace.'],
+        'marketplace_commission_on_deposits' => ['Marketplace', 'Charge commission on pickup deposits', 'bool', false, 'Off: no commission on deposits.'],
+        'marketplace_pickup_deposit_pence' => ['Marketplace', 'Pickup deposit', 'pence', null, 'Paid online to hold a device for pickup. Locked until the customer confirms the purchase.'],
+        'marketplace_signup_voucher_pence' => ['Marketplace', 'Sign-up and first order voucher', 'pence', null, 'Paid from commission. Only applies when paying through the marketplace.'],
+        'marketplace_referral_inviter_pence' => ['Marketplace', 'Refer a friend: voucher for the inviter', 'pence', null, 'Given when the invited person signs up and buys.'],
+        'marketplace_referral_invited_pence' => ['Marketplace', 'Refer a friend: voucher for the invited person', 'pence', null, 'Given when they sign up and buy.'],
+        'marketplace_repair_commission_bps' => ['Marketplace', 'Commission on marketplace repairs', 'bps', null, 'Not decided yet.'],
+        'marketplace_repair_flat_fee_pence' => ['Marketplace', 'Flat fee per booked marketplace repair', 'pence', null, 'Not decided yet. Alternative to a percentage.'],
+        'marketplace_instant_delivery_note' => ['Marketplace', 'Instant delivery wording', 'text', 'About 20 to 30 minutes. Depends on traffic and rider availability.', 'Shown wherever instant delivery is offered.'],
+        // POS sign-up
+        'signup_list_on_marketplace_default' => ['POS sign-up', '"List my stock on the marketplace" ticked by default', 'bool', true, ''],
+        'perk_free_premium_theme' => ['POS sign-up', 'Perk for staying listed: free premium theme', 'bool', true, ''],
+        'perk_nearby_repairs' => ['POS sign-up', 'Perk for staying listed: shown for nearby repairs', 'bool', true, ''],
+        'perk_verified_badge' => ['POS sign-up', 'Perk for staying listed: verified shop badge', 'bool', true, ''],
+        // Website
+        'website_price_pence' => ['Website', 'Website price (same on every plan, no interest)', 'pence', 85000, 'The one-off website licence, including one standard design.'],
+        'website_max_instalments' => ['Website', 'Most instalments allowed', 'int', 3, '1 means upfront only.'],
+        'website_upfront_premium_theme' => ['Website', 'Paid upfront: free premium theme', 'bool', true, ''],
+        'website_upfront_marketing_months' => ['Website', 'Paid upfront: free marketing months', 'int', 1, 'Team time only; ad spend not included.'],
+        'website_upfront_marketing_plan' => ['Website', 'Paid upfront: marketing plan given', 'text', 'Premium Plus', ''],
+        'website_upfront_pos_free_months' => ['Website', 'Paid upfront: free POS months', 'int', 1, ''],
+        'website_2_premium_theme' => ['Website', '2 instalments: free premium theme', 'bool', true, ''],
+        'website_2_marketing_months' => ['Website', '2 instalments: free marketing months', 'int', 0, ''],
+        'website_2_pos_free_months' => ['Website', '2 instalments: free POS months', 'int', 1, ''],
+        'website_3_premium_theme' => ['Website', '3 instalments: free premium theme', 'bool', false, ''],
+        'website_3_marketing_months' => ['Website', '3 instalments: free marketing months', 'int', 0, ''],
+        'website_3_pos_free_months' => ['Website', '3 instalments: free POS months', 'int', 0, ''],
+        // Plans
+        'plan_notice_days' => ['Plans', 'Notice to leave any plan (days)', 'int', 30, 'No penalty fees.'],
+        'marketing_annual_discount_bps' => ['Plans', 'Discount for paying marketing plans annually', 'bps', null, 'Not decided yet.'],
+        // Trade
+        'retail_to_trade_job_bps' => ['Trade', 'Charge on each retail-to-trade job', 'bps', 100, 'Added line by line to the trade supplier\'s monthly POS bill.'],
+        'trader_share_bps' => ['Trade', 'Trader\'s share when charging invited shops', 'bps', 7500, 'Repair Access keeps the rest.'],
+        'trader_min_shop_monthly_pence' => ['Trade', 'Lowest price a trader may charge an invited shop (per month)', 'pence', 1500, ''],
+        'trader_charge_notice_days' => ['Trade', 'Notice before a trader starts charging a free shop (days)', 'int', 30, ''],
+        'white_label_fee_pence' => ['Trade', 'White label fee for traders (per month)', 'pence', null, 'Not decided yet.'],
+        'white_label_free_after_shops' => ['Trade', 'White label free once a trader has this many invited shops', 'int', null, 'Not decided yet.'],
+    ];
+
+    public static function installed(): bool
+    {
+        return Schema::hasTable('ra_commercial_settings');
+    }
+
+    public static function get(string $key): mixed
+    {
+        abort_unless(isset(self::DEFINITIONS[$key]), 500, 'Unknown commercial setting.');
+        [, , $type, $default] = self::DEFINITIONS[$key];
+        $all = self::installed() ? DB::table('ra_commercial_settings')->pluck('value', 'key')->all() : [];
+        if (!array_key_exists($key, $all)) return $default;
+        $v = $all[$key];
+        if ($v === null) return null;
+        return match ($type) { 'bool' => $v === '1', 'text' => $v, default => (int) $v };
+    }
+
+    /** Formats a value for people: £, %, yes/no, or "Not decided yet". */
+    public static function show(string $key): string
+    {
+        $v = self::get($key);
+        if ($v === null) return 'Not decided yet';
+        return match (self::DEFINITIONS[$key][2]) {
+            'pence' => '£' . number_format($v / 100, 2), 'bps' => rtrim(rtrim(number_format($v / 100, 2), '0'), '.') . '%',
+            'bool' => $v ? 'Yes' : 'No', default => (string) $v,
+        };
+    }
+
+    /** Form value: pounds for pence, percent for bps. */
+    public static function input(string $key): string
+    {
+        $v = self::get($key);
+        if ($v === null) return '';
+        return match (self::DEFINITIONS[$key][2]) {
+            'pence' => number_format($v / 100, 2, '.', ''), 'bps' => rtrim(rtrim(number_format($v / 100, 2, '.', ''), '0'), '.'),
+            'bool' => $v ? '1' : '0', default => (string) $v,
+        };
+    }
+
+    /** Saves the submitted figures. Blank means "not decided yet". Every change is audited. Returns the number changed. */
+    public static function save(array $in, int $userId): int
+    {
+        $errors = [];
+        $new = [];
+        foreach (self::DEFINITIONS as $key => [$group, $label, $type]) {
+            if (!array_key_exists($key, $in)) continue;
+            $raw = trim((string) ($in[$key] ?? ''));
+            if ($type === 'bool') { $new[$key] = $raw !== '' && $raw !== '0' ? '1' : '0'; continue; }
+            if ($raw === '') { $new[$key] = null; continue; }
+            switch ($type) {
+                case 'pence':
+                    if (!preg_match('/^\d{1,7}(\.\d{1,2})?$/', $raw)) { $errors[$key] = "$label: enter an amount in pounds, e.g. 15 or 15.50."; break; }
+                    $new[$key] = (string) (int) round(((float) $raw) * 100);
+                    break;
+                case 'bps':
+                    if (!preg_match('/^\d{1,3}(\.\d{1,2})?$/', $raw) || (float) $raw > 100) { $errors[$key] = "$label: enter a percentage from 0 to 100."; break; }
+                    $new[$key] = (string) (int) round(((float) $raw) * 100);
+                    break;
+                case 'int':
+                    if (!preg_match('/^\d{1,4}$/', $raw)) { $errors[$key] = "$label: enter a whole number."; break; }
+                    $new[$key] = (string) (int) $raw;
+                    break;
+                default:
+                    $new[$key] = mb_substr(strip_tags($raw), 0, 500);
+            }
+        }
+        if (isset($new['website_max_instalments']) && ((int) $new['website_max_instalments'] < 1 || (int) $new['website_max_instalments'] > 3)) {
+            $errors['website_max_instalments'] = 'Most instalments allowed: 1, 2 or 3.';
+        }
+        if (array_key_exists('website_price_pence', $new) && $new['website_price_pence'] === null) $errors['website_price_pence'] = 'The website price cannot be blank.';
+        if ($errors) throw ValidationException::withMessages($errors);
+
+        $changed = 0;
+        DB::transaction(function () use ($new, $userId, &$changed) {
+            $stored = DB::table('ra_commercial_settings')->pluck('value', 'key')->all();
+            foreach ($new as $key => $value) {
+                $old = array_key_exists($key, $stored) ? $stored[$key] : self::encode($key, self::DEFINITIONS[$key][3]);
+                if ($old === $value) continue;
+                DB::table('ra_commercial_settings')->updateOrInsert(['key' => $key], ['value' => $value, 'updated_by' => $userId, 'updated_at' => now(), 'created_at' => now()]);
+                DB::table('ra_commercial_settings_audit')->insert(['key' => $key, 'old_value' => $old, 'new_value' => $value, 'user_id' => $userId, 'created_at' => now()]);
+                $changed++;
+            }
+        });
+        return $changed;
+    }
+
+    private static function encode(string $key, mixed $v): ?string
+    {
+        if ($v === null) return null;
+        return self::DEFINITIONS[$key][2] === 'bool' ? ($v ? '1' : '0') : (string) $v;
+    }
+
+    /** Website payment options with their perks, read from the settings. */
+    public static function websiteOptions(): array
+    {
+        $price = (int) self::get('website_price_pence');
+        $max = max(1, min(3, (int) self::get('website_max_instalments')));
+        $opts = [];
+        foreach ([1 => 'upfront', 2 => '2', 3 => '3'] as $n => $p) {
+            if ($n > $max) break;
+            $perks = [];
+            if (self::get("website_{$p}_premium_theme")) $perks[] = 'Free premium theme';
+            if ($m = (int) self::get("website_{$p}_marketing_months")) $perks[] = $m . ' month' . ($m > 1 ? 's' : '') . ' of ' . ($n === 1 ? self::get('website_upfront_marketing_plan') . ' ' : '') . 'marketing (team time; ad spend not included)';
+            if ($m = (int) self::get("website_{$p}_pos_free_months")) $perks[] = $m . ' month' . ($m > 1 ? 's' : '') . ' of POS free';
+            $first = intdiv($price, $n) + $price % $n;
+            $opts[] = ['instalments' => $n, 'label' => $n === 1 ? 'Pay upfront' : "$n instalments", 'total_pence' => $price,
+                'payments' => $n === 1 ? [$price] : array_merge([$first], array_fill(0, $n - 1, intdiv($price, $n))), 'perks' => $perks];
+        }
+        return $opts;
+    }
+}

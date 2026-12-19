@@ -594,3 +594,18 @@ customers). Rollback: switches off (`switchesundo`).
 - Rollback: set `RA_BROWSER_ASSIST=false` (every route 404s); the migration's `down()` drops the four tables.
 
 - 19 Dec follow-up: Taswar said yes to shops. `RA_BROWSER_ASSIST_SHOPS` sets the default until Super Admin saves its own choice (test +1, suite 2650). Switched on live.
+
+## 19 Dec — Commercial settings (Taswar: every figure editable from Super Admin)
+
+- Reconciled the 19 Dec call decisions with the code. Most are not built yet. Existing pieces: customer marketplace
+  (one seller listing per shop), wallet on Stripe Connect (money never held by Repair Access), platform billing fee rules,
+  marketing plan prices, trader invites and invited-shop pricing. Hard-coded figures found: website £850 (config, pricing
+  page, theme catalogue messages), invite price presets, POS monthly price (env).
+- New: `RaCommercialSettings` + Super Admin → Commercial settings (`/admin/commercial-settings`). Seeded with the agreed
+  figures: marketplace commission 5%, no commission on deposits, website £850 with upfront / 2 / 3 instalment perks, 30 days
+  notice, 1% on retail-to-trade jobs, trader share 75%, minimum £15 per invited shop per month, 30 days notice before a
+  trader charges a free shop, sign-up perks on. Undecided (blank): pickup deposit, voucher amounts, repair commission,
+  annual discount, white-label fee. Every change is logged with old and new values.
+- Wired now: the website price (theme store checkout line, theme pages, pricing page, grant message).
+- Migration `2026_12_19_110000_create_ra_commercial_settings` (additive). Tests: `RaCommercialSettingsTest` (4).
+- Rollback: drop the two tables; the code falls back to the same defaults.

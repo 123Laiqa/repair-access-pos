@@ -83,7 +83,7 @@ final class RaThemeCatalogueController extends Controller
         abort_unless(RaThemeStore::enabled(), 404);
         $d = $r->validate(['shop' => 'required|integer', 'note' => 'required|string|max:300']);
         $added = RaThemeStore::grant((int) $d['shop'], $u->id, $d['note']);
-        return back()->with('message', $added ? 'Website licence granted. The shop will not be charged £850.' : 'That shop already has a website licence.');
+        return back()->with('message', $added ? 'Website licence granted. The shop will not be charged £'.number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2).'.' : 'That shop already has a website licence.');
     }
 
     public function refund(Request $r, int $order)

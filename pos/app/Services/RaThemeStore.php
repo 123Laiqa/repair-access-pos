@@ -142,7 +142,7 @@ final class RaThemeStore
         }
         if ($price === null) return $base + ['lines' => [], 'total' => 0, 'kind' => 'unavailable'];
         $lines = [];
-        if (!$licence) $lines[] = ['label' => 'Website licence (one-off, includes one standard design)', 'pence' => (int) config('ra_storefront_themes.licence_pence', 85000), 'key' => 'licence'];
+        if (!$licence) $lines[] = ['label' => 'Website licence (one-off, includes one standard design)', 'pence' => (int) \App\Services\RaCommercialSettings::get('website_price_pence'), 'key' => 'licence'];
         $label = $tier === 'premium' ? ($owned ? 'New premium design: ' : 'Premium design: ').$t['name']
             : ($owned ? 'New standard design: '.$t['name'] : 'Standard design: '.$t['name'].($licence ? '' : ' (included)'));
         $lines[] = ['label' => $label, 'pence' => $price, 'key' => 'theme'];
