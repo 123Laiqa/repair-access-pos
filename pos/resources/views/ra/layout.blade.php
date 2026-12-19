@@ -123,6 +123,9 @@
 </style>
 </head>
 <body @if(request()->routeIs('ra.spt*')) class="ra-rail" @endif>
+{{-- Owner, 19 Dec call (again): the menu is a slide-out bar. It starts folded to icons on every page (no flash of the full
+     menu after clicking a feature), opens while the pointer is on it, and folds as soon as the pointer leaves. --}}
+<script>(function(){try{if(localStorage.getItem('repair-access.menu-pinned')!=='1'&&window.matchMedia('(min-width: 801px)').matches)document.body.classList.add('ra-rail');}catch(e){document.body.classList.add('ra-rail');}})();</script>
 @auth
     <div class="app">
         <aside class="sidebar" id="ra-sidebar" tabindex="-1">
@@ -294,7 +297,14 @@
       let pinned = false; try { pinned = localStorage.getItem('repair-access.menu-pinned') === '1'; } catch (e) {}
       const spt = document.body.classList.contains('ra-rail');
       if (pin) { pin.checked = pinned && !spt; pin.addEventListener('change', function () { try { localStorage.setItem('repair-access.menu-pinned', pin.checked ? '1' : '0'); } catch (e) {} document.body.classList.toggle('ra-rail', !pin.checked); }); }
-      if (page && !spt) page.addEventListener('mouseenter', function () { if (!(pin && pin.checked) && window.matchMedia('(min-width: 801px)').matches) document.body.classList.add('ra-rail'); });
+      const fold = function () { if (!(pin && pin.checked) && window.matchMedia('(min-width: 801px)').matches) document.body.classList.add('ra-rail'); };
+      if (page && !spt) page.addEventListener('mouseenter', fold);
+      const bar = document.getElementById('ra-sidebar');
+      if (bar) bar.addEventListener('mouseleave', function () {
+        // A clicked item keeps focus inside the menu, which would hold it open: let go of it so the menu folds.
+        if (!(pin && pin.checked) && bar.contains(document.activeElement) && !document.activeElement.matches('input,select,textarea')) document.activeElement.blur();
+        fold();
+      });
     })();
     </script>
     <script>

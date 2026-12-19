@@ -146,6 +146,7 @@ Route::middleware('auth')->prefix('pos/catalog-manager')->name('ra.catalog2.')->
  Route::post('/types',[\App\Http\Controllers\RaCatalogueLibraryController::class,'typeSave'])->name('type.save');
  Route::post('/brands',[\App\Http\Controllers\RaCatalogueLibraryController::class,'brandSave'])->name('brand.save');
  Route::post('/series',[\App\Http\Controllers\RaCatalogueLibraryController::class,'seriesSave'])->name('series.save');
+ Route::post('/order-setting',[\App\Http\Controllers\RaCatalogueLibraryController::class,'orderSetting'])->middleware('throttle:30,1')->name('order.setting');
  Route::post('/series-setting',[\App\Http\Controllers\RaCatalogueLibraryController::class,'seriesSetting'])->middleware('throttle:20,1')->name('series.setting');
  Route::post('/models',[\App\Http\Controllers\RaCatalogueLibraryController::class,'modelSave'])->name('model.save');
  Route::delete('/{kind}/{id}',[\App\Http\Controllers\RaCatalogueLibraryController::class,'remove'])->where('kind','types|brands|models')->name('remove');

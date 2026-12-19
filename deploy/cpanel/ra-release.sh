@@ -14,6 +14,7 @@
 #   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
 #   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
+#   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
 #   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
 #   spttype / spttypeapply / spttypeundo  preview, make or undo the owner-approved move of SPT models to their SPT device type
 #   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
@@ -336,6 +337,14 @@ sptsteps)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:spt-step-check "$SHOP" --no-ansi 2>&1 | tail -90)
+  ;;
+
+catdefaults|catdefaultsapply|catdefaultsundo)
+  # 19 Dec call: Series step off for every shop; SPT Manchester shows Brand before Device type. Undoable.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing done"; exit 1; }
+  case "$ACTION" in catdefaultsapply) OPT=--apply;; catdefaultsundo) OPT=--undo;; *) OPT=;; esac
+  (cd "$L" && "$PHP" artisan ra:catalogue-defaults --brand-first="$SHOP" $OPT --no-ansi 2>&1 | tail -20)
   ;;
 
 spttrade|spttradeapply|spttradeundo)
