@@ -19,6 +19,9 @@ class RaGoogleDriveTest extends TestCase
     /** Fake Google: files by id, each with sheet cells and a modified counter. */
     private array $files = [];
     private int $next = 1;
+    private array $protected = [];
+    private array $photos = [];
+    private array $uploads = [];
 
     protected function setUp(): void
     {
@@ -41,10 +44,17 @@ class RaGoogleDriveTest extends TestCase
         if (str_contains($url, '/drive/v3/about')) return Http::response(['user' => ['emailAddress' => 'shop@example.test']]);
         if ($r->method() === 'POST' && str_contains($url, '/drive/v3/files')) {
             $id = 'f'.$this->next++;
-            $this->files[$id] = ['name' => $r['name'], 'cells' => [], 'mod' => 1];
+            $this->files[$id] = ['name' => $r['name'], 'type' => $r['mimeType'], 'parent' => $r['parents'][0] ?? null, 'cells' => [], 'mod' => 1];
             return Http::response(['id' => $id]);
         }
+        if (str_contains($url, ':batchUpdate')) { $this->protected[] = explode('/', explode(':batchUpdate', $url)[0])[count(explode('/', explode(':batchUpdate', $url)[0])) - 1]; return Http::response([]); }
+        if (preg_match('#/drive/v3/files/(img\d+)#', $url, $m)) {
+            $f = $this->photos[$m[1]];
+            return str_contains($url, 'alt=media') ? Http::response($f['bytes']) : Http::response(['id' => $m[1], 'name' => $f['name'], 'mimeType' => $f['mime'], 'size' => (string) strlen($f['bytes'])]);
+        }
         if (preg_match('#/drive/v3/files/(f\d+)#', $url, $m)) return Http::response(['modifiedTime' => 't'.$this->files[$m[1]]['mod']]);
+        if (str_contains($url, 'upload.imagekit.io')) { $this->uploads[] = $r; return Http::response(['fileId' => 'ik'.count($this->uploads), 'url' => 'https://ik.imagekit.io/ra/shop/p'.count($this->uploads).'.png', 'size' => 70]); }
+        if (str_contains($url, 'api.imagekit.io')) return Http::response([], 204);
         if (preg_match('#/spreadsheets/(f\d+)/values/([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?(:clear)?#', $url, $m)) {
             $id = $m[1];
             if (!empty($m[6])) { $this->files[$id]['cells'] = []; $this->files[$id]['mod']++; return Http::response([]); }
@@ -119,69 +129,117 @@ class RaGoogleDriveTest extends TestCase
         $this->actingAs($s['owner'])->get('/pos/google-drive')->assertOk()->assertSee('not set up on the server yet');
     }
 
-    public function test_connect_creates_the_folder_and_four_sheets_with_pos_data(): void
+    private function parentName(string $name): ?string
+    {
+        foreach ($this->files as $f) if ($f['name'] === $name) return $this->files[$f['parent']]['name'] ?? null;
+        return null;
+    }
+
+    public function test_connect_creates_the_folder_plan_with_pos_data_and_protected_reports(): void
     {
         $s = $this->shop('gd-b');
         $this->connect($s['owner']);
         $c = DB::table('ra_google_drive_connections')->where('ra_shop_id', $s['shop'])->first();
         $this->assertSame(['shop@example.test', 'My Shop POS'], [$c->account_email, $c->folder_name]);
-        $this->assertSame(['My Shop POS', 'Prices', 'Products', 'Stock', 'Reports'], array_column($this->files, 'name'));
         $this->assertNotSame('rt', $c->refresh_token_encrypted);
-        $row = $this->rowOf('Prices', 'r'.$s['service']);
-        $this->assertSame(['Apple', 'iPhone 13', 'Screen', '49.99', 'no'], [$this->cell('Prices', $row, 'B'), $this->cell('Prices', $row, 'C'), $this->cell('Prices', $row, 'D'), $this->cell('Prices', $row, 'E'), $this->cell('Prices', $row, 'F')]);
-        $this->assertSame('5', $this->cell('Stock', $this->rowOf('Stock', 's'.$s['stock']), 'E'));
-        $this->assertSame('Date', $this->cell('Reports', 1, 'A'));
-        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/drive/v3/files') && $r['name'] === 'Prices' && $r['parents'] === [$c->folder_id]);
+        foreach (['Reports', 'Repair Prices', 'Stock', 'Stock Images'] as $f) $this->assertSame('My Shop POS', $this->parentName($f));
+        $this->assertSame(['Repair Prices', 'Stock', 'Reports', 'Reports', 'Reports', 'Reports'], array_map(fn ($n) => $this->parentName($n), ['Repair prices', 'Stock list', 'Sales', 'Repairs', 'Stock value', 'Staff commissions']));
+        $this->assertCount(4, $this->protected);
+        $row = $this->rowOf('Repair prices', 'r'.$s['service']);
+        $this->assertSame(['Apple', 'iPhone 13', 'Screen', '49.99', 'no'], array_map(fn ($col) => $this->cell('Repair prices', $row, $col), ['B', 'C', 'D', 'E', 'F']));
+        $st = $this->rowOf('Stock list', 's'.$s['stock']);
+        $this->assertSame(['CASE-1', 'Clear case', '9.99', '5'], array_map(fn ($col) => $this->cell('Stock list', $st, $col), ['C', 'E', 'G', 'H']));
+        $this->assertSame('Date', $this->cell('Sales', 1, 'A'));
+        $this->assertSame(now()->format('Y-m-01'), $this->cell('Sales', 2, 'A'));
     }
 
-    public function test_price_edits_are_checked_applied_held_or_rejected_and_logged(): void
+    public function test_edits_and_new_rows_go_in_after_checks_and_are_logged(): void
     {
         $s = $this->shop('gd-c');
         $this->connect($s['owner']);
-        $pr = $this->rowOf('Prices', 'r'.$s['service']);
-        $this->edit('Prices', $pr, 'E', '£59.99');
-        $this->edit('Prices', $pr, 'F', 'yes');
-        $this->edit('Products', $this->rowOf('Products', 'p'.$s['product']), 'E', 'abc');
-        $this->edit('Stock', $this->rowOf('Stock', 's'.$s['stock']), 'E', '9');
-        $this->actingAs($s['manager'])->post('/pos/google-drive/sync')->assertSessionHas('status', 'Synced: 2 updated, 1 waiting for approval, 1 rejected.');
+        $pr = $this->rowOf('Repair prices', 'r'.$s['service']);
+        $st = $this->rowOf('Stock list', 's'.$s['stock']);
+        $this->edit('Repair prices', $pr, 'E', '£59.99');
+        $this->edit('Repair prices', $pr, 'F', 'yes');
+        $this->edit('Stock list', $st, 'G', 'abc');
+        $this->edit('Stock list', $st, 'H', '9');
+        // New rows: a repair for a model already in the POS, one for an unknown model, and a new stock item.
+        foreach (['B' => 'Apple', 'C' => 'iPhone 13', 'D' => 'Battery', 'E' => '39'] as $col => $v) $this->edit('Repair prices', 10, $col, $v);
+        foreach (['B' => 'Nokia', 'C' => '3310', 'D' => 'Screen', 'E' => '20'] as $col => $v) $this->edit('Repair prices', 11, $col, $v);
+        foreach (['B' => 'Main gd-c', 'C' => 'CHG-20', 'E' => 'USB-C charger', 'G' => '14.50', 'H' => '12'] as $col => $v) $this->edit('Stock list', 10, $col, $v);
+        $this->actingAs($s['manager'])->post('/pos/google-drive/sync')->assertSessionHas('status', 'Synced: 5 updated, 0 waiting for approval, 2 rejected.');
         $svc = DB::table('ra_repair_services')->find($s['service']);
         $this->assertSame([5999, 1], [(int) $svc->price_pence, (int) $svc->ask_quote]);
-        $this->assertSame(999, (int) DB::table('ra_products')->where('id', $s['product'])->value('price_pence'));
-        $this->assertSame(5, (int) DB::table('ra_stocks')->where('id', $s['stock'])->value('quantity'));
-        $this->assertStringStartsWith('Updated in the POS', $this->cell('Prices', $pr, 'G'));
-        $this->assertStringStartsWith('Rejected: Not a price', $this->cell('Products', $this->rowOf('Products', 'p'.$s['product']), 'F'));
-        $this->assertStringStartsWith('Waiting for approval in the POS', $this->cell('Stock', $this->rowOf('Stock', 's'.$s['stock']), 'F'));
+        $this->assertSame([999, 9], [(int) DB::table('ra_products')->where('id', $s['product'])->value('price_pence'), (int) DB::table('ra_stocks')->where('id', $s['stock'])->value('quantity')]);
+        $battery = DB::table('ra_repair_services')->where('ra_shop_id', $s['shop'])->where('repair_name', 'Battery')->first();
+        $this->assertSame(3900, (int) $battery->price_pence);
+        $this->assertSame('r'.$battery->id, $this->cell('Repair prices', 10, 'A'));
+        $this->assertStringStartsWith('Rejected: Add the model Nokia 3310 in the POS first', $this->cell('Repair prices', 11, 'G'));
+        $charger = DB::table('ra_products')->where('ra_shop_id', $s['shop'])->where('sku', 'CHG-20')->first();
+        $this->assertSame([1450, 12], [(int) $charger->price_pence, (int) DB::table('ra_stocks')->where('ra_product_id', $charger->id)->value('quantity')]);
+        $this->assertSame('s'.DB::table('ra_stocks')->where('ra_product_id', $charger->id)->value('id'), $this->cell('Stock list', 10, 'A'));
+        $this->assertStringStartsWith('Updated in the POS', $this->cell('Repair prices', $pr, 'G'));
+        $this->assertStringStartsWith('Rejected: Not a price', $this->cell('Stock list', $st, 'J'));
 
-        // A jump of more than three times is held, not applied; reading again does not log it twice.
-        $this->edit('Prices', $pr, 'E', '299');
+        // A price jump of more than three times, and a big jump in stock, are held; reading again does not log them twice.
+        $this->edit('Repair prices', $pr, 'E', '299');
+        $this->edit('Stock list', $st, 'H', '900');
         $this->actingAs($s['manager'])->post('/pos/google-drive/sync');
         $this->actingAs($s['manager'])->post('/pos/google-drive/sync');
         $this->assertSame(5999, (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('price_pence'));
-        $this->assertSame(1, DB::table('ra_google_drive_changes')->where('new_value', '29900')->count());
-        $this->assertSame(['applied', 'applied', 'rejected', 'held', 'held'], DB::table('ra_google_drive_changes')->orderBy('id')->pluck('status')->all());
+        $this->assertSame(9, (int) DB::table('ra_stocks')->where('id', $s['stock'])->value('quantity'));
+        $this->assertSame(2, DB::table('ra_google_drive_changes')->where('status', 'held')->count());
+        $this->assertStringContainsString('Waiting for approval in the POS: Stock goes from 9 to 900', $this->cell('Stock list', $st, 'J'));
         $this->actingAs($s['owner'])->get('/pos/google-drive')->assertOk()->assertSee('Changed more than 3 times')->assertSee('£299.00');
     }
 
-    public function test_held_changes_are_approved_in_the_pos_and_stale_ones_refused(): void
+    public function test_deleted_rows_are_flagged_and_removed_only_after_approval(): void
     {
         $s = $this->shop('gd-d');
         $this->connect($s['owner']);
-        $pr = $this->rowOf('Prices', 'r'.$s['service']);
-        $this->edit('Prices', $pr, 'E', '0');
-        $this->edit('Stock', $this->rowOf('Stock', 's'.$s['stock']), 'E', '8');
+        $pr = $this->rowOf('Repair prices', 'r'.$s['service']);
+        $st = $this->rowOf('Stock list', 's'.$s['stock']);
+        foreach (range('A', 'F') as $col) $this->edit('Repair prices', $pr, $col, '');
+        foreach (range('A', 'I') as $col) $this->edit('Stock list', $st, $col, '');
+        $this->actingAs($s['owner'])->post('/pos/google-drive/sync')->assertSessionHas('status', 'Synced: 0 updated, 2 waiting for approval, 0 rejected.');
         $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
-        [$price, $stock] = DB::table('ra_google_drive_changes')->where('status', 'held')->orderBy('id')->pluck('id')->all();
+        $this->assertSame(1, (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('is_active'));
+        $this->assertSame(5, (int) DB::table('ra_stocks')->where('id', $s['stock'])->value('quantity'));
+        [$repair, $stock] = DB::table('ra_google_drive_changes')->where('status', 'held')->where('field', 'delete')->orderBy('id')->pluck('id')->all();
 
-        $this->actingAs($s['manager'])->post("/pos/google-drive/changes/$stock", ['decision' => 'approve'])->assertSessionHas('status', 'Change approved and saved.');
-        $this->assertSame(8, (int) DB::table('ra_stocks')->where('id', $s['stock'])->value('quantity'));
-        $this->assertSame(3, (int) DB::table('ra_stock_movements')->where('ra_product_id', $s['product'])->value('quantity_change'));
+        $this->actingAs($s['owner'])->get('/pos/google-drive')->assertSee('Approve delete')->assertSee('Row deleted');
+        $this->actingAs($s['manager'])->post("/pos/google-drive/changes/$repair", ['decision' => 'dismiss'])->assertSessionHas('status');
+        $this->assertSame(1, (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('is_active'));
+        $this->actingAs($s['owner'])->post("/pos/google-drive/changes/$stock", ['decision' => 'approve'])->assertSessionHas('status', 'Removed from the POS.');
+        $this->assertSame(0, (int) DB::table('ra_stocks')->where('id', $s['stock'])->value('quantity'));
+        $this->assertSame(0, (int) DB::table('ra_products')->where('id', $s['product'])->value('is_active'));
+        $this->assertSame(-5, (int) DB::table('ra_stock_movements')->where('ra_product_id', $s['product'])->value('quantity_change'));
+        // A dismissed delete is not flagged again on the next read.
+        $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
+        $this->assertSame(0, DB::table('ra_google_drive_changes')->where('status', 'held')->count());
+    }
 
-        // The POS price changed after the sheet edit: approving the old edit is refused.
+    public function test_held_changes_refuse_stale_values_and_a_wiped_sheet_deletes_nothing(): void
+    {
+        $s = $this->shop('gd-h');
+        for ($i = 0; $i < 30; $i++) {
+            DB::table('ra_repair_services')->insert(['ra_shop_id' => $s['shop'], 'device_id' => DB::table('ra_catalog_devices')->where('ra_shop_id', $s['shop'])->value('id'),
+                'device_brand' => 'Apple', 'device_model' => 'iPhone 13', 'repair_name' => "Part $i", 'model_key' => 'iphone 13', 'repair_key' => "part $i", 'price_pence' => 1000, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->connect($s['owner']);
+        $pr = $this->rowOf('Repair prices', 'r'.$s['service']);
+        $this->edit('Repair prices', $pr, 'E', '0');
+        $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
+        $held = DB::table('ra_google_drive_changes')->where('status', 'held')->value('id');
         DB::table('ra_repair_services')->where('id', $s['service'])->update(['price_pence' => 5500]);
-        $this->actingAs($s['owner'])->post("/pos/google-drive/changes/$price", ['decision' => 'approve'])->assertSessionHas('status', 'Not applied: the POS value changed since the sheet was edited.');
+        $this->actingAs($s['owner'])->post("/pos/google-drive/changes/$held", ['decision' => 'approve'])->assertSessionHas('status', 'Not applied: the POS value changed since the sheet was edited.');
         $this->assertSame(5500, (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('price_pence'));
-        $this->assertSame('stale', DB::table('ra_google_drive_changes')->where('id', $price)->value('status'));
-        $this->actingAs($s['owner'])->post("/pos/google-drive/changes/$price", ['decision' => 'approve'])->assertNotFound();
+
+        foreach ($this->files as $id => $f) if ($f['name'] === 'Repair prices') { $this->files[$id]['cells'] = [1 => $f['cells'][1]]; $this->files[$id]['mod']++; }
+        $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
+        $this->assertSame(31, DB::table('ra_repair_services')->where('ra_shop_id', $s['shop'])->where('is_active', 1)->count());
+        $this->assertSame(0, DB::table('ra_google_drive_changes')->where('field', 'delete')->count());
+        $this->assertStringContainsString('31 rows are missing', DB::table('ra_google_drive_changes')->where('field', 'bulk')->value('reason'));
     }
 
     public function test_a_shop_cannot_change_or_approve_another_shops_rows(): void
@@ -189,24 +247,68 @@ class RaGoogleDriveTest extends TestCase
         $a = $this->shop('gd-e');
         $b = $this->shop('gd-f');
         $this->connect($a['owner']);
-        // Shop A pastes shop B's refs into its sheet.
-        $this->edit('Prices', 50, 'A', 'r'.$b['service']);
-        $this->edit('Prices', 50, 'E', '1.00');
-        $this->edit('Stock', 50, 'A', 's'.$b['stock']);
-        $this->edit('Stock', 50, 'E', '0');
-        $this->edit('Prices', 51, 'B', 'Samsung');
+        $this->edit('Repair prices', 50, 'A', 'r'.$b['service']);
+        $this->edit('Repair prices', 50, 'E', '1.00');
+        $this->edit('Stock list', 50, 'A', 's'.$b['stock']);
+        $this->edit('Stock list', 50, 'H', '0');
+        foreach (['B' => 'Main gd-f', 'C' => 'X-1', 'E' => 'Thing', 'G' => '1', 'H' => '1'] as $col => $v) $this->edit('Stock list', 51, $col, $v);
         $this->actingAs($a['owner'])->post('/pos/google-drive/sync');
         $this->assertSame(4999, (int) DB::table('ra_repair_services')->where('id', $b['service'])->value('price_pence'));
         $this->assertSame(5, (int) DB::table('ra_stocks')->where('id', $b['stock'])->value('quantity'));
-        $this->assertStringStartsWith('Rejected: This POS ref is not one of your repairs', $this->cell('Prices', 50, 'G'));
-        $this->assertStringStartsWith('Not added', $this->cell('Prices', 51, 'G'));
+        $this->assertStringStartsWith('Rejected: This POS ref is not one of your repairs', $this->cell('Repair prices', 50, 'G'));
+        $this->assertStringStartsWith('Rejected: There is no branch called Main gd-f', $this->cell('Stock list', 51, 'J'));
+        $this->assertSame(0, DB::table('ra_products')->where('sku', 'X-1')->count());
 
-        $this->edit('Stock', $this->rowOf('Stock', 's'.$a['stock']), 'E', '1');
+        $this->edit('Stock list', $this->rowOf('Stock list', 's'.$a['stock']), 'H', '900');
         $this->actingAs($a['owner'])->post('/pos/google-drive/sync');
         $held = DB::table('ra_google_drive_changes')->where('ra_shop_id', $a['shop'])->where('status', 'held')->value('id');
         $this->actingAs($b['owner'])->post("/pos/google-drive/changes/$held", ['decision' => 'approve'])->assertNotFound();
         $this->actingAs($b['owner'])->get('/pos/google-drive')->assertOk()->assertDontSee('Clear case')->assertSee('Connect Google Drive');
-        $this->assertSame(5, (int) DB::table('ra_stocks')->where('id', $a['stock'])->value('quantity'));
+    }
+
+    public function test_reports_keep_last_month_in_a_subfolder(): void
+    {
+        $s = $this->shop('gd-r');
+        $this->connect($s['owner']);
+        $c = DB::table('ra_google_drive_connections')->first();
+        $seen = json_decode($c->seen, true);
+        $seen['report_month'] = now()->subMonth()->format('Y-m');
+        DB::table('ra_google_drive_connections')->update(['seen' => json_encode($seen)]);
+        $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
+        $month = now()->subMonth();
+        $this->assertSame('Reports', $this->parentName($month->format('Y-m')));
+        $this->assertSame($month->format('Y-m'), $this->parentName('Sales '.$month->format('M Y')));
+        $this->assertSame($month->copy()->startOfMonth()->format('Y-m-d'), $this->cell('Sales '.$month->format('M Y'), 2, 'A'));
+        $this->assertCount(8, $this->protected);
+    }
+
+    public function test_photos_picked_from_drive_are_matched_by_sku_and_stored_on_imagekit(): void
+    {
+        $s = $this->shop('gd-p');
+        DB::table('ra_products')->where('id', $s['product'])->update(['barcode' => '5012345678900']);
+        config(['ra_image_storage.enabled' => true, 'ra_image_storage.picker_api_key' => 'picker-key', 'ra_image_storage.picker_app_id' => '123456']);
+        DB::table('ra_image_storage_settings')->insert(['public_key' => 'public_abcdefgh', 'private_key_encrypted' => \Illuminate\Support\Facades\Crypt::encryptString('private_'.str_repeat('x', 10)),
+            'url_endpoint' => 'https://ik.imagekit.io/ra', 'created_at' => now(), 'updated_at' => now()]);
+        $this->connect($s['owner']);
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+        $this->photos = ['img1' => ['name' => 'CASE-1.png', 'mime' => 'image/png', 'bytes' => $png], 'img2' => ['name' => '5012345678900-2.png', 'mime' => 'image/png', 'bytes' => $png],
+            'img3' => ['name' => 'unknown.png', 'mime' => 'image/png', 'bytes' => $png], 'img4' => ['name' => 'CASE-1.pdf', 'mime' => 'application/pdf', 'bytes' => '%PDF']];
+        $this->actingAs($s['owner'])->get('/pos/google-drive')->assertSee('Import photos from Drive');
+        $this->actingAs($s['owner'])->getJson('/pos/google-drive/picker-token')->assertOk()->assertJson(['key' => 'picker-key', 'app' => '123456']);
+        $this->actingAs($s['manager'])->post('/pos/google-drive/photos', ['files' => ['img1', 'img2', 'img3', 'img4']])->assertSessionHas('status', '2 photos added.');
+        $this->assertSame(2, DB::table('ra_product_images')->where('ra_product_id', $s['product'])->count());
+        $this->assertSame('/repair-access/shop-'.$s['shop'].'/products', collect($this->uploads[0]->data())->firstWhere('name', 'folder')['contents']);
+        // The same Drive photo is not imported twice.
+        $this->actingAs($s['manager'])->post('/pos/google-drive/photos', ['files' => ['img1']])->assertSessionHas('status', '0 photos added.');
+
+        // Phone camera upload and Super Admin usage; another shop cannot open this item's photos.
+        $other = $this->shop('gd-q');
+        $this->actingAs($other['owner'])->get('/pos/product-photos/'.$s['product'])->assertNotFound();
+        $this->actingAs($s['manager'])->post('/pos/product-photos/'.$s['product'], ['camera' => 1, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('shot.jpg', 40, 40)])->assertSessionHas('status', 'Photo added.');
+        $this->assertSame('phone', DB::table('ra_product_images')->orderByDesc('id')->value('source'));
+        $admin = User::create(['name' => 'SA', 'email' => 'sa@gd.example.test', 'password' => 'test-password-123456', 'ra_role' => 'super_admin', 'ra_status' => 'active']);
+        $this->actingAs($admin)->get('/admin/image-storage')->assertOk()->assertSee('Shop gd-p')->assertSee('£2.00');
+        $this->actingAs($s['owner'])->get('/admin/image-storage')->assertForbidden();
     }
 
     public function test_scheduled_sync_reads_only_changed_sheets_and_disconnect_keeps_files(): void
@@ -217,12 +319,13 @@ class RaGoogleDriveTest extends TestCase
         $this->artisan('ra:google-drive-sync')->assertSuccessful();
         $reads = collect(Http::recorded())->filter(fn ($p) => $p[0]->method() === 'GET' && str_contains($p[0]->url(), '/values/'))->count();
         $this->assertSame(0, $reads);
-        $this->edit('Prices', $this->rowOf('Prices', 'r'.$s['service']), 'E', '45');
+        $this->edit('Repair prices', $this->rowOf('Repair prices', 'r'.$s['service']), 'E', '45');
         $this->artisan('ra:google-drive-sync')->assertSuccessful();
         $this->assertSame(4500, (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('price_pence'));
+        $n = count($this->files);
         $this->actingAs($s['manager'])->post('/pos/google-drive/disconnect')->assertForbidden();
         $this->actingAs($s['owner'])->post('/pos/google-drive/disconnect')->assertRedirect();
         $this->assertSame(0, DB::table('ra_google_drive_connections')->count());
-        $this->assertCount(5, $this->files);
+        $this->assertCount($n, $this->files);
     }
 }

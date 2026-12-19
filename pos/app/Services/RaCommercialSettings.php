@@ -51,6 +51,7 @@ final class RaCommercialSettings
         // Plans
         'plan_notice_days' => ['Plans', 'Notice to leave any plan (days)', 'int', 30, 'No penalty fees.'],
         'marketing_annual_discount_bps' => ['Plans', 'Discount for paying marketing plans annually', 'bps', null, 'Not decided yet.'],
+        'image_storage_addon_pence' => ['Plans', 'Image storage add-on (per month)', 'pence', 200, 'Optional for shops; free until the add-on is switched on. Charging needs Taswar\'s yes.'],
         // Trade
         'retail_to_trade_job_bps' => ['Trade', 'Charge on each retail-to-trade job', 'bps', 100, 'Added line by line to the trade supplier\'s monthly POS bill.'],
         'trader_share_bps' => ['Trade', 'Trader\'s share when charging invited shops', 'bps', 7500, 'Repair Access keeps the rest.'],

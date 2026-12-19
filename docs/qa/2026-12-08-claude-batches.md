@@ -645,3 +645,13 @@ customers). Rollback: switches off (`switchesundo`).
 - Reports sheet: daily sales count/total and repairs booked for 30 days, refreshed hourly.
 - Migration `2026_12_19_140000_create_ra_google_drive` (new tables only). Tests: RaGoogleDriveTest 6 (roles, connect, checks, approvals/stale, tenant isolation, scheduled sync). Full suite 2666 passed.
 - Rollback: leave RA_GOOGLE_DRIVE off, or redeploy the previous release; drop the two new tables to remove.
+
+### Google Drive folder plan + ImageKit photo storage (19 Dec, Taswar on the voice call) — built, switched off
+- Folder plan: "Repair Access POS" → Reports, Repair Prices ("Repair prices" sheet), Stock ("Stock list" sheet), Stock Images.
+- Repair prices and stock: edits apply after checks (bad values rejected; £0 / above £5,000 / more than 3× price changes and big stock jumps held). New rows go in: a repair for a model already in the catalogue; a stock row for a named branch, with a new SKU creating the item. Refs are written back into column A.
+- Any deleted row is flagged for approval in the POS; nothing is removed until approved. Approving a stock delete sets the count to 0 (stock movement) and hides the item once no branch has any. If over 20 rows and more than half the sheet are missing, nothing is flagged and one notice is logged. Dismissed deletes are not re-flagged until the next rewrite.
+- Reports: Sales, Repairs, Stock value, Staff commissions for the current month, refreshed hourly. Each finished month is copied into a "YYYY-MM" subfolder. Sheets are protected with a warning; Google always lets the file owner edit, and the POS replaces any edit at the next refresh.
+- Stock photos: drive.file cannot see files the shop drops into Drive, so the shop picks them in Google's file picker (needs GOOGLE_PICKER_API_KEY and GOOGLE_CLOUD_PROJECT_NUMBER). Photos are matched by SKU or barcode (12345.jpg, 12345-2.jpg), each imported once. Phone "Take photo" sits on each product (Products → Photos).
+- Image storage: one Repair Access ImageKit account, keys entered in Super Admin → Image storage (private key encrypted). A folder per shop, usage per shop shown to Super Admin. Switch RA_IMAGE_STORAGE (off; in SWITCH_ALLOW). Add-on price `image_storage_addon_pence` (£2) is in Commercial settings. RA_IMAGE_STORAGE_ADDON is off and not wired to billing: it needs Taswar's yes before any charge.
+- Migration `2026_12_19_150000_ra_google_drive_folders_and_images` (additive). Tests: RaGoogleDriveTest 9. Full suite 2669 passed.
+- Rollback: switches off, or redeploy the previous release.

@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Services\RaGoogleDrive;
 use App\Services\RaGoogleDriveSheets;
+use App\Services\RaProductImages;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,7 +28,8 @@ class RaGoogleDriveController extends Controller
     {
         $shop = $this->shop($r);
         $c = RaGoogleDrive::connection($shop);
-        return view('ra.google-drive.index', ['c' => $c, 'sheets' => $c ? RaGoogleDriveSheets::sheets($c) : [], 'configured' => RaGoogleDrive::configured(),
+        return view('ra.google-drive.index', ['c' => $c, 'files' => $c ? RaGoogleDriveSheets::files($c) : [], 'folders' => $c ? RaGoogleDriveSheets::folders($c) : [],
+            'configured' => RaGoogleDrive::configured(), 'photos' => RaProductImages::available() && config('ra_image_storage.picker_api_key') && config('ra_image_storage.picker_app_id'),
             'isOwner' => $r->user()->ra_role === 'owner',
             'held' => DB::table('ra_google_drive_changes')->where('ra_shop_id', $shop)->where('status', 'held')->orderBy('id')->limit(200)->get(),
             'log' => DB::table('ra_google_drive_changes')->where('ra_shop_id', $shop)->where('status', '!=', 'held')->orderByDesc('id')->limit(50)->get()]);
@@ -97,5 +100,49 @@ class RaGoogleDriveController extends Controller
         $this->shop($r, ['owner']);
         $this->drive->disconnect($r->user());
         return back()->with('status', 'Google Drive disconnected. The folder and sheets stay in your Google Drive.');
+    }
+
+    /** A fresh access token for Google's file picker, in the owner's or manager's own browser only. */
+    public function pickerToken(Request $r)
+    {
+        $shop = $this->shop($r);
+        $c = RaGoogleDrive::connection($shop);
+        abort_unless($c && $c->folder_id && RaProductImages::available(), 404);
+        try {
+            $token = $this->drive->pickerToken($c);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+        return response()->json(['token' => $token, 'key' => config('ra_image_storage.picker_api_key'), 'app' => config('ra_image_storage.picker_app_id'),
+            'folder' => RaGoogleDriveSheets::folders($c)['images'] ?? null])->header('Cache-Control', 'no-store');
+    }
+
+    /** Photos picked from the Stock Images folder: matched by SKU or barcode in the file name and stored on ImageKit. */
+    public function importPhotos(Request $r)
+    {
+        $shop = $this->shop($r);
+        $c = RaGoogleDrive::connection($shop);
+        abort_unless($c && $c->folder_id && RaProductImages::available(), 404);
+        $d = $r->validate(['files' => 'required|array|min:1|max:50', 'files.*' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9_-]+$/']]);
+        $images = app(RaProductImages::class);
+        $done = 0;
+        $problems = [];
+        foreach (array_unique($d['files']) as $id) {
+            try {
+                $info = $this->drive->fileInfo($c, $id);
+                $name = (string) ($info['name'] ?? $id);
+                if (!str_starts_with((string) ($info['mimeType'] ?? ''), 'image/')) { $problems[] = "$name: not a photo."; continue; }
+                if ((int) ($info['size'] ?? 0) > (int) config('ra_image_storage.max_bytes')) { $problems[] = "$name: larger than " . round(config('ra_image_storage.max_bytes') / 1048576) . ' MB.'; continue; }
+                $product = RaProductImages::match($shop, $name);
+                if (!$product) { $problems[] = "$name: no item with that SKU or barcode. Name photos like 12345.jpg or 12345-2.jpg."; continue; }
+                $images->store($shop, $product, $this->drive->download($c, $id), $name, 'drive', 'drive:' . $id, $r->user()->id);
+                $done++;
+            } catch (ValidationException $e) {
+                $problems[] = ($name ?? $id) . ': ' . collect($e->errors())->flatten()->first();
+            } catch (\RuntimeException $e) {
+                $problems[] = ($name ?? $id) . ': ' . $e->getMessage();
+            }
+        }
+        return back()->with('status', $done . ' photo' . ($done === 1 ? '' : 's') . ' added.')->with('photo_problems', array_slice($problems, 0, 50));
     }
 }

@@ -23,7 +23,7 @@
 <div class="card"><div class="pagehead"><h2>Product catalogue</h2><form method="GET"><div class="actions"><input name="q" type="search" value="{{ $search }}" placeholder="SKU, product, barcode"><button class="btn soft">Find</button></div></form></div>
 <div class="table-wrap"><table><thead><tr><th>Product / SKU</th><th>Stock</th><th>Price / VAT</th><th>Availability</th><th>Settings</th></tr></thead><tbody>
 @forelse($products as $p)
-<tr><td><div class="table-title">{{ $p->name }}</div><div class="table-sub">{{ $p->sku }} · {{ $p->category ?: 'Uncategorised' }}</div><div class="tiny">{{ $p->serialized ? 'IMEI tracked' : 'Quantity tracked' }}</div></td>
+<tr><td><div class="table-title">{{ $p->name }}</div><div class="table-sub">{{ $p->sku }} · {{ $p->category ?: 'Uncategorised' }}</div><div class="tiny">{{ $p->serialized ? 'IMEI tracked' : 'Quantity tracked' }}</div>@if(\App\Services\RaProductImages::available())<a class="tiny" href="{{ route('ra.product-photos', $p->id) }}">Photos</a>@endif</td>
 <td><b>{{ $stocks[$p->id] ?? 0 }}</b></td><td>£{{ number_format($p->price_pence/100,2) }}<div class="tiny">VAT {{ $p->vat_bps/100 }}% included</div></td><td><span class="pill {{ $p->is_active ? 'active' : 'disabled' }}">{{ $p->is_active ? 'Active' : 'Inactive' }}</span><div class="tiny">{{ $p->publish_website ? 'Marked for website' : 'POS only' }}</div></td>
 <td>@if($canEdit)
 <details class="details"><summary>Edit</summary><form method="POST" action="{{ route('ra.products.update',$p->id) }}">@csrf @method('PATCH')
