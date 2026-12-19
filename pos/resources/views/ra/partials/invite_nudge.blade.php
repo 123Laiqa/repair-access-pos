@@ -3,13 +3,19 @@
     $raInviteUser = auth()->user();
     $raInviteShow = \App\Services\RaWallet::invitesOn() && $raInviteUser && $raInviteUser->ra_shop_id && $raInviteUser->ra_status === 'active'
         && in_array($raInviteUser->ra_role, ['owner', 'manager'], true) && !$raInviteUser->ra_support_grant_id;
+    // Owner, 19 Dec call: trader shops always get "Invite a shop" (trade invites), even with the credit invite buttons off.
+    $raTradeInvite = $raInviteUser && $raInviteUser->ra_shop_id && $raInviteUser->ra_status === 'active' && !$raInviteUser->ra_support_grant_id
+        && in_array($raInviteUser->ra_role, ['owner', 'manager'], true) && \Illuminate\Support\Facades\Route::has('ra.trade-invites.index')
+        && \App\Services\RaTradeInvites::enabled() && \App\Services\RaTradeInvites::isTrader((int) $raInviteUser->ra_shop_id);
     $raInviteTrader = $raInviteShow && \App\Services\RaWallet::isTrader((int) $raInviteUser->ra_shop_id);
     $raInviteTitle = $raInviteTrader ? 'Invite shops for free' : 'Invite shops and get credit';
     $raInviteText = $raInviteTrader
         ? 'Shops you invite use the POS free and buy only from you.'
         : 'Get credit for your subscriptions for every shop that joins.';
 @endphp
-@if($raInviteShow)
+@if($raTradeInvite && $where === 'header')
+<a class="btn small ra-trade-invite-btn" data-header-trade-invite href="{{ route('ra.trade-invites.index') }}#invite" title="Invite shops to buy from you. They use the POS free.">✉ Invite a shop</a>
+@elseif($raInviteShow)
 @if($where === 'header')
 <span class="ra-invite-wrap"><a class="btn light small ra-invite-btn" href="{{ route('ra.invite') }}" aria-describedby="ra-invite-tip">Invite</a>
 <span class="ra-invite-tip" id="ra-invite-tip" role="tooltip"><b>{{ $raInviteTitle }}</b> {{ $raInviteText }} <a href="{{ route('ra.invite') }}">See more</a></span></span>

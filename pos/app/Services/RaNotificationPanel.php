@@ -63,6 +63,12 @@ final class RaNotificationPanel
         ]);
     }
 
+    private static function tradeInvites(User $u): bool
+    {
+        return in_array($u->ra_role, ['owner', 'manager'], true) && Route::has('ra.trade-invites.index')
+            && RaTradeInvites::enabled() && RaTradeInvites::isTrader((int) $u->ra_shop_id);
+    }
+
     private static function ordersAllowed(User $u): bool
     {
         return in_array($u->ra_role, self::ORDER_ROLES, true) && Route::has('ra.storefront.inbox')
@@ -87,8 +93,13 @@ final class RaNotificationPanel
         $items = [];
         foreach (DB::table('ra_user_notifications')->where('user_id', $u->id)->whereNull('read_at')
             ->orderByDesc('id')->limit($limit)->get() as $n) {
-            $items[] = ['kind' => $n->kind, 'title' => $n->title, 'body' => $n->body,
+            $item = ['kind' => $n->kind, 'title' => $n->title, 'body' => $n->body,
                 'url' => route('ra.notifications.open', $n->id), 'at' => $n->created_at];
+            // Owner, 19 Dec call: a trader's welcome carries an "Invite a shop" button.
+            if ($n->kind === 'welcome' && self::tradeInvites($u)) {
+                $item['action'] = ['label' => '✉ Invite a shop', 'url' => route('ra.trade-invites.index').'#invite'];
+            }
+            $items[] = $item;
         }
         $unread = DB::table('ra_user_notifications')->where('user_id', $u->id)->whereNull('read_at')->count();
         if (self::prefs($u)['website-order'] && self::ordersAllowed($u)) {
