@@ -88,7 +88,7 @@ mark.mf-hit{background:#fff1a8;padding:0 2px;border-radius:3px}
 @foreach($integrations as $ig => $items)@foreach($items as $it)
 <article class="mf-item" data-mf-item data-mf-status="{{ $it['state'] === 'ready' ? 'on' : 'off' }}" data-mf-text="{{ strtolower('integrations '.$ig.' '.$it['name'].' '.$it['note']) }}">
 <div class="mf-head"><h3>{{ $it['name'] }} <span class="mf-state {{ ['ready' => 'on', 'off' => 'off', 'soon' => 'soon', 'hold' => 'hold'][$it['state']] }}">{{ $mfLabels[$it['state']] }}</span></h3></div>
-<p class="mf-meta">{{ $ig }}</p><p>{{ $it['note'] }}</p>
+<p class="mf-meta">{{ $ig }}@if(($it['owner'] ?? 'shop') === 'platform') · Runs through Repair Access, no sign-up needed @endif</p><p>{{ $it['note'] }}</p>
 @if($it['url'])<a class="btn light small mf-settings" href="{{ $it['url'] }}">Settings</a>@endif
 </article>
 @endforeach

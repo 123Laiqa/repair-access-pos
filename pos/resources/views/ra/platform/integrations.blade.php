@@ -7,6 +7,7 @@
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 
+@if(\App\Services\RaResell::shopFacing() && in_array(auth()->user()->ra_role, ['owner','manager'], true))<div class="alert">Text messages, WhatsApp, AI agents, promo videos and image storage can run through Repair Access with no sign-up: <a href="{{ route('ra.services') }}">Repair Access services</a>.</div>@endif
 @if(!empty($directory))
 <div class="card" data-integrations-directory><h2>All integrations</h2>
 <p class="muted">What each one does and whether it works for your shop today. "Ready" means you can connect it now with your own account: use Set up.</p>
@@ -14,7 +15,7 @@
 <h3>{{ $group }}</h3>
 <ul class="stack" style="list-style:none;padding:0">
 @foreach($items as $i)
-<li><strong>{{ $i['name'] }}</strong> · <span class="badge">{{ \App\Support\RaIntegrationsDirectory::LABELS[$i['state']] }}</span> <span class="muted">{{ $i['note'] }}</span>@if($i['url']) <a href="{{ $i['url'] }}">Set up</a>@endif</li>
+<li><strong>{{ $i['name'] }}</strong> · <span class="badge">{{ \App\Support\RaIntegrationsDirectory::LABELS[$i['state']] }}</span> <span class="muted">{{ $i['note'] }}</span>@if(($i['owner'] ?? 'shop') === 'platform') <span class="badge">Runs through Repair Access</span>@endif @if($i['url']) <a href="{{ $i['url'] }}">Set up</a>@endif</li>
 @endforeach
 </ul>
 @endforeach
