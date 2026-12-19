@@ -279,7 +279,7 @@ Artisan::command('ra:klaviyo-sync', function () {
 \Illuminate\Support\Facades\Artisan::command('ra:google-drive-sync', function () {
     if (!\App\Services\RaGoogleDrive::available()) return 0;
     $sheets = app(\App\Services\RaGoogleDriveSheets::class);
-    foreach (\Illuminate\Support\Facades\DB::table('ra_google_drive_connections')->whereNotNull('folder_id')->orderBy('id')->get() as $c) {
+    foreach (\Illuminate\Support\Facades\DB::table('ra_google_drive_connections')->where('ra_shop_id', '>', 0)->whereNotNull('folder_id')->orderBy('id')->get() as $c) {
         try {
             $n = $sheets->sync($c);
             $this->line("shop {$c->ra_shop_id}: {$n['applied']} updated, {$n['held']} held, {$n['rejected']} rejected");

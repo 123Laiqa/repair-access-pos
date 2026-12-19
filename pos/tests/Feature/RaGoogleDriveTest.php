@@ -19,7 +19,7 @@ class RaGoogleDriveTest extends TestCase
     /** Fake Google: files by id, each with sheet cells and a modified counter. */
     private array $files = [];
     private int $next = 1;
-    private array $protected = [];
+    private array $permissions = [];
     private array $photos = [];
     private array $uploads = [];
 
@@ -42,12 +42,15 @@ class RaGoogleDriveTest extends TestCase
         if (str_contains($url, 'oauth2.googleapis.com/revoke')) return Http::response([]);
         if (!$r->hasHeader('Authorization')) return Http::response(['error' => ['message' => 'no token']], 401);
         if (str_contains($url, '/drive/v3/about')) return Http::response(['user' => ['emailAddress' => 'shop@example.test']]);
+        if (preg_match('#/drive/v3/files/(f\d+)/permissions(?:/([^?]+))?#', $url, $m)) {
+            $this->permissions[] = [$r->method(), $m[1], $r->method() === 'POST' ? $r['role'].':'.$r['emailAddress'] : $m[2]];
+            return Http::response(['id' => 'perm'.count($this->permissions)]);
+        }
         if ($r->method() === 'POST' && str_contains($url, '/drive/v3/files')) {
             $id = 'f'.$this->next++;
             $this->files[$id] = ['name' => $r['name'], 'type' => $r['mimeType'], 'parent' => $r['parents'][0] ?? null, 'cells' => [], 'mod' => 1];
             return Http::response(['id' => $id]);
         }
-        if (str_contains($url, ':batchUpdate')) { $this->protected[] = explode('/', explode(':batchUpdate', $url)[0])[count(explode('/', explode(':batchUpdate', $url)[0])) - 1]; return Http::response([]); }
         if (preg_match('#/drive/v3/files/(img\d+)#', $url, $m)) {
             $f = $this->photos[$m[1]];
             return str_contains($url, 'alt=media') ? Http::response($f['bytes']) : Http::response(['id' => $m[1], 'name' => $f['name'], 'mimeType' => $f['mime'], 'size' => (string) strlen($f['bytes'])]);
@@ -135,22 +138,53 @@ class RaGoogleDriveTest extends TestCase
         return null;
     }
 
-    public function test_connect_creates_the_folder_plan_with_pos_data_and_protected_reports(): void
+    private function connectPlatform(): User
+    {
+        $admin = User::create(['name' => 'SA', 'email' => 'platform@gd.example.test', 'password' => 'test-password-123456', 'ra_role' => 'super_admin', 'ra_status' => 'active']);
+        $this->actingAs($admin)->get('/admin/google-drive')->assertOk()->assertSee('Connect the Repair Access Google account');
+        $go = $this->actingAs($admin)->post('/admin/google-drive/connect')->assertRedirect();
+        parse_str(parse_url($go->headers->get('Location'), PHP_URL_QUERY), $q);
+        $this->actingAs($admin)->get('/admin/google-drive/callback?code=c&state='.$q['state'])->assertRedirect('/admin/google-drive');
+        return $admin;
+    }
+
+    public function test_connect_creates_the_folder_plan_and_view_only_reports_in_the_repair_access_account(): void
     {
         $s = $this->shop('gd-b');
         $this->connect($s['owner']);
         $c = DB::table('ra_google_drive_connections')->where('ra_shop_id', $s['shop'])->first();
         $this->assertSame(['shop@example.test', 'My Shop POS'], [$c->account_email, $c->folder_name]);
         $this->assertNotSame('rt', $c->refresh_token_encrypted);
-        foreach (['Reports', 'Repair Prices', 'Stock', 'Stock Images'] as $f) $this->assertSame('My Shop POS', $this->parentName($f));
-        $this->assertSame(['Repair Prices', 'Stock', 'Reports', 'Reports', 'Reports', 'Reports'], array_map(fn ($n) => $this->parentName($n), ['Repair prices', 'Stock list', 'Sales', 'Repairs', 'Stock value', 'Staff commissions']));
-        $this->assertCount(4, $this->protected);
+        foreach (['Repair Prices', 'Stock', 'Stock Images'] as $f) $this->assertSame('My Shop POS', $this->parentName($f));
+        $this->assertSame(['Repair Prices', 'Stock'], [$this->parentName('Repair prices'), $this->parentName('Stock list')]);
+        // No reports in the shop's own Drive, and none at all until the Repair Access account is connected.
+        $this->assertNull($this->parentName('Sales'));
         $row = $this->rowOf('Repair prices', 'r'.$s['service']);
         $this->assertSame(['Apple', 'iPhone 13', 'Screen', '49.99', 'no'], array_map(fn ($col) => $this->cell('Repair prices', $row, $col), ['B', 'C', 'D', 'E', 'F']));
         $st = $this->rowOf('Stock list', 's'.$s['stock']);
         $this->assertSame(['CASE-1', 'Clear case', '9.99', '5'], array_map(fn ($col) => $this->cell('Stock list', $st, $col), ['C', 'E', 'G', 'H']));
-        $this->assertSame('Date', $this->cell('Sales', 1, 'A'));
+
+        $this->connectPlatform();
+        $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
+        $folder = 'Shop gd-b reports (shop '.$s['shop'].')';
+        $this->assertSame('Repair Access shop reports', $this->parentName($folder));
+        foreach (['Sales', 'Repairs', 'Stock value', 'Staff commissions'] as $n) $this->assertSame($folder, $this->parentName($n));
         $this->assertSame(now()->format('Y-m-01'), $this->cell('Sales', 2, 'A'));
+        $this->assertSame([['POST', $this->idOf($folder), 'reader:shop@example.test']], $this->permissions);
+        $this->assertSame('My Shop POS', $this->parentName('Reports'));
+        $this->assertSame('application/vnd.google-apps.shortcut', collect($this->files)->firstWhere('name', 'Reports')['type']);
+        $this->actingAs(User::where('ra_role', 'super_admin')->first())->get('/admin/google-drive')->assertSee('Yes, view only');
+
+        // Disconnecting the shop stops sharing its reports.
+        $this->actingAs($s['owner'])->post('/pos/google-drive/disconnect');
+        $this->assertSame('DELETE', end($this->permissions)[0]);
+        $this->assertSame(1, DB::table('ra_google_drive_connections')->count());
+    }
+
+    private function idOf(string $name): string
+    {
+        foreach ($this->files as $id => $f) if ($f['name'] === $name) return $id;
+        return '';
     }
 
     public function test_edits_and_new_rows_go_in_after_checks_and_are_logged(): void
@@ -269,17 +303,17 @@ class RaGoogleDriveTest extends TestCase
     public function test_reports_keep_last_month_in_a_subfolder(): void
     {
         $s = $this->shop('gd-r');
+        $this->connectPlatform();
         $this->connect($s['owner']);
-        $c = DB::table('ra_google_drive_connections')->first();
+        $c = DB::table('ra_google_drive_connections')->where('ra_shop_id', $s['shop'])->first();
         $seen = json_decode($c->seen, true);
         $seen['report_month'] = now()->subMonth()->format('Y-m');
-        DB::table('ra_google_drive_connections')->update(['seen' => json_encode($seen)]);
+        DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['seen' => json_encode($seen)]);
         $this->actingAs($s['owner'])->post('/pos/google-drive/sync');
         $month = now()->subMonth();
-        $this->assertSame('Reports', $this->parentName($month->format('Y-m')));
+        $this->assertSame('Shop gd-r reports (shop '.$s['shop'].')', $this->parentName($month->format('Y-m')));
         $this->assertSame($month->format('Y-m'), $this->parentName('Sales '.$month->format('M Y')));
         $this->assertSame($month->copy()->startOfMonth()->format('Y-m-d'), $this->cell('Sales '.$month->format('M Y'), 2, 'A'));
-        $this->assertCount(8, $this->protected);
     }
 
     public function test_photos_picked_from_drive_are_matched_by_sku_and_stored_on_imagekit(): void
@@ -325,7 +359,7 @@ class RaGoogleDriveTest extends TestCase
         $n = count($this->files);
         $this->actingAs($s['manager'])->post('/pos/google-drive/disconnect')->assertForbidden();
         $this->actingAs($s['owner'])->post('/pos/google-drive/disconnect')->assertRedirect();
-        $this->assertSame(0, DB::table('ra_google_drive_connections')->count());
+        $this->assertSame(0, DB::table('ra_google_drive_connections')->where('ra_shop_id', '>', 0)->count());
         $this->assertCount($n, $this->files);
     }
 }

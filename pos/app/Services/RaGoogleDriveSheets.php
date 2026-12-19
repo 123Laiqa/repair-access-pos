@@ -100,22 +100,28 @@ class RaGoogleDriveSheets
     {
         $seen = json_decode((string) $c->seen, true) ?: [];
         if (!$force && !empty($seen['reports_at']) && now()->diffInMinutes($seen['reports_at'], true) < 60) return;
+        // Reports are owned by the Repair Access Google account and shared with the shop as view only.
+        $owner = RaGoogleDrive::connection(RaGoogleDrive::PLATFORM);
+        if (!$owner || (int) $c->ra_shop_id === RaGoogleDrive::PLATFORM) return;
+        if (empty(self::files($c)['sales'])) {
+            if (!$this->drive->setupReports($c)) return;
+            $c = $this->fresh($c);
+        }
         $files = self::files($c);
         $shop = (int) $c->ra_shop_id;
         $month = now()->startOfMonth();
         $last = isset($seen['report_month']) ? Carbon::parse($seen['report_month'] . '-01') : null;
         if ($last && $last->lessThan($month) && ($reports = self::folders($c)['reports'] ?? null)) {
-            $folder = $this->drive->folder($c, $last->format('Y-m'), $reports);
+            $folder = $this->drive->folder($owner, $last->format('Y-m'), $reports);
             foreach (RaGoogleDrive::REPORTS as $area) {
-                $id = $this->drive->sheet($c, RaGoogleDrive::FILES[$area][1] . ' ' . $last->format('M Y'), $folder);
-                $this->drive->write($c, $id, 'A1', array_merge([self::HEADERS[$area]], $this->reportRows($shop, $area, $last)));
-                $this->drive->protect($c, $id);
+                $id = $this->drive->sheet($owner, RaGoogleDrive::FILES[$area][1] . ' ' . $last->format('M Y'), $folder);
+                $this->drive->write($owner, $id, 'A1', array_merge([self::HEADERS[$area]], $this->reportRows($shop, $area, $last)));
             }
         }
         foreach (RaGoogleDrive::REPORTS as $area) {
             if (!($id = $files[$area] ?? null)) continue;
-            $this->drive->clear($c, $id, 'A1:Z' . ($this->max() + 1));
-            $this->drive->write($c, $id, 'A1', array_merge([self::HEADERS[$area]], $this->reportRows($shop, $area, $month)));
+            $this->drive->clear($owner, $id, 'A1:Z' . ($this->max() + 1));
+            $this->drive->write($owner, $id, 'A1', array_merge([self::HEADERS[$area]], $this->reportRows($shop, $area, $month)));
         }
         $seen = json_decode((string) $this->fresh($c)->seen, true) ?: [];
         $seen['reports_at'] = now()->toIso8601String();
