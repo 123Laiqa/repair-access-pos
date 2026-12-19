@@ -6,6 +6,16 @@
 .sm-grid a:hover,.sm-grid a:focus-visible{border-color:#12568d;box-shadow:0 4px 14px #182f4818}.sm-group{margin:22px 0 8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#4c5e6b}</style>
 <div class="pagehead"><div><h1>{{ $title }}</h1><p class="sub">{{ $intro }}</p></div></div>
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
+@if($section === 'stock')
+@php $raCat = collect(\App\Services\RaStarterMenus::section(auth()->user(), 'catalogue'))->keyBy('path'); @endphp
+@if($raCat->isNotEmpty())
+{{-- Owner, 19 Dec call: Catalogue management and Device types, Brands & Models as buttons at the top of Stock. --}}
+<div class="actions" data-stock-catalogue style="margin:0 0 18px;gap:10px;flex-wrap:wrap">
+@if($raCat->has('/pos/catalog-manager'))<a class="btn" href="{{ $raCat['/pos/catalog-manager']['href'] }}">▧ Catalogue management</a>@endif
+@if($raCat->has('/pos/catalog-manager/devices'))<a class="btn light" href="{{ $raCat['/pos/catalog-manager/devices']['href'] }}">▣ Device types, Brands &amp; Models</a>@endif
+</div>
+@endif
+@endif
 @if($links === [])
 <div class="card"><p>Nothing here yet. Pages appear here when they're switched on in Manage Features and your role can open them.</p></div>
 @else

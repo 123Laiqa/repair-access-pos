@@ -151,6 +151,8 @@ class RaOperationsController extends Controller
         $search=trim((string)$request->query('q',''));
         if($search!=='') $q->where(fn($sub)=>$sub->where('name','like','%'.$search.'%')
             ->orWhere('sku','like','%'.$search.'%')->orWhere('barcode','like','%'.$search.'%'));
+        \App\Support\RaProductDeviceFilter::apply($q,$shopId,$request);
+        $deviceFilter=\App\Support\RaProductDeviceFilter::options($shopId);
         $products=$q->orderByDesc('id')->paginate(20)->withQueryString();
         $stockQuery=DB::table('ra_stocks')->where('ra_shop_id',$shopId)
             ->whereIn('ra_product_id',$products->pluck('id'));
@@ -167,7 +169,7 @@ class RaOperationsController extends Controller
             $stocks[$productId]=($stocks[$productId]??0)+$quantity;
             $stockByBranch[$productId][$branchId]=$quantity;
         }
-        return view('ra.operations.products',compact('products','stocks','stockByBranch','search','canEdit','branches'));
+        return view('ra.operations.products',compact('products','stocks','stockByBranch','search','canEdit','branches','deviceFilter'));
     }
 
     private function productData(Request $request, int $shopId, ?int $id = null): array
@@ -262,6 +264,7 @@ class RaOperationsController extends Controller
             ->leftJoin('ra_branches as b','b.id','=','s.ra_branch_id')
             ->when(trim((string) $request->query('q')) !== '', fn ($q) => $q->where(fn ($w) => $w->where('p.sku', trim((string) $request->query('q')))
                 ->orWhere('p.barcode', trim((string) $request->query('q')))->orWhere('p.name', 'like', '%'.trim((string) $request->query('q')).'%')))
+            ->tap(fn ($q) => \App\Support\RaProductDeviceFilter::apply($q, $shopId, $request, 'p.id'))
             ->select('p.id','p.name','p.sku','p.serialized','b.name as branch','b.id as branch_id','s.quantity','s.id as stock_id','s.box_number','s.row_number')
             ->selectSub(function ($held) {
                 $held->from('ra_stripe_stock_reservations as r')
@@ -280,7 +283,8 @@ class RaOperationsController extends Controller
             ->where('m.ra_shop_id',$shopId)->select('m.*','p.name as product','b.name as branch');
         if($request->user()->ra_role!=='owner')$movementQuery->whereIn('m.ra_branch_id',$visibleBranchIds);
         $movements=$movementQuery->latest('m.id')->limit(30)->get();
-        return view('ra.operations.inventory',compact('branches','rows','products','movements'));
+        $deviceFilter=\App\Support\RaProductDeviceFilter::options($shopId);
+        return view('ra.operations.inventory',compact('branches','rows','products','movements','deviceFilter'));
     }
 
     public function adjustStock(Request $request)

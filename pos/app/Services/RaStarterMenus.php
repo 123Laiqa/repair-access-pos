@@ -32,6 +32,10 @@ class RaStarterMenus
             'paths' => ['/pos/trade', '/pos/invited-shops', '/pos/trade-buying', '/pos/trade-supplier', '/pos/trade-website', '/pos/supplier-alerts', '/pos/wholesale']],
         'marketing' => ['title' => 'Marketing', 'intro' => 'Promotions, reviews and ways to reach customers.',
             'paths' => ['/pos/marketing', '/pos/discounts', '/pos/aftercare/reviews', '/pos/daily-tips', '/pos/growth', '/pos/newsletter', '/pos/seo', '/pos/gbp']],
+        // Owner, 19 Dec call: Catalogue management lives inside Stock (buttons at the top of the Stock page), not in the
+        // sidebar or Settings. It has no sidebar item or section page of its own; its back link goes to Stock.
+        'catalogue' => ['title' => 'Catalogue management', 'intro' => 'Device types, brands, models, repair services and buy/sell prices.',
+            'paths' => ['/pos/catalog-manager'], 'parent' => 'stock'],
         'settings' => ['title' => 'Settings', 'intro' => 'Every other page you can open, in one searchable list.', 'paths' => []],
     ];
 
@@ -120,6 +124,22 @@ class RaStarterMenus
         }
     }
 
+    /**
+     * Where the back link on a page goes (owner, 19 Dec call: "back button on every sub-page"): the nearest page above it in
+     * the same section (Bulk edit -> Products, a catalogue page -> Catalogue management), else the section's parent page
+     * (Catalogue management -> Stock), else the section page itself. Null when the page is a top sidebar item.
+     * @return array{text: string, href: string}|null
+     */
+    public static function backFor(User $u, string $path, ?string $section, array $tabs): ?array
+    {
+        $best = null;
+        foreach ($tabs as $t) if ($t['path'] !== $path && $t['path'] !== '/pos' && self::under($path, [$t['path']]) && (!$best || strlen($t['path']) > strlen($best['path']))) $best = $t;
+        if ($best) return ['text' => $best['text'], 'href' => $best['href']];
+        if ($section === null) return null;
+        $target = self::SECTIONS[$section]['parent'] ?? $section;
+        return Route::has('ra.starter.section') ? ['text' => self::SECTIONS[$target]['title'], 'href' => route('ra.starter.section', ['section' => $target])] : null;
+    }
+
     public static function under(string $path, array $prefixes): bool
     {
         foreach ($prefixes as $p) if ($path === $p || str_starts_with($path, $p.'/')) return true;
@@ -154,8 +174,6 @@ class RaStarterMenus
         }
         if ($trade) $items[] = ['trade', 'Trade Orders', '⇄', $route('ra.starter.section', ['section' => 'trade']), 'ra.starter.section'];
         $items[] = ['stock', 'Stock', '▣', $route('ra.starter.section', ['section' => 'stock']), 'ra.starter.section'];
-        // Owner, 19 Dec call: the product catalogue (models, repair prices, buy and sell prices) as its own button for every shop.
-        if (in_array($u->ra_role, ['owner', 'manager'], true)) $items[] = ['catalogue', 'Product catalogue', '▧', $route('ra.catalog2.home'), 'ra.catalog2.*'];
         if ($u->ra_role === 'owner') $items[] = ['website', 'Website Management', '⌘', $route('ra.website.hub'), 'ra.website.hub'];
         $items[] = ['marketing', 'Marketing', '✺', $route('ra.starter.section', ['section' => 'marketing']), 'ra.starter.section'];
         // Owner, 18 Dec 2026: Mailbox and Manage features as their own sidebar buttons.

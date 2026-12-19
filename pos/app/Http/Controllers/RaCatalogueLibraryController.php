@@ -12,12 +12,19 @@ class RaCatalogueLibraryController extends Controller {
   return (int)$u->ra_shop_id;
  }
  private function row(string $table,int $shop,int $id):object { $row=DB::table($table)->where('ra_shop_id',$shop)->where('id',$id)->first();abort_unless($row,404);return $row; }
+ /** Owner, 19 Dec call: the optional Series step, off for every shop until the owner turns it on. */
+ public static function seriesOn(int $shop): bool { return \Illuminate\Support\Facades\Schema::hasColumn('ra_shops','catalogue_series_enabled') && (bool) DB::table('ra_shops')->where('id',$shop)->value('catalogue_series_enabled'); }
+ public function seriesSetting(Request $r){$shop=$this->shop($r,true);abort_unless($r->user()->ra_role==='owner',403);abort_unless(\Illuminate\Support\Facades\Schema::hasColumn('ra_shops','catalogue_series_enabled'),404);
+  $on=$r->boolean('enabled');DB::table('ra_shops')->where('id',$shop)->update(['catalogue_series_enabled'=>$on]);
+  if(\Illuminate\Support\Facades\Schema::hasTable('ra_audit_logs'))DB::table('ra_audit_logs')->insert(['ra_shop_id'=>$shop,'actor_id'=>$r->user()->id,'action'=>'catalogue.series_'.($on?'on':'off'),'created_at'=>now(),'updated_at'=>now()]);
+  return redirect()->route('ra.catalog2.library')->with('message','Series step turned '.($on?'on':'off').'.');}
  public function home(Request $r){$this->shop($r);return view('ra.catalog.home');}
  public function library(Request $r){$shop=$this->shop($r);return view('ra.catalog.library',[
   'types'=>DB::table('ra_device_types')->where('ra_shop_id',$shop)->orderBy('name')->get(),
   'brands'=>DB::table('ra_device_brands as b')->join('ra_device_types as t','t.id','=','b.device_type_id')->where('b.ra_shop_id',$shop)->select('b.*','t.name as type_name')->orderBy('t.name')->orderBy('b.name')->get(),
   'masterImages'=>DB::table('ra_master_catalogue')->where('published',true)->whereNotNull('image_url')->get()->keyBy('id'),
-  'series'=>DB::table('ra_device_series')->where('ra_shop_id',$shop)->orderBy('name')->get(),
+  'series'=>self::seriesOn($shop)?DB::table('ra_device_series')->where('ra_shop_id',$shop)->orderBy('name')->get():collect(),
+  'useSeries'=>self::seriesOn($shop),
   'media'=>DB::table('ra_catalog_media')->where('ra_shop_id',$shop)->get()->keyBy(fn($x)=>$x->entity_type.':'.$x->entity_id),
   'models'=>DB::table('ra_catalog_devices as d')->leftJoin('ra_device_types as t','t.id','=','d.device_type_id')->leftJoin('ra_device_brands as b','b.id','=','d.device_brand_id')->where('d.ra_shop_id',$shop)->select('d.*','t.name as type_name','b.name as brand_name')->orderBy('d.brand')->orderBy('d.model')->get()
  ]);}

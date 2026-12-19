@@ -20,7 +20,7 @@
 <div class="field"><label>Tracking</label><label class="check-row"><input type="checkbox" name="serialized" value="1"> Track each unit by IMEI or device serial</label><label class="check-row"><input type="checkbox" name="is_active" value="1" checked> Available for sale</label><label class="check-row"><input type="checkbox" name="publish_website" value="1"> Include in website catalogue when eligible</label></div>
 </div><button class="btn">Create product</button></form></div>
 @endif
-<div class="card"><div class="pagehead"><h2>Product catalogue</h2><form method="GET"><div class="actions"><input name="q" type="search" value="{{ $search }}" placeholder="SKU, product, barcode"><button class="btn soft">Find</button></div></form></div>
+<div class="card"><div class="pagehead"><h2>Product catalogue</h2><form method="GET"><div class="actions"><input name="q" type="search" value="{{ $search }}" placeholder="SKU, product, barcode">@include('ra.partials.device_filter')<button class="btn soft">Find</button></div></form></div>
 <div class="table-wrap"><table><thead><tr><th>Product / SKU</th><th>Stock</th><th>Price / VAT</th><th>Availability</th><th>Settings</th></tr></thead><tbody>
 @forelse($products as $p)
 <tr><td><div class="table-title">{{ $p->name }}</div><div class="table-sub">{{ $p->sku }} · {{ $p->category ?: 'Uncategorised' }}</div><div class="tiny">{{ $p->serialized ? 'IMEI tracked' : 'Quantity tracked' }}</div>@if(\App\Services\RaProductImages::available())<a class="tiny" href="{{ route('ra.product-photos', $p->id) }}">Photos</a>@endif</td>
