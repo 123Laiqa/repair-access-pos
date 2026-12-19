@@ -159,9 +159,20 @@ class RaStarterMenusTest extends TestCase
         $this->assertContains('Trade Orders', array_column(RaStarterMenus::topItems($owner->fresh(), false), 'label'));
         $this->actingAs($owner->fresh())->get('/pos/menu/trade')->assertOk()->assertSee('data-trade-invite', false)->assertSee('Invite a shop');
         $this->actingAs($owner->fresh())->get('/pos/invited-shops')->assertOk()->assertSee('id="invite"', false);
+        // Header button next to the desktop download and inside the welcome on the bell, with the credit invite buttons off.
+        config(['ra_wallet.invites_enabled' => false, 'ra_notification_panel.enabled' => true]);
+        $home = $this->actingAs($owner->fresh())->get('/pos')->assertOk();
+        $home->assertSee('data-header-trade-invite', false);
+        $home->assertSee('data-notify-action', false);
+        $panel = \App\Services\RaNotificationPanel::panel($owner->fresh());
+        $welcome = collect($panel['items'])->firstWhere('kind', 'welcome');
+        $this->assertSame(route('ra.trade-invites.index').'#invite', $welcome['action']['url'] ?? null);
+        $this->actingAs($cashier->fresh())->get('/pos')->assertDontSee('data-header-trade-invite', false);
         $this->actingAs($cashier->fresh())->get('/pos/invited-shops')->assertStatus(403);
 
         $this->assertStringContainsString('UNDONE', implode("\n", \App\Console\Commands\RaShopTradeMode::change($shop, false, true)));
         $this->assertSame(['retail', 'starter_retail'], array_values((array) DB::table('ra_shops')->where('id', $shop)->first(['business_mode', 'menu_style'])));
+        $this->actingAs($owner->fresh())->get('/pos')->assertOk()->assertDontSee('data-header-trade-invite', false);
+        $this->assertArrayNotHasKey('action', collect(\App\Services\RaNotificationPanel::panel($owner->fresh())['items'])->firstWhere('kind', 'welcome') ?? []);
     }
 }

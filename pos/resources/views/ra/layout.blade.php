@@ -211,6 +211,7 @@
                             <div class="ra-notify-head"><b>Notifications</b><a href="{{ route('ra.notifications.settings') }}">Settings</a></div>
                             @forelse($raNotifyPanel['items'] as $item)
                             <a class="ra-notify-item" href="{{ $item['url'] }}"><b>{{ $item['title'] }}</b>@if($item['body'])<small>{{ $item['body'] }}</small>@endif</a>
+                            @if(!empty($item['action']))<a class="btn small" data-notify-action style="margin:0 2px 8px" href="{{ $item['action']['url'] }}">{{ $item['action']['label'] }}</a>@endif
                             @empty
                             <p class="ra-notify-empty">You're all caught up.</p>
                             @endforelse
