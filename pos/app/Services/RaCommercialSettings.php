@@ -20,9 +20,13 @@ final class RaCommercialSettings
         'marketplace_commission_bps' => ['Marketplace', 'Commission on marketplace sales', 'bps', 500, 'Taken from each sale paid through the marketplace.'],
         'marketplace_commission_on_deposits' => ['Marketplace', 'Charge commission on pickup deposits', 'bool', false, 'Off: no commission on deposits.'],
         'marketplace_pickup_deposit_pence' => ['Marketplace', 'Pickup deposit', 'pence', null, 'Paid online to hold a device for pickup. Locked until the customer confirms the purchase.'],
-        'marketplace_signup_voucher_pence' => ['Marketplace', 'Sign-up and first order voucher', 'pence', null, 'Paid from commission. Only applies when paying through the marketplace.'],
-        'marketplace_referral_inviter_pence' => ['Marketplace', 'Refer a friend: voucher for the inviter', 'pence', null, 'Given when the invited person signs up and buys.'],
-        'marketplace_referral_invited_pence' => ['Marketplace', 'Refer a friend: voucher for the invited person', 'pence', null, 'Given when they sign up and buy.'],
+        'marketplace_voucher_pool_bps' => ['Marketplace', 'Voucher pool: share of each sale set aside from the commission', 'bps', 200, 'Of the 5% commission, this part of the sale value funds vouchers and store credit; Repair Access keeps the rest.'],
+        'marketplace_voucher_pool_pause_pence' => ['Marketplace', 'Pause new vouchers when the pool falls below', 'pence', 2000, 'Vouchers never spend more than the pool holds. New ones pause automatically below this amount.'],
+        'marketplace_first_purchase_bps' => ['Marketplace', 'First purchase discount', 'bps', 200, 'Off a new customer\'s first marketplace order paid through us.'],
+        'marketplace_referral_inviter_pence' => ['Marketplace', 'Refer a friend: store credit for the inviter', 'pence', 300, 'Given once the friend\'s first order completes.'],
+        'marketplace_referral_invited_pence' => ['Marketplace', 'Refer a friend: store credit for the friend', 'pence', 300, 'Given once their first order completes.'],
+        'marketplace_referral_min_order_pence' => ['Marketplace', 'Refer a friend: smallest first order that counts', 'pence', 10000, ''],
+        'marketplace_returning_credit_bps' => ['Marketplace', 'Returning customers: store credit back on every order', 'bps', 100, 'Paid into the customer\'s store credit after the order completes.'],
         'marketplace_repair_commission_bps' => ['Marketplace', 'Commission on marketplace repairs', 'bps', null, 'Not decided yet.'],
         'marketplace_repair_flat_fee_pence' => ['Marketplace', 'Flat fee per booked marketplace repair', 'pence', null, 'Not decided yet. Alternative to a percentage.'],
         'marketplace_instant_delivery_note' => ['Marketplace', 'Instant delivery wording', 'text', 'About 20 to 30 minutes. Depends on traffic and rider availability.', 'Shown wherever instant delivery is offered.'],
@@ -123,6 +127,11 @@ final class RaCommercialSettings
         }
         if (isset($new['website_max_instalments']) && ((int) $new['website_max_instalments'] < 1 || (int) $new['website_max_instalments'] > 3)) {
             $errors['website_max_instalments'] = 'Most instalments allowed: 1, 2 or 3.';
+        }
+        $pool = array_key_exists('marketplace_voucher_pool_bps', $new) ? $new['marketplace_voucher_pool_bps'] : self::get('marketplace_voucher_pool_bps');
+        $commission = array_key_exists('marketplace_commission_bps', $new) ? $new['marketplace_commission_bps'] : self::get('marketplace_commission_bps');
+        if ($pool !== null && $commission !== null && (int) $pool > (int) $commission) {
+            $errors['marketplace_voucher_pool_bps'] = 'The voucher pool cannot be more than the marketplace commission.';
         }
         if (array_key_exists('website_price_pence', $new) && $new['website_price_pence'] === null) $errors['website_price_pence'] = 'The website price cannot be blank.';
         if ($errors) throw ValidationException::withMessages($errors);
