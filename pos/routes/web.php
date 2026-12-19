@@ -242,6 +242,9 @@ require __DIR__.'/ra_marketplaces.php';
 // Browser assist: consent-based view and control of a customer's Chrome tab.
 require __DIR__.'/ra_browser_assist.php';
 
+// Super Admin research tools (official Meta and TikTok APIs, no scraping).
+require __DIR__.'/ra_research.php';
+
 // Websites and apps sold to shops (super admin prices, platform Stripe).
 require __DIR__.'/ra_platform_store.php';
 
