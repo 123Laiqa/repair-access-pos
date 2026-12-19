@@ -12,6 +12,8 @@
 #   sptcopy   apply the SPT copy preview the owner approved in words (reference in ~/ra-release-control/spt-copy)
 #   whmcheck  read-only WHM connection check (which RA_WHM_* settings are present, account count; never values)
 #   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
+#   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
+#   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
 #   sptcheck  read-only check of the SPT App dashboard pages against SPT (counts and field names only)
 #   switches  set owner-approved RA_* switches listed in ~/ra-release-control/switches (NAME=value lines); only the names
 #             and values in SWITCH_ALLOW are accepted, anything else stops the action with nothing changed
@@ -311,6 +313,27 @@ sptcheck)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   (cd "$L" && "$PHP" artisan ra:spt-check --no-ansi --writes ${SHOP:+--copy-preview=$SHOP} 2>&1 | tail -90)
   (cd "$L" && "$PHP" artisan ra:spt-sync --dry-run --no-ansi 2>&1 | sed 's/^/sync dry run: /' | tail -5)
+  ;;
+
+sptbackup)
+  # 19 Dec call: "make a record properly before doing that". Full database dump (restorable as a whole), verified, then the
+  # SPT shop's catalogue row counts so a later check can compare. Changes nothing.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing done"; exit 1; }
+  mycnf "$L/.env" "$H/.rarel.cnf"
+  mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces --routines "$(envget DB_DATABASE "$L/.env")" \
+    | gzip > "$H/backups/spt-before-catalogue-$TS.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+  gzip -t "$H/backups/spt-before-catalogue-$TS.sql.gz" && [ "$rc" = 0 ] && [ "$(zcat "$H/backups/spt-before-catalogue-$TS.sql.gz" | grep -c 'CREATE TABLE')" -gt 50 ] \
+    || { echo "FAIL: backup did not verify (rc=$rc)"; exit 1; }
+  echo "BACKUP=ok ~/backups/spt-before-catalogue-$TS.sql.gz ($(du -h "$H/backups/spt-before-catalogue-$TS.sql.gz" | cut -f1), $(zcat "$H/backups/spt-before-catalogue-$TS.sql.gz" | grep -c 'CREATE TABLE') tables)"
+  (cd "$L" && "$PHP" artisan ra:spt-step-check "$SHOP" --counts --no-ansi 2>&1 | sed 's/^/  shop rows: /' | tail -12)
+  ;;
+
+sptsteps)
+  # Read-only (19 Dec call): SPT vs POS step by step: 1 brands, 2 device types, 3 models, 4 products, 5 stock and prices.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:spt-step-check "$SHOP" --no-ansi 2>&1 | tail -90)
   ;;
 
 sptmatch)
