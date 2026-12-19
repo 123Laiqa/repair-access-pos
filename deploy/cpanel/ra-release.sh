@@ -15,6 +15,7 @@
 #   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
 #   sptposmail / sptposmailapply  preview or ask for SPT's pos@<domain> mailbox (created on our hosting when provisioning is on)
+#   posmailall / posmailallapply  preview, then ask for pos@<domain> for every approved shop (existing addresses untouched)
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
 #   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
@@ -379,6 +380,13 @@ sptposmail|sptposmailapply)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing done"; exit 1; }
   [ "$ACTION" = sptposmailapply ] && OPT=--apply || OPT=
   (cd "$L" && "$PHP" artisan ra:email:default-mailbox --shop="$SHOP" $OPT --no-ansi 2>&1 | tail -10; "$PHP" artisan ra:mailbox-check "$SHOP" --no-ansi 2>&1 | tail -12)
+  ;;
+
+posmailall|posmailallapply)
+  # Owner, 19 Dec call: pos@<domain> for every approved shop, created on our hosting with a generated password and
+  # connected to its POS Mailbox. Preview says per shop what would happen; apply never resets an existing address.
+  [ "$ACTION" = posmailallapply ] && OPT=--apply || OPT=
+  (cd "$L" && "$PHP" artisan ra:email:default-mailbox --hosting $OPT --no-ansi 2>&1 | tail -60)
   ;;
 
 mailcheck)

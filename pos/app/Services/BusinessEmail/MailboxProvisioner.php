@@ -19,4 +19,7 @@ interface MailboxProvisioner
      * @return array{password:string, imap_host:string, imap_port:int, imap_encryption:string, smtp_host:string, smtp_port:int, smtp_encryption:string}
      */
     public function create(int $shop, string $address, int $quotaMb, ?string $password = null): array;
+
+    /** Set a new password on an address that already exists on the shop's hosting account (owner, 19 Dec call). */
+    public function changePassword(int $shop, string $address, string $password): void;
 }

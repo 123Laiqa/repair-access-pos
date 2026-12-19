@@ -11,6 +11,7 @@ Route::middleware(['web', 'auth'])->prefix('pos/email')->name('ra.email.')->grou
     Route::post('/connect', [E::class, 'connect'])->middleware('throttle:6,1')->name('connect.store');
     Route::get('/{mb}/settings', [E::class, 'settings'])->whereNumber('mb')->name('settings');
     Route::post('/{mb}/reconnect', [E::class, 'reconnect'])->whereNumber('mb')->middleware('throttle:6,1')->name('reconnect');
+    Route::post('/{mb}/password', [E::class, 'password'])->whereNumber('mb')->middleware('throttle:6,1')->name('password');
     Route::post('/{mb}/disconnect', [E::class, 'disconnect'])->whereNumber('mb')->name('disconnect');
     Route::post('/{mb}/marketing', [E::class, 'marketing'])->whereNumber('mb')->name('marketing');
     Route::post('/{mb}/assign', [E::class, 'assign'])->whereNumber('mb')->name('assign');

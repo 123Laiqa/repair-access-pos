@@ -80,13 +80,22 @@ final class RaBusinessEmailController extends Controller
         $staff = DB::table('users')->where('ra_shop_id', $u->ra_shop_id)->where('ra_status', 'active')->whereNull('deleted_at')
             ->whereNotIn('ra_role', ['owner', 'super_admin'])->whereNotIn('id', $assigned->pluck('id'))->orderBy('name')->get(['id', 'name', 'ra_role']);
         $dns = $r->boolean('check_dns') ? $this->mail->dnsReadiness($u, $mb) : null;
-        return view('ra.business_email.settings', ['mb' => $box, 'assigned' => $assigned, 'staff' => $staff, 'dns' => $dns]);
+        return view('ra.business_email.settings', ['mb' => $box, 'assigned' => $assigned, 'staff' => $staff, 'dns' => $dns,
+            'hosted' => \App\Services\RaEmailManagement::hostedServer((int) $u->ra_shop_id, (string) $box->email) !== null]);
     }
 
     public function reconnect(Request $r, int $mb)
     {
         $this->mail->reconnect($this->owner($r), $mb, $r->only(['display_name', 'imap_host', 'imap_port', 'imap_encryption', 'smtp_host', 'smtp_port', 'smtp_encryption', 'username', 'password']));
         return back()->with('message', 'Connection checked and saved.');
+    }
+
+    /** Owner, 19 Dec call: change the password of a mailbox on our own hosting from inside the POS. */
+    public function password(Request $r, int $mb)
+    {
+        $made = app(\App\Services\RaEmailManagement::class)->changeHostedPassword($this->owner($r), $mb, $r->input('new_password'));
+        $back = back()->with('message', 'Password changed. The POS keeps using the mailbox; update it on any phone or computer that also uses this address.');
+        return $made !== null ? $back->with('mailbox_password', $made) : $back;
     }
 
     public function disconnect(Request $r, int $mb)
