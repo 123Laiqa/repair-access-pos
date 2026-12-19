@@ -160,6 +160,9 @@ class RaStarterMenus
         if (\App\Services\RaBusinessEmail::enabled() && app(\App\Services\RaBusinessEmail::class)->hasAny($u)) {
             $items[] = ['mailbox', 'Mailbox', '✉', $route('ra.email.index'), 'ra.email.*'];
         }
+        if (\App\Services\WhatsApp\RaWhatsAppNumbers::enabled() && in_array($u->ra_role, ['owner', 'manager', 'cashier'], true)) {
+            $items[] = ['whatsapp', 'WhatsApp', '✆', $route('ra.whatsapp'), 'ra.whatsapp*'];
+        }
         // Owner, 18 Dec 2026: SPT Manchester's app admin as an "Old dashboard" button (allowlisted shops only).
         if (\App\Services\Spt\RaSptDashboard::enabled() && in_array($u->ra_role, ['owner', 'manager'], true) && in_array((int) $u->ra_shop_id, config('ra_spt.shop_ids', []), true)) {
             $items[] = ['app-dashboard', 'Old dashboard', '▣', $route('ra.spt'), 'ra.spt*'];

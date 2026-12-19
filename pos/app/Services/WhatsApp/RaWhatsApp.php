@@ -58,7 +58,8 @@ final class RaWhatsApp
                 foreach ((array) ($v['messages'] ?? []) as $m) {
                     $text = strtoupper(trim((string) ($m['text']['body'] ?? $m['button']['text'] ?? '')));
                     $phone = RaSms::e164('+'.preg_replace('/\D/', '', (string) ($m['from'] ?? '')));
-                    if (!$phone || !in_array($text, ['STOP', 'UNSUBSCRIBE', 'STOP ALL', 'OPT OUT'], true)) continue;
+                    if (!$phone) continue;
+                    if (!in_array($text, ['STOP', 'UNSUBSCRIBE', 'STOP ALL', 'OPT OUT'], true)) { RaWhatsAppNumbers::receive($v, (array) $m); continue; }
                     DB::table('ra_whatsapp_opt_outs')->insertOrIgnore(['phone_e164' => $phone, 'created_at' => now(), 'updated_at' => now()]);
                     // A STOP turns off repair updates for that number on every channel, as the customer would expect.
                     DB::table('ra_sms_preferences')->where('phone_e164', $phone)->update(['enabled' => false, 'updated_at' => now()]);

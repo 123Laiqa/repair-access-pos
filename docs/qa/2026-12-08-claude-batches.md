@@ -720,3 +720,12 @@ customers). Rollback: switches off (`switchesundo`).
   - Email reminders already exist (`ra:trade-credit-reminders`) and stay off (RA_TRADE_CREDIT_EMAILS).
 - Tests: RaTradeCreditTest +1 (10 total), RaMobileStaffApiTest +1. Full suite 2693 passed.
 - Rollback: the RA_TRADE_CREDIT or shop switch off hides everything. No migration in this batch.
+
+### One-go list 4: WhatsApp from each shop's own number (19 Dec call) — built, switched off
+- Switch RA_WHATSAPP_SHOP_NUMBERS (in SWITCH_ALLOW, **off**). Sending also needs the existing RA_WHATSAPP and text messages on. Without real Meta keys, the provider stays "fake" and nothing is sent.
+- Connect (owner only, POS → WhatsApp): Meta's embedded sign-up runs on Repair Access's Tech Provider app. The app ID and configuration ID come from Super Admin → Accounts and resell → Meta. The one-time code is swapped for the shop's token, which is stored encrypted. The app then subscribes to the shop's WhatsApp Business account so replies arrive. A number already connected to another shop is refused. Disconnecting goes back to Repair Access's shared number.
+- Monthly limit: every message from the shop's own number (repair updates and inbox replies) counts against the resold "WhatsApp messages" service (`RaResell::consume`). A warning is recorded once at 80% and the inbox shows a banner. At the limit, sending pauses with "This month's WhatsApp limit is reached" until next month or a higher limit. A shop must have the WhatsApp service switched on to send from its own number.
+- Inbox (owner, manager, cashier): customer messages are filed by the receiving number. Replies to the shared number go to the shop that last messaged that customer. Messages are matched to the customer by phone, Meta's retries are stored once, and items show as unread until opened. Staff can reply only within Meta's 24-hour window. Outside the window the screen says to call or text instead.
+- STOP handling is unchanged: opt-out on every channel.
+- Migration `2026_12_19_190000_create_ra_whatsapp_shop_numbers` (2 tables; messages added to the customer merge list). Tests: RaWhatsAppShopNumbersTest 4, with a fake Meta. Full suite 2697 passed.
+- Rollback: switch off. To remove the code, redeploy the previous release.
