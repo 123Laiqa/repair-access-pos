@@ -685,3 +685,26 @@ customers). Rollback: switches off (`switchesundo`).
 - Who connects what: the default rule (the shop connects accounts holding its own money, listings, customers or brand; pure services run through Repair Access). Super Admin can move any integration between the groups. The POS integrations lists show "Runs through Repair Access".
 - Migration `2026_12_19_170000_create_ra_platform_accounts` (5 new tables). Tests: RaPlatformAccountsTest 7. Full suite 2685 passed.
 - Rollback: switches off, or redeploy the previous release.
+
+### One-go list 2: Direct Debit, Direct Debit perks and the 1% trade commission (19 Dec call) — built, all switched off
+- Switches (all in SWITCH_ALLOW, all **off**): RA_DIRECT_DEBIT (mandate pages and sign-up choice), RA_DD_COLLECTIONS (takes real money: needs Taswar's yes, and also platform charging on and "Keep it free" off), RA_DD_PERKS, RA_TRADE_COMMISSION.
+- Mandate: the owner starts it from Billing → How you pay (`/pos/billing/how-you-pay`). Stripe Checkout runs in setup mode with Bacs Direct Debit only, so bank details and the Direct Debit Guarantee are on Stripe's page. The mandate is confirmed from the finished session (return link or `checkout.session.completed`) and activated by `mandate.updated`. There is no micro-deposit step: a mandate is flagged "needs check" if its first collection fails.
+- Sign-up: with RA_DIRECT_DEBIT on, the payment step pre-selects "Direct Debit (recommended)" and puts "Card only" under "Other options". The choice is saved as the new shop's billing preference, and the card is kept as backup either way.
+- Collections (`ra:direct-debit-run`, scheduled daily only while RA_DD_COLLECTIONS is on):
+  - It collects open statements from Direct Debit shops. Each statement is collected only once (unique per kind, ref and method).
+  - Card payment of a statement is refused while its debit is running.
+  - A failed debit is retried once on the card saved on the plan.
+  - A wrong amount never marks a statement paid.
+- Trade commission:
+  - 1% (Commercial settings `trade_commission_bps`) accrues when a trader accepts a trade order. It is waived where the order was paid through the Repair Access wallet, since commission was already taken there.
+  - It is collected by Direct Debit at £200 (`trade_commission_collect_at_pence`) or after month end.
+  - If both the debit and the card backup fail, the commission goes back into the wallet.
+  - New orders to the trader pause (the buyer sees "not taking trade orders") when commission is unpaid more than `trade_commission_pause_days` after month end, or when the trader has no active mandate while "Commission needs Direct Debit" is ticked. The card-only choice is still open, so this is a setting.
+- Perks (`RaDirectDebit::perk`):
+  - verified badge and top spot for nearby repairs: the `verified` and `featured` flags on marketplace seller cards, with featured sellers listed first;
+  - free first premium design in the Theme Store quote.
+  - Each perk needs RA_DD_PERKS, its Commercial settings tick and (while "Perks need Direct Debit" is ticked) an active mandate.
+  - The Direct Debit discount and extra trial days exist as settings only. Nothing applies them until Taswar decides.
+- Super Admin → Direct Debit (`/admin/direct-debit`): mandates (with "needs check"), collections and commission owed per trader.
+- Migration `2026_12_19_180000_create_ra_direct_debit` adds 4 tables, including `ra_trade_order_commissions` (the existing `ra_trade_commissions` is the older trade-jobs ledger and is untouched), plus a nullable `billing_method` column on sign-ups. Tests: RaDirectDebitTest 6 (63 assertions), using a fake Stripe client. Full suite 2691 passed.
+- Rollback: switches off hide everything and stop collections. To remove the code, redeploy the previous release.

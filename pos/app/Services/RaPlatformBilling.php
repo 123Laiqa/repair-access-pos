@@ -278,6 +278,9 @@ final class RaPlatformBilling
         $st = DB::table('ra_platform_statements')->where('id', $statementId)->where('ra_shop_id', $shop)->first();
         abort_unless($st, 404);
         if ($st->status !== 'open' || (int) $st->total_pence <= 0) throw ValidationException::withMessages(['billing' => 'This statement has nothing to pay.']);
+        if (\Illuminate\Support\Facades\Schema::hasTable('ra_dd_collections') && DB::table('ra_dd_collections')->where('kind', 'statement')->where('ref', (string) $st->id)->whereIn('status', ['pending', 'processing'])->exists()) {
+            throw ValidationException::withMessages(['billing' => 'This statement is already being collected by Direct Debit.']);
+        }
         $session = $this->client()->checkout->sessions->create([
             'mode' => 'payment', 'client_reference_id' => 'stmt-'.$st->id, 'success_url' => $successUrl, 'cancel_url' => $cancelUrl,
             'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'gbp', 'unit_amount' => (int) $st->total_pence,

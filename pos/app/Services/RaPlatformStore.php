@@ -118,6 +118,7 @@ final class RaPlatformStore
     public function handle(string $type, array $object): void
     {
         if (app(RaPlatformBilling::class)->handleWebhook($type, $object)) return;
+        if (RaDirectDebit::enabled() && app(RaDirectDebit::class)->handleWebhook($type, $object)) return;
         // Theme Store orders (website licence and designs). Repeats change nothing.
         if (RaThemeStore::stripeWebhook($type, $object)) return;
         // Free-trial card saved (Checkout "setup" mode). Re-checked with Stripe; repeats give the same single shop.
