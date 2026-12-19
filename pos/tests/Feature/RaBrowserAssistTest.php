@@ -162,4 +162,13 @@ class RaBrowserAssistTest extends TestCase
         $owner = $this->user('owner');
         $this->actingAs($owner)->post('/pos/browser-assist/settings', ['shops_enabled' => 1])->assertForbidden();
     }
+
+    public function test_shops_follow_the_server_default_until_super_admin_saves_a_choice(): void
+    {
+        $owner = $this->user('owner');
+        config(['ra_browser_assist.shops_default' => true]);
+        $this->actingAs($owner)->get('/pos/browser-assist')->assertOk();
+        $this->actingAs($this->user('super_admin'))->post('/admin/browser-assist/settings', ['shops_enabled' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($owner)->get('/pos/browser-assist')->assertForbidden();
+    }
 }

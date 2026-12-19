@@ -9,6 +9,8 @@
  */
 return [
     'enabled' => (bool) env('RA_BROWSER_ASSIST', false),
+    // Shops' owners and managers may start sessions while Super Admin has not saved its own choice yet.
+    'shops_default' => (bool) env('RA_BROWSER_ASSIST_SHOPS', false),
     // Hardware gate for the internal Ollama browser (a browser the model runs on our own server). Stays off until the
     // 128 GB RAM GPU server exists; while off, Super Admin cannot switch the internal browser on.
     'internal_browser_hardware' => (bool) env('RA_OLLAMA_INTERNAL_BROWSER', false),

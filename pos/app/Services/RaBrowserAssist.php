@@ -26,10 +26,11 @@ class RaBrowserAssist
         return (bool) config('ra_browser_assist.enabled') && Schema::hasTable('ra_browser_assist_sessions');
     }
 
+    /** The saved Super Admin choice wins; until one is saved, shops follow RA_BROWSER_ASSIST_SHOPS. */
     public static function settings(): object
     {
         return DB::table('ra_browser_assist_settings')->orderBy('id')->first() ?? (object) [
-            'id' => null, 'shops_enabled' => false, 'ai_enabled' => false, 'internal_browser_on' => false,
+            'id' => null, 'shops_enabled' => (bool) config('ra_browser_assist.shops_default'), 'ai_enabled' => false, 'internal_browser_on' => false,
             'internal_browser_url' => null, 'internal_browser_domains' => null, 'internal_browser_max_minutes' => 30,
         ];
     }
