@@ -14,6 +14,7 @@
 #   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
 #   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
+#   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
 #   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
 #   spttype / spttypeapply / spttypeundo  preview, make or undo the owner-approved move of SPT models to their SPT device type
@@ -369,6 +370,13 @@ sptmatch)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:spt-catalogue-match "$SHOP" --csv="$H/backups/spt-catalogue-match-$TS.csv" --no-ansi 2>&1 | tail -80)
+  ;;
+
+mailcheck)
+  # Read-only (19 Dec call): the SPT shop's pos@ mailbox: switches, domains, mailbox rows, requests, and whether WHM has it.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:mailbox-check "$SHOP" --hosting --no-ansi 2>&1 | tail -30)
   ;;
 
 whmcheck)

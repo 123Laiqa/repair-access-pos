@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\BusinessEmail\MailboxProvisioner;
+use App\Services\Hosting\WhmHostingDriver;
+use App\Services\RaEmailManagement;
+use App\Services\RaPosMailbox;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+/** Read-only: why a shop's pos@ mailbox is or is not working. Prints no password, token or message content. */
+class RaMailboxCheck extends Command
+{
+    protected $signature = 'ra:mailbox-check {shop : POS shop id} {--hosting : Also ask WHM whether the domain and the pos@ address exist}';
+
+    protected $description = 'Read-only check of a shop\'s pos@ mailbox setup';
+
+    public function handle(MailboxProvisioner $provisioner): int
+    {
+        $shop = (int) $this->argument('shop');
+        $yn = fn ($b) => $b ? 'yes' : 'no';
+        $this->line('switches: business_email='.$yn(config('ra_business_email.enabled')).' email_management='.$yn(RaEmailManagement::enabled())
+            .' default_pos_mailbox='.$yn(config('ra_business_email.default_pos_mailbox')).' provisioning='.$yn(config('ra_business_email.provisioning_enabled'))
+            .' hosting_driver='.config('ra_hosting_setup.driver').' provisioner_configured='.$yn($provisioner->configured()));
+        $this->line('domains: signup='.(RaPosMailbox::signupDomain($shop) ?? '-').' website='.(implode(',', RaEmailManagement::verifiedDomains($shop)) ?: '-').' pos address='.(RaPosMailbox::address($shop) ?? '-'));
+        $owner = DB::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'owner')->where('ra_status', 'active')->count();
+        $this->line("active owners: $owner");
+        foreach (DB::table('ra_business_mailboxes')->where('ra_shop_id', $shop)->get() as $b) $this->line("mailbox: $b->email status=$b->status");
+        foreach (RaEmailManagement::requests($shop) as $r) $this->line("request: $r->address status=$r->status attempts=".($r->attempts ?? 0).' error='.($r->last_error ?: '-'));
+        if ($this->option('hosting') && ($addr = RaPosMailbox::address($shop))) {
+            [, $domain] = explode('@', $addr, 2);
+            try {
+                $whm = app(WhmHostingDriver::class);
+                $acc = $whm->findDomain($domain);
+                $this->line('hosting: cPanel accounts with '.$domain.': '.count($acc).(count($acc) ? ' (suspended: '.count(array_filter($acc, fn ($a) => !empty($a['suspended']))).')' : ''));
+                if (count($acc) === 1) $this->line('hosting: '.$addr.' already exists on the hosting: '.$yn(in_array($addr, $whm->mailboxes((string) $acc[0]['user'], $domain), true)));
+            } catch (\Throwable $e) {
+                $this->line('hosting: could not ask WHM ('.class_basename($e).')');
+            }
+        }
+        $this->line('Read-only: nothing was changed.');
+        return self::SUCCESS;
+    }
+}
