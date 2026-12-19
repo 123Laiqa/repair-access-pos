@@ -729,3 +729,19 @@ customers). Rollback: switches off (`switchesundo`).
 - STOP handling is unchanged: opt-out on every channel.
 - Migration `2026_12_19_190000_create_ra_whatsapp_shop_numbers` (2 tables; messages added to the customer merge list). Tests: RaWhatsAppShopNumbersTest 4, with a fake Meta. Full suite 2697 passed.
 - Rollback: switch off. To remove the code, redeploy the previous release.
+
+### One-go list 5: admin phone app (19 Dec call) — built, switched off, mobile code only (no store submission)
+- **Sell on the phone, offline-capable** (staff app Sell tab; owner, manager, cashier): cash sales only. With no signal, the sale is queued on the phone (AsyncStorage) with its own id. When the phone is back online, the queue is sent to `POST /api/v1/staff/sales`, which runs the normal POS checkout using that id as the checkout token, so a resend never makes a second sale. The server refuses sales older than 72 hours (`offline_max_age_hours`) or dated in the future, and refuses them if stock has run out in the meantime. Those stay on the phone with the reason and can be discarded. Card payments are never taken offline. Switch RA_MOBILE_OFFLINE_SALES (**off**; the route returns 404 while off).
+- **Take photo** of a stock item (owners and managers, native app only): `POST /api/v1/staff/stock/{id}/photo` saves it through the existing product image storage (source "phone"). Cashiers get 403.
+- **Push notifications**: `POST /api/v1/staff/push-token` registers the phone's Expo push token. `ra:mobile-push` (scheduled every 5 minutes only while the switch is on) tells owners and managers about new repairs, low stock (at or below `low_stock_at`) and new trade orders. Each event is sent once, and tokens the provider rejects are deleted. Switch RA_MOBILE_PUSH (**off**). Turning it on also needs the app's Expo project ID. It uses Expo's push service, a third-party activation, so it needs the owner's yes.
+- **Printing** (`mobile/staff/src/escpos.js`): byte builders for an ESC/POS receipt (58/80 mm, £ in code page 858, cut, optional drawer kick), a repair ticket, and ZPL and TSPL barcode labels. They have their own tests (`node --test test/escpos.test.mjs`, 4 pass). Sending over Bluetooth (`src/printing.js`) needs a native dev build with react-native-ble-plx, which is not added as a dependency, so it is not on a screen yet.
+- Migration `2026_12_19_200000_create_ra_mobile_push` (2 tables). Tests: RaMobileStaffApiTest +2 (12 total): push goes once and only to owners; an offline sale is idempotent, too-old gives 422, over-stock gives 422, and a cashier photo gives 403. The web export of the staff app builds. Full suite 2699 passed.
+- **Not built in this batch (needs provider SDKs, accounts or a decision):**
+  - card readers and tap-to-pay in the app (Stripe Terminal, SumUp, Square, Dojo, Teya, Adyen, Clover, Verifone, Ingenico, Zettle);
+  - checking the Worldpay result;
+  - Brother and DYMO label SDKs;
+  - Windows printing;
+  - opening the cash drawer automatically from the web till;
+  - phone previews of themes and email templates;
+  - App Store and Play Store submission (held).
+- Rollback: both switches off. To remove the code, redeploy the previous release. Older app builds keep working, because the new endpoints are additive.

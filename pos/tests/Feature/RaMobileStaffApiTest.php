@@ -119,6 +119,47 @@ class RaMobileStaffApiTest extends TestCase
             ->assertJsonPath('accounts.0.name', 'Sample Trade Ltd')->assertJsonPath('accounts.0.credit_left_pence', 10000)->assertJsonPath('accounts.0.can_sell', true);
     }
 
+    public function test_push_tokens_and_alerts_go_to_owners_and_managers_once(): void
+    {
+        $owner = $this->signIn($this->owner);
+        $cash = $this->signIn($this->cashier, 'android');
+        $tok = fn ($n) => 'ExponentPushToken['.str_repeat($n, 22).']';
+        $this->api($owner)->postJson('/api/v1/staff/push-token', ['token' => $tok('a')])->assertNotFound();
+        config(['ra_mobile_staff.push' => true]);
+        $this->api($owner)->postJson('/api/v1/staff/push-token', ['token' => 'not-a-token'])->assertStatus(422);
+        $this->api($owner)->postJson('/api/v1/staff/push-token', ['token' => $tok('a')])->assertOk()->assertJsonPath('alerts', true);
+        $this->api($cash)->postJson('/api/v1/staff/push-token', ['token' => $tok('b')])->assertOk()->assertJsonPath('alerts', false);
+        $cust = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $this->shop->id, 'name' => 'Push Sample', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_repairs')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->front->id, 'ra_customer_id' => $cust, 'device_brand' => 'Apple', 'device_model' => 'iPhone 12',
+            'fault' => 'Screen', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        \Illuminate\Support\Facades\Http::fake(['exp.host/*' => \Illuminate\Support\Facades\Http::response(['data' => [['status' => 'ok']]])]);
+        $this->assertSame(1, \App\Services\RaMobilePush::run());
+        $this->assertSame(0, \App\Services\RaMobilePush::run());   // each event once
+        \Illuminate\Support\Facades\Http::assertSentCount(1);
+        \Illuminate\Support\Facades\Http::assertSent(fn ($req) => count($req->data()) === 1 && $req->data()[0]['to'] === $tok('a') && $req->data()[0]['title'] === 'New repair');
+        config(['ra_mobile_staff.push' => false]);
+        $this->assertSame(0, \App\Services\RaMobilePush::run());
+    }
+
+    public function test_offline_cash_sales_sync_once_and_photos_are_for_managers(): void
+    {
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->shop->id, 'sku' => 'OFF-1', 'name' => 'Sample Case', 'price_pence' => 1000, 'cost_pence' => 400,
+            'vat_bps' => 2000, 'serialized' => false, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->front->id, 'ra_product_id' => $p, 'quantity' => 5, 'created_at' => now(), 'updated_at' => now()]);
+        $cash = $this->signIn($this->cashier, 'android');
+        $sale = ['id' => (string) \Illuminate\Support\Str::uuid(), 'taken_at' => now()->subHour()->toIso8601String(), 'tendered' => '20.00', 'items' => [['product_id' => $p, 'quantity' => 2]]];
+        $this->api($cash)->postJson('/api/v1/staff/sales', $sale)->assertNotFound();
+        config(['ra_mobile_staff.offline_sales' => true]);
+        $id = $this->api($cash)->postJson('/api/v1/staff/sales', $sale)->assertCreated()->json('sale_id');
+        $this->assertSame($id, $this->api($cash)->postJson('/api/v1/staff/sales', $sale)->assertCreated()->json('sale_id'));   // resend: same sale
+        $this->assertSame(1, DB::table('ra_sales')->count());
+        $this->assertSame(['cash', 2000], [DB::table('ra_sales')->value('payment_method'), (int) DB::table('ra_sales')->value('total_pence')]);
+        $this->assertSame(3, (int) DB::table('ra_stocks')->where('ra_product_id', $p)->value('quantity'));
+        $this->api($cash)->postJson('/api/v1/staff/sales', ['taken_at' => now()->subDays(5)->toIso8601String(), 'id' => (string) \Illuminate\Support\Str::uuid()] + $sale)->assertStatus(422);
+        $this->api($cash)->postJson('/api/v1/staff/sales', ['items' => [['product_id' => $p, 'quantity' => 99]], 'id' => (string) \Illuminate\Support\Str::uuid()] + $sale)->assertStatus(422);
+        $this->api($cash)->post('/api/v1/staff/stock/'.$p.'/photo', [])->assertForbidden();
+    }
+
     public function test_context_follows_role_branch_and_features(): void
     {
         $owner = $this->signIn($this->owner);

@@ -343,3 +343,13 @@ if (config('ra_trade_credit.enabled') && config('ra_trade_credit.emails')) {
 if (config('ra_direct_debit.enabled') && config('ra_direct_debit.collections')) {
     \Illuminate\Support\Facades\Schedule::command('ra:direct-debit-run')->dailyAt('10:17')->withoutOverlapping(30);
 }
+
+// Admin phone app push notifications (RA_MOBILE_PUSH, off by default): new repairs, low stock, trade orders.
+\Illuminate\Support\Facades\Artisan::command('ra:mobile-push', function () {
+    if (!\App\Services\RaMobilePush::enabled()) { $this->info('Phone push notifications are switched off.'); return 0; }
+    $this->info('Pushed '.\App\Services\RaMobilePush::run().' event(s).');
+    return 0;
+})->purpose('Send admin phone app push notifications (only when RA_MOBILE_PUSH is on)');
+if (config('ra_mobile_staff.enabled') && config('ra_mobile_staff.push')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:mobile-push')->everyFiveMinutes()->withoutOverlapping(10);
+}

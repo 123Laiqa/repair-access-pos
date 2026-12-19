@@ -7,6 +7,9 @@ import * as api from './src/api';
 import { c, card, money } from './src/theme';
 import { Button, Eyebrow, Field, H1, H2, Muted, Notice, Pill, statusTone } from './src/ui';
 import StockScreen from './src/StockScreen';
+import SellScreen from './src/SellScreen';
+import * as push from './src/push';
+import * as offline from './src/offline';
 
 export default function App() {
   const [boot, setBoot] = useState(null);
@@ -102,12 +105,15 @@ function ChooseBranch({ ctx, onDone, onSignOut }) {
 }
 
 // ---- signed in --------------------------------------------------------------------------
-const TABS = [['home', 'Home'], ['repairs', 'Repairs'], ['stock', 'Stock'], ['account', 'Account']];
+const TABS = [['home', 'Home'], ['repairs', 'Repairs'], ['sell', 'Sell'], ['stock', 'Stock'], ['account', 'Account']];
+const SELLERS = ['owner', 'manager', 'cashier'];
 function Main({ ctx, setCtx, onSignOut }) {
   const [tab, setTab] = useState('home');
   const [openRepair, setOpenRepair] = useState(null);
   const repairsOn = ctx.features.includes('retail-repairs');
-  const tabs = TABS.filter(([k]) => k !== 'repairs' || repairsOn);
+  const tabs = TABS.filter(([k]) => (k !== 'repairs' || repairsOn) && (k !== 'sell' || SELLERS.includes(ctx.user.role)));
+  // Push alerts and any cash sales kept offline: both quietly do nothing while their server switch is off.
+  useEffect(() => { push.register(); offline.syncAll().catch(() => {}); }, []);
   const branch = ctx.branches.find(b => b.id === ctx.active_branch_id);
   const handle = e => { if (e.status === 401 || e.status === 423) onSignOut(); };
   return (
@@ -120,7 +126,8 @@ function Main({ ctx, setCtx, onSignOut }) {
         {openRepair ? <RepairDetail id={openRepair} onBack={() => setOpenRepair(null)} onError={handle} />
           : tab === 'home' ? <Home ctx={ctx} onError={handle} go={t => setTab(t)} />
           : tab === 'repairs' ? <Repairs onOpen={setOpenRepair} onError={handle} />
-          : tab === 'stock' ? <StockScreen onError={handle} />
+          : tab === 'sell' ? <SellScreen onError={handle} />
+          : tab === 'stock' ? <StockScreen onError={handle} canPhoto={['owner', 'manager'].includes(ctx.user.role)} />
           : <Account ctx={ctx} setCtx={setCtx} onSignOut={onSignOut} />}
       </View>
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderColor: c.stroke, paddingBottom: 4 }}>
