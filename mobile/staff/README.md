@@ -64,3 +64,19 @@ npx expo prebuild --platform android && cd android && ./gradlew assembleRelease 
 ```
 
 iOS needs a Mac with Xcode (`npx expo prebuild --platform ios`, then build in Xcode). Installing on an iPhone needs an Apple Developer account: either ad-hoc with registered device UDIDs, or TestFlight internal testing.
+
+## Test builds on GitHub (no store upload)
+
+Actions > **App builds** > Run workflow (choose the app; Android is ticked by default). Each run produces downloadable
+files under the run's **Artifacts**, kept for 14 days. Nothing is sent to Google Play, the App Store or TestFlight.
+
+- **Android:** an `.apk` signed with the build's own test key. Install it on your own phone by opening the file and allowing
+  "Install unknown apps". No account is needed. For a Play-ready signed build later, add these repository secrets:
+  `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+- **iPhone:** needs the Apple Developer Program. Until then the run only builds for the simulator, which proves the app
+  compiles. Once these secrets exist it makes a signed `.ipa` (ad-hoc for registered devices, or app-store for TestFlight
+  uploaded by hand): `APPLE_TEAM_ID`, `IOS_DIST_CERT_P12_BASE64`, `IOS_DIST_CERT_PASSWORD`, `IOS_PROVISION_PROFILE_BASE64`.
+- **Mac desktop till:** an unsigned test zip. Signing and notarising later need `MAC_CERT_P12_BASE64`,
+  `MAC_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`.
+
+Secrets are added by the owner in GitHub > Settings > Secrets and variables > Actions. They are never put in chat or in the code.
