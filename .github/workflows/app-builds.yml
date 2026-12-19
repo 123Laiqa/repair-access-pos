@@ -64,7 +64,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
       - run: npm ci
       - name: Generate the Android project
         run: |
