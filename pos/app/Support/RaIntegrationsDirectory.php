@@ -84,12 +84,14 @@ final class RaIntegrationsDirectory
                 ['Public REST API', $state(true, (bool) config('ra_platform_tools.api_keys_enabled') && Schema::hasTable('ra_api_clients')), 'API keys for your own software.', 'ra.integrations'],
             ],
         ];
+        $owners = RaIntegrationOwners::overrides();
         foreach ($g as &$items) {
-            $items = array_map(function ($i) {
+            $items = array_map(function ($i) use ($owners) {
                 [$name, $params] = is_array($i[3]) ? [$i[3][0], array_slice($i[3], 1)] : [$i[3], []];
                 // Shops only see what they can connect themselves: anything built but waiting on a platform account or
                 // an owner switch shows as "Coming soon" (Taswar, 18 Dec). 'built' keeps the real state for admins.
                 return ['name' => $i[0], 'state' => $i[1] === 'off' ? 'soon' : $i[1], 'built' => in_array($i[1], ['ready', 'off'], true), 'note' => $i[2],
+                    'owner' => RaIntegrationOwners::owner($i[0], $owners),
                     'url' => $i[1] === 'ready' && $name && Route::has($name) && $name !== 'ra.integrations' ? route($name, $params) : null];
             }, $items);
         }

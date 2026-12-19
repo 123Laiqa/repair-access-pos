@@ -674,3 +674,14 @@ customers). Rollback: switches off (`switchesundo`).
 - Not covered: the Staff Android app (no on-account option there yet).
 - Migration `2026_12_19_160000_create_ra_trade_credit` (3 new tables + feature entitlement). Tests: RaTradeCreditTest 9 (switch off, terms/due date, no account, limit, overdue block, oldest-first part payment + retry, statement, roles, tenant isolation, reminders off). Full suite 2678 passed.
 - Rollback: RA_TRADE_CREDIT off (or the shop switch off) hides the option and pages; balances stay on each sale's payment account. Redeploy the previous release to remove the code; drop the three tables to remove data.
+
+### One-go list 1: Super Admin accounts, resell and who connects what (19 Dec call, Taswar: "send that to the other chat for building") — built
+- Super Admin → Accounts and resell (`/admin/platform-accounts`, RA_PLATFORM_ACCOUNTS):
+  - Priority slots in Taswar's order: Windows code-signing, Meta/WhatsApp/Tech Provider, OpenAI, Anthropic, Google Play, Apple (iOS + Mac), ImageKit (links to its own page) and the Google sign-in app.
+  - Other slots: Twilio, email sending, Higgsfield, banner AI, IMEI checks, address lookup, courier labels.
+  - Secret fields are encrypted, never shown again and never in the audit log; a blank secret keeps the saved one; "Remove keys" deletes a slot.
+- Resell to shops: price per unit and a monthly cap per shop for SMS, WhatsApp, Claude, ChatGPT, promo videos, banners and image storage. A service appears to shops only when it is offered and its account keys are saved. Promo videos cannot be offered until "written OK to resell" is ticked (Higgsfield).
+- Shop page "Repair Access services" (`/pos/services`, RA_RESELL, off): the owner switches a service on and may set a lower monthly limit. `RaResell::consume()` counts use per month, warns once at 80% and pauses at the cap. **No usage is charged**: billing for resold services needs Taswar's yes.
+- Who connects what: the default rule (the shop connects accounts holding its own money, listings, customers or brand; pure services run through Repair Access). Super Admin can move any integration between the groups. The POS integrations lists show "Runs through Repair Access".
+- Migration `2026_12_19_170000_create_ra_platform_accounts` (5 new tables). Tests: RaPlatformAccountsTest 7. Full suite 2685 passed.
+- Rollback: switches off, or redeploy the previous release.
