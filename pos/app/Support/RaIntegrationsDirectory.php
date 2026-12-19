@@ -79,6 +79,7 @@ final class RaIntegrationsDirectory
                 ['BrightHR', 'soon', 'Staff holidays and absence.', null],
             ],
             'Automation' => [
+                ['Google Drive and Sheets', $state(true, \App\Services\RaGoogleDrive::available() && \App\Services\RaGoogleDrive::configured()), 'Prices, products, stock and reports in Google Sheets in your own Drive. Price edits update the POS after checks.', 'ra.google-drive'],
                 ['Webhooks (Zapier, Make)', $state(true, RaWebhooks::available()), 'Send POS events to Zapier, Make or your own systems.', 'ra.integrations'],
                 ['Public REST API', $state(true, (bool) config('ra_platform_tools.api_keys_enabled') && Schema::hasTable('ra_api_clients')), 'API keys for your own software.', 'ra.integrations'],
             ],

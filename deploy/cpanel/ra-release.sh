@@ -59,7 +59,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
-declare -A SWITCH_ALLOW=([RA_KEEP_FREE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
+declare -A SWITCH_ALLOW=([RA_KEEP_FREE]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
   [RA_SUPPORT_CHAT_ENABLED]='true|false' [RA_THEME_PAGES_ON_PORTAL_HOSTS]='true|false' [RA_BUSINESS_EMAIL_ENABLED]='true|false'
   [RA_EMAIL_MANAGEMENT_ENABLED]='true|false' [RA_SPT_DASHBOARD_ENABLED]='true|false' [RA_SPT_WRITES_ENABLED]='true|false'
   [RA_SPT_DASHBOARD_SHOP_IDS]='[0-9]{1,6}' [RA_SPT_SYNC_ENABLED]='true|false' [RA_SPT_SITE_SWITCH_ENABLED]='true|false' [RA_SPT_SYNC_APP_PRICES]='true|false'

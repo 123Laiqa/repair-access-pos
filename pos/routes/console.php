@@ -274,3 +274,23 @@ Artisan::command('ra:klaviyo-sync', function () {
     $this->info("Added {$c['added']}, unsubscribed there {$c['unsubscribed_there']}, unsubscribed here {$c['unsubscribed_here']}, failed {$c['failed']}");
 })->purpose('Send newsletter subscribers to connected Klaviyo lists and bring unsubscribes back');
 \Illuminate\Support\Facades\Schedule::command('ra:klaviyo-sync')->everyFifteenMinutes()->withoutOverlapping();
+
+// Google Drive and Sheets (19 Dec): read shops' sheet edits every five minutes. Only scheduled while RA_GOOGLE_DRIVE is on.
+\Illuminate\Support\Facades\Artisan::command('ra:google-drive-sync', function () {
+    if (!\App\Services\RaGoogleDrive::available()) return 0;
+    $sheets = app(\App\Services\RaGoogleDriveSheets::class);
+    foreach (\Illuminate\Support\Facades\DB::table('ra_google_drive_connections')->whereNotNull('folder_id')->orderBy('id')->get() as $c) {
+        try {
+            $n = $sheets->sync($c);
+            $this->line("shop {$c->ra_shop_id}: {$n['applied']} updated, {$n['held']} held, {$n['rejected']} rejected");
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\DB::table('ra_google_drive_connections')->where('id', $c->id)
+                ->update(['last_error' => \Illuminate\Support\Str::limit($e->getMessage(), 250, '')]);
+            $this->warn("shop {$c->ra_shop_id}: " . $e->getMessage());
+        }
+    }
+    return 0;
+})->purpose('Read Google Sheets edits for shops connected to Google Drive');
+if (config('ra_google_drive.enabled')) {
+    \Illuminate\Support\Facades\Schedule::command('ra:google-drive-sync')->everyFiveMinutes()->withoutOverlapping(15);
+}

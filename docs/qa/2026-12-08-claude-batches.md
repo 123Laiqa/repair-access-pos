@@ -631,3 +631,17 @@ customers). Rollback: switches off (`switchesundo`).
 - Migration `2026_12_19_130000_add_shop_scope_to_ra_research` (additive): nullable `ra_shop_id` on apps, connections and log; app keys unique per shop instead of per provider.
 - Same switch as before (RA_RESEARCH_TOOLS, already on). Tests: RaResearchTest 6 (tenant isolation, roles, no fallback, directory). Full suite 2660 passed.
 - Rollback: redeploy the previous release; the migration's down() restores the old unique index (delete any shop app rows first).
+
+### Google Drive and Sheets connector (19 Dec, Taswar on the voice call) — built, switched off
+- Integrations → Automation → "Google Drive and Sheets" (`/pos/google-drive`). Switch RA_GOOGLE_DRIVE (off; added to SWITCH_ALLOW). Needs a Google OAuth client owned by Repair Access with the Drive and Sheets APIs on (GOOGLE_DRIVE_CLIENT_ID/SECRET, or the Calendar client); until then the page says sign-in is not set up and the directory shows Coming soon.
+- Owner connects the shop's own Google account (scope drive.file only: the POS sees only files it created). The POS makes a folder named by the owner with Prices, Products, Stock and Reports sheets.
+- Every 5 minutes (scheduler entry, only while switched on; no cron change) and on "Sync now", edited sheets are read:
+  - repair and product prices are applied after checks. Not a number → rejected. £0, above £5,000, or a change of more than 3× → held for owner/manager approval;
+  - "Ask for quote" yes/no is applied;
+  - stock quantities are always held for approval, then applied through RaStockCount::adjust (movement + audit, reservation guard);
+  - new rows, other shops' refs and name edits are not applied;
+  - the result is written to each sheet's status column, and every change is logged in ra_google_drive_changes;
+  - an approval is refused as stale if the POS value changed after the sheet edit.
+- Reports sheet: daily sales count/total and repairs booked for 30 days, refreshed hourly.
+- Migration `2026_12_19_140000_create_ra_google_drive` (new tables only). Tests: RaGoogleDriveTest 6 (roles, connect, checks, approvals/stale, tenant isolation, scheduled sync). Full suite 2666 passed.
+- Rollback: leave RA_GOOGLE_DRIVE off, or redeploy the previous release; drop the two new tables to remove.
