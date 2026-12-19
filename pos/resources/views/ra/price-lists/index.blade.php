@@ -34,6 +34,16 @@
 </form></details>
 </div>
 
+<div class="card" data-website-price-access>
+<h2>Who can see trade prices on your websites</h2>
+<p class="tiny">Applies to all your trade websites. Your choice changes who sees prices; placing an order still needs a signed-in account.</p>
+<form method="post" action="{{ route('ra.price-lists.website-prices') }}">@csrf
+@foreach(\App\Services\RaTradeBuyers::PRICE_ACCESS as $k => $label)
+<label class="check-row"><input type="radio" name="website_price_access" value="{{ $k }}" @checked($priceAccess === $k)> {{ $label }}</label>
+@endforeach
+<button class="btn small" type="submit">Save</button></form>
+</div>
+
 <div class="card">
 <h2>Website and app prices</h2>
 <p class="tiny">Your website always shows the website price (or retail when none is set) and never shows trade or app prices. App customers see the app price unless you keep it for approved trade accounts.</p>

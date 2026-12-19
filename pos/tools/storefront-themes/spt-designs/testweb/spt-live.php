@@ -45,7 +45,7 @@ function spt_get(string $path, string $cacheDir): ?array
     if (is_array($j) && isset($j['data']) && is_array($j['data'])) { @file_put_contents($file, $body, LOCK_EX); return $j; }
     return is_file($file) ? json_decode((string) file_get_contents($file), true) : null;   // last good copy
 }
-function pos_sections(string $cacheDir): ?array
+function pos_settings(string $cacheDir): ?array
 {
     $file = $cacheDir . '/pos-settings.json';
     $ch = curl_init(POS_SETTINGS);
@@ -53,9 +53,9 @@ function pos_sections(string $cacheDir): ?array
         CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_USERAGENT => 'SPT-website/1.0']);
     $body = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
     $j = ($body !== false && $code === 200) ? json_decode((string) $body, true) : null;
-    if (is_array($j) && isset($j['sections']) && is_array($j['sections'])) { @file_put_contents($file, $body, LOCK_EX); return $j['sections']; }
+    if (is_array($j) && isset($j['sections']) && is_array($j['sections'])) { @file_put_contents($file, $body, LOCK_EX); return $j; }
     $old = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;   // last good copy
-    return is_array($old) && is_array($old['sections'] ?? null) ? $old['sections'] : null;
+    return is_array($old) && is_array($old['sections'] ?? null) ? $old : null;
 }
 function stripe_pk(): ?string
 {
@@ -88,12 +88,16 @@ foreach ($modelsJ['data'] as $m) {
     $taken[$id] = true; $modelId[(string) $m['_id']] = $id;
     $models[] = ['id' => $id, 'brand' => $bid, 'name' => (string) $m['name'], 'year' => (int) ($m['releaseYear'] ?? 0), 'order' => (int) ($m['order'] ?? 0)];
 }
+// Shop's own order: brands as ordered, then each brand's models as ordered in the admin.
+$brandPos = array_flip(array_column($brands, 'id'));
+usort($models, fn ($a, $b) => [$brandPos[$a['brand']] ?? 999, $a['order']] <=> [$brandPos[$b['brand']] ?? 999, $b['order']]);
 
 $partCats = ['Display' => ['id' => 'screens', 'name' => 'Screens & LCDs', 'short' => 'SCR', 'icon' => 'screen'],
     'Parts' => ['id' => 'other-parts', 'name' => 'Parts', 'short' => 'PRT', 'icon' => 'tool']];
 $usedCats = []; $products = []; $pid = [];
 foreach ($productsJ['data'] as $p) {
     if (($p['isActive'] ?? true) === false) continue;
+    if ((float) ($p['defaultWebPrice'] ?? 0) <= 0) continue;   // no price set: not for sale online
     $cat = $partCats[(string) ($p['category'] ?? '')] ?? $partCats['Parts']; $usedCats[$cat['id']] = $cat;
     $mid = $modelId[(string) ($p['model']['_id'] ?? '')] ?? null;
     $id = ($cat['id'] === 'screens' ? 'scr-' : 'prt-') . ($mid ?? slug((string) $p['sku']));
@@ -119,6 +123,7 @@ foreach ((array) ($accJ['data'] ?? []) as $a) {
     $cid = $accCatId[(string) ($a['categoryId']['_id'] ?? $a['categoryId'] ?? '')] ?? null; if (!$cid) continue;
     $id = 'acc-' . slug((string) $a['sku']); if (isset($pid[$id])) continue; $pid[$id] = true;
     $price = (float) ($a['defaultWebPrice'] ?? $a['price']['standard'] ?? 0);
+    if ($price <= 0) continue;   // no price set: not for sale online
     $products[] = ['id' => $id, 'dept' => 'accessories', 'category' => $cid, 'models' => [], 'name' => clip((string) $a['name'], 120), 'sptId' => (string) ($a['_id'] ?? ''), 'itemType' => 'Accessory', 'baseSku' => (string) $a['sku'],
         'desc' => clip((string) ($a['description'] ?? ''), 900), 'specs' => (object) [], 'images' => array_slice(array_values(array_filter((array) ($a['images'] ?? []), 'is_string')), 0, 3),
         'variants' => [['sku' => (string) $a['sku'], 'grade' => 'Standard', 'basePrice' => $price, 'stock' => max(0, (int) ($a['stock'] ?? 0))]]];
@@ -127,7 +132,8 @@ foreach ((array) ($accJ['data'] ?? []) as $a) {
 // Section switches from the SPT admin (POS). Until set: Parts on, Accessories on when SPT has any, Phones off (no handsets yet).
 $hasAcc = count(array_filter($products, fn ($p) => $p['dept'] === 'accessories')) > 0;
 $sections = ['parts' => true, 'accessories' => $hasAcc, 'phones' => false];
-$sw = pos_sections($cacheDir) ?? @json_decode((string) @file_get_contents(__DIR__ . '/spt-sections.json'), true);
+$pos = pos_settings($cacheDir) ?? [];
+$sw = $pos['sections'] ?? @json_decode((string) @file_get_contents(__DIR__ . '/spt-sections.json'), true);
 if (is_array($sw)) foreach (['parts', 'accessories', 'phones'] as $k) if (array_key_exists($k, $sw)) $sections[$k] = (bool) $sw[$k];
 
 $live = ['data' => ['brands' => array_map(fn ($b) => ['id' => $b['id'], 'name' => $b['name']], $brands), 'models' => $models,
@@ -135,7 +141,11 @@ $live = ['data' => ['brands' => array_map(fn ($b) => ['id' => $b['id'], 'name' =
     'sections' => $sections, 'source' => 'sptmanchester.co.uk', 'at' => gmdate('c'),
     // SPT's Stripe publishable key (public by design, the same one its current site uses), kept beside the
     // design builds in the hosting account rather than in code. Card checkout only runs on sptmanchester.co.uk.
-    'stripePk' => stripe_pk()];
+    'stripePk' => stripe_pk(),
+    // The shop's own logo and name from the POS, and who may see prices (approved | signed_in | open).
+    'logo' => (is_string($pos['logo'] ?? null) && preg_match('#^https://[^\s"<>]+$#', $pos['logo'])) ? $pos['logo'] : null,
+    'shopName' => is_string($pos['shopName'] ?? null) ? clip($pos['shopName'], 80) : null,
+    'priceAccess' => in_array($pos['priceAccess'] ?? null, ['approved', 'signed_in', 'open'], true) ? $pos['priceAccess'] : 'approved'];
 $js = 'window.SPT_LIVE = ' . json_encode($live, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ";\n";
 @file_put_contents($out . '.tmp', $js, LOCK_EX) && @rename($out . '.tmp', $out);
 if (!$background) echo $js;

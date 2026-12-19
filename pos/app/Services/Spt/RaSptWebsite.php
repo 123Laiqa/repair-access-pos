@@ -118,7 +118,18 @@ class RaSptWebsite
             && now()->diffInMinutes($row->requested_at, true) < self::REQUEST_MINUTES) {
             $request = ['action' => $row->request_action, 'design' => $row->request_design, 'ticket' => $row->request_ticket];
         }
-        return ['sections' => (object) ($shop ? self::sections($shop) : []), 'request' => $request];
+        $out = ['sections' => (object) ($shop ? self::sections($shop) : []), 'request' => $request];
+        if ($shop && ($name = \Illuminate\Support\Facades\DB::table('ra_shops')->where('id', $shop)->value('name')) !== null) {
+            // The shop's own logo and name for every design, and who may see trade prices.
+            try {
+                $logo = \App\Services\RaThemeShop::branding($shop)['logo_url'] ?? null;
+            } catch (\Throwable) {
+                $logo = null;   // branding tables not there yet: the designs keep their own logo
+            }
+            $out += ['shopName' => (string) $name, 'logo' => is_string($logo) && str_starts_with($logo, 'https://') ? $logo : null,
+                'priceAccess' => \App\Services\RaTradeBuyers::websitePriceAccess($shop)];
+        }
+        return $out;
     }
 
     private function upsert(int $shop, array $set): void

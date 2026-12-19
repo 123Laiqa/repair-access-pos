@@ -34,11 +34,26 @@ class RaSptWebsiteTest extends TestCase
     {
         $this->actingAs($this->otherOwner)->get(route('ra.spt.website'))->assertNotFound();
         $this->actingAs($this->manager)->get(route('ra.spt.website'))->assertOk()->assertSee('Website designs')->assertSee('Gadget Hub')->assertSee('testweb6.sptmanchester.co.uk');
-        $this->getJson('/pos/spt-site/settings.json')->assertOk()->assertExactJson(['sections' => [], 'request' => null]);
+        $this->getJson('/pos/spt-site/settings.json')->assertOk()->assertExactJson(['sections' => [], 'request' => null, 'shopName' => 'Sample SPT', 'logo' => null, 'priceAccess' => 'approved']);
 
         $this->actingAs($this->manager)->post(route('ra.spt.website.step', 'sections'), ['on' => ['parts', 'phones']])->assertRedirect(route('ra.spt.website'));
-        $this->getJson('/pos/spt-site/settings.json')->assertOk()->assertExactJson(['sections' => ['parts' => true, 'accessories' => false, 'phones' => true], 'request' => null]);
+        $this->getJson('/pos/spt-site/settings.json')->assertOk()->assertExactJson(['sections' => ['parts' => true, 'accessories' => false, 'phones' => true], 'request' => null, 'shopName' => 'Sample SPT', 'logo' => null, 'priceAccess' => 'approved']);
         $this->assertDatabaseHas('ra_audit_logs', ['ra_shop_id' => $this->spt, 'action' => 'spt.website-sections']);
+    }
+
+    public function test_price_access_is_set_per_shop_by_owner_or_manager_and_published_for_the_designs(): void
+    {
+        $this->actingAs($this->manager)->get(route('ra.price-lists.index'))->assertOk()->assertSee('Who can see trade prices on your websites')
+            ->assertSee('Anyone, no sign-in needed');
+        $this->actingAs($this->manager)->post(route('ra.price-lists.website-prices'), ['website_price_access' => 'everyone'])->assertSessionHasErrors('website_price_access');
+        $this->actingAs($this->manager)->post(route('ra.price-lists.website-prices'), ['website_price_access' => 'signed_in'])->assertRedirect(route('ra.price-lists.index'));
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('priceAccess', 'signed_in');
+        $this->actingAs($this->otherOwner)->post(route('ra.price-lists.website-prices'), ['website_price_access' => 'open'])->assertRedirect();
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('priceAccess', 'signed_in');   // the other shop's choice is its own
+        $this->assertSame('open', \App\Services\RaTradeBuyers::websitePriceAccess((int) $this->otherOwner->ra_shop_id));
+        $cashier = User::query()->forceCreate(['name' => 'c', 'email' => 'c@example.test', 'password' => bcrypt('x'), 'ra_role' => 'cashier', 'ra_status' => 'active', 'ra_shop_id' => $this->spt]);
+        $this->actingAs($cashier)->post(route('ra.price-lists.website-prices'), ['website_price_access' => 'open'])->assertForbidden();
+        $this->assertDatabaseHas('ra_audit_logs', ['ra_shop_id' => $this->spt, 'action' => 'price_list.website_price_access']);
     }
 
     public function test_use_this_design_warns_then_needs_the_owner_and_a_typed_second_confirmation(): void

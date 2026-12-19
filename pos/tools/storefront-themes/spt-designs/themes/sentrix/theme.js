@@ -55,7 +55,7 @@
   },
   _deviceTiles(c, dept) {
     const tone = { apple: 'a', samsung: 'b', google: 'c' };
-    return `<div class="sx-devices">${c.D.models.map((m) => `<a class="sx-device" href="${SX._modelHref(c, m.id, dept)}">
+    return `<div class="sx-devices">${c.homeModels(12).map((m) => `<a class="sx-device" href="${SX._modelHref(c, m.id, dept)}">
         ${SX._phone(c, '', tone[m.brand] || 'a')}
         <span><b>${c.esc(m.name)}</b><small>${c.esc(m.year)}</small></span>
       </a>`).join('')}</div>`;

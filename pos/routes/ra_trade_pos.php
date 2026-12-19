@@ -9,6 +9,7 @@ Route::middleware('auth')->controller(RaPriceListController::class)->group(funct
     Route::post('/pos/price-lists', 'store')->middleware('throttle:30,1')->name('ra.price-lists.store');
     Route::post('/pos/price-lists/counter-default', 'counterDefault')->name('ra.price-lists.counter-default');
     Route::post('/pos/price-lists/app-prices', 'appPrices')->name('ra.price-lists.app-prices');
+    Route::post('/pos/price-lists/website-prices', 'websitePrices')->middleware('throttle:30,1')->name('ra.price-lists.website-prices');
     Route::post('/pos/price-lists/trade-buyers', 'approveBuyer')->middleware('throttle:30,1')->name('ra.price-lists.buyers.approve');
     Route::post('/pos/price-lists/trade-buyers/{id}/revoke', 'revokeBuyer')->whereNumber('id')->name('ra.price-lists.buyers.revoke');
     Route::post('/pos/price-lists/quote', 'quote')->middleware('throttle:120,1')->name('ra.price-lists.quote');
