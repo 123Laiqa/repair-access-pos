@@ -1,0 +1,34 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "sim-staging": {
+      "environment": "preview",
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "staging"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "test-staging": {
+      "environment": "preview",
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "staging"
+      },
+      "ios": {
+        "resourceClass": "default"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    }
+  }
+}

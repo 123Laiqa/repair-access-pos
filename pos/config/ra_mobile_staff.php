@@ -10,4 +10,7 @@ return [
     'challenge_attempts' => 5,
     'idle_days' => 14,      // a phone unused this long must sign in again
     'absolute_days' => 60,  // and every phone signs in again after this
+    // Staging-locked Staff test APK (16 Dec brief): comma-separated fixture emails allowed to sign in on a phone with the
+    // password alone while their authenticator is off. Honoured only when APP_ENV=staging; ignored everywhere else.
+    'staging_password_only' => env('RA_MOBILE_STAFF_STAGING_PASSWORD_ONLY', ''),
 ];

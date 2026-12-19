@@ -1,0 +1,89 @@
+# Compile check for the Expo apps. It proves each Android APK and iPhone simulator build compiles; it uploads
+# nothing. This repository is public, so real test builds (which carry the staging address) are made with EAS
+# from the owner's Mac instead: see mobile/scripts/test-builds.sh. The address here is a placeholder.
+name: Mobile build check
+
+on:
+  pull_request:
+    paths: ['mobile/**', '.github/workflows/mobile-build-check.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RA_SERVER_URL: https://staging.example.test
+  RA_STRICT_CONFIG: '1'
+  RA_TRADE_SUPPLIER_ID: '1'
+  CI: '1'
+
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test mobile/staff/tests/lock.test.mjs mobile/trade/tests/lock.test.mjs mobile/trade/tests/basket.test.mjs
+
+  android:
+    needs: js
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: trade, variant: trade }
+          - { app: trade, variant: samplesupply }
+          - { app: staff, variant: staging }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Build release APK (arm64)
+        working-directory: mobile/${{ matrix.app }}
+        env:
+          APP_VARIANT: ${{ matrix.variant }}
+        run: |
+          npm ci
+          npx expo prebuild --platform android --no-install --clean
+          cd android && ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a
+          ls -l app/build/outputs/apk/release/
+          sha256sum app/build/outputs/apk/release/*.apk
+
+  ios-simulator:
+    needs: js
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: staff, variant: staging }
+          - { app: admin, variant: '' }
+          - { app: crm-staff, variant: '' }
+          - { app: customer, variant: market }
+          - { app: customer, variant: northside }
+          - { app: trade, variant: trade }
+          - { app: trade, variant: samplesupply }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build for the iPhone simulator
+        working-directory: mobile/${{ matrix.app }}
+        env:
+          APP_VARIANT: ${{ matrix.variant }}
+        run: |
+          [ -n "$APP_VARIANT" ] || unset APP_VARIANT
+          npm ci
+          npx expo prebuild --platform ios --clean
+          cd ios
+          WS=$(ls -d *.xcworkspace | head -1)
+          SCHEME=$(xcodebuild -list -json -workspace "$WS" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).workspace.schemes.find(x=>!/^Pods|^React|^Expo|^EX/.test(x))))')
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -20

@@ -1,0 +1,64 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "sim-trade": {
+      "environment": "preview",
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "trade",
+        "RA_STRICT_CONFIG": "1"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "test-trade": {
+      "environment": "preview",
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "trade",
+        "RA_STRICT_CONFIG": "1"
+      },
+      "ios": {
+        "resourceClass": "default"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "sim-samplesupply": {
+      "environment": "preview",
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "samplesupply",
+        "RA_STRICT_CONFIG": "1"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "test-samplesupply": {
+      "environment": "preview",
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "samplesupply",
+        "RA_STRICT_CONFIG": "1"
+      },
+      "ios": {
+        "resourceClass": "default"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    }
+  }
+}
