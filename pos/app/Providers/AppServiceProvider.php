@@ -13,7 +13,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Business Email: one connector per request so an SMTP connection can be reused within a run.
         $this->app->singleton(\App\Services\BusinessEmail\MailConnector::class, \App\Services\BusinessEmail\ImapSmtpConnector::class);
-        $this->app->singleton(\App\Services\BusinessEmail\MailboxProvisioner::class, fn ($app) => config('ra_hosting_setup.driver') === 'whm'
+        $this->app->singleton(\App\Services\BusinessEmail\MailboxProvisioner::class, fn ($app) => (config('ra_hosting_setup.driver') === 'whm' || config('ra_business_email.provision_driver') === 'whm')
             ? $app->make(\App\Services\BusinessEmail\WhmMailboxProvisioner::class) : new \App\Services\BusinessEmail\UnconfiguredMailboxProvisioner);
     }
 

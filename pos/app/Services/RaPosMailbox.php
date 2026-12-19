@@ -43,7 +43,7 @@ final class RaPosMailbox
     /** Main domain: the signup domain when there is one, otherwise the first registered website domain. */
     public static function mainDomain(int $shop): ?string
     {
-        return self::signupDomain($shop) ?? (RaEmailManagement::verifiedDomains($shop)[0] ?? null);
+        return self::signupDomain($shop) ?? (RaEmailManagement::verifiedDomains($shop)[0] ?? (RaEmailManagement::shopDomains($shop)[0] ?? null));
     }
 
     /** pos@<main domain>, or null when the shop has no domain yet. */

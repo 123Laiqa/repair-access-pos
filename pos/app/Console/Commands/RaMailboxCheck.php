@@ -30,6 +30,9 @@ class RaMailboxCheck extends Command
         foreach (RaEmailManagement::requests($shop) as $r) $this->line("request: $r->address status=$r->status attempts=".($r->attempts ?? 0).' error='.($r->last_error ?: '-'));
         if ($this->option('hosting') && ($addr = RaPosMailbox::address($shop))) {
             [, $domain] = explode('@', $addr, 2);
+            // Public DNS only: where the domain's mail goes, and where mail.<domain> points.
+            $mx = array_map(fn ($r) => $r['target'] ?? '?', @dns_get_record($domain, DNS_MX) ?: []);
+            $this->line('dns: MX '.($mx ? implode(', ', $mx) : 'none').'; mail.'.$domain.' -> '.(gethostbyname('mail.'.$domain) ?: '?').'; pos.'.$domain.' -> '.(gethostbyname('pos.'.$domain) ?: '?'));
             try {
                 $whm = app(WhmHostingDriver::class);
                 $acc = $whm->findDomain($domain);

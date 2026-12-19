@@ -18,6 +18,8 @@ return [
     // Creating new mailboxes on the shop's hosting account (WHM driver, server-only token). Off until the owner
     // approves it for live; while off, requests are saved as "Waiting: not set up yet".
     'provisioning_enabled' => (bool) env('RA_EMAIL_PROVISIONING_ENABLED', false),
+    // 'whm': create mailboxes on our own cPanel hosting through the WHM token, independent of RA_HOSTING_DRIVER.
+    'provision_driver' => env('RA_EMAIL_PROVISION_DRIVER'),
     // Mail server name for new mailboxes (IMAP/SMTP). Empty = mail.<domain>. Set to the hosting server's own name
     // when mail.<domain> has no certificate.
     'provision_mail_host' => env('RA_EMAIL_PROVISION_MAIL_HOST'),

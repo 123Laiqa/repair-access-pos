@@ -55,10 +55,11 @@ final class FakeProvisioner implements MailboxProvisioner
 {
     public array $created = [];
     public function configured(): bool { return true; }
-    public function create(int $shop, string $address, int $quotaMb): array
+    public ?string $lastPassword = null;
+    public function create(int $shop, string $address, int $quotaMb, ?string $password = null): array
     {
-        $this->created[] = $address;
-        return ['password' => 'Synthetic-pass-123', 'imap_host' => 'mail.example.test', 'imap_port' => 993, 'imap_encryption' => 'ssl',
+        $this->created[] = $address; $this->lastPassword = $password;
+        return ['password' => $password ?? 'Synthetic-pass-123', 'imap_host' => 'mail.example.test', 'imap_port' => 993, 'imap_encryption' => 'ssl',
             'smtp_host' => 'mail.example.test', 'smtp_port' => 465, 'smtp_encryption' => 'ssl'];
     }
 }
@@ -293,6 +294,32 @@ class RaEmailManagementTest extends TestCase
             ->get('/pos/email/new-address')->assertSee('data-mailbox-password', false)->assertSee('shown only once');
         $this->actingAs($o)->get('/pos/email/new-address')->assertDontSee('Synthetic-pass-123');
         $this->assertNull(DB::table('ra_email_provision_requests')->where('address', 'pos@alpha-phones.test')->value('last_error'));
+    }
+
+    public function test_19_dec_call_pos_domain_from_the_shops_own_pos_site_and_an_optional_own_password(): void
+    {
+        $o = $this->s['a']['owner'];
+        // The shop's POS / website on our hosting is the only place its domain is recorded.
+        DB::table('ra_frontend_sites')->insert(['host' => 'testweb.alpha-phones.test', 'slug' => 'alpha-test', 'ra_shop_id' => $this->s['a']['shop'], 'secret' => encrypt('x'), 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(['alpha-phones.test'], \App\Services\RaEmailManagement::shopDomains($this->s['a']['shop']));
+        $this->assertSame([], \App\Services\RaEmailManagement::shopDomains($this->s['b']['shop']));
+        $this->assertSame('pos@alpha-phones.test', \App\Services\RaPosMailbox::address($this->s['a']['shop']));
+        $this->actingAs($o)->get('/pos/email/new-address')->assertOk()->assertSee('@ alpha-phones.test')->assertSee('Password (optional)');
+
+        config(['ra_business_email.provisioning_enabled' => true]);
+        $this->app->instance(MailboxProvisioner::class, $prov = new FakeProvisioner());
+        $this->actingAs($o)->post('/pos/email/new-address', ['local_part' => 'pos', 'domain' => 'alpha-phones.test', 'password' => 'short', 'idempotency_key' => str_repeat('q', 20)])
+            ->assertSessionHasErrors('password');
+        $this->assertSame([], $prov->created);
+        $this->actingAs($o)->post('/pos/email/new-address', ['local_part' => 'pos', 'domain' => 'alpha-phones.test', 'password' => 'Owner-Chosen-Pass-42', 'idempotency_key' => str_repeat('q', 20)])
+            ->assertRedirect()->assertSessionMissing('mailbox_created');
+        $this->assertSame('Owner-Chosen-Pass-42', $prov->lastPassword);
+        $this->assertSame('connected', DB::table('ra_business_mailboxes')->where('email', 'pos@alpha-phones.test')->value('status'));
+        // The other shop cannot use this shop's domain.
+        $this->actingAs($this->s['b']['owner'])->post('/pos/email/new-address', ['local_part' => 'x', 'domain' => 'alpha-phones.test', 'idempotency_key' => str_repeat('r', 20)])
+            ->assertSessionHasErrors('domain');
+        // Mailbox page leads with creating an address on our hosting.
+        $this->actingAs($o)->get('/pos/email')->assertSee('+ Create email address')->assertSee('Connect a mailbox from another provider');
     }
 
     // ---- signatures -------------------------------------------------------------------------------------------

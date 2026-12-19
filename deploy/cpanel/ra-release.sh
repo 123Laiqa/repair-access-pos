@@ -14,6 +14,7 @@
 #   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
 #   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
+#   sptposmail / sptposmailapply  preview or ask for SPT's pos@<domain> mailbox (created on our hosting when provisioning is on)
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
 #   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
@@ -71,7 +72,7 @@ declare -A SWITCH_ALLOW=([RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|fal
   [RA_EMAIL_MANAGEMENT_ENABLED]='true|false' [RA_SPT_DASHBOARD_ENABLED]='true|false' [RA_SPT_WRITES_ENABLED]='true|false'
   [RA_SPT_DASHBOARD_SHOP_IDS]='[0-9]{1,6}' [RA_SPT_SYNC_ENABLED]='true|false' [RA_SPT_SITE_SWITCH_ENABLED]='true|false' [RA_SPT_SYNC_APP_PRICES]='true|false'
   [RA_TRADE_TRACKING_ENABLED]='true|false' [RA_ACCESSORIES_THEME_ENABLED]='true|false' [RA_TRIAL_START_ON_DELIVERY]='true|false'
-  [RA_EMAIL_PROVISIONING_ENABLED]='true|false'
+  [RA_EMAIL_PROVISIONING_ENABLED]='true|false' [RA_EMAIL_PROVISION_DRIVER]='whm|manual'
   [RA_EMAIL_INBOX_FIRST]='true|false' [RA_EMAIL_DEFAULT_POS_MAILBOX]='true|false' [RA_WEBSITE_ENQUIRIES_TO_MAILBOX]='true|false'
   [RA_MARKETING_CHANNEL_CARDS]='true|false' [RA_MARKETING_PLANS_ENABLED]='true|false' [RA_MARKETING_STUDIO_CHAT]='true|false' [RA_MARKETING_GOOGLE_ADS_SAMPLE]='true|false' [RA_INVITE_BUTTONS]='true|false' [RA_WALLET_ENABLED]='true|false' [RA_FEATURES_CATALOGUE]='true|false' [RA_ADD_CARD_STEP]='true|false' [RA_EMAIL_DESIGNS]='true|false' [RA_EMAIL_DESIGNS_SENDING]='true|false' [RA_WOOCOMMERCE_ORDERS]='true|false' [RA_SQUARE_TERMINAL]='true|false' [RA_PAYPAL]='true|false' [RA_MAILCHIMP]='true|false' [RA_CALENDAR_TWO_WAY]='true|false' [RA_MICROSOFT_CALENDAR]='true|false' [RA_SHIPSTATION]='true|false' [RA_KLARNA]='true|false' [RA_CLEARPAY]='true|false' [RA_KLAVIYO]='true|false' [RA_TRUSTPILOT]='true|false' [RA_AIRCALL]='true|false' [RA_PARCEL2GO]='true|false' [RA_WOOCOMMERCE]='true|false' [RA_STRIPE_TERMINAL]='true|false'
   [RA_REPAIR_PRICE_GRID_ENABLED]='true|false' [RA_STOCK_WIZARD_ENABLED]='true|false'
@@ -370,6 +371,14 @@ sptmatch)
   SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
   [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:spt-catalogue-match "$SHOP" --csv="$H/backups/spt-catalogue-match-$TS.csv" --no-ansi 2>&1 | tail -80)
+  ;;
+
+sptposmail|sptposmailapply)
+  # Owner, 19 Dec call: SPT's pos@<domain> mailbox, created on our own cPanel hosting and connected to the POS Mailbox.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing done"; exit 1; }
+  [ "$ACTION" = sptposmailapply ] && OPT=--apply || OPT=
+  (cd "$L" && "$PHP" artisan ra:email:default-mailbox --shop="$SHOP" $OPT --no-ansi 2>&1 | tail -10; "$PHP" artisan ra:mailbox-check "$SHOP" --no-ansi 2>&1 | tail -12)
   ;;
 
 mailcheck)

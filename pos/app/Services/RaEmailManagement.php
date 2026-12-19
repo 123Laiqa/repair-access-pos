@@ -86,10 +86,33 @@ final class RaEmailManagement
     }
 
     /**
+     * Every domain this shop uses with us (owner, 19 Dec call): its website domains, the domain it signed up with, and
+     * the domain of its own POS / website setup on our hosting (pos.<domain>, testweb.<domain>). Mailboxes can be created
+     * on these; the hosting also checks that the domain sits in exactly one of our cPanel accounts.
+     */
+    public static function shopDomains(int $shop): array
+    {
+        $out = array_combine($v = self::verifiedDomains($shop), $v) ?: [];
+        $add = function ($d) use (&$out) {
+            $d = preg_replace('/^(www|pos|testweb|superadmin)\./', '', strtolower(trim((string) $d, " .\t")));
+            if (preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $d)) $out[$d] = $d;
+        };
+        $add(RaPosMailbox::signupDomain($shop));
+        if (\Illuminate\Support\Facades\Schema::hasTable('ra_hosting_setups')) {
+            foreach (DB::table('ra_hosting_setups')->where('ra_shop_id', $shop)->where('status', '!=', 'cancelled')->pluck('domain') as $d) $add($d);
+        }
+        if (\Illuminate\Support\Facades\Schema::hasTable('ra_frontend_sites') && \Illuminate\Support\Facades\Schema::hasColumn('ra_frontend_sites', 'host')) {
+            foreach (DB::table('ra_frontend_sites')->where('ra_shop_id', $shop)->pluck('host') as $d) $add($d);
+        }
+        ksort($out);
+        return array_values($out);
+    }
+
+    /**
      * Ask for a new address on a verified domain. Repeating the same request (same key) never creates twice; a blocked
      * or failed request is tried again. Returns the request row.
      */
-    public function requestAddress($owner, string $localPart, string $domain, string $key, bool $signupDomainOk = false): object
+    public function requestAddress($owner, string $localPart, string $domain, string $key, bool $signupDomainOk = false, ?string $password = null): object
     {
         abort_unless(RaBusinessEmail::isOwner($owner), 403);
         $shop = (int) $owner->ra_shop_id;
@@ -99,9 +122,12 @@ final class RaEmailManagement
         if (!preg_match('/^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$/', $local) || str_contains($local, '..')) {
             throw ValidationException::withMessages(['local_part' => 'Use letters, numbers, dots, dashes or underscores, for example hello or bookings.']);
         }
-        $own = self::verifiedDomains($shop);
-        // The default pos@ address may also use the domain the shop signed up with, before its website is registered.
-        if ($signupDomainOk && ($signup = RaPosMailbox::signupDomain($shop))) $own[] = $signup;
+        $own = self::shopDomains($shop);
+        if ($password !== null && $password !== '') {
+            if (mb_strlen($password) < 12 || mb_strlen($password) > 64 || !preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9]/', $password)) {
+                throw ValidationException::withMessages(['password' => 'Use 12 to 64 characters with a capital letter, a small letter and a number, or leave it empty and the POS makes one.']);
+            }
+        } else $password = null;
         if (!in_array($domain, $own, true)) throw ValidationException::withMessages(['domain' => 'Choose one of your shop\'s own website domains.']);
         $address = $local.'@'.$domain;
 
@@ -126,10 +152,10 @@ final class RaEmailManagement
             RaEmailTemplates::audit($shop, (int) $owner->id, 'address_requested', ['request' => $id, 'address' => $address]);
             $req = DB::table('ra_email_provision_requests')->find($id);
         }
-        return $this->attempt($owner, $req);
+        return $this->attempt($owner, $req, $password);
     }
 
-    private function attempt($owner, object $req): object
+    private function attempt($owner, object $req, ?string $password = null): object
     {
         // Claim the request so two clicks never run the provisioner twice at once.
         $claimed = DB::table('ra_email_provision_requests')->where('id', $req->id)->whereIn('status', ['requested', 'blocked', 'failed'])
@@ -144,7 +170,7 @@ final class RaEmailManagement
         }
         DB::table('ra_email_provision_requests')->where('id', $req->id)->increment('attempts');
         try {
-            $srv = $this->provisioner->create($shop, $req->address, (int) config('ra_business_email.provision_quota_mb', 2048));
+            $srv = $this->provisioner->create($shop, $req->address, (int) config('ra_business_email.provision_quota_mb', 2048), $password);
             $mailboxId = $this->mail->connect($owner, ['email' => $req->address, 'display_name' => DB::table('ra_shops')->where('id', $shop)->value('name'),
                 'username' => $req->address] + $srv);
         } catch (ProvisioningException|ValidationException $e) {
@@ -154,7 +180,8 @@ final class RaEmailManagement
             return DB::table('ra_email_provision_requests')->find($req->id);
         }
         DB::table('ra_email_provision_requests')->where('id', $req->id)->update(['status' => 'created', 'mailbox_id' => $mailboxId, 'last_error' => null, 'updated_at' => now()]);
-        $this->createdPassword = (string) $srv['password'];
+        // A password the owner chose is not shown back; one the POS made is shown once.
+        $this->createdPassword = $password === null ? (string) $srv['password'] : null;
         RaEmailTemplates::audit($shop, (int) $owner->id, 'address_created', ['request' => $req->id, 'mailbox' => $mailboxId]);
         return DB::table('ra_email_provision_requests')->find($req->id);
     }

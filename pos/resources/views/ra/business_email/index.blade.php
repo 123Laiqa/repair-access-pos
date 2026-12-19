@@ -4,7 +4,7 @@
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">{{ ($inboxFirst ?? false) ? 'Mailbox settings' : (($mgmt ?? false) ? 'Email Management' : 'Business Email') }}</div><h1>Mailboxes</h1>
 <p class="sub">Read and send your shop's email from the POS. {{ $owner ? 'Connect a mailbox from your email provider, then choose which staff can use it.' : 'These mailboxes have been shared with you by the shop owner.' }}</p></div>
-@if($owner)<div class="actions"><a class="btn" href="{{ route('ra.email.connect') }}">Connect a mailbox</a>@if($mgmt ?? false)<a class="btn light" href="{{ route('ra.email.new-address') }}">Create a new address</a>@endif</div>@endif</div>
+@if($owner)<div class="actions">@if($mgmt ?? false)<a class="btn" href="{{ route('ra.email.new-address') }}">+ Create email address</a><a class="btn light" href="{{ route('ra.email.connect') }}">Connect a mailbox from another provider</a>@else<a class="btn" href="{{ route('ra.email.connect') }}">Connect a mailbox</a>@endif</div>@endif</div>
 @if($mgmt ?? false)@include('ra.business_email._hub', ['hub' => 'mailboxes'])
 @if($owner && $usage)<p class="sub">{{ $usage['used'] }} of {{ $usage['limit'] }} mailboxes used · Storage: not reported yet</p>@endif
 @endif
