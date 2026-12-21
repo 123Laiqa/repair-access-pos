@@ -206,7 +206,7 @@ checkout=function(step){if(!basket.length&&step!=='done')return flowShell('Your 
 sellPage=function(){return `<section class="modelpage wrap"><div class="notice"><h3>Selling online isn’t part of this website yet.</h3><p>Visit ${esc(branchName())} for a valuation.</p></div></section>`};
 // ---- Submissions ----
 async function submit(f,body,onOk){let b=f.querySelector('button[type="submit"],button:not([type])'),m=document.getElementById('plMsg');if(pending)return;pending=true;if(b){b.disabled=true;b.dataset.label=b.innerHTML;b.textContent='Sending…'}m.innerHTML='';
-  try{let r=await post(body);if(r.ok&&r.j.ref){lastRef=r.j.ref;lastEmail=String(r.j.email||'');onOk();return}m.innerHTML=err(r.j.error||(r.status===429?'Too many requests. Please try again in a minute.':'We couldn’t send this. Please check the details and try again.'))}
+  try{let r=await post(body);if(r.ok&&r.j.ref){lastRef=r.j.ref;lastEmail=String(r.j.email||'');onOk();(u=>typeof u==='string'&&/^https:\/\/checkout\.stripe\.com\//.test(u)&&location.assign(u))(r.j.payUrl);return}m.innerHTML=err(r.j.error||(r.status===429?'Too many requests. Please try again in a minute.':'We couldn’t send this. Please check the details and try again.'))}
   catch(e){m.innerHTML=err('Connection problem. Please try again; your request will not be duplicated.')}
   finally{pending=false;if(b&&b.isConnected){b.disabled=false;b.innerHTML=b.dataset.label}}}
 function form(k,a,f){switch(k){

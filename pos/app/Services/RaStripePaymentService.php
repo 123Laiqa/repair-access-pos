@@ -80,6 +80,10 @@ class RaStripePaymentService
             }
         }
         foreach (['publishable_key' => 'Publishable key', 'secret_key' => 'Secret key', 'webhook_secret' => 'Webhook signing secret'] as $name => $label) {
+            // The webhook is an optional, recommended extra: the two API keys are enough to take
+            // payments, which are confirmed when the customer returns or a manager presses Reconcile with Stripe.
+            // A saved webhook secret that is broken still blocks, so a bad value is never silently ignored.
+            if ($name === 'webhook_secret' && $states[$name] === 'missing') continue;
             if ($states[$name] !== 'saved') $blockers[] = match ($states[$name]) {
                 'missing' => $label.' has not been saved for this mode.',
                 'unreadable' => $label.' cannot be read. The owner must save it again securely.',
@@ -102,7 +106,7 @@ class RaStripePaymentService
         $blockers = array_values(array_unique($blockers));
         return ['mode' => $mode, 'has_settings' => $settings !== null, 'shop_enabled' => $enabled,
             'credentials' => $states, 'can_enable' => $blockers === [], 'available' => $enabled && $blockers === [],
-            'activation_blockers' => $blockers,
+            'activation_blockers' => $blockers, 'webhook_configured' => $states['webhook_secret'] === 'saved',
             'webhook_endpoint' => $validOrigin && in_array($mode, ['test', 'live'], true)
                 ? $origin.'/payments/stripe/'.$shopId.'/'.$mode.'/webhook' : null,
             'provider_verified' => false];
@@ -116,7 +120,10 @@ class RaStripePaymentService
         // Validate locally before taking stock. This constructs a client but
         // performs no network request and does not certify provider acceptance.
         $this->clientForShop($shopId, $mode);
-        $this->signingSecret($shopId, $mode);
+        // Optional webhook: only a saved secret is checked, and it must still be valid.
+        if (DB::table('ra_stripe_settings')->where('ra_shop_id', $shopId)->where('mode', $mode)->whereNotNull('webhook_secret_encrypted')->where('webhook_secret_encrypted', '!=', '')->exists()) {
+            $this->signingSecret($shopId, $mode);
+        }
     }
 
     public function clientForShop(int $shopId, string $mode = 'test'): StripeClient

@@ -262,6 +262,10 @@ class RaRetailStripeCheckout
             'checkout.session.async_payment_failed', 'checkout.session.expired'], true)) {
             if (!is_object($object) || $object->object !== 'checkout.session'
                 || ($object->metadata->ra_shop_id ?? null) !== (string) $shopId) return ['received' => true, 'ignored' => true];
+            // Retail website order: the session is re-read from Stripe, never taken from the event body.
+            if (isset($object->metadata->ra_storefront_request_id) && is_string($object->id)) {
+                return ['received' => true, 'status' => app(RaStorefrontOnlinePay::class)->confirm($shopId, $object->id)];
+            }
             $attemptId = $object->metadata->ra_attempt_id ?? null;
             if (!is_string($attemptId) || !ctype_digit($attemptId)) return ['received' => true, 'ignored' => true];
             $attempt = DB::table('ra_stripe_payment_attempts')->where('id', (int) $attemptId)->where('ra_shop_id', $shopId)->where('mode', $mode)->first();

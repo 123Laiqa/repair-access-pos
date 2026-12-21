@@ -186,7 +186,7 @@ final class RaSeo
     public static function robots(string $base, bool $seoOn, bool $preview): string
     {
         if ($preview) return "User-agent: *\nDisallow: /\n";
-        $txt = "User-agent: *\nDisallow: /storefront/account/\nDisallow: /shop-request.php\nAllow: /\n";
+        $txt = "User-agent: *\nDisallow: /storefront/account/\nDisallow: /shop-request.php\nDisallow: /shop-paid.php\nAllow: /\n";
         return $seoOn ? $txt."Sitemap: $base/sitemap.xml\n" : $txt;
     }
 

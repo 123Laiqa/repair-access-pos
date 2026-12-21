@@ -161,6 +161,23 @@ final class RaDedicatedStorefrontController extends Controller
         return $this->process($request);
     }
 
+    /** Back from Stripe's payment page. Never trusts the URL: it asks Stripe with the shop's own key. */
+    public function paid(Request $request)
+    {
+        $this->customer($request);
+        $ref = strtoupper(trim((string) $request->query('ref', '')));
+        $session = (string) $request->query('session_id', '');
+        abort_unless(preg_match('/^ORD-[A-F0-9]{12}$/D', $ref) === 1, 404);
+        $shop = StorefrontTenant::shop();
+        $row = StorefrontRequests::table()->where('ra_shop_id', $shop)->where('reference', $ref)->where('kind', 'buy')->first();
+        abort_unless($row, 404);
+        $state = 'cancelled';
+        if ($session !== '') $state = app(\App\Services\RaStorefrontOnlinePay::class)->confirm($shop, $session);
+        if (\App\Services\RaStorefrontOnlinePay::paidOnline(StorefrontRequests::table()->where('id', $row->id)->first())) $state = 'paid';
+        return response()->view('ra.website.online-paid', ['state' => $state, 'ref' => $ref, 'mode' => (string) config('ra_stripe.mode', 'test')])
+            ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+    }
+
     /** Shared by the shop address and the staging preview once the caller has checked tenant and origin. */
     public function process(Request $request)
     {
@@ -223,7 +240,14 @@ final class RaDedicatedStorefrontController extends Controller
         try {
             // Accessories theme trade-only mode: the website shows no retail prices, so it takes no retail orders either.
             if (($data['type'] ?? null) === 'buy') \App\Services\RaAccessoriesTheme::assertRetailOrdersOpen(StorefrontTenant::shop(), $request->getHost());
-            return response()->json(StorefrontRequests::submit($data));
+            $result = StorefrontRequests::submit($data);
+            // Retail website checkout: send the customer to Stripe when the shop takes card payments online.
+            // Any failure leaves the usual pay-at-store order.
+            if (($result['type'] ?? null) === 'buy' && ($result['status'] ?? null) === 'pending') {
+                $url = app(\App\Services\RaStorefrontOnlinePay::class)->start(StorefrontTenant::shop(), (string) $result['ref']);
+                if ($url) $result['payUrl'] = $url;
+            }
+            return response()->json($result);
         } catch (ValidationException $e) {
             return response()->json(['error'=>collect($e->errors())->flatten()->first()],422);
         } catch (Throwable $e) {

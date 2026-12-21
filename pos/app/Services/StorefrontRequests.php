@@ -428,6 +428,9 @@ final class StorefrontRequests
             $request = self::table()->where('id',$r->id)->where('ra_shop_id',$r->ra_shop_id)
                 ->where('ra_branch_id',$r->ra_branch_id)->lockForUpdate()->first();
             if (!$request || $request->status !== 'pending' || $request->kind === 'repair') return;
+            if ($decision === 'cancelled' && \App\Services\RaStorefrontOnlinePay::paidOnline($request)) {
+                self::reject('This order was paid online. Refund it in the shop\'s Stripe Dashboard first, then contact the customer.');
+            }
             if ($decision !== 'cancelled' && !($request->kind === 'sell' && $decision === 'at_counter')) {
                 self::reject('Use Complete collection to take payment and record the sale.');
             }

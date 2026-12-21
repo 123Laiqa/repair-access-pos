@@ -17,4 +17,4 @@ Route::post('/payments/stripe/{shop}/{mode}/webhook', [RaRetailStripeWebhookCont
     ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])
     ->name('ra.stripe.webhook');
 Route::get('/payments/stripe/{shop}/{mode}/return/{token}', [RaRetailStripeWebhookController::class, 'returned'])
-    ->whereNumber('shop')->whereIn('mode', ['test', 'live'])->whereUuid('token')->name('ra.stripe.return');
+    ->whereNumber('shop')->whereIn('mode', ['test', 'live'])->whereUuid('token')->middleware('throttle:30,1')->name('ra.stripe.return');

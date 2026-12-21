@@ -26,7 +26,7 @@
 @foreach($d['repair_addons']??[] as $addon)<div>{{ $addon['name'] }} · £{{ number_format($addon['price_pence']/100,2) }}</div>@endforeach
 @if(isset($d['visit']))<div>Preferred visit · {{ $d['visit'] }}</div>@endif
 @if(isset($d['payout']))<div>{{ $d['storage'] }} {{ $d['condition'] }} {{ $d['colour'] }} · {{ $d['payout'] }} payout requested</div>@endif
-<b>£{{ number_format($r->total_pence/100,2) }}</b><div>{{ $d['notes'] }}</div></td>
+<b>£{{ number_format($r->total_pence/100,2) }}</b>@if(($d['online_payment']['status']??null)==='paid')<div><strong>Paid online (Stripe)</strong></div>@elseif(($d['online_payment']['status']??null)==='pending')<div>Online payment started, not confirmed</div>@endif<div>{{ $d['notes'] }}</div></td>
 <td>@if($r->kind==='repair')<a href="{{ route('ra.online_requests.index') }}">Review in repair inbox</a>@else{{ str_replace('_',' ',$r->status) }}@endif
 @if($unreadIds->has($r->id))
 <form method="POST" action="{{ route('ra.storefront.read', $r->id) }}">@csrf<button class="btn light" type="submit">Mark order as read</button></form>
@@ -37,14 +37,15 @@
 <details><summary>{{ $delivery?'Record payment and dispatch':'Complete collection' }}</summary>
 <form method="POST" action="{{ route('ra.storefront.update',$r->id) }}">@csrf
 <input type="hidden" name="decision" value="complete_collection">
-<p>Collect £{{ number_format($r->total_pence/100,2) }} for the listed items. The receipt uses the prices accepted on the website.</p>
+@php($paidOnline=($d['online_payment']['status']??null)==='paid')
+<p>@if($paidOnline)Paid online by the customer: take no payment. @else Collect £{{ number_format($r->total_pence/100,2) }} for the listed items. @endif The receipt uses the prices accepted on the website.</p>
 @foreach($d['items'] as $line)
 @if($serialized->has($line['product_id']))
 <label>IMEI or serial for {{ $line['name'] }} <input required maxlength="120" name="serials[{{ $line['product_id'] }}]"></label>
 @endif
 @endforeach
-<label>Payment received by <select name="payment_method" required><option value="">Select method</option>@unless($delivery)<option value="cash">Cash</option>@endunless<option value="card_recorded">Card already paid</option><option value="bank_transfer_recorded">Bank transfer already received</option></select></label>
-@if($delivery)<label>Tracking reference <input required maxlength="150" name="tracking"></label>@else<label>Cash tendered (£) <input name="tendered" type="text" inputmode="decimal" placeholder="For cash payments"></label>@endif
+@if($paidOnline)<input type="hidden" name="payment_method" value="card_recorded">@else<label>Payment received by <select name="payment_method" required><option value="">Select method</option>@unless($delivery)<option value="cash">Cash</option>@endunless<option value="card_recorded">Card already paid</option><option value="bank_transfer_recorded">Bank transfer already received</option></select></label>@endif
+@if($delivery)<label>Tracking reference <input required maxlength="150" name="tracking"></label>@elseif(!$paidOnline)<label>Cash tendered (£) <input name="tendered" type="text" inputmode="decimal" placeholder="For cash payments"></label>@endif
 <label><input type="checkbox" name="payment_received" value="1" required> I have received payment and am {{ $delivery?'dispatching this order':'handing these items to the customer' }}.</label>
 <button class="btn" type="submit">Record payment and complete sale</button>
 </form></details>

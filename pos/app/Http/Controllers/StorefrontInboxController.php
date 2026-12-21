@@ -105,9 +105,12 @@ class StorefrontInboxController extends Controller
                 ->lockForUpdate()->first();
             abort_unless($row,404);
             $details=json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
+            // Paid online on the website (Stripe): no money is taken at the counter; the sale is recorded as card paid.
+            if (($details['online_payment']['status']??null)==='paid') { $payment['payment_method']='card_recorded'; $payment['tendered']=null; }
             $delivery=($details['method']??'store')==='delivery';
             if ($delivery && $row->status==='pending') {
-                $request->validate(['tracking'=>'required|string|max:150','payment_method'=>['required',Rule::in(['card_recorded','bank_transfer_recorded'])]]);
+                $request->validate(['tracking'=>'required|string|max:150']);
+                if (!in_array($payment['payment_method'],['card_recorded','bank_transfer_recorded'],true)) throw ValidationException::withMessages(['payment_method'=>'Choose card or bank transfer for a delivery order.']);
                 $details['tracking_reference']=$request->input('tracking');
             }
             if (in_array($row->status,['collected','dispatched'],true) && isset($details['collection_sale_id'])) {

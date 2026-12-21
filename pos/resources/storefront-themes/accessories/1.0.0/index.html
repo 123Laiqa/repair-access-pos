@@ -359,6 +359,8 @@ function checkout() {
       S.basket.clear(); S.promo = null; chrome();
       app.replaceChildren(h('div',{class:'pagehead'},h('h1',null,'Thank you')),h('div',{class:'panel'},h('p',null,'Your order reference is ',h('strong',null,j.ref),'.'),
         h('p',null,'We have sent the details to your email. Collect from '+(j.branch||'the branch')+' and pay in store.')));
+      // Retail website checkout: continue to Stripe's payment page when the shop takes card payments online.
+      (u=>typeof u==='string'&&/^https:\/\/checkout\.stripe\.com\//.test(u)&&location.assign(u))(j.payUrl);
     } catch (e) { status.className='error'; status.textContent = (e.data && e.data.error) || 'Your order could not be sent. Please try again.'; send.disabled = false; }
   };
   app.append(form);
