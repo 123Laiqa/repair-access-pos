@@ -296,13 +296,17 @@ final class StorefrontRequests
     }
     public static function stock(int $id, ?int $shop = null, ?int $branch = null) { return DB::table('ra_stocks')->where('ra_shop_id',$shop ?? self::shop())->where('ra_branch_id',$branch ?? self::branch())->where('ra_product_id',$id); }
     private static function reject(string $text): never { throw ValidationException::withMessages(['request'=>$text]); }
-    public static function email(object $r,bool $retry=false): void
+    /**
+     * Customer email for a website request. $paidNotice sends the extra "payment received" email after a website
+     * order is paid online (RaStorefrontOnlinePay); it does not touch the original email's state.
+     */
+    public static function email(object $r,bool $retry=false,bool $paidNotice=false): void
     {
-        if (!self::table()->where('id',$r->id)->where('email_state',$retry?'failed':'pending')->update(['email_state'=>'sending'])) return;
+        if (!$paidNotice && !self::table()->where('id',$r->id)->where('email_state',$retry?'failed':'pending')->update(['email_state'=>'sending'])) return;
         try {
             $preferences = WebsiteReceiptPreferences::forDelivery((int) $r->ra_shop_id, $r->kind);
             if (!$preferences['enabled']) {
-                self::table()->where('id', $r->id)->where('email_state', 'sending')->update(['email_state'=>'disabled']);
+                if (!$paidNotice) self::table()->where('id', $r->id)->where('email_state', 'sending')->update(['email_state'=>'disabled']);
                 return;
             }
             if(!in_array(config('mail.mailers.'.config('mail.default').'.transport'),['smtp','sendmail','ses','postmark','mailgun','resend'],true)) throw new \RuntimeException('No delivery transport');
@@ -324,12 +328,20 @@ final class StorefrontRequests
                     foreach ($details['items'] as $item) {
                         $items[] = $item['qty'].' × '.$item['name'];
                     }
-                    $summary['Balance to pay at the store'] = $amount;
+                    // Retail website checkout (21 Dec 2026): say how the order is paid. An order paid online never
+                    // reads "pay at the store"; an order sent to the payment page is told both ways to pay.
+                    $paidOnline = ($details['online_payment']['status'] ?? null) === 'paid';
+                    $payOnline = !$paidOnline && app(\App\Services\RaStorefrontOnlinePay::class)->available((int) $r->ra_shop_id);
+                    $summary[$paidOnline ? 'Paid online' : ($payOnline ? 'Total to pay' : 'Balance to pay at the store')] = $amount;
                     $next = 'Please wait for the shop to confirm your order is ready before collecting it.';
+                    if ($paidOnline) $next = 'Your payment has been received. '.$next;
+                    elseif ($payOnline) $next = 'Complete your payment on the secure payment page. If you don\'t, you can pay at the store when you collect. '.$next;
                     if (($details['method']??'store')==='delivery') {
-                        $summary=['Delivery address'=>implode(', ',array_filter($details['address'])),'Delivery'=>(($details['shipping_pence']??1)===0?'Free':'£'.number_format(($details['shipping_pence']??0)/100,2)),'Total including delivery'=>$amount,
+                        $summary=['Delivery address'=>implode(', ',array_filter($details['address'])),'Delivery'=>(($details['shipping_pence']??1)===0?'Free':'£'.number_format(($details['shipping_pence']??0)/100,2)),($paidOnline ? 'Paid online, including delivery' : 'Total including delivery')=>$amount,
                             'Royal Mail delivery aim'=>$details['delivery_estimate']];
-                        $next='The shop will contact you to arrange payment before dispatch.';
+                        $next=$paidOnline ? 'Your payment has been received. The shop will let you know when your order is dispatched.'
+                            : ($payOnline ? 'Complete your payment on the secure payment page. If you don\'t, the shop will contact you to arrange payment before dispatch.'
+                            : 'The shop will contact you to arrange payment before dispatch.');
                     }
                     break;
                 case 'repair':
@@ -360,6 +372,7 @@ final class StorefrontRequests
             if ((int) $r->ra_shop_id === StorefrontTenant::shop()) {
                 try { $shopName = StorefrontTenant::publicProfile()['name'] ?: $shopName; } catch (\Throwable) {}
             }
+            $headlineKind = $kind;
             $kind = $r->kind;
             $delivery=($details['method']??'store')==='delivery';
             $firstName = trim(strtok((string) $r->customer_name, ' ') ?: '');
@@ -383,7 +396,7 @@ final class StorefrontRequests
             $statusPage = (int) $r->ra_shop_id === StorefrontTenant::shop() ? StorefrontTenant::statusPage() : null;
             $reference = $r->reference;
             $phone = $shop->phone;
-            $headline = $kind.' received';
+            $headline = $paidNotice ? 'Payment received' : $headlineKind.' received';
             $text = [$shopName, $headline, 'Reference: '.$reference, ''];
             foreach ($items as $item) {
                 $text[] = $item;
@@ -395,7 +408,7 @@ final class StorefrontRequests
             if ($shopMessage !== '') {
                 $text[] = "\n".$shopMessage;
             }
-            $subject = $shopName.' — '.$kind.' '.$reference;
+            $subject = $shopName.' — '.($paidNotice ? 'Payment received for order' : $headlineKind).' '.$reference;
             if ($preferences['subject_prefix'] !== '') {
                 $subject = $preferences['subject_prefix'].' — '.$subject;
             }
@@ -417,10 +430,10 @@ final class StorefrontRequests
                 fn($message) => $message->to($r->customer_email)->subject($subject)
             );
         } catch(\Throwable $e) {
-            self::table()->where('id',$r->id)->update(['email_state'=>'failed']);
+            if (!$paidNotice) self::table()->where('id',$r->id)->update(['email_state'=>'failed']);
             report(new \RuntimeException('Storefront email transport failed for '.$r->reference.' ('.get_class($e).')'));return;
         }
-        self::table()->where('id',$r->id)->update(['email_state'=>'accepted','email_sent_at'=>now()]);
+        if (!$paidNotice) self::table()->where('id',$r->id)->update(['email_state'=>'accepted','email_sent_at'=>now()]);
     }
     public static function review(object $r,string $decision,int $user): void
     {
