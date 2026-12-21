@@ -59,6 +59,7 @@ Owner (21 Dec, call): build the website Stripe checkout for all retail themes on
   a paid order cannot be cancelled from the POS (refund in Stripe first).
 - Switches: `RA_STRIPE_WEBSITE_CHECKOUT=true` (new, off by default) plus the existing Stripe gates; per shop: Stripe
   keys saved and enabled in Payment settings, and a Stripe method ticked for Buy in Website > Payments.
+- **Release menu:** the four Stripe switches are now on the `switches` allow list (`deploy/cpanel/ra-release.sh`), so they can be set with the normal backup, smoke test and undo.
 - **Shop domains:** each shop website's `.htaccess` forwarder must pass `shop-paid.php` to the bridge
   (see `docs/frontend-hosting/storefront-only.htaccess`), otherwise customers return to a 404 after paying.
 - Known gap: the order email is sent at submission and still says pay at the store.
