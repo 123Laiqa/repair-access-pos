@@ -62,6 +62,6 @@ Owner (21 Dec, call): build the website Stripe checkout for all retail themes on
 - **Release menu:** the four Stripe switches are now on the `switches` allow list (`deploy/cpanel/ra-release.sh`), so they can be set with the normal backup, smoke test and undo.
 - **Shop domains:** each shop website's `.htaccess` forwarder must pass `shop-paid.php` to the bridge
   (see `docs/frontend-hosting/storefront-only.htaccess`), otherwise customers return to a 404 after paying.
-- Known gap: the order email is sent at submission and still says pay at the store.
+- Order email (fixed 21 Dec, follow-up PR): when online checkout is on, the first email says "Total to pay" and that the customer can pay on the payment page or at the store; once Stripe confirms, one "Payment received" email goes out ("Paid online"), sent only by the call that marks the order paid.
 
 Tests: `RaStorefrontOnlinePayTest` (7). Full suite: 2,741 passed (18,657 assertions).

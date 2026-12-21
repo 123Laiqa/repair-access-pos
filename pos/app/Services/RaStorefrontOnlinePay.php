@@ -134,17 +134,20 @@ class RaStorefrontOnlinePay
             && ($s->metadata->ra_storefront_request_id ?? null) === (string) $row->id;
         if (!$matches) return 'unknown';
         if (!($s->status === 'complete' && $s->payment_status === 'paid')) return 'pending';
-        DB::transaction(function () use ($row, $sessionId, $intent, $s) {
+        $marked = DB::transaction(function () use ($row, $sessionId, $intent, $s) {
             $locked = StorefrontRequests::table()->where('id', $row->id)->lockForUpdate()->first();
             $d = self::details($locked);
-            if (($d['online_payment']['status'] ?? null) === 'paid' || ($d['online_payment']['session_id'] ?? null) !== $sessionId) return;
+            if (($d['online_payment']['status'] ?? null) === 'paid' || ($d['online_payment']['session_id'] ?? null) !== $sessionId) return false;
             $d['online_payment'] = array_merge($d['online_payment'], ['status' => 'paid', 'payment_intent' => $intent,
                 'amount_pence' => (int) $s->amount_total, 'paid_at' => now()->toIso8601String()]);
             StorefrontRequests::table()->where('id', $locked->id)->update(['details' => json_encode($d, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
             DB::table('ra_audit_logs')->insert(['actor_id' => null, 'ra_shop_id' => $locked->ra_shop_id, 'action' => 'storefront.paid_online',
                 'details' => json_encode(['reference' => $locked->reference, 'amount_pence' => (int) $s->amount_total]),
                 'created_at' => now(), 'updated_at' => now()]);
+            return true;
         }, 3);
+        // Only the call that marked the order paid sends the customer's "payment received" email, so it goes once.
+        if ($marked) StorefrontRequests::email(StorefrontRequests::table()->where('id', $row->id)->first(), false, true);
         return 'paid';
     }
 

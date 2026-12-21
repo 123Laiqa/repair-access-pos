@@ -200,6 +200,50 @@ class RaStorefrontOnlinePayTest extends TestCase
         $this->assertSame('collected', $this->row($ref)->status);
     }
 
+    /** Capture outgoing mail without sending it. */
+    private function captureMail(): array
+    {
+        $sent = new \ArrayObject();
+        DB::table('ra_feature_entitlements')->insertOrIgnore(['plan_id' => \App\Support\RaShopFeatures::DEFAULT_PLAN, 'feature' => 'website-customer-receipts']);
+        Mail::swap(new \Illuminate\Mail\MailManager($this->app));
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.transport' => 'smtp', 'mail.from.address' => 'shop@example.test']);
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, function ($e) use ($sent) {
+            $sent[] = ['subject' => $e->message->getSubject(), 'text' => (string) $e->message->getTextBody(), 'html' => (string) $e->message->getHtmlBody()];
+            return false;
+        });
+        return [$sent];
+    }
+
+    public function test_emails_never_say_pay_at_the_store_for_an_order_paid_online(): void
+    {
+        [$sent] = $this->captureMail();
+        $ref = $this->order()->json('ref');
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('Total to pay: £24.00', $sent[0]['text']);
+        $this->assertStringContainsString('Complete your payment on the secure payment page', $sent[0]['text']);
+        $this->assertStringNotContainsString('Balance to pay at the store', $sent[0]['text']);
+
+        $this->retrieved = $this->paidSession($this->row($ref));
+        $this->back('ref='.$ref.'&session_id=cs_test_web1')->assertSee('Payment received');
+        $this->back('ref='.$ref.'&session_id=cs_test_web1');
+        app(RaStorefrontOnlinePay::class)->confirm($this->shop, 'cs_test_web1');
+        $this->assertCount(2, $sent, 'One payment email, however often the payment is confirmed.');
+        $this->assertStringContainsString('Payment received for order '.$ref, $sent[1]['subject']);
+        $this->assertStringContainsString('Paid online: £24.00', $sent[1]['text']);
+        $this->assertStringContainsString('Your payment has been received.', $sent[1]['html']);
+        foreach ([$sent[1]['text'], $sent[1]['html']] as $body) $this->assertStringNotContainsString('pay at the store', $body);
+        $this->assertSame('accepted', $this->row($ref)->email_state, 'The first email keeps its own state.');
+    }
+
+    public function test_without_online_checkout_the_email_is_unchanged(): void
+    {
+        config(['ra_stripe.website_checkout' => false]);
+        [$sent] = $this->captureMail();
+        $this->order();
+        $this->assertStringContainsString('Balance to pay at the store: £24.00', $sent[0]['text']);
+        $this->assertStringNotContainsString('secure payment page', $sent[0]['text']);
+    }
+
     public function test_unknown_reference_is_not_found(): void
     {
         $this->back('ref=ORD-000000000000&session_id=cs_test_web1')->assertNotFound();

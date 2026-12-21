@@ -31,9 +31,9 @@
         @elseif(($kind ?? '') === 'sell')
             <p style="margin:0 0 16px;color:#d81b7a;">Please bring photo ID and remove any passcode, Apple ID or Google account lock. The final offer is confirmed after we inspect your device.</p>
         @elseif($delivery ?? false)
-            <p>The shop will contact you to arrange payment before dispatch.</p>
+            <p>{{ $next ?? 'The shop will contact you to arrange payment before dispatch.' }}</p>
         @else
-            <p style="margin:0 0 16px;color:#d81b7a;">Please wait for the shop to confirm your order is ready before collecting it.</p>
+            <p style="margin:0 0 16px;color:#d81b7a;">{{ $next ?? 'Please wait for the shop to confirm your order is ready before collecting it.' }}</p>
         @endif
         @if(($shopMessage ?? '') !== '')<p style="margin:0 0 16px;white-space:pre-line;">{{ $shopMessage }}</p>@endif
         <p style="margin:0;">We look forward to seeing you soon!</p>
