@@ -6,7 +6,7 @@
     <div>
         <div class="eyebrow">Retail POS payments</div>
         <h1>Stripe payment settings</h1>
-        <p class="sub">Save the matching Stripe keys, check this installation, then enable the approved mode.</p>
+        <p class="sub">Save your Stripe publishable key and secret key, check this installation, then enable the approved mode. The webhook is optional.</p>
     </div>
 </div>
 
@@ -38,9 +38,9 @@
                    autocomplete="new-password" spellcheck="false">
         </div>
         <div class="field">
-            <label for="stripe_webhook">Webhook signing secret</label>
-            <input id="stripe_webhook" type="password" name="webhook_secret" placeholder="whsec_…" autocomplete="new-password" spellcheck="false">
-            <small class="field-help">Register the matching endpoint with Stripe and enter its signing secret. Leave blank to retain a previously saved secret for this mode.</small>
+            <label for="stripe_webhook">Webhook signing secret <span class="tiny">(optional, recommended)</span></label>
+            <input id="stripe_webhook" type="password" name="webhook_secret" placeholder="whsec_… (optional)" autocomplete="new-password" spellcheck="false">
+            <small class="field-help">Not needed to take payments: the two keys are enough. Adding it lets Stripe tell the POS about a payment even if the customer closes the page before returning, and about refunds, disputes and slower methods such as Klarna or Clearpay. Leave blank to keep a previously saved secret for this mode.</small>
         </div>
 
         <p class="tiny">Both keys must belong to the same Stripe mode. This installation supports standard pk_test_ / sk_test_ or pk_live_ / sk_live_ key pairs. Saving or replacing keys keeps new online payments disabled.</p>
@@ -50,24 +50,24 @@
 
 <div class="card" style="margin-top:18px">
     <h2>2. Review local readiness</h2>
-    <div class="retail-warning">These are local checks only. No request is sent to Stripe, and this page does not verify the account, key permissions, webhook registration or a payment. Provider acceptance must be completed separately before enabling payments.</div>
+    <div class="retail-warning">These are local checks only. No request is sent to Stripe, and this page does not verify the account, key permissions, the optional webhook registration or a payment. Provider acceptance must be completed separately before enabling payments.</div>
     @foreach(['test'=>'Test','live'=>'Live'] as $mode=>$label)
         @php
             $state = $readiness->get($mode);
             $credentialLabels = ['publishable_key'=>'Publishable key', 'secret_key'=>'Secret key', 'webhook_secret'=>'Webhook signing secret'];
-            $statusLabels = ['missing'=>'Not saved', 'saved'=>'Saved; local format check passed', 'invalid'=>'Needs replacement: format or mode mismatch', 'unreadable'=>'Needs replacement: saved value cannot be read'];
+            $statusLabels = ['missing'=>'Not saved', 'optional'=>'Not saved (optional, recommended)', 'saved'=>'Saved; local format check passed', 'invalid'=>'Needs replacement: format or mode mismatch', 'unreadable'=>'Needs replacement: saved value cannot be read'];
         @endphp
         <section aria-labelledby="stripe-{{ $mode }}-status" style="margin-top:22px">
         <h3 id="stripe-{{ $mode }}-status">{{ $label }} mode</h3>
         <p><strong>{{ $state['available'] ? 'New online checkout is enabled locally' : 'New online checkout is unavailable' }}</strong>
             · Shop switch {{ $state['shop_enabled'] ? 'on' : 'off' }}</p>
         <ul>@foreach($credentialLabels as $field=>$fieldLabel)
-            <li>{{ $fieldLabel }}: {{ $statusLabels[$state['credentials'][$field]] }}</li>
+            <li>{{ $fieldLabel }}: {{ $statusLabels[$field === 'webhook_secret' && $state['credentials'][$field] === 'missing' ? 'optional' : $state['credentials'][$field]] }}</li>
         @endforeach</ul>
         @if($state['webhook_endpoint'])
-            <p class="tiny">Register this exact endpoint in the matching Stripe mode and use that endpoint’s signing secret: <code style="overflow-wrap:anywhere">{{ $state['webhook_endpoint'] }}</code></p>
+            <p class="tiny">Optional webhook: to add it, register this exact endpoint in the matching Stripe mode and save that endpoint’s signing secret above: <code style="overflow-wrap:anywhere">{{ $state['webhook_endpoint'] }}</code>@if(!($state['webhook_configured'] ?? false)) Without it, a payment is recorded when the customer returns from Stripe, or when a manager presses Reconcile with Stripe on Online payments.@endif</p>
         @else
-            <p class="retail-warning">The webhook endpoint is unavailable until this installation has a trusted HTTPS application URL.</p>
+            <p class="retail-warning">The optional webhook endpoint is unavailable until this installation has a trusted HTTPS application URL.</p>
         @endif
         @if(count($state['activation_blockers']))
             <div class="retail-warning"><strong>Before this mode can be enabled:</strong><ul>
@@ -87,7 +87,7 @@
         @endif
         </section>
     @endforeach
-    <p class="tiny">Saving keys keeps new payments disabled. Deployment approval, matching webhook registration and provider acceptance are separate steps. Test mode can only post to an isolated testing, local or staging installation. No terminal or cash-drawer provider is selected by these settings.</p>
+    <p class="tiny">Saving keys keeps new payments disabled. Deployment approval and provider acceptance are separate steps; webhook registration is optional. Test mode can only post to an isolated testing, local or staging installation. No terminal or cash-drawer provider is selected by these settings.</p>
     <p><a href="{{ route('ra.stripe.payments.index') }}">Review online payment attempts</a></p>
 </div>
 @php

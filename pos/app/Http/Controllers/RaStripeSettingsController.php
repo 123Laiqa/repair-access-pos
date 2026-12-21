@@ -154,8 +154,9 @@ class RaStripeSettingsController extends Controller
         }
         DB::transaction(function () use ($request, $shop, $data, $enabled) {
             $settings = DB::table('ra_stripe_settings')->where('ra_shop_id', $shop)->where('mode', $data['mode'])->lockForUpdate()->first();
-            abort_unless($settings && (!$enabled || ($settings->secret_key_encrypted && $settings->webhook_secret_encrypted)),
-                409, 'Save the matching provider keys and webhook signing secret first.');
+            // The publishable and secret keys are required; the webhook signing secret is optional.
+            abort_unless($settings && (!$enabled || ($settings->publishable_key && $settings->secret_key_encrypted)),
+                409, 'Save the matching publishable key and secret key first.');
             if ($enabled) {
                 $readiness = app(RaStripePaymentService::class)->localReadiness($shop, $data['mode'], $settings);
                 abort_unless($readiness['can_enable'], 409, implode(' ', $readiness['activation_blockers']));

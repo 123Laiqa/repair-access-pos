@@ -3,6 +3,6 @@
 @if($mode === 'test')<p><strong>Test payment — no real customer purchase</strong></p>@endif
 @if($completed)<h1>Payment confirmed</h1><p>The shop has recorded this payment. Ask the shop for your receipt and collection details.</p>
 @elseif($expired)<h1>Checkout expired without payment</h1><p>The shop has confirmed the checkout is closed. Contact the shop if you still want to buy the items.</p>
-@else<h1>Payment confirmation pending</h1><p>The shop is checking this existing payment. Returning to this page does not confirm or cancel a payment. Please do not pay a second time while the outcome is being checked.</p>@endif
+@else<h1>Payment confirmation pending</h1><p>The shop is checking this existing payment with the payment provider. Refreshing this page checks again; it never takes a second payment. Please do not pay a second time while the outcome is being checked.</p>@endif
 <p><a href="{{ url()->current() }}">Refresh payment status</a></p>
 </main></body></html>
