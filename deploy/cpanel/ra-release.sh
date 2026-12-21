@@ -19,6 +19,7 @@
 #   posmailreset  owner-approved (19 Dec call): reset the password of existing pos@ mailboxes and connect them to their POS,
 #             only for the shop ids in the control file posmailreset-shops (one line, comma-separated); passwords never printed
 #   mailsetpass   owner-approved: set SPT's pos@ to the password in control file mailsetpass-pw (deleted at once, never printed)
+#   sptpricesopen owner (21 Dec): SPT websites show prices to everyone (switchable in Website settings)
 #   mailsendtest  one test message from SPT's pos@ to itself, plus SPF/DKIM/DMARC records
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
@@ -419,6 +420,12 @@ mailsetpass)
   [ -n "$ADDR" ] || { PW=; echo "FAIL: SPT has no pos@ address; nothing changed"; exit 1; }
   printf '%s' "$PW" | (cd "$L" && "$PHP" artisan ra:mailbox-set-password "$SHOP" "$ADDR" --no-ansi 2>&1 | tail -5); PW=
   [ -e "$PWF" ] && echo "WARN: password file still present" || echo "password file removed"
+  ;;
+sptpricesopen)
+  # Owner (21 Dec): SPT's websites show prices to everyone; SPT can switch it back in Website settings. Ordering still needs sign-in.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing changed"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:website-price-access "$SHOP" open --no-ansi 2>&1 | tail -3)
   ;;
 mailsendtest)
   # Owner asked (19 Dec call): before moving the SPT app's sign-up emails to pos@, prove pos@ can send.
