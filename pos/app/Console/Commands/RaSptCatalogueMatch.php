@@ -42,6 +42,18 @@ class RaSptCatalogueMatch extends Command
         return self::SUCCESS;
     }
 
+    /** Brand + model + part, without repeating words: "Xiaomi Redmi" + "Redmi Note 15" gives "Xiaomi Redmi Note 15 …". */
+    public static function suggest(string $brand, string $model, string $name): string
+    {
+        $base = trim(($model !== '' && mb_stripos($name, $model) !== false) ? $name : "$model $name");
+        $words = preg_split('/\s+/', trim($brand)) ?: [];
+        for ($k = count($words); $k > 0; $k--) {
+            $tail = implode(' ', array_slice($words, -$k));
+            if (mb_stripos($base.' ', $tail.' ') === 0) return trim(implode(' ', array_slice($words, 0, -$k)).' '.$base);
+        }
+        return trim($brand.' '.$base);
+    }
+
     /** Pure analysis, also used by the test. */
     public static function analyse(int $shop, array $brands, array $devices, array $models, array $products, array $prices): array
     {
@@ -93,7 +105,7 @@ class RaSptCatalogueMatch extends Command
             if ($sid && empty($prices[$sid])) $status['no price set in SPT'] = ($status['no price set in SPT'] ?? 0) + 1;
             $rows[] = ['status' => $st, 'reason' => $why ?? '', 'pos_id' => $p->id, 'sku' => $p->sku, 'pos_name' => $p->name, 'pos_category' => $p->category,
                 'price' => number_format($p->price_pence / 100, 2, '.', ''), 'brand' => $brand, 'device_type' => $type, 'device_line' => $line, 'model' => $modelName,
-                'suggested_name' => $why ? '' : trim($brand.' '.(($modelName !== '' && mb_stripos((string) $p->name, $modelName) !== false) ? $p->name : "$modelName ".$p->name)), 'spt_product_id' => $sid ?? '', 'spt_model_id' => $mid ?? '', 'pos_model_id' => $mid ? ($modelLinks[$mid] ?? '') : ''];
+                'suggested_name' => $why ? '' : self::suggest($brand, $modelName, (string) $p->name), 'spt_product_id' => $sid ?? '', 'spt_model_id' => $mid ?? '', 'pos_model_id' => $mid ? ($modelLinks[$mid] ?? '') : ''];
         }
         $dupes = array_filter($groups, fn ($g) => count($g) > 1);
         $notInPos = array_diff_key($sptProduct, $usedSpt);
