@@ -21,6 +21,7 @@
 #   mailsetpass   owner-approved: set SPT's pos@ to the password in control file mailsetpass-pw (deleted at once, never printed)
 #   sptpricesopen owner (21 Dec): SPT websites show prices to everyone (switchable in Website settings)
 #   mailsendtest  one test message from SPT's pos@ to itself, plus SPF/DKIM/DMARC records
+#   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
 #   spttrade / spttradeapply / spttradeundo  preview, set or undo SPT Manchester as retail + trade (shows Invite a shop)
@@ -439,6 +440,13 @@ mailsendtest)
 whmcheck)
   # Read-only: refresh the cached settings (so newly added RA_WHM_* lines are read), then list accounts and print the count only.
   (cd "$L" && "$PHP" artisan config:cache --no-ansi >/dev/null 2>&1; "$PHP" artisan ra:whm-check --no-ansi 2>&1 | tail -8)
+  ;;
+
+formcheck)
+  # Read-only (owner, 21 Dec call): which account holds one website and where its forms send email. Changes nothing.
+  DOM=$(tr -d ' \r\n' < "$CTL/formcheck-domain" 2>/dev/null | tr 'A-Z' 'a-z')
+  echo "$DOM" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || { echo "FAIL: formcheck-domain must hold one domain name; nothing checked"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:hosting-form-check "$DOM" --no-ansi 2>&1 | tail -60)
   ;;
 
 *) echo "unknown action: $ACTION";;
