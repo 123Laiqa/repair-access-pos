@@ -1929,6 +1929,39 @@ window.SPT_THEME = (function () {
     });
   }
 
+  // Owner, 21 Dec: when the shop shows prices to everyone, the designs' "prices for verified accounts" wording is
+  // rewritten so it matches what visitors see. Ordering still needs a signed-in account.
+  const OPEN_COPY = [
+    [/Trade only · prices for verified accounts/gi, 'Trade parts · prices for everyone'],
+    [/Trade only\. Prices show once your trade account is verified\./g, 'Prices shown to everyone. Sign in to order.'],
+    [/Prices show to verified trade accounts only\./g, 'Prices shown to everyone. Sign in to order.'],
+    [/Trade prices are for verified accounts?/g, 'Prices are shown to everyone'],
+    [/(Trade )?[Pp]rices for verified (trade )?accounts/g, 'Prices shown to everyone'],
+    [/(trade )?prices (are )?shown (once your business account is verified|to verified (trade )?accounts?)/gi, 'prices are shown to everyone'],
+    [/Price shown once approved/g, 'Sign in to order'],
+    [/[Pp]rices unlock once approved/g, 'ordering opens once approved'],
+    [/Prices show once approved\./g, 'Ordering opens once approved.'],
+    [/Trade prices show once it is approved\./g, 'Ordering opens once it is approved.'],
+    [/Verified accounts see trade prices on every line\./g, 'Prices are shown to everyone; sign in to order.'],
+  ];
+  function openCopy(root) {
+    if (PRICE_ACCESS !== 'open' || !root) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      let t = n.nodeValue;
+      if (!t || t.length < 12 || !/verified|approved/i.test(t)) continue;
+      for (const [re, to] of OPEN_COPY) t = t.replace(re, to);
+      if (t !== n.nodeValue) n.nodeValue = t;
+    }
+  }
+  if (PRICE_ACCESS === 'open' && typeof MutationObserver !== 'undefined') {
+    let queued = false;
+    const run = () => { queued = false; openCopy(document.body); };
+    new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } })
+      .observe(document.documentElement, { childList: true, subtree: true, characterData: false });
+    document.addEventListener('DOMContentLoaded', run);
+  }
+
   function bindSearch() {
     const form = $('#search');
     const input = $('#q');
