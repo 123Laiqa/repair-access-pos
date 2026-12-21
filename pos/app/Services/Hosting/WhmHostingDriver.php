@@ -178,6 +178,23 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
     }
 
     /** Read-only: the incoming/outgoing server settings cPanel gives mail apps for one address (no password). */
+    /** Read-only (21 Dec): forwarders on $domain as [from => to] and the domain's default (catch-all) address. */
+    public function forwarders(string $user, string $domain): array
+    {
+        $out = [];
+        foreach ((array) $this->uapi(self::safeUser($user), 'Email', 'list_forwarders', ['domain' => strtolower($domain)]) as $row) {
+            if (is_array($row) && isset($row['dest'], $row['forward'])) $out[strtolower((string) $row['dest'])] = strtolower((string) $row['forward']);
+        }
+        $default = null;
+        try {
+            foreach ((array) $this->uapi(self::safeUser($user), 'Email', 'list_default_address', ['domain' => strtolower($domain)]) as $row) {
+                if (is_array($row) && strtolower((string) ($row['domain'] ?? '')) === strtolower($domain)) $default = (string) ($row['defaultaddress'] ?? '');
+            }
+        } catch (RuntimeException) {
+        }
+        return ['forwarders' => $out, 'default' => $default];
+    }
+
     public function mailClientSettings(string $user, string $address): array
     {
         $d = (array) $this->uapi(self::safeUser($user), 'Email', 'get_client_settings', ['account' => strtolower($address)]);
