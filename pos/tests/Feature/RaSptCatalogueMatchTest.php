@@ -42,6 +42,9 @@ class RaSptCatalogueMatchTest extends TestCase
         $this->assertStringContainsString('1 SPT products are not in the POS', $text);
         $this->assertStringContainsString('Apple | iPads -> Tablet : 1', $text);
         $this->assertSame($before, DB::table('ra_products')->get()->toJson());   // nothing changed
+        $this->assertSame('Xiaomi Redmi Note 15 4G OLED', RaSptCatalogueMatch::suggest('Xiaomi Redmi', 'Redmi Note 15 4G', 'OLED'));
+        $this->assertSame('Apple iPhone 17 pro max Crown Soft OLED', RaSptCatalogueMatch::suggest('Apple', 'iPhone 17 Pro Max', 'iPhone 17 pro max Crown Soft OLED'));
+        $this->assertSame('Samsung Galaxy S22 Incell', RaSptCatalogueMatch::suggest('Samsung', 'Galaxy S22', 'Samsung Galaxy S22 Incell'));
     }
 
     public function test_step_check_compares_brands_types_models_products_stock_and_prices_without_changing_anything(): void

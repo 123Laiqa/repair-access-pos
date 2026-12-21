@@ -150,7 +150,9 @@ final class RaPriceListController extends Controller
         DB::table('ra_shop_trade_settings')->upsert([['ra_shop_id' => $shop, 'website_price_access' => $data['website_price_access'], 'updated_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]],
             ['ra_shop_id'], ['website_price_access', 'updated_by', 'updated_at']);
         $this->audit($request, $shop, 'price_list.website_price_access', ['mode' => $data['website_price_access']]);
-        return redirect()->route('ra.price-lists.index')->with('message', 'Saved. Your websites now show trade prices to: '.\App\Services\RaTradeBuyers::PRICE_ACCESS[$data['website_price_access']].'.');
+        $msg = 'Saved. Your websites now show trade prices to: '.\App\Services\RaTradeBuyers::PRICE_ACCESS[$data['website_price_access']].'.';
+        if ($request->input('back') === 'spt-website' && \Illuminate\Support\Facades\Route::has('ra.spt.website')) return redirect()->route('ra.spt.website')->with('spt_ok', $msg);
+        return redirect()->route('ra.price-lists.index')->with('message', $msg);
     }
 
     public function approveBuyer(Request $request)

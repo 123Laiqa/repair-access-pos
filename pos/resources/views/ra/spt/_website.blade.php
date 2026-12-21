@@ -44,6 +44,19 @@
 @if(!$sections)<p class="tiny" style="margin:10px 0 0">Not saved yet: the websites show Parts, show Accessories when SPT has any, and hide Phones.</p>@endif
 </div>
 
+<div class="spt-box" style="padding:20px;margin-bottom:16px" data-spt-price-access>
+<h3 style="margin:0 0 6px">Who can see prices on the website</h3>
+<p class="tiny" style="margin:0 0 12px">Applies to every design. Placing an order always needs a signed-in account. Changes show within about 2 minutes.</p>
+@php($pa = \App\Services\RaTradeBuyers::websitePriceAccess((int) auth()->user()->ra_shop_id))
+<form method="POST" action="{{ route('ra.price-lists.website-prices') }}" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">@csrf
+<input type="hidden" name="back" value="spt-website">
+@foreach(\App\Services\RaTradeBuyers::PRICE_ACCESS as $k => $label)
+  <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="radio" name="website_price_access" value="{{ $k }}" style="width:auto" @checked($pa === $k)> {{ $label }}</label>
+@endforeach
+<button class="spt-btn">Save</button>
+</form>
+</div>
+
 <div class="spt-cards">
 @foreach($designs as $slug => $d)
 <div class="spt-card">

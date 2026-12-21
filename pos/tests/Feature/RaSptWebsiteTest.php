@@ -56,6 +56,19 @@ class RaSptWebsiteTest extends TestCase
         $this->assertDatabaseHas('ra_audit_logs', ['ra_shop_id' => $this->spt, 'action' => 'price_list.website_price_access']);
     }
 
+    public function test_21_dec_prices_for_everyone_set_from_console_and_switched_back_in_website_settings(): void
+    {
+        $this->artisan('ra:website-price-access', ['shop' => $this->spt, 'mode' => 'everyone'])->assertFailed();
+        $this->artisan('ra:website-price-access', ['shop' => $this->spt, 'mode' => 'open'])
+            ->expectsOutputToContain('Anyone, no sign-in needed')->assertSuccessful();
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('priceAccess', 'open');
+        $this->actingAs($this->owner)->get(route('ra.spt.website'))->assertOk()->assertSee('data-spt-price-access', false)
+            ->assertSee('Who can see prices on the website');
+        $this->actingAs($this->owner)->post(route('ra.price-lists.website-prices'), ['website_price_access' => 'approved', 'back' => 'spt-website'])
+            ->assertRedirect(route('ra.spt.website'))->assertSessionHas('spt_ok');
+        $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('priceAccess', 'approved');
+    }
+
     public function test_use_this_design_warns_then_needs_the_owner_and_a_typed_second_confirmation(): void
     {
         $this->actingAs($this->owner)->get(route('ra.spt.website', ['use' => 'sentrix']))->assertOk()
