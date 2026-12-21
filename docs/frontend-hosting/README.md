@@ -10,6 +10,7 @@ stays in a PHP file the web server refuses to serve.
 | `/shop-catalogue.php` | GET | Published catalogue, home sections, shop profile and fulfilment options |
 | `/shop-postcode.php?postcode=` | GET | Postcode check (throttled) |
 | `/shop-request.php` | POST, JSON | Customer requests. Refused unless `Origin` is exactly the site's own address |
+| `/shop-paid.php?ref=` | GET | Back from Stripe's payment page (retail website checkout); asks Stripe, never trusts the URL |
 | `/retail-account.js` | GET | Customer account script |
 | `/storefront/account/*` | GET/POST | Customer account (`session` returns the CSRF token for later POSTs) |
 

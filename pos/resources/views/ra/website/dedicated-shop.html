@@ -683,6 +683,8 @@ async function createRecord(type){
   if(type==='buy')S.cart=[];
   S.terms=false;S.ownership=false;go('#/confirmation');
   if(retailSession)window.linkRetailReceipt(retailSession,r.ref).then(state=>rememberReceiptLink(r,state));
+  // Retail website checkout: the shop takes card payments online, so continue to Stripe's payment page.
+  if(type==='buy')(u=>typeof u==='string'&&/^https:\/\/checkout\.stripe\.com\//.test(u)&&location.assign(u))(r.payUrl);
  }catch(e){toast(e.message||'Please retry with the same details.')}finally{submitting=false;buttons.forEach(b=>b.disabled=false)}
 }
 let lookupRevision=0;

@@ -6,6 +6,8 @@ return [
     'checkout_enabled' => env('RA_STRIPE_CHECKOUT_ENABLED', false),
     'live_enabled' => env('RA_STRIPE_LIVE_PAYMENTS_ENABLED', false),
     'mode' => env('RA_STRIPE_MODE', 'test'),
+    // Retail website checkout on the shop's own Stripe account (owner, 21 Dec 2026). Off by default.
+    'website_checkout' => env('RA_STRIPE_WEBSITE_CHECKOUT', false),
     // Outside the PHPUnit memory database, test-mode posting requires this
     // exact isolated database name AND a local/testing/staging environment.
     // An APP_ENV label alone never authorizes simulated sales in a database.

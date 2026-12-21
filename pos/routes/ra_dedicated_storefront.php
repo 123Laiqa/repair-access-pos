@@ -15,6 +15,7 @@ Route::controller(RaDedicatedStorefrontController::class)->group(function () {
     Route::post('/shop-request.php','submit')
         ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
     Route::get('/retail-account.js','accountScript');
+    Route::get('/shop-paid.php','paid')->middleware('throttle:30,1');
 });
 
 // SEO A1: crawlable pages for a shop's own website address (404 unless the shop has switched SEO on).

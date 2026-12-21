@@ -110,7 +110,7 @@ final class RaDedicatedStorefront
 
     public static function isCustomerPath(Request $request): bool
     {
-        if ($request->is('/', 'index.html', 'storefront-pos.html', 'shop-catalogue.php', 'shop-postcode.php', 'shop-request.php', 'retail-account.js', 'storefront/account/*')) {
+        if ($request->is('/', 'index.html', 'storefront-pos.html', 'shop-catalogue.php', 'shop-postcode.php', 'shop-request.php', 'shop-paid.php', 'retail-account.js', 'storefront/account/*')) {
             return true;
         }
         if ($request->is('robots.txt', 'sitemap.xml', 'repairs', 'repairs/*', 'branches', 'branches/*', 'shop/*')) {
