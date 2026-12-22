@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Insights\RaGoogleInsights;
+use App\Services\RaGbpApi;
+use App\Services\RaGoogleConnect as G;
+use App\Services\RaGoogleDrive;
+use App\Services\RaMarketing;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/** Integrations → Connect with Google. Owner connects; managers can see what is connected. */
+final class RaGoogleConnectController extends Controller
+{
+    private function user(Request $r, bool $owner = false): object
+    {
+        abort_unless(G::on(), 404);
+        $u = RaSeoSettingsController::admin($r);
+        abort_if((bool) $u->ra_support_grant_id, 403);
+        abort_if($owner && $u->ra_role !== 'owner', 403, 'Only the shop owner can connect Google.');
+        return $u;
+    }
+
+    public function index(Request $r)
+    {
+        $u = $this->user($r);
+        $shop = (int) $u->ra_shop_id;
+        $status = G::status($shop);
+        $accounts = null;
+        if ($r->query('choose') === 'ads' && $u->ra_role === 'owner' && $status['ads']['connected'] && G::ready('ads')) {
+            try {
+                $accounts = RaMarketing::adsClient()->accounts($this->ads($shop));
+            } catch (Throwable $e) {
+                $r->session()->now('google_problem', $this->say($e));
+            }
+        }
+        return view('ra.google-connect.index', ['status' => $status, 'ready' => collect(G::SERVICES)->mapWithKeys(fn ($s) => [$s => G::ready($s)])->all(),
+            'isOwner' => $u->ra_role === 'owner', 'accounts' => $accounts, 'current' => $accounts ? $this->ads($shop)->account_id : null]);
+    }
+
+    public function start(Request $r, string $service)
+    {
+        $this->user($r, true);
+        return G::begin($r, $service, $service === 'drive' ? ['folder' => 'Repair Access POS'] : []);
+    }
+
+    /** The one address Google returns to. Needs no sign-in: it only passes the one-time code to the POS address that asked. */
+    public function central(Request $r)
+    {
+        abort_unless(G::on(), 404);
+        $host = G::hostFromState($r->query('state'));
+        $headers = ['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer'];
+        if (!$host) return response('This Google sign-in link has expired. Go back to your POS and press Connect again.', 400, $headers + ['Content-Type' => 'text/plain; charset=UTF-8']);
+        $code = $r->query('code');
+        $q = ['state' => $r->query('state')] + (is_string($code) && $code !== '' && strlen($code) <= 2048 ? ['code' => $code] : ['error' => 'cancelled']);
+        return redirect()->away('https://'.$host.'/pos/google/return?'.http_build_query($q))->withHeaders($headers);
+    }
+
+    /** Back on the shop's own POS address: the person who pressed Connect finishes it in the same session. */
+    public function finish(Request $r)
+    {
+        $u = $this->user($r, true);
+        $s = G::claim($r);
+        if (!$s) return $this->fail('That Google sign-in expired or did not match. Press Connect again.');
+        $code = $r->query('code');
+        if (!is_string($code) || $code === '') return $this->fail('Google sign-in was cancelled. Nothing was connected.');
+        $shop = (int) $u->ra_shop_id;
+        $to = G::callbackUrl();
+        try {
+            switch ($s['service']) {
+                case 'drive':
+                    $c = app(RaGoogleDrive::class)->finish($u, $code, $to, (string) ($s['folder'] ?? 'Repair Access POS'));
+                    return $this->done('Google Drive connected'.($c->account_email ? ' as '.$c->account_email : '').'. Your folder and sheets are ready.');
+                case 'insights':
+                    return $this->finishInsights($shop, (int) $u->id, $code, $to);
+                case 'business':
+                    RaGbpApi::connect($shop, (int) $u->id, $code, $to);
+                    $this->audit($u, 'gbp.connected');
+                    return redirect()->route('ra.seo.google')->with('message', 'Connected to Google. Link each branch to its Google location.');
+                default:
+                    $a = RaMarketing::adsClient()->exchange($code, $to);
+                    RaMarketing::storeConnections($shop, (int) $u->id, 'google_ads', ['google_ads' => $a]);
+                    RaMarketing::syncAds($shop);
+                    if (count($a['accounts'] ?? []) > 1) return redirect()->route('ra.google-connect', ['choose' => 'ads'])->with('status', 'Google Ads connected. You have more than one Ads account, so choose the right one below.');
+                    return $this->done($a['account_name'].' connected.');
+            }
+        } catch (Throwable $e) {
+            return $this->fail($this->say($e));
+        }
+    }
+
+    private function finishInsights(int $shop, int $user, string $code, string $to)
+    {
+        $g = app(RaGoogleInsights::class);
+        $g->connect($shop, $user, $code, $to);
+        try {
+            // One website and one property: nothing to choose, so finish it for them.
+            $c = $g->choices(RaGoogleInsights::connection($shop));
+            if (count($c['properties']) <= 1 && count($c['sites']) <= 1 && ($c['properties'] || $c['sites'])) {
+                $g->choose($shop, $user, $c['properties'][0]['id'] ?? null, $c['sites'][0]['id'] ?? null);
+                return $this->done('Google Analytics and Search Console connected.');
+            }
+        } catch (Throwable $e) {
+            report($e); // the sign-in is saved; the owner picks the website on the next page
+        }
+        return redirect()->route('ra.seo.insights')->with('message', 'Google connected. Now choose your website below.');
+    }
+
+    public function chooseAds(Request $r)
+    {
+        $u = $this->user($r, true);
+        $d = $r->validate(['account' => ['required', 'regex:/^\d{10}$/D']]);
+        $shop = (int) $u->ra_shop_id;
+        abort_unless(G::ready('ads') && ($c = $this->ads($shop)), 409, 'Connect Google Ads first.');
+        try {
+            $ok = in_array($d['account'], RaMarketing::adsClient()->accounts($c), true); // re-read, so a crafted form cannot pick another account
+        } catch (Throwable $e) {
+            return $this->fail($this->say($e));
+        }
+        abort_unless($ok, 422, 'Choose an account from the list.');
+        DB::table('ra_marketing_connections')->where('id', $c->id)->update(['account_id' => $d['account'], 'account_name' => RaMarketing::adsAccountName($d['account']), 'last_error' => null, 'updated_at' => now()]);
+        $this->audit($u, 'marketing.ads_account_chosen');
+        RaMarketing::syncAds($shop);
+        return $this->done(RaMarketing::adsAccountName($d['account']).' is now used for your figures.');
+    }
+
+    private function ads(int $shop): ?object
+    {
+        return DB::table('ra_marketing_connections')->where('ra_shop_id', $shop)->where('platform', 'google_ads')->where('status', 'active')->first();
+    }
+
+    private function done(string $m) { return redirect()->route('ra.google-connect')->with('status', $m); }
+
+    private function fail(string $m) { return redirect()->route('ra.google-connect')->with('google_problem', $m); }
+
+    /** Our own messages are shown; anything unexpected is reported and shown in general words. */
+    private function say(Throwable $e): string
+    {
+        if (get_class($e) === \RuntimeException::class) return $e->getMessage();
+        report($e);
+        return 'Google could not be reached. Try again shortly.';
+    }
+
+    private function audit(object $u, string $action): void
+    {
+        DB::table('ra_audit_logs')->insert(['actor_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id, 'action' => $action, 'details' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+    }
+}

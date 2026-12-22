@@ -17,6 +17,7 @@ final class RaIntegrationOwners
 
     /** Default: the shop connects these. Everything else runs through Repair Access. */
     public const SHOP_DEFAULT = [
+        'Google Analytics and Search Console',
         'QuickBooks', 'Xero', 'Sage', 'SumUp', 'Worldpay', 'Stripe Terminal', 'Dojo', 'Square Terminal', 'PayPal', 'Klarna', 'Clearpay',
         'WooCommerce', 'Shopify', 'eBay', 'Back Market', 'Amazon', 'OnBuy', 'Google reviews', 'Meta and TikTok research', 'Mailchimp',
         'Klaviyo', 'Trustpilot', 'Google Calendar', 'Outlook Calendar', 'Google Drive and Sheets', 'Webhooks (Zapier, Make)', 'Public REST API',

@@ -9,6 +9,7 @@
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 <div class="card"><h2>Services</h2><table class="table"><tbody>@foreach($status as $name => $s)<tr><td>{{ $name }}</td><td>{{ $s }}</td></tr>@endforeach</tbody></table>
+<p class="muted">Shops connect their own Google Ads, Facebook, Instagram and TikTok in their POS: Marketing, then “Your channels”. There are no Connect buttons on this Super Admin page.</p>
 <p class="muted">Designs made so far: {{ (int) $spend->n }} · paid to providers {{ $gbp($spend->cost) }} · charged to shops {{ $gbp($spend->price) }} · margin {{ $gbp($spend->price - $spend->cost) }}</p></div>
 <div class="card"><h2>Design prices</h2>
 <table class="table"><thead><tr><th>Key</th><th>Name</th><th>Type</th><th>Provider</th><th>Our cost</th><th>Shop price</th><th>Margin</th><th>On sale</th></tr></thead><tbody>

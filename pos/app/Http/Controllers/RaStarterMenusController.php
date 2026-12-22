@@ -16,7 +16,10 @@ class RaStarterMenusController extends Controller
         abort_unless(isset(M::SECTIONS[$section]), 404);
         $s = M::SECTIONS[$section];
         return view('ra.starter.section', ['section' => $section, 'title' => $s['title'], 'intro' => $s['intro'], 'links' => M::section($u, $section),
-            'style' => M::style((int) $u->ra_shop_id)]);
+            'style' => M::style((int) $u->ra_shop_id),
+            // Owner, 22 Dec: the Connect buttons were only inside Marketing Studio; show them on the Marketing page as well.
+            'channels' => $section === 'marketing' && in_array($u->ra_role, ['owner', 'manager'], true) && \App\Services\RaMarketingPlans::channelCardsOn()
+                ? \App\Services\RaMarketing::connections((int) $u->ra_shop_id) : null]);
     }
 
     public function style(Request $r)

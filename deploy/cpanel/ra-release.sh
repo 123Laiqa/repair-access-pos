@@ -24,6 +24,7 @@
 #   bridgecheck read-only: bridged shop websites whose .htaccess does not yet forward shop-paid.php (Stripe return)
 #   bridgepaid / bridgepaidundo  add shop-paid.php (or put the saved copy back) only for hosts in control file bridgepaid-hosts
 #   aichatburnley owner-approved (22 Dec): POS AI feature chat worker for Phone Labs Burnley (shop 3) only; undo with switchesundo
+#   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   emaildesigncheck read-only: every email template rendered in every design for each shop (counts only, nothing sent)
 #   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
@@ -90,7 +91,7 @@ declare -A SWITCH_ALLOW=([RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|fal
   [RA_REPAIR_PRICE_GRID_ENABLED]='true|false' [RA_STOCK_WIZARD_ENABLED]='true|false'
   [RA_TRADE_WEBSITE_ENABLED]='true|false' [RA_TRADE_ACCOUNTS_ENABLED]='true|false' [RA_TRADE_PARTS_SECTION_ENABLED]='true|false' [RA_TRADE_WEBSITE_BULK_ENABLED]='true|false'
   [RA_SEO_SERVICE_PAGES_ENABLED]='true|false' [RA_INTEGRATIONS_DIRECTORY]='true|false'
-  [RA_GOOGLE_INSIGHTS]='true|false'
+  [RA_GOOGLE_ADS_ENABLED]='true|false' [RA_GOOGLE_ADS_PROVIDER]='fake|google' [RA_GOOGLE_CONNECT]='true|false' [RA_GOOGLE_INSIGHTS]='true|false'
   [RA_MARKETPLACE_SHOPIFY]='true|false' [RA_BUSINESS_LISTINGS]='true|false' [RA_CUSTOMER_SERVICES_ONE_ENTRY]='true|false' [RA_DELIVERY_METHODS_HUB]='true|false' [RA_GIVEAWAYS]='true|false' [RA_HELP_GUIDES]='true|false' [RA_NOTIFICATION_PANEL]='true|false' [RA_REFERENCE_PRICES_ENABLED]='true|false' [RA_REFURB]='true|false' [RA_REPAIR_PASSCODES]='true|false' [RA_REPAIR_PHOTOS]='true|false' [RA_REPAIR_WAIVERS]='true|false' [RA_REVIEW_REQUESTS]='true|false' [RA_SHOP_API_KEYS]='true|false' [RA_STOCKTAKE]='true|false' [RA_SUPPLIER_CATALOGUE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_PRICE_GRID_ENABLED]='true|false' [RA_BOOKING_COPY_EMAILS]='true|false' [RA_NEWSLETTER_SEND_ENABLED]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_BROWSER_ASSIST_SHOPS]='true|false' [RA_RESEARCH_TOOLS]='true|false')
 
 envget() { grep -E "^$1=" "$2" | tail -1 | cut -d= -f2- | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
@@ -490,6 +491,11 @@ aichatburnley)
   echo "backup: ~/backups/env-$TS"
   smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, previous .env restored"; exit 1; }
   echo "AICHAT=ok"
+  ;;
+
+googlecheck)
+  # Read-only: yes/no, counts and dates; never a key.
+  "$PHP" "$ROOT/deploy/cpanel/google-check.php" "$L" 2>&1 | tail -40
   ;;
 
 *) echo "unknown action: $ACTION";;

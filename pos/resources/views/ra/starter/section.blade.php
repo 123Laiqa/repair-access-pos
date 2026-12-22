@@ -20,6 +20,9 @@
 </div>
 @endif
 @endif
+@if($channels !== null)
+@include('ra.marketing._channels', ['connections' => $channels, 'socialOn' => \App\Services\RaMarketing::socialOn(), 'isOwner' => auth()->user()->ra_role === 'owner'])
+@endif
 @if($links === [])
 <div class="card"><p>Nothing here yet. Pages appear here when they're switched on in Manage Features and your role can open them.</p></div>
 @else

@@ -25,7 +25,7 @@ return [
         'client_id' => env('RA_GOOGLE_ADS_CLIENT_ID'),
         'client_secret' => env('RA_GOOGLE_ADS_CLIENT_SECRET'),
         'login_customer_id' => env('RA_GOOGLE_ADS_LOGIN_CUSTOMER_ID'),
-        'api_version' => env('RA_GOOGLE_ADS_API_VERSION', 'v21'),
+        'api_version' => env('RA_GOOGLE_ADS_API_VERSION', 'v25'),
         'days_back' => 30,
     ],
 

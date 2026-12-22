@@ -125,6 +125,9 @@
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.woocommerce') && \App\Services\Connections\RaWooCommerce::available())
                 <a href="{{ route('ra.woocommerce') }}" class="nav-link {{ request()->routeIs('ra.woocommerce*') ? 'active' : '' }}"><span class="nav-icon">⇅</span> WooCommerce</a>
                 @endif
+                @if(\App\Services\RaGoogleConnect::on() && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))
+                <a href="{{ route('ra.google-connect') }}" class="nav-link {{ request()->routeIs('ra.google-connect*') ? 'active' : '' }}"><span class="nav-icon">G</span> Connect with Google</a>
+                @endif
                 @if(auth()->user()->ra_role === 'owner' && \Illuminate\Support\Facades\Route::has('ra.google-calendar') && \App\Services\Connections\RaGoogleCalendar::available())
                 <a href="{{ route('ra.google-calendar') }}" class="nav-link {{ request()->routeIs('ra.google-calendar*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Google Calendar</a>
                 @endif

@@ -84,6 +84,12 @@ final class RaIntegrationsDirectory
                 ['Public REST API', $state(true, (bool) config('ra_platform_tools.api_keys_enabled') && Schema::hasTable('ra_api_clients')), 'API keys for your own software.', 'ra.integrations'],
             ],
         ];
+        if (\App\Services\RaGoogleConnect::on()) {
+            $google = fn (string $s) => $state(true, \App\Services\RaGoogleConnect::ready($s));
+            $g['Marketing and reviews'][] = ['Google Analytics and Search Console', $google('insights'), 'Website visitors and Google searches for your own website.', 'ra.google-connect'];
+            $g['Marketing and reviews'][] = ['Google Business Profile', $google('business'), 'Your Google listing and posts for each branch.', 'ra.google-connect'];
+            $g['Marketing and reviews'][] = ['Google Ads', $google('ads'), 'Clicks and spend from your own Google Ads account.', 'ra.google-connect'];
+        }
         $owners = RaIntegrationOwners::overrides();
         foreach ($g as &$items) {
             $items = array_map(function ($i) use ($owners) {

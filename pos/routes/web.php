@@ -245,6 +245,7 @@ require __DIR__.'/ra_browser_assist.php';
 // Super Admin research tools (official Meta and TikTok APIs, no scraping).
 require __DIR__.'/ra_research.php';
 require __DIR__.'/ra_google_drive.php';
+require __DIR__.'/ra_google_connect.php';
 
 // Websites and apps sold to shops (super admin prices, platform Stripe).
 require __DIR__.'/ra_platform_store.php';

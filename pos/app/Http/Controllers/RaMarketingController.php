@@ -35,7 +35,9 @@ class RaMarketingController extends Controller
         $u = $this->staff($r);
         $shop = (int) $u->ra_shop_id;
         $days = in_array((int) $r->query('days'), [7, 30], true) ? (int) $r->query('days') : 7;
+        [$campaigns, $campaignProblem] = RaMarketing::adsCampaigns($shop, $days);
         return view('ra.marketing.index', [
+            'campaigns' => $campaigns, 'campaignProblem' => $campaignProblem, 'adsLive' => RaMarketing::adsOn() && RaMarketing::adsClient()->name() === 'google',
             'ads' => RaMarketing::adsOn() ? RaMarketing::adsSummary($shop, $days) : null, 'days' => $days,
             'connections' => RaMarketing::connections($shop), 'adsOn' => RaMarketing::adsOn(), 'socialOn' => RaMarketing::socialOn(),
             'designOn' => RaMarketing::designOn(), 'balance' => RaMarketing::balance($shop), 'isOwner' => $u->ra_role === 'owner',
@@ -52,6 +54,8 @@ class RaMarketingController extends Controller
     {
         abort_unless(RaMarketing::adsOn() && Schema::hasTable('ra_marketing_ad_budgets'), 404);
         $u = $this->staff($r, true);
+        // This only stores a number. With a real Ads account it must never look as if Google was told.
+        abort_if(RaMarketing::adsClient()->name() === 'google', 409, 'Change your budget, or pause your ads, in Google Ads.');
         $shop = (int) $u->ra_shop_id;
         $d = $r->validate(['daily_budget' => ['required', 'numeric', 'min:0', 'max:10000', 'regex:/^\d+(\.\d{1,2})?$/']],
             ['daily_budget.*' => 'Enter a daily budget in pounds, for example 10 or 12.50.']);
@@ -69,6 +73,7 @@ class RaMarketingController extends Controller
         $u = $this->staff($r, true);
         $group = RaMarketing::group($platform);
         abort_unless(RaMarketing::groupOn($group), 403);
+        if ($group === 'google_ads' && \App\Services\RaGoogleConnect::on() && \App\Services\RaGoogleConnect::ready('ads')) return \App\Services\RaGoogleConnect::begin($r, 'ads');
         $state = Str::random(40);
         $r->session()->put('ra_marketing_oauth', ['state' => hash('sha256', $state), 'group' => $group, 'shop' => (int) $u->ra_shop_id, 'user' => $u->id, 'exp' => now()->addMinutes(15)->timestamp]);
         $redirect = route('ra.marketing.callback', $group);
@@ -214,7 +219,7 @@ class RaMarketingController extends Controller
         $u = $this->superAdmin($r);
         $c = (array) config('ra_marketing');
         $status = [
-            'Google Ads' => ($c['google_ads']['provider'] ?? 'fake') === 'google' ? (!empty($c['google_ads']['developer_token']) && !empty($c['google_ads']['client_id']) ? 'Live keys set' : 'Live, keys missing') : 'Test mode',
+            'Google Ads' => ($c['google_ads']['provider'] ?? 'fake') === 'google' ? (!in_array('', \App\Services\RaGoogleConnect::client($c['google_ads']['client_id'] ?? null, $c['google_ads']['client_secret'] ?? null), true) ? 'Live keys set' : 'Live, keys missing') : 'Test mode',
             'Facebook and Instagram' => ($c['social']['meta_provider'] ?? 'fake') === 'meta' ? (!empty($c['social']['meta_app_id']) ? 'Live keys set' : 'Live, keys missing') : 'Test mode',
             'TikTok' => ($c['social']['tiktok_provider'] ?? 'fake') === 'tiktok' ? (!empty($c['social']['tiktok_client_key']) ? 'Live keys set' : 'Live, keys missing') : 'Test mode',
             'OpenAI' => !empty($c['design']['openai_key']) ? 'Key set' : 'No key', 'Claude' => !empty($c['design']['anthropic_key']) ? 'Key set' : 'No key',

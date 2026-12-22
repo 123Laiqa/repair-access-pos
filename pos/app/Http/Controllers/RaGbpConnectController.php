@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\RaGbpApi;
 use App\Services\RaGbpSync;
+use App\Services\RaGoogleConnect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -31,6 +32,7 @@ final class RaGbpConnectController extends Controller
     public function connect(Request $request)
     {
         [$u, $shop] = $this->owner($request);
+        if (RaGoogleConnect::on()) return RaGoogleConnect::begin($request, 'business');
         $state = Str::random(40);
         $request->session()->put(self::STATE_KEY, ['state' => $state, 'shop' => $shop, 'user' => (int) $u->id, 'at' => time()]);
         $this->audit($u, 'gbp.connect_start', []);

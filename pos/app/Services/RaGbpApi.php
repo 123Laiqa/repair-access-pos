@@ -28,7 +28,13 @@ final class RaGbpApi
 
     public static function enabled(): bool
     {
-        return (bool) config('ra_gbp.api_enabled') && (string) config('ra_gbp.client_id') !== '' && (string) config('ra_gbp.client_secret') !== '';
+        return (bool) config('ra_gbp.api_enabled') && !in_array('', self::client(), true);
+    }
+
+    /** @return array{0:string,1:string} its own keys, or the shared Google sign-in app */
+    public static function client(): array
+    {
+        return RaGoogleConnect::client(config('ra_gbp.client_id'), config('ra_gbp.client_secret'));
     }
 
     public static function redirectUri(): string
@@ -36,11 +42,11 @@ final class RaGbpApi
         return (string) config('ra_gbp.redirect_uri') ?: route('ra.seo.google.oauth.callback');
     }
 
-    public static function authUrl(string $state): string
+    public static function authUrl(string $state, ?string $redirect = null): string
     {
         return self::AUTH_URL.'?'.http_build_query([
-            'client_id' => config('ra_gbp.client_id'), 'redirect_uri' => self::redirectUri(), 'response_type' => 'code',
-            'scope' => config('ra_gbp.scope'), 'access_type' => 'offline', 'prompt' => 'consent', 'include_granted_scopes' => 'true', 'state' => $state,
+            'client_id' => self::client()[0], 'redirect_uri' => $redirect ?? self::redirectUri(), 'response_type' => 'code',
+            'scope' => config('ra_gbp.scope'), 'access_type' => 'offline', 'prompt' => 'consent', 'include_granted_scopes' => 'false', 'state' => $state,
         ]);
     }
 
@@ -55,15 +61,18 @@ final class RaGbpApi
     }
 
     /** Exchanges the OAuth code and stores the shop's tokens. Google must return a refresh token (prompt=consent). */
-    public static function connect(int $shop, int $user, string $code): void
+    public static function connect(int $shop, int $user, string $code, ?string $redirect = null): void
     {
         $r = self::http()->asForm()->post(self::TOKEN_URL, [
-            'code' => $code, 'client_id' => config('ra_gbp.client_id'), 'client_secret' => config('ra_gbp.client_secret'),
-            'redirect_uri' => self::redirectUri(), 'grant_type' => 'authorization_code',
+            'code' => $code, 'client_id' => self::client()[0], 'client_secret' => self::client()[1],
+            'redirect_uri' => $redirect ?? self::redirectUri(), 'grant_type' => 'authorization_code',
         ]);
         $t = $r->json();
         if (!$r->successful() || empty($t['refresh_token']) || empty($t['access_token'])) {
             throw new RuntimeException('Google did not complete the connection. Try again.');
+        }
+        if (!empty($t['scope']) && !in_array((string) config('ra_gbp.scope'), explode(' ', (string) $t['scope']), true)) {
+            throw new RuntimeException('Google did not give access. Tick the Business Profile box on Google\'s screen and try again.');
         }
         DB::table('ra_gbp_connections')->updateOrInsert(['ra_shop_id' => $shop], [
             'refresh_token' => Crypt::encryptString($t['refresh_token']), 'access_token' => Crypt::encryptString($t['access_token']),
@@ -78,7 +87,7 @@ final class RaGbpApi
         $c = self::connection($shop);
         if (!$c) return;
         try {
-            self::http()->asForm()->post(self::REVOKE_URL, ['token' => Crypt::decryptString($c->refresh_token)]);
+            if (RaGoogleConnect::mayRevoke($shop, 'business')) self::http()->asForm()->post(self::REVOKE_URL, ['token' => Crypt::decryptString($c->refresh_token)]);
         } catch (\Throwable) {
             // Tokens are deleted below either way; the owner can also remove access in their Google account.
         }
@@ -93,7 +102,7 @@ final class RaGbpApi
         if (!$c || $c->status !== 'active') throw new RuntimeException('Not connected to Google.');
         if ($c->access_token && $c->access_expires_at && now()->lt($c->access_expires_at)) return Crypt::decryptString($c->access_token);
         $r = self::http()->asForm()->post(self::TOKEN_URL, [
-            'client_id' => config('ra_gbp.client_id'), 'client_secret' => config('ra_gbp.client_secret'),
+            'client_id' => self::client()[0], 'client_secret' => self::client()[1],
             'refresh_token' => Crypt::decryptString($c->refresh_token), 'grant_type' => 'refresh_token',
         ]);
         if (in_array($r->status(), [400, 401], true) && ($r->json('error') === 'invalid_grant')) {
