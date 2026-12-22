@@ -7,6 +7,6 @@
        class="nav-link {{ request()->routeIs('ra.pos-update*', 'ra.admin.pos-releases*') ? 'active' : '' }}"><span aria-hidden="true" class="nav-icon">⟳</span> {{ auth()->user()->ra_role === 'super_admin' ? 'POS versions' : 'Update POS' }}</a>
     @endif
     @if(auth()->user()->ra_role === 'super_admin' && Route::has('ra.support_chat.index') && \App\Services\RaSupportChat::enabled())
-    <a href="{{ route('ra.support_chat.index') }}" class="nav-link {{ request()->routeIs('ra.support_chat.*') ? 'active' : '' }}"><span aria-hidden="true" class="nav-icon">💬</span> Support chats</a>
+    <a href="{{ route('ra.support_chat.index') }}" class="nav-link {{ request()->routeIs('ra.support_chat.*') ? 'active' : '' }}"><span aria-hidden="true" class="nav-icon">💬</span> Support chats @if($waiting = \App\Services\RaSupportChat::waiting()) <strong>({{ $waiting }} new)</strong>@endif</a>
     @endif
 @endif
