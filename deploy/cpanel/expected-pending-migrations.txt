@@ -65,3 +65,4 @@
 2026_12_22_170000_create_ra_shop_moves
 2026_12_22_180000_add_agent_to_ra_shop_moves
 2026_12_22_190000_create_ra_page_help
+2026_12_22_200000_create_ra_free_licence_domains

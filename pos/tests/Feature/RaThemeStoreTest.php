@@ -429,4 +429,24 @@ class RaThemeStoreTest extends TestCase
         $this->choose($this->owner, 'calm-retail');
         $this->assertStringContainsString('data-step="design" data-state="done"', $this->get('/pos/website-management')->getContent());
     }
+
+    public function test_free_licence_for_shops_already_on_the_hosting(): void
+    {
+        $this->assertSame(1, \App\Services\RaFreeLicences::remember(['Sample-Store.co.uk', 'sample-store.co.uk', 'pilot.test', 'not a domain']));
+        $this->assertSame(0, \App\Services\RaFreeLicences::remember(['sample-store.co.uk']));
+        // Typing the address into website settings is not proof.
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->other, 'domain' => 'sample-store.co.uk', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertNull(RaThemeStore::licence($this->other));
+        $setup = fn ($shop, $status) => ['ra_shop_id' => $shop, 'domain' => 'sample-store.co.uk', 'pos_host' => "pos$shop.sample-store.co.uk", 'status' => 'queued',
+            'verification_status' => $status, 'created_at' => now(), 'updated_at' => now()];
+        DB::table('ra_hosting_setups')->insert($setup($this->shop, 'pending'));
+        $this->assertNull(RaThemeStore::licence($this->shop));
+        DB::table('ra_hosting_setups')->update(['verification_status' => 'verified']);
+        $this->assertSame(0, (int) RaThemeStore::licence($this->shop)->amount_pence);
+        $this->assertSame(0, RaThemeStore::quote($this->shop, $this->t('bright-repair'))['total']);
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');
+        $this->assertSame(5000, RaThemeStore::quote($this->shop, $this->t('gold-trade'))['total']);   // website licence only
+        DB::table('ra_hosting_setups')->insert($setup($this->other, 'verified'));
+        $this->assertNull(RaThemeStore::licence($this->other));   // one address, one shop
+    }
 }

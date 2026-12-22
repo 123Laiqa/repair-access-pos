@@ -31,6 +31,8 @@
 #   crmmobilecheck / crmmobile  read-only check, then add the CRM staff phone app's server part; backs up first, undoes itself on failure
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
+#   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
+#   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   emaildesigncheck read-only: every email template rendered in every design for each shop (counts only, nothing sent)
 #   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
@@ -498,6 +500,16 @@ aichatburnley)
   echo "backup: ~/backups/env-$TS"
   smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, previous .env restored"; exit 1; }
   echo "AICHAT=ok"
+  ;;
+
+freelicences|freelicencesapply)
+  # Owner, 22 Dec: shops already on the hosting get the website licence free. Shop links are in the private control file.
+  "$PHP" "$ROOT/deploy/cpanel/free-licences.php" "$L" "$CTL/free-licence-links" "$([ "$ACTION" = freelicencesapply ] && echo apply)" 2>&1 | tail -120
+  ;;
+
+accountcheck)
+  # Read-only.
+  "$PHP" "$ROOT/deploy/cpanel/account-check.php" "$L" 2>&1 | tail -120
   ;;
 
 googlecheck)
