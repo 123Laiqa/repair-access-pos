@@ -59,7 +59,8 @@ final class RaStorefrontThemes
         $file = $path ? resource_path($path) : $theme['dir'].'/'.$theme['template'];
         $html = is_file($file) ? file_get_contents($file) : false;
         if ($html === false || !str_contains($html, '__RA_NONCE__') || !str_contains($html, '__RA_COPY_JSON__')) return null;
-        return !empty($theme['skin']) ? self::withSkin($html, $theme) : $html;
+        if (!empty($theme['skin'])) $html = self::withSkin($html, $theme);
+        return !empty($theme['layout']) ? self::withLayout($html, $theme) : $html;
     }
 
     /**
@@ -69,13 +70,31 @@ final class RaStorefrontThemes
     private static function withSkin(string $html, array $theme): string
     {
         $css = '';
-        foreach ([dirname($theme['dir'], 2).'/_skin-base.css', $theme['dir'].'/'.$theme['skin']] as $file) {
+        $kit = !empty($theme['layout']) ? [dirname($theme['dir'], 2).'/_layout-kit.css'] : [];
+        foreach ([dirname($theme['dir'], 2).'/_skin-base.css', ...$kit, $theme['dir'].'/'.$theme['skin']] as $file) {
             if (is_file($file)) $css .= (string) file_get_contents($file);
         }
         $css = str_ireplace(['</style', '<script', '@import'], '', $css);
         if ($css === '') return $html;
         $style = '<style id="ra-theme-skin">'.$css.'</style>';
         return str_contains($html, '</head>') ? preg_replace('~</head>~', $style.'</head>', $html, 1) : $style.$html;
+    }
+
+    /**
+     * A design with its own layout replaces the header, home page, product cards and footer of the approved storefront.
+     * Catalogue data, booking, basket, checkout and accounts stay in the core template.
+     */
+    private static function withLayout(string $html, array $theme): string
+    {
+        $kit = dirname($theme['dir'], 2).'/_layout-kit.js';
+        $file = $theme['dir'].'/'.$theme['layout'];
+        if (!is_file($kit) || !is_file($file)) return $html;
+        $js = file_get_contents($kit).file_get_contents($file);
+        if (stripos($js, '</script') !== false) return $html;
+        // The catalogue may already have drawn the page once: draw it again with this layout.
+        $script = '<script nonce="__RA_NONCE__">'.$js."\nif(document.querySelector('#main'))rerender();</script>";
+        $at = strrpos($html, '</body>');
+        return $at === false ? $html : substr($html, 0, $at).$script.substr($html, $at);
     }
 
     public static function choice(int $shop): ?object
@@ -112,6 +131,8 @@ final class RaStorefrontThemes
         if (($m['feature'] ?? null) === 'accessories_theme' && !RaAccessoriesTheme::flagOn()) return null;
         // SPT Manchester design set (18 Dec 2026): five trade designs, hidden until RA_SPT_DESIGNS_ENABLED is switched on.
         if (($m['feature'] ?? null) === 'spt_trade_designs' && !config('ra_storefront_themes.spt_designs_enabled')) return null;
+        // Designs with their own layout (22 Dec 2026): hidden until the owner has seen them.
+        if (($m['feature'] ?? null) === 'layout_designs' && !config('ra_storefront_themes.layout_designs_enabled')) return null;
         $modes = array_values(array_intersect(RaAccessoriesTheme::MODES, array_map('strval', (array) ($m['pricing_modes'] ?? []))));
         // Optional store sections the design has (Parts, Accessories, Phones); the shop admin switches each on or off.
         $sections = array_values(array_unique(array_intersect(array_map('strval', (array) ($m['sections'] ?? [])), self::SECTIONS)));
@@ -129,6 +150,8 @@ final class RaStorefrontThemes
             'tier' => ($m['tier'] ?? '') === 'premium' ? 'premium' : 'standard',
             // Optional look-only layer on a core template (see _skin-base.css).
             'skin' => isset(self::CORE[$template]) && preg_match('/^[a-z0-9-]+\.css$/', (string) ($m['skin'] ?? '')) ? (string) $m['skin'] : null,
+            // Optional page layout on a core template (see _layout-kit.js).
+            'layout' => isset(self::CORE[$template]) && ($m['layout'] ?? null) === 'layout.js' ? 'layout.js' : null,
         ];
     }
 

@@ -1,0 +1,24 @@
+{
+  "slug": "the-shelf",
+  "name": "The Shelf",
+  "description": "Phones stand on real-looking shelves, one shelf per brand, with price labels. For shops with a lot of stock.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "layout": "layout.js",
+  "feature": "layout_designs",
+  "status": "ready",
+  "source": "Repair Access own design (owner request 22 Dec 2026)",
+  "filters": [
+    "retail_website"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}

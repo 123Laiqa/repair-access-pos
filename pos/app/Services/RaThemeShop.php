@@ -319,13 +319,32 @@ final class RaThemeShop
             $part(302, 'Sample Phone 12 battery', 'Batteries', 21.60, ['Sample Phone 12']),
             $part(303, 'Demo Galaxy S charging port flex', 'Charging ports', 14.40, ['Demo Galaxy S']),
             $part(304, 'Sample adhesive strips (pack of 10)', 'Tools and adhesives', 6.00, []),
+            $part(305, 'Sample Phone 13 Pro screen assembly', 'Screens', 118.80, ['Sample Phone 13 Pro']), $part(306, 'Sample Phone 11 battery', 'Batteries', 18.00, ['Sample Phone 11']),
+            $part(307, 'Demo Galaxy S back glass', 'Housings', 16.80, ['Demo Galaxy S']), $part(308, 'Sample Phone 12 rear camera', 'Cameras', 38.40, ['Sample Phone 12']),
+            $part(309, 'Sample screwdriver set', 'Tools and adhesives', 13.20, []),
         ] : [];
         return [...$parts,
             $phone(101, 'Sample Phone 12', 'Samplecorp', 128, 'Black', 'A', 349.00), $phone(102, 'Sample Phone 11', 'Samplecorp', 64, 'White', 'B', 249.00),
             $phone(103, 'Demo Galaxy S', 'Demofone', 256, 'Blue', 'A', 399.00),
-            $acc(201, 'Sample USB-C cable 1m', 9.99), $acc(202, 'Sample clear case', 14.99), $acc(203, 'Sample 20W charger', 19.99),
+            ['cat' => 'Cables'] + $acc(201, 'Sample USB-C cable 1m', 9.99), ['cat' => 'Cases'] + $acc(202, 'Sample clear case', 14.99), ['cat' => 'Chargers'] + $acc(203, 'Sample 20W charger', 19.99),
             $repair(101, 'Sample Phone 12', 'Samplecorp', [['Screen replacement', 129.00], ['Battery replacement', 69.00]]),
             $repair(103, 'Demo Galaxy S', 'Demofone', [['Screen replacement', 149.00], ['Charging port', 59.00]]),
+            // A fuller shop, so each design can be judged with a realistic amount on the page.
+            ...array_map(fn ($p) => ['cat' => $p[7] ?? 'Mobile Phones'] + $phone(...array_slice($p, 0, 7)), [
+                [104, 'Sample Phone 13 Pro', 'Samplecorp', 256, 'Gold', 'A', 529.00], [105, 'Demo Galaxy S Lite', 'Demofone', 128, 'Green', 'B', 189.00],
+                [106, 'Example One', 'Examply', 128, 'Red', 'A', 279.00], [107, 'Example Fold', 'Examply', 512, 'Purple', 'A', 749.00],
+                [108, 'Sample Phone SE', 'Samplecorp', 64, 'White', 'C', 99.00], [109, 'Sample Tab 10', 'Samplecorp', 64, 'Silver', 'A', 199.00, 'Tablets'],
+                [110, 'Demo Book 14', 'Demofone', 512, 'Silver', 'A', 599.00, 'Laptops'], [111, 'Sample Watch 4', 'Samplecorp', 32, 'Black', 'B', 119.00, 'Smartwatches']]),
+            ...array_map(fn ($a) => ['cat' => $a[3], 'brand' => $a[4]] + $acc($a[0], $a[1], $a[2]), [
+                [204, 'Sample leather case', 24.99, 'Cases', 'Samplecorp'], [205, 'Demo rugged case', 19.99, 'Cases', 'Demofone'], [206, 'Sample glass protector', 9.99, 'Screen Protectors', 'Samplecorp'],
+                [207, 'Demo 45W charger', 29.99, 'Chargers', 'Demofone'], [208, 'Example over-ear headphones', 59.99, 'Audio', 'Examply'], [209, 'Example braided cable 2m', 12.99, 'Cables', 'Examply'],
+                [210, 'Example 10,000mAh power bank', 27.99, 'Power Banks', 'Examply']]),
+            ...array_map(fn ($p) => ['cat' => $p[4] ?? 'Mobile Phones'] + $repair(...array_slice($p, 0, 4)), [
+                [104, 'Sample Phone 13 Pro', 'Samplecorp', [['Screen replacement', 189.00], ['Battery replacement', 79.00], ['Back glass', 99.00], ['Camera repair', 89.00]]],
+                [105, 'Demo Galaxy S Lite', 'Demofone', [['Screen replacement', 109.00], ['Charging port', 49.00]]],
+                [106, 'Example One', 'Examply', [['Screen replacement', 119.00], ['Water damage check', 25.00]]],
+                [109, 'Sample Tab 10', 'Samplecorp', [['Screen replacement', 99.00], ['Battery replacement', 75.00]], 'Tablets'],
+                [110, 'Demo Book 14', 'Demofone', [['Screen replacement', 219.00], ['Battery replacement', 95.00]], 'Laptops']]),
             ...$trade,
         ];
     }

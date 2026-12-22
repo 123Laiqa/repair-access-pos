@@ -1,0 +1,9 @@
+function header(){const w=categoryNav(S.section).slice(0,8);return `<header class="ld-head lx"><div class="ld-tick" aria-hidden="true"><span>${[...w,...w,...w].map(x=>esc(x)).join(' ✱ ')} ✱ </span></div><div class="ld-bar">${RK.burger()}${logo()}${RK.tabs()}${RK.tools()}</div><div id="mega"></div></header>`}
+function productCard(p,mode=S.section){return `<article class="ld-card"><button class="lx-plain" ${RK.open(p)}><span class="ld-p">${mode==='repair'?'Fix':RK.price(p,mode)}</span>${RK.pic(p,'both')}<b>${p.name}</b></button></article>`}
+function productGrid(l,mode){return `<div class="ld-cards productgrid">${l.map(p=>productCard(p,mode)).join('')||'<p class="empty">No matching items available.</p>'}</div>`}
+function home(){const c=RK.copy(),l=RK.items(7),rows=S.section==='repair'?RK.services(6).map(v=>[v[0],RK.service(v),'phone','#111']):RK.cats().slice(0,6).map(x=>[esc(x[0]),RK.cat(x),x[1],x[2]]);
+return `<div class="lx-main"><section class="ld-hero"><h1>${c.h}</h1>${l[0]?`<button class="lx-plain ld-star" ${RK.open(l[0])}>${RK.pic(l[0],'both')}<span>${RK.price(l[0])||'Fix it'}</span></button>`:''}<div class="ld-in"><p>${c.p}</p>${RK.search('Go')}${RK.quote()}</div></section>
+<section class="ld-rows">${rows.map((r,i)=>`<button ${r[1]}><i>${String(i+1).padStart(2,'0')}</i><b>${r[0]}</b>${img(r[2],r[3])}${ic('arrow','big')}</button>`).join('')}</section>
+<section class="ld-pick"><h2>${S.section==='repair'?'Pick yours':'Grab one'}</h2>${productGrid(l.slice(1),S.section)}</section>
+<section class="ld-switch">${RK.others().map(t=>`<button ${RK.goto(t)}>${labels[t]}</button>`).join('')}</section>${RK.must()}</div>`}
+function footer(){return newsletterSection()+`<footer class="lx ld-foot"><div class="ld-word">%%merchant%%</div><div class="ld-fine">${publicContactLinks(SHOP.publicContact)}<div class="lx-links">${RK.help()}${RK.legal()}</div><p>${RK.base()}</p></div></footer>`}

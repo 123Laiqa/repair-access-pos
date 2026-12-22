@@ -1,0 +1,25 @@
+{
+  "slug": "corner-shop",
+  "name": "Corner Shop",
+  "description": "A drawn shop front with sign, awning, window, front door and a chalk board of repairs. For friendly local shops.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "layout": "layout.js",
+  "feature": "layout_designs",
+  "status": "ready",
+  "source": "Repair Access own design (owner request 22 Dec 2026)",
+  "filters": [
+    "retail_repair",
+    "retail_website"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}
