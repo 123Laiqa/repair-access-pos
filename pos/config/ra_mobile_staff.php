@@ -15,6 +15,8 @@ return [
     // RA_MOBILE_OFFLINE_SALES: cash sales taken while the phone was offline are synced to the till when back online.
     'push' => (bool) env('RA_MOBILE_PUSH', false),
     'offline_sales' => (bool) env('RA_MOBILE_OFFLINE_SALES', false),
+    // The phone-app part of the public privacy policy, needed for the app stores. Shown once the owner has approved the wording.
+    'privacy_section' => (bool) env('RA_PRIVACY_PHONE_APP', false),
     'low_stock_at' => 1,
     'offline_max_age_hours' => 72,
     // 19 Dec call: Bluetooth receipt and label printing, and the cash drawer, in the phone app (Android and iPhone).

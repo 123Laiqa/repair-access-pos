@@ -5,7 +5,7 @@
 <section class="hero" style="padding-bottom:24px"><div class="wrap">
     <div class="eyebrow">Privacy policy</div>
     <h1>How we handle your data</h1>
-    <p class="lead">This policy covers our sales website, the free trial sign-up and the Repair Access POS, under UK data protection law (the UK GDPR and the Data Protection Act 2018).</p>
+    <p class="lead">This policy covers our sales website, the free trial sign-up{{ config('ra_mobile_staff.privacy_section') ? ', the Repair Access POS and its phone app' : ' and the Repair Access POS' }}, under UK data protection law (the UK GDPR and the Data Protection Act 2018).</p>
 </div></section>
 <section class="block" style="padding-top:0"><div class="wrap"><div class="card legal">
 <p class="small">Last updated {{ $updated }}.</p>
@@ -33,6 +33,18 @@
     <li><b>Messages:</b> support requests, demo bookings and other messages you send us.</li>
     <li><b>Usage information:</b> which features are switched on and error logs, used to keep the service working.</li>
 </ul>
+
+@if(config('ra_mobile_staff.privacy_section'))
+<h3 id="phone-app">Our phone app</h3>
+<p>Repair Access Staff uses the same account as the POS website. When you use it we also handle:</p>
+<ul>
+    <li><b>The phones you sign in on:</b> the phone’s name, Android or iPhone, and when it was last used, so that you can see each phone and sign it out.</li>
+    <li><b>Camera:</b> used only when you scan a barcode or take a stock photo. Stock photos are saved to your shop’s records.</li>
+    <li><b>Bluetooth and location:</b> used only to connect a printer or card reader, if your shop uses them. We do not track where you are.</li>
+    <li><b>Alerts:</b> if your shop uses them and you allow them, an address that lets us send alerts to that phone.</li>
+</ul>
+<p>The app has no advertising. To close your account and delete your details, ask your shop’s owner or contact us using the details in section 1.</p>
+@endif
 
 <h2 id="use">4. Why we use it</h2>
 <ul>

@@ -10,7 +10,7 @@ The POS app for shop owners and staff. Not Super Admin, and not the SPT Trader a
 | Version | 1.0.0 (the build number goes up by itself) |
 | Type, price, category | App, free, Business |
 | Ads | No |
-| Support email | **Needed from the owner** (shown publicly) |
+| Support email | `support@sptmanchester.co.uk` (suggested; shown publicly) |
 | Privacy policy | `https://pos.phonelabsburnley.co.uk/privacy` (see "Before it can go in") |
 
 **Short description** (80 max)
@@ -36,7 +36,7 @@ Add sales, card payments, printing or alerts only once each is switched on for s
 **Pictures:** icon 512 × 512, banner 1024 × 500 and phone screenshots, all made from our own mark and a sample shop.
 
 ## Answers for Google's forms
-**App access:** sign-in needed. Google's reviewer needs a demo owner account in a sample shop, plus several unused recovery codes, because
+**App access:** sign-in needed. Google's reviewer gets a login for a sample shop, with single-use codes, because
 two-step sign-in stays on. The owner types these into Play Console. Never put them in chat or in this repository.
 
 **Content rating:** Utility/Productivity/Business. No to violence, sexual content, bad language, drugs, gambling, user chat and public sharing.
@@ -56,17 +56,15 @@ Encrypted while being sent: yes. Deletion: the shop owner removes staff accounts
 The app doesn't let anyone create an account.
 
 ## Before it can go in
-1. **Upload key into GitHub** (owner, once). In cPanel's File Manager open the folder `ra-upload-key`. In GitHub, go to the repository's Settings > Secrets and
-   variables > Actions, and add `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, pasting the whole of the file with the same name into each.
-   Never paste either one into a chat. Then run App builds again with `android_store` ticked.
-2. **Privacy policy:** the live page still shows "To be added" for the company name, address, company number, ICO registration, email and phone. The owner
-   fills these in under Super Admin > Company details. The page also needs the phone-app paragraph below.
-3. **Demo account** for Google's reviewer.
-4. **Account type:** a personal Play account opened after 13 November 2023 must first run a closed test with at least 12 testers for 14 days in a row
-   ([Google](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)). Check this on the SPT Manchester account.
+The SPT Manchester Play account is a business account with a published app (owner, 22 December), so the 12-tester rule for new personal accounts doesn't apply.
 
-**Draft paragraph for the privacy policy** (needs the owner's okay)
+**One yes from the owner covers:**
+1. **Privacy policy:** switch on the "Our phone app" part (written, live but hidden: `RA_PRIVACY_PHONE_APP`).
+2. **Support email** shown on Google Play: `support@sptmanchester.co.uk` suggested. It is already public on SPT's website and belongs to the publisher.
+3. **Reviewer login:** release action `playreviewer` makes a separate sample shop and one manager login with 20 single-use codes, and saves them in the private
+   folder `ra-play-review` on the owner's hosting. The owner pastes them into Play Console. `playreviewerclose` closes it after the review.
 
-> **Our phone app.** Repair Access Staff uses the same account as the POS website. We keep the name of each phone you sign in on, so that you can see it and sign
-> it out. The camera is used only when you scan a barcode or take a stock photo. Bluetooth and location are used only to connect a printer or card reader, if your
-> shop uses them; we don't track where you are.
+**Only the owner can do:**
+1. **Signing key:** in cPanel's File Manager open the folder `ra-upload-key`. In GitHub, Settings > Secrets and variables > Actions, add `ANDROID_KEYSTORE_BASE64`
+   and `ANDROID_KEYSTORE_PASSWORD`, each with the whole content of the file of the same name. Never paste them into a chat.
+2. **Company details** in Super Admin > Company details (name, address, company number, ICO number, email, phone). The privacy page says "To be added" until then.
