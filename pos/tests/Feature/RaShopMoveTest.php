@@ -141,4 +141,16 @@ class RaShopMoveTest extends TestCase
         $this->assertSame([], config('ra_shop_move.connections'));
         $this->assertSame([], config('ra_shop_move.ai_allowed'));
     }
+
+    public function test_owners_can_find_it_and_nobody_else_is_offered_it(): void
+    {
+        $has = fn ($u) => in_array('Move from another POS', array_column(\App\Services\RaSearchIndex::for($u), 'label'), true);
+        $this->assertTrue($has($this->owner));
+        $this->assertFalse($has($this->user('manager', 'a', $this->shop)));
+        $this->actingAs($this->owner)->get('/pos/move')->assertOk()->assertSee('Move from another POS');
+        DB::table('ra_shops')->where('id', $this->shop)->update(['menu_style' => 'starter_retail']);
+        $this->followingRedirects()->actingAs($this->owner->fresh())->get(route('ra.starter.section', ['section' => 'settings']))->assertOk()->assertSee('Move from another POS');
+        config(['ra_shop_move.enabled' => false]);
+        $this->assertFalse($has($this->owner));
+    }
 }

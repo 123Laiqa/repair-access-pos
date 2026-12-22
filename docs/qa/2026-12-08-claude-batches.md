@@ -931,3 +931,6 @@ customers). Rollback: switches off (`switchesundo`).
 | Staff app hides Sell while phone sales are off (PR 267) | Live on POS | `RELEASE=ok`, mobile tests pass | previous release |
 | Staff app Google Play pack (PRs 266, 267, 269, 271) | Ready, not uploaded. Build is unsigned until the owner adds the key | File contents read from the build: `uk.co.repairaccess.staff` 1.0.0, target 36. Suite: 2,801 tests pass. `RELEASE=ok` 2764a00 | `RA_PRIVACY_PHONE_APP` off (default), `playreviewerclose` |
 | SPT trade app (PR 270) | First version, test builds only | 5 rule tests, 12 browser checks. No real phone, payment or sign-in test | not released |
+| CRM staff app extra screens (PR 268) | **Live** on Soft Access CRM (server part) | 30 CRM tests on a copy of the live CRM, 28 app screen checks; `CRMMOBILE=ok`; every new address refuses signed-out phones. No real phone test yet | backup from the `crmmobile` action; undo restores routes and controllers |
+| Website Management: choose a theme first | Released with this batch | `RaWebsiteSetupStepsTest` (4) | previous release |
+| Move from another POS (`RA_SHOP_MOVE`) | Switched on with this batch, owner's words 22 Dec. Now in the menu, Settings, search and help answers for owners | `RaShopMoveTest` (7) | `RA_SHOP_MOVE=false` (records kept) |
