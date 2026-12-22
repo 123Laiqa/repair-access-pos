@@ -231,7 +231,10 @@ class MobileStaffController extends Controller
         $labels = config('crm.roles');
         return ['id' => $u->id, 'name' => $u->name, 'email' => $u->email,
             'roles' => array_values(array_map(fn ($r) => $labels[$r][0] ?? $r, $u->roles())),
-            'can' => ['review_work' => $u->can_('team.workload'), 'internal_notes' => $u->can_('tickets.internal'), 'work_tickets' => $u->can_('tickets.work'), 'assign_tickets' => $u->can_('tickets.assign')]];
+            'can' => ['review_work' => $u->can_('team.workload'), 'internal_notes' => $u->can_('tickets.internal'), 'work_tickets' => $u->can_('tickets.work'), 'assign_tickets' => $u->can_('tickets.assign'),
+                // Which web-only sections to offer as links on the phone (the web page still checks access).
+                'leads' => $u->can_('leads.create') || $u->can_('leads.work') || $u->can_('leads.view_all'), 'reports' => $u->can_('reports.view'), 'tips' => $u->can_('tips.manage'),
+                'releases' => $u->can_('releases.work') || $u->can_('releases.qa') || $u->can_('releases.approve') || $u->can_('product.backlog')]];
     }
 
     private function reviewQuery(User $u)

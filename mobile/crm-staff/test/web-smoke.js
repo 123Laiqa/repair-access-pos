@@ -7,12 +7,22 @@ const html = fs.readFileSync(dir + '/index.html', 'utf8').replace(/<script[^>]*s
 const js = fs.readFileSync(dir + '/' + fs.readdirSync(dir + '/_expo/static/js/web').map(f => '_expo/static/js/web/' + f)[0], 'utf8');
 const calls = [];
 const today = new Date(); const iso = (h, m) => { const d = new Date(today); d.setHours(h, m, 0, 0); return d.toISOString(); };
-let ticketAssignee = null; let blockStatus = 'planned'; let activity = [];
+let alertCalls = 0; let aiPolls = 0; let ticketAssignee = null; let blockStatus = 'planned'; let activity = [];
 function api(method, path, body) {
   calls.push(method + ' ' + path + (body ? ' ' + JSON.stringify(body) : ''));
-  const me = { id: 1, name: 'Sam Test', email: 'sam@example.test', roles: ['Support'], can: { review_work: true, internal_notes: true, work_tickets: true, assign_tickets: true } };
+  const me = { id: 1, name: 'Sam Test', email: 'sam@example.test', roles: ['Support'], can: { review_work: true, internal_notes: true, work_tickets: true, assign_tickets: true, leads: true, reports: true, tips: false, releases: false } };
   const ticket = () => ({ ticket: { id: 7, reference: 'T-7', subject: 'Till printer offline', status: 'open', priority: 'normal', client: 'Sample Phones', assignee: ticketAssignee, description: 'Synthetic', messages: [], can_work: true, can_note: true, next_statuses: ['assigned'], response_due_at: null } });
   if (path === '/auth/login') return { challenge: 'c1' };
+  if (path.startsWith('/alerts')) { alertCalls++; return alertCalls === 1 ? { available: true, cursor: { 'ticket-assigned': 10 }, events: [], muted: false }
+    : { available: true, cursor: { 'ticket-assigned': 11 }, events: [{ id: 'ticket-assigned:11', kind: 'ticket-assigned', sound: true, name: 'Ticket assigned to me' }], muted: false }; }
+  if (path.startsWith('/leads/9')) return { lead: { id: 9, company: 'Sample Repairs', contact_name: 'Ana', status: 'contacted', next_callback_at: null, phone: null, calling_allowed: false, owner: 'Sam Test', web_path: '/leads/9' } };
+  if (path.startsWith('/leads')) return { view: 'mine', leads: [{ id: 9, company: 'Sample Repairs', contact_name: 'Ana', status: 'contacted', overdue: false, phone: null }] };
+  if (path.startsWith('/renewals')) return { days: 60, renewals: [{ client_id: 4, client: 'Sample Phones', service: 'Website hosting', type: 'website', status: 'active', renews_on: '2027-01-10', overdue: false }] };
+  if (path === '/ai/chats') return { available: true, connected: true, left_today: 59, chats: [] };
+  if (path === '/ai/ask') return { id: 3, title: body.text, messages: [{ id: 1, role: 'user', body: body.text, status: 'sent' }, { id: 2, role: 'assistant', body: null, status: 'waiting' }] };
+  if (path === '/ai/chats/3') { aiPolls++; return { id: 3, title: 'Hi', messages: [{ id: 1, role: 'user', body: 'How do I reset a till PIN?', status: 'sent' }, { id: 2, role: 'assistant', body: 'Open Staff, then Reset PIN.', status: 'done' }] }; }
+  if (path === '/alert-settings' && method === 'GET') return { available: true, muted: false, volume: 'medium', events: [{ key: 'ticket-assigned', name: 'Ticket assigned to me', hint: 'x', on: true, choice: 'default' }] };
+  if (path === '/alert-settings') return { available: true, muted: body.muted, volume: 'medium', events: [{ key: 'ticket-assigned', name: 'Ticket assigned to me', hint: 'x', on: body.events['ticket-assigned'] !== 'off', choice: body.events['ticket-assigned'] }] };
   if (path === '/auth/mfa') return { token: 't1', user: me };
   if (path === '/home') return { user: me, counts: { tasks: 2, tasks_overdue: 0, reviews: 0, follow_ups_due: 1, tickets: 1 } };
   if (path.startsWith('/my-day/blocks/5/check-in')) { blockStatus = body.response; }
@@ -34,6 +44,7 @@ const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: tru
 const w = dom.window;
 w.fetch = async (url, opt) => { const path = url.replace('https://crm.example.test/api/v1/staff', ''); const body = opt.body ? JSON.parse(opt.body) : null; const out = api(opt.method, path, body); return { ok: true, status: 200, json: async () => out }; };
 w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+const opened = []; w.open = u => { opened.push(u); return null; }; w.navigator.vibrate = () => { vibrated = true; return true; }; let vibrated = false;
 w.eval(js);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const text = () => w.document.body.textContent;
@@ -76,6 +87,28 @@ const ok = []; const must = (cond, what) => { if (!cond) throw new Error('FAIL: 
   await click('More'); must(text().includes('Follow-ups') && text().includes('Account'), 'More tab');
   await click('Follow-ups'); await sleep(150); must(text().includes('Your scheduled callbacks'), 'follow-ups reachable');
   await click('Tickets'); await sleep(150); must(!!byText('+ New ticket'), 'tickets tab has New ticket');
+  await click('More'); await click('Leads'); await sleep(200);
+  must(text().includes('Sample Repairs'), 'leads list');
+  await click('Sample Repairs'); await sleep(200);
+  must(text().includes("calling isn't permitted"), 'lead hides number without permission');
+  await click('Log the call on the website ↗'); must(opened.some(u => u === 'https://crm.example.test/leads/9'), 'lead opens web page for call logging');
+  await click('More'); await click('Renewals'); await sleep(200);
+  must(text().includes('Website hosting'), 'renewals list');
+  await click('More'); await click('Ask AI'); await sleep(200);
+  must(text().includes('59 questions left today'), 'ask AI chats');
+  await click('+ New chat'); type('Your question', 'How do I reset a till PIN?'); await click('Send'); await sleep(200);
+  must(text().includes('Thinking'), 'AI answer pending');
+  await sleep(4500);
+  must(aiPolls > 0 && text().includes('Open Staff, then Reset PIN.'), 'AI answer arrives by polling');
+  await click('More'); await click('Alerts'); await sleep(200);
+  await click('Off'); await sleep(200);
+  must(calls.some(c => c.startsWith('POST /alert-settings') && c.includes('"ticket-assigned":"off"')), 'alert setting saved');
+  await click('More'); await sleep(100);
+  await click('Reports ↗'); must(opened.includes('https://crm.example.test/reports'), 'web-only section opens');
+  must(!text().includes('Payroll') && !text().includes('Finance ↗'), 'no finance or payroll links');
+  await sleep(31000);
+  must(alertCalls >= 2 && text().includes('Ticket assigned to me'), 'alert banner shows a new alert');
+  must(calls.some(c => c.includes('/alerts?after[ticket-assigned]=10')), 'alert poll sends cursor');
   console.log('PASS ' + ok.length + ' checks:\n- ' + ok.join('\n- '));
   process.exit(0);
 })().catch(e => { console.log(e.message); process.exit(1); });

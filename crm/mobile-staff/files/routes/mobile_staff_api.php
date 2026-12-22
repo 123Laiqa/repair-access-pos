@@ -26,5 +26,15 @@ Route::prefix('v1/staff')->middleware(\App\Http\Middleware\MobileStaffEnabled::c
         Route::post('tickets/{id}/assign', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'assignTicket'])->whereNumber('id')->middleware('throttle:30,1,crm-mobile-write');
         Route::get('my-day', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'myDay']);
         Route::post('my-day/blocks/{block}/check-in', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'checkIn'])->whereNumber('block')->middleware('throttle:30,1,crm-mobile-write');
+        // Batch 3 (Dec 22): leads and renewals (read), Ask AI chat, phone alerts.
+        Route::get('leads', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'leads']);
+        Route::get('leads/{id}', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'lead'])->whereNumber('id');
+        Route::get('renewals', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'renewals']);
+        Route::get('ai/chats', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'aiChats']);
+        Route::get('ai/chats/{chat}', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'aiChat'])->whereNumber('chat');
+        Route::post('ai/ask', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'aiAsk'])->middleware('throttle:15,1,crm-mobile-ai');
+        Route::get('alerts', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'alerts'])->middleware('throttle:30,1,crm-mobile-alerts');
+        Route::get('alert-settings', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'alertSettings']);
+        Route::post('alert-settings', [\App\Http\Controllers\Api\MobileStaffExtraController::class, 'saveAlertSettings'])->middleware('throttle:30,1,crm-mobile-write');
     });
 });

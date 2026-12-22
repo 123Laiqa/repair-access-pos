@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, Switch, Text, Vibration, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Device from 'expo-device';
@@ -83,7 +83,7 @@ function SignIn({ server, onDone }) {
 
 // ---- signed in --------------------------------------------------------------------------
 const TABS = [['home', 'Home'], ['day', 'My day'], ['tasks', 'Tasks'], ['tickets', 'Tickets'], ['clients', 'Clients'], ['more', 'More']];
-const UNDER_MORE = ['follow', 'account'];
+const UNDER_MORE = ['follow', 'account', 'leads', 'renewals', 'ai', 'alerts'];
 function Main({ me, onSignOut }) {
   const [tab, setTab] = useState('home');
   const [stack, setStack] = useState([]); // opened records, newest last: {type, id}
@@ -92,12 +92,14 @@ function Main({ me, onSignOut }) {
   const back = () => setStack(s => s.slice(0, -1));
   const handle = e => { if (e.status === 401) onSignOut(); };
   const on = k => tab === k || (k === 'more' && UNDER_MORE.includes(tab));
+  const alertTab = useRef('home');
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 18, paddingVertical: 12, backgroundColor: c.side, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View><Text style={{ fontWeight: '800', color: '#fff', fontSize: 16 }}>Soft Access CRM</Text><Text style={{ color: '#cbd5e1', fontSize: 13 }}>{me.name}</Text></View>
         {me.roles[0] ? <Pill text={me.roles[0].split(' /')[0]} /> : null}
       </View>
+      <AlertBanner onError={handle} onOpen={() => { setStack([]); setTab(alertTab.current); }} tabRef={alertTab} />
       <View style={{ flex: 1 }}>
         {open && open.type === 'task' ? <TaskDetail id={open.id} onBack={back} onError={handle} />
           : open && open.type === 'ticket' ? <TicketDetail id={open.id} me={me} onBack={back} onError={handle} />
@@ -109,7 +111,13 @@ function Main({ me, onSignOut }) {
           : tab === 'follow' ? <FollowUps onError={handle} />
           : tab === 'tickets' ? <Tickets onOpen={id => push({ type: 'ticket', id })} onNew={() => push({ type: 'newTicket' })} onError={handle} />
           : tab === 'clients' ? <Clients onOpen={id => push({ type: 'client', id })} onError={handle} />
-          : tab === 'more' ? <More go={setTab} />
+          : open && open.type === 'lead' ? <LeadDetail id={open.id} onBack={back} onError={handle} />
+          : open && open.type === 'aiChat' ? <AiChat id={open.id} onBack={back} onError={handle} />
+          : tab === 'more' ? <More me={me} go={setTab} />
+          : tab === 'leads' ? <Leads onOpen={id => push({ type: 'lead', id })} onError={handle} />
+          : tab === 'renewals' ? <Renewals onOpen={id => push({ type: 'client', id })} onError={handle} />
+          : tab === 'ai' ? <AiChats onOpen={id => push({ type: 'aiChat', id })} onError={handle} />
+          : tab === 'alerts' ? <AlertSettings onError={handle} />
           : <Account me={me} onSignOut={onSignOut} />}
       </View>
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderColor: c.stroke, paddingBottom: 4 }}>
@@ -541,13 +549,208 @@ function AssignTicket({ id, current, onSaved, onError }) {
   );
 }
 
-function More({ go }) {
+
+// ---- Batch 3 (Dec 22): More hub, leads, renewals, Ask AI, alerts, web-only links ------------
+const openWeb = path => Linking.openURL(api.webUrl(path));
+
+function More({ me, go }) {
+  const can = (me && me.can) || {};
+  const web = [['/onboarding', 'Onboarding', 'New client set-up checklists'], ['/delivery', 'Deliverables', 'Files and versions for clients to approve'],
+    ['/growth', 'Ads, SEO and social', 'Monthly results and ad spend requests'], ['/chat', 'CRM assistant', 'Find records and draft actions'],
+    can.leads ? ['/leads', 'Add or import leads', 'New leads, imports and call logging'] : null,
+    can.releases ? ['/releases', 'Releases', 'Product changes, QA and approval'] : null,
+    can.reports ? ['/reports', 'Reports', 'Reports and exports'] : null,
+    can.tips ? ['/tips', 'Daily tips', 'Tips sent to shops'] : null].filter(Boolean);
   return (
     <Screen>
       <H1>More</H1>
-      <Row title="Follow-ups" sub="Your scheduled lead callbacks" onPress={() => go('follow')} />
+      <Row title="Leads" sub="Your leads and callbacks" onPress={() => go('leads')} />
+      <Row title="Follow-ups" sub="Callbacks due" onPress={() => go('follow')} />
+      <Row title="Renewals" sub="Client services renewing soon" onPress={() => go('renewals')} />
+      <Row title="Ask AI" sub="Chat with the CRM's own AI" onPress={() => go('ai')} />
+      <Row title="Alerts" sub="What the app tells you about while it's open" onPress={() => go('alerts')} />
       <Row title="Account" sub="Your details and sign out" onPress={() => go('account')} />
-      <Muted style={{ marginTop: 6 }}>Leads, onboarding, deliverables, renewals, reports, finance, people and admin are on the CRM website for now.</Muted>
+      <H2 style={{ marginTop: 10 }}>On the CRM website</H2>
+      <Muted style={{ marginBottom: 10 }}>These open in your phone's browser. Sign in there once with your CRM account.</Muted>
+      {web.map(([path, title, sub]) => <Row key={path} title={title + ' ↗'} sub={sub} onPress={() => openWeb(path)} />)}
+      <Muted style={{ marginTop: 6 }}>Finance, payroll, people and leave, and admin stay on the website only.</Muted>
     </Screen>
+  );
+}
+
+function Leads({ onOpen, onError }) {
+  const [view, setView] = useState('mine'); const [q, setQ] = useState(''); const [term, setTerm] = useState('');
+  const { data, err, busy, load } = useLoad(() => api.leads(view, term), [view, term], onError);
+  return (
+    <Screen busy={busy} onRefresh={load}>
+      <H1>Leads</H1>
+      <Segments value={view} options={[['mine', 'Mine'], ['callbacks', 'Callbacks'], ['all', 'All I can see']]} onChange={setView} />
+      <Field placeholder="Search company or contact" value={q} onChangeText={setQ} returnKeyType="search" onSubmitEditing={() => setTerm(q.trim())} autoCorrect={false} />
+      <Notice text={err} />
+      {data && !data.leads.length ? <Muted>No leads here.</Muted> : null}
+      {(data ? data.leads : []).map(l => (
+        <Row key={l.id} onPress={() => onOpen(l.id)} title={l.company || l.contact_name || 'Lead #' + l.id}
+          sub={[l.contact_name, l.next_callback_at ? 'Call ' + when(l.next_callback_at) : null].filter(Boolean).join(' · ')}
+          right={l.overdue ? 'Callback overdue' : nice(l.status)} tone={l.overdue ? 'bad' : statusTone(l.status)} />
+      ))}
+      <Button title="Add or import leads on the website ↗" kind="light" small style={{ alignSelf: 'flex-start', marginTop: 6 }} onPress={() => openWeb('/leads')} />
+    </Screen>
+  );
+}
+
+function LeadDetail({ id, onBack, onError }) {
+  const { data, err, busy, load } = useLoad(() => api.lead(id), [id], onError);
+  const l = data && data.lead;
+  return (
+    <Screen busy={busy} onRefresh={load}>
+      <Button title="‹ Back" kind="light" small style={{ alignSelf: 'flex-start', marginBottom: 12 }} onPress={onBack} />
+      <Notice text={err} />
+      {l ? <>
+        <Pill text={nice(l.status)} tone={statusTone(l.status)} />
+        <H1 style={{ marginTop: 8 }}>{l.company || 'Lead #' + l.id}</H1>
+        <View style={card}>
+          <Line k="Contact" v={l.contact_name || '—'} /><Line k="Owner" v={l.owner || '—'} /><Line k="Next callback" v={when(l.next_callback_at)} />
+          {l.next_action ? <Text style={{ color: c.ink, marginTop: 8 }}>{l.next_action}</Text> : null}
+        </View>
+        {l.phone ? <Button title={'Call ' + l.phone} style={{ marginBottom: 10 }} onPress={() => Linking.openURL('tel:' + l.phone.replace(/\s+/g, ''))} />
+          : <Muted style={{ marginBottom: 10 }}>No number shown: calling isn't permitted for this lead.</Muted>}
+        <Button title="Log the call on the website ↗" kind="soft" onPress={() => openWeb(l.web_path)} />
+      </> : null}
+    </Screen>
+  );
+}
+
+function Renewals({ onOpen, onError }) {
+  const [days, setDays] = useState(60);
+  const { data, err, busy, load } = useLoad(() => api.renewals(days), [days], onError);
+  return (
+    <Screen busy={busy} onRefresh={load}>
+      <H1>Renewals</H1>
+      <Segments value={days} options={[[30, 'Next 30 days'], [60, '60 days'], [90, '90 days']]} onChange={setDays} />
+      <Notice text={err} />
+      {data && !data.renewals.length ? <Muted>Nothing renews in this time.</Muted> : null}
+      {(data ? data.renewals : []).map((x, i) => (
+        <Row key={x.client_id + ':' + i} onPress={() => onOpen(x.client_id)} title={x.client} sub={[x.service, nice(x.type)].filter(Boolean).join(' · ')}
+          right={(x.overdue ? 'Overdue ' : '') + new Date(x.renews_on + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} tone={x.overdue ? 'bad' : 'info'} />
+      ))}
+    </Screen>
+  );
+}
+
+function AiChats({ onOpen, onError }) {
+  const { data, err, busy, load } = useLoad(() => api.aiChats(), [], onError);
+  if (data && !data.available) return <Screen><H1>Ask AI</H1><Muted>Ask AI is switched off for your CRM. An administrator can switch it on at Admin, Ask AI on the website.</Muted></Screen>;
+  return (
+    <Screen busy={busy} onRefresh={load}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><H1>Ask AI</H1><Button title="+ New chat" small onPress={() => onOpen(null)} /></View>
+      <Notice text={err} />
+      {data ? <Muted style={{ marginBottom: 12 }}>{data.connected ? data.left_today + ' questions left today.' : 'The AI is not connected right now.'} It can't see CRM records or change anything.</Muted> : null}
+      {(data ? data.chats : []).map(ch => <Row key={ch.id} title={ch.title} sub={when(ch.at)} onPress={() => onOpen(ch.id)} />)}
+      {data && !data.chats.length ? <Muted>No chats yet.</Muted> : null}
+    </Screen>
+  );
+}
+
+function AiChat({ id, onBack, onError }) {
+  const [chat, setChat] = useState(id ? null : { id: null, title: 'New chat', messages: [] });
+  const [text, setText] = useState(''); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const chatId = chat && chat.id;
+  const waiting = chat && chat.messages.some(m => m.role === 'assistant' && ['waiting', 'working'].includes(m.status));
+  useEffect(() => { if (id) api.aiChat(id).then(setChat).catch(e => { setErr(e.message); onError(e); }); }, [id]); // eslint-disable-line
+  useEffect(() => {
+    if (!waiting || !chatId) return undefined;
+    const t = setTimeout(() => api.aiChat(chatId).then(setChat).catch(e => setErr(e.message)), 4000);
+    return () => clearTimeout(t);
+  }, [chat, waiting, chatId]);
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try { setChat(await api.aiAsk(text.trim(), chatId)); setText(''); } catch (e) { setErr(e.message); onError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Screen>
+      <Button title="‹ Back" kind="light" small style={{ alignSelf: 'flex-start', marginBottom: 12 }} onPress={onBack} />
+      <H1>{chat ? chat.title : 'Ask AI'}</H1>
+      <Notice text={err} />
+      {(chat ? chat.messages : []).map(m => (
+        <View key={m.id} style={[card, m.role === 'user' ? { backgroundColor: c.sky, marginLeft: 30 } : { marginRight: 30 }]}>
+          <Muted>{m.role === 'user' ? 'You' : 'AI'}{m.role === 'assistant' && m.status !== 'done' ? ' · ' + (m.status === 'failed' ? 'No answer, try again' : 'Thinking…') : ''}</Muted>
+          {m.body ? <Text style={{ color: c.ink, marginTop: 4, lineHeight: 20 }}>{m.body}</Text> : null}
+        </View>
+      ))}
+      <Field label="Your question" value={text} onChangeText={setText} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} />
+      <Button title="Send" busy={busy} disabled={!text.trim() || waiting} onPress={send} />
+    </Screen>
+  );
+}
+
+const CHOICE = [['default', 'Default'], ['on', 'On'], ['off', 'Off']];
+function AlertSettings({ onError }) {
+  const { data, setData, err, busy, load } = useLoad(() => api.alertSettings(), [], onError);
+  const [msg, setMsg] = useState(null);
+  const save = async patch => {
+    setMsg(null);
+    const events = {}; data.events.forEach(e => { events[e.key] = e.choice; });
+    const body = { muted: data.muted, events, ...patch, events: { ...events, ...(patch.events || {}) } };
+    try { setData(await api.saveAlertSettings(body)); setMsg({ tone: 'ok', text: 'Saved. This applies on the website too.' }); } catch (e) { setMsg({ tone: 'bad', text: e.message }); onError(e); }
+  };
+  if (data && !data.available) return <Screen><H1>Alerts</H1><Muted>Sound alerts are switched off for your CRM. An administrator can switch them on at Admin, Sound alerts on the website.</Muted></Screen>;
+  return (
+    <Screen busy={busy} onRefresh={load}>
+      <H1>Alerts</H1>
+      <Muted style={{ marginBottom: 12 }}>While the app is open, it checks every 30 seconds and shows a banner, with a buzz for the alerts you have on. These are the same settings as Sound settings on the website.</Muted>
+      <Notice text={err} />
+      {msg ? <Notice text={msg.text} tone={msg.tone} /> : null}
+      {data ? <>
+        <View style={[card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+          <Text style={{ fontWeight: '700', color: c.dark }}>Mute all alerts</Text>
+          <Switch value={!!data.muted} onValueChange={v => save({ muted: v })} accessibilityLabel="Mute all alerts" />
+        </View>
+        {data.events.map(e => (
+          <View key={e.key} style={card}>
+            <Text style={{ fontWeight: '700', color: c.dark }}>{e.name}</Text>
+            <Muted style={{ marginBottom: 8 }}>{e.hint}</Muted>
+            <Segments value={e.choice} options={CHOICE.map(([k, l]) => [k, k === 'default' ? l + (e.on ? ' (on)' : ' (off)') : l])} onChange={v => save({ events: { [e.key]: v } })} />
+          </View>
+        ))}
+      </> : null}
+    </Screen>
+  );
+}
+
+// Polls the alert feed while the app is open. The first answer only sets the starting point, so opening the app never replays old alerts.
+const ALERT_TAB = { 'ticket-message': 'tickets', 'ticket-assigned': 'tickets', 'task-assigned': 'tasks', 'task-reminder': 'tasks', 'day-checkin': 'day' };
+function AlertBanner({ onOpen, tabRef }) {
+  const [shown, setShown] = useState(null);
+  const state = useRef({ cursor: null, seen: new Set(), off: false });
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      const st = state.current;
+      if (st.off) return;
+      try {
+        const r = await api.alerts(st.cursor);
+        if (!r.available) { st.off = true; return; }
+        const first = st.cursor === null;
+        const fresh = (r.events || []).filter(e => !st.seen.has(e.id));
+        fresh.forEach(e => st.seen.add(e.id));
+        st.cursor = r.cursor || {};
+        if (!first && fresh.length && !stop) {
+          const e = fresh[fresh.length - 1];
+          tabRef.current = ALERT_TAB[e.kind] || 'home';
+          setShown(fresh.length > 1 ? e.name + ' and ' + (fresh.length - 1) + ' more' : e.name);
+          if (!r.muted && fresh.some(x => x.sound)) Vibration.vibrate(400);
+        }
+      } catch (e) { /* the next tick tries again */ }
+    };
+    tick();
+    const t = setInterval(tick, 30000);
+    return () => { stop = true; clearInterval(t); };
+  }, []); // eslint-disable-line
+  if (!shown) return null;
+  return (
+    <Pressable accessibilityRole="button" onPress={() => { setShown(null); onOpen(); }} style={{ backgroundColor: c.warnBg, borderBottomWidth: 1, borderColor: '#fde68a', paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' }}>
+      <Text style={{ flex: 1, color: c.warn, fontWeight: '700' }}>{shown}</Text>
+      <Text accessibilityRole="button" onPress={() => setShown(null)} style={{ color: c.warn, fontWeight: '800', paddingHorizontal: 6 }}>✕</Text>
+    </Pressable>
   );
 }
