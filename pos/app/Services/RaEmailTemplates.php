@@ -91,7 +91,7 @@ final class RaEmailTemplates
      * Render a template. Missing values become '' ($missing = 'blank') or a visible [name] marker for staff to fill in.
      * @return array{subject:string, html:string, text:string}
      */
-    public static function render(array $t, array $values, string $missing = 'blank', string $shopName = ''): array
+    public static function render(array $t, array $values, string $missing = 'blank', string $shopName = '', ?int $shop = null, ?string $design = null, bool $preview = false): array
     {
         $value = function (string $k) use ($values, $missing): ?string {
             $v = $values[$k] ?? null;
@@ -102,6 +102,11 @@ final class RaEmailTemplates
         $subject = trim(preg_replace('/\s+/', ' ', $subject));
         $body = preg_replace_callback('/\{\{\s*([a-z0-9_]+)\s*\}\}/', fn ($m) => nl2br(e((string) $value($m[1])), false), self::sanitise((string) $t['body_html']));
         $text = self::textOf($body);
+        // RA_EMAIL_TEMPLATE_DESIGNS: previews show the shop's chosen design (logo, colour, footer); real sends only with
+        // RA_EMAIL_TEMPLATE_DESIGNS_SENDING too. Otherwise the plain layout below, unchanged.
+        if ($shop && ($preview ? \App\Services\Email\RaEmailDesigns::libraryOn() : \App\Services\Email\RaEmailDesigns::librarySendingOn())) {
+            return ['subject' => $subject, 'html' => \App\Services\Email\RaEmailDesigns::renderLibrary($shop, $body, $subject, $preview ? $design : null), 'text' => $text];
+        }
         return ['subject' => $subject, 'html' => self::layout($body, $shopName !== '' ? $shopName : (string) ($values['shop_name'] ?? '')), 'text' => $text];
     }
 

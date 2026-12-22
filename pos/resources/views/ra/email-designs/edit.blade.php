@@ -8,7 +8,8 @@
 .ed-design:has(input:checked){border-color:#1668c0;box-shadow:0 0 0 3px #1668c033}.ed-design img{width:100%;height:120px;object-fit:cover;object-position:top;border-radius:8px;background:#eef2f6}
 .ed-design input{position:absolute;opacity:0}.ed-swatches{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.ed-swatch{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #0003;cursor:pointer}
 .ed-frame{background:#eef2f6;border-radius:14px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px}.ed-frame iframe{border:0;background:#fff;width:600px;max-width:100%;height:900px;border-radius:8px;transition:width .2s}
-.ed-frame.mobile iframe{width:375px}.ed-toggle{display:flex;gap:6px}</style>
+.ed-frame.mobile iframe{width:375px}
+.ed-thumb{display:block;position:relative;width:100%;height:150px;overflow:hidden;border-radius:6px;background:#fff;pointer-events:none}.ed-thumb iframe{position:absolute;left:0;top:0;width:640px;height:900px;border:0;transform:scale(.3);transform-origin:0 0}.ed-toggle{display:flex;gap:6px}</style>
 <div class="pagehead"><div><span class="eyebrow"><a href="{{ route('ra.email-designs.index') }}">Customer emails</a></span><h1>{{ $template['name'] }}</h1>
 <p class="sub">Subject: {{ $template['subject'] }}</p></div></div>
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
@@ -19,7 +20,8 @@
 <div class="ed-designs" role="radiogroup" aria-label="Design">
 @foreach($designs as $dk => $dn)
 <label class="ed-design"><input type="radio" name="design" value="{{ $dk }}" @checked($setting['design'] === $dk)>
-<img src="{{ route('ra.email-designs.preview', $key) }}?design={{ $dk }}&thumb=1" alt="" loading="lazy" onerror="this.remove()"><b>{{ $dn }}</b></label>
+{{-- The preview is an HTML page, so it shows in a small scaled frame (an <img> of it never loaded). --}}
+<span class="ed-thumb" aria-hidden="true"><iframe title="" tabindex="-1" sandbox="allow-same-origin" loading="lazy" src="{{ route('ra.email-designs.preview', $key) }}?design={{ $dk }}"></iframe></span><b>{{ $dn }}</b></label>
 @endforeach
 </div>
 <h2 style="margin-top:16px">Colour</h2>

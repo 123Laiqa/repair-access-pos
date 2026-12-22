@@ -9,6 +9,7 @@ Route::middleware(['web', 'auth'])->prefix('pos/email')->name('ra.email.')->grou
     Route::get('/templates/preview', [M::class, 'preview'])->name('templates.preview');
     Route::get('/templates/preview/frame', [M::class, 'previewFrame'])->name('templates.frame');
     Route::post('/templates/copy', [M::class, 'copy'])->name('templates.copy');
+    Route::post('/templates/design', [M::class, 'saveDesign'])->name('templates.design');
     Route::post('/templates/default', [M::class, 'setDefault'])->name('templates.default');
     Route::get('/templates/{id}/edit', [M::class, 'edit'])->whereNumber('id')->name('templates.edit');
     Route::post('/templates/{id}', [M::class, 'update'])->whereNumber('id')->name('templates.update');
