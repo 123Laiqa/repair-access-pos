@@ -997,3 +997,15 @@ customers). Rollback: switches off (`switchesundo`).
 - Menu fix found on the way: managers had four VAT pages and cashiers had hardware setup in the menu, which only gave them an error. Removed from those menus; access itself is unchanged.
 - Tests: `RaFindPagesTest` opens every result for owner, manager, cashier and technician, as shops are today and with everything on. Full suite, plus a browser run (side, top and bottom menus, phone).
 - No migration, no switch. Rollback: revert the commit.
+
+## 22 Dec 2026: Apple Pay and Google Pay switches for shop websites (`RA_STRIPE_WEBSITE_WALLETS`, off)
+
+- Owner, 22 Dec: the retail website should offer both, switched on from Website Management.
+- Before: website checkout is Stripe's hosted page, so the shop's Stripe account decided. The ticks on Website settings > Payments did not reach that page.
+- Now: a card at the top of that page has the two switches. Saving copies the shop's usual Stripe payment methods into a separate setting in the shop's own Stripe account, with the two wallets as chosen. The usual setting is only read. Refreshed daily by the Laravel scheduler (no cron change).
+- A shop that never saves keeps today's behaviour. If the setting is missing or the Stripe account changed, the customer still pays with the usual methods. If Stripe refuses a save, nothing changes.
+- No domain registration: the buttons are on Stripe's page. The SDK notes say registration is for Stripe Elements; Stripe's docs site is blocked here, so confirm on the first live shop.
+- Repair and till payment links are unchanged.
+- `walletcheck` release action: read-only list of what each live shop offers.
+- Tests: `RaWebsiteWalletsTest` (5) with a stub Stripe, full suite, browser run of the page. No real Stripe call or charge.
+- Migration `2026_12_22_220000_create_ra_website_wallets` only adds a table. Rollback: switch off.
