@@ -55,6 +55,7 @@ final class RaShopFeatures
             'name' => 'Retail customer app (5G Connect pilot)',
             'description' => 'Give customers app access to this pilot shop’s catalogue, pay-at-store orders, trade-ins, repair bookings and account history. Switching off preserves customer records and website access.',
         ],
+        'damaged-stock' => ['name' => 'Damaged and expired stock', 'description' => 'Log broken, faulty or expired items against the supplier they came from. They stay on record and never go back into stock you can sell. Switching off hides the list and keeps every record.'],
         'stock-requests' => [
             'name' => 'Stock requests',
             'description' => 'Branches ask the main branch for stock. The main branch approves and sends it, and it shows as in transit until the receiving branch confirms it arrived. Switching off stops new requests; stock already on the way can still be received.',
@@ -133,12 +134,12 @@ final class RaShopFeatures
         'staff-commissions' => 'ra.staff-commissions.rules', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
         'growth-centre' => 'ra.growth', 'website-customer-receipts' => 'ra.website.customer-emails', 'website-merchandising' => 'ra.website.home-sections',
         'retail-trade' => 'ra.trade.directory', 'retail-corporate' => 'ra.corporate.index', 'retail-wholesale' => 'ra.wholesale.marketplace.home',
-        'stock-requests' => 'ra.stock-requests.index', 'device-pricing' => 'ra.device-pricing', 'repair-diagnostics' => 'ra.diagnostics.index',
+        'damaged-stock' => 'ra.damaged-stock.index', 'stock-requests' => 'ra.stock-requests.index', 'device-pricing' => 'ra.device-pricing', 'repair-diagnostics' => 'ra.diagnostics.index',
     ];
 
     public const GROUPS = [
         'Repairs' => ['retail-repairs', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'retail-trade', 'retail-corporate'],
-        'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'retail-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
+        'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'retail-stock', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
@@ -150,12 +151,12 @@ final class RaShopFeatures
         'sell-parts' => ['retail-checkout'], 'sell-accessories' => ['retail-checkout'], 'sell-devices' => ['retail-checkout'],
         'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'], 'loyalty-points' => ['retail-checkout', 'retail-customers'], 'trade-credit' => ['retail-checkout', 'retail-customers'], 'staff-commissions' => ['retail-checkout'], 'accounting-sync' => ['retail-checkout'],
         'repair-packaging' => ['retail-repairs'], 'repair-pickup-codes' => ['retail-repairs'], 'repair-diagnostics' => ['retail-repairs'], 'customer-display-signatures' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'], 'device-pricing' => ['retail-catalogue'],
-        'stock-requests' => ['retail-stock'], 'stock-warehouses' => ['stock-requests'], 'stock-requests-peer' => ['stock-requests'],
+        'damaged-stock' => ['retail-stock'], 'stock-requests' => ['retail-stock'], 'stock-warehouses' => ['stock-requests'], 'stock-requests-peer' => ['stock-requests'],
         'website-order-alerts' => ['retail-website'], 'website-customer-receipts' => ['retail-website'], 'website-merchandising' => ['retail-website'],
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
+    public const DEFAULT_OFF = ['damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover

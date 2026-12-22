@@ -317,6 +317,7 @@
                 @php
                     [$raStockRequestsOn, $raStockRequestsBadge] = app(\App\Services\RaStockRequests::class)->nav(auth()->user());
                 @endphp
+                <a href="{{ route('ra.damaged-stock.index') }}" class="nav-link {{ request()->routeIs('ra.damaged-stock.*') ? 'active' : '' }}"><span class="nav-icon">⊘</span> Damaged Stock</a>
                 @if($raStockRequestsOn)
                     <a href="{{ route('ra.stock-requests.index') }}" class="nav-link {{ request()->routeIs('ra.stock-requests.*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Stock Requests @if($raStockRequestsBadge)<span class="pill warn" aria-label="{{ $raStockRequestsBadge }} waiting">{{ $raStockRequestsBadge }}</span>@endif</a>
                 @endif

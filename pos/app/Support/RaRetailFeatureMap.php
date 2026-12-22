@@ -5,6 +5,7 @@ namespace App\Support;
 final class RaRetailFeatureMap
 {
     private const PREFIXES = [
+        'damaged-stock' => ['/pos/damaged-stock'],
         // Most specific matches first. Prefix matching always checks segment boundaries.
         'retail-returns' => ['/pos/returns', '/pos/refunds', '/pos/return-', '/pos/exchanges'],
         'retail-till' => ['/pos/financial', '/pos/cash', '/pos/finance', '/pos/payment-accounts', '/pos/reports'],

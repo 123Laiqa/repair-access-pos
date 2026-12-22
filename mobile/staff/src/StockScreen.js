@@ -6,9 +6,11 @@ import * as api from './api';
 import * as printing from './printing';
 import { c, card, money } from './theme';
 import { Button, Field, Muted, Notice, Pill } from './ui';
+import { DamagedForm, DamagedList } from './DamagedStock';
 
-export default function StockScreen({ onError, canPhoto, canPrint }) {
+export default function StockScreen({ onError, canPhoto, canPrint, canDamaged }) {
   const [note, setNote] = useState(null);
+  const [damaged, setDamaged] = useState(null); // null, 'list', or the product being logged
   // "Take photo" on an item (owners and managers): the photo goes to the shop's image storage for the till and website.
   const takePhoto = async p => {
     setErr(null); setNote(null);
@@ -31,8 +33,11 @@ export default function StockScreen({ onError, canPhoto, canPrint }) {
     if (!permission || !permission.granted) { const p = await requestPermission(); if (!p.granted) return setErr('Camera access is needed to scan barcodes. You can still type the code.'); }
     setScanning(true);
   };
+  if (damaged === 'list') return <DamagedList onBack={() => setDamaged(null)} onError={onError} />;
+  if (damaged) return <DamagedForm product={damaged} onError={onError} onCancel={() => setDamaged(null)} onDone={text => { setDamaged(null); setErr(null); setNote(text); if (q.trim().length > 1) search(); }} />;
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      {canDamaged ? <Button small kind="light" title="Damaged stock list" onPress={() => setDamaged('list')} style={{ alignSelf: 'flex-end', marginBottom: 12 }} /> : null}
       <Field placeholder="Item name, SKU or barcode" value={q} onChangeText={setQ} onSubmitEditing={() => search()} returnKeyType="search" autoCapitalize="none" />
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
         <Button title="Search" onPress={() => search()} busy={busy} style={{ flex: 1 }} />
@@ -55,7 +60,8 @@ export default function StockScreen({ onError, canPhoto, canPrint }) {
           <Muted>{[p.sku, p.barcode, p.category].filter(Boolean).join(' · ')}</Muted>
           <Text style={{ color: c.brand, fontWeight: '800', marginTop: 6 }}>{money(p.price_pence)}{p.cost_pence != null ? <Text style={{ color: c.muted, fontWeight: '500' }}>  cost {money(p.cost_pence)}</Text> : null}</Text>
           {p.tracked ? <Muted style={{ marginTop: 4 }}>Tracked by IMEI/serial</Muted> : null}
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+            {canDamaged ? <Button small kind="light" title="Log damaged" onPress={() => { setNote(null); setErr(null); setDamaged(p); }} /> : null}
             {canPhoto && Platform.OS !== 'web' ? <Button small kind="light" title="Take photo" onPress={() => takePhoto(p)} /> : null}
             {canPrint && printing.available() ? <Button small kind="light" title="Print label" onPress={async () => {
               setErr(null); setNote(null);

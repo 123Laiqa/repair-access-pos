@@ -900,3 +900,14 @@ customers). Rollback: switches off (`switchesundo`).
   payment step after the basket (Till first), the same with "Keep for later" beside it (Quick counter). Simple is unchanged.
 - One Checkout form for all: tests check every layout offers the same fields, payment methods and actions; browser runs sent the same sale from all four.
 - Rollback: `RA_LAYOUT_THEMES=false`.
+
+### Damaged and expired stock (22 Dec, SPT Manchester's request)
+
+- New feature `damaged-stock` in Plugins, off for every shop until its owner switches it on; the migration switches it on for SPT Manchester.
+- Logs an item against its supplier. "Customer brought it back" leaves the sale and stock alone; "Our own stock" takes it out of sellable stock once,
+  through the normal stock adjustment. Damaged or faulty items from Returns are added automatically and linked, not counted twice.
+- No status returns an item to stock, and a tracked unit on the list can't be restocked from Returns.
+- List per supplier with statuses and a download. Cashiers and technicians log at their own branch; costs and changes are owner/manager only.
+- Staff phone app: Log damaged on a stock item, and the list. The desktop till shows the same POS page.
+- Tests: `RaDamagedStockTest` (5) and one phone API test; browser runs of the POS page and app screens with sample data.
+- Rollback: switch the feature off per shop (records are kept). The table is additive.

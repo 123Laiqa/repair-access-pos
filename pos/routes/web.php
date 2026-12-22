@@ -340,6 +340,7 @@ require __DIR__ . '/ra_pos_updates.php';
 require __DIR__ . '/ra_support_chat.php';
 require __DIR__ . '/ra_accessories_theme.php';
 require __DIR__ . '/ra_trade_tracking.php';
+require __DIR__ . '/ra_damaged_stock.php';
 
 // Super Admin > Keep it free (owner, 18 Dec 2026): one switch that stops every Repair Access charge.
 Route::middleware(['web', 'auth'])->group(function () {

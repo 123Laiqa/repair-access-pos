@@ -128,7 +128,7 @@ function Main({ ctx, setCtx, onSignOut }) {
           : tab === 'home' ? <Home ctx={ctx} onError={handle} go={t => setTab(t)} />
           : tab === 'repairs' ? <Repairs onOpen={setOpenRepair} onError={handle} />
           : tab === 'sell' ? <SellScreen onError={handle} canPrint={!!(ctx.app && ctx.app.printing)} canCard={!!(ctx.app && ctx.app.card_payments)} shopName={ctx.shop.name} />
-          : tab === 'stock' ? <StockScreen onError={handle} canPhoto={['owner', 'manager'].includes(ctx.user.role)} canPrint={!!(ctx.app && ctx.app.printing)} />
+          : tab === 'stock' ? <StockScreen onError={handle} canDamaged={ctx.features.includes('damaged-stock')} canPhoto={['owner', 'manager'].includes(ctx.user.role)} canPrint={!!(ctx.app && ctx.app.printing)} />
           : <Account ctx={ctx} setCtx={setCtx} onSignOut={onSignOut} />}
       </View>
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderColor: c.stroke, paddingBottom: 4 }}>
