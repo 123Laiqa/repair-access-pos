@@ -46,7 +46,7 @@ final class RaGoogleConnectController extends Controller
         return G::begin($r, $service, $service === 'drive' ? ['folder' => 'Repair Access POS'] : []);
     }
 
-    /** The one address Google returns to. No session and no sign-in: it only passes the one-time code to the POS address that asked. */
+    /** The one address Google returns to. Needs no sign-in: it only passes the one-time code to the POS address that asked. */
     public function central(Request $r)
     {
         abort_unless(G::on(), 404);

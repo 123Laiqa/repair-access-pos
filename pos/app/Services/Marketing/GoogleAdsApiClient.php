@@ -45,7 +45,7 @@ final class GoogleAdsApiClient implements GoogleAdsClient
     private function list(string $access): array
     {
         $r = $this->api($access)->get(self::API.$this->config['api_version'].'/customers:listAccessibleCustomers');
-        if (!$r->successful()) throw new RuntimeException(mb_substr('Google Ads said '.$r->status().': '.($r->json('error.message') ?? ''), 0, 250));
+        if (!$r->successful()) throw new RuntimeException($this->problem($r));
         $ids = [];
         foreach ((array) $r->json('resourceNames') as $n) if (preg_match('/^customers\/(\d{10})$/D', (string) $n, $m)) $ids[] = $m[1];
         return $ids;
@@ -63,15 +63,58 @@ final class GoogleAdsApiClient implements GoogleAdsClient
             && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to), 422);
         $query = "SELECT segments.date, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, customer.currency_code "
             ."FROM customer WHERE segments.date BETWEEN '$from' AND '$to'";
-        $r = $this->api($this->accessToken($connection))->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.'/googleAds:searchStream', ['query' => $query]);
-        if (!$r->successful()) throw new RuntimeException(mb_substr('Google Ads said '.$r->status().': '.($r->json('0.error.message') ?? $r->json('error.message') ?? ''), 0, 250));
         $rows = [];
-        foreach ((array) $r->json() as $batch) foreach (($batch['results'] ?? []) as $row) {
+        foreach ($this->search($connection, $query) as $row) {
             $rows[] = ['day' => (string) ($row['segments']['date'] ?? ''), 'impressions' => (int) ($row['metrics']['impressions'] ?? 0),
                 'clicks' => (int) ($row['metrics']['clicks'] ?? 0), 'cost_micros' => (int) ($row['metrics']['costMicros'] ?? 0),
                 'conversions' => (float) ($row['metrics']['conversions'] ?? 0), 'currency' => (string) ($row['customer']['currencyCode'] ?? 'GBP')];
         }
         return $rows;
+    }
+
+    public function campaigns(object $connection, string $from, string $to): array
+    {
+        abort_unless(preg_match('/^\d{10}$/', (string) $connection->account_id) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)
+            && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to), 422);
+        $where = " FROM campaign WHERE segments.date BETWEEN '$from' AND '$to' AND campaign.status != 'REMOVED'";
+        $out = [];
+        foreach ($this->search($connection, 'SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros, metrics.clicks, metrics.cost_micros'.$where) as $row) {
+            $out[(string) ($row['campaign']['id'] ?? '')] = ['name' => (string) ($row['campaign']['name'] ?? ''), 'status' => (string) ($row['campaign']['status'] ?? ''),
+                'budget_micros' => isset($row['campaignBudget']['amountMicros']) ? (int) $row['campaignBudget']['amountMicros'] : null,
+                'clicks' => (int) ($row['metrics']['clicks'] ?? 0), 'cost_micros' => (int) ($row['metrics']['costMicros'] ?? 0), 'calls' => null];
+        }
+        try {
+            // Asked for separately: if Google will not give call figures, the rest of the table still shows.
+            foreach ($this->search($connection, 'SELECT campaign.id, metrics.phone_calls'.$where) as $row) {
+                $id = (string) ($row['campaign']['id'] ?? '');
+                if (isset($out[$id])) $out[$id]['calls'] = (int) ($row['metrics']['phoneCalls'] ?? 0);
+            }
+        } catch (RuntimeException) {
+        }
+        return array_values($out);
+    }
+
+    /** Runs one read-only report query. @return list<array> */
+    private function search(object $connection, string $query): array
+    {
+        $r = $this->api($this->accessToken($connection))->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.'/googleAds:searchStream', ['query' => $query]);
+        if (!$r->successful()) throw new RuntimeException($this->problem($r));
+        $rows = [];
+        foreach ((array) $r->json() as $batch) foreach (($batch['results'] ?? []) as $row) $rows[] = $row;
+        return $rows;
+    }
+
+    /** Google's refusal in words the owner can act on; otherwise Google's own message, shortened. */
+    private function problem(\Illuminate\Http\Client\Response $r): string
+    {
+        $body = $r->body();
+        if (preg_match('/NOT_APPROVED_FOR_PRODUCTION|DEVELOPER_TOKEN_NOT_APPROVED|only approved for use with test accounts/i', $body)) {
+            return 'Google has not yet approved Repair Access to read live Google Ads accounts. Your account is safe; the figures appear once Google approves.';
+        }
+        if (str_contains($body, 'SERVICE_DISABLED')) return 'The Google Ads API is not switched on in the Repair Access Google Cloud project yet.';
+        if (str_contains($body, 'CUSTOMER_NOT_ENABLED')) return 'This Google Ads account is not active yet. Finish setting it up in Google Ads.';
+        if (str_contains($body, 'REQUESTED_METRICS_FOR_MANAGER')) return 'This is a Google Ads manager account, which has no ads of its own. Choose another account.';
+        return mb_substr('Google Ads said '.$r->status().': '.($r->json('0.error.message') ?? $r->json('error.message') ?? ''), 0, 250);
     }
 
     private function accessToken(object $c): string

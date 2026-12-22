@@ -21,6 +21,11 @@ final class FakeGoogleAdsClient implements GoogleAdsClient
 
     public function accounts(object $connection): array { return ['1234567890']; }
 
+    public function campaigns(object $connection, string $from, string $to): array
+    {
+        return [['name' => 'Test campaign', 'status' => 'ENABLED', 'budget_micros' => 5000000, 'clicks' => 40, 'cost_micros' => 31000000, 'calls' => 9]];
+    }
+
     public function daily(object $connection, string $from, string $to): array
     {
         $rows = [];

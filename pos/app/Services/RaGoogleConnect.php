@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
  *
  * Start (shop's own POS address): the session keeps who is connecting what; Google gets an encrypted state holding only
  * the POS address to return to. Central callback (one fixed address): opens the state, checks the address is still one
- * of ours and passes the one-time code on; it has no session and saves nothing. Return (shop's own POS address): the
+ * of ours and passes the one-time code on; it needs no sign-in and saves nothing. Return (shop's own POS address): the
  * same signed-in owner, in the same browser session, finishes the exchange. A code brought by anyone else is refused.
  */
 final class RaGoogleConnect
@@ -41,13 +41,13 @@ final class RaGoogleConnect
         return [RaGoogleDrive::clientId(), RaGoogleDrive::clientSecret()];
     }
 
-    /** The one redirect URI registered in Google Cloud. */
+    /** The one redirect URI registered in Google Cloud. It is the Drive address on the staff host, which was registered first. */
     public static function callbackUrl(): string
     {
         $set = trim((string) config('ra_google_connect.callback_url'));
         if ($set !== '') return $set;
         $staff = RaPortalHosts::host(RaPortalHosts::STAFF);
-        return RaPortalHosts::enabled() && $staff !== '' ? 'https://'.$staff.'/pos/google/callback' : route('ra.google-connect.callback');
+        return RaPortalHosts::enabled() && $staff !== '' ? 'https://'.$staff.'/pos/google-drive/callback' : route('ra.google-drive.callback');
     }
 
     /** Only the staff address, an active registered shop address, or this install's own address may receive a code. */
@@ -83,8 +83,7 @@ final class RaGoogleConnect
         })->withHeaders(['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
-    /** The POS address inside a state we made, or null when it is not ours, has expired or points somewhere we do not serve. */
-    public static function hostFromState(mixed $state): ?string
+    private static function open(mixed $state): ?array
     {
         if (!is_string($state) || $state === '' || strlen($state) > 2000) return null;
         try {
@@ -92,7 +91,20 @@ final class RaGoogleConnect
         } catch (\Throwable) {
             return null;
         }
-        if (!is_array($s) || ($s['p'] ?? '') !== 'google-connect' || (int) ($s['e'] ?? 0) < now()->timestamp) return null;
+        return is_array($s) && ($s['p'] ?? '') === 'google-connect' ? $s : null;
+    }
+
+    /** True for any state this flow made, even an expired one. */
+    public static function isOurState(mixed $state): bool
+    {
+        return self::open($state) !== null;
+    }
+
+    /** The POS address inside a state we made, or null when it is not ours, has expired or points somewhere we do not serve. */
+    public static function hostFromState(mixed $state): ?string
+    {
+        $s = self::open($state);
+        if (!$s || (int) ($s['e'] ?? 0) < now()->timestamp) return null;
         $host = (string) ($s['h'] ?? '');
         return self::allowedHost($host) ? $host : null;
     }

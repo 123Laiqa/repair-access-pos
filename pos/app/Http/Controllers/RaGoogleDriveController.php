@@ -49,6 +49,8 @@ class RaGoogleDriveController extends Controller
 
     public function callback(Request $r)
     {
+        if (RaGoogleConnect::on() && RaGoogleConnect::isOurState($r->query('state'))) return app(RaGoogleConnectController::class)->central($r);
+        if (!$r->user()) return redirect()->guest(route('login'));
         $this->shop($r, ['owner']);
         $s = (array) $r->session()->pull('ra_google_drive', []);
         abort_unless(($s['state'] ?? '') !== '' && hash_equals((string) $s['state'], (string) $r->query('state')), 403);

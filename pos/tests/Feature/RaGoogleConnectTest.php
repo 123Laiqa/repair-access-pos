@@ -18,7 +18,7 @@ class RaGoogleConnectTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const CENTRAL = 'https://staff.example.test/pos/google/callback';
+    private const CENTRAL = 'https://staff.example.test/pos/google-drive/callback';
 
     private User $owner; private User $manager; private User $cashier; private User $rival;
     private int $shop; private int $other;
@@ -78,7 +78,7 @@ class RaGoogleConnectTest extends TestCase
     public function test_everything_is_hidden_while_the_switch_is_off(): void
     {
         config(['ra_google_connect.enabled' => false]);
-        $this->get('/pos/google/callback?state=x&code=y')->assertNotFound();
+        $this->get('/pos/google-drive/callback?state=x&code=y')->assertRedirect(route('login'));
         foreach (['/pos/google', '/pos/google/return'] as $p) $this->actingAs($this->owner)->get($p)->assertNotFound();
         $this->actingAs($this->owner)->post('/pos/google/connect/drive')->assertNotFound();
         // The older Drive flow keeps its own return address.
@@ -111,20 +111,22 @@ class RaGoogleConnectTest extends TestCase
     {
         $state = $this->press('drive')['state'];
         auth()->logout();
-        $r = $this->get('/pos/google/callback?'.http_build_query(['state' => $state, 'code' => 'c+/=1', 'scope' => 'x', 'authuser' => '0']));
+        $r = $this->get('/pos/google-drive/callback?'.http_build_query(['state' => $state, 'code' => 'c+/=1', 'scope' => 'x', 'authuser' => '0']));
         $to = $r->assertRedirect()->headers->get('Location');
         $this->assertStringStartsWith('https://localhost/pos/google/return?', $to);
         parse_str(parse_url($to, PHP_URL_QUERY), $q);
         $this->assertSame(['state' => $state, 'code' => 'c+/=1'], $q);
         $this->assertStringContainsString('no-store', $r->headers->get('Cache-Control'));
         $this->assertSame('no-referrer', $r->headers->get('Referrer-Policy'));
-        $this->assertSame([], $r->headers->getCookies(), 'the central address must not start a session');
 
         $mk = fn (array $s) => Crypt::encryptString(json_encode($s + ['p' => 'google-connect', 'n' => 'n', 'h' => 'localhost', 'e' => now()->addMinute()->timestamp]));
-        foreach (['junk', '', $mk(['h' => 'evil.example.test']), $mk(['h' => 'localhost@evil.example.test']), $mk(['e' => now()->subMinute()->timestamp]), $mk(['p' => 'other'])] as $bad) {
-            $this->get('/pos/google/callback?'.http_build_query(['state' => $bad, 'code' => 'c']))->assertStatus(400);
+        foreach ([$mk(['h' => 'evil.example.test']), $mk(['h' => 'localhost@evil.example.test']), $mk(['e' => now()->subMinute()->timestamp])] as $bad) {
+            $this->get('/pos/google-drive/callback?'.http_build_query(['state' => $bad, 'code' => 'c']))->assertStatus(400);
         }
-        $this->get('/pos/google/callback?state[]=a&code=c')->assertStatus(400);
+        // Anything we did not make falls to the older Drive flow, which asks a signed-out visitor to sign in and refuses a wrong state.
+        foreach (['junk', '', $mk(['p' => 'other'])] as $bad) $this->get('/pos/google-drive/callback?'.http_build_query(['state' => $bad, 'code' => 'c']))->assertRedirect(route('login'));
+        $this->get('/pos/google-drive/callback?state[]=a&code=c')->assertRedirect(route('login'));
+        $this->actingAs($this->owner)->get('/pos/google-drive/callback?state=junk&code=c')->assertForbidden();
     }
 
     public function test_registered_shop_addresses_are_allowed_only_while_active(): void
@@ -141,8 +143,9 @@ class RaGoogleConnectTest extends TestCase
     {
         config(['ra_google_connect.callback_url' => '', 'ra_portals.enabled' => true, 'ra_portals.staff_host' => 'staff.example.test', 'ra_portals.operator_host' => 'operator.example.test']);
         $this->assertSame(self::CENTRAL, RaGoogleConnect::callbackUrl());
-        $this->get(self::CENTRAL.'?state=x&code=y')->assertStatus(400); // reached, and refused for the bad state
-        $this->get('https://operator.example.test/pos/google/callback?state=x')->assertNotFound();
+        $old = Crypt::encryptString(json_encode(['p' => 'google-connect', 'n' => 'n', 'h' => 'staff.example.test', 'e' => 1]));
+        $this->get(self::CENTRAL.'?'.http_build_query(['state' => $old, 'code' => 'y']))->assertStatus(400); // reached, and refused as expired
+        $this->get('https://operator.example.test/pos/google-drive/callback?state=x')->assertNotFound();
         $this->assertFalse(RaGoogleConnect::allowedHost('operator.example.test'));
     }
 
@@ -240,5 +243,41 @@ class RaGoogleConnectTest extends TestCase
         $this->assertFalse(RaGoogleConnect::status($this->shop)['drive']['connected']);
         $this->post(route('ra.seo.google.disconnect'));
         $this->assertSame(1, $revokes());
+    }
+
+    public function test_ads_page_reads_campaigns_and_never_pretends_to_change_a_budget(): void
+    {
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords');
+        $this->get('/pos/marketing')->assertOk()->assertDontSee('Control my budget')->assertSee('Open Google Ads');
+        $this->post('/pos/marketing/ads/budget', ['daily_budget' => '0'])->assertStatus(409);
+        $this->assertSame(0, DB::table('ra_marketing_ad_budgets')->count());
+        $paths = collect($this->sent)->filter(fn ($r) => str_contains($r->url(), 'googleads.googleapis.com'))->map(fn ($r) => preg_replace('~^.*[:/]~', '', $r->url()))->unique()->values()->all();
+        $this->assertSame([], array_diff($paths, ['listAccessibleCustomers', 'searchStream']), 'only reads are sent to Google Ads');
+    }
+
+    public function test_campaign_figures_show_and_a_test_only_project_is_explained(): void
+    {
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords');
+        $c = DB::table('ra_marketing_connections')->first();
+        $client = \App\Services\RaMarketing::adsClient();
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(fn ($r) => str_contains($r['query'], 'phone_calls') ? Http::response([['error' => ['message' => 'no such metric']]], 400)
+            : Http::response([['results' => [['campaign' => ['id' => '5', 'name' => 'Local', 'status' => 'PAUSED'], 'campaignBudget' => ['amountMicros' => '5000000'], 'metrics' => ['clicks' => '3', 'costMicros' => '1200000']]]]]));
+        $this->assertSame([['name' => 'Local', 'status' => 'PAUSED', 'budget_micros' => 5000000, 'clicks' => 3, 'cost_micros' => 1200000, 'calls' => null]], $client->campaigns($c, '2026-12-01', '2026-12-07'));
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['*' => Http::response([['error' => ['message' => 'x', 'details' => [['errors' => [['errorCode' => ['authorizationError' => 'CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION']]]]]]]], 403)]);
+        \App\Services\RaMarketing::syncAds($this->shop);
+        $this->assertStringContainsString('not yet approved', DB::table('ra_marketing_connections')->value('last_error'));
+        $this->get('/pos/marketing')->assertOk()->assertSee('not yet approved');
+    }
+
+    public function test_the_marketing_section_page_shows_the_channel_buttons(): void
+    {
+        config(['ra_starter_menus.enabled' => true, 'ra_marketing.channel_cards' => true, 'ra_gbp.api_enabled' => false]);
+        $this->actingAs($this->owner);
+        $url = route('ra.starter.section', ['section' => 'marketing']);
+        $this->get($url)->assertOk()->assertSee('Your channels')->assertSee('Facebook page')->assertSee('Connect (coming soon)')->assertSee('data-channel="google_ads"', false);
+        $this->get(route('ra.starter.section', ['section' => 'stock']))->assertOk()->assertDontSee('Your channels');
+        $this->actingAs($this->cashier)->get($url)->assertDontSee('Your channels');
     }
 }

@@ -5,7 +5,7 @@
 // keeps its own switch: this page only offers services that are switched on.
 return [
     'enabled' => (bool) env('RA_GOOGLE_CONNECT', false),
-    // Empty = https://{staff host}/pos/google/callback. Must match the redirect URI in Google Cloud exactly.
+    // Empty = https://{staff host}/pos/google-drive/callback. Must match the redirect URI in Google Cloud exactly.
     'callback_url' => env('RA_GOOGLE_CONNECT_CALLBACK', ''),
     'state_minutes' => 15,
 ];

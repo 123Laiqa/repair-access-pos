@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth')->prefix('pos/google-drive')->controller(C::class)->name('ra.google-drive')->group(function () {
     Route::get('/', 'index');
     Route::post('/connect', 'connect')->middleware('throttle:10,1,ra-google-drive')->name('.connect');
-    Route::get('/callback', 'callback')->middleware('throttle:10,1,ra-google-drive')->name('.callback');
+    // Also the one return address for Connect with Google, for every shop: the controller asks for sign-in itself when needed.
+    Route::get('/callback', 'callback')->withoutMiddleware('auth')->middleware('throttle:60,1,ra-google-callback')->name('.callback');
     Route::post('/sync', 'sync')->middleware('throttle:10,1,ra-google-drive-sync')->name('.sync');
     Route::post('/refresh', 'refresh')->middleware('throttle:5,1,ra-google-drive-sync')->name('.refresh');
     Route::post('/changes/{id}', 'decide')->whereNumber('id')->name('.decide');

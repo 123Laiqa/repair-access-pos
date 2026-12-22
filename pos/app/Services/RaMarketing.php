@@ -129,6 +129,21 @@ class RaMarketing
         return [$ok, $bad];
     }
 
+    /** Live campaign list for the connected account, kept for 15 minutes. Returns [campaigns, problem or null]. */
+    public static function adsCampaigns(int $shop, int $days): array
+    {
+        $c = self::adsOn() ? DB::table('ra_marketing_connections')->where('ra_shop_id', $shop)->where('platform', 'google_ads')->where('status', 'active')->first() : null;
+        if (!$c || $c->last_error || $c->provider !== self::adsClient()->name()) return [[], null];
+        $to = now('Europe/London')->subDay()->toDateString();
+        $from = now('Europe/London')->subDays($days)->toDateString();
+        try {
+            return [\Illuminate\Support\Facades\Cache::remember("ra-ads-campaigns:$shop:{$c->id}:{$c->account_id}:$from:$to", now()->addMinutes(15), fn () => self::adsClient()->campaigns($c, $from, $to)), null];
+        } catch (\Throwable $e) {
+            if (get_class($e) !== \RuntimeException::class) report($e);
+            return [[], get_class($e) === \RuntimeException::class ? $e->getMessage() : 'Google Ads could not be reached. Try again shortly.'];
+        }
+    }
+
     public static function adsSummary(int $shop, int $days = 7): array
     {
         $c = DB::table('ra_marketing_connections')->where('ra_shop_id', $shop)->where('platform', 'google_ads')->where('status', 'active')->first();

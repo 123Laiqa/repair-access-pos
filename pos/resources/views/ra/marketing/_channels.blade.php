@@ -3,7 +3,8 @@
      own brand kit can replace them later. --}}
 @php
     $gbpOn = class_exists(\App\Services\RaGbpApi::class) && \App\Services\RaGbpApi::enabled();
-    $cards = [
+    $adsOn = \App\Services\RaMarketing::adsOn();
+    $cards = ($adsOn ? ['google_ads' => ['Google Ads', 'Ad', '#1a73e8', 'Calls, clicks and spend from your own Google Ads.']] : []) + [
         'facebook' => ['Facebook page', 'f', '#1877f2', 'Post offers and opening times to your Facebook page.'],
         'instagram' => ['Instagram', 'IG', '#d62976', 'Share before-and-after photos and short videos.'],
         'tiktok' => ['TikTok', 'TT', '#111111', 'Short repair videos for people nearby.'],
@@ -22,6 +23,7 @@
     } else {
         $c = $connections->get($key); $on = $c && $c->status === 'active'; $account = $on ? $c->account_name : null;
         $url = $socialOn ? route('ra.marketing.connect', $key) : null;
+        if ($key === 'google_ads') $url = route('ra.marketing.connect', $key);
     }
 @endphp
 <div class="card" style="margin:0;display:flex;flex-direction:column;gap:8px" data-channel="{{ $key }}">
