@@ -25,16 +25,18 @@ class RaBridgePaidCheckTest extends TestCase
         config(['ra_hosting_setup.whm' => ['host' => 'whm.example.test', 'port' => 2087, 'user' => 'resell', 'token' => 'synthetic-token', 'home_base' => '/home', 'timeout' => 5]]);
         $now = ['created_at' => now(), 'updated_at' => now()];
         $shop = DB::table('ra_shops')->insertGetId(['name' => 'Sample', 'slug' => 'sample-bridge', 'contact_email' => 's@example.test', 'status' => 'approved'] + $now);
-        foreach (['old-shop.test', 'done-shop.test', 'testweb.phonelabsburnley.co.uk'] as $h) {
+        foreach (['bracket-shop.test', 'old-shop.test', 'done-shop.test', 'testweb.phonelabsburnley.co.uk'] as $h) {
             DB::table('ra_frontend_sites')->insert(['host' => $h, 'slug' => str_replace('.', '-', $h), 'ra_shop_id' => $shop, 'secret' => Crypt::encryptString('x'),
                 'status' => 'active', 'storefront_enabled' => true] + $now);
         }
         $this->files = ['oldshop' => ['.htaccess' => "RewriteEngine On\n".self::RULE."\n"],
+            'bracketshop' => ['.htaccess' => "RewriteRule ^(shop-catalogue[.]php|shop-request[.]php|retail-account[.]js)$ ra-bridge.php [L]\n"],
             'doneshop' => ['.htaccess' => "RewriteEngine On\n".str_replace('shop-request\.php|', 'shop-request\.php|shop-paid\.php|', self::RULE)."\n"]];
         Http::fake(function (Request $r) {
             $u = $r->url();
             if (str_contains($u, 'get_domain_info')) return Http::response(['metadata' => ['result' => 1], 'data' => ['domains' => [
                 ['domain' => 'old-shop.test', 'user' => 'oldshop', 'domain_type' => 'main', 'docroot' => '/home/oldshop/public_html'],
+                ['domain' => 'bracket-shop.test', 'user' => 'bracketshop', 'domain_type' => 'main', 'docroot' => '/home/bracketshop/public_html'],
                 ['domain' => 'done-shop.test', 'user' => 'doneshop', 'domain_type' => 'main', 'docroot' => '/home/doneshop/public_html'],
                 ['domain' => 'testweb.phonelabsburnley.co.uk', 'user' => 'phonelabs', 'domain_type' => 'sub', 'docroot' => '/home/phonelabs/testweb']]]]);
             if (str_contains($u, 'accountsummary')) return Http::response(['metadata' => ['result' => 1], 'data' => ['acct' => [['owner' => 'resell', 'suspended' => 0]]]]);
@@ -69,6 +71,9 @@ class RaBridgePaidCheckTest extends TestCase
         $this->assertSame(['oldshop/.htaccess.before-shop-paid', 'oldshop/.htaccess'], $this->writes);
         $this->assertStringContainsString('shop-postcode\.php|shop-paid\.php|shop-request\.php|retail-account', $this->files['oldshop']['.htaccess']);
         $this->assertStringStartsWith("RewriteEngine On\n", $this->files['oldshop']['.htaccess']);
+
+        $this->artisan('ra:bridge-paid', ['--apply' => true, '--hosts' => 'bracket-shop.test'])->expectsOutputToContain('added shop-paid.php')->assertSuccessful();
+        $this->assertStringContainsString('shop-catalogue[.]php|shop-paid[.]php|shop-request[.]php|retail', $this->files['bracketshop']['.htaccess']);
 
         $this->artisan('ra:bridge-paid', ['--undo' => true, '--hosts' => 'old-shop.test'])->expectsOutputToContain('put back')->assertSuccessful();
         $this->assertSame("RewriteEngine On\n".self::RULE."\n", $this->files['oldshop']['.htaccess']);
