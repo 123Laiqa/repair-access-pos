@@ -66,6 +66,10 @@
         .ra-nav-search { margin: 0 8px 16px; }
         .ra-nav-search [role=status] { color: #526981; font-size: 12px; margin-top: 4px; }
         .ra-nav-search [role=status]:empty { display: none; }
+        #ra-find-list { margin-top: 6px; display: grid; gap: 2px; }
+        .ra-find-item { display: block; padding: 8px 10px; border-radius: 9px; color: #102641; text-decoration: none; font-size: 14px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+        .ra-find-item small { display: block; font-size: 12px; font-weight: 500; color: #526981; margin-top: 1px; }
+        .ra-find-item:hover, .ra-find-item:focus-visible, .ra-find-item.on { background: #e4efff; }
         #ra-navigation [hidden], .ra-bell[hidden], .ra-order-alert[hidden], .ra-account-panel [hidden] { display: none !important; }
         #ra-nav-dialog { padding: 15px; margin: 0; width: min(350px, 93vw);
             max-width: 100%; height: 100%; max-height: 100%; border: 0; color: var(--ink);
@@ -136,9 +140,9 @@
             <a class="brand" href="{{ route('ra.home') }}"><span class="brand-mark">R</span> Repair Access</a>
             <div class="ra-nav-search" hidden>
                 <label for="ra-find-page">Find a page</label>
-                <input id="ra-find-page" type="search" placeholder="e.g. Repairs" autocomplete="off"
-                       aria-controls="ra-workspace-pages">
-                <div id="ra-nav-results" role="status"></div>
+                <input id="ra-find-page" type="search" placeholder="e.g. Google, VAT" autocomplete="off" maxlength="80"
+                       aria-controls="ra-find-list" data-src="{{ route('ra.find_pages') }}">
+                <div class="ra-find-panel"><div id="ra-nav-results" role="status"></div><div id="ra-find-list" hidden></div></div>
             </div>
             <label class="ra-pin"><input type="checkbox" id="raPinMenu"> Keep menu open</label>
             <nav id="ra-workspace-pages" aria-label="Workspace pages">
@@ -164,8 +168,6 @@
             {{-- RA_W64_ROLE_SIDEBAR_END --}}
             @endif
             </nav>
-            {{-- Owner, 19 Dec call: search also finds pages that are not in the menu; the links are only made while searching. --}}
-            <script type="application/json" id="ra-search-extra">@json(\App\Services\RaSearchIndex::for(auth()->user()))</script>
             @include('ra.partials.invite_nudge', ['where' => 'nav'])
           </div>
         </aside>
@@ -334,6 +336,7 @@
         });
     })();
     </script>
+    @include('ra.partials.find_script')
     <script>
     (() => {
         const sidebar = document.getElementById('ra-sidebar');
@@ -345,30 +348,11 @@
         const dialog = document.getElementById('ra-nav-dialog');
         const compact = window.matchMedia('(max-width:800px)');
         const account = document.querySelector('.ra-account');
-        // Pages not in the menu, findable by search only; a page already in the menu is listed once.
-        (function () {
-            let extra = [];
-            try { extra = JSON.parse(document.getElementById('ra-search-extra')?.textContent || '[]'); } catch (e) { extra = []; }
-            const menuHrefs = new Set(Array.from(pages.querySelectorAll('a.nav-link[href]')).map(a => a.href));
-            extra = extra.filter(p => p && p.url && !menuHrefs.has(new URL(p.url, location.href).href));
-            if (!extra.length) return;
-            const group = document.createElement('details');
-            group.className = 'ra-nav-group'; group.hidden = true; group.setAttribute('data-search-only', '');
-            const summary = document.createElement('summary'); summary.textContent = 'More pages'; group.append(summary);
-            extra.forEach(p => { const a = document.createElement('a'); a.className = 'nav-link'; a.href = p.url; a.textContent = p.label; a.dataset.searchWords = p.words || ''; group.append(a); });
-            pages.append(group);
-        })();
         const links = Array.from(pages.querySelectorAll('a.nav-link[href]'));
-        const groups = Array.from(pages.querySelectorAll('details.ra-nav-group'));
-        const groupStates = new Map();
+        const list = document.getElementById('ra-find-list');
         const pageName = link => Array.from(link.childNodes)
             .filter(node => !node.classList?.contains('nav-icon'))
             .map(node => node.textContent).join('').trim();
-        const labels = links.map(link => {
-            const heading = link.closest('details')?.querySelector('summary')?.textContent || '';
-            return (pageName(link) + ' ' + heading + ' ' + (link.dataset.searchWords || '')).toLowerCase();
-        });
-
         // Only offer shortcuts to links that survived the server's role and module filters.
         function copyVisibleShortcut(sourceSelector, targetSelector) {
             const source = pages.querySelector(sourceSelector);
@@ -381,33 +365,50 @@
         copyVisibleShortcut('a[data-ra-repair-notifications]', '.ra-bell');
         copyVisibleShortcut('a[data-ra-counter-settings]', '[data-ra-account-settings]');
 
+        // The full list (every page, setting, plugin and guide this person can open) comes the first time the box is used.
+        // Until then, or if it can't be fetched, the menu's own links are searched.
+        const find = window.RaFind;
+        find.items = links.map(a => ({label: pageName(a), url: a.href, where: 'Menu', words: '', state: null}));
+        let asked = false, picked = -1;
+        const load = () => {
+            if (asked) return; asked = true;
+            fetch(input.dataset.src, {headers: {Accept: 'application/json'}, credentials: 'same-origin'}).then(r => r.ok ? r.json() : Promise.reject())
+                .then(j => {
+                    const known = new Set(j.items.map(i => new URL(i.url, location.href).pathname));
+                    find.setTerms(j.terms);
+                    find.items = j.items.concat(find.items.filter(i => !known.has(new URL(i.url, location.href).pathname)));
+                    document.dispatchEvent(new Event('ra-find-ready'));
+                    filterPages();
+                }).catch(() => { asked = false; });
+        };
+        find.load = load;
+        const mark = n => {
+            const all = [...list.children]; if (!all.length) return;
+            picked = (n + all.length) % all.length;
+            all.forEach((a, i) => a.classList.toggle('on', i === picked)); all[picked].scrollIntoView({block: 'nearest'});
+        };
         function filterPages() {
-            const terms = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-            let matches = 0;
-            links.forEach((link, i) => {
-                link.hidden = !terms.every(term => labels[i].includes(term));
-                if (!link.hidden) matches++;
-            });
-            groups.forEach(group => {
-                if (terms.length) {
-                    if (!groupStates.has(group)) groupStates.set(group, group.open);
-                    group.hidden = !group.querySelector('a.nav-link[href]:not([hidden])');
-                    group.open = !group.hidden;
-                } else {
-                    group.hidden = group.hasAttribute('data-search-only');
-                    if (groupStates.has(group)) group.open = groupStates.get(group);
-                }
-            });
-            if (!terms.length) groupStates.clear();
-            pages.querySelectorAll('.nav-label,.nav-bottom,.unavailable').forEach(item => {
-                item.hidden = terms.length > 0;
-            });
-            results.textContent = terms.length
-                ? (matches ? matches + (matches === 1 ? ' page found' : ' pages found') : 'No pages found')
-                : '';
+            const q = input.value.trim(), side = !/ra-nav-(top|bottom)/.test(document.body.className);
+            const r = q ? find.search(q) : {items: [], word: null};
+            pages.hidden = q !== '' && side;
+            list.hidden = !r.items.length; picked = -1;
+            list.replaceChildren(...r.items.map(i => {
+                const a = document.createElement('a'); a.className = 'ra-find-item'; a.href = i.url; a.textContent = i.label;
+                const small = document.createElement('small'); small.textContent = i.where + (i.state ? ' · ' + i.state : ''); a.append(small);
+                return a;
+            }));
+            const n = r.items.length;
+            results.textContent = !q ? '' : n ? (r.word ? 'Showing "' + r.word + '": ' : '') + n + (n === 1 ? ' result' : ' results') : 'Nothing found. Try another word.';
         }
+        input.addEventListener('focus', load);
+        input.addEventListener('keydown', event => {
+            if (event.key === 'ArrowDown') { event.preventDefault(); mark(picked + 1); }
+            else if (event.key === 'ArrowUp') { event.preventDefault(); mark(picked - 1); }
+            else if (event.key === 'Enter' && list.children.length) { event.preventDefault(); list.children[Math.max(picked, 0)].click(); }
+            else if (event.key === 'Escape' && input.value) { event.preventDefault(); event.stopPropagation(); input.value = ''; filterPages(); }
+        });
         input.closest('.ra-nav-search').hidden = false;
-        input.addEventListener('input', filterPages);
+        input.addEventListener('input', () => { load(); filterPages(); });
         lookup.addEventListener('click', event => {
             const asDialog = compact.matches || document.body.classList.contains('ra-nav-home');
             if (asDialog && typeof dialog.showModal !== 'function') return;
@@ -481,10 +482,14 @@
 <script>
 (()=>{const f=document.getElementById('ra-lookup-form');if(!f)return;const q=document.getElementById('ra-lookup-q'),box=document.getElementById('ra-lookup-results'),list=document.getElementById('ra-lookup-list'),sum=document.getElementById('ra-lookup-summary');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pagesFor=v=>window.RaFind?window.RaFind.search(v,true).items.slice(0,6):[];
+const pageRows=v=>pagesFor(v).map(p=>`<a class="ra-lookup-item" href="${esc(p.url)}"><span class="ra-lookup-tag">Page</span><b>${esc(p.label)}</b><small>${esc(p.where)}${p.state?' · '+esc(p.state):''}</small></a>`).join('');
+q.addEventListener('focus',()=>window.RaFind?.load?.());
 async function run(){const v=q.value.trim();if(!v)return;box.hidden=false;sum.textContent='Searching…';list.innerHTML='';
  try{const r=await fetch(f.action+'?q='+encodeURIComponent(v),{headers:{Accept:'application/json'}});const j=await r.json();sum.textContent=j.summary||'';
   list.innerHTML=(j.results||[]).map(x=>{const inner=`<span class="ra-lookup-tag">${esc(x.type)}</span><b>${esc(x.title)}</b><small>${[x.identifier,x.branch,x.status,x.reference].filter(Boolean).map(esc).join(' · ')}</small>${x.location?`<small>${esc(x.location)}</small>`:''}`;
-   return x.url?`<a class="ra-lookup-item" href="${esc(x.url)}">${inner}</a>`:`<div class="ra-lookup-item">${inner}</div>`}).join('');}
+   return x.url?`<a class="ra-lookup-item" href="${esc(x.url)}">${inner}</a>`:`<div class="ra-lookup-item">${inner}</div>`}).join('');
+  const rows=pageRows(v);if(rows){if(!(j.results||[]).length)sum.textContent='No stock matches. These pages do:';list.insertAdjacentHTML('beforeend',rows);}}
  catch(e){sum.textContent='Search is unavailable right now. Try again.';}}
 f.addEventListener('submit',e=>{e.preventDefault();run();});
 document.getElementById('ra-lookup-close').addEventListener('click',()=>{box.hidden=true;q.focus();});

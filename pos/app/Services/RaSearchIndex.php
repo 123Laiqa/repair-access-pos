@@ -2,12 +2,17 @@
 
 namespace App\Services;
 
+use App\Support\{RaDedicatedStorefront, RaIntegrationsDirectory, RaPlugins, RaPortalHosts, RaRetailFeatureMap, RaShopFeatures};
 use Illuminate\Support\Facades\Route;
 
 /**
- * Owner, 19 Dec call: "Find a page" must find everything, including pages under Manage features and Settings that
- * are not in the menu. These search-only links are added to the menu search; they never show until something is typed.
- * Super Admin gets every Super Admin page; owners and managers get the settings pages.
+ * Everything "Find a page" can find for one person. Owner, 19 Dec call: pages that are not in the menu too. Owner, 22 Dec
+ * call: typing "Google" must show everything to do with Google, in the menu or not, including the plugins.
+ *  1. every page of the full sidebar, after the role and feature rules;
+ *  2. pages under those pages (PAGES), only while they open for this person;
+ *  3. for shop owners, every feature switch and app on the Plugins page, on or off;
+ *  4. published help guides;  5. for Super Admin, every Super Admin page.
+ * Related words are in config/ra_search.php. The menu asks for this list the first time someone uses the search.
  */
 final class RaSearchIndex
 {
@@ -46,63 +51,277 @@ final class RaSearchIndex
         'ra.master.manage' => ['Master catalogue & gallery', 'devices models brands'],
     ];
 
-    /** Owner and manager settings pages that are often not in the menu. */
-    private const SHOP = [
-        'ra.features.shop' => ['Plugins', 'manage features settings switches modules turn on off connect apps'],
-        'ra.email.index' => ['Mailbox', 'email inbox pos mailbox'],
-        'ra.email.new-address' => ['Create email address', 'mailbox new address pos'],
-        'ra.email.templates' => ['Email templates', 'mailbox templates'],
-        'ra.email.signature' => ['Email signature', 'mailbox'],
-        'ra.email.auto-replies' => ['Email auto-replies', 'mailbox'],
-        'ra.price-lists.index' => ['Price lists', 'trade prices who can see prices website public'],
-        'ra.trade-website.accounts' => ['Website trade accounts', 'trade buyers approve'],
-        'ra.appearance.index' => ['Appearance', 'logo colours theme'],
-        'ra.counter.settings' => ['Counter settings', 'till'],
-        'ra.stripe.settings' => ['Stripe', 'card payments keys'],
-        'ra.paypal' => ['PayPal', 'payments'],
-        'ra.terminals' => ['Card terminals', 'card reader'],
-        'ra.plan.index' => ['Plan and billing', 'subscription'],
-        'ra.tax.settings' => ['Tax settings', 'vat'],
-        'ra.tax.branch.index' => ['Branch tax settings', 'vat'],
-        'ra.accounting.index' => ['Accounting', 'xero quickbooks sage'],
-        'ra.royal-mail.settings' => ['Royal Mail', 'delivery shipping'],
-        'ra.repair.settings' => ['Repair methods', 'booking'],
-        'ra.sounds.shop' => ['Sounds', ''],
-        'ra.privacy_lock' => ['Privacy lock', ''],
-        'ra.website.hub' => ['Website management', 'site'],
-        'ra.move' => ['Move from another POS', 'import switch transfer data repairdesk epos now shopify square'],
-        'ra.website.domains' => ['Website domains', 'domain'],
-        'ra.website.fulfilment' => ['Website delivery and collection', 'fulfilment dispatch'],
-        'ra.notifications.settings' => ['Notification settings', 'alerts'],
-        'ra.email-designs.index' => ['Customer email designs', 'emails'],
-        'ra.catalog2.home' => ['Catalogue manager', 'devices brands models'],
-        'ra.spt.website' => ['Website designs (SPT)', 'testweb designs sections'],
+    private const O = ['owner'];
+    private const OM = ['owner', 'manager'];
+
+    /**
+     * Pages reached from another page, so the sidebar doesn't list them: route => [name, where it lives, extra words, who].
+     * A page whose own switch is off is left out by open().
+     */
+    private const PAGES = [
+        'ra.checkout' => ['Checkout', 'Sales', 'new sale sell till basket payment', ['owner', 'manager', 'cashier']],
+        'ra.checkout.drafts' => ['Saved sales', 'Sales', 'drafts held parked baskets', ['owner', 'manager', 'cashier']],
+        'ra.stripe.payments.index' => ['Online card payments', 'Sales', 'stripe website payments', self::OM],
+        'ra.gift-cards.index' => ['Gift cards', 'Sales', 'issue reload balance', self::OM],
+        'ra.loyalty.settings' => ['Loyalty points', 'Sales', 'reward points settings', self::OM],
+        'ra.staff-commissions.report' => ['Staff commissions report', 'Staff', 'commission earnings pay period', self::OM],
+        'ra.staff-commissions.rules' => ['Staff commission rates', 'Staff', 'commission rules percent', self::O],
+        'ra.financial.void-readiness' => ['Sale void review', 'Sales', 'cancel sale void', self::OM],
+        'ra.giveaways' => ['Giveaways', 'Marketing', 'prize competition win', self::O],
+
+        'ra.diagnostics.index' => ['Device diagnostics import', 'Repairs', 'phonecheck test report', self::OM],
+        'ra.packaging.index' => ['Postal packaging', 'Repairs', 'post in repair box label', self::OM],
+        'ra.repair_email.index' => ['Repair status emails', 'Repairs', 'customer updates ready to collect message', self::OM],
+        'ra.repair.settings' => ['Repair booking methods', 'Repairs', 'collection postal on-site settings', self::OM],
+        'ra.shop-quotes.manage' => ['Repair catalogue', 'Repairs', 'repair quotations services', self::OM],
+        'ra.repair-grid' => ['Repair prices', 'Repairs', 'price grid change repair price', self::OM],
+        'ra.displays.index' => ['Customer displays', 'Hardware', 'second screen signature', self::OM],
+        'ra.refurb.index' => ['Refurbishing', 'Stock', 'refurb grade devices', ['owner', 'manager', 'technician']],
+
+        'ra.stock-wizard' => ['Add stock', 'Stock', 'new product item step by step', self::OM],
+        'ra.stock.bulk-add' => ['Bulk stock add', 'Stock', 'add many items list', self::OM],
+        'ra.stock-files.index' => ['Stock spreadsheets', 'Stock', 'excel csv import export upload download', self::OM],
+        'ra.inventory.grid' => ['Inventory grid', 'Stock', 'bulk edit quantity', self::OM],
+        'ra.products.bulk' => ['Products bulk edit', 'Stock', 'change many products', self::OM],
+        'ra.stocktake.index' => ['Stocktake', 'Stock', 'count audit', ['owner', 'manager', 'cashier']],
+        'ra.supplier-files.index' => ['Import new products', 'Stock', 'supplier csv excel file', self::OM],
+        'ra.supplier-catalogue.index' => ['Supplier catalogue', 'Stock', 'parts suppliers order', self::OM],
+        'ra.buyback.review' => ['Pending buyback review', 'Stock', 'devices bought approve', self::O],
+        'ra.catalog2.category.images' => ['Category images', 'Catalogue', 'pictures photos', self::OM],
+        'ra.sell.conditions.index' => ['Trade-in conditions', 'Catalogue', 'buyback grades questions', self::O],
+        'ra.device-pricing' => ['Device buying and selling prices', 'Catalogue', 'buyback price rules', self::OM],
+
+        'ra.google-drive' => ['Google Drive and Sheets', 'Google', 'spreadsheet backup prices stock reports export', self::OM],
+        'ra.seo.google' => ['Google listing for each branch', 'Google', 'business profile maps opening hours gbp', self::OM],
+        'ra.seo.kit' => ['Google setup guide', 'Google', 'business profile kit', self::OM],
+        'ra.seo.insights' => ['Google visitors and searches', 'Google', 'analytics search console traffic', self::OM],
+        'ra.seo.index' => ['Website search ranking (SEO)', 'Marketing', 'google search engine seo keywords', self::OM],
+        'ra.seo.report' => ['SEO report', 'Marketing', 'google ranking', self::OM],
+        'ra.seo.listings' => ['Business listings', 'Marketing', 'google bing directories', self::OM],
+        'ra.seo.posts' => ['Google posts', 'Marketing', 'business profile post offer', self::OM],
+        'ra.seo.media' => ['SEO photos and media', 'Marketing', 'google images', self::OM],
+        'ra.seo.photos' => ['Catalogue photos', 'Marketing', 'product pictures', self::OM],
+
+        'ra.marketing.campaigns' => ['Google Ads campaigns', 'Marketing', 'pay per click ppc adverts', self::O],
+        'ra.marketing.ads-sample' => ['Google Ads calls', 'Marketing', 'pay per click ppc adverts', self::OM],
+        'ra.marketing.posts' => ['Social media posts', 'Marketing', 'facebook instagram tiktok google schedule', self::OM],
+        'ra.marketing.designs' => ['Marketing designs', 'Marketing', 'poster banner artwork', self::OM],
+        'ra.marketing.listings' => ['Marketing listings', 'Marketing', 'product adverts', self::OM],
+        'ra.marketing.page_help' => ['Help with my social pages', 'Marketing', 'facebook instagram tiktok google page access', self::OM],
+        'ra.marketing.plans' => ['Marketing plans', 'Marketing', 'subscription', self::OM],
+        'ra.newsletter.index' => ['Newsletter subscribers', 'Marketing', 'email list mailchimp klaviyo', self::O],
+        'ra.newsletter.compose' => ['Write a marketing email', 'Marketing', 'newsletter send', self::O],
+        'ra.research' => ['Competitor research', 'Marketing', 'meta tiktok ads', self::OM],
+        'ra.whatsapp' => ['WhatsApp', 'Messages', 'chat number', ['owner', 'manager', 'cashier']],
+        'ra.whatsapp.promos' => ['WhatsApp offers', 'Messages', 'promotion broadcast', self::OM],
+
+        'ra.sms' => ['Text messages (SMS)', 'Messages', 'twilio credits', self::O],
+        'ra.email.index' => ['Mailbox', 'Email', 'inbox pos email', ['owner', 'manager', 'cashier', 'technician', 'staff']],
+        'ra.email.new-address' => ['Create email address', 'Email', 'new mailbox', self::O],
+        'ra.email.templates' => ['Email templates', 'Email', 'saved replies wording', self::OM],
+        'ra.email.signature' => ['Email signature', 'Email', 'mailbox', self::OM],
+        'ra.email.auto-replies' => ['Email auto-replies', 'Email', 'out of office automatic', self::OM],
+        'ra.email-designs.index' => ['Customer email designs', 'Email', 'receipt template branding', self::O],
+        'ra.live_chat.settings' => ['Website chat settings', 'Messages', 'live chat', self::O],
+        'ra.customer-support.staff' => ['Website customer tickets', 'Messages', 'support help', self::OM],
+
+        'ra.stripe.settings' => ['Stripe', 'Payments', 'online card payments keys', self::O],
+        'ra.paypal' => ['PayPal', 'Payments', 'online payments', self::O],
+        'ra.wallet' => ['Wallet', 'Payments', 'balance credit', self::O],
+        'ra.plan.index' => ['Plan and billing', 'Your account', 'subscription cancel upgrade price', self::O],
+        'ra.subscriptions.index' => ['Manage subscriptions', 'Your account', 'cancel renew add-ons', self::O],
+        'ra.direct-debit' => ['How you pay (Direct Debit)', 'Your account', 'bank gocardless billing', self::O],
+        'ra.invite' => ['Invite shops', 'Your account', 'refer a friend reward', self::OM],
+        'ra.services' => ['Buy services from us', 'Your account', 'sms whatsapp ai image storage', self::OM],
+
+        'ra.price-lists.index' => ['Price lists', 'Trade', 'trade prices who can see prices website public', self::OM],
+        'ra.trade-website.accounts' => ['Website trade accounts', 'Trade', 'trade buyers approve', self::OM],
+        'ra.trade-notify.index' => ['Alerts to invited shops', 'Trade', 'price stock notify', self::OM],
+        'ra.trade-buying.sent' => ['Trade orders sent', 'Trade', 'orders to suppliers', self::OM],
+        'ra.trade-buying.received' => ['Trade orders received', 'Trade', 'orders from shops', self::OM],
+
+        'ra.royal-mail.settings' => ['Royal Mail', 'Delivery', 'postage label shipping click drop', self::O],
+        'ra.dispatch-cutoffs.index' => ['Dispatch cut-off times', 'Delivery', 'same day next day deadline', self::OM],
+        'ra.parcel2go' => ['Parcel2Go', 'Delivery', 'courier compare', self::OM],
+        'ra.shipstation' => ['ShipStation', 'Delivery', 'tracking', self::O],
+
+        'ra.website.hub' => ['Website management', 'Website', 'site online shop build', self::O],
+        'ra.website.themes' => ['Website themes', 'Website', 'design template look change theme', self::O],
+        'ra.website.settings.site' => ['Website settings', 'Website', 'site name logo', self::O],
+        'ra.website.settings.branches' => ['Website branches', 'Website', 'shop address opening hours', self::O],
+        'ra.website.settings.payments' => ['Website payments', 'Website', 'card checkout', self::O],
+        'ra.website.settings.services' => ['Collection, on-site and postal charges', 'Website', 'services delivery fee', self::O],
+        'ra.website.domains' => ['Website domains', 'Website', 'web address url dns', self::O],
+        'ra.website.main_domain' => ['Use my own domain', 'Website', 'main domain web address', self::O],
+        'ra.website.fulfilment' => ['Website collection and UK delivery', 'Website', 'dispatch shipping', self::O],
+        'ra.website.branch_repairs' => ['Branch repair settings', 'Website', 'website booking', self::O],
+        'ra.website.repair-offers' => ['Repair booking offers', 'Website', 'discount', self::O],
+        'ra.website.home-sections' => ['Website buy homepage', 'Website', 'featured products', self::O],
+        'ra.website.home-content' => ['Website homepage content', 'Website', 'banner text', self::O],
+        'ra.website.sections' => ['Website sections', 'Website', 'show hide parts of the site', self::O],
+        'ra.website.page-copy' => ['Website page wording', 'Website', 'about text copy', self::O],
+        'ra.website.public-contact' => ['Website contact details', 'Website', 'phone email address', self::O],
+        'ra.website.customer-emails' => ['Website confirmation emails', 'Website', 'order receipt', self::O],
+        'ra.spt.website' => ['Website designs (SPT)', 'Website', 'testweb designs sections', self::OM],
+
+        'ra.features.shop' => ['Plugins', 'Settings', 'manage features settings switches modules turn on off connect apps', self::O],
+        'ra.layouts' => ['POS layout', 'Settings', 'menu screen style look', self::O],
+        'ra.appearance.index' => ['Appearance', 'Settings', 'logo colours dark mode', self::OM],
+        'ra.counter.settings' => ['Counter preferences', 'Settings', 'till checkout settings', self::O],
+        'ra.terminals' => ['Card terminals', 'Settings', 'card reader sumup worldpay stripe dojo square', self::O],
+        'ra.tax.settings' => ['VAT settings', 'Settings', 'tax rate registration', self::O],
+        'ra.tax.branch.index' => ['Branch VAT settings', 'Settings', 'tax', self::O],
+        'ra.accounting.index' => ['Accounting', 'Settings', 'xero quickbooks sage bookkeeping', self::O],
+        'ra.notifications.settings' => ['Notification settings', 'Settings', 'alerts bell', self::OM],
+        'ra.sounds.shop' => ['Shop sounds', 'Settings', 'alert noise', self::O],
+        'ra.sounds.mine' => ['My sound settings', 'Your account', 'alert noise', ['owner', 'manager', 'cashier', 'technician', 'staff']],
+        'ra.privacy_lock' => ['Privacy Lock', 'Your account', 'hide support access', self::O],
+        'ra.account.emails' => ['Sign-in and security', 'Your account', 'password login email two-step authenticator', ['owner', 'manager', 'cashier', 'technician', 'staff']],
+        'ra.account.devices' => ['Signed-in devices', 'Your account', 'sign out everywhere computers', ['owner', 'manager', 'cashier', 'technician', 'staff']],
+        'ra.mobile_sessions.index' => ['Signed-in phones', 'Your account', 'staff app mobile', ['owner', 'manager', 'cashier', 'technician', 'staff']],
+        'ra.till_pin.edit' => ['Till PIN', 'Your account', 'desktop till code', ['owner', 'manager', 'cashier', 'technician', 'staff']],
+        'ra.desktop.index' => ['Desktop app', 'Settings', 'windows mac download install', ['owner', 'manager', 'cashier', 'technician', 'staff']],
+        'ra.customer_app.index' => ['Customer app', 'Settings', 'mobile app', self::O],
+        'ra.w118.access.index' => ['Customer service access', 'Staff', 'permissions', self::O],
+        'ra.move' => ['Move from another POS', 'Settings', 'import switch transfer data repairdesk epos now shopify square', self::O],
+        'ra.switch.index' => ['Import customers and tickets', 'Settings', 'move switch csv old pos', self::O],
     ];
 
-    /** @return list<array{label:string,url:string,words:string}> */
+    /** The Manage features switch a page needs, where the page address doesn't say it. */
+    private const NEEDS = [
+        'ra.gift-cards.index' => 'gift-cards', 'ra.loyalty.settings' => 'loyalty-points', 'ra.staff-commissions.report' => 'staff-commissions',
+        'ra.staff-commissions.rules' => 'staff-commissions', 'ra.diagnostics.index' => 'repair-diagnostics', 'ra.displays.index' => 'customer-display-signatures',
+        'ra.device-pricing' => 'device-pricing', 'ra.accounting.index' => 'accounting-sync',
+    ];
+
+    /** Does this page open for this shop now? Only pages with their own switch are listed; the rest follow Manage features. */
+    private static function open(string $route, $u): bool
+    {
+        $email = fn () => RaEmailManagement::enabled() && RaBusinessEmail::member($u) && app(RaBusinessEmail::class)->hasAny($u);
+        $spt = fn () => in_array((int) $u->ra_shop_id, array_map('intval', (array) config('ra_spt.shop_ids', [])), true);
+        $account = !RaPortalHosts::enabled() || RaPortalHosts::accountPagesOnPortalHosts();
+        // These two only open on the address of the shop's own website.
+        $site = function () use ($u) {
+            try { return RaDedicatedStorefront::shopId(request()) === (int) $u->ra_shop_id; } catch (\Throwable) { return false; }
+        };
+        return (bool) match ($route) {
+            'ra.repair-grid' => config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote'),
+            'ra.stock-wizard' => config('ra_pos_tools.stock_wizard'),
+            'ra.refurb.index' => RaRefurb::available(),
+            'ra.stocktake.index' => RaStocktake::available(),
+            'ra.supplier-catalogue.index' => RaSupplierCatalogue::available(),
+            'ra.giveaways' => RaGiveaways::available(),
+            'ra.google-drive' => RaGoogleDrive::available(),
+            'ra.seo.insights' => Insights\RaGoogleInsights::enabled(),
+            'ra.seo.photos' => RaCataloguePhotos::enabled(),
+            'ra.marketing.campaigns' => Marketing\RaAdsCampaigns::on() && RaMarketing::enabled(),
+            'ra.marketing.ads-sample' => RaMarketingPlans::adsSampleOn(),
+            'ra.marketing.posts', 'ra.marketing.designs' => RaMarketing::enabled(),
+            'ra.marketing.listings' => RaMarketing::enabled() && RaBusinessListings::available(),
+            'ra.marketing.page_help' => RaPageHelp::enabled(),
+            'ra.marketing.plans' => RaMarketingPlans::plansOn(),
+            'ra.research' => RaResearch::available() && RaResearch::canUse($u),
+            'ra.whatsapp' => WhatsApp\RaWhatsAppNumbers::enabled(),
+            'ra.whatsapp.promos' => WhatsApp\RaWhatsAppPromos::enabled(),
+            'ra.sms' => RaSms::available(),
+            'ra.email.index' => RaBusinessEmail::enabled() && RaBusinessEmail::member($u) && app(RaBusinessEmail::class)->hasAny($u),
+            'ra.email.templates', 'ra.email.auto-replies' => $email() && RaEmailTemplates::canManage($u),
+            'ra.email.signature' => $email(),
+            'ra.email.new-address' => $email() && RaBusinessEmail::isOwner($u),
+            'ra.email-designs.index' => Email\RaEmailDesigns::enabled(),
+            'ra.live_chat.settings' => RaLiveChat::enabled() && RaLiveChat::staff($u),
+            'ra.paypal' => config('ra_paypal.enabled'),
+            'ra.wallet' => RaWallet::walletOn(),
+            'ra.invite' => RaWallet::invitesOn(),
+            'ra.plan.index' => RaTrialBilling::ownerHasPlan($u),
+            'ra.subscriptions.index' => RaSubscriptions::available(),
+            'ra.direct-debit' => RaDirectDebit::enabled(),
+            'ra.services' => RaPlatformAccounts::available() && RaResell::shopFacing(),
+            'ra.trade-website.accounts' => RaTradeWebsite::accountsEnabled(),
+            'ra.trade-notify.index' => RaTradeNotify::enabled(),
+            'ra.trade-buying.sent', 'ra.trade-buying.received' => RaTradeBuying::enabled(),
+            'ra.parcel2go' => config('ra_parcel2go.enabled'),
+            'ra.shipstation' => config('ra_shipstation.enabled'),
+            'ra.website.themes' => RaStorefrontThemes::enabled(),
+            'ra.website.main_domain' => RaExistingDomainSetup::installed() && \Illuminate\Support\Facades\DB::table('ra_hosting_setups')->where('ra_shop_id', $u->ra_shop_id)->whereNotNull('verification_status')->exists(),
+            'ra.website.page-copy', 'ra.website.public-contact' => $site(),
+            'ra.website.home-content' => RaWebsiteHome::installed() && (RaWebsiteHome::homeEnabled() || RaWebsiteHome::repairModesEnabled()),
+            'ra.website.sections' => RaWebsiteSections::enabled(),
+            'ra.spt.website' => Spt\RaSptDashboard::enabled() && $spt(),
+            'ra.layouts' => RaShopLayouts::canChoose($u),
+            'ra.appearance.index' => RaAppearance::enabled() && RaAppearance::shopInPilot((int) $u->ra_shop_id) && RaAppearance::eligible($u),
+            'ra.notifications.settings' => RaNotificationPanel::available($u),
+            'ra.sounds.mine', 'ra.sounds.shop' => \App\Support\RaSoundAlerts::available($u),
+            'ra.account.devices' => $account,
+            'ra.mobile_sessions.index' => $account && config('ra_mobile_staff.enabled'),
+            'ra.till_pin.edit' => $account && config('ra_desktop_devices.enabled') && in_array($u->ra_role, config('ra_desktop_devices.pin_roles', []), true),
+            'ra.customer_app.index' => config('ra_customer_market.enabled'),
+            'ra.move' => RaShopMove::enabled(),
+            'ra.switch.index' => config('ra_switch_import.enabled'),
+            default => true,
+        };
+    }
+
+    /** @return list<array{label:string,url:string,where:string,words:string,state:?string}> */
     public static function for($user): array
     {
         if (!$user) return [];
+        $out = $user->ra_role === 'super_admin' ? self::admin() : self::shop($user);
+        // The same page under the same name once; its words are kept together.
+        $seen = [];
+        foreach ($out as $i) {
+            $k = mb_strtolower($i['label']).'|'.strtok($i['url'], '?');
+            if (isset($seen[$k])) { $seen[$k]['words'] = trim($seen[$k]['words'].' '.$i['words']); $seen[$k]['state'] ??= $i['state']; } else $seen[$k] = $i;
+        }
+        return array_values($seen);
+    }
+
+    private static function item(string $label, string $url, string $where, string $words = '', ?string $state = null): array
+    {
+        return compact('label', 'url', 'where', 'words', 'state');
+    }
+
+    private static function admin(): array
+    {
         $out = [];
-        if ($user->ra_role === 'super_admin') {
-            $names = array_keys(self::ADMIN);
-            foreach (Route::getRoutes()->getRoutesByName() as $name => $r) {
-                if (str_starts_with($name, 'ra.admin.') && in_array('GET', $r->methods(), true) && !str_contains($r->uri(), '{')
-                    && !preg_match('/callback|connect|frame|token|download|export/', $name)) $names[] = $name;
-            }
-            foreach (array_unique($names) as $name) {
-                if (!Route::has($name)) continue;
-                [$label, $words] = self::ADMIN[$name] ?? [ucfirst(str_replace(['-', '_', '.'], ' ', substr($name, 9))), ''];
-                $out[] = ['label' => $label, 'url' => route($name), 'words' => $words];
-            }
-            return $out;
+        $names = array_keys(self::ADMIN);
+        foreach (Route::getRoutes()->getRoutesByName() as $name => $r) {
+            if (str_starts_with($name, 'ra.admin.') && in_array('GET', $r->methods(), true) && !str_contains($r->uri(), '{')
+                && !preg_match('/callback|connect|frame|token|download|export/', $name)) $names[] = $name;
         }
-        if (!in_array($user->ra_role, ['owner', 'manager'], true)) return [];
-        foreach (self::SHOP as $name => [$label, $words]) {
-            if ($name === 'ra.spt.website' && !in_array((int) $user->ra_shop_id, array_map('intval', (array) config('ra_spt.shop_ids', [])), true)) continue;
-            if ($name === 'ra.move' && !($user->ra_role === 'owner' && RaShopMove::enabled())) continue;
-            if (Route::has($name)) $out[] = ['label' => $label, 'url' => route($name), 'words' => $words];
+        foreach (array_unique($names) as $name) {
+            if (!Route::has($name)) continue;
+            [$label, $words] = self::ADMIN[$name] ?? [ucfirst(str_replace(['-', '_', '.'], ' ', substr($name, 9))), ''];
+            $out[] = self::item($label, route($name), 'Super Admin', $words);
         }
+        return $out;
+    }
+
+    private static function shop($user): array
+    {
+        $out = [];
+        $extra = (array) config('ra_search.pages', []);
+        // The sidebar is drawn for the signed-in person.
+        if (auth()->id() === $user->id) foreach (RaStarterMenus::links($user) as $l) $out[$l['path']] = self::item($l['text'], $l['href'], $l['group'], $extra[$l['path']] ?? '');
+        $features = RaShopFeatures::states((int) $user->ra_shop_id);
+        foreach (self::PAGES as $name => [$label, $where, $words, $roles]) {
+            if (!in_array($user->ra_role, $roles, true) || !Route::has($name)) continue;
+            $feature = self::NEEDS[$name] ?? RaRetailFeatureMap::key(route($name, [], false));
+            if (($feature !== null && !($features[$feature]['enabled'] ?? true)) || !self::open($name, $user)) continue;
+            // A page the menu already has keeps the menu's name and gains these words.
+            $path = route($name, [], false);
+            if (isset($out[$path])) $out[$path]['words'] = trim($out[$path]['words'].' '.$label.' '.$words);
+            else $out[$path] = self::item($label, route($name), $where, $words);
+        }
+        if (RaPlugins::on($user)) {
+            $find = fn (string $n) => route('ra.features.shop', ['find' => $n]);
+            foreach (RaPlugins::features($features, []) as $group => $cards) foreach ($cards as $c)
+                $out[] = self::item($c['name'], $find($c['name']), 'Plugin, '.$group, $c['short'], $c['entitled'] ? ucfirst($c['status']) : 'Not in your plan');
+            if (config('ra_platform_tools.features_catalogue')) foreach (RaIntegrationsDirectory::groups((int) $user->ra_shop_id) as $group => $apps) foreach ($apps as $a)
+                $out[] = self::item($a['name'], $a['url'] ?? $find($a['name']), 'App, '.$group, $a['note'], $a['url'] ? null : RaIntegrationsDirectory::LABELS[$a['state']]);
+        }
+        if (RaHelpGuides::available() && RaHelpGuides::canRead($user) && Route::has('ra.help.show'))
+            foreach (RaHelpGuides::search('', false) as $g) $out[] = self::item($g->title, route('ra.help.show', $g->slug), 'Help guide');
         return $out;
     }
 }

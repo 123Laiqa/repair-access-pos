@@ -45,6 +45,9 @@ Route::middleware('auth')->group(function () {
 
 // 0815: trusted devices and "Sign out everywhere".
 Route::middleware('auth')->group(function () {
+    // The menu's "Find a page" list. Under /account so it also works on the Super Admin address.
+    Route::get('/account/find-pages', fn (\Illuminate\Http\Request $r) => response()->json(['items' => \App\Services\RaSearchIndex::for($r->user()), 'terms' => config('ra_search.terms')])
+        ->header('Cache-Control', 'private, no-store'))->middleware('throttle:120,1,ra-find-pages')->name('ra.find_pages');
     Route::get('/account/devices', [\App\Http\Controllers\RaSignInDevicesController::class, 'index'])->name('ra.account.devices');
     Route::post('/account/devices/{id}/revoke', [\App\Http\Controllers\RaSignInDevicesController::class, 'revoke'])->whereNumber('id')->middleware('throttle:20,1')->name('ra.account.devices.revoke');
     Route::post('/account/sign-out-everywhere', [\App\Http\Controllers\RaSignInDevicesController::class, 'everywhere'])->middleware('throttle:10,1')->name('ra.account.signout_everywhere');

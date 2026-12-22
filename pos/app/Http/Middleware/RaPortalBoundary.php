@@ -87,6 +87,7 @@ final class RaPortalBoundary
         $account = RaPortalHosts::accountPagesOnPortalHosts();
         // The Terms and Privacy pages are public and linked from both portals' sign-in and sign-up pages.
         $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*', 'terms', 'privacy')
+            || ($request->isMethod('GET') && $request->is('account/find-pages')) // the menu search, on both addresses
             || $this->identityPath($request)
             || ($account && RaPortalHosts::accountSessionPath($request));
         $allowed = $portal === RaPortalHosts::OPERATOR
