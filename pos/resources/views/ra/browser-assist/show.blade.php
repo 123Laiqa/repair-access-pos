@@ -31,6 +31,13 @@
             <button type="button" class="btn light" data-ba-send='{"kind":"key","key":"Enter"}'>Enter</button><button type="button" class="btn light" data-ba-send='{"kind":"back"}'>Back</button>
         </div>
     </div>
+@if($move)
+    <div data-ba-collect hidden><h2>Bring over what the owner ticked</h2>
+        <p class="tiny">Open a list in their old system, then copy it. For a list over several pages, open each page and copy again. The owner checks everything before it is saved.</p>
+        <div class="ba-bar">@foreach(\App\Services\Switching\RaSwitchImport::KINDS as $k => $n)@if(in_array($k, $move->covers, true))<button type="button" class="btn light" data-ba-send='{"kind":"collect_table","record":"{{ $k }}"}'>Copy {{ strtolower($n) }}</button>@endif @endforeach</div>
+        @if(in_array('layout', $move->covers, true))<div class="ba-bar">@foreach(\App\Services\RaMoveAgent::SCREENS as $k => $n)<button type="button" class="btn light" data-ba-send='{"kind":"collect_screen","screen":"{{ $k }}"}'>Note the {{ strtolower($n) }}</button>@endforeach</div>@endif
+    </div>
+@endif
     <p class="tiny" role="status" data-ba-last></p>
 @endif
     <div data-ba-screen hidden><h2>Their whole screen</h2><p class="tiny">To look at only. You can click only in the shared tab above.</p>
@@ -47,7 +54,7 @@
 <script>
 (function () {
     var box = document.querySelector('[data-ba]'); if (!box) return;
-    var controls = box.querySelector('[data-ba-controls]'), last = box.querySelector('[data-ba-last]'), can = false;
+    var controls = box.querySelector('[data-ba-controls]'), last = box.querySelector('[data-ba-last]'), collect = box.querySelector('[data-ba-collect]'), can = false, view = false;
     var notes = {'private': 'Hidden: a password, card or code box is on their page.', other_tab: 'They are looking at another tab, which is not shared.', paused: 'They paused sharing.', not_web: 'This page can\'t be shared.'};
     var states = {queued: 'on its way', sent: 'waiting for the customer', done: 'done', failed: 'not done', refused: 'refused'};
     function say(t) { if (last) last.textContent = t; }
@@ -58,7 +65,7 @@
         p.classList.toggle('can', on && can && name === 'frame');
     }
     function send(d) {
-        if (!can || !box.dataset.commandUrl) return;
+        if (!(can || view && /^collect_/.test(d.kind)) || !box.dataset.commandUrl) return;
         say('Sending…');
         fetch(box.dataset.commandUrl, {method: 'POST', credentials: 'same-origin', headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': box.dataset.token}, body: JSON.stringify(d)})
             .then(function (r) { return r.json().then(function (j) { say(r.ok ? 'Sent.' : j.message || 'That did not work.'); }); }).catch(function () { say('That did not send. Try again.'); });
@@ -74,13 +81,13 @@
     function tick() {
         fetch(box.dataset.stateUrl, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
             if (!d) return;
-            can = d.can_control;
+            can = d.can_control; view = d.can_view; if (collect) collect.hidden = !view;
             box.querySelector('[data-ba-status]').textContent = d.status.charAt(0).toUpperCase() + d.status.slice(1);
             box.querySelector('[data-ba-consent]').textContent = d.can_control ? 'You can see and control the shared tab' : (d.can_view ? 'You can see the shared tab' : 'The customer has not allowed anything yet');
             if (controls) controls.hidden = !can;
             box.querySelector('[data-ba-screen]').hidden = !d.can_screen;
             pic('frame', d.frame); pic('screen', d.screen);
-            if (d.commands[0]) say('Last step: ' + d.commands[0].kind.replace('_', ' ') + ', ' + (states[d.commands[0].status] || d.commands[0].status) + (d.commands[0].status === 'failed' || d.commands[0].status === 'refused' ? ': ' + (d.commands[0].result || '') : ''));
+            if (d.commands[0]) say('Last step: ' + d.commands[0].kind.replace('_', ' ') + ', ' + (states[d.commands[0].status] || d.commands[0].status) + (d.commands[0].status === 'failed' || d.commands[0].kind === 'collect_table' && d.commands[0].status === 'done' || d.commands[0].status === 'refused' ? ': ' + (d.commands[0].result || '') : ''));
             if (d.status === 'waiting' || d.status === 'paired') setTimeout(tick, 2000);
         }).catch(function () { setTimeout(tick, 5000); });
     }

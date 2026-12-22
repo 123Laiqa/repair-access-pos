@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\RaBrowserAssist;
+use App\Services\RaMoveAgent as A;
 use App\Services\RaShopMove as M;
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
@@ -32,7 +33,7 @@ class RaShopMoveController extends RaOperationsController
         $m = M::open((int) $u->ra_shop_id);
         return view('ra.shop-move.index', ['m' => $m, 'systems' => RaSwitchImport::SYSTEMS, 'covers' => M::COVERS, 'kinds' => RaSwitchImport::KINDS] + ($m ? [
             'copied' => M::copied($m), 'suggestion' => M::suggestion($u, $m), 'browser' => M::browserReady(), 'session' => M::session($m),
-            'code' => session('ra_move_code'),
+            'code' => session('ra_move_code'), 'agent' => A::offered($m) ? ['okay' => A::agreement($m), 'on' => (bool) $m->agent_agreed_at, 'drafts' => A::drafts($m), 'branches' => DB::table('ra_branches')->where('ra_shop_id', $u->ra_shop_id)->where('is_active', 1)->orderBy('id')->get(['id', 'name'])] : null,
         ] : ['agreements' => array_map(fn ($k) => M::agreement($k), array_combine(array_keys(RaSwitchImport::SYSTEMS), array_keys(RaSwitchImport::SYSTEMS)))]));
     }
 
@@ -51,6 +52,21 @@ class RaShopMoveController extends RaOperationsController
         $m = $this->move($r);
         $code = M::share($r->user(), $m);
         return redirect()->to(route('ra.move').'#browser')->with('ra_move_code', $code);
+    }
+
+    /** The owner's own okay for a helper to copy lists and note the buttons, on top of the okay for the move. */
+    public function agent(Request $r)
+    {
+        $m = $this->move($r);
+        abort_unless(A::offered($m), 404);
+        if ($r->boolean('stop')) {
+            A::withdraw($r->user(), $m);
+            return redirect()->to(route('ra.move').'#agent')->with('message', 'Stopped. The shared browser is closed.');
+        }
+        $branches = DB::table('ra_branches')->where('ra_shop_id', $m->ra_shop_id)->where('is_active', 1)->pluck('id')->all();
+        $d = $r->validate(['agreed' => 'accepted', 'branch_id' => [count($branches) > 1 ? 'required' : 'nullable', 'integer', Rule::in($branches)]], ['agreed.accepted' => 'Tick the box to give your okay.', 'branch_id.required' => 'Choose a branch.']);
+        A::agree($r->user(), $m, (int) ($d['branch_id'] ?? $branches[0] ?? 0) ?: null);
+        return redirect()->to(route('ra.move').'#browser')->with('message', 'Thank you. Now share your browser.');
     }
 
     public function unshare(Request $r)

@@ -10,6 +10,9 @@ the customer's current Chrome tab, only with the customer's permission.
 - **Control** is separate. The helper clicks on the picture; the customer presses Allow or No for each step, on the page or in
   the pop-up. They can untick "Ask me before every step", but saving, paying, sending, deleting and pressing Enter always ask.
 - **Share my whole screen** is a third permission, for looking only, with Pause and Stop. Chrome's own box picks the screen.
+- **Moving from another POS** (0.3.0): a helper can ask to copy one list from the shared page into the shop's own import draft. The customer
+  presses Allow for each list, columns that look like passwords, PINs or card details are left out in the browser, and the helper is told only the
+  headings and row count. The names and places of menus and buttons can also be noted. The AI helper can't leave the shared website.
 - "Stop sharing" on the red bar, or **End session**, takes everything back at once; waiting steps are refused.
 - Pages showing password, card or one-time-code boxes are never sent as pictures; those boxes are never read, clicked or
   typed into. Passwords typed in programs outside Chrome can't be detected: the page tells the customer to press Pause first.

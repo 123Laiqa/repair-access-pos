@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Repair Access Browser Assist",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Let Repair Access support, your repair shop or its Repair Agent help you in this browser. Nothing is shared until you allow it.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "tabs", "scripting", "alarms"],

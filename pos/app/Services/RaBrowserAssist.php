@@ -229,6 +229,11 @@ class RaBrowserAssist
 
     public function result(object $s, int $commandId, bool $ok, ?string $result): void
     {
+        $c = DB::table('ra_browser_assist_commands')->where('id', $commandId)->where('session_id', $s->id)->where('status', 'sent')->first();
+        if ($c && $ok && in_array($c->kind, RaMoveAgent::KINDS, true)) {
+            if (!$s->can_view) [$ok, $result] = [false, 'The customer has stopped sharing.'];
+            else try { $result = RaMoveAgent::receive($s, $c, (string) $result); } catch (ValidationException $e) { [$ok, $result] = [false, $e->getMessage()]; }
+        }
         $n = DB::table('ra_browser_assist_commands')->where('id', $commandId)->where('session_id', $s->id)->where('status', 'sent')
             ->update(['status' => $ok ? 'done' : 'failed', 'result' => $result !== null ? Str::limit($result, 20000, '…') : null, 'updated_at' => now()]);
         abort_unless($n === 1, 404);
@@ -246,7 +251,8 @@ class RaBrowserAssist
         if (!$isView && !$isControl) throw ValidationException::withMessages(['kind' => 'Unknown action.']);
         if (!$s->can_view) throw ValidationException::withMessages(['kind' => 'The customer has not allowed view.']);
         if ($isControl && !$s->can_control) throw ValidationException::withMessages(['kind' => 'The customer has not allowed control.']);
-        $payload = $this->payload($kind, $in);
+        if ($byAi && RaMoveAgent::moveFor((int) $s->id) && !in_array($kind, RaMoveAgent::AI_KINDS, true)) throw ValidationException::withMessages(['kind' => 'The AI helper cannot do that while a shop is moving over.']);
+        $payload = in_array($kind, RaMoveAgent::KINDS, true) ? RaMoveAgent::payload($s, $kind, $in) : $this->payload($kind, $in);
         $id = DB::table('ra_browser_assist_commands')->insertGetId(['session_id' => $s->id, 'kind' => $kind, 'payload' => json_encode($payload),
             'status' => 'queued', 'created_by' => $u?->id, 'by_ai' => $byAi, 'created_at' => now(), 'updated_at' => now()]);
         return DB::table('ra_browser_assist_commands')->where('id', $id)->first();

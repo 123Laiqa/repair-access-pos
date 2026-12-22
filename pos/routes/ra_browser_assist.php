@@ -31,6 +31,7 @@ Route::prefix('api/v1/browser-assist')->withoutMiddleware([ValidateCsrfToken::cl
         Route::post('end', 'end');
     });
     Route::middleware('throttle:120,1,ra-browser-assist-ai')->group(function () {
+        Route::get('ai/moves', 'aiMoves');
         Route::get('ai/sessions/{id}', 'aiState')->whereNumber('id');
         Route::post('ai/sessions/{id}/commands', 'aiCommand')->whereNumber('id');
     });

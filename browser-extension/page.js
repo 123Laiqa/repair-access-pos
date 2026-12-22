@@ -32,6 +32,57 @@ export function page(op, arg) {
   }
   const quoted = (t, other) => t ? '“' + t.slice(0, 60) + '”' : other;
 
+  // ---- Moving from another POS. Column headings and button names are read here; records are copied only by collect_table.
+  const HIDDEN_COLUMN = /pass ?(word|code)?\b|pwd|\bpattern\b|card ?(n|code|cvc|exp)|\bcvc|\bcvv|\bpin\b|iban|sort ?code|security ?code|bank ?account/;
+  const textOf = (el) => (el ? el.innerText || el.textContent || '' : '').trim().replace(/\s+/g, ' ');
+  function tables() {
+    const out = [];
+    for (const t of document.querySelectorAll('table,[role=grid],[role=table]')) {
+      if (!visible(t) || isOurs(t) || t.querySelector('table')) continue;
+      const cellsOf = (r) => [...r.querySelectorAll('th,td,[role=columnheader],[role=rowheader],[role=cell],[role=gridcell]')];
+      const rows = [...t.querySelectorAll('tr,[role=row]')].map((r) => ({ r, cells: cellsOf(r) })).filter((x) => x.cells.length > 1);
+      const headed = rows.filter((x) => x.cells.every((el) => el.tagName === 'TH' || el.getAttribute('role') === 'columnheader'));
+      const head = headed.length ? headed[headed.length - 1] : rows[0];
+      if (!head) continue;
+      const names = head.cells.map(textOf);
+      const keep = names.map((n, i) => i).filter((i) => names[i] && !HIDDEN_COLUMN.test(words(names[i])));
+      const body = rows.filter((x) => x !== head && !headed.includes(x) && x.cells.length === names.length && visible(x.r));
+      if (keep.length > 1 && body.length) out.push({ headings: keep.map((i) => names[i].slice(0, 120)), rows: () => body.slice(0, 500).map((x) => keep.map((i) => textOf(x.cells[i]).slice(0, 1000))), count: Math.min(500, body.length), more: body.length > 500 });
+    }
+    return out.sort((a, b) => b.count * b.headings.length - a.count * a.headings.length).slice(0, 5);
+  }
+  const chosen = (cmd) => tables()[(cmd.payload || {}).table || 0] || fail('No list was found on this page.');
+  function pathTo(el) {
+    const steps = [];
+    for (let n = el; n && n !== document.body && steps.length < 12; n = n.parentElement) {
+      if (n.id && document.querySelectorAll('#' + CSS.escape(n.id)).length === 1) { steps.unshift('#' + CSS.escape(n.id)); break; }
+      steps.unshift(n.tagName.toLowerCase() + ':nth-of-type(' + ([...n.parentElement.children].filter((x) => x.tagName === n.tagName).indexOf(n) + 1) + ')');
+    }
+    const s = steps.join(' > ');
+    return s.length <= 300 && document.querySelector(s) === el ? s : '';
+  }
+  /** Names and places of menus and buttons. Never what is typed in a box, inside a list, or anything that looks like a person's details. */
+  function screen() {
+    const MOVE = /^(next|previous|prev|older|newer|show|view|all|export|download|print|new|add|create|open|back|›|»|>|\d{1,4}$)|\b(customers?|clients?|contacts?|products?|inventory|stock|items?|tickets?|repairs?|jobs?|work ?orders?|invoices?|sales|orders?|payments?|returns?|refunds?|reports?|suppliers?|purchas\w*|settings|dashboard|register|checkout|till)\b/i;
+    const at = (el) => { const r = el.getBoundingClientRect(), f = (v) => Math.round(v * 1000) / 1000; return { x: f(r.left / innerWidth), y: f(r.top / innerHeight), w: f(r.width / innerWidth), h: f(r.height / innerHeight) }; };
+    const items = [], seen = new Set();
+    for (const el of document.querySelectorAll('a[href],button,[role=button],[role=menuitem],[role=tab],[role=link],input[type=submit],input[type=button]')) {
+      if (items.length >= 150) break;
+      if (!visible(el) || isOurs(el) || el.closest('table,[role=grid],[role=table],[role=row],[role=listbox]')) continue;
+      const label = (labelOf(el) || String(el.value || '')).trim().slice(0, 60);
+      const menu = !!el.closest('nav,aside,[role=navigation],[role=menu],[role=menubar],[class*=sidebar i],[class*=side-nav i],[class*=navbar i]');
+      if (!label || /@|\d{5}|[£$€]\s?\d/.test(label) || (!menu && /^(A|SPAN|DIV)$/.test(el.tagName) && !MOVE.test(label)) || seen.has(label + menu)) continue;
+      seen.add(label + menu);
+      items.push({ label, menu, ...at(el), selector: pathTo(el) });
+    }
+    let basket = null;
+    for (const el of document.querySelectorAll('[id*=cart i],[class*=cart i],[id*=basket i],[class*=basket i],[aria-label*=cart i],[aria-label*=basket i]')) {
+      const p = visible(el) && !isOurs(el) ? at(el) : null;
+      if (p && p.w > 0.12 && p.w < 0.7 && p.h > 0.2 && (!basket || p.w * p.h > basket.w * basket.h)) basket = p;
+    }
+    return { path: location.pathname.replace(/\d{3,}/g, '#').slice(0, 200), items, basket, tables: tables().map(({ headings, count, more }) => ({ headings, count, more })) };
+  }
+
   function draw({ text, sharing, ask }) {
     let st = globalThis.__raAssist;
     if (!sharing) { if (st) st.host.remove(); globalThis.__raAssist = null; const old = document.getElementById(BANNER); if (old) old.remove(); return; }
@@ -67,6 +118,7 @@ export function page(op, arg) {
       if (cmd.kind === 'click') { const el = target(cmd); return { text: 'Click ' + quoted(labelOf(el) || el.value, 'here on the page'), label: labelOf(el) || String(el.value || '') }; }
       if (cmd.kind === 'type') return { text: 'Type ' + quoted(p.text, 'nothing') + ' into ' + quoted(labelOf(target(cmd)), 'the box you can see'), label: '' };
       if (cmd.kind === 'key') { const el = target(cmd); return { text: 'Press ' + p.key + (el && el !== document.body ? ' in ' + quoted(labelOf(el), 'this box') : ''), label: '' }; }
+      if (cmd.kind === 'collect_table') { const t = chosen(cmd); return { text: 'Copy this list into your Repair Access shop, for you to check: ' + t.count + ' rows (' + t.headings.join(', ').slice(0, 160) + ')', label: '' }; }
       return { text: '', label: '' };
     }
     switch (cmd.kind) {
@@ -78,6 +130,8 @@ export function page(op, arg) {
         });
         return JSON.stringify({ url: location.origin + location.pathname, title: document.title, text: (document.body ? document.body.innerText : '').slice(0, 15000), fields });
       }
+      case 'collect_table': { const t = chosen(cmd); return JSON.stringify({ headings: t.headings, rows: t.rows(), more: t.more }); }
+      case 'collect_screen': return JSON.stringify(screen());
       case 'click': {
         const el = target(cmd);
         if (el.focus) el.focus();
