@@ -15,7 +15,7 @@
       "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"]
     },
     "web": { "favicon": "./assets/favicon.png" },
-    "plugins": ["expo-secure-store", ["@stripe/stripe-react-native", { "enableGooglePay": false }]],
-    "extra": { "api": "https://backend.sptmanchester.co.uk/api", "site": "https://sptmanchester.co.uk", "stripeKey": "" }
+    "plugins": ["expo-secure-store", "expo-notifications", ["@stripe/stripe-react-native", { "enableGooglePay": false }]],
+    "extra": { "api": "https://backend.sptmanchester.co.uk/api", "site": "https://sptmanchester.co.uk", "stripeKey": "", "expoProjectId": "" }
   }
 }

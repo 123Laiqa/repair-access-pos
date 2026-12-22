@@ -122,6 +122,9 @@ export const resendCode = email => must(call('POST', '/user/resend-verification-
 export const forgot = email => must(call('POST', '/user/forgot-password', { email: email.trim() }));
 export const resetCode = (email, code) => must(call('POST', '/user/verify-reset-code', { email: email.trim(), code: code.trim() }));
 export const resetPassword = (email, resetToken, password) => must(call('POST', '/user/reset-password', { email: email.trim(), resetToken, password, confirmPassword: password }));
+// SPT's server also sends to phones that give no Expo project, so this app can use its own.
+export const alertsOn = async (expoPushToken, platform) => must(call('POST', '/push/register', { expoPushToken, platform, deviceId: await deviceId() }));
+export const alertsUnlink = expoPushToken => must(call('POST', '/push/unlink', { expoPushToken }, 5000));
 export const contact = f => must(call('POST', '/website/contact', f));
 
 // ---- Paying: SPT's server works out the amount and starts the payment; the card goes straight to Stripe.

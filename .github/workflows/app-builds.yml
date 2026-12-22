@@ -93,6 +93,10 @@ jobs:
           N=$GITHUB_RUN_NUMBER; [ "${{ inputs.app }}" = spt-trade ] && N=$((N + 1000))
           jq --argjson n "$N" '.expo.android.versionCode = $n' app.json > app.tmp && mv app.tmp app.json
           CI=1 npx expo prebuild --platform android --no-install
+          # Stripe's phone library mentions its optional "add card to wallet" part, which no app here includes; without this the build stops.
+          if grep -q '"@stripe/stripe-react-native"' package.json; then
+            printf '\n-dontwarn com.stripe.android.pushProvisioning.**\n' >> android/app/proguard-rules.pro
+          fi
           # The card-reader library (Stripe Terminal) needs Android 8.0 or newer (API 26). Other apps keep the usual minimum.
           if grep -q stripe-terminal package.json; then
             grep -q '^android.minSdkVersion=' android/gradle.properties \

@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Contact, More, Orders, SignIn } from './src/account';
+import * as alerts from './src/alerts';
 import * as api from './src/api';
 import { Basket, Checkout, Done } from './src/checkout';
 import { addLine } from './src/rules';
@@ -45,8 +46,11 @@ export default function App() {
     const had = (lines.find(l => l.product._id === p._id) || {}).qty || 0, next = addLine(lines, p, n), got = (next.find(l => l.product._id === p._id) || {}).qty || 0;
     setLines(next); say(got - had < n ? 'Only ' + got + ' in stock. Your basket has them all.' : 'Added to your basket');
   };
+  const userId = user && user._id;
+  useEffect(() => { if (userId) alerts.start(); }, [userId]);
+  useEffect(() => { if (ready) return alerts.whenTapped(async id => { const p = await api.fresh({ _id: id }); if (p) open('product', { product: p }); }); }, [ready]);
   const signedIn = u => { setUser(u); back(); say('Signed in'); };
-  const signOut = async () => { await api.forget(); setUser(null); say('Signed out'); };
+  const signOut = async () => { await alerts.unlink(); await api.forget(); setUser(null); say('Signed out'); };
   if (!ready) return <View style={{ flex: 1, backgroundColor: '#fff' }} />;
 
   const top = stack[stack.length - 1], count = lines.reduce((n, l) => n + l.qty, 0);
