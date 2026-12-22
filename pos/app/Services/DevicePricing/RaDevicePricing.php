@@ -38,7 +38,7 @@ final class RaDevicePricing
         abort_unless($user && !$user->trashed() && $user->ra_status === 'active' && in_array($user->ra_role, $roles, true), 403);
         $shop = (int) $user->ra_shop_id;
         abort_unless($shop && DB::table('ra_shops')->where('id', $shop)->where('status', 'approved')->exists(), 403);
-        abort_unless(RaShopFeatures::allows($shop, self::FEATURE), 403, 'Device buying & selling prices are switched off in Manage features.');
+        abort_unless(RaShopFeatures::allows($shop, self::FEATURE), 403, 'Device buying & selling prices are switched off in Plugins.');
         return $shop;
     }
 

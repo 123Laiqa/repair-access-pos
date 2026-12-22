@@ -24,7 +24,7 @@
 @include('ra.marketing._channels', ['connections' => $channels, 'socialOn' => \App\Services\RaMarketing::socialOn(), 'isOwner' => auth()->user()->ra_role === 'owner'])
 @endif
 @if($links === [])
-<div class="card"><p>Nothing here yet. Pages appear here when they're switched on in Manage Features and your role can open them.</p></div>
+<div class="card"><p>Nothing here yet. Pages appear here when they're switched on in Plugins and your role can open them.</p></div>
 @else
 @if(count($links) > 12)
 <div class="field" style="max-width:420px"><label for="sm-find">Find a page</label><input id="sm-find" type="search" autocomplete="off" placeholder="e.g. Branches" data-sm-find></div>

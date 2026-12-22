@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Schema;
  * Starter menus for new shops (17 Dec brief, item 3).
  * A short flat sidebar: Retail gets Overview, Checkout, Repairs, Stock, Website Management, Marketing, Settings;
  * Trade gets Overview, Trade Orders, Stock, Website Management, Marketing, Settings. Mailbox (when Business Email is on)
- * and Manage features (owner) sit just above Settings.
+ * comes last but one. The owner's last button is Plugins (features, apps and settings pages in one); other staff see Settings.
  * Stock, Trade Orders, Marketing and Settings open full-page lists built from the same full sidebar,
  * after the same role filter, so nobody sees a page they couldn't open before and no page is lost.
  */
@@ -137,6 +137,7 @@ class RaStarterMenus
         if ($best) return ['text' => $best['text'], 'href' => $best['href']];
         if ($section === null) return null;
         $target = self::SECTIONS[$section]['parent'] ?? $section;
+        if ($target === 'settings' && \App\Support\RaPlugins::on($u)) return ['text' => 'Plugins', 'href' => route('ra.features.shop', ['tab' => 'pages'])];
         return Route::has('ra.starter.section') ? ['text' => self::SECTIONS[$target]['title'], 'href' => route('ra.starter.section', ['section' => $target])] : null;
     }
 
@@ -191,8 +192,10 @@ class RaStarterMenus
             $items[] = ['app-dashboard', 'Old dashboard', '▣', $route('ra.spt'), 'ra.spt*'];
         }
         if (\App\Http\Controllers\RaPriceGridController::allowed($u)) $items[] = ['price-grid', 'Price grid', '▦', $route('ra.price-grid'), 'ra.price-grid*'];
-        if ($u->ra_role === 'owner' && empty($u->ra_support_grant_id)) $items[] = ['features', 'Manage features', '☰', $route('ra.features.shop'), 'ra.features.*'];
-        $items[] = ['settings', 'Settings', '⚙', $route('ra.starter.section', ['section' => 'settings']), 'ra.starter.section'];
+        $plugins = \App\Support\RaPlugins::on($u);
+        if ($plugins) $items[] = ['features', 'Plugins', '⚙', $route('ra.features.shop'), 'ra.features.*'];
+        elseif ($u->ra_role === 'owner' && empty($u->ra_support_grant_id)) $items[] = ['features', 'Manage features', '☰', $route('ra.features.shop'), 'ra.features.*'];
+        if (!$plugins) $items[] = ['settings', 'Settings', '⚙', $route('ra.starter.section', ['section' => 'settings']), 'ra.starter.section'];
 
         $out = [];
         foreach ($items as [$key, $label, $icon, $href, $active]) {

@@ -83,14 +83,14 @@ class RaTradePosTest extends TestCase
     public function test_parts_first_preset_stops_new_device_sales_only(): void
     {
         $this->actingAs($this->manager)->post('/pos/manage-features/trade-preset', ['preset' => 'parts_accessories'])->assertForbidden();
-        $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()->assertSee('What you mainly sell')->assertSee('Parts sales');
+        $this->actingAs($this->owner)->get('/pos/manage-features')->assertOk()->assertSee('Set up for what you sell')->assertSee('Parts sales');
         $this->actingAs($this->owner)->post('/pos/manage-features/trade-preset', ['preset' => 'parts_accessories'])->assertRedirect('/pos/manage-features');
         $this->assertSame(['part' => true, 'accessory' => true, 'device' => false], RaTradeLines::enabled($this->shop->id));
         $this->assertSame(['part', 'accessory', 'device'], RaTradeLines::order($this->shop->id));
         $this->assertTrue(\App\Support\RaShopFeatures::allows($this->shop->id, 'retail-repairs'), 'repairs are not touched');
 
         $this->actingAs($this->cashier)->post('/pos/checkout', $this->sale([['product_id' => $this->phone, 'quantity' => 1, 'serial' => '356000000000011']]))
-            ->assertSessionHasErrors(['items' => 'Device sales are switched off in Manage Features (Sample Phone).']);
+            ->assertSessionHasErrors(['items' => 'Device sales are switched off in Plugins (Sample Phone).']);
         $this->assertSame(0, DB::table('ra_sales')->count());
         $this->actingAs($this->cashier)->post('/pos/checkout', $this->sale([['product_id' => $this->screen, 'quantity' => 2, 'serial' => ''], ['product_id' => $this->case, 'quantity' => 1, 'serial' => ''], ['product_id' => $this->service, 'quantity' => 1, 'serial' => '']]))
             ->assertSessionHasNoErrors();
@@ -109,7 +109,7 @@ class RaTradePosTest extends TestCase
 
         $this->actingAs($this->owner)->post('/pos/manage-features/sell-accessories', ['enabled' => 0])->assertRedirect();
         $this->actingAs($this->cashier)->post('/pos/checkout', $this->sale([['product_id' => $this->case, 'quantity' => 1, 'serial' => '']]))
-            ->assertSessionHasErrors(['items' => 'Accessories sales are switched off in Manage Features (Sample Case).']);
+            ->assertSessionHasErrors(['items' => 'Accessories sales are switched off in Plugins (Sample Case).']);
         $this->assertSame(50, $this->qty($this->case));
         $this->assertSame(4000, (int) DB::table('ra_products')->where('id', $this->screen)->value('price_pence'));
 

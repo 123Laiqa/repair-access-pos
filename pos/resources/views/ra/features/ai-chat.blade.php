@@ -4,7 +4,7 @@
 @section('content')
 <h1>POS AI chat</h1>
 <p class="sub">{{ $shopName }} · Feature settings for this shop</p>
-<p><a href="{{ route('ra.features.shop') }}">Manage Features</a></p>
+<p><a href="{{ route('ra.features.shop') }}">Plugins</a></p>
 
 <section class="card" style="max-width:740px">
     <div id="ai-messages" role="log" aria-live="polite" aria-relevant="additions"></div>

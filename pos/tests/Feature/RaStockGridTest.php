@@ -48,11 +48,11 @@ class RaStockGridTest extends TestCase
         $stock = $this->actingAs($owner)->get('/pos/menu/stock')->assertOk()->getContent();
         $this->assertMatchesRegularExpression('~data-stock-catalogue.*href="'.preg_quote(route('ra.catalog2.home'), '~').'">▧ Catalogue management</a>.*href="'.preg_quote(route('ra.catalog2.library'), '~').'">▣ Device types, Brands &amp; Models</a>~s', $stock);
         // Catalogue pages are no longer listed under Settings.
-        $this->actingAs($owner)->get('/pos/menu/settings')->assertOk()->assertDontSee(route('ra.catalog2.library'), false);
-        // Back links: catalogue overview -> Stock; a catalogue page -> the catalogue overview; a settings page -> Settings.
+        $this->actingAs($owner)->get('/pos/manage-features')->assertOk()->assertDontSee('href="'.route('ra.catalog2.library').'" data-pl="page"', false);
+        // Back links: catalogue overview -> Stock; a catalogue page -> the catalogue overview; a settings page -> Plugins.
         $this->actingAs($owner)->get(route('ra.catalog2.home'))->assertOk()->assertSee('data-ra-back href="'.route('ra.starter.section', ['section' => 'stock']).'">← Stock</a>', false);
         $this->actingAs($owner)->get(route('ra.catalog2.library'))->assertOk()->assertSee('data-ra-back href="'.route('ra.catalog2.home').'">← Catalogue Overview</a>', false);
-        $this->actingAs($owner)->get('/pos/branches')->assertOk()->assertSee('data-ra-back href="'.route('ra.starter.section', ['section' => 'settings']).'">← Settings</a>', false);
+        $this->actingAs($owner)->get('/pos/branches')->assertOk()->assertSee('data-ra-back href="'.route('ra.features.shop', ['tab' => 'pages']).'">← Plugins</a>', false);
         $this->actingAs($owner)->get('/pos/inventory/grid')->assertOk()->assertSee('← Inventory</a>', false);
         // Top-level pages have no back link.
         $this->assertStringNotContainsString('data-ra-back', $this->actingAs($owner)->get('/pos')->getContent());

@@ -24,6 +24,6 @@
 <div class="field"><label for="rm-weight">Packed weight in grams</label><input type="number" min="1" max="30000" id="rm-weight" name="weight" value="{{ old('weight') }}" required></div>
 <label><input type="checkbox" name="confirmed" required value="1"> The customer requested delivery to this address. This parcel contains the goods on this receipt and the shop covers postage.</label>
 <p>Your Click &amp; Drop account settings and postage rates apply.</p><button class="btn">Send order to Royal Mail</button></form></section>
-@else<p>Ask your shop owner to connect Royal Mail and refresh the available services in Manage Features.</p>@endif
+@else<p>Ask your shop owner to connect Royal Mail and refresh the available services in Plugins.</p>@endif
 @endif
 @endsection

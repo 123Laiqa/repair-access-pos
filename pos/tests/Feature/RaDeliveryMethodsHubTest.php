@@ -54,7 +54,7 @@ class RaDeliveryMethodsHubTest extends TestCase
         $this->actingAs($this->owner)->post(route('ra.features.preference', 'repair-packaging'), ['enabled' => 0, 'return' => 'delivery-methods'])
             ->assertRedirect(route('ra.hub.delivery'));
         $this->assertFalse(RaShopFeatures::allows($this->shop, 'repair-packaging'));
-        $this->get(route('ra.hub.delivery'))->assertSee('Feature preference saved.')->assertSee('See all features in Manage Features')
+        $this->get(route('ra.hub.delivery'))->assertSee('Feature preference saved.')->assertSee('See all features in Plugins')
             ->assertSee('Switched off. Turn it on to use it.');
         // Without the return marker the old Manage Features redirect is unchanged.
         $this->post(route('ra.features.preference', 'repair-packaging'), ['enabled' => 1])->assertRedirect(route('ra.features.shop'));

@@ -24,7 +24,7 @@ final class RaRetailFeatureGate
             // POS-02 wind-down: with Trade or Corporate switched off, existing jobs stay readable and workable;
             // only starting new work is refused. VAT off keeps viewing, refuses changes (tax keeps applying).
             if ($user->ra_shop_id && self::windDownAllows($feature, $request, $path, (int) $user->ra_shop_id)) return $next($request);
-            abort(403, $feature === 'retail-vat' ? 'VAT controls are switched off in Manage Features. Your saved tax settings still apply.'
+            abort(403, $feature === 'retail-vat' ? 'VAT controls are switched off in Plugins. Your saved tax settings still apply.'
                 : 'This feature is not enabled for your shop.');
         }
         return $next($request);

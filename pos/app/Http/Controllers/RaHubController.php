@@ -67,8 +67,8 @@ class RaHubController extends Controller
         $f = RaShopFeatures::states((int) $u->ra_shop_id);
         $portal = app(RaCrmPortal::class)->configured();
         $cards = [
-            self::card('Buy Parts & Accessories', 'Wholesale parts and accessories from approved suppliers.', 'ra.wholesale.catalogue.browse', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Manage Features'),
-            self::card('Buy Phones', 'Wholesale phones from approved sellers.', 'ra.wholesale.marketplace.home', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Manage Features'),
+            self::card('Buy Parts & Accessories', 'Wholesale parts and accessories from approved suppliers.', 'ra.wholesale.catalogue.browse', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Plugins'),
+            self::card('Buy Phones', 'Wholesale phones from approved sellers.', 'ra.wholesale.marketplace.home', [], $f['retail-wholesale']['enabled'] ? null : 'Wholesale marketplace is switched off in Plugins'),
             self::card('Book Trade Repair', 'Send a repair to an approved trade repair provider.', 'ra.trade.directory', [], ($f['retail-trade']['enabled'] && $u->ra_role === 'owner') ? null : 'Trade repairs are switched off or need the shop owner'),
             ($f['growth-centre']['enabled'] ?? false) && $u->ra_role === 'owner'
                 ? self::card('Website Services', 'Website changes, fixes and SEO, with AI, Human or AI + Human plans.', 'ra.growth', ['tab' => 'website'])
@@ -145,7 +145,7 @@ class RaHubController extends Controller
             $feature = $c['feature'];
             $on = $feature ? ($states[$feature]['enabled'] ?? false) : ($c['needs'] ? ($states[$c['needs']]['enabled'] ?? false) : true);
             $off = null;
-            if (!$on) $off = $feature ? 'Switched off. Turn it on to use it.' : 'Needs your shop website switched on in Manage Features.';
+            if (!$on) $off = $feature ? 'Switched off. Turn it on to use it.' : 'Needs your shop website switched on in Plugins.';
             $cards[] = self::card($c['title'], $c['text'], $c['route'], [], $off) + ['slug' => $slug, 'icon' => $c['icon'],
                 'feature' => $feature, 'on' => $on,
                 // Only the owner switches features, and only ones the plan includes. Core cards have no switch.

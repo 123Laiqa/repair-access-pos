@@ -8,7 +8,7 @@
 <b>Edit your menu</b>
 <ol>
 <li><b>Move a button:</b> drag it up or down by its ⠿ handle (or use ▲ ▼). The new order saves straight away.</li>
-<li><b>Switch a button off:</b> click its toggle. Feature buttons switch that feature off; you can turn it back on in Manage features.</li>
+<li><b>Switch a button off:</b> click its toggle. Feature buttons switch that feature off; you can turn it back on in Plugins.</li>
 </ol>
 <div class="ra-menu-edit-actions"><form method="POST" action="{{ route('ra.menu.reset') }}">@csrf<button type="submit" class="ra-menu-edit-link">Standard order</button></form>
 <button type="button" class="ra-menu-edit-close" id="raMenuEditClose">Close</button></div>
@@ -85,7 +85,7 @@
   });
   list.addEventListener('change', async e => {
     const t = e.target.closest('[data-off]'); if (!t) return;
-    const what = t.dataset.feature ? 'This switches the ' + t.dataset.feature + ' feature off for the whole shop. Turn it back on in Manage features.' : 'This removes it from the menu. Show it again in Manage features.';
+    const what = t.dataset.feature ? 'This switches the ' + t.dataset.feature + ' feature off for the whole shop. Turn it back on in Plugins.' : 'This removes it from the menu. Show it again in Plugins.';
     if (!confirm('Switch "' + t.dataset.name + '" off?\n\n' + what)) { t.checked = true; return; }
     try { const res = await post(offUrl, {key: t.dataset.off}); if (!res.ok) throw 0; t.closest('.ra-menu-row').remove(); }
     catch (_) { t.checked = true; alert('Not saved. Please try again.'); }

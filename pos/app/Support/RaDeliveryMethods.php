@@ -20,7 +20,7 @@ final class RaDeliveryMethods
                 'Collection' => 'Collection is offered only when the whole basket is in stock at one branch. The customer picks that branch at checkout.',
                 'UK delivery' => 'Delivery orders go to the dispatch branch you choose. You set the Royal Mail service, how many items fit one parcel and any postcode areas you don\'t deliver to.',
                 'Who pays' => 'If the customer pays, a postage line is added to their total. If the shop pays, no charge is added and the postage is recorded as a shop cost.',
-                'Before you start' => 'Your shop website needs to be switched on in Manage Features.',
+                'Before you start' => 'Your shop website needs to be switched on in Plugins.',
             ],
         ],
         'repair-options' => [
@@ -31,7 +31,7 @@ final class RaDeliveryMethods
                 'What it does' => 'Controls which ways a customer can get a device to you when they book a repair on your website, and what each costs.',
                 'Options' => 'Besides a shop visit, you can offer repair by post, collection from the customer, or a repair at their address.',
                 'Charges' => 'Add named charges, distance levels, towns and postcode charges. Customers see the charge before they book.',
-                'Before you start' => 'Your shop website needs to be switched on in Manage Features.',
+                'Before you start' => 'Your shop website needs to be switched on in Plugins.',
             ],
         ],
         'royal-mail' => [

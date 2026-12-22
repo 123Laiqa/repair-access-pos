@@ -73,7 +73,7 @@ final class RaTradeLines
         if (!$blocked) return;
         $parts = [];
         foreach ($blocked as $line => $names) {
-            $parts[] = self::NAMES[$line].' '.$what.' are switched off in Manage Features ('.implode(', ', array_slice($names, 0, 3)).(count($names) > 3 ? ' and '.(count($names) - 3).' more' : '').')';
+            $parts[] = self::NAMES[$line].' '.$what.' are switched off in Plugins ('.implode(', ', array_slice($names, 0, 3)).(count($names) > 3 ? ' and '.(count($names) - 3).' more' : '').')';
         }
         throw ValidationException::withMessages([$field => implode('. ', $parts).'.']);
     }

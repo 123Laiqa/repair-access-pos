@@ -40,12 +40,12 @@ class RaMenuEditController extends Controller
         abort_unless(in_array($key, $this->keys($r), true) && RaMenuPrefs::switchable($key), 422);
         if ($feature = RaMenuPrefs::FEATURE[$key] ?? null) {
             $prefs->apply($shop, (int) $r->user()->id, [$feature => false]);
-            $msg = RaMenuPrefs::featureName($key).' is off. Turn it back on in Manage features.';
+            $msg = RaMenuPrefs::featureName($key).' is off. Turn it back on in Plugins.';
         } else {
             $p = RaMenuPrefs::get($shop);
             RaMenuPrefs::put($shop, (int) $r->user()->id, ['hidden' => array_merge($p['hidden'], [$key])]);
             $this->audit($shop, (int) $r->user()->id, 'menu.hidden', ['key' => $key]);
-            $msg = 'Removed from the menu. Show it again in Manage features.';
+            $msg = 'Removed from the menu. Show it again in Plugins.';
         }
         return $r->expectsJson() ? response()->json(['ok' => true, 'message' => $msg]) : back()->with('message', $msg);
     }
