@@ -62,7 +62,7 @@ class MobileStaffExtraController extends Controller
     {
         $days = (int) ($r->validate(['days' => 'sometimes|integer|between:7,365'])['days'] ?? 60);
         $until = now()->addDays($days)->toDateString();
-        $due = fn ($s) => $s->whereNotNull('renews_on')->where('renews_on', '<=', $until)->whereIn('status', ['active', 'pending', 'paused']);
+        $due = fn ($s) => $s->whereNotNull('renews_on')->where('renews_on', '<=', $until)->whereIn('status', ['active', 'paused']);
         $clients = Client::query()->visibleTo($r->user())->whereHas('services', $due)->with(['services' => $due])->limit(200)->get();
         $rows = [];
         foreach ($clients as $c) foreach ($c->services as $s) {

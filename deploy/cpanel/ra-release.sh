@@ -527,7 +527,7 @@ crmmobile)
   chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
   echo "backup: $B ($(du -sh "$B" | cut -f1))"
   BEFORE=$(caches "$C")
-  undo() { (cd "$C" && tar xzf "$B/code.tgz" routes); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were"; exit 1; }
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" routes app/Http/Controllers/Api); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were"; exit 1; }
   "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
   (cd "$C" && "$PHP" artisan migrate --force --no-ansi --path="$M") || undo "migration failed"
   recache "$C" "$BEFORE"
