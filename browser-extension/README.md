@@ -6,9 +6,13 @@ the customer's current Chrome tab, only with the customer's permission.
 - The helper starts a session in the POS (Customer Services → Browser assist, or Super Admin → Browser assist) and
   reads the one-time code to the customer.
 - The customer types the code in this extension. Connecting shares nothing.
-- The customer ticks **see** and, separately, **control**. Control needs see. Unticking, the red banner's
-  "Stop sharing" button or **End session** takes it back at once, and queued actions are refused.
-- Pages with password, card or one-time-code fields are never sent as pictures; those fields are never read or typed into.
+- The customer ticks **see**: only the tab they are on is shared, and it stops when they look at another tab or close it.
+- **Control** is separate. The helper clicks on the picture; the customer presses Allow or No for each step, on the page or in
+  the pop-up. They can untick "Ask me before every step", but saving, paying, sending, deleting and pressing Enter always ask.
+- **Share my whole screen** is a third permission, for looking only, with Pause and Stop. Chrome's own box picks the screen.
+- "Stop sharing" on the red bar, or **End session**, takes everything back at once; waiting steps are refused.
+- Pages showing password, card or one-time-code boxes are never sent as pictures; those boxes are never read, clicked or
+  typed into. Passwords typed in programs outside Chrome can't be detected: the page tells the customer to press Pause first.
 - The server checks every permission when an action is queued and again when it is delivered; the extension checks again.
 
 Server side: `pos/app/Services/RaBrowserAssist.php`, routes in `pos/routes/ra_browser_assist.php`, switch `RA_BROWSER_ASSIST`

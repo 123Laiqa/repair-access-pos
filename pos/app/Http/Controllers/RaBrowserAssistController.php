@@ -55,7 +55,7 @@ class RaBrowserAssistController extends Controller
     {
         $s = $this->ba->forHelper($this->helper($r), $id);
         return response()->json(['status' => $s->status, 'can_view' => $s->can_view, 'can_control' => $s->can_control,
-            'frame' => $this->ba->frame($s), 'commands' => $this->ba->log($s->id)[0]->take(10)->map(fn ($c) => [
+            'can_screen' => $s->can_screen, 'frame' => $this->ba->frame($s), 'screen' => $this->ba->frame($s, 'screen'), 'commands' => $this->ba->log($s->id)[0]->take(10)->map(fn ($c) => [
                 'id' => $c->id, 'kind' => $c->kind, 'status' => $c->status, 'by_ai' => (bool) $c->by_ai,
                 'result' => $c->result !== null ? mb_substr($c->result, 0, 400) : null])->values()])
             ->header('Cache-Control', 'no-store');
@@ -67,9 +67,9 @@ class RaBrowserAssistController extends Controller
         $s = $this->ba->forHelper($u, $id);
         abort_if($s->controller === 'ai', 403, 'This session is driven by the Repair Agent.');
         $d = $r->validate(['kind' => 'required|string|max:20', 'url' => 'nullable|string|max:2000', 'selector' => 'nullable|string|max:300',
-            'text' => 'nullable|string|max:500', 'dy' => 'nullable|integer', 'key' => 'nullable|string|max:20', 'x' => 'nullable|integer', 'y' => 'nullable|integer']);
+            'text' => 'nullable|string|max:500', 'dy' => 'nullable|integer', 'key' => 'nullable|string|max:20', 'x' => 'nullable|integer', 'y' => 'nullable|integer', 'fx' => 'nullable|numeric|between:0,1', 'fy' => 'nullable|numeric|between:0,1']);
         $this->ba->queue($s, $u, false, $d['kind'], $d);
-        return back()->with('status', 'Sent to the customer\'s browser.');
+        return $r->expectsJson() ? response()->json(['ok' => true]) : back()->with('status', 'Sent to the customer\'s browser.');
     }
 
     public function end(Request $r, int $id)

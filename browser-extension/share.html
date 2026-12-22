@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Share my whole screen</title><link rel="stylesheet" href="popup.css"></head>
+<body class="wide">
+<h1>Share my whole screen</h1>
+<p id="intro">Your helper will <b>see everything on the screen or window you pick</b>. They can't click or type outside the shared tab.</p>
+<p class="note"><b>Before you type a password outside Chrome, press Pause.</b> Password boxes on websites hide the picture by themselves.</p>
+<button id="start">Choose what to share</button>
+<button id="pause" hidden>Pause</button>
+<button id="stop" class="danger" hidden>Stop sharing my screen</button>
+<p id="status" role="status"></p>
+<video id="video" muted hidden></video>
+<p id="error" role="alert"></p>
+<script src="share.js" type="module"></script>
+</body></html>
