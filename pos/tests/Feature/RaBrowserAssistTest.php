@@ -171,4 +171,31 @@ class RaBrowserAssistTest extends TestCase
         $this->actingAs($this->user('super_admin'))->post('/admin/browser-assist/settings', ['shops_enabled' => 0])->assertSessionHasNoErrors();
         $this->actingAs($owner)->get('/pos/browser-assist')->assertForbidden();
     }
+
+    public function test_the_whole_screen_needs_its_own_permission_and_private_pages_clear_the_picture(): void
+    {
+        $admin = $this->user('super_admin');
+        [$id, $code] = $this->start($admin);
+        $token = $this->pair($code);
+        $h = $this->dev($token);
+        $frame = '/api/v1/browser-assist/frame';
+        $this->postJson('/api/v1/browser-assist/consent', ['view' => true, 'control' => false], $h)->assertJsonPath('session.can_screen', false);
+        $this->postJson($frame, ['image' => self::IMG, 'source' => 'screen'], $h)->assertStatus(422);
+        $this->postJson('/api/v1/browser-assist/consent', ['view' => true, 'control' => true, 'screen' => true], $h)->assertJsonPath('session.can_screen', true);
+        $this->postJson($frame, ['image' => self::IMG, 'source' => 'screen'], $h)->assertNoContent();
+        $this->postJson($frame, ['image' => self::IMG], $h)->assertNoContent();
+        $this->actingAs($admin)->getJson("/admin/browser-assist/$id/state")->assertJsonPath('screen.image', self::IMG)->assertJsonPath('frame.image', self::IMG);
+        // A password box appears: the last picture goes at once and the helper is told why.
+        $this->postJson($frame, ['note' => 'private'], $h)->assertNoContent();
+        $this->actingAs($admin)->getJson("/admin/browser-assist/$id/state")->assertJsonPath('frame.image', null)->assertJsonPath('frame.note', 'private');
+        // Clicking on the picture and typing into the box that was clicked.
+        $this->actingAs($admin)->postJson("/admin/browser-assist/$id/command", ['kind' => 'click', 'fx' => 0.5, 'fy' => 0.25])->assertOk();
+        $this->actingAs($admin)->postJson("/admin/browser-assist/$id/command", ['kind' => 'type', 'text' => 'customers'])->assertOk();
+        $this->actingAs($admin)->postJson("/admin/browser-assist/$id/command", ['kind' => 'click', 'fx' => 3, 'fy' => 0])->assertStatus(422);
+        $this->assertEquals(['fx' => 0.5, 'fy' => 0.25], $this->getJson('/api/v1/browser-assist/commands', $h)->json('commands.0.payload'));
+        // One stop takes back everything.
+        $this->postJson('/api/v1/browser-assist/consent', ['view' => false, 'control' => true, 'screen' => true], $h)->assertJsonPath('session.can_screen', false)->assertJsonPath('session.can_control', false);
+        $this->actingAs($admin)->getJson("/admin/browser-assist/$id/state")->assertJsonPath('screen', null)->assertJsonPath('frame', null);
+        $this->assertSame(1, DB::table('ra_browser_assist_events')->where('action', 'screen_stopped')->count());
+    }
 }

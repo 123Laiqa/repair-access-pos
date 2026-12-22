@@ -23,7 +23,7 @@ class RaBrowserAssist
 
     public static function available(): bool
     {
-        return (bool) config('ra_browser_assist.enabled') && Schema::hasTable('ra_browser_assist_sessions');
+        return (bool) config('ra_browser_assist.enabled') && Schema::hasColumn('ra_browser_assist_sessions', 'screen_allowed_at');
     }
 
     /** The saved Super Admin choice wins; until one is saved, shops follow RA_BROWSER_ASSIST_SHOPS. */
@@ -121,13 +121,14 @@ class RaBrowserAssist
             || ($s->status === 'paired' && $s->expires_at && $now->greaterThan($s->expires_at));
         if ($expired) {
             DB::table('ra_browser_assist_sessions')->where('id', $s->id)->update(['status' => 'expired', 'pair_code_hash' => null,
-                'view_allowed_at' => null, 'control_allowed_at' => null, 'ended_at' => $now, 'ended_by' => 'timeout', 'updated_at' => $now]);
+                'view_allowed_at' => null, 'control_allowed_at' => null, 'screen_allowed_at' => null, 'ended_at' => $now, 'ended_by' => 'timeout', 'updated_at' => $now]);
             $this->closeQueue($s->id, 'session ended');
-            Cache::forget($this->frameKey($s->id));
+            $this->forgetFrames($s->id);
             $s = DB::table('ra_browser_assist_sessions')->where('id', $s->id)->first();
         }
         $s->can_view = $s->status === 'paired' && $s->view_allowed_at !== null;
         $s->can_control = $s->can_view && $s->control_allowed_at !== null;
+        $s->can_screen = $s->can_view && $s->screen_allowed_at !== null;
         return $s;
     }
 
@@ -162,35 +163,45 @@ class RaBrowserAssist
         return $s;
     }
 
-    /** The customer gives or takes back permission. Control needs view; taking view back also takes control back. */
-    public function consent(object $s, bool $view, bool $control): object
+    /** The customer gives or takes back permission. Control and whole screen need view; taking view back takes all of it back. */
+    public function consent(object $s, bool $view, bool $control, bool $screen = false): object
     {
         abort_unless($s->status === 'paired', 410);
         $control = $view && $control;
+        $screen = $view && $screen;
         $now = now();
         DB::table('ra_browser_assist_sessions')->where('id', $s->id)->update([
             'view_allowed_at' => $view ? ($s->view_allowed_at ?? $now) : null,
-            'control_allowed_at' => $control ? ($s->control_allowed_at ?? $now) : null, 'updated_at' => $now]);
+            'control_allowed_at' => $control ? ($s->control_allowed_at ?? $now) : null,
+            'screen_allowed_at' => $screen ? ($s->screen_allowed_at ?? $now) : null, 'updated_at' => $now]);
         if ($view !== $s->can_view) $this->event($s->id, 'customer', null, $view ? 'view_allowed' : 'view_stopped');
         if ($control !== $s->can_control) $this->event($s->id, 'customer', null, $control ? 'control_allowed' : 'control_stopped');
-        if (!$view) Cache::forget($this->frameKey($s->id));
+        if ($screen !== $s->can_screen) $this->event($s->id, 'customer', null, $screen ? 'screen_allowed' : 'screen_stopped');
+        if (!$view) $this->forgetFrames($s->id);
+        if (!$screen) Cache::forget($this->frameKey($s->id, 'screen'));
         if (!$control) $this->closeQueue($s->id, 'The customer has not allowed control.', $this->controlKinds());
         if (!$view) $this->closeQueue($s->id, 'The customer has not allowed view.');
         return $this->find($s->id);
     }
 
-    public function storeFrame(object $s, string $image): void
+    /** @param string $source 'tab' or 'screen'. A note (why there is no picture) replaces the last picture at once. */
+    public function storeFrame(object $s, string $image, string $source = 'tab', ?string $note = null): void
     {
-        if (!$s->can_view) throw ValidationException::withMessages(['image' => 'View is not allowed.']);
+        $allowed = $source === 'screen' ? $s->can_screen : $s->can_view;
+        if ($allowed && $note !== null) {
+            Cache::put($this->frameKey($s->id, $source), ['image' => null, 'note' => $note, 'at' => now()->toIso8601String()], (int) config('ra_browser_assist.frame_seconds'));
+            return;
+        }
+        if (!$allowed) throw ValidationException::withMessages(['image' => 'View is not allowed.']);
         if (strlen($image) > (int) config('ra_browser_assist.frame_max_bytes') || !preg_match('#^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$#', $image)) {
             throw ValidationException::withMessages(['image' => 'The frame must be a JPEG, PNG or WebP image under the size limit.']);
         }
-        Cache::put($this->frameKey($s->id), ['image' => $image, 'at' => now()->toIso8601String()], (int) config('ra_browser_assist.frame_seconds'));
+        Cache::put($this->frameKey($s->id, $source), ['image' => $image, 'at' => now()->toIso8601String()], (int) config('ra_browser_assist.frame_seconds'));
     }
 
-    public function frame(object $s): ?array
+    public function frame(object $s, string $source = 'tab'): ?array
     {
-        return $s->can_view ? Cache::get($this->frameKey($s->id)) : null;
+        return ($source === 'screen' ? $s->can_screen : $s->can_view) ? Cache::get($this->frameKey($s->id, $source)) : null;
     }
 
     /** Hands queued commands to the extension, re-checking permission at delivery. */
@@ -241,10 +252,15 @@ class RaBrowserAssist
                 return ['url' => $url];
             case 'click':
                 if ($selector() !== '') return ['selector' => $selector()];
+                // A click on the picture: how far across and down the page it was, 0 to 1.
+                if (isset($in['fx'], $in['fy']) && is_numeric($in['fx']) && is_numeric($in['fy'])) {
+                    return ['fx' => round(max(0, min(1, (float) $in['fx'])), 4), 'fy' => round(max(0, min(1, (float) $in['fy'])), 4)];
+                }
                 if (isset($in['x'], $in['y']) && is_numeric($in['x']) && is_numeric($in['y'])) return ['x' => (int) $in['x'], 'y' => (int) $in['y']];
                 $bad('Give a selector or a position to click.');
             case 'type':
-                if ($selector() === '') $bad('Give the selector of the field to type into.');
+                if ((string) ($in['text'] ?? '') === '') $bad('Enter the text to type.');
+                // No selector: the field that was clicked last.
                 return ['selector' => $selector(), 'text' => Str::limit((string) ($in['text'] ?? ''), 500, '')];
             case 'scroll':
                 return ['dy' => max(-5000, min(5000, (int) ($in['dy'] ?? 600)))];
@@ -261,9 +277,9 @@ class RaBrowserAssist
     {
         if (!in_array($s->status, ['waiting', 'paired'], true)) return;
         DB::table('ra_browser_assist_sessions')->where('id', $s->id)->update(['status' => 'ended', 'pair_code_hash' => null,
-            'view_allowed_at' => null, 'control_allowed_at' => null, 'ended_at' => now(), 'ended_by' => $by, 'updated_at' => now()]);
+            'view_allowed_at' => null, 'control_allowed_at' => null, 'screen_allowed_at' => null, 'ended_at' => now(), 'ended_by' => $by, 'updated_at' => now()]);
         $this->closeQueue($s->id, 'session ended');
-        Cache::forget($this->frameKey($s->id));
+        $this->forgetFrames($s->id);
         $this->event($s->id, $by, $userId, 'ended');
     }
 
@@ -281,7 +297,12 @@ class RaBrowserAssist
         $q->update(['status' => 'refused', 'result' => $why, 'updated_at' => now()]);
     }
 
-    private function frameKey(int $id): string { return 'ra-browser-assist-frame-' . $id; }
+    private function frameKey(int $id, string $source = 'tab'): string { return 'ra-browser-assist-frame-' . $id . ($source === 'screen' ? '-screen' : ''); }
+
+    private function forgetFrames(int $id): void
+    {
+        foreach (['tab', 'screen'] as $source) Cache::forget($this->frameKey($id, $source));
+    }
 
     private function event(int $sessionId, string $actor, ?int $userId, string $action): void
     {

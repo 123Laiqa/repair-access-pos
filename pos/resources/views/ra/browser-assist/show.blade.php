@@ -13,25 +13,29 @@
 <p class="tiny">They open the Repair Access extension in Chrome and type it. The code is shown only once and expires in {{ config('ra_browser_assist.code_minutes') }} minutes.</p></div>
 @endif
 
-<div class="card" data-ba data-state-url="{{ route($rn.'.state', $s->id) }}">
-    <p role="status"><b data-ba-status>{{ ucfirst($s->status) }}</b> · <span data-ba-consent>{{ $s->can_control ? 'Customer allows view and control' : ($s->can_view ? 'Customer allows view only' : 'Customer has not allowed anything yet') }}</span></p>
-    <div style="border:1px solid #ddd;border-radius:8px;min-height:200px;background:#fafafa;display:flex;align-items:center;justify-content:center">
-        <img data-ba-frame alt="The customer's browser tab" style="max-width:100%;display:none"><span data-ba-empty class="tiny">No picture: the customer has not allowed view, or nothing has arrived yet.</span>
+<style>
+.ba-pic{border:1px solid #ddd;border-radius:8px;min-height:200px;background:#fafafa;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ba-pic img{max-width:100%;display:none}.ba-pic.can img{cursor:crosshair}
+.ba-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.ba-bar input{flex:1 1 220px;min-width:0}
+</style>
+<div class="card" data-ba data-state-url="{{ route($rn.'.state', $s->id) }}" data-command-url="{{ $s->controller === 'staff' ? route($rn.'.command', $s->id) : '' }}" data-token="{{ csrf_token() }}">
+    <p role="status"><b data-ba-status>{{ ucfirst($s->status) }}</b> · <span data-ba-consent></span></p>
+    <div class="ba-pic" data-ba-pic="frame"><img alt="The customer's browser tab"><span class="tiny">Nothing to see yet.</span></div>
+@if($s->controller === 'staff')
+    <div data-ba-controls hidden>
+        <p class="tiny">Click on the picture to click in their tab. The customer may be asked to allow each step, so it can take a moment.</p>
+        <form class="ba-bar" data-ba-form="type"><input name="text" maxlength="500" placeholder="Type into the box you clicked" aria-label="Text to type"><button class="btn">Type</button></form>
+        <form class="ba-bar" data-ba-form="navigate"><input name="url" type="url" placeholder="https://" aria-label="Address to open"><button class="btn light">Open</button></form>
+        <div class="ba-bar">
+            <button type="button" class="btn light" data-ba-send='{"kind":"scroll","dy":-600}'>Scroll up</button><button type="button" class="btn light" data-ba-send='{"kind":"scroll","dy":600}'>Scroll down</button>
+            <button type="button" class="btn light" data-ba-send='{"kind":"key","key":"Enter"}'>Enter</button><button type="button" class="btn light" data-ba-send='{"kind":"back"}'>Back</button>
+        </div>
     </div>
-</div>
-
-@if($s->controller === 'staff' && $s->status === 'paired')
-<div class="card"><h2>Actions</h2><p class="tiny">"Read page" needs view. Everything else needs the customer to allow control. Password and card fields are never read or typed into.</p>
-<form method="POST" action="{{ route($rn.'.command', $s->id) }}" class="form-grid">@csrf
-    <label>Action<select name="kind"><option value="read_page">Read page text</option><option value="navigate">Open address</option><option value="click">Click</option><option value="type">Type</option><option value="scroll">Scroll</option><option value="key">Press key</option><option value="back">Back</option></select></label>
-    <label>Address (open)<input name="url" placeholder="https://"></label>
-    <label>Field or button (CSS selector)<input name="selector" maxlength="300"></label>
-    <label>Text (type)<input name="text" maxlength="500"></label>
-    <label>Scroll by (pixels)<input type="number" name="dy" value="600"></label>
-    <label>Key<select name="key"><option>Enter</option><option>Tab</option><option>Escape</option><option>ArrowDown</option><option>ArrowUp</option></select></label>
-    <div><button class="btn" type="submit">Send</button></div>
-</form></div>
+    <p class="tiny" role="status" data-ba-last></p>
 @endif
+    <div data-ba-screen hidden><h2>Their whole screen</h2><p class="tiny">To look at only. You can click only in the shared tab above.</p>
+    <div class="ba-pic" data-ba-pic="screen"><img alt="The customer's whole screen"><span class="tiny">Nothing to see yet.</span></div></div>
+</div>
 
 <div class="card"><h2>Log</h2><p class="tiny">Who did what and when. Screen pictures are never stored.</p><div class="table-wrap"><table><thead><tr><th>Time</th><th>Event</th><th>By</th></tr></thead><tbody>
 @foreach($commands->concat($events)->sortByDesc('created_at') as $row)
@@ -43,13 +47,40 @@
 <script>
 (function () {
     var box = document.querySelector('[data-ba]'); if (!box) return;
-    var img = box.querySelector('[data-ba-frame]'), empty = box.querySelector('[data-ba-empty]');
+    var controls = box.querySelector('[data-ba-controls]'), last = box.querySelector('[data-ba-last]'), can = false;
+    var notes = {'private': 'Hidden: a password, card or code box is on their page.', other_tab: 'They are looking at another tab, which is not shared.', paused: 'They paused sharing.', not_web: 'This page can\'t be shared.'};
+    var states = {queued: 'on its way', sent: 'waiting for the customer', done: 'done', failed: 'not done', refused: 'refused'};
+    function say(t) { if (last) last.textContent = t; }
+    function pic(name, f) {
+        var p = box.querySelector('[data-ba-pic="' + name + '"]'), img = p.querySelector('img'), on = !!(f && f.image);
+        img.style.display = on ? 'block' : 'none'; p.querySelector('span').style.display = on ? 'none' : '';
+        if (on) img.src = f.image; else { img.removeAttribute('src'); p.querySelector('span').textContent = f && f.note ? notes[f.note] || '' : 'Nothing to see yet.'; }
+        p.classList.toggle('can', on && can && name === 'frame');
+    }
+    function send(d) {
+        if (!can || !box.dataset.commandUrl) return;
+        say('Sending…');
+        fetch(box.dataset.commandUrl, {method: 'POST', credentials: 'same-origin', headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': box.dataset.token}, body: JSON.stringify(d)})
+            .then(function (r) { return r.json().then(function (j) { say(r.ok ? 'Sent.' : j.message || 'That did not work.'); }); }).catch(function () { say('That did not send. Try again.'); });
+    }
+    box.querySelector('[data-ba-pic="frame"] img').addEventListener('click', function (e) {
+        var r = this.getBoundingClientRect();
+        send({kind: 'click', fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height});
+    });
+    box.querySelectorAll('[data-ba-send]').forEach(function (b) { b.addEventListener('click', function () { send(JSON.parse(b.dataset.baSend)); }); });
+    box.querySelectorAll('[data-ba-form]').forEach(function (f) { f.addEventListener('submit', function (e) {
+        e.preventDefault(); var i = f.querySelector('input'), d = {kind: f.dataset.baForm}; if (!i.value) return; d[i.name] = i.value; send(d); i.value = '';
+    }); });
     function tick() {
         fetch(box.dataset.stateUrl, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
             if (!d) return;
+            can = d.can_control;
             box.querySelector('[data-ba-status]').textContent = d.status.charAt(0).toUpperCase() + d.status.slice(1);
-            box.querySelector('[data-ba-consent]').textContent = d.can_control ? 'Customer allows view and control' : (d.can_view ? 'Customer allows view only' : 'Customer has not allowed anything yet');
-            if (d.frame && d.frame.image) { img.src = d.frame.image; img.style.display = ''; empty.style.display = 'none'; } else { img.style.display = 'none'; empty.style.display = ''; }
+            box.querySelector('[data-ba-consent]').textContent = d.can_control ? 'You can see and control the shared tab' : (d.can_view ? 'You can see the shared tab' : 'The customer has not allowed anything yet');
+            if (controls) controls.hidden = !can;
+            box.querySelector('[data-ba-screen]').hidden = !d.can_screen;
+            pic('frame', d.frame); pic('screen', d.screen);
+            if (d.commands[0]) say('Last step: ' + d.commands[0].kind.replace('_', ' ') + ', ' + (states[d.commands[0].status] || d.commands[0].status) + (d.commands[0].status === 'failed' || d.commands[0].status === 'refused' ? ': ' + (d.commands[0].result || '') : ''));
             if (d.status === 'waiting' || d.status === 'paired') setTimeout(tick, 2000);
         }).catch(function () { setTimeout(tick, 5000); });
     }

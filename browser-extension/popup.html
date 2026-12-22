@@ -10,11 +10,17 @@
 </section>
 <section id="session" hidden>
   <p id="who"></p>
-  <p id="ai" class="note" hidden>This helper is the Repair Agent, an AI. It can only do what you allow below, and every action is listed here.</p>
+  <p id="ai" class="note" hidden>This helper is an AI. It can only do what you allow below, and every step is listed here.</p>
+  <div id="ask" class="ask" role="alertdialog" hidden><p id="ask-text"></p><button id="yes" class="ok">Allow</button><button id="no">No</button></div>
+  <button id="stop" class="danger" hidden>Stop sharing now</button>
   <label class="switch"><input type="checkbox" id="view"> Let them <b>see</b> this tab</label>
-  <label class="switch"><input type="checkbox" id="control"> Let them <b>control</b> this tab (click, type, open pages)</label>
-  <p class="note">Pages with password or card fields are never shown to them, and they can't type into those fields.</p>
-  <button id="end" class="danger">End session</button>
+  <p id="tab" class="note" hidden></p>
+  <button id="other" class="plain" hidden>Share the tab I'm on instead</button>
+  <label class="switch"><input type="checkbox" id="control"> Let them <b>control</b> this tab</label>
+  <label class="switch"><input type="checkbox" id="each"> Ask me before every step</label>
+  <button id="screen" class="plain">Share my whole screen</button>
+  <p class="note">You type your own passwords. Pages with password, card or code boxes are hidden from them, and they can't type into those boxes.</p>
+  <button id="end">End session</button>
   <h2>What happened</h2><ul id="log"></ul>
 </section>
 <p id="error" role="alert"></p>

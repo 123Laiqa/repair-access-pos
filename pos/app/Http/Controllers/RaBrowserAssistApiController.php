@@ -27,7 +27,7 @@ class RaBrowserAssistApiController extends Controller
     private function describe(object $s): array
     {
         $shop = $s->ra_shop_id ? DB::table('ra_shops')->where('id', $s->ra_shop_id)->value('name') : null;
-        return ['status' => $s->status, 'can_view' => $s->can_view, 'can_control' => $s->can_control,
+        return ['status' => $s->status, 'can_view' => $s->can_view, 'can_control' => $s->can_control, 'can_screen' => $s->can_screen,
             'helper' => $s->controller === 'ai' ? 'Repair Agent (AI)' : (DB::table('users')->where('id', $s->created_by)->value('name') ?: 'Support'),
             'organisation' => $shop ?: 'Soft Access support', 'ai' => $s->controller === 'ai', 'reason' => $s->label,
             'expires_at' => $s->expires_at ? \Illuminate\Support\Carbon::parse($s->expires_at)->toIso8601String() : null];
@@ -49,14 +49,15 @@ class RaBrowserAssistApiController extends Controller
     public function consent(Request $r)
     {
         $s = $this->device($r);
-        $d = $r->validate(['view' => 'required|boolean', 'control' => 'required|boolean']);
-        return response()->json(['session' => $this->describe($this->ba->consent($s, (bool) $d['view'], (bool) $d['control']))]);
+        $d = $r->validate(['view' => 'required|boolean', 'control' => 'required|boolean', 'screen' => 'nullable|boolean']);
+        return response()->json(['session' => $this->describe($this->ba->consent($s, (bool) $d['view'], (bool) $d['control'], (bool) ($d['screen'] ?? false)))]);
     }
 
     public function frame(Request $r)
     {
         $s = $this->device($r);
-        $this->ba->storeFrame($s, (string) $r->input('image', ''));
+        $d = $r->validate(['source' => 'nullable|in:tab,screen', 'note' => 'nullable|in:private,other_tab,paused,not_web']);
+        $this->ba->storeFrame($s, (string) $r->input('image', ''), $d['source'] ?? 'tab', $d['note'] ?? null);
         return response()->noContent();
     }
 
@@ -96,7 +97,7 @@ class RaBrowserAssistApiController extends Controller
     public function aiState(Request $r, int $id)
     {
         $s = $this->ai($r, $id);
-        return response()->json(['session' => $this->describe($s), 'frame' => $this->ba->frame($s),
+        return response()->json(['session' => $this->describe($s), 'frame' => $this->ba->frame($s), 'screen' => $this->ba->frame($s, 'screen'),
             'commands' => $this->ba->log($s->id)[0]->take(10)->map(fn ($c) => ['id' => $c->id, 'kind' => $c->kind, 'status' => $c->status, 'result' => $c->result])->values()]);
     }
 
@@ -104,7 +105,7 @@ class RaBrowserAssistApiController extends Controller
     {
         $s = $this->ai($r, $id);
         $d = $r->validate(['kind' => 'required|string|max:20', 'url' => 'nullable|string|max:2000', 'selector' => 'nullable|string|max:300',
-            'text' => 'nullable|string|max:500', 'dy' => 'nullable|integer', 'key' => 'nullable|string|max:20', 'x' => 'nullable|integer', 'y' => 'nullable|integer']);
+            'text' => 'nullable|string|max:500', 'dy' => 'nullable|integer', 'key' => 'nullable|string|max:20', 'x' => 'nullable|integer', 'y' => 'nullable|integer', 'fx' => 'nullable|numeric|between:0,1', 'fy' => 'nullable|numeric|between:0,1']);
         $c = $this->ba->queue($s, null, true, $d['kind'], $d);
         return response()->json(['id' => $c->id, 'status' => $c->status], 201);
     }
