@@ -555,6 +555,7 @@ class RaFinancialController extends Controller
      abort_unless((int)$ref->quantity===1,409);
      $serial=DB::table('ra_serial_units')->where('id',$line->ra_serial_unit_id)->where('ra_shop_id',$shop)->where('ra_branch_id',$ref->ra_branch_id)->where('ra_sale_id',$sale->id)->lockForUpdate()->first();
      abort_unless($serial && $serial->status==='sold',409,'Serialized unit not eligible for restock.');
+     abort_if(\App\Services\RaDamagedStock::holdsSerial($shop,$serial->serial),409,'This unit is on the damaged stock list, so it cannot go back on sale.');
      DB::table('ra_serial_units')->where('id',$serial->id)->update(['status'=>'in_stock','ra_sale_id'=>null,'updated_at'=>now()]);
     }
     DB::table('ra_stocks')->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$ref->ra_branch_id,'ra_product_id'=>$line->ra_product_id,'quantity'=>0,'created_at'=>now(),'updated_at'=>now()]);
@@ -564,6 +565,7 @@ class RaFinancialController extends Controller
    }
    DB::table('ra_return_inspections')->insert(['ra_shop_id'=>$shop,'ra_sale_return_line_id'=>$id,'inspected_by'=>$r->user()->id,'disposition'=>$data['disposition'],'condition'=>$data['condition'],'notes'=>$data['notes']??null,'created_at'=>now(),'updated_at'=>now()]);
    DB::table('ra_sale_return_lines')->where('id',$id)->update(['restock'=>$data['disposition']==='restock','condition'=>$data['condition'],'updated_at'=>now()]);
+   if($data['disposition']!=='restock')app(\App\Services\RaDamagedStock::class)->fromReturn($r->user(),$shop,$id,(int)$ref->ra_branch_id,(int)$sale->id,$line,(int)$ref->quantity,$data['condition'],$data['notes']??null);
    $this->audit($r,$shop,'sale_return.inspected',['return_line_id'=>$id,'disposition'=>$data['disposition']]);
    return ['return_line_id'=>$id,'disposition'=>$data['disposition']];
   },3));

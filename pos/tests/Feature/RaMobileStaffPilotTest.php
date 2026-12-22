@@ -165,4 +165,27 @@ class RaMobileStaffPilotTest extends TestCase
         $o = $this->signIn($this->owner); $this->choose($o, $this->back);
         $this->api($o)->getJson('/api/v1/staff/stock?q=CASE-1')->assertJsonPath('products.0.branch_quantity', 9)->assertJsonPath('products.0.cost_pence', 300);
     }
+
+    public function test_damaged_stock_can_be_logged_and_listed_from_the_phone_when_the_shop_has_it_on(): void
+    {
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->shop->id, 'sku' => 'SCR-9', 'name' => 'Sample screen', 'price_pence' => 100, 'cost_pence' => 50, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->front->id, 'ra_product_id' => $p, 'quantity' => 4, 'created_at' => now(), 'updated_at' => now()]);
+        $supplier = DB::table('ra_po_suppliers')->insertGetId(['ra_shop_id' => $this->shop->id, 'name' => 'Sample Parts Ltd', 'created_at' => now(), 'updated_at' => now()]);
+        $token = $this->signIn($this->cashier);
+        $body = ['product_id' => $p, 'quantity' => 1, 'kind' => 'faulty', 'source' => 'customer', 'supplier_id' => $supplier, 'request_key' => (string) \Illuminate\Support\Str::uuid()];
+        $this->api($token)->getJson('/api/v1/staff/damaged-stock')->assertForbidden()->assertJsonPath('error', 'feature_off');
+        $this->api($token)->postJson('/api/v1/staff/damaged-stock', $body)->assertForbidden();
+        DB::table('ra_feature_preferences')->insert(['ra_shop_id' => $this->shop->id, 'feature' => 'damaged-stock', 'enabled' => 1]);
+
+        $this->assertContains('damaged-stock', $this->api($token)->getJson('/api/v1/staff/context')->json('features'));
+        $this->api($token)->postJson('/api/v1/staff/damaged-stock', $body)->assertCreated();
+        $this->api($token)->postJson('/api/v1/staff/damaged-stock', $body)->assertCreated(); // sent again after a lost signal
+        $this->api($token)->getJson('/api/v1/staff/damaged-stock?product_id='.$p)->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('items.0.supplier', 'Sample Parts Ltd')
+            ->assertJsonPath('suggested_supplier_id', $supplier)->assertJsonPath('can_remove_from_shelf', false);
+        // The branch always comes from the phone's session, and a cashier can't take items off the shelf.
+        $this->api($token)->postJson('/api/v1/staff/damaged-stock', ['branch_id' => $this->back->id, 'request_key' => (string) \Illuminate\Support\Str::uuid()] + $body)->assertCreated();
+        $this->assertSame(0, DB::table('ra_damaged_stock')->where('ra_branch_id', $this->back->id)->count());
+        $this->api($token)->postJson('/api/v1/staff/damaged-stock', ['source' => 'shelf', 'request_key' => (string) \Illuminate\Support\Str::uuid()] + $body)->assertStatus(422);
+        $this->assertSame(4, (int) DB::table('ra_stocks')->where('ra_product_id', $p)->value('quantity'));
+    }
 }

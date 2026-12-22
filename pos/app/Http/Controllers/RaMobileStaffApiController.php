@@ -140,6 +140,29 @@ class RaMobileStaffApiController extends Controller
         return $this->json(['products' => app(\App\Services\RaMobileStaffPilot::class)->stock($u, $branch, $d['q'])]);
     }
 
+    /** Damaged and expired stock: the list for this branch, and the suppliers to choose from. Same rules as the web page. */
+    public function damagedStock(Request $r)
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return $error;
+        $svc = app(\App\Services\RaDamagedStock::class);
+        if (!$svc->on((int) $u->ra_shop_id)) return $this->json(['error' => 'feature_off', 'message' => 'Damaged stock is switched off for this shop.'], 403);
+        $d = $r->validate(['product_id' => 'nullable|integer|min:1']);
+        return $this->json(['items' => $svc->forApp($u, (int) $branch), 'suppliers' => $svc->suppliers((int) $u->ra_shop_id)->map(fn ($s) => ['id' => (int) $s->id, 'name' => $s->name])->values(),
+            'suggested_supplier_id' => isset($d['product_id']) ? $svc->suggestSupplier((int) $u->ra_shop_id, (int) $d['product_id']) : null,
+            'can_remove_from_shelf' => in_array($u->ra_role, \App\Services\RaDamagedStock::MANAGERS, true)]);
+    }
+
+    public function logDamagedStock(Request $r)
+    {
+        [$u, $branch, $error] = $this->branchScope($r);
+        if ($error) return $error;
+        $svc = app(\App\Services\RaDamagedStock::class);
+        if (!$svc->on((int) $u->ra_shop_id)) return $this->json(['error' => 'feature_off', 'message' => 'Damaged stock is switched off for this shop.'], 403);
+        $id = $svc->log($u, ['branch_id' => (int) $branch] + $r->validate(\Illuminate\Support\Arr::except(\App\Services\RaDamagedStock::rules(), ['branch_id'])));
+        return $this->json(['id' => $id, 'items' => $svc->forApp($u, (int) $branch)], 201);
+    }
+
     /** Trade credit lookup (read only): who may buy on account and how much credit is left. */
     public function creditAccounts(Request $r)
     {

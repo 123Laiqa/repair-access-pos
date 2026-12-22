@@ -50,8 +50,9 @@ class RaMenusConvert extends Command
         $this->line('starter switch (RA_STARTER_MENUS): '.(config('ra_starter_menus.enabled') ? 'on' : 'off'));
         foreach ($rows as $s) {
             $users = DB::table('users')->where('ra_shop_id', $s->id)->count();
-            $this->line(sprintf('  #%d %s (%s) status=%s mode=%s sidebar=%s users=%d created=%s', $s->id, $s->name, $s->slug, $s->status,
-                $s->business_mode ?? 'retail', $s->menu_style ?? 'default-full', $users, substr((string) $s->created_at, 0, 10)));
+            $this->line(sprintf('  #%d %s (%s) status=%s mode=%s sidebar=%s users=%d created=%s damaged-stock=%s', $s->id, $s->name, $s->slug, $s->status,
+                $s->business_mode ?? 'retail', $s->menu_style ?? 'default-full', $users, substr((string) $s->created_at, 0, 10),
+                \App\Support\RaShopFeatures::allows((int) $s->id, 'damaged-stock') ? 'on' : 'off'));
         }
         return self::SUCCESS;
     }

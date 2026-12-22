@@ -59,6 +59,8 @@ export const repairs = (q, filter) => call('GET', '/repairs?' + new URLSearchPar
 export const repair = id => call('GET', '/repairs/' + id);
 export const setStatus = (id, status, note) => call('POST', '/repairs/' + id + '/status', { status, note: note || null });
 export const stock = q => call('GET', '/stock?' + new URLSearchParams({ q }));
+export const damagedStock = productId => call('GET', '/damaged-stock' + (productId ? '?product_id=' + productId : ''));
+export const logDamagedStock = item => call('POST', '/damaged-stock', item);
 export const sessions = () => call('GET', '/sessions');
 export const revokeSession = id => call('POST', '/sessions/' + id + '/revoke');
 
