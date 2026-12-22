@@ -246,6 +246,82 @@ final class RaEmailDesigns
         return ['subject' => html_entity_decode($subject, ENT_QUOTES | ENT_HTML5, 'UTF-8'), 'html' => $html];
     }
 
+    // ---- Email Management template library in the designs ----------------------------------
+    // The library's templates (EmailTemplateCatalogue + shop copies) are short texts. When RA_EMAIL_TEMPLATE_DESIGNS is on,
+    // each one is shown inside the shell of one of the four designs: emails/designs/{design}/_library.blade.php, made by
+    // the same generator as the 30 designed emails. One design and colour per shop, kept as the '_library' settings row.
+
+    public const LIBRARY_KEY = '_library';
+
+    /** Inline styles for the library body, per design (from the generator's paragraph style). */
+    private const LIBRARY_STYLES = [
+        'classic' => ['font' => 'Arial,Helvetica,sans-serif', 'text' => '#374151', 'strong' => '#111827'],
+        'modern' => ['font' => "'Segoe UI',Helvetica,Arial,sans-serif", 'text' => '#3F3F46', 'strong' => '#18181B'],
+        'minimal' => ['font' => 'Helvetica,Arial,sans-serif', 'text' => '#404040', 'strong' => '#111111'],
+        'bold' => ['font' => 'Arial,Helvetica,sans-serif', 'text' => '#1F2937', 'strong' => '#000000'],
+    ];
+
+    public static function libraryOn(): bool
+    {
+        return (bool) config('ra_email_designs.library') && Schema::hasTable('ra_shop_email_settings');
+    }
+
+    public static function librarySendingOn(): bool
+    {
+        return self::libraryOn() && (bool) config('ra_email_designs.library_sending');
+    }
+
+    /** The shop's design and colour for the template library. Colour null = brand colour. */
+    public static function librarySetting(int $shop): array
+    {
+        $r = DB::table('ra_shop_email_settings')->where('ra_shop_id', $shop)->where('template_key', self::LIBRARY_KEY)->first();
+        $design = $r->design ?? config('ra_email_designs.default_design', 'classic');
+        if (!isset(self::available()[$design])) $design = 'classic';
+        return ['design' => $design, 'color' => $r->color ?? null, 'customised' => (bool) $r];
+    }
+
+    public static function saveLibrary(int $shop, int $actor, string $design, ?string $color = null): void
+    {
+        if (!isset(self::available()[$design])) throw ValidationException::withMessages(['design' => 'Choose one of the designs.']);
+        $color = self::normaliseColor($color);
+        DB::table('ra_shop_email_settings')->updateOrInsert(['ra_shop_id' => $shop, 'template_key' => self::LIBRARY_KEY],
+            ['design' => $design, 'color' => $color, 'enabled' => true, 'updated_by' => $actor, 'updated_at' => now(), 'created_at' => now()]);
+        self::audit($shop, $actor, 'email_designs.library_saved', ['design' => $design, 'color' => $color]);
+    }
+
+    /**
+     * Wrap an already sanitised and filled library body (limited tags only, see RaEmailTemplates::sanitise) in a design.
+     * $design / $color override the saved choice (previews only).
+     */
+    public static function renderLibrary(int $shop, string $bodyHtml, string $subject, ?string $design = null, ?string $color = null, string $badge = ''): string
+    {
+        $setting = self::librarySetting($shop);
+        $design = $design && isset(self::available()[$design]) ? $design : $setting['design'];
+        try { $color = self::normaliseColor($color ?? $setting['color']); } catch (\Throwable) { $color = null; }
+        $colours = self::colours($color ?? self::brandColor($shop));
+        $st = self::LIBRARY_STYLES[$design] ?? self::LIBRARY_STYLES['classic'];
+        $base = 'font-family:'.$st['font'].';font-size:16px;line-height:25px;color:'.$st['text'].';';
+        $body = preg_replace('#<p>\s*</p>#', '', $bodyHtml);
+        $body = strtr($body, [
+            '<p>' => '<p style="margin:0 0 14px 0;'.$base.'">',
+            '<ul>' => '<ul style="margin:0 0 14px 0;padding-left:22px;'.$base.'">',
+            '<ol>' => '<ol style="margin:0 0 14px 0;padding-left:22px;'.$base.'">',
+            '<li>' => '<li style="margin:0 0 4px 0;'.$base.'">',
+            '<strong>' => '<strong style="font-weight:bold;color:'.$st['strong'].';">',
+            '<b>' => '<b style="font-weight:bold;color:'.$st['strong'].';">',
+        ]);
+        $body = str_replace('<a href="', '<a style="color:'.$colours['brand_ink'].';font-weight:bold;text-decoration:underline;" target="_blank" href="', $body);
+        // Text outside any paragraph (a body written without <p>) still gets the design's font.
+        $body = '<div style="'.$base.'">'.$body.'</div>';
+        $shopVars = array_filter(self::shopVars($shop), fn ($v) => $v !== '' && $v !== [] && $v !== 0);
+        $vars = array_merge(['shop_name' => '', 'shop_tagline' => '', 'shop_address' => '', 'shop_phones' => [], 'shop_email' => '', 'shop_website' => '',
+            'shop_website_url' => '', 'shop_logo_url' => '', 'logo_width' => 0, 'logo_height' => 0, 'show_shop_name_with_logo' => true,
+            'opening_hours' => [], 'footer_note' => '', 'review_url' => '', 'unsubscribe_url' => '', 'customer_first_name' => 'there'],
+            $shopVars, $colours, ['email_subject' => $subject, 'email_heading' => $subject, 'email_preheader' => '', 'email_badge' => $badge, 'body_html' => $body]);
+        $vars['show_shop_name_with_logo'] = (bool) $vars['show_shop_name_with_logo'];
+        return view('emails.designs.'.$design.'._library', $vars)->render();
+    }
+
     private static function audit(int $shop, int $actor, string $action, array $details): void
     {
         DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => $action, 'details' => json_encode($details), 'created_at' => now(), 'updated_at' => now()]);
