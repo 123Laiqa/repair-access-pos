@@ -1,9 +1,9 @@
 @extends('ra.layout')
 @section('title', 'Royal Mail Click & Drop')
-@section('topbar', 'Manage Features')
+@section('topbar', 'Plugins')
 @section('content')
 <div class="pagehead"><div><h1>Royal Mail Click &amp; Drop</h1><p class="sub">Connect your shop to check which postal services your Royal Mail account offers.</p></div>
-<a class="btn light" href="{{ route('ra.features.shop') }}">Manage Features</a></div>
+<a class="btn light" href="{{ route('ra.features.shop') }}">Plugins</a></div>
 @if($connection)
 <section class="card"><h2>Connected</h2><p>Last successful check {{ $connection->last_verified_at }} ({{ config('app.timezone') }}).</p>
 <form method="post" action="{{ route('ra.royal-mail.refresh') }}">@csrf<button class="btn">Test connection and refresh services</button></form>

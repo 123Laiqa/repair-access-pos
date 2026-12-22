@@ -859,3 +859,11 @@ customers). Rollback: switches off (`switchesundo`).
   still leaves every message unread for support. Super Admin's menu shows how many chats are waiting.
 - Rollback: `RA_SUPPORT_CHAT_INSTANT=false`. No migration. Tests: `RaSupportChatTest`. Live check: `chatcheck` / `chattest` (ZZ test shop only).
 - Not done: answers from the VPS models. That needs a worker on the VPS (Dot).
+
+## 22 Dec 2026: Plugins page (owner, voice call)
+
+- One **Plugins** button replaces **Settings** and **Manage features** for shop owners. One search covers every feature switch, every app
+  the shop can connect and every settings page. Other staff keep Settings, because they can't switch features.
+- No data or access change: switches post to the same address, and `/pos/menu/settings` sends owners to the new page.
+- Tests: `RaPluginsPageTest` (nothing from the two old pages is lost, other shops untouched, staff access unchanged, fallback works).
+- Rollback: `RA_PLUGINS_PAGE=false` brings both old pages back. No migration.

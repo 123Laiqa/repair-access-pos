@@ -17,7 +17,7 @@
 .dcard-core{font-size:12px;color:#4c5e6b}
 </style>
 <div class="pagehead"><div><h1>Delivery Methods</h1><p class="sub">How your customers get their orders and repairs to and from you. Open a card to set it up, or press ? for a guide.</p></div></div>
-@if(session('message'))<div class="notice" role="status">{{ session('message') }} @if(session('features_link'))<a href="{{ route('ra.features.shop') }}">See all features in Manage Features</a>@endif</div>@endif
+@if(session('message'))<div class="notice" role="status">{{ session('message') }} @if(session('features_link'))<a href="{{ route('ra.features.shop') }}">See all features in Plugins</a>@endif</div>@endif
 <div class="dhub">
 @foreach($cards as $c)
 <section class="dcard {{ $c['on'] ? '' : 'off' }}" aria-labelledby="dcard-{{ $c['slug'] }}">

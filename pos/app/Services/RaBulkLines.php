@@ -73,7 +73,7 @@ final class RaBulkLines
             $fail = function (string $status, string $msg) use (&$row) { $row['status'] = $status; $row['message'] = $msg; };
             if (!$p) $fail('not_found', 'No product with this SKU in your shop.');
             elseif ($r['extra']) $fail('invalid', 'Use two values: SKU and quantity, or SKU and IMEI.');
-            elseif (isset($blocked[$p->id])) $fail('switched_off', $blocked[$p->id].' sales are switched off in Manage Features.');
+            elseif (isset($blocked[$p->id])) $fail('switched_off', $blocked[$p->id].' sales are switched off in Plugins.');
             elseif ($p->serialized) {
                 $row['serial'] = $r['b']; $row['quantity'] = 1;
                 $k = mb_strtoupper($r['b']);
@@ -132,7 +132,7 @@ final class RaBulkLines
             if (!$p) $fail('not_found', $serial !== '' && $r['b'] === '' ? 'No product with this SKU, and no device with this IMEI in your shop.' : 'No product with this SKU in your shop.');
             elseif ($r['extra']) $fail('invalid', 'Use SKU and quantity, SKU and IMEI, or just the IMEI.');
             elseif (!$p->is_active) $fail('inactive', 'This product is not active.');
-            elseif (isset($blocked[$p->id])) $fail('switched_off', $blocked[$p->id].' sales are switched off in Manage Features.');
+            elseif (isset($blocked[$p->id])) $fail('switched_off', $blocked[$p->id].' sales are switched off in Plugins.');
             elseif ($p->serialized) {
                 $k = mb_strtoupper($serial);
                 $unit = ($units->get($serial) ?? collect())->first(fn ($u) => (int) $u->ra_product_id === (int) $p->id);

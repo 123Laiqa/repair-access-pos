@@ -14,6 +14,7 @@ class RaStarterMenusController extends Controller
         $u = $r->user();
         abort_unless($u && $u->ra_shop_id && $u->ra_status === 'active' && $u->ra_role !== 'super_admin', 403);
         abort_unless(isset(M::SECTIONS[$section]), 404);
+        if ($section === 'settings' && \App\Support\RaPlugins::on($u)) return redirect()->route('ra.features.shop', ['tab' => 'pages']);
         $s = M::SECTIONS[$section];
         return view('ra.starter.section', ['section' => $section, 'title' => $s['title'], 'intro' => $s['intro'], 'links' => M::section($u, $section),
             'style' => M::style((int) $u->ra_shop_id),

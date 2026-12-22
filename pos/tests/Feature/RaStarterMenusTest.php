@@ -47,10 +47,10 @@ class RaStarterMenusTest extends TestCase
     {
         [$shop, $owner] = $this->shop('New Phones', 'retail', true);
         $nav = $this->sidebar($this->actingAs($owner)->get('/pos')->assertOk()->getContent());
-        foreach (['Overview', 'Checkout', 'Repairs', 'Stock', 'Website Management', 'Marketing', 'Settings'] as $label) $this->assertStringContainsString("</span> $label</a>", $nav);
+        foreach (['Overview', 'Checkout', 'Repairs', 'Stock', 'Website Management', 'Marketing', 'Plugins'] as $label) $this->assertStringContainsString("</span> $label</a>", $nav);
         $this->assertStringNotContainsString('Trade Orders', $nav);
         $this->assertStringNotContainsString('Branches', $nav);
-        $this->actingAs($owner)->get('/pos/menu/settings')->assertOk()->assertSee('Branches')->assertSee('Staff &amp; Access', false)->assertSee('Use the full sidebar');
+        $this->actingAs($owner)->followingRedirects()->get('/pos/menu/settings')->assertOk()->assertSee('Branches')->assertSee('Staff &amp; Access', false)->assertSee('Use the full sidebar');
         $this->actingAs($owner)->get('/pos/menu/stock')->assertOk()->assertSee('Products');
     }
 
@@ -69,22 +69,22 @@ class RaStarterMenusTest extends TestCase
     {
         [$shop, $owner] = $this->shop('Parts Trade', 'trade', true);
         $items = array_column(RaStarterMenus::topItems($owner, false), 'label');
-        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Website Management', 'Marketing', 'Manage features', 'Settings'], $items);
+        $this->assertSame(['Overview', 'Trade Orders', 'Stock', 'Website Management', 'Marketing', 'Plugins'], $items);
     }
 
-    public function test_mailbox_and_manage_features_have_their_own_sidebar_buttons(): void
+    public function test_mailbox_and_plugins_have_their_own_sidebar_buttons(): void
     {
-        // Owner, 18 Dec 2026: Manage features and Mailbox as sidebar buttons, not hidden under Settings.
+        // Owner, 18 Dec 2026: Mailbox as a sidebar button. 22 Dec 2026: Plugins replaces Manage features and Settings.
         [$shop, $owner] = $this->shop('New Phones', 'retail', true);
         $this->assertNotContains('Mailbox', array_column(RaStarterMenus::topItems($owner, false), 'label'), 'Business Email off: no Mailbox button');
         config(['ra_business_email.enabled' => true]);
         $labels = array_column(RaStarterMenus::topItems($owner, false), 'label');
-        $this->assertSame(['Mailbox', 'Manage features', 'Settings'], array_slice($labels, -3));
+        $this->assertSame(['Mailbox', 'Plugins'], array_slice($labels, -2));
         $nav = $this->sidebar($this->actingAs($owner)->get('/pos')->assertOk()->getContent());
         $this->assertStringContainsString('</span> Mailbox</a>', $nav);
-        $this->assertStringContainsString('</span> Manage features</a>', $nav);
-        $settings = $this->actingAs($owner)->get('/pos/menu/settings')->assertOk()->getContent();
-        $this->assertSame(1, substr_count($settings, '/pos/manage-features"'), 'in the sidebar only, not listed again on the Settings page');
+        $this->assertStringContainsString('</span> Plugins</a>', $nav);
+        $settings = $this->actingAs($owner)->get('/pos/manage-features')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($settings, '/pos/manage-features"'), 'in the sidebar only, not listed again among the settings pages');
         $this->actingAs($owner)->get('/pos/email')->assertOk()->assertSee('How to create and use your business email');
     }
 

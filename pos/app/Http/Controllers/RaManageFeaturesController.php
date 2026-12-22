@@ -27,6 +27,15 @@ final class RaManageFeaturesController extends Controller
     public function index(Request $request)
     {
         $shop = $this->shop($request);
+        if (\App\Support\RaPlugins::on($request->user())) {
+            $u = $request->user();
+            return view('ra.features.plugins', ['cards' => \App\Support\RaPlugins::features(RaShopFeatures::states($shop), $this->connections($shop)),
+                'integrations' => config('ra_platform_tools.features_catalogue') ? \App\Support\RaIntegrationsDirectory::groups($shop) : [],
+                'pages' => \App\Support\RaPlugins::pages($u), 'style' => \App\Services\RaStarterMenus::available() ? \App\Services\RaStarterMenus::style($shop) : null,
+                'hiddenMenu' => \App\Services\RaMenuPrefs::canEdit($u) ? \App\Services\RaMenuPrefs::hiddenFor($u) : [],
+                'presetsOn' => \Illuminate\Support\Facades\Schema::hasTable('ra_shop_trade_settings'), 'tradePreset' => \App\Services\RaTradeLines::preset($shop),
+                'aiFeatureChat' => RaAiFeatureChatController::isEnrolled($shop)]);
+        }
         // Optional services shown in context (configured under Website settings → Services & charges).
         $methods = DB::getSchemaBuilder()->hasTable('ra_workflow_service_methods')
             ? DB::table('ra_workflow_service_methods')->where('ra_shop_id', $shop)->where('enabled', 1)->get(['workflow', 'method']) : collect();

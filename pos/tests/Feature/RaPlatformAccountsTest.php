@@ -148,7 +148,7 @@ class RaPlatformAccountsTest extends TestCase
         $page->assertSee('id="ra-search-extra"', false)->assertSee('Accounts and resell')->assertSee('google sign-in client id secret', false)
             ->assertSee(str_replace('/', '\\/', route('ra.admin.platform-accounts')), false);
         $owner = $this->actingAs($this->owner)->get('/pos')->assertSee('id="ra-search-extra"', false);
-        $owner->assertSee('Manage features')->assertDontSee('Accounts and resell')->assertDontSee('Website designs (SPT)');
+        $owner->assertSee('Plugins')->assertDontSee('Accounts and resell')->assertDontSee('Website designs (SPT)');
         $this->assertSame([], \App\Services\RaSearchIndex::for(User::create(['name' => 'C', 'email' => 'c@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $this->shop->id, 'ra_role' => 'cashier', 'ra_status' => 'active'])));
     }
 }

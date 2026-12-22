@@ -57,7 +57,7 @@ class RaMenusConvertTest extends TestCase
     {
         config(['ra_starter_menus.enabled' => true]);
         $this->artisan('ra:menus', ['--shops' => (string) $this->retail])->assertSuccessful();
-        $this->actingAs($this->owner)->get('/pos/menu/settings')->assertOk()->assertSee('Use the full sidebar');
+        $this->actingAs($this->owner)->followingRedirects()->get('/pos/menu/settings')->assertOk()->assertSee('Use the full sidebar');
     }
 
     public function test_revert_restores_exactly_and_keeps_later_owner_choices(): void

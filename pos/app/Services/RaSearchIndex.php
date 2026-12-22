@@ -47,7 +47,7 @@ final class RaSearchIndex
 
     /** Owner and manager settings pages that are often not in the menu. */
     private const SHOP = [
-        'ra.features.shop' => ['Manage features', 'switches modules turn on off'],
+        'ra.features.shop' => ['Plugins', 'manage features settings switches modules turn on off connect apps'],
         'ra.email.index' => ['Mailbox', 'email inbox pos mailbox'],
         'ra.email.new-address' => ['Create email address', 'mailbox new address pos'],
         'ra.email.templates' => ['Email templates', 'mailbox templates'],

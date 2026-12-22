@@ -1,6 +1,6 @@
 @extends('ra.layout')
 @section('title', 'Switch off VAT controls?')
-@section('topbar', 'Manage Features')
+@section('topbar', 'Plugins')
 @section('content')
 <h1>Switch off VAT controls?</h1>
 <div class="card">

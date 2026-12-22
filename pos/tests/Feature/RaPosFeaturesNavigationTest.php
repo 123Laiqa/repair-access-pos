@@ -18,6 +18,7 @@ class RaPosFeaturesNavigationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['ra_starter_menus.plugins_page' => false]); // the earlier page, kept behind RA_PLUGINS_PAGE; RaPluginsPageTest covers the new one
         $mk = fn ($s) => DB::table('ra_shops')->insertGetId(['name' => "Synthetic $s", 'slug' => "syn-$s", 'contact_email' => "$s@example.test", 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
         $this->shop = $mk('a'); $this->shopB = $mk('b');
         $this->branch = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->shop, 'name' => 'Alpha', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);

@@ -33,7 +33,7 @@ final class RaRoyalMailSaleController extends RaOperationsController
 
     private function key(?object $connection): string
     {
-        if (!$connection) throw ValidationException::withMessages(['connection'=>'Ask the shop owner to connect Royal Mail in Manage Features.']);
+        if (!$connection) throw ValidationException::withMessages(['connection'=>'Ask the shop owner to connect Royal Mail in Plugins.']);
         try { return Crypt::decryptString($connection->encrypted_key); }
         catch (DecryptException) { throw ValidationException::withMessages(['connection'=>'The owner must reconnect the shop’s Royal Mail account.']); }
     }

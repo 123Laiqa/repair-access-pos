@@ -4,7 +4,7 @@
 @section('content')
 <div class="pagehead"><div><h1>Customer confirmation emails</h1>
 <p class="sub">Choose which emails customers receive after using your website. Each confirmation includes the shop name, reference and request details.</p></div></div>
-<p><a class="btn light" href="{{ route('ra.features.shop') }}">Manage Features</a> <a class="btn light" href="{{ route('ra.storefront.inbox') }}">Website requests</a></p>
+<p><a class="btn light" href="{{ route('ra.features.shop') }}">Plugins</a> <a class="btn light" href="{{ route('ra.storefront.inbox') }}">Website requests</a></p>
 @if(session('status'))<p class="notice" role="status">{{ session('status') }}</p>@endif
 @if($errors->any())<div class="notice" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 <div class="grid two">

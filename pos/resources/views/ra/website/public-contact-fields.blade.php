@@ -38,7 +38,7 @@
             </form>
         @endforeach
     @else
-        <p>Branch contact publication is turned off in Manage Features.</p>
+        <p>Branch contact publication is turned off in Plugins.</p>
     @endif
 </div>
 @endif
