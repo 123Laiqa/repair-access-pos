@@ -27,6 +27,7 @@
 #   crmaskaicheck read-only: can Ask AI be added to the live CRM?
 #   crmaskai   owner-approved (22 Dec call): add Ask AI to the CRM and switch it on; backs up first, undoes itself on failure
 #   crmaskaikey owner-approved (22 Dec call): save the Ask AI worker's fingerprint (a SHA-256, not a secret) from the control file crmaskai-fingerprint
+#   uploadkey  make the Google Play upload key in ~/ra-upload-key (owner copies it to GitHub secrets); prints only the fingerprint
 #   crmmobilecheck / crmmobile  read-only check, then add the CRM staff phone app's server part; backs up first, undoes itself on failure
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
@@ -533,6 +534,20 @@ crmmobile)
   "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "CRMMOBILE=works" || undo "app check failed"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/ask-ai" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
   echo "CRMMOBILE=ok"
+  ;;
+uploadkey)
+  # Makes the Google Play upload key on the owner's own hosting, once. Never prints the key or its password, only the public fingerprint.
+  K=$H/ra-upload-key
+  [ -e "$K" ] && { echo "UPLOADKEY=already there"; openssl x509 -in "$K/certificate.pem" -noout -fingerprint -sha256; exit 0; }
+  umask 077; mkdir "$K" && cd "$K" || { echo "FAIL: no folder"; exit 1; }
+  openssl rand -hex 24 | tr -d '\n' > ANDROID_KEYSTORE_PASSWORD.txt
+  openssl req -x509 -newkey rsa:4096 -sha256 -days 10950 -nodes -subj "/CN=Repair Access upload key" -keyout .k.pem -out certificate.pem 2>/dev/null \
+    && openssl pkcs12 -export -name upload -inkey .k.pem -in certificate.pem -out .k.p12 -passout file:ANDROID_KEYSTORE_PASSWORD.txt \
+    && openssl pkcs12 -in .k.p12 -passin file:ANDROID_KEYSTORE_PASSWORD.txt -noout 2>/dev/null && base64 -w0 .k.p12 > ANDROID_KEYSTORE_BASE64.txt
+  rc=$?; rm -f .k.pem .k.p12
+  [ "$rc" = 0 ] && [ -s ANDROID_KEYSTORE_BASE64.txt ] || { cd "$H"; rm -rf "$K"; echo "FAIL: key not made"; exit 1; }
+  openssl x509 -in certificate.pem -noout -fingerprint -sha256 -enddate
+  echo "UPLOADKEY=made; files: $(ls "$K" | tr '\n' ' ')"
   ;;
 crmaskai)
   C=$H/soft-access-crm; A=$ROOT/crm/ask-ai; B=$H/backups/crm-askai-$TS; M=database/migrations/2026_12_22_140000_create_ask_ai_tables.php

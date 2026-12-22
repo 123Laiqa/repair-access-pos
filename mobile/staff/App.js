@@ -45,6 +45,7 @@ function SignIn({ server, onDone }) {
   const [f, setF] = useState({ server: server || '', email: '', password: '', code: '' });
   const [challenge, setChallenge] = useState(null);
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const [other, setOther] = useState(!server || server !== api.defaultServer);
   const set = k => v => setF(s => ({ ...s, [k]: v }));
   const go = async () => {
     setErr(null); setBusy(true);
@@ -70,17 +71,17 @@ function SignIn({ server, onDone }) {
         <View style={card}>
           <Eyebrow>{step === 'password' ? 'Sign in' : 'Two-step sign-in'}</Eyebrow>
           <H1>{step === 'password' ? 'Welcome back' : 'Enter your code'}</H1>
-          <Muted style={{ marginBottom: 16 }}>{step === 'password' ? 'Use your POS staff account. One shop per account in this pilot.' : 'Open your authenticator app and enter the 6-digit code, or a recovery code.'}</Muted>
+          <Muted style={{ marginBottom: 16 }}>{step === 'password' ? 'Use the same email and password as the POS website.' : 'Open your authenticator app and enter the 6-digit code, or a recovery code.'}</Muted>
           <Notice text={err} />
           {step === 'password' ? <>
-            <Field label="POS address" value={f.server} onChangeText={set('server')} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://pos.example.co.uk" />
+            {other ? <Field label="POS address" value={f.server} onChangeText={set('server')} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://pos.example.co.uk" /> : null}
             <Field label="Email" value={f.email} onChangeText={set('email')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" />
             <Field label="Password" value={f.password} onChangeText={set('password')} secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={go} />
           </> : <Field label="Code" value={f.code} onChangeText={set('code')} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={11} autoFocus onSubmitEditing={go} />}
           <Button title={step === 'password' ? 'Continue' : 'Sign in'} onPress={go} busy={busy} />
           {step === 'code' ? <Button title="Back" kind="light" style={{ marginTop: 10 }} onPress={() => { setStep('password'); setErr(null); }} /> : null}
         </View>
-        <Muted style={{ textAlign: 'center' }}>Internal pilot build. Not for public distribution.</Muted>
+        {step === 'password' && !other ? <Button title="Use a different POS address" kind="light" onPress={() => setOther(true)} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
