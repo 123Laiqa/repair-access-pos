@@ -231,7 +231,7 @@ class MobileStaffController extends Controller
         $labels = config('crm.roles');
         return ['id' => $u->id, 'name' => $u->name, 'email' => $u->email,
             'roles' => array_values(array_map(fn ($r) => $labels[$r][0] ?? $r, $u->roles())),
-            'can' => ['review_work' => $u->can_('team.workload'), 'internal_notes' => $u->can_('tickets.internal'), 'work_tickets' => $u->can_('tickets.work')]];
+            'can' => ['review_work' => $u->can_('team.workload'), 'internal_notes' => $u->can_('tickets.internal'), 'work_tickets' => $u->can_('tickets.work'), 'assign_tickets' => $u->can_('tickets.assign')]];
     }
 
     private function reviewQuery(User $u)

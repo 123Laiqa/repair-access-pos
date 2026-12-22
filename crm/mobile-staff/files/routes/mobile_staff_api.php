@@ -17,5 +17,14 @@ Route::prefix('v1/staff')->middleware(\App\Http\Middleware\MobileStaffEnabled::c
         Route::get('tickets/{id}', [\App\Http\Controllers\Api\MobileStaffController::class, 'ticket'])->whereNumber('id');
         Route::post('tickets/{id}/status', [\App\Http\Controllers\Api\MobileStaffController::class, 'ticketStatus'])->whereNumber('id')->middleware('throttle:30,1,crm-mobile-write');
         Route::post('tickets/{id}/messages', [\App\Http\Controllers\Api\MobileStaffController::class, 'ticketMessage'])->whereNumber('id')->middleware('throttle:30,1,crm-mobile-write');
+        // Batch 2 (Dec 22): clients, new tickets, ticket assignment, My day. Same services and access checks as the web pages.
+        Route::get('clients', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'clients']);
+        Route::get('clients/{id}', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'client'])->whereNumber('id');
+        Route::post('clients/{id}/notes', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'clientNote'])->whereNumber('id')->middleware('throttle:30,1,crm-mobile-write');
+        Route::get('ticket-options', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'ticketOptions']);
+        Route::post('tickets', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'createTicket'])->middleware('throttle:30,1,crm-mobile-write');
+        Route::post('tickets/{id}/assign', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'assignTicket'])->whereNumber('id')->middleware('throttle:30,1,crm-mobile-write');
+        Route::get('my-day', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'myDay']);
+        Route::post('my-day/blocks/{block}/check-in', [\App\Http\Controllers\Api\MobileStaffMoreController::class, 'checkIn'])->whereNumber('block')->middleware('throttle:30,1,crm-mobile-write');
     });
 });
