@@ -77,15 +77,26 @@ class RaBrowserAssist
         if ($controller === 'ai' && !self::settings()->ai_enabled) {
             throw ValidationException::withMessages(['controller' => 'Super Admin has not allowed the Repair Agent to use browser assist.']);
         }
+        return $this->open($u->id, $controller, $label, self::isSuperAdmin($u) ? null : (int) $u->ra_shop_id);
+    }
+
+    /** A shop owner moving over asks for help: the session belongs to Soft Access support, not to the shop's own staff. */
+    public function createForMove(int $ownerId, string $label, bool $ai): array
+    {
+        return $this->open(null, $ai ? 'ai' : 'staff', $label, null, $ownerId);
+    }
+
+    private function open(?int $helperId, string $controller, ?string $label, ?int $shop, ?int $askedBy = null): array
+    {
         $code = '';
         for ($i = 0; $i < 8; $i++) $code .= self::ALPHABET[random_int(0, strlen(self::ALPHABET) - 1)];
         $id = DB::table('ra_browser_assist_sessions')->insertGetId([
-            'ra_shop_id' => self::isSuperAdmin($u) ? null : $u->ra_shop_id, 'created_by' => $u->id, 'controller' => $controller,
+            'ra_shop_id' => $shop, 'created_by' => $helperId, 'controller' => $controller,
             'label' => $label !== null ? Str::limit(trim(strip_tags($label)), 110, '') : null, 'status' => 'waiting',
             'pair_code_hash' => hash('sha256', $code), 'pair_expires_at' => now()->addMinutes((int) config('ra_browser_assist.code_minutes')),
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        $this->event($id, 'helper', $u->id, 'created');
+        $askedBy ? $this->event($id, 'customer', $askedBy, 'created') : $this->event($id, 'helper', $helperId, 'created');
         return [$this->find($id), $code];
     }
 

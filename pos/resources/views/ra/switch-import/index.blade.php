@@ -3,7 +3,7 @@
 @section('topbar', 'Move from another system')
 @section('content')
 <div class="pagehead"><div><h1>Move from another system</h1><p class="sub">Bring your customers, repair tickets, products and stock, and past invoices over from {{ count($systems) - 1 }} other POS systems or a spreadsheet. You check a preview before anything is added.</p></div>
-<a class="btn light" href="{{ route('ra.migration.index') }}">Check other files first</a></div>
+@if(\App\Services\RaShopMove::enabled())<a class="btn" href="{{ route('ra.move') }}">Step by step</a> @endif<a class="btn light" href="{{ route('ra.migration.index') }}">Check other files first</a></div>
 @if($errors->any())
 <div class="notice error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
 @endif
@@ -12,8 +12,8 @@
 <p>Import customers first, then products, tickets and invoices, so each ticket and invoice joins the right customer. Customers already in Repair Access with the same email or phone are matched, not copied twice. Products with a SKU or barcode you already have are matched, and keep your price and stock. Past invoices are kept as history only: they don't change your till, takings or VAT reports. Running the same file again adds nothing twice.</p>
 <form action="{{ route('ra.switch.upload') }}" method="post" enctype="multipart/form-data" class="form-grid">
 @csrf
-<label>Old system<select name="source_system" required>@foreach($systems as $key => $label)<option value="{{ $key }}" @selected(old('source_system') === $key)>{{ $label }}</option>@endforeach</select></label>
-<label>What the file holds<select name="kind" required>@foreach($kinds as $key => $label)<option value="{{ $key }}" @selected(old('kind') === $key)>{{ $label }}</option>@endforeach</select></label>
+<label>Old system<select name="source_system" required>@foreach($systems as $key => $label)<option value="{{ $key }}" @selected(old('source_system', request('system')) === $key)>{{ $label }}</option>@endforeach</select></label>
+<label>What the file holds<select name="kind" required>@foreach($kinds as $key => $label)<option value="{{ $key }}" @selected(old('kind', request('kind')) === $key)>{{ $label }}</option>@endforeach</select></label>
 <label>Branch for tickets and stock<select name="branch_id">@foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></label>
 <label>Export file<input type="file" name="file" accept=".csv,.xls,.xlsx" required></label>
 <p><small>CSV, XLS or XLSX, up to {{ number_format(config('ra_switch_import.max_rows')) }} rows and {{ config('ra_switch_import.max_file_kb') / 1024 }} MB per file. Columns holding ID documents, card or bank details, passwords or device unlock codes are left out automatically.</small></p>

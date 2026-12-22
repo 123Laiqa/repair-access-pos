@@ -913,3 +913,12 @@ customers). Rollback: switches off (`switchesundo`).
 - Rollback: switch the feature off per shop (records are kept). The table is additive.
 
 - 22 Dec: layouts renamed on the owner's yes: Till first is now Till Express, Workshop is Repair Station, Quick counter is Chequer. Names only; saved choices are unchanged. Trademark register check still to do.
+
+## 22 Dec 2026: shop switching, Browser Assist 0.2, CRM staff app server part
+
+- **Move to Repair Access** (`/pos/move`, `RA_SHOP_MOVE`, off; also needs `RA_SWITCH_IMPORT`): owner's written okay with ticked record types, export files through the existing import and its preview, optional shared browser with a Soft Access person, suggested layout with one-tap undo, finish or stop (closes the session, deletes files not imported). Super Admin list at `/admin/moves`. `RaShopMoveTest` (6).
+- **Browser Assist 0.2**: only the chosen tab is shared (0.1 followed the customer to any tab), click-on-picture control, Allow/No for each step, separate whole-screen permission (view only). `RaBrowserAssistTest` (8); 20 checks in real Chromium with a local POS, including a page trying to press Allow by itself. Real-screen capture itself was tested with a tab source, because the test machine has no screen source.
+- **Old systems' terms**: Shopify's terms forbid robots and other automated means, and so did Square's 2023 terms, so no AI drives any old POS until `ra_shop_move.ai_allowed` lists it. No official Allow connection is set up yet.
+- **CRM staff app server part** (`crm/mobile-staff`): 25 CRM tests pass on a copy of the live CRM; the app signed in against that copy. Not installed on the live CRM: waits for the owner's yes.
+- **Paperclip Shop Switching Agent**: playbook drafted in `docs/paperclip/shop-switching-agent.md`, not installed or tested (VPS not reachable from this session).
+- Rollback: switches off; migrations `2026_12_22_160000` and `2026_12_22_170000` are additive.

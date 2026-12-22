@@ -26,6 +26,7 @@ final class RaSearchIndex
         'ra.admin.live_support' => ['Live support', 'chat'],
         'ra.admin.ai-staff' => ['Staff helper job status', 'ai vps deepseek token repair status'],
         'ra.admin.browser_assist' => ['Browser assist', 'chrome extension'],
+        'ra.admin.moves' => ['Shops moving over', 'switch migration other pos'],
         'ra.admin.website_renewals' => ['Website renewals', 'domains'],
         'ra.admin.mfa_windows' => ['Authenticator setup window', 'two-step mfa 2fa'],
         'ra.admin.hosting' => ['Hosting setup', 'whm cpanel'],
