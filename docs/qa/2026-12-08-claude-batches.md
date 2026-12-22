@@ -867,3 +867,12 @@ customers). Rollback: switches off (`switchesundo`).
 - No data or access change: switches post to the same address, and `/pos/menu/settings` sends owners to the new page.
 - Tests: `RaPluginsPageTest` (nothing from the two old pages is lost, other shops untouched, staff access unchanged, fallback works).
 - Rollback: `RA_PLUGINS_PAGE=false` brings both old pages back. No migration.
+
+## 22 Dec 2026: simpler Checkout (owner, voice call)
+
+- Layout chosen after comparing 20 POS systems: items on the left; basket, payment choice and
+  one button on the right. Branch is hidden for shops with one branch. Less used tools are folded away.
+- Payment, stock, price and discount rules are unchanged: both layouts share the same partials and post to the same address. Exchanges keep the
+  earlier layout.
+- Tests: `RaSimpleCheckoutTest` (same fields, payment methods and actions in both layouts); a browser run sent the same sale from both.
+- Rollback: `RA_SIMPLE_CHECKOUT=false`. No migration.

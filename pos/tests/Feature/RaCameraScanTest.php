@@ -36,7 +36,7 @@ class RaCameraScanTest extends TestCase
 
     public function test_checkout_search_presses_enter_after_a_camera_scan(): void
     {
-        $view = file_get_contents(resource_path('views/ra/operations/checkout.blade.php'));
+        $view = file_get_contents(resource_path('views/ra/operations/checkout_simple.blade.php')).file_get_contents(resource_path('views/ra/operations/partials/checkout_bulk.blade.php'));
         $this->assertStringContainsString('id="ra-cart-search" data-camera-scan="enter"', $view);
         $this->assertStringContainsString('<textarea id="ra-bulk-serials" data-camera-scan', $view);
     }
