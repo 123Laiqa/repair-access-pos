@@ -19,7 +19,7 @@
 @if($ticket->fulfilment_mode === 'postal_repair' && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Schema::hasTable('ra_repair_packaging') && \App\Support\RaShopFeatures::allows((int)auth()->user()->ra_shop_id, 'repair-packaging'))
     <a class="btn light" href="{{ route('ra.packaging.show', \App\Support\RaRepairSlug::key($ticket->id)) }}">Protective packaging</a>
 @endif
-<div class="grid two"><div class="card"><h2>Ticket details</h2><p><b>Status:</b> <span class="pill">{{ ucwords(str_replace('_',' ',$ticket->status)) }}</span></p><p><b>IMEI/serial:</b> {{ $ticket->imei_serial ?: 'Not recorded' }}</p><p><b>Issue:</b> {{ $ticket->fault }}</p><p><b>Quote:</b> £{{ number_format($ticket->quote_pence/100,2) }}</p>
+<div class="grid two ra-repair-two"><div class="card"><h2>Ticket details</h2><p><b>Status:</b> <span class="pill">{{ ucwords(str_replace('_',' ',$ticket->status)) }}</span></p><p><b>IMEI/serial:</b> {{ $ticket->imei_serial ?: 'Not recorded' }}</p><p><b>Issue:</b> {{ $ticket->fault }}</p><p><b>Quote:</b> £{{ number_format($ticket->quote_pence/100,2) }}</p>
 @if($ticket->fulfilment_mode)
 <div class="panel" style="margin:14px 0;padding:14px"><h3>Booking summary</h3>
 @if(($bookingLines ?? collect())->isNotEmpty())

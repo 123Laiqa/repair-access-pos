@@ -36,7 +36,27 @@ final class RaShopLayouts
         $key = self::key($shop);
         $own = $key === 'standard' ? null : json_decode((string) (DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first()->custom ?? ''), true);
         // A shop moving over can keep its old button order and basket side on top of one of our layouts.
-        return array_merge(config('ra_layouts.list.'.$key), $own ? array_intersect_key($own, ['menu' => 1, 'basket_left' => 1, 'big_tiles' => 1]) : []);
+        return array_merge(self::def($key), $own ? array_intersect_key($own, ['menu' => 1, 'basket_left' => 1, 'big_tiles' => 1]) : []);
+    }
+
+    /** One layout with every placement filled in. */
+    public static function def(string $key): array
+    {
+        return config("ra_layouts.list.$key") + config('ra_layouts.places') + ['features' => [], 'big_tiles' => false, 'basket_left' => false, 'pay_step' => false, 'work_tabs' => false];
+    }
+
+    /** The layout this person's shop works in; the standard one for anyone without a shop or with layouts switched off. */
+    public static function for(?User $u): array
+    {
+        return $u && $u->ra_shop_id && RaStarterMenus::active($u) ? self::current((int) $u->ra_shop_id) : self::def('standard');
+    }
+
+    /** The page people land on after signing in, if this person may open it. */
+    public static function startPage(User $u): ?string
+    {
+        $start = self::for($u)['start'];
+        foreach ($start === 'overview' ? [] : RaStarterMenus::topItems($u) as $i) if ($i['key'] === $start) return $i['href'];
+        return null;
     }
 
     /** Features this layout would switch on: in the shop's plan and off now. key => name */
@@ -44,7 +64,7 @@ final class RaShopLayouts
     {
         $states = RaShopFeatures::states($shop);
         $out = [];
-        foreach (config("ra_layouts.list.$layout.features") as $f) if (($states[$f]['entitled'] ?? false) && !$states[$f]['preferred']) $out[$f] = $states[$f]['name'];
+        foreach (self::def($layout)['features'] as $f) if (($states[$f]['entitled'] ?? false) && !$states[$f]['preferred']) $out[$f] = $states[$f]['name'];
         return $out;
     }
 
@@ -75,8 +95,19 @@ final class RaShopLayouts
     /** Menu button names for a layout, as this person would see them. */
     public static function menuNames(User $u, string|array $layout): array
     {
-        $def = is_array($layout) ? $layout : config("ra_layouts.list.$layout");
-        return array_column(self::sort(RaStarterMenus::topItems($u, true, $def), $def), 'label', 'key');
+        return self::namesFor(is_array($layout) ? $layout : self::def($layout), self::everyItem($u));
+    }
+
+    /** Every button any layout could show this person. Worked out once, then used for each layout on the page. */
+    public static function everyItem(User $u): array
+    {
+        return RaStarterMenus::topItems($u, true, ['menu' => array_keys(config('ra_layouts.pages'))]);
+    }
+
+    public static function namesFor(array $def, array $items): array
+    {
+        $items = array_filter($items, fn ($i) => !str_starts_with($i['key'], 'page-') || in_array($i['key'], $def['menu'], true));
+        return array_column(self::sort(array_values($items), $def), 'label', 'key');
     }
 
     /** The layout's own button order; the other buttons follow in their usual order. */

@@ -16,6 +16,7 @@ use Illuminate\Validation\ValidationException;
 /** Repair Access store operations. All shop-owned reads and writes are tenant scoped. */
 class RaOperationsController extends Controller
 {
+    private const BOARD_LIMIT = 200;
     private const REPAIR_STATUSES = [
         'pending','diagnosing','waiting_approval','waiting_parts','in_progress','ready','completed','collected','cancelled'
     ];
@@ -991,6 +992,11 @@ class RaOperationsController extends Controller
             ->where('r.ra_shop_id',$shopId)->whereIn('r.ra_branch_id',$branchIds)
             ->select('r.*','b.name as branch_name','c.name as customer_name');
         if($request->user()->ra_role==='technician')$q->where('r.assigned_to',$request->user()->id);
+        $places=\App\Services\RaShopLayouts::for($request->user());
+        $view=in_array($request->query('view'),['table','cards','board'],true)?$request->query('view'):$places['repairs'];
+        $filters=$places['repair_filters'];
+        // How many repairs sit at each stage, for layouts that list the stages.
+        $stageCounts=$filters==='bar'?null:(clone $q)->select('r.status',DB::raw('count(*) as n'))->groupBy('r.status')->pluck('n','status');
         if(in_array($request->query('status'),self::REPAIR_STATUSES,true))$q->where('r.status',$request->query('status'));
         // Release 1.5: search within the caller's permitted shop/branch records only.
         $search = trim((string) $request->query('q', ''));
@@ -1007,11 +1013,14 @@ class RaOperationsController extends Controller
                 }
             });
         }
+        // The board shows open jobs side by side by stage, newest first, up to a sensible number.
+        $board=$view==='board'?(clone $q)->whereNotIn('r.status',['completed','collected','cancelled'])->orderByDesc('r.id')->limit(self::BOARD_LIMIT+1)->get():null;
         $repairs=$q->orderByDesc('r.id')->paginate(20)->withQueryString();
         $customers=DB::table('ra_customers')->where('ra_shop_id',$shopId)->orderBy('name')->get();
         $technicians=DB::table('users')->where('ra_shop_id',$shopId)->where('ra_role','technician')
             ->where('ra_status','active')->whereNull('deleted_at')->orderBy('name')->get();
-        return view('ra.operations.repairs',compact('repairs','branches','customers','technicians')+[
+        return view('ra.operations.repairs',compact('repairs','branches','customers','technicians','view','filters','stageCounts','board')+[
+            'boardLimit'=>self::BOARD_LIMIT,
             'statuses'=>self::REPAIR_STATUSES,
             'canCreate'=>in_array($request->user()->ra_role,['owner','manager','cashier'],true)
         ]);

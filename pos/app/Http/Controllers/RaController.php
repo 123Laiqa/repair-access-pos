@@ -81,7 +81,7 @@ class RaController extends Controller
         if ($request->user()->ra_role === 'super_admin') return redirect()->route('ra.admin');
         if (!$request->user()->ra_shop_id) abort(403);
         return $this->shop($request)->status === 'approved'
-            ? redirect()->route('ra.pos') : redirect()->route('ra.pending');
+            ? redirect()->to(\App\Services\RaShopLayouts::startPage($request->user()) ?? route('ra.pos')) : redirect()->route('ra.pending');
     }
 
     public function loginForm() { return view('ra.login'); }

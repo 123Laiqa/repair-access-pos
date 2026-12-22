@@ -1,0 +1,4 @@
+<label for="ra-cart-search" class="sr-only">Search or scan a product</label><input type="search" id="ra-cart-search" data-camera-scan="enter" maxlength="180" autocomplete="off" placeholder="Search or scan: name, SKU, barcode or IMEI" aria-describedby="ra-cart-search-status" @disabled($branches->isEmpty())>
+<div class="ck-line"><p class="tiny" id="ra-cart-search-status" role="status" aria-live="polite">Choose a branch to search its stock.</p><label class="check-row tiny" title="Each scan goes straight into the basket"><input type="checkbox" id="ra-cart-scan"> Scanner mode</label></div>
+<button type="button" id="ra-cart-search-button" hidden>Find product</button><button type="button" id="ra-cart-search-clear" hidden>Clear search</button>
+<div id="ra-cart-search-results" style="max-height:420px;overflow-y:auto" aria-label="Product search results"></div>

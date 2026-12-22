@@ -121,11 +121,14 @@
 .ra-pin input{width:auto;min-height:0;margin:0}
 @media(min-width:801px){.ra-pin{display:flex}.ra-rail .sidebar:not(:hover):not(:focus-within) .ra-pin{display:none}}
 </style>
+@php $raPlaces = \App\Services\RaShopLayouts::for(auth()->user()); @endphp
+@if($raPlaces['nav'] !== 'side' || $raPlaces['summary'] === 'left')@include('ra.partials.layout_places')@endif
 </head>
-<body @if(request()->routeIs('ra.spt*')) class="ra-rail" @endif>
+@php $raBody = trim(($raPlaces['nav'] !== 'side' ? 'ra-nav-'.$raPlaces['nav'] : (request()->routeIs('ra.spt*') ? 'ra-rail' : '')).($raPlaces['summary'] === 'left' ? ' ra-sum-left' : '')); @endphp
+<body @if($raBody) class="{{ $raBody }}" @endif>
 {{-- Owner, 19 Dec call (again): the menu is a slide-out bar. It starts folded to icons on every page (no flash of the full
      menu after clicking a feature), opens while the pointer is on it, and folds as soon as the pointer leaves. --}}
-<script>(function(){try{if(localStorage.getItem('repair-access.menu-pinned')!=='1'&&window.matchMedia('(min-width: 801px)').matches)document.body.classList.add('ra-rail');}catch(e){document.body.classList.add('ra-rail');}})();</script>
+<script>(function(){if(/ra-nav-/.test(document.body.className))return;try{if(localStorage.getItem('repair-access.menu-pinned')!=='1'&&window.matchMedia('(min-width: 801px)').matches)document.body.classList.add('ra-rail');}catch(e){document.body.classList.add('ra-rail');}})();</script>
 @auth
     <div class="app">
         <aside class="sidebar" id="ra-sidebar" tabindex="-1">
@@ -176,6 +179,7 @@
                     <a class="ra-lookup" href="#ra-sidebar">
                         <span class="ra-mobile-label">Menu</span><span class="ra-desktop-label">Find a page</span>
                     </a>
+                    @if($raPlaces['nav'] === 'home')<a class="ra-home-btn" href="{{ route('ra.pos') }}"><span aria-hidden="true">⌂</span> Home</a>@endif
                     <div class="topbar-title">@yield('topbar', 'Workspace')</div>
                 </div>
                 @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
@@ -300,7 +304,7 @@
       let pinned = false; try { pinned = localStorage.getItem('repair-access.menu-pinned') === '1'; } catch (e) {}
       const spt = document.body.classList.contains('ra-rail');
       if (pin) { pin.checked = pinned && !spt; pin.addEventListener('change', function () { try { localStorage.setItem('repair-access.menu-pinned', pin.checked ? '1' : '0'); } catch (e) {} document.body.classList.toggle('ra-rail', !pin.checked); }); }
-      const fold = function () { if (!(pin && pin.checked) && window.matchMedia('(min-width: 801px)').matches) document.body.classList.add('ra-rail'); };
+      const fold = function () { if (!/ra-nav-/.test(document.body.className) && !(pin && pin.checked) && window.matchMedia('(min-width: 801px)').matches) document.body.classList.add('ra-rail'); };
       if (page && !spt) page.addEventListener('mouseenter', fold);
       const bar = document.getElementById('ra-sidebar');
       if (bar) bar.addEventListener('mouseleave', function () {
@@ -405,10 +409,11 @@
         input.closest('.ra-nav-search').hidden = false;
         input.addEventListener('input', filterPages);
         lookup.addEventListener('click', event => {
-            if (compact.matches && typeof dialog.showModal !== 'function') return;
+            const asDialog = compact.matches || document.body.classList.contains('ra-nav-home');
+            if (asDialog && typeof dialog.showModal !== 'function') return;
             event.preventDefault();
             account.open = false;
-            if (compact.matches) {
+            if (asDialog) {
                 document.getElementById('ra-nav-host').append(navigation);
                 dialog.showModal();
                 dialog.querySelector('button').focus();
