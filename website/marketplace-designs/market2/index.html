@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repair Access Marketplace: design 2</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--fx-acc:#e3378e;--fx-acc-ink:#fff;--fx-btn:#e3378e;--fx-btn-ink:#fff;--fx-br:10px;--fx-r:14px;--fx-soft:#f3f3f5;--fx-line:#e2e2e6;--fx-sel:#fbe3ef;--fx-head:Oswald,Impact,sans-serif;--fx-foot-ink:#fff;--fx-foot-mut:#b9b9c0;--pink:#e3378e;--pink2:#fbe3ef;--ink:#111;--mut:#5f6168;--soft:#f3f3f5;--line:#e2e2e6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:15.5px/1.55 Poppins,Arial,sans-serif;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px}
+.cond{font-family:Oswald,Impact,sans-serif;text-transform:uppercase;letter-spacing:.01em}
+header{background:#fff;position:sticky;top:0;z-index:5;box-shadow:0 1px 0 var(--line)}
+.hd{display:grid;grid-template-columns:auto 1fr auto;align-items:center;height:64px;gap:10px}
+.ib{width:44px;height:44px;display:grid;place-items:center;border:0;background:none;position:relative}
+.logo{justify-self:center;font-weight:700;font-size:28px;letter-spacing:-.03em}
+.logo i{color:var(--pink);font-style:normal}
+.right{display:flex;align-items:center;gap:4px}
+.pcchip{border:0;background:var(--pink2);color:#000;border-radius:99px;padding:6px 12px;font-weight:600;font-size:13px;min-height:38px;white-space:nowrap}
+.pband{background:var(--pink2);border-radius:18px;padding:24px;margin-top:36px}.pband h2.t{margin-top:0}
+.kband{background:#000;color:#fff;border-radius:18px;padding:24px;margin-top:36px}.kband h2.t{margin-top:0;color:#fff}.kband .fx-c{background:#1d1d20;color:#fff}.kband .fx-c p{color:#bbb}
+.badge{position:absolute;top:3px;right:1px;background:var(--pink);color:#fff;font-size:11px;font-weight:700;border-radius:99px;min-width:18px;height:18px;display:grid;place-items:center}
+.menu{display:flex;gap:2px;overflow-x:auto;justify-content:center;border-top:1px solid var(--line);font-size:14px}
+.menu a{flex:none;padding:10px 14px;font-weight:600}
+.menu a:hover{color:var(--pink)}
+.conf{background:var(--soft);font-size:13px;text-align:center;padding:7px;color:#333}
+.conf span{display:inline-block;margin:0 14px}
+.band{background:#000;color:#fff;padding:26px 0 30px;text-align:center}
+.band h1{font-family:Poppins,sans-serif;font-size:clamp(28px,5vw,46px);line-height:1.08;margin:0 0 18px;font-weight:600}
+.band h1 i{color:var(--pink);font-family:Georgia,serif;font-weight:700}
+.search{max-width:640px;margin:0 auto;display:flex;background:#fff;border-radius:12px;overflow:hidden}
+.search input{flex:1;border:0;font:inherit;font-size:16px;padding:14px 16px;min-height:48px}
+.search button{border:0;background:#fff;color:var(--pink);width:56px}
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+.slide{flex:0 0 100%;scroll-snap-align:start;min-height:280px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;padding:24px max(16px,calc((100% - 1200px)/2))}
+.slide h2{font-size:clamp(40px,7vw,78px);line-height:.95;margin:0}
+.slide h2 span{background:#000;color:#fff;padding:0 10px;display:inline-block;transform:skew(-8deg)}
+.slide p{max-width:36ch;margin:12px 0 18px}
+.slide .ph{display:flex;justify-content:center;align-items:flex-end}
+.s1{background:radial-gradient(circle at 75% 50%,#ff7fbd,var(--pink) 60%);color:#fff}
+.s2{background:#111;color:#fff}
+.s2 h2 span{background:var(--pink)}
+.s3{background:var(--pink2)}
+.sbtn{display:flex;justify-content:center;gap:8px;padding:10px}
+.sbtn button{width:44px;height:44px;border-radius:99px;border:1px solid var(--line);background:#fff;font-size:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--pink);color:#fff;border:0;border-radius:10px;padding:12px 22px;font-weight:600;min-height:46px}
+.btn.k{background:#000}
+.btn.w{background:#fff;color:#000}
+.btn.o{background:#fff;color:var(--pink);border:2px solid var(--pink)}
+.svc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:26px auto}
+.svc a{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.1);overflow:hidden;text-align:center}
+.svc .pic{height:110px;display:grid;place-items:center;background:linear-gradient(180deg,#f6f6f8,#ececf0);border-bottom:3px solid var(--pink)}
+.svc b{display:block;padding:12px 8px;font-family:Oswald,sans-serif;text-transform:uppercase;font-size:17px;font-weight:600}
+h2.t{font-family:Oswald,sans-serif;text-transform:uppercase;font-size:clamp(26px,4vw,38px);line-height:1.05;margin:36px 0 4px;font-weight:700}
+h2.t em{font-style:normal;color:var(--pink)}
+.deals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:16px}
+.deal{border:3px solid var(--pink);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;background:#fff}
+.deal .top{background:#000;color:#fff;text-align:center;font-family:Oswald,sans-serif;font-weight:600;letter-spacing:.05em;padding:4px;font-size:14px}
+.deal .bd{padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px;align-items:center;flex:1}
+.deal h3{grid-column:1/-1;margin:0;font-size:18px}
+.deal .img{position:relative;display:grid;place-items:center}
+.stamp{position:absolute;top:0;left:0;background:var(--pink);color:#fff;border-radius:99px;width:64px;height:64px;display:grid;place-items:center;text-align:center;font-family:Oswald,sans-serif;font-size:13px;line-height:1;transform:rotate(-12deg)}
+.deal .pr{font-size:34px;font-weight:700;line-height:1}
+.deal .pr small{font-size:14px}
+.deal .was{color:var(--mut);font-size:14px}
+.deal ul{list-style:none;padding:0;margin:8px 0;font-size:14px}
+.deal li::before{content:"";display:inline-block;width:8px;height:8px;border-radius:99px;background:var(--pink);margin-right:8px}
+.deal .ft{padding:0 16px 16px}
+.deal .ft .btn{width:100%}
+.dots{display:flex;gap:6px;margin:6px 0}
+.cd{width:18px;height:18px;border-radius:99px;border:2px solid #fff;box-shadow:0 0 0 1px #bbb}
+.pop{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 2px 14px}
+.pc{flex:0 0 200px;scroll-snap-align:start;background:var(--soft);border-radius:14px;padding:14px;text-align:center}
+.pc b{display:block;margin:6px 0 2px}
+.pc .big{font-size:24px;font-weight:700}
+.awards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:30px}
+.aw{background:#000;color:#fff;border-radius:14px;padding:18px;text-align:center}
+.aw b{display:block;font-family:Oswald,sans-serif;font-size:30px;color:var(--pink)}
+.finder{background:var(--pink);color:#fff;border-radius:18px;margin-top:36px;padding:28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:center}
+.finder h2{font-family:Oswald,sans-serif;text-transform:uppercase;font-size:38px;line-height:1;margin:0 0 8px}
+.shops{display:grid;gap:8px}
+.shop{background:#fff;color:#000;border-radius:10px;padding:10px 14px;display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.crumb{font-size:13px;color:var(--mut);margin:16px 0 0}
+.lhd{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap}
+.bar{display:flex;gap:10px;margin:14px 0}
+.bar .btn{flex:1;max-width:200px}
+.fpanel{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.fpanel a{border:2px solid #000;border-radius:99px;padding:7px 14px;font-weight:600;font-size:14px}
+.fpanel a.on{background:#000;color:#fff}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.lc{border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.lc .img{background:var(--soft);border-radius:10px;display:grid;place-items:center;padding:10px 0;position:relative}
+.gtag{position:absolute;top:8px;left:8px;background:#000;color:#fff;font-size:12px;border-radius:6px;padding:2px 8px}
+.lc h3{margin:6px 0 0;font-size:17px}
+.lc .big{font-size:24px;font-weight:700}
+.pp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:start;margin-top:16px}
+.gal{background:var(--soft);border-radius:18px;display:grid;place-items:center;padding:30px 10px}
+.pp h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0}
+.prow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:12px 0}
+.prow .big{font-size:40px;font-weight:700;line-height:1}
+.promise{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.promise div{background:var(--pink2);border-radius:10px;padding:8px;font-size:13px;text-align:center;font-weight:600}
+.sel h4{font-family:Oswald,sans-serif;text-transform:uppercase;margin:18px 0 8px;font-size:18px;display:flex;justify-content:space-between}
+.sel h4 a{font-family:Poppins,sans-serif;text-transform:none;font-size:13px;color:var(--pink)}
+.ocards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.oc{border:2px solid var(--line);background:#fff;border-radius:12px;padding:10px 6px;text-align:center;min-height:62px}
+.oc b{display:block;font-size:14px}
+.oc small{color:var(--mut)}
+.oc.on{border-color:var(--pink);background:var(--pink2)}
+.gn{font-size:13px;color:var(--mut);margin-top:6px}
+.offers{margin-top:18px;border:3px solid #000;border-radius:14px;overflow:hidden}
+.offers .top{background:#000;color:#fff;font-family:Oswald,sans-serif;text-transform:uppercase;padding:8px 14px;display:flex;justify-content:space-between}
+.of{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+.of.best{background:var(--pink2)}
+.of .nm{font-weight:600}
+.of .meta{font-size:13px;color:var(--mut)}
+.of .p{font-size:20px;font-weight:700}
+.of .tag{background:var(--pink);color:#fff;font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+.ok{background:#e9f8ef;border-radius:10px;padding:10px 14px;margin-top:12px;font-size:14px}
+.cart{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start;margin-top:16px}
+.cg{border:2px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.cg h3{margin:0;background:#000;color:#fff;padding:10px 14px;font-size:15px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.cl{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+.qty{display:flex;align-items:center;gap:6px;margin-top:4px}
+.qty button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:700}
+.tot{background:var(--soft);border-radius:14px;padding:18px;position:sticky;top:120px}
+.tot .r{display:flex;justify-content:space-between;margin:6px 0}
+.tot .g{font-size:22px;font-weight:700;border-top:1px solid #ccc;padding-top:10px}
+.empty{background:var(--soft);border-radius:14px;padding:40px;text-align:center;margin-top:16px}
+.sticky{display:none}
+.news{background:var(--soft);margin-top:48px;padding:28px 0}
+.news .wrap{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.news form{display:flex;gap:8px;flex:1;max-width:480px}
+.news input{flex:1;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:16px}
+footer{background:#111;color:#ccc;margin-top:48px;padding:44px 0 90px;font-size:14px;border-top:8px solid var(--pink)}
+.fc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+footer h4{color:#fff;font-family:Oswald,sans-serif;text-transform:uppercase;margin:0 0 8px}
+footer a{display:block;padding:4px 0}
+.sample{font-size:13px;color:#888;margin-top:20px}
+@media(max-width:860px){
+ .pcchip{font-size:11px;padding:4px 8px;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+ .deals{grid-template-columns:minmax(0,1fr)}
+ .svc,.awards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .slide,.finder,.pp,.cart{grid-template-columns:minmax(0,1fr)}
+ .slide .ph{order:-1}
+ .menu{justify-content:flex-start}
+ .ocards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fc{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sticky{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:3px solid var(--pink);padding:10px 16px;gap:10px;align-items:center;justify-content:space-between;z-index:6}
+}
+@media(max-width:480px){.promise{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div style="background:#111;color:#fff;font:600 13px/1.4 Arial,sans-serif;text-align:center;padding:7px 12px">Design preview: sample shops and prices. No real orders are taken.</div>
+<header>
+ <div class="wrap hd">
+  <button class="ib" aria-label="Menu" id="mb"><svg width="26" height="26" stroke="#000" stroke-width="3"><path d="M3 6h20M3 13h20M3 20h20"/></svg></button>
+  <a class="logo" href="#home">repair access<i>.</i></a>
+  <div class="right"><button class="pcchip" id="fxpc" data-fx="pc">Add your postcode</button><a class="ib" href="#home" aria-label="Call us"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="#000" d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z"/></svg></a>
+  <a class="ib" href="#cart" aria-label="Basket"><svg width="24" height="24" fill="none" stroke="#000" stroke-width="2.2"><path d="M4 7h16l-1.6 13H5.6z"/><path d="M8.5 7a3.5 3.5 0 0 1 7 0"/></svg><span class="badge" id="cnt">0</span></a></div>
+ </div>
+ <nav class="menu" id="menu" aria-label="Main"><a href="#phones">Refurbished phones</a><a href="#apple">iPhone</a><a href="#samsung">Samsung</a><a href="#tablets">Tablets</a><a href="#deals">Deals</a><a href="#sell">Sell my phone</a><a href="#shops">Repairs</a><a href="#home">Accessories</a><a href="#shops">Find a shop</a></nav>
+ <div class="conf"><span>Free next day delivery</span><span>${n} local repair shops</span><span>12 month warranty</span><span>Secure checkout</span></div>
+</header>
+<main id="app"></main>
+<footer id="ft"></footer>
+<div class="sticky" id="sticky"></div>
+<script src="data.js"></script>
+<script src="flow.js"></script>
+<script src="pages.js"></script>
+<script>
+{
+const R = RA; R.use('ra-d2'); FX.init({ ns: 'ra-d2', redraw: () => draw() }); PG.init();
+const app = document.getElementById('app'), sticky = document.getElementById('sticky');
+document.querySelector('.conf span:nth-child(2)').textContent = R.sellers.length + ' local repair shops';
+const st = { gi: 1, st: 0, ci: 0, msg: '' };
+const deal = (p, label) => {
+  const o = R.offers(p, 1)[0];
+  return `<div class="deal"><div class="top">★ ${label} ★</div><div class="bd"><h3>${p.name} ${p.storage[0]}GB</h3>
+   <div class="img"><span class="stamp">TOP<br>PICK</span>${R.phone(p, 0, 160)}</div>
+   <div><div class="pr">${R.money(o.price)}</div><div class="was">Was <s>£${p.newPrice}</s> new</div>
+   <div class="dots">${p.colors.map(c => `<span class="cd" style="background:${c[1]}" title="${c[0]}"></span>`).join('')}</div>
+   <ul><li>Very good condition</li><li>Battery ${o.battery}</li><li>${R.sellerCount(p)} shops selling</li></ul></div></div>
+   <div class="ft"><a class="btn" href="#p-${p.id}">View offers</a></div></div>`;
+};
+const lcard = p => `<a class="lc" href="#p-${p.id}"><div class="img"><span class="gtag">From ${R.grades[3].name.toLowerCase()} to like new</span>${R.phone(p, 0, 150)}</div>
+ <h3>${p.name}</h3><div style="font-size:13px;color:#e5a100">${R.stars(p.rating)} <span style="color:#555">${p.reviews.toLocaleString()}</span></div>
+ <div style="font-size:13px;color:#555">From</div><div class="big">${R.money(R.from(p))}</div><div style="font-size:13px;color:var(--pink);font-weight:600">${R.sellerCount(p)} shops · save up to ${R.money(p.newPrice - R.from(p))}</div></a>`;
+function home() {
+  const s = [['s1', 'BIG REFURB', 'SAVINGS', 'Phones from trusted local repair shops, tested and graded, with a 12 month warranty.', 'phones', 'Shop now', 'w', R.find('iphone-15-pro')],
+    ['s2', 'SELL YOUR', 'OLD PHONE', 'Get an instant quote from a shop near you, held for 14 days.', 'home', 'Get a quote', '', R.find('galaxy-s24')],
+    ['s3', 'REPAIR', 'IT TODAY', 'Book a screen or battery repair at a Repair Access shop near you.', 'home', 'Book a repair', 'k', R.find('pixel-8')]];
+  const svc = [['Refurbished phones', 'phones', R.phone(R.find('iphone-15'), 2, 90)], ['Sell your phone', 'home', R.phone(R.find('iphone-13'), 1, 90)], ['Repair your phone', 'home', R.phone(R.find('galaxy-a54'), 1, 90)], ['Find a shop', 'home', '<svg width="70" height="80" viewBox="0 0 24 28"><path fill="#e3378e" d="M12 0a10 10 0 0 0-10 10c0 7.5 10 18 10 18s10-10.5 10-18A10 10 0 0 0 12 0zm0 14a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>']];
+  return `<section class="band"><div class="wrap"><h1>Your <i>home</i> for all things <i>refurbished</i>.</h1>
+   <form class="search" id="sf"><input id="q" placeholder="Search for a phone or brand" aria-label="Search for a phone or brand"><button aria-label="Search"><svg width="26" height="26" fill="none" stroke="#e3378e" stroke-width="3"><circle cx="11" cy="11" r="8"/><path d="M17 17l7 7"/></svg></button></form></div></section>
+  <div class="slides" id="sl">${s.map(([c, a, b, p, l, bt, bc, ph]) => `<div class="slide ${c}"><div><h2 class="cond">${a}<br><span>${b}</span></h2><p>${p}</p><a class="btn ${bc}" href="#${l}">${bt}</a></div><div class="ph">${R.phone(ph, 0, 230)}</div></div>`).join('')}</div>
+  <div class="sbtn"><button data-sl="-1" aria-label="Previous slide">‹</button><button data-sl="1" aria-label="Next slide">›</button></div>
+  <div class="wrap"><div class="svc">${svc.map(([t, l, i]) => `<a href="#${l}"><div class="pic">${i}</div><b>${t}</b></a>`).join('')}</div>
+  <h2 class="t">Festive <em>price drop</em></h2><div>Best very good condition price across all our shops today.</div>
+  <div class="deals">${['iphone-15', 'iphone-14', 'galaxy-s24'].map(id => deal(R.find(id), 'PRICE DROP')).join('')}</div>
+  <h2 class="t">Popular <em>phones</em></h2>
+  <div class="pop">${R.products.map(p => `<a class="pc" href="#p-${p.id}">${R.phone(p, 1, 120)}<b>${p.name}</b><div style="font-size:13px;color:#555">From only</div><div class="big">${R.money(R.from(p))}</div><span class="btn" style="margin-top:8px;min-height:40px;padding:8px 16px">View deals</span></a>`).join('')}</div>
+  <div class="awards"><div class="aw"><b>${R.sellers.length}</b>Vetted repair shops</div><div class="aw"><b>12 MONTHS</b>Warranty on every phone</div><div class="aw"><b>30 DAYS</b>To change your mind</div><div class="aw"><b>NEXT DAY</b>Free delivery</div></div>
+  <section class="pband"><h2 class="t">Find a shop <em>near you</em></h2><p>Pick up today, drop off your old phone, or get it to your door within hours by courier.</p>${FX.nearBlock()}</section>
+  <h2 class="t">How it <em>works</em></h2>${FX.howCards()}
+  <section class="kband"><h2 class="t">Delivery <em>your way</em></h2><p style="color:#bbb">Options depend on your postcode. You choose for each shop at checkout.</p>${FX.deliveryCards()}</section>
+  <h2 class="t">Phones <em>under £300</em></h2><div class="lgrid" style="margin-top:14px">${R.list('under300').items.map(lcard).join('')}</div>
+  <section class="pband"><h2 class="t">Sell your <em>mobile</em></h2><p>Instant price from shops near you. Drop it off or post it free.</p>${FX.tradeIn()}</section>
+  <h2 class="t">Repair your <em>mobile</em></h2><div>Sample starting prices from shops near you.</div>${FX.repairs()}
+  <h2 class="t">Our <em>grades</em></h2><div>Grades describe how a phone looks. Every phone works perfectly.</div>${FX.gradeCards()}
+  <h2 class="t">Latest <em>guides</em></h2>${FX.guides()}
+  <h2 class="t">Your questions <em>answered</em></h2>${FX.faq()}
+  <section class="finder"><div><h2>Own a repair shop?</h2><p>Sell your stock here straight from your Repair Access POS, and reach buyers across the UK.</p><a class="btn k" href="#home">Become a seller</a></div><div class="shops"><div class="shop"><b>1. Apply</b><span>A few minutes</span></div><div class="shop"><b>2. List from your POS</b><span>Stock syncs</span></div><div class="shop"><b>3. Get paid</b><span>After delivery</span></div></div></section></div>`;
+}
+function list(key) {
+  const { title, items } = R.list(key);
+  const f = [['deals', 'All'], ['apple', 'iPhone'], ['samsung', 'Samsung'], ['google', 'Pixel'], ['tablets', 'Tablets'], ['under300', 'Under £300']];
+  return `<div class="wrap"><div class="crumb"><a href="#home">Home</a> / ${title}</div><div class="lhd"><h2 class="t" style="margin-top:8px">${title}</h2><div style="color:#555">${items.length} models</div></div>
+  <div class="bar"><button class="btn k" id="ft">☰ Filter</button><label class="btn o" style="padding:0 10px">Sort <select id="sort" style="border:0;font:inherit;background:none;color:inherit;min-height:42px"><option value="p">Lowest price</option><option value="r">Top rated</option></select></label></div>
+  <div class="fpanel" id="fp">${f.map(([k, t]) => `<a href="#${k}" class="${k === key ? 'on' : ''}">${t}</a>`).join('')}</div>
+  <div class="lgrid" id="lg">${items.sort((a, b) => R.from(a) - R.from(b)).map(lcard).join('')}</div></div>`;
+}
+function product(p) {
+  const offs = R.offers(p, st.gi, st.st), best = offs[0], g = R.grades[st.gi];
+  sticky.innerHTML = `<div><div style="font-size:13px;color:#555">${g.name}, ${best.seller.name}</div><b style="font-size:22px">${R.money(best.price)}</b></div><button class="btn" data-add="${best.key}">Buy now</button>`;
+  return `<div class="wrap"><div class="crumb"><a href="#home">Home</a> / <a href="#phones">Refurbished phones</a> / ${p.name}</div>
+  <div class="pp"><div><div class="gal">${R.phone(p, st.ci, 320)}</div>
+   <div class="dots" style="justify-content:center;margin-top:12px">${p.colors.map((c, i) => `<button class="cd" style="width:34px;height:34px;background:${c[1]};${i === st.ci ? 'box-shadow:0 0 0 3px #e3378e' : ''}" data-ci="${i}" aria-label="${c[0]}"></button>`).join('')}</div></div>
+  <div><h1>${p.name} ${p.storage[st.st]}GB, ${p.colors[st.ci][0]}</h1><div style="font-size:14px;color:#e5a100">${R.stars(p.rating)} <span style="color:#555">${p.rating} from ${p.reviews.toLocaleString()} reviews</span></div>
+   <div class="prow"><div class="big">${R.money(best.price)}</div><div><s style="color:#555">£${p.newPrice} new</s><div style="color:var(--pink);font-weight:600">You save ${R.money(p.newPrice - best.price)}</div></div></div>
+   <div class="promise"><div>Order by 3pm for next day</div><div>${best.warranty} month warranty</div><div>30 day returns</div></div>
+   <div class="sel"><h4>Condition <a href="#home">What do grades mean?</a></h4><div class="ocards">${R.grades.map((x, i) => `<button class="oc ${i === st.gi ? 'on' : ''}" data-gi="${i}"><b>${x.name}</b><small>${R.money(R.offers(p, i, st.st)[0].price)}</small></button>`).join('')}</div><div class="gn">${g.note} Battery ${g.bat}.</div>
+   <h4>Storage</h4><div class="ocards">${p.storage.map((s, i) => `<button class="oc ${i === st.st ? 'on' : ''}" data-st="${i}"><b>${s}GB</b><small>${R.money(R.offers(p, st.gi, i)[0].price)}</small></button>`).join('')}</div></div>
+   <div class="offers"><div class="top"><span>Choose your shop</span><span>${offs.length} offers</span></div>
+    ${offs.map((o, i) => `<div class="of ${i ? '' : 'best'}"><div><div class="nm"><a href="#s-${o.seller.id}" style="text-decoration:underline">${o.seller.name}</a>${i ? '' : '<span class="tag">BEST PRICE</span>'}</div><div class="meta">★ ${o.seller.rating} · ${o.seller.town} · battery ${o.battery} · ${o.delivery}${o.collect ? ' · collect in shop' : ''}</div>${FX.badge(o)}</div><div class="p">${R.money(o.price)}</div><button class="btn ${i ? 'o' : ''}" data-add="${o.key}" style="padding:10px 14px">${i ? 'Add' : 'Buy now'}</button></div>`).join('')}</div>
+   ${FX.deliveryBox(best)}
+   ${st.msg ? `<div class="ok">${st.msg} <a href="#cart" style="font-weight:700;text-decoration:underline">Go to basket</a></div>` : ''}
+  </div></div>
+  <h2 class="t">More <em>deals</em></h2><div class="lgrid">${R.products.filter(x => x !== p).slice(0, 4).map(lcard).join('')}</div></div>`;
+}
+function cart() {
+  const items = R.cart.items();
+  if (!items.length) return `<div class="wrap"><h2 class="t">Your basket</h2><div class="empty"><p>Your basket is empty.</p><a class="btn" href="#phones">Shop refurbished phones</a></div></div>`;
+  const groups = {};
+  items.forEach((i, n) => (groups[i.o.seller.name] = groups[i.o.seller.name] || []).push([i, n]));
+  const t = R.cart.total();
+  return `<div class="wrap"><h2 class="t">Your basket</h2><div style="color:#555">${R.cart.count()} items. Each shop sends its own parcel.</div>
+  <div class="cart"><div>${Object.entries(groups).map(([s, ls]) => `<div class="cg"><h3><span>${s}</span><span style="font-weight:400">Delivery chosen at checkout</span></h3>
+   ${ls.map(([i, n]) => `<div class="cl"><div>${R.phone(i.o.p, i.ci, 70)}</div><div><b>${i.o.p.name} ${i.o.p.storage[i.o.st]}GB</b><div style="font-size:13px;color:#555">${R.grades[i.o.gi].name} · ${i.o.p.colors[i.ci][0]} · ${i.o.warranty}m warranty</div>
+   <div class="qty"><button data-q="${n}" data-d="-1" aria-label="One less">−</button>${i.qty}<button data-q="${n}" data-d="1" aria-label="One more">+</button></div></div><b>${R.money(i.o.price * i.qty)}</b></div>`).join('')}</div>`).join('')}</div>
+  <div class="tot"><div class="r"><span>Subtotal</span><span>${R.money(t)}</span></div><div class="r"><span>Delivery</span><span>From FREE</span></div><div class="r g"><span>Total</span><span>${R.money(t)}</span></div>
+  <a class="btn" style="width:100%;margin-top:12px" href="#checkout">Secure checkout</a><div class="ok">${FX.pc() ? `Pick up and instant delivery near ${FX.pc()} are offered at checkout.` : 'Add your postcode at checkout to see pick up and instant delivery.'}</div></div></div></div>`;
+}
+function draw() {
+  const r = R.route();
+  sticky.innerHTML = ''; sticky.style.display = r.view === 'product' ? '' : 'none';
+  app.innerHTML = r.view === 'product' ? product(r.p) : r.view === 'list' ? list(r.key) : r.view === 'cart' ? cart() : r.view === 'checkout' ? FX.checkout() : r.view === 'done' ? FX.done() : r.view === 'shops' ? PG.findShop() : r.view === 'shop' ? PG.shop(r.s) : r.view === 'sell' ? PG.sell() : r.view === 'account' ? PG.account() : home();
+  document.getElementById('ft').innerHTML = FX.footer('Design 2 preview, in a bold high-street phone shop style.'); FX.after();
+  document.getElementById('cnt').textContent = R.cart.count();
+  const s = document.getElementById('sort');
+  if (s) s.onchange = () => { document.getElementById('lg').innerHTML = R.list(r.key).items.sort(s.value === 'r' ? (a, b) => b.rating - a.rating : (a, b) => R.from(a) - R.from(b)).map(lcard).join(''); };
+  const sf = document.getElementById('sf');
+  if (sf) sf.onsubmit = e => { e.preventDefault(); const q = document.getElementById('q').value.toLowerCase(); location.hash = /sam|galax/.test(q) ? 'samsung' : /pix|goog/.test(q) ? 'google' : /ipad|tab/.test(q) ? 'tablets' : /iph|apple/.test(q) ? 'apple' : 'deals'; };
+}
+document.getElementById('mb').onclick = () => document.getElementById('menu').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.sl) { const s = document.getElementById('sl'); s.scrollBy({ left: s.clientWidth * +d.sl, behavior: 'smooth' }); return; }
+  if (d.gi) { st.gi = +d.gi; st.msg = ''; } else if (d.st) { st.st = +d.st; st.msg = ''; } else if (d.ci) st.ci = +d.ci;
+  else if (d.add) { R.cart.add(d.add, st.ci); st.msg = 'Added to your basket.'; }
+  else if (d.q) R.cart.set(+d.q, R.cart.items()[+d.q].qty + +d.d);
+  else if (b.id === 'ft') { document.getElementById('fp').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+  else if (b.id === 'co') st.msg = 'This is a design preview. Address, delivery and payment steps come in the build.';
+  else return;
+  draw();
+});
+addEventListener('hashchange', () => { Object.assign(st, { gi: 1, st: 0, ci: 0, msg: '' }); draw(); scrollTo(0, 0); });
+draw();
+}
+</script>
+</body>
+</html>
