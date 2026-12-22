@@ -976,3 +976,14 @@ customers). Rollback: switches off (`switchesundo`).
 - Demo shop has more sample products so designs can be judged. Competitor sites were not reviewed: the network here blocks them.
 - Browser run on all 8: desktop and phone width, sections, catalogue, product, search, no script errors. Full suite passed.
 - Not released. No migration. Rollback: switch off.
+
+## 22 Dec 2026: Repair Agent Pro, first version (`RA_AGENT_PRO`, off)
+
+- Owner: build the owner's assistant app for Android and iPhone, with text and voice from the start.
+- App: `mobile/agent-pro`. Server: `pos/app/Services/AgentPro`. Super Admin page `/admin/agent-pro`: tier per shop, allowances, AI companies, allowed switches, cost, requests.
+- Works without any paid AI: sales, repairs and stock figures, POS pages, switches (Yes card, audit, 24-hour undo), notes, requests for our team. Voice uses the phone's own speech.
+- Paid AI (`RA_AGENT_PRO_PAID_AI`) is a second lock, off. When open: first choice, fallback company, monthly cost cap per shop, emails and phone numbers removed.
+- Chats, notes and cards are encrypted and private to the owner. Super Admin sees only counts, cost and requests the owner sent.
+- Tests: `RaAgentProTest` (8), full suite, and a browser run of the app against a sample shop with speech faked. Not yet run on a real phone.
+- Not built: photo upload, live voice from an AI company, first-year gifts, product tips and discounts, Google Ads coach, sending requests into the CRM, alerts, store listing.
+- Migration `2026_12_22_210000_create_ra_agent_pro` only adds tables. Rollback: switch off.
