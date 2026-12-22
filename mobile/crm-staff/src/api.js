@@ -57,3 +57,26 @@ export const tickets = view => call('GET', '/tickets?view=' + encodeURIComponent
 export const ticket = id => call('GET', '/tickets/' + id);
 export const ticketStatus = (id, status) => call('POST', '/tickets/' + id + '/status', { status });
 export const ticketMessage = (id, body, visibility) => call('POST', '/tickets/' + id + '/messages', { body, visibility });
+// Batch 2 (Dec 22): clients, new tickets, assignment, My day.
+export const clients = q => call('GET', '/clients' + (q ? '?q=' + encodeURIComponent(q) : ''));
+export const client = id => call('GET', '/clients/' + id);
+export const clientNote = (id, summary, dueOn) => call('POST', '/clients/' + id + '/notes', { summary, due_on: dueOn || null });
+export const ticketOptions = () => call('GET', '/ticket-options');
+export const createTicket = data => call('POST', '/tickets', data);
+export const assignTicket = (id, userId) => call('POST', '/tickets/' + id + '/assign', { assigned_user_id: userId });
+export const myDay = date => call('GET', '/my-day' + (date ? '?date=' + encodeURIComponent(date) : ''));
+export const checkIn = (blockId, data) => call('POST', '/my-day/blocks/' + blockId + '/check-in', data);
+// One key per new-ticket form, so a double tap or a retry never makes two tickets.
+export const newKey = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 3 | 8)).toString(16); });
+// Batch 3 (Dec 22): leads and renewals (read), Ask AI, alerts, and links to web-only pages.
+export const leads = (view, q) => call('GET', '/leads?view=' + encodeURIComponent(view) + (q ? '&q=' + encodeURIComponent(q) : ''));
+export const lead = id => call('GET', '/leads/' + id);
+export const renewals = days => call('GET', '/renewals?days=' + (days || 60));
+export const aiChats = () => call('GET', '/ai/chats');
+export const aiChat = id => call('GET', '/ai/chats/' + id);
+export const aiAsk = (text, chat) => call('POST', '/ai/ask', { text, chat: chat || null });
+export const alerts = cursor => call('GET', '/alerts' + (cursor ? '?' + Object.keys(cursor).map(k => 'after[' + encodeURIComponent(k) + ']=' + encodeURIComponent(cursor[k])).join('&') : ''));
+export const alertSettings = () => call('GET', '/alert-settings');
+export const saveAlertSettings = data => call('POST', '/alert-settings', data);
+// The CRM website address for this sign-in, for sections that are still web-only.
+export const webUrl = path => (server || '') + path;

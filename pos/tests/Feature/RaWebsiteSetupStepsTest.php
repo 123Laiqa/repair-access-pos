@@ -48,6 +48,17 @@ class RaWebsiteSetupStepsTest extends TestCase
         $this->actingAs($owner)->post('/pos/website-management/steps/unknown', ['action' => 'done'])->assertNotFound();
     }
 
+    public function test_choosing_a_theme_is_the_first_step(): void
+    {
+        config(['ra_storefront_themes.enabled' => true]);
+        [$shop, $owner] = $this->shop('Sample Phones');
+        $this->assertSame(['design', 'details', 'branches'], array_slice(array_column(\App\Services\RaWebsiteSetup::steps($shop), 'key'), 0, 3));
+        $html = $this->actingAs($owner)->get('/pos/website-management')->assertOk()->assertSee('Choose your theme')->getContent();
+        $this->assertStringContainsString('data-step="design" data-state="current"', $html);
+        $this->actingAs($owner)->post('/pos/website-management/steps/design', ['action' => 'skip'])->assertRedirect();
+        $this->assertStringContainsString('data-step="details" data-state="current"', $this->actingAs($owner)->get('/pos/website-management')->getContent());
+    }
+
     public function test_a_saved_domain_counts_as_done_and_finishing_every_step_shows_complete(): void
     {
         [$shop, $owner] = $this->shop('Sample Phones');

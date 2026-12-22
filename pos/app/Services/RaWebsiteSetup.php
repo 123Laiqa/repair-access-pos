@@ -24,14 +24,15 @@ final class RaWebsiteSetup
         $link = fn (string $label, string $route, bool $when = true) => $when && Route::has($route) ? ['label' => $label, 'url' => route($route)] : null;
         $hasDomain = Schema::hasTable('ra_storefront_domains') && DB::table('ra_storefront_domains')->where('ra_shop_id', $shop)->exists();
         $defs = [
+            // First on the owner's word (22 Dec 2026): pick the look, then fill in the shop's details.
+            ['design', 'Choose your theme', 'Pick how your website looks. You can keep the standard design, and change it later.', true,
+                [$link('Browse themes', 'ra.website.themes', RaStorefrontThemes::enabled())]],
             ['details', 'Shop details and logo', 'Your logo, favicon, social links and the reviews banner customers see first.', false,
                 [$link('Open site settings', 'ra.website.settings.site')]],
             ['branches', 'Branches and opening hours', 'Each branch address, opening hours, map and booking slots.', false,
                 [$link('Open branches', 'ra.website.settings.branches')]],
             ['domain', 'Your website address', 'The domain name customers type, and which branch it opens on.', false,
                 [$link('Open website domains', 'ra.website.domains')], $hasDomain],
-            ['design', 'Choose a design', 'Pick a Theme Store design and preview it with your own shop details. You can keep the standard design.', true,
-                [$link('Browse themes', 'ra.website.themes', RaStorefrontThemes::enabled())]],
             ['repairs', 'Repairs and prices', 'Which repairs each branch offers online, and their prices.', false,
                 [$link('Open branch repair settings', 'ra.website.branch_repairs')]],
             ['payments', 'How customers pay', 'The payment methods customers can use for Buy and Repair.', false,

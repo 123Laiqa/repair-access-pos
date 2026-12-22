@@ -35,6 +35,7 @@ final class RaSupportAnswers
             ['ra.marketing', 'Marketing', 'marketing facebook instagram google ads post', $manager && RaMarketing::enabled()],
             ['ra.integrations', 'Integrations', 'connect integration xero quickbooks google', $owner && config('ra_platform_tools.integrations_directory')],
             ['ra.website.hub', 'Website Management', 'website site design domain logo', $owner],
+            ['ra.move', 'Move from another POS', 'move import switch transfer old system data customers repairdesk epos', $owner && RaShopMove::enabled()],
             ['ra.features.shop', 'Plugins', 'manage features settings feature switch turn off module', $owner],
             ['ra.stripe.settings', 'Stripe', 'stripe online payment', $owner],
             ['ra.terminals', 'Card terminals', 'card reader terminal machine', $owner],

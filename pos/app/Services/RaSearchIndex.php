@@ -70,6 +70,7 @@ final class RaSearchIndex
         'ra.sounds.shop' => ['Sounds', ''],
         'ra.privacy_lock' => ['Privacy lock', ''],
         'ra.website.hub' => ['Website management', 'site'],
+        'ra.move' => ['Move from another POS', 'import switch transfer data repairdesk epos now shopify square'],
         'ra.website.domains' => ['Website domains', 'domain'],
         'ra.website.fulfilment' => ['Website delivery and collection', 'fulfilment dispatch'],
         'ra.notifications.settings' => ['Notification settings', 'alerts'],
@@ -99,6 +100,7 @@ final class RaSearchIndex
         if (!in_array($user->ra_role, ['owner', 'manager'], true)) return [];
         foreach (self::SHOP as $name => [$label, $words]) {
             if ($name === 'ra.spt.website' && !in_array((int) $user->ra_shop_id, array_map('intval', (array) config('ra_spt.shop_ids', [])), true)) continue;
+            if ($name === 'ra.move' && !($user->ra_role === 'owner' && RaShopMove::enabled())) continue;
             if (Route::has($name)) $out[] = ['label' => $label, 'url' => route($name), 'words' => $words];
         }
         return $out;
