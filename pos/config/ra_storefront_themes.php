@@ -24,6 +24,8 @@ return [
     // SPT Manchester design set (18 Dec 2026): Gadget Hub, Wholesale Pro, Repair Lab, Parts Express, Fix Supply.
     // Off: the five are not listed anywhere. Listed as "packaging" (not selectable) until the live hookup is packaged.
     'spt_designs_enabled' => (bool) env('RA_SPT_DESIGNS_ENABLED', false),
+    // Designs with their own page layout (owner request, 22 Dec 2026). Off until the owner has seen them.
+    'layout_designs_enabled' => (bool) env('RA_THEME_LAYOUT_DESIGNS', false),
     'golive_enabled' => (bool) env('RA_THEME_GOLIVE_ENABLED', false),
     'server_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('RA_THEME_SERVER_IPS', ''))))),
     'server_host' => env('RA_THEME_SERVER_HOST'),   // CNAME target accepted instead of an A record

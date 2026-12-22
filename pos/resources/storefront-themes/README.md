@@ -54,3 +54,10 @@ Each design lists its store sections in its manifest (`"sections"`: `parts`, `ac
 switches each section on or off: on shows it on the website, off hides its tab, links and pages.
 In the previews the switches are in the preview panel; on a live site the POS injects them as
 `window.SPT_SECTIONS` (for example `{"phones": false}`), which is part of the live hookup.
+
+## Designs with their own layout (22 Dec 2026)
+
+`"layout": "layout.js"` next to a core template replaces the header, home page, product cards, product lists and footer.
+`_layout-kit.js` gives the shared data helpers and `_layout-kit.css` the colour defaults. Booking, basket, checkout, accounts
+and catalogue data always stay in the core template. Each design writes its own pages: `RaThemeDesignsTest` fails when two are
+too alike. They carry `"feature": "layout_designs"` and stay hidden until `RA_THEME_LAYOUT_DESIGNS=true`.

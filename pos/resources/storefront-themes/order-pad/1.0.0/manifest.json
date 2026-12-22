@@ -1,0 +1,25 @@
+{
+  "slug": "order-pad",
+  "name": "Order Pad",
+  "description": "A working screen for trade buyers: category tree, parts table with fits and stock, quick search. For parts suppliers.",
+  "category": "trade",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "layout": "layout.js",
+  "feature": "layout_designs",
+  "status": "ready",
+  "source": "Repair Access own design (owner request 22 Dec 2026)",
+  "filters": [
+    "trade_parts",
+    "trade_website"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}

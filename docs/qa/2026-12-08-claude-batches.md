@@ -966,3 +966,13 @@ customers). Rollback: switches off (`switchesundo`).
 - `ra_free_licence_domains` keeps the addresses. A shop gets the licence by itself once domain setup has proved it owns a listed address. Typing an address into the website settings is not proof. One address, one shop.
 - Release actions `freelicences` (preview) and `freelicencesapply` give it to shops already on the POS. `accountcheck` is a read-only report.
 - Rollback: delete the `grant` licence rows with this note, then drop the table (its migration's `down`).
+
+## 22 Dec 2026: themes with their own layout, first 8 of 250 (`RA_THEME_LAYOUT_DESIGNS`, off)
+
+- Owner: the gallery looks like one design in many colours. Checked: 41 of 49 themes are a colour skin of one layout; 8 have their own page.
+- New `layout.js` option: a theme writes its own header, home page, product cards, lists and footer. Booking, basket, checkout and accounts are unchanged.
+- Repair: Fault Finder, Corner Shop, Blueprint. Phones: Front Page, The Shelf. Accessories: Bento Pop, Loud Stuff. Trade parts: Order Pad.
+- Target: 100 repair, 50 trade parts, 50 accessories, 50 phones. 242 left. A test fails when two layouts are too alike.
+- Demo shop has more sample products so designs can be judged. Competitor sites were not reviewed: the network here blocks them.
+- Browser run on all 8: desktop and phone width, sections, catalogue, product, search, no script errors. Full suite passed.
+- Not released. No migration. Rollback: switch off.

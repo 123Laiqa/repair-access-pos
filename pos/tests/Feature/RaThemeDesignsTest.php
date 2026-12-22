@@ -134,7 +134,7 @@ class RaThemeDesignsTest extends TestCase
             $this->assertStringNotContainsString('shop-catalogue.php?parts=1', $html, $slug);
         }
         $items = $this->getJson('/theme-demo/api/shop-catalogue.php?parts=1')->assertOk()->json('items');
-        $this->assertCount(4, array_filter($items, fn ($i) => $i['channel'] === 'parts'));
+        $this->assertCount(9,array_filter($items, fn ($i) => $i['channel'] === 'parts'));
         $this->assertSame([], array_filter($this->getJson('/theme-demo/api/shop-catalogue.php')->json('items'), fn ($i) => $i['channel'] === 'parts'));
         $this->get('/theme-demo/api/retail-account.js')->assertOk()->assertSee("customElements.define('retail-trade'", false)
             ->assertSee('trade accounts, trade prices and ordering are switched off');
@@ -158,5 +158,40 @@ class RaThemeDesignsTest extends TestCase
         $this->get('/theme-demo/phone-and-more/1.0.0')->assertOk()->assertSee('"websiteSections":["buy","accessories"]', false)
             ->assertDontSee('shop-catalogue.php?parts=1', false);
         $this->get('/theme-demo/classic-retail/1.0.0')->assertOk()->assertDontSee('"websiteSections"', false);
+    }
+
+    /** Owner, 22 Dec 2026: no more colour copies. Designs with their own layout are really different pages. */
+    public function test_layout_designs_are_hidden_by_default_and_are_not_copies_of_each_other(): void
+    {
+        $root = resource_path('storefront-themes');
+        $files = glob($root.'/*/*/layout.js');
+        $this->assertNotEmpty($files);
+        config(['ra_storefront_themes.path' => $root, 'ra_storefront_themes.layout_designs_enabled' => false]);
+        $slugs = array_map(fn ($f) => basename(dirname($f, 2)), $files);
+        $this->assertSame([], array_intersect($slugs, array_column(\App\Services\RaStorefrontThemes::gallery(), 'slug')));
+        config(['ra_storefront_themes.layout_designs_enabled' => true]);
+        $themes = array_column(\App\Services\RaStorefrontThemes::gallery(), null, 'slug');
+        $shape = [];
+        foreach ($files as $i => $file) {
+            $t = $themes[$slugs[$i]] ?? null;
+            $this->assertNotNull($t, $file);
+            $html = (string) \App\Services\RaStorefrontThemes::template($t);
+            $js = (string) file_get_contents($file);
+            foreach (['header', 'productCard', 'productGrid', 'home', 'footer'] as $fn) $this->assertStringContainsString("function $fn(", $js, $file);
+            // The parts every shop needs must survive any design.
+            foreach (['id="mega"', 'RK.search(', 'RK.must()', 'RK.help()', 'RK.legal()', 'RK.burger()', 'RK.tools(', 'newsletterSection()'] as $need) $this->assertStringContainsString($need, $js, "$file $need");
+            $this->assertDoesNotMatchRegularExpression('~https?://|fetch\(|localStorage|eval\(~', $js, $file);
+            $this->assertStringContainsString('const RK=', $html);
+            $this->assertTrue(is_file($t['dir'].'/'.$t['thumbnail']) && is_file($t['dir'].'/'.$t['thumbnail_mobile']), $file);
+            // Page structure: words of the home page, without the design's own class prefixes.
+            preg_match('/function home\(\).*?(?=\nfunction )/s', $js, $m);
+            preg_match_all('/[a-z][A-Za-z.]+/', preg_replace('/class="[^"]*"/', '', $m[0]), $w);
+            $shape[$slugs[$i]] = array_unique(array_map(fn ($k) => implode(' ', array_slice($w[0], $k, 3)), array_keys($w[0])));
+        }
+        foreach ($shape as $a => $x) foreach ($shape as $b => $y) {
+            if ($a >= $b) continue;
+            $same = count(array_intersect($x, $y)) / count(array_unique([...$x, ...$y]));
+            $this->assertLessThan(0.45, $same, "$a and $b are too alike");
+        }
     }
 }
