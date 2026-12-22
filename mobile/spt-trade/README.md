@@ -15,7 +15,7 @@ for one model at a time, shows its kept copy while it checks for news, and asks 
 `ios_export` = app-store) gets SPT's public Stripe key; test copies cannot take payments.
 
 **Before it can replace the current app**
-1. Price alerts: not in this app yet. SPT's server already has everything (checked in its code, 22 December): `POST /push/register` with
+1. Price alerts: written (`src/alerts.js`) but off until `extra.expoProjectId` is set in app.json, and not yet tried on a phone. SPT's server already has everything (checked in its code, 22 December): `POST /push/register` with
    `expoPushToken`, `platform`, `deviceId`, and the sign-in if there is one; `/push/unlink` on sign-out. It then sends price changes, new products,
    adverts and admin broadcasts through Expo. A phone registered without an `expoProjectId` still gets them, so this app can use its own Expo project.
    Needed: that Expo project, a Firebase project for Android, and an Apple push key from the Apple account that owns the app. Never call `/push/test`: it messages every phone.
