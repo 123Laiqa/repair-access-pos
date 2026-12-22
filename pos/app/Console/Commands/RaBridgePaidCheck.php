@@ -78,7 +78,7 @@ class RaBridgePaidCheck extends Command
         $at = array_keys(array_filter($lines, fn ($l) => preg_match('/^\s*Rewrite(Rule|Cond)\b/', $l) && preg_match('/shop-request(\\\\)?\.php/', $l)));
         if (!$this->option('apply')) {
             $this->line($label.': MISSING shop-paid.php (would be added)');
-            foreach ($at as $i) $this->line('  rule: '.mb_substr(trim($lines[$i]), 0, 300));
+            foreach (array_slice(array_values(array_filter($lines, fn ($l) => preg_match('/^\s*Rewrite(Rule|Cond)\b/', $l))), 0, 15) as $l) $this->line('  rule: '.mb_substr(trim($l), 0, 300));
             return;
         }
         $hits = count($at);
