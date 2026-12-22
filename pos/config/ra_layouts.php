@@ -18,18 +18,18 @@ return [
         'page-reports' => ['Reports', '▨', '/pos/reports'],
     ],
 
-    // Working names: final names wait for the owner. menu = button order (the other buttons follow); features = switched on with the layout.
+    // Names chosen by the owner, 22 Dec 2026; the trademark register check is still to do. menu = button order (the other buttons follow); features = switched on with the layout.
     // Owner, 22 Dec call: same button positions as the POS a shop is used to, but only our own icons, colours, font and wording.
     // basket_left, pay_step (false, true, or 'save' for a Keep for later button beside it) and work_tabs place the Checkout buttons.
     'list' => [
         'standard' => ['name' => 'Simple', 'for' => 'Most shops. Short menu, one step at a time.', 'menu' => [], 'features' => [], 'big_tiles' => false, 'basket_left' => false, 'pay_step' => false, 'work_tabs' => false],
-        'till' => ['name' => 'Till first', 'for' => 'Busy shops selling over the counter. Checkout comes first, with big product buttons.',
+        'till' => ['name' => 'Till Express', 'for' => 'Busy shops selling over the counter. Checkout comes first, with big product buttons.',
             'menu' => ['checkout', 'overview', 'page-returns', 'page-customers', 'stock', 'page-reports', 'repairs'],
             'features' => ['retail-checkout', 'retail-stock', 'retail-customers', 'retail-returns', 'retail-till', 'retail-hardware', 'gift-cards', 'loyalty-points'], 'big_tiles' => true, 'basket_left' => false, 'pay_step' => true, 'work_tabs' => false],
-        'workshop' => ['name' => 'Workshop', 'for' => 'Repair shops. Booking in and the repair board come first.',
+        'workshop' => ['name' => 'Repair Station', 'for' => 'Repair shops. Booking in and the repair board come first.',
             'menu' => ['overview', 'page-book', 'page-board', 'repairs', 'checkout', 'page-customers', 'stock', 'page-purchase', 'page-reports'],
             'features' => ['retail-repairs', 'retail-checkout', 'retail-stock', 'retail-customers', 'retail-catalogue', 'retail-procurement', 'repair-pickup-codes', 'repair-diagnostics'], 'big_tiles' => false, 'basket_left' => true, 'pay_step' => false, 'work_tabs' => true],
-        'counter' => ['name' => 'Quick counter', 'for' => 'Small shops and stalls. Take a payment, look up a sale, see a customer.',
+        'counter' => ['name' => 'Chequer', 'for' => 'Small shops and stalls. Take a payment, look up a sale, see a customer.',
             'menu' => ['checkout', 'page-invoices', 'page-customers', 'stock', 'page-reports', 'overview', 'repairs'],
             'features' => ['retail-checkout', 'retail-stock', 'retail-customers', 'retail-returns', 'gift-cards', 'loyalty-points'], 'big_tiles' => true, 'basket_left' => false, 'pay_step' => 'save', 'work_tabs' => false],
     ],

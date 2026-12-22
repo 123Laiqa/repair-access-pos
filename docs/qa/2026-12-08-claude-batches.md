@@ -911,3 +911,5 @@ customers). Rollback: switches off (`switchesundo`).
 - Staff phone app: Log damaged on a stock item, and the list. The desktop till shows the same POS page.
 - Tests: `RaDamagedStockTest` (5) and one phone API test; browser runs of the POS page and app screens with sample data.
 - Rollback: switch the feature off per shop (records are kept). The table is additive.
+
+- 22 Dec: layouts renamed on the owner's yes: Till first is now Till Express, Workshop is Repair Station, Quick counter is Chequer. Names only; saved choices are unchanged. Trademark register check still to do.
