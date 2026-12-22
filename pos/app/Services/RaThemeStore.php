@@ -108,7 +108,8 @@ final class RaThemeStore
 
     public static function licence(int $shop): ?object
     {
-        return DB::table('ra_website_licences')->where('ra_shop_id', $shop)->first();
+        $get = fn () => DB::table('ra_website_licences')->where('ra_shop_id', $shop)->first();
+        return $get() ?? (RaFreeLicences::claim($shop) ? $get() : null);
     }
 
     /** Super Admin: an existing website customer gets the same licence at no charge. Granting twice changes nothing. */

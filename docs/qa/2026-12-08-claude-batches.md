@@ -959,3 +959,10 @@ customers). Rollback: switches off (`switchesundo`).
 - Also fixed: five gallery pictures (Cable Co, Pocket Style, Gadget Boutique) showed a "429 Too many requests" page; the payment page no longer says "test payments" with live keys.
 - Tests: 4 new in `RaThemeStoreTest`; full suite passed. Browser run with sample data: choose, steps, change, test payment, live step done, phone width.
 - Not released. No migration. Rollback: set the switch to false.
+
+## 22 Dec 2026: free website licence for shops already on the hosting
+
+- Owner's rule: every shop on the hosting today gets the website licence free. Website licence only; premium designs are still paid.
+- `ra_free_licence_domains` keeps the addresses. A shop gets the licence by itself once domain setup has proved it owns a listed address. Typing an address into the website settings is not proof. One address, one shop.
+- Release actions `freelicences` (preview) and `freelicencesapply` give it to shops already on the POS. `accountcheck` is a read-only report.
+- Rollback: delete the `grant` licence rows with this note, then drop the table (its migration's `down`).
