@@ -7,6 +7,7 @@ use App\Services\RaThemeShop;
 use App\Services\RaThemeStore;
 use App\Services\RaThemeGoLive;
 use App\Services\RaWebsiteSettings;
+use App\Services\RaWebsiteSetup;
 use App\Services\StorefrontCatalogue;
 use App\Services\StorefrontHomeSections;
 use App\Support\StorefrontTenant;
@@ -39,19 +40,24 @@ final class RaStorefrontThemesController extends Controller
         return $t;
     }
 
+    /** Everything the Theme Shop screen needs. Website Management shows the same screen until a theme is chosen. */
+    public static function shopData(Request $r, int $shop): array
+    {
+        $filter = array_key_exists((string) $r->query('filter'), RaThemeShop::FILTERS) ? (string) $r->query('filter') : null;
+        return ['cards' => array_values(RaThemeShop::catalogue()), 'filter' => $filter, 'filters' => RaThemeShop::FILTERS,
+            'branding' => RaThemeShop::branding($shop), 'fonts' => \App\Services\RaAppearance::FONTS, 'claim' => RaThemeShop::claimOf($shop), 'shop' => $shop,
+            'choice' => RaStorefrontThemes::choice($shop), 'publishEnabled' => RaStorefrontThemes::publishEnabled(),
+            'store' => RaThemeStore::enabled(), 'prices' => RaThemeStore::enabled() ? RaThemeStore::prices() : [],
+            'licence' => RaThemeStore::enabled() ? RaThemeStore::licence($shop) : null,
+            'site' => RaThemeStore::enabled() ? DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->first() : null,
+            'golive' => RaThemeGoLive::enabled(), 'pick' => RaWebsiteSetup::choosing($shop), 'hasWebsite' => RaWebsiteSetup::hasWebsite($shop)];
+    }
+
     public function index(Request $r)
     {
         $u = $this->owner($r);
         if (RaThemeShop::enabled()) {
-            $shop = (int) $u->ra_shop_id;
-            $filter = array_key_exists((string) $r->query('filter'), RaThemeShop::FILTERS) ? (string) $r->query('filter') : null;
-            return view('ra.website.theme-shop', ['cards' => array_values(RaThemeShop::catalogue()), 'filter' => $filter, 'filters' => RaThemeShop::FILTERS,
-                'branding' => RaThemeShop::branding($shop), 'fonts' => \App\Services\RaAppearance::FONTS, 'claim' => RaThemeShop::claimOf($shop), 'shop' => $shop,
-                'choice' => RaStorefrontThemes::choice($shop), 'publishEnabled' => RaStorefrontThemes::publishEnabled(),
-                'store' => RaThemeStore::enabled(), 'prices' => RaThemeStore::enabled() ? RaThemeStore::prices() : [],
-                'licence' => RaThemeStore::enabled() ? RaThemeStore::licence($shop) : null,
-                'site' => RaThemeStore::enabled() ? DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->first() : null,
-                'golive' => RaThemeGoLive::enabled()]);
+            return view('ra.website.theme-shop', self::shopData($r, (int) $u->ra_shop_id));
         }
         $tab = $r->query('tab') === 'trade' ? 'trade' : 'retail';
         $all = RaStorefrontThemes::gallery();
@@ -134,9 +140,13 @@ final class RaStorefrontThemesController extends Controller
         $d = $r->validate(['theme' => ['required', 'string', 'max:60'], 'version' => ['required', 'string', 'max:20']]);
         $t = $this->theme($d['theme'], $d['version']);
         $this->notOthers((int) $u->ra_shop_id, $t['slug']);
+        $pick = RaWebsiteSetup::choosing((int) $u->ra_shop_id);
+        if ($pick && RaThemeStore::designPrice($t) === null) throw \Illuminate\Validation\ValidationException::withMessages(['theme' => 'This theme has no price yet. Please choose another one.']);
         DB::table('ra_shop_themes')->updateOrInsert(['ra_shop_id' => $u->ra_shop_id], ['draft_theme' => $t['slug'], 'draft_version' => $t['version'],
             'updated_by' => $u->id, 'updated_at' => now(), 'created_at' => now()]);
         $this->audit($u, 'themes.chosen', ['theme' => $t['slug'], 'version' => $t['version']]);
+        if ($pick) DB::table('ra_website_setup_steps')->where('ra_shop_id', $u->ra_shop_id)->where('step', 'design')->delete(); // the choice itself finishes the step now
+        if ($pick) return redirect()->route('ra.website.hub')->with('message', '“'.$t['name'].'” is your theme. Now follow the steps below. Your website has not changed yet.');
         return redirect()->route('ra.website.themes', ['tab' => $t['category']])->with('message', '“'.$t['name'].'” chosen. Your website has not changed.');
     }
 
@@ -146,6 +156,7 @@ final class RaStorefrontThemesController extends Controller
         abort_unless(RaStorefrontThemes::publishEnabled(), 404);
         $c = RaStorefrontThemes::choice((int) $u->ra_shop_id);
         abort_unless($c && $c->draft_theme, 409, 'Choose a theme first.');
+        abort_if(RaWebsiteSetup::choosing((int) $u->ra_shop_id), 409, 'Go live from the last step in Website Management.');
         $t = $this->theme((string) $c->draft_theme, (string) $c->draft_version);
         $this->notOthers((int) $u->ra_shop_id, $t['slug']);
         DB::table('ra_shop_themes')->where('id', $c->id)->update(['published_theme' => $t['slug'], 'published_version' => $t['version'],

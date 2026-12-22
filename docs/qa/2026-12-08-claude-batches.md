@@ -947,3 +947,15 @@ customers). Rollback: switches off (`switchesundo`).
 - Not done: 14 more planned layouts, because no public picture or description of those screens could be opened. Several of the 33 rest on written descriptions, or on menus and repair screens without a picture of the till. Handset Shop is our own arrangement: no public view of the screens it was meant to follow was found.
 - Released 22 Dec: `REHEARSAL=PASS`, `RELEASE=ok` ebb8b6a, no migration; the live site and layout page answer as expected signed out.
 - Rollback: `RA_LAYOUT_THEMES=false` puts every shop on Simple; or the previous release. No migration.
+
+## 22 Dec 2026: Website Management opens as the theme store (`RA_WEBSITE_THEME_FIRST`, off)
+
+- Owner's request. Until a shop has chosen a theme, Website Management shows the theme store with a short explanation. After that: the steps, a **Change theme** button,
+  and a last step to pay and go live. Needs the Theme Store switches.
+- Choosing is free and reserves nothing (existing draft choice). The last step uses the existing checkout, so the licence price, premium prices and holds are unchanged.
+  It finishes only when the theme is installed. The older free "publish" action is refused until the shop owns its theme.
+- A shop with a free website licence (Super Admin > Theme catalogue > grant) pays £0 for a standard theme. A shop that already has a website can keep it as it is.
+- Not granted to anyone yet: the owner will name the shops. Real theme payments keep their own switches.
+- Also fixed: five gallery pictures (Cable Co, Pocket Style, Gadget Boutique) showed a "429 Too many requests" page; the payment page no longer says "test payments" with live keys.
+- Tests: 4 new in `RaThemeStoreTest`; full suite passed. Browser run with sample data: choose, steps, change, test payment, live step done, phone width.
+- Not released. No migration. Rollback: set the switch to false.

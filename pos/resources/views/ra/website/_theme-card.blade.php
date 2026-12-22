@@ -20,9 +20,17 @@
 @endif
 @if($t['status'] === 'ready')
 <div class="actions">
-<a class="btn small" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
+@if($pick)
+@php($chosen = $choice && $choice->draft_theme === $t['slug'])
+@if(!$sold && !($store && $pr['tier'] === 'premium' && !$pr['price']))
+@if($chosen)<span class="pill approved">✓ Your theme</span>
+@else<form method="POST" action="{{ route('ra.website.themes.choose') }}" style="margin:0">@csrf<input type="hidden" name="theme" value="{{ $t['slug'] }}"><input type="hidden" name="version" value="{{ $t['version'] }}"><button class="btn small" aria-label="Choose {{ $t['name'] }}">Choose this theme</button></form>
+@endif
+@endif
+@endif
+<a class="btn small {{ $pick ? 'light' : '' }}" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
 <a class="btn small light" href="{{ \App\Services\RaThemeShop::demoUrl($t) }}" target="_blank" rel="noopener">Live demo ↗</a>
-@if(!$sold && ($store || !$claim || $mine) && !($store && !$mine && $pr['tier'] === 'premium' && !$pr['price']))<a class="btn small light" href="{{ route('ra.website.themes.use', [$t['slug'], $t['version']]) }}">{{ $active || ($mine && !$store) ? 'Update my site' : ($mine ? 'Switch back to this design' : 'Use this theme') }}</a>
+@if(!$pick && !$sold && ($store || !$claim || $mine) && !($store && !$mine && $pr['tier'] === 'premium' && !$pr['price']))<a class="btn small light" href="{{ route('ra.website.themes.use', [$t['slug'], $t['version']]) }}">{{ $active || ($mine && !$store) ? 'Update my site' : ($mine ? 'Switch back to this design' : 'Use this theme') }}</a>
 @endif
 </div>
 @endif

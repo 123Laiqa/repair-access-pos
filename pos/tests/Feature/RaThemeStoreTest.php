@@ -138,7 +138,7 @@ class RaThemeStoreTest extends TestCase
         // Live, 18 Dec 2026: themes on for browsing and previews, paid checkout closed (RA_THEME_GATEWAY=off).
         config(['ra_storefront_themes.gateway' => 'off']);
         $this->actingAs($this->owner)->get('/pos/website/themes/bright-repair/1.0.0/use')->assertOk()
-            ->assertSee('data-purchases-closed', false)->assertDontSee('Continue to payment')->assertDontSee('Staging uses test payments');
+            ->assertSee('data-purchases-closed', false)->assertDontSee('Continue to payment')->assertDontSee('Test payments only');
         $this->buy($this->owner, 'bright-repair', 85000)->assertSessionHasErrors('theme');
         $this->assertSame(0, DB::table('ra_theme_orders')->count());
         $this->assertSame(0, DB::table('ra_theme_claims')->count());
@@ -359,5 +359,74 @@ class RaThemeStoreTest extends TestCase
 
         config(['ra_storefront_themes.golive_enabled' => false]);
         $this->actingAs($this->owner)->get('/pos/website/themes/go-live')->assertNotFound();
+    }
+
+    // ---------- Website Management opens as the theme store (owner, 22 Dec 2026) ----------
+
+    private function choose(User $u, string $slug)
+    {
+        return $this->actingAs($u)->post('/pos/website/themes/choose', ['theme' => $slug, 'version' => '1.0.0']);
+    }
+
+    public function test_theme_first_is_off_by_default(): void
+    {
+        $this->assertFalse((require config_path('ra_website_setup.php'))['theme_first']);
+        $this->actingAs($this->owner)->get('/pos/website-management')->assertOk()->assertSee('data-step="details"', false)->assertDontSee('data-theme-first', false)->assertDontSee('data-your-theme', false);
+    }
+
+    public function test_theme_first_store_then_steps_then_pay_last(): void
+    {
+        config(['ra_website_setup.theme_first' => true]);
+        $this->actingAs($this->owner)->get('/pos/website-management')->assertOk()->assertSee('data-theme-first', false)->assertSee('Bright Repair')->assertSee('Choose this theme')
+            ->assertDontSee('data-step=', false)->assertDontSee('Keep my website as it is')->assertDontSee('Use this theme');
+        $this->get('/pos/website-management?view=all')->assertOk()->assertSee('Site settings');
+        $this->actingAs($this->manager)->get('/pos/website-management')->assertForbidden();
+        $this->choose($this->owner, 'bright-repair')->assertRedirect(route('ra.website.hub'));
+        $this->assertSame([0, 0, 0], [DB::table('ra_theme_orders')->count(), DB::table('ra_theme_claims')->count(), DB::table('ra_website_licences')->count()]);
+        $html = $this->get('/pos/website-management')->assertOk()->assertDontSee('data-theme-first', false)->assertSee('Change theme')->assertSee('Bright Repair')->assertSee('One payment of £850.00')->getContent();
+        $this->assertStringContainsString('data-step="design" data-state="done"', $html);
+        $this->assertGreaterThan(strpos($html, 'data-step="extras"'), strpos($html, 'data-step="golive"'));
+        $this->post('/pos/website-management/steps/golive', ['action' => 'done'])->assertStatus(422);   // only real payment finishes it
+        // Change it, still free.
+        $this->get('/pos/website/themes')->assertOk()->assertSee('Change theme')->assertSee('Your theme')->assertDontSee('Use this theme');
+        $this->choose($this->owner, 'calm-retail');
+        $this->assertSame('calm-retail', \App\Services\RaWebsiteSetup::theme($this->shop)['slug']);
+        // Pay at the end, through the existing checkout.
+        $pay = $this->buy($this->owner, 'calm-retail', 85000)->headers->get('Location');
+        $this->post($pay, ['result' => 'paid'])->assertRedirect();
+        $this->assertStringContainsString('data-step="golive" data-state="done"', $this->get('/pos/website-management')->getContent());
+        $this->get('/pos/website/themes')->assertSee('Theme Shop')->assertSee('Use this theme');
+    }
+
+    public function test_theme_first_free_licence_means_nothing_to_pay(): void
+    {
+        config(['ra_website_setup.theme_first' => true]);
+        RaThemeStore::grant($this->shop, $this->admin->id, 'Existing shop');
+        $this->choose($this->owner, 'bright-repair');
+        $this->get('/pos/website-management')->assertSee('nothing to pay')->assertDontSee('One payment of');
+        $this->buy($this->owner, 'bright-repair', 0)->assertRedirect(route('ra.website.themes'));
+        $this->assertSame('bright-repair', RaThemeStore::active($this->shop));
+    }
+
+    public function test_theme_first_closed_payments_taken_themes_and_shops_with_a_website(): void
+    {
+        config(['ra_website_setup.theme_first' => true, 'ra_storefront_themes.gateway' => 'off', 'ra_storefront_themes.publish_enabled' => true]);
+        $this->choose($this->owner, 'bright-repair');
+        $this->get('/pos/website-management')->assertSee('Payment isn’t open yet');
+        $this->post('/pos/website/themes/publish')->assertStatus(409);   // no way round paying
+        RaThemeStore::grant($this->other, $this->admin->id, 'Existing shop');
+        $this->buy($this->rival, 'bright-repair', 0);
+        $this->actingAs($this->owner)->get('/pos/website-management')->assertSee('Taken by another shop')->assertSee('Please choose another theme');
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');
+        DB::table('ra_theme_prices')->where('slug', 'gold-trade')->update(['price_pence' => 0]);
+        $this->choose($this->owner, 'gold-trade')->assertSessionHasErrors('theme');
+        // A shop that already has a website may keep it as it is.
+        DB::table('ra_shop_themes')->where('ra_shop_id', $this->shop)->delete();
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->shop, 'domain' => 'sample-store.test', 'created_at' => now(), 'updated_at' => now()]);
+        $this->get('/pos/website-management')->assertSee('Keep my website as it is');
+        $this->post('/pos/website-management/steps/design', ['action' => 'skip'])->assertRedirect();
+        $this->get('/pos/website-management')->assertSee('the design you already have')->assertSee('Select theme');
+        $this->choose($this->owner, 'calm-retail');
+        $this->assertStringContainsString('data-step="design" data-state="done"', $this->get('/pos/website-management')->getContent());
     }
 }
