@@ -144,11 +144,12 @@ class RaPlatformAccountsTest extends TestCase
 
     public function test_19_dec_call_find_a_page_lists_pages_that_are_not_in_the_menu(): void
     {
-        $page = $this->actingAs($this->admin)->get(route('ra.admin.platform-accounts'))->assertOk();
-        $page->assertSee('id="ra-search-extra"', false)->assertSee('Accounts and resell')->assertSee('google sign-in client id secret', false)
-            ->assertSee(str_replace('/', '\\/', route('ra.admin.platform-accounts')), false);
-        $owner = $this->actingAs($this->owner)->get('/pos')->assertSee('id="ra-search-extra"', false);
-        $owner->assertSee('Plugins')->assertDontSee('Accounts and resell')->assertDontSee('Website designs (SPT)');
-        $this->assertSame([], \App\Services\RaSearchIndex::for(User::create(['name' => 'C', 'email' => 'c@example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $this->shop->id, 'ra_role' => 'cashier', 'ra_status' => 'active'])));
+        // 22 Dec call: the list is fetched when the search is used, instead of sitting in every page.
+        $this->actingAs($this->admin)->get(route('ra.admin.platform-accounts'))->assertOk()->assertSee('id="ra-find-page"', false)->assertSee(route('ra.find_pages'), false);
+        $items = collect($this->actingAs($this->admin)->getJson(route('ra.find_pages'))->assertOk()->json('items'));
+        $this->assertStringContainsString('google sign-in client id secret', $items->firstWhere('url', route('ra.admin.platform-accounts'))['words']);
+        $owner = collect($this->actingAs($this->owner)->getJson(route('ra.find_pages'))->assertOk()->json('items'))->pluck('label');
+        $this->assertTrue($owner->contains('Plugins') || $owner->contains('Manage features'));
+        $this->assertFalse($owner->contains('Accounts and resell') || $owner->contains('Website designs (SPT)'));
     }
 }

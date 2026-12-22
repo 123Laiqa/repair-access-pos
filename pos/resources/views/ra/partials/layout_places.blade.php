@@ -16,7 +16,9 @@
 :is(.ra-nav-top,.ra-nav-bottom) .sidebar .nav-label{order:2;margin:0;font-size:0;letter-spacing:0}
 :is(.ra-nav-top,.ra-nav-bottom) .sidebar .ra-nav-search{order:2;margin:0;width:150px;flex:none;position:relative}
 :is(.ra-nav-top,.ra-nav-bottom) .sidebar .ra-nav-search label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-:is(.ra-nav-top,.ra-nav-bottom) .sidebar .ra-nav-search [role=status]{position:absolute;right:0;white-space:nowrap;background:#fff;padding:0 6px}
+:is(.ra-nav-top,.ra-nav-bottom) .sidebar .ra-find-panel{position:absolute;right:0;z-index:70;width:320px;max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:0 12px 30px #10264126;padding:8px}
+:is(.ra-nav-top,.ra-nav-bottom) .sidebar .ra-find-panel:has(>[role=status]:empty){display:none}
+.ra-nav-top .sidebar .ra-find-panel{top:calc(100% + 6px)}.ra-nav-bottom .sidebar .ra-find-panel{bottom:calc(100% + 6px)}
 :is(.ra-nav-top,.ra-nav-bottom) .sidebar :is(.ra-nav-group,.ra-menu-edit-panel){position:absolute;right:0;z-index:5;width:300px;max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--stroke);border-radius:12px;box-shadow:0 12px 30px #10264126;padding:8px}
 .ra-nav-top .sidebar :is(.ra-nav-group,.ra-menu-edit-panel){top:calc(100% + 6px)}.ra-nav-bottom .sidebar :is(.ra-nav-group,.ra-menu-edit-panel){bottom:calc(100% + 6px)}
 .ra-nav-bottom :is(.ck-basket){max-height:calc(100vh - 180px)}.ra-nav-bottom .ck-bar{bottom:70px}

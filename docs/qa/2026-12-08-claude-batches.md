@@ -987,3 +987,13 @@ customers). Rollback: switches off (`switchesundo`).
 - Tests: `RaAgentProTest` (8), full suite, and a browser run of the app against a sample shop with speech faked. Not yet run on a real phone.
 - Not built: photo upload, live voice from an AI company, first-year gifts, product tips and discounts, Google Ads coach, sending requests into the CRM, alerts, store listing.
 - Migration `2026_12_22_210000_create_ra_agent_pro` only adds tables. Rollback: switch off.
+
+## 22 Dec 2026: "Find a page" finds everything
+
+- Owner, 22 Dec call: typing "Google" showed nothing because it isn't in the menu; search must show everything related, plugins included, and open it.
+- Lists every sidebar page, about 100 pages under them, every feature switch and app on the Plugins page with its state (owners), help guides, and all Super Admin pages.
+- Related words in `config/ra_search.php` (card machine, excel, cash up). Small spelling slips are put right. The Plugins search uses the same words, and the top stock search adds matching pages.
+- The list comes from `/account/find-pages` the first time someone uses the box. A page shows only when it opens for that person.
+- Menu fix found on the way: managers had four VAT pages and cashiers had hardware setup in the menu, which only gave them an error. Removed from those menus; access itself is unchanged.
+- Tests: `RaFindPagesTest` opens every result for owner, manager, cashier and technician, as shops are today and with everything on. Full suite, plus a browser run (side, top and bottom menus, phone).
+- No migration, no switch. Rollback: revert the commit.

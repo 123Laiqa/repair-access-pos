@@ -25,6 +25,8 @@ final class RaRoleSidebarFilter
         '/admin', '/pos/staff', '/pos/wholesale', '/pos/trade',
         '/pos/settings/counter', '/pos/branches/permanent',
         '/pos/finance/owner',
+        // These pages open for owners only, so managers were shown links that gave an error.
+        '/pos/tax-settings', '/pos/branch-tax-settings', '/pos/margin-evidence', '/pos/margin-preflight',
     ];
     private const OWNER_ONLY = [
         '/pos/staff', '/pos/wholesale', '/pos/trade', '/pos/settings/counter',
@@ -70,6 +72,7 @@ final class RaRoleSidebarFilter
             if (self::hasPath($path, self::OWNER_ONLY)) return false;
             // /pos is root only, not blanket access to every /pos/* route.
             if ($path === '/pos') return true;
+            if ($path === '/pos/hardware/setup') return false; // owners and managers only
             foreach (array_slice(self::CASHIER, 1) as $allow) if (self::matches($path, $allow)) return true;
             return false;
         }
