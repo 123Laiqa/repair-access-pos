@@ -318,6 +318,7 @@ class RaMarketing
     {
         $out = ['published' => 0, 'failed' => 0, 'gbp' => 0];
         if (!self::socialOn()) return $out;
+        RaPageHelp::sweep();
         $posts = DB::table('ra_social_posts')->where('status', 'approved')
             ->where(fn ($q) => $q->whereNull('publish_after')->orWhere('publish_after', '<=', now()))->orderBy('id')->limit($limit)->get();
         foreach ($posts as $post) {

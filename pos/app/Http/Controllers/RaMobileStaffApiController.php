@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\RaMarketing;
 use App\Services\RaMobileStaff;
+use App\Services\RaPageHelp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -164,6 +166,47 @@ class RaMobileStaffApiController extends Controller
     }
 
     /** Trade credit lookup (read only): who may buy on account and how much credit is left. */
+    /** Page help: the owner answers our team's requests from the phone. 404 while RA_PAGE_HELP is off. */
+    private function pageHelpOwner(Request $r): array
+    {
+        [$u, , $error] = $this->auth($r);
+        if ($error) return [null, $error];
+        abort_unless(RaPageHelp::enabled(), 404);
+        if (!RaPageHelp::isOwner($u)) return [null, $this->json(['error' => 'owner_only', 'message' => 'Only the shop owner can answer this.'], 403)];
+        return [$u, null];
+    }
+
+    public function pageHelp(Request $r)
+    {
+        [$u, $error] = $this->pageHelpOwner($r);
+        if ($error) return $error;
+        $shop = (int) $u->ra_shop_id;
+        $always = RaPageHelp::always($shop);
+        $rows = collect(RaPageHelp::list($shop, 30))->map(fn ($q) => ['id' => (int) $q->id, 'place' => $q->place_name, 'job' => $q->job_name, 'words' => $q->words,
+            'branch' => $q->branch_name, 'routine' => (bool) $q->routine, 'state' => $q->state, 'state_name' => $q->state_name, 'note' => $q->done_note,
+            'picture' => ($job = $q->ra_design_job_id ? DB::table('ra_design_jobs')->where('id', $q->ra_design_job_id)->where('ra_shop_id', $shop)->first() : null) ? RaMarketing::mediaUrl($job) : null,
+            'asked_at' => \Illuminate\Support\Carbon::parse($q->created_at)->toIso8601String()]);
+        return $this->json(['waiting' => $rows->where('state', 'pending')->values(), 'done' => $rows->where('state', '!=', 'pending')->values(),
+            'pages' => collect(RaPageHelp::connected($shop))->map(fn ($p, $k) => ['place' => $k, 'name' => RaPageHelp::PLACES[$k], 'account' => $p['name'], 'always' => isset($always[$k])])->values()]);
+    }
+
+    public function pageHelpAnswer(Request $r, int $id)
+    {
+        [$u, $error] = $this->pageHelpOwner($r);
+        if ($error) return $error;
+        RaPageHelp::answer($u, $id, $r->validate(['answer' => 'required|in:yes,no,always'])['answer'], 'app');
+        return $this->pageHelp($r);
+    }
+
+    public function pageHelpAlways(Request $r)
+    {
+        [$u, $error] = $this->pageHelpOwner($r);
+        if ($error) return $error;
+        $d = $r->validate(['place' => 'required|in:'.implode(',', array_keys(RaPageHelp::PLACES)), 'on' => 'required|boolean']);
+        $d['on'] ? RaPageHelp::allowAlways($u, $d['place'], 'app') : RaPageHelp::stopAlways($u, $d['place'], 'app');
+        return $this->pageHelp($r);
+    }
+
     public function creditAccounts(Request $r)
     {
         [$u, $branch, $error] = $this->branchScope($r);

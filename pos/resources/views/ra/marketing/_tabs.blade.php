@@ -8,6 +8,7 @@
 @if(\App\Services\RaMarketingPlans::chatOn())<a class="btn {{ request()->routeIs('ra.marketing.chat') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.chat') }}">Studio chat</a>@endif
 @if(\App\Services\RaMarketing::designOn())<a class="btn {{ request()->routeIs('ra.marketing.designs') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.designs') }}">Banners and videos</a>@endif
 @if(\App\Services\RaMarketing::socialOn())<a class="btn {{ request()->routeIs('ra.marketing.posts') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.posts') }}">Posts</a>@endif
+@if(\App\Services\RaPageHelp::enabled())@php $phWaiting = \App\Services\RaPageHelp::waiting((int) auth()->user()->ra_shop_id); @endphp<a class="btn {{ request()->routeIs('ra.marketing.page_help') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.page_help') }}">Help with your pages{{ $phWaiting ? ' ('.$phWaiting.')' : '' }}</a>@endif
 @if(\App\Services\RaBusinessListings::available())<a class="btn {{ request()->routeIs('ra.marketing.listings') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.listings') }}">Business listings</a>@endif
 @if(\App\Services\RaMarketingPlans::plansOn())<a class="btn {{ request()->routeIs('ra.marketing.plans') ? 'primary' : 'light' }}" href="{{ route('ra.marketing.plans') }}">Plans</a>@endif
 </p>

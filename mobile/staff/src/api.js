@@ -61,6 +61,9 @@ export const setStatus = (id, status, note) => call('POST', '/repairs/' + id + '
 export const stock = q => call('GET', '/stock?' + new URLSearchParams({ q }));
 export const damagedStock = productId => call('GET', '/damaged-stock' + (productId ? '?product_id=' + productId : ''));
 export const logDamagedStock = item => call('POST', '/damaged-stock', item);
+export const pageHelp = () => call('GET', '/page-help');
+export const answerPageHelp = (id, answer) => call('POST', '/page-help/' + id, { answer });
+export const alwaysPageHelp = (place, on) => call('POST', '/page-help/always', { place, on });
 export const sessions = () => call('GET', '/sessions');
 export const revokeSession = id => call('POST', '/sessions/' + id + '/revoke');
 
