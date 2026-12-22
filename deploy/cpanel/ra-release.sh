@@ -26,6 +26,7 @@
 #   aichatburnley owner-approved (22 Dec): POS AI feature chat worker for Phone Labs Burnley (shop 3) only; undo with switchesundo
 #   crmaskaicheck read-only: can Ask AI be added to the live CRM?
 #   crmaskai   owner-approved (22 Dec call): add Ask AI to the CRM and switch it on; backs up first, undoes itself on failure
+#   crmaskaikey owner-approved (22 Dec call): save the Ask AI worker's fingerprint (a SHA-256, not a secret) from the control file crmaskai-fingerprint
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
@@ -525,6 +526,12 @@ crmaskai)
   "$PHP" "$A/check.php" "$C" on | tee /dev/stderr | grep -q "CRMPAGES=ok" || undo "page check failed"
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/ask-ai" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
   echo "CRMASKAI=ok"
+  ;;
+
+crmaskaikey)
+  FP=$(tr -dc 'a-f0-9' < "$CTL/crmaskai-fingerprint" 2>/dev/null); rm -f "$CTL/crmaskai-fingerprint"
+  echo "$FP" | grep -qxE '[a-f0-9]{64}' || { echo "FAIL: no fingerprint of 64 letters and numbers; nothing changed"; exit 1; }
+  FP=$FP "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm" key
   ;;
 
 chatcheck|chattest)
