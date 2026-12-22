@@ -169,17 +169,19 @@ final class RaSms
     {
         $wa = \App\Services\WhatsApp\RaWhatsApp::class;
         // A shop with its own connected number sends from it, counted against its monthly WhatsApp limit.
-        $own = \App\Services\WhatsApp\RaWhatsAppNumbers::senderFor((int) $claim->ra_shop_id);
+        $own = \App\Services\WhatsApp\RaWhatsAppNumbers::updateSender((int) $claim->ra_shop_id);
         $sender = $own ?? $wa::sender();
         $refused = $own && $wa::available() ? \App\Services\WhatsApp\RaWhatsAppNumbers::take((int) $claim->ra_shop_id) : null;
         $result = !$wa::available() ? ['ok' => false, 'id' => null, 'error' => 'WhatsApp is switched off']
             : ($refused ? ['ok' => false, 'id' => null, 'error' => $refused] : $sender->sendTemplate(\App\Services\WhatsApp\RaWhatsAppNumbers::destination($claim), $wa::values($claim)));
         $fallback = !$result['ok'] && (bool) (self::settings((int) $claim->ra_shop_id)->whatsapp_fallback_sms ?? true)
             && RaCustomerNotifyPrefs::allows((int) $claim->ra_shop_id, (int) $claim->ra_customer_id, 'sms');
-        DB::transaction(function () use ($claim, $result, $sender, $fallback) {
+        DB::transaction(function () use ($claim, $result, $sender, $fallback, $own) {
             if ($result['ok']) {
                 DB::table('ra_sms_outbox')->where('id', $claim->id)->update(['status' => 'sent', 'provider' => $sender->name(),
                     'provider_message_id' => $result['id'], 'last_error' => null, 'sent_at' => now(), 'updated_at' => now()]);
+                // Meta already charges the shop for its own number, so the message credit goes back.
+                if ($own && \App\Services\WhatsApp\RaWhatsAppNumbers::shopPays()) self::adjust((int) $claim->ra_shop_id, (int) $claim->segments, 'refund', ['ra_sms_outbox_id' => $claim->id]);
                 return;
             }
             self::adjust((int) $claim->ra_shop_id, (int) $claim->segments, 'refund', ['ra_sms_outbox_id' => $claim->id]);

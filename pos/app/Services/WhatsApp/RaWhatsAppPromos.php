@@ -97,7 +97,7 @@ final class RaWhatsAppPromos
         $audience = self::audience($shop);
         $shopName = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
         $text = self::offerText($p);
-        $ready = RaWhatsAppNumbers::senderFor($shop) !== null;
+        $ready = RaWhatsAppNumbers::senderFor($shop) !== null && RaWhatsAppNumbers::templateReady($shop, (string) config('ra_whatsapp.promo_template'));
         return ['audience' => count($audience), 'shop' => $shopName, 'text' => $text, 'ready' => $ready, 'usage' => RaWhatsAppNumbers::usage($shop),
             'template' => (string) config('ra_whatsapp.promo_template'),
             'hash' => hash('sha256', json_encode([$p->id, $p->kind, $p->title, $text, array_keys($audience)]))];
@@ -113,7 +113,7 @@ final class RaWhatsAppPromos
             if ($p->status !== 'draft') throw ValidationException::withMessages(['promo' => 'This promotion has already been approved or cancelled.']);
             $pv = self::preview($shop, $p);
             if (!hash_equals($pv['hash'], $hash)) throw ValidationException::withMessages(['promo' => 'The wording or the customers who agreed to offers changed. Check the preview again before approving.']);
-            if (!$pv['ready']) throw ValidationException::withMessages(['promo' => 'Connect your shop\'s own WhatsApp number before sending offers.']);
+            if (!$pv['ready']) throw ValidationException::withMessages(['promo' => 'Connect your shop\'s own WhatsApp number, and wait for Meta to approve the offer message, before sending offers.']);
             if ($pv['audience'] < 1) throw ValidationException::withMessages(['promo' => 'No customers have agreed to WhatsApp offers yet.']);
             foreach (self::audience($shop) as $cid => $e164) {
                 DB::table('ra_whatsapp_promo_recipients')->insertOrIgnore(['ra_whatsapp_promo_id' => $id, 'ra_shop_id' => $shop,

@@ -54,6 +54,9 @@ final class RaWhatsApp
                     DB::table('ra_sms_outbox')->where('channel', 'whatsapp')->where('provider_message_id', $s['id'])
                         ->where(fn ($q) => $q->whereNull('delivery_status')->orWhere('delivery_status', '!=', 'read'))
                         ->update(['delivery_status' => $s['status'], 'updated_at' => now()]);
+                    // Meta can accept a reply and refuse it later, for example when the free replies are used up and no card is added.
+                    if ($s['status'] === 'failed' && RaWhatsAppNumbers::enabled()) DB::table('ra_whatsapp_messages')->where('wa_message_id', $s['id'])->where('direction', 'out')
+                        ->update(['status' => 'failed', 'error' => mb_substr((string) ($s['errors'][0]['error_data']['details'] ?? $s['errors'][0]['title'] ?? 'Meta did not deliver it'), 0, 200), 'updated_at' => now()]);
                 }
                 // Coexistence: messages the shop sent from the WhatsApp Business app on its phone.
                 foreach ((array) ($v['message_echoes'] ?? []) as $m) RaWhatsAppNumbers::echo($v, (array) $m);

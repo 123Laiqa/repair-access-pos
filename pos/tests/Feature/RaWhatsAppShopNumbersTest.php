@@ -28,7 +28,7 @@ class RaWhatsAppShopNumbersTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         FakeWhatsAppSender::$sent = []; FakeWhatsAppSender::$fail = false;
         RaWhatsApp::$sender = null; RaWhatsAppNumbers::$sender = null;
-        config(['ra_whatsapp.shop_numbers' => true, 'ra_whatsapp.enabled' => true, 'ra_whatsapp.provider' => 'fake',
+        config(['ra_whatsapp.own_number_paid_by' => 'resold', 'ra_whatsapp.shop_numbers' => true, 'ra_whatsapp.enabled' => true, 'ra_whatsapp.provider' => 'fake',
             'ra_customer_comms.sms_enabled' => true, 'ra_platform_accounts.enabled' => true]);
         $now = ['created_at' => now(), 'updated_at' => now()];
         $this->shop = DB::table('ra_shops')->insertGetId(['name' => 'WA Shop', 'slug' => 'wa-shop', 'contact_email' => 'wa@example.test', 'status' => 'approved'] + $now);
@@ -51,7 +51,8 @@ class RaWhatsAppShopNumbersTest extends TestCase
         Http::fake([
             'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'EAAG'.str_repeat('x', 30)]),
             'graph.facebook.com/*/subscribed_apps' => Http::response(['success' => true]),
-            'graph.facebook.com/*' => Http::response(['display_phone_number' => '+44 7700 900000']),
+            'graph.facebook.com/*/phone_numbers*' => Http::response(['data' => [['id' => '6660001', 'display_phone_number' => '+44 7700 900000']]]),
+            'graph.facebook.com/*' => Http::response(['success' => true, 'data' => []]),
         ]);
         $this->actingAs($this->owner)->post('/pos/whatsapp/connect', ['code' => 'one-time-code', 'waba_id' => '5550001', 'phone_number_id' => '6660001'])
             ->assertRedirect('/pos/whatsapp');
@@ -138,5 +139,110 @@ class RaWhatsAppShopNumbersTest extends TestCase
         $this->assertSame(['sent', 'failed'], $rows->pluck('status')->all());
         $this->assertStringContainsString('limit is reached', (string) $rows[1]->last_error);
         $this->assertCount(1, FakeWhatsAppSender::$sent);
+    }
+
+    /** Meta as each test needs it: which numbers the token sees, whether switching on works, and the template state. */
+    private function meta(array $numbers = ['6660001'], bool $registers = true, ?string $template = null): void
+    {
+        config(['ra_whatsapp.own_number_paid_by' => 'shop', 'ra_whatsapp.provider' => 'meta', 'ra_whatsapp.meta.access_token' => str_repeat('r', 30), 'ra_whatsapp.meta.phone_number_id' => '9990001']);
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(fn ($r) => match (true) {
+            str_contains($r->url(), '/oauth/access_token') => Http::response(['access_token' => 'EAAG'.str_repeat('x', 30)]),
+            str_contains($r->url(), '/phone_numbers') => Http::response(['data' => array_map(fn ($n) => ['id' => $n, 'display_phone_number' => '+44 7700 900000'], $numbers)]),
+            str_contains($r->url(), '/register') => $registers ? Http::response(['success' => true]) : Http::response(['error' => ['message' => 'Two step verification PIN mismatch']], 400),
+            str_contains($r->url(), '/message_templates') && $r->method() === 'GET' => Http::response(['data' => $template ? [['name' => 'repair_status_update', 'language' => 'en_GB', 'status' => $template]] : []]),
+            str_contains($r->url(), '/message_templates') => Http::response(['id' => '1', 'status' => 'PENDING']),
+            str_contains($r->url(), '/messages') => Http::response(['messages' => [['id' => 'wamid.OUT'.count(Http::recorded())]]]),
+            default => Http::response(['success' => true]),
+        });
+    }
+
+    private function join(array $o = []) { return $this->actingAs($this->owner)->post('/pos/whatsapp/connect', $o + ['code' => 'c', 'waba_id' => '5550001', 'phone_number_id' => '6660001']); }
+
+    private function called(string $part, string $method = 'POST'): int { return Http::recorded(fn ($r) => str_contains($r->url(), $part) && $r->method() === $method)->count(); }
+
+    public function test_a_new_number_is_switched_on_and_its_messages_sent_for_approval(): void
+    {
+        $this->meta();
+        $this->join()->assertSessionHasNoErrors();
+        $this->assertSame([1, 1, 1], [$this->called('6660001/register'), $this->called('5550001/subscribed_apps'), $this->called('5550001/message_templates')]);
+        $n = RaWhatsAppNumbers::number($this->shop);
+        $this->assertMatchesRegularExpression('/^\d{6}$/', \Illuminate\Support\Facades\Crypt::decryptString($n->pin_encrypted));
+        $this->assertSame(['repair_status_update' => 'PENDING'], json_decode($n->templates, true));
+        // Until Meta approves it, repair updates keep using the shared number.
+        $this->assertNull(RaWhatsAppNumbers::updateSender($this->shop));
+        $this->get('/pos/whatsapp')->assertOk()->assertSee('being checked')->assertSee('What it costs')->assertSee('First 1,000 a month free')->assertSee('Add your card in WhatsApp Manager');
+        $this->meta(template: 'APPROVED');
+        $this->travel(6)->minutes();
+        $this->get('/pos/whatsapp')->assertOk()->assertSee('approved');
+        $this->assertNotNull(RaWhatsAppNumbers::updateSender($this->shop));
+        $this->assertSame(0, $this->called('/message_templates'), 'an existing message is not created twice');
+    }
+
+    public function test_a_number_kept_on_the_phone_app_is_not_registered_again(): void
+    {
+        $this->meta();
+        config(['ra_whatsapp.coexistence' => true]);
+        $this->actingAs($this->owner)->get('/pos/whatsapp')->assertSee('Use my WhatsApp Business app number')->assertSee('Use a different number');
+        $this->join(['phone_number_id' => '', 'phone_app' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(0, $this->called('/register'));
+        $this->assertSame('6660001', RaWhatsAppNumbers::number($this->shop)->phone_number_id);
+    }
+
+    public function test_a_number_the_shop_does_not_hold_or_that_meta_refuses_is_not_connected(): void
+    {
+        $this->meta(['7770001']);
+        $this->join()->assertSessionHasErrors('whatsapp');
+        $this->meta(['1110001', '1110002']);
+        $this->join(['phone_number_id' => ''])->assertSessionHasErrors('whatsapp');
+        $this->meta(registers: false);
+        $this->join()->assertSessionHasErrors('whatsapp');
+        $this->assertStringContainsString('PIN', session('errors')->first());
+        $this->assertNull(RaWhatsAppNumbers::number($this->shop));
+        $this->assertSame(0, $this->called('/subscribed_apps'));
+    }
+
+    public function test_the_shop_pays_meta_so_replies_need_no_resold_service_and_late_refusals_show(): void
+    {
+        $this->meta();
+        $this->join();
+        RaWhatsApp::handleWebhook(['entry' => [['changes' => [['value' => ['metadata' => ['phone_number_id' => '6660001'], 'messages' => [['id' => 'wamid.P', 'from' => '447700900123', 'type' => 'image', 'image' => ['caption' => 'Cracked here']]]]]]]]]);
+        $this->get('/pos/whatsapp/+447700900123')->assertOk()->assertSee('Photo received')->assertSee('Cracked here');
+        $this->post('/pos/whatsapp/+447700900123', ['body' => 'Thanks'])->assertSessionHas('status');
+        $this->assertSame(1, RaWhatsAppNumbers::usage($this->shop)['replies']);
+        $id = DB::table('ra_whatsapp_messages')->where('direction', 'out')->value('wa_message_id');
+        RaWhatsApp::handleWebhook(['entry' => [['changes' => [['value' => ['statuses' => [['id' => $id, 'status' => 'failed', 'errors' => [['title' => 'Business eligibility payment issue']]]]]]]]]]);
+        $this->get('/pos/whatsapp/+447700900123')->assertSee('not sent')->assertSee('payment issue');
+        // After disconnecting, Meta is told to stop, and anything still arriving is not kept.
+        $this->post('/pos/whatsapp/disconnect');
+        $this->assertSame(1, $this->called('5550001/subscribed_apps', 'DELETE'));
+        $this->inbound('wamid.LATE', 'Private');
+        $this->assertSame(0, DB::table('ra_whatsapp_messages')->where('wa_message_id', 'wamid.LATE')->count());
+    }
+
+    public function test_an_update_from_the_shops_own_number_gives_the_message_credit_back(): void
+    {
+        $this->test_repair_updates_use_the_shops_own_number_and_pause_at_the_limit();
+        config(['ra_whatsapp.own_number_paid_by' => 'shop']);
+        DB::transaction(fn () => RaSms::adjust($this->shop, 5, 'grant', ['actor_id' => $this->owner->id, 'note' => 'test']));
+        $balance = fn () => RaSms::balance($this->shop);
+        $before = $balance();
+        DB::table('ra_sms_outbox')->orderByDesc('id')->limit(1)->update(['status' => 'pending', 'last_error' => null]);
+        RaSms::deliver(10);
+        $this->assertSame('sent', DB::table('ra_sms_outbox')->orderByDesc('id')->value('status'));
+        $this->assertSame($before, $balance(), "taken before sending, given back because Meta charges the shop");
+    }
+
+    public function test_metas_calls_are_checked_with_the_keys_saved_in_super_admin(): void
+    {
+        $this->meta();
+        config(['ra_whatsapp.meta.app_secret' => null, 'ra_whatsapp.meta.verify_token' => null]);
+        $this->get('/hooks/whatsapp?hub_mode=subscribe&hub_challenge=42&hub_verify_token='.str_repeat('v', 24))->assertOk()->assertSee('42');
+        $this->get('/hooks/whatsapp?hub_mode=subscribe&hub_challenge=42&hub_verify_token=wrong')->assertForbidden();
+        $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => []]);
+        $send = fn (string $sig) => $this->call('POST', '/hooks/whatsapp', [], [], [], ['HTTP_X_HUB_SIGNATURE_256' => $sig, 'CONTENT_TYPE' => 'application/json'], $body);
+        $send('sha256='.hash_hmac('sha256', $body, str_repeat('s', 32)))->assertOk();
+        $send('sha256='.hash_hmac('sha256', $body, ''))->assertForbidden();
+        $send('')->assertForbidden();
     }
 }

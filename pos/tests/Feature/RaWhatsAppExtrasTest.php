@@ -34,7 +34,7 @@ class RaWhatsAppExtrasTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         FakeWhatsAppSender::$sent = []; FakeWhatsAppSender::$fail = false;
         RaWhatsApp::$sender = null; RaWhatsAppNumbers::$sender = null;
-        config(['ra_whatsapp.shop_numbers' => true, 'ra_whatsapp.enabled' => true, 'ra_whatsapp.provider' => 'fake',
+        config(['ra_whatsapp.own_number_paid_by' => 'resold', 'ra_whatsapp.shop_numbers' => true, 'ra_whatsapp.enabled' => true, 'ra_whatsapp.provider' => 'fake',
             'ra_whatsapp.customer_numbers' => true, 'ra_whatsapp.promos' => true, 'ra_marketing_consent.counter_optin' => true,
             'ra_platform_accounts.enabled' => true]);
         $now = ['created_at' => now(), 'updated_at' => now()];

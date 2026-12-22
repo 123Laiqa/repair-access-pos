@@ -20,7 +20,11 @@ class RaWhatsAppInboxController extends Controller
     public function index(Request $r)
     {
         $shop = $this->shop($r);
-        return view('ra.whatsapp.inbox', ['number' => RaWhatsAppNumbers::number($shop), 'threads' => RaWhatsAppNumbers::threads($shop),
+        $number = RaWhatsAppNumbers::number($shop);
+        // While Meta is still checking the messages, ask again at most every five minutes.
+        if ($number && config('ra_whatsapp.provider') === 'meta' && ($number->templates_checked_at === null || now()->subMinutes(5)->greaterThan($number->templates_checked_at))
+            && array_diff(json_decode((string) $number->templates, true) ?: ['x'], ['APPROVED'])) RaWhatsAppNumbers::templates($shop);
+        return view('ra.whatsapp.inbox', ['number' => RaWhatsAppNumbers::number($shop), 'paidByShop' => RaWhatsAppNumbers::shopPays(), 'threads' => RaWhatsAppNumbers::threads($shop),
             'usage' => RaWhatsAppNumbers::usage($shop), 'signup' => RaWhatsAppNumbers::signupConfig(), 'isOwner' => $r->user()->ra_role === 'owner']);
     }
 
@@ -50,9 +54,9 @@ class RaWhatsAppInboxController extends Controller
     public function connect(Request $r)
     {
         $shop = $this->shop($r, ['owner']);
-        $d = $r->validate(['code' => 'required|string|max:1000', 'waba_id' => 'required|string|max:40', 'phone_number_id' => 'required|string|max:40']);
-        RaWhatsAppNumbers::connect($shop, (int) $r->user()->id, $d['code'], $d['waba_id'], $d['phone_number_id']);
-        return redirect()->route('ra.whatsapp')->with('status', 'Your WhatsApp number is connected.');
+        $d = $r->validate(['code' => 'required|string|max:1000', 'waba_id' => 'required|string|max:40', 'phone_number_id' => 'nullable|string|max:40', 'phone_app' => 'nullable|boolean']);
+        RaWhatsAppNumbers::connect($shop, (int) $r->user()->id, $d['code'], $d['waba_id'], (string) ($d['phone_number_id'] ?? ''), $r->boolean('phone_app') && config('ra_whatsapp.coexistence'));
+        return redirect()->route('ra.whatsapp')->with('status', RaWhatsAppNumbers::shopPays() ? 'Your WhatsApp number is connected. Now add your card with Meta, below.' : 'Your WhatsApp number is connected.');
     }
 
     public function disconnect(Request $r)
