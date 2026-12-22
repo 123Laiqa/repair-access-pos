@@ -97,7 +97,7 @@ class RaSupportChat
                     'created_at' => now(), 'updated_at' => now()]);
                 $t = DB::table('ra_support_chat_threads')->find($id);
                 DB::table('ra_support_chat_messages')->insert(['thread_id' => $id, 'sender' => 'system', 'created_at' => now(),
-                    'body' => "Hi, I'm ".self::agentName().". The Repair Access support team will reply here. Please don't share passwords or card details in chat."]);
+                    'body' => "Hi, I'm ".self::agentName().". I can point you to the right page, and the Repair Access support team reads this chat too. Please don't share passwords or card details in chat."]);
             }
             $done = DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->where('client_token', $token)->first();
             if (!$done) {
@@ -105,9 +105,21 @@ class RaSupportChat
                     'client_token' => $token, 'created_at' => now()]);
                 DB::table('ra_support_chat_threads')->where('id', $t->id)->update(['support_unread' => DB::raw('support_unread + 1'),
                     'last_message_at' => now(), 'updated_at' => now()]);
+                $this->instantAnswer($u, $t, $body);
             }
             return [DB::table('ra_support_chat_threads')->find($t->id), !$done];
         });
+    }
+
+    /** Answers at once, unless a person from support has replied in this conversation: then they carry on without interruptions. */
+    private function instantAnswer($u, object $t, string $body): void
+    {
+        if (!config('ra_support_chat.instant_answers')) return;
+        $m = DB::table('ra_support_chat_messages')->where('thread_id', $t->id);
+        if ((clone $m)->where('sender', 'support')->exists()) return;
+        $told = (clone $m)->where('sender', 'system')->where('body', 'like', '%support team%')->count() > 1; // the opening message is the first
+        DB::table('ra_support_chat_messages')->insert(['thread_id' => $t->id, 'sender' => 'system', 'created_at' => now(),
+            'body' => RaSupportAnswers::reply($u, $body, $told)]);
     }
 
     public function shopRead(object $t): void
@@ -128,6 +140,12 @@ class RaSupportChat
             ->where('t.status', $filter === 'closed' ? 'closed' : 'open')
             ->orderByDesc(DB::raw('COALESCE(t.last_message_at, t.created_at)'))->limit(200)
             ->get(['t.*', 's.name as shop_name', 'u.name as user_name', 'u.ra_role as user_role']);
+    }
+
+    /** Open conversations with messages support has not read, for the Super Admin menu. */
+    public static function waiting(): int
+    {
+        return DB::table('ra_support_chat_threads')->where('status', 'open')->where('support_unread', '>', 0)->count();
     }
 
     public function thread(int $id): object

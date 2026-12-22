@@ -8,7 +8,7 @@
 <span class="raa-badge" hidden></span></button>
 <section id="raa-panel" class="raa-panel" role="dialog" aria-modal="false" aria-labelledby="raa-title" hidden>
 <div class="raa-head"><h2 id="raa-title">{{ \App\Services\RaSupportChat::agentName() }}</h2><button type="button" class="raa-close" aria-label="Close chat">&times;</button></div>
-<p class="raa-note" aria-live="polite">Chat with the Repair Access support team.</p>
+<p class="raa-note" aria-live="polite">Ask me where things are. The support team reads this too.</p>
 <ol class="raa-log" aria-live="polite" aria-label="Conversation"></ol>
 <form class="raa-form" novalidate><label for="raa-msg">Message</label><textarea id="raa-msg" rows="3" maxlength="2000" required></textarea>
 <p class="raa-err" role="alert"></p><button type="submit" class="btn">Send</button></form>
@@ -43,9 +43,20 @@
   var tips = ['Hi, I\u2019m ' + name + '. Need a hand with the POS?', 'Chat with the Repair Access support team here.'];
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function token() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  // Page addresses in Repair Agent's own answers become links. Everything else stays plain text.
+  function fill(box, m) {
+    if (m.sender !== 'system') { box.textContent = m.body; return box; }
+    m.body.split('\n').forEach(function (line, i) {
+      if (i) box.appendChild(document.createTextNode('\n'));
+      var x = line.match(/^(.+): (\/pos\/[a-z0-9\/_-]+)$/);
+      if (!x) { box.appendChild(document.createTextNode(line)); return; }
+      var a = el('a', '', x[1]); a.href = x[2]; box.appendChild(a);
+    });
+    return box;
+  }
   function add(m) {
     if (m.id <= lastId) return; lastId = m.id;
-    var li = el('li', m.sender === 'shop' ? 'me' : ''); li.appendChild(el('div', 'raa-who', m.label)); li.appendChild(el('div', 'raa-body', m.body));
+    var li = el('li', m.sender === 'shop' ? 'me' : ''); li.appendChild(el('div', 'raa-who', m.label)); li.appendChild(fill(el('div', 'raa-body'), m));
     log.appendChild(li); log.scrollTop = log.scrollHeight;
   }
   function apply(d) {

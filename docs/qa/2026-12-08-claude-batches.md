@@ -851,3 +851,11 @@ customers). Rollback: switches off (`switchesundo`).
 - **Editable grids:** Products bulk edit has editable name, SKU, category, barcode, sale/cost price and active. The new Inventory grid (`/pos/inventory/grid`) has editable sale price plus quantity, box and row per branch. Both have row ticks with "Fill selected rows", Save, undo and full screen. Each cell is checked against the value shown when the page opened (stale pages are refused). Quantity edits go through the normal stock adjustment as "correction" movements. IMEI-tracked items stay one-at-a-time. Owner/manager only, branch-scoped, audit logged.
 - Tests: `RaStockGridTest` (5), updated `RaStarterMenusTest`; full suite 2,719 passed. Browser check of fill, save, error marking and full screen: no JS errors.
 - Rollback: revert the PR. The migration only adds one column (down drops it).
+
+## Repair Agent chat gives an instant reply (22 Dec 2026)
+
+- Cause of "no reply" (live check, counts only): the icon was people-only and nobody had answered; 12 messages waited in Super Admin, Support chats.
+- Now replies at once from approved help guides and POS pages (`RaSupportAnswers`, word matching, no AI model), stops when a person replies, and
+  still leaves every message unread for support. Super Admin's menu shows how many chats are waiting.
+- Rollback: `RA_SUPPORT_CHAT_INSTANT=false`. No migration. Tests: `RaSupportChatTest`. Live check: `chatcheck` / `chattest` (ZZ test shop only).
+- Not done: answers from the VPS models. That needs a worker on the VPS (Dot).
