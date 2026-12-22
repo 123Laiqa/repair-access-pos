@@ -23,6 +23,7 @@
 #   mailsendtest  one test message from SPT's pos@ to itself, plus SPF/DKIM/DMARC records
 #   bridgecheck read-only: bridged shop websites whose .htaccess does not yet forward shop-paid.php (Stripe return)
 #   bridgepaid / bridgepaidundo  add shop-paid.php (or put the saved copy back) only for hosts in control file bridgepaid-hosts
+#   aichatburnley owner-approved (22 Dec): POS AI feature chat worker for Phone Labs Burnley (shop 3) only; undo with switchesundo
 #   emaildesigncheck read-only: every email template rendered in every design for each shop (counts only, nothing sent)
 #   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
@@ -467,6 +468,28 @@ bridgepaid|bridgepaidundo)
 emaildesigncheck)
   # Read-only: renders the Email Management templates in the designs, in memory. Prints shop ids and counts; sends nothing.
   (cd "$L" && "$PHP" artisan ra:email-template-designs-check --no-ansi 2>&1 | tail -60)
+  ;;
+
+aichatburnley)
+  # Owner-approved (22 Dec): sets only the worker verifier (a SHA-256, not a secret) and adds shop 3 to the shop list,
+  # keeping any ids already there. Stops if the list is "*" (every shop) or not a plain id list. Dated .env copy kept.
+  KS=RA_AI_FEATURE_CHAT_SHOPS; KV=RA_AI_FEATURE_CHAT_WORKER_SHA256
+  NEWV=eb4928a5ebbd41bde00ace3c389ccae2c0f0a3c2ffff8c224899b5c0ccf8c6ed
+  show() { local v; v=$(envget "$1" "$L/.env"); if [ -z "$v" ]; then echo "$1: not set"; elif echo "$v" | grep -qxE "$2"; then echo "$1: $v"; else echo "$1: set to an unexpected value (not printed)"; fi; }
+  OLD=$(envget "$KS" "$L/.env" | tr -d ' ')
+  echo "BEFORE"; show "$KS" '[0-9, *]+'; show "$KV" '[a-f0-9]{64}'
+  echo "$OLD" | grep -qxE '([0-9]+(,[0-9]+)*)?' || { echo "FAIL: the shop list is not a plain list of ids; nothing changed"; exit 1; }
+  (cd "$L" && "$PHP" artisan ra:menus --list --no-ansi) | grep -q '#3 .*(phone-labs-burnley) status=approved' || { echo "FAIL: shop 3 is not Phone Labs Burnley; nothing changed"; exit 1; }
+  case ",$OLD," in *,3,*) NEW=$OLD;; ,,) NEW=3;; *) NEW=$OLD,3;; esac
+  cp -p "$L/.env" "$H/backups/env-$TS" && chmod 600 "$H/backups/env-$TS" || { echo "FAIL: could not copy .env; nothing changed"; exit 1; }
+  BEFORE=$(caches "$L")
+  setenv "$KS" "$NEW" "$L/.env"; setenv "$KV" "$NEWV" "$L/.env"
+  recache "$L" "$BEFORE"
+  echo "AFTER"; show "$KS" '[0-9, *]+'; show "$KV" '[a-f0-9]{64}'
+  echo "lines changed in .env: $(diff "$H/backups/env-$TS" "$L/.env" | grep -c '^>') (names: $(diff "$H/backups/env-$TS" "$L/.env" | grep '^[<>]' | sed -E 's/^[<>] ?([A-Za-z0-9_]*).*/\1/' | sort -u | tr '\n' ' '))"
+  echo "backup: ~/backups/env-$TS"
+  smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, previous .env restored"; exit 1; }
+  echo "AICHAT=ok"
   ;;
 
 *) echo "unknown action: $ACTION";;
