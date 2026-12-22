@@ -8,6 +8,7 @@
 #     ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
 #   iPhone (needs the Apple Developer Program): without secrets, a simulator build only (proves it compiles).
 #     With APPLE_TEAM_ID, IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD, IOS_PROVISION_PROFILE_BASE64: a signed .ipa.
+#   Windows desktop till: unsigned test installer and zip (x64). Windows warns before opening it until a certificate is bought.
 #   Mac desktop till: unsigned test zip (x64 + Apple silicon). Signing/notarising later needs MAC_CERT_P12_BASE64,
 #     MAC_CERT_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID.
 name: App builds
@@ -30,6 +31,10 @@ on:
         default: false
       mac:
         description: Mac desktop till (unsigned test zip)
+        type: boolean
+        default: false
+      windows:
+        description: Windows desktop till (unsigned test installer)
         type: boolean
         default: false
       ios_export:
@@ -206,4 +211,32 @@ jobs:
         with:
           name: mac-desktop-till
           path: desktop/dist/*.zip
+          retention-days: 14
+
+  windows:
+    if: ${{ inputs.windows }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Unsigned Windows test build (installer and zip)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-desktop-till
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.zip
           retention-days: 14

@@ -8,7 +8,7 @@
    start button, quick links underneath, and the same three actions, permissions and branch links as before. */
 .ra-first{padding:22px 0 40px;min-height:calc(100vh - 230px);display:flex;flex-direction:column;justify-content:center}
 .ra-first h1{margin:0 0 6px}.ra-first .sub{margin:0 0 20px}
-.ra-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.ra-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
 .ra-action{position:relative;display:flex;flex-direction:column;gap:14px;min-height:230px;padding:24px;border:1px solid var(--edge);border-radius:22px;
   background:radial-gradient(120% 90% at 100% 0%,var(--tint) 0,#fff 58%);box-shadow:0 1px 2px #182f480f,0 10px 26px #182f4812;color:#172e43;
   overflow:hidden;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
@@ -25,6 +25,8 @@
 .ra-action .go{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .ra-action .start{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;background:var(--ink);color:#fff;font-weight:700;font-size:15px}
 .ra-action .start svg{width:16px;height:16px;transition:transform .18s ease}.ra-action:hover .start svg{transform:translateX(3px)}
+.ra-action .acts{position:relative;z-index:2;display:flex;flex-direction:column;gap:8px;width:100%}.ra-action .start{justify-content:space-between;text-decoration:none}
+.ra-action .start.alt{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.ra-action .start:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .ra-action .quick{position:relative;z-index:2;display:flex;gap:10px;flex-wrap:wrap}
 .ra-action .quick a{font-size:13px;font-weight:700;color:var(--ink);text-decoration:none;border-bottom:1px dashed currentColor}
 .ra-action.off{filter:grayscale(.85);opacity:.7;box-shadow:none}.ra-action.off:hover{transform:none}
@@ -46,21 +48,23 @@
         'out' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>',
         'repair' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 6.7-6.7a4 4 0 0 1-5-5z"/><rect x="3" y="3" width="8" height="13" rx="2"/><path d="M6 13h2"/></svg>',
     ];
+    // Owner, 22 Dec 2026: Stock In and Stock Out follow the shop type; switched-off features are left out, and an empty card is not shown.
+    $raStock = \App\Support\RaOverviewStock::actions(auth()->user(), $raRetail, $raBranch);
     $raCards = [
-        ['title' => 'Stock In', 'text' => 'Add a device or accessory to stock, or buy one from a customer.', 'icon' => 'in', 'ink' => '#b45309', 'tint' => '#fff1db', 'edge' => '#f0dcc0', 'glow' => '#b4530940',
-         'ok' => in_array($raRole, ['owner','manager'], true) && ($raRetail['retail-buyback']['enabled'] || config('ra_pos_tools.stock_wizard')), 'why' => ($raRetail['retail-buyback']['enabled'] || config('ra_pos_tools.stock_wizard')) ? 'Owner or manager access needed' : 'Buy-from-customer is switched off',
-         // Owner, 18 Dec 2026: step-by-step add stock (RA_STOCK_WIZARD_ENABLED).
-         'url' => config('ra_pos_tools.stock_wizard') ? route('ra.stock-wizard') : route('ra.catalog.index', ['tab' => 'intakes', 'branch' => $raBranch]), 'cta' => 'Add stock',
+        ['title' => 'Stock In', 'text' => $raStock['text']['in'], 'icon' => 'in', 'ink' => '#b45309', 'tint' => '#fff1db', 'edge' => '#f0dcc0', 'glow' => '#b4530940',
+         'ok' => in_array($raRole, ['owner','manager'], true), 'why' => 'Owner or manager access needed', 'acts' => $raStock['in'],
          'quick' => [$raQuick('Inventory', 'ra.inventory', $raRetail['retail-stock']['enabled']), $raQuick('Products', 'ra.products', $raRetail['retail-catalogue']['enabled'])]],
-        ['title' => 'Stock Out', 'text' => 'Find an item by name, IMEI or barcode and start a sale.', 'icon' => 'out', 'ink' => '#047857', 'tint' => '#dcf5ea', 'edge' => '#c2e3d5', 'glow' => '#04785740',
-         'ok' => $raCounter && $raRetail['retail-checkout']['enabled'], 'why' => $raRetail['retail-checkout']['enabled'] ? 'Counter access needed' : 'Checkout is switched off',
-         'url' => route('ra.checkout', ['branch' => $raBranch]), 'cta' => 'Start a sale',
+        ['title' => 'Stock Out', 'text' => $raStock['text']['out'], 'icon' => 'out', 'ink' => '#047857', 'tint' => '#dcf5ea', 'edge' => '#c2e3d5', 'glow' => '#04785740',
+         'ok' => $raCounter, 'why' => 'Counter access needed', 'acts' => $raStock['out'],
          'quick' => [$raQuick('Customers', 'ra.customers', $raRetail['retail-customers']['enabled'])]],
         ['title' => 'Book Repair', 'text' => 'Start a repair booking at the counter, with price, deposit and collection details.', 'icon' => 'repair', 'ink' => '#1d4ed8', 'tint' => '#e3edff', 'edge' => '#c9d8f2', 'glow' => '#1d4ed840',
          'ok' => $raCounter && $raRetail['retail-repairs']['enabled'], 'why' => $raRetail['retail-repairs']['enabled'] ? 'Counter access needed' : 'Repairs are switched off',
          'url' => route('ra.fast_repair', ['branch' => $raBranch]), 'cta' => 'Book a repair',
          'quick' => [$raQuick('Repair tickets', 'ra.repairs', $raRetail['retail-repairs']['enabled'])]],
     ];
+    $raCards = array_values(array_filter($raCards, fn ($c) => !isset($c['acts']) || $c['acts']));
+    foreach ($raCards as &$c) $c['acts'] ??= [['label' => $c['cta'], 'url' => $c['url']]];
+    unset($c);
 @endphp
 <section class="ra-first" aria-labelledby="ra-first-title">
     <h1 id="ra-first-title">Overview</h1>
@@ -69,11 +73,11 @@
     @foreach($raCards as $c)
         <div class="ra-action {{ $c['ok'] ? '' : 'off' }}" data-action-card style="--ink:{{ $c['ink'] }};--tint:{{ $c['tint'] }};--edge:{{ $c['edge'] }};--glow:{{ $c['glow'] }}">
             <div class="top"><span class="ico" aria-hidden="true">{!! $raIcons[$c['icon']] !!}</span>
-            @if($c['ok'])<a class="main" href="{{ $c['url'] }}"><strong>{{ $c['title'] }}</strong></a>@else<strong aria-disabled="true">{{ $c['title'] }}</strong>@endif</div>
+            @if($c['ok'])<a class="main" href="{{ $c['acts'][0]['url'] }}"><strong>{{ $c['title'] }}</strong></a>@else<strong aria-disabled="true">{{ $c['title'] }}</strong>@endif</div>
             <p>{{ $c['text'] }}</p>
             <div class="go">
             @if($c['ok'])
-                <span class="start" aria-hidden="true">{{ $c['cta'] }} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+                <div class="acts">@foreach($c['acts'] as $i => $a)<a class="start {{ $i ? 'alt' : '' }}" href="{{ $a['url'] }}">{{ $a['label'] }} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>@endforeach</div>
                 @php($q = array_values(array_filter($c['quick'])))
                 @if($q)<nav class="quick" aria-label="{{ $c['title'] }} shortcuts">@foreach($q as $l)<a href="{{ $l['url'] }}">{{ $l['label'] }}</a>@endforeach</nav>@endif
             @else

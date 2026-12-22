@@ -15,3 +15,7 @@
 <div class="table-wrap" id="ra-bulk-lines-wrap" hidden><table style="width:100%;min-width:0"><thead><tr><th>Row</th><th>Product</th><th>Qty</th><th>Price</th><th>Line</th><th>Result</th></tr></thead><tbody id="ra-bulk-lines-results"></tbody></table></div>
 </details>
 @endunless
+@if(request()->boolean('bulk') && !($exchangeContext ?? null))
+{{-- "Bulk sale" on Overview opens the paste-a-list box straight away. --}}
+<script>window.addEventListener('load',()=>{const d=document.getElementById('ra-bulk-lines');d.open=true;d.parentElement.closest('details')?.setAttribute('open','');d.scrollIntoView({block:'center'});document.getElementById('ra-bulk-lines-text').focus({preventScroll:true});});</script>
+@endif

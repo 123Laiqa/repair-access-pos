@@ -885,3 +885,11 @@ customers). Rollback: switches off (`switchesundo`).
 - Switch check: each of the features in the sample plan was switched off and on in turn against every sidebar page. No server errors, and every page came back.
 - Tests: `RaShopLayoutsTest` (4). Migration `2026_12_22_140000_create_ra_shop_layouts` (new table only).
 - Rollback: `RA_LAYOUT_THEMES=false` returns every shop to the standard menu.
+
+## 22 Dec 2026: Stock In and Stock Out by shop type (owner approved)
+
+- Trade: bulk add stock, receive purchase orders / trade orders, bulk sale. Repair and retail: add parts and accessories, buy a device from a
+  customer / start a sale. Both: both sets, everyday ones first. Actions of switched-off features are left out; a card with none is not shown.
+- "Bulk sale" opens Checkout with the paste-a-list box ready. Book Repair is unchanged. No migration.
+- Tests: `RaOverviewStockCardsTest` (3), which also opens every link. Rollback: release the previous commit.
+- App builds workflow: added an unsigned Windows till test build.
