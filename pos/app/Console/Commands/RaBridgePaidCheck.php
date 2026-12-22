@@ -22,6 +22,8 @@ class RaBridgePaidCheck extends Command
     protected $description = 'Bridged shop websites: check (or, for named hosts, add) shop-paid.php in .htaccess';
 
     private const NEVER = ['testweb.phonelabsburnley.co.uk'];
+    /** shop-request.php written as \.php, [.]php or .php in the rule. */
+    private const REQ = '/shop-request(\\\\\.|\[\.\]|\.)php/';
     private const BACKUP = '.htaccess.before-shop-paid';
 
     public function handle(WhmHostingDriver $whm): int
@@ -75,7 +77,7 @@ class RaBridgePaidCheck extends Command
         if ($c === null || !str_contains($c, 'ra-bridge.php')) { $this->line($label.': no ra-bridge.php rule in .htaccess'); return; }
         if (str_contains($c, 'shop-paid')) { $this->line($label.': OK, already forwards shop-paid.php'); return; }
         $lines = preg_split("/(\r\n|\n)/", $c);
-        $at = array_keys(array_filter($lines, fn ($l) => preg_match('/^\s*Rewrite(Rule|Cond)\b/', $l) && preg_match('/shop-request(\\\\)?\.php/', $l)));
+        $at = array_keys(array_filter($lines, fn ($l) => preg_match('/^\s*Rewrite(Rule|Cond)\b/', $l) && preg_match(self::REQ, $l)));
         if (!$this->option('apply')) {
             $this->line($label.': MISSING shop-paid.php (would be added)');
             foreach (array_slice(array_values(array_filter($lines, fn ($l) => preg_match('/^\s*Rewrite(Rule|Cond)\b/', $l))), 0, 15) as $l) $this->line('  rule: '.mb_substr(trim($l), 0, 300));
@@ -84,7 +86,7 @@ class RaBridgePaidCheck extends Command
         $hits = count($at);
         if ($hits === 1) {
             $i = $at[0];
-            $lines[$i] = preg_replace_callback('/shop-request(\\\\)?\.php/', fn ($m) => 'shop-paid'.$m[1].'.php|'.$m[0], $lines[$i], 1);
+            $lines[$i] = preg_replace_callback(self::REQ, fn ($m) => 'shop-paid'.$m[1].'php|'.$m[0], $lines[$i], 1);
         }
         if ($hits !== 1) { $this->line($label.': rule not in the expected shape ('.$hits.' matches), nothing changed'); return; }
         $nl = str_contains($c, "\r\n") ? "\r\n" : "\n";
