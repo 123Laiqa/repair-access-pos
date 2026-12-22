@@ -97,4 +97,68 @@ class RaShopLayoutsTest extends TestCase
         $this->assertNotContains('page-invoices', $this->menu($this->owner));
         $this->get('/pos/layouts')->assertNotFound();
     }
+
+    private function use(string $key): void
+    {
+        DB::table('ra_shop_layouts')->updateOrInsert(['ra_shop_id' => $this->shop], ['layout' => $key, 'menus' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function repair(int $shop, string $status, string $customer): void
+    {
+        $t = ['created_at' => now(), 'updated_at' => now()];
+        $c = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $shop, 'name' => $customer] + $t);
+        DB::table('ra_repairs')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => DB::table('ra_branches')->where('ra_shop_id', $shop)->value('id'), 'ra_customer_id' => $c,
+            'device_brand' => 'Sample', 'device_model' => 'Phone', 'fault' => 'Screen', 'status' => $status, 'quote_pence' => 5000] + $t);
+    }
+
+    public function test_every_layout_uses_known_places_and_opens_the_daily_pages_with_every_payment_choice(): void
+    {
+        $allowed = ['nav' => ['side', 'top', 'bottom', 'home'], 'start' => ['overview', 'checkout', 'repairs'], 'products' => ['tiles', 'list', 'search'], 'categories' => ['none', 'top', 'left', 'right', 'bottom'],
+            'search' => ['products', 'basket'], 'keypad' => ['none', 'products', 'basket'], 'actions' => ['none', 'bottom', 'side', 'basket'], 'repairs' => ['table', 'cards', 'board'], 'repair_filters' => ['bar', 'tabs', 'left'],
+            'summary' => ['left', 'right'], 'pay_step' => [false, true, 'save', 'bar']];
+        $names = array_column(config('ra_layouts.list'), 'name');
+        $this->assertSame($names, array_unique($names));
+        foreach (array_keys(config('ra_layouts.list')) as $key) {
+            $l = RaShopLayouts::def($key);
+            foreach ($allowed as $place => $values) $this->assertContains($l[$place], $values, "$key $place");
+            $this->use($key);
+            foreach ([$this->owner, $this->cashier] as $u) {
+                $html = $this->actingAs($u)->get('/pos/checkout')->assertOk()->getContent();
+                foreach (['id="ra-cart-search"', 'id="ck-tiles"', 'id="ck-pay"', 'id="ra-complete-sale"', 'id="ra-tendered"', 'id="ra-save-draft"'] as $id) $this->assertSame(1, substr_count($html, $id), "$key $id");
+                $this->get('/pos')->assertOk();
+                $this->get('/pos/repairs')->assertOk();
+            }
+        }
+    }
+
+    public function test_people_land_on_the_layouts_first_page_and_a_start_page_shows_only_what_they_may_open(): void
+    {
+        $this->actingAs($this->owner)->get('/')->assertRedirect(route('ra.pos'));
+        $this->use('tot-up');
+        $this->assertStringEndsWith('/pos/checkout', RaShopLayouts::startPage($this->actingAs($this->cashier) ? $this->cashier : null));
+        $this->use('kitbox');
+        $this->assertNull(RaShopLayouts::startPage($this->cashier));
+        $html = $this->actingAs($this->cashier)->get('/pos')->assertOk()->assertSee('class="ra-home"', false)->getContent();
+        $this->assertStringNotContainsString('/pos/purchase-orders"><span', $html);
+    }
+
+    public function test_the_repair_board_shows_open_jobs_of_this_shop_only_and_a_technician_sees_only_their_own(): void
+    {
+        $this->repair($this->shop, 'pending', 'Open Person');
+        $this->repair($this->shop, 'collected', 'Finished Person');
+        $this->repair($this->other, 'pending', 'Other Shop Person');
+        $this->use('job-order');
+        $this->actingAs($this->owner)->get('/pos/repairs')->assertOk()->assertSee('class="rp-board"', false)->assertSee('Open Person')->assertDontSee('Finished Person')->assertDontSee('Other Shop Person');
+        $this->get('/pos/repairs?view=table')->assertSee('Finished Person')->assertDontSee('Other Shop Person');
+        $tech = User::query()->forceCreate(['name' => 'Tech', 'email' => 'tech@example.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'technician', 'ra_status' => 'active', 'ra_shop_id' => $this->shop]);
+        DB::table('ra_branch_user')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => DB::table('ra_branches')->where('ra_shop_id', $this->shop)->value('id'), 'user_id' => $tech->id, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($tech)->get('/pos/repairs')->assertOk()->assertDontSee('Open Person');
+        $this->use('fix-plaza');
+        $this->actingAs($this->owner)->get('/pos/repairs?status=pending')->assertOk()->assertSee('class="rp-stages"', false)->assertSee('Open Person')->assertDontSee('Finished Person');
+    }
+
+    public function test_layout_changes_have_their_own_limit(): void
+    {
+        $this->assertContains('throttle:20,1,layouts', app('router')->getRoutes()->getByName('ra.layouts.choose')->gatherMiddleware());
+    }
 }

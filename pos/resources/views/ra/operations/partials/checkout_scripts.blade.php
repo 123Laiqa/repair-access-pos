@@ -184,7 +184,7 @@
 
  // Product tiles (checkout_simple): the same checks as choosing a search result.
  window.raCheckoutTiles={
-     list:()=>Array.from(document.getElementById('ra-cart-template').content.querySelector('.ra-product').options).filter(o=>o.value).map(o=>({id:o.value,text:o.textContent.trim(),price:Number(o.dataset.price),serialized:o.dataset.serial==='1',available:available(o.value)})),
+     list:()=>Array.from(document.getElementById('ra-cart-template').content.querySelector('.ra-product').options).filter(o=>o.value).map(o=>({id:o.value,text:o.textContent.trim(),price:Number(o.dataset.price),serialized:o.dataset.serial==='1',cat:(o.dataset.cat||'').trim(),available:available(o.value)})),
      add:t=>{cancelLookup();addLookupItem({product_id:Number(t.id),name:t.name,price_pence:t.price,available_quantity:available(t.id),serialized:t.serialized,serial:null,can_add:available(t.id)>0},lookupGeneration,branch.value);},
  };
 

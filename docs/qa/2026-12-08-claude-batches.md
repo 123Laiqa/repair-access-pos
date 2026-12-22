@@ -935,3 +935,14 @@ customers). Rollback: switches off (`switchesundo`).
 | Website Management: choose a theme first | Released with this batch | `RaWebsiteSetupStepsTest` (4) | previous release |
 | Move from another POS (`RA_SHOP_MOVE`) | Switched on with this batch, owner's words 22 Dec. Now in the menu, Settings, search and help answers for owners | `RaShopMoveTest` (7) | `RA_SHOP_MOVE=false` (records kept) |
 | Copying from the old POS through the shared browser (`RA_SHOP_MOVE_AGENT`) | Built, **switched off** until the owner says go. Needs a second okay from the shop owner; lists become import drafts; menu and button places become a layout with undo. AI only where `ra_shop_move.ai_allowed` names the system (empty), never Shopify or Square | `RaMoveAgentTest` (7), whole suite, and a run with the real extension against a made-up old POS (allow, refuse, second page, unticked list, passcode column left out). Not tried on a real old POS or with a real agent | `RA_SHOP_MOVE_AGENT=false`; previous release; migration only adds columns |
+
+## 22 Dec 2026: more POS layouts
+
+- 33 more layouts beside the first four (37 to choose from), owner's words 22 Dec. They share one screen build: `config/ra_layouts.php` `places` says where the menu (side, top, bottom, start page of big buttons), basket, search, product groups, number pad, sale buttons, payment, repair list (table, cards, board), stage filters and job summary go. `config/ra_layouts_more.php` holds the new ones.
+- Till Express, Repair Station and Chequer moved closer to the arrangement they were made for: product groups on top (Repair Station, Chequer), sale buttons (Till Express, Repair Station), menu along the bottom (Chequer). Simple is unchanged.
+- POS layout page: a small drawing of each, search and two filters. Our own names, icons, colours and wording only. Names had one web search each at most; no trademark register check.
+- Repairs: Table, Cards and Board views for every shop. The board shows open jobs only, newest 200.
+- Fixed: changing layout shared its one-minute limit with till searches, so a busy shop could be refused.
+- Tests: `RaShopLayoutsTest` (8, every layout for owner and cashier, other shops' repairs and other technicians' repairs hidden), full suite, and a real browser run of all 37: switch on, sell for cash, repairs, overview, phone width.
+- Not done: 14 more planned layouts, because no public picture or description of those screens could be opened. Several of the 33 rest on written descriptions, or on menus and repair screens without a picture of the till.
+- Rollback: `RA_LAYOUT_THEMES=false` puts every shop on Simple; or the previous release. No migration.

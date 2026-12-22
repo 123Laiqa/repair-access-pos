@@ -1,0 +1,81 @@
+<?php
+
+// The layouts beyond the first four. Each names only the places that differ from ra_layouts.places.
+// Owner, 22 Dec call: familiar positions, our own names, icons, colours, font and wording.
+$shop = ['retail-checkout', 'retail-stock', 'retail-customers', 'retail-returns', 'gift-cards', 'loyalty-points'];
+$repair = ['retail-repairs', 'retail-checkout', 'retail-stock', 'retail-customers', 'retail-catalogue', 'repair-pickup-codes'];
+$make = fn (string $type, array $features) => fn (string $name, string $for, array $menu, array $places) => ['type' => $type, 'name' => $name, 'for' => $for, 'menu' => $menu, 'features' => $features] + $places;
+$s = $make('shop', $shop);
+$r = $make('repair', $repair);
+
+return [
+    // Counter sales
+    'tot-up' => $s('Tot Up', 'Product groups along the top. Payment buttons always in view.',
+        ['checkout', 'page-invoices', 'stock', 'page-customers', 'page-reports', 'overview'], ['categories' => 'top', 'start' => 'checkout']),
+    'high-street' => $s('High Street Till', 'A menu along the bottom, big product buttons and one button to pay.',
+        ['overview', 'checkout', 'page-invoices', 'page-customers', 'stock', 'page-reports'], ['nav' => 'bottom', 'big_tiles' => true, 'pay_step' => true]),
+    'long-counter' => $s('Long Counter', 'Search or scan above the basket, quick products on the left.',
+        ['checkout', 'page-reports', 'stock', 'page-customers', 'overview', 'repairs'], ['search' => 'basket', 'pay_step' => true, 'actions' => 'basket', 'start' => 'checkout']),
+    'tillslip' => $s('Tillslip', 'A plain product list with one button to pay.',
+        ['checkout', 'page-invoices', 'stock', 'page-reports', 'overview'], ['products' => 'list', 'categories' => 'top', 'pay_step' => true, 'nav' => 'bottom', 'start' => 'checkout']),
+    'hayfield' => $s('Hayfield', 'Starts on a page of large buttons with a short side menu.',
+        ['overview', 'checkout', 'page-invoices', 'page-customers', 'stock', 'page-reports'], ['big_tiles' => true, 'pay_step' => true, 'categories' => 'top']),
+    'loyal-till' => $s('Loyal Till', 'Product groups along the bottom. Keep and pay side by side.',
+        ['checkout', 'page-invoices', 'stock', 'page-customers', 'overview', 'page-reports'], ['categories' => 'bottom', 'big_tiles' => true, 'pay_step' => 'save', 'start' => 'checkout']),
+    'ramble' => $s('Ramble', 'Groups on top, big products, and sale buttons just above pay.',
+        ['checkout', 'page-invoices', 'page-customers', 'stock', 'page-reports', 'overview'], ['categories' => 'top', 'big_tiles' => true, 'pay_step' => 'save', 'actions' => 'basket', 'start' => 'checkout']),
+    'brass-till' => $s('Brass Till', 'Stock and buying come first in the side menu.',
+        ['stock', 'page-purchase', 'page-customers', 'checkout', 'repairs', 'overview', 'page-reports'], ['actions' => 'basket']),
+    'kitbox' => $s('Kitbox', 'A start page of big buttons. Basket and number pad on the left.',
+        ['checkout', 'stock', 'repairs', 'page-customers', 'page-purchase', 'page-invoices', 'page-reports'], ['nav' => 'home', 'basket_left' => true, 'categories' => 'top', 'keypad' => 'basket', 'actions' => 'basket', 'pay_step' => true]),
+    'suite-till' => $s('Suite Till', 'A clean till: groups on top, basket on the right, one wide pay button.',
+        ['checkout', 'page-invoices', 'page-customers', 'stock', 'page-reports', 'overview'], ['categories' => 'top', 'big_tiles' => true, 'pay_step' => true, 'start' => 'checkout']),
+    'corner-shelf' => $s('Corner Shelf', 'Three columns: basket, products, then sale buttons on the right.',
+        ['checkout', 'page-invoices', 'stock', 'page-customers', 'page-reports', 'overview'], ['basket_left' => true, 'actions' => 'side', 'pay_step' => 'bar', 'start' => 'checkout']),
+    'dawn-till' => $s('Dawn Till', 'Menu along the top. Search above the basket on the left, pay along the bottom.',
+        ['checkout', 'page-invoices', 'page-customers', 'stock', 'page-reports', 'overview'], ['nav' => 'top', 'basket_left' => true, 'search' => 'basket', 'categories' => 'top', 'actions' => 'bottom', 'pay_step' => 'bar', 'start' => 'checkout']),
+    'jubilee' => $s('Jubilee Till', 'Menu along the bottom, basket on the left, sale buttons under it.',
+        ['overview', 'page-customers', 'stock', 'checkout', 'page-invoices', 'page-reports'], ['nav' => 'bottom', 'basket_left' => true, 'categories' => 'top', 'actions' => 'basket', 'pay_step' => true]),
+    'classic-web' => $s('Classic Web Till', 'A full side menu and product buttons beside the basket.',
+        ['overview', 'page-customers', 'stock', 'page-purchase', 'page-reports', 'checkout', 'page-invoices', 'repairs'], ['categories' => 'top', 'actions' => 'basket']),
+
+    // Repair shops
+    'canvas-apron' => $r('Canvas Apron', 'Products on the left, totals and payment buttons always on the right.',
+        ['page-customers', 'page-invoices', 'repairs', 'stock', 'checkout', 'page-reports', 'overview'], ['nav' => 'top', 'big_tiles' => true]),
+    'job-order' => $r('Job Order', 'Repairs open as a board of columns by stage.',
+        ['overview', 'repairs', 'page-invoices', 'checkout', 'page-customers', 'stock', 'page-reports'], ['repairs' => 'board', 'start' => 'repairs']),
+    'bright-cell' => $r('Bright Cell', 'A start page of big buttons, with a full repairs table.',
+        ['repairs', 'checkout', 'stock', 'page-customers', 'page-invoices', 'page-purchase', 'page-reports'], ['nav' => 'home', 'products' => 'list', 'actions' => 'bottom']),
+    'brass-hook' => $r('Brass Hook', 'Starts with big buttons. Filters sit above the repairs table.',
+        ['page-book', 'repairs', 'page-customers', 'page-returns', 'checkout', 'stock', 'page-reports'], ['nav' => 'home', 'repair_filters' => 'tabs']),
+    'handset-shop' => $r('Handset Shop', 'Counter and repairs in one short side menu.',
+        ['overview', 'checkout', 'repairs', 'stock', 'page-customers', 'page-reports'], ['categories' => 'left']),
+    'mobile-counter' => $r('Mobile Counter', 'Sale and repair buttons on top, stage counts above the repairs table.',
+        ['overview', 'checkout', 'repairs', 'stock', 'page-customers', 'page-reports'], ['work_tabs' => true, 'categories' => 'top', 'pay_step' => true, 'repair_filters' => 'tabs']),
+    'peg-rail' => $r('Peg Rail', 'One search box, groups on top and one pay area. Stages as buttons above the repairs.',
+        ['overview', 'repairs', 'checkout', 'stock', 'page-customers', 'page-reports'], ['categories' => 'top', 'repair_filters' => 'tabs']),
+    'smooth-handset' => $r('Smooth Handset', 'Menu along the top. Type or scan to sell, with the total and pay on the right.',
+        ['overview', 'checkout', 'repairs', 'stock', 'page-customers', 'page-reports'], ['nav' => 'top', 'products' => 'search', 'pay_step' => 'save']),
+    'night-counter' => $r('Night Counter', 'Type or scan to sell. Nothing on the screen you do not need.',
+        ['overview', 'repairs', 'checkout', 'stock', 'page-customers', 'page-reports'], ['products' => 'search']),
+    'fix-ledger' => $r('Fix Ledger', 'Repairs and invoices first. Built for shops that bill by invoice.',
+        ['overview', 'repairs', 'page-customers', 'page-invoices', 'stock', 'page-purchase', 'page-reports', 'checkout'], ['products' => 'list', 'repairs' => 'cards', 'start' => 'overview']),
+    'button-tin' => $r('Button Tin', 'Product groups on the left, basket and payment on the right.',
+        ['overview', 'checkout', 'page-book', 'repairs', 'stock', 'page-customers', 'page-reports'], ['work_tabs' => true, 'categories' => 'left', 'actions' => 'basket']),
+    'fix-current' => $r('Fix Current', 'Every repair on one board. One search to sell.',
+        ['overview', 'repairs', 'page-book', 'checkout', 'stock', 'page-customers', 'page-reports'], ['repairs' => 'board', 'products' => 'search', 'pay_step' => true]),
+    'fix-diary' => $r('Fix Diary', 'Groups on top, a wide product grid and payment under the basket.',
+        ['repairs', 'checkout', 'stock', 'page-customers', 'page-reports', 'overview'], ['categories' => 'top', 'big_tiles' => true, 'summary' => 'left']),
+    'side-shelf' => $r('Side Shelf', 'Menu along the top, with stage buttons above the repairs.',
+        ['checkout', 'repairs', 'overview', 'page-invoices', 'page-customers', 'stock', 'page-reports'], ['nav' => 'top', 'repair_filters' => 'tabs']),
+    'tin-drawer' => $r('Tin Drawer', 'A side menu led by orders, reports and buying.',
+        ['overview', 'repairs', 'page-reports', 'page-purchase', 'stock', 'page-invoices', 'checkout', 'page-customers'], ['pay_step' => true]),
+    'fix-plaza' => $r('Fix Plaza', 'Repairs as cards, with a button and a count for each stage.',
+        ['overview', 'repairs', 'page-book', 'page-invoices', 'checkout', 'page-customers', 'stock'], ['repairs' => 'cards', 'repair_filters' => 'tabs']),
+    'pencil-shelf' => $r('Pencil Shelf', 'Product groups on top and sale buttons down the side.',
+        ['overview', 'page-book', 'repairs', 'checkout', 'page-customers', 'stock', 'page-reports'], ['categories' => 'top', 'actions' => 'side', 'pay_step' => true, 'big_tiles' => true]),
+    'long-shelf' => $r('Long Shelf', 'Menu along the bottom and repairs as cards.',
+        ['overview', 'repairs', 'page-invoices', 'checkout', 'page-customers', 'stock'], ['nav' => 'bottom', 'repairs' => 'cards', 'repair_filters' => 'tabs']),
+    'bit-stage' => $r('Bit Stage', 'A long side menu, stage buttons over the repairs table, job details on the left.',
+        ['overview', 'repairs', 'page-invoices', 'page-customers', 'checkout', 'page-purchase', 'stock', 'page-reports'], ['repair_filters' => 'tabs', 'summary' => 'left']),
+];

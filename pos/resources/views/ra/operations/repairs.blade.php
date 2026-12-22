@@ -43,9 +43,21 @@
   </form>
 </div>
 @endif
+@php
+    $stage = fn ($v) => ucwords(str_replace('_', ' ', $v));
+    $here = fn (array $with) => route('ra.repairs', array_filter($with + ['q' => request('q'), 'status' => request('status'), 'view' => request('view')], fn ($v) => $v !== null && $v !== ''));
+@endphp
+<style>
+.rp-switch{display:flex;gap:6px}.rp-switch a{padding:8px 13px;border:1px solid #c9d6e3;border-radius:9px;color:#102641;font-weight:700;font-size:13px}.rp-switch a[aria-current],.rp-stages a[aria-current]{background:#eaf4ff;border-color:#2583eb;color:#0f4f94}
+.rp-stages{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 16px}.rp-stages a{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid #d6e2ee;border-radius:9px;color:#33475b;font-weight:650;font-size:13px}
+.rp-body{min-width:0}@media(min-width:901px){.rp-left{display:grid;grid-template-columns:190px minmax(0,1fr);gap:20px;align-items:start}.rp-left .rp-stages{flex-direction:column}}
+.rp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.rp-job{display:block;border:1px solid #d6e2ee;border-radius:12px;background:#fff;padding:13px;color:#33475b;font-size:13px}.rp-job:hover{border-color:#2583eb}.rp-job b{display:block;color:#122c49;font-size:14.5px;margin:3px 0;overflow-wrap:anywhere}.rp-job .r{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:9px}
+.rp-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:12px;overflow-x:auto;padding-bottom:8px}.rp-col{background:#f1f6fb;border-radius:14px;padding:11px;display:flex;flex-direction:column;gap:9px;min-width:0}.rp-col h3{margin:0 2px;font-size:14px;display:flex;justify-content:space-between}
+@media(max-width:700px){.rp-board{grid-auto-flow:row;grid-auto-columns:auto}}
+</style>
 <div class="card">
-  <div class="pagehead"><div><h2>All repair tickets</h2><p class="sub">Search by ticket number, customer, device or repair issue.</p></div></div>
-  <form method="GET" action="{{ route('ra.repairs') }}" class="form-grid" style="align-items:end;gap:12px;margin-bottom:19px">
+  <div class="pagehead"><div><h2>All repair tickets</h2><p class="sub">Search by ticket number, customer, device or repair issue.</p></div><nav class="rp-switch" aria-label="Show repairs as">@foreach(['table' => 'Table', 'cards' => 'Cards', 'board' => 'Board'] as $k => $n)<a href="{{ $here(['view' => $k]) }}" @if($view === $k) aria-current="true" @endif>{{ $n }}</a>@endforeach</nav></div>
+  <form method="GET" action="{{ route('ra.repairs') }}" class="form-grid" style="align-items:end;gap:12px;margin-bottom:19px">@if(request("view"))<input type="hidden" name="view" value="{{ $view }}">@endif
     <div class="field" style="margin:0"><label for="repair_search">Search repairs</label><input id="repair_search" name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Ticket #, iPhone 17, customer or fault"></div>
     <div class="actions" style="align-items:end;flex-wrap:wrap">
       <div class="field" style="margin:0;min-width:180px;flex:1"><label for="repair_status">Status</label><select id="repair_status" name="status"><option value="">All statuses</option>@foreach($statuses as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucwords(str_replace('_',' ',$status)) }}</option>@endforeach</select></div>
@@ -53,6 +65,18 @@
       <a class="btn light" href="{{ route('ra.repairs') }}">Clear</a>
     </div>
   </form>
+  <div class="{{ $filters === 'left' ? 'rp-left' : '' }}">
+  @if($stageCounts !== null)<nav class="rp-stages" aria-label="Stage"><a href="{{ route('ra.repairs', array_filter(['q' => request('q'), 'view' => request('view')])) }}" @if(!request('status')) aria-current="true" @endif>All <span>{{ $stageCounts->sum() }}</span></a>@foreach($statuses as $s)<a href="{{ $here(['status' => $s]) }}" @if(request('status') === $s) aria-current="true" @endif>{{ $stage($s) }} <span>{{ $stageCounts[$s] ?? 0 }}</span></a>@endforeach</nav>@endif
+  <div class="rp-body">
+  @if($view === 'board')
+  @php $columns = ['Booked in' => ['pending', 'diagnosing'], 'Waiting' => ['waiting_approval', 'waiting_parts'], 'In repair' => ['in_progress'], 'Ready to collect' => ['ready']]; $shown = $board->take($boardLimit); @endphp
+  <div class="rp-board">@foreach($columns as $title => $in)@php $jobs = $shown->whereIn('status', $in); @endphp
+    <section class="rp-col" aria-label="{{ $title }}"><h3>{{ $title }} <span>{{ $jobs->count() }}</span></h3>@forelse($jobs as $r)<a class="rp-job" href="{{ route('ra.repairs.show', \App\Support\RaRepairSlug::key($r->id)) }}"><span>#RA-R{{ $r->id }} · {{ $r->customer_name }}</span><b>{{ $r->device_brand }} {{ $r->device_model }}</b>{{ \Illuminate\Support\Str::limit($r->fault, 70) }}<span class="r"><span class="pill">{{ $stage($r->status) }}</span><strong>£{{ number_format($r->quote_pence / 100, 2) }}</strong></span></a>@empty<p class="tiny">No jobs here.</p>@endforelse</section>@endforeach</div>
+  <p class="tiny">Open jobs only.@if($board->count() > $boardLimit) Showing the newest {{ $boardLimit }}. Search to find older ones.@endif</p>
+  @elseif($view === 'cards')
+  <div class="rp-cards">@forelse($repairs as $r)<a class="rp-job" href="{{ route('ra.repairs.show', \App\Support\RaRepairSlug::key($r->id)) }}"><span>#RA-R{{ $r->id }} · {{ $r->customer_name }}</span><b>{{ $r->device_brand }} {{ $r->device_model }}</b>{{ \Illuminate\Support\Str::limit($r->fault, 70) }}<span class="r"><span class="pill">{{ $stage($r->status) }}</span><strong>£{{ number_format($r->quote_pence / 100, 2) }}</strong></span></a>@empty<p class="empty">No repair tickets match your filters. <a href="{{ route('ra.repairs') }}">Clear filters</a></p>@endforelse</div>
+  <div class="pagination">{{ $repairs->links() }}</div>
+  @else
   <div class="table-wrap"><table>
     <thead><tr><th>Ticket</th><th>Device / Issue</th><th>Customer</th><th>Branch</th><th>Status</th><th>Quote</th><th>Action</th></tr></thead>
     <tbody>
@@ -71,5 +95,7 @@
     </tbody>
   </table></div>
   <div class="pagination">{{ $repairs->links() }}</div>
+  @endif
+  </div></div>
 </div>
 @endsection

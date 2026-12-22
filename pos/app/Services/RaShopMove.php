@@ -88,7 +88,7 @@ final class RaShopMove
         $key = $plan['base'] ?? config('ra_shop_move.layouts.'.$m->source_system);
         if (!$key || !in_array('layout', $m->covers, true) || !RaShopLayouts::canChoose($u)) return null;
         $own = $plan ? array_intersect_key($plan, ['menu' => 1, 'basket_left' => 1, 'big_tiles' => 1]) : null;
-        $menu = RaShopLayouts::menuNames($u, array_merge(config("ra_layouts.list.$key"), $own ?? []));
+        $menu = RaShopLayouts::menuNames($u, array_merge(RaShopLayouts::def($key), $own ?? []));
         return ['key' => $key, 'own' => $own, 'match' => array_values(array_filter(array_map(fn ($p) => isset($menu[$p[1]]) ? [$p[0], $menu[$p[1]]] : null, $plan['match'] ?? []))), 'missing' => $plan['missing'] ?? [],
             'name' => config("ra_layouts.list.$key.name"), 'menu' => array_values($menu), 'on' => RaShopLayouts::toSwitchOn((int) $u->ra_shop_id, $key)];
     }
