@@ -127,7 +127,11 @@ jobs:
             M=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | grep -E 'merged_manifest/|bundle_manifest/' | head -1)
             grep -oE 'package="[^"]*"|android:(versionCode|versionName|minSdkVersion|targetSdkVersion)="[^"]*"' "$M" | sort -u
             grep -oE '<uses-(permission|feature)[^>]*' "$M" | tr -s ' \n' ' '; echo; grep -A3 '<uses-feature' "$M"
+            echo "app settings: $(unzip -p "$OUT" base/assets/app.config | jq -c '{name, version, package: .android.package, server: .extra.serverUrl}')"
+            echo "libraries for: $(unzip -l "$OUT" | grep -oE 'base/lib/[^/]+' | sort -u | tr '\n' ' ')"
           } | tee "$GITHUB_WORKSPACE/play/what-is-inside.txt"
+          # The same list as a note on the run page.
+          echo "::notice title=Google Play file::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' "$GITHUB_WORKSPACE/play/what-is-inside.txt")"
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.android_store }}
         with:
