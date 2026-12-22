@@ -26,4 +26,25 @@ foreach (['client_id', 'client_secret'] as $k) echo "server .env Drive/Calendar 
 echo 'client id looks like a Google client id: '.$yn(preg_match('/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/', G::clientId()))."\n";
 echo 'RA_GOOGLE_DRIVE on and table present: '.$yn(G::available()).'; keys found: '.$yn(G::configured())."\n";
 if (Schema::hasTable('ra_google_drive_connections')) echo 'Google accounts connected: '.DB::table('ra_google_drive_connections')->count()."\n";
+// What each shop's integrations list says for Google items (same code the page uses).
+foreach (DB::table('ra_shops')->where('status', 'approved')->orderBy('id')->pluck('id') as $id) {
+    $g = [];
+    foreach (App\Support\RaIntegrationsDirectory::groups((int) $id) as $items) foreach ($items as $i) if (str_contains($i['name'], 'Google')) $g[] = $i['name'].'='.$i['state'].($i['url'] ? '' : ' (no link)');
+    echo "shop $id: ".implode('; ', $g)."\n";
+}
+// Does Google accept our return address? Opens the public sign-in address without signing in; no secret is sent.
+$hosts = DB::table('ra_frontend_sites')->where('status', 'active')->where('host', 'like', 'pos%')->pluck('host')->all();
+$tests = array_map(fn ($h) => "https://$h/pos/google-drive/callback", array_merge(['pos.phonelabsburnley.co.uk'], $hosts));
+$tests[] = 'https://superadmin.phonelabsburnley.co.uk'.route('ra.admin.google-drive.callback', [], false);
+foreach ($tests as $uri) {
+    try {
+        $r = Illuminate\Support\Facades\Http::timeout(12)->withOptions(['allow_redirects' => ['track_redirects' => true]])->get(config('ra_google_drive.auth_url'),
+            ['client_id' => G::clientId(), 'redirect_uri' => $uri, 'response_type' => 'code', 'scope' => config('ra_google_drive.scope'), 'state' => 'check']);
+        $end = $r->header('X-Guzzle-Redirect-History').' '.$r->effectiveUri();
+        parse_str((string) parse_url((string) $r->effectiveUri(), PHP_URL_QUERY), $q);
+        $err = isset($q['authError']) ? preg_replace('/[^A-Za-z_]+/', ' ', (string) base64_decode(strtr($q['authError'], '-_', '+/'))) : '';
+        $code = preg_match('/redirect_uri_mismatch|invalid_client|deleted_client|access_denied|invalid_request|disabled_client|org_internal/', $err.' '.$r->body(), $m) && ($err !== '' || str_contains($end, '/oauth/error')) ? $m[0] : (str_contains($end, '/oauth/error') ? 'error (unknown)' : 'accepted');
+        echo "return address $uri: $code\n";
+    } catch (Throwable $e) { echo "return address $uri: could not check (".class_basename($e).")\n"; }
+}
 echo "Nothing was changed.\n";
