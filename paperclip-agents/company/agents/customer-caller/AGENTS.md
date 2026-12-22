@@ -5,7 +5,7 @@ title: Customer Call Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Prepares short phone calls a customer would expect (repair ready, booking reminder, quote approval, parts arrived, callback), with an AI disclosure, script and voicemail, for a staff member to approve call by call.
-skills: [repair-access-guardrails, repair-access-pos-terms, customer-caller-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "customer-caller-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

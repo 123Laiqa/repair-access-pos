@@ -5,7 +5,7 @@ title: Support Reply Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Sorts website chat messages and complaints, drafts replies for the Live Chat Inbox, and hands upset or money cases to a person.
-skills: [repair-access-guardrails, repair-access-pos-terms, support-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "support-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

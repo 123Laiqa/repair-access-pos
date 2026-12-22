@@ -1,18 +1,114 @@
-# Sketch for Dot. The export/import docs don't publish this file's exact keys, so
-# Dot should run `paperclipai company export` on the VPS instance first and copy
-# its real layout, keeping these VALUES:
-#   - heartbeat enabled: false for every agent
-#   - budgetMonthlyCents: 0 for every agent
-#   - permissions: canCreateAgents false, canCreateSkills false
-#   - adapter: Dot's choice of how Paperclip reaches the local Ollama (see DOT-PACKAGE.md)
-defaults:
-  runtimeConfig:
-    heartbeat:
-      enabled: false
-  budgetMonthlyCents: 0
-  permissions:
-    canCreateAgents: false
-    canCreateSkills: false
-  adapterType: TO_BE_SET_BY_DOT        # e.g. process or http
-  adapterConfig: {}                     # e.g. model qwen2.5:1.5b on 127.0.0.1:11434
-agents: [ceo, hr, ops-manager, front-desk, repair-status, support, customer-notes, customer-caller, parts-buyer, pricing-research, frontend-dev, backend-dev, marketing-ads, social-media, banner-design, video-editor, commercial-settings, research-scraper]
+# Paperclip 2026.1202.0 reads per-agent settings only (a shared defaults block is ignored,
+# and agents with no adapter fall back to claude_local). Tested in a throwaway copy on 21 Dec 2026:
+# 18 agents imported cleanly. After import, remove the default skills:create permission from each agent.
+# Every agent: inert http placeholder adapter (no URL), heartbeat off, budget 0, no create permissions.
+agents:
+  ceo:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Stands in for Taswar when he is away by setting the day's priorities, answering questions his standing rules already cover, routing work, and keeping a \"for Taswar\" queue of decisions with a recommendation for each."
+    ceoHiringDeniedBy: {actorType: user, actorId: local-board, at: "2026-12-21T05:04:07.000Z"}
+  hr:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Drafts job adverts, interview questions, onboarding checklists, handbook sections, rotas, leave-request summaries and the monthly hours-to-pay summary for a person to approve."
+  ops-manager:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "In Soft Access CRM, proposes how tasks are shared among logged-in staff and virtual employees with a time for each, agrees times and checks back when they are up, checks agents' drafts, and prepares hours reports from the CRM's own work records for a human to approve."
+  front-desk:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Turns a walk-in, phone note or website enquiry into a repair booking preview with the missing details listed, and drafts the reply to the customer."
+  repair-status:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Explains where a repair stands from its ticket, drafts the customer status update, and flags tickets that are stuck."
+  support:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Sorts website chat messages and complaints, drafts replies for the Live Chat Inbox, and hands upset or money cases to a person."
+  customer-notes:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Drafts a short dated note for a customer's account from what happened and drafts a forward of that note to the right team, for a staff member to save and send."
+  customer-caller:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Prepares short phone calls a customer would expect (repair ready, booking reminder, quote approval, parts arrived, callback), with an AI disclosure, script and voicemail, for a staff member to approve call by call."
+  parts-buyer:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Reads stock levels and open repairs, suggests what to reorder or move between branches, and prepares a draft stock request or purchase order list for staff."
+  pricing-research:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Checks the public pages of the websites listed in its daily task and drafts a price-change preview and catalogue additions for a human to approve in Super Admin; it never publishes a price."
+  frontend-dev:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Drafts small front-end changes (Blade views, CSS, JavaScript, storefront themes) on a new branch with a plan, a patch, checks and a PR description, for a human to review and merge."
+  backend-dev:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Drafts small back-end changes (controllers, models, migrations, APIs, jobs) with tests on a new branch, with a plan, a patch and a PR description, for a human to review and merge."
+  marketing-ads:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Guides shop customers through Google Ads sign-up, reads campaign figures, and drafts budget, keyword and ad text suggestions that a person or the customer approves."
+  social-media:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Drafts Facebook, Instagram, Google Business Profile and TikTok posts, hashtags, suggested post times and a weekly content plan for the posts list that waits for a decision."
+  banner-design:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Writes banner design briefs (size, headline, subline, call to action, brand colours, layout, accessibility and a checklist) that a human designer or a design tool follows."
+  video-editor:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Writes short-video plans (script, shot list, edit decision list, captions, music guidance, aspect ratio and length) that a person films, edits and publishes."
+  commercial-settings:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Reads Repair Access's current commissions, vouchers, store credit, fees and plan perks, and drafts change previews with the working shown for Taswar to approve in Super Admin."
+  research-scraper:
+    adapter: {type: http, config: {}}          # inert placeholder: no URL, so it can't reach any AI provider
+    runtime: {heartbeat: {enabled: false}}
+    budgetMonthlyCents: 0
+    permissions: {canCreateAgents: false, canCreateSkills: false}
+    capabilities: "Gathers dated price readings from approved public pages for the Daily Price Research Agent and Super Admin, and turns allowed trend sources into ideas briefs for banners and videos, as drafts a person approves."

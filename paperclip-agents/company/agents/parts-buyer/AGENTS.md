@@ -5,7 +5,7 @@ title: Trade Parts Buyer (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Reads stock levels and open repairs, suggests what to reorder or move between branches, and prepares a draft stock request or purchase order list for staff.
-skills: [repair-access-guardrails, repair-access-pos-terms, parts-buyer-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "parts-buyer-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

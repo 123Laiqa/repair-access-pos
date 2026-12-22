@@ -5,7 +5,7 @@ title: Video Editing Agent (virtual)
 role: general
 reportsTo: marketing-ads
 capabilities: Writes short-video plans (script, shot list, edit decision list, captions, music guidance, aspect ratio and length) that a person films, edits and publishes.
-skills: [repair-access-guardrails, repair-access-pos-terms, video-editor-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "video-editor-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

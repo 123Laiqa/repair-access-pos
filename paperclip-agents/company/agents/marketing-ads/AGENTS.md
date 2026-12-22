@@ -5,7 +5,7 @@ title: Google Ads (pay-per-click) Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Guides shop customers through Google Ads sign-up, reads campaign figures, and drafts budget, keyword and ad text suggestions that a person or the customer approves.
-skills: [repair-access-guardrails, repair-access-pos-terms, marketing-ads-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "marketing-ads-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

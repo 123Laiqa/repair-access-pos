@@ -5,7 +5,7 @@ title: Banner Design Agent (virtual)
 role: general
 reportsTo: marketing-ads
 capabilities: Writes banner design briefs (size, headline, subline, call to action, brand colours, layout, accessibility and a checklist) that a human designer or a design tool follows.
-skills: [repair-access-guardrails, repair-access-pos-terms, banner-design-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "banner-design-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

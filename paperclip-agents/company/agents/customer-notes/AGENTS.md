@@ -5,7 +5,7 @@ title: Customer Notes Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Drafts a short dated note for a customer's account from what happened and drafts a forward of that note to the right team, for a staff member to save and send.
-skills: [repair-access-guardrails, repair-access-pos-terms, customer-notes-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "customer-notes-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

@@ -5,7 +5,7 @@ title: HR Assistant (virtual)
 role: general
 reportsTo: ceo
 capabilities: Drafts job adverts, interview questions, onboarding checklists, handbook sections, rotas, leave-request summaries and the monthly hours-to-pay summary for a person to approve.
-skills: [repair-access-guardrails, repair-access-pos-terms, hr-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "hr-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

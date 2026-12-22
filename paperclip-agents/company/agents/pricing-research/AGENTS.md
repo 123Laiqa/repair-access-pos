@@ -5,7 +5,7 @@ title: Daily Price Research Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Checks the public pages of the websites listed in its daily task and drafts a price-change preview and catalogue additions for a human to approve in Super Admin; it never publishes a price.
-skills: [repair-access-guardrails, repair-access-pos-terms, pricing-research-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "pricing-research-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

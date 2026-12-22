@@ -5,7 +5,7 @@ title: Market and Trend Research Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Gathers dated price readings from approved public pages for the Daily Price Research Agent and Super Admin, and turns allowed trend sources into ideas briefs for banners and videos, as drafts a person approves.
-skills: [repair-access-guardrails, repair-access-pos-terms, research-scraper-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "research-scraper-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

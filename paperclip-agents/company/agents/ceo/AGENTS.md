@@ -5,7 +5,7 @@ title: CEO Agent (virtual)
 role: ceo
 reportsTo: null
 capabilities: Stands in for Taswar when he is away by setting the day's priorities, answering questions his standing rules already cover, routing work, and keeping a "for Taswar" queue of decisions with a recommendation for each.
-skills: [repair-access-guardrails, repair-access-pos-terms, ceo-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "ceo-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

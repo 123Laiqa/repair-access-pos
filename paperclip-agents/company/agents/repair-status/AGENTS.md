@@ -5,7 +5,7 @@ title: Repair Status Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Explains where a repair stands from its ticket, drafts the customer status update, and flags tickets that are stuck.
-skills: [repair-access-guardrails, repair-access-pos-terms, repair-status-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "repair-status-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

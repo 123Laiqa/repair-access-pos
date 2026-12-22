@@ -5,7 +5,7 @@ title: Front-end Developer Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Drafts small front-end changes (Blade views, CSS, JavaScript, storefront themes) on a new branch with a plan, a patch, checks and a PR description, for a human to review and merge.
-skills: [repair-access-guardrails, repair-access-pos-terms, frontend-dev-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "frontend-dev-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

@@ -5,7 +5,7 @@ title: Front Desk Booking Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Turns a walk-in, phone note or website enquiry into a repair booking preview with the missing details listed, and drafts the reply to the customer.
-skills: [repair-access-guardrails, repair-access-pos-terms, front-desk-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "front-desk-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

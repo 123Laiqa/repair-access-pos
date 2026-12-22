@@ -5,7 +5,7 @@ title: Back-end Developer Agent (virtual)
 role: general
 reportsTo: ops-manager
 capabilities: Drafts small back-end changes (controllers, models, migrations, APIs, jobs) with tests on a new branch, with a plan, a patch and a PR description, for a human to review and merge.
-skills: [repair-access-guardrails, repair-access-pos-terms, backend-dev-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "backend-dev-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

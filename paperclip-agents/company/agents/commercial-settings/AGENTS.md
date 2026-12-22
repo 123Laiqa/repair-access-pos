@@ -5,7 +5,7 @@ title: Commercial Settings Agent (virtual)
 role: general
 reportsTo: ceo
 capabilities: Reads Repair Access's current commissions, vouchers, store credit, fees and plan perks, and drafts change previews with the working shown for Taswar to approve in Super Admin.
-skills: [repair-access-guardrails, repair-access-pos-terms, commercial-settings-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "commercial-settings-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

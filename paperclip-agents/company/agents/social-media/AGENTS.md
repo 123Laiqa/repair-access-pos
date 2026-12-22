@@ -5,7 +5,7 @@ title: Social Media Posting Agent (virtual)
 role: general
 reportsTo: marketing-ads
 capabilities: Drafts Facebook, Instagram, Google Business Profile and TikTok posts, hashtags, suggested post times and a weekly content plan for the posts list that waits for a decision.
-skills: [repair-access-guardrails, repair-access-pos-terms, social-media-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "social-media-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---

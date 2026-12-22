@@ -5,7 +5,7 @@ title: CRM Manager (virtual)
 role: general
 reportsTo: ceo
 capabilities: In Soft Access CRM, proposes how tasks are shared among logged-in staff and virtual employees with a time for each, agrees times and checks back when they are up, checks agents' drafts, and prepares hours reports from the CRM's own work records for a human to approve.
-skills: [repair-access-guardrails, repair-access-pos-terms, ops-manager-playbook]
+skills: ["repair-access-guardrails", "repair-access-pos-terms", "ops-manager-playbook"]
 heartbeat: off
 budgetMonthlyCents: 0
 ---
