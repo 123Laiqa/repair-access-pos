@@ -188,4 +188,12 @@ class RaMobileStaffPilotTest extends TestCase
         $this->api($token)->postJson('/api/v1/staff/damaged-stock', ['source' => 'shelf', 'request_key' => (string) \Illuminate\Support\Str::uuid()] + $body)->assertStatus(422);
         $this->assertSame(4, (int) DB::table('ra_stocks')->where('ra_product_id', $p)->value('quantity'));
     }
+
+    public function test_the_app_is_told_whether_the_till_takes_its_sales(): void
+    {
+        $t = $this->signIn($this->owner);
+        $this->api($t)->getJson('/api/v1/staff/context')->assertOk()->assertJsonPath('app.sales', false);
+        config(['ra_mobile_staff.offline_sales' => true]);
+        $this->api($t)->getJson('/api/v1/staff/context')->assertOk()->assertJsonPath('app.sales', true);
+    }
 }

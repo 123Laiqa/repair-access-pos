@@ -113,7 +113,7 @@ function Main({ ctx, setCtx, onSignOut }) {
   const [tab, setTab] = useState('home');
   const [openRepair, setOpenRepair] = useState(null);
   const repairsOn = ctx.features.includes('retail-repairs');
-  const tabs = TABS.filter(([k]) => (k !== 'repairs' || repairsOn) && (k !== 'sell' || SELLERS.includes(ctx.user.role)));
+  const tabs = TABS.filter(([k]) => (k !== 'repairs' || repairsOn) && (k !== 'sell' || (SELLERS.includes(ctx.user.role) && !!(ctx.app && ctx.app.sales))));
   // Push alerts and any cash sales kept offline: both quietly do nothing while their server switch is off.
   useEffect(() => { push.register(ctx.app && ctx.app.push_project_id); offline.syncAll().catch(() => {}); }, [ctx.app && ctx.app.push_project_id]);
   const branch = ctx.branches.find(b => b.id === ctx.active_branch_id);
@@ -181,7 +181,6 @@ function Home({ ctx, onError, go }) {
           </> : null}
           {data.low_stock != null ? <Stat label="Low stock lines" value={String(data.low_stock)} hint="2 or fewer at this branch" onPress={() => go('stock')} /> : null}
         </View>
-        <View style={[card, { marginHorizontal: 5 }]}><H2>What this pilot covers</H2><Muted>Repair lookup and status updates, stock lookup with the camera, and your signed-in phones. Sales, refunds and card payments stay on the till.</Muted></View>
       </> : null}
     </ScrollView>
   );
@@ -271,7 +270,7 @@ function Account({ ctx, setCtx, onSignOut }) {
         </View>)}
       </View>
       <Button title="Sign out of this phone" kind="danger" onPress={async () => { await api.logout().catch(() => {}); onSignOut(); }} />
-      <Muted style={{ textAlign: 'center', marginTop: 14 }}>Internal pilot build {require('./package.json').version}</Muted>
+      <Muted style={{ textAlign: 'center', marginTop: 14 }}>Version {require('./package.json').version}</Muted>
     </ScrollView>
   );
 }

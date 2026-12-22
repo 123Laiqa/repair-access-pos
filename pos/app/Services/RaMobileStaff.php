@@ -174,6 +174,7 @@ class RaMobileStaff
             'features' => $features,
             // Push alerts: the app asks for a token only while the switch is on and an Expo project ID is saved.
             'app' => ['push_project_id' => RaMobilePush::enabled() ? RaMobilePush::projectId() : null,
+                'sales' => (bool) config('ra_mobile_staff.offline_sales'), // the app hides Sell while the till would refuse its sales
                 'printing' => (bool) config('ra_mobile_staff.printing'),
                 'card_payments' => \App\Services\RaCardTerminals::phoneEnabled()],
             'session' => ['id' => (int) $s->id, 'device' => $s->device_name, 'expires_at' => \Illuminate\Support\Carbon::parse($s->expires_at)->toIso8601String()],
