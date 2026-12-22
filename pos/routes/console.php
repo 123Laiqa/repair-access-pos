@@ -368,3 +368,12 @@ if (config('ra_page_help.enabled') && config('ra_marketing.enabled')) {
 if (config('ra_whatsapp.promos') && config('ra_whatsapp.shop_numbers')) {
     \Illuminate\Support\Facades\Schedule::command('ra:whatsapp-promos')->everyMinute()->withoutOverlapping(10);
 }
+
+// Apple Pay and Google Pay choice (22 Dec 2026): follow what each shop switches on or off in its own Stripe account.
+Artisan::command('ra:website-wallets-refresh', function () {
+    if (!\App\Services\RaWebsiteWallets::enabled()) return;
+    foreach (\Illuminate\Support\Facades\DB::table('ra_website_wallets')->where('mode', (string) config('ra_stripe.mode'))->pluck('ra_shop_id') as $id) {
+        try { app(\App\Services\RaWebsiteWallets::class)->refresh((int) $id); } catch (\Throwable $e) { $this->warn("shop $id: not refreshed"); }
+    }
+})->purpose('Copy each shop\'s Stripe payment methods into its website wallet choice');
+if (config('ra_stripe.website_wallets')) \Illuminate\Support\Facades\Schedule::command('ra:website-wallets-refresh')->dailyAt('04:17')->withoutOverlapping(30);

@@ -15,6 +15,7 @@ Route::middleware('auth')->prefix('pos/website/settings')->name('ra.website.sett
     Route::post('/branches/{branchId}/main', [W::class, 'makeMain'])->whereNumber('branchId')->name('branches.main');
     Route::get('/payments', [W::class, 'payments'])->name('payments');
     Route::post('/payments', [W::class, 'savePayments'])->name('payments.save');
+    Route::post('/wallets', [W::class, 'saveWallets'])->name('wallets.save');
     Route::get('/services', [W::class, 'services'])->name('services');
     Route::post('/services', [W::class, 'saveServices'])->name('services.save');
     Route::get('/services/quote', [W::class, 'previewQuote'])->name('services.quote');

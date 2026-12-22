@@ -126,6 +126,8 @@ class RaWebsiteSettingsController extends Controller
         return $this->page('ra.website_settings.payments', [
             'mode' => $mode, 'switches' => $this->pay->shopSwitches($shopId, $mode), 'matrix' => $this->pay->workflowMatrix($shopId),
             'klarna' => $this->pay->klarnaSource($shopId, $mode), 'stripeReady' => $this->pay->stripeReady($shopId, $mode),
+            'wallets' => \App\Services\RaWebsiteWallets::enabled() ? ['row' => app(\App\Services\RaWebsiteWallets::class)->row($shopId),
+                'current' => app(\App\Services\RaWebsiteWallets::class)->configFor($shopId) !== null, 'ready' => app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)] : null,
             'eligible' => collect(['buy', 'repair'])->mapWithKeys(fn ($w) => [$w => $this->pay->eligible($shopId, $w)])->all(),
         ]);
     }
@@ -134,8 +136,22 @@ class RaWebsiteSettingsController extends Controller
     {
         $shopId = $this->owner($request);
         $this->pay->save($shopId, $request->only(['methods', 'workflow', 'klarna_secret_key', 'klarna_inherit']) + ['mode' => $this->pay->mode($shopId)], $request->user()->id);
+        // The Apple Pay and Google Pay ticks in this form reach the website payment page too.
+        $wallets = app(\App\Services\RaWebsiteWallets::class);
+        if ($wallets->row($shopId) && app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)) {
+            $buy = $this->pay->eligible($shopId, 'buy');
+            try { $wallets->save($shopId, in_array('apple_pay', $buy, true), in_array('google_pay', $buy, true), $request->user()->id); }
+            catch (\Illuminate\Validation\ValidationException $e) { return redirect()->route('ra.website.settings.payments')->withErrors($e->errors())->with('message', 'Payment settings saved, except Apple Pay and Google Pay.'); }
+        }
         // Never flash a submitted secret back into the session.
         return redirect()->route('ra.website.settings.payments')->with('message', 'Payment settings saved.');
+    }
+
+    public function saveWallets(Request $request)
+    {
+        $shopId = $this->owner($request);
+        app(\App\Services\RaWebsiteWallets::class)->save($shopId, $request->boolean('apple_pay'), $request->boolean('google_pay'), $request->user()->id);
+        return redirect()->route('ra.website.settings.payments')->with('message', 'Saved. Your website payment page now follows your choice.');
     }
 
     // ---------- S4 ----------

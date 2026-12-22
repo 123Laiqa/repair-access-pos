@@ -73,9 +73,10 @@ class RaStorefrontOnlinePay
             if ($attempt > 5) return null;
             $meta = ['ra_shop_id' => (string) $shop, 'ra_storefront_request_id' => (string) $row->id, 'ra_reference' => $row->reference];
             $back = $origin.'/shop-paid.php?ref='.rawurlencode($row->reference);
-            $session = $client->checkout->sessions->create([
+            $params = [
                 'mode' => 'payment',
-                // No payment_method_types: Stripe shows the methods switched on in the shop's own Dashboard.
+                // No payment_method_types: Stripe shows the methods switched on in the shop's own Dashboard, or the shop's
+                // own website choice (payment_method_configuration, see RaWebsiteWallets).
                 'line_items' => [['quantity' => 1, 'price_data' => ['currency' => 'gbp', 'unit_amount' => (int) $row->total_pence,
                     'product_data' => ['name' => 'Order '.$row->reference]]]],
                 'client_reference_id' => 'storefront-'.$row->id,
@@ -84,7 +85,17 @@ class RaStorefrontOnlinePay
                 'success_url' => $back.'&session_id={CHECKOUT_SESSION_ID}',
                 'cancel_url' => $back.'&cancelled=1',
                 'expires_at' => now()->addMinutes(max(35, $this->stripe->linkMinutes($shop)))->getTimestamp(),
-            ], ['idempotency_key' => 'ra-web-'.$this->mode().'-'.$shop.'-'.$row->id.'-'.$attempt]);
+            ];
+            $key = 'ra-web-'.$this->mode().'-'.$shop.'-'.$row->id.'-'.$attempt;
+            $config = app(RaWebsiteWallets::class)->configFor($shop);
+            try {
+                $session = $client->checkout->sessions->create($params + ($config ? ['payment_method_configuration' => $config] : []), ['idempotency_key' => $key.($config ? '-w' : '')]);
+            } catch (\Stripe\Exception\InvalidRequestException $e) {
+                // The wallet choice was removed in Stripe: the customer can still pay with the shop's usual methods.
+                if (!$config || !str_contains((string) $e->getStripeParam(), 'payment_method_configuration')) throw $e;
+                report($e);
+                $session = $client->checkout->sessions->create($params, ['idempotency_key' => $key]);
+            }
             if (!$this->trustedUrl($session->url) || !is_string($session->id)) return null;
             DB::transaction(function () use ($shop, $ref, $session, $attempt) {
                 $locked = $this->row($shop, $ref, true);
