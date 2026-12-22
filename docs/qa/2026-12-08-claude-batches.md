@@ -944,5 +944,6 @@ customers). Rollback: switches off (`switchesundo`).
 - Repairs: Table, Cards and Board views for every shop. The board shows open jobs only, newest 200.
 - Fixed: changing layout shared its one-minute limit with till searches, so a busy shop could be refused.
 - Tests: `RaShopLayoutsTest` (8, every layout for owner and cashier, other shops' repairs and other technicians' repairs hidden), full suite, and a real browser run of all 37: switch on, sell for cash, repairs, overview, phone width.
-- Not done: 14 more planned layouts, because no public picture or description of those screens could be opened. Several of the 33 rest on written descriptions, or on menus and repair screens without a picture of the till.
+- Not done: 14 more planned layouts, because no public picture or description of those screens could be opened. Several of the 33 rest on written descriptions, or on menus and repair screens without a picture of the till. Handset Shop is our own arrangement: no public view of the screens it was meant to follow was found.
+- Released 22 Dec: `REHEARSAL=PASS`, `RELEASE=ok` ebb8b6a, no migration; the live site and layout page answer as expected signed out.
 - Rollback: `RA_LAYOUT_THEMES=false` puts every shop on Simple; or the previous release. No migration.
