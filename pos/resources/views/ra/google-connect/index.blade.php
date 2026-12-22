@@ -7,7 +7,7 @@
         'drive' => ['Google Drive and Sheets', 'Prices, stock and reports in Google Sheets in your own Drive.', 'ra.google-drive', null, null],
         'insights' => ['Google Analytics and Search Console', 'Website visitors, and what people searched on Google to find you. One sign-in covers both. Read only.', 'ra.seo.insights', 'Open Search Console', 'https://search.google.com/search-console'],
         'business' => ['Google Business Profile', 'Your Google listing, opening details and posts for each branch. Nothing is sent until you approve it.', 'ra.seo.google', 'Open Business Profile', 'https://business.google.com/'],
-        'ads' => ['Google Ads', 'Clicks, spend and enquiries from your ads. Figures only: the POS does not change your ads.', 'ra.marketing', 'Open Google Ads', 'https://ads.google.com/'],
+        'ads' => ['Google Ads', 'Clicks, spend and enquiries from your ads. '.(\App\Services\Marketing\RaAdsCampaigns::on() ? 'Nothing changes in your account unless you approve it.' : 'Figures only: the POS does not change your ads.'), 'ra.marketing', 'Open Google Ads', 'https://ads.google.com/'],
     ];
 @endphp
 <div class="pagehead"><div><div class="eyebrow">Integrations</div><h1>Connect with Google</h1>

@@ -24,7 +24,7 @@
 </div>
 @if(!$adsLive && $budget !== null)<p class="muted">Daily budget: <strong>£{{ number_format($budget / 100, 2) }}</strong>@if((int) $budget === 0) (ads stopped)@endif</p>@endif
 @if(!$ads['connected'])
-<p>Connect your own Google Ads account to see clicks, spend and enquiries here every day. Repair Access only reads your figures from Google.</p>
+<p>Connect your own Google Ads account to see clicks, spend and enquiries here every day.@if(\App\Services\Marketing\RaAdsCampaigns::on()) Nothing in your account changes unless you approve it.@else Repair Access only reads your figures from Google.@endif</p>
 @if($isOwner)<a class="btn primary" href="{{ route('ra.marketing.connect','google_ads') }}">Connect Google Ads</a>@else<p class="muted">The shop owner can connect it.</p>@endif
 @if($isOwner && $adsLive)
 <details style="margin-top:12px"><summary style="cursor:pointer">No Google Ads account yet? Three steps only you can do</summary>
@@ -55,7 +55,7 @@
 <div style="overflow-x:auto"><table class="table" data-ads-campaigns><thead><tr><th>Campaign</th><th>State</th><th>Daily budget</th><th>Calls</th><th>Clicks</th><th>Spend</th></tr></thead><tbody>
 @foreach($campaigns as $cp)<tr><td>{{ $cp['name'] }}</td><td>{{ ['ENABLED' => 'On', 'PAUSED' => 'Paused'][$cp['status']] ?? '—' }}</td><td>{{ $cp['budget_micros'] === null ? '—' : $gbp(round($cp['budget_micros'] / 10000)) }}</td><td>{{ $cp['calls'] ?? '—' }}</td><td>{{ $cp['clicks'] }}</td><td>{{ $gbp(round($cp['cost_micros'] / 10000)) }}</td></tr>@endforeach
 </tbody></table></div>
-<p class="muted">To change a budget or pause a campaign, use Google Ads. The POS only reads your figures.</p>
+@if(!\App\Services\Marketing\RaAdsCampaigns::on())<p class="muted">To change a budget or pause a campaign, use Google Ads. The POS only reads your figures.</p>@endif
 @endif
 <form method="POST" action="{{ route('ra.marketing.ads.sync') }}">@csrf<button class="btn light" type="submit">Update now</button></form>
 @endif

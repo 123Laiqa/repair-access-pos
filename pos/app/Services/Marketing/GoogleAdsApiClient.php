@@ -94,6 +94,38 @@ final class GoogleAdsApiClient implements GoogleAdsClient
         return array_values($out);
     }
 
+    public function account(object $connection): array
+    {
+        $c = $this->search($connection, 'SELECT customer.currency_code, customer.manager FROM customer LIMIT 1')[0]['customer'] ?? [];
+        return ['currency' => (string) ($c['currencyCode'] ?? ''), 'manager' => (bool) ($c['manager'] ?? false)];
+    }
+
+    public function findCampaign(object $connection, string $ref): ?array
+    {
+        abort_unless(preg_match('/^RA-\d+-\d+$/D', $ref), 422);
+        $row = $this->search($connection, "SELECT campaign.resource_name, campaign.status, campaign.campaign_budget, campaign_budget.amount_micros FROM campaign WHERE campaign.name LIKE '%$ref' AND campaign.status != 'REMOVED' LIMIT 1")[0] ?? null;
+        if (!$row) return null;
+        $check = null;
+        try {
+            $check = $this->search($connection, "SELECT ad_group_ad.policy_summary.approval_status FROM ad_group_ad WHERE campaign.name LIKE '%$ref' AND ad_group_ad.status != 'REMOVED' LIMIT 1")[0]['adGroupAd']['policySummary']['approvalStatus'] ?? null;
+        } catch (RuntimeException) {
+        }
+        return ['campaign' => (string) $row['campaign']['resourceName'], 'budget' => (string) ($row['campaign']['campaignBudget'] ?? ''), 'status' => (string) $row['campaign']['status'],
+            'budget_micros' => isset($row['campaignBudget']['amountMicros']) ? (int) $row['campaignBudget']['amountMicros'] : null, 'ad_check' => $check];
+    }
+
+    public function mutate(object $connection, array $operations, bool $check): array
+    {
+        abort_unless(preg_match('/^\d{10}$/D', (string) $connection->account_id), 422);
+        $r = $this->api($this->accessToken($connection))->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.'/googleAds:mutate', ['mutateOperations' => $operations] + ($check ? ['validateOnly' => true] : []));
+        if (!$check && $r->serverError()) throw new \Illuminate\Http\Client\ConnectionException('Google gave an unclear answer.'); // it may have gone through
+        if (!$r->successful()) throw new RuntimeException($this->problem($r));
+        $names = [];
+        foreach ((array) $r->json('mutateOperationResponses') as $res) $names[] = (string) (array_values((array) $res)[0]['resourceName'] ?? '');
+        if (!$check && (count($names) !== count($operations) || in_array('', $names, true))) throw new \Illuminate\Http\Client\ConnectionException('Google gave an unclear answer.');
+        return $names;
+    }
+
     /** Runs one read-only report query. @return list<array> */
     private function search(object $connection, string $query): array
     {
@@ -114,6 +146,9 @@ final class GoogleAdsApiClient implements GoogleAdsClient
         if (str_contains($body, 'SERVICE_DISABLED')) return 'The Google Ads API is not switched on in the Repair Access Google Cloud project yet.';
         if (str_contains($body, 'CUSTOMER_NOT_ENABLED')) return 'This Google Ads account is not active yet. Finish setting it up in Google Ads.';
         if (str_contains($body, 'REQUESTED_METRICS_FOR_MANAGER')) return 'This is a Google Ads manager account, which has no ads of its own. Choose another account.';
+        // Changes come back with one reason per problem, which is far more useful than "Request contains an invalid argument".
+        $why = array_values(array_unique(array_filter(array_map(fn ($e) => (string) ($e['message'] ?? ''), array_merge(...array_map(fn ($d) => (array) ($d['errors'] ?? []), (array) $r->json('error.details')))))));
+        if ($why) return mb_substr('Google Ads said: '.implode(' ', array_slice($why, 0, 3)), 0, 250);
         return mb_substr('Google Ads said '.$r->status().': '.($r->json('0.error.message') ?? $r->json('error.message') ?? ''), 0, 250);
     }
 

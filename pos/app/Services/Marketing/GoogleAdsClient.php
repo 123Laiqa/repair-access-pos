@@ -20,6 +20,18 @@ interface GoogleAdsClient
      */
     public function campaigns(object $connection, string $from, string $to): array;
 
+    /** @return array{currency:string, manager:bool} */
+    public function account(object $connection): array;
+
+    /**
+     * The campaign whose name ends with our reference, or null.
+     * @return array{campaign:string, budget:string, status:string, budget_micros:?int, ad_check:?string}|null
+     */
+    public function findCampaign(object $connection, string $ref): ?array;
+
+    /** Runs changes as one all-or-nothing request. $check only validates. @return list<string> resource names, in order */
+    public function mutate(object $connection, array $operations, bool $check): array;
+
     /** Daily totals for the connected account. @return list<array{day:string, impressions:int, clicks:int, cost_micros:int, conversions:float, currency:string}> */
     public function daily(object $connection, string $from, string $to): array;
 }
