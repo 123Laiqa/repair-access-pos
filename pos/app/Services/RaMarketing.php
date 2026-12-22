@@ -358,7 +358,7 @@ class RaMarketing
             'published_at' => in_array($status, ['published', 'handed_to_gbp'], true) ? now() : null, 'updated_at' => now()]);
     }
 
-    private static function audit(?int $shop, ?int $actor, string $action, array $details): void
+    public static function audit(?int $shop, ?int $actor, string $action, array $details): void
     {
         DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $actor, 'action' => $action, 'details' => json_encode($details),
             'created_at' => now(), 'updated_at' => now()]);

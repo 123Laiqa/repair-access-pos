@@ -27,6 +27,9 @@ return [
         'login_customer_id' => env('RA_GOOGLE_ADS_LOGIN_CUSTOMER_ID'),
         'api_version' => env('RA_GOOGLE_ADS_API_VERSION', 'v25'),
         'days_back' => 30,
+        // Campaign maker: drafts in the POS, created at Google (paused) only when the owner approves. Off by default.
+        'campaigns' => (bool) env('RA_GOOGLE_ADS_CAMPAIGNS', false),
+        'max_daily_pence' => 10000,
     ],
 
     'social' => [

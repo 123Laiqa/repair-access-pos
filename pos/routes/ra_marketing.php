@@ -12,6 +12,14 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::post('/pos/marketing/disconnect/{platform}', [M::class, 'disconnect'])->where('platform', 'google_ads|facebook|instagram|tiktok')->name('ra.marketing.disconnect');
     Route::post('/pos/marketing/ads/sync', [M::class, 'syncAds'])->middleware('throttle:6,1')->name('ra.marketing.ads.sync');
     Route::post('/pos/marketing/ads/budget', [M::class, 'saveBudget'])->middleware('throttle:10,1')->name('ra.marketing.ads.budget');
+    // Google Ads campaign maker (RA_GOOGLE_ADS_CAMPAIGNS). Owner only; nothing reaches Google before approval.
+    Route::controller(\App\Http\Controllers\RaAdsCampaignsController::class)->prefix('pos/marketing/campaigns')->name('ra.marketing.campaigns')->group(function () {
+        Route::get('/', 'index');
+        Route::get('/new', 'form')->name('.form');
+        Route::post('/', 'save')->middleware('throttle:30,1,ra-ads-campaigns')->name('.save');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('.show');
+        Route::post('/{id}/{action}', 'act')->whereNumber('id')->whereIn('action', ['approve', 'start', 'pause', 'budget', 'delete'])->middleware('throttle:10,1,ra-ads-campaigns')->name('.act');
+    });
     Route::match(['get', 'post'], '/pos/marketing/listings', [M::class, 'listings'])->middleware('throttle:30,1')->name('ra.marketing.listings');
     Route::match(['get', 'post'], '/pos/marketing/designs', [M::class, 'designs'])->middleware('throttle:30,1')->name('ra.marketing.designs');
     Route::get('/pos/marketing/designs/{id}/file', [M::class, 'designFile'])->whereNumber('id')->name('ra.marketing.design.file');
