@@ -24,6 +24,7 @@ final class RaSearchIndex
         'ra.admin.image-storage' => ['Image storage', 'imagekit photos'],
         'ra.admin.research' => ['Research', 'competitors meta'],
         'ra.admin.live_support' => ['Live support', 'chat'],
+        'ra.admin.ai-staff' => ['Staff helper job status', 'ai vps deepseek token repair status'],
         'ra.admin.browser_assist' => ['Browser assist', 'chrome extension'],
         'ra.admin.website_renewals' => ['Website renewals', 'domains'],
         'ra.admin.mfa_windows' => ['Authenticator setup window', 'two-step mfa 2fa'],
