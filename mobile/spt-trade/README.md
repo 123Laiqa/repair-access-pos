@@ -15,7 +15,10 @@ for one model at a time, shows its kept copy while it checks for news, and asks 
 `ios_export` = app-store) gets SPT's public Stripe key; test copies cannot take payments.
 
 **Before it can replace the current app**
-1. Price alerts: the current app sends them, this one doesn't yet. SPT's developer must give the address the app uses to register a phone.
+1. Price alerts: not in this app yet. SPT's server already has everything (checked in its code, 22 December): `POST /push/register` with
+   `expoPushToken`, `platform`, `deviceId`, and the sign-in if there is one; `/push/unlink` on sign-out. It then sends price changes, new products,
+   adverts and admin broadcasts through Expo. A phone registered without an `expoProjectId` still gets them, so this app can use its own Expo project.
+   Needed: that Expo project, a Firebase project for Android, and an Apple push key from the Apple account that owns the app. Never call `/push/test`: it messages every phone.
 2. Signing: an update must be signed with SPT's own Android upload key (`SPT_ANDROID_KEYSTORE_BASE64`, `SPT_ANDROID_KEYSTORE_PASSWORD`), and be sent
    from the accounts that hold the current app.
 3. The version number: the Android build number must be higher than the one on Google Play (builds here start above 1000).

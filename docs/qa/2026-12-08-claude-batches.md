@@ -922,3 +922,12 @@ customers). Rollback: switches off (`switchesundo`).
 - **CRM staff app server part** (`crm/mobile-staff`): 25 CRM tests pass on a copy of the live CRM; the app signed in against that copy. Not installed on the live CRM: waits for the owner's yes.
 - **Paperclip Shop Switching Agent**: playbook drafted in `docs/paperclip/shop-switching-agent.md`, not installed or tested (VPS not reachable from this session).
 - Rollback: switches off; migrations `2026_12_22_160000` and `2026_12_22_170000` are additive.
+
+## 22 Dec 2026: phone apps
+
+| Item | State | Evidence | Undo |
+|---|---|---|---|
+| CRM staff app sign-in (PR 264) | **Live** on Soft Access CRM, owner's yes 22 Dec | Check then release: `CRMMOBILE=ok`; signed-out 401, wrong sign-in 422, CRM pages as before. No real staff sign-in tried yet. 1 of 20 active staff has two-step sign-in, which the app requires | dated backup made by the `crmmobile` action |
+| Staff app hides Sell while phone sales are off (PR 267) | Live on POS | `RELEASE=ok`, mobile tests pass | previous release |
+| Staff app Google Play pack (PRs 266, 267, 269, 271) | Ready, not uploaded. Build is unsigned until the owner adds the key | File contents read from the build: `uk.co.repairaccess.staff` 1.0.0, target 36. Suite: 2,801 tests pass. `RELEASE=ok` 2764a00 | `RA_PRIVACY_PHONE_APP` off (default), `playreviewerclose` |
+| SPT trade app (PR 270) | First version, test builds only | 5 rule tests, 12 browser checks. No real phone, payment or sign-in test | not released |
