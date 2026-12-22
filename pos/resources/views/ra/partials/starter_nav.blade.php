@@ -17,11 +17,11 @@
 <div id="raMenuList">
 @foreach(\App\Services\RaMenuPrefs::apply(auth()->user(), \App\Services\RaStarterMenus::topItems(auth()->user())) as $i)
 @php
-    $on = $i['active'] === 'ra.starter.section' ? request()->routeIs('ra.starter.section') && request()->route('section') === $i['key'] : request()->routeIs($i['active']);
+    $on = $i['active'] === 'ra.starter.section' ? request()->routeIs('ra.starter.section') && request()->route('section') === $i['key'] : ($i['active'] !== '' && request()->routeIs($i['active']));
     // A page inside a section (e.g. Marketing Studio under Marketing) keeps that section highlighted, not Overview.
     $inside = !$on && $i['active'] === 'ra.starter.section' && isset(\App\Services\RaStarterMenus::SECTIONS[$i['key']])
         && \App\Services\RaStarterMenus::under('/'.ltrim(request()->path(), '/'), \App\Services\RaStarterMenus::SECTIONS[$i['key']]['paths']);
-    $on = $on || $inside;
+    $on = $on || $inside || ($i['active'] === '' && \App\Services\RaStarterMenus::under('/'.ltrim(request()->path(), '/'), [$i['path']]));
 @endphp
 <div class="ra-menu-row" data-key="{{ $i['key'] }}">
 <span class="ra-menu-tools ra-menu-handle" aria-hidden="true" hidden>⠿</span>

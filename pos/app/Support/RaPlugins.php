@@ -49,6 +49,8 @@ final class RaPlugins
         // Collection, on-site and postal services were listed on the old Manage features page; they are set up here.
         if (Route::has('ra.website.settings.services') && RaShopFeatures::allows((int) $u->ra_shop_id, 'retail-website'))
             $pages[] = ['group' => 'Delivery', 'text' => 'Services & charges (collection, on-site, postal)', 'href' => $url = route('ra.website.settings.services'), 'path' => (string) parse_url($url, PHP_URL_PATH)];
+        if (\App\Services\RaShopLayouts::canChoose($u))
+            $pages[] = ['group' => 'Look and menu', 'text' => 'POS layout (menu and screen style)', 'href' => $url = route('ra.layouts'), 'path' => (string) parse_url($url, PHP_URL_PATH)];
         return $pages;
     }
 }

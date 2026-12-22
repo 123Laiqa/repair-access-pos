@@ -154,7 +154,7 @@ class RaStarterMenus
         $links = self::links($u);
         if ($section !== 'settings') return array_values(array_filter($links, fn ($l) => self::under($l['path'], self::SECTIONS[$section]['paths'])));
         $taken = array_merge(...array_values(array_map(fn ($s) => $s['paths'], array_diff_key(self::SECTIONS, ['settings' => 1]))));
-        $top = array_filter(array_map(fn ($i) => $i['path'], self::topItems($u, false)));
+        $top = array_filter(array_map(fn ($i) => str_starts_with($i['key'], 'page-') ? null : $i['path'], self::topItems($u, false)));
         return array_values(array_filter($links, fn ($l) => !self::under($l['path'], $taken) && !in_array($l['path'], $top, true)));
     }
 
@@ -162,7 +162,7 @@ class RaStarterMenus
      * The starter sidebar items this person can use.
      * @return list<array{key: string, label: string, icon: string, href: string, path: string, active: string}>
      */
-    public static function topItems(User $u, bool $checkSections = true): array
+    public static function topItems(User $u, bool $checkSections = true, ?string $layout = null): array
     {
         $style = self::style((int) $u->ra_shop_id);
         $retail = $style !== 'starter_trade';
@@ -206,8 +206,14 @@ class RaStarterMenus
                 && trim(RaRoleSidebarFilter::render('<a class="nav-link" href="'.e($href).'">x</a>', $u)) === '') continue;
             $out[] = compact('key', 'label', 'icon', 'href', 'path', 'active');
         }
+        // Buttons the shop's layout adds. They come from the full sidebar's own links, so role and feature rules still apply.
+        $pages = !RaShopLayouts::enabled() ? [] : array_intersect(config('ra_layouts.list.'.($layout ?? RaShopLayouts::key((int) $u->ra_shop_id)).'.menu'), array_keys(config('ra_layouts.pages')));
+        $links = $checkSections || $pages ? self::links($u) : [];
+        foreach ($pages as $key) {
+            [$label, $icon, $path] = config("ra_layouts.pages.$key");
+            foreach ($links as $l) if ($l['path'] === $path) $out[] = ['key' => $key, 'label' => $label, 'icon' => $icon, 'href' => $l['href'], 'path' => $path, 'active' => ''];
+        }
         if ($checkSections) {
-            $links = self::links($u);
             $out = array_values(array_filter($out, function ($i) use ($u, $links) {
                 if (!in_array($i['key'], ['trade', 'stock', 'marketing'], true)) return true;
                 foreach ($links as $l) if (self::under($l['path'], self::SECTIONS[$i['key']]['paths'])) return true;
