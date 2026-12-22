@@ -26,7 +26,7 @@
 <tr><th>Total</th><th style="text-align:right" id="use-total">£{{ number_format($quote['total'] / 100, 2) }}</th></tr></tbody></table>
 @if($quote['kind'] === 'switch')<p class="tiny">You already have a website licence, so you only pay for the new design. Designs you bought before stay reserved for you, and switching back to them is free.</p>
 @endif
-@if($quote['total'] > 0 && !\App\Services\RaThemeStore::purchasesClosed())<p class="tiny">Staging uses test payments only: no money is taken. The design is held for you for {{ (int) config('ra_storefront_themes.hold_minutes', 30) }} minutes while you pay; if payment fails it goes back to the gallery.</p>
+@if($quote['total'] > 0 && !\App\Services\RaThemeStore::purchasesClosed())<p class="tiny">{{ str_ends_with(\App\Services\RaThemeStore::gateway()->name(), '_live') ? '' : 'Test payments only: no money is taken. ' }}The design is held for you for {{ (int) config('ra_storefront_themes.hold_minutes', 30) }} minutes while you pay; if payment fails it goes back to the gallery.</p>
 @endif
 @endif
 </div>

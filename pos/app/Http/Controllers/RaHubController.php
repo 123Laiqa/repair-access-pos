@@ -27,8 +27,12 @@ class RaHubController extends Controller
     {
         $u = $this->member($r, ['owner']);
         if ($r->query('view') !== 'all' && \App\Services\RaWebsiteSetup::available()) {
-            $steps = \App\Services\RaWebsiteSetup::steps((int) $u->ra_shop_id);
-            return view('ra.hubs.website_setup', ['steps' => $steps, 'current' => collect($steps)->firstWhere('status', null)['key'] ?? null,
+            $shop = (int) $u->ra_shop_id;
+            // Only the real owner chooses a theme; a support visit goes straight to the steps.
+            if (!$u->ra_support_grant_id && \App\Services\RaWebsiteSetup::needsTheme($shop)) return view('ra.website.theme-shop', RaStorefrontThemesController::shopData($r, $shop) + ['first' => true]);
+            $steps = \App\Services\RaWebsiteSetup::steps($shop);
+            return view('ra.hubs.website_setup', ['steps' => $steps, 'theme' => \App\Services\RaWebsiteSetup::themeFirst() ? \App\Services\RaWebsiteSetup::theme($shop) : null,
+                'themeFirst' => \App\Services\RaWebsiteSetup::themeFirst() && !$u->ra_support_grant_id, 'current' => collect($steps)->firstWhere('status', null)['key'] ?? null,
                 'finished' => count(array_filter($steps, fn ($s) => $s['status'] !== null))]);
         }
         $cards = [

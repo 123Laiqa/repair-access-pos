@@ -19,13 +19,31 @@
 .ts-shot:hover img,.ts-shot:focus img{object-position:bottom}
 .ts-body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}.ts-body h2{font-size:17px;margin:0}
 .ts-tags{display:flex;flex-wrap:wrap;gap:5px}.ts-tags span{font-size:11px;background:#eef3f9;border-radius:999px;padding:2px 8px}
+.ts-how{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0 0 14px;padding:0;list-style:none}.ts-how li{background:#fff;border:1px solid #dbe5f0;border-radius:14px;padding:12px 14px}.ts-how b{display:block}
 .ts-card .actions{margin-top:auto}.ts-card[hidden]{display:none}
 </style>
+@php($first = $first ?? false)
+@php($pick = $pick ?? false)
+@if($first)
+<div class="pagehead" data-theme-first><div><span class="eyebrow">Website Management</span><h1>Choose a theme for your website</h1>
+<p class="sub">A theme is how your website looks. Your own logo, prices, stock and branches go into it.{{ $store ? ' Choosing is free: you pay at the last step, when you go live.' : '' }}</p></div></div>
+<ol class="ts-how"><li><b>1. Choose a theme</b> Preview any of them with your own shop first.</li><li><b>2. Follow the steps</b> Add your shop details, prices and web address.</li><li><b>3. Go live</b> {{ $store && !$licence ? 'Pay once and your theme goes on your website.' : 'Put your theme on your website.' }}</li></ol>
+<p class="actions">@if($hasWebsite)<button class="btn light" form="ts-keep">Keep my website as it is</button> @endif<a class="btn light" href="{{ route('ra.website.hub', ['view' => 'all']) }}">All settings</a></p>
+@if($hasWebsite)<form id="ts-keep" method="POST" action="{{ route('ra.website.setup.step', 'design') }}">@csrf<input type="hidden" name="action" value="skip"></form>@endif
+@elseif($pick)
+<p><a class="btn light small" href="{{ route('ra.website.hub') }}">← Back to the steps</a></p>
+<div class="pagehead"><div><span class="eyebrow">Website Management</span><h1>Change theme</h1>
+<p class="sub">Choosing is free and nothing on your website changes yet.{{ $store ? ' A theme becomes yours when you go live. Until then another shop can take it.' : '' }}</p></div></div>
+@else
+@if(\App\Services\RaWebsiteSetup::themeFirst())<p><a class="btn light small" href="{{ route('ra.website.hub') }}">← Back to the steps</a></p>
+@endif
 <div class="pagehead"><div><span class="eyebrow">Website Management</span><h1>Theme Shop</h1>
 <p class="sub">Every design is exclusive: once a shop uses it, it shows as Sold. Preview any theme with your own shop's details, or open the live demo with sample data. Nothing on your website changes until you publish.</p></div></div>
+@endif
 @if($errors->any())<p class="notice error" role="alert">⚠ {{ $errors->first() }}</p>
 @endif
 
+@unless($first)
 <div class="ts-bar" id="ts-branding" aria-label="Branding for every theme preview">
 <form method="POST" action="{{ route('ra.website.themes.branding') }}" enctype="multipart/form-data">@csrf
 <div><label for="logo_source">Logo</label><select id="logo_source" name="logo_source">
@@ -47,7 +65,7 @@
 @endif · {{ $branding['font'] === 'theme' ? 'theme font' : $fonts[$branding['font']][0] }} · {{ $branding['logo_url'] ? 'logo on' : 'no logo' }}. Used in every preview.</div>
 </form></div>
 
-@if($store)
+@if($store && !$pick)
 <div class="card" id="ts-store">
 <p><b>Website licence:</b> @if($licence) yours ({{ $licence->source === 'grant' ? 'granted by Repair Access' : 'paid' }}) @else not yet — the one-off £{{ number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2) }} licence includes one standard design. You see every amount before you confirm. @endif</p>
 @if($site && $site->status === 'installed')<p><b>Your theme site:</b> {{ $site->subdomain }} shows {{ $site->theme_slug }} {{ $site->version }}. @if($site->live_at)Live on <b>{{ $site->live_domain }}</b>. @endif
@@ -57,12 +75,13 @@
 <p class="tiny">Changing your logo, colours or font is always free.</p>
 </div>
 @endif
+@unless($pick && !$live)
 <div class="card">
 <p><b>Your website now:</b> {{ $live ? 'published theme '.$live : 'the standard design' }}@if($draft && $draft !== $live) · <b>Chosen, not published:</b> {{ $draft }}
 @endif</p>
 @if($publishEnabled)
 <div class="actions">
-@if($draft && $draft !== $live)<form method="POST" action="{{ route('ra.website.themes.publish') }}" onsubmit="return confirm('Publish the chosen theme to your connected website?')">@csrf<button class="btn">Publish chosen theme</button></form>
+@if(!$pick && $draft && $draft !== $live)<form method="POST" action="{{ route('ra.website.themes.publish') }}" onsubmit="return confirm('Publish the chosen theme to your connected website?')">@csrf<button class="btn">Publish chosen theme</button></form>
 @endif
 @if($live)<form method="POST" action="{{ route('ra.website.themes.unpublish') }}" onsubmit="return confirm('Go back to the standard design?')">@csrf<button class="btn light">Back to standard design</button></form>
 @endif
@@ -71,11 +90,13 @@
 <p class="tiny">Publishing to your website opens when the Theme Shop is released. You can preview and choose now.</p>
 @endif
 </div>
+@endunless
 
+@endunless
 <nav class="ts-filters" id="ts-filters" aria-label="Filter themes">
-<a class="btn small {{ $filter ? 'light' : '' }}" data-filter="" href="{{ route('ra.website.themes') }}" @if(!$filter) aria-current="true" @endif>All ({{ count($cards) }})</a>
+<a class="btn small {{ $filter ? 'light' : '' }}" data-filter="" href="{{ $first ? route('ra.website.hub') : route('ra.website.themes') }}" @if(!$filter) aria-current="true" @endif>All ({{ count($cards) }})</a>
 @foreach($filters as $k => $label)
-<a class="btn small {{ $filter === $k ? '' : 'light' }}" data-filter="{{ $k }}" href="{{ route('ra.website.themes', ['filter' => $k]) }}" @if($filter === $k) aria-current="true" @endif>{{ $label }} ({{ count(array_filter($cards, fn ($c) => in_array($k, $c['filter_keys'], true))) }})</a>
+<a class="btn small {{ $filter === $k ? '' : 'light' }}" data-filter="{{ $k }}" href="{{ $first ? route('ra.website.hub', ['filter' => $k]) : route('ra.website.themes', ['filter' => $k]) }}" @if($filter === $k) aria-current="true" @endif>{{ $label }} ({{ count(array_filter($cards, fn ($c) => in_array($k, $c['filter_keys'], true))) }})</a>
 @endforeach
 </nav>
 
@@ -93,7 +114,7 @@
 </div></section>
 @endforeach
 </div>
-<p class="card empty" id="ts-empty" @if(!$filter || count(array_filter($cards, fn ($c) => in_array($filter, $c['filter_keys'], true)))) hidden @endif><b>No themes match this filter yet.</b> <a href="{{ route('ra.website.themes') }}">Show all themes</a></p>
+<p class="card empty" id="ts-empty" @if(!$filter || count(array_filter($cards, fn ($c) => in_array($filter, $c['filter_keys'], true)))) hidden @endif><b>No themes match this filter yet.</b> <a href="{{ $first ? route('ra.website.hub') : route('ra.website.themes') }}">Show all themes</a></p>
 <script>
 (function () {
   var nav = document.getElementById('ts-filters'), cards = document.querySelectorAll('.ts-grid .ts-card'), sections = document.querySelectorAll('.ts-section'), empty = document.getElementById('ts-empty');

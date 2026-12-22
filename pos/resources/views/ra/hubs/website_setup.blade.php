@@ -36,6 +36,10 @@
     <div class="ws-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $total }}" aria-valuenow="{{ $finished }}"><span style="width:{{ $total ? round($finished / $total * 100) : 0 }}%"></span></div></div>
 </div>
 <nav class="ws-tabs" aria-label="Website Management views"><a class="on" aria-current="page" href="{{ route('ra.website.hub') }}">Step-by-step setup</a><a href="{{ route('ra.website.hub', ['view' => 'all']) }}">All settings</a></nav>
+@if($themeFirst)
+<div class="card ws-theme" data-your-theme style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><p style="margin:0">@if($theme)<b>Your theme:</b> {{ $theme['name'] }}@if($theme['taken']) <span class="ws-tag">Taken by another shop</span>@endif @else<b>Your theme:</b> the design you already have @endif</p>
+<a class="btn" href="{{ route('ra.website.themes') }}">{{ $theme ? 'Change theme' : 'Select theme' }}</a></div>
+@endif
 @if($current === null)
 <div class="ws-complete" data-setup-complete><b>Your website setup is complete.</b> You can change anything again from the steps below or from <a href="{{ route('ra.website.hub', ['view' => 'all']) }}">All settings</a>.</div>
 @endif
@@ -46,7 +50,7 @@
   <span class="num" aria-hidden="true">{{ $state === 'done' ? '✓' : ($state === 'skipped' ? '–' : $i + 1) }}</span>
   <div>
     <h2>{{ $s['title'] }}@if($s['optional'])<span class="ws-tag">Optional</span>@endif
-      @if($state === 'done')<span class="ws-tag ok">{{ $s['auto'] ? 'Done (found automatically)' : 'Done' }}</span>@elseif($state === 'skipped')<span class="ws-tag">Skipped</span>@endif</h2>
+      @if($state === 'done')<span class="ws-tag ok">{{ $s['auto'] && !in_array($s['key'], ['design', 'golive'], true) ? 'Done (found automatically)' : 'Done' }}</span>@elseif($state === 'skipped')<span class="ws-tag">Skipped</span>@endif</h2>
     <p>{{ $s['text'] }}</p>
     @if(in_array($state, ['current', 'todo'], true))
     <div class="links">@foreach($s['links'] as $j => $l)<a class="btn {{ $state === 'current' && $j === 0 ? '' : 'light' }} small" href="{{ $l['url'] }}">{{ $l['label'] }}</a>@endforeach</div>
@@ -54,7 +58,7 @@
   </div>
   <div class="act">
     @if(in_array($state, ['current', 'todo'], true))
-      <form method="POST" action="{{ route('ra.website.setup.step', $s['key']) }}">@csrf<input type="hidden" name="action" value="done"><button class="btn {{ $state === 'current' ? 'soft' : 'light' }} small">Mark as done</button></form>
+      @if($s['manual'])<form method="POST" action="{{ route('ra.website.setup.step', $s['key']) }}">@csrf<input type="hidden" name="action" value="done"><button class="btn {{ $state === 'current' ? 'soft' : 'light' }} small">Mark as done</button></form>@endif
       @if($s['optional'])<form method="POST" action="{{ route('ra.website.setup.step', $s['key']) }}">@csrf<input type="hidden" name="action" value="skip"><button class="btn light small">Skip for now</button></form>@endif
     @else
       <a class="btn light small" href="{{ $s['links'][0]['url'] }}">Open</a>
