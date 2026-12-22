@@ -24,6 +24,8 @@
 #   bridgecheck read-only: bridged shop websites whose .htaccess does not yet forward shop-paid.php (Stripe return)
 #   bridgepaid / bridgepaidundo  add shop-paid.php (or put the saved copy back) only for hosts in control file bridgepaid-hosts
 #   aichatburnley owner-approved (22 Dec): POS AI feature chat worker for Phone Labs Burnley (shop 3) only; undo with switchesundo
+#   crmaskaicheck read-only: can Ask AI be added to the live CRM?
+#   crmaskai   owner-approved (22 Dec call): add Ask AI to the CRM and switch it on; backs up first, undoes itself on failure
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
@@ -498,6 +500,31 @@ aichatburnley)
 googlecheck)
   # Read-only: yes/no, counts and dates; never a key.
   "$PHP" "$ROOT/deploy/cpanel/google-check.php" "$L" 2>&1 | tail -40
+  ;;
+
+crmaskaicheck)
+  "$PHP" "$ROOT/crm/ask-ai/install.php" "$H/soft-access-crm" --check
+  "$PHP" "$SMOKE" "$H/soft-access-crm" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/"
+  echo "caches: $(caches "$H/soft-access-crm")"
+  [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
+  ;;
+
+crmaskai)
+  C=$H/soft-access-crm; A=$ROOT/crm/ask-ai; B=$H/backups/crm-askai-$TS; M=database/migrations/2026_12_22_140000_create_ask_ai_tables.php
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" app routes resources database config bootstrap/app.php bootstrap/providers.php) || { echo "FAIL: no code backup; nothing changed"; exit 1; }
+  mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" routes resources/views/layout.blade.php); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  (cd "$C" && "$PHP" artisan migrate --force --no-ansi --path="$M") || undo "migration failed"
+  recache "$C" "$BEFORE"
+  "$PHP" "$A/check.php" "$C" on | tee /dev/stderr | grep -q "CRMPAGES=ok" || undo "page check failed"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/ask-ai" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
+  echo "CRMASKAI=ok"
   ;;
 
 chatcheck|chattest)
