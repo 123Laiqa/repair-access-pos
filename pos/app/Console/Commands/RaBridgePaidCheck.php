@@ -74,16 +74,18 @@ class RaBridgePaidCheck extends Command
         }
         if ($c === null || !str_contains($c, 'ra-bridge.php')) { $this->line($label.': no ra-bridge.php rule in .htaccess'); return; }
         if (str_contains($c, 'shop-paid')) { $this->line($label.': OK, already forwards shop-paid.php'); return; }
-        if (!$this->option('apply')) { $this->line($label.': MISSING shop-paid.php (would be added)'); return; }
         $lines = preg_split("/(\r\n|\n)/", $c);
-        $hits = 0;
-        foreach ($lines as &$l) {
-            if (preg_match('/^\s*RewriteRule\b.*ra-bridge\.php/', $l) && str_contains($l, 'shop-request\.php|')) {
-                $l = str_replace('shop-request\.php|', 'shop-request\.php|shop-paid\.php|', $l);
-                $hits++;
-            }
+        $at = array_keys(array_filter($lines, fn ($l) => preg_match('/^\s*Rewrite(Rule|Cond)\b/', $l) && preg_match('/shop-request(\\\\)?\.php/', $l)));
+        if (!$this->option('apply')) {
+            $this->line($label.': MISSING shop-paid.php (would be added)');
+            foreach ($at as $i) $this->line('  rule: '.mb_substr(trim($lines[$i]), 0, 300));
+            return;
         }
-        unset($l);
+        $hits = count($at);
+        if ($hits === 1) {
+            $i = $at[0];
+            $lines[$i] = preg_replace_callback('/shop-request(\\\\)?\.php/', fn ($m) => 'shop-paid'.$m[1].'.php|'.$m[0], $lines[$i], 1);
+        }
         if ($hits !== 1) { $this->line($label.': rule not in the expected shape ('.$hits.' matches), nothing changed'); return; }
         $nl = str_contains($c, "\r\n") ? "\r\n" : "\n";
         $whm->writeFile($user, $dir, self::BACKUP, $c);

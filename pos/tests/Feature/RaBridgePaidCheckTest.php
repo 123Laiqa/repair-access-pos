@@ -67,7 +67,7 @@ class RaBridgePaidCheckTest extends TestCase
         $this->artisan('ra:bridge-paid', ['--apply' => true, '--hosts' => 'old-shop.test,testweb.phonelabsburnley.co.uk'])
             ->expectsOutputToContain('added shop-paid.php')->assertSuccessful();
         $this->assertSame(['oldshop/.htaccess.before-shop-paid', 'oldshop/.htaccess'], $this->writes);
-        $this->assertStringContainsString('shop-request\.php|shop-paid\.php|retail-account', $this->files['oldshop']['.htaccess']);
+        $this->assertStringContainsString('shop-postcode\.php|shop-paid\.php|shop-request\.php|retail-account', $this->files['oldshop']['.htaccess']);
         $this->assertStringStartsWith("RewriteEngine On\n", $this->files['oldshop']['.htaccess']);
 
         $this->artisan('ra:bridge-paid', ['--undo' => true, '--hosts' => 'old-shop.test'])->expectsOutputToContain('put back')->assertSuccessful();
