@@ -24,6 +24,8 @@
 #   bridgecheck read-only: bridged shop websites whose .htaccess does not yet forward shop-paid.php (Stripe return)
 #   bridgepaid / bridgepaidundo  add shop-paid.php (or put the saved copy back) only for hosts in control file bridgepaid-hosts
 #   aichatburnley owner-approved (22 Dec): POS AI feature chat worker for Phone Labs Burnley (shop 3) only; undo with switchesundo
+#   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
+#   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   emaildesigncheck read-only: every email template rendered in every design for each shop (counts only, nothing sent)
 #   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
@@ -496,6 +498,10 @@ aichatburnley)
 googlecheck)
   # Read-only: yes/no, counts and dates; never a key.
   "$PHP" "$ROOT/deploy/cpanel/google-check.php" "$L" 2>&1 | tail -40
+  ;;
+
+chatcheck|chattest)
+  "$PHP" "$ROOT/deploy/cpanel/chat-check.php" "$L" $([ "$ACTION" = chattest ] && echo test) 2>&1 | tail -60
   ;;
 
 *) echo "unknown action: $ACTION";;
