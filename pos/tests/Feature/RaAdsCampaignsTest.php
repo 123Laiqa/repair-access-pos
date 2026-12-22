@@ -24,7 +24,7 @@ class RaAdsCampaignsTest extends TestCase
     {
         parent::setUp();
         $this->withoutMiddleware(ThrottleRequests::class);
-        FakeGoogleAdsClient::$changes = [];
+        FakeGoogleAdsClient::$changes = FakeGoogleAdsClient::$words = [];
         config(['ra_marketing.enabled' => true, 'ra_marketing.google_ads.enabled' => true, 'ra_marketing.google_ads.campaigns' => true]);
         $now = ['created_at' => now(), 'updated_at' => now()];
         $ids = [];
@@ -82,7 +82,7 @@ class RaAdsCampaignsTest extends TestCase
         $this->actingAs($this->manager)->get('/pos/marketing/campaigns')->assertForbidden();
         $this->press($c, 'approve', ['print' => RaAdsCampaigns::fingerprint($c), 'agree' => 1])->assertForbidden();
         $this->actingAs($this->rival)->get("/pos/marketing/campaigns/{$c->id}")->assertNotFound();
-        foreach (['approve', 'start', 'pause', 'budget', 'delete'] as $a) $this->press($c, $a, ['print' => RaAdsCampaigns::fingerprint($c), 'agree' => 1, 'daily' => 500, 'from' => 500, 'budget' => 9])->assertNotFound();
+        foreach (['approve', 'start', 'pause', 'budget', 'words', 'discard', 'delete'] as $a) $this->press($c, $a, ['print' => RaAdsCampaigns::fingerprint($c), 'agree' => 1, 'daily' => 500, 'from' => 500, 'budget' => 9])->assertNotFound();
         $this->post('/pos/marketing/campaigns', $this->input())->assertNotFound(); // another shop's branch
         config(['ra_marketing.google_ads.campaigns' => false]);
         $this->actingAs($this->owner)->get('/pos/marketing/campaigns')->assertNotFound();
@@ -102,7 +102,7 @@ class RaAdsCampaignsTest extends TestCase
             $this->assertGreaterThanOrEqual(3, count($s['headlines']));
             $this->assertDoesNotMatchRegularExpression('/apple|samsung|official|guarantee|warranty|cheapest|best|free/i', implode(' ', array_merge($s['headlines'], $s['descriptions'])));
         }
-        foreach (array_keys(RaAdsCampaigns::KINDS) as $kind) $this->actingAs($this->owner)->get('/pos/marketing/campaigns/new?kind='.$kind)->assertOk();
+        foreach (array_keys(RaAdsCampaigns::KINDS) as $kind) $this->actingAs($this->owner)->get('/pos/marketing/campaigns/new?does[]=sell&kind='.$kind)->assertOk();
     }
 
     public function test_bad_input_is_refused(): void
@@ -143,7 +143,9 @@ class RaAdsCampaignsTest extends TestCase
         $this->assertSame(['paused', '1234567890', $this->owner->id], [$this->row($c)->status, $this->row($c)->customer_id, (int) $this->row($c)->approved_by]);
         // A second press, an edit and a delete cannot touch what is at Google.
         $this->press($c, 'approve', ['print' => RaAdsCampaigns::fingerprint($c), 'agree' => 1])->assertSessionHasErrors('google');
-        $this->post('/pos/marketing/campaigns', $this->input(['id' => $c->id]))->assertStatus(409);
+        $this->post('/pos/marketing/campaigns', $this->input(['id' => $c->id, 'budget' => '50', 'miles' => 3, 'headlines' => "New one\nTwo\nThree"]))->assertRedirect();
+        $this->assertSame([500, $c->spec], [(int) $this->row($c)->daily_pence, $this->row($c)->spec], 'an edit only waits for approval');
+        $this->assertSame([5, 'New one'], [json_decode($this->row($c)->next_spec, true)['miles'], json_decode($this->row($c)->next_spec, true)['headlines'][0]]);
         $this->press($c, 'delete')->assertStatus(409);
         $this->assertCount(2, $this->mutates());
     }
@@ -218,5 +220,62 @@ class RaAdsCampaignsTest extends TestCase
         $this->assertSame(['on', 700], [$this->row($c)->status, (int) $this->row($c)->daily_pence]);
         $this->existing = null;
         $this->get("/pos/marketing/campaigns/{$c->id}")->assertOk()->assertSee('removed in Google Ads');
+    }
+
+    public function test_the_first_campaign_only_claims_what_the_shop_does_and_opens_its_contact_page(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        DB::table('ra_frontend_sites')->insert(['ra_shop_id' => $this->shop, 'slug' => 'ads-shop', 'secret' => Crypt::encryptString('x'), 'host' => 'shop.example.test', 'status' => 'active', 'storefront_enabled' => 1] + $now);
+        Http::fake(['https://shop.example.test/contact-us' => Http::response('', 404), 'https://shop.example.test/contact' => Http::response('ok')]);
+        $this->actingAs($this->owner)->get('/pos/marketing/campaigns/new')->assertOk()->assertSee('How your ads will work')->assertSee('What does this shop do?');
+        $this->get('/pos/marketing/campaigns/new?does[]=buy')->assertOk()->assertSee('https://shop.example.test/contact', false)->assertSee('phone shops in bolton')->assertSee('sell my phone bolton')
+            ->assertDontSee('phone cases near me')->assertDontSee('phone repair near me')->assertDontSee('We sell phones');
+    }
+
+    public function test_later_steps_wait_for_approval_and_change_only_our_own_searches(): void
+    {
+        $c = $this->draft(['does' => ['sell', 'accessories', 'repairs'], 'keywords' => "phone shop bolton\nphone cases near me\nused phones\nused phone repair"]);
+        $this->press($c, 'approve', ['print' => RaAdsCampaigns::fingerprint($c), 'agree' => 1])->assertSessionHasNoErrors();
+        FakeGoogleAdsClient::$changes = [];
+        FakeGoogleAdsClient::$words = ['keywords' => array_map(fn ($w) => ['resource' => 'r/'.$w, 'text' => $w, 'status' => 'APPROVED', 'reasons' => []], ['phone shop bolton', 'phone cases near me', 'used phones', 'used phone repair', 'added by hand'])];
+        $this->get("/pos/marketing/campaigns/new?edit={$c->id}&step=repairs")->assertOk()->assertSee('iphone 14 screen repair')->assertSee('phone cases near me');
+        $trim = RaAdsCampaigns::step('trim', json_decode($c->spec, true));
+        $this->assertSame(['phone shop bolton', 'used phone repair'], $trim['keywords']);
+        $this->post('/pos/marketing/campaigns', ['id' => $c->id, 'url' => 'https://shop.example.test/contact', 'headlines' => implode("\n", $trim['headlines']), 'descriptions' => implode("\n", $trim['descriptions']), 'keywords' => "phone shop bolton\nused phone repair\niphone repair"])->assertSessionHasNoErrors();
+        $this->get("/pos/marketing/campaigns/{$c->id}")->assertOk()->assertSee('Changes waiting for your approval');
+        $this->assertSame([], FakeGoogleAdsClient::$changes);
+        $this->press($c, 'words', ['print' => RaAdsCampaigns::fingerprint($c), 'agree' => 1])->assertSessionHasErrors('agree'); // the older page
+        $this->press($c, 'words', ['print' => RaAdsCampaigns::fingerprint($this->row($c)), 'agree' => 1])->assertSessionHasNoErrors();
+        $ops = FakeGoogleAdsClient::$changes[0][1];
+        $this->assertSame('finalUrls,responsiveSearchAd.headlines,responsiveSearchAd.descriptions', $ops[0]['adOperation']['updateMask']);
+        $this->assertSame(['r/phone cases near me', 'r/used phones'], array_values(array_filter(array_map(fn ($o) => $o['adGroupCriterionOperation']['remove'] ?? null, $ops))));
+        $this->assertSame(['iphone repair'], array_values(array_filter(array_map(fn ($o) => $o['adGroupCriterionOperation']['create']['keyword']['text'] ?? null, $ops))));
+        $this->assertNull($this->row($c)->next_spec);
+        $this->press($c, 'words', ['print' => RaAdsCampaigns::fingerprint($this->row($c)), 'agree' => 1])->assertSessionHasErrors('google');
+        $this->assertCount(1, FakeGoogleAdsClient::$changes);
+    }
+
+    public function test_google_refusals_are_explained_and_the_fix_only_removes_them(): void
+    {
+        $this->real();
+        $c = $this->draft();
+        $this->press($c, 'approve', ['print' => RaAdsCampaigns::fingerprint($c), 'agree' => 1])->assertSessionHasNoErrors();
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(fn ($r) => Http::response([['results' => match (true) {
+            str_contains($r['query'], 'FROM ad_group_criterion') => [['adGroupCriterion' => ['resourceName' => 'k', 'keyword' => ['text' => 'phone repair'], 'approvalStatus' => 'DISAPPROVED', 'disapprovalReasons' => ['THIRD_PARTY_CONSUMER_TECHNICAL_SUPPORT']]]],
+            str_contains($r['query'], 'FROM ad_group_ad ') => [['adGroupAd' => ['ad' => ['resourceName' => 'a'], 'policySummary' => ['approvalStatus' => 'APPROVED']], 'adGroup' => ['resourceName' => 'g']]],
+            str_contains($r['query'], 'FROM campaign ') => [['campaign' => ['resourceName' => 'c', 'status' => 'PAUSED', 'campaignBudget' => 'b'], 'campaignBudget' => ['amountMicros' => '5000000']]],
+            default => [],
+        }]]));
+        $this->get("/pos/marketing/campaigns/{$c->id}")->assertOk()->assertSee('Refused')->assertSee('restricts ads for consumer tech repair');
+        $html = $this->get("/pos/marketing/campaigns/new?edit={$c->id}&step=fix")->assertOk()->getContent();
+        $this->assertSame('laptop repair', trim(preg_match('~<textarea id="c-words"[^>]*>(.*?)</textarea>~s', $html, $m) ? $m[1] : ''));
+    }
+
+    public function test_keyword_planner_ideas_skip_ones_already_there(): void
+    {
+        $this->actingAs($this->owner)->postJson('/pos/marketing/campaigns/ideas', ['keywords' => 'phone shop'])->assertOk()->assertJsonPath('ideas.0.text', 'phone shop open now');
+        $this->postJson('/pos/marketing/campaigns/ideas', ['keywords' => 'phone shop open now'])->assertOk()->assertJsonCount(0, 'ideas');
+        $this->actingAs($this->manager)->postJson('/pos/marketing/campaigns/ideas', ['keywords' => 'a'])->assertForbidden();
     }
 }

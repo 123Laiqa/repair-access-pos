@@ -12,6 +12,7 @@
 @foreach($campaigns as $c)<tr><td><a href="{{ route('ra.marketing.campaigns.show', $c->id) }}">{{ $kinds[$c->kind]['name'] }}</a></td><td>{{ ['draft' => 'Draft, not at Google', 'creating' => 'Being created', 'paused' => 'Paused', 'on' => 'On'][$c->status] }}</td><td>£{{ number_format($c->daily_pence / 100, 2) }}</td><td><a class="btn light small" href="{{ route('ra.marketing.campaigns.show', $c->id) }}">Open</a></td></tr>@endforeach
 </tbody></table></div></div>
 @endif
+@include('ra.marketing._ads_plan')
 <div class="card"><h2>New campaign</h2>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px">
 @foreach($kinds as $key => $k)<div class="card" style="margin:0;display:flex;flex-direction:column;gap:8px"><strong>{{ $loop->iteration }}. {{ $k['name'] }}</strong><p class="muted" style="margin:0">{{ $k['about'] }} {{ $k['miles'] ? 'About '.$k['miles'].' miles around the shop.' : 'You choose the area.' }}</p>

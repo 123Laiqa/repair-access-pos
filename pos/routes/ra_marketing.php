@@ -17,8 +17,9 @@ Route::middleware(['web', 'auth'])->group(function () {
         Route::get('/', 'index');
         Route::get('/new', 'form')->name('.form');
         Route::post('/', 'save')->middleware('throttle:30,1,ra-ads-campaigns')->name('.save');
+        Route::post('/ideas', 'ideas')->middleware('throttle:10,1,ra-ads-ideas')->name('.ideas');
         Route::get('/{id}', 'show')->whereNumber('id')->name('.show');
-        Route::post('/{id}/{action}', 'act')->whereNumber('id')->whereIn('action', ['approve', 'start', 'pause', 'budget', 'delete'])->middleware('throttle:10,1,ra-ads-campaigns')->name('.act');
+        Route::post('/{id}/{action}', 'act')->whereNumber('id')->whereIn('action', ['approve', 'start', 'pause', 'budget', 'words', 'discard', 'delete'])->middleware('throttle:10,1,ra-ads-campaigns')->name('.act');
     });
     Route::match(['get', 'post'], '/pos/marketing/listings', [M::class, 'listings'])->middleware('throttle:30,1')->name('ra.marketing.listings');
     Route::match(['get', 'post'], '/pos/marketing/designs', [M::class, 'designs'])->middleware('throttle:30,1')->name('ra.marketing.designs');
