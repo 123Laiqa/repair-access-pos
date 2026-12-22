@@ -7,6 +7,11 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Models\{Setting, User};
 use App\Services\AskAi;
 if (($argv[2] ?? '') === 'on') Setting::put('feature.ask_ai', 'on');
+if (($argv[2] ?? '') === 'key') {
+    if (!preg_match('/^[a-f0-9]{64}$/D', (string) getenv('FP'))) { echo "FAIL: not a fingerprint\n"; exit(1); }
+    Setting::put('ask_ai.key', getenv('FP'));
+    App\Models\AuditLog::record('feature.ask_ai', null, ['key_changed' => true, 'by' => 'release tool']);
+}
 view()->share('errors', new Illuminate\Support\ViewErrorBag());
 $app->instance('request', $r = Illuminate\Http\Request::create('https://crm.phonelabsburnley.co.uk/ask-ai'));
 $r->setLaravelSession($app['session']->driver('array'));

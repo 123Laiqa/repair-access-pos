@@ -5,27 +5,17 @@ Office staff chat with the models on our own VPS at `/ask-ai`. Each person sees 
 
 ## Connect the VPS (once)
 
-1. Copy `vps/ask_ai_worker.py` to the VPS, as the user that runs Ollama tools (not root).
-2. `python3 ask_ai_worker.py setup` prints a **fingerprint**. An administrator pastes it at `/admin/ask-ai` and saves. The token stays on the VPS.
-3. `python3 ask_ai_worker.py check` should say Ollama answers and "CRM: connected".
-4. Keep it running with `~/.config/systemd/user/ask-ai.service`:
+As the ordinary user on the VPS (not root):
 
-       [Unit]
-       Description=Ask AI worker
-       After=network-online.target
+    mkdir -p ~/ask-ai && cd ~/ask-ai
+    B=https://raw.githubusercontent.com/123Laiqa/repair-access-pos/main/crm/ask-ai/vps
+    curl -fsSO $B/ask_ai_worker.py && curl -fsSO $B/install.sh && bash install.sh
 
-       [Service]
-       Environment=ASK_AI_MODEL=deepseek-r1:1.5b
-       ExecStart=/usr/bin/python3 %h/ask_ai_worker.py
-       Restart=always
-       RestartSec=10
+It lists the models, starts the worker and prints a **fingerprint**. Save that at `/admin/ask-ai`, or with the release tool's `crmaskaikey`.
+The token stays on the VPS. Then `OLLAMA_URL=http://127.0.0.1:38091 python3 ask_ai_worker.py check` should end with "CRM: connected".
 
-       [Install]
-       WantedBy=default.target
-
-   then `systemctl --user daemon-reload && systemctl --user enable --now ask-ai` and `sudo loginctl enable-linger $USER`.
-
-To use another model, change `ASK_AI_MODEL` to one shown by `ollama list` and restart. Each answer must finish within four minutes.
+For another model: `bash install.sh MODEL`, with a name from the list. Each answer must finish within four minutes.
+To remove it: `systemctl --user disable --now ask-ai`.
 
 ## Release and rollback
 
