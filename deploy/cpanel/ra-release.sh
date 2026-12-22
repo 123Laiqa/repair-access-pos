@@ -21,6 +21,8 @@
 #   mailsetpass   owner-approved: set SPT's pos@ to the password in control file mailsetpass-pw (deleted at once, never printed)
 #   sptpricesopen owner (21 Dec): SPT websites show prices to everyone (switchable in Website settings)
 #   mailsendtest  one test message from SPT's pos@ to itself, plus SPF/DKIM/DMARC records
+#   bridgecheck read-only: bridged shop websites whose .htaccess does not yet forward shop-paid.php (Stripe return)
+#   bridgepaid / bridgepaidundo  add shop-paid.php (or put the saved copy back) only for hosts in control file bridgepaid-hosts
 #   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
@@ -447,6 +449,18 @@ formcheck)
   DOM=$(tr -d ' \r\n' < "$CTL/formcheck-domain" 2>/dev/null | tr 'A-Z' 'a-z')
   echo "$DOM" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || { echo "FAIL: formcheck-domain must hold one domain name; nothing checked"; exit 1; }
   (cd "$L" && "$PHP" artisan ra:hosting-form-check "$DOM" --no-ansi 2>&1 | tail -60)
+  ;;
+
+bridgecheck)
+  # Read-only (Stripe website checkout follow-up): which bridged shop sites still lack shop-paid.php in .htaccess.
+  (cd "$L" && "$PHP" artisan ra:bridge-paid --no-ansi 2>&1 | tail -60)
+  ;;
+bridgepaid|bridgepaidundo)
+  # Owner-approved per host: hosts listed in control file bridgepaid-hosts (one line, comma-separated). A dated copy is kept.
+  HOSTS=$(tr -d ' \r\n' < "$CTL/bridgepaid-hosts" 2>/dev/null | tr 'A-Z' 'a-z'); rm -f "$CTL/bridgepaid-hosts"
+  echo "$HOSTS" | grep -Eq '^[a-z0-9.-]+(,[a-z0-9.-]+){0,49}$' || { echo "FAIL: bridgepaid-hosts must list host names; nothing changed"; exit 1; }
+  FLAG=--apply; [ "$ACTION" = bridgepaidundo ] && FLAG=--undo
+  (cd "$L" && "$PHP" artisan ra:bridge-paid $FLAG --hosts="$HOSTS" --no-ansi 2>&1 | tail -60)
   ;;
 
 *) echo "unknown action: $ACTION";;
