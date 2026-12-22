@@ -876,3 +876,12 @@ customers). Rollback: switches off (`switchesundo`).
   earlier layout.
 - Tests: `RaSimpleCheckoutTest` (same fields, payment methods and actions in both layouts); a browser run sent the same sale from both.
 - Rollback: `RA_SIMPLE_CHECKOUT=false`. No migration.
+
+## 22 Dec 2026: POS layouts (owner, voice call)
+
+- Default "Simple" plus three others (working names: Till first, Workshop, Quick counter) at `/pos/layouts`, opened from Plugins. Owners only.
+- A layout is a menu order, extra menu buttons and a list of features (`config/ra_layouts.php`). Features stay ordinary plugins. The page lists what
+  will be switched on, and the owner can untick any of it. Changing layout never switches a feature off. Own menu changes are kept per layout.
+- Switch check: each of the features in the sample plan was switched off and on in turn against every sidebar page. No server errors, and every page came back.
+- Tests: `RaShopLayoutsTest` (4). Migration `2026_12_22_140000_create_ra_shop_layouts` (new table only).
+- Rollback: `RA_LAYOUT_THEMES=false` returns every shop to the standard menu.

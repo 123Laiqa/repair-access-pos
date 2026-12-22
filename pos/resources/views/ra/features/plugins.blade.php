@@ -24,7 +24,7 @@ a.pl-card{flex-direction:row;align-items:center;font-weight:600}a.pl-card:hover,
 .pl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 </style>
 <h1>Plugins</h1>
-<p class="sub">Switch features on, connect your apps and open any setting.</p>
+<p class="sub">Switch features on, connect your apps and open any setting.@if(\App\Services\RaShopLayouts::canChoose(auth()->user())) <a href="{{ route('ra.layouts') }}">Change POS layout</a>@endif</p>
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
 <div class="pl-top">
 <label for="pl-q" class="sr-only">Search plugins and settings</label>

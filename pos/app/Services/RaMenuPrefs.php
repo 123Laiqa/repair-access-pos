@@ -49,6 +49,7 @@ class RaMenuPrefs
         if (!self::enabled() || !$u->ra_shop_id) return $items;
         $p = self::get((int) $u->ra_shop_id);
         $items = array_values(array_filter($items, fn ($i) => in_array($i['key'], self::FIXED, true) || !in_array($i['key'], $p['hidden'], true)));
+        $items = RaShopLayouts::sort($items, RaShopLayouts::key((int) $u->ra_shop_id));
         if (!$p['order']) return $items;
         $rank = array_flip($p['order']);
         $pos = array_flip(array_column($items, 'key'));
