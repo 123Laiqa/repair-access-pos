@@ -7,6 +7,7 @@
 #     Google Play file (.aab): tick android_store. It needs the upload key: ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD
 #     (ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD only if they differ from "upload" and the same password). Without the key the
 #     file is named NOT-FOR-PLAY and only proves that the build works. Nothing is uploaded to Play.
+#     SPT's app (com.spt.app) must be signed with SPT's own upload key: SPT_ANDROID_KEYSTORE_BASE64 and SPT_ANDROID_KEYSTORE_PASSWORD.
 #   iPhone (needs the Apple Developer Program): without secrets, a simulator build only (proves it compiles).
 #     With APPLE_TEAM_ID, IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD, IOS_PROVISION_PROFILE_BASE64: a signed .ipa.
 #   Windows desktop till: unsigned test installer and zip (x64). Windows warns before opening it until a certificate is bought.
@@ -20,7 +21,7 @@ on:
       app:
         description: Phone app to build
         type: choice
-        options: [staff, admin, customer, crm-staff]
+        options: [staff, admin, customer, crm-staff, spt-trade]
         default: staff
       android:
         description: Android test APK
@@ -75,22 +76,36 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci
+      - name: Use the Stripe public key that sptmanchester.co.uk shows (SPT store builds only)
+        if: ${{ inputs.app == 'spt-trade' && inputs.android_store && !inputs.android }}
+        run: |
+          # Test copies get no key, so they can never take a real payment.
+          # A public key, made to be seen by customers: read from SPT's own website so the app and the website always match.
+          JS=$(curl -sSf https://sptmanchester.co.uk/ | grep -oE 'src="[^"]+\.js"' | cut -d'"' -f2 | head -1)
+          case "$JS" in http*) ;; *) JS="https://sptmanchester.co.uk$JS";; esac
+          PK=$(curl -sSf "$JS" | grep -oE 'pk_live_[A-Za-z0-9]{20,}' | sort -u)
+          [ "$(echo "$PK" | wc -w)" = 1 ] || { echo "::error::Could not read one Stripe public key from sptmanchester.co.uk"; exit 1; }
+          jq --arg k "$PK" '.expo.extra.stripeKey = $k' app.json > app.tmp && mv app.tmp app.json
       - name: Generate the Android project
         run: |
           # Google Play wants a higher number for every upload: the run number only goes up.
-          jq --argjson n "$GITHUB_RUN_NUMBER" '.expo.android.versionCode = $n' app.json > app.tmp && mv app.tmp app.json
+          # SPT's app is already on Google Play, so its numbers start well above what is there.
+          N=$GITHUB_RUN_NUMBER; [ "${{ inputs.app }}" = spt-trade ] && N=$((N + 1000))
+          jq --argjson n "$N" '.expo.android.versionCode = $n' app.json > app.tmp && mv app.tmp app.json
           CI=1 npx expo prebuild --platform android --no-install
-          # The card-reader library (Stripe Terminal) needs Android 8.0 or newer (API 26).
-          grep -q '^android.minSdkVersion=' android/gradle.properties \
-            && sed -i 's/^android.minSdkVersion=.*/android.minSdkVersion=26/' android/gradle.properties \
-            || printf '\nandroid.minSdkVersion=26\n' >> android/gradle.properties
+          # The card-reader library (Stripe Terminal) needs Android 8.0 or newer (API 26). Other apps keep the usual minimum.
+          if grep -q stripe-terminal package.json; then
+            grep -q '^android.minSdkVersion=' android/gradle.properties \
+              && sed -i 's/^android.minSdkVersion=.*/android.minSdkVersion=26/' android/gradle.properties \
+              || printf '\nandroid.minSdkVersion=26\n' >> android/gradle.properties
+          fi
           grep -rn "minSdkVersion" android/build.gradle android/gradle.properties
       - name: Use the owner's upload key when it has been added (optional)
         env:
-          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEYSTORE_BASE64 || inputs.app != 'spt-trade' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KS_PASS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEYSTORE_PASSWORD || inputs.app != 'spt-trade' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEY_ALIAS || inputs.app != 'spt-trade' && secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASS: ${{ inputs.app == 'spt-trade' && (secrets.SPT_ANDROID_KEY_PASSWORD || secrets.SPT_ANDROID_KEYSTORE_PASSWORD) || inputs.app != 'spt-trade' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
         run: |
           if [ -z "$KS" ]; then echo "No upload key: the APK is signed with this build's test key (fine for installing on your own phone)."; exit 0; fi
           echo "$KS" | base64 -d > android/app/upload.keystore
@@ -112,9 +127,9 @@ jobs:
         if: ${{ inputs.android_store }}
         working-directory: mobile/${{ inputs.app }}/android
         env:
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_PASS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEYSTORE_PASSWORD || inputs.app != 'spt-trade' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEY_ALIAS || inputs.app != 'spt-trade' && secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASS: ${{ inputs.app == 'spt-trade' && (secrets.SPT_ANDROID_KEY_PASSWORD || secrets.SPT_ANDROID_KEYSTORE_PASSWORD) || inputs.app != 'spt-trade' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
         run: |
           ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           mkdir -p "$GITHUB_WORKSPACE/play"
@@ -142,9 +157,9 @@ jobs:
         if: ${{ inputs.android }}
         working-directory: mobile/${{ inputs.app }}/android
         env:
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_PASS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEYSTORE_PASSWORD || inputs.app != 'spt-trade' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEY_ALIAS || inputs.app != 'spt-trade' && secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASS: ${{ inputs.app == 'spt-trade' && (secrets.SPT_ANDROID_KEY_PASSWORD || secrets.SPT_ANDROID_KEYSTORE_PASSWORD) || inputs.app != 'spt-trade' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
         # Release lint ran the runner out of memory (Java heap space); the APK does not need it.
         run: ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
       - name: Name the APK
@@ -177,6 +192,16 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/${{ inputs.app }}/package-lock.json
       - run: npm ci
+      - name: Use the Stripe public key that sptmanchester.co.uk shows (SPT store builds only)
+        if: ${{ inputs.app == 'spt-trade' && inputs.ios_export == 'app-store' }}
+        run: |
+          # Test copies get no key, so they can never take a real payment.
+          # A public key, made to be seen by customers: read from SPT's own website so the app and the website always match.
+          JS=$(curl -sSf https://sptmanchester.co.uk/ | grep -oE 'src="[^"]+\.js"' | cut -d'"' -f2 | head -1)
+          case "$JS" in http*) ;; *) JS="https://sptmanchester.co.uk$JS";; esac
+          PK=$(curl -sSf "$JS" | grep -oE 'pk_live_[A-Za-z0-9]{20,}' | sort -u)
+          [ "$(echo "$PK" | wc -w)" = 1 ] || { echo "::error::Could not read one Stripe public key from sptmanchester.co.uk"; exit 1; }
+          jq --arg k "$PK" '.expo.extra.stripeKey = $k' app.json > app.tmp && mv app.tmp app.json
       - name: Generate the iPhone project
         run: CI=1 npx expo prebuild --platform ios --no-install && cd ios && pod install
       - name: Find the workspace
