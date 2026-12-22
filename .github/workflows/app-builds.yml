@@ -21,7 +21,7 @@ on:
       app:
         description: Phone app to build
         type: choice
-        options: [staff, admin, customer, crm-staff, spt-trade]
+        options: [staff, admin, customer, crm-staff, spt-trade, agent-pro]
         default: staff
       android:
         description: Android test APK

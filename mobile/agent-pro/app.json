@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Repair Agent Pro",
+    "slug": "repair-agent-pro",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#101820"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "uk.co.repairaccess.agentpro"
+    },
+    "android": {
+      "package": "uk.co.repairaccess.agentpro",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.CAMERA"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Repair Agent Pro listens while you talk to it.",
+          "speechRecognitionPermission": "Your speech is turned into words so Repair Agent Pro can answer.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
+    ],
+    "extra": {
+      "serverUrl": "https://pos.phonelabsburnley.co.uk"
+    }
+  }
+}

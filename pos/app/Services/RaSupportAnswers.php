@@ -74,6 +74,21 @@ final class RaSupportAnswers
         $wait = $told ? '' : ' Your message has also gone to the Repair Access support team, who will reply here.';
         if (preg_match('/\b(person|human|someone|agent|call me|speak to|talk to)\b/', $text)) return 'I\'ve passed this to the Repair Access support team. A person will reply here.';
 
+        $found = self::matches($user, $words);
+        if (!$found) return $told ? 'I don\'t have an answer for that. The support team will reply here.' : 'I don\'t have an answer for that, so I\'ve passed it to the Repair Access support team. They will reply here.';
+        $show = self::best($found);
+        return (count($show) > 1 ? 'These pages should help:' : 'This page should help:')."\n".implode("\n", $show).($wait ? "\n".trim($wait) : '');
+    }
+
+    /** Help guides and pages for Repair Agent Pro, or null when nothing fits. */
+    public static function pagesFor($user, string $body): ?string
+    {
+        $show = self::best(self::matches($user, self::words($body)));
+        return $show ? (count($show) > 1 ? 'These pages should help:' : 'This page should help:')."\n".implode("\n", $show) : null;
+    }
+
+    private static function matches($user, array $words): array
+    {
         $found = [];
         if ($words && RaHelpGuides::available() && Route::has('ra.help.show')) {
             foreach (RaHelpGuides::search('', false) as $g) {
@@ -85,11 +100,17 @@ final class RaSupportAnswers
             $hits = count(array_intersect($words, self::words($use)));
             if ($hits) $found[] = [$hits * 2 + count(array_intersect($words, self::words($label))), $label, route($name, [], false)];
         }
-        if (!$found) return $told ? 'I don\'t have an answer for that. The support team will reply here.' : 'I don\'t have an answer for that, so I\'ve passed it to the Repair Access support team. They will reply here.';
+        return $found;
+    }
+
+    /** The closest one to three. */
+    private static function best(array $found): array
+    {
+        if (!$found) return [];
         usort($found, fn ($a, $b) => $b[0] <=> $a[0]);
         $best = $found[0][0];
         $show = [];
         foreach ($found as [$score, $label, $path]) if ($score >= $best - 1 && count($show) < 3) $show[$path] ??= $label.': '.$path;
-        return (count($show) > 1 ? 'These pages should help:' : 'This page should help:')."\n".implode("\n", $show).($wait ? "\n".trim($wait) : '');
+        return $show;
     }
 }
