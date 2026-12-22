@@ -114,6 +114,43 @@ final class GoogleAdsApiClient implements GoogleAdsClient
             'budget_micros' => isset($row['campaignBudget']['amountMicros']) ? (int) $row['campaignBudget']['amountMicros'] : null, 'ad_check' => $check];
     }
 
+    public function words(object $connection, string $ref): array
+    {
+        abort_unless(preg_match('/^RA-\d+-\d+$/D', $ref), 422);
+        $where = " WHERE campaign.name LIKE '%$ref' AND campaign.status != 'REMOVED' AND ";
+        $topics = fn (array $p) => array_values(array_filter(array_map(fn ($t) => (string) ($t['topic'] ?? ''), (array) ($p['policyTopicEntries'] ?? []))));
+        $out = ['ad' => null, 'ad_group' => null, 'ad_checks' => [], 'keywords' => [], 'texts' => []];
+        foreach ($this->search($connection, 'SELECT ad_group_ad.ad.resource_name, ad_group.resource_name, ad_group_ad.policy_summary.approval_status, ad_group_ad.policy_summary.policy_topic_entries FROM ad_group_ad'.$where."ad_group_ad.status != 'REMOVED' LIMIT 1") as $r) {
+            $p = $r['adGroupAd']['policySummary'] ?? [];
+            $out['ad'] = $r['adGroupAd']['ad']['resourceName'] ?? null; $out['ad_group'] = $r['adGroup']['resourceName'] ?? null;
+            $out['ad_checks'][] = ['text' => 'The whole ad', 'status' => (string) ($p['approvalStatus'] ?? ''), 'reasons' => $topics($p)];
+        }
+        foreach ($this->search($connection, 'SELECT ad_group_criterion.resource_name, ad_group_criterion.keyword.text, ad_group_criterion.approval_status, ad_group_criterion.disapproval_reasons FROM ad_group_criterion'.$where."ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.negative = FALSE AND ad_group_criterion.status != 'REMOVED'") as $r) {
+            $k = $r['adGroupCriterion'] ?? [];
+            $out['keywords'][] = ['resource' => (string) ($k['resourceName'] ?? ''), 'text' => (string) ($k['keyword']['text'] ?? ''), 'status' => (string) ($k['approvalStatus'] ?? ''), 'reasons' => array_values((array) ($k['disapprovalReasons'] ?? []))];
+        }
+        try {
+            // Verdicts on single headlines and descriptions are extra detail; the page works without them.
+            foreach ($this->search($connection, 'SELECT asset.text_asset.text, ad_group_ad_asset_view.policy_summary FROM ad_group_ad_asset_view'.$where."ad_group_ad_asset_view.field_type IN ('HEADLINE', 'DESCRIPTION') AND ad_group_ad_asset_view.enabled = TRUE") as $r) {
+                $p = $r['adGroupAdAssetView']['policySummary'] ?? [];
+                $out['texts'][] = ['text' => (string) ($r['asset']['textAsset']['text'] ?? ''), 'status' => (string) ($p['approvalStatus'] ?? ''), 'reasons' => $topics($p)];
+            }
+        } catch (RuntimeException) {
+        }
+        return $out;
+    }
+
+    public function ideas(object $connection, array $seeds): array
+    {
+        abort_unless(preg_match('/^\d{10}$/D', (string) $connection->account_id), 422);
+        $r = $this->api($this->accessToken($connection))->post(self::API.$this->config['api_version'].'/customers/'.$connection->account_id.':generateKeywordIdeas',
+            ['language' => 'languageConstants/1000', 'geoTargetConstants' => ['geoTargetConstants/2826'], 'keywordPlanNetwork' => 'GOOGLE_SEARCH', 'pageSize' => 100, 'keywordSeed' => ['keywords' => array_slice(array_values($seeds), 0, 20)]]);
+        if (!$r->successful()) throw new RuntimeException($this->problem($r));
+        $out = array_map(fn ($i) => ['text' => mb_strtolower((string) ($i['text'] ?? '')), 'searches' => (int) ($i['keywordIdeaMetrics']['avgMonthlySearches'] ?? 0)], (array) $r->json('results'));
+        usort($out, fn ($a, $b) => $b['searches'] <=> $a['searches']);
+        return $out;
+    }
+
     public function mutate(object $connection, array $operations, bool $check): array
     {
         abort_unless(preg_match('/^\d{10}$/D', (string) $connection->account_id), 422);

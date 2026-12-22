@@ -33,6 +33,15 @@ final class FakeGoogleAdsClient implements GoogleAdsClient
 
     public function findCampaign(object $connection, string $ref): ?array { return null; }
 
+    public static array $words = [];
+
+    public function words(object $connection, string $ref): array
+    {
+        return self::$words + ['ad' => 'customers/1234567890/ads/1', 'ad_group' => 'customers/1234567890/adGroups/1', 'ad_checks' => [], 'keywords' => [], 'texts' => []];
+    }
+
+    public function ideas(object $connection, array $seeds): array { return [['text' => 'phone shop open now', 'searches' => 900]]; }
+
     public function mutate(object $connection, array $operations, bool $check): array
     {
         self::$changes[] = [$check, $operations];

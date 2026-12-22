@@ -29,6 +29,15 @@ interface GoogleAdsClient
      */
     public function findCampaign(object $connection, string $ref): ?array;
 
+    /**
+     * The ad, ad group, searches and Google's verdicts for the campaign with our reference.
+     * @return array{ad:?string, ad_group:?string, ad_checks:list<array>, keywords:list<array>, texts:list<array>} rows: text, status, reasons (and resource for keywords)
+     */
+    public function words(object $connection, string $ref): array;
+
+    /** Keyword Planner ideas for the UK, most searched first. @return list<array{text:string, searches:int}> */
+    public function ideas(object $connection, array $seeds): array;
+
     /** Runs changes as one all-or-nothing request. $check only validates. @return list<string> resource names, in order */
     public function mutate(object $connection, array $operations, bool $check): array;
 
