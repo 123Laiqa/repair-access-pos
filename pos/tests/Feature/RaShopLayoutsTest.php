@@ -57,7 +57,7 @@ class RaShopLayoutsTest extends TestCase
         RaMenuPrefs::put($this->shop, $this->owner->id, ['menu_order' => ['repairs', 'overview'], 'hidden' => ['marketing']]);
         $mine = $this->menu($this->owner);
         $this->assertSame('repairs', $mine[0]);
-        $this->get('/pos/layouts')->assertOk()->assertSee('Till first')->assertSee('In use')->assertSee('value="gift-cards"', false);
+        $this->get('/pos/layouts')->assertOk()->assertSee('Till Express')->assertSee('Repair Station')->assertSee('Chequer')->assertSee('In use')->assertSee('value="gift-cards"', false);
         $this->post('/pos/layouts', ['layout' => 'till', 'features' => ['gift-cards', 'staff-commissions']])->assertRedirect('/pos/layouts');
         $this->assertTrue(RaShopFeatures::allows($this->shop, 'gift-cards'));
         $this->assertFalse(RaShopFeatures::allows($this->shop, 'loyalty-points'), 'unticked stays off');
