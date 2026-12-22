@@ -31,6 +31,12 @@ final class RaGoogleInsights
         return config('ra_google_insights.provider', 'fake') !== 'google';
     }
 
+    /** @return array{0:string,1:string} its own keys, or the shared Google sign-in app */
+    public static function client(): array
+    {
+        return \App\Services\RaGoogleConnect::client(config('ra_google_insights.client_id'), config('ra_google_insights.client_secret'));
+    }
+
     public static function connection(int $shop): ?object
     {
         return DB::table('ra_google_insights_connections')->where('ra_shop_id', $shop)->where('status', 'active')->first();
@@ -50,8 +56,8 @@ final class RaGoogleInsights
 
     public function authUrl(string $state, string $redirect): string
     {
-        return self::AUTH_URL.'?'.http_build_query(['client_id' => config('ra_google_insights.client_id'), 'redirect_uri' => $redirect,
-            'response_type' => 'code', 'scope' => self::SCOPES, 'access_type' => 'offline', 'prompt' => 'consent', 'include_granted_scopes' => 'true', 'state' => $state]);
+        return self::AUTH_URL.'?'.http_build_query(['client_id' => self::client()[0], 'redirect_uri' => $redirect,
+            'response_type' => 'code', 'scope' => self::SCOPES, 'access_type' => 'offline', 'prompt' => 'consent', 'include_granted_scopes' => 'false', 'state' => $state]);
     }
 
     public function connect(int $shop, int $user, ?string $code, string $redirect): void
@@ -61,9 +67,10 @@ final class RaGoogleInsights
         if (self::fake()) {
             $row += ['token_encrypted' => Crypt::encryptString('sample'), 'refresh_encrypted' => null, 'token_expires_at' => now()->addYear()];
         } else {
-            $t = Http::asForm()->timeout(20)->post(self::TOKEN_URL, ['code' => (string) $code, 'client_id' => config('ra_google_insights.client_id'),
-                'client_secret' => config('ra_google_insights.client_secret'), 'redirect_uri' => $redirect, 'grant_type' => 'authorization_code']);
+            $t = Http::asForm()->timeout(20)->post(self::TOKEN_URL, ['code' => (string) $code, 'client_id' => self::client()[0],
+                'client_secret' => self::client()[1], 'redirect_uri' => $redirect, 'grant_type' => 'authorization_code']);
             if (!$t->successful() || !$t->json('access_token')) throw new RuntimeException('Google did not accept the sign-in.');
+            if ($t->json('scope') && !array_intersect(explode(' ', self::SCOPES), explode(' ', (string) $t->json('scope')))) throw new RuntimeException('Google did not give access. Tick the boxes on Google\'s screen and try again.');
             $row += ['token_encrypted' => Crypt::encryptString((string) $t->json('access_token')),
                 'refresh_encrypted' => $t->json('refresh_token') ? Crypt::encryptString((string) $t->json('refresh_token')) : null,
                 'token_expires_at' => now()->addSeconds((int) $t->json('expires_in', 3600))];
@@ -174,7 +181,7 @@ final class RaGoogleInsights
     {
         if ($c->token_encrypted && $c->token_expires_at && now()->addMinute()->lt($c->token_expires_at)) return Crypt::decryptString($c->token_encrypted);
         if (!$c->refresh_encrypted) throw new RuntimeException('Connect Google again.');
-        $t = Http::asForm()->timeout(20)->post(self::TOKEN_URL, ['client_id' => config('ra_google_insights.client_id'), 'client_secret' => config('ra_google_insights.client_secret'),
+        $t = Http::asForm()->timeout(20)->post(self::TOKEN_URL, ['client_id' => self::client()[0], 'client_secret' => self::client()[1],
             'refresh_token' => Crypt::decryptString($c->refresh_encrypted), 'grant_type' => 'refresh_token']);
         if (!$t->successful() || !$t->json('access_token')) {
             DB::table('ra_google_insights_connections')->where('id', $c->id)->update(['last_error' => 'Google sign-in expired.', 'updated_at' => now()]);

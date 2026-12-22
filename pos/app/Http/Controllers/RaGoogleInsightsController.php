@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Insights\RaGoogleInsights;
+use App\Services\RaGoogleConnect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Throwable;
@@ -45,6 +46,7 @@ final class RaGoogleInsightsController extends Controller
             $g->connect((int) $u->ra_shop_id, (int) $u->id, null, route('ra.seo.insights.callback'));
             return redirect()->route('ra.seo.insights')->with('message', 'Connected in sample mode. The figures are samples until Repair Access switches on the live Google connection.');
         }
+        if (RaGoogleConnect::on()) return RaGoogleConnect::begin($r, 'insights');
         $state = Str::random(40);
         $r->session()->put('ra_google_insights_oauth', ['state' => hash('sha256', $state), 'shop' => (int) $u->ra_shop_id, 'user' => (int) $u->id, 'exp' => now()->addMinutes(15)->timestamp]);
         return redirect()->away($g->authUrl($state, route('ra.seo.insights.callback')));

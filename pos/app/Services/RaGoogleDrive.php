@@ -175,7 +175,7 @@ class RaGoogleDrive
             }
         }
         try {
-            Http::asForm()->timeout($this->timeout())->post('https://oauth2.googleapis.com/revoke', ['token' => Crypt::decryptString($c->refresh_token_encrypted)]);
+            if (RaGoogleConnect::mayRevoke((int) $c->ra_shop_id, 'drive')) Http::asForm()->timeout($this->timeout())->post('https://oauth2.googleapis.com/revoke', ['token' => Crypt::decryptString($c->refresh_token_encrypted)]);
         } catch (\Throwable) {
             // The connection is removed here whatever Google answers; the files stay in the shop's own Drive.
         }

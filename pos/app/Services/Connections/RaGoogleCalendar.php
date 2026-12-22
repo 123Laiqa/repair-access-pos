@@ -147,7 +147,7 @@ final class RaGoogleCalendar
         abort_unless($link, 404);
         if (self::provider($link) === 'google') {
             try {
-                self::http()->asForm()->post(self::REVOKE, ['token' => Crypt::decryptString($link->refresh_token_encrypted)]);
+                if (\App\Services\RaGoogleConnect::mayRevoke($shopId, 'calendar', $branchId)) self::http()->asForm()->post(self::REVOKE, ['token' => Crypt::decryptString($link->refresh_token_encrypted)]);
             } catch (\Throwable $e) {
                 report($e); // the local copy is deleted either way
             }

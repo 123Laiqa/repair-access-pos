@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\RaGoogleConnect;
 use App\Services\RaGoogleDrive;
 use App\Services\RaGoogleDriveSheets;
 use App\Services\RaProductImages;
@@ -40,6 +41,7 @@ class RaGoogleDriveController extends Controller
         $this->shop($r, ['owner']);
         abort_unless(RaGoogleDrive::configured(), 409, 'Google sign-in is not set up on the server yet.');
         $d = $r->validate(['folder' => ['required', 'string', 'max:80', 'regex:/^[^\/\\\\<>:"|?*]+$/u']]);
+        if (RaGoogleConnect::on()) return RaGoogleConnect::begin($r, 'drive', ['folder' => trim($d['folder'])]);
         $state = Str::random(40);
         $r->session()->put('ra_google_drive', ['state' => $state, 'folder' => trim($d['folder'])]);
         return redirect()->away($this->drive->authUrl(route('ra.google-drive.callback'), $state));

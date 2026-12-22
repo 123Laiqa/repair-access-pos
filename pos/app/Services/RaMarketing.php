@@ -45,6 +45,11 @@ class RaMarketing
         return ($c['provider'] ?? 'fake') === 'google' ? new GoogleAdsApiClient($c) : new FakeGoogleAdsClient();
     }
 
+    public static function adsAccountName(string $id): string
+    {
+        return 'Google Ads '.substr($id, 0, 3).'-'.substr($id, 3, 3).'-'.substr($id, 6);
+    }
+
     public static function publisher(string $group): SocialPublisher
     {
         $c = (array) config('ra_marketing.social');

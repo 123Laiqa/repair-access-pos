@@ -35,6 +35,7 @@ foreach (DB::table('ra_shops')->where('status', 'approved')->orderBy('id')->pluc
 // Does Google accept our return address? Opens the public sign-in address without signing in; no secret is sent.
 $hosts = DB::table('ra_frontend_sites')->where('status', 'active')->where('host', 'like', 'pos%')->pluck('host')->all();
 $tests = array_map(fn ($h) => "https://$h/pos/google-drive/callback", array_merge(['pos.phonelabsburnley.co.uk'], $hosts));
+$tests[] = 'https://pos.phonelabsburnley.co.uk/pos/google/callback'; // the one address for Connect with Google
 $tests[] = 'https://superadmin.phonelabsburnley.co.uk'.route('ra.admin.google-drive.callback', [], false);
 foreach ($tests as $uri) {
     try {

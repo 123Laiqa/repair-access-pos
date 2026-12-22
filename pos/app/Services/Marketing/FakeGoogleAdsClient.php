@@ -19,6 +19,8 @@ final class FakeGoogleAdsClient implements GoogleAdsClient
         return ['access' => 'fake-access', 'refresh' => 'fake-refresh', 'expires_in' => 3600, 'account_id' => '1234567890', 'account_name' => 'Test Ads account'];
     }
 
+    public function accounts(object $connection): array { return ['1234567890']; }
+
     public function daily(object $connection, string $from, string $to): array
     {
         $rows = [];

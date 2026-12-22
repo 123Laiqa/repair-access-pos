@@ -1,0 +1,244 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\RaShop;
+use App\Models\User;
+use App\Services\RaGoogleConnect;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/** Connect with Google (RA_GOOGLE_CONNECT): one return address for every POS address. Google is faked; no real sign-in. */
+class RaGoogleConnectTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const CENTRAL = 'https://staff.example.test/pos/google/callback';
+
+    private User $owner; private User $manager; private User $cashier; private User $rival;
+    private int $shop; private int $other;
+    private array $sent = [];
+    private string $scope = '';
+    private array $customers = ['customers/1112223334'];
+    private array $sites = ['sc-domain:shop.example.test'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(ThrottleRequests::class);
+        config(['ra_google_connect.enabled' => true, 'ra_google_connect.callback_url' => self::CENTRAL,
+            'ra_google_drive.enabled' => true, 'ra_google_drive.client_id' => 'shared-id', 'ra_google_drive.client_secret' => 'shared-secret',
+            'ra_google_insights.enabled' => true, 'ra_google_insights.provider' => 'google', 'ra_gbp.api_enabled' => true,
+            'ra_marketing.enabled' => true, 'ra_marketing.google_ads.enabled' => true, 'ra_marketing.google_ads.provider' => 'google', 'ra_marketing.google_ads.developer_token' => null]);
+        foreach (['shop' => 'one', 'other' => 'two'] as $prop => $slug) {
+            $this->$prop = RaShop::create(['name' => 'GC '.$slug, 'slug' => 'gc-'.$slug, 'contact_email' => $slug.'@gc.example.test', 'status' => 'approved'])->id;
+        }
+        $mk = fn ($role, $shop, $n) => User::create(['name' => $n, 'email' => $n.'@gc.example.test', 'password' => 'test-password-123456', 'ra_shop_id' => $shop, 'ra_role' => $role, 'ra_status' => 'active']);
+        $this->owner = $mk('owner', $this->shop, 'owner'); $this->manager = $mk('manager', $this->shop, 'manager');
+        $this->cashier = $mk('cashier', $this->shop, 'cashier'); $this->rival = $mk('owner', $this->other, 'rival');
+        Http::preventStrayRequests();
+        Http::fake(function (HttpRequest $r) {
+            $this->sent[] = $r;
+            $u = $r->url();
+            return match (true) {
+                str_contains($u, 'oauth2.googleapis.com/token') => Http::response(['access_token' => 'at', 'refresh_token' => 'rt', 'expires_in' => 3600, 'scope' => $this->scope]),
+                str_contains($u, 'oauth2.googleapis.com/revoke') => Http::response([]),
+                str_contains($u, 'accountSummaries') => Http::response(['accountSummaries' => [['displayName' => 'Shop', 'propertySummaries' => [['property' => 'properties/77', 'displayName' => 'Site']]]]]),
+                str_contains($u, 'webmasters/v3/sites') => Http::response(['siteEntry' => array_map(fn ($s) => ['siteUrl' => $s, 'permissionLevel' => 'siteOwner'], $this->sites)]),
+                str_contains($u, 'listAccessibleCustomers') => Http::response(['resourceNames' => $this->customers]),
+                str_contains($u, 'searchStream') => Http::response([]),
+                str_contains($u, '/drive/v3/about') => Http::response(['user' => ['emailAddress' => 'shop@example.test']]),
+                str_contains($u, '/drive/v3/files') => Http::response(['id' => 'f1', 'modifiedTime' => 't1']),
+                str_contains($u, '/spreadsheets/') => Http::response(['values' => []]),
+                default => Http::response([], 500),
+            };
+        });
+    }
+
+    /** Presses Connect and returns the query sent to Google. */
+    private function press(string $service, ?User $u = null): array
+    {
+        $go = $this->actingAs($u ?? $this->owner)->post('/pos/google/connect/'.$service)->assertRedirect();
+        $this->assertStringStartsWith('https://accounts.google.com/', $go->headers->get('Location'));
+        parse_str(parse_url($go->headers->get('Location'), PHP_URL_QUERY), $q);
+        return $q;
+    }
+
+    private function finish(string $service, string $scope)
+    {
+        $this->scope = $scope;
+        return $this->actingAs($this->owner)->get('/pos/google/return?'.http_build_query(['code' => 'c', 'state' => $this->press($service)['state']]));
+    }
+
+    public function test_everything_is_hidden_while_the_switch_is_off(): void
+    {
+        config(['ra_google_connect.enabled' => false]);
+        $this->get('/pos/google/callback?state=x&code=y')->assertNotFound();
+        foreach (['/pos/google', '/pos/google/return'] as $p) $this->actingAs($this->owner)->get($p)->assertNotFound();
+        $this->actingAs($this->owner)->post('/pos/google/connect/drive')->assertNotFound();
+        // The older Drive flow keeps its own return address.
+        $go = $this->actingAs($this->owner)->post('/pos/google-drive/connect', ['folder' => 'X']);
+        $this->assertStringContainsString(rawurlencode('/pos/google-drive/callback'), $go->headers->get('Location'));
+    }
+
+    public function test_every_service_uses_the_one_return_address_the_shared_keys_and_only_its_own_access(): void
+    {
+        $want = ['drive' => 'https://www.googleapis.com/auth/drive.file', 'insights' => 'https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/webmasters.readonly',
+            'business' => 'https://www.googleapis.com/auth/business.manage', 'ads' => 'https://www.googleapis.com/auth/adwords'];
+        foreach ($want as $service => $scope) {
+            $q = $this->press($service);
+            $this->assertSame([self::CENTRAL, 'shared-id', $scope], [$q['redirect_uri'], $q['client_id'], $q['scope']], $service);
+            $this->assertNotSame('true', $q['include_granted_scopes'] ?? 'false');
+        }
+    }
+
+    public function test_the_older_connect_buttons_use_the_one_return_address_too(): void
+    {
+        $this->actingAs($this->owner);
+        foreach ([$this->post('/pos/google-drive/connect', ['folder' => 'My folder']), $this->post(route('ra.seo.insights.connect')), $this->get(route('ra.seo.google.connect')),
+            $this->get('/pos/marketing/connect/google_ads')] as $res) {
+            parse_str(parse_url($res->headers->get('Location'), PHP_URL_QUERY), $q);
+            $this->assertSame(self::CENTRAL, $q['redirect_uri']);
+        }
+    }
+
+    public function test_the_central_address_passes_the_code_only_to_our_own_pos_addresses(): void
+    {
+        $state = $this->press('drive')['state'];
+        auth()->logout();
+        $r = $this->get('/pos/google/callback?'.http_build_query(['state' => $state, 'code' => 'c+/=1', 'scope' => 'x', 'authuser' => '0']));
+        $to = $r->assertRedirect()->headers->get('Location');
+        $this->assertStringStartsWith('https://localhost/pos/google/return?', $to);
+        parse_str(parse_url($to, PHP_URL_QUERY), $q);
+        $this->assertSame(['state' => $state, 'code' => 'c+/=1'], $q);
+        $this->assertStringContainsString('no-store', $r->headers->get('Cache-Control'));
+        $this->assertSame('no-referrer', $r->headers->get('Referrer-Policy'));
+        $this->assertSame([], $r->headers->getCookies(), 'the central address must not start a session');
+
+        $mk = fn (array $s) => Crypt::encryptString(json_encode($s + ['p' => 'google-connect', 'n' => 'n', 'h' => 'localhost', 'e' => now()->addMinute()->timestamp]));
+        foreach (['junk', '', $mk(['h' => 'evil.example.test']), $mk(['h' => 'localhost@evil.example.test']), $mk(['e' => now()->subMinute()->timestamp]), $mk(['p' => 'other'])] as $bad) {
+            $this->get('/pos/google/callback?'.http_build_query(['state' => $bad, 'code' => 'c']))->assertStatus(400);
+        }
+        $this->get('/pos/google/callback?state[]=a&code=c')->assertStatus(400);
+    }
+
+    public function test_registered_shop_addresses_are_allowed_only_while_active(): void
+    {
+        DB::table('ra_frontend_sites')->insert(['ra_shop_id' => $this->shop, 'host' => 'pos.shop-one.test', 'status' => 'active', 'secret' => 'x', 'created_at' => now(), 'updated_at' => now()]
+            + array_fill_keys(array_intersect(['slug', 'name'], \Illuminate\Support\Facades\Schema::getColumnListing('ra_frontend_sites')), 'shop-one'));
+        $this->assertTrue(RaGoogleConnect::allowedHost('POS.shop-one.test'));
+        $this->assertFalse(RaGoogleConnect::allowedHost('pos.shop-two.test'));
+        DB::table('ra_frontend_sites')->update(['status' => 'disabled']);
+        $this->assertFalse(RaGoogleConnect::allowedHost('pos.shop-one.test'));
+    }
+
+    public function test_with_the_portals_split_the_staff_address_is_the_central_one(): void
+    {
+        config(['ra_google_connect.callback_url' => '', 'ra_portals.enabled' => true, 'ra_portals.staff_host' => 'staff.example.test', 'ra_portals.operator_host' => 'operator.example.test']);
+        $this->assertSame(self::CENTRAL, RaGoogleConnect::callbackUrl());
+        $this->get(self::CENTRAL.'?state=x&code=y')->assertStatus(400); // reached, and refused for the bad state
+        $this->get('https://operator.example.test/pos/google/callback?state=x')->assertNotFound();
+        $this->assertFalse(RaGoogleConnect::allowedHost('operator.example.test'));
+    }
+
+    public function test_a_code_brought_by_anyone_else_or_used_twice_is_refused(): void
+    {
+        $state = $this->press('business')['state'];
+        // Another shop's owner, in a different session.
+        $this->flushSession();
+        $this->actingAs($this->rival)->get('/pos/google/return?'.http_build_query(['code' => 'c', 'state' => $state]))->assertRedirect('/pos/google')->assertSessionHas('google_problem');
+        // Same browser, but a different person has signed in since.
+        $state = $this->press('business')['state'];
+        $this->actingAs($this->rival)->get('/pos/google/return?'.http_build_query(['code' => 'c', 'state' => $state]))->assertSessionHas('google_problem');
+        // Wrong state uses up the pending sign-in, so the right one cannot follow.
+        $state = $this->press('business')['state'];
+        $this->actingAs($this->owner)->get('/pos/google/return?code=c&state=wrong')->assertSessionHas('google_problem');
+        $this->actingAs($this->owner)->get('/pos/google/return?'.http_build_query(['code' => 'c', 'state' => $state]))->assertSessionHas('google_problem');
+        // Too late.
+        $state = $this->press('business')['state'];
+        $this->travel(16)->minutes();
+        $this->actingAs($this->owner)->get('/pos/google/return?'.http_build_query(['code' => 'c', 'state' => $state]))->assertSessionHas('google_problem');
+        $this->assertSame([], $this->sent);
+        $this->assertSame(0, DB::table('ra_gbp_connections')->count());
+    }
+
+    public function test_only_the_owner_connects_and_managers_can_look(): void
+    {
+        $this->actingAs($this->manager)->get('/pos/google')->assertOk()->assertSee('Ask the shop owner')->assertDontSee('Connect with Google</button>', false);
+        $this->actingAs($this->manager)->post('/pos/google/connect/drive')->assertForbidden();
+        $this->actingAs($this->manager)->post('/pos/google/ads-account', ['account' => '1112223334'])->assertForbidden();
+        $this->actingAs($this->cashier)->get('/pos/google')->assertForbidden();
+        $this->actingAs($this->owner)->get('/pos/google')->assertOk()->assertSee('Connect with Google</button>', false);
+    }
+
+    public function test_services_that_are_not_ready_offer_no_button(): void
+    {
+        config(['ra_gbp.api_enabled' => false, 'ra_google_insights.provider' => 'fake', 'ra_marketing.google_ads.enabled' => false]);
+        $html = $this->actingAs($this->owner)->get('/pos/google')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'Connect with Google</button>'));
+        $this->assertSame(3, substr_count($html, 'data-state="waiting"'));
+        foreach (['business', 'insights', 'ads'] as $s) $this->post('/pos/google/connect/'.$s)->assertStatus(409);
+        config(['ra_google_drive.client_secret' => '']);
+        $this->post('/pos/google/connect/drive')->assertStatus(409);
+    }
+
+    public function test_drive_connects_and_shows_for_that_shop_only(): void
+    {
+        $this->finish('drive', 'https://www.googleapis.com/auth/drive.file')->assertRedirect('/pos/google')->assertSessionHas('status');
+        $token = collect($this->sent)->first(fn ($r) => str_contains($r->url(), '/token'));
+        $this->assertSame([self::CENTRAL, 'shared-id', 'shared-secret'], [$token['redirect_uri'], $token['client_id'], $token['client_secret']]);
+        $this->assertTrue(RaGoogleConnect::status($this->shop)['drive']['connected']);
+        $this->assertFalse(RaGoogleConnect::status($this->other)['drive']['connected']);
+    }
+
+    public function test_analytics_and_search_console_finish_themselves_when_there_is_one_website(): void
+    {
+        $scopes = 'https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/webmasters.readonly';
+        $this->finish('insights', $scopes)->assertRedirect('/pos/google');
+        $c = DB::table('ra_google_insights_connections')->where('ra_shop_id', $this->shop)->first();
+        $this->assertSame(['properties/77', 'sc-domain:shop.example.test'], [$c->ga_property, $c->sc_site]);
+        // Two websites: the owner chooses.
+        $this->sites[] = 'https://second.example.test/';
+        $this->finish('insights', $scopes)->assertRedirect('/pos/seo/insights');
+        $this->assertNull(DB::table('ra_google_insights_connections')->where('ra_shop_id', $this->shop)->value('sc_site'));
+    }
+
+    public function test_unticked_boxes_connect_nothing(): void
+    {
+        $this->finish('insights', 'openid')->assertSessionHas('google_problem');
+        $this->finish('business', 'openid')->assertSessionHas('google_problem');
+        $this->assertSame(0, DB::table('ra_google_insights_connections')->count() + DB::table('ra_gbp_connections')->count());
+        $this->actingAs($this->owner)->get('/pos/google/return?'.http_build_query(['error' => 'cancelled', 'state' => $this->press('drive')['state']]))->assertSessionHas('google_problem');
+    }
+
+    public function test_ads_sends_no_retired_developer_token_and_lets_the_owner_pick_a_listed_account(): void
+    {
+        $this->customers = ['customers/1112223334', 'customers/5556667778'];
+        $this->finish('ads', 'https://www.googleapis.com/auth/adwords')->assertRedirect('/pos/google?choose=ads');
+        $call = collect($this->sent)->first(fn ($r) => str_contains($r->url(), 'listAccessibleCustomers'));
+        $this->assertStringContainsString('/v25/', $call->url());
+        $this->assertFalse($call->hasHeader('developer-token'));
+        $this->get('/pos/google?choose=ads')->assertOk()->assertSee('Google Ads 555-666-7778');
+        $this->post('/pos/google/ads-account', ['account' => '9999999999'])->assertStatus(422);
+        $this->post('/pos/google/ads-account', ['account' => '5556667778'])->assertRedirect('/pos/google');
+        $this->assertSame('5556667778', DB::table('ra_marketing_connections')->where('ra_shop_id', $this->shop)->value('account_id'));
+        $this->actingAs($this->rival)->post('/pos/google/ads-account', ['account' => '5556667778'])->assertStatus(409);
+    }
+
+    public function test_disconnecting_one_service_does_not_cut_off_the_others(): void
+    {
+        $revokes = fn () => collect($this->sent)->filter(fn ($r) => str_contains($r->url(), '/revoke'))->count();
+        $this->finish('drive', 'https://www.googleapis.com/auth/drive.file');
+        $this->finish('business', 'https://www.googleapis.com/auth/business.manage')->assertRedirect(route('ra.seo.google'));
+        $this->post(route('ra.google-drive.disconnect'));
+        $this->assertSame(0, $revokes(), 'Google would drop Business Profile as well');
+        $this->assertFalse(RaGoogleConnect::status($this->shop)['drive']['connected']);
+        $this->post(route('ra.seo.google.disconnect'));
+        $this->assertSame(1, $revokes());
+    }
+}
