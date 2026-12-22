@@ -7,6 +7,7 @@ import * as api from './src/api';
 import { c, card, money } from './src/theme';
 import { Button, Eyebrow, Field, H1, H2, Muted, Notice, Pill, statusTone } from './src/ui';
 import StockScreen from './src/StockScreen';
+import PageHelpScreen, { PageHelpCard } from './src/PageHelpScreen';
 import SellScreen from './src/SellScreen';
 import PrintersScreen from './src/PrintersScreen';
 import * as push from './src/push';
@@ -127,6 +128,7 @@ function Main({ ctx, setCtx, onSignOut }) {
       <View style={{ flex: 1 }}>
         {openRepair ? <RepairDetail id={openRepair} onBack={() => setOpenRepair(null)} onError={handle} />
           : tab === 'home' ? <Home ctx={ctx} onError={handle} go={t => setTab(t)} />
+          : tab === 'pages' ? <PageHelpScreen onBack={() => setTab('home')} onError={handle} />
           : tab === 'repairs' ? <Repairs onOpen={setOpenRepair} onError={handle} />
           : tab === 'sell' ? <SellScreen onError={handle} canPrint={!!(ctx.app && ctx.app.printing)} canCard={!!(ctx.app && ctx.app.card_payments)} shopName={ctx.shop.name} />
           : tab === 'stock' ? <StockScreen onError={handle} canDamaged={ctx.features.includes('damaged-stock')} canPhoto={['owner', 'manager'].includes(ctx.user.role)} canPrint={!!(ctx.app && ctx.app.printing)} />
@@ -169,6 +171,7 @@ function Home({ ctx, onError, go }) {
     <ScrollView contentContainerStyle={{ padding: 13 }} refreshControl={<RefreshControl refreshing={busy} onRefresh={load} />}>
       <View style={{ paddingHorizontal: 5 }}><Eyebrow>Today</Eyebrow><H1>Hello, {ctx.user.name.split(' ')[0]}</H1></View>
       <Notice text={err && err.message} />
+      {ctx.app && ctx.app.page_help ? <PageHelpCard onOpen={() => go('pages')} /> : null}
       {data ? <>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {data.sales_today ? <Stat label="Sales today" value={data.sales_today.total_pence != null ? (showMoney ? money(data.sales_today.total_pence) : '£ •••') : String(data.sales_today.count)}

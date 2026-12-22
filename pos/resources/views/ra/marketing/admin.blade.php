@@ -5,6 +5,7 @@
 @php $gbp = fn($p) => '£'.number_format(((int) $p)/100, 2); @endphp
 <div class="page-head"><div><div class="eyebrow">SUPER ADMIN</div><h1>Marketing Studio</h1>
 <p class="muted">Set what each AI design costs Repair Access and what shops pay. Shops only see the shop price.</p></div></div>
+@if(\App\Services\RaPageHelp::enabled())<p><a class="btn light" href="{{ route('ra.admin.page_help') }}">Page help</a></p>@endif
 @if(\App\Services\RaMarketingPlans::plansOn())<p><a class="btn light" href="{{ route('ra.admin.marketing.plans') }}">Marketing plans</a></p>@endif
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif

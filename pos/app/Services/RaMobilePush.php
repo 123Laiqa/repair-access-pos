@@ -69,6 +69,12 @@ final class RaMobilePush
                     'body' => $o->name.' ordered £'.number_format($o->total_pence / 100, 2).'.', 'data' => ['trade_order_id' => (int) $o->id]];
             }
         }
+        if (RaPageHelp::enabled()) {
+            foreach (DB::table('ra_page_help_requests')->where('status', 'pending')->where('created_at', '>=', $since)->where('expires_at', '>', now())->limit(500)->get(['id', 'ra_shop_id', 'place', 'words']) as $q) {
+                $out[] = ['shop' => (int) $q->ra_shop_id, 'kind' => 'page_help', 'ref' => (string) $q->id, 'title' => 'Can we work on your '.RaPageHelp::PLACES[$q->place].'?',
+                    'body' => $q->words, 'data' => ['page_help_id' => (int) $q->id], 'roles' => ['owner']]; // only the owner can answer
+            }
+        }
         $done = DB::table('ra_mobile_push_log')->where('created_at', '>=', $since->copy()->subDay())->get(['ra_shop_id', 'kind', 'ref'])
             ->map(fn ($l) => $l->ra_shop_id.'|'.$l->kind.'|'.$l->ref)->flip();
         return array_values(array_filter($out, fn ($e) => !isset($done[$e['shop'].'|'.$e['kind'].'|'.$e['ref']])));
@@ -82,7 +88,7 @@ final class RaMobilePush
         foreach (self::pending() as $e) {
             if (!DB::table('ra_mobile_push_log')->insertOrIgnore(['ra_shop_id' => $e['shop'], 'kind' => $e['kind'], 'ref' => $e['ref'], 'created_at' => now(), 'updated_at' => now()])) continue;
             $tokens = DB::table('ra_mobile_push_tokens as t')->join('users as u', 'u.id', '=', 't.user_id')->where('t.ra_shop_id', $e['shop'])
-                ->where('u.ra_shop_id', $e['shop'])->where('u.ra_status', 'active')->whereIn('u.ra_role', self::ROLES)->whereNull('u.deleted_at')
+                ->where('u.ra_shop_id', $e['shop'])->where('u.ra_status', 'active')->whereIn('u.ra_role', $e['roles'] ?? self::ROLES)->whereNull('u.deleted_at')
                 ->pluck('t.token')->all();
             if (!$tokens) continue;
             $messages = array_map(fn ($t) => ['to' => $t, 'title' => $e['title'], 'body' => mb_substr($e['body'], 0, 178), 'data' => $e['data'] + ['kind' => $e['kind']], 'sound' => 'default', 'channelId' => 'shop-alerts', 'priority' => 'high'], $tokens);

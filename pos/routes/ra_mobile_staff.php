@@ -29,6 +29,9 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::get('/stock', [Api::class, 'stock'])->middleware('throttle:120,1')->name('stock');
     Route::get('/damaged-stock', [Api::class, 'damagedStock'])->middleware('throttle:120,1')->name('damaged_stock');
     Route::post('/damaged-stock', [Api::class, 'logDamagedStock'])->middleware('throttle:30,1')->name('damaged_stock_log');
+    Route::get('/page-help', [Api::class, 'pageHelp'])->middleware('throttle:120,1')->name('page_help');
+    Route::post('/page-help/always', [Api::class, 'pageHelpAlways'])->middleware('throttle:30,1')->name('page_help_always');
+    Route::post('/page-help/{id}', [Api::class, 'pageHelpAnswer'])->whereNumber('id')->middleware('throttle:30,1')->name('page_help_answer');
     Route::post('/sessions/{id}/revoke', [Api::class, 'revoke'])->whereNumber('id')->middleware('throttle:30,1')->name('revoke');
 });
 
