@@ -23,6 +23,7 @@
 #   mailsendtest  one test message from SPT's pos@ to itself, plus SPF/DKIM/DMARC records
 #   bridgecheck read-only: bridged shop websites whose .htaccess does not yet forward shop-paid.php (Stripe return)
 #   bridgepaid / bridgepaidundo  add shop-paid.php (or put the saved copy back) only for hosts in control file bridgepaid-hosts
+#   emaildesigncheck read-only: every email template rendered in every design for each shop (counts only, nothing sent)
 #   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
 #   mailcheck read-only: why SPT's pos@ mailbox is or is not working (switches, domains, requests, hosting)
 #   catdefaults / catdefaultsapply / catdefaultsundo  Series off for all shops, Brand first for SPT (preview, set, undo)
@@ -84,7 +85,7 @@ declare -A SWITCH_ALLOW=([RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|fal
   [RA_TRADE_TRACKING_ENABLED]='true|false' [RA_ACCESSORIES_THEME_ENABLED]='true|false' [RA_TRIAL_START_ON_DELIVERY]='true|false'
   [RA_EMAIL_PROVISIONING_ENABLED]='true|false' [RA_EMAIL_PROVISION_DRIVER]='whm|manual'
   [RA_EMAIL_INBOX_FIRST]='true|false' [RA_EMAIL_DEFAULT_POS_MAILBOX]='true|false' [RA_WEBSITE_ENQUIRIES_TO_MAILBOX]='true|false'
-  [RA_MARKETING_CHANNEL_CARDS]='true|false' [RA_MARKETING_PLANS_ENABLED]='true|false' [RA_MARKETING_STUDIO_CHAT]='true|false' [RA_MARKETING_GOOGLE_ADS_SAMPLE]='true|false' [RA_INVITE_BUTTONS]='true|false' [RA_WALLET_ENABLED]='true|false' [RA_FEATURES_CATALOGUE]='true|false' [RA_ADD_CARD_STEP]='true|false' [RA_EMAIL_DESIGNS]='true|false' [RA_EMAIL_DESIGNS_SENDING]='true|false' [RA_WOOCOMMERCE_ORDERS]='true|false' [RA_SQUARE_TERMINAL]='true|false' [RA_PAYPAL]='true|false' [RA_MAILCHIMP]='true|false' [RA_CALENDAR_TWO_WAY]='true|false' [RA_MICROSOFT_CALENDAR]='true|false' [RA_SHIPSTATION]='true|false' [RA_KLARNA]='true|false' [RA_CLEARPAY]='true|false' [RA_KLAVIYO]='true|false' [RA_TRUSTPILOT]='true|false' [RA_AIRCALL]='true|false' [RA_PARCEL2GO]='true|false' [RA_WOOCOMMERCE]='true|false' [RA_STRIPE_TERMINAL]='true|false'
+  [RA_MARKETING_CHANNEL_CARDS]='true|false' [RA_MARKETING_PLANS_ENABLED]='true|false' [RA_MARKETING_STUDIO_CHAT]='true|false' [RA_MARKETING_GOOGLE_ADS_SAMPLE]='true|false' [RA_INVITE_BUTTONS]='true|false' [RA_WALLET_ENABLED]='true|false' [RA_FEATURES_CATALOGUE]='true|false' [RA_ADD_CARD_STEP]='true|false' [RA_EMAIL_DESIGNS]='true|false' [RA_EMAIL_DESIGNS_SENDING]='true|false' [RA_EMAIL_TEMPLATE_DESIGNS]='true|false' [RA_EMAIL_TEMPLATE_DESIGNS_SENDING]='true|false' [RA_WOOCOMMERCE_ORDERS]='true|false' [RA_SQUARE_TERMINAL]='true|false' [RA_PAYPAL]='true|false' [RA_MAILCHIMP]='true|false' [RA_CALENDAR_TWO_WAY]='true|false' [RA_MICROSOFT_CALENDAR]='true|false' [RA_SHIPSTATION]='true|false' [RA_KLARNA]='true|false' [RA_CLEARPAY]='true|false' [RA_KLAVIYO]='true|false' [RA_TRUSTPILOT]='true|false' [RA_AIRCALL]='true|false' [RA_PARCEL2GO]='true|false' [RA_WOOCOMMERCE]='true|false' [RA_STRIPE_TERMINAL]='true|false'
   [RA_REPAIR_PRICE_GRID_ENABLED]='true|false' [RA_STOCK_WIZARD_ENABLED]='true|false'
   [RA_TRADE_WEBSITE_ENABLED]='true|false' [RA_TRADE_ACCOUNTS_ENABLED]='true|false' [RA_TRADE_PARTS_SECTION_ENABLED]='true|false' [RA_TRADE_WEBSITE_BULK_ENABLED]='true|false'
   [RA_SEO_SERVICE_PAGES_ENABLED]='true|false' [RA_INTEGRATIONS_DIRECTORY]='true|false'
@@ -461,6 +462,11 @@ bridgepaid|bridgepaidundo)
   echo "$HOSTS" | grep -Eq '^[a-z0-9.-]+(,[a-z0-9.-]+){0,49}$' || { echo "FAIL: bridgepaid-hosts must list host names; nothing changed"; exit 1; }
   FLAG=--apply; [ "$ACTION" = bridgepaidundo ] && FLAG=--undo
   (cd "$L" && "$PHP" artisan ra:bridge-paid $FLAG --hosts="$HOSTS" --no-ansi 2>&1 | tail -60)
+  ;;
+
+emaildesigncheck)
+  # Read-only: renders the Email Management templates in the designs, in memory. Prints shop ids and counts; sends nothing.
+  (cd "$L" && "$PHP" artisan ra:email-template-designs-check --no-ansi 2>&1 | tail -60)
   ;;
 
 *) echo "unknown action: $ACTION";;

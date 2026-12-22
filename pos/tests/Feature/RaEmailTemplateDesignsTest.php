@@ -146,4 +146,12 @@ class RaEmailTemplateDesignsTest extends TestCase
         $this->actingAs($this->s['a']['owner'])->get('/pos/settings/customer-emails/quote_ready')->assertOk()
             ->assertSee('class="ed-thumb"', false)->assertDontSee('&thumb=1', false);
     }
+
+    public function test_the_release_check_renders_every_shop_and_saves_nothing(): void
+    {
+        $this->artisan('ra:email-template-designs-check')->expectsOutputToContain('CHECK=not run')->assertSuccessful();
+        config(['ra_email_designs.library' => true]);
+        $this->artisan('ra:email-template-designs-check')->expectsOutputToContain('0 failed')->expectsOutputToContain('CHECK=ok')->assertSuccessful();
+        $this->assertSame(0, DB::table('ra_shop_email_settings')->count());
+    }
 }
