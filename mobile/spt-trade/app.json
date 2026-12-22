@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "SPT",
+    "slug": "spt-trade",
+    "scheme": "spt",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#ffffff" },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.spt.app", "infoPlist": { "ITSAppUsesNonExemptEncryption": false } },
+    "android": {
+      "package": "com.spt.app",
+      "adaptiveIcon": { "foregroundImage": "./assets/android-icon-foreground.png", "backgroundColor": "#ffffff" },
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"]
+    },
+    "web": { "favicon": "./assets/favicon.png" },
+    "plugins": ["expo-secure-store", ["@stripe/stripe-react-native", { "enableGooglePay": false }]],
+    "extra": { "api": "https://backend.sptmanchester.co.uk/api", "site": "https://sptmanchester.co.uk", "stripeKey": "" }
+  }
+}
