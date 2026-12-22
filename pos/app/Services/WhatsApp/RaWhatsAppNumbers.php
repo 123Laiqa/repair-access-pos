@@ -6,6 +6,7 @@ use App\Services\RaCustomerRecords;
 use App\Services\RaPlatformAccounts;
 use App\Services\RaResell;
 use App\Services\RaSms;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -16,9 +17,8 @@ use Illuminate\Validation\ValidationException;
  * One-go list 4 (19 Dec call): WhatsApp from each shop's own number.
  *
  * The shop connects its number through Meta's embedded sign-up, run by Repair Access's Tech Provider app (Super Admin →
- * Accounts and resell → Meta). Messages are paid by Repair Access and resold, so each message counts against the
- * shop's monthly WhatsApp limit (RaResell 'whatsapp'): a warning at 80%, and sending pauses at the limit until next
- * month or a higher limit. Customer replies arrive in the POS WhatsApp inbox, and staff can answer within Meta's
+ * Accounts and resell → Meta), so it needs no developer account of its own. Meta charges the shop's own card for its
+ * number (config own_number_paid_by); the older "resold" way, with a monthly limit, needs a Solution Partner credit line. Customer replies arrive in the POS WhatsApp inbox, and staff can answer within Meta's
  * 24-hour reply window.
  */
 final class RaWhatsAppNumbers
@@ -41,40 +41,121 @@ final class RaWhatsAppNumbers
         $app = RaPlatformAccounts::get('meta', 'app_id');
         $cfg = RaPlatformAccounts::get('meta', 'embedded_signup_config_id');
         // Coexistence lets a shop keep using the WhatsApp Business app on its phone with the same number.
-        return $app && $cfg ? ['app_id' => $app, 'config_id' => $cfg, 'graph_version' => (string) config('ra_whatsapp.meta.graph_version', 'v21.0'),
+        return $app && $cfg ? ['app_id' => $app, 'config_id' => $cfg, 'graph_version' => (string) config('ra_whatsapp.meta.graph_version', 'v24.0'),
             'feature_type' => config('ra_whatsapp.coexistence') ? 'whatsapp_business_app_onboarding' : null] : null;
     }
 
-    /** Finish embedded sign-up: swap Meta's one-time code for the shop's token, read the number and subscribe for replies. */
-    public static function connect(int $shop, int $actor, string $code, string $wabaId, string $phoneNumberId): object
+    public static function shopPays(): bool
+    {
+        return config('ra_whatsapp.own_number_paid_by') !== 'resold';
+    }
+
+    private static function graph(): string
+    {
+        return 'https://graph.facebook.com/'.config('ra_whatsapp.meta.graph_version', 'v24.0');
+    }
+
+    /**
+     * Finish embedded sign-up: swap Meta's one-time code (valid about 30 seconds) for the shop's token, check the number really
+     * is in the account that was shared, switch it on, subscribe for replies and ask for the message templates.
+     * $onPhoneApp: the shop keeps this number on the WhatsApp Business app, so it must not be registered again.
+     */
+    public static function connect(int $shop, int $actor, string $code, string $wabaId, string $phoneNumberId, bool $onPhoneApp = false): object
     {
         abort_unless(self::enabled(), 404);
-        if (!preg_match('/^\d{5,30}$/', $wabaId) || !preg_match('/^\d{5,30}$/', $phoneNumberId)) {
-            throw ValidationException::withMessages(['whatsapp' => 'Meta did not return your WhatsApp number. Please try again.']);
-        }
+        $stop = fn (string $m) => throw ValidationException::withMessages(['whatsapp' => $m]);
+        if (!preg_match('/^\d{5,30}$/', $wabaId) || !preg_match('/^(\d{5,30})?$/', $phoneNumberId)) $stop('Meta did not return your WhatsApp number. Please try again.');
         $appId = RaPlatformAccounts::get('meta', 'app_id');
         $secret = RaPlatformAccounts::get('meta', 'app_secret');
-        if (!$appId || !$secret) throw ValidationException::withMessages(['whatsapp' => 'WhatsApp connection is not set up on Repair Access yet.']);
-        if (DB::table('ra_whatsapp_numbers')->where('phone_number_id', $phoneNumberId)->where('ra_shop_id', '!=', $shop)->exists()) {
-            throw ValidationException::withMessages(['whatsapp' => 'This WhatsApp number is already connected to another shop.']);
+        if (!$appId || !$secret) $stop('WhatsApp connection is not set up on Repair Access yet.');
+        $g = self::graph();
+        try {
+            $tok = Http::timeout(15)->acceptJson()->get($g.'/oauth/access_token', ['client_id' => $appId, 'client_secret' => $secret, 'code' => $code]);
+            $token = $tok->json('access_token');
+            if (!$tok->successful() || !is_string($token)) $stop('Meta did not accept the sign-up. Please try again.');
+            $api = fn () => Http::timeout(15)->withToken($token)->acceptJson();
+            // Never trust the numbers the browser sent: only a number this token can see in this account is accepted.
+            $numbers = collect((array) $api()->get("$g/$wabaId/phone_numbers", ['fields' => 'id,display_phone_number'])->json('data'));
+            $num = $phoneNumberId !== '' ? $numbers->firstWhere('id', $phoneNumberId) : ($numbers->count() === 1 ? $numbers->first() : null);
+            if (!$num) $stop('We could not find that number in your WhatsApp account. Please connect again and choose one number.');
+            $phoneNumberId = (string) $num['id'];
+            if (DB::table('ra_whatsapp_numbers')->where('phone_number_id', $phoneNumberId)->where('ra_shop_id', '!=', $shop)->exists()) $stop('This WhatsApp number is already connected to another shop.');
+            $pin = null;
+            if (!$onPhoneApp) {
+                $pin = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+                $reg = $api()->post("$g/$phoneNumberId/register", ['messaging_product' => 'whatsapp', 'pin' => $pin]);
+                if (!$reg->successful()) $stop('Meta could not switch this number on: '.mb_substr((string) ($reg->json('error.error_user_msg') ?? $reg->json('error.message')), 0, 200).' If the number has a WhatsApp two-step PIN, turn the PIN off and connect again.');
+            }
+            if (!$api()->post("$g/$wabaId/subscribed_apps")->successful()) $stop('Meta would not send us your customers\' messages. Please connect again.');
+        } catch (ConnectionException) {
+            $stop('Meta did not answer. Please connect again.');
         }
-        $g = 'https://graph.facebook.com/'.config('ra_whatsapp.meta.graph_version', 'v21.0');
-        $tok = Http::timeout(15)->acceptJson()->get($g.'/oauth/access_token', ['client_id' => $appId, 'client_secret' => $secret, 'code' => $code]);
-        $token = $tok->json('access_token');
-        if (!$tok->successful() || !is_string($token)) throw ValidationException::withMessages(['whatsapp' => 'Meta did not accept the sign-up. Please try again.']);
-        $num = Http::timeout(15)->withToken($token)->acceptJson()->get($g.'/'.$phoneNumberId, ['fields' => 'display_phone_number']);
-        Http::timeout(15)->withToken($token)->acceptJson()->post($g.'/'.$wabaId.'/subscribed_apps');
         DB::table('ra_whatsapp_numbers')->updateOrInsert(['ra_shop_id' => $shop], ['waba_id' => $wabaId, 'phone_number_id' => $phoneNumberId,
-            'display_phone' => mb_substr((string) $num->json('display_phone_number'), 0, 40) ?: null, 'status' => 'connected',
-            'token_encrypted' => Crypt::encryptString($token), 'connected_by' => $actor, 'updated_at' => now(), 'created_at' => now()]);
-        self::audit($shop, $actor, 'whatsapp.number_connected', ['phone_number_id' => $phoneNumberId]);
+            'display_phone' => mb_substr((string) ($num['display_phone_number'] ?? ''), 0, 40) ?: null, 'status' => 'connected',
+            'token_encrypted' => Crypt::encryptString($token), 'pin_encrypted' => $pin ? Crypt::encryptString($pin) : null, 'templates' => null, 'templates_checked_at' => null,
+            'connected_by' => $actor, 'updated_at' => now(), 'created_at' => now()]);
+        self::audit($shop, $actor, 'whatsapp.number_connected', ['phone_number_id' => $phoneNumberId, 'keeps_phone_app' => $onPhoneApp]);
+        self::templates($shop);
         return self::number($shop);
     }
 
     public static function disconnect(int $shop, int $actor): void
     {
-        DB::table('ra_whatsapp_numbers')->where('ra_shop_id', $shop)->update(['status' => 'disconnected', 'token_encrypted' => null, 'updated_at' => now()]);
+        $n = self::number($shop);
+        if ($n && $n->token_encrypted && config('ra_whatsapp.provider') === 'meta') {
+            try { Http::timeout(10)->withToken(Crypt::decryptString($n->token_encrypted))->delete(self::graph().'/'.$n->waba_id.'/subscribed_apps'); } catch (\Throwable) {} // messages are dropped below either way
+        }
+        DB::table('ra_whatsapp_numbers')->where('ra_shop_id', $shop)->update(['status' => 'disconnected', 'token_encrypted' => null, 'pin_encrypted' => null, 'templates' => null, 'updated_at' => now()]);
         self::audit($shop, $actor, 'whatsapp.number_disconnected', []);
+    }
+
+    /** The two messages Meta must approve in each shop's own account before they can be sent. Placeholders match RaWhatsApp::values and the offer sender. */
+    private static function wanted(): array
+    {
+        $w = [(string) config('ra_whatsapp.meta.template') => ['UTILITY', "Hello from {{1}}. Your {{2}} repair ({{3}}) is now {{4}}.\n\n{{5}}\n\nReply STOP to stop repair updates.",
+            ['Example Phone Shop', 'iPhone 13', 'RA-R123', 'ready to collect', 'Track it: https://example.com/track']]];
+        if (config('ra_whatsapp.promos')) $w[(string) config('ra_whatsapp.promo_template')] = ['MARKETING', "An offer from {{1}}: {{2}}\n\nTo stop offers: {{3}}\n\nThank you.",
+            ['Example Phone Shop', '10% off screen protectors this week', 'https://example.com/stop']];
+        return $w;
+    }
+
+    /** Asks Meta which templates are approved and creates any that are missing. Returns [name => status]. */
+    public static function templates(int $shop): array
+    {
+        $n = self::number($shop);
+        if (!$n || !$n->token_encrypted) return [];
+        $state = json_decode((string) $n->templates, true) ?: [];
+        try {
+            $api = fn () => Http::timeout(15)->withToken(Crypt::decryptString($n->token_encrypted))->acceptJson();
+            $url = self::graph().'/'.$n->waba_id.'/message_templates';
+            $lang = (string) config('ra_whatsapp.meta.language', 'en_GB');
+            foreach (self::wanted() as $name => [$category, $text, $example]) {
+                $r = $api()->get($url, ['name' => $name, 'fields' => 'name,status,language', 'limit' => 50]);
+                if (!$r->successful()) continue;
+                $has = collect((array) $r->json('data'))->first(fn ($t) => ($t['name'] ?? '') === $name && ($t['language'] ?? '') === $lang);
+                if (!$has) {
+                    $c = $api()->post($url, ['name' => $name, 'language' => $lang, 'category' => $category, 'components' => [['type' => 'BODY', 'text' => $text, 'example' => ['body_text' => [$example]]]]]);
+                    $has = $c->successful() ? ['status' => $c->json('status') ?? 'PENDING'] : ['status' => 'NOT_CREATED'];
+                }
+                $state[$name] = (string) ($has['status'] ?? 'PENDING');
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        DB::table('ra_whatsapp_numbers')->where('id', $n->id)->update(['templates' => json_encode($state), 'templates_checked_at' => now()]);
+        return $state;
+    }
+
+    public static function templateReady(int $shop, string $name): bool
+    {
+        if (config('ra_whatsapp.provider') !== 'meta') return true; // the test sender has no templates to approve
+        return (json_decode((string) (self::number($shop)?->templates), true)[$name] ?? '') === 'APPROVED';
+    }
+
+    /** For repair updates: the shop's own number once its update message is approved; until then the shared number is used. */
+    public static function updateSender(int $shop): ?WhatsAppSender
+    {
+        return self::templateReady($shop, (string) config('ra_whatsapp.meta.template')) ? self::senderFor($shop) : null;
     }
 
     /** The shop's own sender, or null when it has no connected number (repair updates then use Repair Access's number). */
@@ -94,6 +175,7 @@ final class RaWhatsAppNumbers
      */
     public static function take(int $shop): ?string
     {
+        if (self::shopPays()) return null; // Meta charges the shop's own card and applies the shop's own limits
         $r = RaResell::consume($shop, 'whatsapp', 1);
         if (!$r['ok']) return $r['reason'] === 'cap' ? 'This month\'s WhatsApp limit is reached.' : 'WhatsApp messages are not switched on for this shop.';
         if (!empty($r['first_warning'])) self::audit($shop, null, 'whatsapp.limit_warning', ['used' => $r['used'], 'cap' => $r['cap']]);
@@ -103,6 +185,12 @@ final class RaWhatsAppNumbers
     /** This month's use, for the inbox banner. */
     public static function usage(int $shop): ?array
     {
+        if (self::shopPays()) {
+            // Replies typed in the POS this month. Offers are saved here too, but Meta counts those separately.
+            $used = DB::table('ra_whatsapp_messages')->where('ra_shop_id', $shop)->where('direction', 'out')->where('status', 'sent')->whereNotNull('sent_by')
+                ->where('body', 'not like', '%(Offer. Stop offers: %')->where('created_at', '>=', now()->startOfMonth())->count();
+            return ['free' => (int) config('ra_whatsapp.free_replies'), 'replies' => $used, 'warn' => false, 'paused' => false, 'cap' => 0];
+        }
         $s = RaResell::forShop($shop)['whatsapp'] ?? null;
         if (!$s) return null;
         $pct = $s['cap'] > 0 ? intdiv($s['used'] * 100, $s['cap']) : 100;
@@ -113,17 +201,28 @@ final class RaWhatsAppNumbers
     /** A customer's message from Meta's webhook, filed in the right shop's inbox. Repeats are ignored. */
     public static function receive(array $value, array $m): void
     {
-        if (!self::enabled() || ($m['type'] ?? '') !== 'text' || !is_string($m['id'] ?? null)) return;
+        if (!self::enabled() || !is_string($m['id'] ?? null) || in_array($m['type'] ?? '', ['', 'reaction', 'system', 'unsupported'], true)) return;
         $phone = RaSms::e164('+'.preg_replace('/\D/', '', (string) ($m['from'] ?? '')));
         if (!$phone) return;
         $pid = (string) ($value['metadata']['phone_number_id'] ?? '');
-        $shop = DB::table('ra_whatsapp_numbers')->where('phone_number_id', $pid)->value('ra_shop_id');
+        $own = DB::table('ra_whatsapp_numbers')->where('phone_number_id', $pid)->first(['ra_shop_id', 'status']);
+        if ($own && $own->status !== 'connected') return; // the shop disconnected: its messages are no longer ours to keep
+        $shop = $own?->ra_shop_id;
         // A reply to Repair Access's shared number goes to the shop that last messaged this customer.
         $shop ??= DB::table('ra_sms_outbox')->where('to_e164', $phone)->where('channel', 'whatsapp')->orderByDesc('id')->value('ra_shop_id');
         if (!$shop) return;
         DB::table('ra_whatsapp_messages')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_customer_id' => self::customer((int) $shop, $phone),
-            'phone_e164' => $phone, 'direction' => 'in', 'body' => mb_substr((string) ($m['text']['body'] ?? ''), 0, 4096),
+            'phone_e164' => $phone, 'direction' => 'in', 'body' => mb_substr(self::text($m), 0, 4096),
             'wa_message_id' => $m['id'], 'status' => 'received', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** What staff see. Files are not downloaded, but staff must know one arrived. */
+    private static function text(array $m): string
+    {
+        $type = (string) $m['type'];
+        $said = (string) ($m['text']['body'] ?? $m['button']['text'] ?? $m['interactive']['button_reply']['title'] ?? $m['interactive']['list_reply']['title'] ?? $m[$type]['caption'] ?? '');
+        $names = ['image' => 'Photo', 'video' => 'Video', 'audio' => 'Voice message', 'document' => 'File', 'sticker' => 'Sticker', 'location' => 'Location', 'contacts' => 'Contact card'];
+        return isset($names[$type]) ? trim('['.$names[$type].' received. It can\'t be opened in the POS.] '.$said) : ($said !== '' ? $said : '[Message received. It can\'t be shown in the POS.]');
     }
 
     /** Staff reply from the inbox, inside Meta's 24-hour window, counted against the monthly limit. */
@@ -206,7 +305,7 @@ final class RaWhatsAppNumbers
     {
         if (!self::enabled() || !config('ra_whatsapp.coexistence') || !is_string($m['id'] ?? null)) return;
         $pid = (string) ($value['metadata']['phone_number_id'] ?? '');
-        $shop = DB::table('ra_whatsapp_numbers')->where('phone_number_id', $pid)->value('ra_shop_id');
+        $shop = DB::table('ra_whatsapp_numbers')->where('phone_number_id', $pid)->where('status', 'connected')->value('ra_shop_id');
         $phone = RaSms::e164('+'.preg_replace('/\D/', '', (string) ($m['to'] ?? '')));
         if (!$shop || !$phone) return;
         $body = (string) ($m['text']['body'] ?? '['.($m['type'] ?? 'message').' sent from the WhatsApp Business app]');
