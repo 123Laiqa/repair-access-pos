@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\BusinessEmail\EmailTemplateCatalogue as Catalogue;
+use App\Services\Email\RaEmailDesigns as Designs;
 use App\Services\RaBusinessEmail;
 use App\Services\RaEmailAutoReplies;
 use App\Services\RaEmailManagement;
@@ -44,7 +45,31 @@ final class RaEmailManagementController extends Controller
         $q = (string) $r->query('q', '');
         $cat = array_key_exists((string) $r->query('category'), Catalogue::CATEGORIES) ? (string) $r->query('category') : '';
         return view('ra.business_email.templates', ['list' => $this->templates->list((int) $u->ra_shop_id, $q, $cat), 'q' => $q, 'category' => $cat,
-            'defaults' => RaEmailTemplates::defaults((int) $u->ra_shop_id)]);
+            'defaults' => RaEmailTemplates::defaults((int) $u->ra_shop_id)] + $this->designChoice($r, (int) $u->ra_shop_id));
+    }
+
+    /**
+     * RA_EMAIL_TEMPLATE_DESIGNS: the shop's saved design for the library, and the design being looked at (?design=, preview only).
+     * @return array{designsOn:bool, designs:array, savedDesign:?string, design:?string}
+     */
+    private function designChoice(Request $r, int $shop): array
+    {
+        if (!Designs::libraryOn()) return ['designsOn' => false, 'designs' => [], 'savedDesign' => null, 'design' => null];
+        $saved = Designs::librarySetting($shop)['design'];
+        $want = (string) $r->query('design', '');
+        return ['designsOn' => true, 'designs' => Designs::available(), 'savedDesign' => $saved,
+            'design' => isset(Designs::available()[$want]) ? $want : $saved];
+    }
+
+    /** Save the design every library template is shown and sent in (owners and managers). */
+    public function saveDesign(Request $r)
+    {
+        abort_unless(Designs::libraryOn(), 404);
+        $u = $this->manager($r);
+        $d = $r->validate(['design' => 'required|string|max:10']);
+        Designs::saveLibrary((int) $u->ra_shop_id, (int) $u->id, $d['design']);
+        return redirect()->route('ra.email.templates', array_filter(['category' => (string) $r->input('category', ''), 'q' => (string) $r->input('q', '')]))
+            ->with('message', 'Your templates now use the '.Designs::DESIGNS[$d['design']].' design.');
     }
 
     public function preview(Request $r)
@@ -54,9 +79,10 @@ final class RaEmailManagementController extends Controller
         $t = $this->templates->find((int) $u->ra_shop_id, $ref);
         $values = Catalogue::samples();
         $shopValues = array_filter(RaEmailTemplates::shopValues((int) $u->ra_shop_id), fn ($v) => $v !== '');
-        $out = RaEmailTemplates::render($t, $shopValues + $values, 'blank', $shopValues['shop_name'] ?? '');
+        $choice = $this->designChoice($r, (int) $u->ra_shop_id);
+        $out = RaEmailTemplates::render($t, $shopValues + $values, 'blank', $shopValues['shop_name'] ?? '', (int) $u->ra_shop_id, $choice['design'], true);
         return view('ra.business_email.template_preview', ['t' => $t, 'out' => $out, 'token' => $this->templates->previewToken($u, $ref),
-            'events' => Catalogue::EVENTS, 'boxes' => $this->mail->mailboxesFor($u)->where('status', 'connected'), 'placeholders' => Catalogue::PLACEHOLDERS]);
+            'events' => Catalogue::EVENTS, 'boxes' => $this->mail->mailboxesFor($u)->where('status', 'connected'), 'placeholders' => Catalogue::PLACEHOLDERS] + $choice);
     }
 
     /** The preview frame: the rendered HTML of a template with sample data, sandboxed so nothing in it can run. */
@@ -65,7 +91,8 @@ final class RaEmailManagementController extends Controller
         $u = $this->manager($r);
         $t = $this->templates->find((int) $u->ra_shop_id, (string) $r->query('ref', ''));
         $shopValues = array_filter(RaEmailTemplates::shopValues((int) $u->ra_shop_id), fn ($v) => $v !== '');
-        $html = RaEmailTemplates::render($t, $shopValues + Catalogue::samples(), 'blank', $shopValues['shop_name'] ?? '')['html'];
+        $choice = $this->designChoice($r, (int) $u->ra_shop_id);
+        $html = RaEmailTemplates::render($t, $shopValues + Catalogue::samples(), 'blank', $shopValues['shop_name'] ?? '', (int) $u->ra_shop_id, $choice['design'], true)['html'];
         return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'no-store',
             'Content-Security-Policy' => "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; sandbox"]);
     }

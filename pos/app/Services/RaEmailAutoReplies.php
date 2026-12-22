@@ -177,7 +177,7 @@ final class RaEmailAutoReplies
             $t = $this->templates->find((int) $r->ra_shop_id, $r->template_ref);
             $values = RaEmailTemplates::shopValues((int) $r->ra_shop_id) + ['customer_name' => trim($name) !== '' ? trim($name) : 'there',
                 'signature' => trim(($mb->display_name ?: '')."\n".RaEmailTemplates::shopValues((int) $r->ra_shop_id)['shop_name'])];
-            $out = RaEmailTemplates::render($t, $values);
+            $out = RaEmailTemplates::render($t, $values, 'blank', '', (int) $r->ra_shop_id);
             $logId = DB::table('ra_email_auto_reply_log')->insertGetId($base + ['status' => $dry ? 'would_send' : 'sending', 'subject' => mb_substr($out['subject'], 0, 250)]);
         } catch (\Illuminate\Database\QueryException) {
             return null; // another run logged this message first
