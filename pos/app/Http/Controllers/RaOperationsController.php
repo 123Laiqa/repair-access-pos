@@ -427,7 +427,7 @@ class RaOperationsController extends Controller
         // Trade POS price lists: shown for new counter sales only (a linked replacement keeps its own pricing).
         $priceLists=(!$exchangeContext && \App\Services\RaPriceLists::available()) ? \App\Services\RaPriceLists::lists($shopId) : collect();
         $canChooseList=in_array($request->user()->ra_role,\App\Services\RaPriceLists::MANAGERS,true);
-        return view('ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers','draft','openDrafts','priceLists','canChooseList'));
+        return view(config('ra_layouts.simple_checkout') && !$exchangeContext ? 'ra.operations.checkout_simple' : 'ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers','draft','openDrafts','priceLists','canChooseList'));
     }
 
     public function completeSale(Request $request)
