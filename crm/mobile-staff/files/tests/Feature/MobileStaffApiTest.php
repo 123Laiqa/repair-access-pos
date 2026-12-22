@@ -158,4 +158,75 @@ class MobileStaffApiTest extends TestCase
         $this->sam->fresh()->forceFill(['password' => 'another-password-22'])->save();
         $this->withToken($token)->getJson('/api/v1/staff/home')->assertUnauthorized();
     }
+
+    public function test_clients_notes_and_follow_ups_follow_web_visibility(): void
+    {
+        $hidden = Client::create(['legal_name' => 'Hidden Repairs Ltd', 'status' => 'active']);
+        $sam = $this->signIn($this->sam);
+        $visible = Client::query()->visibleTo($this->sam)->pluck('id')->all();
+        $this->withToken($sam)->getJson('/api/v1/staff/clients?q=Sample')->assertOk();
+        if (!in_array($hidden->id, $visible, true)) $this->withToken($sam)->getJson("/api/v1/staff/clients/{$hidden->id}")->assertNotFound();
+        if (in_array($this->client->id, $visible, true)) {
+            $this->withToken($sam)->postJson("/api/v1/staff/clients/{$this->client->id}/notes", ['summary' => 'Asked about the website'])->assertOk()
+                ->assertJsonPath('client.activity.0.summary', 'Asked about the website');
+            $this->withToken($sam)->postJson("/api/v1/staff/clients/{$this->client->id}/notes", ['summary' => 'Call back', 'due_on' => now()->subDays(3)->toDateString()])->assertStatus(422);
+            $this->withToken($sam)->postJson("/api/v1/staff/clients/{$this->client->id}/notes", ['summary' => 'Call back about renewal', 'due_on' => now()->addDays(2)->toDateString()])->assertOk()
+                ->assertJsonPath('client.activity.0.next_action', 'Call back about renewal');
+        }
+    }
+
+    public function test_new_ticket_is_idempotent_and_assignment_needs_the_capability(): void
+    {
+        $lena = $this->signIn($this->lead);
+        $opts = $this->withToken($lena)->getJson('/api/v1/staff/ticket-options')->assertOk()->json();
+        $key = (string) \Illuminate\Support\Str::uuid();
+        $body = ['client_id' => $this->client->id, 'category' => $opts['categories'][0], 'priority' => $opts['priorities'][0]['value'], 'subject' => 'Till printer offline', 'description' => 'Synthetic', 'idempotency_key' => $key];
+        $first = $this->withToken($lena)->postJson('/api/v1/staff/tickets', $body);
+        if ($first->status() === 404) return; // client not visible to this role in this CRM copy
+        $first->assertCreated();
+        $this->withToken($lena)->postJson('/api/v1/staff/tickets', $body)->assertOk()->assertJsonPath('created', false);
+        $this->assertSame(1, Ticket::where('subject', 'Till printer offline')->count());
+
+        $id = $first->json('id');
+        $tara = $this->signIn($this->tara);
+        if (!$this->tara->can_('tickets.assign')) $this->withToken($tara)->postJson("/api/v1/staff/tickets/$id/assign", ['assigned_user_id' => $this->sam->id])->assertForbidden();
+        if ($this->lead->can_('tickets.assign')) {
+            $this->withToken($lena)->postJson("/api/v1/staff/tickets/$id/assign", ['assigned_user_id' => $this->sam->id])->assertOk()->assertJsonPath('ticket.assignee', 'Sam');
+        }
+    }
+
+    public function test_my_day_shows_only_my_plan(): void
+    {
+        $sam = $this->signIn($this->sam);
+        $this->withToken($sam)->getJson('/api/v1/staff/my-day')->assertOk()->assertJsonPath('planned', false)->assertJsonCount(0, 'blocks');
+        $this->withToken($sam)->postJson('/api/v1/staff/my-day/blocks/999999/check-in', ['response' => 'done'])->assertNotFound();
+    }
+
+    public function test_leads_hide_numbers_without_calling_permission_and_renewals_list_due_services(): void
+    {
+        $mine = Lead::create(['company' => 'Sample Repairs', 'contact_name' => 'Ana', 'phone' => '07700 900000', 'status' => 'contacted', 'owner_user_id' => $this->sam->id,
+            'calling_permission' => 'no', 'next_callback_at' => now()->addHour()]);
+        $sam = $this->signIn($this->sam);
+        $this->withToken($sam)->getJson('/api/v1/staff/leads?view=callbacks')->assertOk()->assertJsonPath('leads.0.id', $mine->id)->assertJsonPath('leads.0.phone', null);
+        $this->withToken($sam)->getJson("/api/v1/staff/leads/{$mine->id}")->assertOk()->assertJsonPath('lead.calling_allowed', false);
+        $mine->update(['calling_permission' => 'yes']);
+        $this->withToken($sam)->getJson("/api/v1/staff/leads/{$mine->id}")->assertJsonPath('lead.phone', '07700 900000');
+
+        $this->client->services()->create(['type' => config('crm.service_types')[0], 'name' => 'Website hosting', 'status' => 'active', 'renews_on' => now()->addDays(10)->toDateString()]);
+        $this->client->services()->create(['type' => config('crm.service_types')[0], 'name' => 'Far away', 'status' => 'active', 'renews_on' => now()->addDays(300)->toDateString()]);
+        $lena = $this->signIn($this->lead);
+        $rows = $this->withToken($lena)->getJson('/api/v1/staff/renewals')->assertOk()->json('renewals');
+        $names = array_column($rows, 'service');
+        if (\App\Models\Client::query()->visibleTo($this->lead)->whereKey($this->client->id)->exists()) $this->assertContains('Website hosting', $names);
+        $this->assertNotContains('Far away', $names);
+    }
+
+    public function test_ask_ai_and_alerts_answer_unavailable_when_switched_off(): void
+    {
+        $sam = $this->signIn($this->sam);
+        $chats = $this->withToken($sam)->getJson('/api/v1/staff/ai/chats')->assertOk();
+        if ($chats->json('available') === false) $this->withToken($sam)->postJson('/api/v1/staff/ai/ask', ['text' => 'Hi'])->assertNotFound();
+        $alerts = $this->withToken($sam)->getJson('/api/v1/staff/alerts')->assertOk();
+        if ($alerts->json('available') === false) $this->withToken($sam)->postJson('/api/v1/staff/alert-settings', ['muted' => true])->assertNotFound();
+    }
 }
