@@ -2,7 +2,7 @@
   "expo": {
     "name": "Repair Access Staff",
     "slug": "repair-access-staff",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -84,7 +84,7 @@
       ]
     ],
     "extra": {
-      "serverUrl": ""
+      "serverUrl": "https://pos.phonelabsburnley.co.uk"
     }
   }
 }

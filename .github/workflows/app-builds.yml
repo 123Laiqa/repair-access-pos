@@ -4,8 +4,9 @@
 # GitHub > Settings > Secrets and variables > Actions; without them each job still builds an unsigned/test build.
 #
 #   Android (no account needed): APK signed with the build's own test key, installable on any Android phone.
-#     Optional, for a Play-ready signed build later: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-#     ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+#     Google Play file (.aab): tick android_store. It needs the upload key: ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD
+#     (ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD only if they differ from "upload" and the same password). Without the key the
+#     file is named NOT-FOR-PLAY and only proves that the build works. Nothing is uploaded to Play.
 #   iPhone (needs the Apple Developer Program): without secrets, a simulator build only (proves it compiles).
 #     With APPLE_TEAM_ID, IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD, IOS_PROVISION_PROFILE_BASE64: a signed .ipa.
 #   Windows desktop till: unsigned test installer and zip (x64). Windows warns before opening it until a certificate is bought.
@@ -25,6 +26,10 @@ on:
         description: Android test APK
         type: boolean
         default: true
+      android_store:
+        description: Android file for Google Play (.aab)
+        type: boolean
+        default: false
       ios:
         description: iPhone build (simulator only until Apple signing secrets exist)
         type: boolean
@@ -52,7 +57,7 @@ concurrency:
 
 jobs:
   android:
-    if: ${{ inputs.android }}
+    if: ${{ inputs.android || inputs.android_store }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     defaults:
@@ -72,6 +77,8 @@ jobs:
       - run: npm ci
       - name: Generate the Android project
         run: |
+          # Google Play wants a higher number for every upload: the run number only goes up.
+          jq --argjson n "$GITHUB_RUN_NUMBER" '.expo.android.versionCode = $n' app.json > app.tmp && mv app.tmp app.json
           CI=1 npx expo prebuild --platform android --no-install
           # The card-reader library (Stripe Terminal) needs Android 8.0 or newer (API 26).
           grep -q '^android.minSdkVersion=' android/gradle.properties \
@@ -82,8 +89,8 @@ jobs:
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KS" ]; then echo "No upload key: the APK is signed with this build's test key (fine for installing on your own phone)."; exit 0; fi
           echo "$KS" | base64 -d > android/app/upload.keystore
@@ -101,20 +108,49 @@ jobs:
           }
           GRADLE
           echo "UPLOAD_SIGNED=1" >> "$GITHUB_ENV"
-      - name: Build the APK
+      - name: Build the Google Play file
+        if: ${{ inputs.android_store }}
         working-directory: mobile/${{ inputs.app }}/android
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+          mkdir -p "$GITHUB_WORKSPACE/play"
+          V=$(jq -r .expo.version ../app.json); OUT="$GITHUB_WORKSPACE/play/${{ inputs.app }}-$V-$GITHUB_RUN_NUMBER"
+          [ "$UPLOAD_SIGNED" = 1 ] && OUT="$OUT.aab" || OUT="$OUT-NOT-FOR-PLAY.aab"
+          cp app/build/outputs/bundle/release/app-release.aab "$OUT"
+          # What Google Play will see: signer, target version and permissions.
+          { echo "file: $(basename "$OUT") ($(du -h "$OUT" | cut -f1))"
+            keytool -printcert -jarfile "$OUT" | grep -E "Owner|SHA256:|until"
+            M=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | grep -E 'merged_manifest/|bundle_manifest/' | head -1)
+            grep -oE 'package="[^"]*"|android:(versionCode|versionName|minSdkVersion|targetSdkVersion)="[^"]*"' "$M" | sort -u
+            grep -oE '<uses-(permission|feature)[^>]*' "$M" | tr -s ' \n' ' '; echo; grep -A3 '<uses-feature' "$M"
+          } | tee "$GITHUB_WORKSPACE/play/what-is-inside.txt"
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.android_store }}
+        with:
+          name: google-play-${{ inputs.app }}
+          path: play/*
+          retention-days: 14
+      - name: Build the APK
+        if: ${{ inputs.android }}
+        working-directory: mobile/${{ inputs.app }}/android
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         # Release lint ran the runner out of memory (Java heap space); the APK does not need it.
         run: ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
       - name: Name the APK
+        if: ${{ inputs.android }}
         run: |
           V=$(node -p "require('./app.json').expo.version")
           mkdir -p ../../out && cp android/app/build/outputs/apk/release/app-release.apk "../../out/repair-access-${{ inputs.app }}-$V-${{ github.run_number }}-TEST.apk"
           ls -la ../../out
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.android }}
         with:
           name: android-${{ inputs.app }}-apk
           path: out/*.apk

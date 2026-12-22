@@ -1,6 +1,6 @@
 {
   "name": "repair-access-staff",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.19",
@@ -29,5 +29,5 @@
     "export:web": "expo export --platform web"
   },
   "private": true,
-  "description": "Repair Access POS staff app (internal pilot, not for public distribution)"
+  "description": "Repair Access POS app for shop owners and staff"
 }
