@@ -39,7 +39,7 @@ class RaLegalController extends Controller
 
     public function privacy()
     {
-        return view('ra.site.legal.privacy', $this->data());
+        return view('ra.site.legal.privacy', array_merge($this->data(), config('ra_mobile_staff.privacy_section') ? ['updated' => '22 December 2026'] : []));
     }
 
     private function admin(Request $r): int

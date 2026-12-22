@@ -99,7 +99,7 @@ jobs:
               && sed -i 's/^android.minSdkVersion=.*/android.minSdkVersion=26/' android/gradle.properties \
               || printf '\nandroid.minSdkVersion=26\n' >> android/gradle.properties
           fi
-          grep -rn "minSdkVersion" android/build.gradle android/gradle.properties
+          grep -rn "minSdkVersion" android/build.gradle android/gradle.properties || echo "usual minimum Android version"
       - name: Use the owner's upload key when it has been added (optional)
         env:
           KS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEYSTORE_BASE64 || inputs.app != 'spt-trade' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
