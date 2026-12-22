@@ -5,6 +5,7 @@
 @section('topbar','Sell')
 @section('content')
 @include('ra.operations.partials.retail_nav', ['active' => 'sell'])
+@php $ckL = \App\Services\RaShopLayouts::current((int) auth()->user()->ra_shop_id); $ckF = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id); $ckOpen = old('payment_method') !== null; @endphp
 <style>
 .ck-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px}.ck-head h1{margin:0;font-size:24px}
 .ck-head .retail-tools[open]{position:relative}
@@ -27,19 +28,28 @@
 .ck-more{border-top:1px solid #e5ecf3;padding:10px 0 0;margin-top:12px}.ck-more>summary{cursor:pointer;font-weight:700;color:#1668c0;padding:4px 0}.ck-more .field{margin-top:10px}
 .ck .ck-row .ra-cart-product{grid-column:auto}#ra-cash-box .field-help{display:none}
 .ck-done{position:sticky;bottom:-1px;background:#fff;padding:8px 0 4px;z-index:2}.ck-done #ra-complete-sale{margin:0}
+.ck-left{grid-template-columns:minmax(330px,1fr) minmax(0,1.5fr)}.ck-left .ck-basket{order:-1}
+.ck-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.ck-tabs a,.ck-tabs span{padding:9px 14px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none;border:1px solid #c9d6e3;color:#102641;background:#fff}.ck-tabs span{background:#eaf4ff;border-color:#2583eb;color:#0f4f94}
+.ck-step{display:flex;gap:8px;position:sticky;bottom:-1px;background:#fff;padding:8px 0 4px;z-index:2}.ck-step .btn{justify-content:center;padding:16px;font-size:17px}.ck-step #ck-go{flex:1}.ck-step[hidden],#ck-payment[hidden]{display:none!important}
+.ck-back{border:0;background:none;color:#1668c0;font:inherit;font-weight:700;padding:8px 0;cursor:pointer}
 .ck-jump{display:none}.ck-jump[hidden]{display:none!important}
-@media(max-width:1000px){.ck{grid-template-columns:minmax(0,1fr)}.ck-done{position:static}.ck-basket{position:static;max-height:none;overflow:visible}.ck-jump{display:block;position:sticky;bottom:8px;z-index:4;text-align:center}}
+@media(max-width:1000px){.ck-left .ck-basket{order:0}.ck,.ck-left{grid-template-columns:minmax(0,1fr)}.ck-done{position:static}.ck-basket{position:static;max-height:none;overflow:visible}.ck-jump{display:block;position:sticky;bottom:8px;z-index:4;text-align:center}}
 @media(max-width:650px){.ck-head .retail-tools{width:auto}.ck-head h1{font-size:20px;white-space:nowrap}}
 @media(max-width:480px){.ck-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@if(\App\Services\RaShopLayouts::current((int) auth()->user()->ra_shop_id)['big_tiles']).ck-tiles{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.ck-tile{min-height:124px;padding:16px}.ck-tile b{font-size:16px}.ck-tile span strong{font-size:18px}@media(max-width:480px){.ck-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}@endif
+@if($ckL['big_tiles']).ck-tiles{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.ck-tile{min-height:124px;padding:16px}.ck-tile b{font-size:16px}.ck-tile span strong{font-size:18px}@media(max-width:480px){.ck-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}@endif
 </style>
 <div class="ck-head"><h1>{{ ['buy'=>'Sell a Device','accessories'=>'Sell Accessories'][(string)request()->string('channel')] ?? 'New sale' }}</h1><details class="retail-tools"><summary>More</summary><div class="actions">@include('ra.partials.manage_prices', ['context' => ['buy' => 'sale', 'accessories' => 'accessories'][(string) request()->string('channel')] ?? 'products'])<a href="{{ route('ra.storefront.inbox') }}" class="btn soft">Website collections</a><a href="{{ route('ra.stripe.payments.index') }}" class="btn soft">Online payments</a><a href="{{ route('ra.inventory') }}" class="btn soft">Stock levels</a>@if($tenderOptions['gift_card'] ?? false)<a href="{{ route('ra.gift-cards.index') }}" class="btn soft">Gift cards</a>@endif @if($tenderOptions['on_account'] ?? false)<a href="{{ route('ra.credit-accounts.index') }}" class="btn soft">Credit accounts</a>@endif @if(($tenderOptions['loyalty_points'] ?? false) && in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.loyalty.settings') }}" class="btn soft">Loyalty points</a>@endif @if(($tenderOptions['seller'] ?? false) && in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.staff-commissions.report') }}" class="btn soft">Staff commissions</a>@endif</div></details></div>
 @if($branches->isEmpty())<div class="notice error">No active, assigned branch. Ask your shop owner to create and assign one.</div>@endif
 @if(\App\Services\RaTradeInvites::posPaused((int) auth()->user()->ra_shop_id))<div class="notice error" role="alert" id="ra-till-paused">New counter sales are paused for this shop by the trader who invited it. You can still look up sales, refunds and reports.</div>@endif
-<form method="POST" action="{{ route('ra.checkout.complete') }}" id="ra-sale-form" class="ck">@csrf<input type="hidden" name="checkout_token" value="{{ old('checkout_token', $checkoutToken) }}">
+<form method="POST" action="{{ route('ra.checkout.complete') }}" id="ra-sale-form" class="ck {{ $ckL['basket_left'] ? 'ck-left' : '' }}">@csrf<input type="hidden" name="checkout_token" value="{{ old('checkout_token', $checkoutToken) }}">
 <div class="card">
 @if($draft ?? null)<input type="hidden" name="draft_id" value="{{ $draft->id }}"><div class="notice">Saved cart reopened{{ $draft->label ? ': '.$draft->label : '' }}. Completing this sale closes the saved cart. Stock is checked again when you complete the sale.</div>@endif
 <div @if($branches->count() === 1) hidden @endif><div class="field"><label for="ra-checkout-branch">Branch *</label><select name="branch_id" id="ra-checkout-branch" required>@unless($exchangeContext ?? null)<option value="">Select branch</option>@endunless @foreach($branches as $b)<option value="{{ $b->id }}" @selected((string)old('branch_id',$exchangeContext['branch_id']??($draft->ra_branch_id ?? null)??($branches->contains('id',(int)request('branch')) ? (int)request('branch') : ($branches->count() === 1 ? $branches->first()->id : ''))) === (string)$b->id)>{{ $b->name }}</option>@endforeach</select></div></div>
+@if($ckL['work_tabs'])
+<nav class="ck-tabs" aria-label="What are you doing?"><span aria-current="page">Sell items</span>
+@if($ckF['retail-repairs']['enabled'])<a href="{{ route('ra.fast_repair') }}">Book in a repair</a>@endif
+@if($ckF['retail-buyback']['enabled'] && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))<a href="{{ route('ra.catalog.index', ['tab' => 'intakes']) }}">Buy a device</a>@endif</nav>
+@endif
 <label for="ra-cart-search" class="sr-only">Search or scan a product</label><input type="search" id="ra-cart-search" data-camera-scan="enter" maxlength="180" autocomplete="off" placeholder="Search or scan: name, SKU, barcode or IMEI" aria-describedby="ra-cart-search-status" @disabled($branches->isEmpty())>
 <div class="ck-line"><p class="tiny" id="ra-cart-search-status" role="status" aria-live="polite">Choose a branch to search its stock.</p><label class="check-row tiny" title="Each scan goes straight into the basket"><input type="checkbox" id="ra-cart-scan"> Scanner mode</label></div>
 <button type="button" id="ra-cart-search-button" hidden>Find product</button><button type="button" id="ra-cart-search-clear" hidden>Clear search</button>
@@ -61,11 +71,17 @@
 @endif
 <div id="ra-cart-items"></div><p class="ck-empty" id="ck-empty">Nothing here yet. Tap a product or scan it.</p>
 <div class="ck-total"><span>Total <span class="tiny">inc. VAT</span></span><strong id="ra-cart-total">£0.00</strong></div><p class="tiny" id="ra-offer-line" role="status" aria-live="polite" hidden></p>
+@if($ckL['pay_step'])
+<div class="ck-step" id="ck-step" @if($ckOpen) hidden @endif>@if($ckL['pay_step'] === 'save')<button class="btn light" type="button" id="ck-save" hidden>Keep for later</button>@endif<button class="btn" type="button" id="ck-go">Go to payment</button></div>
+@endif
+<div id="ck-payment" @if($ckL['pay_step'] && !$ckOpen) hidden @endif>
+@if($ckL['pay_step'])<button class="ck-back" type="button" id="ck-back">← Back to basket</button>@endif
 <div class="ck-pay" id="ck-pay" role="group" aria-label="Payment method"></div>
 <div id="ck-method-list"><div class="field"><label for="ra-method">Payment method *</label><select name="payment_method" id="ra-method"><option value="cash" @selected(old('payment_method','cash')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card — manually recorded (no online charge)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer — manually recorded</option><option value="split_recorded" @selected(old('payment_method')==='split_recorded')>Split payments / balance due</option>@if($tenderOptions['gift_card'] ?? false)<option value="gift_card" @selected(old('payment_method')==='gift_card')>Gift card</option>@endif @if($tenderOptions['loyalty_points'] ?? false)<option value="loyalty_points" @selected(old('payment_method')==='loyalty_points')>Loyalty points</option>@endif @if($tenderOptions['on_account'] ?? false)<option value="on_account" @selected(old('payment_method')==='on_account')>On account (trade credit)</option>@endif</select>@if($tenderOptions['on_account'] ?? false)<small class="field-help" id="ra-on-account-help" @if(old('payment_method')!=='on_account') hidden @endif>Choose the customer. The sale is added to their credit account and is due by their payment terms. Sales are refused if they are over their credit limit or have an overdue balance.</small>@endif</div></div>
 @include('ra.operations.partials.checkout_tenders')
 <div class="ck-done"><button class="btn" type="submit" id="ra-complete-sale" @disabled($branches->isEmpty() || $products->isEmpty())>Complete sale</button></div>
 <p class="field-help">Take the card or bank payment first. This button records the sale and updates stock.</p>
+</div>
 <details class="ck-more" id="ck-options" @if(old('promo_code') || old('discount_percent') || old('price_list_id') || old('label')) open @endif><summary>Discount, prices and save for later</summary>
 @if(\App\Services\RaTillDiscounts::available() && empty($exchangeContext))<details class="retail-details" @if(old('promo_code') || old('discount_percent')) open @endif><summary><strong>Discount or promo code</strong></summary>
 <div class="field"><label for="ra-promo-code">Promo code</label><input id="ra-promo-code" name="promo_code" maxlength="30" value="{{ old('promo_code') }}" autocomplete="off"></div>
@@ -116,7 +132,9 @@
  const money=p=>'£'+(p/100).toFixed(2),rows=()=>[...items.querySelectorAll('.ck-row')],total=()=>Math.round(parseFloat($('ra-cart-total').textContent.replace(/[^0-9.]/g,'')||'0')*100);
  const sale=()=>rows().filter(r=>r.querySelector('.ra-product').value);
  const priceOf=(id,fallback)=>window.raListPrices&&window.raListPrices.active&&window.raListPrices.has(id)?window.raListPrices.get(id):fallback;
- const LIMIT=24;
+ const LIMIT=24,step=$('ck-step'),pay=$('ck-payment');
+ // Layouts with a payment step: the basket button opens the payment choices in the same place.
+ function paying(on){if(!step)return;pay.hidden=!on;step.hidden=on;}
  function tiles(){
   const box=$('ck-tiles'),note=$('ck-tiles-note');box.replaceChildren();
   const all=branch.value?window.raCheckoutTiles.list().filter(t=>t.available>0):[];
@@ -134,6 +152,7 @@
    r.querySelector('.ck-price').textContent=on?money(priceOf(s.value,Number(o.dataset.price||0))*Number(r.querySelector('.ra-qty').value||0)):'';});
   const n=sale().length;$('ck-empty').hidden=rows().some(r=>!r.classList.contains('blank'));
   done.textContent=n?'Complete sale · '+$('ra-cart-total').textContent:'Complete sale';
+  if(step){$('ck-go').textContent=n?'Take payment · '+$('ra-cart-total').textContent:'Take payment';$('ck-go').disabled=!n;if($('ck-save'))$('ck-save').hidden=!n||!$('ra-save-draft');if(!n)paying(false);}
   $('ck-jump').textContent=n?'Basket · '+n+(n===1?' item · ':' items · ')+$('ra-cart-total').textContent:'Basket';
   change();
  }
@@ -154,6 +173,10 @@
  // The old layout starts with one empty line; here it stays out of sight until a product is chosen.
  rows().forEach(r=>{if(!r.querySelector('.ra-product').value)r.classList.add('blank');});
  $('ra-add-item').addEventListener('click',()=>{const r=rows().find(x=>x.classList.contains('blank'));if(r)r.classList.remove('blank');const last=rows().pop();last?.querySelector('.ra-product').focus();refresh();});
+ if(step){$('ck-go').addEventListener('click',()=>{if(!sale().length)return;paying(true);$('ck-pay').querySelector('button').focus();});$('ck-back').addEventListener('click',()=>{paying(false);$('ck-go').focus();});
+  $('ck-save')?.addEventListener('click',()=>$('ra-save-draft').click());
+  // Pressing Enter in the basket opens payment first; it never completes a sale the cashier can't see.
+  done.addEventListener('click',e=>{if(pay.hidden){e.preventDefault();e.stopImmediatePropagation();$('ck-go').click();}});}
  // Empty lines must not block or join the sale.
  done.addEventListener('click',e=>{if(!sale().length){e.preventDefault();$('ra-cart-search-status').textContent='Add a product first.';search.focus();return;}rows().filter(r=>!r.querySelector('.ra-product').value).forEach(r=>r.remove());});
  $('ra-secure-card')?.addEventListener('click',()=>{if(sale().length)rows().filter(r=>!r.querySelector('.ra-product').value).forEach(r=>r.remove());});

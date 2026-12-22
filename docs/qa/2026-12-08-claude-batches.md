@@ -893,3 +893,10 @@ customers). Rollback: switches off (`switchesundo`).
 - "Bulk sale" opens Checkout with the paste-a-list box ready. Book Repair is unchanged. No migration.
 - Tests: `RaOverviewStockCardsTest` (3), which also opens every link. Rollback: release the previous commit.
 - App builds workflow: added an unsigned Windows till test build.
+
+### POS layouts: Checkout button positions (22 Dec, owner's design rule)
+
+- Same button positions as the POS a shop is used to; our own icons, colours, font and wording. Basket on the left with work tabs (Workshop), a
+  payment step after the basket (Till first), the same with "Keep for later" beside it (Quick counter). Simple is unchanged.
+- One Checkout form for all: tests check every layout offers the same fields, payment methods and actions; browser runs sent the same sale from all four.
+- Rollback: `RA_LAYOUT_THEMES=false`.
