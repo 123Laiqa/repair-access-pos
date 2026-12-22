@@ -10,8 +10,8 @@ The POS app for shop owners and staff. Not Super Admin, and not the SPT Trader a
 | Version | 1.0.0 (the build number goes up by itself) |
 | Type, price, category | App, free, Business |
 | Ads | No |
-| Support email | `support@sptmanchester.co.uk` (suggested; shown publicly) |
-| Privacy policy | `https://pos.phonelabsburnley.co.uk/privacy` (see "Before it can go in") |
+| Support email | The same one shown on SPT's current Play app (owner, 22 December; shown publicly) |
+| Privacy policy | `https://sptmanchester.co.uk/privacy-policy/`, the same as SPT's current app (owner, 22 December; see "Before it can go in") |
 
 **Short description** (80 max)
 
@@ -58,10 +58,13 @@ The app doesn't let anyone create an account.
 ## Before it can go in
 The SPT Manchester Play account is a business account with a published app (owner, 22 December), so the 12-tester rule for new personal accounts doesn't apply.
 
-**One yes from the owner covers:**
-1. **Privacy policy:** switch on the "Our phone app" part (written, live but hidden: `RA_PRIVACY_PHONE_APP`).
-2. **Support email** shown on Google Play: `support@sptmanchester.co.uk` suggested. It is already public on SPT's website and belongs to the publisher.
-3. **Reviewer login:** release action `playreviewer` makes a separate sample shop and one manager login with 20 single-use codes, and saves them in the private
+**Decided by the owner, 22 December:** same terms, privacy policy and support email as SPT's current app.
+Risk to settle first: that privacy page is about shop orders. It doesn't mention staff accounts, stock photos or signed-in phones, and Google
+checks the page against the Data safety answers. Either SPT's page gets a short staff-app part, or the listing links to the POS privacy page, whose
+"Our phone app" part is written but hidden (`RA_PRIVACY_PHONE_APP`).
+
+**Waiting for the owner's yes:**
+1. **Reviewer login:** release action `playreviewer` makes a separate sample shop and one manager login with 20 single-use codes, and saves them in the private
    folder `ra-play-review` on the owner's hosting. The owner pastes them into Play Console. `playreviewerclose` closes it after the review.
 
 **Only the owner can do:**
