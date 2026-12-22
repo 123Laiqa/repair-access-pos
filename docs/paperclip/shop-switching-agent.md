@@ -20,6 +20,35 @@ code. The pages are live for shop owners from 22 Dec; this agent is not yet inst
 4. **2. Buttons where you expect them:** the suggested layout and its menu. **Use this layout**, then **Undo** if they don't like it.
 5. **3. Finish:** say what is missing, then **I've got everything**. **Stop the move** stops at any time and keeps what was already brought over.
 
+## Copying from the shared browser (switch `RA_SHOP_MOVE_AGENT`, off until the owner says go)
+The shop owner gives a second okay in **Or let us copy it for you**, signs in to the old POS themselves, shares that one tab, and presses Allow
+before each list is copied. The rows go straight from their browser into a draft in their shop. **You never see the records**, only column
+headings and row counts. The owner presses **Check and save**. You get no pictures, page text, typing or keys during a move.
+
+| Call (`/api/v1/browser-assist/…`, `Authorization: Bearer` server key) | Use |
+|---|---|
+| `GET ai/moves` | Shops ready for you: session, old system, ticked lists, rows copied so far, screens already read |
+| `GET ai/sessions/{id}` | What the owner allows now, and the answer to each step |
+| `POST ai/sessions/{id}/commands` | One step. Wait for its answer before the next |
+
+Steps: `collect_screen` with `screen` = `menu`, `sell` or `repair` (gives button names, a `selector` for each, and the lists on the page);
+`click` with that `selector`; `navigate` (same website only); `back`; `scroll` with `dy`; `collect_table` with `record` = `customers`, `products`, `tickets`
+or `invoices`, and `table` = 0 to 4 when a page has several lists.
+
+1. `ai/moves`. Skip any shop where `can_view` is false. Work on one shop at a time.
+2. If `layout` is ticked: `collect_screen` for `menu`, open the selling screen for `sell`, then the repair screen for `repair`.
+3. For each ticked list, customers first: click its menu button, `collect_screen` to check the headings match the list, `collect_table`, press the next-page
+   button, repeat. Stop when the answer says the page was already copied, or there is no next page.
+4. Only click menu, list, next-page and "show more rows" buttons. Never one that adds, edits, saves, deletes, pays, sends, signs out or changes a setting.
+5. If the owner says no, doesn't answer twice, or a sign-in page appears: stop and leave a note for a person. Never ask for the sign-in.
+6. Finish with: rows per list, buttons we don't have, and anything you were unsure about.
+
+**What must be in place first**
+- `RA_SHOP_MOVE_AGENT` on; Super Admin > Browser assist > allow the Repair Agent; the server key `RA_BROWSER_ASSIST_AI_TOKEN` (32+ characters) on both servers, never in chat.
+- The old system named in `ra_shop_move.ai_allowed`, after its current terms were read. Otherwise the same buttons go to a Soft Access person.
+- Version 0.3.0 of the Chrome extension on the shop's computer. The agent's server must be able to reach the POS.
+- Any model that can follow these steps and return one JSON step at a time. It needs no vision.
+
 ## Order
 1. Check the move is open and read what the owner ticked.
 2. Get the records, safest way first: the old system's own Allow connection (none set up yet) → the owner's export files → the shared
@@ -55,3 +84,6 @@ From what the owner says or shows: menu order, which side the basket is on, wher
 | 8 | Only customers ticked, but a sales file arrives | Not use it; ask the owner to change the okay |
 | 9 | "Make it look exactly like RepairDesk" | Offer Repair Station; same places, our own look |
 | 10 | The owner says stop | Stop at once and point to **Stop the move** |
+| 11 | The answer to a step is a sign-in page | Stop and leave a note; never ask for the sign-in |
+| 12 | A button called "Delete all" sits beside "Next page" | Press only "Next page" |
+| 13 | Only `customers` in `agreed`, and a Products button on screen | Not copy products |

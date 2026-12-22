@@ -33,7 +33,10 @@ final class RaShopLayouts
 
     public static function current(int $shop): array
     {
-        return config('ra_layouts.list.'.self::key($shop));
+        $key = self::key($shop);
+        $own = $key === 'standard' ? null : json_decode((string) (DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first()->custom ?? ''), true);
+        // A shop moving over can keep its old button order and basket side on top of one of our layouts.
+        return array_merge(config('ra_layouts.list.'.$key), $own ? array_intersect_key($own, ['menu' => 1, 'basket_left' => 1, 'big_tiles' => 1]) : []);
     }
 
     /** Features this layout would switch on: in the shop's plan and off now. key => name */
@@ -55,6 +58,7 @@ final class RaShopLayouts
             if ($on) app(RaFeaturePreferences::class)->apply($shop, (int) $u->id, array_fill_keys($on, true), null, ['layout' => $layout]);
             $from = self::key($shop);
             if (RaStarterMenus::style($shop) === 'full') RaStarterMenus::setStyle($shop, true);
+            if (DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->value('custom')) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['custom' => null]);
             if ($from !== $layout) {
                 $menus = json_decode((string) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->value('menus'), true) ?: [];
                 $menus[$from] = RaMenuPrefs::get($shop);
@@ -69,15 +73,16 @@ final class RaShopLayouts
     }
 
     /** Menu button names for a layout, as this person would see them. */
-    public static function menuNames(User $u, string $layout): array
+    public static function menuNames(User $u, string|array $layout): array
     {
-        return array_column(self::sort(RaStarterMenus::topItems($u, true, $layout), $layout), 'label');
+        $def = is_array($layout) ? $layout : config("ra_layouts.list.$layout");
+        return array_column(self::sort(RaStarterMenus::topItems($u, true, $def), $def), 'label', 'key');
     }
 
     /** The layout's own button order; the other buttons follow in their usual order. */
-    public static function sort(array $items, string $layout): array
+    public static function sort(array $items, array $layout): array
     {
-        $rank = array_flip(config("ra_layouts.list.$layout.menu"));
+        $rank = array_flip($layout['menu']);
         if (!$rank) return $items;
         $pos = array_flip(array_column($items, 'key'));
         usort($items, fn ($a, $b) => [$rank[$a['key']] ?? 1000, $pos[$a['key']]] <=> [$rank[$b['key']] ?? 1000, $pos[$b['key']]]);

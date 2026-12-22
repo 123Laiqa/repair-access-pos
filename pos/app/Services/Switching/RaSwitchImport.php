@@ -160,7 +160,12 @@ final class RaSwitchImport
         $format = strtolower($file->getClientOriginalExtension());
         $path = $file->getRealPath();
         if (!in_array($format, ['csv', 'xls', 'xlsx'], true) || !$path) $this->reject('Choose a CSV, XLS or XLSX file exported from your old system.');
-        $rows = $format === 'csv' ? $this->readCsv($path) : $this->readWorkbook($path, $format);
+        return $this->shape($format === 'csv' ? $this->readCsv($path) : $this->readWorkbook($path, $format));
+    }
+
+    /** Heading row first. Columns that may hold passwords, card or bank details are left out. */
+    public function shape(array $rows): array
+    {
         $rows = array_values(array_filter($rows, fn ($line) => array_filter($line, fn ($v) => trim($v) !== '') !== []));
         if (count($rows) < 2) $this->reject('The file needs a heading row and at least one row of data.');
         $headings = array_map(fn ($h) => trim(preg_replace('/^\x{FEFF}/u', '', (string) $h)), $rows[0]);

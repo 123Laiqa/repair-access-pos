@@ -47,7 +47,8 @@ class RaBrowserAssistController extends Controller
         $s = $this->ba->forHelper($u, $id);
         [$commands, $events] = $this->ba->log($s->id);
         $code = session('ra_ba_code_for') === $s->id && $s->status === 'waiting' ? session('ra_ba_code') : null;
-        return view('ra.browser-assist.show', ['s' => $s, 'code' => $code, 'commands' => $commands, 'events' => $events,
+        $m = \App\Services\RaMoveAgent::moveFor($s->id);
+        return view('ra.browser-assist.show', ['s' => $s, 'move' => $m && \App\Services\RaMoveAgent::offered($m) && $m->agent_agreed_at ? $m : null, 'code' => $code, 'commands' => $commands, 'events' => $events,
             'helper' => DB::table('users')->where('id', $s->created_by)->value('name')]);
     }
 
@@ -67,7 +68,7 @@ class RaBrowserAssistController extends Controller
         $s = $this->ba->forHelper($u, $id);
         abort_if($s->controller === 'ai', 403, 'This session is driven by the Repair Agent.');
         $d = $r->validate(['kind' => 'required|string|max:20', 'url' => 'nullable|string|max:2000', 'selector' => 'nullable|string|max:300',
-            'text' => 'nullable|string|max:500', 'dy' => 'nullable|integer', 'key' => 'nullable|string|max:20', 'x' => 'nullable|integer', 'y' => 'nullable|integer', 'fx' => 'nullable|numeric|between:0,1', 'fy' => 'nullable|numeric|between:0,1']);
+            'text' => 'nullable|string|max:500', 'dy' => 'nullable|integer', 'key' => 'nullable|string|max:20', 'x' => 'nullable|integer', 'y' => 'nullable|integer', 'fx' => 'nullable|numeric|between:0,1', 'fy' => 'nullable|numeric|between:0,1', 'record' => 'nullable|string|max:20', 'screen' => 'nullable|string|max:20', 'table' => 'nullable|integer|between:0,4']);
         $this->ba->queue($s, $u, false, $d['kind'], $d);
         return $r->expectsJson() ? response()->json(['ok' => true]) : back()->with('status', 'Sent to the customer\'s browser.');
     }

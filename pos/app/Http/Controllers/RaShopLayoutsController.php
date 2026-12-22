@@ -15,7 +15,7 @@ class RaShopLayoutsController extends Controller
         abort_unless(L::canChoose($u = $r->user()), 404);
         $shop = (int) $u->ra_shop_id;
         $cards = [];
-        foreach (config('ra_layouts.list') as $key => $l) $cards[$key] = ['name' => $l['name'], 'for' => $l['for'], 'menu' => L::menuNames($u, $key), 'on' => L::toSwitchOn($shop, $key)];
+        foreach (config('ra_layouts.list') as $key => $l) $cards[$key] = ['name' => $l['name'], 'for' => $l['for'], 'menu' => array_values(L::menuNames($u, $key)), 'on' => L::toSwitchOn($shop, $key)];
         return view('ra.features.layouts', ['cards' => $cards, 'current' => L::key($shop), 'full' => RaStarterMenus::style($shop) === 'full']);
     }
 

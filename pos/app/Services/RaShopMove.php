@@ -74,19 +74,23 @@ final class RaShopMove
         abort_unless(self::browserReady(), 404);
         $ba = app(RaBrowserAssist::class);
         if ($old = self::session($m)) $ba->end($old, 'customer', $u->id);
-        $ai = in_array($m->source_system, config('ra_shop_move.ai_allowed'), true) && RaBrowserAssist::settings()->ai_enabled;
+        $ai = RaMoveAgent::aiAllowed($m);
         [$s, $code] = $ba->createForMove((int) $u->id, 'Moving '.(string) DB::table('ra_shops')->where('id', $m->ra_shop_id)->value('name').' from '.RaSwitchImport::SYSTEMS[$m->source_system], $ai);
         DB::table('ra_shop_moves')->where('id', $m->id)->update(['session_id' => $s->id, 'updated_at' => now()]);
         self::audit($u, 'shop_move.browser_opened', ['move_id' => $m->id, 'session_id' => $s->id]);
         return $code;
     }
 
-    /** @return array{key: string, name: string, menu: list<string>, on: array<string, string>}|null */
+    /** @return array{key: string, own: ?array, name: string, menu: list<string>, on: array<string, string>}|null */
     public static function suggestion(User $u, object $m): ?array
     {
-        $key = config('ra_shop_move.layouts.'.$m->source_system);
+        $plan = RaMoveAgent::offered($m) ? RaMoveAgent::plan($m) : null;
+        $key = $plan['base'] ?? config('ra_shop_move.layouts.'.$m->source_system);
         if (!$key || !in_array('layout', $m->covers, true) || !RaShopLayouts::canChoose($u)) return null;
-        return ['key' => $key, 'name' => config("ra_layouts.list.$key.name"), 'menu' => RaShopLayouts::menuNames($u, $key), 'on' => RaShopLayouts::toSwitchOn((int) $u->ra_shop_id, $key)];
+        $own = $plan ? array_intersect_key($plan, ['menu' => 1, 'basket_left' => 1, 'big_tiles' => 1]) : null;
+        $menu = RaShopLayouts::menuNames($u, array_merge(config("ra_layouts.list.$key"), $own ?? []));
+        return ['key' => $key, 'own' => $own, 'match' => array_values(array_filter(array_map(fn ($p) => isset($menu[$p[1]]) ? [$p[0], $menu[$p[1]]] : null, $plan['match'] ?? []))), 'missing' => $plan['missing'] ?? [],
+            'name' => config("ra_layouts.list.$key.name"), 'menu' => array_values($menu), 'on' => RaShopLayouts::toSwitchOn((int) $u->ra_shop_id, $key)];
     }
 
     /** @param list<string> $features */
@@ -96,8 +100,13 @@ final class RaShopMove
         abort_if(!$s || $m->layout_before, 409);
         $shop = (int) $u->ra_shop_id;
         DB::transaction(function () use ($u, $m, $features, $s, $shop) {
-            $before = ['layout' => RaShopLayouts::key($shop), 'style' => RaStarterMenus::style($shop), 'on' => array_values(array_intersect($features, array_keys($s['on'])))];
+            $before = ['layout' => RaShopLayouts::key($shop), 'style' => RaStarterMenus::style($shop), 'on' => array_values(array_intersect($features, array_keys($s['on']))),
+                'custom' => DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first()->custom ?? null, 'prefs' => RaMenuPrefs::get($shop)];
             RaShopLayouts::choose($u, $s['key'], $features);
+            if ($s['own']) {
+                DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['custom' => json_encode($s['own']), 'updated_at' => now()]);
+                RaMenuPrefs::put($shop, (int) $u->id, ['menu_order' => [], 'hidden' => array_diff($before['prefs']['hidden'], $s['own']['menu'])]);
+            }
             DB::table('ra_shop_moves')->where('id', $m->id)->update(['layout_before' => json_encode($before), 'updated_at' => now()]);
         }, 3);
     }
@@ -109,6 +118,8 @@ final class RaShopMove
         $shop = (int) $u->ra_shop_id;
         DB::transaction(function () use ($u, $m, $b, $shop) {
             RaShopLayouts::choose($u, $b['layout'], []);
+            if (!empty($b['custom'])) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['custom' => $b['custom']]);
+            if (isset($b['prefs'])) RaMenuPrefs::put($shop, (int) $u->id, ['menu_order' => $b['prefs']['order'], 'hidden' => $b['prefs']['hidden']]);
             if ($b['style'] === 'full') RaStarterMenus::setStyle($shop, false);
             if ($b['on']) app(RaFeaturePreferences::class)->apply($shop, (int) $u->id, array_fill_keys($b['on'], false), null, ['undo' => 'shop_move']);
             DB::table('ra_shop_moves')->where('id', $m->id)->update(['layout_before' => null, 'updated_at' => now()]);

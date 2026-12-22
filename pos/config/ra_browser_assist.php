@@ -21,6 +21,6 @@ return [
     // Screen frames are kept in the cache only, for this many seconds. They are never written to the database.
     'frame_seconds' => 30,
     'frame_max_bytes' => 1500000,
-    'view_kinds' => ['read_page'],
+    'view_kinds' => ['read_page', 'collect_table', 'collect_screen'],
     'control_kinds' => ['navigate', 'click', 'type', 'scroll', 'key', 'back'],
 ];

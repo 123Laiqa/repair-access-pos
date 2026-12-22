@@ -8,6 +8,11 @@ return [
     'enabled' => (bool) env('RA_SHOP_MOVE', false),
     // Old systems with an official "Allow" connection we have set up and tested. Empty: each one needs its own developer account first.
     'connections' => [],
+    // A helper may copy the ticked lists, and the names and places of the buttons, out of the browser the owner shares
+    // (owner, 22 Dec call). Off until the owner says go.
+    'agent' => (bool) env('RA_SHOP_MOVE_AGENT', false),
+    // Old systems whose terms forbid automated copying, even with the account owner there. These keep the export-file way.
+    'agent_blocked' => ['shopify', 'square'],
     // Old systems whose current terms were read and allow an automated helper in the customer's own account. Until a system is
     // listed here only a person may help in the shared browser. Shopify's terms forbid robots and other automated means, and so did
     // Square's 2023 terms (22 Dec 2026).

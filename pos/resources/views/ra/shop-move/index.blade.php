@@ -27,8 +27,24 @@
 @endif @endforeach</ul>
 <p class="tiny">Start with customers, so tickets and sales join the right person.</p></section>
 
+@if($agent)
+<section class="card" id="agent"><h2>Or let us copy it for you</h2>
+@if($agent['on'])
+    @if($agent['drafts']->isNotEmpty())<p>Copied and waiting for you to check:</p>
+    <ul class="rows">@foreach($agent['drafts'] as $i)<li><span><b>{{ $kinds[$i->kind] }}</b><br><small>{{ number_format(count(json_decode($i->rows, true) ?: [])) }} rows</small></span><a class="btn" href="{{ route('ra.switch.show', $i->id) }}">Check and save</a></li>@endforeach</ul>
+    @else<p>You've given your okay. Share your browser below and we'll copy the lists you ticked. Nothing is saved until you check it.</p>@endif
+    <form method="post" action="{{ route('ra.move.agent') }}">@csrf<input type="hidden" name="stop" value="1"><button class="btn light">Take back my okay</button></form>
+@else
+    <p>You sign in to your old system. We copy the lists you ticked and note where your buttons are.</p>
+    <form method="post" action="{{ route('ra.move.agent') }}">@csrf
+    @if($agent['branches']->count() > 1)<label>Which branch are these records for?<select name="branch_id" required>@foreach($agent['branches'] as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></label>@endif
+    <label class="tick"><input type="checkbox" name="agreed" value="1" required> <span>{{ $agent['okay'] }}</span></label>
+    <button class="btn light">Give my okay</button></form>
+@endif</section>
+@endif
+
 @if($browser)
-<section class="card" id="browser"><h2>Need help finding your files?</h2>
+<section class="card" id="browser"><h2>{{ $agent && $agent['on'] ? 'Share your browser' : 'Need help finding your files?' }}</h2>
 @if($session && in_array($session->status, ['waiting', 'paired'], true))
     @if($code && $session->status === 'waiting')<p>Open the Repair Access button in Chrome and type this code:</p><p class="code">{{ substr($code, 0, 4) }} {{ substr($code, 4) }}</p><p class="tiny">It works once, for {{ config('ra_browser_assist.code_minutes') }} minutes.</p>
     @else<p><b>{{ $session->can_control ? 'Our helper can see and control the tab you shared.' : ($session->can_view ? 'Our helper can see the tab you shared.' : 'Connected, but nothing is shared yet.') }}</b></p>@endif
@@ -44,7 +60,11 @@
 @if($m->layout_before)
 <p>You're using <b>{{ $suggestion['name'] }}</b>.</p><form method="post" action="{{ route('ra.move.layout') }}">@csrf<input type="hidden" name="undo" value="1"><button class="btn light">Undo</button></form>
 @else
-<p>We suggest <b>{{ $suggestion['name'] }}</b>, the closest to what you're used to. Your menu would be:</p>
+@if($suggestion['own'])<p>We looked at your old screen and put your buttons in the same order, on our <b>{{ $suggestion['name'] }}</b> layout.@isset($suggestion['own']['basket_left']) Your basket stays on the {{ $suggestion['own']['basket_left'] ? 'left' : 'right' }}.@endisset</p>
+<ul class="rows">@foreach($suggestion['match'] as $p)<li><span>{{ $p[0] }}</span><b>{{ $p[1] }}</b></li>@endforeach</ul>
+@if($suggestion['missing'])<p>We don't have a button for: {{ implode(', ', $suggestion['missing']) }}.</p>@endif
+<p>Your whole menu would be:</p>
+@else<p>We suggest <b>{{ $suggestion['name'] }}</b>, the closest to what you're used to. Your menu would be:</p>@endif
 <ol class="chips">@foreach($suggestion['menu'] as $b)<li>{{ $b }}</li>@endforeach</ol>
 <form method="post" action="{{ route('ra.move.layout') }}">@csrf
 @if($suggestion['on'])<fieldset><legend>It also switches these on</legend>@foreach($suggestion['on'] as $k => $n)<label class="tick"><input type="checkbox" name="features[]" value="{{ $k }}" checked> {{ $n }}</label>@endforeach</fieldset>@endif

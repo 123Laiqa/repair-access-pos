@@ -2,9 +2,9 @@ import { page } from './page.js';
 
 // chrome.storage.local: { server, token, session, log, sharedTab, askEach, ask, paused }. The token works for one session only.
 // Only the one tab the customer chose is ever shown or controlled. Whole-screen sharing is separate and for looking only.
-const VIEW_KINDS = ['read_page'];
+const VIEW_KINDS = ['read_page', 'collect_table', 'collect_screen'];
 const CONTROL_KINDS = ['navigate', 'click', 'type', 'scroll', 'key', 'back'];
-const NO_ASK = ['read_page', 'scroll'];
+const NO_ASK = ['read_page', 'collect_screen', 'scroll'];
 const ALWAYS_ASK = /delete|remove|erase|clear|reset|cancel|close account|pay|buy|purchase|order now|checkout|charge|refund|transfer|send|email|text|publish|subscribe|upgrade|confirm|save|import|sign ?out|log ?out/i;
 const ASK_SECONDS = 60;
 let looping = false;
@@ -107,7 +107,7 @@ async function askCustomer(cmd, text) {
   for (let i = 0; i < ASK_SECONDS * 2; i++) {
     if (i % 4 === 0) await showBanner();
     const { ask, session } = await get();
-    if (!session || !session.can_control || !ask || ask.id !== cmd.id) break;
+    if (!session || !(VIEW_KINDS.includes(cmd.kind) ? session.can_view : session.can_control) || !ask || ask.id !== cmd.id) break;
     if (ask.answer !== undefined) { ok = ask.answer === true; break; }
     await wait(500);
   }
@@ -134,6 +134,7 @@ async function execute(cmd) {
     if (!await allowed()) throw new Error('Not allowed by the customer.');
     let tab = await sharedTab();
     if (!isWeb(tab)) throw new Error('This page cannot be used.');
+    if (cmd.by_ai && (await get()).session.moving && cmd.kind === 'navigate' && new URL(cmd.payload.url).origin !== new URL(tab.url).origin) throw new Error('The AI helper can only use the website you are sharing.');
     if (!NO_ASK.includes(cmd.kind)) {
       const { askEach } = await get();
       const what = await describe(tab);

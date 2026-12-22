@@ -162,7 +162,7 @@ class RaStarterMenus
      * The starter sidebar items this person can use.
      * @return list<array{key: string, label: string, icon: string, href: string, path: string, active: string}>
      */
-    public static function topItems(User $u, bool $checkSections = true, ?string $layout = null): array
+    public static function topItems(User $u, bool $checkSections = true, ?array $layout = null): array
     {
         $style = self::style((int) $u->ra_shop_id);
         $retail = $style !== 'starter_trade';
@@ -207,7 +207,7 @@ class RaStarterMenus
             $out[] = compact('key', 'label', 'icon', 'href', 'path', 'active');
         }
         // Buttons the shop's layout adds. They come from the full sidebar's own links, so role and feature rules still apply.
-        $pages = !RaShopLayouts::enabled() ? [] : array_intersect(config('ra_layouts.list.'.($layout ?? RaShopLayouts::key((int) $u->ra_shop_id)).'.menu'), array_keys(config('ra_layouts.pages')));
+        $pages = !RaShopLayouts::enabled() ? [] : array_intersect(($layout ?? RaShopLayouts::current((int) $u->ra_shop_id))['menu'], array_keys(config('ra_layouts.pages')));
         $links = $checkSections || $pages ? self::links($u) : [];
         foreach ($pages as $key) {
             [$label, $icon, $path] = config("ra_layouts.pages.$key");
