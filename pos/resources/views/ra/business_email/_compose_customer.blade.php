@@ -14,7 +14,7 @@
 <div><label id="ec-who">Send to</label>
 <div class="ec-pick" role="group" aria-labelledby="ec-who"><button type="button" data-ec-mode="customer" aria-pressed="false">Choose a customer</button><button type="button" data-ec-mode="typed" aria-pressed="true">Type an email</button></div></div>
 <div id="ec-customer" hidden>
-<div id="ec-find"><label for="ec-search">Find a customer</label><input id="ec-search" type="search" autocomplete="off" placeholder="Name, phone or email"><ul class="ec-list" id="ec-results" aria-live="polite"></ul></div>
+<div id="ec-find"><label for="ec-search">Find a customer{{ in_array(auth()->user()->ra_role, ['owner','manager'], true) ? ' or supplier' : '' }}</label><input id="ec-search" type="search" autocomplete="off" placeholder="Name, phone or email"><ul class="ec-list" id="ec-results" aria-live="polite"></ul></div>
 <div id="ec-picked" hidden><div class="ec-chosen"><span><b id="ec-name"></b><small id="ec-contact"></small></span><button type="button" class="btn light small" id="ec-change">Change</button></div>
 <div id="ec-about" style="margin-top:10px"><label for="ec-record">What is this email about?</label><select id="ec-record"></select></div></div>
 </div>

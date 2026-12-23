@@ -5,9 +5,9 @@ $ecStart = ['html' => $ecBody, 'insert' => $errors->any() ? null : ($insertTempl
 @endphp
 <script>
 (function(){
-var E={{ \Illuminate\Support\Js::from($editor) }},START={{ \Illuminate\Support\Js::from($ecStart) }},URL_C={{ \Illuminate\Support\Js::from(route('ra.email.customers')) }};
+var E={{ \Illuminate\Support\Js::from($editor) }},START={{ \Illuminate\Support\Js::from($ecStart) }},URL_C={{ \Illuminate\Support\Js::from(route('ra.email.customers')) }},URL_S={{ \Illuminate\Support\Js::from(preg_replace('#/0$#', '', route('ra.email.suppliers.show', 0))) }};
 var $=function(i){return document.getElementById(i)},form=$('ec-form'),frame=$('ec-frame'),ta=$('body'),subj=$('subject'),to=$('to');
-var on=false,box=null,head=null,cust={},rec={},records=[],picked=false,subjTpl='',subjSet=null,customerId=null,seq=0;
+var on=false,box=null,head=null,cust={},rec={},records=[],picked=false,subjTpl='',cat='repairs',subjSet=null,customerId=null,seq=0;
 var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 var name=function(k){return '['+k.replace(/_/g,' ')+']'};
 var val=function(k){return rec[k]||cust[k]||E.values[k]||''};
@@ -46,15 +46,15 @@ function fill(){
 }
 function heading(){if(on&&head)head.textContent=subj.value}
 function left(){var t=(subj.value+'\n'+(on?box.innerText:ta.value)).replace(/^>.*$/gm,''),o=[];t.replace(RX,function(m,k){k=k.replace(/_/g,' ');if(o.indexOf(k)<0)o.push(k)});return o}
-function missing(){var l=left(),e=$('ec-left');e.hidden=!l.length;e.textContent=l.length?'Still to fill in: '+l.join(', ')+'. Type over the yellow text'+(customerId?'.':', or choose a customer.'):''}
+function missing(){var l=left(),e=$('ec-left');e.hidden=!l.length;e.textContent=l.length?'Still to fill in: '+l.join(', ')+'. Type over the yellow text'+(customerId?'.':', or choose who it is for.'):''}
 function needed(){var t=subjTpl+' '+(on?Array.prototype.map.call(box.querySelectorAll('span[data-ph]'),function(s){return '{'+'{'+s.dataset.ph+'}}'}).join(' '):'');return E.keys.filter(function(k){return new RegExp('\\{\\{\\s*'+k+'\\s*\\}\\}').test(t)})}
-function best(){ // the record with the most of the details this template asks for; a repair wins a tie, then the newest
+function best(){ // the record with the most of the details this template asks for; one of the template's own kind wins a tie, then the newest
   if(!records.length||picked)return;var ks=needed(),b=0,s=-1;
-  records.forEach(function(r,i){var n=ks.filter(function(k){return r.values[k]}).length+(r.kind==='repair'?.5:0);if(n>s){s=n;b=i}});
+  records.forEach(function(r,i){var n=ks.filter(function(k){return r.values[k]}).length+(r.kind===cat?.5:0)+(/^Repair /.test(r.label)?.1:0);if(n>s){s=n;b=i}});
   $('ec-record').value=String(b);rec=records[b].values;
 }
 function insert(ref){
-  var t=E.templates[ref];if(!t)return;var q=START.quoted.trim();
+  var t=E.templates[ref];if(!t)return;var q=START.quoted.trim();cat=t.cat;
   if(START.mode==='new'){subjTpl=t.subject;subjSet=null}
   if(START.mode==='new'&&!t.subject)subjTpl='';
   show(t.body+(q?'<p>'+esc(q).replace(/\r?\n/g,'<br>')+'</p>':''));best();fill();
@@ -73,11 +73,11 @@ function get(u){return fetch(u,{headers:{Accept:'application/json'},credentials:
 function mode(m){Array.prototype.forEach.call(document.querySelectorAll('[data-ec-mode]'),function(b){b.setAttribute('aria-pressed',b.dataset.ecMode===m)});
   $('ec-customer').hidden=m!=='customer';$('ec-typed').hidden=m==='customer';if(m==='customer'&&!customerId)find()}
 function find(){var n=++seq,l=$('ec-results');get(URL_C+'?q='+encodeURIComponent($('ec-search').value)).then(function(j){if(n!==seq)return;l.innerHTML='';
-  if(!j.customers.length){l.innerHTML='<li><p>No customers found. You can type an email instead.</p></li>';return}
-  j.customers.forEach(function(c){var li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<b>'+esc(c.name||'No name')+'</b><small>'+esc([c.email||'No email saved',c.phone].filter(Boolean).join(' · '))+'</small>';b.onclick=function(){choose(c.id)};li.appendChild(b);l.appendChild(li)})})
+  if(!j.customers.length){l.innerHTML='<li><p>Nobody found. You can type an email instead.</p></li>';return}
+  j.customers.forEach(function(c){var li=document.createElement('li'),b=document.createElement('button');b.type='button';b.innerHTML='<b>'+esc(c.name||'No name')+'</b>'+(c.supplier?' <span class="pill">Supplier</span>':'')+'<small>'+esc([c.email||'No email saved',c.phone].filter(Boolean).join(' · '))+'</small>';b.onclick=function(){choose(c.id,false,c.supplier)};li.appendChild(b);l.appendChild(li)})})
   .catch(function(){if(n===seq)l.innerHTML='<li><p>Could not load your customers. Please try again.</p></li>'})}
-function choose(id,quiet){get(URL_C+'/'+id).then(function(j){
-  customerId=id;cust=j.values;records=j.records;picked=false;rec={};
+function choose(id,quiet,sup){get((sup?URL_S:URL_C)+'/'+id).then(function(j){
+  customerId=(sup?'s':'')+id;cust=j.values;records=j.records;picked=false;rec={};
   if(!quiet)to.value=j.customer.email;
   $('ec-name').textContent=j.customer.name;$('ec-contact').textContent=[j.customer.email||'No email saved',j.customer.phone].filter(Boolean).join(' · ');
   $('ec-find').hidden=true;$('ec-picked').hidden=false;$('ec-about').hidden=!records.length;

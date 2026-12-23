@@ -161,6 +161,42 @@ class RaEmailComposeDesignedTest extends TestCase
         $this->assertCount(0, $this->actingAs($t)->getJson("/pos/email/customers/$mine")->assertOk()->json('records'));
     }
 
+    public function test_sales_returns_buybacks_and_suppliers_fill_the_other_templates(): void
+    {
+        $mb = $this->mailbox();
+        ['shop' => $shop, 'one' => $one, 'owner' => $o, 'cashier' => $c] = $this->s['a'];
+        $id = $this->customer('a', 'Sam Sample', 'sam@example.test');
+        $t = ['created_at' => now(), 'updated_at' => now()];
+        $product = (int) DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'name' => 'Galaxy S24', 'sku' => 'G24', 'price_pence' => 40000] + $t);
+        $sale = (int) DB::table('ra_sales')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $one, 'ra_customer_id' => $id, 'user_id' => $o->id, 'subtotal_pence' => 2000, 'vat_pence' => 0, 'total_pence' => 2000, 'paid_pence' => 2000, 'payment_method' => 'cash', 'status' => 'completed'] + $t);
+        $line = (int) DB::table('ra_sale_lines')->insertGetId(['ra_sale_id' => $sale, 'ra_product_id' => $product, 'product_name' => 'Clear case', 'sku' => 'C1', 'quantity' => 2, 'unit_pence' => 1000, 'line_pence' => 2000, 'vat_bps' => 0, 'vat_pence' => 0] + $t);
+        $ret = (int) DB::table('ra_sale_returns')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $one, 'ra_sale_id' => $sale, 'created_by' => $o->id, 'status' => 'requested', 'reason' => 'x'] + $t);
+        DB::table('ra_sale_return_lines')->insert(['ra_sale_return_id' => $ret, 'ra_sale_line_id' => $line, 'quantity' => 1, 'amount_pence' => 1000, 'vat_pence' => 0] + $t);
+        DB::table('ra_catalog_buy_intakes')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $one, 'product_id' => $product, 'customer_id' => $id, 'created_by' => $o->id, 'imei_serial' => 'SYNTHETIC-1', 'acquisition_pence' => 22000, 'payment_method' => 'cash', 'status' => 'recorded'] + $t);
+        $r = collect($this->actingAs($o)->getJson("/pos/email/customers/$id")->assertOk()->assertDontSee('SYNTHETIC-1')->json('records'));
+        $ref = 'RA-'.str_pad((string) $sale, 6, '0', STR_PAD_LEFT);
+        $has = fn (string $label, array $want) => $this->assertSame($want, array_intersect_key($r->first(fn ($x) => str_starts_with($x['label'], $label))['values'], $want));
+        $has("Sale $ref", ['order_ref' => $ref, 'item_list' => '2 x Clear case']);
+        $has("Return #$ret", ['return_ref' => "#$ret", 'item_list' => '1 x Clear case', 'order_ref' => $ref]);
+        $has('Bought from customer', ['device' => 'Galaxy S24', 'valuation_amount' => '£220.00']);
+        // Suppliers: owners and managers only, own shop only.
+        $sup = (int) DB::table('ra_po_suppliers')->insertGetId(['ra_shop_id' => $shop, 'name' => 'Sample Parts Ltd', 'email' => 'parts@example.test'] + $t);
+        $po = (int) DB::table('ra_purchase_orders')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $one, 'ra_po_supplier_id' => $sup, 'created_by' => $o->id, 'status' => 'submitted', 'reference' => 'PO-TEST-1', 'expected_delivery_on' => '2026-12-29'] + $t);
+        DB::table('ra_purchase_order_lines')->insert(['ra_purchase_order_id' => $po, 'ra_product_id' => $product, 'product_name' => 'iPhone 13 screen', 'sku' => 'S1', 'quantity' => 5, 'unit_cost_pence' => 100, 'vat_bps' => 0] + $t);
+        $this->actingAs($o)->getJson('/pos/email/customers?q=parts')->assertJsonPath('customers.0.supplier', true);
+        $j = $this->actingAs($o)->getJson("/pos/email/suppliers/$sup")->assertOk()->json();
+        $this->assertSame(['supplier_name' => 'Sample Parts Ltd'], $j['values']);
+        $this->assertSame(['po_ref' => 'PO-TEST-1', 'eta_date' => 'Tuesday 29 December 2026', 'item_list' => '5 x iPhone 13 screen'], array_slice($j['records'][0]['values'], 0, 3));
+        DB::table('ra_business_mailbox_users')->insert(['mailbox_id' => $mb, 'user_id' => $c->id, 'can_send' => 1] + $t);
+        $this->actingAs($c)->getJson('/pos/email/customers?q=parts')->assertExactJson(['customers' => []]);
+        $this->actingAs($c)->getJson("/pos/email/suppliers/$sup")->assertForbidden();
+        $this->mailbox('b');
+        $this->actingAs($this->s['b']['owner'])->getJson("/pos/email/suppliers/$sup")->assertNotFound();
+        // The shared walk-in record is never offered.
+        DB::table('ra_counter_walk_in_customers')->insert(['ra_shop_id' => $shop, 'ra_customer_id' => $id] + $t);
+        $this->actingAs($o)->getJson('/pos/email/customers?q=sam+sample')->assertExactJson(['customers' => []]);
+    }
+
     public function test_sent_emails_show_their_design_and_received_ones_stay_text(): void
     {
         $mb = $this->mailbox();
