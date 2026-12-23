@@ -1197,3 +1197,15 @@ One shop switch, `ticket-sections`, off by default. Works with or without ticket
 - Sections can be dragged, moved with the arrow keys and closed; each person keeps their own order.
 - Tests: `RaTicketSectionsTest` (8), on SQLite and MariaDB. Browser check at 320, 390 and 1280.
 - Rollback: switch the feature off; the migration only adds tables.
+
+## 23 Dec 2026: stock tools (switched off)
+
+One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, supplier returns (`buying-tools`) and special orders (`till-extras`) already existed and were not rebuilt.
+
+- Value cards (cost, retail, running low, out of stock) on Products and Inventory, for owners and managers, limited to their branches. Each person chooses the columns on the products list; cost columns never reach other staff.
+- Adjust stock: a list of products or IMEIs, a check page with before and after, then one save. All lines save or none do; a second press or a stock change since the check is refused. The one-product forms go through the same check.
+- Product changes: who changed a price or detail and what it was, from any screen (forms, grids, imports). Kept from when the switch goes on.
+- Places: boxes and rows per branch, with what is kept there; changing one moves everything in it.
+- Refurb batches: start many devices from a list of IMEIs and follow them. Also needs the server switch `RA_REFURB`, which is off.
+- Tests: `RaStockToolsTest` (7), on SQLite and MariaDB. Browser check at 320, 390 and 1280, with and without simpler screens.
+- Rollback: switch the feature off; the migration only adds tables.

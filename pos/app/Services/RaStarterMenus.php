@@ -27,7 +27,7 @@ class RaStarterMenus
     /** Path prefixes that each section page lists. Settings lists everything else. */
     public const SECTIONS = [
         'stock' => ['title' => 'Stock', 'intro' => 'Products, stock levels and stock requests.',
-            'paths' => ['/pos/products', '/pos/inventory', '/pos/stock', '/pos/stocktake', '/pos/damaged-stock', '/pos/stock-requests', '/pos/stock-drafts', '/pos/stock-files']],
+            'paths' => ['/pos/products', '/pos/inventory', '/pos/stock', '/pos/stock-tools', '/pos/stocktake', '/pos/damaged-stock', '/pos/stock-requests', '/pos/stock-drafts', '/pos/stock-files']],
         'trade' => ['title' => 'Trade Orders', 'intro' => 'Orders and jobs from the businesses you trade with.',
             'paths' => ['/pos/trade', '/pos/invited-shops', '/pos/trade-buying', '/pos/trade-supplier', '/pos/trade-website', '/pos/supplier-alerts', '/pos/wholesale']],
         'marketing' => ['title' => 'Marketing', 'intro' => 'Promotions, reviews and ways to reach customers.',

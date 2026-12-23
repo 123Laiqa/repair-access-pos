@@ -331,6 +331,7 @@
                     <a href="{{ route('ra.stock.index') }}" class="nav-link {{ request()->routeIs('ra.stock.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Stock Controls</a>
                     @endif
                     <a href="{{ route('ra.inventory') }}" class="nav-link {{ request()->routeIs('ra.inventory*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Inventory</a>
+                    @if(\App\Services\Stock\RaStockTools::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.stock-tools.adjust') }}" class="nav-link {{ request()->routeIs('ra.stock-tools.*') ? 'active' : '' }}"><span class="nav-icon">±</span> Stock Tools</a>@endif
                 @endif
                 
                 @if(auth()->check() && in_array(auth()->user()->ra_role, ['owner','manager'], true))
