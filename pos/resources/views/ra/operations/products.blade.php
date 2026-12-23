@@ -71,6 +71,6 @@
 @endif
 <p class="tiny">Important: Sold IMEIs cannot be restored through manual +1 adjustments. Use a proper return or void workflow for a completed sale.</p>
 </div></details>@else <span class="tiny">View only</span> @endif</td></tr>
-@empty <tr><td colspan="5" class="empty">No products yet. Add one to start.</td></tr>@endforelse
+@empty <tr><td colspan="5" class="empty">@if(\App\Support\RaSimpler::on() && request()->hasAny(['q','brand','type','model']))No products match. <a href="{{ route('ra.products') }}">Clear filters</a>@else No products yet. Add one to start.@endif</td></tr>@endforelse
 </tbody></table></div><div class="pagination">{{ $products->links() }}</div></div>
 @endsection

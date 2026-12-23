@@ -81,7 +81,7 @@
 @if(!($exchangeContext ?? null) && \App\Services\RaCustomerRecords::counterOptInEnabled())
 <div class="field" id="ra-marketing-optin"><label><input type="checkbox" name="marketing_opt_in" value="1"> {{ config('ra_marketing_consent.wording') }}</label><p class="tiny">Only tick if the customer says yes. Leave unticked otherwise.</p></div>
 @endif
-<div id="ra-cart-items"></div><p class="ck-empty" id="ck-empty">Nothing here yet. Tap a product or scan it.</p>
+<div id="ra-cart-items"></div><p class="ck-empty" id="ck-empty">{{ \App\Support\RaSimpler::on() ? 'Add an item to start.' : 'Nothing here yet. Tap a product or scan it.' }}</p>
 <div class="ck-total"><span>Total <span class="tiny">inc. VAT</span></span><strong id="ra-cart-total">£0.00</strong></div><p class="tiny" id="ra-offer-line" role="status" aria-live="polite" hidden></p>
 @if($ckL['actions'] === 'basket')@include('ra.operations.partials.checkout_actions')@endif
 @if($ckL['keypad'] === 'basket')@include('ra.operations.partials.checkout_keypad')@endif
@@ -94,7 +94,7 @@
 <div id="ck-method-list"><div class="field"><label for="ra-method">Payment method *</label><select name="payment_method" id="ra-method"><option value="cash" @selected(old('payment_method','cash')==='cash')>Cash</option><option value="card_recorded" @selected(old('payment_method')==='card_recorded')>Card — manually recorded (no online charge)</option><option value="bank_transfer_recorded" @selected(old('payment_method')==='bank_transfer_recorded')>Bank transfer — manually recorded</option><option value="split_recorded" @selected(old('payment_method')==='split_recorded')>Split payments / balance due</option>@if($tenderOptions['gift_card'] ?? false)<option value="gift_card" @selected(old('payment_method')==='gift_card')>Gift card</option>@endif @if($tenderOptions['loyalty_points'] ?? false)<option value="loyalty_points" @selected(old('payment_method')==='loyalty_points')>Loyalty points</option>@endif @if($tenderOptions['on_account'] ?? false)<option value="on_account" @selected(old('payment_method')==='on_account')>On account (trade credit)</option>@endif</select>@if($tenderOptions['on_account'] ?? false)<small class="field-help" id="ra-on-account-help" @if(old('payment_method')!=='on_account') hidden @endif>Choose the customer. The sale is added to their credit account and is due by their payment terms. Sales are refused if they are over their credit limit or have an overdue balance.</small>@endif</div></div>
 @include('ra.operations.partials.checkout_tenders')
 <div class="ck-done"><button class="btn" type="submit" id="ra-complete-sale" @disabled($branches->isEmpty() || $products->isEmpty())>Complete sale</button></div>
-<p class="field-help">Take the card or bank payment first. This button records the sale and updates stock.</p>
+@unless(\App\Support\RaSimpler::on())<p class="field-help">Take the card or bank payment first. This button records the sale and updates stock.</p>@endunless
 </div>
 <details class="ck-more" id="ck-options" @if(old('promo_code') || old('discount_percent') || old('price_list_id') || old('label')) open @endif><summary>Discount, prices and save for later</summary>
 @if(\App\Services\RaTillDiscounts::available() && empty($exchangeContext))<details class="retail-details" @if(old('promo_code') || old('discount_percent')) open @endif><summary><strong>Discount or promo code</strong></summary>

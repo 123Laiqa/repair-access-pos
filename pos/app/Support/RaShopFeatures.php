@@ -104,6 +104,10 @@ final class RaShopFeatures
             'name' => 'Expenses',
             'description' => 'Record what the shop spends, such as rent, supplies and bills, in your own categories. Turn a till cash out into an expense in one tap. It is a record only: nothing is paid from here.',
         ],
+        'simpler-screens' => [
+            'name' => 'Simpler screens',
+            'description' => 'Puts the everyday job first on each screen of the standard layout: start a sale or a repair in one press, search before adding a customer, find a receipt before a return, and smaller page buttons on long lists. Everything else stays under More.',
+        ],
         'buying-tools' => [
             'name' => 'Buying tools',
             'description' => 'Put low stock on a purchase order in one go, add a new product while ordering, keep courier, charges and payments beside each order, and see all suppliers and supplier returns in one place.',
@@ -175,7 +179,7 @@ final class RaShopFeatures
 
     public const GROUPS = [
         'Repairs' => ['retail-repairs', 'estimates', 'ticket-tools', 'repair-calculator', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'retail-trade', 'retail-corporate'],
-        'Sales & Stock' => ['retail-checkout', 'buying-tools', 'shop-dashboard', 'till-extras', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'expenses', 'shop-reports', 'retail-stock', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
+        'Sales & Stock' => ['retail-checkout', 'simpler-screens', 'buying-tools', 'shop-dashboard', 'till-extras', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'expenses', 'shop-reports', 'retail-stock', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
@@ -193,7 +197,7 @@ final class RaShopFeatures
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['staff-hours', 'till-extras', 'ticket-tools', 'repair-calculator', 'expenses', 'shop-reports', 'shop-dashboard', 'estimates', 'buying-tools', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
+    public const DEFAULT_OFF = ['simpler-screens', 'staff-hours', 'till-extras', 'ticket-tools', 'repair-calculator', 'expenses', 'shop-reports', 'shop-dashboard', 'estimates', 'buying-tools', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover

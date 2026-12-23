@@ -18,10 +18,12 @@
     });
 @endphp
 @php
+    $simpler = \App\Support\RaSimpler::on();
+    $queues = $simpler && !$matchingSale; // no receipt yet: everyone's waiting work is kept apart from this customer's return
     $raRefundMethods = ['cash' => 'Cash', 'card_recorded' => 'Card (externally processed)', 'bank_transfer_recorded' => 'Bank transfer (externally processed)'];
 @endphp
 <div class="pagehead">
-  <div><div class="eyebrow">Point of sale</div><h1>Returns & refunds</h1><p class="sub">Start with the receipt. Then inspect, approve and record the next action.</p></div>
+  <div><div class="eyebrow">Point of sale</div><h1>Returns & refunds</h1><p class="sub">{{ $simpler ? 'Find the receipt, choose the item, check it, then record what happened.' : 'Start with the receipt. Then inspect, approve and record the next action.' }}</p></div>
 </div>
 <p class="retail-intro">This page records returns and refunds. It does not send money to the customer.</p>
 {{-- RA_RETURNS_FINAL_SEPARATION --}}
@@ -112,14 +114,18 @@
  </form>
  @if($matchingSale)
  <div class="retail-next-step">
-  <h2>Receipt {{ \App\Support\RaReturnsNavigation::receipt($receiptSaleId) }}</h2>
+  <h2 @if($simpler) role="status" @endif>Receipt {{ \App\Support\RaReturnsNavigation::receipt($receiptSaleId) }}</h2>
   <p>{{ $raBranchNames->get($matchingSale->ra_branch_id) }} · Original sale £{{ number_format($matchingSale->total_pence/100,2) }} · {{ $returnsPaginator->total() }} return records</p>
   <p class="retail-muted">Everything below is for this receipt. Approval, the stock decision and the money refund are separate records.</p>
   <div class="retail-actions"><a href="{{ route('ra.sales.show',$receiptSaleId) }}">View original receipt</a><a href="{{ route('ra.returns.index') }}">Show all accessible receipts</a></div>
  </div>
+ @elseif($simpler)
+ @if($receiptSaleId)<p class="retail-warning" role="alert">No completed sale with that receipt number in your branches. Check the number and try again.</p>@endif
+ <p class="retail-muted">The number is on the receipt, for example RA-000001.</p>
  @else
  <p class="retail-muted">Enter a receipt to work on one customer's return. Without a receipt filter, the queues below cover your accessible branches.</p>
  @endif
+@if(!$simpler)
  <ol class="retail-step-list" aria-label="Return workflow">
   <li>Find the sale</li><li>Inspect and approve</li><li>Record stock and money actions</li>
  </ol>
@@ -132,8 +138,13 @@
  @if($receiptSaleId && $returnWorkCounts['review_items'] > 0)
  <div class="retail-warning"><strong>Some item records need review.</strong><p>Open Items needing review below. The saved inspection and stock decision may be incomplete or disagree. This page will not change the original records.</p><a href="#ra-return-review">See what needs attention</a></div>
  @endif
+@endif
 </section>
 
+@if($queues)
+<details class="retail-details" id="ra-return-queues" @if(request()->query() || $errors->any() || session('financial_success') || session('message')) open @endif>
+<summary>Work waiting in your branches · {{ $returnWorkCounts['pending_returns'] + $returnWorkCounts['pending_refunds'] + $returnWorkCounts['stock_decisions'] + $returnWorkCounts['review_items'] }}</summary>
+@endif
 <details class="retail-details" id="ra-return-review" @if($reviewsPaginator->total() > 0 || request()->has('reviews_page')) open @endif>
  <summary>Items needing review · {{ $reviewsPaginator->total() }}</summary>
  <p class="retail-muted">These approved or completed returns have missing or conflicting inspection evidence. They are separate from items waiting for their first stock decision.</p>
@@ -499,6 +510,7 @@ document.addEventListener('DOMContentLoaded', function () {
 {{-- FINANCIAL OPERATIONAL FORMS R17 --}}
 <div class="card" id="ra-financial-actions">
 <h2>Record the next action</h2>
+@if($simpler)<p class="ra-empty-note">Records the refund only. No money is sent here.</p>@endif
 <p class="ra-action-intro">Open the step you need. Stock decisions and refunds are recorded separately.</p>
 @if(!config('ra_financial.actions_enabled',false))
 <div class="retail-warning">Refund and returned-product actions are currently locked.</div>
@@ -663,6 +675,8 @@ document.addEventListener('DOMContentLoaded', function () {
 <div id="ra-action-feedback" role="status" aria-live="polite" hidden></div>
 </div>
 
+@if($queues)</details>@endif
+@if($simpler)<details class="retail-details" id="ra-return-past" @if(request()->hasAny(['returns_page','refunds_page','credits_page','account_credits_page']) || $errors->hasAny(['return_days','receipt_required','condition_check_required','policy_notes'])) open @endif><summary>History, credits, totals and policy</summary>@endif
 <details class="retail-details" id="ra-return-history" @if(request()->has('returns_page')) open @endif><summary>Return history</summary>
 @include('ra.operations.partials.returns_pagination',['paginator'=>$returnsPaginator,'label'=>'Return records','anchor'=>'ra-return-history'])
 <div class="table-wrap"><table><thead><tr><th>Return</th><th>Sale</th><th>Branch</th><th>Status</th><th>Reason</th></tr></thead><tbody>
@@ -838,6 +852,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <!-- RA_F22_FINANCIAL_NAV_LINK_END -->
 </details>
 
+@if($simpler)</details>@endif
 @if(config('ra_financial.actions_enabled',false))
 <script>
 (function(){

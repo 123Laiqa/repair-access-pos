@@ -276,7 +276,7 @@ class RaOperationsController extends Controller
                     ->where('r.status', 'reserved')->selectRaw('COALESCE(SUM(r.quantity), 0)');
             }, 'held_quantity')
             ->when(\Illuminate\Support\Facades\Schema::hasTable('ra_stock_request_holds'), fn ($q) => $q->selectSub(\App\Support\RaStockRequestHolds::subquery('s'), 'request_held_quantity'))
-            ->orderBy('p.name')->orderBy('p.id')->orderBy('s.ra_branch_id')->paginate(50)
+            ->orderBy('p.name')->orderBy('p.id')->orderBy('s.ra_branch_id')->paginate(50)->withQueryString()
             ->through(function ($row) { $row->held_quantity = (int) $row->held_quantity + (int) ($row->request_held_quantity ?? 0); return $row; });
         $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->where('sku','not like','RA-TILL-%')->orderBy('name')->get();
         $movementQuery=DB::table('ra_stock_movements as m')->join('ra_products as p','p.id','=','m.ra_product_id')
@@ -1026,6 +1026,7 @@ class RaOperationsController extends Controller
         $stageCounts=$filters==='bar'?null:(clone $q)->select('r.status',DB::raw('count(*) as n'))->groupBy('r.status')->pluck('n','status');
         if(in_array($request->query('status'),self::REPAIR_STATUSES,true))$q->where('r.status',$request->query('status'));
         if($tools)RaTicketTools::list($q,$request,$shopId);
+        if(\App\Support\RaSimpler::on())\App\Services\RaSimplerOverview::filter($q,(string)$request->query('need'));
         // Release 1.5: search within the caller's permitted shop/branch records only.
         $search = trim((string) $request->query('q', ''));
         if ($search !== '') {

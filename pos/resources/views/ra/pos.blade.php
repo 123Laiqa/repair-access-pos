@@ -72,6 +72,9 @@
 <nav class="ra-home" aria-label="Open a page">@foreach($raHome as $i)<a href="{{ $i['href'] }}"><span aria-hidden="true">{{ $i['icon'] }}</span>{{ $i['label'] }}</a>@endforeach</nav>
 @endif
 @if(in_array($raRole, ['owner','manager'], true) && \App\Services\Reports\RaShopDashboard::enabled((int) auth()->user()->ra_shop_id))@include('ra.dashboard._tabs')@endif
+@if(\App\Support\RaSimpler::on())
+@include('ra.simpler.overview')
+@else
 <section class="ra-first" aria-labelledby="ra-first-title">
     <h1 id="ra-first-title">Overview</h1>
     <p class="sub">What would you like to do?</p>
@@ -131,4 +134,5 @@
     @if(in_array(auth()->user()->ra_role,['owner','manager','cashier'],true))
     <div class="card"><h2>Online card payments</h2><p class="muted">Review payment attempts and check whether new online payments are available.</p><a class="btn soft" href="{{ route('ra.stripe.payments.index') }}">Online payments</a>@if(auth()->user()->ra_role==='owner')<p><a href="{{ route('ra.stripe.settings') }}">Payment settings</a></p>@endif</div>
     @endif</div>
+@endif
 @endsection

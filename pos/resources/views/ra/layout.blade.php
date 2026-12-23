@@ -107,6 +107,7 @@
         .ra-nav-group .nav-link{margin-left:7px;font-size:12px}
     .counter-actions{display:grid;gap:6px;margin:12px 0}.counter-actions a{display:block;padding:9px 12px;border-left:4px solid #1472bd;border-radius:6px;background:#e8f2ff;color:#143f67;font-weight:700;line-height:1.35}.counter-actions a:nth-child(2){border-color:#177a59;background:#eaf6ef;color:#21533f}.counter-actions a:nth-child(3){border-color:#7454a1;background:#f3eff8;color:#52346e}.counter-actions a:nth-child(4){border-color:#ac690c;background:#fff3dc;color:#6e460a}.page .counter-actions{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.counter-actions a:hover,.counter-actions a:focus-visible{text-decoration:underline}.sidebar .counter-action{border-left:4px solid #348ac4;background:#edf5fc;color:#234561}.sidebar .counter-action:nth-of-type(2){border-color:#258862;background:#edf8f2}.sidebar .counter-action:nth-of-type(3){border-color:#8962af;background:#f6f0fa}.sidebar .counter-action:nth-of-type(4){border-color:#c37b22;background:#fff4e0}.sidebar .counter-action:hover,.sidebar .counter-action:focus-visible{text-decoration:underline}</style>
 @includeIf('ra.partials.frontend_site_theme')
+@if(\App\Support\RaSimpler::on())@include('ra.partials.simpler')@endif
 @include('ra.partials.appearance_style')
 {{-- Owner, 18 Dec 2026: on the Old dashboard (SPT) the POS sidebar folds to icons so SPT's own menu shows in full. Hover or focus opens it.
      Owner, 19 Dec call: the same on every page. Once the pointer moves onto the page, the menu folds to icons so the page has

@@ -39,6 +39,12 @@ class RaStarterMenus
         'settings' => ['title' => 'Settings', 'intro' => 'Every other page you can open, in one searchable list.', 'paths' => []],
     ];
 
+    /** Addresses a section covers. Stock controls (counts and transfers) sit under Stock with simpler screens on. */
+    public static function paths(string $section): array
+    {
+        return array_merge(self::SECTIONS[$section]['paths'], $section === 'stock' && \App\Support\RaSimpler::on() ? ['/pos/stock-controls'] : []);
+    }
+
     public static function available(): bool
     {
         return (bool) config('ra_starter_menus.enabled') && Schema::hasColumn('ra_shops', 'menu_style');
@@ -152,8 +158,8 @@ class RaStarterMenus
     {
         abort_unless(isset(self::SECTIONS[$section]), 404);
         $links = self::links($u);
-        if ($section !== 'settings') return array_values(array_filter($links, fn ($l) => self::under($l['path'], self::SECTIONS[$section]['paths'])));
-        $taken = array_merge(...array_values(array_map(fn ($s) => $s['paths'], array_diff_key(self::SECTIONS, ['settings' => 1]))));
+        if ($section !== 'settings') return array_values(array_filter($links, fn ($l) => self::under($l['path'], self::paths($section))));
+        $taken = array_merge(...array_map(self::paths(...), array_keys(array_diff_key(self::SECTIONS, ['settings' => 1]))));
         $top = array_filter(array_map(fn ($i) => str_starts_with($i['key'], 'page-') ? null : $i['path'], self::topItems($u, false)));
         return array_values(array_filter($links, fn ($l) => !self::under($l['path'], $taken) && !in_array($l['path'], $top, true)));
     }
@@ -216,7 +222,7 @@ class RaStarterMenus
         if ($checkSections) {
             $out = array_values(array_filter($out, function ($i) use ($u, $links) {
                 if (!in_array($i['key'], ['trade', 'stock', 'marketing'], true)) return true;
-                foreach ($links as $l) if (self::under($l['path'], self::SECTIONS[$i['key']]['paths'])) return true;
+                foreach ($links as $l) if (self::under($l['path'], self::paths($i['key']))) return true;
                 return false; // hide an empty section, such as Trade Orders with trade switched off
             }));
         }

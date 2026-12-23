@@ -11,6 +11,9 @@
 <div class="actions" data-trade-invite style="margin:0 0 18px;gap:10px;flex-wrap:wrap"><a class="btn" href="{{ route('ra.trade-invites.index') }}#invite">✉ Invite a shop</a></div>
 @endif
 @if($section === 'stock')
+@if(\App\Support\RaSimpler::on() && in_array(auth()->user()->ra_role, ['owner', 'manager'], true) && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-stock'))
+<nav class="actions" aria-label="Stock jobs" style="margin:0 0 18px;gap:10px;flex-wrap:wrap"><a class="btn" href="{{ config('ra_pos_tools.stock_wizard') ? route('ra.stock-wizard') : route('ra.inventory').'#adjust-stock' }}">Receive stock</a><a class="btn soft" href="{{ route('ra.inventory') }}#adjust-stock">Adjust stock</a><a class="btn soft" href="{{ route('ra.stock.index') }}#branch-transfer">Transfer stock</a></nav>
+@endif
 @php $raCat = collect(\App\Services\RaStarterMenus::section(auth()->user(), 'catalogue'))->keyBy('path'); @endphp
 @if($raCat->isNotEmpty())
 {{-- Owner, 19 Dec call: Catalogue management and Device types, Brands & Models as buttons at the top of Stock. --}}
