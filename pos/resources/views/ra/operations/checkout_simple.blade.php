@@ -252,7 +252,8 @@
  $('ra-sale-form').addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.open=true;},true);
  if(V2&&!V2.tabs.length&&V2.groups!=='drill'&&POP.length>=4)group='*';
  if(V2&&V2.tabs.length)setView(V2.tabs.includes('popular')&&POP.length>=4?'popular':'all');else tiles();refresh();pressed();
- if('IntersectionObserver' in window)new IntersectionObserver(e=>{$('ck-jump').parentElement.hidden=e[0].isIntersecting;},{rootMargin:'0px 0px -25% 0px'}).observe($('ck-basket'));
+ if('IntersectionObserver' in window)new IntersectionObserver(e=>{$('ck-jump').parentElement.hidden=e[0].isIntersecting;},{rootMargin:V2?'0px 0px -60px 0px':'0px 0px -25% 0px'}).observe($('ck-basket'));
+ if(V2&&'IntersectionObserver' in window)new IntersectionObserver(e=>{$('ck-jump').style.visibility=e[e.length-1].isIntersecting?'hidden':'';}).observe($('ck-go'));
  if(window.matchMedia('(min-width:1001px)').matches)search.focus({preventScroll:true});
 })();
 </script>
