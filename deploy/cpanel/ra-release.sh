@@ -28,6 +28,7 @@
 #   crmaskai   owner-approved (22 Dec call): add Ask AI to the CRM and switch it on; backs up first, undoes itself on failure
 #   crmaskaikey owner-approved (22 Dec call): save the Ask AI worker's fingerprint (a SHA-256, not a secret) from the control file crmaskai-fingerprint
 #   uploadkey  make the Google Play upload key in ~/ra-upload-key (owner copies it to GitHub secrets); prints only the fingerprint
+#   crmadsinvitecheck / crmadsinvite  read-only check, then invite one person to the CRM with the Google Ads setup role only
 #   crmmobilecheck / crmmobile  read-only check, then add the CRM staff phone app's server part; backs up first, undoes itself on failure
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
@@ -578,6 +579,17 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+crmadsinvitecheck|crmadsinvite)
+  # One CRM person with the Google Ads setup role only. Name and email come from a private file the owner's request fills in.
+  C=$H/soft-access-crm; I=$H/ra-release-control/crm-invite; [ -s "$I" ] || { echo "FAIL: no invite file"; exit 1; }
+  if [ "$ACTION" = crmadsinvitecheck ]; then "$PHP" "$ROOT/crm/ads-setup/invite.php" "$C" "$I" --check; exit; fi
+  B=$H/backups/crm-config-$TS.php; cp -p "$C/config/crm.php" "$B" && chmod 600 "$B" || { echo "FAIL: no backup"; exit 1; }
+  BEFORE=$(caches "$C")
+  "$PHP" "$ROOT/crm/ads-setup/invite.php" "$C" "$I"; rc=$?
+  recache "$C" "$BEFORE"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" || { cp -p "$B" "$C/config/crm.php"; recache "$C" "$BEFORE"; echo "ROLLED_BACK: smoke failed; settings file is back as it was"; exit 1; }
+  rm -f "$I"; [ "$rc" = 0 ] && echo "CRMADSINVITE=ok"
+  ;;
 crmmobilecheck)
   C=$H/soft-access-crm; A=$ROOT/crm/mobile-staff
   "$PHP" "$A/install.php" "$C" --check
