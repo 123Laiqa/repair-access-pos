@@ -216,7 +216,8 @@ final class RaShopReports
     private function payments(int $shop, string $from, string $to, ?array $branches): array
     {
         $in = $this->during($this->scope(DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id'), 's', $shop, $branches)->where('s.status', 'completed')->when($this->seller, fn ($q) => $q->where('s.user_id', $this->seller)), 'y.created_at', $from, $to)
-            ->groupBy('y.method')->selectRaw('y.method, COUNT(*) n, SUM(y.amount_pence) p')->get()->keyBy('method');
+            ->when(\Illuminate\Support\Facades\Schema::hasTable('ra_payment_labels'), fn ($q) => $q->leftJoin('ra_payment_labels as pl', 'pl.ra_payment_id', '=', 'y.id')->groupBy('y.method', 'pl.label')->selectRaw('COALESCE(pl.label, y.method) as method, COUNT(*) n, SUM(y.amount_pence) p'),
+                fn ($q) => $q->groupBy('y.method')->selectRaw('y.method, COUNT(*) n, SUM(y.amount_pence) p'))->get()->keyBy(fn ($r) => $r->method === 'Store credit' ? 'store_credit' : $r->method);
         $out = $this->during($this->scope(DB::table('ra_sale_refunds as f'), 'f', $shop, $branches)->where('f.status', 'completed')->when($this->seller, fn ($q) => $q->whereIn('f.ra_sale_id', DB::table('ra_sales')->where('ra_shop_id', $shop)->where('user_id', $this->seller)->select('id'))), 'f.completed_at', $from, $to)->groupBy('f.method')->selectRaw('f.method, SUM(f.amount_pence) p')->pluck('p', 'method');
         $rows = [];
         foreach ($in->keys()->concat($out->keys())->unique() as $m) { $a = (int) ($in[$m]->p ?? 0); $b = (int) ($out[$m] ?? 0); $rows[] = [self::method($m), (int) ($in[$m]->n ?? 0), $a, $b, $a - $b]; }

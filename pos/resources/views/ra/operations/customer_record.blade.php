@@ -31,6 +31,7 @@
 @endif
 </div><div class="actions"><button class="btn">Save changes</button><button class="btn soft" formaction="{{ route('ra.customer-records.review') }}">Review matching contacts</button></div>
 </form></section>
+@include('ra.customer-tools._customer')
 @if($matches->total())
 <section class="card" id="customer-matches"><h2>Other records with matching contacts ({{ $matches->total() }})</h2><p>Matching contact details do not prove that two people are the same person. Records are kept separate.</p>
 <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Contacts</th><th>Matching field</th></tr></thead><tbody>

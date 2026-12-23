@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /** Read-only register for issued sale documents and their existing allocations. */
 final class RaRetailInvoiceLedger
 {
-    private const METHODS = ['cash', 'card_recorded', 'bank_transfer_recorded', 'gift_card', 'loyalty_points'];
+    private const METHODS = ['cash', 'card_recorded', 'bank_transfer_recorded', 'gift_card', 'loyalty_points', 'store_credit'];
     private const LABELS = ['recorded_paid' => 'Recorded paid', 'refund_pending' => 'Refund pending',
         'partially_refunded' => 'Partially refunded', 'fully_refunded' => 'Fully refunded',
         'unpaid' => 'Balance due', 'partially_paid' => 'Partly paid — balance due',
@@ -33,12 +33,36 @@ final class RaRetailInvoiceLedger
         return [$shop, $branches];
     }
 
-    public function listing(Request $request): array
+    /** Status groups on the insight cards (switch invoice-tools). */
+    public const SHOW = ['paid' => ['recorded_paid'], 'owed' => ['unpaid', 'partially_paid'],
+        'refunded' => ['partially_refunded', 'fully_refunded', 'refund_pending', 'refund_due', 'fully_credited', 'partially_credited'], 'review' => ['requires_review']];
+
+    /** Every sale the list would show, newest first, up to a limit. */
+    public function rows(Request $request, int $limit): array
+    {
+        return $this->listing($request, $limit);
+    }
+
+    /** Counts and money for the cards. Without dates they cover the last 30 days. */
+    public function insights(Request $request): array
+    {
+        $r = $request->duplicate(array_diff_key($request->query(), ['show' => 1, 'page' => 1]));
+        $r->setUserResolver($request->getUserResolver());
+        $month = !$r->filled('from') && !$r->filled('to') && !$r->filled('reference') && !$r->filled('q');
+        if ($month) $r->query->set('from', now()->subDays(29)->toDateString());
+        $all = $this->rows($r, 1000);
+        $rows = $all['rows'];
+        $in = fn (string $k) => $rows->whereIn('state', self::SHOW[$k]);
+        return ['month' => $month, 'more' => $all['more'], 'count' => $rows->count(), 'gross' => (int) $rows->sum('gross_pence'), 'paid' => $in('paid')->count(), 'owed' => $in('owed')->count(),
+            'owed_pence' => (int) $in('owed')->sum('balance_due_pence'), 'refunded' => $in('refunded')->count(), 'refunded_pence' => (int) $rows->sum('refunded_pence'), 'review' => $in('review')->count()];
+    }
+
+    public function listing(Request $request, ?int $all = null): array
     {
         [$shop, $branches] = $this->scope($request);
         $validated = $request->validate(['branch' => 'nullable|integer|min:1',
             'reference' => ['nullable', 'string', 'regex:/^(?:RA-)?[0-9]{1,18}$/i'],
-            'mode' => 'nullable|string|in:all,accounts',
+            'mode' => 'nullable|string|in:all,accounts', 'show' => 'nullable|string|in:'.implode(',', array_keys(self::SHOW)),
             'q' => ['nullable', 'string', 'max:160', 'regex:/^[^\x00-\x1f\x7f]*$/u'],
             'page' => 'nullable|integer|min:1|max:1000000',
             'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d']);
@@ -54,6 +78,8 @@ final class RaRetailInvoiceLedger
         $customerSearch = trim((string) ($validated['q'] ?? ''));
         if ($customerSearch !== '') $filters['q'] = $customerSearch;
         $currentPage = (int) ($validated['page'] ?? 1);
+        $show = !empty($validated['show']) && \App\Services\Customers\RaPayMethods::enabled($shop) ? $validated['show'] : null;
+        if ($show) $filters['show'] = $show;
         if (!empty($filters['from']) && !empty($filters['to']) && $filters['from'] > $filters['to']) {
             throw \Illuminate\Validation\ValidationException::withMessages(['to' => 'The end date must be on or after the start date.']);
         }
@@ -82,7 +108,7 @@ final class RaRetailInvoiceLedger
                     });
             });
         };
-        [$invoices, $referenceHint] = DB::transaction(function () use ($shop, $ids, $branch, $filters,
+        $result = DB::transaction(function () use ($all, $show,$shop, $ids, $branch, $filters,
             $saleId, $currentPage, $customerSearch, $accountFilter, $customerFilter) {
             $scoped = DB::table('ra_sales')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $ids);
             $query = (clone $scoped)->when($branch, fn ($query) => $query->where('ra_branch_id', $branch))
@@ -92,6 +118,17 @@ final class RaRetailInvoiceLedger
                     \Carbon\Carbon::parse($filters['to'])->addDay()->toDateString()));
             if ($filters['mode'] === 'accounts') $accountFilter($query);
             if ($customerSearch !== '') $customerFilter($query);
+            if ($all !== null || $show) {
+                // The status is worked out per sale, so choosing one reads the sales first (the newest 1,000).
+                $limit = $all ?? 1000;
+                $sales = $query->orderByDesc('id')->limit($limit + 1)->get();
+                $more = $sales->count() > $limit;
+                $rows = $sales->take($limit)->chunk(250)->flatMap(fn ($c) => $this->reconcile($c->values()))->values();
+                if ($show) $rows = $rows->whereIn('state', self::SHOW[$show])->values();
+                if ($all !== null) return ['rows' => $rows, 'more' => $more];
+                $page = new \Illuminate\Pagination\LengthAwarePaginator($rows->forPage($currentPage, 25)->values(), $rows->count(), 25, $currentPage, ['path' => url()->current()]);
+                return [$page->appends($filters), null];
+            }
             // Select accounts, customer and dates before pagination. Settled and
             // damaged account records stay visible; reconcile alone classifies them.
             $page = $query->orderByDesc('id')->paginate(25, ['*'], 'page', $currentPage)->appends($filters);
@@ -131,6 +168,8 @@ final class RaRetailInvoiceLedger
             }
             return [$page, $hint];
         });
+        if ($all !== null) return $result;
+        [$invoices, $referenceHint] = $result;
         if ($referenceHint) $referenceHint['branch_name'] = $branches->firstWhere('id', $referenceHint['branch_id'])?->name;
         return compact('branches', 'filters', 'invoices', 'referenceHint');
     }

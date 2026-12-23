@@ -101,6 +101,8 @@ final class RaCustomerErasure
             $null('ra_leads', $gone + ['problem' => null, 'lost_reason' => null]);
             // Bill account numbers and IMEIs typed at the till.
             if (Schema::hasTable('ra_till_extras')) DB::table('ra_till_extras')->whereIn('ra_sale_id', DB::table('ra_sales')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->select('id'))->update(['details' => null, 'note' => null]);
+            $null('ra_repeat_bills', ['active' => false]);
+            if (Schema::hasTable('ra_customer_groups')) DB::table('ra_customer_groups')->where('ra_shop_id', $shop)->where('bill_to_customer_id', $customerId)->update(['bill_to_customer_id' => null, 'updated_at' => $now]);
             $null('ra_repair_intake_conditions', ['condition_notes' => null]);
             $null('ra_repair_email_preferences', ['recipient_email' => 'erased@invalid', 'enabled' => false]);
             self::emailOutbox($customerId)->where('status', 'pending')->update(['status' => 'cancelled']);

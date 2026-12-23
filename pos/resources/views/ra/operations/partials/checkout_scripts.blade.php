@@ -82,7 +82,16 @@
      document.getElementById('ra-tender-due').textContent=money(due);
      document.getElementById('ra-tender-change').textContent=money(Math.min(cash,change));
      document.getElementById('ra-tender-warning').textContent=invalid?'Enter amounts in pounds with up to two decimal places.':noncash>cartPence?'Card and bank payments exceed the sale total. Correct these amounts before recording the sale.':rowWarning?rowWarning:due>0 && !allowBalance?.checked?'Add the remaining payment, or ask an owner or manager to authorize a balance due.':'Final payment amounts and change are checked on the server.';
-     customer.required=(paymentMethod.value==='split_recorded' && due>0 && !!allowBalance?.checked) || paymentMethod.value==='on_account';
+     customer.required=(paymentMethod.value==='split_recorded' && due>0 && !!allowBalance?.checked) || paymentMethod.value==='on_account' || paymentMethod.value==='store_credit';
+ }
+ let creditFor='';
+ async function creditLook(){
+     const box=document.getElementById('ra-credit-box'),out=document.getElementById('ra-credit-status'),id=customer.value;
+     if(!id){creditFor='';out.textContent='Choose the customer first to see their credit.';return;}
+     if(creditFor===id)return;creditFor=id;out.textContent='Checking…';
+     try{const r=await fetch(box.dataset.url+'?customer='+encodeURIComponent(id),{headers:{Accept:'application/json'}});if(!r.ok)throw 0;const j=await r.json();
+         if(creditFor===id)out.textContent=j.pence>0?'They have '+money(j.pence)+' of store credit. It pays as much of the total as it can.':'This customer has no store credit.';}
+     catch(_){if(creditFor===id){creditFor='';out.textContent='The credit could not be checked. It is checked again when you complete the sale.';}}
  }
  function refreshPaymentMode(){
      const split=paymentMethod.value==='split_recorded';
@@ -91,12 +100,13 @@
      const m=paymentMethod.value,giftBox=document.getElementById('ra-gift-box'),loyaltyBox=document.getElementById('ra-loyalty-box');
      if(giftBox){giftBox.hidden=m!=='gift_card';giftBox.disabled=m!=='gift_card';}
      if(loyaltyBox){loyaltyBox.hidden=m!=='loyalty_points';loyaltyBox.disabled=m!=='loyalty_points';}
-     const restCash=(m==='gift_card'&&document.getElementById('ra-gift-rest')?.value==='cash')||(m==='loyalty_points'&&document.getElementById('ra-loyalty-rest')?.value==='cash');
+     const creditBox=document.getElementById('ra-credit-box');if(creditBox){creditBox.hidden=creditBox.disabled=m!=='store_credit';if(m==='store_credit')creditLook();}
+     const restCash=(m==='store_credit'&&document.getElementById('ra-credit-rest')?.value==='cash')||(m==='gift_card'&&document.getElementById('ra-gift-rest')?.value==='cash')||(m==='loyalty_points'&&document.getElementById('ra-loyalty-rest')?.value==='cash');
      document.getElementById('ra-cash-box').hidden=!(m==='cash'||restCash);
      document.getElementById('ra-tendered').disabled=!(m==='cash'||restCash);
      const secureCard=document.getElementById('ra-secure-card');
      const onAccountHelp=document.getElementById('ra-on-account-help');if(onAccountHelp)onAccountHelp.hidden=m!=='on_account';
-     const notSingle=split||m==='gift_card'||m==='loyalty_points'||m==='on_account';
+     const notSingle=split||m==='gift_card'||m==='loyalty_points'||m==='on_account'||m==='store_credit';
      if(secureCard){secureCard.disabled=notSingle || secureCard.dataset.unavailable==='1';document.getElementById('ra-secure-card-warning').hidden=!notSingle;}
      refreshTenderTotals();
  }
@@ -431,6 +441,7 @@
  document.getElementById('ra-add-item').addEventListener('click',()=>add());
  document.getElementById('ra-add-tender').addEventListener('click',()=>addTender());
  paymentMethod.addEventListener('change',refreshPaymentMode);
+ if(document.getElementById('ra-credit-box'))customer.addEventListener('change',refreshPaymentMode);
  allowBalance?.addEventListener('change',refreshTenderTotals);
  if(savedTenders.length)savedTenders.forEach(addTender); else addTender();
  if(savedItems.length)savedItems.forEach(add); else add();
@@ -563,7 +574,7 @@
 (()=>{
  const method=document.getElementById('ra-method'),branch=document.getElementById('ra-checkout-branch'),customer=document.getElementById('ra-checkout-customer');
  const kick=()=>method.dispatchEvent(new Event('change'));
- ['ra-gift-rest','ra-loyalty-rest'].forEach(id=>document.getElementById(id)?.addEventListener('change',kick));
+ ['ra-gift-rest','ra-loyalty-rest','ra-credit-rest'].forEach(id=>document.getElementById(id)?.addEventListener('change',kick));
  const money=p=>'£'+(p/100).toFixed(2);
  const giftBtn=document.getElementById('ra-gift-check');
  if(giftBtn){const code=document.getElementById('ra-gift-code'),status=document.getElementById('ra-gift-status');

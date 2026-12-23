@@ -1175,3 +1175,14 @@ customers). Rollback: switches off (`switchesundo`).
 - **Card payments:** Website > Payments has one button. It asks Stripe (read-only) whether the shop's account can take payments, then switches on online checkout and Card for Buy. Owner only, needs a tick, audited. Off stops website card payments only. Nothing was switched on for any shop, and no payment was taken.
 - **Tests:** full suite passed; browser checks at 320, 390 and 1280 px on every design that is switched on. Stripe was a stub in tests: the real Stripe check has not been run with a live account.
 - **Rollback:** revert the PR. No migration.
+
+## 23 Dec 2026: customer groups, invoice tools, store credit and repeat bills (switched off)
+
+Four shop switches, all off by default: `customer-groups`, `invoice-tools`, `store-credit` (needs gift cards), `repeat-bills` (needs till extras).
+
+- Customer groups: percentage off with a different percentage per category, or one of the shop's price lists; payment terms and limit that fill in a new credit account; who is billed for sales on account. Filters, moving a whole filtered list and a download on the customer list. Groups do not change VAT.
+- Invoice tools: cards (sales, paid, still owed, refunded, check these) that filter the list, a spreadsheet of up to 5,000 sales, and the shop's own payment methods, recorded as card or bank with their name kept.
+- Store credit: held as a hidden gift card per customer, so spending is locked, never below zero and safe to repeat. A return can be refunded to it. An erasure is refused while money is held; a merge adds the two balances.
+- Repeat bills: a due bill becomes a saved cart for the till. Nobody is charged and nothing is sent.
+- Tests: `RaCustomerGroupsTest` (10), on SQLite and MariaDB, including other-shop and cashier refusals. Browser check at 320, 390 and 1280.
+- Rollback: switch the features off; the migration only adds tables and columns.
