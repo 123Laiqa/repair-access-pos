@@ -6,7 +6,7 @@ $app = require $argv[1].'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Services\{RaStorefrontThemes, RaThemeGoLive, RaThemeStore, RaWebsiteSetup};
 use Illuminate\Support\Facades\DB;
-$ips = array_filter(array_map('trim', explode(',', (string) config('ra_storefront_themes.server_ips'))));
+$ips = array_filter((array) config('ra_storefront_themes.server_ips'));
 echo 'publish='.var_export(RaStorefrontThemes::publishEnabled(), true).' store='.var_export(RaThemeStore::enabled(), true).' golive='.var_export(RaThemeGoLive::enabled(), true)
     .' purchases closed='.var_export(RaThemeStore::purchasesClosed(), true).' server address set='.($ips || config('ra_storefront_themes.server_host') ? 'yes' : 'no')."\n";
 $names = [];
