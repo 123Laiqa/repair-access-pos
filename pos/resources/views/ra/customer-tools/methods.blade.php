@@ -5,7 +5,6 @@
 @include('ra.customer-tools._style')
 @php $kinds = \App\Services\Customers\RaPayMethods::COUNTS_AS; @endphp
 <div class="pagehead"><div><div class="eyebrow">Sales</div><h1>Payment methods</h1><p class="sub">Add your own ways to pay, such as a finance company or a second card machine. The till only records them: take the payment first.</p></div><div class="actions"><a class="btn soft" href="{{ route('ra.invoices.index') }}">Sales</a></div></div>
-@include('ra.customer-tools._msg')
 <div class="card"><h2>Always on the till</h2><p>Cash, card and bank transfer.</p></div>
 <div class="card"><h2>Your own</h2>
 @forelse($methods as $m)<form method="POST" action="{{ route('ra.payment-methods.update', $m->id) }}" class="ct-f" style="padding:12px 0;border-top:1px solid var(--stroke)">@csrf

@@ -5,7 +5,6 @@
 @include('ra.customer-tools._style')
 @php $lines = array_values((array) old('items', [[]])) ?: [[]]; @endphp
 <div class="pagehead"><div><div class="eyebrow">Repeat bills</div><h1>New repeat bill</h1></div><div class="actions"><a class="btn soft" href="{{ route('ra.repeat-bills') }}">Back</a></div></div>
-@include('ra.customer-tools._msg')
 <form method="POST" action="{{ route('ra.repeat-bills.store') }}">@csrf<input type="hidden" name="key" value="{{ old('key', $key) }}">
 <div class="card"><div class="form-grid">
 <div class="field"><label for="b-c">Customer *</label><select id="b-c" name="customer_id" required><option value="">Choose</option>@foreach($customers as $c)<option value="{{ $c->id }}" @selected((string) old('customer_id', request('customer')) === (string) $c->id)>{{ $c->name }}{{ $c->phone ? ' — '.$c->phone : '' }}</option>@endforeach</select></div>

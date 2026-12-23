@@ -19,7 +19,9 @@
 @if($ticket->fulfilment_mode === 'postal_repair' && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Schema::hasTable('ra_repair_packaging') && \App\Support\RaShopFeatures::allows((int)auth()->user()->ra_shop_id, 'repair-packaging'))
     <a class="btn light" href="{{ route('ra.packaging.show', \App\Support\RaRepairSlug::key($ticket->id)) }}">Protective packaging</a>
 @endif
-<div class="grid two ra-repair-two"><div class="card"><h2>Ticket details</h2><p><b>Status:</b> @if($tools)@include('ra.tickets._pill', ['statuses' => $ticketStatuses, 'status' => $ticket->status, 'id' => $extra->ra_ticket_status_id ?? null]) @if($extra->rush ?? false)<span class="pill" style="background:#fde2e1;color:#94231f">Rush</span>@endif @else<span class="pill">{{ ucwords(str_replace('_',' ',$ticket->status)) }}</span>@endif</p><p><b>IMEI/serial:</b> {{ $ticket->imei_serial ?: 'Not recorded' }}</p><p><b>Issue:</b> {{ $ticket->fault }}</p><p><b>Quote:</b> £{{ number_format($ticket->quote_pence/100,2) }}</p>
+@if($sections)
+<div id="ts">@endif
+<div class="grid two ra-repair-two"><div class="card" id="details"><h2>Ticket details</h2><p><b>Status:</b> @if($tools)@include('ra.tickets._pill', ['statuses' => $ticketStatuses, 'status' => $ticket->status, 'id' => $extra->ra_ticket_status_id ?? null]) @if($extra->rush ?? false)<span class="pill" style="background:#fde2e1;color:#94231f">Rush</span>@endif @else<span class="pill">{{ ucwords(str_replace('_',' ',$ticket->status)) }}</span>@endif</p><p><b>IMEI/serial:</b> {{ $ticket->imei_serial ?: 'Not recorded' }}</p><p><b>Issue:</b> {{ $ticket->fault }}</p><p><b>Quote:</b> £{{ number_format($ticket->quote_pence/100,2) }}</p>
 @if($ticket->fulfilment_mode)
 <div class="panel" style="margin:14px 0;padding:14px"><h3>Booking summary</h3>
 @if(($bookingLines ?? collect())->isNotEmpty())
@@ -35,9 +37,10 @@
 <p><b>Booking created:</b> {{ $ticket->created_at }}</p>
 </div>
 @endif<p><b>Due:</b> {{ $ticket->due_date ?: 'Not set' }}</p><p><b>Notes:</b> {{ $ticket->notes ?: 'None' }}</p>@includeWhen(\App\Services\Till\RaTillExtras::enabled((int) $ticket->ra_shop_id), 'ra.till._ticket')</div>
-<div class="card"><h2>Update status</h2><form method="POST" action="{{ route('ra.repairs.status', \App\Support\RaRepairSlug::key($ticket->id)) }}">@csrf @method('PATCH')
+<div class="card" id="status"><h2>Update status</h2><form method="POST" action="{{ route('ra.repairs.status', \App\Support\RaRepairSlug::key($ticket->id)) }}">@csrf @method('PATCH')
 <div class="field"><label>Next status</label><select name="status" aria-label="Next status">@if($tools)@include('ra.tickets._options', ['statuses' => $ticketStatuses, 'skip' => ['collected'], 'now' => \App\Services\Tickets\RaTicketTools::show($ticketStatuses, $ticket->status, (int) ($extra->ra_ticket_status_id ?? 0) ?: null)->id])@else @foreach($statuses as $s)<option value="{{ $s }}" @selected($ticket->status===$s)>{{ ucwords(str_replace('_',' ',$s)) }}</option>@endforeach @endif</select></div>
 <div class="field"><label>Update note</label><textarea name="note" maxlength="2000"></textarea></div><button class="btn">Save status and history</button></form></div></div>
+@includeWhen($sections, 'ra.tickets._sections')
 @includeWhen($tools, 'ra.tickets._panel')
 @if($canAssignTechnician)
 <div class="card" id="technician-assignment">
@@ -63,7 +66,8 @@
 </form>
 </div>
 @endif
-<div class="card"><h2>Activity history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Changed by</th><th>From</th><th>To</th><th>Note</th></tr></thead><tbody>
+<div class="card" id="history"><h2>Activity history</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Changed by</th><th>From</th><th>To</th><th>Note</th></tr></thead><tbody>
 @foreach($events as $e)<tr><td>{{ $e->created_at }}</td><td>{{ $e->user_name ?: 'System' }}</td><td>{{ $e->old_status ?: '—' }}</td><td>{{ $e->new_status }}</td><td>{{ $e->note }}</td></tr>@endforeach
 </tbody></table></div></div>
+@if($sections)</div>@include('ra.tickets._sections_script')@endif
 @endsection

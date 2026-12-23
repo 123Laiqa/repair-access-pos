@@ -5,7 +5,6 @@
 @include('ra.customer-tools._style')
 @php $names = ['credit' => 'Added', 'debit' => 'Taken off', 'redeem' => 'Spent', 'refund' => 'Given back', 'void' => 'Cancelled']; @endphp
 <div class="pagehead"><div><div class="eyebrow">Store credit</div><h1>{{ $c->name }}</h1><p class="sub">{{ $c->phone ?: $c->email }}</p></div><div class="actions"><a class="btn soft" href="{{ route('ra.store-credit') }}">Everyone</a><a class="btn soft" href="{{ route('ra.checkout', ['customer_id' => $c->id]) }}">New sale</a></div></div>
-@include('ra.customer-tools._msg')
 <div class="ct-cards"><div><span>They can spend</span><b>£{{ number_format($balance / 100, 2) }}</b><small>At the till, choose Store credit</small></div></div>
 @if($manage)<div class="card"><h2>Add or take off credit</h2><form method="POST" action="{{ route('ra.store-credit.change', $c->id) }}">@csrf<input type="hidden" name="key" value="{{ old('key', $key) }}">
 <div class="form-grid"><div class="field"><label for="sc-w">What to do</label><select id="sc-w" name="way"><option value="add">Add credit</option><option value="take" @selected(old('way') === 'take')>Take credit off</option></select></div>

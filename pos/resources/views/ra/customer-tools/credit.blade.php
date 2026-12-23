@@ -4,7 +4,6 @@
 @section('content')
 @include('ra.customer-tools._style')
 <div class="pagehead"><div><div class="eyebrow">Customers</div><h1>Store credit</h1><p class="sub">Money customers can spend with you later.</p></div></div>
-@include('ra.customer-tools._msg')
 <div class="ct-cards"><div><span>Credit to be spent</span><b>£{{ number_format($total / 100, 2) }}</b><small>{{ number_format($holders) }} {{ $holders === 1 ? 'customer' : 'customers' }}</small></div></div>
 <div class="card"><form method="GET" role="search"><label for="sc-q">Find a customer to see or add credit</label><div class="actions"><input id="sc-q" type="search" name="q" value="{{ $q }}" placeholder="Name, phone or email" style="flex:1;min-width:180px;max-width:460px"><button class="btn">Search</button>@if($q !== '')<a class="btn light" href="{{ route('ra.store-credit') }}">Clear</a>@endif</div></form></div>
 <div class="card"><h2>{{ $q !== '' ? 'Matches' : 'Customers with credit' }}</h2>

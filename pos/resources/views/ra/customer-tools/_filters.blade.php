@@ -9,7 +9,6 @@
 <div class="field"><label for="cf-f">Added from</label><input id="cf-f" type="date" name="added_from" value="{{ $filters['added_from'] ?? '' }}"></div>
 <div class="field"><label for="cf-t">Added to</label><input id="cf-t" type="date" name="added_to" value="{{ $filters['added_to'] ?? '' }}"></div>
 <div class="actions" style="margin:0"><button class="btn">Show</button>@if($filters)<a class="btn light" href="{{ route('ra.customers', $q !== '' ? ['q' => $q] : []) }}">Clear</a>@endif</div></form>
-@if($errors->has('to'))<p class="alert error" role="alert">{{ $errors->first('to') }}</p>@endif
 @if($boss && $customers->total())
 <div class="ct-f" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--stroke)">
 @if($groups->isNotEmpty())<form method="POST" action="{{ route('ra.customer-groups.assign') }}" class="ct-f" style="flex:1 1 min(320px,100%);min-width:0" onsubmit="return confirm('Change the group of '+this.dataset.n+'?')" data-n="{{ $customers->total() === 1 ? 'this customer' : 'all '.number_format($customers->total()).' customers in this list' }}">@csrf
