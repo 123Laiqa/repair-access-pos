@@ -69,3 +69,4 @@
 2026_12_22_210000_create_ra_agent_pro
 2026_12_22_220000_create_ra_website_wallets
 2026_12_23_050000_create_ra_free_mode_periods
+2026_12_23_070000_add_repair_agent_plans

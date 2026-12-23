@@ -16,6 +16,7 @@
 <li>Store products and theme designs are switched on at £0. Marketing items don't use the marketing balance, and Marketing Studio works for every shop.</li>
 <li>Statements can't be paid by card, and Growth Centre choices are saved without a checkout.</li>
 <li>Mailboxes stay free.</li>
+<li>Every shop gets the website licence free, and the public pricing page says so. Shops that join while this is on keep that licence for good.</li>
 </ul>
 <p class="muted">When you switch it off, the normal prices apply from then on. Shops that signed up while it was on have no card saved yet and will be asked for one at their next payment.</p>
 <table class="table"><thead><tr><th>Given free so far</th><th>Count</th></tr></thead><tbody>

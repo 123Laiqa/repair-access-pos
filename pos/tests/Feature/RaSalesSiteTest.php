@@ -37,7 +37,7 @@ final class RaSalesSiteTest extends TestCase
         $page = fn ($f = 'pricing.html') => file_get_contents("$this->dir/$f");
         $before = array_map($page, RaSalesSite::FILES);
         $admin = User::query()->forceCreate(['name' => 'A', 'email' => 'a@example.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'super_admin', 'ra_status' => 'active']);
-        $this->actingAs($admin)->post('/admin/theme-licences/free-mode', ['on' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('ra.admin.keep-free.save'), ['keep_free' => '1'])->assertSessionHasNoErrors();
         $this->assertStringContainsString('Free <small>if you join now, normally £850</small>', $page());
         $this->assertSame(0, substr_count($page(), '£850 one-off'));
         $this->assertSame(2, substr_count($page(), 'Optional shop website free if you join now.'));   // what search engines show
@@ -45,7 +45,7 @@ final class RaSalesSiteTest extends TestCase
         $this->assertStringContainsString('£20 <small>', $page());   // the POS price is not touched
         $this->get('/pricing')->assertOk()->assertSee('if you join now, normally £850');
         $this->assertSame(['pricing.html' => 'same', 'websites.html' => 'same'], RaSalesSite::sync());
-        $this->post('/admin/theme-licences/free-mode', ['on' => 0]);
+        $this->post(route('ra.admin.keep-free.save'), ['keep_free' => '0', 'confirm' => 'START CHARGING'])->assertSessionHasNoErrors();
         $this->assertSame($before, array_map($page, RaSalesSite::FILES));
         $this->get('/pricing')->assertDontSee('normally');
         DB::table('ra_commercial_settings')->updateOrInsert(['key' => 'website_price_pence'], ['value' => '79950']);

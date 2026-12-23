@@ -3,11 +3,39 @@
 @section('topbar','Marketing Studio')
 @section('content')
 <div class="page-head"><div><div class="eyebrow">MARKETING</div><h1>Marketing plans</h1>
-<p class="muted">Choose one service or combine several. Each comes as AI, Human or AI + Human. Prices are per shop per month. Choosing doesn’t charge you: Repair Access contacts you to set up payment, then switches the service on.</p></div></div>
+<p class="muted">Prices are per shop per month. Choosing doesn’t charge you: Repair Access contacts you first, then switches your plan on.</p></div></div>
 @include('ra.marketing._tabs')
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
 @if($plans->isEmpty())<div class="card"><p>No plans yet. Repair Access will add them here soon.</p></div>
 @else
+@if($agent->isNotEmpty())
+@php $gbp = fn ($p) => \App\Services\RaSalesSite::price((int) $p); $C = \App\Services\RaCommercialSettings::class; @endphp
+<style>
+.ag-plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:6px 0 10px}.ag-plans .card{margin:0;display:flex;flex-direction:column;gap:10px}
+.ag-plans h3{margin:0;font-size:20px}.ag-plans .p{font-size:32px;font-weight:800;line-height:1}.ag-plans .p small{font-size:14px;font-weight:500;color:#5b6b7f}
+.ag-plans ul{margin:0;padding-left:18px;display:grid;gap:7px;font-size:14px;line-height:1.4}.ag-plans .go{margin-top:auto;padding-top:6px}.ag-plans .go .btn{width:100%}
+@media(max-width:1180px){.ag-plans{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ag-plans{grid-template-columns:1fr}}
+</style>
+<section data-agent-plans><h2>Repair Agent plans</h2>
+<p class="muted">AI help for your shop, with marketing included. @if(\App\Services\RaKeepFree::on())<b>Free for now: nothing is charged.</b> @endif Some parts are still being built. We switch each one on when it’s ready.</p>
+<div class="ag-plans">
+@foreach($agent as $p)
+@php $req = $open->get($p->id); @endphp
+<div class="card" data-plan="{{ $p->key }}"><h3>{{ $p->name }}</h3>
+<div class="p">@if($p->price_pence !== null){{ $gbp($p->price_pence) }} <small>a month</small>@else<small>Price to be confirmed</small>@endif</div>
+@if($p->summary)<p class="muted" style="margin:0">{{ $p->summary }}</p>@endif
+<ul>@foreach(preg_split('/\r?\n/', (string) $p->features) as $f)@if(trim($f) !== '')<li>{{ trim($f) }}</li>@endif @endforeach</ul>
+<div class="go">@if($req)<span class="badge">{{ $req->status === 'subscribed' ? 'Your plan' : 'Chosen' }}</span>
+@elseif(!$isOwner)
+@elseif($p->price_pence === null)<button class="btn light" type="button" disabled>Price coming soon</button>
+@else<form method="POST" action="{{ route('ra.marketing.plans.choose') }}">@csrf<input type="hidden" name="plan_id" value="{{ $p->id }}"><button class="btn primary" type="submit">Choose {{ $p->name }}</button></form>@endif</div></div>
+@endforeach
+</div>
+<p class="muted">Extra videos: {{ $gbp($C::get('agent_extra_video_shared_pence')) }} if other shops can use it too, or {{ $gbp($C::get('agent_extra_video_unique_pence')) }} if it’s only for you. Up to 15 seconds each. You pay Google directly for your ads. Need more? Talk to us.</p>
+</section>
+<h2>Single services</h2>
+<p class="muted">Choose one service or combine several. Most come as AI, Human or AI + Human.</p>
+@endif
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
 @foreach($groups as $service => $options)
 @php $first = $options->first(); @endphp

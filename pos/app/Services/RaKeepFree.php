@@ -28,9 +28,12 @@ final class RaKeepFree
     /** Super Admin only (checked by the caller). Audited. */
     public static function set(bool $on, int $actor): void
     {
+        $was = self::on();
         DB::table('ra_platform_flags')->updateOrInsert(['key' => self::KEY], ['value' => $on ? '1' : '0', 'updated_by' => $actor, 'updated_at' => now(), 'created_at' => now()]);
         DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => null, 'action' => $on ? 'platform.keep_free_on' : 'platform.keep_free_off',
             'details' => json_encode(['keep_free' => $on]), 'created_at' => now(), 'updated_at' => now()]);
+        if ($on || $was) RaFreeLicences::recordFreeMode($on, $actor);
+        RaSalesSite::sync();
     }
 
     /** Things given free while it was on (for the Super Admin page). */
@@ -38,6 +41,7 @@ final class RaKeepFree
     {
         $q = fn ($a) => DB::table('ra_audit_logs')->where('action', $a)->count();
         return ['Shops signed up without a card' => $q('trial.keep_free'), 'Store products' => $q('platform.free_while_testing'),
+            'Website licences' => Schema::hasTable('ra_website_licences') ? DB::table('ra_website_licences')->where('source', 'free')->orWhere('note', 'Keep it free was on.')->count() : 0,
             'Theme designs' => $q('themes.free_while_testing'), 'Marketing items' => DB::table('ra_audit_logs')->where('action', 'marketing.free_while_testing')->count()]
             + (config('ra_trial.add_card_step') && Schema::hasTable('ra_shop_plans') ? ['Free signups that have since added a card' =>
                 DB::table('ra_shop_plans')->whereIn('ra_shop_id', DB::table('ra_audit_logs')->where('action', 'plan.add_card_started')->select('ra_shop_id'))->whereNotNull('payment_method_ref')->count(),

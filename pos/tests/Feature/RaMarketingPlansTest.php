@@ -53,8 +53,8 @@ class RaMarketingPlansTest extends TestCase
     public function test_plans_without_a_price_cannot_be_chosen_and_choosing_charges_nothing(): void
     {
         config(['ra_marketing.plans' => true]);
-        // Owner-approved prices: five services, each AI / Human / AI + Human, plus SEO Basic and SEO Plus.
-        $this->assertSame(17, DB::table('ra_marketing_plans')->whereNotNull('price_pence')->count());
+        // Owner-approved prices: five services, each AI / Human / AI + Human, plus SEO Basic, SEO Plus and the four Repair Agent plans.
+        $this->assertSame(21, DB::table('ra_marketing_plans')->whereNotNull('price_pence')->count());
         $this->assertSame([7900, 17900, 13900], DB::table('ra_marketing_plans')->where('service', 'Google Ads management')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
         $this->assertSame([2900, 8900, 5900], DB::table('ra_marketing_plans')->where('service', 'Banners and graphics')->orderBy('sort')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
         $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Local SEO')->assertSee('AI + Human')->assertSee('£199')
@@ -88,6 +88,24 @@ class RaMarketingPlansTest extends TestCase
         $this->assertSame('cancelled', DB::table('ra_marketing_plan_requests')->where('plan_id', $ads)->value('status'));
         $this->assertSame([17900], DB::table('ra_marketing_plan_requests')->where('status', 'requested')->pluck('price_pence')->map(fn ($p) => (int) $p)->all());
         $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Your plan')->assertSee('Chosen');
+    }
+
+    public function test_repair_agent_plans_show_first_and_their_prices_are_editable(): void
+    {
+        config(['ra_marketing.plans' => true]);
+        $get = fn () => $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk();
+        $get()->assertSeeInOrder(['Lite', '£9', 'Standard', '£19', 'Plus', '£39', 'Pro', '£99', 'Single services', 'Google Ads management'])
+            ->assertSee('1,200 voice minutes')->assertSee('Extra videos: £1 if')->assertSee('or £3 if')->assertDontSee('Free for now');
+        \App\Services\RaKeepFree::set(true, $this->admin->id);
+        $get()->assertSee('Free for now: nothing is charged');
+        $id = fn ($k) => DB::table('ra_marketing_plans')->where('key', $k)->value('id');
+        $this->post('/pos/marketing/plans', ['plan_id' => $id('agent-lite')])->assertRedirect();
+        $this->post('/pos/marketing/plans', ['plan_id' => $id('agent-pro')])->assertRedirect();
+        $this->assertSame([$id('agent-pro')], DB::table('ra_marketing_plan_requests')->where('status', 'requested')->pluck('plan_id')->all());   // one Repair Agent plan at a time
+        $this->actingAs($this->admin)->post('/admin/marketing/plans', ['id' => $id('agent-plus'), 'name' => 'Plus', 'service' => 'Repair Agent plans', 'price' => '45', 'active' => 1])->assertRedirect();
+        DB::table('ra_commercial_settings')->updateOrInsert(['key' => 'agent_extra_video_unique_pence'], ['value' => '350']);
+        $get()->assertSee('£45')->assertSee('or £3.50 if')->assertSee('Chosen');
+        $this->actingAs($this->manager)->get('/pos/marketing/plans')->assertOk()->assertSee('Repair Agent plans')->assertDontSee('Choose Lite');
     }
 
     public function test_seo_and_ai_search_plans_are_listed_and_editable_in_super_admin(): void
