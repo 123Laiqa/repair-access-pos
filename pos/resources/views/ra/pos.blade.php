@@ -71,6 +71,7 @@
 <style>.ra-home{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:0 0 8px}.ra-home a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:138px;padding:16px;border:1px solid #d6e2ee;border-radius:18px;background:#fff;color:#122c49;font-weight:700;font-size:16px;text-align:center;box-shadow:0 6px 18px #182f480d}.ra-home a:hover{border-color:#2583eb;background:#f6faff}.ra-home a:focus-visible{outline:3px solid #1668c0;outline-offset:2px}.ra-home span{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;background:#eaf4ff;color:#1567bd;font-size:24px}.ra-first{min-height:0!important;padding-top:26px}@media(max-width:480px){.ra-home{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ra-home a{min-height:112px}}</style>
 <nav class="ra-home" aria-label="Open a page">@foreach($raHome as $i)<a href="{{ $i['href'] }}"><span aria-hidden="true">{{ $i['icon'] }}</span>{{ $i['label'] }}</a>@endforeach</nav>
 @endif
+@if(in_array($raRole, ['owner','manager'], true) && \App\Services\Reports\RaShopDashboard::enabled((int) auth()->user()->ra_shop_id))@include('ra.dashboard._tabs')@endif
 <section class="ra-first" aria-labelledby="ra-first-title">
     <h1 id="ra-first-title">Overview</h1>
     <p class="sub">What would you like to do?</p>

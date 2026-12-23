@@ -19,6 +19,9 @@ final class RaShopReports
 {
     public const MAX_ROWS = 2000;
 
+    /** Only sales rung up by this person (the dashboard's staff filter). */
+    public ?int $seller = null;
+
     /** key => [name, group, what it shows, owner only, uses dates] */
     public const LIST = [
         'profit' => ['Profit and loss', 'Money', 'What you took, what it cost and what is left.', true, true],
@@ -72,7 +75,7 @@ final class RaShopReports
 
     private function sales(int $shop, string $from, string $to, ?array $branches)
     {
-        return $this->during($this->scope(DB::table('ra_sales as s'), 's', $shop, $branches)->where('s.status', 'completed'), 's.created_at', $from, $to);
+        return $this->during($this->scope(DB::table('ra_sales as s'), 's', $shop, $branches)->where('s.status', 'completed'), 's.created_at', $from, $to)->when($this->seller, fn ($q) => $q->where('s.user_id', $this->seller));
     }
 
     /** Credit notes and account credits, each with the return it belongs to. */
@@ -81,7 +84,18 @@ final class RaShopReports
         $cols = ['k.ra_sale_return_id', 'k.total_pence', 'k.vat_pence', 'k.issued_at', 'k.ra_sale_id'];
         $a = $this->during($this->scope(DB::table('ra_credit_notes as k'), 'k', $shop, $branches), 'k.issued_at', $from, $to)->get($cols);
         $b = $this->during($this->scope(DB::table('ra_retail_account_credits as k'), 'k', $shop, $branches)->where('k.status', 'issued'), 'k.issued_at', $from, $to)->get($cols);
-        return $a->concat($b);
+        $all = $a->concat($b);
+        if (!$this->seller) return $all;
+        $mine = $all->pluck('ra_sale_id')->unique()->chunk(500)->flatMap(fn ($ids) => DB::table('ra_sales')->whereIn('id', $ids)->where('user_id', $this->seller)->pluck('id'))->flip();
+        return $all->filter(fn ($c) => $mine->has($c->ra_sale_id))->values();
+    }
+
+    /** Sold lines with their time, sales before VAT and cost, for the dashboard chart. Returns are left out. */
+    public function lineCosts(int $shop, string $from, string $to, ?array $branches): iterable
+    {
+        RaSaleCosts::stamp($shop);
+        return $this->sales($shop, $from, $to, $branches)->join('ra_sale_lines as l', 'l.ra_sale_id', '=', 's.id')->leftJoin('ra_sale_line_costs as c', 'c.ra_sale_line_id', '=', 'l.id')
+            ->selectRaw('s.created_at, l.line_pence - l.vat_pence as net, CASE WHEN l.sku = ? THEN 0 ELSE l.quantity * COALESCE(c.unit_cost_pence, 0) END as cost', [RaSaleCosts::REPAIR_SKU])->cursor();
     }
 
     /** Sold and returned per product line: name, sku, category, units, net, cost, plus whether a cost was missing or estimated. */
@@ -138,7 +152,7 @@ final class RaShopReports
             ->where('r.status', 'open')->where('r.to_date', '>=', $from)->where('r.to_date', '<=', $to)->sum('l.total_pence') : 0;
         $f = ['sales_count' => (int) $s->n, 'sales_gross' => (int) $s->gross, 'sales_net' => (int) $s->gross - (int) $s->vat, 'vat' => (int) $s->vat + (int) $inv->vat - (int) $cr->sum('vat_pence'),
             'credits_gross' => (int) $cr->sum('total_pence'), 'credits_net' => (int) $cr->sum('total_pence') - (int) $cr->sum('vat_pence'), 'invoices_count' => (int) $inv->n, 'invoices_gross' => (int) $inv->gross,
-            'invoices_net' => (int) $inv->gross - (int) $inv->vat, 'cost' => (int) $lines->sum('cost'), 'parts' => $parts, 'expenses' => $exp, 'expenses_total' => array_sum($exp), 'pay' => $pay];
+            'invoices_vat' => (int) $inv->vat, 'invoices_net' => (int) $inv->gross - (int) $inv->vat, 'cost' => (int) $lines->sum('cost'), 'parts' => $parts, 'expenses' => $exp, 'expenses_total' => array_sum($exp), 'pay' => $pay];
         $f['income'] = $f['sales_net'] - $f['credits_net'] + $f['invoices_net'];
         $f['gross_profit'] = $f['income'] - $f['cost'] - $f['parts'];
         $f['net_profit'] = $f['gross_profit'] - $f['expenses_total'] - $f['pay'];
@@ -201,9 +215,9 @@ final class RaShopReports
 
     private function payments(int $shop, string $from, string $to, ?array $branches): array
     {
-        $in = $this->during($this->scope(DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id'), 's', $shop, $branches)->where('s.status', 'completed'), 'y.created_at', $from, $to)
+        $in = $this->during($this->scope(DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id'), 's', $shop, $branches)->where('s.status', 'completed')->when($this->seller, fn ($q) => $q->where('s.user_id', $this->seller)), 'y.created_at', $from, $to)
             ->groupBy('y.method')->selectRaw('y.method, COUNT(*) n, SUM(y.amount_pence) p')->get()->keyBy('method');
-        $out = $this->during($this->scope(DB::table('ra_sale_refunds as f'), 'f', $shop, $branches)->where('f.status', 'completed'), 'f.completed_at', $from, $to)->groupBy('f.method')->selectRaw('f.method, SUM(f.amount_pence) p')->pluck('p', 'method');
+        $out = $this->during($this->scope(DB::table('ra_sale_refunds as f'), 'f', $shop, $branches)->where('f.status', 'completed')->when($this->seller, fn ($q) => $q->whereIn('f.ra_sale_id', DB::table('ra_sales')->where('ra_shop_id', $shop)->where('user_id', $this->seller)->select('id'))), 'f.completed_at', $from, $to)->groupBy('f.method')->selectRaw('f.method, SUM(f.amount_pence) p')->pluck('p', 'method');
         $rows = [];
         foreach ($in->keys()->concat($out->keys())->unique() as $m) { $a = (int) ($in[$m]->p ?? 0); $b = (int) ($out[$m] ?? 0); $rows[] = [self::method($m), (int) ($in[$m]->n ?? 0), $a, $b, $a - $b]; }
         usort($rows, fn ($x, $y) => $y[4] <=> $x[4]);

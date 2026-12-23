@@ -291,6 +291,7 @@ require __DIR__ . '/ra_staff_hours.php';
 require __DIR__ . '/ra_shop_reports.php';
 require __DIR__ . '/ra_ticket_tools.php';
 require __DIR__ . '/ra_till_extras.php';
+require __DIR__ . '/ra_shop_dashboard.php';
 require __DIR__ . '/ra_dispatch_cutoffs.php';
 require __DIR__ . '/ra_sounds.php';
 require __DIR__ . '/ra_diagnostics.php';
