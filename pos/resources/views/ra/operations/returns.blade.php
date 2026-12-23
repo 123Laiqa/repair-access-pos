@@ -548,6 +548,7 @@ document.addEventListener('DOMContentLoaded', function () {
 @if($refundItems['review'])
 <p class="retail-warning">Return #{{ $item->id }}: {{ $refundItems['review'] }}</p>
 @else
+@unless($accountReturn)@include('ra.till-care._fee', ['fee' => (int) ($raFees[$item->id] ?? 0), 'gross' => (int) ($financialRefundBalances[$item->id] ?? 0) + (int) ($raFees[$item->id] ?? 0), 'open' => !(int) ($financialRefundReserved[$item->id] ?? 0)])@endunless
 <form class="r17-form{{ $accountReturn ? '' : ' ra-item-refund' }}" method="POST" action="{{ route('ra.financial.refund.request',$item->id) }}">
 @csrf
 <p>Return #{{ $item->id }} — Receipt #RA-{{ str_pad($item->ra_sale_id,6,'0',STR_PAD_LEFT) }} — Available £{{ number_format($r22Remaining/100,2) }}</p>
@@ -880,7 +881,11 @@ document.addEventListener('DOMContentLoaded', function () {
    function update(){let sum=0;for(const item of items){const value=pennies(item.value);if(value===null){total.value='';return;}sum+=value;}total.value=(sum/100).toFixed(2);}
    total.readOnly=true;
    items.forEach(function(item){item.addEventListener('input',update);});
-   form.querySelector('[data-refund-full]').addEventListener('click',function(){items.forEach(function(item){item.value=item.max;});update();});
+   form.querySelector('[data-refund-full]').addEventListener('click',function(){items.forEach(function(item){item.value=item.max;});
+    // A restocking fee stays with the shop, so take it off the last items.
+    let over=items.reduce(function(sum,item){return sum+pennies(item.value);},0)-pennies(total.max);
+    for(let i=items.length-1;i>=0&&over>0;i--){const cut=Math.min(over,pennies(items[i].value));items[i].value=((pennies(items[i].value)-cut)/100).toFixed(2);over-=cut;}
+    update();});
    update();
   });
   if(!window.fetch || !window.FormData)return;

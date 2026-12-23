@@ -63,6 +63,7 @@
 @endif
 @if($ckL['search'] !== 'basket')@include('ra.operations.partials.checkout_search')@endif
 @if($tillExtras ?? false)@include('ra.till._buttons')@endif
+@if(!($exchangeContext ?? null) && \App\Services\Till\RaTillCare::enabled((int) auth()->user()->ra_shop_id))@include('ra.till-care._till')@endif
 <div class="ck-shelf ck-cat-{{ $ckL['categories'] }}">@if($ckL['categories'] !== 'none')<div class="ck-cats" id="ck-cats" role="group" aria-label="Product groups" hidden></div>@endif
 <div class="ck-tiles {{ $ckL['products'] === 'list' ? 'ck-list' : '' }}" id="ck-tiles" aria-label="Products in stock"></div></div>
 <p class="tiny" id="ck-tiles-note" hidden></p>

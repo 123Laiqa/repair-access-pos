@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\RaPortalSessionActor::class,
             \App\Http\Middleware\RaPrivacyLockGuard::class,
+            \App\Http\Middleware\RaScreenLock::class,
             \App\Http\Middleware\RaRetailFeatureGate::class,
             \App\Http\Middleware\RaSupportGrantGuard::class,
             \App\Http\Middleware\RaRequireMfa::class,

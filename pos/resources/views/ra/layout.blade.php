@@ -282,6 +282,7 @@
                             @if(\App\Services\RaTrialBilling::ownerHasPlan(auth()->user()))<a href="{{ route('ra.plan.index') }}">Plan and billing</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.subscriptions.index') && \App\Services\RaSubscriptions::available())<a href="{{ route('ra.subscriptions.index') }}">Manage Subscriptions</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id && \App\Services\RaWallet::walletOn())<a href="{{ route('ra.wallet') }}">Wallet</a>@endif
+                            @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))<a href="{{ route('ra.till-care.pin') }}">My PIN</a><a href="{{ route('ra.lock') }}" data-ra-lock role="button">Lock screen</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>
@@ -576,6 +577,7 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
 })();
 </script>
 @auth @include('ra.support_chat._widget') @endauth
+@if(\App\Services\Till\RaTillCare::canLock(auth()->user()))@include('ra.till-care._lock')@endif
 @if(config('ra_camera_scan.enabled'))
 <script src="{{ asset('js/ra-camera-scan.js') }}?v=1" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>
 @endif

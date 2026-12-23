@@ -189,6 +189,9 @@
      add:t=>{cancelLookup();addLookupItem({product_id:Number(t.id),name:t.name,price_pence:t.price,available_quantity:available(t.id),serialized:t.serialized,serial:null,can_add:available(t.id)>0},lookupGeneration,branch.value);},
  };
 
+ // Adds one product by its exact code, with the same checks as a scan.
+ window.raScanAdd=code=>{searchInput.value=code;return lookup('scan',true);};
+
  // Till extras: a line made on the server for this basket. Its id is negative, so it is never mixed up with a product.
  window.raTillAdd=(item,branchId)=>{
      if(branch.value!==String(branchId))return false;

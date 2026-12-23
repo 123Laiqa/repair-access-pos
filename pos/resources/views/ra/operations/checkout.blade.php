@@ -43,6 +43,7 @@ Collect the full price of the replacement below. The original return and this ne
 <div id="ra-cart-search-results" style="max-height:420px;overflow-y:auto" aria-label="Product search results"></div>
 </div>
 @if($tillExtras ?? false)@include('ra.till._buttons')@endif
+@if(!($exchangeContext ?? null) && \App\Services\Till\RaTillCare::enabled((int) auth()->user()->ra_shop_id))@include('ra.till-care._till')@endif
 @include('ra.operations.partials.checkout_bulk')
 <div id="ra-cart-items"></div><div class="quick"><button class="btn soft small" type="button" id="ra-add-item">＋ Add cart item</button><a class="btn light small" href="{{ route('ra.products') }}">Add product</a></div>
 @php $raOffers = empty($exchangeContext) ? \App\Services\RaMultibuy::live((int) auth()->user()->ra_shop_id) : collect(); @endphp

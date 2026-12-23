@@ -1,0 +1,2 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Screen locked</title>
+<style>body{margin:0;padding:0 16px;background:#eef3f8;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}</style></head><body><main>@include('ra.till-care._lockbox')</main><script>addEventListener('submit',()=>{try{localStorage.setItem(@json(\App\Services\Till\RaTillCare::touchKey()),String(Date.now()))}catch(e){}})</script></body></html>

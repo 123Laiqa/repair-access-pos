@@ -120,6 +120,7 @@ class RaFinancialController extends Controller
     ->when($saleId,fn($query)=>$query->where('ra_sale_id',$saleId));
   $returnsPaginator=$paginate((clone $returnsQuery)->latest('id'),'returns_page');
   $returns=$returnsPaginator->getCollection();
+  $raFees=\App\Services\Till\RaTillCare::fees($shop,$returns->pluck('id'));
   $refundsPaginator=$paginate((clone $refundsQuery)->latest('id'),'refunds_page');
   $refunds=$refundsPaginator->getCollection();
   $accountReturnSummaries=[]; $accountSummaries=[];
@@ -264,7 +265,9 @@ class RaFinancialController extends Controller
        ->select('t.id')
        ->selectRaw('SUM(l.amount_pence) as gross_pence')
        ->groupBy('t.id')
-       ->pluck('gross_pence','t.id'),
+       ->pluck('gross_pence','t.id')
+       ->map(fn($p,$id)=>(int)$p-($raFees[$id]??0)),
+   'raFees'=>$raFees,
    'financialRefundReserved'=>DB::table('ra_sale_refunds')
        ->where('ra_shop_id',$shop)
        ->whereIn('ra_branch_id',$ids)
@@ -597,6 +600,7 @@ class RaFinancialController extends Controller
 
    abort_unless(!DB::table('ra_cash_sessions')->where('ra_shop_id',$shop)->where('ra_branch_id',$branch->id)->where('status','open')->exists(),409,'Open session exists.');
    $id=DB::table('ra_cash_sessions')->insertGetId(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch->id,'opened_by'=>$r->user()->id,'status'=>'open','ledger_version'=>2,'opening_pence'=>$d['opening_pence'],'opened_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+   \App\Services\Till\RaTillCare::saveCount($r,$shop,(int)$branch->id,$id,'open',(int)$d['opening_pence']);
    $this->audit($r,$shop,'cash_session.opened',['session_id'=>$id]);return ['session_id'=>$id,'status'=>'open'];
   },3);
   if(!$r->expectsJson()) return redirect()->route('ra.financial')
@@ -621,6 +625,7 @@ class RaFinancialController extends Controller
    // Preserve the original opening instant explicitly: older MariaDB schemas
    // can give the first TIMESTAMP column an implicit ON UPDATE default.
    DB::table('ra_cash_sessions')->where('id',$id)->update(['status'=>'closed','opened_at'=>$s->opened_at,'closed_by'=>$r->user()->id,'closed_at'=>$closingAt,'expected_pence'=>$expected,'counted_pence'=>$d['counted_pence'],'variance_pence'=>$variance,'closing_notes'=>$d['notes']??null,'closing_summary'=>json_encode($summary,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
+   \App\Services\Till\RaTillCare::saveCount($r,$shop,(int)$branch->id,$id,'close',(int)$d['counted_pence']);
    $this->audit($r,$shop,'cash_session.closed',['session_id'=>$id,'expected_pence'=>$expected,'counted_pence'=>$d['counted_pence'],'variance_pence'=>$variance]);
    return ['session_id'=>$id,'status'=>'closed','expected_pence'=>$expected,'variance_pence'=>$variance,'report_url'=>route('ra.financial.cash.report',$id),'limitations'=>'Recorded cash activity only; excludes unrecorded cash movements.'];
   },3);

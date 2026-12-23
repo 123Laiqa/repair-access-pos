@@ -1156,3 +1156,14 @@ customers). Rollback: switches off (`switchesundo`).
 - **Tests:** `RaSimplerScreensTest` (10 tests, 233 assertions) on SQLite and MariaDB; full suite green. Browser checks at 320, 390 and 1280 px, keyboard focus, and text contrast on eight main screens.
 - **Not done:** the 12-person first-time staff pilot (needs the shop's own staff); 200% zoom and a real tablet or phone; price grids were checked with an empty catalogue in the browser.
 - **Rollback:** switch it off per shop; the migration's `down` removes the entitlement and the `ra_setup_skips` table.
+
+## 23 Dec 2026: Till setup and screen lock (RepairDesk gaps, area 6 part 3)
+
+- **State:** built and sandbox-tested on the working branch only. Not merged, because the branch also holds "Simpler screens", which waits for the owner.
+- **Switch:** `till-care`, per shop, off by default.
+- **Covers:** note-and-coin counts at open and close (must add up to the amount), named tills on the Z report and till history, screen lock by hand or after a quiet spell, hand the till to another person by PIN, add-on suggestions, warranty search from the till, restocking fee on an approved return.
+- **Security:** the lock is enforced by the server for the whole session. A PIN can only hand a till to a cashier, technician or staff member at the same branch who has no two-step sign-in; owners and managers always use password and code. Five wrong tries wait 15 minutes. Two-step sign-in is unchanged.
+- **Money:** the fee is recorded before any refund, needs a tick that the item is not faulty and the customer agreed, lowers the most that can be refunded, and cannot change once a refund is requested. Not available on split or part-paid sales. It still counts if the switch is turned off later.
+- **Known limits:** one open till per branch, as before, so till names are labels. A replacement sale after a return still needs the full refund. VAT on a kept fee is not worked out; ask the accountant.
+- **Tests:** `RaTillCareTest` (7 tests) on SQLite and MariaDB; full suite green (`RaSptDashboardTest` failed once in the parallel run and passes alone, as before). Browser: lock keeps the basket, timer lock, change of person, suggestion, count, at 320, 390 and 1280 px.
+- **Rollback:** switch off per shop; the migration's `down` drops its five tables.
