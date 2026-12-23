@@ -19,7 +19,7 @@ try {
     echo 'accounts '.count($all).' | total used '.round(array_sum(array_map(fn ($a) => $mb($a['diskused'] ?? 0), $all)) / 1024, 1)." GB\n";
     foreach ($all as $a) if (in_array($a['domain'] ?? '', ['phonelabsburnley.co.uk', 'repairagent.uk'], true)) {
         echo 'account | '.$a['domain'];
-        foreach (['ip', 'plan', 'disklimit', 'diskused', 'inodesused', 'inodeslimit', 'maxsql', 'maxsub', 'maxaddons', 'suspended'] as $k) echo " | $k ".json_encode($a[$k] ?? null);
+        foreach (['ip', 'plan', 'disklimit', 'diskused', 'inodesused', 'inodeslimit', 'maxsql', 'maxsub', 'maxaddons', 'maxpop', 'maxlst', 'max_email_per_hour', 'max_defer_fail_percentage', 'max_emailacct_quota', 'outgoing_mail_hold', 'suspended'] as $k) echo " | $k ".json_encode($a[$k] ?? null);
         echo "\n";
         // The account's own limits, as cPanel shows them on its front page.
         $r = Http::withHeaders(['Authorization' => 'whm '.$c['user'].':'.$c['token']])->asForm()->timeout(30)->post('https://'.$c['host'].':'.$c['port'].'/json-api/cpanel',
@@ -27,5 +27,6 @@ try {
         foreach ((array) ($r['data'] ?? []) as $u) if (str_starts_with((string) $u['id'], 'lve')) echo "  limit | {$u['id']} | now {$u['usage']} | most ".json_encode($u['maximum'])."\n";
         if (empty($r['data'])) echo '  limit | not shown: '.mb_substr(json_encode($r['errors'] ?? 'no answer'), 0, 200)."\n";
     }
+    foreach ($ask('listpkgs')['data']['pkg'] ?? [] as $k) if (in_array($k['name'] ?? '', ['default', 'utility2_2GB Office'], true)) echo 'package | '.json_encode(array_intersect_key($k, array_flip(['name', 'QUOTA', 'MAXPOP', 'MAXSQL', 'MAX_EMAIL_PER_HOUR', 'MAX_EMAILACCT_QUOTA', 'BWLIMIT'])))."\n";
     foreach (['systemloadavg', 'getdiskusage'] as $fn) { $j = $ask($fn); echo "$fn | ".mb_substr(json_encode($j['data'] ?? ($j['metadata']['reason'] ?? 'no answer')), 0, 500)."\n"; }
 } catch (Throwable $e) { echo 'FAIL: '.str_replace((string) $c['token'], '***', class_basename($e))."\n"; }
