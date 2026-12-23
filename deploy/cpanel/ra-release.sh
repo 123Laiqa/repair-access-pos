@@ -34,6 +34,7 @@
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
+#   backuplist read-only: folders and files in our home and backups folders with size and date; deletes nothing
 #   capacitycheck read-only: sizes and limits of our own hosting, before any move
 #   testshopcheck / testshopon / testshopoff  see, turn on, or turn off the newest features for the one test shop
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
@@ -554,6 +555,18 @@ capacitycheck)
   "$PHP" "$ROOT/deploy/cpanel/capacity-check.php" "$L" 2>&1 | tail -30
   (cd "$H" && timeout 60 du -m --max-depth=1 . 2>/dev/null | sort -rn | head -25)
   free -m 2>/dev/null | head -2; nproc
+  ;;
+
+backuplist)
+  # Read-only: what is in the home folder and the backups folder, with size and date. Names only, never contents. Deletes nothing.
+  cd "$H" && for f in .[!.]* * backups/* ra-backups/*; do
+    [ -L "$f" ] && { echo "link | 0 | - | $f -> $(readlink "$f")"; continue; }
+    [ -e "$f" ] || continue
+    m=$(du -sm "$f" 2>/dev/null | cut -f1); n=$([ -d "$f" ] && find "$f" 2>/dev/null | wc -l || echo 1)
+    [ "${m:-0}" -ge 2 ] || [ "$n" -ge 500 ] && echo "$([ -d "$f" ] && echo folder || echo file) | $m MB | $n | $(date -u -r "$f" '+%F %H:%M') | $f"
+  done
+  echo "small backup files not shown: $(find backups -maxdepth 1 -type f -size -2M | wc -l)"
+  echo "app uses: $(readlink -f "$L" 2>/dev/null)"
   ;;
 
 accountcheck)
