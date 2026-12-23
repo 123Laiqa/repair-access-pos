@@ -9,6 +9,9 @@
  * (ra:trial-billing), which does nothing until RA_TRIAL_BILLING_ENABLED is on.
  */
 return [
+    // The public sales website's files get the shop website price from the POS (free mode and the Super Admin price).
+    'sales_site_price' => (bool) env('RA_SALES_SITE_PRICE', false),
+    'sales_site_dir' => env('RA_SALES_SITE_DIR') ?: dirname(base_path()).'/public_html/site',
     'enabled' => (bool) env('RA_TRIAL_SIGNUP_ENABLED', false),
     // Staging only: show verification / resume links on screen so a tester can continue without a real inbox.
     'show_test_links' => (bool) env('RA_TRIAL_SHOW_TEST_LINKS', false),

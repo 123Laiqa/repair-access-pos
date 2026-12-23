@@ -1023,3 +1023,12 @@ customers). Rollback: switches off (`switchesundo`).
 - Website licence only: premium designs, POS plans and all prices are unchanged. Every change is in the audit log.
 - Tests: new case in `RaThemeStoreTest`, full suite, browser run of the card. `ownergrants` accepts `freemode=on|off`.
 - Migration `2026_12_23_050000_create_ra_free_mode_periods` only adds a table. Rollback: turn free mode off, or revert.
+
+## 23 Dec 2026: public pricing page follows free mode (`RA_SALES_SITE_PRICE`)
+
+- Owner: show the shop website as free on the pricing page while free mode is on.
+- The public sales site is plain HTML in the web folder. The POS now rewrites only the shop website price in `pricing.html` and `websites.html` (page text and search description) when free mode or the Super Admin website price changes, and hourly in case the pages are uploaded again.
+- Turning free mode off puts the pages back exactly. A page whose price text it does not recognise is left alone. The POS monthly price is never touched.
+- The POS's own `/pricing` page shows the same.
+- Release action `salessite` runs it once and keeps a dated copy of the two pages.
+- Tests: `RaSalesSiteTest` (2), full suite, round trip on copies of the live pages, browser check. No migration. Rollback: switch off and restore the dated copy.

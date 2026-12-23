@@ -94,6 +94,7 @@ final class RaThemeCatalogueController extends Controller
         abort_unless(RaThemeStore::enabled() && \App\Services\RaFreeLicences::modeReady(), 404);
         $d = $r->validate(['on' => 'required|boolean']);
         \App\Services\RaFreeLicences::setFreeMode((bool) $d['on'], (int) $u->id);
+        \App\Services\RaSalesSite::sync();
         return back()->with('message', $d['on'] ? 'Free mode is on. Every shop gets the website licence free.' : 'Free mode is off. Shops you already have keep their free licence. New shops pay.');
     }
 

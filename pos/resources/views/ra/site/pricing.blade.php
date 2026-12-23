@@ -20,7 +20,13 @@
     </div>
     <div class="card">
         <h3>Shop website (optional)</h3>
-        <div class="price">£{{ rtrim(rtrim(number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2), '0'), '.') }} <small>one-off</small></div>
+        @php $webPrice = \App\Services\RaSalesSite::price((int) \App\Services\RaCommercialSettings::get('website_price_pence')); @endphp
+        @if(\App\Services\RaFreeLicences::freeMode())
+        <div class="price">Free <small>if you join now, normally {{ $webPrice }}</small></div>
+        <p class="small">Includes one standard design. Premium designs cost extra.</p>
+        @else
+        <div class="price">{{ $webPrice }} <small>one-off</small></div>
+        @endif
         <p>A website for your shop, connected to your POS. The price includes hosting and maintenance for the first year.</p>
         <ul class="ticks"><li>Repair bookings and online orders go straight to POS</li><li>Set up when you are ready, not part of the trial</li></ul>
         <p class="small">Prices after the first year will be confirmed before you buy.</p>
