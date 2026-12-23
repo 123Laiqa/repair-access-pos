@@ -37,6 +37,7 @@ final class RaThemeDemoController extends Controller
             "'/shop-request.php'" => "'$api/blocked'",
             "'/shop-postcode.php?postcode='" => "'$api/blocked?postcode='",
             "'/storefront/account/repair-quotations'" => "'$api/blocked'",
+            "'/storefront/account/'+" => "'$api/account/'+",
             'src="/retail-account.js' => 'src="'.$api.'/retail-account.js',
         ]);
         $banner = '<div role="note" style="position:fixed;z-index:9999;left:0;right:0;bottom:0;background:#e8f1ff;color:#123a6b;font:13px/1.4 system-ui,sans-serif;text-align:center;padding:6px 10px;border-top:1px solid #c5d9f5">'
@@ -54,6 +55,16 @@ final class RaThemeDemoController extends Controller
         $parts = $r->query('parts') === '1';
         return response()->json(['items' => RaThemeShop::sampleItems($parts), 'homeSections' => [], 'shop' => RaThemeShop::sampleFields($parts)['profile']])
             ->header('Cache-Control', 'no-store');
+    }
+
+    /** Demos and private previews have no customer accounts: always signed out, and everything else is refused. */
+    public function account(Request $r, string $path)
+    {
+        $this->on();
+        if ($r->isMethod('get') && $path === 'session') {
+            return response()->json(['signed_in' => false, 'csrf' => ''])->header('Cache-Control', 'no-store');
+        }
+        return $this->blocked();
     }
 
     public function blocked()

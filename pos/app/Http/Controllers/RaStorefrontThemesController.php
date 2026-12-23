@@ -88,6 +88,7 @@ final class RaStorefrontThemesController extends Controller
             "'/shop-request.php'" => "'$api/shop-request.php'",
             "'/shop-postcode.php?postcode='" => "'$api/shop-postcode.php?postcode='",
             "'/storefront/account/repair-quotations'" => "'$api/repair-quotations'",
+            "'/storefront/account/'+" => "'".RaThemeDemoController::API."/account/'+",
             'src="/retail-account.js' => 'src="'.$api.'/retail-account.js',
         ]);
         $banner = '<div role="note" style="position:fixed;z-index:9999;left:0;right:0;bottom:0;background:#fff4df;color:#7a5508;font:13px/1.4 system-ui,sans-serif;text-align:center;padding:6px 10px;border-top:1px solid #f1dcae">'

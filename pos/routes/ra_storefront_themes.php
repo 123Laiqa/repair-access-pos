@@ -41,6 +41,7 @@ Route::middleware('throttle:120,1')->group(function () {
     Route::get('/theme-demo/api/shop-catalogue.php', [\App\Http\Controllers\RaThemeDemoController::class, 'catalogue']);
     Route::match(['get', 'post'], '/theme-demo/api/blocked', [\App\Http\Controllers\RaThemeDemoController::class, 'blocked']);
     Route::get('/theme-demo/api/retail-account.js', [\App\Http\Controllers\RaThemeDemoController::class, 'accountScript']);
+    Route::match(['get', 'post'], '/theme-demo/api/account/{path}', [\App\Http\Controllers\RaThemeDemoController::class, 'account'])->where('path', '[a-z\/-]{1,60}');
     Route::get('/theme-demo/{slug}/{version}', [\App\Http\Controllers\RaThemeDemoController::class, 'show'])
         ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.theme-demo');
 });

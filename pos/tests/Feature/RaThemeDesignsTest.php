@@ -194,4 +194,12 @@ class RaThemeDesignsTest extends TestCase
             $this->assertLessThan(0.45, $same, "$a and $b are too alike");
         }
     }
+
+    public function test_demo_customer_accounts_are_always_signed_out(): void
+    {
+        config(['ra_storefront_themes.enabled' => true, 'ra_storefront_themes.shop_enabled' => true, 'ra_accessories_theme.enabled' => true]);
+        $this->getJson('/theme-demo/api/account/session')->assertOk()->assertExactJson(['signed_in' => false, 'csrf' => '']);
+        $this->getJson('/theme-demo/api/account/trade/prices')->assertForbidden();
+        $this->get('/theme-demo/accessories/1.0.0')->assertOk()->assertSee("'/theme-demo/api/account/'+path", false)->assertDontSee("'/storefront/account/'+path", false);
+    }
 }

@@ -34,6 +34,8 @@ final class RaWebsiteWalletsTest extends TestCase
     private array $usual = ['card' => 'on', 'apple_pay' => 'on', 'google_pay' => 'on', 'klarna' => 'on', 'link' => 'off'];
     private bool $refuse = false;
     private bool $gone = false;
+    private bool $charges = true;
+    private bool $badKey = false;
 
     protected function setUp(): void
     {
@@ -94,6 +96,12 @@ final class RaWebsiteWalletsTest extends TestCase
         $pmc->shouldReceive('create')->andReturnUsing(fn ($p) => $write('pmc_web'.(count($test->configs) + 1), $p));
         $pmc->shouldReceive('update')->andReturnUsing(fn ($id, $p) => $write($id, $p));
         $client->paymentMethodConfigurations = $pmc;
+        $accounts = Mockery::mock();
+        $accounts->shouldReceive('retrieve')->andReturnUsing(function () use ($test) {
+            if ($test->badKey) throw \Stripe\Exception\AuthenticationException::factory('Invalid API Key', 401);
+            return \Stripe\Account::constructFrom(['id' => 'acct_sample', 'charges_enabled' => $test->charges]);
+        });
+        $client->accounts = $accounts;
         $this->partialMock(RaStripePaymentService::class, fn ($m) => $m->shouldReceive('clientForShop')->andReturn($client));
     }
 
@@ -190,5 +198,56 @@ final class RaWebsiteWalletsTest extends TestCase
         $this->actingAs($o)->post(route('ra.website.settings.wallets.save'), ['apple_pay' => 1])->assertSessionHasErrors('wallets');
         $this->assertSame([], $this->configs);
         $this->actingAs($o)->get(route('ra.website.settings.payments'))->assertOk()->assertSee('Online card payments are off for your website');
+    }
+
+    private function cardsOff(): void
+    {
+        DB::table('ra_stripe_settings')->update(['enabled' => 0]);
+        DB::table('ra_payment_method_settings')->delete();
+        DB::table('ra_workflow_payment_methods')->delete();
+    }
+
+    public function test_one_button_switches_card_payments_on_and_off(): void
+    {
+        $this->cardsOff();
+        $url = '/pos/website/settings/card-payments'; $page = '/pos/website/settings/payments';
+        $pay = fn () => app(RaStorefrontOnlinePay::class)->available($this->shop);
+        $this->actingAs($this->owner)->get($page)->assertOk()->assertSee('Switch on card payments')->assertSee('data-cards="ready"', false);
+        $this->post($url, ['on' => 1])->assertSessionHasErrors('understood');
+        $this->assertFalse($pay());
+        // Stripe is asked first; either refusal changes nothing.
+        $this->badKey = true;
+        $this->post($url, ['on' => 1, 'understood' => 1])->assertRedirect($page)->assertSessionHasErrors('card_payments');
+        $this->badKey = false; $this->charges = false;
+        $this->post($url, ['on' => 1, 'understood' => 1])->assertSessionHasErrors('card_payments');
+        $this->assertFalse($pay());
+        $this->assertSame(0, (int) DB::table('ra_stripe_settings')->where('ra_shop_id', $this->shop)->value('enabled'));
+        $this->charges = true;
+        $this->post($url, ['on' => 1, 'understood' => 1])->assertSessionHasNoErrors();
+        $this->assertTrue($pay());
+        $this->post($url, ['on' => 1, 'understood' => 1])->assertSessionHasNoErrors(); // pressing twice is harmless
+        $this->get($page)->assertSee('data-cards="on"', false)->assertSee('test mode, so no real money')->assertDontSee('sk_test_sample123');
+        $this->assertSame(1, DB::table('ra_audit_logs')->where('action', 'website.card_payments_switched')->count());
+        $this->assertSame([], $this->created); // no payment was started
+        $this->post($url, ['on' => 0])->assertSessionHasNoErrors();
+        $this->assertFalse($pay());
+        $this->assertSame(1, (int) DB::table('ra_stripe_settings')->where('ra_shop_id', $this->shop)->value('enabled')); // POS links stay as they were
+    }
+
+    public function test_card_button_is_for_the_owner_and_needs_keys_and_the_platform_switch(): void
+    {
+        $this->cardsOff();
+        $url = '/pos/website/settings/card-payments'; $page = '/pos/website/settings/payments';
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $manager = User::query()->forceCreate(['name' => 'M', 'email' => 'm2@retail.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'manager', 'ra_status' => 'active', 'ra_shop_id' => $this->shop]);
+        $this->actingAs($manager)->post($url, ['on' => 1, 'understood' => 1])->assertForbidden();
+        $other = DB::table('ra_shops')->insertGetId(['name' => 'Other', 'slug' => 'other-cards', 'contact_email' => 'o@example.test', 'status' => 'approved'] + $now);
+        $o = User::query()->forceCreate(['name' => 'O', 'email' => 'o2@retail.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'owner', 'ra_status' => 'active', 'ra_shop_id' => $other]);
+        $this->actingAs($o)->get($page)->assertOk()->assertSee('Connect Stripe')->assertDontSee('name="on" value="1"', false);
+        $this->post($url, ['on' => 1, 'understood' => 1])->assertSessionHasErrors('card_payments');
+        $this->assertSame(0, (int) DB::table('ra_stripe_settings')->where('ra_shop_id', $this->shop)->value('enabled')); // the first shop is untouched
+        config(['ra_stripe.website_checkout' => false]);
+        $this->actingAs($this->owner)->get($page)->assertOk()->assertSee('data-cards="unavailable"', false);
+        $this->post($url, ['on' => 1, 'understood' => 1])->assertSessionHasErrors('card_payments');
     }
 }

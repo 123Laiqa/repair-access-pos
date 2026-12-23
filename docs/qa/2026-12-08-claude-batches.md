@@ -1167,3 +1167,11 @@ customers). Rollback: switches off (`switchesundo`).
 - **Known limits:** one open till per branch, as before, so till names are labels. A replacement sale after a return still needs the full refund. VAT on a kept fee is not worked out; ask the accountant.
 - **Tests:** `RaTillCareTest` (7 tests) on SQLite and MariaDB; full suite green (`RaSptDashboardTest` failed once in the parallel run and passes alone, as before). Browser: lock keeps the basket, timer lock, change of person, suggestion, count, at 320, 390 and 1280 px.
 - **Rollback:** switch off per shop; the migration's `down` drops its five tables.
+
+## 23 Dec 2026: six theme faults and one card payments button (owner said yes to both, live for all shops)
+
+- **Themes:** Accessories (stray "null", a letter in place of a product picture, account check failing in demos and previews, sideways slide at 320 px), Premium Repair V3 (phone banner cut off), and B2B Handsets, Tech Superstore, Urban Fix and Wholesale Grid (too wide on phones when the shop name is long). The last four share the core page, so a long shop name now wraps on phones in every design built on it. Names that already fit look the same.
+- **Pictures:** the catalogue sends no product photos, so Accessories now shows a simple drawing by product type.
+- **Card payments:** Website > Payments has one button. It asks Stripe (read-only) whether the shop's account can take payments, then switches on online checkout and Card for Buy. Owner only, needs a tick, audited. Off stops website card payments only. Nothing was switched on for any shop, and no payment was taken.
+- **Tests:** full suite passed; browser checks at 320, 390 and 1280 px on every design that is switched on. Stripe was a stub in tests: the real Stripe check has not been run with a live account.
+- **Rollback:** revert the PR. No migration.
