@@ -21,6 +21,11 @@ try {
         echo 'account | '.$a['domain'];
         foreach (['ip', 'plan', 'disklimit', 'diskused', 'inodesused', 'inodeslimit', 'maxsql', 'maxsub', 'maxaddons', 'suspended'] as $k) echo " | $k ".json_encode($a[$k] ?? null);
         echo "\n";
+        // The account's own limits, as cPanel shows them on its front page.
+        $r = Http::withHeaders(['Authorization' => 'whm '.$c['user'].':'.$c['token']])->asForm()->timeout(30)->post('https://'.$c['host'].':'.$c['port'].'/json-api/cpanel',
+            ['cpanel_jsonapi_user' => $a['user'], 'cpanel_jsonapi_apiversion' => 3, 'cpanel_jsonapi_module' => 'ResourceUsage', 'cpanel_jsonapi_func' => 'get_usages'])->json('result');
+        foreach ((array) ($r['data'] ?? []) as $u) if (str_starts_with((string) $u['id'], 'lve')) echo "  limit | {$u['id']} | now {$u['usage']} | most ".json_encode($u['maximum'])."\n";
+        if (empty($r['data'])) echo '  limit | not shown: '.mb_substr(json_encode($r['errors'] ?? 'no answer'), 0, 200)."\n";
     }
     foreach (['systemloadavg', 'getdiskusage'] as $fn) { $j = $ask($fn); echo "$fn | ".mb_substr(json_encode($j['data'] ?? ($j['metadata']['reason'] ?? 'no answer')), 0, 500)."\n"; }
 } catch (Throwable $e) { echo 'FAIL: '.str_replace((string) $c['token'], '***', class_basename($e))."\n"; }
