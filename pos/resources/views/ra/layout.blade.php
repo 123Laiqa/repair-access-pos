@@ -127,15 +127,16 @@
 @media(min-width:801px){.ra-pin{display:flex}.ra-rail .sidebar:not(:hover):not(:focus-within) .ra-pin{display:none}}
 </style>
 @php $raPlaces = \App\Services\RaShopLayouts::for(auth()->user()); @endphp
-@if($raPlaces['nav'] !== 'side' || $raPlaces['summary'] === 'left')@include('ra.partials.layout_places')@endif
+@if($raPlaces['two'])@include('ra.layouts2.style')@elseif($raPlaces['nav'] !== 'side' || $raPlaces['summary'] === 'left')@include('ra.partials.layout_places')@endif
 </head>
-@php $raBody = trim(($raPlaces['nav'] !== 'side' ? 'ra-nav-'.$raPlaces['nav'] : (request()->routeIs('ra.spt*') ? 'ra-rail' : '')).($raPlaces['summary'] === 'left' ? ' ra-sum-left' : '')); @endphp
+@php $raBody = $raPlaces['two'] ? 'l2 ra-nav-home l2b-'.$raPlaces['bar'].' l2f-'.$raPlaces['find'].' l2s-'.$raPlaces['job'].' l2k-'.$raPlaces['key'] : trim(($raPlaces['nav'] !== 'side' ? 'ra-nav-'.$raPlaces['nav'] : (request()->routeIs('ra.spt*') ? 'ra-rail' : '')).($raPlaces['summary'] === 'left' ? ' ra-sum-left' : '')); @endphp
 <body @if($raBody) class="{{ $raBody }}" @endif>
 {{-- Owner, 19 Dec call (again): the menu is a slide-out bar. It starts folded to icons on every page (no flash of the full
      menu after clicking a feature), opens while the pointer is on it, and folds as soon as the pointer leaves. --}}
 <script>(function(){if(/ra-nav-/.test(document.body.className))return;try{if(localStorage.getItem('repair-access.menu-pinned')!=='1'&&window.matchMedia('(min-width: 801px)').matches)document.body.classList.add('ra-rail');}catch(e){document.body.classList.add('ra-rail');}})();</script>
 @auth
     <div class="app">
+        @if($raPlaces['two'])@include('ra.layouts2.bar')@endif
         <aside class="sidebar" id="ra-sidebar" tabindex="-1">
           <div id="ra-navigation">
             <a class="brand" href="{{ route('ra.home') }}"><span class="brand-mark">R</span> Repair Access</a>
@@ -180,9 +181,9 @@
             <header class="topbar">
                 <div class="ra-header-left">
                     <a class="ra-lookup" href="#ra-sidebar">
-                        <span class="ra-mobile-label">Menu</span><span class="ra-desktop-label">Find a page</span>
+                        <span class="ra-mobile-label">@if($raPlaces['two']){!! \App\Support\RaLayoutLook::icon('menu') !!}@endif Menu</span><span class="ra-desktop-label">Find a page</span>
                     </a>
-                    @if($raPlaces['nav'] === 'home')<a class="ra-home-btn" href="{{ route('ra.pos') }}"><span aria-hidden="true">⌂</span> Home</a>@endif
+                    @if($raPlaces['two'] ? $raPlaces['bar'] === 'home' : $raPlaces['nav'] === 'home')<a class="ra-home-btn" href="{{ route('ra.pos') }}"><span aria-hidden="true">⌂</span> Home</a>@endif
                     <div class="topbar-title">@yield('topbar', 'Workspace')</div>
                 </div>
                 @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician','staff'], true))
@@ -211,6 +212,12 @@
                 @endif
                 @endif
                 <div class="top-actions">
+                    @if($raPlaces['two'] && $raPlaces['act'] !== 'none')
+                    @php($raFlags = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id))
+                    @php($raAtCounter = in_array(auth()->user()->ra_role, ['owner', 'manager', 'cashier'], true))
+                    @if($raAtCounter && in_array($raPlaces['act'], ['sale', 'both'], true) && $raFlags['retail-checkout']['enabled'] && !request()->routeIs('ra.checkout'))<a class="l2-act {{ $raPlaces['act'] === 'both' ? 'b' : '' }}" href="{{ route('ra.checkout') }}">Checkout</a>@endif
+                    @if($raAtCounter && in_array($raPlaces['act'], ['book', 'both'], true) && $raFlags['retail-repairs']['enabled'] && !request()->routeIs('ra.fast_repair'))<a class="l2-act" href="{{ route('ra.fast_repair') }}">+ New repair</a>@endif
+                    @endif
                     @include('ra.partials.invite_nudge', ['where' => 'header'])
                     @php($raNotifyPanel = \App\Services\RaNotificationPanel::available(auth()->user()) ? \App\Services\RaNotificationPanel::panel(auth()->user()) : null)
                     @if($raNotifyPanel)
@@ -295,6 +302,9 @@
                     </details>
                 </div>
             </header>
+            @if($raPlaces['two'] && \App\Services\RaShopLayouts::trying((int) auth()->user()->ra_shop_id))
+            <div class="l2-try" role="status"><span>You are trying {{ $raPlaces['name'] }}. Only you see it until you use it for the shop.</span><span><form method="POST" action="{{ route('ra.layouts.try') }}">@csrf<button>Stop trying</button></form> <form method="POST" action="{{ route('ra.layouts.choose') }}">@csrf<input type="hidden" name="layout" value="{{ $raPlaces['key'] }}"><button class="yes">Use it for the shop</button></form></span></div>
+            @endif
             <main class="page">
                 @include('ra.live-support._banner')
                 @include('ra.website-renewal._banner')
@@ -345,6 +355,7 @@
         });
     })();
     </script>
+    @if($raPlaces['two'])@include('ra.layouts2.script')@endif
     @include('ra.partials.find_script')
     <script>
     (() => {

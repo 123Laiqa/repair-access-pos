@@ -1236,3 +1236,17 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - **Migration:** `2026_12_23_280000_create_ra_ai_guide` (one new table).
 - **Tests:** `RaAiGuideTest` (5) on SQLite and MariaDB, with other-shop and role checks. Browser check at 1280, 768, 390 and 320.
 - **Rollback:** switch the feature off, or restore the previous release.
+
+## 23 Dec 2026: fifty POS layouts, second version
+
+- **Why:** the owner found that the first layouts changed the menu order but looked almost the same. Each of the 50 now has its own menu position, till, repairs list and first page. "Simple" is unchanged.
+- **Built:** seven kinds of menu (left, narrow left, right, top, bottom, slide-out, start page); three kinds of sale screen (product buttons, basket table, one form); nine ways to show product groups; seven repairs lists with six ways to filter; a job or customer panel beside the list; first pages made from twelve blocks. The names, icons and colours are our own. The fonts are open-licence and served by the POS itself.
+- **How it works:** a layout is a recipe of allowed values in `config/ra_layouts2.php`. All layouts use the same sale form, repair records, permission checks and feature switches. A shop never gets HTML of its own.
+- **Try first:** the owner can try any layout on their own screen. Nothing is saved until they press "Use it for the shop". Features a layout can switch on are now unticked to start with.
+- **Shops already on one of these layouts** keep the version they have until their owner presses "Use the new version".
+- **Safety:** technicians see only their own repairs and no sales figures, on every layout. Lists and counts stay inside the person's branches.
+- **Migration:** `2026_12_23_290000_add_version_to_ra_shop_layouts` (one new column).
+- **Tests:** `RaLayoutTwoTest` (9): allowed values, text contrast of at least 4.5, at least three differences in placement between any two layouts, each layout opened as owner, cashier and technician, other-shop checks, and a trial that saves nothing. SQLite and MariaDB.
+- **Browser check:** a cash sale completed on all 50 at 1280 px and a basket filled at 390 px; no sideways scrolling at 320, 390, 768, 800, 801, 1000, 1001, 1280 or 1366 px.
+- **Limit:** 13 of the 14 newest layouts are our own arrangement from written descriptions, because the screens they were based on could not be viewed.
+- **Rollback:** restore the previous release. `RA_LAYOUT_THEMES=false` returns every shop to Simple.

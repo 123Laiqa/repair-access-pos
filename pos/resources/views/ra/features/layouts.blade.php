@@ -17,6 +17,8 @@
 <h1>POS layout</h1>
 <p class="sub">Pick the screen arrangement your team knows. The small drawing shows where the menu, products and basket sit. Stock, prices and sales stay as they are.@if($full) Your shop uses the full sidebar now; picking a layout switches it to the short one.@endif</p>
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
+@if($old)<div class="notice" style="margin-top:14px"><b>{{ $cards[$current]['name'] }} has a new version.</b> Buttons, menu and pages sit in different places. Your shop keeps the version it has until you change it.
+<form method="POST" action="{{ route('ra.layouts.try') }}" style="display:inline-block;margin:10px 8px 0 0">@csrf<input type="hidden" name="layout" value="{{ $current }}"><button class="btn light">Try the new version</button></form><form method="POST" action="{{ route('ra.layouts.choose') }}" style="display:inline-block;margin-top:10px">@csrf<input type="hidden" name="layout" value="{{ $current }}"><button class="btn">Use the new version</button></form></div>@endif
 <div class="ly-find"><label for="ly-q">Find a layout</label><input id="ly-q" type="search" placeholder="Name or what you need, e.g. board" autocomplete="off">
 <div role="group" aria-label="Kind of shop">@foreach(['' => 'All', 'repair' => 'Repair shops', 'shop' => 'Counter sales'] as $k => $n)<button type="button" data-kind="{{ $k }}" aria-pressed="{{ $k === '' ? 'true' : 'false' }}">{{ $n }}</button>@endforeach</div>
 <span id="ly-count" role="status">{{ count($cards) }} layouts</span></div>
@@ -25,17 +27,18 @@
 @continue(!$c)
 @php $on = $key === $current; @endphp
 <section class="ly-card {{ $on ? 'on' : '' }}" aria-label="{{ $c['name'] }}" data-kind="{{ $c['type'] }}">
-@include('ra.features.layout_preview', ['l' => $c])
+@include(($c['two'] ?? false) && !($on && $old) ? 'ra.layouts2._preview' : 'ra.features.layout_preview', ['l' => $on && $old ? \App\Services\RaShopLayouts::def($key, 1) : $c])
 <h2>{{ $c['name'] }} @if($on)<span class="ly-now">In use</span>@endif</h2>
 <p>{{ $c['for'] }}</p>
 @if(!$on || $full)<form method="POST" action="{{ route('ra.layouts.choose') }}">@csrf<input type="hidden" name="layout" value="{{ $key }}">@endif
 <details><summary>What changes</summary>
 <b>Menu order</b><ol class="ly-menu" aria-label="Menu">@foreach($c['names'] as $m)<li>{{ $m }}</li>@endforeach</ol>
-@if((!$on || $full) && $c['on'])<fieldset><legend>Also switches on</legend>@foreach($c['on'] as $f => $n)<label><input type="checkbox" name="features[]" value="{{ $f }}" checked> {{ $n }}</label>@endforeach</fieldset>@endif
+@if((!$on || $full) && $c['on'])<fieldset><legend>Can also switch on</legend>@foreach($c['on'] as $f => $n)<label><input type="checkbox" name="features[]" value="{{ $f }}"> {{ $n }}</label>@endforeach</fieldset>@endif
 </details>
 @if(!$on || $full)
-@if($c['on'])<p class="tiny">Also switches on {{ count($c['on']) }} {{ count($c['on']) === 1 ? 'feature' : 'features' }}. See What changes.</p>@endif
+@if($c['on'])<p class="tiny">Can also switch on {{ count($c['on']) }} {{ count($c['on']) === 1 ? 'feature' : 'features' }}. Tick them under What changes.</p>@endif
 <button class="btn" type="submit">Use {{ $c['name'] }}</button></form>
+@if(($c['two'] ?? false) && !$full)<form method="POST" action="{{ route('ra.layouts.try') }}" style="margin-top:8px">@csrf<input type="hidden" name="layout" value="{{ $key }}"><button class="btn light" type="submit">{{ $trying === $key ? 'Trying it now' : 'Try it on my screen' }}</button></form>@endif
 @endif
 </section>
 @endforeach

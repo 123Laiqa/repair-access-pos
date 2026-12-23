@@ -4,8 +4,9 @@
 @section('title','Checkout')
 @section('topbar','Sell')
 @section('content')
-@include('ra.operations.partials.retail_nav', ['active' => 'sell'])
-@php $ckL = \App\Services\RaShopLayouts::current((int) auth()->user()->ra_shop_id); $ckF = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id); $ckOpen = old('payment_method') !== null; @endphp
+@php $ckL = \App\Services\RaShopLayouts::current((int) auth()->user()->ra_shop_id); $ckF = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id); $ckOpen = old('payment_method') !== null; $v2 = $ckL['two'];
+    if ($v2) $ckL = \App\Services\RaShopLayouts::till($ckL); @endphp
+@unless($v2)@include('ra.operations.partials.retail_nav', ['active' => 'sell'])@endunless
 <style>
 .ck-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px}.ck-head h1{margin:0;font-size:24px}
 .ck-head .retail-tools[open]{position:relative}
@@ -49,11 +50,12 @@
 @media(max-width:1000px){.ck-bar{position:static}.ck-bar .ck-step{width:100%}.ck-find-in-basket .ck-basket{order:-1}}
 .ck-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0;max-width:330px}.ck-keys output{grid-column:1/-1;min-height:22px;font-weight:700;color:#122c49;font-size:14px}.ck-keys button{border:1px solid #c9d6e3;background:#f8fbff;border-radius:10px;min-height:50px;font:inherit;font-size:19px;font-weight:700;color:#122c49;cursor:pointer}.ck-keys button.w{font-size:14px}
 </style>
+@if($v2)@include('ra.layouts2._till_css')@endif
 <div class="ck-head"><h1>{{ ['buy'=>'Sell a Device','accessories'=>'Sell Accessories'][(string)request()->string('channel')] ?? 'New sale' }}</h1><details class="retail-tools"><summary>More</summary><div class="actions">@include('ra.partials.manage_prices', ['context' => ['buy' => 'sale', 'accessories' => 'accessories'][(string) request()->string('channel')] ?? 'products'])<a href="{{ route('ra.storefront.inbox') }}" class="btn soft">Website collections</a><a href="{{ route('ra.stripe.payments.index') }}" class="btn soft">Online payments</a><a href="{{ route('ra.inventory') }}" class="btn soft">Stock levels</a>@if($tenderOptions['gift_card'] ?? false)<a href="{{ route('ra.gift-cards.index') }}" class="btn soft">Gift cards</a>@endif @if($tenderOptions['on_account'] ?? false)<a href="{{ route('ra.credit-accounts.index') }}" class="btn soft">Credit accounts</a>@endif @if(($tenderOptions['loyalty_points'] ?? false) && in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.loyalty.settings') }}" class="btn soft">Loyalty points</a>@endif @if(($tenderOptions['seller'] ?? false) && in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.staff-commissions.report') }}" class="btn soft">Staff commissions</a>@endif</div></details></div>
 @if($branches->isEmpty())<div class="notice error">No active, assigned branch. Ask your shop owner to create and assign one.</div>@endif
 @if(\App\Services\RaTradeInvites::posPaused((int) auth()->user()->ra_shop_id))<div class="notice error" role="alert" id="ra-till-paused">New counter sales are paused for this shop by the trader who invited it. You can still look up sales, refunds and reports.</div>@endif
-<form method="POST" action="{{ route('ra.checkout.complete') }}" id="ra-sale-form" class="ck {{ $ckL['basket_left'] ? 'ck-left' : '' }} {{ $ckL['actions'] === 'side' ? 'ck-sided' : '' }} {{ $ckL['search'] === 'basket' ? 'ck-find-in-basket' : '' }}">@csrf<input type="hidden" name="checkout_token" value="{{ old('checkout_token', $checkoutToken) }}">
-<div class="card">
+<form method="POST" action="{{ route('ra.checkout.complete') }}" id="ra-sale-form" class="ck {{ $ckL['basket_left'] ? 'ck-left' : '' }} {{ $ckL['actions'] === 'side' ? 'ck-sided' : '' }} {{ $ckL['search'] === 'basket' ? 'ck-find-in-basket' : '' }} {{ $v2 ? 'ck2 s-'.$ckL['sale'].' g-'.$ckL['groups'].' a-'.$ckL['at'].' p-'.$ckL['pay'].' c-'.$ckL['cust'].' n-'.$ckL['lines'].' f-'.$ckL['search'] : '' }}">@csrf<input type="hidden" name="checkout_token" value="{{ old('checkout_token', $checkoutToken) }}">
+<div class="card ck-main">
 @if($draft ?? null)<input type="hidden" name="draft_id" value="{{ $draft->id }}"><div class="notice">Saved cart reopened{{ $draft->label ? ': '.$draft->label : '' }}. Completing this sale closes the saved cart. Stock is checked again when you complete the sale.</div>@endif
 <div @if($branches->count() === 1) hidden @endif><div class="field"><label for="ra-checkout-branch">Branch *</label><select name="branch_id" id="ra-checkout-branch" required>@unless($exchangeContext ?? null)<option value="">Select branch</option>@endunless @foreach($branches as $b)<option value="{{ $b->id }}" @selected((string)old('branch_id',$exchangeContext['branch_id']??($draft->ra_branch_id ?? null)??($branches->contains('id',(int)request('branch')) ? (int)request('branch') : ($branches->count() === 1 ? $branches->first()->id : ''))) === (string)$b->id)>{{ $b->name }}</option>@endforeach</select></div></div>
 @if($ckL['work_tabs'])
@@ -61,11 +63,14 @@
 @if($ckF['retail-repairs']['enabled'])<a href="{{ route('ra.fast_repair') }}">Book in a repair</a>@endif
 @if($ckF['retail-buyback']['enabled'] && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))<a href="{{ route('ra.catalog.index', ['tab' => 'intakes']) }}">Buy a device</a>@endif</nav>
 @endif
+@if($v2 && $ckL['cust'] === 'main')@include('ra.layouts2._customer')@endif
 @if($ckL['search'] !== 'basket')@include('ra.operations.partials.checkout_search')@endif
+@if($v2 && $ckL['tabs'])<div class="ck-views" id="ck-views" role="group" aria-label="Show">@foreach($ckL['tabs'] as $t)<button type="button" data-view="{{ $t }}" aria-pressed="false">{{ ['popular' => 'Popular', 'all' => 'All items', 'pad' => 'Number pad'][$t] }}</button>@endforeach</div>@endif
 @if($tillExtras ?? false)@include('ra.till._buttons')@endif
 @if(!($exchangeContext ?? null) && \App\Services\Till\RaTillCare::enabled((int) auth()->user()->ra_shop_id))@include('ra.till-care._till')@endif
 <div class="ck-shelf ck-cat-{{ $ckL['categories'] }}">@if($ckL['categories'] !== 'none')<div class="ck-cats" id="ck-cats" role="group" aria-label="Product groups" hidden></div>@endif
-<div class="ck-tiles {{ $ckL['products'] === 'list' ? 'ck-list' : '' }}" id="ck-tiles" aria-label="Products in stock"></div></div>
+@if($v2 && in_array('pad', $ckL['tabs'], true))@include('ra.operations.partials.checkout_keypad')@endif
+<div class="ck-tiles {{ $v2 ? 't2-'.$ckL['tile'] : '' }} {{ $ckL['products'] === 'list' ? 'ck-list' : '' }}" id="ck-tiles" aria-label="Products in stock"></div></div>
 <p class="tiny" id="ck-tiles-note" hidden></p>
 @php $raOffers = empty($exchangeContext) ? \App\Services\RaMultibuy::live((int) auth()->user()->ra_shop_id) : collect(); @endphp
 @if($raOffers->isNotEmpty())<div class="alert"><strong>Offers running now</strong> (taken off automatically; the receipt shows the saving):<ul>@foreach($raOffers as $o)<li>{{ $o->name }}: {{ \App\Services\RaMultibuy::describe($o) }}</li>@endforeach</ul></div>@endif
@@ -73,21 +78,23 @@
 @include('ra.operations.partials.checkout_bulk')
 <div class="quick"><button class="btn soft small" type="button" id="ra-add-item">＋ Choose from a list</button><a class="btn light small" href="{{ route('ra.products') }}">Add product</a></div>
 </details>
+@if($v2 && $ckL['sale'] !== 'tiles')@include('ra.layouts2._items')@endif
 @if($ckL['keypad'] === 'products')@include('ra.operations.partials.checkout_keypad')@endif
 </div>
 <div class="card ck-basket" id="ck-basket" aria-label="Basket">
-<h2>Basket</h2>
+<h2>@if($v2)<span id="ck-count">Sale</span>@if($ckL['hide'])<button type="button" id="ck-fold" aria-expanded="true">Hide ›</button>@endif @else Basket @endif</h2>
+@if($v2 && in_array($ckL['at'], ['over', 'under', 'top'], true))@include('ra.layouts2._acts')@endif
 @if($ckL['search'] === 'basket')@include('ra.operations.partials.checkout_search')@endif
-<div class="field"><label for="ra-checkout-customer">Customer <span class="tiny">(optional)</span></label><select name="customer_id" id="ra-checkout-customer">@unless($exchangeContext['customer_id'] ?? null)<option value="">Walk-in / no customer</option>@endunless @foreach($customers as $c)<option value="{{ $c->id }}" @selected((string)old('customer_id',$selectedCustomerId??'') === (string)$c->id)>{{ $c->name }} — {{ $c->phone }}</option>@endforeach</select></div>
+@unless($v2 && $ckL['cust'] === 'main')@include('ra.layouts2._customer')@endunless
 @if(!($exchangeContext ?? null) && \App\Services\RaCustomerRecords::counterOptInEnabled())
 <div class="field" id="ra-marketing-optin"><label><input type="checkbox" name="marketing_opt_in" value="1"> {{ config('ra_marketing_consent.wording') }}</label><p class="tiny">Only tick if the customer says yes. Leave unticked otherwise.</p></div>
 @endif
-<div id="ra-cart-items"></div><p class="ck-empty" id="ck-empty">{{ \App\Support\RaSimpler::on() ? 'Add an item to start.' : 'Nothing here yet. Tap a product or scan it.' }}</p>
+@if($v2 && $ckL['sale'] !== 'tiles')@else @include('ra.layouts2._items') @endif
 <div class="ck-total"><span>Total <span class="tiny">inc. VAT</span></span><strong id="ra-cart-total">£0.00</strong></div><p class="tiny" id="ra-offer-line" role="status" aria-live="polite" hidden></p>
 @if($ckL['actions'] === 'basket')@include('ra.operations.partials.checkout_actions')@endif
 @if($ckL['keypad'] === 'basket')@include('ra.operations.partials.checkout_keypad')@endif
 @if($ckL['pay_step'] && $ckL['pay_step'] !== 'bar')
-<div class="ck-step" id="ck-step" @if($ckOpen) hidden @endif>@if($ckL['pay_step'] === 'save')<button class="btn light" type="button" id="ck-save" hidden>Keep for later</button>@endif<button class="btn" type="button" id="ck-go">Go to payment</button></div>
+<div class="ck-step" id="ck-step" @if($ckOpen) hidden @endif>@if($ckL['pay_step'] === 'save')<button class="btn light" type="button" id="ck-save" hidden>{{ $v2 ? 'Keep' : 'Keep for later' }}</button>@endif @if($v2 && $ckL['pay'] === 'icon')<button class="btn light" type="button" id="ck-wipe" aria-label="Empty the basket" title="Empty the basket">{!! \App\Support\RaLayoutLook::icon('clear') !!}</button>@endif @if($v2 && $ckL['pay'] === 'methods')<button class="btn" type="button" data-m="cash">Cash</button><button class="btn" type="button" data-m="card_recorded">Card</button>@endif<button class="btn {{ $v2 && $ckL['pay'] === 'methods' ? 'light' : '' }}" type="button" id="ck-go">Go to payment</button></div>
 @endif
 <div id="ck-payment" @if($ckL['pay_step'] && !$ckOpen) hidden @endif>
 @if($ckL['pay_step'])<button class="ck-back" type="button" id="ck-back">← Back to basket</button>@endif
@@ -125,14 +132,14 @@
 <button id="ra-secure-card" data-unavailable="{{ ($branches->isEmpty() || $products->isEmpty()) ? '1' : '0' }}" class="btn soft" type="submit" formaction="{{ route('ra.stripe.checkout.start') }}" @disabled($branches->isEmpty() || $products->isEmpty() || old('payment_method')==='split_recorded')>Continue to secure card payment</button>
 @endif
 </div>
-@if($ckL['actions'] === 'side')@include('ra.operations.partials.checkout_actions')@endif
+@if($ckL['actions'] === 'side')@include($v2 ? 'ra.layouts2._acts' : 'ra.operations.partials.checkout_actions')@endif
 @if($ckL['actions'] === 'bottom' || $ckL['pay_step'] === 'bar')
-<div class="ck-bar">@if($ckL['actions'] === 'bottom')@include('ra.operations.partials.checkout_actions')@endif
+<div class="ck-bar">@if($ckL['actions'] === 'bottom')@include($v2 ? 'ra.layouts2._acts' : 'ra.operations.partials.checkout_actions')@endif
 @if($ckL['pay_step'] === 'bar')<div class="ck-step" id="ck-step" @if($ckOpen) hidden @endif><button class="btn" type="button" id="ck-go">Go to payment</button></div>@endif</div>
 @endif
 </form>
 <div class="ck-jump"><a class="btn" href="#ck-basket" id="ck-jump">Basket</a></div>
-<div style="margin-top:18px">@if(($openDrafts ?? collect())->isNotEmpty())<details class="retail-details" id="ra-drafts"><summary><strong>Saved carts ({{ $openDrafts->count() }})</strong></summary><ul class="plain-list" style="list-style:none;padding:0;margin:8px 0">@foreach($openDrafts as $d)<li style="padding:8px 0;border-bottom:1px solid #e5e7eb"><a href="{{ route('ra.checkout',['draft'=>$d->id]) }}">{{ $d->label ?: 'Cart #'.$d->id }}</a> <span class="tiny">{{ $d->line_count }} {{ $d->line_count === 1 ? 'row' : 'rows' }} · {{ $d->branch_name }}{{ auth()->user()->ra_role === 'owner' ? ' · '.$d->staff_name : '' }} · {{ \Illuminate\Support\Carbon::parse($d->updated_at)->format('j M H:i') }}</span><form method="POST" action="{{ route('ra.checkout.drafts.discard',$d->id) }}" style="display:inline" onsubmit="return confirm('Discard this saved cart?')">@csrf <button class="btn light small" type="submit">Discard</button></form></li>@endforeach</ul></details>@endif
+<div class="{{ $v2 ? 'ck2-after' : '' }}" style="margin-top:18px">@if($v2)@include('ra.operations.partials.retail_nav', ['active' => 'sell'])@endif @if(($openDrafts ?? collect())->isNotEmpty())<details class="retail-details" id="ra-drafts"><summary><strong>Saved carts ({{ $openDrafts->count() }})</strong></summary><ul class="plain-list" style="list-style:none;padding:0;margin:8px 0">@foreach($openDrafts as $d)<li style="padding:8px 0;border-bottom:1px solid #e5e7eb"><a href="{{ route('ra.checkout',['draft'=>$d->id]) }}">{{ $d->label ?: 'Cart #'.$d->id }}</a> <span class="tiny">{{ $d->line_count }} {{ $d->line_count === 1 ? 'row' : 'rows' }} · {{ $d->branch_name }}{{ auth()->user()->ra_role === 'owner' ? ' · '.$d->staff_name : '' }} · {{ \Illuminate\Support\Carbon::parse($d->updated_at)->format('j M H:i') }}</span><form method="POST" action="{{ route('ra.checkout.drafts.discard',$d->id) }}" style="display:inline" onsubmit="return confirm('Discard this saved cart?')">@csrf <button class="btn light small" type="submit">Discard</button></form></li>@endforeach</ul></details>@endif
 <details class="retail-details"><summary>Recent sales</summary>
 <div class="table-wrap"><table class="ra-recent-sales"><thead><tr><th>Receipt</th><th>Branch</th><th>Amount</th></tr></thead><tbody>
 @forelse($lastSales as $s)<tr><td><a href="{{ route('ra.sales.show',$s->id) }}">#RA-{{ str_pad($s->id,6,'0',STR_PAD_LEFT) }}</a></td><td>{{ $s->branch_name }}</td><td>£{{ number_format($s->total_pence/100,2) }}</td></tr>
@@ -142,7 +149,7 @@
 @foreach($products as $p)<option value="{{ $p->id }}" data-price="{{ $p->price_pence }}" data-serial="{{ $p->serialized ? '1' : '0' }}" data-cat="{{ $p->category }}">{{ $p->name }}{{ $p->id < 0 ? '' : ' ('.$p->sku.')' }} — £{{ number_format($p->price_pence/100,2) }}</option>@endforeach
 </select><span class="ra-cart-item-name" aria-live="polite"></span></div>
 <div class="field"><label for="ra-quantity-__INDEX__" class="sr-only">Quantity</label><input required type="number" min="1" max="100" id="ra-quantity-__INDEX__" name="items[__INDEX__][quantity]" value="1" class="ra-qty"></div>
-<strong class="ck-price"></strong><button class="ck-x ra-remove" type="button" aria-label="Remove item" title="Remove item">×</button></div>
+@if($v2 && $ckL['lines'] === 'table')<span class="ck-unit"></span><span class="ck-stock"></span>@endif<strong class="ck-price"></strong><button class="ck-x ra-remove" type="button" aria-label="Remove item" title="Remove item">×</button></div>
 <div class="field ck-imei"><label for="ra-serial-__INDEX__">IMEI, or serial if it has none</label><input maxlength="120" id="ra-serial-__INDEX__" name="items[__INDEX__][serial]" placeholder="For tracked devices only"></div></div></template>
 @include('ra.operations.partials.checkout_scripts')
 @if($tillExtras ?? false)@include('ra.till._dialog')@endif
@@ -153,7 +160,7 @@
  const money=p=>'£'+(p/100).toFixed(2),rows=()=>[...items.querySelectorAll('.ck-row')],total=()=>Math.round(parseFloat($('ra-cart-total').textContent.replace(/[^0-9.]/g,'')||'0')*100);
  const sale=()=>rows().filter(r=>r.querySelector('.ra-product').value);
  const priceOf=(id,fallback)=>window.raListPrices&&window.raListPrices.active&&window.raListPrices.has(id)?window.raListPrices.get(id):fallback;
- const LIMIT=24,step=$('ck-step'),pay=$('ck-payment');
+ const V2=@json($v2 ? $ckL['js'] : null),LIMIT=V2?60:24,step=$('ck-step'),pay=$('ck-payment');
  // Layouts with a payment step: the basket button opens the payment choices in the same place.
  function paying(on){if(!step)return;pay.hidden=!on;step.hidden=on;}
  $('ck-keys')?.addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;if(k==='c')setMany('');else if(k==='find'){if(!many)return search.focus();search.value=many;setMany('');search.dispatchEvent(new Event('input',{bubbles:true}));$('ra-cart-search-button').click();}else if(many.length<18)setMany(many+k);});
@@ -162,32 +169,50 @@
   else if(a==='customer')customer.focus();
   else if(a==='keep'){if(sale().length)$('ra-save-draft').click();else $('ra-cart-search-status').textContent='Add a product first.';}
   else if(a==='clear'&&sale().length&&confirm('Empty the basket?'))sale().forEach(r=>r.querySelector('.ra-remove').click());});
- const NONE=@json($ckL['products'] === 'search');let group='',many='';
+ const NONE=@json($ckL['products'] === 'search');let group='',many='',view='';
+ const POP=V2?V2.popular:[],hues=V2?V2.hues:[];let cats=[];
  // Product groups come from the category saved on each product.
- function groups(list){const box=$('ck-cats');if(!box)return;const names=[...new Set(list.map(t=>t.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).slice(0,30);if(!names.includes(group))group='';box.hidden=names.length<2;box.replaceChildren();
+ function groups(list){const box=$('ck-cats'),names=[...new Set(list.map(t=>t.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).slice(0,30);cats=names;if(!box)return;if(!names.includes(group)&&!(V2&&group==='*'))group='';box.hidden=names.length<2;box.replaceChildren();
+  if(V2){twoGroups(box,names,list);return;}
   ['',...names].forEach(n=>{const b=document.createElement('button');b.type='button';b.textContent=n||'All';b.setAttribute('aria-pressed',n===group?'true':'false');b.addEventListener('click',()=>{group=n;search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));tiles();[...box.children].find(x=>x.getAttribute('aria-pressed')==='true').focus();});box.appendChild(b);});}
+ // The layouts' own ways to show groups: a list, a drop-down, or groups first and then their products.
+ function pick(n){group=n;if(search.value){search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));}tiles();}
+ function twoGroups(box,names,list){const pop=!V2.tabs.length&&POP.filter(id=>list.some(t=>Number(t.id)===id)).length>=4;if(group==='*'&&!pop)group='';
+  if(V2.groups==='drill'){box.hidden=!group||names.length<2;if(!box.hidden){const b=document.createElement('button');b.type='button';b.textContent='← All groups';b.addEventListener('click',()=>pick(''));const h=document.createElement('strong');h.textContent=group;box.append(b,h);}return;}
+  const all=(pop?['*']:[]).concat('',names),word=n=>n==='*'?'Popular':n||'All';
+  if(V2.groups==='select'){const e=document.createElement('select');e.setAttribute('aria-label','Product group');all.forEach(n=>e.add(new Option(n?word(n):'All groups',n,false,n===group)));e.addEventListener('change',()=>{pick(e.value);$('ck-cats').querySelector('select')?.focus();});box.append(e);return;}
+  all.forEach(n=>{const b=document.createElement('button');b.type='button';b.textContent=word(n);b.setAttribute('aria-pressed',n===group?'true':'false');b.addEventListener('click',()=>{pick(n);[...box.children].find(x=>x.getAttribute('aria-pressed')==='true')?.focus();});box.append(b);});}
+ function twoShown(all,stock){
+  if(view==='popular'||group==='*'){const p=POP.map(id=>stock.find(t=>Number(t.id)===id)).filter(Boolean);return p.length?p:stock;}
+  return all;}
+ function drill(box,note){cats.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.className='ck-tile ck-set';b.style.setProperty('--t',hues[i%hues.length]);const h=document.createElement('b');h.textContent=n;b.append(h);b.addEventListener('click',()=>{pick(n);$('ck-cats').querySelector('button')?.focus();});box.append(b);});note.hidden=true;}
+ function setView(v){view=v;group='';$('ck-views').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===v?'true':'false'));$('ra-sale-form').classList.toggle('ck-pad-on',v==='pad');tiles();}
+ $('ck-views')?.addEventListener('click',e=>{const v=e.target.closest('[data-view]')?.dataset.view;if(v)setView(v);});
  function setMany(v){many=v;const o=$('ck-many');if(o)o.textContent=v?v+' × (tap a product, or Find)':'';}
  function put(t){const n=t.serialized?1:Math.min(100,Math.max(1,Number(many)||1));for(let i=0;i<n;i++)window.raCheckoutTiles.add(t);setMany('');}
  function tiles(){
   const box=$('ck-tiles'),note=$('ck-tiles-note');box.replaceChildren();
   const stock=branch.value?window.raCheckoutTiles.list().filter(t=>t.available>0):[];
-  groups(stock);const all=stock.filter(t=>!group||t.cat===group);
+  groups(stock);let all=stock.filter(t=>!group||t.cat===group);if(V2)all=twoShown(all,stock);
   if(NONE){note.hidden=false;note.textContent='Type or scan to find a product.';return;}
+  if(V2&&V2.groups==='drill'&&!group&&cats.length>1&&view!=='popular')return drill(box,note);
   all.slice(0,LIMIT).forEach(t=>{
    const m=t.text.match(/^(.*) \(([^()]*)\) — £[\d.,]+$/s);t.name=m?m[1]:t.text;
    const b=document.createElement('button');b.type='button';b.className='ck-tile';
    const n=document.createElement('b');n.textContent=t.name;const s=document.createElement('span'),p=document.createElement('strong'),q=document.createElement('span');
-   p.textContent=money(priceOf(t.id,t.price));q.textContent=t.available+' left';s.append(p,q);b.append(n,s);b.addEventListener('click',()=>put(t));box.appendChild(b);});
+   p.textContent=money(priceOf(t.id,t.price));q.textContent=t.available+' left';s.append(p,q);b.append(n,s);if(V2){b.style.setProperty('--t',hues[Math.max(0,cats.indexOf(t.cat))%hues.length]);if(V2.tile==='photo'||V2.tile==='round'){const i=document.createElement('i');i.setAttribute('aria-hidden','true');i.textContent=t.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();b.prepend(i);}}b.addEventListener('click',()=>put(t));box.appendChild(b);});
   note.hidden=all.length<=LIMIT&&all.length>0||!branch.value;
   note.textContent=all.length?'Showing '+LIMIT+' of '+all.length+' products in stock. Search for the rest.':'No products in stock at this branch yet.';
  }
  function refresh(){
   rows().forEach(r=>{const s=r.querySelector('.ra-product'),o=s.selectedOptions[0],on=!!s.value;r.classList.toggle('filled',on);r.classList.toggle('tracked',on&&o.dataset.serial==='1');if(on)r.classList.remove('blank');
    const name=r.querySelector('.ra-cart-item-name');if(on)name.textContent=name.textContent.replace(/ — £[\d.,]+$/,'');
-   r.querySelector('.ck-price').textContent=on?money(priceOf(s.value,Number(o.dataset.price||0))*Number(r.querySelector('.ra-qty').value||0)):'';});
+   r.querySelector('.ck-price').textContent=on?money(priceOf(s.value,Number(o.dataset.price||0))*Number(r.querySelector('.ra-qty').value||0)):'';
+   const unit=r.querySelector('.ck-unit');if(unit){unit.textContent=on?money(priceOf(s.value,Number(o.dataset.price||0))):'';r.querySelector('.ck-stock').textContent=on&&Number(s.value)>0?(window.raCheckoutTiles.list().find(t=>t.id===s.value)?.available??''):'';}});
   const n=sale().length;$('ck-empty').hidden=rows().some(r=>!r.classList.contains('blank'));
   done.textContent=n?'Complete sale · '+$('ra-cart-total').textContent:'Complete sale';
-  if(step){$('ck-go').textContent=n?'Take payment · '+$('ra-cart-total').textContent:'Take payment';$('ck-go').disabled=!n;if($('ck-save'))$('ck-save').hidden=!n||!$('ra-save-draft');if(!n)paying(false);}
+  if(V2){const c=sale().reduce((a,r)=>a+Number(r.querySelector('.ra-qty').value||0),0);$('ck-count').textContent=c?'Sale · '+c+(c===1?' item':' items'):'Sale';step?.querySelectorAll('[data-m]').forEach(b=>b.disabled=!n);if($('ck-wipe'))$('ck-wipe').disabled=!n;}
+  if(step){$('ck-go').textContent=V2&&V2.pay==='methods'?'Other':V2&&V2.pay==='save'?(n?'Pay '+$('ra-cart-total').textContent:'Pay'):V2&&V2.sale==='form'?(n?'Sell':'Add an item'):n?'Take payment · '+$('ra-cart-total').textContent:'Take payment';$('ck-go').disabled=!n;if($('ck-save'))$('ck-save').hidden=!n||!$('ra-save-draft');if(!n)paying(false);}
   $('ck-jump').textContent=n?'Basket · '+n+(n===1?' item · ':' items · ')+$('ra-cart-total').textContent:'Basket';
   change();
  }
@@ -212,6 +237,9 @@
   $('ck-save')?.addEventListener('click',()=>$('ra-save-draft').click());
   // Pressing Enter in the basket opens payment first; it never completes a sale the cashier can't see.
   done.addEventListener('click',e=>{if(pay.hidden){e.preventDefault();e.stopImmediatePropagation();$('ck-go').click();}});}
+ step?.addEventListener('click',e=>{const m=e.target.closest('[data-m]')?.dataset.m;if(!m)return;method.value=m;method.dispatchEvent(new Event('change',{bubbles:true}));$('ck-go').click();if(m==='cash')$('ra-tendered').focus();else done.focus();});
+ $('ck-wipe')?.addEventListener('click',()=>{if(sale().length&&confirm('Empty the basket?'))sale().forEach(r=>r.querySelector('.ra-remove').click());});
+ $('ck-fold')?.addEventListener('click',e=>{const f=$('ra-sale-form').classList.toggle('ck-folded');e.currentTarget.setAttribute('aria-expanded',f?'false':'true');e.currentTarget.textContent=f?'Show sale':'Hide ›';});
  // Empty lines must not block or join the sale.
  done.addEventListener('click',e=>{if(!sale().length){e.preventDefault();$('ra-cart-search-status').textContent='Add a product first.';search.focus();return;}rows().filter(r=>!r.querySelector('.ra-product').value).forEach(r=>r.remove());});
  $('ra-secure-card')?.addEventListener('click',()=>{if(sale().length)rows().filter(r=>!r.querySelector('.ra-product').value).forEach(r=>r.remove());});
@@ -222,9 +250,10 @@
  if(branch.value&&!search.value)$('ra-cart-search-status').textContent='Type to search, scan, or tap a product below.';
  // A hidden problem field must be visible for the browser to point at it.
  $('ra-sale-form').addEventListener('invalid',e=>{const d=e.target.closest('details');if(d)d.open=true;},true);
- tiles();refresh();pressed();
+ if(V2&&!V2.tabs.length&&V2.groups!=='drill'&&POP.length>=4)group='*';
+ if(V2&&V2.tabs.length)setView(V2.tabs.includes('popular')&&POP.length>=4?'popular':'all');else tiles();refresh();pressed();
  if('IntersectionObserver' in window)new IntersectionObserver(e=>{$('ck-jump').parentElement.hidden=e[0].isIntersecting;},{rootMargin:'0px 0px -25% 0px'}).observe($('ck-basket'));
- if(window.matchMedia('(min-width:1001px)').matches)search.focus();
+ if(window.matchMedia('(min-width:1001px)').matches)search.focus({preventScroll:true});
 })();
 </script>
 @endsection

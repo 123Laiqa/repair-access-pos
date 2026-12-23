@@ -100,7 +100,7 @@ final class RaShopMove
         abort_if(!$s || $m->layout_before, 409);
         $shop = (int) $u->ra_shop_id;
         DB::transaction(function () use ($u, $m, $features, $s, $shop) {
-            $before = ['layout' => RaShopLayouts::key($shop), 'style' => RaStarterMenus::style($shop), 'on' => array_values(array_intersect($features, array_keys($s['on']))),
+            $before = ['layout' => RaShopLayouts::saved($shop), 'edition' => RaShopLayouts::edition($shop), 'style' => RaStarterMenus::style($shop), 'on' => array_values(array_intersect($features, array_keys($s['on']))),
                 'custom' => DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first()->custom ?? null, 'prefs' => RaMenuPrefs::get($shop)];
             RaShopLayouts::choose($u, $s['key'], $features);
             if ($s['own']) {
@@ -118,6 +118,7 @@ final class RaShopMove
         $shop = (int) $u->ra_shop_id;
         DB::transaction(function () use ($u, $m, $b, $shop) {
             RaShopLayouts::choose($u, $b['layout'], []);
+            if (($b['edition'] ?? 2) === 1 && Schema::hasColumn('ra_shop_layouts', 'edition')) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['edition' => 1]);
             if (!empty($b['custom'])) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['custom' => $b['custom']]);
             if (isset($b['prefs'])) RaMenuPrefs::put($shop, (int) $u->id, ['menu_order' => $b['prefs']['order'], 'hidden' => $b['prefs']['hidden']]);
             if ($b['style'] === 'full') RaStarterMenus::setStyle($shop, false);
