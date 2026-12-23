@@ -1,0 +1,1 @@
+@php($ps = \App\Services\Tickets\RaTicketTools::show($statuses, $status, $id ? (int) $id : null))@php($pc = \App\Services\Tickets\RaTicketTools::COLOURS[$ps->colour] ?? \App\Services\Tickets\RaTicketTools::COLOURS['grey'])<span class="pill" style="background:{{ $pc[1] }};color:{{ $pc[2] }}">{{ $ps->name }}</span>

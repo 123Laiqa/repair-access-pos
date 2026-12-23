@@ -12,12 +12,12 @@ final class RaRoleSidebarFilter
     private const CASHIER = [
         '/pos', '/pos/hours', '/pos/checkout', '/pos/repairs', '/pos/repairs/fast',
         '/pos/customers', '/pos/products', '/pos/repairs/notifications',
-        '/pos/repair-notifications', '/pos/repair-quotes', '/pos/repair-board',
+        '/pos/repair-notifications', '/pos/repair-quotes', '/pos/repair-board', '/pos/repair-calendar',
         '/pos/hardware', '/pos/customer-services', '/pos/stock-requests', '/pos/damaged-stock',
     ];
     private const STAFF = [
         '/pos', '/pos/hours', '/pos/repairs', '/pos/repairs/fast', '/pos/repair-requests',
-        '/pos/online-repair-requests', '/pos/repair-board',
+        '/pos/online-repair-requests', '/pos/repair-board', '/pos/repair-calendar',
         '/pos/repair-notifications', '/pos/customers', '/pos/customer-services',
         '/pos/stock-requests', '/pos/damaged-stock',
     ];

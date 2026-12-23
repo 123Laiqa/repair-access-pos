@@ -76,6 +76,9 @@ final class RaSearchIndex
         'ra.financial.void-readiness' => ['Sale void review', 'Sales', 'cancel sale void', self::OM],
         'ra.giveaways' => ['Giveaways', 'Marketing', 'prize competition win', self::O],
 
+        'ra.tickets.calendar' => ['Repair calendar', 'Repairs', 'due dates jobs month overdue', ['owner', 'manager', 'cashier', 'technician']],
+        'ra.tickets.statuses' => ['Ticket statuses', 'Repairs', 'order status setup colours names stages', self::OM],
+        'ra.tickets.calculator' => ['Repair price calculator', 'Repairs', 'labour part cost markup work out price', self::OM],
         'ra.diagnostics.index' => ['Device diagnostics import', 'Repairs', 'phonecheck test report', self::OM],
         'ra.packaging.index' => ['Postal packaging', 'Repairs', 'post in repair box label', self::OM],
         'ra.repair_email.index' => ['Repair status emails', 'Repairs', 'customer updates ready to collect message', self::OM],
@@ -196,7 +199,7 @@ final class RaSearchIndex
 
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
-        'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
+        'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
         'ra.gift-cards.index' => 'gift-cards', 'ra.loyalty.settings' => 'loyalty-points', 'ra.staff-commissions.report' => 'staff-commissions',
         'ra.staff-commissions.rules' => 'staff-commissions', 'ra.diagnostics.index' => 'repair-diagnostics', 'ra.displays.index' => 'customer-display-signatures',
         'ra.device-pricing' => 'device-pricing', 'ra.accounting.index' => 'accounting-sync',
