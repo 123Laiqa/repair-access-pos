@@ -2,6 +2,8 @@
 @section('title','POS Overview')
 @section('topbar','Shop overview')
 @section('content')
+@php $raTwo = \App\Services\RaShopLayouts::for(auth()->user()); @endphp
+@if($raTwo['two'])@include('ra.layouts2.home')@else
 
 <style>
 /* Overview counter actions (POS-08, 7 Dec 2026), redesigned 18 Dec 2026 at the owner's request: clearer icons, a visible
@@ -134,5 +136,6 @@
     @if(in_array(auth()->user()->ra_role,['owner','manager','cashier'],true))
     <div class="card"><h2>Online card payments</h2><p class="muted">Review payment attempts and check whether new online payments are available.</p><a class="btn soft" href="{{ route('ra.stripe.payments.index') }}">Online payments</a>@if(auth()->user()->ra_role==='owner')<p><a href="{{ route('ra.stripe.settings') }}">Payment settings</a></p>@endif</div>
     @endif</div>
+@endif
 @endif
 @endsection

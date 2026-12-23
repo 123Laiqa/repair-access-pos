@@ -114,7 +114,7 @@ class RaShopLayoutsTest extends TestCase
     public function test_every_layout_uses_known_places_and_opens_the_daily_pages_with_every_payment_choice(): void
     {
         $allowed = ['nav' => ['side', 'top', 'bottom', 'home'], 'start' => ['overview', 'checkout', 'repairs'], 'products' => ['tiles', 'list', 'search'], 'categories' => ['none', 'top', 'left', 'right', 'bottom'],
-            'search' => ['products', 'basket'], 'keypad' => ['none', 'products', 'basket'], 'actions' => ['none', 'bottom', 'side', 'basket'], 'repairs' => ['table', 'cards', 'board'], 'repair_filters' => ['bar', 'tabs', 'left'],
+            'search' => ['products', 'basket', 'bar'], 'keypad' => ['none', 'products', 'basket'], 'actions' => ['none', 'bottom', 'side', 'basket'], 'repairs' => ['table', 'cards', 'board'], 'repair_filters' => ['bar', 'tabs', 'left'],
             'summary' => ['left', 'right'], 'pay_step' => [false, true, 'save', 'bar']];
         $names = array_column(config('ra_layouts.list'), 'name');
         $this->assertSame($names, array_unique($names));

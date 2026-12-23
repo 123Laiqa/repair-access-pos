@@ -48,5 +48,5 @@ return [
             'type' => 'shop', 'nav' => 'bottom', 'categories' => 'top',
             'menu' => ['checkout', 'page-invoices', 'page-customers', 'stock', 'page-reports', 'overview', 'repairs'],
             'features' => ['retail-checkout', 'retail-stock', 'retail-customers', 'retail-returns', 'gift-cards', 'loyalty-points'], 'big_tiles' => true, 'basket_left' => false, 'pay_step' => 'save', 'work_tabs' => false],
-    ] + require(__DIR__.'/ra_layouts_more.php'),
+    ] + (require __DIR__.'/ra_layouts_more.php') + (require __DIR__.'/ra_layouts2.php')['new'],
 ];

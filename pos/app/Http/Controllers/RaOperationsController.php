@@ -1044,6 +1044,7 @@ class RaOperationsController extends Controller
         if($request->user()->ra_role==='technician')$q->where('r.assigned_to',$request->user()->id);
         $tools=RaTicketTools::enabled($shopId);
         $places=\App\Services\RaShopLayouts::for($request->user());
+        if($places['two']&&!$request->boolean('advanced')&&$request->query('view')!=='bulk')return $this->repairsByLayout($request,$places,$tools,$shopId);
         $view=in_array($request->query('view'),['table','cards','board'],true)?$request->query('view'):$places['repairs'];
         $filters=$places['repair_filters'];
         // How many repairs sit at each stage, for layouts that list the stages.
@@ -1077,6 +1078,47 @@ class RaOperationsController extends Controller
             'statuses'=>self::REPAIR_STATUSES,
             'canCreate'=>in_array($request->user()->ra_role,['owner','manager','cashier'],true)
         ]);
+    }
+
+    /** The repairs list in the shape the shop's layout asks for (second edition). */
+    private function repairsByLayout(Request $request,array $places,bool $tools,int $shopId)
+    {
+        $u=$request->user(); $P=\App\Services\RaLayoutPages::class;
+        $views=['table','dense','rows','cards','board','split','grouped'];
+        $view=in_array($request->query('view'),$views,true)?$request->query('view'):$places['jobs'];
+        $q=$P::jobs($u); $counts=$P::counts($q,$u);
+        $search=mb_substr(trim((string)$request->query('q','')),0,100);
+        $stages=['open','late','today','mine','booked','waiting','repair','ready','done','all'];
+        $stage=in_array($request->query('stage'),$stages,true)?$request->query('stage'):($search!==''?'all':'open');
+        if($search!==''){
+            $term='%'.addcslashes($search,'%_\\').'%';
+            $q->where(function($s)use($term,$search){
+                foreach(['r.device_brand','r.device_model','r.fault','r.imei_serial','c.name','c.phone'] as $c)$s->orWhere($c,'like',$term);
+                if(preg_match('/^(?:#?RA-R|#)?(\d+)$/i',$search,$m))$s->orWhere('r.id',(int)$m[1]);
+            });
+        }
+        // Links from other pages (one status, rush, overdue, a technician, a period) keep working.
+        if($tools)RaTicketTools::list($q,$request,$shopId);
+        $linked=array_filter($request->only($tools?['status','show','tech','period']:['status']),fn($v)=>$v!==null&&$v!=='');
+        if(in_array($request->query('status'),self::REPAIR_STATUSES,true))$q->where('r.status',$request->query('status'));
+        if($linked&&!$request->query('stage'))$stage='all';else $P::stage($q,$stage,$u);
+        $q->orderByDesc('r.id');
+        $board=in_array($view,['board','grouped'],true)?(clone $q)->whereNotIn('r.status',$P::DONE)->limit(self::BOARD_LIMIT)->get():collect();
+        $repairs=$q->paginate(20)->withQueryString();
+        $P::names($board,$shopId,$tools);$P::names($repairs->getCollection(),$shopId,$tools);
+        $panel=$places['panel']!=='none'||$view==='split';
+        if($places['panel']==='none')$places['panel']='job';
+        $first=$board->first()??$repairs->first();
+        $job=$panel&&($id=(int)$request->query('job')?:($first->id??0))?$P::job($u,(int)$id):null;
+        $boss=in_array($u->ra_role,['owner','manager'],true); $can=$P::counter($u);
+        $more=array_values(array_filter([
+            $tools&&$can?['Change several at once',route('ra.repairs',['view'=>'bulk'])]:null,
+            $tools?['Calendar',route('ra.tickets.calendar')]:null,
+            $can?['Advanced ticket',route('ra.repairs',['advanced'=>1])]:null,
+            $tools&&$boss?['Ticket statuses',route('ra.tickets.statuses')]:null,
+            $boss&&Schema::hasTable('ra_repair_packaging')&&\App\Support\RaShopFeatures::allows($shopId,'repair-packaging')?['Postal packaging',route('ra.packaging.index')]:null,
+            $boss&&\Illuminate\Support\Facades\Route::has('ra.record-files.index')?['Repair spreadsheets',route('ra.record-files.index',['domain'=>'repairs'])]:null]));
+        return view('ra.layouts2.repairs',compact('repairs','board','counts','stage','view','panel','job','more')+['raL'=>$places,'canCreate'=>$can,'boardLimit'=>self::BOARD_LIMIT]);
     }
 
     private function validateAssignee(int $shopId,int $branchId,?int $userId): void

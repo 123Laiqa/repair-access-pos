@@ -1,0 +1,1 @@
+<nav class="l2-stages" aria-label="Stage">@foreach($names as $k => $n)<a href="{{ $url(['stage' => $k, 'job' => null]) }}" @if($stage === $k) aria-current="true" @endif><span>{{ $n }}</span> <b>{{ $counts[$k] }}</b></a>@endforeach</nav>
