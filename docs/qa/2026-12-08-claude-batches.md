@@ -1124,3 +1124,15 @@ customers). Rollback: switches off (`switchesundo`).
 - `/pos/dashboard/targets`: monthly targets for the shop (owner) or a branch, kept until changed, with expected progress by today. `/pos/dashboard/business`: eleven figures compared with the time before.
 - Tests: `RaShopDashboardTest` (5) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes including moving and hiding boxes. `RaSptDashboardTest` errored once in the parallel run and passed alone.
 - Migration `2026_12_23_180000_create_ra_shop_dashboard` is additive. Rollback: switch off; previous release.
+
+## 23 Dec 2026: Estimates and leads (feature gap area 6, part 1)
+
+- Switch `estimates`, off by default. With it off, the pages answer 403 and no links show (tested). Existing repair quotes on a ticket are unchanged.
+- `/pos/estimates`: list with status counts and value, search, dates, branch; builder with lines, products, VAT per line and a discount shared before VAT; printed copy (A4 and 80mm); copy as text or open the staff member's own email app. **The POS sends nothing to the customer.**
+- Booking in creates one repair ticket, however often it is pressed. A phone or email that matches a saved customer must be chosen by staff, never guessed. Changing an agreed estimate returns it to draft.
+- `/pos/leads`: name, device, need, source, value, call-back time, who looks after it, notes, and a table of where leads came from. Making an estimate and booking it moves the lead on.
+- Owners see every branch; managers and cashiers see their own branches.
+- Not built: file attachments on an estimate.
+- Merging two customers moves their estimates and leads. Erasing a customer clears the personal details on them, and now also the account numbers and IMEIs typed on till bills and unlocks (area 4).
+- Tests: `RaEstimatesTest` (7) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
+- Migration `2026_12_23_190000_create_ra_estimates_and_leads` is additive. Rollback: switch off; previous release.

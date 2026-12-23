@@ -45,6 +45,7 @@ final class RaCustomerErasure
             'erase' => array_filter([
                 'Name, phone, email, address and notes on the customer record' => 1,
                 'Device IMEI/serial numbers and notes on repairs' => DB::table('ra_repairs')->where('ra_customer_id', $customerId)->count(),
+                'Estimates and leads' => $count('ra_estimates') + $count('ra_leads'),
                 'Saved customer devices' => $count('ra_customer_devices'),
                 'Repair email and SMS preferences' => $count('ra_repair_email_preferences') + $count('ra_sms_preferences'),
                 'Repair emails and text messages' => self::emailOutbox($customerId)->count() + $count('ra_sms_outbox'),
@@ -94,6 +95,12 @@ final class RaCustomerErasure
                 if (Schema::hasTable($table) && $cols) DB::table($table)->where('ra_customer_id', $customerId)->update($cols);
             };
             $null('ra_customer_devices', ['imei_serial' => null, 'notes' => null]);
+            $gone = ['name' => 'Erased customer', 'phone' => null, 'email' => null];
+            $null('ra_estimates', $gone + ['imei' => null, 'notes' => null]);
+            if (Schema::hasTable('ra_lead_notes')) DB::table('ra_lead_notes')->whereIn('ra_lead_id', DB::table('ra_leads')->where('ra_customer_id', $customerId)->select('id'))->delete();
+            $null('ra_leads', $gone + ['problem' => null, 'lost_reason' => null]);
+            // Bill account numbers and IMEIs typed at the till.
+            if (Schema::hasTable('ra_till_extras')) DB::table('ra_till_extras')->whereIn('ra_sale_id', DB::table('ra_sales')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->select('id'))->update(['details' => null, 'note' => null]);
             $null('ra_repair_intake_conditions', ['condition_notes' => null]);
             $null('ra_repair_email_preferences', ['recipient_email' => 'erased@invalid', 'enabled' => false]);
             self::emailOutbox($customerId)->where('status', 'pending')->update(['status' => 'cancelled']);

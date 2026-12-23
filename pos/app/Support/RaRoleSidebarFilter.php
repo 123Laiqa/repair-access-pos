@@ -13,7 +13,7 @@ final class RaRoleSidebarFilter
         '/pos', '/pos/hours', '/pos/checkout', '/pos/repairs', '/pos/repairs/fast',
         '/pos/customers', '/pos/products', '/pos/repairs/notifications',
         '/pos/repair-notifications', '/pos/repair-quotes', '/pos/repair-board', '/pos/repair-calendar',
-        '/pos/hardware', '/pos/customer-services', '/pos/stock-requests', '/pos/damaged-stock',
+        '/pos/hardware', '/pos/customer-services', '/pos/stock-requests', '/pos/damaged-stock', '/pos/estimates', '/pos/leads',
     ];
     private const STAFF = [
         '/pos', '/pos/hours', '/pos/repairs', '/pos/repairs/fast', '/pos/repair-requests',
