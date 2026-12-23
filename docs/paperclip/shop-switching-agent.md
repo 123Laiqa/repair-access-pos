@@ -18,7 +18,7 @@ See the section of that name below and checks 14 to 20.
 
 ## What the shop owner sees
 **Move from another POS** (in the menu, Settings or search) opens **Move to Repair Access**. Owners only.
-1. **Start:** choose the old system, tick what to bring over, tick the okay, type their full name, press **Start**.
+1. **Start:** choose the old system, tick what to bring over, tick the okay, type their full name, press **Start**. The ticks can't be changed once a move has started. To add something, press **Stop the move** and start again.
 2. **1. Bring your records over:** one line for each ticked list. **Add file** > preview with counts and problem rows > confirm. Customers first.
 3. **Need help finding your files?** **Get a code to share my browser**: they type the code into the Repair Access button in Chrome, choose the tab and press Allow for each step. **Close the shared browser** ends it.
 4. **2. Buttons where you expect them:** the suggested layout and its menu. **Use this layout**, then **Undo** if they don't like it.
