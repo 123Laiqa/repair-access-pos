@@ -1114,3 +1114,13 @@ customers). Rollback: switches off (`switchesundo`).
 - In the basket a line is sent as a negative id; on the receipt it points at one hidden, switched-off product per kind (`RA-TILL-*`, `RA-REPAIR-SERVICE`).
 - Tests: `RaTillExtrasTest` (11) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
 - Migration `2026_12_23_170000_create_ra_till_extras` is additive. Rollback: switch off; previous release.
+
+## 23 Dec 2026: Dashboard, targets and business figures (feature gap area 5)
+
+- Switch `shop-dashboard`, off by default. With it off, the overview page is unchanged and the pages answer 403 (tested).
+- `/pos/dashboard`: quick dates, exact dates (up to a year), branch and staff filters; sales, VAT, discounts, refunds, cost, gross and net profit, expenses and money owed, each beside the same number of days before. Uses the same sums as the shop reports.
+- Owners see every branch and net profit. Managers see their own branches and no net profit. For one member of staff, shop-wide figures are left out.
+- Six boxes (daily sales, item types, payment methods, sales and cost, low stock, repairs due) that each person can move by drag or arrow keys, close or hide.
+- `/pos/dashboard/targets`: monthly targets for the shop (owner) or a branch, kept until changed, with expected progress by today. `/pos/dashboard/business`: eleven figures compared with the time before.
+- Tests: `RaShopDashboardTest` (5) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes including moving and hiding boxes. `RaSptDashboardTest` errored once in the parallel run and passed alone.
+- Migration `2026_12_23_180000_create_ra_shop_dashboard` is additive. Rollback: switch off; previous release.
