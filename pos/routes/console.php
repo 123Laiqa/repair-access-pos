@@ -383,3 +383,9 @@ Artisan::command('ra:sales-site', function () {
     foreach (\App\Services\RaSalesSite::sync() ?: ['sales site' => 'switched off or not found'] as $f => $r) $this->line("$f: $r");
 })->purpose('Put the shop website price, or Free, on the public sales pages');
 if (config('ra_trial.sales_site_price')) \Illuminate\Support\Facades\Schedule::command('ra:sales-site')->hourlyAt(23)->withoutOverlapping(30);
+
+// Keep what each sold item cost, so later cost changes never alter past profit (detailed reports, 23 Dec 2026).
+Artisan::command('ra:sale-costs', function () {
+    $this->line('Costs kept: '.\App\Services\Reports\RaSaleCosts::stamp());
+})->purpose('Keep the cost of each sold item as it was when sold');
+\Illuminate\Support\Facades\Schedule::command('ra:sale-costs')->hourlyAt(37)->withoutOverlapping(30);

@@ -398,6 +398,10 @@
                     <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
                 @endif
             @endif
+            @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager'], true))
+            @if(\App\Services\Reports\RaShopReports::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.reports.all') }}" class="nav-link {{ request()->routeIs('ra.reports.all','ra.reports.view') ? 'active' : '' }}"><span class="nav-icon">▦</span> All reports</a>@endif
+            @if(\App\Services\Reports\RaExpenses::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.expenses') }}" class="nav-link {{ request()->routeIs('ra.expenses*') ? 'active' : '' }}"><span class="nav-icon">£</span> Expenses</a>@endif
+            @endif
             @if(\App\Services\RaStaffHours::available(auth()->user()))<a href="{{ route('ra.hours') }}" class="nav-link {{ request()->routeIs('ra.hours*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Staff hours</a>@endif
             @include('ra.features.nav')
             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && \App\Services\RaStarterMenus::available() && \App\Services\RaStarterMenus::style((int) auth()->user()->ra_shop_id) === 'full')
