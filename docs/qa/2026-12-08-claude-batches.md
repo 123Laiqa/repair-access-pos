@@ -1186,3 +1186,14 @@ Four shop switches, all off by default: `customer-groups`, `invoice-tools`, `sto
 - Repeat bills: a due bill becomes a saved cart for the till. Nobody is charged and nothing is sent.
 - Tests: `RaCustomerGroupsTest` (10), on SQLite and MariaDB, including other-shop and cashier refusals. Browser check at 320, 390 and 1280.
 - Rollback: switch the features off; the migration only adds tables and columns.
+
+## 23 Dec 2026: ticket sections (switched off)
+
+One shop switch, `ticket-sections`, off by default. Works with or without ticket extras (which already had the timer, job type and private comments).
+
+- Things left with the device, with given back and remove; one before-and-after check with the shop's own list, every save kept, and a warning when something worked before but not after; money and parts at a glance (costs for owners and managers only).
+- Move a ticket to another branch with a reason (owners and managers). Refused once parts, a payment, an invoice, a payment link, a lent phone or a pickup code ties it to the branch. The shelf place is cleared, and a technician who doesn't work at the new branch is taken off.
+- Links on the ticket to parts, intake condition, quality check, warranty claim, storage, lent phone and staff handover.
+- Sections can be dragged, moved with the arrow keys and closed; each person keeps their own order.
+- Tests: `RaTicketSectionsTest` (8), on SQLite and MariaDB. Browser check at 320, 390 and 1280.
+- Rollback: switch the feature off; the migration only adds tables.

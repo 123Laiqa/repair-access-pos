@@ -5,7 +5,6 @@
 @include('ra.customer-tools._style')
 @php $m = fn ($p) => '£'.number_format($p / 100, 2); $d = fn ($x) => \Carbon\Carbon::parse($x)->format('j M Y'); $R = \App\Services\Customers\RaRepeatBills::class; @endphp
 <div class="pagehead"><div><div class="eyebrow">Sales</div><h1>Repeat bills</h1><p class="sub">Nobody is charged by itself. When a bill is due, take the payment here.</p></div>@if($manage)<div class="actions"><a class="btn" href="{{ route('ra.repeat-bills.new') }}">New repeat bill</a></div>@endif</div>
-@include('ra.customer-tools._msg')
 <div class="card"><h2>Due now @if($due->isNotEmpty())<span class="badge warn">{{ $due->count() }}</span>@endif</h2>
 @forelse($due as $x)<div class="ct-row"><div><b>{{ $x->customer }}</b><span class="tiny">{{ $x->name }}</span></div><div class="tiny">Due {{ $d($x->due_on) }}{{ count($branches) > 1 ? ' · '.$branches[$x->ra_branch_id] : '' }}</div><div class="ct-num">{{ $m($x->total_pence) }}</div>
 <div class="actions"><form method="POST" action="{{ route('ra.repeat-bills.take', $x->id) }}">@csrf<button class="btn small">Take payment</button></form>@if($manage)<form method="POST" action="{{ route('ra.repeat-bills.skip', $x->id) }}" onsubmit="return confirm('Skip this bill this time?')">@csrf<button class="btn light small">Skip</button></form>@endif</div></div>

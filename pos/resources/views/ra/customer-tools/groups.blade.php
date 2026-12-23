@@ -13,7 +13,6 @@
         $by = json_decode((string) $l->by_category, true) ?: []; return ($l->adjust_bps ? $pct($l->adjust_bps).'% off' : 'Normal prices').($by ? ', '.count($by).' '.(count($by) === 1 ? 'category' : 'categories').' different' : ''); };
 @endphp
 <div class="pagehead"><div><div class="eyebrow">Customers</div><h1>Customer groups</h1><p class="sub">Give trade, staff or insurance customers their own prices and terms.</p></div><div class="actions"><a class="btn soft" href="{{ route('ra.customers') }}">Customers</a></div></div>
-@include('ra.customer-tools._msg')
 @if($groups->isNotEmpty())<div class="card"><h2>Your groups</h2>
 @foreach($groups as $g)<div class="ct-row"><div><b>{{ $g->name }}</b><span class="tiny">{{ $sum($g) }}@unless($g->active) · <span class="ct-off">Off</span>@endunless</span></div>
 <div class="tiny">{{ $g->terms_days ? $g->terms_days.' days to pay' : 'Pays at the till' }}@if($g->bill_to_customer_id) · Bill goes to {{ $payers[$g->bill_to_customer_id] ?? 'another customer' }}@endif</div>

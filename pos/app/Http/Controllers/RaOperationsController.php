@@ -1253,7 +1253,7 @@ class RaOperationsController extends Controller
                 ->orderBy('line_position')->get(['repair_name', 'price_pence'])
             : collect();
         return view('ra.operations.repair_detail', compact('ticket','events','technicians','assignedTechnician','canAssignTechnician','bookingLines')
-            + ['statuses' => self::REPAIR_STATUSES, 'tools' => $tools = RaTicketTools::enabled($shopId), 'ticketStatuses' => $tools ? RaTicketTools::statuses($shopId) : collect(),
+            + ['sections' => \App\Services\Tickets\RaTicketSections::enabled($shopId), 'statuses' => self::REPAIR_STATUSES, 'tools' => $tools = RaTicketTools::enabled($shopId), 'ticketStatuses' => $tools ? RaTicketTools::statuses($shopId) : collect(),
                 'extra' => $tools ? RaTicketTools::extra($id) : null, 'comments' => $tools ? DB::table('ra_repair_comments as m')->leftJoin('users as u','u.id','=','m.user_id')->where('m.ra_repair_id',$id)->orderBy('m.id')->limit(300)->get(['m.*','u.name as person']) : collect()]);
     }
 }
