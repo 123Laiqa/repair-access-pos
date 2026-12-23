@@ -82,9 +82,9 @@ final class RaCustomerRecords
         return Schema::hasTable('ra_customers') && Schema::hasColumn('ra_customers', 'first_source');
     }
 
-    public static function sourceLabel(?string $source): string
+    public static function sourceLabel(?string $source, ?int $shop = null): string
     {
-        return self::STAFF_SOURCES[$source] ?? self::VERIFIED_SOURCES[$source] ?? 'Unknown';
+        return \App\Services\Customers\RaCustomerSources::names($shop)[$source] ?? self::VERIFIED_SOURCES[$source] ?? 'Unknown';
     }
 
     /**
@@ -164,7 +164,7 @@ final class RaCustomerRecords
             'duplicate_review' => 'nullable|string|max:6000',
             'duplicate_confirmed' => 'nullable|boolean',
             'duplicate_reason' => 'nullable|string|max:1000',
-            'customer_source' => ['nullable', Rule::in(array_keys(self::STAFF_SOURCES))],
+            'customer_source' => ['nullable', Rule::in(array_keys(\App\Services\Customers\RaCustomerSources::choices()))],
         ])->validate();
     }
 

@@ -1218,3 +1218,12 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - **Tests:** `RaAccountToolsTest` 11 tests (184 assertions) on SQLite and MariaDB, with other-shop and role checks. Full suite passed: 388, 372, 358, 381 feature tests and 1312 unit tests. Browser check at 1280, 768, 390 and 320 px: no sideways scrolling or script errors.
 - **Not built:** time zone, currency and format settings. The app works in pounds and UK time throughout, so this needs a product owner decision.
 - **Rollback:** leave the switches off, or restore the previous release. Before rolling the migration back, note that it removes rates set for one type of sale, named roles and extra two-step rules.
+
+## 23 Dec 2026: every page on one screen, customer sources and the Super Admin activity log (switch `all-pages`, off)
+
+- **Built for shops (switch `all-pages`):** All pages, a searchable list of every page the signed-in person can open; How customers find you, where owners and managers rename, hide or add the answers staff choose for a customer or lead.
+- **Built for Super Admin (no switch):** All pages, which also lists pages that had no menu link (domains, AI agents, staff helper, trade invoice drafts and issuer details, wholesale image review); a read-only activity log for every shop with filters by shop, name, action and date.
+- **Safety:** the list uses the same rules as Find a page, so a page that is switched off or closed to the role is not shown. Super Admin's Find a page no longer offers pages whose own switch is off. The activity log leaves out contact details, names, notes, passwords, tokens and codes. Hiding an answer keeps it on existing customers; one answer always stays.
+- **Migration:** `2026_12_23_270000_create_ra_customer_sources` (one new table).
+- **Tests:** `RaAllPagesTest` (6) on SQLite and MariaDB opens every listed page for every role and for Super Admin, with other-shop checks. Browser check at 1280, 768, 390 and 320.
+- **Rollback:** switch the feature off, or restore the previous release. Rolling the migration back removes a shop's own answers.
