@@ -552,7 +552,8 @@ testshopcheck|testshopon|testshopoff)
 capacitycheck)
   # Read-only: sizes and limits for our own two domains, before any move.
   "$PHP" "$ROOT/deploy/cpanel/capacity-check.php" "$L" 2>&1 | tail -30
-  for d in repair-access soft-access-crm public_html mail backups ra-backups; do [ -d "$H/$d" ] && echo "folder | $d | $(du -sm "$H/$d" 2>/dev/null | cut -f1) MB | $(find "$H/$d" 2>/dev/null | wc -l) files"; done
+  (cd "$H" && timeout 60 du -m --max-depth=1 . 2>/dev/null | sort -rn | head -25)
+  free -m 2>/dev/null | head -2; nproc
   ;;
 
 accountcheck)
