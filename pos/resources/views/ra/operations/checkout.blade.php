@@ -42,6 +42,7 @@ Collect the full price of the replacement below. The original return and this ne
 <p class="tiny" id="ra-cart-search-status" role="status" aria-live="polite">Choose a branch to search its stock.</p>
 <div id="ra-cart-search-results" style="max-height:420px;overflow-y:auto" aria-label="Product search results"></div>
 </div>
+@if($tillExtras ?? false)@include('ra.till._buttons')@endif
 @include('ra.operations.partials.checkout_bulk')
 <div id="ra-cart-items"></div><div class="quick"><button class="btn soft small" type="button" id="ra-add-item">＋ Add cart item</button><a class="btn light small" href="{{ route('ra.products') }}">Add product</a></div>
 @php $raOffers = empty($exchangeContext) ? \App\Services\RaMultibuy::live((int) auth()->user()->ra_shop_id) : collect(); @endphp
@@ -70,9 +71,10 @@ Collect the full price of the replacement below. The original return and this ne
 @empty<tr><td colspan="3" class="empty">No completed sales yet.</td></tr>@endforelse</tbody></table></div></details></aside></div>
 <template id="ra-cart-template"><div class="panel" style="padding:16px;margin:12px 0"><div class="ra-cart-row-grid">
 <div class="field ra-cart-product"><label for="ra-product-__INDEX__">Product</label><select required id="ra-product-__INDEX__" name="items[__INDEX__][product_id]" class="ra-product" aria-describedby="ra-product-name-__INDEX__"><option value="">Choose product</option>
-@foreach($products as $p)<option value="{{ $p->id }}" data-price="{{ $p->price_pence }}" data-serial="{{ $p->serialized ? '1' : '0' }}">{{ $p->name }} ({{ $p->sku }}) — £{{ number_format($p->price_pence/100,2) }}</option>@endforeach
+@foreach($products as $p)<option value="{{ $p->id }}" data-price="{{ $p->price_pence }}" data-serial="{{ $p->serialized ? '1' : '0' }}">{{ $p->name }}{{ $p->id < 0 ? '' : ' ('.$p->sku.')' }} — £{{ number_format($p->price_pence/100,2) }}</option>@endforeach
 </select><small id="ra-product-name-__INDEX__" class="ra-cart-item-name" aria-live="polite"></small></div><div class="field"><label for="ra-quantity-__INDEX__">Quantity</label><input required type="number" min="1" max="100" id="ra-quantity-__INDEX__" name="items[__INDEX__][quantity]" value="1" class="ra-qty"></div>
 <div class="field"><label for="ra-serial-__INDEX__">IMEI</label><input maxlength="120" id="ra-serial-__INDEX__" name="items[__INDEX__][serial]" placeholder="For tracked devices only" aria-describedby="ra-imei-help-__INDEX__"><small id="ra-imei-help-__INDEX__" class="field-help">For a device without an IMEI, use its serial number.</small></div>
 <div class="field ra-cart-remove"><button class="btn danger small ra-remove" type="button">Remove item</button></div></div></div></template>
 @include('ra.operations.partials.checkout_scripts')
+@if($tillExtras ?? false)@include('ra.till._dialog')@endif
 @endsection

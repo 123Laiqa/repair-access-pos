@@ -189,7 +189,9 @@ class RaW82RepairQcHandoverController extends Controller
                 abort_if($latestQc && $latestQc->result==='fail',422,'The latest quality check failed. Record a passing check before handover.');
             }
             $due=RaW82ReviewedInvoiceHandoverPolicy::agreedTotal($t);
-            $sale=null; // Reviewed invoice receipt evidence exists; no new tender or sale is fabricated.
+            $tillSale=\App\Services\Till\RaTillExtras::paidAtTill($t);
+            if($tillSale!==null) $d['payment_basis']='linked_sale';
+            $sale=$tillSale!==null ? (object)['id'=>$tillSale] : null; // Reviewed invoice receipt evidence exists; no new tender or sale is fabricated.
             $row=['ra_shop_id'=>$t->ra_shop_id,'ra_branch_id'=>$t->ra_branch_id,'ra_repair_id'=>$id,'ra_repair_qc_approval_id'=>$approval->id??null,'handed_over_by'=>$r->user()->id,'receiver_name'=>$d['receiver_name'],'method'=>$d['method'],'notes'=>$d['notes']??null,'created_at'=>now(),'updated_at'=>now()];
             if (Schema::hasColumn('ra_repair_handovers','payment_basis')) {
                 $row+=['payment_basis'=>$d['payment_basis'],'ra_sale_id'=>$sale->id??null,'amount_due_pence'=>$due,'identity_checked'=>true];
@@ -197,7 +199,7 @@ class RaW82RepairQcHandoverController extends Controller
             if ($pickupCode) $pickupCodes->consume((int) $pickupCode->id, $id, (int) $r->user()->id);
             DB::table('ra_repair_handovers')->insert($row);
             DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$t->ra_shop_id)->update(['status'=>'collected','updated_at'=>now()]);
-            $paymentNote='issued invoice paid by independently reviewed receipt evidence';
+            $paymentNote=$tillSale!==null ? 'paid at the till, receipt #RA-'.str_pad((string)$tillSale,6,'0',STR_PAD_LEFT) : 'issued invoice paid by independently reviewed receipt evidence';
             DB::table('ra_repair_events')->insert(['ra_repair_id'=>$id,'user_id'=>$r->user()->id,'old_status'=>$t->status,'new_status'=>'collected',
                 'note'=>'Handed over to '.$d['receiver_name'].' ('.str_replace('_',' ',$d['method']).'); '.$paymentNote,
                 'created_at'=>now(),'updated_at'=>now()]);

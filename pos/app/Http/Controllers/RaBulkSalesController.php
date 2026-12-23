@@ -114,7 +114,7 @@ class RaBulkSalesController extends Controller
             'branch_id' => 'required|integer|min:1', 'customer_id' => 'nullable|integer|min:1',
             'draft_id' => 'nullable|integer|min:1', 'label' => 'nullable|string|max:80',
             'items' => 'required|array|min:1|max:'.RaCheckoutDrafts::MAX_LINES,
-            'items.*.product_id' => 'nullable|integer|min:1', 'items.*.quantity' => 'nullable|integer|min:1|max:100',
+            'items.*.product_id' => 'nullable|integer', 'items.*.quantity' => 'nullable|integer|min:1|max:100',
             'items.*.serial' => 'nullable|string|max:120',
         ]);
         $shopId = $this->access($request, (int) $data['branch_id']);

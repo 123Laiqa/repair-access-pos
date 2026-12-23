@@ -530,6 +530,7 @@ class RaFinancialController extends Controller
    );
    $existing=DB::table('ra_return_inspections')->where('ra_sale_return_line_id',$id)->lockForUpdate()->first();abort_unless(!$existing,409,'Already inspected.');
    $line=DB::table('ra_sale_lines')->where('id',$ref->ra_sale_line_id)->where('ra_sale_id',$sale->id)->first();abort_unless($line,409);
+   abort_if($data['disposition']==='restock' && str_starts_with((string)$product->sku,'RA-TILL-'),422,'This line is not a stock item, so there is nothing to put back. Choose Discard.');
    if($data['disposition']==='restock') {
 
     // FINANCIAL SAFETY HARDENING R12

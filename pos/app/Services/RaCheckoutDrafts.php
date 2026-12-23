@@ -105,7 +105,10 @@ class RaCheckoutDrafts
         if (!$clean) throw ValidationException::withMessages(['items' => 'Add at least one item before saving the cart.']);
         if (count($clean) > self::MAX_LINES) throw ValidationException::withMessages(['items' => 'A saved cart can hold up to '.self::MAX_LINES.' rows.']);
         $ids = array_values(array_unique(array_column($clean, 'product_id')));
-        if (DB::table('ra_products')->where('ra_shop_id', $shopId)->whereIn('id', $ids)->count() !== count($ids)) {
+        $extras = array_values(array_filter($ids, fn ($i) => $i < 0)); // till extras, kept while unsold
+        $ids = array_values(array_filter($ids, fn ($i) => $i > 0));
+        if (($extras && DB::table('ra_till_extras')->where('ra_shop_id', $shopId)->where('status', 'open')->whereIn('id', array_map('abs', $extras))->count() !== count($extras))
+            || DB::table('ra_products')->where('ra_shop_id', $shopId)->whereIn('id', $ids)->count() !== count($ids)) {
             throw ValidationException::withMessages(['items' => 'One or more products are not available.']);
         }
         return $clean;

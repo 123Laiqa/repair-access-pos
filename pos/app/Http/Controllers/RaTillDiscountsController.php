@@ -89,10 +89,16 @@ class RaTillDiscountsController extends Controller
         abort_unless($u && $u->ra_status === 'active' && $u->ra_shop_id && in_array($u->ra_role, ['owner', 'manager', 'cashier'], true), 403);
         $shop = (int) $u->ra_shop_id;
         abort_unless(DB::table('ra_shops')->where('id', $shop)->where('status', 'approved')->exists(), 403);
-        $d = $r->validate(['items' => 'required|array|min:1|max:500', 'items.*.product_id' => 'required|integer|min:1', 'items.*.quantity' => 'required|integer|min:1|max:10000',
+        $d = $r->validate(['items' => 'required|array|min:1|max:500', 'items.*.product_id' => 'required|integer|not_in:0', 'items.*.quantity' => 'required|integer|min:1|max:10000',
             'customer_id' => 'nullable|integer|min:1', 'price_list_id' => 'nullable|integer|min:1',
             'promo_code' => 'nullable|string|max:30', 'discount_percent' => 'nullable|integer|min:0|max:100', 'discount_reason' => 'nullable|string|max:200']);
         $items = array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (int) $i['quantity']], array_values($d['items']));
+        // Till extras are added on top: offers and discounts never touch them.
+        $extraItems = array_values(array_filter($items, fn ($i) => $i['product_id'] < 0));
+        $extraRows = \App\Services\Till\RaTillExtras::products($shop, DB::table('ra_branches')->where('ra_shop_id', $shop)->pluck('id')->all(), array_column($extraItems, 'product_id'));
+        $extras = 0;
+        foreach ($extraItems as $i) $extras += (int) ($extraRows->get($i['product_id'])->price_pence ?? 0) * $i['quantity'];
+        $items = array_values(array_filter($items, fn ($i) => $i['product_id'] > 0));
         $ids = array_values(array_unique(array_column($items, 'product_id')));
         $customer = !empty($d['customer_id']) ? (int) $d['customer_id'] : null;
         if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->exists()) abort(404);
@@ -132,12 +138,12 @@ class RaTillDiscountsController extends Controller
             DB::rollBack();
         }
         return response()->json([
-            'base_pence' => $base,
+            'base_pence' => $base + $extras,
             'offers' => array_map(fn ($a) => ['name' => (string) $a['offer']->name, 'saving_pence' => (int) $a['discount_pence']], $applied),
             'offer_saving_pence' => $base - $afterOffers,
             'discount_pence' => $discountError === null ? $afterOffers - $total : 0,
             'discount_error' => $discountError,
-            'total_pence' => $discountError === null ? $total : $afterOffers,
+            'total_pence' => ($discountError === null ? $total : $afterOffers) + $extras,
         ]);
     }
 }

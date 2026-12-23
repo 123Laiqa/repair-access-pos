@@ -23,7 +23,8 @@
 <div class="card"><h2>3 · Hand over to customer</h2>
 <p><b>Agreed repair total:</b> £{{ number_format($due/100,2) }}
 @if(!$approval) · <span class="badge">QC and independent identity/receipt evidence required</span>@endif</p>
-<p>Collection requires an issued invoice and owner-reviewed payment evidence covering the agreed total.</p>
+@php $paidTill = \App\Services\Till\RaTillExtras::paidAtTill($ticket); @endphp
+@if($paidTill)<p>Paid in full at the till. <a href="{{ route('ra.sales.show', $paidTill) }}">Receipt #RA-{{ str_pad($paidTill, 6, '0', STR_PAD_LEFT) }}</a></p>@else<p>Collection requires an issued invoice and owner-reviewed payment evidence covering the agreed total.</p>@endif
 @php
   $pickupCodes = app(\App\Services\RaRepairPickupCodes::class);
   $pickupOn = $pickupCodes->enabled((int) $ticket->ra_shop_id);
@@ -47,7 +48,7 @@
 <form method="post" action="{{ route('ra.w82.handover',$ticket->id) }}" class="form-grid">@csrf
 <label>Recipient name<input name="receiver_name" required minlength="2" maxlength="160" value="{{ old('receiver_name') }}"></label>
 <label>Handover method<select name="method" required><option value="customer_collection">Customer collected in store</option><option value="authorized_representative">Authorised representative</option><option value="courier">Courier / delivery</option></select></label>
-<label>Payment evidence<select name="payment_basis" required><option value="verified_invoice">Issued invoice / independently reviewed full payment allocation</option></select></label>
+<label>Payment evidence<select name="payment_basis" required><option value="verified_invoice">{{ $paidTill ? 'Paid at the till' : 'Issued invoice / independently reviewed full payment allocation' }}</option></select></label>
 
 @if($pickupOn)<label>Customer's pickup code<input name="pickup_code" required maxlength="12" inputmode="numeric" autocomplete="off" value=""><small class="field-help">The recipient name must match the name the code was issued for. After 5 wrong tries the code locks and a new one is needed.</small></label>@endif
 <label>Handover notes (optional)<textarea name="notes" maxlength="1000">{{ old('notes') }}</textarea></label>

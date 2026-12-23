@@ -88,6 +88,10 @@ final class RaShopFeatures
             'name' => 'Staff sales commissions',
             'description' => 'Pay staff a percentage of what they sell. The rate at the time of sale is kept, returns take back the commission on the refunded share, and totals are reported per employee and pay period.',
         ],
+        'till-extras' => [
+            'name' => 'Till extras',
+            'description' => 'Quick items, bill payments, phone unlocking, special orders and repair tickets as buttons on the till, with a list of what is still to do. The till only records these: you pay the bill, order the part or send the unlock yourself. Take bill payments only if you are allowed to, for example as a provider\'s agent.',
+        ],
         'ticket-tools' => [
             'name' => 'Ticket extras',
             'description' => 'Your own ticket statuses and colours, rush jobs, a due-date calendar, a repair timer, private staff comments, pinned tickets and changes to many tickets at once. Customers still see the usual stage names.',
@@ -151,7 +155,7 @@ final class RaShopFeatures
     public const SETTINGS = [
         'royal-mail' => 'ra.royal-mail.settings', 'accounting-sync' => 'ra.accounting.index', 'retail-website' => 'ra.website.hub',
         'retail-hardware' => 'ra.hardware', 'gift-cards' => 'ra.gift-cards.index', 'loyalty-points' => 'ra.loyalty.settings', 'trade-credit' => 'ra.credit-accounts.index',
-        'staff-commissions' => 'ra.staff-commissions.rules', 'staff-hours' => 'ra.hours', 'ticket-tools' => 'ra.tickets.statuses', 'repair-calculator' => 'ra.tickets.calculator', 'expenses' => 'ra.expenses', 'shop-reports' => 'ra.reports.all', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
+        'staff-commissions' => 'ra.staff-commissions.rules', 'staff-hours' => 'ra.hours', 'till-extras' => 'ra.till.quick', 'ticket-tools' => 'ra.tickets.statuses', 'repair-calculator' => 'ra.tickets.calculator', 'expenses' => 'ra.expenses', 'shop-reports' => 'ra.reports.all', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
         'growth-centre' => 'ra.growth', 'website-customer-receipts' => 'ra.website.customer-emails', 'website-merchandising' => 'ra.website.home-sections',
         'retail-trade' => 'ra.trade.directory', 'retail-corporate' => 'ra.corporate.index', 'retail-wholesale' => 'ra.wholesale.marketplace.home',
         'damaged-stock' => 'ra.damaged-stock.index', 'stock-requests' => 'ra.stock-requests.index', 'device-pricing' => 'ra.device-pricing', 'repair-diagnostics' => 'ra.diagnostics.index',
@@ -159,7 +163,7 @@ final class RaShopFeatures
 
     public const GROUPS = [
         'Repairs' => ['retail-repairs', 'ticket-tools', 'repair-calculator', 'repair-packaging', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'retail-trade', 'retail-corporate'],
-        'Sales & Stock' => ['retail-checkout', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'expenses', 'shop-reports', 'retail-stock', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
+        'Sales & Stock' => ['retail-checkout', 'till-extras', 'sell-parts', 'sell-accessories', 'sell-devices', 'retail-accessories', 'retail-buyback', 'retail-returns', 'retail-till', 'retail-vat', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'expenses', 'shop-reports', 'retail-stock', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'retail-procurement', 'retail-catalogue', 'shared-catalogue', 'device-pricing', 'retail-hardware', 'accounting-sync'],
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
@@ -170,14 +174,14 @@ final class RaShopFeatures
     /** A feature only works while what it depends on is on. */
     public const DEPENDS = [
         'sell-parts' => ['retail-checkout'], 'sell-accessories' => ['retail-checkout'], 'sell-devices' => ['retail-checkout'],
-        'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'], 'shop-reports' => ['retail-checkout'], 'ticket-tools' => ['retail-repairs'], 'repair-calculator' => ['retail-repairs'], 'loyalty-points' => ['retail-checkout', 'retail-customers'], 'trade-credit' => ['retail-checkout', 'retail-customers'], 'staff-commissions' => ['retail-checkout'], 'accounting-sync' => ['retail-checkout'],
+        'retail-accessories' => ['retail-checkout'], 'retail-returns' => ['retail-checkout'], 'retail-till' => ['retail-checkout'], 'retail-vat' => ['retail-checkout'], 'gift-cards' => ['retail-checkout'], 'shop-reports' => ['retail-checkout'], 'till-extras' => ['retail-checkout'], 'ticket-tools' => ['retail-repairs'], 'repair-calculator' => ['retail-repairs'], 'loyalty-points' => ['retail-checkout', 'retail-customers'], 'trade-credit' => ['retail-checkout', 'retail-customers'], 'staff-commissions' => ['retail-checkout'], 'accounting-sync' => ['retail-checkout'],
         'repair-packaging' => ['retail-repairs'], 'repair-pickup-codes' => ['retail-repairs'], 'repair-diagnostics' => ['retail-repairs'], 'customer-display-signatures' => ['retail-repairs'], 'shared-catalogue' => ['retail-catalogue'], 'device-pricing' => ['retail-catalogue'],
         'damaged-stock' => ['retail-stock'], 'stock-requests' => ['retail-stock'], 'stock-warehouses' => ['stock-requests'], 'stock-requests-peer' => ['stock-requests'],
         'website-order-alerts' => ['retail-website'], 'website-customer-receipts' => ['retail-website'], 'website-merchandising' => ['retail-website'],
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['staff-hours', 'ticket-tools', 'repair-calculator', 'expenses', 'shop-reports', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
+    public const DEFAULT_OFF = ['staff-hours', 'till-extras', 'ticket-tools', 'repair-calculator', 'expenses', 'shop-reports', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover

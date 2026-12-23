@@ -129,6 +129,7 @@ final class RaShopReports
         // Repair invoices count unless the same repair was also put through the till.
         $inv = $this->during($this->scope(DB::table('ra_repair_issued_invoices as i'), 'i', $shop, $branches)->whereNotIn('i.status', ['cancelled', 'void', 'voided']), 'i.issued_at', $from, $to)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_repair_sale_links as k')->join('ra_sales as z', 'z.id', '=', 'k.ra_sale_id')->whereColumn('k.ra_repair_id', 'i.ra_repair_id')->where('z.status', 'completed'))
+            ->when(Schema::hasTable('ra_till_extras'), fn ($w) => $w->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_till_extras as k')->join('ra_sales as z', 'z.id', '=', 'k.ra_sale_id')->whereColumn('k.ra_repair_id', 'i.ra_repair_id')->where('z.status', 'completed')))
             ->selectRaw('COUNT(*) n, COALESCE(SUM(i.gross_pence),0) gross, COALESCE(SUM(i.vat_pence),0) vat')->first();
         $parts = (int) $this->during($this->scope(DB::table('ra_repair_parts as x'), 'x', $shop, $branches), 'x.created_at', $from, $to)->sum(DB::raw('x.quantity * x.unit_cost_pence'));
         $exp = Schema::hasTable('ra_expenses') ? RaExpenses::query($shop, $from, $to, $branches)->groupBy('c.name')->orderBy('c.name')->selectRaw('c.name, SUM(e.total_pence - e.vat_pence) p')->pluck('p', 'name')->map(fn ($p) => (int) $p)->all() : [];
@@ -153,7 +154,8 @@ final class RaShopReports
         $ids = $this->during($this->scope(DB::table('ra_repair_events as e')->join('ra_repairs as r', 'r.id', '=', 'e.ra_repair_id'), 'r', $shop, $branches)->whereIn('e.new_status', ['completed', 'collected']), 'e.created_at', $from, $to)
             ->whereIn('r.status', ['completed', 'collected'])->where('r.quote_pence', '>', 0)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_repair_issued_invoices as i')->whereColumn('i.ra_repair_id', 'r.id'))
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_repair_sale_links as k')->whereColumn('k.ra_repair_id', 'r.id'))->distinct()->pluck('r.quote_pence', 'r.id');
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_repair_sale_links as k')->whereColumn('k.ra_repair_id', 'r.id'))
+            ->when(Schema::hasTable('ra_till_extras'), fn ($w) => $w->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_till_extras as k')->whereColumn('k.ra_repair_id', 'r.id')->whereNotNull('k.ra_sale_id')))->distinct()->pluck('r.quote_pence', 'r.id');
         return (object) ['n' => $ids->count(), 'p' => (int) $ids->sum()];
     }
 

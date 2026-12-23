@@ -71,7 +71,7 @@ final class RaStaffCommissions
         $count = 0;
         foreach (DB::table('ra_sale_lines')->where('ra_sale_id', $saleId)->orderBy('id')->get() as $line) {
             $basis = (int) $line->line_pence - (int) $line->vat_pence;
-            if ($basis <= 0) continue;
+            if ($basis <= 0 || in_array($line->sku, \App\Services\Till\RaTillExtras::NO_POINTS, true)) continue;
             $count += DB::table('ra_staff_commission_lines')->insertOrIgnore([
                 'ra_shop_id' => $shop, 'ra_branch_id' => $sale->ra_branch_id, 'user_id' => $seller, 'ra_sale_id' => $saleId,
                 'ra_sale_line_id' => $line->id, 'ra_sale_refund_id' => 0, 'type' => 'sale', 'basis_pence' => $basis,

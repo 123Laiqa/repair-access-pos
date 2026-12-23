@@ -37,7 +37,7 @@ final class RaBulkPricing
             ->leftJoin('ra_catalog_devices as m', function ($j) {
                 $j->on('m.id', '=', 'd.device_id')->on('m.ra_shop_id', '=', 'p.ra_shop_id');
             })
-            ->where('p.sku', '!=', 'RA-REPAIR-SERVICE');
+            ->where('p.sku', '!=', 'RA-REPAIR-SERVICE')->where('p.sku', 'not like', 'RA-TILL-%');
         if (!empty($f['device_type_id'])) $q->where('m.device_type_id', (int) $f['device_type_id']);
         if (!empty($f['brand_id'])) $q->where('m.device_brand_id', (int) $f['brand_id']);
         if (!empty($f['model_id'])) $q->where('m.id', (int) $f['model_id']);

@@ -62,6 +62,7 @@
 @if($ckF['retail-buyback']['enabled'] && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))<a href="{{ route('ra.catalog.index', ['tab' => 'intakes']) }}">Buy a device</a>@endif</nav>
 @endif
 @if($ckL['search'] !== 'basket')@include('ra.operations.partials.checkout_search')@endif
+@if($tillExtras ?? false)@include('ra.till._buttons')@endif
 <div class="ck-shelf ck-cat-{{ $ckL['categories'] }}">@if($ckL['categories'] !== 'none')<div class="ck-cats" id="ck-cats" role="group" aria-label="Product groups" hidden></div>@endif
 <div class="ck-tiles {{ $ckL['products'] === 'list' ? 'ck-list' : '' }}" id="ck-tiles" aria-label="Products in stock"></div></div>
 <p class="tiny" id="ck-tiles-note" hidden></p>
@@ -137,12 +138,13 @@
 @empty<tr><td colspan="3" class="empty">No completed sales yet.</td></tr>@endforelse</tbody></table></div></details></div>
 <template id="ra-cart-template"><div class="panel ck-row" style="background:none;border-width:0 0 1px;border-radius:0;box-shadow:none;padding:10px 0;margin:0"><div class="ck-row-top">
 <div class="field ra-cart-product"><label for="ra-product-__INDEX__" class="sr-only">Product</label><select required id="ra-product-__INDEX__" name="items[__INDEX__][product_id]" class="ra-product"><option value="">Choose product</option>
-@foreach($products as $p)<option value="{{ $p->id }}" data-price="{{ $p->price_pence }}" data-serial="{{ $p->serialized ? '1' : '0' }}" data-cat="{{ $p->category }}">{{ $p->name }} ({{ $p->sku }}) — £{{ number_format($p->price_pence/100,2) }}</option>@endforeach
+@foreach($products as $p)<option value="{{ $p->id }}" data-price="{{ $p->price_pence }}" data-serial="{{ $p->serialized ? '1' : '0' }}" data-cat="{{ $p->category }}">{{ $p->name }}{{ $p->id < 0 ? '' : ' ('.$p->sku.')' }} — £{{ number_format($p->price_pence/100,2) }}</option>@endforeach
 </select><span class="ra-cart-item-name" aria-live="polite"></span></div>
 <div class="field"><label for="ra-quantity-__INDEX__" class="sr-only">Quantity</label><input required type="number" min="1" max="100" id="ra-quantity-__INDEX__" name="items[__INDEX__][quantity]" value="1" class="ra-qty"></div>
 <strong class="ck-price"></strong><button class="ck-x ra-remove" type="button" aria-label="Remove item" title="Remove item">×</button></div>
 <div class="field ck-imei"><label for="ra-serial-__INDEX__">IMEI, or serial if it has none</label><input maxlength="120" id="ra-serial-__INDEX__" name="items[__INDEX__][serial]" placeholder="For tracked devices only"></div></div></template>
 @include('ra.operations.partials.checkout_scripts')
+@if($tillExtras ?? false)@include('ra.till._dialog')@endif
 <script>
 (()=>{
  // Layout only: buttons and tiles drive the same fields as before. Prices, stock and payments are checked on the server.
