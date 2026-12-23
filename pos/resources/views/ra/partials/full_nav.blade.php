@@ -420,6 +420,7 @@
             @if(\App\Services\Reports\RaExpenses::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.expenses') }}" class="nav-link {{ request()->routeIs('ra.expenses*') ? 'active' : '' }}"><span class="nav-icon">£</span> Expenses</a>@endif
             @endif
             @if(auth()->user()->ra_shop_id && auth()->user()->ra_role !== 'super_admin' && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'all-pages'))<a href="{{ route('ra.all-pages') }}" class="nav-link {{ request()->routeIs('ra.all-pages') ? 'active' : '' }}"><span class="nav-icon">≡</span> All pages</a>@endif
+            @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner', 'manager'], true) && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'ai-usage'))<a href="{{ route('ra.ai-usage') }}" class="nav-link {{ request()->routeIs('ra.ai-usage') ? 'active' : '' }}"><span class="nav-icon">✦</span> AI use and limits</a>@endif
             @if(\App\Services\RaStaffHours::available(auth()->user()))<a href="{{ route('ra.hours') }}" class="nav-link {{ request()->routeIs('ra.hours*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Staff hours</a>@endif
             @include('ra.features.nav')
             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && \App\Services\RaStarterMenus::available() && \App\Services\RaStarterMenus::style((int) auth()->user()->ra_shop_id) === 'full')

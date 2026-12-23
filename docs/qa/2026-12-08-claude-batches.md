@@ -1227,3 +1227,12 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - **Migration:** `2026_12_23_270000_create_ra_customer_sources` (one new table).
 - **Tests:** `RaAllPagesTest` (6) on SQLite and MariaDB opens every listed page for every role and for Super Admin, with other-shop checks. Browser check at 1280, 768, 390 and 320.
 - **Rollback:** switch the feature off, or restore the previous release. Rolling the migration back removes a shop's own answers.
+
+## 23 Dec 2026: AI use and limits, and "How it works" (switch `ai-usage`, off)
+
+- **Built for shops:** a page for owners and managers with text, voice and video used and left, read from the existing assistant and service counters; a "How it works" button there and on Repair Access services.
+- **Built for Super Admin:** AI guide for shops, where the wording is edited. A line that names an AI stays hidden until that AI is connected. Gemini, Grok, and voice, coding and video AIs have no connection yet, so shops are not told about them. A price comparison shows only with the date the prices were checked; it starts blank.
+- **Safety:** nothing here buys, charges or switches on an AI. No limit, plan or price changed.
+- **Migration:** `2026_12_23_280000_create_ra_ai_guide` (one new table).
+- **Tests:** `RaAiGuideTest` (5) on SQLite and MariaDB, with other-shop and role checks. Browser check at 1280, 768, 390 and 320.
+- **Rollback:** switch the feature off, or restore the previous release.

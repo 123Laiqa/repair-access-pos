@@ -5,7 +5,7 @@
 @php
     $S = \App\Services\AgentPro\AgentProSettings::class;
 @endphp
-<div class="pagehead"><div><h1>Repair Agent Pro</h1><p class="sub">The owner's assistant app. Choose who has it, how much they can use, and what it may change.</p></div></div>
+<div class="pagehead"><div><h1>Repair Agent Pro</h1><p class="sub">The owner's assistant app. Choose who has it, how much they can use, and what it may change.</p></div><div class="actions"><a class="btn light" href="{{ route('ra.admin.ai-guide') }}">"How it works" wording</a></div></div>
 @if(session('status'))<div class="alert success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="alert error">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 

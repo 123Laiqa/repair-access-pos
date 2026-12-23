@@ -4,7 +4,7 @@
 @section('content')
 @php $m = fn ($p) => '£'.number_format($p / 100, 2); @endphp
 <div class="pagehead"><div><div class="eyebrow">Settings</div><h1>Repair Access services</h1>
-<p class="sub">Services that run through Repair Access's own accounts. Switch one on and use it straight away: you don't need to sign up with the provider or add keys.</p></div></div>
+<p class="sub">Services that run through Repair Access's own accounts. Switch one on and use it straight away: you don't need to sign up with the provider or add keys.</p></div>@if(\App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'ai-usage'))<div class="actions">@include('ra.ai-guide._how')<a class="btn light" href="{{ route('ra.ai-usage') }}">AI use and limits</a></div>@endif</div>
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert error">{{ $errors->first() }}</div>@endif
 @if(!$services)<div class="card"><p>No services are offered yet.</p></div>@endif
