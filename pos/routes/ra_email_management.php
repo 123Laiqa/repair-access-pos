@@ -5,6 +5,9 @@ use Illuminate\Support\Facades\Route;
 
 // Email Management inside POS. Every route 404s unless RA_BUSINESS_EMAIL_ENABLED and RA_EMAIL_MANAGEMENT_ENABLED are both on.
 Route::middleware(['web', 'auth'])->prefix('pos/email')->name('ra.email.')->group(function () {
+    // Compose email: find a saved customer and the details its templates can fill in.
+    Route::get('/customers', [M::class, 'customers'])->middleware('throttle:120,1')->name('customers');
+    Route::get('/customers/{id}', [M::class, 'customer'])->whereNumber('id')->middleware('throttle:120,1')->name('customers.show');
     Route::get('/templates', [M::class, 'templates'])->name('templates');
     Route::get('/templates/preview', [M::class, 'preview'])->name('templates.preview');
     Route::get('/templates/preview/frame', [M::class, 'previewFrame'])->name('templates.frame');

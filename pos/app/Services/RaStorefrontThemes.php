@@ -70,6 +70,11 @@ final class RaStorefrontThemes
     private static function withSkin(string $html, array $theme): string
     {
         $css = '';
+        // Bundled open-licence fonts (_fonts/README.md), placed in the page: a design never loads anything from another site.
+        foreach ($theme['fonts'] ?? [] as $font) {
+            $file = dirname($theme['dir'], 2).'/_fonts/'.$font.'.woff2';
+            if (is_file($file)) $css .= "@font-face{font-family:'T {$font}';font-display:swap;src:url(data:font/woff2;base64,".base64_encode((string) file_get_contents($file)).") format('woff2')}";
+        }
         $kit = !empty($theme['layout']) ? [dirname($theme['dir'], 2).'/_layout-kit.css'] : [];
         foreach ([dirname($theme['dir'], 2).'/_skin-base.css', ...$kit, $theme['dir'].'/'.$theme['skin']] as $file) {
             if (is_file($file)) $css .= (string) file_get_contents($file);
@@ -77,7 +82,8 @@ final class RaStorefrontThemes
         $css = str_ireplace(['</style', '<script', '@import'], '', $css);
         if ($css === '') return $html;
         $style = '<style id="ra-theme-skin">'.$css.'</style>';
-        return str_contains($html, '</head>') ? preg_replace('~</head>~', $style.'</head>', $html, 1) : $style.$html;
+        $at = strpos($html, '</head>');   // not preg_replace: CSS such as content:'\\201C' would be read as a back-reference
+        return $at === false ? $style.$html : substr($html, 0, $at).$style.substr($html, $at);
     }
 
     /**
@@ -136,7 +142,8 @@ final class RaStorefrontThemes
         $modes = array_values(array_intersect(RaAccessoriesTheme::MODES, array_map('strval', (array) ($m['pricing_modes'] ?? []))));
         // Optional store sections the design has (Parts, Accessories, Phones); the shop admin switches each on or off.
         $sections = array_values(array_unique(array_intersect(array_map('strval', (array) ($m['sections'] ?? [])), self::SECTIONS)));
-        return ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
+        $fonts = array_slice(array_values(array_filter(array_map('strval', (array) ($m['fonts'] ?? [])), fn ($f) => (bool) preg_match('/^[a-z0-9-]{2,40}$/', $f))), 0, 3);
+        return ($fonts ? ['fonts' => $fonts] : []) + ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
             'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
             'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
             'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',
