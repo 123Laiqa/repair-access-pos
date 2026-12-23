@@ -15,6 +15,12 @@
 <div class="field"><label for="ra-loyalty-rest">Pay any remainder by</label><select name="rest_method" id="ra-loyalty-rest">@foreach($restOptions as $v => $l)<option value="{{ $v }}" @selected((string)old('rest_method') === (string)$v)>{{ $l }}</option>@endforeach</select></div>
 </fieldset>
 @endif
+@if($tenderOptions['store_credit'] ?? false)
+<fieldset id="ra-credit-box" class="panel" style="padding:16px;margin:12px 0" data-url="{{ route('ra.store-credit.balance') }}" hidden disabled><legend>Store credit</legend>
+<p class="tiny" id="ra-credit-status" role="status" aria-live="polite">Choose the customer first to see their credit.</p>
+<div class="field"><label for="ra-credit-rest">Pay any remainder by</label><select name="rest_method" id="ra-credit-rest">@foreach($restOptions as $v => $l)<option value="{{ $v }}" @selected((string)old('rest_method') === (string)$v)>{{ $l }}</option>@endforeach</select></div>
+</fieldset>
+@endif
 @php $raTerminals = \Illuminate\Support\Facades\Schema::hasTable('ra_card_terminals') ? app(\App\Services\RaCardTerminals::class)->terminals((int) auth()->user()->ra_shop_id, true) : collect(); @endphp
 @if($raTerminals->isNotEmpty())
 <fieldset id="ra-terminal-box" class="panel" style="padding:16px;margin:12px 0" hidden><legend>Card terminal</legend>

@@ -389,3 +389,9 @@ Artisan::command('ra:sale-costs', function () {
     $this->line('Costs kept: '.\App\Services\Reports\RaSaleCosts::stamp());
 })->purpose('Keep the cost of each sold item as it was when sold');
 \Illuminate\Support\Facades\Schedule::command('ra:sale-costs')->hourlyAt(37)->withoutOverlapping(30);
+
+// Repeat bills (23 Dec 2026): put baskets that are due on the till. Nobody is charged and nothing is sent.
+Artisan::command('ra:repeat-bills', function () {
+    $this->line('Bills ready: '.\App\Services\Customers\RaRepeatBills::run(now('Europe/London')->toDateString()));
+})->purpose('Make the repeat bills that are due today');
+\Illuminate\Support\Facades\Schedule::command('ra:repeat-bills')->hourlyAt(11)->withoutOverlapping(30);

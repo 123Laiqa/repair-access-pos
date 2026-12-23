@@ -577,6 +577,7 @@ document.addEventListener('DOMContentLoaded', function () {
         ? app(\App\Services\RaLoyalty::class)->refundablePointsValue($raShop, (int) $item->ra_sale_id) : 0;
 @endphp
 @if($raCardBack > 0)<option value="gift_card">Back to the gift card used (up to £{{ number_format($raCardBack/100,2) }})</option>@endif
+@if(\App\Services\Customers\RaStoreCredit::enabled($raShop) && \Illuminate\Support\Facades\DB::table('ra_sales')->where('id', $item->ra_sale_id)->where('ra_shop_id', $raShop)->value('ra_customer_id'))<option value="store_credit">Store credit for this customer</option>@endif
 @if($raPointsBack > 0)<option value="loyalty_points">Back to loyalty points used (up to £{{ number_format($raPointsBack/100,2) }})</option>@endif
 @endunless
 </select>

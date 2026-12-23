@@ -35,7 +35,7 @@ class RaGiftCardsController extends Controller
         $this->cards->requireOn($shop);
         $role = $r->user()->ra_role;
         $recent = in_array($role, ['owner', 'manager'], true)
-            ? DB::table('ra_gift_cards')->where('ra_shop_id', $shop)->orderByDesc('id')->limit(50)
+            ? DB::table('ra_gift_cards')->where('ra_shop_id', $shop)->when(\Illuminate\Support\Facades\Schema::hasColumn('ra_gift_cards', 'kind'), fn ($q) => $q->where('kind', 'gift'))->orderByDesc('id')->limit(50)
                 ->get(['id', 'code_last4', 'balance_pence', 'status', 'expires_on', 'created_at'])
             : collect();
         return view('ra.extras.gift_cards', [

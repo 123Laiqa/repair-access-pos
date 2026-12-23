@@ -188,6 +188,11 @@ final class RaGiftCards
         if ($restored + (int) $refund->amount_pence > -(int) $redeem->amount_pence) {
             throw new HttpException(409, 'Refund to gift card exceeds the amount paid by that card.');
         }
+        // Store credit moved to one card when two customers were merged.
+        if ($card->status !== 'active' && ($card->kind ?? 'gift') === 'credit') {
+            \App\Services\Customers\RaStoreCredit::change($shop, (int) $card->ra_customer_id, (int) $refund->ra_branch_id, (int) $refund->amount_pence, 'Refund to store credit', 'refund:'.$refundId, $actor, $refundId, (int) $refund->ra_sale_id);
+            return $refundId;
+        }
         // A void card still gets its history; the refund then needs another method.
         if ($card->status !== 'active') throw new HttpException(409, 'The original gift card is void. Refund by another method.');
 
@@ -200,6 +205,13 @@ final class RaGiftCards
         return DB::table('ra_gift_card_entries')->where('ra_shop_id', $shop)->where('ra_gift_card_id', $cardId)->orderBy('id')
             ->get(['id', 'type', 'amount_pence', 'balance_after_pence', 'payment_method', 'ra_sale_id', 'ra_sale_refund_id', 'created_at'])
             ->map(fn ($e) => (array) $e)->all();
+    }
+
+    /** Store credit only: add or take off without a sale. The caller holds the lock. */
+    public function adjust(int $shop, object $card, int $branch, int $pence, string $key, int $actor, string $note, ?int $refund = null, ?int $sale = null): int
+    {
+        if (DB::transactionLevel() < 1) throw new \LogicException('A store credit change requires a transaction.');
+        return $this->post($shop, $card, $branch, $pence < 0 ? 'debit' : 'credit', $pence, $key, $actor, ['note' => mb_substr($note, 0, 255), 'ra_sale_refund_id' => $refund, 'ra_sale_id' => $sale]);
     }
 
     private function post(int $shop, object $card, int $branch, string $type, int $amount, string $key, int $actor, array $extra = []): int

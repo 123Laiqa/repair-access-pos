@@ -12,9 +12,11 @@
 @include('ra.operations.partials.customer_add')
 @endif
 <div class="card"><div class="pagehead"><h2>{{ $simpler && $q !== '' ? 'Matches' : 'Customer directory' }}</h2>@unless($simpler)<form method="GET"><div class="actions"><input type="search" name="q" value="{{ $q }}" placeholder="Name, phone or email" aria-label="Search customers"><button class="btn soft">Search</button></div></form>@endunless</div>
+@if($groups !== null)@include('ra.customer-tools._filters')@endif
 <div class="table-wrap"><table><thead><tr><th>Name</th><th>Telephone</th><th>Email</th><th>Actions</th></tr></thead><tbody>
 @forelse($customers as $c)
-<tr id="customer-{{ $c->id }}"><td><b>{{ $c->name }}</b><div class="table-sub">Customer #{{ $c->id }}</div>@if(!empty($c->address))<div class="table-sub" style="white-space:pre-line">{{ $c->address }}</div>@endif<div class="table-sub">{{ $c->notes }}</div></td><td>{{ $c->phone ?: '—' }}</td><td>{{ $c->email ?: '—' }}@if($c->has_retail_account ?? false)<div class="table-sub">Verified storefront account</div>@if($canReadStorefront)<a href="{{ request()->fullUrlWithQuery(['storefront_customer'=>$c->id, 'history_page'=>1]) }}#storefront-history">View storefront requests</a>@endif
+<tr id="customer-{{ $c->id }}"><td><b>{{ $c->name }}</b><div class="table-sub">Customer #{{ $c->id }}</div>@if($groups !== null && $c->ra_customer_group_id && ($g = $groups->firstWhere('id', $c->ra_customer_group_id)))<span class="badge">{{ $g->name }}</span>@endif
+@if(!empty($c->address))<div class="table-sub" style="white-space:pre-line">{{ $c->address }}</div>@endif<div class="table-sub">{{ $c->notes }}</div></td><td>{{ $c->phone ?: '—' }}</td><td>{{ $c->email ?: '—' }}@if($c->has_retail_account ?? false)<div class="table-sub">Verified storefront account</div>@if($canReadStorefront)<a href="{{ request()->fullUrlWithQuery(['storefront_customer'=>$c->id, 'history_page'=>1]) }}#storefront-history">View storefront requests</a>@endif
 @endif</td><td>
 @if($canEdit)
 @php $editingThisCustomer = (int) old('customer_id') === (int) $c->id && !old('channel'); @endphp

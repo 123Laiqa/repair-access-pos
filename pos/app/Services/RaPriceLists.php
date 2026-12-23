@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
  * Which list applies to a counter sale, in order:
  *  1. a one-sale override chosen by an owner or manager;
  *  2. the list saved on the customer;
+ *     or, when the customer has none, their customer group's list;
  *  3. the shop's counter default (also used for walk-ins);
  *  4. otherwise the product's retail price, exactly as before.
  * A list price is the product's own price on the list when one is set, else the list's basis price
@@ -68,6 +69,8 @@ final class RaPriceLists
             $id = DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customerId)->value('price_list_id');
             $list = self::find($shop, $id ? (int) $id : null);
             if ($list) return ['list' => $list, 'source' => 'customer'];
+            $list = self::find($shop, (int) (\App\Services\Customers\RaCustomerGroups::of($shop, $customerId)->price_list_id ?? 0) ?: null);
+            if ($list) return ['list' => $list, 'source' => 'group'];
         }
         $default = self::counterDefault($shop);
         return $default ? ['list' => $default, 'source' => 'counter_default'] : ['list' => null, 'source' => null];
@@ -91,11 +94,14 @@ final class RaPriceLists
         if (!$list) return $products->map(fn ($p) => (int) $p->price_pence)->all();
         $own = DB::table('ra_price_list_items')->where('price_list_id', $list->id)->where('ra_shop_id', $shop)
             ->whereIn('ra_product_id', $products->keys())->pluck('price_pence', 'ra_product_id');
-        return $products->map(function ($p) use ($list, $own) {
+        // A customer group can take a different percentage off each product category.
+        $by = json_decode((string) ($list->by_category ?? ''), true) ?: [];
+        return $products->map(function ($p) use ($list, $own, $by) {
             if ($own->has($p->id)) return (int) $own->get($p->id);
             $base = self::basePrice($p, (string) $list->basis);
-            if ((int) $list->adjust_bps === 0) return $base;
-            return RaBulkPricing::round((int) round($base * (10000 + (int) $list->adjust_bps) / 10000), (string) $list->rounding);
+            $bps = (int) ($by[mb_strtolower(trim((string) ($p->category ?? '')))] ?? $list->adjust_bps);
+            if ($bps === 0) return $base;
+            return RaBulkPricing::round((int) round($base * (10000 + $bps) / 10000), (string) $list->rounding);
         })->all();
     }
 

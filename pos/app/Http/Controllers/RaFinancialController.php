@@ -492,6 +492,7 @@ class RaFinancialController extends Controller
    $creditId=DB::table('ra_credit_notes')->insertGetId(['ra_shop_id'=>$shop,'ra_branch_id'=>$refund->ra_branch_id,'ra_sale_id'=>$saleId,'ra_sale_return_id'=>$return->id,'ra_sale_refund_id'=>$id,'total_pence'=>$refund->amount_pence,'vat_pence'=>$newVat,'net_pence'=>$refund->amount_pence-$newVat,'issued_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
    \App\Support\RaRetailCashLedger::recordRefund($shop, $id, $r->user()->id);
    app(\App\Services\RaGiftCards::class)->restoreForRefund($shop, $id, (int) $r->user()->id);
+   \App\Services\Customers\RaStoreCredit::onRefundCompleted((int) $shop, $id, (int) $r->user()->id);
    app(\App\Services\RaLoyalty::class)->onRefundCompleted($shop, $id, (int) $r->user()->id);
    app(\App\Services\RaStaffCommissions::class)->onRefundCompleted($shop, $id);
    app(\App\Services\RaRetailDocuments::class)->recordCredit($shop,$creditId);

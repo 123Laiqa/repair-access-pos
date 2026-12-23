@@ -6,7 +6,7 @@
 @php
     $accountMode = ($filters['mode'] ?? 'all') === 'accounts';
     $hasBranchDateFilters = !empty($filters['branch']) || !empty($filters['from']) || !empty($filters['to']);
-    $hasFilters = $hasBranchDateFilters || !empty($filters['q']) || $accountMode;
+    $hasFilters = $hasBranchDateFilters || !empty($filters['show']) || !empty($filters['q']) || $accountMode;
     $selectedBranch = $branches->firstWhere('id', (int)($filters['branch'] ?? 0));
 @endphp
 <div class="pagehead"><div><div class="eyebrow">Retail records</div><h1>Sales &amp; receipts</h1><p class="sub">Find a customer or receipt to view payments, refunds or a balance.</p></div><a class="btn" href="{{ route('ra.checkout') }}">New sale</a></div>
@@ -42,6 +42,7 @@
         </div>
     @endif
 </div>
+@if($insights ?? null)@include('ra.customer-tools._insights')@endif
 <div class="card">
     <h2>{{ $accountMode ? 'Payment accounts' : (!empty($filters['reference']) || !empty($filters['q']) ? 'Search results' : 'Recent sales') }}</h2>
     <p class="tiny">{{ $invoices->total() }} matching {{ $accountMode ? 'payment accounts' : 'sales' }}. Amounts below belong to each individual record.</p>

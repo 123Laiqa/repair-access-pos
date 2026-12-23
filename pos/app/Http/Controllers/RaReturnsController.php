@@ -662,7 +662,7 @@ class RaReturnsController extends Controller
 
         \App\Support\RaRetailMoney::penceInput($request, 'amount_pence', 'amount');
         $data = $request->validate([
-            'method' => 'required|in:cash,card_recorded,bank_transfer_recorded,gift_card,loyalty_points',
+            'method' => 'required|in:cash,card_recorded,bank_transfer_recorded,gift_card,loyalty_points,store_credit',
             'amount_pence' => 'required|integer|min:1',
             'reference' => 'nullable|string|max:120',
             'idempotency_key' => 'required|uuid',
@@ -767,6 +767,12 @@ class RaReturnsController extends Controller
                 abort_unless($cardPosition['redeemed_pence'] > 0, 409, 'This sale was not paid by gift card.');
                 abort_unless((int) $data['amount_pence'] <= $cardPosition['available_pence'], 409,
                     'Refund to gift card exceeds the amount paid by that card.');
+            }
+
+            if ($data['method'] === 'store_credit') {
+                abort_unless(\App\Services\Customers\RaStoreCredit::enabled($shopId), 403, 'Store credit is switched off for this shop.');
+                abort_unless($accountSummary === null, 409, 'Refund a split payment by cash, card or bank transfer.');
+                abort_unless($sale->ra_customer_id, 409, 'Store credit needs a customer on the original sale.');
             }
 
             if ($data['method'] === 'loyalty_points') {
