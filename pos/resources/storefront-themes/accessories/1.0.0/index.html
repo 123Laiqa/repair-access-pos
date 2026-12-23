@@ -9,7 +9,7 @@ a{color:var(--brand-dark)}button,input,select,textarea{font:inherit}
 header.site{border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:20}
 .headrow{display:flex;gap:14px;align-items:center;padding:12px 0;flex-wrap:wrap}
 .logo{font-weight:800;font-size:20px;text-decoration:none;color:var(--ink);white-space:nowrap}
-.search{flex:1 1 280px;display:flex;gap:6px}.search input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
+.search{flex:1 1 280px;min-width:0;max-width:100%;display:flex;gap:6px}.search input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
 .device-pick select{padding:9px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;max-width:220px}
 .headlinks{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:9px 16px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer;text-decoration:none}
@@ -35,13 +35,13 @@ section.block{margin:28px 0}section.block h2{font-size:22px;margin:0 0 12px}
 .promo code{background:#fff;border:1px solid var(--warn);border-radius:6px;padding:2px 8px;font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
 .card{border:1px solid var(--line);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:6px;background:#fff;position:relative}
-.thumb{aspect-ratio:1/1;border-radius:8px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:var(--brand);text-decoration:none}
+.thumb svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.thumb.big{max-width:260px;margin:0 0 14px}.thumb{aspect-ratio:1/1;border-radius:8px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:var(--brand);text-decoration:none}
 .fits{font-size:12px;color:var(--muted)}.name{font-weight:600;text-decoration:none;color:var(--ink)}
-.badge{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px}.badge.stock{background:#dcfce7;color:#166534}.badge.low{background:#fef3c7;color:#92400e}
+.badge{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px}.card .badge{align-self:flex-start}.badge.stock{background:#dcfce7;color:#166534}.badge.low{background:#fef3c7;color:#92400e}
 .badge.save{background:var(--sale);color:#fff;position:absolute;top:10px;left:10px}
 .price{font-weight:800;font-size:18px}.was{color:var(--muted);text-decoration:line-through;font-weight:400;font-size:13px;margin-left:6px}.exvat{font-size:12px;color:var(--muted);font-weight:400}
 .locked{border:1px dashed var(--brand);border-radius:8px;padding:8px;text-align:center;font-size:13px;color:var(--brand-dark);background:var(--brand-tint)}
-.qty{width:64px;padding:6px;border:1px solid var(--line);border-radius:8px}
+.qty,.panel .qty{width:64px;padding:6px;border:1px solid var(--line);border-radius:8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .tradeblock{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;border-radius:var(--radius);background:var(--bg);border:1px solid var(--line);padding:18px}
 .tradeblock div{background:#fff;border-radius:10px;padding:12px;border:1px solid var(--line)}
@@ -86,6 +86,26 @@ function h(tag, attrs, ...kids) {
   }
   for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   return n;
+}
+// Like append(), but leaves out empty parts; the browser's own append() would print the word "null".
+const put = (n, ...kids) => n.append(...kids.filter(k => k !== null && k !== undefined && k !== false));
+// Simple drawings by product type, for products without a photo. Fixed shapes only: nothing from the shop goes in here.
+const DRAWINGS = [
+  [/screen|protector|glass|tempered/i, 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM9 12l5-5M9 16l6-6M3 5v14M21 5v14'],
+  [/case|cover|wallet|folio/i, 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 5h4a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H8zM10.5 7v.01M10.5 10v.01M9 18h6'],
+  [/power ?bank|battery/i, 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12.5 7.5L9.5 12h5l-3 4.5'],
+  [/cable|lead|cord/i, 'M4 3h5v4H4zM5 7v2h3V7M6.500 9v7a3.500 3.500 0 0 0 7 0V9a2.500 2.500 0 0 1 5 0v6M16 15h5v3h-5zM17 18v3h3v-3'],
+  [/charg|plug|adapt|wireless pad/i, 'M7 8h10v6a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3zM9.500 8V3M14.500 8V3M12 17v4'],
+  [/audio|head|ear|buds|speaker|sound/i, 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z'],
+  [/mount|holder|stand|car|grip/i, 'M8 2h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM12 15v4M7 22h10M12 19l-4 3M12 19l4 3'],
+  [/memory|storage|usb|card|sim/i, 'M7 2h7l4 4v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM9 6v3M12 6v3M15 7.500v1.500M9 14h6v5H9z'],
+  [/watch|strap|band/i, 'M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM9 7l.500-5h5l.500 5M9 17l.500 5h5l.500-5M12 10v2.500l1.500 1'],
+];
+function drawing(i) {
+  const of = t => (DRAWINGS.find(d => d[0].test(t||''))||[])[1];
+  const n = document.createElementNS('http://www.w3.org/2000/svg','svg'); n.setAttribute('viewBox','0 0 24 24'); n.setAttribute('aria-hidden','true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg','path');
+  p.setAttribute('d', of(i.cat) || of(i.name) || 'M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2'); n.append(p); return n;
 }
 const $ = id => document.getElementById(id);
 function toast(text){const t=$('toast');t.textContent=text;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3200)}
@@ -223,7 +243,7 @@ function stockBadge(i){const n=Number(i.stock)||0;return n<=0?h('span',{class:'b
 function card(i) {
   const c = h('article',{class:'card'});
   if (!tradeOnly() && !isTrade() && i.wasPrice && i.price) c.append(h('span',{class:'badge save'},'Save '+Math.round((1-i.price/i.wasPrice)*100)+'%'));
-  c.append(h('a',{class:'thumb',href:'#/product/'+encodeURIComponent(i.id),'aria-hidden':'true',tabindex:'-1'},(i.cat||i.name||'?').slice(0,1).toUpperCase()));
+  c.append(h('a',{class:'thumb',href:'#/product/'+encodeURIComponent(i.id),'aria-hidden':'true',tabindex:'-1'},drawing(i)));
   c.append(h('div',{class:'fits'}, i.universal ? 'Fits most devices' : 'Fits '+(i.models||[]).slice(0,3).join(', ')+((i.models||[]).length>3?' and more':'')));
   c.append(h('a',{class:'name',href:'#/product/'+encodeURIComponent(i.id)},i.name), stockBadge(i), priceBox(i,true));
   return c;
@@ -236,7 +256,7 @@ function home() {
   const hero = h('section',{class:'hero'},h('h1',null,MERCHANT_COPY.headline||''),h('p',null,MERCHANT_COPY.intro||''));
   const ctas = h('div',{class:'row'});
   if (tradeOnly() && !isTrade()) ctas.append(h('a',{class:'btn',href:'#/trade'},'Apply for a trade account'),h('a',{class:'btn ghost',href:'#/shop'},'Browse accessories'));
-  else ctas.append(h('a',{class:'btn',href:'#/shop'},'Shop accessories'), settings.tradeAccounts && !isTrade() ? h('a',{class:'btn ghost',href:'#/trade'},'Trade customers') : null);
+  else put(ctas,h('a',{class:'btn',href:'#/shop'},'Shop accessories'), settings.tradeAccounts && !isTrade() ? h('a',{class:'btn ghost',href:'#/trade'},'Trade customers') : null);
   hero.append(ctas); app.append(hero);
 
   if (settings.promoBanner) app.append(h('section',{class:'block promo',role:'note'},h('strong',null,settings.promoBanner), settings.promoCode && !tradeOnly() ? h('span',null,'Use code ',h('code',null,settings.promoCode),' in your basket') : null));
@@ -284,7 +304,7 @@ function shop(params) {
   };
   sort.onchange = draw; stockOnly.onchange = draw;
   const dsel = devices().find(d=>String(d.id)===dev);
-  app.append(head, h('div',{class:'filters'},sort,h('label',null,stockOnly,' In stock only'), dsel ? h('span',{class:'note'},'Fits '+dsel.name+' · ',h('a',{href:'#/shop'+(type?'?type='+encodeURIComponent(type):'')},'clear')) : null,
+  put(app,head, h('div',{class:'filters'},sort,h('label',null,stockOnly,' In stock only'), dsel ? h('span',{class:'note'},'Fits '+dsel.name+' · ',h('a',{href:'#/shop'+(type?'?type='+encodeURIComponent(type):'')},'clear')) : null,
     q ? h('span',{class:'note'},'Search: “'+q+'” · ',h('a',{href:'#/shop'},'clear')) : null), results);
   draw();
 }
@@ -293,13 +313,13 @@ function product(id) {
   const i = byId(id); const app = $('app'); app.replaceChildren();
   if (!i) { app.append(h('div',{class:'pagehead'},h('h1',null,'Product not found')),h('a',{href:'#/shop'},'Back to all accessories')); return; }
   const t = S.tradePrices.get(i.id);
-  const info = h('div',{class:'panel'},h('p',{class:'note'},h('a',{href:'#/shop?type='+encodeURIComponent(i.cat||'Accessories')},i.cat||'Accessories')),h('h1',null,i.name),
+  const info = h('div',{class:'panel'},h('div',{class:'thumb big','aria-hidden':'true'},drawing(i)),h('p',{class:'note'},h('a',{href:'#/shop?type='+encodeURIComponent(i.cat||'Accessories')},i.cat||'Accessories')),h('h1',null,i.name),
     h('p',{class:'fits'}, i.universal ? 'Fits most devices' : 'Fits: '+(i.models||[]).join(', ')), stockBadge(i), priceBox(i,false));
   if (isTrade() && t && (t.breaks||[]).length) info.append(h('table',null,h('thead',null,h('tr',null,h('th',null,'Quantity'),h('th',null,'Price each ex VAT'))),
     h('tbody',null,h('tr',null,h('td',null,'1+'),h('td',null,gbp(t.unitExVat))),t.breaks.map(b=>h('tr',null,h('td',null,b.minQty+'+'),h('td',null,gbp(b.unitExVat)))))));
   if (i.brand) info.append(h('p',{class:'note'},'Brand: '+i.brand));
   const same = S.items.filter(x=>x.id!==i.id && (x.cat===i.cat || (i.models||[]).some(m=>(x.models||[]).includes(m)))).slice(0,4);
-  app.append(h('div',{class:'pagehead'}), info, same.length ? h('section',{class:'block'},h('h2',null,'You may also need'),grid(same)) : null);
+  put(app,h('div',{class:'pagehead'}), info, same.length ? h('section',{class:'block'},h('h2',null,'You may also need'),grid(same)) : null);
 }
 
 function basketPage() {

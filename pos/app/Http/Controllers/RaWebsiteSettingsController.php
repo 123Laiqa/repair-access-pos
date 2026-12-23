@@ -124,6 +124,7 @@ class RaWebsiteSettingsController extends Controller
         $shopId = $this->owner($request);
         $mode = $this->pay->mode($shopId);
         return $this->page('ra.website_settings.payments', [
+            'cards' => app(\App\Services\RaCardPaymentsSwitch::class)->state($shopId),
             'mode' => $mode, 'switches' => $this->pay->shopSwitches($shopId, $mode), 'matrix' => $this->pay->workflowMatrix($shopId),
             'klarna' => $this->pay->klarnaSource($shopId, $mode), 'stripeReady' => $this->pay->stripeReady($shopId, $mode),
             'wallets' => \App\Services\RaWebsiteWallets::enabled() ? ['row' => app(\App\Services\RaWebsiteWallets::class)->row($shopId),
@@ -145,6 +146,22 @@ class RaWebsiteSettingsController extends Controller
         }
         // Never flash a submitted secret back into the session.
         return redirect()->route('ra.website.settings.payments')->with('message', 'Payment settings saved.');
+    }
+
+    /** The one button that starts or stops website card payments. Starting needs a tick that real money will be taken. */
+    public function cardPayments(Request $request)
+    {
+        $shopId = $this->owner($request);
+        $on = (bool) $request->validate(['on' => 'required|boolean'])['on'];
+        if ($on) $request->validate(['understood' => 'accepted'], ['understood.accepted' => 'Tick the box to confirm, then press the button again.']);
+        $switch = app(\App\Services\RaCardPaymentsSwitch::class);
+        try {
+            $on ? $switch->on($shopId, $request->user()->id) : $switch->off($shopId, $request->user()->id);
+        } catch (ValidationException $e) {
+            return redirect()->route('ra.website.settings.payments')->withErrors($e->errors());
+        }
+        return redirect()->route('ra.website.settings.payments')->with('message', $on
+            ? 'Card payments are on. Customers can now pay by card on your website.' : 'Card payments are off. Website orders are now paid in store.');
     }
 
     public function saveWallets(Request $request)

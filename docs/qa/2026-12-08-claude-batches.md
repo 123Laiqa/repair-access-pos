@@ -1149,7 +1149,7 @@ customers). Rollback: switches off (`switchesundo`).
 
 ## 23 Dec 2026: Simpler screens (15 usability fixes for the default Overview layout)
 
-- **State:** built and sandbox-tested on the working branch only. Not merged, not released; waiting for the owner to see it.
+- **State:** live 23 Dec 2026 (PR 301), switched off for every shop, then on for the one test shop only, as the owner approved. Undo: release action `testshopoff`.
 - **Switch:** `simpler-screens` per shop, off by default, and only acts on the default layout. Sign-in page has its own platform switch `RA_SIMPLE_SIGN_IN`, off.
 - **Covers:** 01 overview, 02 set-up list, 03 till button rules, 04 returns, 05 repairs and booking, 06 customers, 07 branch transfer, 08 paging, 09 inventory, 10 price names and channel prices, 11 trade, 12 website management, 13 marketing, 14 help and back links, 15 contrast, target size and focus.
 - **Always-on fixes in the same batch:** inventory pages keep their filters; menu words no longer lose the letter that matches their icon.
@@ -1159,7 +1159,7 @@ customers). Rollback: switches off (`switchesundo`).
 
 ## 23 Dec 2026: Till setup and screen lock (RepairDesk gaps, area 6 part 3)
 
-- **State:** built and sandbox-tested on the working branch only. Not merged, because the branch also holds "Simpler screens", which waits for the owner.
+- **State:** live 23 Dec 2026 (PR 301), switched off for every shop, then on for the one test shop only, as the owner approved. Undo: release action `testshopoff`.
 - **Switch:** `till-care`, per shop, off by default.
 - **Covers:** note-and-coin counts at open and close (must add up to the amount), named tills on the Z report and till history, screen lock by hand or after a quiet spell, hand the till to another person by PIN, add-on suggestions, warranty search from the till, restocking fee on an approved return.
 - **Security:** the lock is enforced by the server for the whole session. A PIN can only hand a till to a cashier, technician or staff member at the same branch who has no two-step sign-in; owners and managers always use password and code. Five wrong tries wait 15 minutes. Two-step sign-in is unchanged.
@@ -1167,3 +1167,11 @@ customers). Rollback: switches off (`switchesundo`).
 - **Known limits:** one open till per branch, as before, so till names are labels. A replacement sale after a return still needs the full refund. VAT on a kept fee is not worked out; ask the accountant.
 - **Tests:** `RaTillCareTest` (7 tests) on SQLite and MariaDB; full suite green (`RaSptDashboardTest` failed once in the parallel run and passes alone, as before). Browser: lock keeps the basket, timer lock, change of person, suggestion, count, at 320, 390 and 1280 px.
 - **Rollback:** switch off per shop; the migration's `down` drops its five tables.
+
+## 23 Dec 2026: six theme faults and one card payments button (owner said yes to both, live for all shops)
+
+- **Themes:** Accessories (stray "null", a letter in place of a product picture, account check failing in demos and previews, sideways slide at 320 px), Premium Repair V3 (phone banner cut off), and B2B Handsets, Tech Superstore, Urban Fix and Wholesale Grid (too wide on phones when the shop name is long). The last four share the core page, so a long shop name now wraps on phones in every design built on it. Names that already fit look the same.
+- **Pictures:** the catalogue sends no product photos, so Accessories now shows a simple drawing by product type.
+- **Card payments:** Website > Payments has one button. It asks Stripe (read-only) whether the shop's account can take payments, then switches on online checkout and Card for Buy. Owner only, needs a tick, audited. Off stops website card payments only. Nothing was switched on for any shop, and no payment was taken.
+- **Tests:** full suite passed; browser checks at 320, 390 and 1280 px on every design that is switched on. Stripe was a stub in tests: the real Stripe check has not been run with a live account.
+- **Rollback:** revert the PR. No migration.
