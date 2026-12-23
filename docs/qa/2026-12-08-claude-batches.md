@@ -1090,3 +1090,15 @@ customers). Rollback: switches off (`switchesundo`).
 - `ra_sale_line_costs` keeps the cost of each sold line (hourly `ra:sale-costs`), so changing a cost price later does not change past profit. Older lines use today's cost and the report says so.
 - Tests: `RaShopReportsTest` (7), run on SQLite and on MariaDB 10.11, which caught a GROUP BY fault SQLite allowed. Browser check on desktop and phone sizes.
 - Migration `2026_12_23_150000_create_ra_expenses_and_report_tables` is additive. Rollback: switch off both plugins; `down()` drops the four tables.
+
+## 23 Dec 2026: Ticket tools and repair price calculator (feature gap area 3)
+
+- Switches `ticket-tools` and `repair-calculator`, both off by default. With them off, the repair pages are unchanged (tested).
+- Shops rename, colour, order and add ticket statuses. Every own status sits inside one of the nine built-in stages, so customer texts and emails still follow the stage only.
+- Repairs list: tick several tickets to change status, technician, due date or rush; filters for rush, due and technician; choose columns. Finished tickets and tickets of other branches are never changed.
+- Ticket page: rush, type of job, due date, pin, a timer per person (one running at a time, stops when the job is finished), private staff comments.
+- `/pos/repair-calendar`: open repairs by due date, drag to move. Technicians see their own jobs and cannot change dates.
+- `/pos/repair-calculator` (owners and managers): part cost, time and the shop's own rates give a price, which can be saved to the price list.
+- Tests: `RaTicketToolsTest` (8) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
+- Migration `2026_12_23_160000_create_ra_ticket_tools` is additive. Rollback: switch off; previous release.
+- Also: `crm/ads-setup` invites one person to the CRM with a Google Ads setup role only; their details stay on the server.

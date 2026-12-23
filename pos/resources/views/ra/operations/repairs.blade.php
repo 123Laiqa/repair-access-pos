@@ -13,6 +13,7 @@
 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && \Illuminate\Support\Facades\Schema::hasTable('ra_repair_packaging') && \App\Support\RaShopFeatures::allows((int)auth()->user()->ra_shop_id, 'repair-packaging'))
     <a class="btn light" href="{{ route('ra.packaging.index') }}">Postal packaging</a>
 @endif
+    @if($tools)<a class="btn light" href="{{ route('ra.tickets.calendar') }}">Calendar</a>@if(in_array(auth()->user()->ra_role, ['owner','manager'], true))<a class="btn light" href="{{ route('ra.tickets.statuses') }}">Ticket statuses</a>@endif @endif
     @if($canCreate)<a href="{{ route('ra.fast_repair') }}" class="btn">＋ New Repair</a>@endif
     @if($canCreate)<a href="{{ request()->boolean('advanced') ? route('ra.repairs') : route('ra.repairs',['advanced'=>1]) }}" class="btn light">{{ request()->boolean('advanced') ? 'Close advanced form' : 'Advanced Ticket' }}</a>@endif
   </div>
@@ -45,7 +46,7 @@
 @endif
 @php
     $stage = fn ($v) => ucwords(str_replace('_', ' ', $v));
-    $here = fn (array $with) => route('ra.repairs', array_filter($with + ['q' => request('q'), 'status' => request('status'), 'view' => request('view')], fn ($v) => $v !== null && $v !== ''));
+    $here = fn (array $with) => route('ra.repairs', array_filter($with + ['q' => request('q'), 'status' => request('status'), 'view' => request('view')] + ($tools ? request()->only(['period', 'show', 'tech']) : []), fn ($v) => $v !== null && $v !== ''));
 @endphp
 <style>
 .rp-switch{display:flex;gap:6px}.rp-switch a{padding:8px 13px;border:1px solid #c9d6e3;border-radius:9px;color:#102641;font-weight:700;font-size:13px}.rp-switch a[aria-current],.rp-stages a[aria-current]{background:#eaf4ff;border-color:#2583eb;color:#0f4f94}
@@ -60,7 +61,10 @@
   <form method="GET" action="{{ route('ra.repairs') }}" class="form-grid" style="align-items:end;gap:12px;margin-bottom:19px">@if(request("view"))<input type="hidden" name="view" value="{{ $view }}">@endif
     <div class="field" style="margin:0"><label for="repair_search">Search repairs</label><input id="repair_search" name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Ticket #, iPhone 17, customer or fault"></div>
     <div class="actions" style="align-items:end;flex-wrap:wrap">
-      <div class="field" style="margin:0;min-width:180px;flex:1"><label for="repair_status">Status</label><select id="repair_status" name="status"><option value="">All statuses</option>@foreach($statuses as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucwords(str_replace('_',' ',$status)) }}</option>@endforeach</select></div>
+      <div class="field" style="margin:0;min-width:180px;flex:1"><label for="repair_status">Status</label><select id="repair_status" name="status"><option value="">All statuses</option>@if($tools)@include('ra.tickets._options', ['statuses' => $ticketStatuses, 'now' => (int) ltrim((string) request('status'), 's')])@else @foreach($statuses as $status)<option value="{{ $status }}" @selected(request('status')===$status)>{{ ucwords(str_replace('_',' ',$status)) }}</option>@endforeach @endif</select></div>
+      @if($tools)<div class="field" style="margin:0;min-width:140px"><label for="r-show">Show</label><select id="r-show" name="show"><option value="">All jobs</option>@foreach(['rush' => 'Rush jobs', 'overdue' => 'Overdue', 'due' => 'Due today', 'unassigned' => 'No technician'] as $k => $n)<option value="{{ $k }}" @selected(request('show') === $k)>{{ $n }}</option>@endforeach</select></div>
+      @if($canCreate && $technicians->isNotEmpty())<div class="field" style="margin:0;min-width:150px"><label for="r-tech">Technician</label><select id="r-tech" name="tech"><option value="">Everyone</option>@foreach($technicians as $t)<option value="{{ $t->id }}" @selected((int) request('tech') === (int) $t->id)>{{ $t->name }}</option>@endforeach</select></div>@endif
+      <div class="field" style="margin:0;min-width:140px"><label for="r-per">Booked in</label><select id="r-per" name="period"><option value="">Any time</option>@foreach(['today' => 'Today', '7' => 'Last 7 days', '30' => 'Last 30 days'] as $k => $n)<option value="{{ $k }}" @selected((string) request('period') === (string) $k)>{{ $n }}</option>@endforeach</select></div>@endif
       <button class="btn" type="submit">Search & Filter</button>
       <a class="btn light" href="{{ route('ra.repairs') }}">Clear</a>
     </div>
@@ -71,12 +75,13 @@
   @if($view === 'board')
   @php $columns = ['Booked in' => ['pending', 'diagnosing'], 'Waiting' => ['waiting_approval', 'waiting_parts'], 'In repair' => ['in_progress'], 'Ready to collect' => ['ready']]; $shown = $board->take($boardLimit); @endphp
   <div class="rp-board">@foreach($columns as $title => $in)@php $jobs = $shown->whereIn('status', $in); @endphp
-    <section class="rp-col" aria-label="{{ $title }}"><h3>{{ $title }} <span>{{ $jobs->count() }}</span></h3>@forelse($jobs as $r)<a class="rp-job" href="{{ route('ra.repairs.show', \App\Support\RaRepairSlug::key($r->id)) }}"><span>#RA-R{{ $r->id }} · {{ $r->customer_name }}</span><b>{{ $r->device_brand }} {{ $r->device_model }}</b>{{ \Illuminate\Support\Str::limit($r->fault, 70) }}<span class="r"><span class="pill">{{ $stage($r->status) }}</span><strong>£{{ number_format($r->quote_pence / 100, 2) }}</strong></span></a>@empty<p class="tiny">No jobs here.</p>@endforelse</section>@endforeach</div>
+    <section class="rp-col" aria-label="{{ $title }}"><h3>{{ $title }} <span>{{ $jobs->count() }}</span></h3>@forelse($jobs as $r)<a class="rp-job" href="{{ route('ra.repairs.show', \App\Support\RaRepairSlug::key($r->id)) }}"><span>#RA-R{{ $r->id }} · {{ $r->customer_name }}</span><b>@if($tools && $r->rush)Rush: @endif{{ $r->device_brand }} {{ $r->device_model }}</b>{{ \Illuminate\Support\Str::limit($r->fault, 70) }}<span class="r">@if($tools)@include('ra.tickets._pill', ['statuses' => $ticketStatuses, 'status' => $r->status, 'id' => $r->ra_ticket_status_id])@else<span class="pill">{{ $stage($r->status) }}</span>@endif<strong>£{{ number_format($r->quote_pence / 100, 2) }}</strong></span></a>@empty<p class="tiny">No jobs here.</p>@endforelse</section>@endforeach</div>
   <p class="tiny">Open jobs only.@if($board->count() > $boardLimit) Showing the newest {{ $boardLimit }}. Search to find older ones.@endif</p>
   @elseif($view === 'cards')
-  <div class="rp-cards">@forelse($repairs as $r)<a class="rp-job" href="{{ route('ra.repairs.show', \App\Support\RaRepairSlug::key($r->id)) }}"><span>#RA-R{{ $r->id }} · {{ $r->customer_name }}</span><b>{{ $r->device_brand }} {{ $r->device_model }}</b>{{ \Illuminate\Support\Str::limit($r->fault, 70) }}<span class="r"><span class="pill">{{ $stage($r->status) }}</span><strong>£{{ number_format($r->quote_pence / 100, 2) }}</strong></span></a>@empty<p class="empty">No repair tickets match your filters. <a href="{{ route('ra.repairs') }}">Clear filters</a></p>@endforelse</div>
+  <div class="rp-cards">@forelse($repairs as $r)<a class="rp-job" href="{{ route('ra.repairs.show', \App\Support\RaRepairSlug::key($r->id)) }}"><span>#RA-R{{ $r->id }} · {{ $r->customer_name }}</span><b>@if($tools && $r->rush)Rush: @endif{{ $r->device_brand }} {{ $r->device_model }}</b>{{ \Illuminate\Support\Str::limit($r->fault, 70) }}<span class="r">@if($tools)@include('ra.tickets._pill', ['statuses' => $ticketStatuses, 'status' => $r->status, 'id' => $r->ra_ticket_status_id])@else<span class="pill">{{ $stage($r->status) }}</span>@endif<strong>£{{ number_format($r->quote_pence / 100, 2) }}</strong></span></a>@empty<p class="empty">No repair tickets match your filters. <a href="{{ route('ra.repairs') }}">Clear filters</a></p>@endforelse</div>
   <div class="pagination">{{ $repairs->links() }}</div>
   @else
+  @if($tools)@include('ra.tickets._table')@else
   <div class="table-wrap"><table>
     <thead><tr><th>Ticket</th><th>Device / Issue</th><th>Customer</th><th>Branch</th><th>Status</th><th>Quote</th><th>Action</th></tr></thead>
     <tbody>
@@ -95,6 +100,7 @@
     </tbody>
   </table></div>
   <div class="pagination">{{ $repairs->links() }}</div>
+  @endif
   @endif
   </div></div>
 </div>

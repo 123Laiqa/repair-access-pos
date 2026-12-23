@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Tickets\RaTicketTools;
 use App\Models\{RaBranch, RaShop, User};
 use App\Support\RaStockLocationHistory;
 use Illuminate\Http\Request;
@@ -992,12 +993,14 @@ class RaOperationsController extends Controller
             ->where('r.ra_shop_id',$shopId)->whereIn('r.ra_branch_id',$branchIds)
             ->select('r.*','b.name as branch_name','c.name as customer_name');
         if($request->user()->ra_role==='technician')$q->where('r.assigned_to',$request->user()->id);
+        $tools=RaTicketTools::enabled($shopId);
         $places=\App\Services\RaShopLayouts::for($request->user());
         $view=in_array($request->query('view'),['table','cards','board'],true)?$request->query('view'):$places['repairs'];
         $filters=$places['repair_filters'];
         // How many repairs sit at each stage, for layouts that list the stages.
         $stageCounts=$filters==='bar'?null:(clone $q)->select('r.status',DB::raw('count(*) as n'))->groupBy('r.status')->pluck('n','status');
         if(in_array($request->query('status'),self::REPAIR_STATUSES,true))$q->where('r.status',$request->query('status'));
+        if($tools)RaTicketTools::list($q,$request,$shopId);
         // Release 1.5: search within the caller's permitted shop/branch records only.
         $search = trim((string) $request->query('q', ''));
         if ($search !== '') {
@@ -1020,7 +1023,7 @@ class RaOperationsController extends Controller
         $technicians=DB::table('users')->where('ra_shop_id',$shopId)->where('ra_role','technician')
             ->where('ra_status','active')->whereNull('deleted_at')->orderBy('name')->get();
         return view('ra.operations.repairs',compact('repairs','branches','customers','technicians','view','filters','stageCounts','board')+[
-            'boardLimit'=>self::BOARD_LIMIT,
+            'boardLimit'=>self::BOARD_LIMIT,'tools'=>$tools,'ticketStatuses'=>$tools?RaTicketTools::statuses($shopId):collect(),
             'statuses'=>self::REPAIR_STATUSES,
             'canCreate'=>in_array($request->user()->ra_role,['owner','manager','cashier'],true)
         ]);
@@ -1081,6 +1084,10 @@ class RaOperationsController extends Controller
     public function updateRepairStatus(Request $request, int $id)
     {
         $shopId=$this->member($request,['owner','manager','cashier','technician']);
+        // A shop's own status (ticket extras) carries its stage; everything below works on the stage as before.
+        $tools=RaTicketTools::enabled($shopId);
+        $custom=$tools?RaTicketTools::pick($shopId,$request->input('status')):null;
+        if($custom)$request->merge(['status'=>$custom->stage]);
         $data=$request->validate(['status'=>['required',Rule::in(self::REPAIR_STATUSES)],'note'=>'nullable|string|max:2000']);
 
         // W84: Collection requires the dedicated verified handover workflow.
@@ -1090,11 +1097,16 @@ class RaOperationsController extends Controller
             'Use Quality check & handover on this repair to record collection.'
         );
 
-        DB::transaction(function()use($request,$shopId,$id,$data){
+        DB::transaction(function()use($request,$shopId,$id,$data,$tools,$custom){
             $ticket=DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$shopId)->lockForUpdate()->first();
             abort_unless($ticket,404);
             $this->branch($request,(int)$ticket->ra_branch_id,['owner','manager','cashier','technician']);
             if($request->user()->ra_role==='technician')abort_unless((int)$ticket->assigned_to===(int)$request->user()->id,403);
+            if($tools){
+                if(!RaTicketTools::move($request->user(),$ticket,$data['status'],$custom,$data['note']??null))throw ValidationException::withMessages(['status'=>'Choose a different status to record a change.']);
+                $this->audit($request,$shopId,'repair.status_changed',['repair_id'=>$id,'from'=>$ticket->status,'to'=>$data['status'],'status'=>$custom->name??null]);
+                return;
+            }
             if($ticket->status===$data['status'])throw ValidationException::withMessages(['status'=>'Choose a different status to record a change.']);
             DB::table('ra_repairs')->where('id',$id)->where('ra_shop_id',$shopId)->update([
                 'status'=>$data['status'],'updated_at'=>now()
@@ -1191,6 +1203,7 @@ class RaOperationsController extends Controller
                 ->orderBy('line_position')->get(['repair_name', 'price_pence'])
             : collect();
         return view('ra.operations.repair_detail', compact('ticket','events','technicians','assignedTechnician','canAssignTechnician','bookingLines')
-            + ['statuses' => self::REPAIR_STATUSES]);
+            + ['statuses' => self::REPAIR_STATUSES, 'tools' => $tools = RaTicketTools::enabled($shopId), 'ticketStatuses' => $tools ? RaTicketTools::statuses($shopId) : collect(),
+                'extra' => $tools ? RaTicketTools::extra($id) : null, 'comments' => $tools ? DB::table('ra_repair_comments as m')->leftJoin('users as u','u.id','=','m.user_id')->where('m.ra_repair_id',$id)->orderBy('m.id')->limit(300)->get(['m.*','u.name as person']) : collect()]);
     }
 }

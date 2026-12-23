@@ -259,6 +259,11 @@
 @endif
 <a href="{{ route('ra.repair_quotes.index') }}" class="nav-link {{ request()->routeIs('ra.repair_quotes.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Quotes</a>
 <a href="{{ route('ra.repair_board') }}" class="nav-link {{ request()->routeIs('ra.repair_board','ra.repair_diag.*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Repair Jobs Board</a>
+@if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true) && \App\Services\Tickets\RaTicketTools::enabled((int) auth()->user()->ra_shop_id))
+<a href="{{ route('ra.tickets.calendar') }}" class="nav-link {{ request()->routeIs('ra.tickets.calendar') ? 'active' : '' }}"><span class="nav-icon">▦</span> Repair calendar</a>
+@if(in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.tickets.statuses') }}" class="nav-link {{ request()->routeIs('ra.tickets.statuses') ? 'active' : '' }}"><span class="nav-icon">◇</span> Ticket statuses</a>@endif
+@endif
+@if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \App\Services\Tickets\RaRepairCalculator::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.tickets.calculator') }}" class="nav-link {{ request()->routeIs('ra.tickets.calculator') ? 'active' : '' }}"><span class="nav-icon">£</span> Repair price calculator</a>@endif
 @if(config('ra_spt.enabled') && in_array(auth()->user()->ra_role, ['owner','manager'], true) && in_array((int) auth()->user()->ra_shop_id, config('ra_spt.shop_ids', []), true) && Route::has('ra.spt'))
                     <div class="nav-label">App Management</div>
                     <a href="{{ route('ra.spt') }}" class="nav-link {{ request()->routeIs('ra.spt*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Old dashboard</a>
