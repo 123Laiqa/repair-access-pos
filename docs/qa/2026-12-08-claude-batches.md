@@ -1009,3 +1009,9 @@ customers). Rollback: switches off (`switchesundo`).
 - `walletcheck` release action: read-only list of what each live shop offers.
 - Tests: `RaWebsiteWalletsTest` (5) with a stub Stripe, full suite, browser run of the page. No real Stripe call or charge.
 - Migration `2026_12_22_220000_create_ra_website_wallets` only adds a table. Rollback: switch off.
+
+## 23 Dec 2026: owner approved five live steps
+
+- Yes, in writing: wallet switches live for all shops; theme-first Website Management for all shops (theme payments stay closed); Repair Agent Pro for one shop with paid AI off;
+  a free website licence for the trade shop; a sample shop and sign-in for Google's app reviewer.
+- New release action `ownergrants` (preview) / `ownergrantsapply`: reads shop ids from the private control file, writes the audit log, all or nothing.
