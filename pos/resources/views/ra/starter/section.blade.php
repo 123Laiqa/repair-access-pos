@@ -23,6 +23,31 @@
 </div>
 @endif
 @endif
+@if(\App\Support\RaSimpler::on() && $section === 'trade' && $links !== [])
+@php
+    $trBy = collect($links)->keyBy('path');
+    $trTop = array_values(array_filter([
+        ['Buy wholesale', 'Parts, accessories and phones from other shops', $trBy['/pos/wholesale/marketplace']['href'] ?? $trBy['/pos/wholesale/catalogue']['href'] ?? $trBy['/pos/trade-buying']['href'] ?? null],
+        ['Find a repair provider', 'Send a repair to another shop', $trBy['/pos/trade/providers']['href'] ?? null],
+        ['My trade jobs', 'Repairs you sent or received', $trBy['/pos/trade/jobs']['href'] ?? null]], fn ($t) => $t[2]));
+    if (auth()->user()->ra_role === 'technician') $trTop = array_reverse($trTop);
+    $trName = ['PO / GRN Handoff' => 'Purchase order and goods received handoff'];
+    $trGroup = fn (string $p) => match (true) {
+        (bool) preg_match('#disput|reconcil|fee-|/terms|reviews#', $p) => 'Money, problems and feedback',
+        (bool) preg_match('#wholesale/(supplier|apply)|trade-supplier|invited-shops|trade-website#', $p) => 'Selling to other shops',
+        (bool) preg_match('#grn|intake|handoff|po-readiness|supplier-alerts#', $p) => 'Incoming stock',
+        str_starts_with($p, '/pos/wholesale') || str_starts_with($p, '/pos/trade-buying') => 'Buying',
+        default => 'Trade repairs' };
+    $links = collect($links)->reject(fn ($l) => in_array($l['href'], array_column($trTop, 2), true))->map(fn ($l) => ['group' => $trGroup($l['path']), 'text' => $trName[$l['text']] ?? $l['text']] + $l)
+        ->sortBy(fn ($l) => array_search($l['group'], ['Buying', 'Trade repairs', 'Incoming stock', 'Selling to other shops', 'Money, problems and feedback'], true))->values()->all();
+@endphp
+@include('ra.simpler.trade')
+@endif
+@if(\App\Support\RaSimpler::on() && $section === 'marketing' && in_array(auth()->user()->ra_role, ['owner', 'manager'], true))
+@php $mkBy = collect($links)->keyBy('path'); $mkTop = array_values(array_filter([isset($mkBy['/pos/marketing']) ? ['Open marketing', $mkBy['/pos/marketing']['href']] : null, isset($mkBy['/pos/discounts']) ? ['Discounts', $mkBy['/pos/discounts']['href']] : null])); $links = $mkBy->except(['/pos/marketing', '/pos/discounts'])->values()->all(); @endphp
+@if($mkTop)<nav class="actions" aria-label="Start here" style="gap:10px;margin:0 0 18px;flex-wrap:wrap">@foreach($mkTop as $i => [$t, $u])<a class="btn {{ $i ? 'soft' : '' }}" href="{{ $u }}">{{ $t }}</a>@endforeach</nav>@endif
+@if($channels !== null && $mkTop && $mkTop[0][0] === 'Open marketing')<p class="muted">Your Google and social pages, and whether each is connected, are inside Open marketing.</p>@php $channels = null; @endphp@endif
+@endif
 @if($channels !== null)
 @include('ra.marketing._channels', ['connections' => $channels, 'socialOn' => \App\Services\RaMarketing::socialOn(), 'isOwner' => auth()->user()->ra_role === 'owner'])
 @endif

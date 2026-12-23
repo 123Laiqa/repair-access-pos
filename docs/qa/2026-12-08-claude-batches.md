@@ -1146,3 +1146,13 @@ customers). Rollback: switches off (`switchesundo`).
 - Stock never changes from these pages; only goods received does that. Managers see their own branches.
 - Tests: `RaBuyingTest` (4) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
 - Migration `2026_12_23_200000_create_ra_purchase_order_extras` is additive. Rollback: switch off; previous release.
+
+## 23 Dec 2026: Simpler screens (15 usability fixes for the default Overview layout)
+
+- **State:** built and sandbox-tested on the working branch only. Not merged, not released; waiting for the owner to see it.
+- **Switch:** `simpler-screens` per shop, off by default, and only acts on the default layout. Sign-in page has its own platform switch `RA_SIMPLE_SIGN_IN`, off.
+- **Covers:** 01 overview, 02 set-up list, 03 till button rules, 04 returns, 05 repairs and booking, 06 customers, 07 branch transfer, 08 paging, 09 inventory, 10 price names and channel prices, 11 trade, 12 website management, 13 marketing, 14 help and back links, 15 contrast, target size and focus.
+- **Always-on fixes in the same batch:** inventory pages keep their filters; menu words no longer lose the letter that matches their icon.
+- **Tests:** `RaSimplerScreensTest` (10 tests, 233 assertions) on SQLite and MariaDB; full suite green. Browser checks at 320, 390 and 1280 px, keyboard focus, and text contrast on eight main screens.
+- **Not done:** the 12-person first-time staff pilot (needs the shop's own staff); 200% zoom and a real tablet or phone; price grids were checked with an empty catalogue in the browser.
+- **Rollback:** switch it off per shop; the migration's `down` removes the entitlement and the `ra_setup_skips` table.

@@ -11,6 +11,8 @@ return [
 
     // 0815: fewer repeat sign-ins. Both switches are off unless set; switching them on in production is a product decision.
     // "Keep me signed in" on private devices: bounded remember cookie, ended by sign-out, password reset or "sign out everywhere".
+    // Simpler sign-in page: darker buttons and text, one heading. Off until the owner has seen it.
+    'simple_sign_in' => (bool) env('RA_SIMPLE_SIGN_IN', false),
     'remember_enabled' => (bool) env('RA_REMEMBER_ME_ENABLED', false),
     'remember_days' => min(30, max(1, (int) env('RA_REMEMBER_DAYS', 30))),
     // "Trust this device": skip the authenticator code on that device; sensitive actions still ask for a fresh code.

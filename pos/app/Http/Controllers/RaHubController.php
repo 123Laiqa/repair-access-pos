@@ -29,7 +29,8 @@ class RaHubController extends Controller
         if ($r->query('view') !== 'all' && \App\Services\RaWebsiteSetup::available()) {
             $shop = (int) $u->ra_shop_id;
             // Only the real owner chooses a theme; a support visit goes straight to the steps.
-            if (!$u->ra_support_grant_id && \App\Services\RaWebsiteSetup::needsTheme($shop)) return view('ra.website.theme-shop', RaStorefrontThemesController::shopData($r, $shop) + ['first' => true]);
+            if (!$u->ra_support_grant_id && \App\Services\RaWebsiteSetup::needsTheme($shop)
+                && !(\App\Support\RaSimpler::on($u) && \App\Services\RaWebsiteSetup::hasWebsite($shop))) return view('ra.website.theme-shop', RaStorefrontThemesController::shopData($r, $shop) + ['first' => true]);
             $steps = \App\Services\RaWebsiteSetup::steps($shop);
             return view('ra.hubs.website_setup', ['steps' => $steps, 'theme' => \App\Services\RaWebsiteSetup::themeFirst() ? \App\Services\RaWebsiteSetup::theme($shop) : null,
                 'themeFirst' => \App\Services\RaWebsiteSetup::themeFirst() && !$u->ra_support_grant_id, 'current' => collect($steps)->firstWhere('status', null)['key'] ?? null,

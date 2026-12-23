@@ -27,6 +27,7 @@
 @if($first)
 <div class="pagehead" data-theme-first><div><span class="eyebrow">Website Management</span><h1>Choose a theme for your website</h1>
 <p class="sub">A theme is how your website looks. Your own logo, prices, stock and branches go into it.{{ $store ? ' Choosing is free: you pay at the last step, when you go live.' : '' }}</p></div></div>
+@if(\App\Support\RaSimpler::on())<p style="margin:0 0 14px"><a href="{{ route('ra.website.settings.branches') }}">Opening hours and branches</a> · <a href="{{ route('ra.website.hub', ['view' => 'all']) }}">All website settings</a></p>@endif
 <ol class="ts-how"><li><b>1. Choose a theme</b> Preview any of them with your own shop first.</li><li><b>2. Follow the steps</b> Add your shop details, prices and web address.</li><li><b>3. Go live</b> {{ $store && !$licence ? 'Pay once and your theme goes on your website.' : 'Put your theme on your website.' }}</li></ol>
 <p class="actions">@if($hasWebsite)<button class="btn light" form="ts-keep">Keep my website as it is</button> @endif<a class="btn light" href="{{ route('ra.website.hub', ['view' => 'all']) }}">All settings</a></p>
 @if($hasWebsite)<form id="ts-keep" method="POST" action="{{ route('ra.website.setup.step', 'design') }}">@csrf<input type="hidden" name="action" value="skip"></form>@endif

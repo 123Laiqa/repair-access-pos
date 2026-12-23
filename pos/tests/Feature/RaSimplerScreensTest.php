@@ -133,6 +133,89 @@ class RaSimplerScreensTest extends TestCase
         $this->actingAs($this->user('technician'))->get('/pos/customers')->assertOk()->assertDontSee('Add customer');
     }
 
+    public function test_setup_list_follows_the_shop_and_skip_is_one_owners(): void
+    {
+        $this->actingAs($this->owner)->get('/pos')->assertOk()->assertSeeInOrder(['Set up your shop', '2 of 4 done', 'Continue: Staff access', 'Repair prices', 'To do']);
+        $this->assertSame(0, DB::table('ra_setup_skips')->count());
+        $m = $this->user('manager');
+        $this->get('/pos')->assertSee('3 of 4 done')->assertSee('Continue: Repair prices');
+        DB::table('ra_branch_user')->where('user_id', $m->id)->delete();
+        $this->get('/pos')->assertSee('1 without a branch')->assertSee('Needs attention');
+        $this->post('/pos/first-setup', ['skip' => 1])->assertRedirect(route('ra.pos').'#start');
+        $this->get('/pos')->assertDontSee('Set up your shop');
+        config(['ra_help_guides.enabled' => true]);
+        $this->get('/pos/help')->assertOk()->assertSee('Resume shop setup')->assertSee('Contact platform support')->assertSee('Transfer stock');
+        $this->post('/pos/first-setup', ['skip' => 0]);
+        $this->get('/pos')->assertSee('Continue: Staff access');
+        $this->actingAs($m)->get('/pos')->assertDontSee('Set up your shop');
+        $this->post('/pos/first-setup', ['skip' => 1])->assertNotFound();
+    }
+
+    public function test_inventory_starts_with_the_list_and_adds_up_both_kinds_of_hold(): void
+    {
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->a->id, 'ra_product_id' => $this->p, 'quantity' => 8, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_stock_request_holds')->insert($this->fill('ra_stock_request_holds', ['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->a->id, 'ra_product_id' => $this->p, 'quantity' => 3, 'status' => 'held', 'expires_at' => now()->addHour()]));
+        $row = 'data-l="On hand">%d</td><td data-l="Reserved">3</td><td data-l="Available">%d</td>';
+        $h = $this->actingAs($this->owner)->get('/pos/inventory?q=cable')->assertOk()->assertSee(sprintf($row, 8, 5), false)
+            ->assertSeeInOrder(['Receive stock', 'Adjust quantity', 'Transfer stock', 'Advanced', 'Stock by branch', 'Adjust quantity', 'Recent stock movements'])->getContent();
+        $this->assertStringContainsString('id="adjust-stock" tabindex="-1"  hidden', $h);
+        $d = ['branch_id' => $this->a->id, 'product_id' => $this->p, 'change' => 2, 'reason' => 'purchase'];
+        $this->post('/pos/inventory/adjust', $d)->assertSessionHasNoErrors();
+        $this->get('/pos/inventory')->assertSee(sprintf($row, 10, 7), false);
+        $this->post('/pos/inventory/adjust', ['change' => -8, 'reason' => 'correction'] + $d)->assertSessionHasErrors();
+        $this->assertSame(1, DB::table('ra_stock_movements')->count());
+        // The branch choice narrows the stock, not the list of products; somebody else's branch is ignored.
+        $this->get('/pos/inventory?branch='.$this->b->id)->assertSee('Cable')->assertSee('Not stocked here')->assertDontSee(sprintf($row, 10, 7), false);
+        $this->actingAs($this->user('manager'))->get('/pos/inventory?branch='.$this->b->id)->assertSee(sprintf($row, 10, 7), false);
+        $this->actingAs($this->user('cashier'))->get('/pos/inventory')->assertForbidden();
+    }
+
+    public function test_channel_prices_say_what_they_follow(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/products')->assertSee('Website: same as retail')->assertSee('App: same as retail');
+        DB::table('ra_products')->where('id', $this->p)->update(['website_price_pence' => 2800]);
+        $this->get('/pos/products')->assertSee('Website £28.00')->assertSee('App: same as website');
+        DB::table('ra_products')->where('id', $this->p)->update(['app_price_pence' => 2600]);
+        $this->get('/pos/products')->assertSee('App £26.00');
+    }
+
+    public function test_trade_marketing_website_help_and_menu_words(): void
+    {
+        DB::table('ra_shops')->where('id', $this->shop)->update(['menu_style' => 'starter_both']);
+        $this->actingAs($this->owner)->get('/pos/menu/trade')->assertOk()->assertSeeInOrder(['Buy wholesale', 'Find a repair provider', 'My trade jobs', 'Incoming stock']);
+        $h = $this->get('/pos/trade/jobs')->assertOk()->assertSee('Nothing is agreed until')->getContent();
+        $this->assertSame(1, preg_match_all('#<a class="btn[^>]*href="'.preg_quote(route('ra.trade.directory')).'"#', $h));
+        $this->get('/pos/menu/marketing')->assertOk();
+        config(['ra_website_setup.enabled' => true]);
+        $h = $this->get('/pos/website-management')->assertOk()->assertSeeInOrder(['Manage website', 'Opening hours', 'Branches', 'Resume setup'])->getContent();
+        $this->assertSame(1, substr_count($h, '<h1'));
+        config(['ra_help_guides.enabled' => true]);
+        $i = collect(RaSearchIndex::for($this->owner));
+        $this->assertSame(route('ra.help'), $i->firstWhere('label', 'Help')['url']);
+        $this->assertSame(route('ra.support'), $i->firstWhere('label', 'Contact platform support')['url']);
+        $this->get('/pos/customers')->assertSee('data-ra-back href="'.route('ra.pos').'"', false);
+        // Every menu word comes out whole.
+        foreach (\App\Services\RaStarterMenus::section($this->owner, 'settings') as $l) $this->assertMatchesRegularExpression('/^[A-Z0-9]/', $l['text']);
+        $this->actingAs($this->user('technician'))->get('/pos/help')->assertOk()->assertSee('Ask your manager')->assertDontSee('Contact platform support');
+    }
+
+    public function test_simple_sign_in_page_has_its_own_switch(): void
+    {
+        $this->get('/login')->assertOk()->assertSee('Welcome back')->assertDontSee('#1561ba');
+        config(['ra_identity.simple_sign_in' => true]);
+        $this->get('/login')->assertSee('<h1>Sign in</h1>', false)->assertSee('#1561ba')->assertSee('Forgot your password?');
+        $h = $this->followingRedirects()->from('/login')->post('/login', ['email' => 'nobody@example.test', 'password' => 'wrong-password-1'])->getContent();
+        $this->assertStringContainsString('signin-error', $h);
+    }
+
+    /** Any other column that must have a value gets a plain one. */
+    private function fill(string $table, array $row): array
+    {
+        foreach (\Illuminate\Support\Facades\Schema::getColumns($table) as $c)
+            if (!isset($row[$c['name']]) && !$c['nullable'] && $c['default'] === null && !$c['auto_increment']) $row[$c['name']] = str_contains($c['type_name'], 'date') || str_contains($c['type_name'], 'time') ? now() : 1;
+        return $row;
+    }
+
     public function test_switch_off_or_another_layout_keeps_the_screens_as_they_were(): void
     {
         foreach (['off', 'layout'] as $why) {
@@ -144,6 +227,10 @@ class RaSimplerScreensTest extends TestCase
             $this->get('/pos/customers')->assertSee('id="add-customer"', false)->assertDontSee('cu-form');
             $this->get('/pos/returns')->assertSee('Return workflow')->assertDontSee('ra-return-queues');
             $this->get('/pos/menu/stock')->assertDontSee('#branch-transfer', false);
+            $this->get('/pos/inventory')->assertSee('Receive or adjust stock')->assertSee('Held for online payment')->assertDontSee('iv-preview');
+            $this->get('/pos/trade/jobs')->assertSee('New Trade Booking');
+            $this->get('/pos/products')->assertDontSee('same as retail');
+            $this->post('/pos/first-setup', ['skip' => 1])->assertNotFound();
         }
     }
 }

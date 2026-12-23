@@ -16,9 +16,10 @@
 @media(max-width:610px){.sx-tasks{grid-template-columns:minmax(0,1fr);gap:10px}.sx-tasks a{min-height:72px;padding:13px 16px}.sx-counts{grid-template-columns:minmax(0,1fr);gap:8px}.sx-counts a{padding:9px 16px}}
 </style>
 <div class="sx-head"><h1>Overview</h1>@if($sxPlace)<span>{{ $sxPlace }}</span>@endif</div>
-@if($sx['tasks'])<nav class="sx-tasks" aria-label="Start a job">@foreach($sx['tasks'] as $t)<a href="{{ $t['url'] }}">{!! $sxIcons[$t['icon']] !!}<span><b>{{ $t['label'] }}</b><small>{{ $t['note'] }}</small></span></a>@endforeach</nav>
+@if($sx['tasks'])<nav class="sx-tasks" id="start" tabindex="-1" aria-label="Start a job">@foreach($sx['tasks'] as $t)<a href="{{ $t['url'] }}">{!! $sxIcons[$t['icon']] !!}<span><b>{{ $t['label'] }}</b><small>{{ $t['note'] }}</small></span></a>@endforeach</nav>
 @else<div class="card"><p>Nothing to start here yet. Ask the shop owner which features your role can use.</p></div>@endif
 @if($sx['counts'])<nav class="sx-counts" aria-label="Repairs that need someone">@foreach($sx['counts'] as $c)<a href="{{ $c['url'] }}"><b>{{ $c['n'] }}</b> {{ $c['label'] }}</a>@endforeach</nav>@endif
 @if($sx['more'])<details class="sx-rest"><summary>More</summary><div>@foreach($sx['more'] as $m)<a class="btn light" href="{{ $m['url'] }}">{{ $m['label'] }}</a>@endforeach</div></details>@endif
+@include('ra.simpler.setup')
 <div id="ra-today"></div>
 @if(isset($today))@include('ra.partials.today_bookings_sales', ['today' => $today])@endif

@@ -262,6 +262,8 @@ class RaOperationsController extends Controller
             ->leftJoin('ra_stocks as s', function($join)use($request,$shopId,$visibleBranchIds){
                 $join->on('s.ra_product_id','=','p.id')->where('s.ra_shop_id','=',$shopId);
                 if($request->user()->ra_role!=='owner')$join->whereIn('s.ra_branch_id',$visibleBranchIds);
+                // One of this person's branches: narrows the stock shown, never the product list.
+                if(\App\Support\RaSimpler::on()&&in_array((int)$request->query('branch'),array_map('intval',$visibleBranchIds),true))$join->where('s.ra_branch_id',(int)$request->query('branch'));
             })
             ->leftJoin('ra_branches as b','b.id','=','s.ra_branch_id')
             ->when(trim((string) $request->query('q')) !== '', fn ($q) => $q->where(fn ($w) => $w->where('p.sku', trim((string) $request->query('q')))

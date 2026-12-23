@@ -87,7 +87,7 @@
 <p><span class="badge">Sample</span> <span class="muted">Made-up examples. Nothing here is posted, and these buttons do nothing.@if($socialOn) To post for real, connect your pages above.@endif</span></p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;opacity:.6;pointer-events:none" aria-hidden="true">
 @foreach(['Facebook' => 'Cracked screen? Most iPhone screens fixed while you wait. Pop in today.', 'Instagram' => 'Before and after: a water-damaged phone back to life this morning.', 'TikTok' => '30 seconds of a battery swap, start to finish.', 'Google Business Profile' => 'Open late on Thursdays. Walk in for a free repair quote.'] as $net => $text)
-<div class="card" style="margin:0"><p><strong>{{ $net }}</strong> <span class="badge">Sample</span></p><p>{{ $text }}</p><p class="muted">Example shop · just now</p><button class="btn light small" type="button" disabled tabindex="-1">Post</button></div>
+<div class="card" style="margin:0"><p><strong>{{ $net }}</strong> <span class="badge">{{ \App\Support\RaSimpler::on() ? 'Sample post · preview only' : 'Sample' }}</span></p><p>{{ $text }}</p><p class="muted">Example shop · just now</p><button class="btn light small" type="button" disabled tabindex="-1">Post</button></div>
 @endforeach
 </div></div>
 @endif

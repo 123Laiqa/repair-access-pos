@@ -35,6 +35,7 @@
 </div>
 @endforeach
 </div>
+@if(\App\Support\RaSimpler::on() && (\App\Services\RaHelpGuides::available() || \App\Support\RaW118ModuleAccess::allows(auth()->user(), 'support')))<a href="{{ \App\Services\RaHelpGuides::available() ? route('ra.help') : route('ra.support') }}" title="Help" class="nav-link {{ request()->routeIs('ra.help*', 'ra.support') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">?</span> Help</a>@endif
 @if($raMenuEdit)
 <style>
 .ra-menu-edit-btn{background:transparent;border:1px solid rgba(127,127,127,.4);color:inherit;border-radius:7px;font-size:11px;padding:2px 7px;cursor:pointer}

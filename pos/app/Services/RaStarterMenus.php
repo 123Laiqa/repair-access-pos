@@ -119,7 +119,8 @@ class RaStarterMenus
                 if (isset($seen[$path])) continue;
                 $seen[$path] = true;
                 $icon = $n->getElementsByTagName('span')->item(0);
-                $text = trim(preg_replace('/\s+/', ' ', str_replace($icon ? $icon->textContent : '', '', $n->textContent)));
+                if ($icon) $icon->parentNode->removeChild($icon); // only the icon itself: "G" must not vanish from "Connect with Google"
+                $text = trim(preg_replace('/\s+/', ' ', $n->textContent));
                 if ($text === '') continue;
                 $out[] = ['group' => $group === '' ? 'Workspace' : $group, 'text' => $text, 'href' => $href, 'path' => $path];
             }

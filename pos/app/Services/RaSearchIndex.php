@@ -335,6 +335,10 @@ final class RaSearchIndex
             if (isset($out[$path])) $out[$path]['words'] = trim($out[$path]['words'].' '.$label.' '.$words);
             else $out[$path] = self::item($label, route($name), $where, $words);
         }
+        if (\App\Support\RaSimpler::on($user)) {
+            if (RaHelpGuides::available() && RaHelpGuides::canRead($user)) $out['help'] = self::item('Help', route('ra.help'), 'Help for staff', 'staff help guides how to');
+            if (\App\Support\RaW118ModuleAccess::allows($user, 'support')) $out['support'] = self::item('Contact platform support', route('ra.support'), 'Help for staff', 'staff help ask repair access problem');
+        }
         if (\App\Support\RaSimpler::on($user) && in_array($user->ra_role, self::OM, true) && ($features['retail-stock']['enabled'] ?? false))
             $out['transfer'] = self::item('Transfer stock', route('ra.stock.index').'#branch-transfer', 'Stock', 'branch transfer stock transfer move stock between branches');
         if (RaPlugins::on($user)) {
