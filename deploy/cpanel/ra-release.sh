@@ -34,6 +34,7 @@
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
+#   capacitycheck read-only: sizes and limits of our own hosting, before any move
 #   testshopcheck / testshopon / testshopoff  see, turn on, or turn off the newest features for the one test shop
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   ownergrants / ownergrantsapply  preview or give what the owner approved in ~/ra-release-control/owner-grants
@@ -546,6 +547,12 @@ testshopcheck|testshopon|testshopoff)
   # New features on or off for the one test shop, which the script itself names. testshopcheck saves nothing.
   case "$ACTION" in testshopon) OPT=apply;; testshopoff) OPT=undo;; *) OPT=;; esac
   "$PHP" "$ROOT/deploy/cpanel/test-shop-switches.php" "$L" $OPT 2>&1 | tail -20
+  ;;
+
+capacitycheck)
+  # Read-only: sizes and limits for our own two domains, before any move.
+  "$PHP" "$ROOT/deploy/cpanel/capacity-check.php" "$L" 2>&1 | tail -30
+  for d in repair-access soft-access-crm public_html mail backups ra-backups; do [ -d "$H/$d" ] && echo "folder | $d | $(du -sm "$H/$d" 2>/dev/null | cut -f1) MB | $(find "$H/$d" 2>/dev/null | wc -l) files"; done
   ;;
 
 accountcheck)
