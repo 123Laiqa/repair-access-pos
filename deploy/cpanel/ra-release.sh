@@ -35,6 +35,7 @@
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   ownergrants / ownergrantsapply  preview or give what the owner approved in ~/ra-release-control/owner-grants
+#   packcopies  pack older rollback copies into one verified archive each (the hosting limits the number of files)
 #   salessite  put the current shop website price, or Free, on the public sales pages (needs RA_SALES_SITE_PRICE)
 #   walletcheck read-only: does each shop's website take cards, and are Apple Pay and Google Pay on in its Stripe account
 #   emaildesigncheck read-only: every email template rendered in every design for each shop (counts only, nothing sent)
@@ -131,6 +132,25 @@ ai_require() { # keep the live-only Ollama agent routes loaded
   grep -q "ra_ai_agents.php" "$1/routes/web.php" && echo "ai_agents require present" || {
     sed -i "0,\|require __DIR__.'/repair_access.php';|s||require __DIR__.'/repair_access.php';\nrequire __DIR__.'/ra_ai_agents.php';|" "$1/routes/web.php"
     echo "ai_agents require reinserted"; }
+}
+
+# Older rollback copies (~/ra-prerelease-<time>, made by "release" below) are packed into one archive each, because the
+# hosting limits the number of files. A loose copy goes only after its archive compares equal; the newest 5 stay loose.
+# To use a packed one: tar -xzf ~/backups/prerelease/<name>.tar.gz -C ~
+pack_copies() {
+  local d n t done=0 dest="$H/backups/prerelease"
+  mkdir -p "$dest" && chmod 700 "$dest" || return 1
+  for d in $(ls -1 "$H" | grep -E '^ra-prerelease-[0-9]{8}-[0-9]{6}$' | sort | head -n -5); do
+    [ "$done" -ge "$1" ] && break
+    for n in "$d" "$d-public"; do
+      [ -d "$H/$n" ] && [ ! -L "$H/$n" ] || continue
+      t=$dest/$n.tar.gz
+      (umask 077; tar -czf "$t.part" -C "$H" "$n") && tar -dzf "$t.part" -C "$H" >/dev/null && mv "$t.part" "$t" \
+        || { rm -f "$t.part"; echo "NOT PACKED (copy kept): $n"; continue; }
+      rm -rf "${H:?}/$n"; done=$((done+1))
+    done
+  done
+  echo "rollback copies: packed $done now, $(ls -1 "$H" | grep -cE '^ra-prerelease-[0-9]{8}-[0-9]{6}$') loose, $(ls -1 "$dest" | grep -c 'tar.gz$') archives ($(du -sh "$dest" | cut -f1))"
 }
 
 case "$ACTION" in
@@ -260,6 +280,11 @@ release)
   # Lets Super Admin publish a POS version only once the server runs its revision (Update POS, 18 Dec brief).
   printf '{"rev":"%s","released_at":"%s"}\n' "$(git -C "$ROOT" rev-parse HEAD)" "$(date -u '+%FT%TZ')" > "$L/storage/app/ra-release.json"
   echo "RELEASE=ok $(git -C "$ROOT" rev-parse HEAD)"
+  pack_copies 4 || true
+  ;;
+
+packcopies)
+  pack_copies "$(tr -dc 0-9 < "$CTL/pack-max" 2>/dev/null | grep . || echo 5)"
   ;;
 
 menulist)
