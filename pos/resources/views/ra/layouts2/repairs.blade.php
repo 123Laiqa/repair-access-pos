@@ -49,8 +49,8 @@
 <a class="l2-job {{ $panel && $job && $job['r']->id === $r->id ? 'on' : '' }}" href="{{ $open($r) }}" style="--d:{{ $P::colour($r->status) }}"><i aria-hidden="true">{{ mb_strtoupper(mb_substr($r->customer_name, 0, 1)) }}</i><span class="m"><span><b>{{ $r->device_brand }} {{ $r->device_model }}</b> · {{ \Illuminate\Support\Str::limit($r->fault, 50) }}</span><small>{{ $r->customer_name }} · #{{ $r->id }} · {{ $r->stage_name }}</small></span><span class="r"><span @class(['l2-late' => $late])>{{ $due }}</span><b>{{ $money($r->quote_pence) }}</b></span></a>
 @empty<p class="l2-none">No repairs here. <a href="{{ route('ra.repairs') }}">Show open repairs</a></p>@endforelse</div>
 @else
-<div class="table-wrap"><table class="l2-table {{ $view === 'dense' ? 'dense' : '' }}"><thead><tr>@foreach($cols as $c)<th @class(['n' => $c === 'price'])>{{ $P::COLUMNS[$c] }}</th>@endforeach</tr></thead><tbody>
-@forelse($repairs as $r)<tr data-href="{{ $open($r) }}" @class(['on' => $panel && $job && $job['r']->id === $r->id])>@foreach($cols as $c)<td @class(['n' => $c === 'price'])>{!! $cell($r, $c) !!}</td>@endforeach</tr>
+<div class="table-wrap"><table class="l2-table {{ $view === 'dense' ? 'dense' : '' }}"><thead><tr>@foreach($cols as $c)<th @class(['c-'.$c, 'n' => $c === 'price'])>{{ $P::COLUMNS[$c] }}</th>@endforeach</tr></thead><tbody>
+@forelse($repairs as $r)<tr data-href="{{ $open($r) }}" @class(['on' => $panel && $job && $job['r']->id === $r->id])>@foreach($cols as $c)<td @class(['c-'.$c, 'n' => $c === 'price'])>{!! $cell($r, $c) !!}</td>@endforeach</tr>
 @empty<tr><td colspan="{{ count($cols) }}" class="empty">No repairs here. <a href="{{ route('ra.repairs') }}">Show open repairs</a></td></tr>@endforelse</tbody></table></div>
 @endif
 @unless(in_array($view, ['board', 'grouped'], true))<div class="pagination">{{ $repairs->links() }}</div>@endunless
