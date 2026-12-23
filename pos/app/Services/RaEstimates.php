@@ -21,7 +21,7 @@ final class RaEstimates
 
     public static function sources(): array
     {
-        return RaCustomerRecords::STAFF_SOURCES + ['website' => 'Website'];
+        return \App\Services\Customers\RaCustomerSources::choices() + ['website' => 'Website'];
     }
 
     public static function today(): string

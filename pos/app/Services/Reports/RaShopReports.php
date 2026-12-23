@@ -320,7 +320,7 @@ final class RaShopReports
         $sales = $by($this->sales($shop, $from, $to, $branches)->join('ra_customers as c', 'c.id', '=', 's.ra_customer_id'), 'COUNT(DISTINCT c.id) n, COALESCE(SUM(s.total_pence),0) p')->map(fn ($g) => (object) ['n' => $g->sum('n'), 'p' => $g->sum('p')]);
         $rep = $by($this->during($this->scope(DB::table('ra_repairs as r')->join('ra_customers as c', 'c.id', '=', 'r.ra_customer_id'), 'r', $shop, $branches), 'r.created_at', $from, $to), 'COUNT(*) n')->map->sum('n');
         $rows = [];
-        foreach ($new->keys()->concat($sales->keys())->concat($rep->keys())->unique() as $k) $rows[] = [$k === '-' ? 'Not recorded' : RaCustomerRecords::sourceLabel($k), (int) ($new[$k] ?? 0), (int) ($sales[$k]->n ?? 0), (int) ($sales[$k]->p ?? 0), (int) ($rep[$k] ?? 0)];
+        foreach ($new->keys()->concat($sales->keys())->concat($rep->keys())->unique() as $k) $rows[] = [$k === '-' ? 'Not recorded' : RaCustomerRecords::sourceLabel($k, $shop), (int) ($new[$k] ?? 0), (int) ($sales[$k]->n ?? 0), (int) ($sales[$k]->p ?? 0), (int) ($rep[$k] ?? 0)];
         usort($rows, fn ($a, $b) => [$b[3], $b[1]] <=> [$a[3], $a[1]]);
         return ['columns' => [['Heard about you from', 'text'], ['New customers', 'int'], ['Customers who bought', 'int'], ['Their sales', 'money'], ['Repairs booked', 'int']], 'rows' => $rows, 'total' => self::sum($rows, 'Total', [1, 2, 3, 4]),
             'notes' => ['Set this on each customer record. New customers are counted for the whole shop. Sales include VAT and leave out walk-in sales with no customer.']];

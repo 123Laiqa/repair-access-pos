@@ -2,6 +2,8 @@
             <div class="nav-label">Workspace</div>
             @if(auth()->user()->ra_role === 'super_admin')
                 <a href="{{ route('ra.admin') }}" class="nav-link {{ request()->routeIs('ra.admin') ? 'active' : '' }}"><span class="nav-icon">◫</span> Overview & Shops</a>
+                <a href="{{ route('ra.admin.all-pages') }}" class="nav-link {{ request()->routeIs('ra.admin.all-pages') ? 'active' : '' }}"><span class="nav-icon">≡</span> All pages</a>
+                <a href="{{ route('ra.admin.activity') }}" class="nav-link {{ request()->routeIs('ra.admin.activity') ? 'active' : '' }}"><span class="nav-icon">◷</span> Activity log</a>
                     <a href="{{ route('ra.master.manage') }}" class="nav-link {{ request()->routeIs('ra.master.manage') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">▦</span> Catalogue</a>
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.keep-free') && \Illuminate\Support\Facades\Schema::hasTable('ra_platform_flags'))<a href="{{ route('ra.admin.keep-free') }}" class="nav-link {{ request()->routeIs('ra.admin.keep-free*') ? 'active' : '' }}"><span class="nav-icon">£</span> Keep it free: {{ \App\Services\RaKeepFree::on() ? 'ON' : 'off' }}</a>@endif
                     @if(\Illuminate\Support\Facades\Route::has('ra.admin.billing'))<a href="{{ route('ra.admin.billing') }}" class="nav-link {{ request()->routeIs('ra.admin.billing*') ? 'active' : '' }}"><span class="nav-icon">£</span> Commissions &amp; billing</a>@endif
@@ -417,6 +419,7 @@
             @if(\App\Services\Reports\RaShopReports::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.reports.all') }}" class="nav-link {{ request()->routeIs('ra.reports.all','ra.reports.view') ? 'active' : '' }}"><span class="nav-icon">▦</span> All reports</a>@endif
             @if(\App\Services\Reports\RaExpenses::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.expenses') }}" class="nav-link {{ request()->routeIs('ra.expenses*') ? 'active' : '' }}"><span class="nav-icon">£</span> Expenses</a>@endif
             @endif
+            @if(auth()->user()->ra_shop_id && auth()->user()->ra_role !== 'super_admin' && \App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'all-pages'))<a href="{{ route('ra.all-pages') }}" class="nav-link {{ request()->routeIs('ra.all-pages') ? 'active' : '' }}"><span class="nav-icon">≡</span> All pages</a>@endif
             @if(\App\Services\RaStaffHours::available(auth()->user()))<a href="{{ route('ra.hours') }}" class="nav-link {{ request()->routeIs('ra.hours*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Staff hours</a>@endif
             @include('ra.features.nav')
             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && \App\Services\RaStarterMenus::available() && \App\Services\RaStarterMenus::style((int) auth()->user()->ra_shop_id) === 'full')

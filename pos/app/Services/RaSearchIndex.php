@@ -46,6 +46,38 @@ final class RaSearchIndex
         'ra.admin.customer_app' => ['Customer app', 'mobile'],
         'ra.admin.company' => ['Company details', ''],
         'ra.admin.ai-agents' => ['AI agents', ''],
+        'ra.admin.all-pages' => ['All pages', 'list every page menu'],
+        'ra.admin.activity' => ['Activity log', 'audit who changed what history'],
+        'ra.admin.agent-pro' => ['Repair Agent Pro', 'app subscriptions'],
+        'ra.admin.keep-free' => ['Keep it free', 'free mode charges'],
+        'ra.admin.frontend' => ['Shop POS addresses', 'domains'],
+        'ra.admin.growth' => ['Growth Centre offers', ''],
+        'ra.admin.marketing' => ['Marketing Studio prices', ''],
+        'ra.admin.marketing.plans' => ['Marketing plans', 'prices packages'],
+        'ra.admin.page_help' => ['Social page help requests', 'facebook instagram google tiktok'],
+        'ra.admin.stock-preview' => ['Stock preview', ''],
+        'ra.admin.financial_test' => ['Money test applications', 'financial'],
+        'ra.admin.billing.offline' => ['Paid offline', 'bank transfer cash billing'],
+        'ra.admin.billing.delivery' => ['Billing email delivery', 'invoices sent'],
+        'ra.support_chat.index' => ['Website support chats', 'messages'],
+        'ra.help.admin' => ['Help guides', 'articles write'],
+        'ra.trade-invite-terms.index' => ['Invited shop pricing', 'trade'],
+        'ra.reference-prices' => ['Reference prices', 'catalogue guide price'],
+        'ra.price-drafts' => ['Price drafts', 'catalogue price review'],
+        'ra.stock-drafts' => ['Stock drafts', 'catalogue stock review'],
+        'ra.trade.admin' => ['Trade provider approvals', ''],
+        'ra.trade.admin.jobs' => ['Trade job oversight', ''],
+        'ra.trade.finance.ledger' => ['Trade payment ledger', 'finance'],
+        'ra.trade.finance.rates' => ['Trade commission settings', 'finance percent'],
+        'ra.trade.finance.preview' => ['Trade invoice previews', 'finance'],
+        'ra.trade.finance.drafts' => ['Trade invoice drafts', 'finance'],
+        'ra.trade.finance.issuers' => ['Trade invoice issuer details', 'finance company vat'],
+        'ra.wholesale.admin' => ['Wholesale applications', 'marketplace approve'],
+        'ra.wholesale.images.review' => ['Wholesale image review', 'marketplace photos approve'],
+        'ra.wholesale.catalogue.review' => ['Wholesale product review', 'marketplace approve'],
+        'ra.wholesale.tiers.review' => ['Wholesale price reviews', 'marketplace tiers'],
+        'ra.wholesale.orders.admin' => ['Wholesale orders', 'marketplace'],
+        'ra.wholesale.disputes.admin' => ['Wholesale disputes', 'marketplace'],
         'ra.features.admin' => ['Manage features (all shops)', 'switches modules'],
         'ra.w128.apis.index' => ['Website APIs', 'api keys'],
         'ra.master.manage' => ['Master catalogue & gallery', 'devices models brands'],
@@ -84,6 +116,11 @@ final class RaSearchIndex
         'ra.estimates.new' => ['New estimate', 'Sales', 'create quote quotation', ['owner', 'manager', 'cashier']],
         'ra.leads' => ['Leads', 'Sales', 'enquiry inquiry follow up call back prospects', ['owner', 'manager', 'cashier']],
         'ra.shop-rules' => ['Shop rules', 'Staff', 'two-step sign-in 2fa rule repair deposit bench fee', ['owner']],
+        'ra.all-pages' => ['All pages', 'Settings', 'list every page menu site map', ['owner', 'manager', 'cashier', 'technician']],
+        'ra.customer-sources' => ['How customers find you', 'Customers', 'source found us heard referral advert walk-in list', self::OM],
+        'ra.credit-accounts.index' => ['Credit accounts', 'Customers', 'pay later on account trade credit terms limit', ['owner', 'manager', 'cashier']],
+        'ra.credit-accounts.aged' => ['Aged debt', 'Customers', 'who owes money overdue credit accounts report', self::OM],
+        'ra.credit-accounts.ledger' => ['Credit ledger', 'Customers', 'credit accounts history report', self::OM],
         'ra.staff-roles' => ['Staff roles', 'Staff', 'permissions custom role access limit staff', ['owner']],
         'ra.my.profile' => ['My profile', 'Your account', 'change my name phone', ['owner', 'manager', 'cashier', 'technician']],
         'ra.my.commission' => ['My commission', 'Your account', 'earnings commission pay', ['owner', 'manager', 'cashier', 'technician']],
@@ -226,6 +263,7 @@ final class RaSearchIndex
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
         'ra.customer-groups' => 'customer-groups', 'ra.payment-methods' => 'invoice-tools', 'ra.store-credit' => 'store-credit', 'ra.repeat-bills' => 'repeat-bills',
+        'ra.all-pages' => 'all-pages', 'ra.customer-sources' => 'all-pages', 'ra.credit-accounts.index' => 'trade-credit', 'ra.credit-accounts.aged' => 'trade-credit', 'ra.credit-accounts.ledger' => 'trade-credit',
         'ra.shop-rules' => 'account-tools', 'ra.staff-roles' => 'staff-roles', 'ra.my.profile' => 'account-tools', 'ra.my.commission' => 'staff-commissions',
         'ra.stock-tools.adjust' => 'stock-tools', 'ra.stock-tools.changes' => 'stock-tools', 'ra.stock-tools.places' => 'stock-tools', 'ra.stock-tools.batches' => 'stock-tools',
         'ra.till-care' => 'till-care', 'ra.till-care.warranty' => 'till-care', 'ra.till-care.pin' => 'till-care', 'ra.buying.low' => 'buying-tools', 'ra.buying.suppliers' => 'buying-tools', 'ra.buying.returns' => 'buying-tools', 'ra.estimates' => 'estimates', 'ra.estimates.new' => 'estimates', 'ra.leads' => 'estimates', 'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
@@ -247,6 +285,8 @@ final class RaSearchIndex
         return (bool) match ($route) {
             'ra.repair-grid' => config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote'),
             'ra.stock-wizard' => config('ra_pos_tools.stock_wizard'),
+            'ra.customer-sources' => RaCustomerRecords::sourcesAvailable(),
+            'ra.credit-accounts.index', 'ra.credit-accounts.aged', 'ra.credit-accounts.ledger' => app(RaTradeCredit::class)->enabled((int) $u->ra_shop_id),
             'ra.my.commission' => \App\Services\Staff\RaAccountTools::on($u),
             'ra.refurb.index', 'ra.stock-tools.batches' => RaRefurb::available(),
             'ra.stocktake.index' => RaStocktake::available(),
@@ -317,9 +357,55 @@ final class RaSearchIndex
         return array_values(array_filter($seen, fn ($i) => !\App\Services\Staff\RaStaffRoles::blocks($user, (string) parse_url($i['url'], PHP_URL_PATH))));
     }
 
+    /** Pages only (no plugins, apps or guides), by area, for the All pages screen. */
+    public static function pages($user, ?string $except = null): \Illuminate\Support\Collection
+    {
+        $seen = [];
+        return collect(self::for($user))->filter(function ($i) use (&$seen, $except) {
+            if ($i['state'] !== null || $i['where'] === 'Help guide' || str_starts_with($i['where'], 'Plugin,') || str_starts_with($i['where'], 'App,')) return false;
+            $path = parse_url($i['url'], PHP_URL_PATH);
+            if ($path === $except || isset($seen[$i['url']])) return false;
+            return $seen[$i['url']] = true;
+        })->sortBy(fn ($i) => mb_strtolower($i['label']))->groupBy(fn ($i) => $i['where'] === 'Catalogue' ? 'Catalogue Management' : $i['where'])->sortKeys(SORT_NATURAL | SORT_FLAG_CASE);
+    }
+
     private static function item(string $label, string $url, string $where, string $words = '', ?string $state = null): array
     {
         return compact('label', 'url', 'where', 'words', 'state');
+    }
+
+    /** Super Admin pages whose own switch is off answer "not found", so they are left out. */
+    private static function adminOpen(string $route): bool
+    {
+        return (bool) match ($route) {
+            'ra.admin.platform-accounts' => RaPlatformAccounts::available(),
+            'ra.admin.billing.delivery' => RaShopDelivery::adminVisible(),
+            'ra.admin.browser_assist' => RaBrowserAssist::available(),
+            'ra.admin.customer_app' => RaCustomerMarket::enabled(),
+            'ra.admin.direct-debit' => RaDirectDebit::enabled(),
+            'ra.admin.email-designs' => Email\RaEmailDesigns::enabled(),
+            'ra.admin.google-drive' => RaGoogleDrive::available(),
+            'ra.help.admin' => RaHelpGuides::available(),
+            'ra.admin.image-storage' => RaProductImages::available(),
+            'ra.trade-invite-terms.index' => RaTradeInvites::enabled() && RaTradeInviteTerms::available(),
+            'ra.admin.live_support' => RaLiveSupport::enabled(),
+            'ra.admin.marketing' => RaMarketing::enabled(),
+            'ra.admin.marketing.plans' => RaMarketingPlans::plansOn(),
+            'ra.price-drafts', 'ra.admin.stock-preview' => RaPriceDrafts::enabled(),
+            'ra.reference-prices' => DevicePricing\RaReferencePrices::enabled(),
+            'ra.stock-drafts' => RaStockDrafts::enabled(),
+            'ra.admin.pos-releases' => RaPosUpdates::available(),
+            'ra.admin.agent-pro' => AgentPro\AgentProSettings::ready(),
+            'ra.admin.research' => RaResearch::available(),
+            'ra.admin.moves' => RaShopMove::enabled(),
+            'ra.admin.sms' => RaSms::available(),
+            'ra.admin.page_help' => RaPageHelp::enabled(),
+            'ra.admin.theme-catalogue' => RaThemeShop::enabled(),
+            'ra.admin.wallet' => RaWallet::invitesOn() || RaWallet::walletOn(),
+            'ra.support_chat.index' => RaSupportChat::enabled(),
+            'ra.admin.financial_test' => false, // needs the old money-test copy's own database
+            default => true,
+        };
     }
 
     private static function admin(): array
@@ -331,7 +417,7 @@ final class RaSearchIndex
                 && !preg_match('/callback|connect|frame|token|download|export/', $name)) $names[] = $name;
         }
         foreach (array_unique($names) as $name) {
-            if (!Route::has($name)) continue;
+            if (!Route::has($name) || !self::adminOpen($name)) continue;
             [$label, $words] = self::ADMIN[$name] ?? [ucfirst(str_replace(['-', '_', '.'], ' ', substr($name, 9))), ''];
             $out[] = self::item($label, route($name), 'Super Admin', $words);
         }
