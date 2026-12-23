@@ -34,6 +34,7 @@
 #   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
+#   ownergrants / ownergrantsapply  preview or give what the owner approved in ~/ra-release-control/owner-grants
 #   walletcheck read-only: does each shop's website take cards, and are Apple Pay and Google Pay on in its Stripe account
 #   emaildesigncheck read-only: every email template rendered in every design for each shop (counts only, nothing sent)
 #   formcheck read-only: which cPanel account holds the domain in control file formcheck-domain, and where its forms send
@@ -506,6 +507,11 @@ aichatburnley)
 freelicences|freelicencesapply)
   # Owner, 22 Dec: shops already on the hosting get the website licence free. Shop links are in the private control file.
   "$PHP" "$ROOT/deploy/cpanel/free-licences.php" "$L" "$CTL/free-licence-links" "$([ "$ACTION" = freelicencesapply ] && echo apply)" 2>&1 | tail -120
+  ;;
+
+ownergrants|ownergrantsapply)
+  # Free website licence or Repair Agent Pro tier for the shops in the private control file. Preview unless "apply".
+  "$PHP" "$ROOT/deploy/cpanel/owner-grants.php" "$L" "$CTL/owner-grants" "$([ "$ACTION" = ownergrantsapply ] && echo apply)" 2>&1 | tail -40
   ;;
 
 accountcheck)
