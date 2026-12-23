@@ -449,4 +449,28 @@ class RaThemeStoreTest extends TestCase
         DB::table('ra_hosting_setups')->insert($setup($this->other, 'verified'));
         $this->assertNull(RaThemeStore::licence($this->other));   // one address, one shop
     }
+
+    public function test_free_mode_gives_every_shop_a_licence_it_keeps_and_later_shops_pay(): void
+    {
+        $quote = fn (int $shop) => RaThemeStore::quote($shop, $this->t('bright-repair'))['total'];
+        $url = '/admin/theme-licences/free-mode';
+        $this->actingAs($this->owner)->post($url, ['on' => 1])->assertForbidden();
+        $this->assertSame(85000, $quote($this->shop));
+        $this->actingAs($this->admin)->get('/admin/theme-catalogue')->assertOk()->assertSee('Turn free mode on');
+        $this->post($url, ['on' => 1])->assertSessionHasNoErrors();
+        $this->post($url, ['on' => 1]);
+        $this->assertSame(1, DB::table('ra_free_mode_periods')->count());
+        $this->get('/admin/theme-catalogue')->assertSee('Turn free mode off');
+        $this->travel(1)->minutes();
+        $new = DB::table('ra_shops')->insertGetId(['name' => 'New', 'slug' => 'new-one', 'contact_email' => 'n@example.test', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(0, $quote($this->shop));
+        RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');
+        $this->assertSame(5000, RaThemeStore::quote($this->shop, $this->t('gold-trade'))['total']);
+        $this->travel(1)->minutes();
+        $this->post($url, ['on' => 0])->assertSessionHasNoErrors();
+        $this->travel(1)->minutes();
+        $late = DB::table('ra_shops')->insertGetId(['name' => 'Late', 'slug' => 'late-one', 'contact_email' => 'l@example.test', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame([0, 0, 0, 85000], array_map($quote, [$this->shop, $new, $this->other, $late]));   // $new and $other had not opened the store before
+        $this->assertSame(1, DB::table('ra_website_licences')->where('ra_shop_id', $new)->count());
+    }
 }

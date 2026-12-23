@@ -45,6 +45,7 @@ final class RaThemeCatalogueController extends Controller
             'orders' => $store ? DB::table('ra_theme_orders as o')->join('ra_shops as s', 's.id', '=', 'o.ra_shop_id')->orderByDesc('o.id')->limit(50)
                 ->get(['o.*', 's.name as shop_name']) : collect(),
             'shops' => $store ? DB::table('ra_shops')->where('status', 'approved')->orderBy('name')->get(['id', 'name']) : collect(),
+            'freeMode' => $store && \App\Services\RaFreeLicences::modeReady() ? \App\Services\RaFreeLicences::freeMode() : null,
             'galleryRoles' => $admin && Schema::hasTable('ra_theme_gallery_roles') ? DB::table('ra_theme_gallery_roles as g')->join('users as u', 'u.id', '=', 'g.user_id')
                 ->get(['g.*', 'u.name', 'u.email']) : collect(),
             'history' => RaThemeGallery::history(), 'check' => session('theme_check')]);
@@ -84,6 +85,16 @@ final class RaThemeCatalogueController extends Controller
         $d = $r->validate(['shop' => 'required|integer', 'note' => 'required|string|max:300']);
         $added = RaThemeStore::grant((int) $d['shop'], $u->id, $d['note']);
         return back()->with('message', $added ? 'Website licence granted. The shop will not be charged £'.number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2).'.' : 'That shop already has a website licence.');
+    }
+
+    /** New shops get the website licence free while this is on. */
+    public function freeMode(Request $r)
+    {
+        $u = $this->admin($r);
+        abort_unless(RaThemeStore::enabled() && \App\Services\RaFreeLicences::modeReady(), 404);
+        $d = $r->validate(['on' => 'required|boolean']);
+        \App\Services\RaFreeLicences::setFreeMode((bool) $d['on'], (int) $u->id);
+        return back()->with('message', $d['on'] ? 'Free mode is on. Every shop gets the website licence free.' : 'Free mode is off. Shops you already have keep their free licence. New shops pay.');
     }
 
     public function refund(Request $r, int $order)

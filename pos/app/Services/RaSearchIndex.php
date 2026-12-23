@@ -42,7 +42,7 @@ final class RaSearchIndex
         'ra.admin.sms' => ['SMS', 'text messages'],
         'ra.admin.wallet' => ['Wallet', 'credit'],
         'ra.admin.store' => ['Online platforms', 'marketplaces'],
-        'ra.admin.theme-catalogue' => ['Theme catalogue', 'themes designs store'],
+        'ra.admin.theme-catalogue' => ['Theme catalogue', 'themes designs store free mode licence'],
         'ra.admin.customer_app' => ['Customer app', 'mobile'],
         'ra.admin.company' => ['Company details', ''],
         'ra.admin.ai-agents' => ['AI agents', ''],

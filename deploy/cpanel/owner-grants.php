@@ -1,6 +1,6 @@
 <?php
 // Owner-approved grants, one per line in a private control file: "licence=<shop id>" (free website licence) or
-// "agentpro=<shop id>|<tier>". Usage: owner-grants.php <app folder> <file> [apply]. Without "apply" nothing is saved.
+// "agentpro=<shop id>|<tier>", or "freemode=on|off". Usage: owner-grants.php <app folder> <file> [apply]. Without "apply" nothing is saved.
 if (PHP_SAPI !== 'cli' || empty($argv[2])) exit("usage: owner-grants.php <app folder> <file> [apply]\n");
 require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php';
@@ -15,6 +15,10 @@ $t = ['created_at' => now(), 'updated_at' => now()];
 DB::beginTransaction();
 try {
     foreach ($lines as $line) {
+        if (preg_match('/^freemode=(on|off)$/', $line, $f)) {
+            echo 'free mode '.$f[1].': '.(App\Services\RaFreeLicences::setFreeMode($f[1] === 'on', null) ? 'changed' : 'already '.$f[1])."\n";
+            continue;
+        }
         if (!preg_match('/^(licence|agentpro)=(\d+)(?:\|([a-z_]+))?$/', $line, $m)) throw new RuntimeException('a line was not understood');
         [$id, $tier] = [(int) $m[2], $m[3] ?? null];
         $name = DB::table('ra_shops')->where('id', $id)->where('status', 'approved')->value('name') ?? throw new RuntimeException("shop $id not found or not approved");
