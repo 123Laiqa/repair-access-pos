@@ -377,3 +377,9 @@ Artisan::command('ra:website-wallets-refresh', function () {
     }
 })->purpose('Copy each shop\'s Stripe payment methods into its website wallet choice');
 if (config('ra_stripe.website_wallets')) \Illuminate\Support\Facades\Schedule::command('ra:website-wallets-refresh')->dailyAt('04:17')->withoutOverlapping(30);
+
+// Public sales website price (23 Dec 2026): also hourly, in case the pages were uploaded again.
+Artisan::command('ra:sales-site', function () {
+    foreach (\App\Services\RaSalesSite::sync() ?: ['sales site' => 'switched off or not found'] as $f => $r) $this->line("$f: $r");
+})->purpose('Put the shop website price, or Free, on the public sales pages');
+if (config('ra_trial.sales_site_price')) \Illuminate\Support\Facades\Schedule::command('ra:sales-site')->hourlyAt(23)->withoutOverlapping(30);

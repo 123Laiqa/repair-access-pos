@@ -31,6 +31,7 @@ class RaCommercialSettingsController extends Controller
     {
         $u = $this->admin($r);
         $n = C::save($r->except('_token'), $u->id);
+        \App\Services\RaSalesSite::sync();
         return back()->with('status', $n ? "Saved. $n figure" . ($n > 1 ? 's' : '') . ' changed.' : 'Nothing changed.');
     }
 }
