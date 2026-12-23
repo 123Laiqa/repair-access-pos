@@ -1015,3 +1015,11 @@ customers). Rollback: switches off (`switchesundo`).
 - Yes, in writing: wallet switches live for all shops; theme-first Website Management for all shops (theme payments stay closed); Repair Agent Pro for one shop with paid AI off;
   a free website licence for the trade shop; a sample shop and sign-in for Google's app reviewer.
 - New release action `ownergrants` (preview) / `ownergrantsapply`: reads shop ids from the private control file, writes the audit log, all or nothing.
+
+## 23 Dec 2026: free mode for website licences
+
+- Owner: new shops get the licence free while free mode is on in Super Admin; shops already saved always keep it.
+- Super Admin > Theme catalogue has a **Free mode** card. While on, every shop gets the website licence free. After it is turned off, any shop that had joined by then still gets it, even if it never opened its website pages; later shops pay.
+- Website licence only: premium designs, POS plans and all prices are unchanged. Every change is in the audit log.
+- Tests: new case in `RaThemeStoreTest`, full suite, browser run of the card. `ownergrants` accepts `freemode=on|off`.
+- Migration `2026_12_23_050000_create_ra_free_mode_periods` only adds a table. Rollback: turn free mode off, or revert.
