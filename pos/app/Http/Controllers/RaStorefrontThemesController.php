@@ -6,6 +6,7 @@ use App\Services\RaStorefrontThemes;
 use App\Services\RaThemeShop;
 use App\Services\RaThemeStore;
 use App\Services\RaThemeGoLive;
+use App\Services\RaWebsiteLive;
 use App\Services\RaWebsiteSettings;
 use App\Services\RaWebsiteSetup;
 use App\Services\StorefrontCatalogue;
@@ -50,7 +51,7 @@ final class RaStorefrontThemesController extends Controller
             'store' => RaThemeStore::enabled(), 'prices' => RaThemeStore::enabled() ? RaThemeStore::prices() : [],
             'licence' => RaThemeStore::enabled() ? RaThemeStore::licence($shop) : null,
             'site' => RaThemeStore::enabled() ? DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->first() : null,
-            'golive' => RaThemeGoLive::enabled(), 'pick' => RaWebsiteSetup::choosing($shop), 'hasWebsite' => RaWebsiteSetup::hasWebsite($shop)];
+            'golive' => RaThemeGoLive::enabled() || RaWebsiteLive::enabled(), 'self' => RaWebsiteLive::enabled(), 'pick' => RaWebsiteSetup::choosing($shop), 'hasWebsite' => RaWebsiteSetup::hasWebsite($shop)];
     }
 
     public function index(Request $r)
@@ -154,6 +155,7 @@ final class RaStorefrontThemesController extends Controller
     {
         $u = $this->owner($r);
         abort_unless(RaStorefrontThemes::publishEnabled(), 404);
+        if (RaWebsiteLive::enabled()) return redirect()->route('ra.website.themes.golive');
         $c = RaStorefrontThemes::choice((int) $u->ra_shop_id);
         abort_unless($c && $c->draft_theme, 409, 'Choose a theme first.');
         abort_if(RaWebsiteSetup::choosing((int) $u->ra_shop_id), 409, 'Go live from the last step in Website Management.');
@@ -169,6 +171,7 @@ final class RaStorefrontThemesController extends Controller
     {
         $u = $this->owner($r);
         abort_unless(RaStorefrontThemes::publishEnabled(), 404);
+        if (RaWebsiteLive::enabled()) return redirect()->route('ra.website.themes.golive');
         DB::table('ra_shop_themes')->where('ra_shop_id', $u->ra_shop_id)->update(['published_theme' => null, 'published_version' => null,
             'published_at' => null, 'published_by' => null, 'updated_at' => now()]);
         $this->audit($u, 'themes.unpublished', []);
@@ -203,6 +206,7 @@ final class RaStorefrontThemesController extends Controller
         $d = $r->validate(['logo_source' => 'required|in:website,upload,none', 'colour_mode' => 'required|in:theme,logo,manual',
             'primary' => 'nullable|string|max:7', 'font' => 'required|string|max:20', 'logo' => 'nullable|file|max:1024']);
         $b = app(RaThemeShop::class)->saveBranding((int) $u->ra_shop_id, $u->id, $d, $r->file('logo'));
+        if (RaWebsiteLive::enabled()) DB::table('ra_theme_sites')->where('ra_shop_id', $u->ra_shop_id)->update(['branding' => json_encode(RaThemeShop::branding((int) $u->ra_shop_id)), 'updated_at' => now()]);
         $this->audit($u, 'themes.branding_saved', ['logo' => $b['logo_source'], 'colours' => $b['colour_mode'], 'font' => $b['font']]);
         return back()->with('message', 'Branding saved. Every theme preview now uses it. Your website has not changed.'
             .($b['adjusted'] ? ' Your colour was darkened slightly so button text stays readable.' : ''));
@@ -260,6 +264,7 @@ final class RaStorefrontThemesController extends Controller
             }
             $out = RaThemeStore::checkout((int) $u->ra_shop_id, $u->id, $t);
             if ($out['url']) return redirect()->away($out['url']);
+            if (RaWebsiteLive::enabled()) return redirect()->route('ra.website.themes.golive')->with('message', '“'.$t['name'].'” is your theme. Check your preview, then go live.');
             if ($quote['kind'] === 'same') return redirect()->route('ra.website.themes')->with('message', '“'.$t['name'].'” is back on your theme site. No charge: it is one of your designs.');
             $site = DB::table('ra_theme_sites')->where('ra_shop_id', $u->ra_shop_id)->first();
             return redirect()->route('ra.website.themes')->with('message', '“'.$t['name'].'” is installed on your theme site '.($site->subdomain ?? '')
@@ -340,7 +345,7 @@ final class RaStorefrontThemesController extends Controller
     private function goLiveOwner(Request $r): object
     {
         $u = $this->owner($r);
-        abort_unless(RaThemeGoLive::enabled(), 404);
+        abort_unless(RaThemeGoLive::enabled() || RaWebsiteLive::enabled(), 404);
         return $u;
     }
 
@@ -348,6 +353,10 @@ final class RaStorefrontThemesController extends Controller
     {
         $u = $this->goLiveOwner($r);
         $shop = (int) $u->ra_shop_id;
+        if (RaWebsiteLive::enabled()) {
+            $s = RaWebsiteLive::state($shop);
+            return view('ra.website.go-live', ['s' => $s, 'check' => $r->boolean('check') && !$s['connected'] ? RaWebsiteLive::check($shop) : null]);
+        }
         $site = RaThemeGoLive::site($shop);
         $domains = RaThemeGoLive::domains($shop);
         $domain = in_array((string) $r->query('domain'), $domains, true) ? (string) $r->query('domain') : ($domains[0] ?? null);
@@ -360,6 +369,10 @@ final class RaStorefrontThemesController extends Controller
     public function goLive(Request $r)
     {
         $u = $this->goLiveOwner($r);
+        if (RaWebsiteLive::enabled()) {
+            $r->validate(['confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm you have checked your preview.']);
+            return redirect()->route('ra.website.themes.golive')->with('message', RaWebsiteLive::go((int) $u->ra_shop_id, (int) $u->id));
+        }
         $d = $r->validate(['domain' => 'required|string|max:253', 'confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm the exact domain.']);
         RaThemeGoLive::goLive((int) $u->ra_shop_id, $u->id, $d['domain']);
         return redirect()->route('ra.website.themes.golive', ['domain' => $d['domain']])->with('message', $d['domain'].' now shows your new design. You can roll back here at any time.');
@@ -368,6 +381,10 @@ final class RaStorefrontThemesController extends Controller
     public function goLiveRollback(Request $r)
     {
         $u = $this->goLiveOwner($r);
+        if (RaWebsiteLive::enabled()) {
+            $msg = $r->input('what') === 'old_website' ? RaWebsiteLive::restore((int) $u->ra_shop_id, (int) $u->id) : RaWebsiteLive::previousTheme((int) $u->ra_shop_id, (int) $u->id);
+            return redirect()->route('ra.website.themes.golive')->with('message', $msg);
+        }
         $back = RaThemeGoLive::rollback((int) $u->ra_shop_id, $u->id);
         return redirect()->route('ra.website.themes.golive')->with('message', 'Rolled back: your main domain shows '.$back.' again.');
     }

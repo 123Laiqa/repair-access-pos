@@ -1061,3 +1061,12 @@ customers). Rollback: switches off (`switchesundo`).
 
 - `RaThemeGoLive::checks()` cast the `server_ips` list to a string, so "Run the checks" and "Go live" crashed. Fixed; `RaThemeStoreTest` now uses the setting in its real (list) form. No migration. Rollback: previous release.
 - New read-only `themecheck` release action: chosen, installed and published theme per shop, and what its addresses show.
+
+## 23 Dec 2026: shops choose a theme and go live themselves
+
+- Cause of "theme changed but the website did not": themes were saved under a placeholder name instead of the connected `testweb.` address, publishing was off, and no shop's main domain was connected to the POS.
+- `RaThemeStore::templateForHost` now also matches any preview address connected to the shop.
+- New `RaWebsiteLive` (switch `RA_THEME_SELF_GOLIVE`, off by default): one Go live page. First time: read-only checks, saves the few files it replaces, connects the main domain, checks it from outside, puts everything back on any failure. Later theme changes are one click. Owner can go back to the last design or put the old website back.
+- Only a domain whose `testweb.` address Repair Access connected to that shop, in the same hosting account. No DNS, mail or certificate change. Owner role only; the theme must belong to the shop.
+- Migration `2026_12_23_130000_create_ra_website_lives` (additive). Rollback: switch off; previous release.
+- Tests: `RaWebsiteLiveTest` (6), full suite, generated `.htaccess` tried on a real Apache, browser check on desktop and phone. Release actions `themecheck` (read-only) and `goliveprobe` (own account only).

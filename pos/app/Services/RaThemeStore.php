@@ -429,8 +429,10 @@ final class RaThemeStore
     public static function templateForHost(int $shop, string $host): ?string
     {
         if (!self::enabled()) return null;
-        $site = DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->where('subdomain', strtolower($host))->where('status', 'installed')->first();
-        if (!$site) return null;
+        $site = DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->where('status', 'installed')->first();
+        // The shop's preview address is the one saved with the theme, or any preview address connected to the shop: a theme
+        // installed before (or without) its preview address was recorded must still show there (Top Mobile Repair, 23 Dec 2026).
+        if (!$site || (strtolower((string) $site->subdomain) !== strtolower($host) && !RaWebsiteLive::isPreview($shop, $host))) return null;
         $t = RaStorefrontThemes::find((string) $site->theme_slug, (string) $site->version);
         $html = $t ? RaStorefrontThemes::template($t) : null;
         if ($html === null) return null;

@@ -23,7 +23,7 @@ final class RaStorefrontThemes
 
     public static function publishEnabled(): bool
     {
-        return self::enabled() && (bool) config('ra_storefront_themes.publish_enabled');
+        return self::enabled() && ((bool) config('ra_storefront_themes.publish_enabled') || RaWebsiteLive::enabled());
     }
 
     /** All valid themes, newest version first within each slug. Invalid manifests are skipped, never fatal. */
