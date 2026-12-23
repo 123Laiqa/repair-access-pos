@@ -10,13 +10,13 @@ final class RaRoleSidebarFilter
 {
     /** All prefixes are path-based, never derived from untrusted role input. */
     private const CASHIER = [
-        '/pos', '/pos/checkout', '/pos/repairs', '/pos/repairs/fast',
+        '/pos', '/pos/hours', '/pos/checkout', '/pos/repairs', '/pos/repairs/fast',
         '/pos/customers', '/pos/products', '/pos/repairs/notifications',
         '/pos/repair-notifications', '/pos/repair-quotes', '/pos/repair-board',
         '/pos/hardware', '/pos/customer-services', '/pos/stock-requests', '/pos/damaged-stock',
     ];
     private const STAFF = [
-        '/pos', '/pos/repairs', '/pos/repairs/fast', '/pos/repair-requests',
+        '/pos', '/pos/hours', '/pos/repairs', '/pos/repairs/fast', '/pos/repair-requests',
         '/pos/online-repair-requests', '/pos/repair-board',
         '/pos/repair-notifications', '/pos/customers', '/pos/customer-services',
         '/pos/stock-requests', '/pos/damaged-stock',

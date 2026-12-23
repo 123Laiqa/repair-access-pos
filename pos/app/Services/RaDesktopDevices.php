@@ -393,9 +393,9 @@ class RaDesktopDevices
     }
 
     /** A member of staff sets or changes their own PIN while signed in online. Needs the current password. */
-    public function setPin(User $user, string $pin, string $password): void
+    public function setPin(User $user, string $pin, string $password, ?array $roles = null): void
     {
-        abort_unless($user->ra_shop_id && $user->ra_status === 'active' && in_array($user->ra_role, config('ra_desktop_devices.pin_roles'), true), 403);
+        abort_unless($user->ra_shop_id && $user->ra_status === 'active' && in_array($user->ra_role, $roles ?? config('ra_desktop_devices.pin_roles'), true), 403);
         if (!\Illuminate\Support\Facades\Hash::check($password, (string) $user->password)) {
             throw ValidationException::withMessages(['password' => 'Your password is not correct.']);
         }

@@ -88,6 +88,10 @@ final class RaShopFeatures
             'name' => 'Staff sales commissions',
             'description' => 'Pay staff a percentage of what they sell. The rate at the time of sale is kept, returns take back the commission on the refunded share, and totals are reported per employee and pay period.',
         ],
+        'staff-hours' => [
+            'name' => 'Staff hours and pay',
+            'description' => 'Staff clock in and out, with breaks, on their own sign-in or with a PIN at the till. You see timesheets, correct missed clock-outs, compare productivity and work out pay from hours and commission. It keeps a record of what you paid; it does not send money or work out tax.',
+        ],
         'repair-pickup-codes' => [
             'name' => 'Repair pickup codes',
             'description' => 'Give the customer a code when a repair is ready. Collection then needs the code and the named collector. Codes expire, work once, lock after five wrong tries, and a new code cancels the old one.',
@@ -131,7 +135,7 @@ final class RaShopFeatures
     public const SETTINGS = [
         'royal-mail' => 'ra.royal-mail.settings', 'accounting-sync' => 'ra.accounting.index', 'retail-website' => 'ra.website.hub',
         'retail-hardware' => 'ra.hardware', 'gift-cards' => 'ra.gift-cards.index', 'loyalty-points' => 'ra.loyalty.settings', 'trade-credit' => 'ra.credit-accounts.index',
-        'staff-commissions' => 'ra.staff-commissions.rules', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
+        'staff-commissions' => 'ra.staff-commissions.rules', 'staff-hours' => 'ra.hours', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
         'growth-centre' => 'ra.growth', 'website-customer-receipts' => 'ra.website.customer-emails', 'website-merchandising' => 'ra.website.home-sections',
         'retail-trade' => 'ra.trade.directory', 'retail-corporate' => 'ra.corporate.index', 'retail-wholesale' => 'ra.wholesale.marketplace.home',
         'damaged-stock' => 'ra.damaged-stock.index', 'stock-requests' => 'ra.stock-requests.index', 'device-pricing' => 'ra.device-pricing', 'repair-diagnostics' => 'ra.diagnostics.index',
@@ -143,6 +147,7 @@ final class RaShopFeatures
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
+        'Staff' => ['staff-hours'],
         'Customer Services' => ['retail-customers', 'retail-support', 'sound-alerts'],
     ];
 
@@ -156,7 +161,7 @@ final class RaShopFeatures
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
+    public const DEFAULT_OFF = ['staff-hours', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover

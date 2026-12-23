@@ -1070,3 +1070,14 @@ customers). Rollback: switches off (`switchesundo`).
 - Only a domain whose `testweb.` address Repair Access connected to that shop, in the same hosting account. No DNS, mail or certificate change. Owner role only; the theme must belong to the shop.
 - Migration `2026_12_23_130000_create_ra_website_lives` (additive). Rollback: switch off; previous release.
 - Tests: `RaWebsiteLiveTest` (6), full suite, generated `.htaccess` tried on a real Apache, browser check on desktop and phone. Release actions `themecheck` (read-only) and `goliveprobe` (own account only).
+
+## 23 Dec 2026: staff hours and pay (gap list, area 1)
+
+- Owner: "Start building" (missing features and screens from the POS comparison). New Manage features switch **Staff hours and pay** (`staff-hours`), off by default, in a new Staff group.
+- `/pos/hours`: clock in, breaks, clock out; someone else on the same till with their own six-digit PIN (the existing till PIN; now also for technicians; five wrong tries lock that person for 15 minutes). One open shift per person, enforced by the database.
+- Timesheets by week with spreadsheet download, corrections with a reason and full history. Managers: staff of their branches only, never themselves, other managers or the owner.
+- Productivity (hours, sales less refunds, repairs booked and finished) and an activity log built from the existing audit log.
+- Pay (owner only): hourly rates with start dates, pay runs from hours plus commission, bonus or deduction, mark as paid. **Record only: no money is sent, no tax or National Insurance is worked out.** Days in a pay run are locked until it is cancelled.
+- Support sign-ins cannot open these pages. Days follow UK time.
+- Migration `2026_12_23_140000_create_ra_staff_hours` (additive). Rollback: switch off; previous release.
+- Tests: `RaStaffHoursTest` (9), full suite, browser check on desktop and phone.

@@ -287,6 +287,7 @@ require __DIR__ . '/ra_whatsapp_inbox.php';
 require __DIR__ . '/ra_whatsapp_promos.php';
 require __DIR__ . '/ra_loyalty.php';
 require __DIR__ . '/ra_staff_commissions.php';
+require __DIR__ . '/ra_staff_hours.php';
 require __DIR__ . '/ra_dispatch_cutoffs.php';
 require __DIR__ . '/ra_sounds.php';
 require __DIR__ . '/ra_diagnostics.php';

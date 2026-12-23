@@ -398,6 +398,7 @@
                     <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
                 @endif
             @endif
+            @if(\App\Services\RaStaffHours::available(auth()->user()))<a href="{{ route('ra.hours') }}" class="nav-link {{ request()->routeIs('ra.hours*') ? 'active' : '' }}"><span class="nav-icon">◷</span> Staff hours</a>@endif
             @include('ra.features.nav')
             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && \App\Services\RaStarterMenus::available() && \App\Services\RaStarterMenus::style((int) auth()->user()->ra_shop_id) === 'full')
             <a href="{{ route('ra.starter.section', 'settings') }}" class="nav-link {{ request()->routeIs('ra.starter.section') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">☰</span> Starter sidebar</a>
