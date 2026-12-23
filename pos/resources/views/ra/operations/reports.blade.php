@@ -9,6 +9,7 @@
 @endphp
 <div class="pagehead"><div><div class="eyebrow">Shop activity</div><h1>Reports</h1><p class="retail-intro">View sales and issued credits for the dates and branches you choose.</p></div></div>
 <div class="card"><h2>Choose dates and branch</h2><form method="GET" action="{{ route('ra.reports') }}"><div class="form-grid"><div class="field"><label for="ra-report-from">From</label><input type="date" id="ra-report-from" name="from" value="{{ $from }}" required></div><div class="field"><label for="ra-report-to">To</label><input type="date" id="ra-report-to" name="to" value="{{ $to }}" required></div><div class="field"><label for="ra-report-branch">Branch</label><select id="ra-report-branch" name="branch"><option value="">All accessible branches</option>@foreach($branches as $b)<option value="{{ $b->id }}" @selected($selected===$b->id)>{{ $b->name }}</option>@endforeach</select></div></div><button class="btn">View reports</button></form></div>
+@if(\App\Services\Reports\RaShopReports::enabled((int) auth()->user()->ra_shop_id))<p><a class="btn soft" href="{{ route('ra.reports.all') }}">See all reports</a></p>@endif
 @if($empty)<div class="card"><p>No accessible active branches.</p></div>@else
 <div class="card"><h2>{{ $periodFrom }}{{ $from === $to ? '' : ' to '.$periodTo }}</h2><p class="retail-muted">{{ $selected ? (optional($branches->firstWhere('id',$selected))->name ?? 'Branch '.$selected) : 'All accessible branches' }} · {{ $totals['count'] }} completed {{ $totals['count'] === 1 ? 'sale' : 'sales' }}</p>
 <div class="retail-stats">

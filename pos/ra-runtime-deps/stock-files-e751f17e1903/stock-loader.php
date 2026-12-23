@@ -17,6 +17,7 @@ spl_autoload_register(static function (string $class) use ($appRoot, $stockClass
     foreach (['PhpOffice\\PhpSpreadsheet\\','PhpOffice\\WMF\\','ZipStream\\','Matrix\\','Complex\\','Composer\\Pcre\\','Psr\\SimpleCache\\'] as $prefix) {
         if (str_starts_with($class,$prefix)) {
             static $stockLoader;
+            if (!is_file(__DIR__.'/vendor/autoload.php')) return; // the project's own copy is in use
             $stockLoader ??= require __DIR__.'/vendor/autoload.php';
             $stockLoader->loadClass($class);
             return;

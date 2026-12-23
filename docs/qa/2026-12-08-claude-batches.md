@@ -1081,3 +1081,12 @@ customers). Rollback: switches off (`switchesundo`).
 - Support sign-ins cannot open these pages. Days follow UK time.
 - Migration `2026_12_23_140000_create_ra_staff_hours` (additive). Rollback: switch off; previous release.
 - Tests: `RaStaffHoursTest` (9), full suite, browser check on desktop and phone.
+
+## 23 Dec 2026: Expenses and detailed reports (feature gap area 2)
+
+- Switches `expenses` and `shop-reports`, both off by default, both turned on per shop in Plugins. Records only: nothing is paid from here.
+- Pages: `/pos/reports/all` (14 reports, personal stars), `/pos/reports/view/{key}` (quick dates, branch filter, chart, print view, Excel, CSV), `/pos/expenses` (add, remove, categories, turn a till cash out into an expense).
+- Access: owners and managers. Managers see their own branches only. Profit and loss is owner only. Support sign-ins are refused.
+- `ra_sale_line_costs` keeps the cost of each sold line (hourly `ra:sale-costs`), so changing a cost price later does not change past profit. Older lines use today's cost and the report says so.
+- Tests: `RaShopReportsTest` (7), run on SQLite and on MariaDB 10.11, which caught a GROUP BY fault SQLite allowed. Browser check on desktop and phone sizes.
+- Migration `2026_12_23_150000_create_ra_expenses_and_report_tables` is additive. Rollback: switch off both plugins; `down()` drops the four tables.
