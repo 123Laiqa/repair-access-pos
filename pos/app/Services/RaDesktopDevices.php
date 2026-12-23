@@ -454,7 +454,8 @@ class RaDesktopDevices
             ->where(fn ($w) => $w->where('u.ra_role', 'owner')->orWhereExists(fn ($s) => $s->selectRaw('1')->from('ra_branch_user as bu')
                 ->whereColumn('bu.user_id', 'u.id')->where('bu.ra_shop_id', $device->ra_shop_id)->where('bu.ra_branch_id', $device->ra_branch_id)))
             ->orderBy('u.name')->limit(200)
-            ->get(['u.id', 'u.name', 'u.ra_role', 'p.salt', 'p.iterations', 'p.verifier', 'p.version'])
+            ->get(['u.id', 'u.name', 'u.ra_role', 'u.ra_shop_id', 'p.salt', 'p.iterations', 'p.verifier', 'p.version'])
+            ->reject(fn ($r) => \App\Services\Staff\RaStaffRoles::blocks((new User)->forceFill(['id' => $r->id, 'ra_role' => $r->ra_role, 'ra_shop_id' => $r->ra_shop_id]), '/pos/checkout'))->values()
             ->map(fn ($r) => ['user_id' => (int) $r->id, 'name' => $r->name, 'role' => $r->ra_role, 'salt' => $r->salt,
                 'iterations' => (int) $r->iterations, 'verifier' => $r->verifier, 'version' => (int) $r->version])->all();
     }

@@ -19,7 +19,7 @@ class User extends Authenticatable
     /** Admin roles must use an authenticator app (Business email & migration addendum). Support identities use CRM MFA. */
     public function mfaRequired(): bool
     {
-        return (bool) config('ra_identity.mfa_enforce', true) && in_array($this->ra_role, config('ra_identity.mfa_roles', ['super_admin', 'owner', 'manager']), true)
+        return (bool) config('ra_identity.mfa_enforce', true) && (in_array($this->ra_role, config('ra_identity.mfa_roles', ['super_admin', 'owner', 'manager']), true) || \App\Services\Staff\RaAccountTools::twoStepRole($this))
             && !$this->ra_support_grant_id;
     }
 

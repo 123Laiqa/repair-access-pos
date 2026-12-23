@@ -2,14 +2,18 @@
 @section('title','Staff & Access')
 @section('topbar','Team access')
 @section('content')
-    <div class="pagehead"><div><div class="eyebrow">People & security</div><h1>Staff management</h1><p class="sub">Control roles, branch access and employee account status.</p></div><a class="btn" href="#create-staff">＋ Add employee</a></div>
+    <div class="pagehead"><div><div class="eyebrow">People & security</div><h1>Staff management</h1><p class="sub">Control roles, branch access and employee account status.</p></div><div class="actions">@if(\App\Services\Staff\RaStaffRoles::enabled((int) auth()->user()->ra_shop_id))<a class="btn soft" href="{{ route('ra.staff-roles') }}">Staff roles</a>@endif
+    @if($stTools = \App\Services\Staff\RaAccountTools::enabled((int) auth()->user()->ra_shop_id))<a class="btn soft" href="{{ route('ra.shop-rules') }}">Shop rules</a>@endif
+    <a class="btn" href="#create-staff">＋ Add employee</a></div></div>
+    @php($stPhones = $stTools ? \Illuminate\Support\Facades\DB::table('ra_staff_profiles')->whereIn('user_id', $staff->pluck('id'))->pluck('phone', 'user_id')->all() : [])
+    @php($stRoles = \Illuminate\Support\Facades\Schema::hasTable('ra_staff_role_users') ? \Illuminate\Support\Facades\DB::table('ra_staff_role_users as m')->join('ra_staff_roles as r', 'r.id', '=', 'm.ra_staff_role_id')->where('r.ra_shop_id', auth()->user()->ra_shop_id)->pluck('r.name', 'm.user_id')->all() : [])
     @if($errors->has('staff_delete'))<div class="notice error">{{ $errors->first('staff_delete') }}</div>@endif
     <div class="card"><h2>Team directory <span class="pill">{{ $staff->count() }} records</span></h2><p class="tiny">Archived records are retained for future transaction history. Owners cannot be edited from this page.</p>
         <div class="table-wrap"><table><thead><tr><th>Employee</th><th>Role</th><th>Assigned branches</th><th>Access</th><th>Management</th></tr></thead><tbody>
         @forelse($staff as $employee)
             <tr>
-                <td><div class="table-title">{{ $employee->name }}</div><div class="table-sub">{{ $employee->email }}</div></td>
-                <td>{{ ucwords(str_replace('_', ' ', $employee->ra_role)) }}</td>
+                <td><div class="table-title">{{ $employee->name }}</div><div class="table-sub">{{ $employee->email }}</div>@if(!empty($stPhones[$employee->id]))<div class="table-sub">{{ $stPhones[$employee->id] }}</div>@endif</td>
+                <td>{{ ucwords(str_replace('_', ' ', $employee->ra_role)) }}@if(isset($stRoles[$employee->id]))<div class="table-sub">{{ $stRoles[$employee->id] }}</div>@endif</td>
                 <td>
                     @if($employee->ra_role === 'owner')<span class="tiny">All owned branches</span>
                     @elseif($employee->raBranches->isEmpty())<span class="tiny">Not yet assigned</span>

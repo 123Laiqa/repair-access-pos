@@ -408,7 +408,9 @@
                 @if(!config('ra_customer_services.one_entry') && \App\Services\RaHelpGuides::available())<a href="{{ route('ra.help') }}" class="nav-link {{ request()->routeIs('ra.help') || request()->routeIs('ra.help.show') ? 'active' : '' }}"><span class="nav-icon">?</span> Help guides</a>@endif
                 @if(config('ra_desktop_devices.enabled') && in_array(auth()->user()->ra_role ?? null,['owner','manager'],true))<a href="{{ route('ra.devices.index') }}" class="nav-link {{ request()->routeIs('ra.devices.*') ? 'active' : '' }}"><span class="nav-icon">▭</span> Desktop tills</a>@endif
                 @if(auth()->user()->ra_role === 'owner')
-                    <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
+                    <a href="{{ route('ra.staff') }}" class="nav-link {{ request()->routeIs('ra.staff', 'ra.staff.*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff & Access</a>
+                    @if(auth()->user()->ra_role === 'owner' && \App\Services\Staff\RaStaffRoles::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.staff-roles') }}" class="nav-link {{ request()->routeIs('ra.staff-roles*') ? 'active' : '' }}"><span class="nav-icon">♧</span> Staff Roles</a>@endif
+                    @if(auth()->user()->ra_role === 'owner' && \App\Services\Staff\RaAccountTools::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.shop-rules') }}" class="nav-link {{ request()->routeIs('ra.shop-rules*') ? 'active' : '' }}"><span class="nav-icon">☑</span> Shop Rules</a>@endif
                 @endif
             @endif
             @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager'], true))

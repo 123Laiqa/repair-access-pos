@@ -4,7 +4,7 @@
 #tx{border:0;border-radius:16px;padding:0;width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 24px 70px rgba(15,35,60,.3);color:#122c49}#tx::backdrop{background:rgba(15,30,50,.45)}#tx form{padding:20px;display:none}#tx form.on{display:block}#tx h2{margin:0;font-size:19px}.tx-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.tx-top button{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:#56697e;min-width:44px;min-height:44px}
 .tx-two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:480px){.tx-two{grid-template-columns:1fr}}.tx-quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:14px}.tx-quick button{border:1px solid #d6e2ee;border-radius:12px;background:#fff;padding:12px;min-height:64px;text-align:left;font:inherit;font-weight:700;font-size:13.5px;color:#122c49;cursor:pointer}.tx-quick button span{display:block;font-weight:500;color:#4c6075;margin-top:4px}
 .tx-err{color:#a4251c;font-weight:700;font-size:13.5px;margin:4px 0 10px}.tx-err:empty{display:none}.tx-found{background:#f3f8ff;border:1px solid #cfe0f5;border-radius:12px;padding:12px;margin:0 0 12px;font-size:14px;line-height:1.5}</style>
-<dialog id="tx" aria-label="Add to basket" data-url="{{ route('ra.till.add') }}" data-repair-url="{{ route('ra.till.repair') }}" data-open="{{ request()->filled('repair') ? (int) request('repair') : '' }}">
+<dialog id="tx" aria-label="Add to basket" data-url="{{ route('ra.till.add') }}" data-repair-url="{{ route('ra.till.repair') }}" data-take="{{ request('take') === 'deposit' ? 'deposit' : '' }}" data-open="{{ request()->filled('repair') ? (int) request('repair') : '' }}">
 <form data-kind="quick" novalidate><div class="tx-top"><h2>Quick item</h2><button type="button" data-x aria-label="Close">×</button></div>
 @if($txQuick->isNotEmpty())<div class="tx-quick">@foreach($txQuick as $q)<button type="button" data-preset="{{ $q->id }}" data-ask="{{ $q->price_pence === null ? 1 : 0 }}" data-name="{{ $q->name }}">{{ $q->name }}<span>{{ $q->price_pence === null ? 'You enter the price' : '£'.number_format($q->price_pence / 100, 2) }}</span></button>@endforeach</div>@endif
 <p class="tx-err" role="alert"></p><input type="hidden" name="preset">
@@ -42,8 +42,8 @@
  document.querySelectorAll('[data-tx]').forEach(b=>b.addEventListener('click',()=>open(b.dataset.tx)));
  box.addEventListener('click',e=>{if(e.target===box||e.target.closest('[data-x]'))box.close();});
  async function find(f){const u=new URL(box.dataset.repairUrl,location.href);u.searchParams.set('q',q.value.trim());u.searchParams.set('branch_id',branch.value);const r=await fetch(u,{headers:{Accept:'application/json'}}),j=await r.json().catch(()=>({}));if(!r.ok)return err(f,first(j));
-  ticket=j;const p=found.querySelector('.tx-found');p.replaceChildren();const b=document.createElement('b');b.textContent=j.title;p.append(b,document.createElement('br'),(j.customer||'No customer')+'. '+j.fault,document.createElement('br'),j.status+'. Price £'+j.price+', left to pay £'+j.due+'.');
-  found.hidden=false;document.getElementById('tx-rp').value=j.due;rb.textContent='Add to basket';rb.focus();}
+  ticket=j;const p=found.querySelector('.tx-found');p.replaceChildren();const b=document.createElement('b');b.textContent=j.title;p.append(b,document.createElement('br'),(j.customer||'No customer')+'. '+j.fault,document.createElement('br'),j.status+'. Price £'+j.price+', left to pay £'+j.due+'.'+(j.deposit?' Deposit £'+j.deposit+'.':''));
+  found.hidden=false;document.getElementById('tx-rp').value=j.deposit&&box.dataset.take==='deposit'?j.deposit:j.due;rb.textContent='Add to basket';rb.focus();}
  async function send(f){
   err(f);if(!branch.value)return err(f,'Choose your branch first.');if(busy)return;busy=true;
   try{

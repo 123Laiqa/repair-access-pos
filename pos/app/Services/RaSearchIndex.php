@@ -83,6 +83,10 @@ final class RaSearchIndex
         'ra.estimates' => ['Estimates', 'Sales', 'quote quotation price', ['owner', 'manager', 'cashier']],
         'ra.estimates.new' => ['New estimate', 'Sales', 'create quote quotation', ['owner', 'manager', 'cashier']],
         'ra.leads' => ['Leads', 'Sales', 'enquiry inquiry follow up call back prospects', ['owner', 'manager', 'cashier']],
+        'ra.shop-rules' => ['Shop rules', 'Staff', 'two-step sign-in 2fa rule repair deposit bench fee', ['owner']],
+        'ra.staff-roles' => ['Staff roles', 'Staff', 'permissions custom role access limit staff', ['owner']],
+        'ra.my.profile' => ['My profile', 'Your account', 'change my name phone', ['owner', 'manager', 'cashier', 'technician']],
+        'ra.my.commission' => ['My commission', 'Your account', 'earnings commission pay', ['owner', 'manager', 'cashier', 'technician']],
         'ra.stock-tools.adjust' => ['Adjust stock', 'Stock', 'correct quantity write off add stock review', self::OM],
         'ra.stock-tools.changes' => ['Product changes', 'Stock', 'history who changed price edit log', self::OM],
         'ra.stock-tools.places' => ['Places', 'Stock', 'box row shelf location bin where stock is kept', self::OM],
@@ -222,6 +226,7 @@ final class RaSearchIndex
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
         'ra.customer-groups' => 'customer-groups', 'ra.payment-methods' => 'invoice-tools', 'ra.store-credit' => 'store-credit', 'ra.repeat-bills' => 'repeat-bills',
+        'ra.shop-rules' => 'account-tools', 'ra.staff-roles' => 'staff-roles', 'ra.my.profile' => 'account-tools', 'ra.my.commission' => 'staff-commissions',
         'ra.stock-tools.adjust' => 'stock-tools', 'ra.stock-tools.changes' => 'stock-tools', 'ra.stock-tools.places' => 'stock-tools', 'ra.stock-tools.batches' => 'stock-tools',
         'ra.till-care' => 'till-care', 'ra.till-care.warranty' => 'till-care', 'ra.till-care.pin' => 'till-care', 'ra.buying.low' => 'buying-tools', 'ra.buying.suppliers' => 'buying-tools', 'ra.buying.returns' => 'buying-tools', 'ra.estimates' => 'estimates', 'ra.estimates.new' => 'estimates', 'ra.leads' => 'estimates', 'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
         'ra.gift-cards.index' => 'gift-cards', 'ra.loyalty.settings' => 'loyalty-points', 'ra.staff-commissions.report' => 'staff-commissions',
@@ -242,6 +247,7 @@ final class RaSearchIndex
         return (bool) match ($route) {
             'ra.repair-grid' => config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote'),
             'ra.stock-wizard' => config('ra_pos_tools.stock_wizard'),
+            'ra.my.commission' => \App\Services\Staff\RaAccountTools::on($u),
             'ra.refurb.index', 'ra.stock-tools.batches' => RaRefurb::available(),
             'ra.stocktake.index' => RaStocktake::available(),
             'ra.supplier-catalogue.index' => RaSupplierCatalogue::available(),
@@ -308,7 +314,7 @@ final class RaSearchIndex
             $k = mb_strtolower($i['label']).'|'.strtok($i['url'], '?');
             if (isset($seen[$k])) { $seen[$k]['words'] = trim($seen[$k]['words'].' '.$i['words']); $seen[$k]['state'] ??= $i['state']; } else $seen[$k] = $i;
         }
-        return array_values($seen);
+        return array_values(array_filter($seen, fn ($i) => !\App\Services\Staff\RaStaffRoles::blocks($user, (string) parse_url($i['url'], PHP_URL_PATH))));
     }
 
     private static function item(string $label, string $url, string $where, string $words = '', ?string $state = null): array

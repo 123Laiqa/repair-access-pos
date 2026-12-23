@@ -1209,3 +1209,12 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Refurb batches: start many devices from a list of IMEIs and follow them. Also needs the server switch `RA_REFURB`, which is off.
 - Tests: `RaStockToolsTest` (7), on SQLite and MariaDB. Browser check at 320, 390 and 1280, with and without simpler screens.
 - Rollback: switch the feature off; the migration only adds tables.
+
+## 23 Dec 2026: account menu, shop rules and named staff roles (switches `account-tools` and `staff-roles`, both off)
+
+- **Built:** app grid and setup progress ring in the top bar; till money, transaction log, own profile and own commission in the account menu; Shop rules page (two-step sign-in for cashiers and technicians, suggested repair deposit); commission rates by type of sale; named staff roles that close areas; "Money in and out" (cash basis) in the existing reports.
+- **Safety:** the two-step rule can only add roles; owners and managers stay required by code, and the rule stays in force if the switch is turned off. A named role only removes access from its standard role, on the web, in search, in the staff app and for till PINs. Role limits also stay when the switch is off. The deposit is a suggestion: no payment is taken until staff take it.
+- **Migration:** `2026_12_23_260000_create_ra_account_tools` (five new tables and one nullable column on `ra_staff_commission_rules`).
+- **Tests:** `RaAccountToolsTest` 11 tests (184 assertions) on SQLite and MariaDB, with other-shop and role checks. Full suite passed: 388, 372, 358, 381 feature tests and 1312 unit tests. Browser check at 1280, 768, 390 and 320 px: no sideways scrolling or script errors.
+- **Not built:** time zone, currency and format settings. The app works in pounds and UK time throughout, so this needs a product owner decision.
+- **Rollback:** leave the switches off, or restore the previous release. Before rolling the migration back, note that it removes rates set for one type of sale, named roles and extra two-step rules.

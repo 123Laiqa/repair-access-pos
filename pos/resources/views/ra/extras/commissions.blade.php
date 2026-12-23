@@ -23,12 +23,15 @@
 <div class="card">
 <h2>Commission rates</h2>
 <p class="tiny">Set a rate for everyone, then a different rate for any employee who should earn more or less. A new rate applies to sales from now on; past sales keep the rate they were made at.</p>
-<div class="table-wrap"><table><thead><tr><th>Applies to</th><th>Rate</th><th>Since</th></tr></thead><tbody>
-@forelse($rules as $r)<tr><td>{{ $r['user_id'] ? ($r['employee'] ?? 'Former employee') : 'Everyone (default)' }}</td><td>{{ rtrim(rtrim(number_format($r['rate_bps'] / 100, 2), '0'), '.') }}%</td><td>{{ \Carbon\Carbon::parse($r['starts_at'])->format('j M Y H:i') }}</td></tr>
-@empty<tr><td colspan="3" class="empty">No rates yet. Until you set one, no commission is recorded.</td></tr>@endforelse
+<div class="table-wrap"><table><thead><tr><th>Applies to</th><th>Sales of</th><th>Rate</th><th>Since</th><th></th></tr></thead><tbody>
+@forelse($rules as $r)<tr><td>{{ $r['user_id'] ? ($r['employee'] ?? 'Former employee') : 'Everyone (default)' }}</td><td>{{ \App\Services\RaStaffCommissions::TYPES[$r['sale_type']] ?? 'Everything' }}</td><td>{{ rtrim(rtrim(number_format($r['rate_bps'] / 100, 2), '0'), '.') }}%</td><td>{{ \Carbon\Carbon::parse($r['starts_at'])->format('j M Y H:i') }}</td><td>@if($byType)<form method="POST" action="{{ route('ra.staff-commissions.rules.end', $r['id']) }}">@csrf<button class="btn light small">Remove</button></form>@endif</td></tr>
+@empty<tr><td colspan="5" class="empty">No rates yet. Until you set one, no commission is recorded.</td></tr>@endforelse
 </tbody></table></div>
 <form id="cm-rule" method="POST" action="{{ route('ra.staff-commissions.rules.save') }}" class="form-grid">@csrf
 <div class="field"><label for="cm-user">Applies to</label><select id="cm-user" name="user_id"><option value="">Everyone (default)</option>@foreach($staff as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach</select></div>
+@if($byType)
+<div class="field"><label for="cm-type">Sales of</label><select id="cm-type" name="sale_type"><option value="">Everything</option>@foreach(\App\Services\RaStaffCommissions::TYPES as $k => $n)<option value="{{ $k }}">{{ $n }}</option>@endforeach</select><small class="field-help">An employee's own rate always comes before a rate for everyone.</small></div>
+@endif
 <div class="field"><label for="cm-rate">Rate (%) *</label><input id="cm-rate" name="rate_percent" inputmode="decimal" pattern="\d{1,2}(\.\d{1,2})?" required placeholder="E.g. 5 or 2.5"><small class="field-help">Up to 50%. Use 0 to stop commission.</small></div>
 <div class="field"><label>&nbsp;</label><button class="btn" type="submit">Save rate</button></div>
 <p class="tiny" data-status role="status" aria-live="polite"></p>

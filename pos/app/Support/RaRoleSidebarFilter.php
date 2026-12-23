@@ -99,6 +99,7 @@ final class RaRoleSidebarFilter
             static function($m)use($role,$supplier,$user,$retailStates){
                 if (!preg_match('~\bhref=["\']([^"\']*)["\']~i', $m[0],$href)) return '';
                 $path=self::path($href[1]);
+                if (\App\Services\Staff\RaStaffRoles::blocks($user, $path)) return '';
                 $feature = \App\Support\RaRetailFeatureMap::key($path);
                 if ($path === '/pos/catalog') {
                     $query = (string)(parse_url(html_entity_decode($href[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), PHP_URL_QUERY) ?? '');

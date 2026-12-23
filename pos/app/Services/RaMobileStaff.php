@@ -113,6 +113,7 @@ class RaMobileStaff
             DB::table('ra_mobile_sessions')->where('id', $s->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'revoke_reason' => $reason, 'updated_at' => now()]);
             return $deny;
         }
+        if (\App\Services\Staff\RaStaffRoles::blocksApp($u, request()->path())) return [null, [403, ['error' => 'not_in_role', 'message' => 'This is not part of your role. Ask the shop owner.']]];
         if (RaPrivacyLock::active((int) $s->ra_shop_id)) return [null, [423, ['error' => 'locked', 'message' => 'POS unavailable.']]];
         if (!$s->last_used_at || now()->diffInMinutes($s->last_used_at, true) >= 5) {
             DB::table('ra_mobile_sessions')->where('id', $s->id)->update(['last_used_at' => now()]);
@@ -161,7 +162,7 @@ class RaMobileStaff
             'counter' => ['new_sale', 'book_repair', 'find_customer'],
             'jobs' => ['my_jobs', 'update_status', 'add_photos'],
         ][$home];
-        $tiles = array_values(array_filter($tiles, fn ($t) => $this->tileAllowed($t, $features)));
+        $tiles = array_values(array_filter($tiles, fn ($t) => $this->tileAllowed($t, $features) && \App\Services\Staff\RaStaffRoles::tile($u, $t)));
         if (!$active) $tiles = []; // choose a branch first
         return [
             'user' => ['id' => (int) $u->id, 'name' => $u->name, 'role' => $u->ra_role, 'mfa' => $u->hasMfa()],

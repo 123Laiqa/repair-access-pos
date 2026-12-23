@@ -25,6 +25,7 @@ final class RaShopReports
     /** key => [name, group, what it shows, owner only, uses dates] */
     public const LIST = [
         'profit' => ['Profit and loss', 'Money', 'What you took, what it cost and what is left.', true, true],
+        'cash' => ['Money in and out', 'Money', 'What was really received and paid out, on the day it moved.', true, true],
         'revenue' => ['Revenue by day or month', 'Money', 'Sales and credits for each day, or each month for longer periods.', false, true],
         'payments' => ['Money taken by payment type', 'Money', 'Cash, card and other payments, less refunds.', false, true],
         'transactions' => ['Transaction log', 'Money', 'Every sale, refund and cash movement in order.', false, true],
@@ -224,6 +225,28 @@ final class RaShopReports
         usort($rows, fn ($x, $y) => $y[4] <=> $x[4]);
         return ['columns' => [['Paid by', 'text'], ['Payments', 'int'], ['Taken', 'money'], ['Refunded', 'money'], ['Left', 'money']], 'rows' => $rows, 'total' => self::sum($rows, 'Total', [1, 2, 3, 4]),
             'notes' => ['Payments count on the day the money was taken, which can be after the sale.']];
+    }
+
+    /** Cash basis: money on the day it moved. Gift cards, points, store credit and customer accounts are not new money when they are used. */
+    private function cash(int $shop, string $from, string $to, ?array $branches): array
+    {
+        $not = ['gift_card', 'loyalty_points', 'store_credit', 'Store credit', 'credit_account'];
+        $in = (int) $this->during($this->scope(DB::table('ra_payments as y')->join('ra_sales as s', 's.id', '=', 'y.ra_sale_id'), 's', $shop, $branches)->where('s.status', 'completed')->whereNotIn('y.method', $not), 'y.created_at', $from, $to)->sum('y.amount_pence');
+        $rows = [['Sales and repairs paid for', $in]];
+        if (Schema::hasTable('ra_gift_card_entries') && $p = (int) $this->during($this->scope(DB::table('ra_gift_card_entries as g'), 'g', $shop, $branches)->whereNotNull('g.payment_method')->where('g.amount_pence', '>', 0), 'g.created_at', $from, $to)->sum('g.amount_pence')) $rows[] = ['Gift cards sold and topped up', $p];
+        if (Schema::hasTable('ra_credit_receipts') && $branches === null && $p = (int) $this->during($this->scope(DB::table('ra_credit_receipts as g'), 'g', $shop, null), 'g.created_at', $from, $to)->sum('g.amount_pence')) $rows[] = ['Customers paying off their accounts', $p];
+        $rows[] = ['Money in', $total = array_sum(array_column($rows, 1))];
+        $strong = [count($rows) - 1]; $out = [];
+        $out['Refunds'] = (int) $this->during($this->scope(DB::table('ra_sale_refunds as f'), 'f', $shop, $branches)->where('f.status', 'completed')->whereNotIn('f.method', $not), 'f.completed_at', $from, $to)->sum('f.amount_pence');
+        $out['Devices bought in'] = (int) $this->during($this->scope(DB::table('ra_catalog_buy_intakes as i'), 'i', $shop, $branches)->whereNotIn('i.status', ['cancelled', 'rejected', 'void'])->whereNotIn('i.payment_method', $not), 'i.created_at', $from, $to)->sum('i.acquisition_pence');
+        if (RaExpenses::enabled($shop)) foreach (RaExpenses::query($shop, $from, $to, $branches)->groupBy('c.name')->orderBy('c.name')->selectRaw('c.name, SUM(e.total_pence) p')->get() as $e) $out['Expenses: '.$e->name] = (int) $e->p;
+        if ($branches === null && Schema::hasTable('ra_staff_pay_lines')) $out['Staff pay'] = (int) DB::table('ra_staff_pay_lines as l')->join('ra_staff_pay_runs as r', 'r.id', '=', 'l.ra_staff_pay_run_id')->where('l.ra_shop_id', $shop)->where('r.status', '<>', 'cancelled')->whereBetween('l.paid_on', [$from, $to])->sum('l.total_pence');
+        foreach ($out as $name => $p) if ($p) $rows[] = [$name, -$p];
+        $rows[] = ['Money out', -array_sum($out)]; $strong[] = count($rows) - 1;
+        $rows[] = ['Left', $total - array_sum($out)]; $strong[] = count($rows) - 1;
+        $notes = ['Figures include VAT. Gift cards, points, store credit and customer accounts count when the money arrives, not when they are used.', 'Money paid to suppliers shows here once you enter it as an expense.'];
+        if ($branches !== null) $notes[] = 'Staff pay, whole-shop expenses and customer account payments are left out when you look at one branch.';
+        return ['columns' => [['', 'text'], ['Amount', 'money']], 'rows' => $rows, 'strong' => $strong, 'notes' => $notes];
     }
 
     public static function method(?string $m): string
