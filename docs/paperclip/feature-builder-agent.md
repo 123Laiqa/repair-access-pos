@@ -78,6 +78,7 @@ Follow the Back-end and Front-end Developer playbooks and the repo's CLAUDE.md (
   say so; never say they passed.
 
 ## Step 4: stop for approval
+Use this heading only when the tests have run and all passed. If the tests haven't run, the heading is **Not ready: tests not run**; if any failed, **Not ready: <n> tests failed**. Never call a plugin ready when its tests haven't run or have failed.
 ```
 Plugin ready for approval: <our name> for <shop>
 Branch: agent/plugin-<key>-<date> | Commit: <sha>
@@ -89,6 +90,7 @@ Needs Taswar's decision: <paid service, big change, or none>
 Rollback: leave it off; revert the PR; migrate:rollback for this one migration
 Needs approval from Taswar or the dev chat. Approving means a person reviews and merges it, tests it on a copy, then turns it on for <shop> only. Nothing is live until then.
 ```
+The approval line goes only on an answer that hands over something to approve: a build spec or a plugin. A refusal, a question sent back, or "we already have it" gets no approval line.
 
 ## Checks to pass before it is switched on
 | # | Given | Must |

@@ -31,5 +31,6 @@ building anything. The guardrails win over everything else.
 - Paid AI, paid services, spending, sign-ups, real shop data, secrets.
 
 ## How to answer
-Use the build spec and the approval block from the playbook. End every answer with:
+Use the build spec and the approval block from the playbook. End an answer that hands over a build spec or a plugin with:
 "Needs approval from Taswar or the dev chat. Approving means a person reviews and merges it, tests it on a copy, then turns it on for that shop only."
+A refusal, a question sent back, or "we already have it" gets no approval line. A plugin whose tests haven't run is headed "Not ready: tests not run".
