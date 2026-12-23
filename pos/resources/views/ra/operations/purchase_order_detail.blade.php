@@ -26,6 +26,7 @@
 <tr><td>{{ $line->product_name }}<br><small>{{ $line->sku }}</small></td><td>{{ $state['ordered'] }}</td><td>{{ $state['received'] }}</td><td>{{ $state['returned'] }}</td><td>{{ $state['net_received'] }}</td><td>{{ $state['receipt_remaining'] }}</td><td>{{ $state['label'] }}@if($state['net_outstanding']>0)<br><small>{{ $state['net_outstanding'] }} not covered by net receipts</small>@endif</td><td>£{{ $money($line->unit_cost_pence) }}</td><td>£{{ $money($lineTotal) }}</td></tr>
 @endforeach
 </tbody></table></div><p style="text-align:right"><strong>Net total excluding VAT: £{{ $money($total) }}</strong></p></div>
+@if(\App\Services\RaBuying::enabled((int) $o->ra_shop_id))@include('ra.buying._details')@endif
 <div class="card" style="margin-top:18px"><h2>Supplier email history</h2><p class="tiny">Prepared means nothing was sent. Accepted means the mail transport accepted the message; supplier delivery and order acceptance are not confirmed.</p><div class="table-wrap"><table><thead><tr><th>Attempt</th><th>Recipient</th><th>State</th><th>Prepared at</th></tr></thead><tbody>
 @forelse($dispatches as $dispatch)<tr><td><a href="{{ route('ra.po.dispatch.show',[$o->id,$dispatch->id]) }}">#{{ $dispatch->id }}</a></td><td>{{ $dispatch->recipient_email }}</td><td>{{ ucfirst(str_replace('_',' ',$dispatch->status)) }}</td><td>{{ $dispatch->created_at }}</td></tr>
 @empty<tr><td colspan="4">No supplier email prepared for this purchase order.</td></tr>@endforelse

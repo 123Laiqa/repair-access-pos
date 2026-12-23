@@ -33,6 +33,7 @@
 @if($k === 'stock')
     @if($w['rows'])<ul class="db-l">@foreach($w['rows'] as $x)<li><div><b>{{ $x->name }}</b><span>{{ $x->branch }}</span></div><div style="text-align:right"><b>{{ $x->n }} left</b><span>Reorder at {{ $x->least }}</span></div></li>@endforeach</ul>@if($w['count'] > 8)<p class="tiny">{{ $w['count'] - 8 }} more.</p>@endif
     @else<p class="empty">Nothing is low. Set a reorder level on a product to see it here.</p>@endif
+    @if($w['rows'] && \App\Services\RaBuying::enabled((int) auth()->user()->ra_shop_id))<a class="tiny" href="{{ route('ra.buying.low') }}">Order more</a> · @endif
     @if(Route::has('ra.stock.index'))<a class="tiny" href="{{ route('ra.stock.index') }}#low-stock-alerts">Reorder levels</a>@endif
 @elseif($k === 'due')
     @if($w['rows'])<ul class="db-l">@foreach($w['rows'] as $x)@php($late = substr($x->due_date, 0, 10) < $w['today'])<li><div><b><a href="{{ route('ra.repairs.show', \App\Support\RaRepairSlug::key($x->id)) }}">#RA-R{{ $x->id }} {{ trim($x->device_brand.' '.$x->device_model) }}</a></b><span>{{ $x->name ?: 'No customer' }}</span></div><div style="text-align:right"><b @style(['color:#94231f' => $late])>{{ $late ? 'Late' : 'Today' }}</b><span>{{ $day($x->due_date) }}</span></div></li>@endforeach</ul>@if($w['count'] > 8)<p class="tiny">{{ $w['count'] - 8 }} more.</p>@endif

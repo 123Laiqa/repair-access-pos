@@ -7,6 +7,7 @@
 @media(max-width:640px){.retail-procurement .po-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.retail-procurement .po-line label:first-child{grid-column:1/-1}}
 </style>
 <div class="retail-procurement">
+@if($buying ?? null)@include('ra.buying._top')@endif
 <div class="pagehead"><div><div class="eyebrow">Stock purchasing</div><h1>Purchase orders</h1><p class="sub">Order stock from suppliers, then record the goods when they arrive.</p></div>@if(\App\Services\RaSupplierCatalogue::available())<div><a class="btn soft" href="{{ route('ra.supplier-catalogue.index') }}">Supplier catalogue</a></div>@endif</div>
 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
@@ -31,7 +32,7 @@
 <label>Unit cost (£)<input name="lines[0][unit_cost]" inputmode="decimal" placeholder="0.00" value="0.00" required></label>
 </div>
 </div>
-<div class="quick"><button class="btn soft" type="button" id="w80-add-po-line">+ Add another product</button><span id="w80-po-line-count" aria-live="polite">1 of 50 lines</span></div>
+<div class="quick"><button class="btn soft" type="button" id="w80-add-po-line">+ Add another product</button>@if($buying ?? null)@include('ra.buying._product')@endif<span id="w80-po-line-count" aria-live="polite">1 of 50 lines</span></div>
 <p class="tiny">Up to 50 product lines per order. Save the draft, review it, then submit the order. Stock increases when you confirm goods received.</p>
 <button class="btn" type="submit">Save draft order</button></form>
 <script>
@@ -61,9 +62,10 @@
 @endif
 </section>
 <section class="card" aria-labelledby="order-history-heading"><h2 id="order-history-heading">Purchase orders</h2><p class="tiny">{{ $orders->total() }} orders · Page {{ $orders->currentPage() }} of {{ $orders->lastPage() }}</p>
-<div class="table-wrap" role="region" aria-label="Purchase order history" tabindex="0"><table><thead><tr><th>Reference</th><th>Branch</th><th>Supplier</th><th>Status</th><th>Created</th><th>Receiving</th></tr></thead><tbody>
-@forelse($orders as $o)<tr><td><a href="{{ route('ra.po.show',$o->id) }}">{{ $o->reference }}</a></td><td>{{ $o->branch_name }}</td><td>{{ $o->supplier_name }}</td><td>{{ ucfirst($o->status) }}@if($o->status==='submitted')<div class="table-sub">{{ $fulfilments[$o->id]['label'] ?? 'Needs review' }}</div>@endif</td><td>{{ $o->created_at }}</td><td><a href="{{ route('ra.grn.show',$o->id) }}">Goods received</a></td></tr>
-@empty<tr><td colspan="6">No purchase orders yet.</td></tr>@endforelse
+@if($buying ?? null)@include('ra.buying._filter')@endif
+<div class="table-wrap" role="region" aria-label="Purchase order history" tabindex="0"><table><thead><tr><th>Reference</th><th>Branch</th><th>Supplier</th><th>Status</th>@if($buying ?? null)<th>Value</th>@endif<th>Created</th><th>Receiving</th></tr></thead><tbody>
+@forelse($orders as $o)<tr><td><a href="{{ route('ra.po.show',$o->id) }}">{{ $o->reference }}</a></td><td>{{ $o->branch_name }}</td><td>{{ $o->supplier_name }}</td><td>{{ ucfirst($o->status) }}@if($o->status==='submitted')<div class="table-sub">{{ $fulfilments[$o->id]['label'] ?? 'Needs review' }}</div>@endif</td>@if($buying ?? null)<td>£{{ number_format($buying['values'][$o->id][0] / 100, 2) }}@if($buying['values'][$o->id][2])<div class="table-sub">£{{ number_format($buying['values'][$o->id][2] / 100, 2) }} to pay</div>@endif</td>@endif<td>{{ $o->created_at }}</td><td><a href="{{ route('ra.grn.show',$o->id) }}">Goods received</a></td></tr>
+@empty<tr><td colspan="7">No purchase orders{{ ($buying ?? null) && request()->hasAny(['q','status','supplier']) ? ' match' : ' yet' }}.</td></tr>@endforelse
 </tbody></table></div>
 <nav class="quick" aria-label="Purchase order pages">@if($orders->previousPageUrl())<a class="btn soft" href="{{ $orders->previousPageUrl() }}">Previous page</a>@endif @if($orders->nextPageUrl())<a class="btn soft" href="{{ $orders->nextPageUrl() }}">Next page</a>@endif</nav></section>
 </div>
