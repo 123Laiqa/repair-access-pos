@@ -106,7 +106,8 @@ class RaTillExtrasController extends Controller
         $d = $r->validate(['q' => 'required|string|max:120', 'branch_id' => ['required', 'integer', Rule::in($branches)]], ['branch_id.in' => 'Choose your branch first.']);
         [$t, $due] = $this->repairFor($shop, [(int) $d['branch_id']], $d['q']);
         return response()->json(['id' => (int) $t->id, 'title' => '#RA-R'.$t->id.', '.trim($t->device_brand.' '.$t->device_model), 'fault' => $t->fault, 'status' => ucfirst(str_replace('_', ' ', $t->status)),
-            'customer' => DB::table('ra_customers')->where('id', $t->ra_customer_id)->value('name'), 'price' => number_format($t->quote_pence / 100, 2, '.', ''), 'due' => number_format($due / 100, 2, '.', '')]);
+            'customer' => DB::table('ra_customers')->where('id', $t->ra_customer_id)->value('name'), 'price' => number_format($t->quote_pence / 100, 2, '.', ''), 'due' => number_format($due / 100, 2, '.', ''),
+            'deposit' => ($dep = $due === (int) $t->quote_pence ? \App\Services\Staff\RaAccountTools::deposit($shop, (int) $t->quote_pence, $due) : 0) && $dep < $due ? number_format($dep / 100, 2, '.', '') : null]);
     }
 
     public function jobs(Request $r)

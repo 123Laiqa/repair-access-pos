@@ -84,6 +84,14 @@ final class RaShopFeatures
             'name' => 'Loyalty points',
             'description' => 'Customers earn points on till sales and can use them to pay. Refunds take back the points earned and give back points that were used. Switching off stops earning and using points; balances are kept.',
         ],
+        'account-tools' => [
+            'name' => 'Account menu and shop rules',
+            'description' => 'Till money, your own profile and commission in the account menu, a grid of apps and setup progress in the top bar, commission rates by type of sale, a suggested repair deposit, and a rule asking cashiers and technicians to use two-step sign-in. If you switch this off, a sign-in rule you set stays in force until you switch it back on and change it.',
+        ],
+        'staff-roles' => [
+            'name' => 'Named staff roles',
+            'description' => 'Make roles of your own, such as Saturday staff, by starting from Manager, Cashier or Technician and leaving out what those people should not open. If you switch this off, people keep the limits of the role they have.',
+        ],
         'staff-commissions' => [
             'name' => 'Staff sales commissions',
             'description' => 'Pay staff a percentage of what they sell. The rate at the time of sale is kept, returns take back the commission on the refunded share, and totals are reported per employee and pay period.',
@@ -199,7 +207,7 @@ final class RaShopFeatures
     public const SETTINGS = [
         'royal-mail' => 'ra.royal-mail.settings', 'accounting-sync' => 'ra.accounting.index', 'retail-website' => 'ra.website.hub',
         'retail-hardware' => 'ra.hardware', 'gift-cards' => 'ra.gift-cards.index', 'loyalty-points' => 'ra.loyalty.settings', 'trade-credit' => 'ra.credit-accounts.index',
-        'staff-commissions' => 'ra.staff-commissions.rules', 'staff-hours' => 'ra.hours', 'till-extras' => 'ra.till.quick', 'till-care' => 'ra.till-care', 'stock-tools' => 'ra.stock-tools.adjust', 'ticket-sections' => 'ra.repairs', 'ticket-tools' => 'ra.tickets.statuses', 'repair-calculator' => 'ra.tickets.calculator', 'expenses' => 'ra.expenses', 'shop-reports' => 'ra.reports.all', 'shop-dashboard' => 'ra.dashboard', 'estimates' => 'ra.estimates', 'customer-groups' => 'ra.customer-groups', 'invoice-tools' => 'ra.payment-methods', 'store-credit' => 'ra.store-credit', 'repeat-bills' => 'ra.repeat-bills', 'buying-tools' => 'ra.buying.low', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
+        'staff-commissions' => 'ra.staff-commissions.rules', 'staff-hours' => 'ra.hours', 'account-tools' => 'ra.shop-rules', 'staff-roles' => 'ra.staff-roles', 'till-extras' => 'ra.till.quick', 'till-care' => 'ra.till-care', 'stock-tools' => 'ra.stock-tools.adjust', 'ticket-sections' => 'ra.repairs', 'ticket-tools' => 'ra.tickets.statuses', 'repair-calculator' => 'ra.tickets.calculator', 'expenses' => 'ra.expenses', 'shop-reports' => 'ra.reports.all', 'shop-dashboard' => 'ra.dashboard', 'estimates' => 'ra.estimates', 'customer-groups' => 'ra.customer-groups', 'invoice-tools' => 'ra.payment-methods', 'store-credit' => 'ra.store-credit', 'repeat-bills' => 'ra.repeat-bills', 'buying-tools' => 'ra.buying.low', 'sound-alerts' => 'ra.sounds.mine', 'retail-customer-app' => 'ra.customer_app.index',
         'growth-centre' => 'ra.growth', 'website-customer-receipts' => 'ra.website.customer-emails', 'website-merchandising' => 'ra.website.home-sections',
         'retail-trade' => 'ra.trade.directory', 'retail-corporate' => 'ra.corporate.index', 'retail-wholesale' => 'ra.wholesale.marketplace.home',
         'damaged-stock' => 'ra.damaged-stock.index', 'stock-requests' => 'ra.stock-requests.index', 'device-pricing' => 'ra.device-pricing', 'repair-diagnostics' => 'ra.diagnostics.index',
@@ -211,7 +219,7 @@ final class RaShopFeatures
         'Storefront' => ['retail-website', 'website-order-alerts', 'website-customer-receipts', 'website-merchandising', 'retail-customer-app', 'catalogue-api'],
         'Delivery' => ['royal-mail'],
         'Marketplace' => ['retail-wholesale', 'growth-centre'],
-        'Staff' => ['staff-hours'],
+        'Staff' => ['staff-hours', 'account-tools', 'staff-roles'],
         'Customer Services' => ['retail-customers', 'customer-groups', 'retail-support', 'sound-alerts'],
     ];
 
@@ -225,7 +233,7 @@ final class RaShopFeatures
     ];
 
     /** Optional features that stay off until the shop owner switches them on. */
-    public const DEFAULT_OFF = ['simpler-screens', 'stock-tools', 'ticket-sections', 'customer-groups', 'invoice-tools', 'store-credit', 'repeat-bills', 'staff-hours', 'till-extras', 'till-care', 'ticket-tools', 'repair-calculator', 'expenses', 'shop-reports', 'shop-dashboard', 'estimates', 'buying-tools', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
+    public const DEFAULT_OFF = ['simpler-screens', 'account-tools', 'staff-roles', 'stock-tools', 'ticket-sections', 'customer-groups', 'invoice-tools', 'store-credit', 'repeat-bills', 'staff-hours', 'till-extras', 'till-care', 'ticket-tools', 'repair-calculator', 'expenses', 'shop-reports', 'shop-dashboard', 'estimates', 'buying-tools', 'damaged-stock', 'stock-requests', 'stock-warehouses', 'stock-requests-peer', 'gift-cards', 'loyalty-points', 'trade-credit', 'staff-commissions', 'repair-pickup-codes', 'repair-diagnostics', 'customer-display-signatures', 'sound-alerts', 'accounting-sync', 'device-pricing'];
 
     /**
      * Sub-features that stay available when the feature they sit under is switched off, because they cover

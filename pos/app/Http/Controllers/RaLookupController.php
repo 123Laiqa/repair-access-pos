@@ -86,6 +86,9 @@ class RaLookupController extends Controller
                 'location' => $holdings->map(fn ($h) => ($names[$h->ra_branch_id] ?? '') . ': ' . (self::location($h->box_number, $h->row_number) ?? 'no box/row') . ' · ' . $h->quantity)->implode('; ') ?: null,
                 'url' => $canStock ? route('ra.inventory', ['q' => $p->sku ?: $p->name]) : ($canSales ? route('ra.checkout') : null)];
         }
+        $closed = \App\Services\Staff\RaStaffRoles::closed($u);
+        if ($closed) $results = array_values(array_filter($results, fn ($x) => !in_array($x['type'] === 'repair' ? 'repairs' : 'stock', $closed, true)
+            && !($x['url'] && \App\Services\Staff\RaStaffRoles::blocks($u, (string) parse_url($x['url'], PHP_URL_PATH)))));
         $n = count($results);
         return response()->json(['results' => array_slice($results, 0, 25),
             'summary' => $n ? $n . ' result' . ($n === 1 ? '' : 's') . ' in your branches' : 'No match in your branches for “' . $raw . '”.']);

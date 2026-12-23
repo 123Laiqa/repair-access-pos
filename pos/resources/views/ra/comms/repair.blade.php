@@ -54,9 +54,10 @@
 @if(!$payOn)<p class="muted">Pay-by-link is switched off on this server.</p>
 @else
 @if(session('pay_url'))<p><input type="text" readonly value="{{ session('pay_url') }}" style="width:100%" onclick="this.select()"></p>@endif
+@php($plDeposit = $payLinks->where('status', 'paid')->isEmpty() ? \App\Services\Staff\RaAccountTools::deposit((int) $repair->ra_shop_id, (int) $repair->quote_pence, (int) $repair->quote_pence) : 0)
 <form method="POST" action="{{ route('ra.comms.pay-link', $repair->id) }}">@csrf
 <label>For <select name="purpose"><option value="deposit">Deposit</option><option value="balance">Balance to pay</option></select></label>
-<label>Amount (£) <input type="number" name="amount" step="0.01" min="1" max="10000" required></label>
+<label>Amount (£) <input type="number" name="amount" step="0.01" min="1" max="10000" required value="{{ $plDeposit >= 100 ? number_format($plDeposit / 100, 2, '.', '') : '' }}"></label>
 <label>What it’s for <input type="text" name="description" maxlength="200" placeholder="Screen repair deposit"></label>
 <button class="btn primary" type="submit">Make payment link</button></form>
 @if($payLinks->count())<table class="table"><thead><tr><th>For</th><th>Amount</th><th>Status</th><th>Link</th><th></th></tr></thead><tbody>

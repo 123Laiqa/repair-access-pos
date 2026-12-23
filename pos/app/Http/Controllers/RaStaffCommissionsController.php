@@ -22,11 +22,21 @@ class RaStaffCommissionsController extends Controller
     {
         [$shop] = $this->access->actor($r->user(), ['owner']);
         $this->commissions->requireOn($shop);
-        $data = $r->validate(['user_id' => 'nullable|integer', 'rate_percent' => ['required', 'regex:/^\d{1,2}(\.\d{1,2})?$/']]);
+        $data = $r->validate(['user_id' => 'nullable|integer', 'rate_percent' => ['required', 'regex:/^\d{1,2}(\.\d{1,2})?$/'],
+            'sale_type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(RaStaffCommissions::TYPES))]]);
+        abort_if(!empty($data['sale_type']) && !\App\Services\Staff\RaAccountTools::enabled($shop), 422, 'Rates by type of sale are switched off for this shop.');
         [$whole, $frac] = array_pad(explode('.', $data['rate_percent']), 2, '0');
         $bps = (int) $whole * 100 + (int) str_pad(substr($frac, 0, 2), 2, '0');
         abort_unless($bps <= 5000, 422, 'A commission rate can be at most 50%.');
-        return response()->json($this->commissions->saveRule($shop, (int) $r->user()->id, isset($data['user_id']) ? (int) $data['user_id'] : null, $bps), 201);
+        return response()->json($this->commissions->saveRule($shop, (int) $r->user()->id, isset($data['user_id']) ? (int) $data['user_id'] : null, $bps, $data['sale_type'] ?? null), 201);
+    }
+
+    public function endRule(Request $r, int $rule)
+    {
+        [$shop] = $this->access->actor($r->user(), ['owner']);
+        $this->commissions->requireOn($shop);
+        $this->commissions->endRule($shop, (int) $r->user()->id, $rule);
+        return back()->with('message', 'Rate removed. It no longer applies to new sales.');
     }
 
     /** Pay period: ?period=YYYY-MM, or ?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive). Managers see their branches only. */
@@ -48,7 +58,7 @@ class RaStaffCommissionsController extends Controller
         $report = $this->commissions->report($shop, $from, $to, $r->user()->ra_role === 'owner' ? null : $branches->all());
         if ($r->expectsJson()) return response()->json($report);
         $owner = $r->user()->ra_role === 'owner';
-        return view('ra.extras.commissions', ['report' => $report, 'owner' => $owner, 'period' => $data['period'] ?? null,
+        return view('ra.extras.commissions', ['report' => $report, 'owner' => $owner, 'period' => $data['period'] ?? null, 'byType' => \App\Services\Staff\RaAccountTools::enabled($shop),
             'rules' => $owner ? $this->commissions->rules($shop) : [],
             'staff' => $owner ? \Illuminate\Support\Facades\DB::table('users')->where('ra_shop_id', $shop)->where('ra_status', 'active')->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']) : collect()]);
     }

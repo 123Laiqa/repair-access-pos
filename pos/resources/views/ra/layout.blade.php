@@ -261,6 +261,8 @@
                             <a href="{{ route('ra.desktop.index') }}">About the desktop app</a>
                         </div>
                     </details>
+                    @php($raAccountTools = \App\Services\Staff\RaAccountTools::on(auth()->user()))
+                    @includeWhen($raAccountTools, 'ra.account._header')
                     <details class="ra-account">
                         <summary aria-label="Account for {{ auth()->user()->name }}"><span class="avatar" aria-hidden="true">{{ strtoupper(substr(auth()->user()->name,0,1)) }}</span><span class="name">Account</span></summary>
                         <div class="ra-account-panel">
@@ -270,6 +272,10 @@
                             <a href="{{ route('ra.sounds.mine') }}" data-ra-sound="{{ route('ra.sounds.feed') }}" data-audience="{{ auth()->user()->ra_shop_id ?: 'platform' }}-{{ auth()->id() }}" data-poll="{{ config('ra_sounds.poll_seconds') }}">Sound settings</a>
                             @elseif($orderAlertsEnabled)
                             <button hidden type="button" data-order-sound class="btn light small" aria-pressed="false">Website order sound</button>
+                            @endif
+                            @if($raAccountTools)
+                            <a href="{{ route('ra.my.profile') }}">My profile</a>
+                            @foreach(\App\Services\Staff\RaAccountTools::shortcuts(auth()->user()) as $raLabel => $raUrl)<a href="{{ $raUrl }}">{{ $raLabel }}</a>@endforeach
                             @endif
                             @if(\App\Services\RaStaffHours::available(auth()->user()))<a href="{{ route('ra.hours') }}">Clock in and out</a>@endif
                             @unless(auth()->user()->ra_support_grant_id)<a href="{{ route('ra.account.emails') }}">Sign-in &amp; security</a>@endunless
@@ -282,7 +288,7 @@
                             @if(\App\Services\RaTrialBilling::ownerHasPlan(auth()->user()))<a href="{{ route('ra.plan.index') }}">Plan and billing</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.subscriptions.index') && \App\Services\RaSubscriptions::available())<a href="{{ route('ra.subscriptions.index') }}">Manage Subscriptions</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id && \App\Services\RaWallet::walletOn())<a href="{{ route('ra.wallet') }}">Wallet</a>@endif
-                            @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))<a href="{{ route('ra.till-care.pin') }}">My PIN</a><a href="{{ route('ra.lock') }}" data-ra-lock role="button">Lock screen</a>@endif
+                            @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))<a href="{{ route('ra.till-care.pin') }}">My PIN</a><a href="{{ route('ra.lock') }}" data-ra-lock role="button">{{ $raAccountTools ? 'Lock screen or change person' : 'Lock screen' }}</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>

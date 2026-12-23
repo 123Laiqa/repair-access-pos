@@ -23,39 +23,62 @@ final class RaStaffCommissions
             && RaShopFeatures::allows($shop, 'retail-checkout') && RaShopFeatures::allows($shop, 'staff-commissions');
     }
 
-    public function rateFor(int $shop, int $user, ?CarbonImmutable $at = null): ?object
+    public const TYPES = ['device' => 'Phones and devices', 'accessory' => 'Accessories', 'part' => 'Parts', 'repair' => 'Repairs'];
+
+    /** What kind of sale a line is, for shops that pay a different rate per kind. Null uses the normal rate. */
+    private static function kind(object $line): ?string
+    {
+        if ($line->sku === \App\Services\Till\RaTillExtras::REPAIR_SKU) return 'repair';
+        $p = DB::table('ra_products')->where('id', $line->ra_product_id)->first();
+        return $p ? \App\Services\RaTradeLines::lineOf($p, Schema::hasTable('ra_catalog_product_details') ? DB::table('ra_catalog_product_details')->where('product_id', $p->id)->value('channel') : null) : null;
+    }
+
+    /** A person's own rate comes before the rate for everyone, and a rate for one kind of sale before a general one. */
+    public function rateFor(int $shop, int $user, ?CarbonImmutable $at = null, ?string $type = null): ?object
     {
         $at ??= CarbonImmutable::now();
         $base = fn () => DB::table('ra_staff_commission_rules')->where('ra_shop_id', $shop)->where('starts_at', '<=', $at)
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', $at))->orderByDesc('starts_at')->orderByDesc('id');
-        return $base()->where('user_id', $user)->first() ?? $base()->whereNull('user_id')->first();
+        $find = fn (?int $who, ?string $kind) => $base()->where('user_id', $who)->where('sale_type', $kind)->first();
+        return ($type ? $find($user, $type) : null) ?? $find($user, null) ?? ($type ? $find(null, $type) : null) ?? $find(null, null);
     }
 
     /** New rule from now; the previous rule for the same person (or the default) ends now. No backdating. */
-    public function saveRule(int $shop, int $actor, ?int $user, int $rateBps): array
+    public function saveRule(int $shop, int $actor, ?int $user, int $rateBps, ?string $type = null): array
     {
         if ($user !== null && !DB::table('users')->where('id', $user)->where('ra_shop_id', $shop)->exists()) {
             throw ValidationException::withMessages(['user_id' => 'Employee not found in your shop.']);
         }
-        return DB::transaction(function () use ($shop, $actor, $user, $rateBps) {
+        return DB::transaction(function () use ($shop, $actor, $user, $rateBps, $type) {
             $now = now();
             $q = DB::table('ra_staff_commission_rules')->where('ra_shop_id', $shop)->whereNull('ends_at');
-            $user === null ? $q->whereNull('user_id') : $q->where('user_id', $user);
+            $q->where('user_id', $user)->where('sale_type', $type);
             $q->lockForUpdate()->get();
             $q->update(['ends_at' => $now, 'updated_at' => $now]);
-            $id = DB::table('ra_staff_commission_rules')->insertGetId(['ra_shop_id' => $shop, 'user_id' => $user, 'rate_bps' => $rateBps,
+            $id = DB::table('ra_staff_commission_rules')->insertGetId(['ra_shop_id' => $shop, 'user_id' => $user, 'rate_bps' => $rateBps, 'sale_type' => $type,
                 'starts_at' => $now, 'created_by' => $actor, 'created_at' => $now, 'updated_at' => $now]);
             DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => 'staff_commission.rule_saved',
-                'details' => json_encode(['rule_id' => $id, 'user_id' => $user, 'rate_bps' => $rateBps]), 'created_at' => $now, 'updated_at' => $now]);
-            return ['id' => $id, 'user_id' => $user, 'rate_bps' => $rateBps, 'starts_at' => (string) $now];
+                'details' => json_encode(['rule_id' => $id, 'user_id' => $user, 'rate_bps' => $rateBps, 'sale_type' => $type]), 'created_at' => $now, 'updated_at' => $now]);
+            return ['id' => $id, 'user_id' => $user, 'rate_bps' => $rateBps, 'sale_type' => $type, 'starts_at' => (string) $now];
+        }, 3);
+    }
+
+    /** Stop one rate from now, so the next one down applies. Past sales keep what they earned. */
+    public function endRule(int $shop, int $actor, int $id): void
+    {
+        DB::transaction(function () use ($shop, $actor, $id) {
+            $rule = DB::table('ra_staff_commission_rules')->where('ra_shop_id', $shop)->where('id', $id)->whereNull('ends_at')->lockForUpdate()->first() ?? abort(404);
+            DB::table('ra_staff_commission_rules')->where('id', $id)->update(['ends_at' => now(), 'updated_at' => now()]);
+            DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => 'staff_commission.rule_ended',
+                'details' => json_encode(['rule_id' => $id, 'user_id' => $rule->user_id, 'rate_bps' => (int) $rule->rate_bps, 'sale_type' => $rule->sale_type]), 'created_at' => now(), 'updated_at' => now()]);
         }, 3);
     }
 
     public function rules(int $shop): array
     {
         return DB::table('ra_staff_commission_rules as r')->leftJoin('users as u', 'u.id', '=', 'r.user_id')
-            ->where('r.ra_shop_id', $shop)->whereNull('r.ends_at')->orderBy('r.user_id')
-            ->get(['r.id', 'r.user_id', 'u.name as employee', 'r.rate_bps', 'r.starts_at'])->map(fn ($r) => (array) $r)->all();
+            ->where('r.ra_shop_id', $shop)->whereNull('r.ends_at')->orderBy('r.user_id')->orderBy('r.sale_type')
+            ->get(['r.id', 'r.user_id', 'u.name as employee', 'r.sale_type', 'r.rate_bps', 'r.starts_at'])->map(fn ($r) => (array) $r)->all();
     }
 
     /** Call inside the checkout transaction. $sellerId defaults to the user who rang it up. */
@@ -66,12 +89,15 @@ final class RaStaffCommissions
         $sale = DB::table('ra_sales')->where('ra_shop_id', $shop)->where('id', $saleId)->first();
         if (!$sale || $sale->status !== 'completed') return 0;
         $seller = $sellerId ?? (int) $sale->user_id;
-        $rule = $this->rateFor($shop, $seller, CarbonImmutable::parse($sale->created_at));
-        if (!$rule || (int) $rule->rate_bps === 0) return 0;
-        $count = 0;
+        $at = CarbonImmutable::parse($sale->created_at);
+        $byKind = DB::table('ra_staff_commission_rules')->where('ra_shop_id', $shop)->whereNotNull('sale_type')->exists();
+        $rules = []; $count = 0;
         foreach (DB::table('ra_sale_lines')->where('ra_sale_id', $saleId)->orderBy('id')->get() as $line) {
             $basis = (int) $line->line_pence - (int) $line->vat_pence;
             if ($basis <= 0 || in_array($line->sku, \App\Services\Till\RaTillExtras::NO_POINTS, true)) continue;
+            $kind = $byKind ? self::kind($line) : null;
+            $rule = array_key_exists((string) $kind, $rules) ? $rules[(string) $kind] : $rules[(string) $kind] = $this->rateFor($shop, $seller, $at, $kind);
+            if (!$rule || (int) $rule->rate_bps === 0) continue;
             $count += DB::table('ra_staff_commission_lines')->insertOrIgnore([
                 'ra_shop_id' => $shop, 'ra_branch_id' => $sale->ra_branch_id, 'user_id' => $seller, 'ra_sale_id' => $saleId,
                 'ra_sale_line_id' => $line->id, 'ra_sale_refund_id' => 0, 'type' => 'sale', 'basis_pence' => $basis,
