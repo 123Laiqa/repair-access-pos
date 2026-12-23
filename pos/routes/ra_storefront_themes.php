@@ -52,7 +52,6 @@ Route::middleware('auth')->group(function () {
         ->where('slug', '[a-z0-9][a-z0-9-]{1,58}')->name('ra.admin.theme-catalogue.save');
     Route::post('/admin/theme-catalogue/{slug}/price', [\App\Http\Controllers\RaThemeCatalogueController::class, 'price'])
         ->where('slug', '[a-z0-9][a-z0-9-]{1,58}')->name('ra.admin.theme-catalogue.price');
-    Route::post('/admin/theme-licences/free-mode', [\App\Http\Controllers\RaThemeCatalogueController::class, 'freeMode'])->name('ra.admin.theme-licences.free-mode');
     Route::post('/admin/theme-licences', [\App\Http\Controllers\RaThemeCatalogueController::class, 'grant'])->name('ra.admin.theme-licences.grant');
     Route::post('/admin/theme-catalogue/{slug}/check', [\App\Http\Controllers\RaThemeCatalogueController::class, 'check'])->middleware('throttle:30,1')
         ->where('slug', '[a-z0-9][a-z0-9-]{1,58}')->name('ra.admin.theme-catalogue.check');

@@ -1032,3 +1032,13 @@ customers). Rollback: switches off (`switchesundo`).
 - The POS's own `/pricing` page shows the same.
 - Release action `salessite` runs it once and keeps a dated copy of the two pages.
 - Tests: `RaSalesSiteTest` (2), full suite, round trip on copies of the live pages, browser check. No migration. Rollback: switch off and restore the dated copy.
+
+## 23 Dec 2026: Repair Agent plans in Marketing > Plans, and one free switch
+
+- Owner: the new plans were missing from Marketing > Plans. Added Lite £9, Standard £19, Plus £39 and Pro £99 a month above the older services, which stay. What each includes follows the owner's plan document.
+- Extra videos: £1 shared, £3 only for that shop (Super Admin > Commercial settings). Plan prices and wording: Super Admin > Marketing plans.
+- Choosing records a request only. Nothing is charged, and it does not switch Repair Agent Pro on by itself. The page says some parts are still being built.
+- Correction: the "Free mode" card added earlier today duplicated the existing **Keep it free** switch. Removed. Keep it free now also controls the free website licence for new shops (kept for good) and the public pricing page.
+- Tests: `RaMarketingPlansTest`, `RaThemeStoreTest`, `RaSalesSiteTest`, full suite, browser run (desktop, phone).
+- Migration `2026_12_23_070000_add_repair_agent_plans` adds four rows; rollback removes those nobody has chosen.
+- Staff app (POS admin app): Android and iPhone builds from the same code both passed (run 51260757429). iPhone install still needs Apple signing.

@@ -87,17 +87,6 @@ final class RaThemeCatalogueController extends Controller
         return back()->with('message', $added ? 'Website licence granted. The shop will not be charged £'.number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2).'.' : 'That shop already has a website licence.');
     }
 
-    /** New shops get the website licence free while this is on. */
-    public function freeMode(Request $r)
-    {
-        $u = $this->admin($r);
-        abort_unless(RaThemeStore::enabled() && \App\Services\RaFreeLicences::modeReady(), 404);
-        $d = $r->validate(['on' => 'required|boolean']);
-        \App\Services\RaFreeLicences::setFreeMode((bool) $d['on'], (int) $u->id);
-        \App\Services\RaSalesSite::sync();
-        return back()->with('message', $d['on'] ? 'Free mode is on. Every shop gets the website licence free.' : 'Free mode is off. Shops you already have keep their free licence. New shops pay.');
-    }
-
     public function refund(Request $r, int $order)
     {
         $u = $this->admin($r);

@@ -13,12 +13,8 @@
 <div class="card" id="tc-check"><h2>Preview check: {{ $check['slug'] }} {{ $check['version'] }} — {{ $check['ok'] ? 'passed' : 'problems found' }}</h2>
 <ul>@foreach($check['results'] as $c)<li>{{ $c[1] ? '✅' : '❌' }} {{ $c[0] }}</li>@endforeach</ul></div>
 @endif
-@if($admin && $freeMode !== null)
-<div class="card" id="tc-free-mode"><h2>Free mode <span class="pill {{ $freeMode ? 'approved' : 'pending' }}">{{ $freeMode ? 'On' : 'Off' }}</span></h2>
-<p class="sub">@if($freeMode)Every shop gets the website licence free, including new ones. If you turn this off, shops that have already joined keep it. Shops that join later pay £{{ number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2) }}.
-@else New shops pay £{{ number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2) }} for the website licence. Turn this on to give it free to every shop.
-@endif Premium designs keep their own price.</p>
-<form method="POST" action="{{ route('ra.admin.theme-licences.free-mode') }}">@csrf<input type="hidden" name="on" value="{{ $freeMode ? 0 : 1 }}"><button class="btn small{{ $freeMode ? ' light' : '' }}">{{ $freeMode ? 'Turn free mode off' : 'Turn free mode on' }}</button></form></div>
+@if($admin && $freeMode)
+<p class="notice" id="tc-free-mode"><b>Keep it free is on.</b> Every shop gets the website licence free, and shops that join while it’s on keep it. <a href="{{ route('ra.admin.keep-free') }}">Open Keep it free</a></p>
 @endif
 <div class="card"><table id="tc-list"><thead><tr><th>Theme</th><th>Status</th><th>Gallery</th>@if($admin && $store)<th>Section and price</th>@endif</tr></thead><tbody>
 @foreach($themes as $t)

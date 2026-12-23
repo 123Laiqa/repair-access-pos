@@ -125,12 +125,13 @@ class RaThemeStoreTest extends TestCase
     {
         config(['ra_storefront_themes.gateway' => 'off']);
         \App\Services\RaKeepFree::set(true, $this->admin->id);
-        $this->buy($this->owner, 'bright-repair', 85000)->assertSessionHasNoErrors();
+        $this->buy($this->owner, 'bright-repair', 0)->assertSessionHasNoErrors();
         $order = DB::table('ra_theme_orders')->where('ra_shop_id', $this->shop)->first();
         $this->assertSame([0, null], [(int) $order->total_pence, $order->provider_ref], 'recorded at £0, no payment page');
-        $this->assertSame('free', DB::table('ra_website_licences')->where('ra_shop_id', $this->shop)->value('source'));
+        $this->assertSame('grant', DB::table('ra_website_licences')->where('ra_shop_id', $this->shop)->value('source'));
         $this->assertSame('sold', DB::table('ra_theme_claims')->where('theme_slug', 'bright-repair')->value('status'));
-        $this->assertTrue(DB::table('ra_audit_logs')->where('action', 'themes.free_while_testing')->exists());
+        $this->assertTrue(DB::table('ra_audit_logs')->where('action', 'themes.licence_granted')->where('ra_shop_id', $this->shop)->exists());
+        $this->assertSame(1, \App\Services\RaKeepFree::given()['Website licences']);
     }
 
     public function test_with_purchases_closed_no_payment_page_opens_but_a_granted_licence_still_installs_a_standard_design(): void
@@ -453,21 +454,19 @@ class RaThemeStoreTest extends TestCase
     public function test_free_mode_gives_every_shop_a_licence_it_keeps_and_later_shops_pay(): void
     {
         $quote = fn (int $shop) => RaThemeStore::quote($shop, $this->t('bright-repair'))['total'];
-        $url = '/admin/theme-licences/free-mode';
-        $this->actingAs($this->owner)->post($url, ['on' => 1])->assertForbidden();
         $this->assertSame(85000, $quote($this->shop));
-        $this->actingAs($this->admin)->get('/admin/theme-catalogue')->assertOk()->assertSee('Turn free mode on');
-        $this->post($url, ['on' => 1])->assertSessionHasNoErrors();
-        $this->post($url, ['on' => 1]);
+        $this->actingAs($this->admin)->get('/admin/theme-catalogue')->assertOk()->assertDontSee('Keep it free is on');
+        \App\Services\RaKeepFree::set(true, $this->admin->id);
+        \App\Services\RaKeepFree::set(true, $this->admin->id);
         $this->assertSame(1, DB::table('ra_free_mode_periods')->count());
-        $this->get('/admin/theme-catalogue')->assertSee('Turn free mode off');
+        $this->get('/admin/theme-catalogue')->assertSee('Keep it free is on');
         $this->travel(1)->minutes();
         $new = DB::table('ra_shops')->insertGetId(['name' => 'New', 'slug' => 'new-one', 'contact_email' => 'n@example.test', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
         $this->assertSame(0, $quote($this->shop));
         RaThemeStore::setPrice('gold-trade', 5000, $this->admin->id, 'premium');
         $this->assertSame(5000, RaThemeStore::quote($this->shop, $this->t('gold-trade'))['total']);
         $this->travel(1)->minutes();
-        $this->post($url, ['on' => 0])->assertSessionHasNoErrors();
+        \App\Services\RaKeepFree::set(false, $this->admin->id);
         $this->travel(1)->minutes();
         $late = DB::table('ra_shops')->insertGetId(['name' => 'Late', 'slug' => 'late-one', 'contact_email' => 'l@example.test', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
         $this->assertSame([0, 0, 0, 85000], array_map($quote, [$this->shop, $new, $this->other, $late]));   // $new and $other had not opened the store before

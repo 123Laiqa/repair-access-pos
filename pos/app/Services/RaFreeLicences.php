@@ -21,35 +21,34 @@ final class RaFreeLicences
         return Schema::hasTable('ra_free_mode_periods');
     }
 
-    /** Super Admin's free mode: is it on now? */
+    /** Free mode is Super Admin's "Keep it free" switch. */
     public static function freeMode(): bool
     {
-        return self::modeReady() && DB::table('ra_free_mode_periods')->whereNull('ended_at')->exists();
+        return RaKeepFree::on();
     }
 
-    /** Returns false when it already was that way. */
-    public static function setFreeMode(bool $on, ?int $actor): bool
+    /** Remembers when Keep it free was on, so shops that joined by then keep the licence. Called by RaKeepFree::set. */
+    public static function recordFreeMode(bool $on, ?int $actor): void
     {
-        return DB::transaction(function () use ($on, $actor) {
-            if (DB::table('ra_free_mode_periods')->whereNull('ended_at')->lockForUpdate()->exists() === $on) return false;
-            $on ? DB::table('ra_free_mode_periods')->insert(['started_at' => now(), 'started_by' => $actor])
-                : DB::table('ra_free_mode_periods')->whereNull('ended_at')->update(['ended_at' => now(), 'ended_by' => $actor]);
-            DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => null, 'action' => 'themes.free_mode',
-                'details' => json_encode(['on' => $on]), 'created_at' => now(), 'updated_at' => now()]);
-            return true;
-        });
+        if (!self::modeReady()) return;
+        $open = DB::table('ra_free_mode_periods')->whereNull('ended_at');
+        if ($on) {
+            if (!$open->exists()) DB::table('ra_free_mode_periods')->insert(['started_at' => now(), 'started_by' => $actor]);
+        } elseif (!$open->update(['ended_at' => now(), 'ended_by' => $actor])) {
+            DB::table('ra_free_mode_periods')->insert(['ended_at' => now(), 'ended_by' => $actor]);   // on since before this was recorded
+        }
     }
 
     /**
-     * Every shop that exists while free mode is on has the licence for good, even if it first opens its website pages after
-     * free mode ends. Only shops that join after that pay.
+     * Every shop that exists while Keep it free is on has the licence for good, even if it first opens its website pages after
+     * it is switched off. Only shops that join after that pay.
      */
     private static function claimFreeMode(int $shop): bool
     {
         if (!self::modeReady()) return false;
         $joined = DB::table('ra_shops')->where('id', $shop)->value('created_at');
         if (!self::freeMode() && !($joined && DB::table('ra_free_mode_periods')->where('ended_at', '>=', $joined)->exists())) return false;
-        $note = 'Free mode in Super Admin.';
+        $note = 'Keep it free was on.';
         if (!DB::table('ra_website_licences')->insertOrIgnore(['ra_shop_id' => $shop, 'source' => 'grant', 'granted_by' => null, 'note' => $note,
             'amount_pence' => 0, 'created_at' => now(), 'updated_at' => now()])) return false;
         DB::table('ra_audit_logs')->insert(['actor_id' => null, 'ra_shop_id' => $shop, 'action' => 'themes.licence_granted',
