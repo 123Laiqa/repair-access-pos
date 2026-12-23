@@ -1250,3 +1250,9 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - **Browser check:** a cash sale completed on all 50 at 1280 px and a basket filled at 390 px; no sideways scrolling at 320, 390, 768, 800, 801, 1000, 1001, 1280 or 1366 px.
 - **Limit:** 13 of the 14 newest layouts are our own arrangement from written descriptions, because the screens they were based on could not be viewed.
 - **Rollback:** restore the previous release. `RA_LAYOUT_THEMES=false` returns every shop to Simple.
+
+### Follow-up, same day: phone fixes for the fifty layouts
+
+- The "Basket" button on phones no longer covers a payment button or a basket field. Checked on all 50 at 390 px, at every scroll position.
+- The page title at the top is no longer cut short on phones.
+- Rollback: restore the previous release. No migration.
