@@ -5,6 +5,7 @@
 <div class="no-print">@include('ra.operations.partials.retail_nav', ['active'=>'till'])</div>
 @php
     $closed = $summary['status'] === 'closed';
+    $raCounts = \App\Services\Till\RaTillCare::counts((int) $summary['shop_id'], (int) $summary['session_id']);
     $money = fn ($pence) => $pence === null ? '—' : ($pence < 0 ? '−' : '').'£'.number_format(abs($pence) / 100, 2);
 @endphp
 <style>
@@ -49,11 +50,18 @@
         <dl class="report-details">
             <div><dt>Shop</dt><dd>{{ $summary['shop_name'] ?? 'Shop #'.$summary['shop_id'] }} (#{{ $summary['shop_id'] }})</dd></div>
             <div><dt>Branch</dt><dd>{{ $summary['branch_name'] ?? 'Branch #'.$summary['branch_id'] }} (#{{ $summary['branch_id'] }})</dd></div>
+            @if($raCounts['open']->till_name ?? null)<div><dt>Till</dt><dd>{{ $raCounts['open']->till_name }}</dd></div>@endif
             <div><dt>Opened</dt><dd>{{ $summary['opened_at'] }}</dd></div>
             <div><dt>{{ $closed ? 'Closed' : 'Figures as of' }}</dt><dd>{{ $closed ? $summary['closed_at'] : $summary['as_of'] }}</dd></div>
         </dl>
         @if($summary['breakdown_available'] && ($summary['basis'] ?? '') === 'legacy_timestamps_with_session_movements')
             <p class="retail-muted">This earlier session uses cash sales and completed refunds recorded between its opening and closing times, plus cash movements recorded against this session.</p>
+        @endif
+        @if($raCounts->contains(fn ($c) => $c->counts))
+        <h2>Notes and coins</h2>
+        <div class="table-wrap"><table aria-label="Notes and coins counted"><thead><tr><th>Note or coin</th><th class="report-amount">At opening</th><th class="report-amount">At closing</th></tr></thead><tbody>
+        @foreach(\App\Services\Till\RaTillCare::CASH as $p => $n)@if(($raCounts['open']->counts[$p] ?? 0) || ($raCounts['close']->counts[$p] ?? 0))<tr><td>{{ $n }}</td>@foreach(['open','close'] as $m)<td class="report-amount">{{ isset($raCounts[$m]->counts[$p]) ? $raCounts[$m]->counts[$p].' = '.$money($p * $raCounts[$m]->counts[$p]) : '—' }}</td>@endforeach</tr>@endif @endforeach
+        </tbody></table></div>
         @endif
         <h2>Cash activity and closing figures</h2>
         <div class="table-wrap">

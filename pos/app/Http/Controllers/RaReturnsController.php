@@ -790,7 +790,8 @@ class RaReturnsController extends Controller
                 ->whereIn('status', ['pending', 'completed'])
                 ->sum('amount_pence');
 
-            $remaining = $refundable - $reserved;
+            // An agreed restocking fee stays with the shop.
+            $remaining = $refundable - $reserved - (\App\Services\Till\RaTillCare::fees($shopId, [$lockedReturn->id])[$lockedReturn->id] ?? 0);
 
             abort_unless($remaining > 0, 409, 'No remaining refundable balance.');
             abort_unless(

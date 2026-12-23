@@ -5,6 +5,7 @@
 <div class="pagehead"><div><div class="eyebrow">Inventory</div><h1>Products</h1><p class="sub">Manage SKU, barcode, VAT-inclusive GBP pricing and individual device tracking.</p></div>
 @if($canEdit)<div class="actions"><a class="btn soft" href="{{ route('ra.products.bulk') }}">Bulk edit</a><a class="btn" href="#new-product">＋ Add product</a></div>@endif</div>
 @if($canEdit)
+@if(\App\Support\RaSimpler::on())@include('ra.simpler.prices')@endif
 <div class="card" id="new-product"><h2>Add product</h2><form method="POST" action="{{ route('ra.products.create') }}">@csrf
 <div class="form-grid">
 <div class="field"><label>Product name *</label><input required name="name" value="{{ old('name') }}"></div>
@@ -24,7 +25,7 @@
 <div class="table-wrap"><table><thead><tr><th>Product / SKU</th><th>Stock</th><th>Price / VAT</th><th>Availability</th><th>Settings</th></tr></thead><tbody>
 @forelse($products as $p)
 <tr><td><div class="table-title">{{ $p->name }}</div><div class="table-sub">{{ $p->sku }} · {{ $p->category ?: 'Uncategorised' }}</div><div class="tiny">{{ $p->serialized ? 'IMEI tracked' : 'Quantity tracked' }}</div>@if(\App\Services\RaProductImages::available())<a class="tiny" href="{{ route('ra.product-photos', $p->id) }}">Photos</a>@endif</td>
-<td><b>{{ $stocks[$p->id] ?? 0 }}</b></td><td>£{{ number_format($p->price_pence/100,2) }}<div class="tiny">VAT {{ $p->vat_bps/100 }}% included</div></td><td><span class="pill {{ $p->is_active ? 'active' : 'disabled' }}">{{ $p->is_active ? 'Active' : 'Inactive' }}</span><div class="tiny">{{ $p->publish_website ? 'Marked for website' : 'POS only' }}</div></td>
+<td><b>{{ $stocks[$p->id] ?? 0 }}</b></td><td>£{{ number_format($p->price_pence/100,2) }}<div class="tiny">VAT {{ $p->vat_bps/100 }}% included</div>@if(\App\Support\RaSimpler::on())<div class="tiny">{{ isset($p->website_price_pence) ? 'Website £'.number_format($p->website_price_pence/100,2) : 'Website: same as retail' }}<br>{{ isset($p->app_price_pence) ? 'App £'.number_format($p->app_price_pence/100,2) : (isset($p->website_price_pence) ? 'App: same as website' : 'App: same as retail') }}</div>@endif</td><td><span class="pill {{ $p->is_active ? 'active' : 'disabled' }}">{{ $p->is_active ? 'Active' : 'Inactive' }}</span><div class="tiny">{{ $p->publish_website ? 'Marked for website' : 'POS only' }}</div></td>
 <td>@if($canEdit)
 <details class="details"><summary>Edit</summary><form method="POST" action="{{ route('ra.products.update',$p->id) }}">@csrf @method('PATCH')
 <div class="field"><label>Product name</label><input required name="name" value="{{ $p->name }}"></div>
@@ -71,6 +72,7 @@
 @endif
 <p class="tiny">Important: Sold IMEIs cannot be restored through manual +1 adjustments. Use a proper return or void workflow for a completed sale.</p>
 </div></details>@else <span class="tiny">View only</span> @endif</td></tr>
-@empty <tr><td colspan="5" class="empty">No products yet. Add one to start.</td></tr>@endforelse
+@empty <tr><td colspan="5" class="empty">@if(\App\Support\RaSimpler::on() && request()->hasAny(['q','brand','type','model']))No products match. <a href="{{ route('ra.products') }}">Clear filters</a>@else No products yet. Add one to start.@endif</td></tr>@endforelse
 </tbody></table></div><div class="pagination">{{ $products->links() }}</div></div>
+@if(\App\Support\RaSimpler::on())@include('ra.simpler.channel_prices')@endif
 @endsection

@@ -4,6 +4,7 @@
 @section('content')
 @include('ra.grids._style')
 <div class="pg">
+@if(\App\Support\RaSimpler::on())@include('ra.simpler.prices')@endif
 <div class="pg-head"><div><h1>Repair prices</h1><p>Pick a brand, then a device. Models are down the left, repairs across the top. Click a cell, type a price, press Enter to save. Tab moves to the next cell.</p></div>
 <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn soft small" href="{{ route('ra.catalog2.repairs') }}">Repair prices list</a>
 @if(config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Route::has('ra.repair-grid'))<a class="btn soft small" href="{{ route('ra.repair-grid', ['classic' => 1]) }}">"Ask for quote" settings</a>@endif</div></div>

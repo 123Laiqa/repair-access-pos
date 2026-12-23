@@ -5,10 +5,18 @@
     $raUser = auth()->user();
     $raPath = '/'.ltrim(request()->path(), '/');
     $raSec = null;
-    foreach (\App\Services\RaStarterMenus::SECTIONS as $k => $s) if ($s['paths'] && \App\Services\RaStarterMenus::under($raPath, $s['paths'])) { $raSec = $k; break; }
+    foreach (\App\Services\RaStarterMenus::SECTIONS as $k => $s) if ($s['paths'] && \App\Services\RaStarterMenus::under($raPath, \App\Services\RaStarterMenus::paths($k))) { $raSec = $k; break; }
     $raTabs = $raSec ? \App\Services\RaStarterMenus::section($raUser, $raSec) : [];
+    // Simpler screens: Trade has over twenty pages, so its tabs are the everyday three and the page you are on. The rest are on the Trade page.
+    if ($raSec === 'trade' && \App\Support\RaSimpler::on()) $raTabs = array_values(array_filter($raTabs, fn ($t) => in_array($t['path'], ['/pos/wholesale/marketplace', '/pos/trade/providers', '/pos/trade/jobs'], true) || \App\Services\RaStarterMenus::under($raPath, [$t['path']])));
     $raBack = null;
-    if ($raSec) {
+    // Simpler screens: a page inside a menu item (Book repair is inside Repairs) goes back to that item, not to Plugins.
+    $raTop = \App\Support\RaSimpler::on() && !$raSec ? collect(\App\Services\RaStarterMenus::topItems($raUser, false))->first(fn ($i) => $i['path'] !== '/pos' && $i['path'] !== $raPath && \App\Services\RaStarterMenus::under($raPath, [$i['path']])) : null;
+    if ($raTop) {
+        $raBack = ['text' => $raTop['label'], 'href' => $raTop['href']];
+    } elseif (\App\Support\RaSimpler::on() && \App\Services\RaStarterMenus::under($raPath, ['/pos/customers', '/pos/returns', '/pos/sales', '/pos/invoices', '/pos/payments', '/pos/help']) && !in_array($raPath, ['/pos'], true)) {
+        $raBack = ['text' => 'Overview', 'href' => route('ra.pos')];
+    } elseif ($raSec) {
         $raBack = \App\Services\RaStarterMenus::backFor($raUser, $raPath, $raSec, $raTabs);
     } elseif (!request()->routeIs('ra.starter.section') && !collect(\App\Services\RaStarterMenus::topItems($raUser, false))->contains(fn ($i) => $i['path'] === $raPath)) {
         $raSettings = \App\Services\RaStarterMenus::section($raUser, 'settings');

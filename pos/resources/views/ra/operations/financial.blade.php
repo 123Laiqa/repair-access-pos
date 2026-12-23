@@ -102,8 +102,13 @@
 <option value="{{ $branch->id }}">{{ $branch->name ?: 'Branch #'.$branch->id }}</option>
 @endforeach
 </select>
+@if(\App\Services\Till\RaTillCare::enabled((int) auth()->user()->ra_shop_id) && ($raTills = \App\Services\Till\RaTillCare::tills((int) auth()->user()->ra_shop_id)->whereIn('ra_branch_id', $raCashAvailableBranches->pluck('id')))->isNotEmpty())
+<label for="raTillName">Till (optional)</label>
+<select id="raTillName" name="till_name_id"><option value="">Not named</option>@foreach($raTills as $raT)<option value="{{ $raT->id }}">{{ $raT->name }} ({{ $raBranchNames->get($raT->ra_branch_id, 'Branch #'.$raT->ra_branch_id) }})</option>@endforeach</select>
+@endif
 <label for="raCashOpeningAmount">Opening cash (£)</label>
 <input id="raCashOpeningAmount" type="number" name="opening_amount" min="0" max="9999999.99" step="0.01" inputmode="decimal" placeholder="For example, 100.00" required>
+@if(\App\Services\Till\RaTillCare::enabled((int) auth()->user()->ra_shop_id))@include('ra.till-care._count', ['for' => 'raCashOpeningAmount'])@endif
 <button type="submit">Open till</button>
 </form>
 @else
@@ -155,6 +160,7 @@
 <p><strong>Session #{{ $session->id }}</strong> — {{ $raBranchNames->get($session->ra_branch_id, 'Branch #'.$session->ra_branch_id) }} — Opening balance £{{ number_format(((int)$session->opening_pence)/100,2) }}</p>
 <label for="raCashCounted{{ $session->id }}">Counted cash (£)</label>
 <input id="raCashCounted{{ $session->id }}" type="number" name="counted_amount" min="0" max="9999999.99" step="0.01" inputmode="decimal" placeholder="For example, 275.50" required>
+@if(\App\Services\Till\RaTillCare::enabled((int) auth()->user()->ra_shop_id))@include('ra.till-care._count', ['for' => 'raCashCounted'.$session->id])@endif
 <label for="raCashNotes{{ $session->id }}">Closing notes</label>
 <input id="raCashNotes{{ $session->id }}" name="notes" maxlength="1000">
 <button type="submit">Close till and save report</button>
@@ -195,7 +201,10 @@
 <details class="retail-details" id="ra-till-history" @if(request()->has('sessions_page')) open @endif><summary>Till history &amp; Z reports ({{ $sessions->count() }} shown)</summary><p class="retail-muted">Browse all accessible sessions, newest first. A dash means the figure has not been recorded.</p>
 @include('ra.operations.partials.returns_pagination',['paginator'=>$sessionsPaginator,'label'=>'Till history','anchor'=>'ra-till-history'])
 <div class="table-wrap"><table><thead><tr><th>Till</th><th>Branch</th><th>Status</th><th>Expected cash</th><th>Recorded difference</th><th>Report</th></tr></thead><tbody>
-@forelse($sessions as $item)<tr><td>#{{ $item->id }}</td><td>{{ $raBranchNames->get($item->ra_branch_id, 'Branch #'.$item->ra_branch_id) }}</td><td>{{ ucfirst($item->status) }}</td><td>{{ $raCashMoney($item->expected_pence) }}</td><td>{{ $raCashMoney($item->variance_pence) }}</td><td><a href="{{ route('ra.financial.cash.report', $item->id) }}">{{ $item->status === 'closed' ? 'View Z report' : 'View open summary' }}</a></td></tr>
+@php
+$raTillNames = \App\Services\Till\RaTillCare::names((int) auth()->user()->ra_shop_id, $sessions->pluck('id'));
+@endphp
+@forelse($sessions as $item)<tr><td>#{{ $item->id }} {{ $raTillNames[$item->id] ?? '' }}</td><td>{{ $raBranchNames->get($item->ra_branch_id, 'Branch #'.$item->ra_branch_id) }}</td><td>{{ ucfirst($item->status) }}</td><td>{{ $raCashMoney($item->expected_pence) }}</td><td>{{ $raCashMoney($item->variance_pence) }}</td><td><a href="{{ route('ra.financial.cash.report', $item->id) }}">{{ $item->status === 'closed' ? 'View Z report' : 'View open summary' }}</a></td></tr>
 @empty<tr><td colspan="6">No cash sessions.</td></tr>@endforelse</tbody></table></div></details>
 
 <details class="retail-details" id="ra-cash-movement-history" @if(request()->has('movements_page')) open @endif><summary>Cash added or taken out</summary>

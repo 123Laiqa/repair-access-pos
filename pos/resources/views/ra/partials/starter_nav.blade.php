@@ -20,7 +20,7 @@
     $on = $i['active'] === 'ra.starter.section' ? request()->routeIs('ra.starter.section') && request()->route('section') === $i['key'] : ($i['active'] !== '' && request()->routeIs($i['active']));
     // A page inside a section (e.g. Marketing Studio under Marketing) keeps that section highlighted, not Overview.
     $inside = !$on && $i['active'] === 'ra.starter.section' && isset(\App\Services\RaStarterMenus::SECTIONS[$i['key']])
-        && \App\Services\RaStarterMenus::under('/'.ltrim(request()->path(), '/'), \App\Services\RaStarterMenus::SECTIONS[$i['key']]['paths']);
+        && \App\Services\RaStarterMenus::under('/'.ltrim(request()->path(), '/'), \App\Services\RaStarterMenus::paths($i['key']));
     $on = $on || $inside || ($i['active'] === '' && \App\Services\RaStarterMenus::under('/'.ltrim(request()->path(), '/'), [$i['path']]));
 @endphp
 <div class="ra-menu-row" data-key="{{ $i['key'] }}">
@@ -35,6 +35,7 @@
 </div>
 @endforeach
 </div>
+@if(\App\Support\RaSimpler::on() && (\App\Services\RaHelpGuides::available() || \App\Support\RaW118ModuleAccess::allows(auth()->user(), 'support')))<a href="{{ \App\Services\RaHelpGuides::available() ? route('ra.help') : route('ra.support') }}" title="Help" class="nav-link {{ request()->routeIs('ra.help*', 'ra.support') ? 'active' : '' }}"><span class="nav-icon" aria-hidden="true">?</span> Help</a>@endif
 @if($raMenuEdit)
 <style>
 .ra-menu-edit-btn{background:transparent;border:1px solid rgba(127,127,127,.4);color:inherit;border-radius:7px;font-size:11px;padding:2px 7px;cursor:pointer}

@@ -107,6 +107,7 @@
         .ra-nav-group .nav-link{margin-left:7px;font-size:12px}
     .counter-actions{display:grid;gap:6px;margin:12px 0}.counter-actions a{display:block;padding:9px 12px;border-left:4px solid #1472bd;border-radius:6px;background:#e8f2ff;color:#143f67;font-weight:700;line-height:1.35}.counter-actions a:nth-child(2){border-color:#177a59;background:#eaf6ef;color:#21533f}.counter-actions a:nth-child(3){border-color:#7454a1;background:#f3eff8;color:#52346e}.counter-actions a:nth-child(4){border-color:#ac690c;background:#fff3dc;color:#6e460a}.page .counter-actions{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.counter-actions a:hover,.counter-actions a:focus-visible{text-decoration:underline}.sidebar .counter-action{border-left:4px solid #348ac4;background:#edf5fc;color:#234561}.sidebar .counter-action:nth-of-type(2){border-color:#258862;background:#edf8f2}.sidebar .counter-action:nth-of-type(3){border-color:#8962af;background:#f6f0fa}.sidebar .counter-action:nth-of-type(4){border-color:#c37b22;background:#fff4e0}.sidebar .counter-action:hover,.sidebar .counter-action:focus-visible{text-decoration:underline}</style>
 @includeIf('ra.partials.frontend_site_theme')
+@if(\App\Support\RaSimpler::on())@include('ra.partials.simpler')@endif
 @include('ra.partials.appearance_style')
 {{-- Owner, 18 Dec 2026: on the Old dashboard (SPT) the POS sidebar folds to icons so SPT's own menu shows in full. Hover or focus opens it.
      Owner, 19 Dec call: the same on every page. Once the pointer moves onto the page, the menu folds to icons so the page has
@@ -281,6 +282,7 @@
                             @if(\App\Services\RaTrialBilling::ownerHasPlan(auth()->user()))<a href="{{ route('ra.plan.index') }}">Plan and billing</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.subscriptions.index') && \App\Services\RaSubscriptions::available())<a href="{{ route('ra.subscriptions.index') }}">Manage Subscriptions</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id && \App\Services\RaWallet::walletOn())<a href="{{ route('ra.wallet') }}">Wallet</a>@endif
+                            @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))<a href="{{ route('ra.till-care.pin') }}">My PIN</a><a href="{{ route('ra.lock') }}" data-ra-lock role="button">Lock screen</a>@endif
                             <a data-ra-account-settings hidden>Counter preferences</a>
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>
@@ -575,6 +577,7 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
 })();
 </script>
 @auth @include('ra.support_chat._widget') @endauth
+@if(\App\Services\Till\RaTillCare::canLock(auth()->user()))@include('ra.till-care._lock')@endif
 @if(config('ra_camera_scan.enabled'))
 <script src="{{ asset('js/ra-camera-scan.js') }}?v=1" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>
 @endif

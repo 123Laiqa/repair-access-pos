@@ -5,6 +5,7 @@
 <div class="field"><label for="ra-tender-reference-__INDEX__">Reference (optional)</label><input name="tenders[__INDEX__][reference]" id="ra-tender-reference-__INDEX__" class="ra-tender-reference" maxlength="160" placeholder="Payment reference"></div>
 <div class="field"><label>&nbsp;</label><button class="btn soft small ra-remove-tender" type="button">Remove payment</button></div>
 </div></template>
+@if(\App\Support\RaSimpler::on())@include('ra.simpler.checkout')@endif
 <script>
 (function(){
  const target=document.getElementById('ra-cart-items');
@@ -177,7 +178,7 @@
      row.querySelector('input[name$="[serial]"]').value=item.serial||'';
      validateAllRows();
      calculate();
-     document.getElementById('ra-complete-sale').disabled=false;
+     window.raSaleGate?window.raSaleGate():(document.getElementById('ra-complete-sale').disabled=false);
      resetLookup(item.name+' added.'+(item.serialized && !item.serial?' Enter its IMEI in the item row, or its serial if it has no IMEI.':''));
      if(item.serialized && !item.serial)row.querySelector('input[name$="[serial]"]').focus();else searchInput.focus();
  }
@@ -187,6 +188,9 @@
      list:()=>Array.from(document.getElementById('ra-cart-template').content.querySelector('.ra-product').options).filter(o=>Number(o.value)>0).map(o=>({id:o.value,text:o.textContent.trim(),price:Number(o.dataset.price),serialized:o.dataset.serial==='1',cat:(o.dataset.cat||'').trim(),available:available(o.value)})),
      add:t=>{cancelLookup();addLookupItem({product_id:Number(t.id),name:t.name,price_pence:t.price,available_quantity:available(t.id),serialized:t.serialized,serial:null,can_add:available(t.id)>0},lookupGeneration,branch.value);},
  };
+
+ // Adds one product by its exact code, with the same checks as a scan.
+ window.raScanAdd=code=>{searchInput.value=code;return lookup('scan',true);};
 
  // Till extras: a line made on the server for this basket. Its id is negative, so it is never mixed up with a product.
  window.raTillAdd=(item,branchId)=>{
@@ -199,7 +203,7 @@
      row.querySelector('.ra-product').value=String(item.id);row.querySelector('.ra-qty').value='1';
      syncSerial(row,true);refreshProducts();
      if(item.max===1)row.querySelector('.ra-qty').max='1';
-     document.getElementById('ra-complete-sale').disabled=false;
+     window.raSaleGate?window.raSaleGate():(document.getElementById('ra-complete-sale').disabled=false);
      return true;
  };
 
@@ -484,7 +488,7 @@
          }
          refreshProducts();
          validateAllRows();calculate();
-         if(added)document.getElementById('ra-complete-sale').disabled=false;
+         if(added)window.raSaleGate?window.raSaleGate():(document.getElementById('ra-complete-sale').disabled=false);
          resetBulk();
          if(!bulkStatus.textContent.startsWith('The cart is full'))bulkStatus.textContent=added+' '+(added===1?'device':'devices')+' added to the cart.';
          bulkBox.value='';
@@ -545,7 +549,7 @@
              added++;
          }
          refreshProducts();validateAllRows();calculate();
-         if(added)document.getElementById('ra-complete-sale').disabled=false;
+         if(added)window.raSaleGate?window.raSaleGate():(document.getElementById('ra-complete-sale').disabled=false);
          reset();
          if(!st.textContent.startsWith('The cart is full'))st.textContent=added+' '+(added===1?'row':'rows')+' added to the cart. Check the total, then complete the sale.';
          linesBox.value='';

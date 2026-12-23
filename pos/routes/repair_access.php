@@ -18,6 +18,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/admin/shops/{shop}/profile', [Ra::class, 'updateShop'])->name('ra.admin.shops.update');
     Route::patch('/admin/shops/{shop}', [Ra::class, 'review'])->name('ra.review');
     Route::get('/pos', [Ra::class, 'pos'])->name('ra.pos');
+    Route::post('/pos/first-setup', \App\Http\Controllers\RaFirstSetupController::class)->middleware('throttle:30,1')->name('ra.first-setup');
     Route::get('/pos/branches', [Ra::class, 'branches'])->name('ra.branches');
     Route::post('/pos/branches', [Ra::class, 'saveBranch'])->name('ra.branches.create');
     Route::patch('/pos/branches/{branchId}', [Ra::class, 'updateBranch'])->name('ra.branches.update');

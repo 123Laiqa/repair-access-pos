@@ -86,6 +86,9 @@ final class RaSearchIndex
         'ra.dashboard.targets' => ['Targets', 'Sales', 'goals monthly target branch', self::OM],
         'ra.dashboard.business' => ['Business figures', 'Sales', 'kpi average sale margin returning customers', self::OM],
         'ra.till.jobs' => ['Till jobs', 'Sales', 'bill payment unlock unlocking special order to do', ['owner', 'manager', 'cashier']],
+        'ra.till-care' => ['Till setup', 'Sales', 'screen lock timeout upsell suggestions restocking fee register name note coin', self::OM],
+        'ra.till-care.warranty' => ['Warranty claim', 'Sales', 'guarantee bring back repair', ['owner', 'manager', 'cashier', 'technician']],
+        'ra.till-care.pin' => ['My PIN', 'Your account', 'unlock screen change person', ['owner', 'manager', 'cashier', 'technician', 'staff']],
         'ra.till.quick' => ['Quick items', 'Sales', 'miscellaneous misc till buttons service charge', self::OM],
         'ra.tickets.calendar' => ['Repair calendar', 'Repairs', 'due dates jobs month overdue', ['owner', 'manager', 'cashier', 'technician']],
         'ra.tickets.statuses' => ['Ticket statuses', 'Repairs', 'order status setup colours names stages', self::OM],
@@ -210,7 +213,7 @@ final class RaSearchIndex
 
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
-        'ra.buying.low' => 'buying-tools', 'ra.buying.suppliers' => 'buying-tools', 'ra.buying.returns' => 'buying-tools', 'ra.estimates' => 'estimates', 'ra.estimates.new' => 'estimates', 'ra.leads' => 'estimates', 'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
+        'ra.till-care' => 'till-care', 'ra.till-care.warranty' => 'till-care', 'ra.till-care.pin' => 'till-care', 'ra.buying.low' => 'buying-tools', 'ra.buying.suppliers' => 'buying-tools', 'ra.buying.returns' => 'buying-tools', 'ra.estimates' => 'estimates', 'ra.estimates.new' => 'estimates', 'ra.leads' => 'estimates', 'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
         'ra.gift-cards.index' => 'gift-cards', 'ra.loyalty.settings' => 'loyalty-points', 'ra.staff-commissions.report' => 'staff-commissions',
         'ra.staff-commissions.rules' => 'staff-commissions', 'ra.diagnostics.index' => 'repair-diagnostics', 'ra.displays.index' => 'customer-display-signatures',
         'ra.device-pricing' => 'device-pricing', 'ra.accounting.index' => 'accounting-sync',
@@ -335,6 +338,12 @@ final class RaSearchIndex
             if (isset($out[$path])) $out[$path]['words'] = trim($out[$path]['words'].' '.$label.' '.$words);
             else $out[$path] = self::item($label, route($name), $where, $words);
         }
+        if (\App\Support\RaSimpler::on($user)) {
+            if (RaHelpGuides::available() && RaHelpGuides::canRead($user)) $out['help'] = self::item('Help', route('ra.help'), 'Help for staff', 'staff help guides how to');
+            if (\App\Support\RaW118ModuleAccess::allows($user, 'support')) $out['support'] = self::item('Contact platform support', route('ra.support'), 'Help for staff', 'staff help ask repair access problem');
+        }
+        if (\App\Support\RaSimpler::on($user) && in_array($user->ra_role, self::OM, true) && ($features['retail-stock']['enabled'] ?? false))
+            $out['transfer'] = self::item('Transfer stock', route('ra.stock.index').'#branch-transfer', 'Stock', 'branch transfer stock transfer move stock between branches');
         if (RaPlugins::on($user)) {
             $find = fn (string $n) => route('ra.features.shop', ['find' => $n]);
             foreach (RaPlugins::features($features, []) as $group => $cards) foreach ($cards as $c)

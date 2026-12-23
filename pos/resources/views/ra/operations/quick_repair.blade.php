@@ -281,11 +281,18 @@
         #repair-booking .rb-footer{padding:8px 12px}
     }
 </style>
+@php $simpler = \App\Support\RaSimpler::on(); @endphp
+@if($simpler)
+<style>#repair-booking .rb-summary-total,#repair-booking #mobile-total{display:none}#repair-booking .rb-footer{flex-wrap:wrap}#repair-booking .rb-next-why{margin:0 0 0 auto;color:#4f657b;font-size:13px}#repair-booking .rb-next-why:empty{display:none}
+#repair-booking{--rb-blue:#1561ba}#repair-booking :is(.rb-step-tab,.rb-footer-total>span,.rb-summary-note){color:#4f657b}@media(max-width:610px){#repair-booking .rb-next-why{order:-1;width:100%;margin:0}}</style>
+<script>document.addEventListener('DOMContentLoaded',()=>{const n=document.getElementById('booking-next'),w=document.getElementById('next-why');if(!n||!w)return;
+const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';if(w.textContent!==t)w.textContent=t;};new MutationObserver(say).observe(n,{attributes:true});say();});</script>
+@endif
 <section id="repair-booking" aria-labelledby="rb-title">
     <header class="rb-header"><meta charset="utf-8">
         <div><h1 id="rb-title">Book a repair</h1></div>
         <div style="display:flex;gap:8px;align-items:center">@include('ra.partials.manage_prices', ['context' => 'repair'])
-        <a class="rb-header-link" href="{{ route('ra.repairs') }}">All tickets <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+        <a class="rb-header-link" data-back-repairs href="{{ route('ra.repairs') }}">All tickets <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
     </header>
     @if($branches->isEmpty())
         <div class="notice error">Add an active branch to start booking. <a href="{{ route('ra.branches') }}">Manage branches</a></div>
@@ -332,7 +339,7 @@
                         <div><button id="new-booking-customer" type="button" class="rb-add-repair">Add new customer</button></div>
                     </div>
                     @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true))
-                    <div class="rb-search-bottom"><button type="button" id="open-add" class="rb-add-repair"><span aria-hidden="true">＋</span> Add new repair</button></div>
+                    <div class="rb-search-bottom"><button type="button" id="open-add" class="rb-add-repair"><span aria-hidden="true">＋</span> {{ $simpler ? 'Add service to price list' : 'Add new repair' }}</button></div>
                     @endif
                 </section>
                 <section id="rb-step-2" class="rb-step rb-detail-step" aria-labelledby="rb-heading-2" hidden>
@@ -394,7 +401,7 @@
         </div>
         <footer class="rb-footer">
             <div class="rb-footer-total"><span id="footer-total-label">Estimated total</span><strong id="footer-total">£0.00</strong></div>
-            <div class="rb-footer-actions">
+            @if($simpler)<p id="next-why" class="rb-next-why" role="status"></p>@endif<div class="rb-footer-actions">
                 <button type="button" id="booking-back" class="rb-button rb-button-secondary" hidden>Back</button>
                 <button type="button" id="booking-next" class="rb-button" disabled>Next <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <button type="submit" id="book-btn" class="rb-button" hidden>Confirm booking <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -407,7 +414,7 @@
 </section>
 @if($branches->isNotEmpty())
 <dialog id="add-repair-dialog" class="rb-dialog" aria-labelledby="add-repair-title">
-    <div class="rb-dialog-heading"><div><h2 id="add-repair-title">Add a repair</h2><p>Add a service to your shop’s price list.</p></div><button type="button" id="close-add" class="rb-dialog-close" aria-label="Close add repair">×</button></div>
+    <div class="rb-dialog-heading"><div><h2 id="add-repair-title">{{ $simpler ? 'Add service to price list' : 'Add a repair' }}</h2><p>{{ $simpler ? 'This stays in your shop’s price list for every future booking, and is added to this one. Cancel saves nothing.' : 'Add a service to your shop’s price list.' }}</p></div><button type="button" id="close-add" class="rb-dialog-close" aria-label="Close add repair">×</button></div>
     <div class="rb-add-grid">
         <div><label for="add-type">Device type</label><select id="add-type"><option value="">Choose type</option></select></div>
         <div><label for="add-brand">Brand</label><select id="add-brand"><option value="">Choose brand</option></select></div>
@@ -416,7 +423,7 @@
         <div class="rb-add-full"><label for="add-price">Shop service price (£)</label><input id="add-price" inputmode="decimal" maxlength="11" placeholder="45.00"></div>
     </div>
     <p id="add-error" class="rb-add-error" role="alert" hidden></p>
-    <div class="rb-add-actions"><button type="button" id="cancel-add" class="rb-button rb-button-secondary">Cancel</button><button type="button" id="save-add" class="rb-button">Save & add repair</button></div>
+    <div class="rb-add-actions"><button type="button" id="cancel-add" class="rb-button rb-button-secondary">Cancel</button><button type="button" id="save-add" class="rb-button">{{ $simpler ? 'Save and add' : 'Save & add repair' }}</button></div>
 </dialog>
 <script>
 (() => {

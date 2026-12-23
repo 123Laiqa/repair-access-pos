@@ -29,6 +29,11 @@
 @media(max-width:700px){.ws-step{grid-template-columns:36px 1fr}.ws-step .num{width:34px;height:34px}.ws-step .act{grid-column:2;justify-content:flex-start}}
 </style>
 @php($total = count($steps))
+@if(\App\Support\RaSimpler::on())
+<div class="pagehead"><div><div class="eyebrow">Website Management</div><h1>Manage website</h1></div><a class="btn light" href="{{ route('ra.website.hub', ['view' => 'all']) }}">All settings</a></div>
+@include('ra.simpler.website')
+<details class="card" id="website-setup" @if($current !== null || session('message')) open @endif><summary style="cursor:pointer;font-weight:700">{{ $current === null ? 'Set-up steps, all finished' : 'Resume setup: '.$finished.' of '.$total.' steps finished' }}</summary>
+@else
 <div class="ws-head">
   <div><div class="eyebrow">Website Management</div><h1>Set up your website</h1>
   <p class="sub">Follow the steps in order. Optional steps can be skipped and finished later. Changes apply only to your shop.</p></div>
@@ -36,6 +41,7 @@
     <div class="ws-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $total }}" aria-valuenow="{{ $finished }}"><span style="width:{{ $total ? round($finished / $total * 100) : 0 }}%"></span></div></div>
 </div>
 <nav class="ws-tabs" aria-label="Website Management views"><a class="on" aria-current="page" href="{{ route('ra.website.hub') }}">Step-by-step setup</a><a href="{{ route('ra.website.hub', ['view' => 'all']) }}">All settings</a></nav>
+@endif
 @if($themeFirst)
 <div class="card ws-theme" data-your-theme style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><p style="margin:0">@if($theme)<b>Your theme:</b> {{ $theme['name'] }}@if($theme['taken']) <span class="ws-tag">Taken by another shop</span>@endif @else<b>Your theme:</b> the design you already have @endif</p>
 <a class="btn" href="{{ route('ra.website.themes') }}">{{ $theme ? 'Change theme' : 'Select theme' }}</a></div>
@@ -68,4 +74,5 @@
 </li>
 @endforeach
 </ol>
+@if(\App\Support\RaSimpler::on())</details>@endif
 @endsection
