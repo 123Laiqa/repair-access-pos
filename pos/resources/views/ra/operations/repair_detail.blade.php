@@ -34,7 +34,7 @@
 <p><b>Technician:</b> {{ $ticket->assigned_to ? ($assignedTechnician ?: 'Staff ID #'.$ticket->assigned_to) : 'Unassigned queue' }}</p>
 <p><b>Booking created:</b> {{ $ticket->created_at }}</p>
 </div>
-@endif<p><b>Due:</b> {{ $ticket->due_date ?: 'Not set' }}</p><p><b>Notes:</b> {{ $ticket->notes ?: 'None' }}</p></div>
+@endif<p><b>Due:</b> {{ $ticket->due_date ?: 'Not set' }}</p><p><b>Notes:</b> {{ $ticket->notes ?: 'None' }}</p>@includeWhen(\App\Services\Till\RaTillExtras::enabled((int) $ticket->ra_shop_id), 'ra.till._ticket')</div>
 <div class="card"><h2>Update status</h2><form method="POST" action="{{ route('ra.repairs.status', \App\Support\RaRepairSlug::key($ticket->id)) }}">@csrf @method('PATCH')
 <div class="field"><label>Next status</label><select name="status" aria-label="Next status">@if($tools)@include('ra.tickets._options', ['statuses' => $ticketStatuses, 'skip' => ['collected'], 'now' => \App\Services\Tickets\RaTicketTools::show($ticketStatuses, $ticket->status, (int) ($extra->ra_ticket_status_id ?? 0) ?: null)->id])@else @foreach($statuses as $s)<option value="{{ $s }}" @selected($ticket->status===$s)>{{ ucwords(str_replace('_',' ',$s)) }}</option>@endforeach @endif</select></div>
 <div class="field"><label>Update note</label><textarea name="note" maxlength="2000"></textarea></div><button class="btn">Save status and history</button></form></div></div>

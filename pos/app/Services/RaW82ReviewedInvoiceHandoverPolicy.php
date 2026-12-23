@@ -43,6 +43,14 @@ final class RaW82ReviewedInvoiceHandoverPolicy
         }
         // W142 provides diagnostic evidence, never direct authorization.
         $result=app(RaW142RepairReadinessService::class)->evaluate($shop,$branch,$id);
+        // Paid in full at the till: the receipt is the payment evidence. Quality check and recipient identity still apply.
+        if (Till\RaTillExtras::paidAtTill($repair) !== null) {
+            $left = array_diff($result['blockers'], ['VALID_ISSUED_INVOICE_MISSING', 'POS_SALE_LINK_REQUIRES_SEPARATE_RECONCILIATION']);
+            if ($left || $result['invoice_id'] !== null) {
+                throw new HttpException(423, 'This repair is paid, but its quality check or the recipient\'s identity has not been reviewed yet.');
+            }
+            return;
+        }
         if (empty($result['evidence_checks_passed']) || !empty($result['blockers'])) {
             throw new HttpException(423, 'Collection blocked pending independently reviewed QC, identity, invoice and payment evidence.');
         }

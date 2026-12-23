@@ -29,8 +29,8 @@
 </div>
 <div class="table-wrap"><table><thead><tr><th>Description</th><th>Qty</th><th>Unit</th><th>Line total</th></tr></thead><tbody>
 @foreach($document['lines'] as $line)
-<tr><td>{{ $line['description'] }}<div class="tiny">SKU {{ $line['sku'] }}
-@if($line['margin']) · Margin scheme - second hand goods @else · VAT rate {{ $line['vat_bps']/100 }}% @endif
+<tr><td>{{ $line['description'] }}<div class="tiny">@unless(str_starts_with($line['sku'], 'RA-TILL-'))SKU {{ $line['sku'] }}@endunless
+@if($line['margin']) · Margin scheme - second hand goods @else {{ str_starts_with($line['sku'], 'RA-TILL-') ? '' : '· ' }}VAT rate {{ $line['vat_bps']/100 }}% @endif
 @if($line['serial']) · IMEI / device serial {{ $line['serial'] }} @endif
 @if($line['margin'] && $line['stockbook_number']) · Stockbook #{{ $line['stockbook_number'] }} @endif
 </div></td><td data-label="Qty">{{ $line['quantity'] }}</td><td data-label="Unit">£{{ number_format($line['unit_pence']/100,2) }}</td><td data-label="Line total">£{{ number_format($line['gross_pence']/100,2) }}</td></tr>

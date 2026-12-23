@@ -1102,3 +1102,15 @@ customers). Rollback: switches off (`switchesundo`).
 - Tests: `RaTicketToolsTest` (8) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
 - Migration `2026_12_23_160000_create_ra_ticket_tools` is additive. Rollback: switch off; previous release.
 - Also: `crm/ads-setup` invites one person to the CRM with a Google Ads setup role only; their details stay on the server.
+
+## 23 Dec 2026: Till extras (feature gap area 4)
+
+- Switch `till-extras`, off by default. With it off, both till pages are unchanged and these lines cannot be sold (tested).
+- Buttons on the till: Quick item, Pay a bill, Unlock a phone, Special order, Repair ticket. Each adds one line with no stock. **Records only:** no biller is paid, no unlock or order is sent.
+- A bill is passed on: no VAT, its cost equals its amount, no loyalty points or commission, never discounted. Only the shop's fee is income.
+- `/pos/checkout/jobs`: bills to pay, unlocks and special orders, with status and note. `/pos/checkout/quick-items` (owners and managers): the shop's own buttons.
+- Repair ticket: scan or type the number, take all or part of what is left. Checked again when the sale completes, so two tills cannot take it twice. One repair per receipt. Ticket status does not change and no customer message is sent.
+- Handover change: a repair paid in full through these till lines may be handed over with its receipt as payment evidence instead of an issued invoice. The approved quality check and the reviewed recipient identity are still required.
+- In the basket a line is sent as a negative id; on the receipt it points at one hidden, switched-off product per kind (`RA-TILL-*`, `RA-REPAIR-SERVICE`).
+- Tests: `RaTillExtrasTest` (11) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
+- Migration `2026_12_23_170000_create_ra_till_extras` is additive. Rollback: switch off; previous release.

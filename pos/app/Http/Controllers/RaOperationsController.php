@@ -149,7 +149,7 @@ class RaOperationsController extends Controller
         // Same membership source used by Inventory: staff only sees assigned branches.
         $branches=$this->branches($request,['owner','manager','cashier','technician']);
         $visibleBranchIds=$branches->pluck('id')->all();
-        $q=DB::table('ra_products')->where('ra_shop_id',$shopId);
+        $q=DB::table('ra_products')->where('ra_shop_id',$shopId)->where('sku','not like','RA-TILL-%');
         $search=trim((string)$request->query('q',''));
         if($search!=='') $q->where(fn($sub)=>$sub->where('name','like','%'.$search.'%')
             ->orWhere('sku','like','%'.$search.'%')->orWhere('barcode','like','%'.$search.'%'));
@@ -278,7 +278,7 @@ class RaOperationsController extends Controller
             ->when(\Illuminate\Support\Facades\Schema::hasTable('ra_stock_request_holds'), fn ($q) => $q->selectSub(\App\Support\RaStockRequestHolds::subquery('s'), 'request_held_quantity'))
             ->orderBy('p.name')->orderBy('p.id')->orderBy('s.ra_branch_id')->paginate(50)
             ->through(function ($row) { $row->held_quantity = (int) $row->held_quantity + (int) ($row->request_held_quantity ?? 0); return $row; });
-        $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->orderBy('name')->get();
+        $products=DB::table('ra_products')->where('ra_shop_id',$shopId)->where('sku','not like','RA-TILL-%')->orderBy('name')->get();
         $movementQuery=DB::table('ra_stock_movements as m')->join('ra_products as p','p.id','=','m.ra_product_id')
             ->joinSub(RaStockLocationHistory::forShop($shopId), 'b', fn($join) => $join
                 ->on('b.id', '=', 'm.ra_branch_id')->on('b.ra_shop_id', '=', 'm.ra_shop_id'))
@@ -425,11 +425,21 @@ class RaOperationsController extends Controller
                 }
             }
         }
+        // Till extras already in this basket (after an error, or a saved cart) are shown again.
+        $tillExtras=!$exchangeContext && \App\Services\Till\RaTillExtras::enabled($shopId);
+        if ($tillExtras) {
+            $rows=is_array(old('items')) ? old('items') : ($draft->rows ?? []);
+            $extraIds=array_values(array_filter(array_map(fn($i)=>(int)(is_array($i) ? ($i['product_id'] ?? 0) : 0),$rows),fn($i)=>$i<0));
+            foreach (\App\Services\Till\RaTillExtras::products($shopId,$branches->pluck('id')->all(),$extraIds) as $p) {
+                $products->push($p);
+                $checkoutStock[$p->extra->ra_branch_id][$p->id]=$p->max_qty;
+            }
+        }
         $openDrafts=$exchangeContext ? collect() : $draftService->open($request->user(),$shopId);
         // Trade POS price lists: shown for new counter sales only (a linked replacement keeps its own pricing).
         $priceLists=(!$exchangeContext && \App\Services\RaPriceLists::available()) ? \App\Services\RaPriceLists::lists($shopId) : collect();
         $canChooseList=in_array($request->user()->ra_role,\App\Services\RaPriceLists::MANAGERS,true);
-        return view(config('ra_layouts.simple_checkout') && !$exchangeContext ? 'ra.operations.checkout_simple' : 'ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tenderOptions','sellers','draft','openDrafts','priceLists','canChooseList'));
+        return view(config('ra_layouts.simple_checkout') && !$exchangeContext ? 'ra.operations.checkout_simple' : 'ra.operations.checkout',compact('branches','products','customers','lastSales','checkoutToken','checkoutStock','exchangeContext','stripeCheckoutAvailable','selectedCustomerId','tillExtras','tenderOptions','sellers','draft','openDrafts','priceLists','canChooseList'));
     }
 
     public function completeSale(Request $request)
@@ -645,6 +655,14 @@ class RaOperationsController extends Controller
         if($savePriceList && ($priceListOverride===null || !$customerId)){
             throw ValidationException::withMessages(['price_list_id'=>'Choose a customer and a price list to save it to the customer.']);
         }
+        // Till extras (quick items, bills, unlocks, orders, repair payments) are sent as negative ids and hold no stock.
+        $extraIds=array_values(array_filter($ids,fn($i)=>$i<0));
+        if($extraIds){
+            if(!$counterOnly || $originalReturnId!==null) throw ValidationException::withMessages(['items'=>'Quick items, bills, unlocks and repairs are only for a new counter sale.']);
+            if(count($extraIds)!==count(array_unique($extraIds))) throw ValidationException::withMessages(['items'=>'The same quick item, bill, unlock or repair is in the basket twice. Take one out.']);
+            $ids=array_values(array_filter($ids,fn($i)=>$i>0));
+        }
+        $stockItems=$extraIds ? array_values(array_filter($items,fn($i)=>(int)$i['product_id']>0)) : $items;
         // A repeated POST with the same token and same payload returns the *original*
         // receipt, even if its stock is now sold. Reusing a token for different input
         // is rejected rather than silently accepting a changed sale.
@@ -683,7 +701,7 @@ class RaOperationsController extends Controller
             $checkoutPayload['discount']=$discountInput;
         }
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput,$onAccount,$tradeCredit){
+        $saleResult=DB::transaction(function()use($request,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput,$onAccount,$tradeCredit,$extraIds,$stockItems){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -744,12 +762,17 @@ class RaOperationsController extends Controller
                 }
             }
             // Batch 6: live multibuy offers apply by themselves to new counter sales, after any price list.
-            $multibuy=($quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$products,$items) : [];
+            $multibuy=($quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$products,$stockItems) : [];
             if ($multibuy && $discountInput && $discountInput['promo_code']!=='' && ($blockedOffer=\App\Services\RaMultibuy::blocksCodes($multibuy))!==null) {
                 throw ValidationException::withMessages(['promo_code'=>'Promo codes can\'t be used with the '.$blockedOffer.' offer.']);
             }
             // Batch 4: a discount lowers the in-memory unit prices after any price list, before VAT is worked out.
-            $discount=$discountInput ? \App\Services\RaTillDiscounts::apply($shopId,$request->user(),$products,$items,$discountInput) : null;
+            $discount=$discountInput ? \App\Services\RaTillDiscounts::apply($shopId,$request->user(),$products,$stockItems,$discountInput) : null;
+            // Added after offers and discounts, so a customer's bill or repair is never discounted with the products.
+            $extras=\App\Services\Till\RaTillExtras::forSale($shopId,(int)$branch->id,$extraIds,$items);
+            $extrasPence=0;
+            foreach($items as $i) if($extras->has((int)$i['product_id'])) $extrasPence+=$extras[(int)$i['product_id']]->price_pence*(int)$i['quantity'];
+            if($extras->isNotEmpty()) $products=$products->union($extras);
             if ($quotedPrices !== null) {
                 foreach ($products as $id => $product) {
                     if (!isset($quotedPrices[$id]) || !is_int($quotedPrices[$id]) || $quotedPrices[$id] < 0) {
@@ -813,7 +836,7 @@ class RaOperationsController extends Controller
             }
             $stocks=[];
             foreach($products->keys()->sort()->values() as $id){
-                if ($postageId===(int)$id) continue;
+                if ($postageId===(int)$id || $id<0) continue;
                 DB::table('ra_stocks')->insertOrIgnore(['ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,
                     'ra_product_id'=>$id,'quantity'=>0,'created_at'=>now(),'updated_at'=>now()]);
                 $stocks[$id]=DB::table('ra_stocks')->where('ra_shop_id',$shopId)
@@ -822,6 +845,7 @@ class RaOperationsController extends Controller
             $cartQty=[];
             foreach($lines as $line){
                 $p=$line['product'];
+                if ($p->id<0) continue; // till extra: no stock
                 if ($postageId===(int)$p->id) {
                     if (!$quotedPrices || $p->serialized || $p->publish_website || $line['qty']!==1) throw ValidationException::withMessages(['items'=>'Check the saved delivery charge.']);
                     continue;
@@ -859,7 +883,7 @@ class RaOperationsController extends Controller
                 'payment_method'=>$data['payment_method'],'status'=>'completed',
                 'created_at'=>now(),'updated_at'=>now()
             ]+($priceList['list'] ? ['price_list_id'=>(int)$priceList['list']->id,'price_list_name'=>(string)$priceList['list']->name,'price_list_source'=>$priceList['source']] : []));
-            if ($discount) \App\Services\RaTillDiscounts::record($shopId,(int)$branch->id,$saleId,$discount,$total);
+            if ($discount) \App\Services\RaTillDiscounts::record($shopId,(int)$branch->id,$saleId,$discount,$total-$extrasPence);
             if ($multibuy) \App\Services\RaMultibuy::record($shopId,$saleId,$multibuy,(int)$request->user()->id);
             if ($savePriceList && $priceList['list']) {
                 DB::table('ra_customers')->where('ra_shop_id',$shopId)->where('id',$customerId)->update(['price_list_id'=>(int)$priceList['list']->id,'updated_at'=>now()]);
@@ -895,7 +919,7 @@ class RaOperationsController extends Controller
                     $unitId=$unit->id;
                     DB::table('ra_serial_units')->where('id',$unitId)->update(['status'=>'sold','ra_sale_id'=>$saleId,'updated_at'=>now()]);
                 }
-                $saleLineId=DB::table('ra_sale_lines')->insertGetId(['ra_sale_id'=>$saleId,'ra_product_id'=>$p->id,
+                $saleLineId=DB::table('ra_sale_lines')->insertGetId(['ra_sale_id'=>$saleId,'ra_product_id'=>$p->id<0 ? \App\Services\Till\RaTillExtras::shell($shopId,$p->extra->kind) : $p->id,
                     'ra_serial_unit_id'=>$unitId,'product_name'=>$p->name,'sku'=>$p->sku,
                     'quantity'=>$line['qty'],'unit_pence'=>$p->price_pence,'line_pence'=>$line['line'],
                     'vat_bps'=>$line['rate'],'vat_pence'=>$line['vat'],'created_at'=>now(),'updated_at'=>now()]);
@@ -912,6 +936,7 @@ class RaOperationsController extends Controller
                         'margin_pence'=>$line['margin_pence'],'vat_pence'=>$line['vat'],
                         'created_at'=>now(),'updated_at'=>now()]);
                 }
+                if ($p->id<0) { \App\Services\Till\RaTillExtras::sold($shopId,$p->extra,$saleId,$saleLineId); continue; }
                 if ($postageId===(int)$p->id) continue;
                 DB::table('ra_stocks')->where('id',$stocks[$p->id]->id)->decrement('quantity',$line['qty'],['updated_at'=>now()]);
                 DB::table('ra_stock_movements')->insert(['ra_shop_id'=>$shopId,

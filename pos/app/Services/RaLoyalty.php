@@ -91,7 +91,7 @@ final class RaLoyalty
         if (!$this->enabled($shop)) return null;
         $sale = DB::table('ra_sales')->where('ra_shop_id', $shop)->where('id', $saleId)->first();
         if (!$sale || !$sale->ra_customer_id || $sale->status !== 'completed') return null;
-        $basis = (int) $sale->paid_pence - $this->pointsValueOnSale($shop, $saleId);
+        $basis = (int) $sale->paid_pence - $this->pointsValueOnSale($shop, $saleId) - \App\Services\Till\RaTillExtras::passedOn($saleId);
         $points = intdiv(max(0, $basis), 100) * $this->settings($shop)['points_per_pound'];
         if ($points <= 0) return null;
         return $this->post($shop, (int) $sale->ra_customer_id, 'earn', $points, 'earn:sale:'.$saleId, $actor,
