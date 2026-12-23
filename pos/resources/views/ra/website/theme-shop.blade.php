@@ -68,14 +68,14 @@
 @if($store && !$pick)
 <div class="card" id="ts-store">
 <p><b>Website licence:</b> @if($licence) yours ({{ $licence->source === 'grant' ? 'granted by Repair Access' : 'paid' }}) @else not yet — the one-off £{{ number_format(\App\Services\RaCommercialSettings::get('website_price_pence') / 100, 2) }} licence includes one standard design. You see every amount before you confirm. @endif</p>
-@if($site && $site->status === 'installed')<p><b>Your theme site:</b> {{ $site->subdomain }} shows {{ $site->theme_slug }} {{ $site->version }}. @if($site->live_at)Live on <b>{{ $site->live_domain }}</b>. @endif
-@if($golive)<a class="btn small light" href="{{ route('ra.website.themes.golive') }}">Go live on my main domain</a>
+@if($site && $site->status === 'installed')<p><b>Your theme site:</b> {{ ($self ?? false) ? (\App\Services\RaWebsiteLive::previewHost($shop) ?? 'Your preview') : $site->subdomain }} shows {{ $site->theme_slug }} {{ $site->version }}. @if($site->live_at)Live on <b>{{ $site->live_domain }}</b>. @endif
+@if($golive)<a class="btn small light" href="{{ route('ra.website.themes.golive') }}">{{ ($self ?? false) ? "Go live" : "Go live on my main domain" }}</a>
 @endif</p>
 @endif
 <p class="tiny">Changing your logo, colours or font is always free.</p>
 </div>
 @endif
-@unless($pick && !$live)
+@unless(($pick && !$live) || ($self ?? false))
 <div class="card">
 <p><b>Your website now:</b> {{ $live ? 'published theme '.$live : 'the standard design' }}@if($draft && $draft !== $live) · <b>Chosen, not published:</b> {{ $draft }}
 @endif</p>

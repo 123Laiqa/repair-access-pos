@@ -64,6 +64,12 @@ final class RaWebsiteSetup
         $t = self::theme($shop);
         if (!$t) return null;
         if (RaThemeStore::active($shop) !== null) {
+            if (RaWebsiteLive::enabled()) {
+                $l = RaWebsiteLive::state($shop);
+                $done = $l['connected'] && $l['same'];
+                return ['golive', 'Go live', $done ? '“'.$t['name'].'” is live on '.$l['domain'].'.' : 'Check your preview, then put “'.$t['name'].'” on your main website.', false,
+                    [['label' => $done ? 'Open' : 'Go live', 'url' => route('ra.website.themes.golive')]], $done, false];
+            }
             return ['golive', 'Go live', 'Your theme is on your Repair Access web address.', false, [RaThemeGoLive::enabled()
                 ? ['label' => 'Use my own domain', 'url' => route('ra.website.themes.golive')] : ['label' => 'See my theme', 'url' => route('ra.website.themes')]], true, false];
         }

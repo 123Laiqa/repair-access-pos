@@ -11,7 +11,7 @@
 <dt>Shop</dt><dd>{{ $shopName }}</dd>
 <dt>Design</dt><dd>{{ $t['name'] }} ({{ $t['version'] }})@if($owner && (int) $owner === $shop) — already yours
 @endif</dd>
-<dt>Your theme site</dt><dd><b>{{ $host }}</b> <span class="tiny">({{ $store ? 'installed here automatically after payment' : 'staging record only: no live address is created yet' }})</span></dd>
+<dt>Your theme site</dt><dd><b>{{ \App\Services\RaWebsiteLive::previewHost($shop) ?? $host }}</b> <span class="tiny">({{ $store ? 'installed here automatically after payment' : 'staging record only: no live address is created yet' }})</span></dd>
 <dt>Branding</dt><dd>@if($branding['primary'])<span style="display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:middle;background:{{ $branding['primary'] }}"></span> {{ $branding['primary'] }}
 @else theme colours
 @endif · {{ $branding['font'] === 'theme' ? 'theme font' : $fonts[$branding['font']][0] }} · {{ $branding['logo_url'] ? 'your logo' : 'no logo' }}</dd>

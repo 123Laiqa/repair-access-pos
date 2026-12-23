@@ -12,19 +12,6 @@ echo 'publish='.var_export(RaStorefrontThemes::publishEnabled(), true).' store='
 $h = 'ra_hosting_setup.';
 echo 'hosting: driver='.config($h.'driver').' whm='.(config($h.'whm.host') && config($h.'whm.token') ? 'set' : 'not set').' autosetup='.var_export((bool) config($h.'enabled'), true)
     .' publish='.var_export((bool) config($h.'publish_enabled'), true).' sites folder='.(config($h.'sites_dir') !== '' ? 'set' : 'default')."\n";
-$cp = app(App\Services\RaHostingAutoSetup::class)->driver();
-$where = function (string $host) use ($cp): string {
-    if (!$cp instanceof App\Services\Hosting\RaCpanelProvisioner) return 'no hosting connection';
-    try {
-        $m = $cp->findDomain($host);
-        if (count($m) !== 1) return count($m).' accounts';
-        $home = '/home/'.$m[0]['user'].'/'; $root = rtrim((string) $m[0]['docroot'], '/');
-        $files = str_starts_with($root.'/', $home) ? $cp->listFiles($m[0]['user'], substr($root, strlen($home))) : null;
-        $inside = array_keys(array_filter($cp->subdomains($m[0]['user']), fn ($d) => str_starts_with(rtrim((string) $d, '/').'/', $root.'/') && rtrim((string) $d, '/') !== $root));
-        return 'type='.($m[0]['type'] ?? '?').' items='.($files === null ? '?' : count($files)).' has='.implode(',', array_intersect(['index.php', 'index.html', '.htaccess', 'wp-config.php', 'ra-config.php', 'README.txt', 'site-assets'], $files ?? []))
-            .' sites inside='.(implode(',', $inside) ?: 'none');
-    } catch (Throwable $e) { return 'error: '.mb_substr($e->getMessage(), 0, 120); }
-};
 $conn = DB::table('ra_frontend_sites')->orderBy('ra_shop_id')->get(['ra_shop_id', 'host', 'status', 'storefront_enabled', 'preview_only']);
 $setups = DB::table('ra_hosting_setups')->orderBy('id')->get();
 foreach (DB::table('ra_shops')->where('status', 'approved')->orderBy('id')->get(['id', 'name']) as $s) {
@@ -32,7 +19,10 @@ foreach (DB::table('ra_shops')->where('status', 'approved')->orderBy('id')->get(
     if (!$doms && $c->isEmpty() && $u->isEmpty()) continue;
     echo "site {$s->id} {$s->name}: domains=".(implode(',', $doms) ?: '-').' | '.$c->map(fn ($x) => $x->host.($x->status === 'active' ? '' : '('.$x->status.')').($x->storefront_enabled ? ($x->preview_only ? '[preview]' : '[website]') : '[pos]'))->implode(' ')
         .' | setups='.($u->map(fn ($x) => $x->domain.':'.$x->status.':'.($x->testweb_host ?? '-').':'.(($x->cpanel_user ?? null) ? 'account' : 'no account'))->implode(' ') ?: '-')."\n";
-    foreach (array_slice($doms, 0, 2) as $d) echo "     $d ".$where($d)."\n";
+    if (class_exists(App\Services\RaWebsiteLive::class) && App\Services\RaWebsiteLive::previewHost((int) $s->id)) {
+        $k = App\Services\RaWebsiteLive::check((int) $s->id);
+        echo '     go live: '.($k['ok'] ? 'READY for '.$k['host'] : 'not ready: '.($k['checks'] ? end($k['checks'])['label'] : '?')).' connected='.(App\Services\RaWebsiteLive::mainHost((int) $s->id) ?? 'no')."\n";
+    }
 }
 $names = [];
 foreach (RaStorefrontThemes::all() as $t) $names[$t['slug']] = $t['name'];

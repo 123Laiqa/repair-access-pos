@@ -22,16 +22,16 @@ Route::middleware('auth')->prefix('pos/website/themes')->group(function () {
         ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.thumb');
     Route::get('/{slug}/{version}/use', [T::class, 'useForm'])
         ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.use');
-    Route::post('/{slug}/{version}/use', [T::class, 'useTheme'])->middleware('throttle:10,1')
+    Route::post('/{slug}/{version}/use', [T::class, 'useTheme'])->middleware('throttle:60,1')
         ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.use.submit');
     // Theme Store (brief 16 Dec): staging test payments and owner-only main-domain go-live.
     Route::get('/checkout/{ref}', [T::class, 'testPay'])->where('ref', 'sim_[a-f0-9]{24}')->name('ra.website.themes.test-pay');
     Route::post('/checkout/{ref}', [T::class, 'testPayResult'])->middleware('throttle:20,1')->where('ref', 'sim_[a-f0-9]{24}')->name('ra.website.themes.test-pay.result');
     Route::post('/checkout/{ref}/cancel', [T::class, 'cancelCheckout'])->where('ref', 'sim_[a-f0-9]{24}')->name('ra.website.themes.checkout.cancel');
     Route::get('/checkout-return', [T::class, 'checkoutReturn'])->middleware('throttle:30,1')->name('ra.website.themes.return');
-    Route::get('/go-live', [T::class, 'goLiveForm'])->middleware('throttle:20,1')->name('ra.website.themes.golive');
-    Route::post('/go-live', [T::class, 'goLive'])->middleware('throttle:10,1')->name('ra.website.themes.golive.submit');
-    Route::post('/go-live/rollback', [T::class, 'goLiveRollback'])->middleware('throttle:10,1')->name('ra.website.themes.golive.rollback');
+    Route::get('/go-live', [T::class, 'goLiveForm'])->middleware('throttle:60,1')->name('ra.website.themes.golive');
+    Route::post('/go-live', [T::class, 'goLive'])->middleware('throttle:60,1')->name('ra.website.themes.golive.submit');
+    Route::post('/go-live/rollback', [T::class, 'goLiveRollback'])->middleware('throttle:60,1')->name('ra.website.themes.golive.rollback');
     Route::get('/{slug}/{version}/preview', [T::class, 'preview'])
         ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.preview');
 });

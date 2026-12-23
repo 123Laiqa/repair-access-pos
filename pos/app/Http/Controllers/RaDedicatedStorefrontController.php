@@ -72,7 +72,7 @@ final class RaDedicatedStorefrontController extends Controller
         // A theme the owner published from Website Setup → Themes replaces the standard design; otherwise nothing changes.
         // The shop's Theme Store subdomain shows its installed design; the main domain keeps its published (or standard) design.
         $template = \App\Services\RaThemeStore::templateForHost($shop, $request->getHost())
-            ?? \App\Services\RaStorefrontThemes::publishedTemplate($shop)
+            ?? \App\Services\RaWebsiteLive::liveTemplate($shop)
             ?? file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
         abort_if($template === false, 503);
         $nonce = base64_encode(random_bytes(24));
