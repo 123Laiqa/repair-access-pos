@@ -7,6 +7,7 @@ use App\Services\BusinessEmail\MailConnectorException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -353,11 +354,22 @@ final class RaBusinessEmail
         if ($subject === '' || mb_strlen($subject) > 250) throw ValidationException::withMessages(['subject' => 'Add a subject (250 characters or fewer).']);
         $body = (string) ($d['body'] ?? '');
         if (mb_strlen($body) > 100000) throw ValidationException::withMessages(['body' => 'The message is too long.']);
+        // Designed email (compose box with a template): the shop's own design around limited, cleaned markup, with a
+        // plain-text copy for mail apps that need it. Anything still in [square brackets] has not been filled in.
+        $html = null;
+        if (filled($d['body_html'] ?? null)) {
+            if (strlen((string) $d['body_html']) > 200000) throw ValidationException::withMessages(['body' => 'The message is too long.']);
+            [$html, $body] = RaEmailCompose::designed((int) $mb->ra_shop_id, (string) $d['body_html'], $subject);
+        }
+        if ($left = RaEmailCompose::unfilled($subject."\n".$body)) {
+            throw ValidationException::withMessages(['body' => 'Fill these in before sending: '.implode(', ', $left).'.']);
+        }
         $token = (string) ($d['client_token'] ?? '');
         if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/', $token)) throw ValidationException::withMessages(['body' => 'Please reload the page and try again.']);
 
         $cfg = $this->cfg($mb);
         $email = (new Email())->from(new Address($mb->email, (string) $mb->display_name))->subject($subject)->text($body);
+        if ($html !== null) $email->html($html);
         foreach ($to as $a) $email->addTo($a);
         foreach ($cc as $a) $email->addCc($a);
 
@@ -438,6 +450,9 @@ final class RaBusinessEmail
             'to' => mb_substr((string) ($d['to'] ?? ''), 0, 5000), 'cc' => mb_substr((string) ($d['cc'] ?? ''), 0, 5000),
             'subject' => mb_substr(trim(preg_replace('/[\r\n]+/', ' ', (string) ($d['subject'] ?? ''))), 0, 250),
             'body' => Crypt::encryptString(mb_substr((string) ($d['body'] ?? ''), 0, 100000)), 'updated_at' => now()];
+        if (Schema::hasColumn('ra_business_email_drafts', 'body_html')) {
+            $row['body_html'] = filled($d['body_html'] ?? null) ? Crypt::encryptString(RaEmailTemplates::sanitise(mb_substr((string) $d['body_html'], 0, 100000))) : null;
+        }
         if (filled($d['draft_id'] ?? null)) {
             $n = DB::table('ra_business_email_drafts')->where('id', (int) $d['draft_id'])->where('mailbox_id', $mb->id)->where('user_id', $u->id)->update($row);
             abort_unless($n, 404);
@@ -458,6 +473,7 @@ final class RaBusinessEmail
         $d = DB::table('ra_business_email_drafts')->where('id', $draftId)->where('mailbox_id', $mb->id)->where('user_id', $u->id)->first();
         abort_unless($d, 404);
         $d->body = $d->body ? Crypt::decryptString($d->body) : '';
+        $d->body_html = !empty($d->body_html) ? Crypt::decryptString($d->body_html) : null;
         return $d;
     }
 

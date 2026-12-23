@@ -164,7 +164,7 @@ final class RaBusinessEmailController extends Controller
         if (!empty($q['draft'])) {
             $d = $this->mail->draft($r->user(), $mb, (int) $q['draft']);
             $draftId = $d->id; $mode = $d->mode; $q['folder'] = $d->source_folder; $q['uid'] = $d->source_uid;
-            $pre = ['to' => $d->to, 'cc' => $d->cc, 'subject' => $d->subject, 'body' => $d->body, 'attachments' => []];
+            $pre = ['to' => $d->to, 'cc' => $d->cc, 'subject' => $d->subject, 'body' => $d->body, 'body_html' => $d->body_html ?? null, 'attachments' => []];
             if ($mode === 'forward' && $d->source_uid) $pre['attachments'] = $this->mail->prefill($r->user(), $mb, 'forward', $d->source_folder ?? 'inbox', (int) $d->source_uid)['attachments'];
         } elseif ($mode !== 'new') {
             abort_unless(!empty($q['uid']), 404);
@@ -182,11 +182,17 @@ final class RaBusinessEmailController extends Controller
                 $out = \App\Services\RaEmailTemplates::render($t, \App\Services\RaEmailTemplates::shopValues((int) $r->user()->ra_shop_id)
                     + ['staff_name' => (string) $r->user()->name, 'signature' => (string) ($mgmt->signature($r->user(), $box->id) ?? '')], 'marker');
                 if ($out['subject'] !== '' && $mode === 'new') $pre['subject'] = $out['subject'];
+                $quoted = $pre['body']; // the designed box adds the template itself, above any quoted message
                 $pre['body'] = $out['text'].($pre['body'] !== '' ? "\n".$pre['body'] : '');
                 $extra['templateRef'] = $t['ref'];
+                if (\App\Services\RaEmailCompose::enabled()) $extra['insertTemplate'] = $t['ref'];
             } elseif (!$draftId && ($sig = $mgmt->signature($r->user(), $box->id))) {
                 $pre['body'] = ($mode === 'new' ? "\n\n" : '')."\n-- \n".$sig.$pre['body'];
             }
+        }
+        if (\App\Services\RaEmailCompose::enabled()) {
+            $extra['editor'] = \App\Services\RaEmailCompose::editor($r->user(), (int) $box->id);
+            $extra['quoted'] = $quoted ?? $pre['body'];
         }
         return view('ra.business_email.compose', ['mb' => $box, 'mode' => $mode, 'folder' => $q['folder'] ?? 'inbox', 'uid' => $q['uid'] ?? null,
             'pre' => $pre, 'draftId' => $draftId, 'token' => Str::random(40), 'drafts' => $this->mail->drafts($r->user(), $mb),
@@ -198,7 +204,8 @@ final class RaBusinessEmailController extends Controller
         $r->validate(['attachments' => 'nullable|array|max:'.(int) config('ra_business_email.max_attachments', 5),
             'attachments.*' => 'file|max:'.(int) config('ra_business_email.max_attachment_kb', 10240),
             'forward_attachments' => 'nullable|array|max:20', 'forward_attachments.*' => 'string|regex:/^[0-9]{1,3}$/']);
-        $in = $r->only(['to', 'cc', 'subject', 'body', 'client_token', 'mode', 'folder', 'uid', 'forward_attachments', 'draft_id']);
+        $in = $r->only(['to', 'cc', 'subject', 'body', 'body_html', 'client_token', 'mode', 'folder', 'uid', 'forward_attachments', 'draft_id']);
+        if (!\App\Services\RaEmailCompose::enabled()) unset($in['body_html']);
         if ($r->input('action') === 'draft') {
             $id = $this->mail->saveDraft($r->user(), $mb, $in);
             return redirect()->route('ra.email.compose', [$mb, 'draft' => $id])->with('message', 'Draft saved. Attachments are added when you send.');

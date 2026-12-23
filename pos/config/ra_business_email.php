@@ -29,6 +29,9 @@ return [
     // Email Management hub (17 Dec 2026 brief): templates, auto-replies, signatures, From selector and new-address
     // requests. Needs `enabled` as well. Off by default; while off, Business Email behaves exactly as before.
     'management_enabled' => (bool) env('RA_EMAIL_MANAGEMENT_ENABLED', false),
+    // Compose shows templates in the shop's email design and sends them as designed (HTML) emails, with a customer
+    // picker that fills them in (owner, 23 Dec 2026). Set to false to go back to the plain-text compose box.
+    'designed_compose' => (bool) env('RA_EMAIL_DESIGNED_COMPOSE', true),
     // Mailboxes a shop may have (connected plus requested). Shown as "N of M mailboxes used".
     'mailbox_limit' => (int) env('RA_EMAIL_MAILBOX_LIMIT', 5),
     // Auto-replies: at most one reply to the same sender per rule in this many minutes, newest inbox messages scanned per run.

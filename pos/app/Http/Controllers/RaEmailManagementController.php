@@ -86,6 +86,27 @@ final class RaEmailManagementController extends Controller
     }
 
     /** The preview frame: the rendered HTML of a template with sample data, sandboxed so nothing in it can run. */
+    /** Only people who may send from one of the shop's mailboxes. */
+    private function sender(Request $r)
+    {
+        abort_unless(RaBusinessEmail::member($r->user()), 403);
+        abort_if(app(RaEmailManagement::class)->sendable($r->user())->isEmpty(), 403);
+        return $r->user();
+    }
+
+    public function customers(Request $r)
+    {
+        $d = $r->validate(['q' => 'nullable|string|max:100', 'email' => 'nullable|string|max:190']);
+        $u = $this->sender($r);
+        if (filled($d['email'] ?? null)) return response()->json(['id' => \App\Services\RaEmailCustomerFill::byEmail($u, $d['email'])]);
+        return response()->json(['customers' => \App\Services\RaEmailCustomerFill::search($u, (string) ($d['q'] ?? ''))]);
+    }
+
+    public function customer(Request $r, int $id)
+    {
+        return response()->json(\App\Services\RaEmailCustomerFill::details($this->sender($r), $id));
+    }
+
     public function previewFrame(Request $r)
     {
         $u = $this->manager($r);

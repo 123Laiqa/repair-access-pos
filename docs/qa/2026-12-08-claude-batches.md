@@ -1043,3 +1043,15 @@ customers). Rollback: switches off (`switchesundo`).
 - Migration `2026_12_23_070000_add_repair_agent_plans` adds four rows; rollback removes those nobody has chosen.
 - Staff app (POS admin app): Android and iPhone builds from the same code both passed (run 51260757429). iPhone install still needs Apple signing.
 - Hosting file limit: the first practice run failed because the account was at its 600,000 file limit, mostly from 122 rollback copies left by releases. The older 117 are now one checked archive each in `~/backups/prerelease/` (nothing dropped); file use fell from 588,000 to about 238,000. Each release now packs its older copies (`packcopies`).
+
+## 23 Dec 2026: Compose email in the shop's design, with a customer picker (owner's call)
+
+- Fault: Compose turned templates into plain text and could only send plain text. Now Insert shows the shop's email design in the box, edited in place, and it is sent as HTML with a plain-text copy. "Send as plain text instead" stays.
+- Send to: **Choose a customer** (name, phone or email search) or **Type an email**. A chosen customer, or a typed address that belongs to exactly one saved customer, fills the template from their repair, website booking, order or device sale. "What is this email about?" changes the record.
+- Details still missing are yellow; an email with any left is not sent (checked in the page and on the server).
+- Access: only people who may send from a shop mailbox; own shop; records limited to their branches, technicians to their own repairs. Repair notes are never returned.
+- Sent emails show their design in a locked frame (no scripts, forms or outside images). Received emails stay plain text.
+- Auto-replies are not changed: `RA_EMAIL_TEMPLATE_DESIGNS_SENDING` still decides those.
+- Additive migration `2026_12_23_100000` (encrypted `body_html` on drafts). Rollback: `RA_EMAIL_DESIGNED_COMPOSE=false` brings the old box back; the column can stay.
+- Tests: `RaEmailComposeDesignedTest` (7); full suite green; browser check on desktop and phone with sample data.
+- Also in this release: themes can name bundled open-licence fonts (`_fonts/`); no theme uses them yet.
