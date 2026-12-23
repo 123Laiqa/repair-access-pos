@@ -65,6 +65,11 @@ final class RaSearchIndex
         'ra.gift-cards.index' => ['Gift cards', 'Sales', 'issue reload balance', self::OM],
         'ra.loyalty.settings' => ['Loyalty points', 'Sales', 'reward points settings', self::OM],
         'ra.staff-commissions.report' => ['Staff commissions report', 'Staff', 'commission earnings pay period', self::OM],
+        'ra.hours' => ['Clock in and out', 'Staff', 'hours shift break start finish work time', ['owner', 'manager', 'cashier', 'technician']],
+        'ra.hours.team' => ['Timesheets', 'Staff', 'hours worked clock logs shifts', self::OM],
+        'ra.hours.productivity' => ['Staff productivity', 'Staff', 'performance sales per hour repairs finished', self::OM],
+        'ra.hours.pay' => ['Staff pay', 'Staff', 'payroll wages hourly rate pay run', self::O],
+        'ra.hours.activity' => ['Staff activity log', 'Staff', 'audit who did what history', self::O],
         'ra.staff-commissions.rules' => ['Staff commission rates', 'Staff', 'commission rules percent', self::O],
         'ra.financial.void-readiness' => ['Sale void review', 'Sales', 'cancel sale void', self::OM],
         'ra.giveaways' => ['Giveaways', 'Marketing', 'prize competition win', self::O],
@@ -189,6 +194,7 @@ final class RaSearchIndex
 
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
+        'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
         'ra.gift-cards.index' => 'gift-cards', 'ra.loyalty.settings' => 'loyalty-points', 'ra.staff-commissions.report' => 'staff-commissions',
         'ra.staff-commissions.rules' => 'staff-commissions', 'ra.diagnostics.index' => 'repair-diagnostics', 'ra.displays.index' => 'customer-display-signatures',
         'ra.device-pricing' => 'device-pricing', 'ra.accounting.index' => 'accounting-sync',
