@@ -321,7 +321,7 @@ class RaThemeStoreTest extends TestCase
 
     public function test_go_live_switches_only_after_every_check_and_rolls_back(): void
     {
-        config(['ra_storefront_themes.golive_enabled' => true, 'ra_storefront_themes.publish_enabled' => true, 'ra_storefront_themes.server_ips' => '203.0.113.10']);
+        config(['ra_storefront_themes.golive_enabled' => true, 'ra_storefront_themes.publish_enabled' => true, 'ra_storefront_themes.server_ips' => ['203.0.113.10']]);
         DB::table('ra_storefront_domains')->insert(['ra_shop_id' => $this->shop, 'domain' => 'www.sample-store.test', 'display_name' => 'Sample Store', 'created_at' => now(), 'updated_at' => now()]);
         RaThemeStore::grant($this->shop, $this->admin->id, 'Existing customer');
         RaThemeStore::checkout($this->shop, $this->owner->id, $this->t('calm-retail'));

@@ -1056,3 +1056,8 @@ customers). Rollback: switches off (`switchesundo`).
 - Tests: `RaEmailComposeDesignedTest` (7); full suite green; browser check on desktop and phone with sample data.
 - Also in this release: themes can name bundled open-licence fonts (`_fonts/`); no theme uses them yet.
 - Follow-up the same day (owner: every bracket should fill, from "booking, buying, selling or whatever"): till sales with items and tracking, returns, devices bought over the counter, and suppliers with purchase orders and returns (owners and managers only) now fill the other templates. The best record is chosen by the template's own kind. The shared walk-in customer is never offered. Only the supplier quote request reference (`rfq_ref`) has no source in the POS and is typed by hand. `RaEmailComposeDesignedTest` now 8 tests; no migration.
+
+## 23 Dec 2026: theme go-live page crash
+
+- `RaThemeGoLive::checks()` cast the `server_ips` list to a string, so "Run the checks" and "Go live" crashed. Fixed; `RaThemeStoreTest` now uses the setting in its real (list) form. No migration. Rollback: previous release.
+- New read-only `themecheck` release action: chosen, installed and published theme per shop, and what its addresses show.

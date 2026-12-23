@@ -80,7 +80,7 @@ final class RaThemeGoLive
         $txt = $c->txt('_repairaccess.'.$domain);
         $add('txt', 'You control the domain (TXT record)', $token !== null && in_array($token, $txt, true),
             'Add a TXT record at _repairaccess.'.$domain.' with the value '.($token ?? '—').'.');
-        $ips = array_filter(array_map('trim', explode(',', (string) config('ra_storefront_themes.server_ips'))));
+        $ips = array_filter((array) config('ra_storefront_themes.server_ips'));
         $host = strtolower(trim((string) config('ra_storefront_themes.server_host')));
         $a = $c->a($domain);
         $cname = $c->cname($domain);
