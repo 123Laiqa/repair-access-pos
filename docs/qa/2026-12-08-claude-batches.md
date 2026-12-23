@@ -1136,3 +1136,13 @@ customers). Rollback: switches off (`switchesundo`).
 - Merging two customers moves their estimates and leads. Erasing a customer clears the personal details on them, and now also the account numbers and IMEIs typed on till bills and unlocks (area 4).
 - Tests: `RaEstimatesTest` (7) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
 - Migration `2026_12_23_190000_create_ra_estimates_and_leads` is additive. Rollback: switch off; previous release.
+
+## 23 Dec 2026: Buying tools (feature gap area 6, part 2)
+
+- Switch `buying-tools`, off by default. With it off, purchase orders look and work as before (tested).
+- `/pos/purchase-orders/low-stock`: tick products at or under their reorder level and put them on a new draft or an existing one. The suggested number allows for stock already on order.
+- New product from inside an order; order cards (drafts, on the way, late, to pay), value column and filters; courier, tracking, delivery charge, discount, paid so far and pay-by date per order. These notes are not on the supplier's copy and nothing is paid from here.
+- `/pos/purchase-orders/suppliers` and `/pos/purchase-orders/returns`: all suppliers with ordered and owed totals, and every supplier return in one list.
+- Stock never changes from these pages; only goods received does that. Managers see their own branches.
+- Tests: `RaBuyingTest` (4) on SQLite and MariaDB 10.11, full suite, browser check on desktop and phone sizes.
+- Migration `2026_12_23_200000_create_ra_purchase_order_extras` is additive. Rollback: switch off; previous release.

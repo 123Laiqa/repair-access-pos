@@ -1,0 +1,13 @@
+@extends('ra.layout')
+@section('title','Suppliers')
+@section('topbar','Purchase orders')
+@section('content')
+@include('ra.buying._tabs')
+@php($gbp = fn ($p) => '£'.number_format($p / 100, 2))
+<div class="pagehead"><div><h1>Suppliers</h1><p class="sub">Who you buy from, what you ordered and what is left to pay.</p></div></div>
+<details class="card" @if($rows->isEmpty()) open @endif><summary><b>Add a supplier</b></summary><form method="POST" action="{{ route('ra.po.supplier') }}" style="margin-top:14px">@csrf<div class="form-grid"><div class="field"><label for="n0">Name</label><input id="n0" name="name" maxlength="180" required></div><div class="field"><label for="e0">Email</label><input id="e0" name="email" type="email" maxlength="255"></div><div class="field"><label for="p0">Phone</label><input id="p0" name="phone" maxlength="60"></div></div><button class="btn">Save supplier</button></form></details>
+<div class="card">@forelse($rows as $s)@php($b = $by->get($s->id))
+<details style="border-top:1px solid var(--stroke)"><summary class="es-r" style="border:0;cursor:pointer"><div><b>{{ $s->name }}</b><span class="tiny">{{ collect([$s->phone, $s->email])->filter()->implode(', ') ?: 'No contact details' }}</span></div><div>{{ $b['n'] ?? 0 }} {{ ($b['n'] ?? 0) === 1 ? 'order' : 'orders' }}<span class="tiny">{{ !empty($b['last']) ? 'Last on '.\Carbon\Carbon::parse($b['last'])->timezone('Europe/London')->format('j M Y') : 'None yet' }}</span></div><div class="es-n"><b>{{ $gbp($b['total'] ?? 0) }}</b><span class="tiny">Ordered</span></div><div class="es-n"><b>{{ $gbp($b['owed'] ?? 0) }}</b><span class="tiny">To pay</span></div></summary>
+<form method="POST" action="{{ route('ra.buying.supplier', $s->id) }}" style="padding:6px 4px 18px">@csrf<div class="form-grid"><div class="field"><label for="n{{ $s->id }}">Name</label><input id="n{{ $s->id }}" name="name" maxlength="180" required value="{{ $s->name }}"></div><div class="field"><label for="e{{ $s->id }}">Email</label><input id="e{{ $s->id }}" name="email" type="email" maxlength="255" value="{{ $s->email }}"></div><div class="field"><label for="p{{ $s->id }}">Phone</label><input id="p{{ $s->id }}" name="phone" maxlength="60" value="{{ $s->phone }}"></div><div class="field"><label for="o{{ $s->id }}">Notes</label><textarea id="o{{ $s->id }}" name="notes" rows="2" maxlength="2000">{{ $s->notes }}</textarea></div></div><button class="btn soft">Save</button> <a class="btn light" href="{{ route('ra.po.index', ['supplier' => $s->id]) }}">See orders</a></form></details>
+@empty<p class="empty">No suppliers yet.</p>@endforelse</div>
+@endsection
