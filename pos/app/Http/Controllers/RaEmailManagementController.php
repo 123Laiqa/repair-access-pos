@@ -99,12 +99,18 @@ final class RaEmailManagementController extends Controller
         $d = $r->validate(['q' => 'nullable|string|max:100', 'email' => 'nullable|string|max:190']);
         $u = $this->sender($r);
         if (filled($d['email'] ?? null)) return response()->json(['id' => \App\Services\RaEmailCustomerFill::byEmail($u, $d['email'])]);
-        return response()->json(['customers' => \App\Services\RaEmailCustomerFill::search($u, (string) ($d['q'] ?? ''))]);
+        $q = (string) ($d['q'] ?? '');
+        return response()->json(['customers' => array_merge(\App\Services\RaEmailCustomerFill::search($u, $q), \App\Services\RaEmailCustomerFill::searchSuppliers($u, $q))]);
     }
 
     public function customer(Request $r, int $id)
     {
         return response()->json(\App\Services\RaEmailCustomerFill::details($this->sender($r), $id));
+    }
+
+    public function supplier(Request $r, int $id)
+    {
+        return response()->json(\App\Services\RaEmailCustomerFill::supplier($this->sender($r), $id));
     }
 
     public function previewFrame(Request $r)

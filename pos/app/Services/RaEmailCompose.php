@@ -61,7 +61,7 @@ final class RaEmailCompose
         $values += ['staff_name' => (string) $u->name, 'signature' => $signature !== '' ? $signature : $u->name."\n".$values['shop_name']];
         $templates = [];
         foreach (app(RaEmailTemplates::class)->list($shop) as $t) {
-            $templates[$t['ref']] = ['subject' => (string) $t['subject'], 'body' => RaEmailTemplates::sanitise((string) $t['body_html'])];
+            $templates[$t['ref']] = ['cat' => (string) $t['category'], 'subject' => (string) $t['subject'], 'body' => RaEmailTemplates::sanitise((string) $t['body_html'])];
         }
         return ['shell' => self::shell($shop, '<p>%%RA-BODY%%<a href="https://example.com">x</a></p>', '%%RA-SUBJECT%%'), 'values' => array_filter($values, fn ($x) => $x !== ''), 'templates' => $templates,
             'keys' => array_keys(Catalogue::PLACEHOLDERS)];

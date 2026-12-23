@@ -8,6 +8,7 @@ Route::middleware(['web', 'auth'])->prefix('pos/email')->name('ra.email.')->grou
     // Compose email: find a saved customer and the details its templates can fill in.
     Route::get('/customers', [M::class, 'customers'])->middleware('throttle:120,1')->name('customers');
     Route::get('/customers/{id}', [M::class, 'customer'])->whereNumber('id')->middleware('throttle:120,1')->name('customers.show');
+    Route::get('/suppliers/{id}', [M::class, 'supplier'])->whereNumber('id')->middleware('throttle:120,1')->name('suppliers.show');
     Route::get('/templates', [M::class, 'templates'])->name('templates');
     Route::get('/templates/preview', [M::class, 'preview'])->name('templates.preview');
     Route::get('/templates/preview/frame', [M::class, 'previewFrame'])->name('templates.frame');
