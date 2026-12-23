@@ -83,6 +83,10 @@ final class RaSearchIndex
         'ra.estimates' => ['Estimates', 'Sales', 'quote quotation price', ['owner', 'manager', 'cashier']],
         'ra.estimates.new' => ['New estimate', 'Sales', 'create quote quotation', ['owner', 'manager', 'cashier']],
         'ra.leads' => ['Leads', 'Sales', 'enquiry inquiry follow up call back prospects', ['owner', 'manager', 'cashier']],
+        'ra.stock-tools.adjust' => ['Adjust stock', 'Stock', 'correct quantity write off add stock review', self::OM],
+        'ra.stock-tools.changes' => ['Product changes', 'Stock', 'history who changed price edit log', self::OM],
+        'ra.stock-tools.places' => ['Places', 'Stock', 'box row shelf location bin where stock is kept', self::OM],
+        'ra.stock-tools.batches' => ['Refurb batches', 'Stock', 'refurbish many devices imei list', ['owner', 'manager', 'technician']],
         'ra.buying.low' => ['Low stock to order', 'Stock', 'reorder level purchase order running out', self::OM],
         'ra.buying.suppliers' => ['Suppliers', 'Stock', 'vendors who we buy from', self::OM],
         'ra.buying.returns' => ['Supplier returns', 'Stock', 'rma send back faulty', self::OM],
@@ -218,6 +222,7 @@ final class RaSearchIndex
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
         'ra.customer-groups' => 'customer-groups', 'ra.payment-methods' => 'invoice-tools', 'ra.store-credit' => 'store-credit', 'ra.repeat-bills' => 'repeat-bills',
+        'ra.stock-tools.adjust' => 'stock-tools', 'ra.stock-tools.changes' => 'stock-tools', 'ra.stock-tools.places' => 'stock-tools', 'ra.stock-tools.batches' => 'stock-tools',
         'ra.till-care' => 'till-care', 'ra.till-care.warranty' => 'till-care', 'ra.till-care.pin' => 'till-care', 'ra.buying.low' => 'buying-tools', 'ra.buying.suppliers' => 'buying-tools', 'ra.buying.returns' => 'buying-tools', 'ra.estimates' => 'estimates', 'ra.estimates.new' => 'estimates', 'ra.leads' => 'estimates', 'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
         'ra.gift-cards.index' => 'gift-cards', 'ra.loyalty.settings' => 'loyalty-points', 'ra.staff-commissions.report' => 'staff-commissions',
         'ra.staff-commissions.rules' => 'staff-commissions', 'ra.diagnostics.index' => 'repair-diagnostics', 'ra.displays.index' => 'customer-display-signatures',
@@ -237,7 +242,7 @@ final class RaSearchIndex
         return (bool) match ($route) {
             'ra.repair-grid' => config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote'),
             'ra.stock-wizard' => config('ra_pos_tools.stock_wizard'),
-            'ra.refurb.index' => RaRefurb::available(),
+            'ra.refurb.index', 'ra.stock-tools.batches' => RaRefurb::available(),
             'ra.stocktake.index' => RaStocktake::available(),
             'ra.supplier-catalogue.index' => RaSupplierCatalogue::available(),
             'ra.giveaways' => RaGiveaways::available(),

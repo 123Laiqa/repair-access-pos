@@ -6,6 +6,7 @@
 <p class="muted">Test, wipe, repair and grade devices before they go on sale. A device in refurbishment cannot be sold at the till.</p></div></div>
 @if(session('message'))<div class="alert success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="alert danger">{{ $errors->first() }}</div>@endif
+@includeWhen(\App\Services\Stock\RaStockTools::enabled((int) auth()->user()->ra_shop_id), 'ra.stock-tools._tabs')
 <div class="card"><h2>Start refurbishing a device</h2><form method="POST" action="{{ route('ra.refurb.store') }}">@csrf
 <label>IMEI or serial<input name="serial" data-camera-scan maxlength="120" required autocomplete="off"></label>
 <button class="btn" type="submit">Start</button></form></div>

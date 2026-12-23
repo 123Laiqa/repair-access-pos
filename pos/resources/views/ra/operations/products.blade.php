@@ -2,8 +2,11 @@
 @section('title','Products')
 @section('topbar','Products & catalogue')
 @section('content')
+@php $raSt = \App\Services\Stock\RaStockTools::enabled((int) auth()->user()->ra_shop_id); $cols = $raSt ? \App\Services\Stock\RaStockTools::columns(auth()->user()) : ['stock', 'price', 'availability']; $shows = fn ($c) => in_array($c, $cols, true); @endphp
 <div class="pagehead"><div><div class="eyebrow">Inventory</div><h1>Products</h1><p class="sub">Manage SKU, barcode, VAT-inclusive GBP pricing and individual device tracking.</p></div>
 @if($canEdit)<div class="actions"><a class="btn soft" href="{{ route('ra.products.bulk') }}">Bulk edit</a><a class="btn" href="#new-product">＋ Add product</a></div>@endif</div>
+@includeWhen($raSt && $canEdit, 'ra.stock-tools._tabs')
+@includeWhen($raSt && $canEdit, 'ra.stock-tools._cards')
 @if($canEdit)
 @if(\App\Support\RaSimpler::on())@include('ra.simpler.prices')@endif
 <div class="card" id="new-product"><h2>Add product</h2><form method="POST" action="{{ route('ra.products.create') }}">@csrf
@@ -22,11 +25,26 @@
 </div><button class="btn">Create product</button></form></div>
 @endif
 <div class="card"><div class="pagehead"><h2>Product catalogue</h2><form method="GET"><div class="actions"><input name="q" type="search" value="{{ $search }}" placeholder="SKU, product, barcode">@include('ra.partials.device_filter')<button class="btn soft">Find</button></div></form></div>
-<div class="table-wrap"><table><thead><tr><th>Product / SKU</th><th>Stock</th><th>Price / VAT</th><th>Availability</th><th>Settings</th></tr></thead><tbody>
+@if($raSt)<details class="retail-details"><summary>Choose columns</summary><form method="POST" action="{{ route('ra.stock-tools.columns') }}">@csrf<div style="display:flex;flex-wrap:wrap;gap:4px 20px">@foreach(\App\Services\Stock\RaStockTools::COLUMNS as $k => $c)@if(!$c[2] || $canEdit)<label class="check-row"><input type="checkbox" name="columns[]" value="{{ $k }}" @checked($shows($k))> {{ $c[0] }}</label>@endif
+@endforeach</div><button class="btn soft small">Save columns</button></form></details>@endif
+<div class="table-wrap"><table><thead><tr><th>Product / SKU</th>@if($shows('stock'))<th>Stock</th>@endif
+@if($shows('price'))<th>Price / VAT</th>@endif
+@if($shows('availability'))<th>Availability</th>@endif
+@foreach(array_diff($cols, ['stock', 'price', 'availability']) as $c)<th>{{ \App\Services\Stock\RaStockTools::COLUMNS[$c][0] }}</th>@endforeach<th>Settings</th></tr></thead><tbody>
 @forelse($products as $p)
 <tr><td><div class="table-title">{{ $p->name }}</div><div class="table-sub">{{ $p->sku }} · {{ $p->category ?: 'Uncategorised' }}</div><div class="tiny">{{ $p->serialized ? 'IMEI tracked' : 'Quantity tracked' }}</div>@if(\App\Services\RaProductImages::available())<a class="tiny" href="{{ route('ra.product-photos', $p->id) }}">Photos</a>@endif</td>
-<td><b>{{ $stocks[$p->id] ?? 0 }}</b></td><td>£{{ number_format($p->price_pence/100,2) }}<div class="tiny">VAT {{ $p->vat_bps/100 }}% included</div>@if(\App\Support\RaSimpler::on())<div class="tiny">{{ isset($p->website_price_pence) ? 'Website £'.number_format($p->website_price_pence/100,2) : 'Website: same as retail' }}<br>{{ isset($p->app_price_pence) ? 'App £'.number_format($p->app_price_pence/100,2) : (isset($p->website_price_pence) ? 'App: same as website' : 'App: same as retail') }}</div>@endif</td><td><span class="pill {{ $p->is_active ? 'active' : 'disabled' }}">{{ $p->is_active ? 'Active' : 'Inactive' }}</span><div class="tiny">{{ $p->publish_website ? 'Marked for website' : 'POS only' }}</div></td>
+@if($shows('stock'))<td><b>{{ $stocks[$p->id] ?? 0 }}</b></td>@endif
+@if($shows('price'))<td>£{{ number_format($p->price_pence/100,2) }}<div class="tiny">VAT {{ $p->vat_bps/100 }}% included</div>@if(\App\Support\RaSimpler::on())<div class="tiny">{{ isset($p->website_price_pence) ? 'Website £'.number_format($p->website_price_pence/100,2) : 'Website: same as retail' }}<br>{{ isset($p->app_price_pence) ? 'App £'.number_format($p->app_price_pence/100,2) : (isset($p->website_price_pence) ? 'App: same as website' : 'App: same as retail') }}</div>@endif</td>@endif
+@if($shows('availability'))<td><span class="pill {{ $p->is_active ? 'active' : 'disabled' }}">{{ $p->is_active ? 'Active' : 'Inactive' }}</span><div class="tiny">{{ $p->publish_website ? 'Marked for website' : 'POS only' }}</div></td>@endif
+@foreach(array_diff($cols, ['stock', 'price', 'availability']) as $c)<td>@switch($c)@case('barcode'){{ $p->barcode ?: '–' }}@break
+@case('trade'){{ isset($p->trade_price_pence) ? '£'.number_format($p->trade_price_pence / 100, 2) : '–' }}@break
+@case('cost')£{{ number_format($p->cost_pence / 100, 2) }}@break
+@case('margin')@php $raMade = (int) round($p->price_pence / (1 + $p->vat_bps / 10000)) - $p->cost_pence; @endphp {{ $raMade < 0 ? '−' : '' }}£{{ number_format(abs($raMade) / 100, 2) }}@break
+@case('value')£{{ number_format(($stocks[$p->id] ?? 0) * $p->cost_pence / 100, 2) }}@break
+@case('added'){{ \App\Services\RaStaffHours::local($p->created_at)->format('j M Y') }}@break
+@endswitch</td>@endforeach
 <td>@if($canEdit)
+@if($raSt)<a class="tiny" style="display:block;margin-bottom:6px" href="{{ route('ra.stock-tools.changes', ['product' => $p->id]) }}" aria-label="Changes to {{ $p->name }}">History</a>@endif
 <details class="details"><summary>Edit</summary><form method="POST" action="{{ route('ra.products.update',$p->id) }}">@csrf @method('PATCH')
 <div class="field"><label>Product name</label><input required name="name" value="{{ $p->name }}"></div>
 <div class="field"><label>SKU</label><input required name="sku" value="{{ $p->sku }}"></div>
@@ -48,7 +66,7 @@
 @if($branches->isEmpty())
 <div class="notice error">No assigned active branch available. Contact the shop owner to adjust stock.</div>
 @else
-<form method="POST" action="{{ route('ra.inventory.adjust') }}" onsubmit="return confirm('Record this stock adjustment in the audit history? Please verify the branch, quantity and IMEI.');">
+<form method="POST" action="{{ route($raSt ? 'ra.stock-tools.review' : 'ra.inventory.adjust') }}" onsubmit="return {{ $raSt ? 'true ||' : '' }} confirm('Record this stock adjustment in the audit history? Please verify the branch, quantity and IMEI.');">
 @csrf
 <input type="hidden" name="product_id" value="{{ $p->id }}">
 <div class="field"><label>Branch *</label><select name="branch_id" required>
@@ -67,12 +85,12 @@
 <option value="damage">Damage / write-off</option>
 <option value="return">Return / re-entry</option>
 </select></div>
-<button class="btn small" type="submit">Record stock adjustment</button>
+<button class="btn small" type="submit">{{ $raSt ? 'Check before saving' : 'Record stock adjustment' }}</button>
 </form>
 @endif
 <p class="tiny">Important: Sold IMEIs cannot be restored through manual +1 adjustments. Use a proper return or void workflow for a completed sale.</p>
 </div></details>@else <span class="tiny">View only</span> @endif</td></tr>
-@empty <tr><td colspan="5" class="empty">@if(\App\Support\RaSimpler::on() && request()->hasAny(['q','brand','type','model']))No products match. <a href="{{ route('ra.products') }}">Clear filters</a>@else No products yet. Add one to start.@endif</td></tr>@endforelse
+@empty <tr><td colspan="{{ count($cols) + 2 }}" class="empty">@if(\App\Support\RaSimpler::on() && request()->hasAny(['q','brand','type','model']))No products match. <a href="{{ route('ra.products') }}">Clear filters</a>@else No products yet. Add one to start.@endif</td></tr>@endforelse
 </tbody></table></div><div class="pagination">{{ $products->links() }}</div></div>
 @if(\App\Support\RaSimpler::on())@include('ra.simpler.channel_prices')@endif
 @endsection

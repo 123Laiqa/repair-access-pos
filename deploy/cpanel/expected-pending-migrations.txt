@@ -83,3 +83,4 @@
 2026_12_23_220000_create_ra_till_care
 2026_12_23_230000_create_ra_customer_groups_and_bills
 2026_12_23_240000_create_ra_ticket_sections
+2026_12_23_250000_create_ra_stock_tools

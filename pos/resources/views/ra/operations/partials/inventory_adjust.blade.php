@@ -1,6 +1,6 @@
 <div class="card" id="adjust-stock" tabindex="-1" @if(\App\Support\RaSimpler::on() && !$errors->any()) hidden @endif><h2>{{ \App\Support\RaSimpler::on() ? 'Adjust quantity' : 'Receive or adjust stock' }}</h2>
 @if($branches->isEmpty())<div class="notice error">Create an active branch and assign your staff before adding stock.</div>@endif
-<form method="POST" action="{{ route('ra.inventory.adjust') }}">@csrf
+<form method="POST" action="{{ route(\App\Services\Stock\RaStockTools::enabled((int) auth()->user()->ra_shop_id) ? 'ra.stock-tools.review' : 'ra.inventory.adjust') }}">@csrf
 <div class="form-grid">
 <div class="field"><label>Branch *</label><select required name="branch_id"><option value="">Select branch</option>@foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
 <div class="field"><label for="stock-product">Product *</label><select id="stock-product" required name="product_id"><option value="">Select product</option>@foreach($products as $p)<option value="{{ $p->id }}" data-unit-tracked="{{ $p->serialized ? '1' : '0' }}" data-price="{{ number_format(((int) $p->price_pence) / 100, 2, '.', '') }}">{{ $p->name }} ({{ $p->sku }}){{ $p->serialized ? ' — IMEI' : '' }}</option>@endforeach</select></div>
@@ -10,4 +10,4 @@
 <div class="field"><label for="stock-box">Box number</label><input id="stock-box" name="box_number" maxlength="40" inputmode="text" placeholder="Optional, e.g. 007"></div>
 <div class="field"><label for="stock-row">Row number</label><input id="stock-row" name="row_number" maxlength="40" inputmode="text" placeholder="Optional"></div>
 <div class="field"><label>Reason *</label><select name="reason"><option value="opening_stock">Opening stock</option><option value="purchase">Goods received</option><option value="correction" @selected(\App\Support\RaSimpler::on())>Stock correction</option><option value="damage">Damage / write-off</option><option value="return">Return / re-entry</option></select></div>
-</div><button class="btn" @disabled($branches->isEmpty() || $products->isEmpty())>Record stock movement</button></form></div>
+</div><button class="btn" @disabled($branches->isEmpty() || $products->isEmpty())>{{ \App\Services\Stock\RaStockTools::enabled((int) auth()->user()->ra_shop_id) ? 'Check before saving' : 'Record stock movement' }}</button></form></div>
