@@ -34,6 +34,7 @@
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
+#   testshopcheck / testshopon / testshopoff  see, turn on, or turn off the newest features for the one test shop
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   ownergrants / ownergrantsapply  preview or give what the owner approved in ~/ra-release-control/owner-grants
 #   packcopies  pack older rollback copies into one verified archive each (the hosting limits the number of files)
@@ -539,6 +540,12 @@ freelicences|freelicencesapply)
 ownergrants|ownergrantsapply)
   # Free website licence or Repair Agent Pro tier for the shops in the private control file. Preview unless "apply".
   "$PHP" "$ROOT/deploy/cpanel/owner-grants.php" "$L" "$CTL/owner-grants" "$([ "$ACTION" = ownergrantsapply ] && echo apply)" 2>&1 | tail -40
+  ;;
+
+testshopcheck|testshopon|testshopoff)
+  # New features on or off for the one test shop, which the script itself names. testshopcheck saves nothing.
+  case "$ACTION" in testshopon) OPT=apply;; testshopoff) OPT=undo;; *) OPT=;; esac
+  "$PHP" "$ROOT/deploy/cpanel/test-shop-switches.php" "$L" $OPT 2>&1 | tail -20
   ;;
 
 accountcheck)
