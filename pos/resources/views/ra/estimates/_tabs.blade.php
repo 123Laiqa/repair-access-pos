@@ -1,0 +1,1 @@
+<nav class="es-tabs" aria-label="Estimates and leads"><a href="{{ route('ra.estimates') }}" @if(request()->routeIs('ra.estimates*')) aria-current="page" @endif>Estimates</a><a href="{{ route('ra.leads') }}" @if(request()->routeIs('ra.leads*')) aria-current="page" @endif>Leads</a></nav>

@@ -76,6 +76,9 @@ final class RaSearchIndex
         'ra.financial.void-readiness' => ['Sale void review', 'Sales', 'cancel sale void', self::OM],
         'ra.giveaways' => ['Giveaways', 'Marketing', 'prize competition win', self::O],
 
+        'ra.estimates' => ['Estimates', 'Sales', 'quote quotation price', ['owner', 'manager', 'cashier']],
+        'ra.estimates.new' => ['New estimate', 'Sales', 'create quote quotation', ['owner', 'manager', 'cashier']],
+        'ra.leads' => ['Leads', 'Sales', 'enquiry inquiry follow up call back prospects', ['owner', 'manager', 'cashier']],
         'ra.dashboard' => ['Dashboard', 'Sales', 'kpi figures profit owed charts takings', self::OM],
         'ra.dashboard.targets' => ['Targets', 'Sales', 'goals monthly target branch', self::OM],
         'ra.dashboard.business' => ['Business figures', 'Sales', 'kpi average sale margin returning customers', self::OM],
@@ -204,7 +207,7 @@ final class RaSearchIndex
 
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
-        'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
+        'ra.estimates' => 'estimates', 'ra.estimates.new' => 'estimates', 'ra.leads' => 'estimates', 'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
         'ra.gift-cards.index' => 'gift-cards', 'ra.loyalty.settings' => 'loyalty-points', 'ra.staff-commissions.report' => 'staff-commissions',
         'ra.staff-commissions.rules' => 'staff-commissions', 'ra.diagnostics.index' => 'repair-diagnostics', 'ra.displays.index' => 'customer-display-signatures',
         'ra.device-pricing' => 'device-pricing', 'ra.accounting.index' => 'accounting-sync',

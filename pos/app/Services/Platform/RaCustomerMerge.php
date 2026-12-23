@@ -13,7 +13,7 @@ final class RaCustomerMerge
 {
     /** Every table with a ra_customer_id column. A test checks this list against the migrated database. */
     public const TABLES = [
-        'ra_checkout_drafts', 'ra_customer_devices', 'ra_customer_record_events', 'ra_gift_cards', 'ra_loyalty_entries',
+        'ra_checkout_drafts', 'ra_customer_devices', 'ra_customer_record_events', 'ra_estimates', 'ra_leads', 'ra_gift_cards', 'ra_loyalty_entries',
         'ra_repair_email_preferences', 'ra_repair_intake_conditions', 'ra_repair_invoice_drafts', 'ra_repair_issued_invoices',
         'ra_repair_loaner_checkouts', 'ra_repair_pay_links', 'ra_repair_quote_decision_evidence', 'ra_repair_quote_issue_requests',
         'ra_repair_waivers', 'ra_repairs', 'ra_retail_payment_accounts', 'ra_review_requests', 'ra_sales', 'ra_sms_outbox', 'ra_sms_preferences',
@@ -26,7 +26,7 @@ final class RaCustomerMerge
     public const OTHER_COLUMNS = [['ra_catalog_buy_intakes', 'customer_id']];
 
     private const LABELS = [
-        'ra_repairs' => 'Repairs', 'ra_sales' => 'Sales', 'ra_customer_devices' => 'Saved devices', 'ra_repair_issued_invoices' => 'Issued invoices',
+        'ra_repairs' => 'Repairs', 'ra_estimates' => 'Estimates', 'ra_leads' => 'Leads', 'ra_sales' => 'Sales', 'ra_customer_devices' => 'Saved devices', 'ra_repair_issued_invoices' => 'Issued invoices',
         'ra_gift_cards' => 'Gift cards', 'ra_loyalty_entries' => 'Loyalty history', 'ra_sms_outbox' => 'Text messages',
         'ra_customer_record_events' => 'Contact and consent history', 'ra_catalog_buy_intakes' => 'Devices bought from them',
         'ra_switch_invoices' => 'Past invoices brought over', 'ra_credit_invoices' => 'Sales on account', 'ra_whatsapp_messages' => 'WhatsApp messages',
