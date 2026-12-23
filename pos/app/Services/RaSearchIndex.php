@@ -46,6 +46,7 @@ final class RaSearchIndex
         'ra.admin.customer_app' => ['Customer app', 'mobile'],
         'ra.admin.company' => ['Company details', ''],
         'ra.admin.ai-agents' => ['AI agents', ''],
+        'ra.admin.ai-guide' => ['AI guide for shops', 'how it works wording models gemini claude openai grok'],
         'ra.admin.all-pages' => ['All pages', 'list every page menu'],
         'ra.admin.activity' => ['Activity log', 'audit who changed what history'],
         'ra.admin.agent-pro' => ['Repair Agent Pro', 'app subscriptions'],
@@ -116,6 +117,7 @@ final class RaSearchIndex
         'ra.estimates.new' => ['New estimate', 'Sales', 'create quote quotation', ['owner', 'manager', 'cashier']],
         'ra.leads' => ['Leads', 'Sales', 'enquiry inquiry follow up call back prospects', ['owner', 'manager', 'cashier']],
         'ra.shop-rules' => ['Shop rules', 'Staff', 'two-step sign-in 2fa rule repair deposit bench fee', ['owner']],
+        'ra.ai-usage' => ['AI use and limits', 'Your account', 'how much ai left text voice video messages minutes package allowance', self::OM],
         'ra.all-pages' => ['All pages', 'Settings', 'list every page menu site map', ['owner', 'manager', 'cashier', 'technician']],
         'ra.customer-sources' => ['How customers find you', 'Customers', 'source found us heard referral advert walk-in list', self::OM],
         'ra.credit-accounts.index' => ['Credit accounts', 'Customers', 'pay later on account trade credit terms limit', ['owner', 'manager', 'cashier']],
@@ -263,7 +265,7 @@ final class RaSearchIndex
     /** The Manage features switch a page needs, where the page address doesn't say it. */
     private const NEEDS = [
         'ra.customer-groups' => 'customer-groups', 'ra.payment-methods' => 'invoice-tools', 'ra.store-credit' => 'store-credit', 'ra.repeat-bills' => 'repeat-bills',
-        'ra.all-pages' => 'all-pages', 'ra.customer-sources' => 'all-pages', 'ra.credit-accounts.index' => 'trade-credit', 'ra.credit-accounts.aged' => 'trade-credit', 'ra.credit-accounts.ledger' => 'trade-credit',
+        'ra.ai-usage' => 'ai-usage', 'ra.all-pages' => 'all-pages', 'ra.customer-sources' => 'all-pages', 'ra.credit-accounts.index' => 'trade-credit', 'ra.credit-accounts.aged' => 'trade-credit', 'ra.credit-accounts.ledger' => 'trade-credit',
         'ra.shop-rules' => 'account-tools', 'ra.staff-roles' => 'staff-roles', 'ra.my.profile' => 'account-tools', 'ra.my.commission' => 'staff-commissions',
         'ra.stock-tools.adjust' => 'stock-tools', 'ra.stock-tools.changes' => 'stock-tools', 'ra.stock-tools.places' => 'stock-tools', 'ra.stock-tools.batches' => 'stock-tools',
         'ra.till-care' => 'till-care', 'ra.till-care.warranty' => 'till-care', 'ra.till-care.pin' => 'till-care', 'ra.buying.low' => 'buying-tools', 'ra.buying.suppliers' => 'buying-tools', 'ra.buying.returns' => 'buying-tools', 'ra.estimates' => 'estimates', 'ra.estimates.new' => 'estimates', 'ra.leads' => 'estimates', 'ra.dashboard' => 'shop-dashboard', 'ra.dashboard.targets' => 'shop-dashboard', 'ra.dashboard.business' => 'shop-dashboard', 'ra.till.jobs' => 'till-extras', 'ra.till.quick' => 'till-extras', 'ra.tickets.calendar' => 'ticket-tools', 'ra.tickets.statuses' => 'ticket-tools', 'ra.tickets.calculator' => 'repair-calculator', 'ra.reports.all' => 'shop-reports', 'ra.expenses' => 'expenses', 'ra.hours' => 'staff-hours', 'ra.hours.team' => 'staff-hours', 'ra.hours.productivity' => 'staff-hours', 'ra.hours.pay' => 'staff-hours', 'ra.hours.activity' => 'staff-hours',
@@ -378,6 +380,7 @@ final class RaSearchIndex
     private static function adminOpen(string $route): bool
     {
         return (bool) match ($route) {
+            'ra.admin.ai-guide' => AgentPro\AiGuide::ready(),
             'ra.admin.platform-accounts' => RaPlatformAccounts::available(),
             'ra.admin.billing.delivery' => RaShopDelivery::adminVisible(),
             'ra.admin.browser_assist' => RaBrowserAssist::available(),
