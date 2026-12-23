@@ -1042,3 +1042,4 @@ customers). Rollback: switches off (`switchesundo`).
 - Tests: `RaMarketingPlansTest`, `RaThemeStoreTest`, `RaSalesSiteTest`, full suite, browser run (desktop, phone).
 - Migration `2026_12_23_070000_add_repair_agent_plans` adds four rows; rollback removes those nobody has chosen.
 - Staff app (POS admin app): Android and iPhone builds from the same code both passed (run 51260757429). iPhone install still needs Apple signing.
+- Hosting file limit: the first practice run failed because the account was at its 600,000 file limit, mostly from 122 rollback copies left by releases. The older 117 are now one checked archive each in `~/backups/prerelease/` (nothing dropped); file use fell from 588,000 to about 238,000. Each release now packs its older copies (`packcopies`).
