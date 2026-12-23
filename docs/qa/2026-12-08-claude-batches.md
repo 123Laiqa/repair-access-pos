@@ -1255,4 +1255,13 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 
 - The "Basket" button on phones no longer covers a payment button or a basket field. Checked on all 50 at 390 px, at every scroll position.
 - The page title at the top is no longer cut short on phones.
+- That release caused a script error at checkout on six layouts that take payment inside the basket. Sales still completed in the browser check. Fixed in the next release (below).
+- Rollback: restore the previous release. No migration.
+
+### Follow-up, same day: small tablets (1024 px)
+
+- Product names no longer break in the middle of a word: a layout shows fewer buttons across when there is no room.
+- Repair boards and tables beside a job panel stay readable. They hide the fault, staff and branch columns when space is short.
+- On the one-form tills, the total and payment button stay on screen.
+- Browser check on all 50 at 1024 x 768: no cut-off names or tables, and the payment button is always in view.
 - Rollback: restore the previous release. No migration.
