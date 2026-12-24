@@ -35,6 +35,7 @@ class RaGoogleDrive
     public const FILES = [
         'prices' => ['prices', 'Repair prices'],
         'stock' => ['stock', 'Stock list'],
+        'devices' => ['root', 'Buy and sell prices'],
         'sales' => ['reports', 'Sales'],
         'repairs' => ['reports', 'Repairs'],
         'stock_report' => ['reports', 'Stock value'],
@@ -192,6 +193,7 @@ class RaGoogleDrive
         foreach (self::FOLDERS as $key => $label) $folders[$key] = $this->folder($c, $label, $root);
         $files = [];
         foreach (self::FILES as $area => [$folder, $label]) {
+            if ($area === 'devices' && !DevicePrices\RaDevicePriceSheet::on((int) $c->ra_shop_id)) continue;
             if (!in_array($area, self::REPORTS, true)) $files[$area] = $this->sheet($c, $label, $folders[$folder]);
         }
         DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['folder_id' => $root,

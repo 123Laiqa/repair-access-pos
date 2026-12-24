@@ -444,4 +444,99 @@ class RaGoogleDriveTest extends TestCase
         $this->assertSame(6000, (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('price_pence'));
         $this->assertSame(['held'], DB::table('ra_google_drive_changes')->pluck('status')->all());
     }
+
+    public function test_buy_and_sell_prices_go_both_ways_and_old_sheet_values_never_win(): void
+    {
+        $s = $this->shop('devices');
+        $device = (int) DB::table('ra_catalog_devices')->where('ra_shop_id', $s['shop'])->value('id');
+        $type = DB::table('ra_device_types')->insertGetId(['ra_shop_id' => $s['shop'], 'name' => 'Phone', 'created_at' => now(), 'updated_at' => now()]);
+        $brand = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $s['shop'], 'device_type_id' => $type, 'name' => 'Apple', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_catalog_devices')->where('id', $device)->update(['device_type' => 'Phone', 'device_type_id' => $type, 'device_brand_id' => $brand]);
+        $d = \App\Services\DevicePrices\RaDevicePriceSheet::class;
+        $sync = fn () => $this->actingAs($s['manager'])->post('/pos/google-drive/sync')->assertSessionHas('status');
+        $x = fn (string $key, int $gb = 128) => collect($d::rows($s['shop'], \App\Services\RepairPrices\RaRepairPriceSheet::models($s['shop']))[$device])->first(fn ($r) => $r['size'] === $gb && $r['key'] === $key);
+        $f = 'Buy and sell prices';
+
+        // Connected before the sheet existed: no file until it is switched on, then the next sync makes it in the main folder.
+        $this->connect($s['owner']);
+        $this->assertNotContains($f, array_column($this->files, 'name'));
+        config(['ra_device_sheet.shops' => (string) $s['shop']]);
+        $d::saveSell($s['shop'], $s['owner']->id, $device, 128, 'good', 15000);
+        $d::saveBuy($s['shop'], $s['owner']->id, $device, 128, 'good', '', 25000);
+        $d::saveBuy($s['shop'], $s['owner']->id, $device, 128, 'good', 'Pink', 27000);
+        $sync();
+        $this->assertSame('My Shop POS', $this->parentName($f));
+        $good = "d$device.128.good";
+        $pink = $good.'.p'.$x('good')['ids']['Pink'];
+        $r = $this->rowOf($f, $good);
+        $this->assertSame(['iPhone', 'iPhone 13', '128 GB', 'Good', '', '150.00', 'All colours', '250.00'], array_map(fn ($c) => $this->cell($f, $r, $c), ['B', 'C', 'D', 'E', 'F', 'I', 'J', 'N']));
+        $p = $this->rowOf($f, $pink);
+        $this->assertSame(['Pink', '', '270.00'], [$this->cell($f, $p, 'J'), $this->cell($f, $p, 'I'), $this->cell($f, $p, 'N')]);
+
+        // Sheet to POS: both prices, a first price in an empty row, one colour with the shared price in the same read.
+        $this->edit($f, $r, 'I', '£160'); $this->edit($f, $r, 'N', '260'); $this->edit($f, $p, 'N', '275');
+        $empty = $this->rowOf($f, "d$device.256.as_new"); $this->edit($f, $empty, 'I', '199.99');
+        $sync();
+        $this->assertSame([16000, 26000, 27500, 19999], [$x('good')['sell'], $x('good')['buy'], $x('good')['colours']['Pink'], $x('as_new', 256)['sell']]);
+        $this->assertStringStartsWith('Updated in the POS', $this->cell($f, $r, 'O'));
+
+        // POS to sheet; the old value left there is not read back. An emptied price comes back too.
+        $d::saveSell($s['shop'], $s['owner']->id, $device, 128, 'good', 17000);
+        $sync(); $sync();
+        $this->assertSame([17000, '170.00'], [$x('good')['sell'], $this->cell($f, $r, 'I')]);
+        $this->edit($f, $r, 'N', ''); $sync();
+        $this->assertSame([26000, '260.00'], [$x('good')['buy'], $this->cell($f, $r, 'N')]);
+
+        // Wrong or odd values.
+        $this->edit($f, $r, 'I', 'lots'); $this->edit($f, $p, 'I', '90'); $this->edit($f, $r, 'N', '2600'); $sync();
+        $this->assertSame([17000, 26000], [$x('good')['sell'], $x('good')['buy']]);
+        $this->assertStringContainsString('Not a price', $this->cell($f, $r, 'O'));
+        $this->assertStringContainsString('All colours row', $this->cell($f, $p, 'O'));
+        $held = DB::table('ra_google_drive_changes')->where('area', 'devices')->where('status', 'held')->get();
+        $this->assertSame(['buy'], $held->pluck('field')->all());
+        $this->actingAs($s['owner'])->get('/pos/google-drive')->assertOk()->assertSee('£2,600.00')->assertSee('Buy and sell');
+        $this->actingAs($s['owner'])->post('/pos/google-drive/changes/'.$held[0]->id, ['decision' => 'approve'])->assertSessionHas('status', 'Change approved and saved.');
+        $this->assertSame(260000, $x('good')['buy']);
+
+        // Changed on both sides: a person decides.
+        $this->edit($f, $r, 'I', '170'); $sync();
+        $d::saveSell($s['shop'], $s['owner']->id, $device, 128, 'good', 18000); $this->edit($f, $r, 'I', '165'); $sync();
+        $this->assertSame(18000, $x('good')['sell']);
+        $this->assertStringContainsString('also changed in the POS', $this->cell($f, $r, 'O'));
+
+        // New rows: one that works, and ones that say why not.
+        $last = max(array_keys(collect($this->files)->firstWhere('name', $f)['cells']));
+        $add = function (int $n, array $cells) use ($f, $last) { foreach ($cells as $c => $v) $this->edit($f, $last + $n, $c, $v); };
+        $add(1, ['B' => 'Apple', 'C' => 'iphone 13', 'D' => '1TB', 'E' => 'like new', 'I' => '400', 'N' => '500']);
+        $add(2, ['B' => 'Apple', 'C' => 'iPhone 13', 'D' => '128', 'E' => 'Good', 'N' => '5']);
+        $add(3, ['B' => 'Apple', 'C' => 'iPhone 99', 'D' => '128', 'E' => 'Good', 'N' => '5']);
+        $add(4, ['B' => 'Apple', 'C' => 'iPhone 13', 'D' => '128', 'E' => 'Mint', 'N' => '5']);
+        $add(5, ['B' => 'Apple', 'C' => 'iPhone 13', 'D' => '128', 'E' => 'Good', 'J' => 'Red', 'N' => '240']);
+        $sync();
+        $this->assertSame([40000, 50000], [$x('as_new', 1024)['sell'], $x('as_new', 1024)['buy']]);
+        $this->assertSame(24000, $x('good')['colours']['Red']);
+        $this->assertSame("d$device.1024.as_new", $this->cell($f, $last + 1, 'A'));
+        foreach ([2 => 'already on your sheet', 3 => 'Add the model', 4 => 'no condition called'] as $n => $why) $this->assertStringContainsString($why, $this->cell($f, $last + $n, 'O'));
+
+        // A deleted row removes nothing and comes back.
+        $before = DB::table('ra_products')->count();
+        foreach ($this->files as $id => $file) if ($file['name'] === $f) { unset($this->files[$id]['cells'][$empty]); $this->files[$id]['mod']++; }
+        $sync();
+        $this->assertSame([19999, $before], [$x('as_new', 256)['sell'], DB::table('ra_products')->count()]);
+        $this->assertSame('199.99', $this->cell($f, $this->rowOf($f, "d$device.256.as_new"), 'I'));
+        $this->assertSame(0, DB::table('ra_google_drive_changes')->where('area', 'devices')->where('field', 'delete')->count());
+
+        // Another shop's ref does nothing, and a quiet sync asks Google for no more than each file's time.
+        $o = $this->shop('other'); $od = (int) DB::table('ra_catalog_devices')->where('ra_shop_id', $o['shop'])->value('id');
+        $this->edit($f, $r, 'A', "d$od.128.good"); $this->edit($f, $r, 'I', '1'); $sync();
+        $this->assertSame(0, DB::table('ra_sell_valuations')->where('ra_shop_id', $o['shop'])->count());
+        $this->assertStringContainsString('not on your price sheet', $this->cell($f, $r, 'O'));
+        $mods = array_column($this->files, 'mod', 'name');
+        app(\App\Services\RaGoogleDriveSheets::class)->sync(\App\Services\RaGoogleDrive::connection($s['shop']));
+        $this->assertSame($mods, array_column($this->files, 'mod', 'name'));
+        // Switched off: the file stays in the shop's Drive and is left alone.
+        config(['ra_device_sheet.shops' => '0']);
+        $this->edit($f, $this->rowOf($f, "d$device.256.as_new"), 'I', '1'); $sync();
+        $this->assertSame(19999, (int) DB::table('ra_sell_valuations')->where('ra_shop_id', $s['shop'])->where('storage_gb', 256)->value('offer_pence'));
+    }
 }

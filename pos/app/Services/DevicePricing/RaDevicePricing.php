@@ -259,6 +259,7 @@ final class RaDevicePricing
     public function suggest(int $shop, int $deviceId, ?int $storage, ?string $colour, string $grade): array
     {
         $devices = $this->devices($shop);
+        $grade = RaReferencePrices::grade($grade) ?? $grade;
         $base = DB::table('ra_device_sell_prices')->where('ra_shop_id', $shop)->where('device_id', $deviceId)->whereRaw('LOWER(grade) = ?', [mb_strtolower($grade)]);
         $draft = null;
         foreach ([[$storage ?? 0, (string) $colour], [$storage ?? 0, ''], [0, (string) $colour], [0, '']] as [$s, $c]) {

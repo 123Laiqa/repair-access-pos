@@ -275,7 +275,7 @@
                 @endif
                 @if(Route::has('ra.grid.repairs') && \App\Http\Controllers\RaDevicePriceGridController::allowed(auth()->user()))
                     <a href="{{ route('ra.grid.repairs') }}" class="nav-link {{ request()->routeIs('ra.grid.repairs*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Repair prices grid</a>
-                    <a href="{{ route('ra.grid.devices') }}" class="nav-link {{ request()->routeIs('ra.grid.devices*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Device buy and sell prices</a>
+                    <a href="{{ route('ra.grid.devices') }}" class="nav-link {{ request()->routeIs('ra.grid.devices*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Buy and sell prices</a>
                 @endif
                 @if(auth()->user()->ra_role === 'owner' && !\App\Support\RaShopFeatures::allows((int) auth()->user()->ra_shop_id, 'retail-trade') && Route::has('ra.trade.jobs'))
                     <div class="nav-label">Trade Repairs</div>

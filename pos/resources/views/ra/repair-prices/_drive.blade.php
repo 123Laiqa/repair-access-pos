@@ -1,0 +1,3 @@
+{{-- The shop's own Google Drive, on every price sheet. $drive: 'on', 'off' or null (nothing to show). --}}
+@if($drive === 'on')<a class="rp-drive on" href="{{ route('ra.google-drive') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 19a5 5 0 0 1-.6-9.96 6.5 6.5 0 0 1 12.2 1.5A4.3 4.3 0 0 1 17.7 19Z"/></svg>Live in your Google Drive</a>
+@elseif($drive === 'off')<a class="rp-drive" href="{{ route('ra.google-drive') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 19a5 5 0 0 1-.6-9.96 6.5 6.5 0 0 1 12.2 1.5A4.3 4.3 0 0 1 17.7 19Z"/></svg>Connect Google Drive</a>@endif

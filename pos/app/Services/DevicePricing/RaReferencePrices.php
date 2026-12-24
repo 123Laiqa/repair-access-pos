@@ -38,6 +38,7 @@ final class RaReferencePrices
     public static function grade(?string $raw): ?string
     {
         $raw = mb_strtolower(trim((string) $raw));
+        $raw = mb_strtolower(config('ra_reference_prices.grade_aliases', [])[$raw] ?? $raw);
         foreach (self::grades() as $g) if (mb_strtolower($g) === $raw) return $g;
         return null;
     }
@@ -291,6 +292,7 @@ final class RaReferencePrices
     /** Latest accepted, matched reference for one model, storage and grade from one source (region and currency checked). */
     public function current(int $sourceId, int $modelId, ?int $storage, string $grade): ?object
     {
+        $grade = self::grade($grade) ?? $grade;
         return DB::table('ra_reference_prices')->where('source_id', $sourceId)->where('master_model_id', $modelId)
             ->where('review_status', 'accepted')->where('match_status', 'matched')
             ->where('region', config('ra_reference_prices.region'))->where('currency', config('ra_reference_prices.currency'))

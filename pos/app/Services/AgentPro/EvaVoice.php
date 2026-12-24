@@ -134,6 +134,7 @@ final class EvaVoice
         foreach (RaSupportAnswers::pages($u) as [$route, $label]) $out[$label] ??= ['url' => route($route, [], false)];
         unset($out['Talk to Eva']);
         if (in_array($u->ra_role, ['owner', 'manager'], true) && RaRepairPriceSheet::on((int) $u->ra_shop_id)) $out['Repair prices'] = ['url' => route('ra.grid.repairs', [], false), 'find' => route('ra.grid.repairs', [], false).'?q='];
+        if (in_array($u->ra_role, ['owner', 'manager'], true) && \App\Services\DevicePrices\RaDevicePriceSheet::on((int) $u->ra_shop_id)) $out['Buy and sell prices'] = ['url' => route('ra.grid.devices', [], false), 'find' => route('ra.grid.devices', [], false).'?q='];
         ksort($out);
         return $out;
     }
@@ -150,7 +151,7 @@ final class EvaVoice
                 ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training\n\n# Page list: every page this person can open today\n$pages."]]],
             'tools' => [['functionDeclarations' => [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
-                    'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]]],
+                    'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]]],
             'inputAudioTranscription' => (object) [], 'outputAudioTranscription' => (object) []];
     }
 }

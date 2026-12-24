@@ -14,7 +14,10 @@ return [
     'currency' => env('RA_REFERENCE_PRICES_CURRENCY', 'GBP'),
 
     // Grades the catalogue uses. Buyback and selling prices are matched on these (case is ignored).
-    'grades' => ['New', 'Like new', 'Good', 'Fair', 'Faulty'],
+    // The same five as the buy and sell price sheet (config/ra_device_sheet.php).
+    'grades' => ['Brand new', 'As new', 'Very good', 'Good', 'Faulty'],
+    // What price sources also call them. "Fair" and "Excellent" are left out: sources don't agree on what they mean.
+    'grade_aliases' => ['new' => 'Brand new', 'like new' => 'As new'],
 
     // Which price types may drive which shop prices. Cash buyback, voucher and retail sale prices never mix.
     'sides' => [
