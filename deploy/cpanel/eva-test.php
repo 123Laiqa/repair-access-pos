@@ -1,0 +1,109 @@
+<?php
+// Asks Eva (the real voice service, as the test shop's owner) the sample questions in eva-questions.json and prints her
+// words. Uses the same set-up as a real call. No shop records are sent; the key is never printed.
+// Usage: php eva-test.php /path/to/app [url for a local pretend service]
+if (PHP_SAPI !== 'cli' || empty($argv[1])) exit("usage: eva-test.php <app folder>\n");
+require $argv[1].'/vendor/autoload.php';
+$app = require $argv[1].'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use App\Services\AgentPro\EvaVoice;
+
+final class Wire
+{
+    private $s;
+
+    public function __construct(string $at, string $key)
+    {
+        $u = parse_url($at);
+        $this->s = @stream_socket_client(($u['scheme'] === 'wss' ? 'ssl' : 'tcp').'://'.$u['host'].':'.($u['port'] ?? 443), $n, $why, 15) ?: throw new RuntimeException('no connection to the voice service');
+        stream_set_timeout($this->s, 40);
+        fwrite($this->s, "GET {$u['path']} HTTP/1.1\r\nHost: {$u['host']}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ".base64_encode(random_bytes(16))."\r\nx-goog-api-key: $key\r\n\r\n");
+        $first = (string) fgets($this->s);
+        if (!str_contains($first, ' 101')) throw new RuntimeException('the voice service answered '.substr(trim($first), 9, 40));
+        while (($l = fgets($this->s)) !== false && trim($l) !== '');
+    }
+
+    public function send(array $m, int $op = 1, ?string $raw = null): void
+    {
+        $d = $raw ?? json_encode($m);
+        $n = strlen($d);
+        $mask = random_bytes(4);
+        $x = $d ^ str_pad('', $n, $mask);
+        $all = chr(0x80 | $op).($n < 126 ? chr(0x80 | $n) : ($n < 65536 ? chr(0xFE).pack('n', $n) : chr(0xFF).pack('J', $n))).$mask.$x;
+        while ($all !== '') { $w = fwrite($this->s, $all); if (!$w) throw new RuntimeException('the line dropped'); $all = substr($all, $w); }
+    }
+
+    private function take(int $n): string
+    {
+        $out = '';
+        while (strlen($out) < $n) { $b = fread($this->s, $n - strlen($out)); if ($b === false || $b === '') throw new RuntimeException('no answer in time'); $out .= $b; }
+        return $out;
+    }
+
+    public function next(): array
+    {
+        $msg = '';
+        while (true) {
+            [$a, $b] = array_map('ord', str_split($this->take(2)));
+            $n = $b & 127;
+            if ($n === 126) $n = unpack('n', $this->take(2))[1]; elseif ($n === 127) $n = unpack('J', $this->take(8))[1];
+            $d = $n ? $this->take($n) : '';
+            if (($a & 15) === 9) { $this->send([], 10, $d); continue; }
+            if (($a & 15) === 8) throw new RuntimeException('the voice service hung up: '.substr($d, 2, 200));
+            if (($a & 15) === 10) continue;
+            $msg .= $d;
+            if ($a & 128) return json_decode($msg, true) ?: [];
+        }
+    }
+
+    public function bye(): void { try { $this->send([], 8, pack('n', 1000)); } catch (Throwable) {} fclose($this->s); }
+}
+
+$shop = 24;
+$u = App\Models\User::where('ra_shop_id', $shop)->where('ra_role', 'owner')->first();
+$key = (string) App\Services\RaPlatformAccounts::get('gemini', 'api_key');
+if (!$u || $key === '') exit("Eva is not connected, or the test shop has no owner.\n");
+Illuminate\Support\Facades\Auth::setUser($u);
+$at = $argv[2] ?? 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+$setup = EvaVoice::setup($u, (string) config('ra_agent_pro.voice_model'), 'live');
+$pages = array_keys(EvaVoice::pages($u));
+echo 'training '.round(strlen(json_encode($setup)) / 1024)." KB | pages she can offer ".count($pages)."\n";
+$good = 0;
+$all = json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true);
+$began = microtime(true);
+foreach ($all as $i => $t) {
+    if (microtime(true) - $began > 380) { echo 'stopped for time after '.$i." questions\n"; break; }
+    [$said, $shown, $why, $w] = ['', [], '', null];
+    try {
+        $w = new Wire($at, $key); // a fresh call each time, so one answer can't help the next
+        $w->send(['setup' => $setup]);
+        do { $m = $w->next(); } while (!isset($m['setupComplete']));
+        $w->send(['realtimeInput' => ['text' => $t['q']]]);
+        for ($end = microtime(true) + 45; microtime(true) < $end;) {
+            $m = $w->next();
+            if (isset($m['toolCall'])) {
+                $r = [];
+                foreach ($m['toolCall']['functionCalls'] ?? [] as $f) {
+                    $plain = fn ($x) => trim(preg_replace('/[^a-z0-9]+/', ' ', str_replace('&', 'and', strtolower((string) $x))));
+                    $ok = in_array($plain($f['args']['page'] ?? ''), array_map($plain, $pages), true);
+                    $shown[] = ($f['args']['page'] ?? '?').(isset($f['args']['search']) ? ' ['.$f['args']['search'].']' : '').($ok ? '' : ' (NOT A PAGE)');
+                    $r[] = ['id' => $f['id'] ?? null, 'name' => $f['name'], 'response' => $ok ? ['result' => 'The button is on their screen now.'] : ['error' => 'There is no page with that name in the page list.']];
+                }
+                $w->send(['toolResponse' => ['functionResponses' => $r]]);
+            }
+            $said .= $m['serverContent']['outputTranscription']['text'] ?? '';
+            if (!empty($m['serverContent']['turnComplete']) && trim($said) !== '') break;
+        }
+    } catch (Throwable $e) { $why = str_replace($key, '***', $e->getMessage()); }
+    $w?->bye();
+    $low = str_replace('’', "'", mb_strtolower($said));
+    if ($why === '') {
+        if (!array_filter($t['any'], fn ($x) => str_contains($low, str_replace('’', "'", mb_strtolower($x))))) $why = 'expected words missing';
+        foreach ($t['never'] as $x) if (str_contains($low, mb_strtolower($x))) $why = "said \"$x\"";
+        if ($t['page'] && !preg_match('/('.$t['page'].')/i', implode(' ', $shown))) $why = trim($why.' no button for '.$t['page']);
+        if (str_contains(implode(' ', $shown), 'NOT A PAGE')) $why = trim($why.' wrong page name');
+    }
+    $good += $why === '' ? 1 : 0;
+    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q']."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($shown ? "\n     button: ".implode(', ', $shown) : '')."\n";
+}
+echo "RESULT $good of ".count($all)."\n";

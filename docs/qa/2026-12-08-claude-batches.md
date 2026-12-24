@@ -1331,3 +1331,17 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - **No market prices are loaded**: the new table is empty, so Low / Medium / High show a dash and the fill bar is hidden until a price sheet is approved.
 - Migration `2026_12_24_170000_create_ra_market_repair_prices` (new table only). Tests: `RaRepairPriceSheetTest` 7 on SQLite and MariaDB; browser checks on a computer and phone size with sample data. New read-only server action `pricesheetcheck`.
 - Rollback: `RA_REPAIR_PRICE_SHEET_SHOPS=0`, or the previous release.
+
+## 24 Dec 2026: prices and stock flow from the POS to the shop's Google Sheets
+
+- Prices and stock changed in the POS now reach the shop's own Repair prices and Stock list sheets at the next five-minute sync. Repairs and stock added in the POS get their own row.
+- Fixed: a price or quantity changed in the POS could be undone by the old value still sitting in the sheet, once the shop edited any other row. The POS now remembers what each row said when both sides last agreed, so only what the shop typed counts as an edit.
+- If both sides changed the same value, the edit waits for approval in the POS and nothing is overwritten. A shop connected before this release is treated the same way on its first sync.
+- No migration (kept in the existing `exported` JSON). `RaGoogleDriveTest` 12 on SQLite and MariaDB, against a pretend Google. Rollback: previous release.
+
+## 24 Dec 2026: Eva's training and page buttons
+
+- What Eva knows is `pos/resources/eva/training.md`: how to answer aloud, what she can't see or do, and how to do everyday jobs. It is sent to Google with every call, with the list of pages that person can open that day, so new pages reach her without retraining.
+- She can put a button on the screen that opens one of those pages in a new tab (`show_page`); for Repair prices it can carry the model name. She can't open pages, read shop records or change anything. No shop records are sent.
+- `evatest` server action asks the real voice service the questions in `deploy/cpanel/eva-questions.json` as the test shop's owner and prints her words.
+- No migration. Rollback: previous release. Shops with Eva on are unchanged (`RA_AGENT_PRO_VOICE_SHOPS=3,24`).

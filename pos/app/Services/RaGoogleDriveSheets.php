@@ -12,7 +12,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Writes POS data into the shop's Google Sheets and reads edits back (see RaGoogleDrive).
  * Repair prices and stock: edits and added rows are applied after checks; deleted rows are flagged for approval in the
- * POS. Report sheets are written by the POS only. Every change from a sheet is logged in ra_google_drive_changes.
+ * POS. Prices and stock changed in the POS go to the sheet at the next sync. The POS remembers what each row said when
+ * both sides last agreed, so an old value left in the sheet is never read back as an edit; if both sides changed, the
+ * edit waits for approval. Report sheets are written by the POS only. Every change from a sheet is logged in ra_google_drive_changes.
  */
 class RaGoogleDriveSheets
 {
@@ -27,6 +29,9 @@ class RaGoogleDriveSheets
 
     /** Status column for each editable sheet. */
     private const STATUS_COL = ['prices' => 'G', 'stock' => 'J'];
+
+    /** Price column, then the yes/no or quantity column, in each editable sheet. */
+    private const VALUE_COLS = ['prices' => [4, 5], 'stock' => [6, 7]];
 
     public function __construct(private RaGoogleDrive $drive) {}
 
@@ -63,13 +68,47 @@ class RaGoogleDriveSheets
     {
         $id = self::files($c)[$area] ?? null;
         if (!$id) return;
-        $rows = $area === 'prices' ? $this->priceRows((int) $c->ra_shop_id) : $this->stockRows((int) $c->ra_shop_id);
+        $rows = $this->rows((int) $c->ra_shop_id, $area);
         $this->drive->clear($c, $id, 'A1:Z' . ($this->max() + 1));
         $this->drive->write($c, $id, 'A1', array_merge([self::HEADERS[$area]], $rows));
         $c = $this->fresh($c);
         $exported = json_decode((string) $c->exported, true) ?: [];
         $exported[$area] = array_column($rows, 0);
+        $exported['base'][$area] = array_combine($exported[$area], array_map(fn ($r) => $this->mark($area, $r), $rows));
         DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['exported' => json_encode($exported), 'exported_at' => now()]);
+    }
+
+    private function rows(int $shop, string $area): array
+    {
+        return $area === 'prices' ? $this->priceRows($shop) : $this->stockRows($shop);
+    }
+
+    /** What a row says: its two editable values, and a short mark for the rest (name, brand, photos). */
+    private function mark(string $area, array $row): string
+    {
+        [$a, $b] = self::VALUE_COLS[$area];
+        return implode('|', $this->values($area, $row)) . '|' . hash('crc32b', implode("\t", array_diff_key(array_slice($row, 1, $b), [$a - 1 => 1, $b - 1 => 1]) + ($area === 'stock' ? ['photos' => $row[8]] : [])));
+    }
+
+    /** @return array{0:string,1:string} the two editable values, written one way however the shop typed them */
+    private function values(string $area, array $row): array
+    {
+        [$a, $b] = self::VALUE_COLS[$area];
+        [$p, $q] = [trim((string) ($row[$a] ?? '')), trim((string) ($row[$b] ?? ''))];
+        $yes = $area === 'prices' && $q !== '' ? self::yes(strtolower($q)) : null;
+        return [$p === '' ? '' : (string) (self::pence($p) ?? '?'), $yes === null ? str_replace('|', '', $q) : ($yes ? 'yes' : 'no')];
+    }
+
+    /** Has anything changed in the POS since the sheet last agreed with it? Asks Google nothing. */
+    private function moved(object $c, string $area): bool
+    {
+        $exported = json_decode((string) $c->exported, true) ?: [];
+        if (!isset($exported['base'][$area])) return true; // connected before the POS kept this: read once and start
+        $base = $exported['base'][$area];
+        $listed = array_flip($exported[$area] ?? []);
+        foreach ($this->rows((int) $c->ra_shop_id, $area) as $row)
+            if (isset($base[$row[0]]) ? $base[$row[0]] !== $this->mark($area, $row) : !isset($listed[$row[0]])) return true;
+        return false;
     }
 
     private function priceRows(int $shop): array
@@ -171,7 +210,7 @@ class RaGoogleDriveSheets
             $id = self::files($c)[$area] ?? null;
             if (!$id) continue;
             $mod = $this->drive->modifiedTime($c, $id);
-            if (!$force && $mod && ($seen[$area] ?? null) === $mod) continue;
+            if (!$force && $mod && ($seen[$area] ?? null) === $mod && !$this->moved($this->fresh($c), $area)) continue;
             foreach ($this->import($this->fresh($c), $area, $id) as $k => $n) $counts[$k] += $n;
             $read[] = $area;
         }
@@ -199,6 +238,7 @@ class RaGoogleDriveSheets
         $rows = $this->drive->read($c, $sheetId, 'A2:' . $col . ($this->max() + 1));
         $exported = json_decode((string) $c->exported, true) ?: [];
         $listed = $exported[$area] ?? [];
+        $base = $exported['base'][$area] ?? [];
         $counts = ['applied' => 0, 'held' => 0, 'rejected' => 0];
         $statuses = [];
         $refs = [];
@@ -219,7 +259,7 @@ class RaGoogleDriveSheets
                 $status = 'Rejected: this row repeats row ' . $seenAt[$ref] . '. Remove one of them.';
             } else {
                 $seenAt[$ref] = $i + 2;
-                $changes = $this->rowChanges($shop, $area, $ref, $row);
+                $changes = $this->rowChanges($shop, $area, $ref, $row, $base[$ref] ?? null, $c->exported_at);
                 if (!$changes && str_starts_with($status, 'Waiting for approval')) {
                     $last = DB::table('ra_google_drive_changes')->where('ra_shop_id', $shop)->where('area', $area)->where('ref', $ref)->orderByDesc('id')->first();
                     if ($last && $last->status !== 'held') $status = $this->statusText($last->status, $last->reason, $last->decided_at ?? $last->created_at);
@@ -241,14 +281,50 @@ class RaGoogleDriveSheets
             $refs[] = [$ref];
             $statuses[] = [$status];
         }
+        [$push, $more, $base] = $this->toSheet($shop, $area, $rows, array_column($refs, 0), $listed, $base, $statuses);
         $counts['held'] += $this->flagDeleted($c, $area, array_values(array_diff($listed, array_keys($seenAt), $added ? array_column($refs, 0) : [])), count($listed));
-        if ($added) {
-            $this->drive->write($c, $sheetId, 'A2', $refs);
-            $exported[$area] = array_values(array_unique($listed));
-            DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['exported' => json_encode($exported)]);
-        }
+        if ($added) $this->drive->write($c, $sheetId, 'A2', $refs);
+        if ($push) $this->drive->writeMany($c, $sheetId, $push);
         if ($statuses) $this->drive->write($c, $sheetId, $col . '2', $statuses);
+        if ($more) $this->drive->append($c, $sheetId, $more);
+        $exported[$area] = array_values(array_unique(array_merge($listed, array_column($more, 0))));
+        $exported['base'][$area] = $base;
+        DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['exported' => json_encode($exported)]);
         return $counts;
+    }
+
+    /**
+     * What the sheet still needs from the POS, once its own edits are in: changed rows, and rows added in the POS.
+     * A row with an edit that is waiting or was refused is left exactly as the shop typed it.
+     * @return array{0: array<string, list<list<string>>>, 1: list<list<string>>, 2: array<string, string>}
+     */
+    private function toSheet(int $shop, string $area, array $rows, array $refs, array $listed, array $base, array &$statuses): array
+    {
+        $status = ord(self::STATUS_COL[$area]) - ord('A');
+        $pos = array_column($this->rows($shop, $area), null, 0);
+        $push = [];
+        $done = [];
+        foreach ($refs as $i => $ref) {
+            if ($ref === '' || !isset($pos[$ref]) || isset($done[$ref])) continue;
+            $done[$ref] = true;
+            [$now, $typed, $was] = [$this->values($area, $pos[$ref]), $this->values($area, $rows[$i]), isset($base[$ref]) ? explode('|', $base[$ref]) : null];
+            $edited = array_filter([0, 1], fn ($k) => $typed[$k] !== $now[$k] && $typed[$k] !== '' && $typed[$k] !== ($was[$k] ?? null));
+            if ($edited) {
+                // The other value in the row may still have been agreed just now.
+                if ($was) $base[$ref] = implode('|', array_map(fn ($k) => $typed[$k] === $now[$k] ? $now[$k] : $was[$k], [0, 1])) . '|' . $was[2];
+                continue;
+            }
+            $same = $typed === $now;
+            $mark = $this->mark($area, $pos[$ref]);
+            if (!$same || ($was && $base[$ref] !== $mark && $was[2] !== explode('|', $mark)[2])) {
+                $push['B' . ($i + 2) . ':' . chr(ord('A') + $status - 1) . ($i + 2)] = [array_slice($pos[$ref], 1, $status - 1)];
+                if (!$same) $statuses[$i] = ['Updated from the POS ' . now()->format('j M H:i')];
+            }
+            $base[$ref] = $mark;
+        }
+        $more = array_values(array_diff_key($pos, array_flip($refs), array_flip($listed)));
+        foreach ($more as $row) $base[$row[0]] = $this->mark($area, $row);
+        return [$push, $more, $base];
     }
 
     /** Rows the POS wrote that are gone from the sheet: nothing is removed; each is flagged for approval in the POS. */
@@ -282,7 +358,7 @@ class RaGoogleDriveSheets
             return preg_match('/^r(\d+)$/D', $ref, $m) ? DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('id', (int) $m[1])->whereNotNull('device_id')->where('is_active', 1)->first() : null;
         }
         return preg_match('/^s(\d+)$/D', $ref, $m) ? $this->stockQuery($shop)->where('s.id', (int) $m[1])->where('p.is_active', 1)
-            ->first(['s.id', 's.quantity', 's.ra_branch_id', 's.ra_product_id', 'p.sku', 'p.name', 'p.price_pence', 'b.name as branch']) : null;
+            ->first(['s.id', 's.quantity', 's.updated_at', 's.ra_branch_id', 's.ra_product_id', 'p.sku', 'p.name', 'p.price_pence', 'b.name as branch']) : null;
     }
 
     private function label(string $area, ?object $t): string
@@ -292,7 +368,7 @@ class RaGoogleDriveSheets
     }
 
     /** @return list<array{field:string,label:string,old:?string,new:?string,error?:string,target:object}> */
-    private function rowChanges(int $shop, string $area, string $ref, array $row): array
+    private function rowChanges(int $shop, string $area, string $ref, array $row, ?string $base = null, ?string $since = null): array
     {
         $t = $this->target($shop, $area, $ref);
         if (!$t) return [['field' => 'row', 'label' => $ref, 'old' => null, 'new' => $ref, 'error' => 'This POS ref is not one of your ' . ($area === 'prices' ? 'repairs' : 'stock rows') . '.', 'target' => (object) []]];
@@ -318,7 +394,16 @@ class RaGoogleDriveSheets
                     + (self::quantity($q) === null ? ['error' => 'Quantity must be a whole number from 0 to ' . number_format((int) config('ra_google_drive.max_quantity', 100000)) . '.'] : []);
             }
         }
-        return $out;
+        // Only what the shop typed counts as an edit. If the POS changed the same value meanwhile, a person decides.
+        $typed = $this->values($area, $row);
+        $was = $base === null ? null : explode('|', $base);
+        $now = [(string) $t->price_pence, $area === 'prices' ? (empty($t->ask_quote) ? 'no' : 'yes') : (string) $t->quantity];
+        foreach ($out as $i => $ch) {
+            $k = $ch['field'] === 'price' ? 0 : 1;
+            if ($was !== null && $typed[$k] === $was[$k]) unset($out[$i]);
+            elseif ($was !== null ? $was[$k] !== $now[$k] : ($since && ($t->updated_at ?? null) > $since)) $out[$i]['hold'] = 'This also changed in the POS after the sheet was written. Approve it to use the sheet.';
+        }
+        return array_values($out);
     }
 
     /** Checks one change, applies it or holds it, and logs it. Null when the same value was already handled. */
@@ -330,6 +415,7 @@ class RaGoogleDriveSheets
         $status = 'applied';
         $reason = $ch['error'] ?? null;
         if ($reason) $status = 'rejected';
+        elseif (isset($ch['hold'])) $reason = $ch['hold'];
         elseif ($ch['field'] === 'price') $reason = $this->oddPrice((int) $ch['old'], (int) $ch['new']);
         elseif ($ch['field'] === 'quantity') {
             [$old, $new] = [(int) $ch['old'], (int) $ch['new']];

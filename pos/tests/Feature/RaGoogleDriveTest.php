@@ -58,6 +58,16 @@ class RaGoogleDriveTest extends TestCase
         if (preg_match('#/drive/v3/files/(f\d+)#', $url, $m)) return Http::response(['modifiedTime' => 't'.$this->files[$m[1]]['mod']]);
         if (str_contains($url, 'upload.imagekit.io')) { $this->uploads[] = $r; return Http::response(['fileId' => 'ik'.count($this->uploads), 'url' => 'https://ik.imagekit.io/ra/shop/p'.count($this->uploads).'.png', 'size' => 70]); }
         if (str_contains($url, 'api.imagekit.io')) return Http::response([], 204);
+        if (preg_match('#/spreadsheets/(f\d+)/values(?::batchUpdate|/A1:append)#', $url, $m)) {
+            $id = $m[1];
+            $next = max(array_keys($this->files[$id]['cells']) ?: [0]) + 1;
+            foreach ($r['data'] ?? [['range' => 'A'.$next, 'values' => $r['values'] ?? []]] as $d) {
+                preg_match('/^([A-Z])(\d+)/', $d['range'], $at);
+                foreach ($d['values'] as $i => $row) foreach ($row as $j => $v) $this->files[$id]['cells'][(int) $at[2] + $i][ord($at[1]) - 65 + $j] = (string) $v;
+            }
+            $this->files[$id]['mod']++;
+            return Http::response([]);
+        }
         if (preg_match('#/spreadsheets/(f\d+)/values/([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?(:clear)?#', $url, $m)) {
             $id = $m[1];
             if (!empty($m[6])) { $this->files[$id]['cells'] = []; $this->files[$id]['mod']++; return Http::response([]); }
@@ -378,5 +388,60 @@ class RaGoogleDriveTest extends TestCase
         $this->actingAs($s['owner'])->post('/pos/google-drive/disconnect')->assertRedirect();
         $this->assertSame(0, DB::table('ra_google_drive_connections')->where('ra_shop_id', '>', 0)->count());
         $this->assertCount($n, $this->files);
+    }
+
+    public function test_prices_and_stock_changed_in_the_pos_reach_the_sheet_and_an_old_sheet_value_never_wins(): void
+    {
+        $s = $this->shop('gd-p');
+        $this->connect($s['owner']);
+        [$pr, $st] = [$this->rowOf('Repair prices', 'r'.$s['service']), $this->rowOf('Stock list', 's'.$s['stock'])];
+        $price = fn () => (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('price_pence');
+        $pos = fn (int $p) => DB::table('ra_repair_services')->where('id', $s['service'])->update(['price_pence' => $p, 'updated_at' => now()]);
+        $sync = fn () => $this->artisan('ra:google-drive-sync')->assertSuccessful();
+
+        // Changed in the POS only: the sheet follows, and a repair added in the POS gets its own row once.
+        $pos(6500);
+        DB::table('ra_stocks')->where('id', $s['stock'])->update(['quantity' => 3]);
+        $device = DB::table('ra_repair_services')->where('id', $s['service'])->value('device_id');
+        $new = DB::table('ra_repair_services')->insertGetId(['ra_shop_id' => $s['shop'], 'device_id' => $device, 'device_brand' => 'Apple', 'device_model' => 'iPhone 13', 'repair_name' => 'Camera', 'model_key' => 'iphone 13', 'repair_key' => 'camera', 'price_pence' => 8900, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $sync(); $sync();
+        $this->assertSame(['65.00', '3', 6500, 3], [$this->cell('Repair prices', $pr, 'E'), $this->cell('Stock list', $st, 'H'), $price(), (int) DB::table('ra_stocks')->where('id', $s['stock'])->value('quantity')]);
+        $this->assertStringStartsWith('Updated from the POS', $this->cell('Repair prices', $pr, 'G'));
+        $this->assertSame('89.00', $this->cell('Repair prices', $row = $this->rowOf('Repair prices', "r$new"), 'E'));
+        $this->assertSame(0, DB::table('ra_google_drive_changes')->count());
+        Http::fake(fn (HttpRequest $r) => $this->google($r));
+        $sync();
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($p) => str_contains($p[0]->url(), '/values'))->filter(fn ($p) => str_contains($p[0]->url(), $this->idOf('Repair prices')))->count()); // nothing changed, nothing read
+
+        // The old bug: the POS price moved, then the shop edits a different row. The old price in the sheet must not come back.
+        $pos(7200);
+        $this->edit('Repair prices', $row, 'E', '95');
+        $sync();
+        $this->assertSame([7200, 9500], [$price(), (int) DB::table('ra_repair_services')->where('id', $new)->value('price_pence')]);
+        $this->assertSame('72.00', $this->cell('Repair prices', $pr, 'E'));
+
+        // Both changed the same price: a person decides, and the sheet keeps what was typed until then.
+        $pos(7500);
+        $this->edit('Repair prices', $pr, 'E', '80');
+        $sync(); $sync();
+        $this->assertSame([7500, '80', 1], [$price(), $this->cell('Repair prices', $pr, 'E'), DB::table('ra_google_drive_changes')->where('status', 'held')->count()]);
+        $this->actingAs($s['owner'])->post('/pos/google-drive/changes/'.DB::table('ra_google_drive_changes')->where('status', 'held')->value('id'), ['decision' => 'approve']);
+        $sync();
+        $this->assertSame(8000, $price());
+        $pos(8100); $sync();
+        $this->assertSame('81.00', $this->cell('Repair prices', $pr, 'E'));
+    }
+
+    public function test_a_shop_connected_before_this_keeps_its_newer_pos_price(): void
+    {
+        $s = $this->shop('gd-q');
+        $this->connect($s['owner']);
+        $c = DB::table('ra_google_drive_connections')->where('ra_shop_id', $s['shop'])->first();
+        DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['exported' => json_encode(array_diff_key(json_decode($c->exported, true), ['base' => 1]))]);
+        $this->travel(1)->hours();
+        DB::table('ra_repair_services')->where('id', $s['service'])->update(['price_pence' => 6000, 'updated_at' => now()]);
+        $this->artisan('ra:google-drive-sync')->assertSuccessful();
+        $this->assertSame(6000, (int) DB::table('ra_repair_services')->where('id', $s['service'])->value('price_pence'));
+        $this->assertSame(['held'], DB::table('ra_google_drive_changes')->pluck('status')->all());
     }
 }

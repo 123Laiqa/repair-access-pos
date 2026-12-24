@@ -1,6 +1,6 @@
 {{-- Talk to Eva: shared by her own page and the Repair Agent chat window. --}}
 <style>.eva{max-width:640px;margin:0 auto;text-align:center}.eva h1{margin-bottom:4px}.eva #eva-go{min-width:220px;min-height:56px;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.eva #eva-go.held{background:#0b3f86;color:#fff}.eva-limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:18px 0 0;text-align:left}.eva-limits>div{border:1px solid #dce5f4;border-radius:12px;padding:12px 14px}.eva-limits b,.eva-limits span{display:block}.eva-limits progress{width:100%;height:8px;margin:8px 0 4px;accent-color:#0b6bd3}.eva-limits .off span{color:#a11a1a;font-weight:600}.eva-how{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;margin:16px 0 0;border:0;border-radius:12px;background:#e8eef9}.eva-how label{position:relative;cursor:pointer;margin:0}.eva-how input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.eva-how span{display:block;padding:11px 18px;border-radius:9px;font-weight:600;color:#1f3b73}.eva-how input:checked+span{background:#fff;box-shadow:0 1px 3px #0b1f4433}.eva-how input:focus-visible+span{outline:3px solid #0b6bd3}.eva-face{width:112px;height:112px;border-radius:50%;margin:20px auto;display:grid;place-items:center;background:#e8eef9;color:#1f3b73;transition:box-shadow .15s}
-.eva-face svg{width:48px;height:48px}.eva-face.hear{box-shadow:0 0 0 8px #d7e3f8}.eva-face.talk{box-shadow:0 0 0 14px #b9cff3}#eva-words{text-align:left;margin-top:20px;max-height:340px;overflow:auto}#eva-words p{margin:0 0 10px;overflow-wrap:anywhere}#eva-err{color:#a11d1d}@media (prefers-reduced-motion:reduce){.eva-face{transition:none}}</style>
+.eva-face svg{width:48px;height:48px}.eva-face.hear{box-shadow:0 0 0 8px #d7e3f8}.eva-face.talk{box-shadow:0 0 0 14px #b9cff3}#eva-pages{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}#eva-words{text-align:left;margin-top:20px;max-height:340px;overflow:auto}#eva-words p{margin:0 0 10px;overflow-wrap:anywhere}#eva-err{color:#a11d1d}@media (prefers-reduced-motion:reduce){.eva-face{transition:none}}</style>
 <div class="card eva"><h1>Talk to Eva</h1><p class="muted">Voice test. Use made-up examples only: no real customer names, numbers or devices.</p>
 @if($ready)
 <fieldset class="eva-how" id="eva-how"><legend class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">How do you want to talk?</legend>
@@ -15,6 +15,7 @@
 @else
 <p><b>Eva isn't connected yet.</b></p><p>In Super Admin, open Accounts and resell, then save your key under Google Gemini API.</p>
 @endif
+<div id="eva-pages" role="status" aria-label="Pages Eva found"></div>
 <p id="eva-err" role="alert" hidden></p>
 <div id="eva-words" aria-label="What was said"></div>
 <p class="tiny muted">Your voice goes to Google while you talk. The words on this page are not saved and go when you leave. Eva can't see your shop's records or change anything.</p></div>
@@ -51,6 +52,13 @@ function say(r, who, text) {
   if (!r.line || r.line.who !== who) { const p = document.createElement('p'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = who + ': '; p.append(b, s); $('eva-words').append(p); r.line = {who, s}; }
   r.line.s.textContent += text; $('eva-words').scrollTop = 1e9;
 }
+// Eva can only offer a page from the list the server sent for this person. The button opens it in a new tab, so the call goes on.
+const plain = t => String(t || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
+function offer(r, args) {
+  const name = Object.keys(r.pages || {}).find(k => plain(k) === plain((args || {}).page)), p = name && r.pages[name]; if (!p) return {error: 'There is no page with that name in the page list. Say it is not switched on for them, or use an exact name.'};
+  const find = p.find && args.search ? String(args.search).slice(0, 60) : '', a = document.createElement('a'), box = $('eva-pages'); a.className = 'btn'; a.target = '_blank'; a.rel = 'noopener'; a.href = find ? p.find + encodeURIComponent(find) : p.url; a.textContent = 'Open ' + name + (find ? ': ' + find : '');
+  [...box.children].filter(x => x.href === a.href).forEach(x => x.remove()); box.prepend(a); while (box.children.length > 3) box.lastChild.remove(); return {result: 'The button is on their screen now.'};
+}
 const waiting = r => r.ptt ? 'Hold the button to speak' : 'Listening';
 function quiet(r) { r.playing.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} }); r.playing.clear(); r.next = 0; face.classList.remove('talk'); }
 function play(r, data) {
@@ -84,7 +92,7 @@ function release() {
   const from = r.held; r.tail = setTimeout(() => { if (r.over || r.held !== from) return; r.talked += (performance.now() - from) / 1000; r.held = 0; r.busy = performance.now(); send(r, {activityEnd: {}}); face.classList.remove('hear'); if (!r.playing.size) state('Eva is thinking'); }, 250);
 }
 async function start() {
-  const r = run = {ptt: mode === 'ptt', playing: new Set(), wait: [], next: 0, line: null, held: 0, talked: 0, busy: performance.now()}; fail(''); $('eva-words').textContent = ''; if (!r.ptt) go.textContent = 'Stop'; state('Allow the microphone if asked');
+  const r = run = {ptt: mode === 'ptt', playing: new Set(), wait: [], next: 0, line: null, held: 0, talked: 0, busy: performance.now()}; fail(''); $('eva-words').textContent = ''; $('eva-pages').textContent = ''; if (!r.ptt) go.textContent = 'Stop'; state('Allow the microphone if asked');
   try {
     if (!navigator.mediaDevices || !window.AudioWorkletNode) throw {say: "This browser can't make voice calls. Try the latest Chrome, Edge or Safari."};
     r.ctx = new (window.AudioContext || window.webkitAudioContext)(); r.ctx.resume();
@@ -100,7 +108,7 @@ async function start() {
     if (r.ptt) speak(r); else state('Connecting');
     const res = await post(START, {mode}), j = await res.json().catch(() => ({}));
     if (!res.ok) throw {say: res.status === 419 ? 'This page is out of date. Refresh it and try again.' : j.message || 'Eva could not start. Try again.'};
-    r.call = j.call; if (r.over) { post(END, {call: r.call, talked: r.ptt ? 0 : null}, true); return; }
+    r.call = j.call; r.pages = j.pages; if (r.over) { post(END, {call: r.call, talked: r.ptt ? 0 : null}, true); return; }
     const ws = r.ws = new WebSocket(j.url); ws.binaryType = 'arraybuffer'; // read at once, so words and sound stay in order
     ws.onopen = () => ws.send(JSON.stringify({setup: {model: j.model}}));
     ws.onmessage = ev => {
@@ -120,6 +128,7 @@ async function start() {
         }, 250);
         if (!r.ptt) send(r, {text: 'Say hello in one short sentence and ask how you can help.'});
       }
+      if (m.toolCall) ws.send(JSON.stringify({toolResponse: {functionResponses: (m.toolCall.functionCalls || []).map(f => ({id: f.id, name: f.name, response: f.name === 'show_page' ? offer(r, f.args) : {error: 'Not available.'}}))}}));
       const c = m.serverContent; if (!c) return;
       if (c.interrupted) { quiet(r); r.answering = r.skip = false; if (!r.held) state(waiting(r)); }
       if (c.inputTranscription) say(r, 'You', c.inputTranscription.text);

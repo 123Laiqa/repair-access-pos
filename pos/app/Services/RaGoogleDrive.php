@@ -247,6 +247,21 @@ class RaGoogleDrive
         $this->api($c, 'put', config('ra_google_drive.sheets_api') . '/' . rawurlencode($sheetId) . '/values/' . rawurlencode($range), ['values' => $values], 'valueInputOption=RAW');
     }
 
+    /** Several cell ranges in one request. @param array<string, list<list<string>>> $ranges range => values */
+    public function writeMany(object $c, string $sheetId, array $ranges): void
+    {
+        foreach (array_chunk($ranges, 500, true) as $some) {
+            $this->api($c, 'post', config('ra_google_drive.sheets_api') . '/' . rawurlencode($sheetId) . '/values:batchUpdate',
+                ['valueInputOption' => 'RAW', 'data' => array_map(fn ($range, $values) => ['range' => $range, 'values' => $values], array_keys($some), $some)]);
+        }
+    }
+
+    /** New rows after the last one. */
+    public function append(object $c, string $sheetId, array $values): void
+    {
+        $this->api($c, 'post', config('ra_google_drive.sheets_api') . '/' . rawurlencode($sheetId) . '/values/' . rawurlencode('A1') . ':append', ['values' => $values], 'valueInputOption=RAW&insertDataOption=INSERT_ROWS');
+    }
+
     public function clear(object $c, string $sheetId, string $range): void
     {
         $this->api($c, 'post', config('ra_google_drive.sheets_api') . '/' . rawurlencode($sheetId) . '/values/' . rawurlencode($range) . ':clear', []);
