@@ -22,6 +22,13 @@ Route::prefix('api/v1/agent-pro')->withoutMiddleware([ValidateCsrfToken::class])
     Route::post('messages', 'send')->middleware('throttle:30,1,ra-agent-pro-send');
 });
 
+// Talk to Eva: a voice test for the shops named in RA_AGENT_PRO_VOICE_SHOPS. Everyone else gets "not found".
+Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaController::class)->prefix('pos/eva')->group(function () {
+    Route::get('/', 'show')->middleware('throttle:60,1,ra-eva')->name('ra.eva');
+    Route::post('/start', 'start')->middleware('throttle:6,1,ra-eva-start')->name('ra.eva.start');
+    Route::post('/end', 'end')->middleware('throttle:30,1,ra-eva-end')->name('ra.eva.end');
+});
+
 Route::middleware('auth')->controller(Admin::class)->prefix('admin/agent-pro')->group(function () {
     Route::get('/', 'index')->name('ra.admin.agent-pro');
     Route::post('/', 'save')->name('ra.admin.agent-pro.save');
