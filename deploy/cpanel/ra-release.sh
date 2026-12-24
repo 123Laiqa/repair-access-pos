@@ -38,6 +38,7 @@
 #   capacitycheck read-only: sizes and limits of our own hosting, before any move
 #   testshopcheck / testshopon / testshopoff  see, turn on, or turn off the newest features for the one test shop
 #   evatest    asks Eva the sample questions in eva-questions.json and prints what she said
+#   marketpreview / marketload  preview or load the approved repair market prices (Phone Labs and the test shop); no shop's own price changes
 #   devicesheetcheck read-only: conditions and price counts the buy and sell price sheet finds in each shop
 #   pricesheetcheck read-only: what the repair price sheet shows Phone Labs and the test shop (counts only)
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
@@ -580,6 +581,12 @@ accountcheck)
 evatest)
   # Asks the real voice service sample questions with Eva's training. Sample questions only; no shop records; never prints the key.
   timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
+  ;;
+
+marketpreview|marketload)
+  # The approved repair market prices from ~/ra-release-control/market-repair-prices.csv. The preview is rolled back.
+  [ -f "$HOME/ra-release-control/market-repair-prices.csv" ] || { echo "no market-repair-prices.csv"; exit 1; }
+  "$PHP" "$ROOT/deploy/cpanel/market-prices.php" "$L" "$HOME/ra-release-control/market-repair-prices.csv" "$([ "$ACTION" = marketload ] && echo apply || echo preview)" 2>&1 | tail -40
   ;;
 
 devicesheetcheck)
