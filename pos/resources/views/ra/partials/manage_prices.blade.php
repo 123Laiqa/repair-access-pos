@@ -10,6 +10,7 @@
     // Owner, 18 Dec 2026: repair and device prices open in the price grid view.
     if (\App\Http\Controllers\RaDevicePriceGridController::allowed(auth()->user())) {
         $map['repair'] = ['Manage Repair Prices', 'ra.grid.repairs', []];
+        if (\App\Services\AccessoryPrices\RaAccessoryPriceSheet::on((int) auth()->user()->ra_shop_id)) $map['accessories'] = ['Manage Accessory Prices', 'ra.grid.accessories', []];
         // The words follow the customer on the buy and sell sheet: they sell to the shop, or buy from it.
         $sheet = \App\Services\DevicePrices\RaDevicePriceSheet::on((int) auth()->user()->ra_shop_id);
         $map['buyback'] = [$sheet ? 'Manage Sell prices' : 'Manage Buyback Prices', 'ra.grid.devices', ['tab' => 'buy']];

@@ -23,6 +23,7 @@ final class RaRepairPriceSheet
     {
         $n = ' '.preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower($name)).' ';
         if (preg_match('/ (protector|protectors|case|cases|cover case|adhesive|sticker|stickers|tape|tool|tools|glue|holder|mount|bracket|brackets|frame only|screws?|tester|programmer|cleaner|mould) /', $n)) return null;
+        if (preg_match('/ (clean|cleaning) /', $n) && !preg_match('/ (repair|replacement) /', $n)) return null;
         return match (true) {
             (bool) preg_match('/ (back glass|rear glass|back cover|rear cover|battery cover|back housing|rear housing) /', $n) => 'back glass',
             (bool) preg_match('/ (charging port|charge port|charger port|charging dock|charging flex|dock connector|charging connector|charging board|usb c port|lightning port) /', $n) => 'charging port',
