@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Services\DevicePrices\RaDevicePriceSheet;
+use App\Services\DevicePricing\RaReferencePrices;
+use App\Services\RepairPrices\RaRepairPriceSheet;
 use App\Support\RaRepairServiceIdentity as Identity;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +24,8 @@ class RaGoogleDriveSheets
     public const HEADERS = [
         'prices' => ['POS ref (leave blank for a new row)', 'Brand', 'Model', 'Repair', 'Price (£)', 'Ask for quote (yes/no)', 'POS status'],
         'stock' => ['POS ref (leave blank for a new row)', 'Branch', 'SKU', 'Barcode', 'Name', 'Category', 'Price (£)', 'Quantity', 'Photos', 'POS status'],
+        'devices' => ['POS ref (leave blank for a new row)', 'Brand', 'Model', 'Memory', 'Condition', 'Sell low (£)', 'Sell medium (£)', 'Sell high (£)', 'Sell price (£): you pay the customer', 'Colour',
+            'Buy low (£)', 'Buy medium (£)', 'Buy high (£)', 'Buy price (£): the customer pays you', 'POS status'],
         'sales' => ['Date', 'Sales', 'Sales total (£)'],
         'repairs' => ['Date', 'Repairs booked', 'Quoted total (£)'],
         'stock_report' => ['Branch', 'SKU', 'Name', 'Quantity', 'Price (£)', 'Value at price (£)'],
@@ -28,10 +33,16 @@ class RaGoogleDriveSheets
     ];
 
     /** Status column for each editable sheet. */
-    private const STATUS_COL = ['prices' => 'G', 'stock' => 'J'];
+    private const STATUS_COL = ['prices' => 'G', 'stock' => 'J', 'devices' => 'O'];
 
-    /** Price column, then the yes/no or quantity column, in each editable sheet. */
-    private const VALUE_COLS = ['prices' => [4, 5], 'stock' => [6, 7]];
+    /** Price column, then the yes/no, quantity or second price column, in each editable sheet. */
+    private const VALUE_COLS = ['prices' => [4, 5], 'stock' => [6, 7], 'devices' => [8, 13]];
+
+    /** The buy and sell sheet's cells, by model, while one sheet is being read; a model is read again once it changes. */
+    private array $cells = [];
+
+    /** What each buy and sell row said in the POS before this read's own edits went in. */
+    private array $start = [];
 
     public function __construct(private RaGoogleDrive $drive) {}
 
@@ -45,9 +56,26 @@ class RaGoogleDriveSheets
         return (json_decode((string) $c->sheets, true) ?: [])['folders'] ?? [];
     }
 
-    private function max(): int
+    /** The editable sheets this shop has. */
+    private static function areas(int $shop): array
     {
-        return (int) config('ra_google_drive.max_rows', 3000);
+        return RaDevicePriceSheet::on($shop) ? ['prices', 'stock', 'devices'] : ['prices', 'stock'];
+    }
+
+    /** Shops that connected before the buy and sell sheet get its file at the next sync. */
+    private function withDevices(object $c): object
+    {
+        if (!RaDevicePriceSheet::on((int) $c->ra_shop_id) || isset(self::files($c)['devices']) || !$c->folder_id) return $c;
+        $meta = json_decode((string) $c->sheets, true) ?: [];
+        $meta['files']['devices'] = $this->drive->sheet($c, RaGoogleDrive::FILES['devices'][1], $c->folder_id);
+        DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['sheets' => json_encode($meta)]);
+        $this->export($this->fresh($c), 'devices');
+        return $this->fresh($c);
+    }
+
+    private function max(string $area = ''): int
+    {
+        return $area === 'devices' ? (int) config('ra_device_sheet.drive_rows', 10000) : (int) config('ra_google_drive.max_rows', 3000);
     }
 
     private function fresh(object $c): object
@@ -59,9 +87,11 @@ class RaGoogleDriveSheets
 
     public function exportAll(object $c): void
     {
-        foreach (['prices', 'stock'] as $area) $this->export($c, $area);
+        $c = $this->withDevices($c);
+        $areas = self::areas((int) $c->ra_shop_id);
+        foreach ($areas as $area) $this->export($c, $area);
         $this->exportReports($c, true);
-        $this->remember($this->fresh($c), ['prices', 'stock']);
+        $this->remember($this->fresh($c), $areas);
     }
 
     public function export(object $c, string $area): void
@@ -69,7 +99,7 @@ class RaGoogleDriveSheets
         $id = self::files($c)[$area] ?? null;
         if (!$id) return;
         $rows = $this->rows((int) $c->ra_shop_id, $area);
-        $this->drive->clear($c, $id, 'A1:Z' . ($this->max() + 1));
+        $this->drive->clear($c, $id, 'A1:Z' . ($this->max($area) + 1));
         $this->drive->write($c, $id, 'A1', array_merge([self::HEADERS[$area]], $rows));
         $c = $this->fresh($c);
         $exported = json_decode((string) $c->exported, true) ?: [];
@@ -80,7 +110,7 @@ class RaGoogleDriveSheets
 
     private function rows(int $shop, string $area): array
     {
-        return $area === 'prices' ? $this->priceRows($shop) : $this->stockRows($shop);
+        return match ($area) { 'prices' => $this->priceRows($shop), 'devices' => $this->deviceRows($shop), default => $this->stockRows($shop) };
     }
 
     /** What a row says: its two editable values, and a short mark for the rest (name, brand, photos). */
@@ -95,6 +125,7 @@ class RaGoogleDriveSheets
     {
         [$a, $b] = self::VALUE_COLS[$area];
         [$p, $q] = [trim((string) ($row[$a] ?? '')), trim((string) ($row[$b] ?? ''))];
+        if ($area === 'devices') return array_map(fn ($v) => $v === '' ? '' : (string) (self::pence($v) ?? '?'), [$p, $q]);
         $yes = $area === 'prices' && $q !== '' ? self::yes(strtolower($q)) : null;
         return [$p === '' ? '' : (string) (self::pence($p) ?? '?'), $yes === null ? str_replace('|', '', $q) : ($yes ? 'yes' : 'no')];
     }
@@ -117,6 +148,98 @@ class RaGoogleDriveSheets
             ->orderBy('device_brand')->orderBy('device_model')->orderBy('repair_name')->limit($this->max())
             ->get(['id', 'device_brand', 'device_model', 'repair_name', 'price_pence', 'ask_quote'])
             ->map(fn ($s) => ['r' . $s->id, $s->device_brand, $s->device_model, $s->repair_name, self::money($s->price_pence), !empty($s->ask_quote) ? 'yes' : 'no', ''])->all();
+    }
+
+    /** Every memory size and condition of each model that has a price; a colour the shop sells has its own row under it. */
+    private function deviceRows(int $shop): array
+    {
+        $this->cells = [];
+        $models = RaRepairPriceSheet::models($shop)->keyBy('id');
+        $out = [];
+        foreach (RaDevicePriceSheet::rows($shop, $models->values()) as $device => $cells) {
+            $this->cells[$device] = [$models[$device], $cells];
+            if (!array_filter($cells, fn ($x) => $x['sell'] !== null || $x['buy'] !== null)) continue;
+            $rows = [];
+            foreach ($cells as $x) {
+                $money = fn (?int $p) => $p === null ? '' : self::money($p);
+                $line = fn (string $end, string $sell, string $colour, ?int $buy) => ["d$device.{$x['size']}.{$x['key']}$end", $models[$device]->brand, $models[$device]->model, RaDevicePriceSheet::size($x['size']), $x['condition'],
+                    ...array_map($money, $x['market']['sell'] ?? [null, null, null]), $sell, $colour, ...array_map($money, $x['market']['buy'] ?? [null, null, null]), $money($buy), ''];
+                $rows[] = $line('', $money($x['sell']), 'All colours', $x['buy']);
+                foreach ($x['ids'] as $colour => $product) $rows[] = $line(".p$product", '', (string) $colour, $x['colours'][$colour] ?? $x['buy']);
+            }
+            if (count($out) + count($rows) > $this->max('devices')) break;
+            array_push($out, ...$rows);
+        }
+        return $out;
+    }
+
+    /** One row of the buy and sell sheet by its ref, or null when this shop's sheet no longer has it. */
+    private function deviceTarget(int $shop, string $ref): ?object
+    {
+        if (!preg_match('/^d(\d{1,18})\.(\d{1,5})\.([a-z_]{1,12})(?:\.p(\d{1,18}))?$/D', $ref, $m)) return null;
+        $id = (int) $m[1];
+        if (!isset($this->cells[$id])) {
+            $model = RaRepairPriceSheet::models($shop)->firstWhere('id', $id);
+            if (!$model) return null;
+            $this->cells[$id] = [$model, RaDevicePriceSheet::rows($shop, collect([$model]))[$id] ?? []];
+        }
+        [$model, $cells] = $this->cells[$id];
+        $x = collect($cells)->first(fn ($x) => $x['size'] === (int) $m[2] && $x['key'] === $m[3]);
+        $colour = isset($m[4]) ? array_search((int) $m[4], $x['ids'] ?? [], true) : '';
+        if (!$x || $colour === false) return null;
+        return (object) ['id' => $ref, 'device' => $id, 'size' => $x['size'], 'key' => $x['key'], 'colour' => (string) $colour, 'sell' => $colour === '' ? $x['sell'] : null,
+            'buy' => $colour === '' ? $x['buy'] : ($x['colours'][$colour] ?? $x['buy']), 'updated_at' => null,
+            'label' => $model->brand . ' ' . $model->model . ' · ' . RaDevicePriceSheet::size($x['size']) . ' · ' . $x['condition'] . ($colour === '' ? '' : ' · ' . $colour)];
+    }
+
+    /** What a buy and sell row asks for. An empty price is not an edit; the POS writes its own value back. */
+    private function deviceChanges(object $t, array $row): array
+    {
+        $out = [];
+        foreach (['sell' => 8, 'buy' => 13] as $field => $col) {
+            $typed = trim((string) ($row[$col] ?? ''));
+            if ($typed === '' || ($p = self::pence($typed)) === ($t->$field)) continue;
+            $why = match (true) {
+                $field === 'sell' && $t->colour !== '' => 'The Sell price is for all colours. Write it on the All colours row.',
+                $p === null => 'Not a price. Write it like 249.99.',
+                $p === 0 => 'Write a price above £0.',
+                default => null,
+            };
+            $out[] = ['field' => $field, 'label' => $t->label, 'old' => (string) $t->$field, 'new' => $p === null ? Str::limit($typed, 30, '') : (string) $p, 'target' => $t] + ($why ? ['error' => $why] : []);
+        }
+        return $out;
+    }
+
+    /** A new row in the buy and sell sheet. @return string|array{0:string,1:string,2:string} why not, or its ref, label and price */
+    private function addDevice(int $shop, array $row): string|array
+    {
+        $row = array_map(fn ($v) => trim(preg_replace('/\s+/u', ' ', (string) $v)), $row);
+        [, $brand, $model, $memory, $condition] = $row;
+        $colour = in_array(mb_strtolower($row[9]), ['all colours', 'all', 'any'], true) ? '' : $row[9];
+        if ($brand === '' || $model === '' || $condition === '') return 'A new row needs the brand, model, memory and condition.';
+        $id = Identity::catalogueDeviceId($shop, $brand, $model);
+        $m = RaRepairPriceSheet::models($shop)->first(fn ($x) => $x->id === (int) $id || ($x->brand === $brand && mb_strtolower($x->model) === mb_strtolower($model)));
+        if (!$m) return "Add the model $brand $model in the POS first.";
+        $sizes = array_column(RaDevicePriceSheet::rows($shop, collect([$m]), [], false)[$m->id] ?? [], 'size');
+        $size = $memory === '' || mb_strtolower($memory) === 'any memory' ? 0 : RaReferencePrices::storage($memory);
+        if ($size === null || $size < 0 || $size > 65535 || ($size === 0 && !in_array(0, $sizes, true))) return 'Write the memory like 128 GB or 1 TB.';
+        $key = RaDevicePriceSheet::key($shop, $condition);
+        if (!$key) return "There is no condition called $condition on your sheet.";
+        [$sell, $buy] = [$row[8] === '' ? null : self::pence($row[8]), $row[13] === '' ? null : self::pence($row[13])];
+        if (($row[8] !== '' && !$sell) || ($row[13] !== '' && !$buy) || (!$sell && !$buy)) return 'Write a Sell price or a Buy price, like 249.99.';
+        if ($colour !== '' && $sell) return 'The Sell price is for all colours. Write it on the All colours row.';
+        $max = (int) config('ra_google_drive.max_price_pence', 500000);
+        if (max($sell, $buy) > $max) return 'Above £' . number_format($max / 100) . '. Add it in the POS.';
+        $find = fn () => collect(RaDevicePriceSheet::rows($shop, collect([$m]), [$size], false)[$m->id])->first(fn ($x) => $x['size'] === $size && $x['key'] === $key);
+        $known = fn ($x) => $colour === '' ? null : collect($x['ids'])->first(fn ($pid, $name) => RaDevicePriceSheet::fold($name) === RaDevicePriceSheet::fold($colour));
+        $x = $find();
+        if ($colour === '' ? $x['sell'] !== null || $x['buy'] !== null : $known($x)) return 'This one is already on your sheet. Change the price on its own row.';
+        $actor = $this->actor($shop);
+        if ($sell) RaDevicePriceSheet::saveSell($shop, $actor, $m->id, $size, $key, $sell);
+        if ($buy) RaDevicePriceSheet::saveBuy($shop, $actor, $m->id, $size, $key, $colour, $buy);
+        unset($this->cells[$m->id]);
+        $x = $find();
+        return ["d{$m->id}.$size.$key" . ($colour === '' ? '' : '.p' . $known($x)), "$m->brand $m->model · " . RaDevicePriceSheet::size($size) . " · {$x['condition']}" . ($colour === '' ? '' : " · $colour"), (string) ($buy ?? $sell)];
     }
 
     private function stockQuery(int $shop)
@@ -203,10 +326,11 @@ class RaGoogleDriveSheets
     /** Reads every editable sheet that changed since the last read (all of them when $force), then refreshes reports hourly. */
     public function sync(object $c, bool $force = false): array
     {
+        $c = $this->withDevices($c);
         $seen = json_decode((string) $c->seen, true) ?: [];
         $counts = ['applied' => 0, 'held' => 0, 'rejected' => 0];
         $read = [];
-        foreach (array_keys(self::STATUS_COL) as $area) {
+        foreach (self::areas((int) $c->ra_shop_id) as $area) {
             $id = self::files($c)[$area] ?? null;
             if (!$id) continue;
             $mod = $this->drive->modifiedTime($c, $id);
@@ -235,7 +359,8 @@ class RaGoogleDriveSheets
         $shop = (int) $c->ra_shop_id;
         $col = self::STATUS_COL[$area];
         $statusIdx = ord($col) - ord('A');
-        $rows = $this->drive->read($c, $sheetId, 'A2:' . $col . ($this->max() + 1));
+        $rows = $this->drive->read($c, $sheetId, 'A2:' . $col . ($this->max($area) + 1));
+        $this->start = $area === 'devices' ? array_map(fn ($r) => $this->values($area, $r), array_column($this->rows($shop, $area), null, 0)) : [];
         $exported = json_decode((string) $c->exported, true) ?: [];
         $listed = $exported[$area] ?? [];
         $base = $exported['base'][$area] ?? [];
@@ -281,8 +406,10 @@ class RaGoogleDriveSheets
             $refs[] = [$ref];
             $statuses[] = [$status];
         }
+        // A price row can't be removed from the sheet; one that was deleted there comes back.
+        if ($area === 'devices') $listed = array_values(array_intersect($listed, array_column($refs, 0)));
         [$push, $more, $base] = $this->toSheet($shop, $area, $rows, array_column($refs, 0), $listed, $base, $statuses);
-        $counts['held'] += $this->flagDeleted($c, $area, array_values(array_diff($listed, array_keys($seenAt), $added ? array_column($refs, 0) : [])), count($listed));
+        if ($area !== 'devices') $counts['held'] += $this->flagDeleted($c, $area, array_values(array_diff($listed, array_keys($seenAt), $added ? array_column($refs, 0) : [])), count($listed));
         if ($added) $this->drive->write($c, $sheetId, 'A2', $refs);
         if ($push) $this->drive->writeMany($c, $sheetId, $push);
         if ($statuses) $this->drive->write($c, $sheetId, $col . '2', $statuses);
@@ -354,6 +481,7 @@ class RaGoogleDriveSheets
     /** The POS row a sheet ref points at, only if it is this shop's and still listed. */
     private function target(int $shop, string $area, string $ref): ?object
     {
+        if ($area === 'devices') return $this->deviceTarget($shop, $ref);
         if ($area === 'prices') {
             return preg_match('/^r(\d+)$/D', $ref, $m) ? DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('id', (int) $m[1])->whereNotNull('device_id')->where('is_active', 1)->first() : null;
         }
@@ -364,6 +492,7 @@ class RaGoogleDriveSheets
     private function label(string $area, ?object $t): string
     {
         if (!$t) return '';
+        if ($area === 'devices') return $t->label;
         return $area === 'prices' ? $t->device_brand . ' ' . $t->device_model . ' · ' . $t->repair_name : $t->branch . ' · ' . $t->sku . ' · ' . $t->name;
     }
 
@@ -371,12 +500,14 @@ class RaGoogleDriveSheets
     private function rowChanges(int $shop, string $area, string $ref, array $row, ?string $base = null, ?string $since = null): array
     {
         $t = $this->target($shop, $area, $ref);
+        if (!$t && $area === 'devices') return [['field' => 'row', 'label' => $ref, 'old' => null, 'new' => $ref, 'error' => 'This row is not on your price sheet in the POS any more. Delete it here.', 'target' => (object) []]];
         if (!$t) return [['field' => 'row', 'label' => $ref, 'old' => null, 'new' => $ref, 'error' => 'This POS ref is not one of your ' . ($area === 'prices' ? 'repairs' : 'stock rows') . '.', 'target' => (object) []]];
         $label = $this->label($area, $t);
         $out = [];
         $priceCol = $area === 'prices' ? 4 : 6;
         $price = trim($row[$priceCol]);
-        if ($price !== '' && ($p = self::pence($price)) !== (int) $t->price_pence) {
+        if ($area === 'devices') $out = $this->deviceChanges($t, $row);
+        elseif ($price !== '' && ($p = self::pence($price)) !== (int) $t->price_pence) {
             $out[] = ['field' => 'price', 'label' => $label, 'old' => (string) $t->price_pence, 'new' => $p === null ? Str::limit($price, 30, '') : (string) $p, 'target' => $t]
                 + ($p === null ? ['error' => 'Not a price. Write it like 49.99.'] : []);
         }
@@ -387,7 +518,7 @@ class RaGoogleDriveSheets
                 if ($yes === null) $out[] = ['field' => 'ask_quote', 'label' => $label, 'old' => null, 'new' => Str::limit($ask, 30, ''), 'error' => 'Write yes or no.', 'target' => $t];
                 elseif ($yes !== !empty($t->ask_quote)) $out[] = ['field' => 'ask_quote', 'label' => $label, 'old' => empty($t->ask_quote) ? '0' : '1', 'new' => $yes ? '1' : '0', 'target' => $t];
             }
-        } else {
+        } elseif ($area === 'stock') {
             $q = trim($row[7]);
             if ($q !== '' && $q !== (string) $t->quantity) {
                 $out[] = ['field' => 'quantity', 'label' => $label, 'old' => (string) $t->quantity, 'new' => Str::limit($q, 30, ''), 'target' => $t]
@@ -397,9 +528,9 @@ class RaGoogleDriveSheets
         // Only what the shop typed counts as an edit. If the POS changed the same value meanwhile, a person decides.
         $typed = $this->values($area, $row);
         $was = $base === null ? null : explode('|', $base);
-        $now = [(string) $t->price_pence, $area === 'prices' ? (empty($t->ask_quote) ? 'no' : 'yes') : (string) $t->quantity];
+        $now = $area === 'devices' ? ($this->start[$ref] ?? [(string) $t->sell, (string) $t->buy]) : [(string) $t->price_pence, $area === 'prices' ? (empty($t->ask_quote) ? 'no' : 'yes') : (string) $t->quantity];
         foreach ($out as $i => $ch) {
-            $k = $ch['field'] === 'price' ? 0 : 1;
+            $k = in_array($ch['field'], ['price', 'sell'], true) ? 0 : 1;
             if ($was !== null && $typed[$k] === $was[$k]) unset($out[$i]);
             elseif ($was !== null ? $was[$k] !== $now[$k] : ($since && ($t->updated_at ?? null) > $since)) $out[$i]['hold'] = 'This also changed in the POS after the sheet was written. Approve it to use the sheet.';
         }
@@ -416,7 +547,7 @@ class RaGoogleDriveSheets
         $reason = $ch['error'] ?? null;
         if ($reason) $status = 'rejected';
         elseif (isset($ch['hold'])) $reason = $ch['hold'];
-        elseif ($ch['field'] === 'price') $reason = $this->oddPrice((int) $ch['old'], (int) $ch['new']);
+        elseif (in_array($ch['field'], ['price', 'sell', 'buy'], true)) $reason = $this->oddPrice((int) $ch['old'], (int) $ch['new']);
         elseif ($ch['field'] === 'quantity') {
             [$old, $new] = [(int) $ch['old'], (int) $ch['new']];
             if ($new > max($old * 3, $old + 50)) $reason = 'Stock goes from ' . $old . ' to ' . $new . '. Approve it in the POS if it is right.';
@@ -475,6 +606,10 @@ class RaGoogleDriveSheets
                     if ((clone $type)->exists()) $type->update(['price_pence' => $price ?? 0, 'updated_at' => now()]);
                     else DB::table('ra_catalog_repair_types')->insert(['ra_shop_id' => $shop, 'device_id' => $device->id, 'name' => $name, 'price_pence' => $price ?? 0, 'created_at' => now(), 'updated_at' => now()]);
                     $ref = 'r' . $id;
+                } elseif ($area === 'devices') {
+                    $new = $this->addDevice($shop, $row);
+                    if (is_string($new)) return $reject($new, Str::limit(trim("$row[1] $row[2] · $row[3] · $row[4]"), 200, ''));
+                    [$ref, $label, $price] = $new;
                 } else {
                     [$branchName, $sku, $barcode, $name, $category] = array_map(fn ($v) => trim(preg_replace('/\s+/u', ' ', $v)), [$row[1], $row[2], $row[3], $row[4], $row[5]]);
                     $label = trim("$branchName · $sku · $name", ' ·');
@@ -519,6 +654,13 @@ class RaGoogleDriveSheets
     private function apply(int $shop, string $area, string $field, object $t, string $new, ?int $actor): void
     {
         DB::transaction(function () use ($shop, $area, $field, $t, $new, $actor) {
+            if ($area === 'devices') {
+                $by = $actor ?? $this->actor($shop);
+                if ($field === 'sell') RaDevicePriceSheet::saveSell($shop, $by, $t->device, $t->size, $t->key, (int) $new);
+                else RaDevicePriceSheet::saveBuy($shop, $by, $t->device, $t->size, $t->key, $t->colour, (int) $new);
+                unset($this->cells[$t->device]);
+                return;
+            }
             if ($area === 'prices') {
                 if ($field === 'delete') {
                     DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('id', $t->id)->update(['is_active' => 0, 'updated_at' => now()]);
@@ -561,15 +703,18 @@ class RaGoogleDriveSheets
             $done('dismissed');
             return 'Change dismissed. The POS keeps its value' . ($ch->field === 'delete' ? '; the row comes back with "Rewrite sheets from the POS".' : '.');
         }
+        $this->cells = [];
         $t = $this->target($shop, $ch->area, $ch->ref);
         $now = !$t ? null : match ($ch->field) {
             'delete' => 'listed',
             'price' => (string) $t->price_pence,
             'ask_quote' => empty($t->ask_quote) ? '0' : '1',
             'quantity' => (string) $t->quantity,
+            'sell' => (string) $t->sell,
+            'buy' => (string) $t->buy,
             default => null,
         };
-        if ($now === null || $now !== $ch->old_value) {
+        if ($now === null || $now !== (string) $ch->old_value) {
             $done('stale', 'The POS value changed after this edit. Edit the sheet again if it is still needed.');
             return 'Not applied: the POS value changed since the sheet was edited.';
         }

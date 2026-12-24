@@ -21,7 +21,7 @@ class RaRepairPriceSheetController extends Controller
         return (int) $u->ra_shop_id;
     }
 
-    private static function search(Collection $models, string $q): Collection
+    public static function search(Collection $models, string $q): Collection
     {
         $words = preg_split('/\s+/', mb_strtolower($q), -1, PREG_SPLIT_NO_EMPTY);
         return $models->filter(function ($m) use ($words) {
@@ -31,13 +31,20 @@ class RaRepairPriceSheetController extends Controller
         })->values();
     }
 
-    private static function text(Request $r, string $k): string
+    /** Where the shop's Google Drive stands, for the owner's button on every price sheet: 'on', 'off' or null for no button. */
+    public static function drive(object $u): ?string
+    {
+        if ($u->ra_role !== 'owner' || !\App\Services\RaGoogleDrive::available() || !\App\Services\RaGoogleDrive::configured()) return null;
+        return \App\Services\RaGoogleDrive::connection((int) $u->ra_shop_id) ? 'on' : 'off';
+    }
+
+    public static function text(Request $r, string $k): string
     {
         return is_string($r->query($k)) ? mb_substr(trim($r->query($k)), 0, 80) : '';
     }
 
     /** The brand asked for, or the first one the shop has. */
-    private static function brand(Collection $brands, string $asked): string
+    public static function brand(Collection $brands, string $asked): string
     {
         return $brands->first(fn ($b) => mb_strtolower($b) === mb_strtolower($asked)) ?? (string) $brands->first();
     }
@@ -62,6 +69,7 @@ class RaRepairPriceSheetController extends Controller
         $rows ??= Sheet::rows($shop, $shown);
         $sellers = RaPartSellers::sellers($shop);
         return view('ra.repair-prices.sheet', ['brands' => $brands, 'main' => (array) config('ra_repair_prices.brands'), 'brand' => $brand, 'q' => $q, 'empty' => $empty, 'rows' => $rows,
+            'drive' => self::drive($r->user()),
             'models' => new LengthAwarePaginator($shown, $models->count(), $per, $page, ['path' => route('ra.grid.repairs'), 'query' => array_filter(['brand' => $brand, 'q' => $q, 'empty' => $empty ? 1 : null])]),
             'sellers' => array_slice($sellers, 0, 4), 'parts' => $sellers ? RaPartSellers::parts($shop, $shown, $all) : [],
             'market' => collect($rows)->flatten(1)->contains(fn ($x) => $x['market'] !== null)]);

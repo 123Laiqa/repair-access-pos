@@ -14,10 +14,10 @@ use Illuminate\Validation\ValidationException;
  * Owner, 18 Dec 2026: the price grid look for repair prices and for device buy/sell prices.
  *  - Repair grid: models down the left, repairs across the top, a price in each cell. Saved through the same rules
  *    as the repair price sheet (catalogue repair and counter service kept in step).
- *  - Device grid: models down the left, memory size x condition across the top. Tabs: buy and sell together, buy
- *    only, sell only. Buy = what the shop pays a customer (Sell To Us offers, same rules as that page). Sell = the
- *    shop's retail device price (one IMEI-tracked product per model, size and condition). Stock and IMEIs are added
- *    separately in Inventory, where the price from here is already filled in.
+ *  - Device grid: models down the left, memory size x condition across the top. The stored kinds are named from the
+ *    shop's side: buy = what the shop pays a customer (Sell To Us offers), sell = the shop's retail device price (one
+ *    IMEI-tracked product per model, size and condition). People read them from the customer's side since 24 Dec 2026:
+ *    buy shows as "Sell to us", sell as "Buy from us". Stock and IMEIs are added separately in Inventory.
  */
 class RaDevicePriceGridController extends Controller
 {
@@ -37,7 +37,7 @@ class RaDevicePriceGridController extends Controller
         return $shop;
     }
 
-    private static function money(string $raw): ?int
+    public static function money(string $raw): ?int
     {
         $raw = ltrim(trim($raw), '£');
         if (!preg_match('/^(\d{1,7})(?:\.(\d{1,2}))?$/', $raw, $m)) return null;
@@ -113,6 +113,7 @@ class RaDevicePriceGridController extends Controller
     public function devices(Request $r, RaTradeConditions $conditions)
     {
         $shop = $this->shop($r);
+        if (\App\Services\DevicePrices\RaDevicePriceSheet::on($shop) && !$r->boolean('grid')) return app(RaDevicePriceSheetController::class)->sheet($r);
         $tab = in_array($r->query('tab'), ['both', 'buy', 'sell'], true) ? $r->query('tab') : 'both';
         $f = RaPriceGridController::deviceFilter($r, $shop);
         $q = mb_substr(trim((string) $r->query('q', '')), 0, 60);

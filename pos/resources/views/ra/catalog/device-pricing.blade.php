@@ -5,8 +5,8 @@
 @php($gbp = fn ($p) => $p === null ? '—' : '£'.number_format($p / 100, 2))
 @php($sideSources = $sources->filter(fn ($s) => in_array($s->price_type, config('ra_reference_prices.sides.'.$side), true))->values())
 <div class="pagehead"><div><h1>Device buying &amp; selling prices</h1>
-<p class="sub">Set what you pay for devices you buy in and what you sell them for. Reference prices from approved sources are shown beside yours. Nothing changes until you check the preview and apply it, and every change can be undone. Saving a selling price never lists a device and never changes stock.</p></div></div>
-<nav class="tabs" aria-label="Side"><a class="btn {{ $side === 'buy' ? '' : 'soft' }}" href="{{ route('ra.device-pricing', ['side' => 'buy']) }}">Buying (buyback offers)</a> <a class="btn {{ $side === 'sell' ? '' : 'soft' }}" href="{{ route('ra.device-pricing', ['side' => 'sell']) }}">Selling</a></nav>
+<p class="sub">Sell to us is what you pay when a customer sells you a device. Buy from us is your price when a customer buys one. Reference prices from approved sources are shown beside yours. Nothing changes until you check the preview and apply it, and every change can be undone. Saving a selling price never lists a device and never changes stock.</p></div></div>
+<nav class="tabs" aria-label="Side"><a class="btn {{ $side === 'buy' ? '' : 'soft' }}" href="{{ route('ra.device-pricing', ['side' => 'buy']) }}">Sell to us (what you pay)</a> <a class="btn {{ $side === 'sell' ? '' : 'soft' }}" href="{{ route('ra.device-pricing', ['side' => 'sell']) }}">Buy from us (your prices)</a></nav>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error" role="alert">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 @if($unlinked > 0)<div class="notice">{{ $unlinked }} of your devices aren't linked to the shared catalogue, so no reference prices show for them. Add them from the shared catalogue to link them.</div>@endif
@@ -30,7 +30,7 @@
 @if(count($preview['skipped']))<details><summary>{{ count($preview['skipped']) }} skipped</summary><ul>@foreach($preview['skipped'] as $s)<li>{{ $s['label'] }}: {{ $s['reason'] }}</li>@endforeach</ul></details>@endif
 </div>@endif
 
-<div class="card" id="bulk"><h2>Update {{ $side === 'buy' ? 'buyback offers' : 'selling prices' }} from a reference</h2>
+<div class="card" id="bulk"><h2>Update {{ $side === 'buy' ? 'your Sell prices' : 'your Buy prices' }} from a reference</h2>
 @if($sideSources->isEmpty())<p class="tiny">No approved {{ $side === 'buy' ? 'cash buyback' : 'retail' }} source yet. Repair Access approves sources after checking their terms.</p>@else
 <form method="POST" action="{{ route('ra.device-pricing.preview') }}">@csrf<input type="hidden" name="side" value="{{ $side }}">
 <div class="field"><label for="source_id">Source</label><select id="source_id" name="source_id">@foreach($sideSources as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
@@ -40,7 +40,7 @@
 <div class="field"><label>Brands (leave all unticked for every brand)</label>@foreach($brands as $b)<label class="tiny"><input type="checkbox" name="brands[]" value="{{ $b }}"> {{ $b }}</label> @endforeach</div>
 <button class="btn">Preview</button></form>@endif</div>
 
-<div class="card" id="prices"><h2>{{ $side === 'buy' ? 'Your buyback offers' : 'Your selling prices' }}</h2>
+<div class="card" id="prices"><h2>{{ $side === 'buy' ? 'Your Sell prices (what you pay)' : 'Your Buy prices (what customers pay)' }}</h2>
 @php($rows = $side === 'buy' ? $buy : $sell)
 @if($rows->isEmpty())<p class="tiny">None yet.</p>@else
 <table class="table"><thead><tr><th>Device</th><th>Storage</th>@if($side === 'sell')<th>Colour</th>@endif<th>Grade</th><th>Your price</th><th>References</th><th>Change</th></tr></thead><tbody>
@@ -54,7 +54,7 @@
 @endforeach
 </tbody></table>@endif
 @if($side === 'sell' && count($devices))
-<details><summary>Add a selling price</summary>
+<details><summary>Add a Buy price</summary>
 <form method="POST" action="{{ route('ra.device-pricing.manual') }}">@csrf<input type="hidden" name="side" value="sell">
 <div class="field"><label for="device_id">Device</label><select id="device_id" name="device_id">@foreach($devices as $id => $d)<option value="{{ $id }}">{{ $d['brand'] }} {{ $d['model'] }}</option>@endforeach</select></div>
 <div class="field"><label for="storage_gb">Storage (blank for any)</label><input id="storage_gb" name="storage_gb" placeholder="128 or 1TB"></div>
@@ -62,16 +62,16 @@
 <div class="field"><label for="grade">Grade</label><select id="grade" name="grade">@foreach($grades as $g)<option>{{ $g }}</option>@endforeach</select></div>
 <div class="field"><label for="price">Price (£)</label><input id="price" name="price" inputmode="decimal" required></div>
 <button class="btn">Save price</button></form></details>@endif
-@if($side === 'buy')<p class="tiny">Buyback offers are the same for every colour.</p>@endif
+@if($side === 'buy')<p class="tiny">Sell prices are the same for every colour.</p>@endif
 </div>
 
 <div class="card" id="rules"><h2>Saved rules</h2>
 <p class="tiny">A rule saves a source and adjustment so you can preview it again in one step. A daily rule runs each morning only while every reference is fresh, and never moves a price by more than its limit; otherwise it pauses and waits for you.</p>
-@foreach($rules as $rule)<div class="tiny">{{ $rule->side === 'buy' ? 'Buying' : 'Selling' }} · {{ $rule->source }} · {{ $rule->adjust_type === 'percent' ? ($rule->adjust_value / 100).'%' : $gbp((int) $rule->adjust_value) }} · limit {{ $rule->max_change_bps / 100 }}% · {{ $rule->recurring ? 'daily' : 'when you run it' }} · {{ $rule->active ? 'on' : 'paused' }}@if($rule->paused_reason) ({{ $rule->paused_reason }})@endif
+@foreach($rules as $rule)<div class="tiny">{{ $rule->side === 'buy' ? 'Sell to us' : 'Buy from us' }} · {{ $rule->source }} · {{ $rule->adjust_type === 'percent' ? ($rule->adjust_value / 100).'%' : $gbp((int) $rule->adjust_value) }} · limit {{ $rule->max_change_bps / 100 }}% · {{ $rule->recurring ? 'daily' : 'when you run it' }} · {{ $rule->active ? 'on' : 'paused' }}@if($rule->paused_reason) ({{ $rule->paused_reason }})@endif
 <form method="POST" action="{{ route('ra.device-pricing.rule-run', $rule->id) }}" style="display:inline">@csrf<button class="btn soft">Preview now</button></form>
 <form method="POST" action="{{ route('ra.device-pricing.rule-toggle', $rule->id) }}" style="display:inline">@csrf<button class="btn soft">{{ $rule->active ? 'Pause' : 'Switch on' }}</button></form></div>@endforeach
 @if($sideSources->isNotEmpty())
-<details><summary>Save a rule for {{ $side === 'buy' ? 'buying' : 'selling' }}</summary>
+<details><summary>Save a rule for {{ $side === 'buy' ? 'Sell to us' : 'Buy from us' }}</summary>
 <form method="POST" action="{{ route('ra.device-pricing.rule') }}">@csrf<input type="hidden" name="side" value="{{ $side }}">
 <div class="field"><label>Source</label><select name="source_id">@foreach($sideSources as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
 <div class="field"><label>Adjust by</label><select name="adjust_type"><option value="percent">Percentage</option><option value="fixed">Fixed amount (£)</option></select> <input name="adjust_amount" value="0" inputmode="decimal" size="6" aria-label="Amount"></div>

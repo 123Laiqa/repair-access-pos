@@ -1347,3 +1347,15 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - No migration. Rollback: previous release. Shops with Eva on are unchanged (`RA_AGENT_PRO_VOICE_SHOPS=3,24`).
 - First live `evatest` (24 Dec 16:16Z, free Google allowance): 16 of 26. Her answers were right wherever she answered; 5 questions got no answer because the free allowance ran out, 3 lacked the button she said she had shown, 2 were wording checks that were too strict. Fix: she now waits for the button before speaking, and the page adds a promised button itself if she forgets.
 - Second live `evatest` (16:25Z): every answer given was right and each promised button was real, but Google's free allowance ran out on most questions. The page now says so in plain words, and the test asks only what is still unanswered and stops when the allowance is gone.
+
+## 24 Dec 2026: buy and sell price sheet
+
+- `/pos/grids/devices` shows the new sheet to owners and managers of the shops named in `RA_DEVICE_PRICE_SHEET_SHOPS` (default 0, off). The earlier grid stays at `?grid=1`.
+- Words follow the customer (owner, 24 Dec): **Sell** = the customer sells to the shop (still `ra_sell_valuations`), **Buy** = the customer buys from the shop (still the shop's device products). Only words changed; no stored price moved. The earlier grid and the device pricing page use the same words now.
+- One row per model, memory size and condition. The Buy price covers all colours; a colour can have its own.
+- Five conditions at most: Brand new, As new, Very good, Good, Faulty. Owners keep, rename and describe them. A condition the shop already has by that name is used, not doubled. Older "Grade …" conditions and their prices are untouched and stay in Sell To Us; the sheet says how many there are.
+- Super Admin: Master catalogue, Buy and sell prices. The ready condition words are a **draft**; no shop sees them until they are approved there.
+- **No market prices are loaded**, so Low / Medium / High show a dash and the fill bar is hidden. Reference price grades now use the same five names (New and Like new still accepted).
+- Google Drive: a "Buy and sell prices" file in the shop's own folder, both directions, same checks as the other sheets. Rows deleted there come back; nothing is removed from the POS.
+- Migration `2026_12_24_210000_add_standard_device_conditions` (one empty column, one new table). Tests: `RaDevicePriceSheetTest` 6 on SQLite and MariaDB, one new `RaGoogleDriveTest` against a pretend Google; browser checks on a computer and phone size with sample data.
+- Rollback: `RA_DEVICE_PRICE_SHEET_SHOPS=0`, or the previous release.

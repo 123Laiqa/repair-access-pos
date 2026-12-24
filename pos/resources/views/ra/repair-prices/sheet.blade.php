@@ -18,7 +18,7 @@
 @media(max-width:800px){.rp-line{display:block}.rp-sw{justify-content:flex-end}.rp-view{display:flex;margin-bottom:14px}.rp-view button{flex:1}.rp-sheet{border-radius:20px}.rp-sheet table{min-width:0;font-size:14px;table-layout:fixed}.rp-sheet thead tr:first-child,.rp-sheet .md,.rp-sheet:not(.trade) .t,.tw,.rp-fill .lg,.rp-sheet.trade .k{display:none}.rp-sheet tr.mh{display:table-row}.rp-sheet tr.mh td{background:#f6f9fd;height:50px;text-align:left}.rp-sheet tr.mh a{display:flex;justify-content:space-between;padding-right:12px;font-size:15px}.rp-sheet td.rn,.rp-sheet thead th.rn{padding-left:14px!important;width:27%;font-size:13px}.rp-sheet td{padding:6px 2px}.rp-sheet th{font-size:12px;padding-inline:0}.rp-sheet .y{background:none;width:25%}.rp-sheet input.p{width:78px;height:42px;font-size:16px}.rp-fill{padding:10px 14px}.rp-sheet tr.mh a{padding-left:14px}.rp-sheet tr.mh td{padding-left:0!important}.rp-seg button{padding:0 14px}}
 </style>
 <div class="rp wide">
-<div class="rp-top"><h1>Repair prices</h1>@include('ra.repair-prices._search', ['to' => route('ra.grid.repairs')])</div>
+<div class="rp-top"><h1>Repair prices</h1><div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">@include('ra.repair-prices._drive')@include('ra.repair-prices._search', ['to' => route('ra.grid.repairs')])</div></div>
 @if($brands->isEmpty())<p class="rp-card">There are no devices yet. Add them in <a href="{{ route('ra.catalog2.repairs') }}">Catalogue Management</a> and they appear here.</p>@else
 <div class="rp-line"><nav class="rp-tabs" aria-label="Brands">
 @foreach($tabs as $b)<a href="{{ $link($b) }}" @if($q === '' && $b === $brand) aria-current="page" @endif>{{ $b }}</a>@endforeach
