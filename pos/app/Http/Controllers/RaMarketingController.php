@@ -75,7 +75,7 @@ class RaMarketingController extends Controller
         abort_unless(RaMarketing::groupOn($group), 403);
         if ($group === 'google_ads' && \App\Services\RaGoogleConnect::on() && \App\Services\RaGoogleConnect::ready('ads')) return \App\Services\RaGoogleConnect::begin($r, 'ads');
         $state = Str::random(40);
-        $r->session()->put('ra_marketing_oauth', ['state' => hash('sha256', $state), 'group' => $group, 'shop' => (int) $u->ra_shop_id, 'user' => $u->id, 'exp' => now()->addMinutes(15)->timestamp]);
+        $r->session()->put('ra_marketing_oauth', ['state' => hash('sha256', $state), 'group' => $group, 'shop' => (int) $u->ra_shop_id, 'user' => $u->id, 'exp' => now()->addMinutes(15)->timestamp, 'chat' => $r->integer('chat') ?: null]);
         $redirect = route('ra.marketing.callback', $group);
         $url = $group === 'google_ads' ? RaMarketing::adsClient()->authUrl($state, $redirect) : RaMarketing::publisher($group)->authUrl($state, $redirect);
         return redirect()->away($url);
@@ -100,6 +100,7 @@ class RaMarketingController extends Controller
         }
         if ($group === 'google_ads') RaMarketing::syncAds((int) $u->ra_shop_id);
         $names = implode(' and ', array_map(fn ($p) => RaMarketing::PLATFORMS[$p], $saved));
+        if ($s['chat'] ?? null) return redirect()->route('ra.agent', ['chat' => $s['chat']]); // started in the Repair Agent chat, which shows the result
         return redirect()->route('ra.marketing')->with('message', "Connected $names.");
     }
 

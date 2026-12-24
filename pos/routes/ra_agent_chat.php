@@ -1,0 +1,18 @@
+<?php
+
+use App\Http\Controllers\RaAgentChatController as C;
+use Illuminate\Support\Facades\Route;
+
+// The new Repair Agent chat (owner approved the design, 24 Dec 2026). Every address answers 404 for shops it is not on for.
+Route::middleware('auth')->prefix('pos/agent')->controller(C::class)->name('ra.agent')->group(function () {
+    Route::get('/', 'show')->middleware('throttle:120,1,ra-agent');
+    Route::get('/state', 'state')->middleware('throttle:90,1,ra-agent-state')->name('.state');
+    Route::get('/pages', 'pages')->middleware('throttle:60,1,ra-agent-pages')->name('.pages');
+    Route::post('/messages', 'send')->middleware('throttle:30,1,ra-agent-send')->name('.send');
+    Route::post('/file', 'file')->middleware('throttle:15,1,ra-agent-file')->name('.file');
+    Route::post('/stock/{id}', 'load')->whereNumber('id')->middleware('throttle:15,1,ra-agent-load')->name('.load');
+    Route::post('/cards/{id}', 'decide')->whereNumber('id')->middleware('throttle:30,1,ra-agent-cards')->name('.decide');
+    Route::post('/view', 'view')->middleware('throttle:60,1,ra-agent-view')->name('.view');
+    Route::get('/usage', 'usage')->middleware('throttle:60,1,ra-agent-usage')->name('.usage');
+    Route::post('/usage', 'saveUsage')->middleware('throttle:60,1,ra-agent-usage-save')->name('.usage.save');
+});

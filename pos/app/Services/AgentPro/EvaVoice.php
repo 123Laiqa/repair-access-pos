@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentPro;
 
+use App\Services\AgentChat\{RaAgentChat, RaAgentShares};
 use App\Services\RaPlatformAccounts;
 use App\Services\RaSearchIndex;
 use App\Services\RaSupportAnswers;
@@ -30,6 +31,12 @@ final class EvaVoice
     public static function inChat(?object $u): bool
     {
         return $u && $u->ra_role === 'owner' && $u->ra_status === 'active' && self::on((int) $u->ra_shop_id) && self::hasKey();
+    }
+
+    /** Seconds this person has left. In the new chat the owner decides what each employee gets; before that, only owners talk. */
+    public static function personLeft(object $u, string $mode = 'live'): int
+    {
+        return RaAgentChat::on((int) $u->ra_shop_id) ? RaAgentShares::left($u, $mode) : self::secondsLeft((int) $u->ra_shop_id, $mode);
     }
 
     public static function hasKey(): bool
@@ -74,19 +81,20 @@ final class EvaVoice
         abort_unless(self::hasKey(), 409, 'Eva is not connected yet. Save the Google Gemini key in Super Admin first.');
         // The most it could use is counted first and the unused part given back at the end, so a closed tab can't talk for free.
         $most = (int) config($mode === 'live' ? 'ra_agent_pro.voice_call_seconds' : 'ra_agent_pro.ptt_talk_seconds');
-        $seconds = DB::transaction(function () use ($shop, $mode, $most) {
+        $seconds = DB::transaction(function () use ($u, $shop, $mode, $most) {
             DB::table('ra_agent_pro_use')->insertOrIgnore(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
             $row = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->lockForUpdate();
             $row->first();
-            $n = min($most, self::secondsLeft($shop, $mode));
+            $n = min($most, self::personLeft($u, $mode));
             abort_if($n < 20, 429, $mode === 'live' ? 'Your live call minutes are used up for now.' : 'Your push to talk minutes are used up for now.');
             $row->increment(self::MODES[$mode], $n, ['updated_at' => now()]);
+            if (RaAgentChat::on($shop)) RaAgentShares::count($shop, (int) $u->id, self::MODES[$mode], $n);
             return $n;
         });
         // A live call is timed by the clock. Push to talk stays connected between presses, so its connection may outlast its talking time.
         $open = $mode === 'live' ? $seconds : $most;
         $call = (string) Str::uuid();
-        Cache::put("eva:$call", ['user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'mode' => $mode, 'seconds' => $seconds, 'at' => now()->timestamp], $open + 120);
+        Cache::put("eva:$call", ['user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'mode' => $mode, 'seconds' => $seconds, 'at' => now()->timestamp, 'person' => RaAgentChat::on($shop)], $open + 120);
         $model = (string) config('ra_agent_pro.voice_model');
         try {
             $r = Http::withHeaders(['x-goog-api-key' => (string) RaPlatformAccounts::get('gemini', 'api_key')])->acceptJson()->connectTimeout(5)->timeout(15)
@@ -124,6 +132,7 @@ final class EvaVoice
         $back = $c['seconds'] - $used;
         $col = self::MODES[$c['mode']];
         if ($back > 0) DB::table('ra_agent_pro_use')->where('ra_shop_id', $c['shop'])->where('day', $c['day'])->where($col, '>=', $back)->decrement($col, $back);
+        if ($back > 0 && !empty($c['person'])) RaAgentShares::count($c['shop'], (int) $u->id, $col, -$back, $c['day']);
     }
 
     /** Pages this person can open: name => address, and for repair prices the address a model name is added to. */
