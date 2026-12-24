@@ -149,6 +149,22 @@ class RaEvaVoiceTest extends TestCase
         $this->assertFalse(collect(AiGuide::use($shop)['meters'])->pluck('name')->contains('Push to talk'));
     }
 
+    public function test_the_chat_window_offers_eva_only_to_an_owner_who_can_use_her(): void
+    {
+        config(['ra_support_chat.enabled' => true]);
+        $tab = fn (User $u, string $page = '/pos') => str_contains($this->actingAs($u)->get($page)->assertOk()->assertSee('id="ra-agent"', false)->getContent(), 'data-raa="talk"');
+        $this->assertFalse($tab($this->owner)); // no key yet
+        $this->connect();
+        $this->assertTrue($tab($this->owner));
+        $this->assertFalse($tab($this->owner, '/pos/eva')); // already on her page
+        $this->assertFalse($tab($this->other)); // her shop is not switched on
+        $staff = User::create(['name' => 'Till', 'email' => 'eva-till@example.test', 'password' => 'test-password-123456', 'ra_role' => 'manager', 'ra_status' => 'active', 'ra_shop_id' => $this->owner->ra_shop_id]);
+        $this->assertFalse($tab($staff));
+        $this->actingAs($staff)->get('/pos/eva?window=1')->assertForbidden();
+        $this->actingAs($this->other)->get('/pos/eva?window=1')->assertNotFound();
+        $this->actingAs($this->owner)->get('/pos/eva?window=1')->assertOk()->assertSee('Push to talk')->assertSee('id="eva-limits"', false)->assertDontSee('id="ra-agent"', false)->assertDontSee($this->key);
+    }
+
     public function test_the_day_limit_stops_calls_and_a_refused_key_costs_nothing(): void
     {
         $this->connect(Http::response(['error' => ['message' => 'bad '.$this->key]], 400));

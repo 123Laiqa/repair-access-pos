@@ -1302,3 +1302,10 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Super Admin, Accounts and resell: a Video makers group with three key slots (Google Gemini Omni Flash, xAI Grok, Higgsfield) and a price and monthly cap for each under Resell to shops. Google's video key is separate from Eva's.
 - The two new makers can't be switched on: no shop screen or provider code exists for them yet. No provider was called and nothing was spent. xAI's price and resale terms were not checked at source (its site is blocked from here).
 - No migration. Rollback: previous release.
+
+## 24 Dec 2026: Eva inside the Repair Agent chat window
+
+- The chat at the bottom right has Type and Talk to Eva. Talk to Eva shows the same screen as `/pos/eva`, with both ways of talking and both limits, and only to an owner of a shop where Eva is on and connected. Other people see the chat as before.
+- Nothing of Eva loads until it is chosen. Going back to typing or closing the chat hangs up, and the window waits for the server to record the end of the call.
+- The two conversations stay separate: support messages are not sent to Eva, and what is said to Eva is not saved in the chat.
+- 9 browser checks in the chat window plus the earlier Eva checks. No migration. Rollback: previous release.
