@@ -78,7 +78,7 @@ class RaEvaVoiceTest extends TestCase
             return $q->url() === 'https://generativelanguage.googleapis.com/v1beta/auth_tokens' && $q->hasHeader('x-goog-api-key', $this->key) && $q['uses'] === 1
                 && $q['expireTime'] === now()->addSeconds(315)->utc()->format('Y-m-d\TH:i:s\Z')
                 && $s['generationConfig']['speechConfig'] === ['languageCode' => 'en-GB', 'voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => 'Kore']]]
-                && !isset($s['tools']) && str_contains($q->body(), '"inputAudioTranscription":{}')
+                && array_column($s['tools'][0]['functionDeclarations'], 'name') === ['show_page'] && str_contains($q->body(), '"inputAudioTranscription":{}')
                 && !preg_match('/Hidden (Shop|Person)|example\.test/', $q->body());
         });
     }
@@ -175,5 +175,24 @@ class RaEvaVoiceTest extends TestCase
         DB::table('ra_agent_pro_use')->where('ra_shop_id', $this->owner->ra_shop_id)->update(['voice_seconds' => 1790]);
         $this->actingAs($this->owner)->postJson('/pos/eva/start')->assertStatus(429);
         $this->assertSame(1790, $this->used());
+    }
+
+    public function test_her_training_and_the_persons_own_pages_go_with_every_call(): void
+    {
+        $this->connect();
+        config(['ra_repair_prices.shops' => (string) $this->owner->ra_shop_id]);
+        $pages = $this->actingAs($this->owner)->postJson('/pos/eva/start')->assertOk()->json('pages');
+        $this->assertSame('/pos/grids/repairs?q=', $pages['Repair prices']['find']);
+        $this->assertArrayNotHasKey('Talk to Eva', $pages);
+        foreach ($pages as $name => $p) $this->assertMatchesRegularExpression('#^(https?://[^/]+)?/(pos|account|support)#', $p['url'], $name);
+        $said = '';
+        Http::assertSent(function ($q) use (&$said) { $said = $q['bidiGenerateContentSetup']['systemInstruction']['parts'][0]['text']; return true; });
+        foreach (['Submit Return Request', "is the shop's owner", 'Repair prices', 'Never say a price yourself'] as $t) $this->assertStringContainsString($t, $said);
+        // Shops are never told about our own office tools, and nothing about this shop is in her notes.
+        foreach (['Super Admin', 'CRM', 'Hidden Shop'] as $t) $this->assertStringNotContainsString($t, $said);
+        // Another role is only offered its own pages.
+        $cashier = EvaVoice::pages($this->owner('till', 'cashier', $this->owner->ra_shop_id));
+        $this->assertNotSame([], $only = array_diff_key($pages, $cashier));
+        foreach (['Staff', 'Repair prices'] as $p) $this->assertArrayHasKey($p, $only, implode(', ', array_keys($only)));
     }
 }

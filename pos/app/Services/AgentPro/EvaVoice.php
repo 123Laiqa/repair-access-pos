@@ -3,7 +3,9 @@
 namespace App\Services\AgentPro;
 
 use App\Services\RaPlatformAccounts;
+use App\Services\RaSearchIndex;
 use App\Services\RaSupportAnswers;
+use App\Services\RepairPrices\RaRepairPriceSheet;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -12,7 +14,8 @@ use Illuminate\Support\Str;
 /**
  * Talk to Eva: a voice test for named test shops only (owner, 24 Dec 2026). The browser talks straight to Google with a
  * one-use pass that runs out by itself; the key never leaves the server. Eva only talks: no shop data is sent, and she
- * has no way to look anything up or change anything.
+ * has no way to look anything up or change anything. What she knows is resources/eva/training.md, sent with every call
+ * together with the pages this person can open today. She can put a button to one of those pages on the screen.
  */
 final class EvaVoice
 {
@@ -104,7 +107,7 @@ final class EvaVoice
                 default => 'Google did not answer. Try again in a moment.',
             });
         }
-        return ['call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open,
+        return ['pages' => self::pages($u), 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open,
             'url' => 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='.rawurlencode($pass)];
     }
 
@@ -123,15 +126,31 @@ final class EvaVoice
         if ($back > 0) DB::table('ra_agent_pro_use')->where('ra_shop_id', $c['shop'])->where('day', $c['day'])->where($col, '>=', $back)->decrement($col, $back);
     }
 
-    private static function setup(object $u, string $model, string $mode): array
+    /** Pages this person can open: name => address, and for repair prices the address a model name is added to. */
+    public static function pages(object $u): array
     {
-        $pages = implode(', ', array_column(RaSupportAnswers::pages($u), 1));
+        $out = [];
+        foreach (RaSearchIndex::pages($u)->flatten(1) as $p) $out[$p['label']] ??= ['url' => $p['url']];
+        foreach (RaSupportAnswers::pages($u) as [$route, $label]) $out[$label] ??= ['url' => route($route, [], false)];
+        unset($out['Talk to Eva']);
+        if (in_array($u->ra_role, ['owner', 'manager'], true) && RaRepairPriceSheet::on((int) $u->ra_shop_id)) $out['Repair prices'] = ['url' => route('ra.grid.repairs', [], false), 'find' => route('ra.grid.repairs', [], false).'?q='];
+        ksort($out);
+        return $out;
+    }
+
+    public static function setup(object $u, string $model, string $mode): array
+    {
+        $pages = implode('; ', array_keys(self::pages($u)));
+        $training = trim((string) file_get_contents(resource_path('eva/training.md')));
         // Push to talk: the button says when the person starts and stops, not Google.
         return ($mode === 'ptt' ? ['realtimeInputConfig' => ['automaticActivityDetection' => ['disabled' => true]]] : []) + ['model' => "models/$model",
             'generationConfig' => ['responseModalities' => ['AUDIO'], 'speechConfig' => ['languageCode' => 'en-GB', 'voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => (string) config('ra_agent_pro.voice_name')]]]],
             'systemInstruction' => ['parts' => [['text' => "You are Eva, the AI voice assistant inside Repair Access POS, a till and repair system for UK phone repair shops. Speak warm, clear British English in short sentences, one or two at a time. "
-                ."If asked, say plainly that you are an AI.\nThis is a voice test. You cannot see the shop's sales, stock, repairs or customers, and you cannot change anything. If asked for those, say so and name the page to open. Never invent figures, prices or page names.\n"
-                ."Do not ask for names, phone numbers, addresses, IMEI numbers, passwords or card details. If someone gives them, ask them to stop.\nPages this person can open in the POS: $pages."]]],
+                ."If asked, say plainly that you are an AI.\nYou cannot see the shop's records and you cannot change anything. Never invent figures, prices or page names.\n"
+                ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training\n\n# Page list: every page this person can open today\n$pages."]]],
+            'tools' => [['functionDeclarations' => [['name' => 'show_page', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself.',
+                'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
+                    'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]]],
             'inputAudioTranscription' => (object) [], 'outputAudioTranscription' => (object) []];
     }
 }
