@@ -1309,3 +1309,13 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Nothing of Eva loads until it is chosen. Going back to typing or closing the chat hangs up, and the window waits for the server to record the end of the call.
 - The two conversations stay separate: support messages are not sent to Eva, and what is said to Eva is not saved in the chat.
 - 9 browser checks in the chat window plus the earlier Eva checks. No migration. Rollback: previous release.
+
+## 24 Dec 2026: video maker (approved five-step design)
+
+- `/pos/videos` for owners and managers of the shops named in `RA_VIDEO_MAKER_SHOPS` (default 0, off). Steps: choose, see it, film, check, where it goes. Linked from Marketing Studio and page search.
+- The video is put together in the shop's own browser (3 s start, clip up to 15 s, 4 s end with logo and phone). No AI service, no provider call, no charge; the price reads Free.
+- Filming from a computer shows a square code. It opens `/pos/film/{secret}` on the phone without signing in: 15 minutes, one clip, upload only, secret kept as a hash. A new code stops the old one.
+- Files are private to the shop, checked by content, sent in 1 MB pieces with resume. The raw clip goes once the video is saved, or after a day (`ra:videos-tidy`, Laravel schedule, no cron change). 30 saved videos a shop.
+- Not in this version, and said so on screen: posting straight to TikTok, Instagram or Facebook (phone share sheet or saving instead), and Drone view (Coming soon). Stars show only from three real shop ratings.
+- Migration `2026_12_24_140000_create_ra_videos` (new table only). Tests: `RaVideosTest` 8 on SQLite and MariaDB; browser checks on a computer and phone size with a pretend camera, including a finished file read back. Not checked on a real iPhone or Android phone.
+- Rollback: `RA_VIDEO_MAKER_SHOPS=0`, or the previous release.

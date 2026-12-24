@@ -245,6 +245,7 @@ require __DIR__.'/ra_page_help.php';
 require __DIR__.'/ra_shop_move.php';
 require __DIR__.'/ra_ai_staff.php';
 require __DIR__.'/ra_agent_pro.php';
+require __DIR__.'/ra_videos.php';
 
 // Super Admin research tools (official Meta and TikTok APIs, no scraping).
 require __DIR__.'/ra_research.php';
