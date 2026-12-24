@@ -68,6 +68,10 @@ $at = $argv[2] ?? 'wss://generativelanguage.googleapis.com/ws/google.ai.generati
 $setup = EvaVoice::setup($u, (string) config('ra_agent_pro.voice_model'), 'live');
 $pages = array_keys(EvaVoice::pages($u));
 echo 'training '.round(strlen(json_encode($setup)) / 1024)." KB | pages she can offer ".count($pages)."\n";
+// The browser's one-use pass is made with the same set-up; this one is never used.
+$r = Illuminate\Support\Facades\Http::withHeaders(['x-goog-api-key' => $key])->acceptJson()->timeout(15)->post('https://generativelanguage.googleapis.com/v1beta/auth_tokens', ['uses' => 1,
+    'newSessionExpireTime' => now()->addMinute()->utc()->format('Y-m-d\TH:i:s\Z'), 'expireTime' => now()->addMinutes(2)->utc()->format('Y-m-d\TH:i:s\Z'), 'bidiGenerateContentSetup' => $setup]);
+echo 'one-use pass: '.($r->successful() && $r->json('name') ? 'ok' : 'REFUSED '.$r->status().' '.str_replace($key, '***', mb_substr((string) $r->json('error.message'), 0, 300)))."\n";
 $good = 0;
 $all = json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true);
 $began = microtime(true);

@@ -192,7 +192,7 @@ class RaEvaVoiceTest extends TestCase
         foreach (['Super Admin', 'CRM', 'Hidden Shop'] as $t) $this->assertStringNotContainsString($t, $said);
         // Another role is only offered its own pages.
         $cashier = EvaVoice::pages($this->owner('till', 'cashier', $this->owner->ra_shop_id));
-        $this->assertArrayNotHasKey('POS layout', $cashier);
-        $this->assertArrayHasKey('POS layout', $pages);
+        $this->assertNotSame([], $only = array_diff_key($pages, $cashier));
+        foreach (['Staff', 'Repair prices'] as $p) $this->assertArrayHasKey($p, $only, implode(', ', array_keys($only)));
     }
 }
