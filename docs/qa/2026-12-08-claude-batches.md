@@ -1272,3 +1272,13 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Nothing uses the key yet. No database change.
 - Tests: `RaPlatformAccountsTest` 9 passed; `RaAiGuideTest`, `RaAgentProTest`, `RaFindPagesTest` 17 passed. The full suite was not run for this one-slot change.
 - Rollback: previous release. A saved key stays encrypted in the database.
+
+## 24 Dec 2026: Talk to Eva (voice test, one test shop)
+
+- `/pos/eva`, owner only, and only for shops named in `RA_AGENT_PRO_VOICE_SHOPS` (blank by default; the release tool accepts only the test shop or 0). Every other shop gets "not found".
+- Google Gemini Live 1, British English. The browser gets a one-use pass locked to our settings; the key stays on the server. No shop, person or customer details are sent, and Eva has no tools.
+- Limits: 5 minutes a call, 30 minutes a day. Time is counted by the server before the call and the unused part is given back once.
+- Google's current terms allow only its paid service for apps offered to people in the UK, so this is a developer test and must not be opened to other shops on the free tier.
+- Checked with a pretend Google and a pretend microphone. The first real call to Google waits for the owner's key.
+- Rollback: `RA_AGENT_PRO_VOICE_SHOPS=0`. No database change.
+- Full suite passed before release, plus a real-browser run (word order, interruption, stop, time limit, refused key, dropped line, phone width).
