@@ -38,6 +38,7 @@
 #   capacitycheck read-only: sizes and limits of our own hosting, before any move
 #   testshopcheck / testshopon / testshopoff  see, turn on, or turn off the newest features for the one test shop
 #   evatest    asks Eva the sample questions in eva-questions.json and prints what she said
+#   devicesheetcheck read-only: conditions and price counts the buy and sell price sheet finds in each shop
 #   pricesheetcheck read-only: what the repair price sheet shows Phone Labs and the test shop (counts only)
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   ownergrants / ownergrantsapply  preview or give what the owner approved in ~/ra-release-control/owner-grants
@@ -579,6 +580,11 @@ accountcheck)
 evatest)
   # Asks the real voice service sample questions with Eva's training. Sample questions only; no shop records; never prints the key.
   timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
+  ;;
+
+devicesheetcheck)
+  # Read-only: condition names and counts for each shop.
+  "$PHP" "$ROOT/deploy/cpanel/device-sheet-check.php" "$L" 2>&1 | tail -150
   ;;
 
 pricesheetcheck)
