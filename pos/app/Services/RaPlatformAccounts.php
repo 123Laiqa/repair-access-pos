@@ -27,6 +27,8 @@ final class RaPlatformAccounts
             'fields' => ['organization_id' => ['Organisation ID (optional)', 'plain'], 'api_key' => ['API key', 'secret']]],
         'anthropic' => ['name' => 'Anthropic (Claude) API', 'priority' => 3, 'why' => 'Paid Claude agents and AI features in the POS.',
             'fields' => ['api_key' => ['API key', 'secret']]],
+        'gemini' => ['name' => 'Google Gemini API', 'priority' => 3, 'why' => 'Eva, the voice agent in Repair Agent Pro. The key comes from Google AI Studio. This is not the Google sign-in app below.',
+            'fields' => ['api_key' => ['API key', 'secret']]],
         'google_play' => ['name' => 'Google Play developer', 'priority' => 4, 'why' => 'Publishes new Android app versions. The first release is done by hand; Google\'s review still applies.',
             'fields' => ['package_names' => ['App package names (comma separated)', 'plain'], 'service_account_json' => ['Publishing service account key (JSON)', 'text']]],
         'apple' => ['name' => 'Apple developer (iOS and Mac)', 'priority' => 5, 'why' => 'Publishes the iPhone app and signs the Mac desktop app. The first release is done by hand; Apple\'s review still applies.',

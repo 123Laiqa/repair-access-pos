@@ -1265,3 +1265,10 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - On the one-form tills, the total and payment button stay on screen.
 - Browser check on all 50 at 1024 x 768: no cut-off names or tables, and the payment button is always in view.
 - Rollback: restore the previous release. No migration.
+
+## 24 Dec 2026: Google Gemini key slot (Super Admin, Accounts and resell)
+
+- New priority slot "Google Gemini API" with one encrypted key field, for the voice agent. Super Admin only; the key is never shown again.
+- Nothing uses the key yet. No database change.
+- Tests: `RaPlatformAccountsTest` 9 passed; `RaAiGuideTest`, `RaAgentProTest`, `RaFindPagesTest` 17 passed. The full suite was not run for this one-slot change.
+- Rollback: previous release. A saved key stays encrypted in the database.
