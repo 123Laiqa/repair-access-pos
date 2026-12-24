@@ -56,6 +56,8 @@ foreach ($list as $i => $r) {
     if (!$hits) $miss[$r['brand'].' '.$r['model']] = ($miss[$r['brand'].' '.$r['model']] ?? 0) + 1;
     $keys = [Identity::key($r['repair'])];
     if (isset($kinds[$r['repair']]) && !($r['repair'] === 'Camera (front or rear)' && isset($has[$r['brand'].'|'.$r['model']]['Rear camera']))) $keys[] = $kinds[$r['repair']];
+    // The shops' own names for the same repair. "Charging Port Repair" is named so that a port clean beside it never takes the repair's price.
+    $keys = [...$keys, ...(['Rear camera lens' => ['camera lens replacement'], 'Inner screen' => ['main inner screen'], 'Screen glass (digitizer)' => ['front digitiser glass replacement'], 'Charging port' => ['charging port repair']][$r['repair']] ?? [])];
     foreach (array_unique([$own, ...$hits]) as $model) foreach (array_unique($keys) as $key) {
         $id = "$brand\0$model\0$key";
         if (isset($put[$id])) echo "two prices for $model, $key\n";
@@ -95,9 +97,9 @@ arsort($rest);
 echo 'model matched, but neither shop has that repair as its own row: '.array_sum($rest)."\n  ".implode('; ', array_map(fn ($k, $n) => "$k ($n)", array_keys($rest), $rest))."\n";
 if (!$apply) {
     $names = [];
-    foreach (SHOPS as $shop) foreach (Sheet::rows($shop, $models[$shop]) as $id => $rows) foreach ($rows as $x) { $n = &$names[$x['repair'].' ['.($x['kind'] ?? '-').']']; $n[0] = ($n[0] ?? 0) + 1; $n[1] = ($n[1] ?? 0) + ($x['market'] ? 1 : 0); unset($n); }
+    foreach (SHOPS as $shop) foreach (Sheet::rows($shop, $models[$shop]) as $id => $rows) foreach ($rows as $x) { $n = &$names[$x['repair'].' ['.($x['kind'] ?? '-').']']; $n[0] = ($n[0] ?? 0) + 1; unset($n); }
     arsort($names);
-    echo 'repair names on the sheets, rows and how many got a market price: '.implode('; ', array_map(fn ($k, $n) => "$k $n[0]/$n[1]", array_keys($names), $names))."\n";
+    echo 'repair names on the sheets, rows of each: '.implode('; ', array_map(fn ($k, $n) => "$k $n[0]", array_keys($names), $names))."\n";
     $many = [];
     foreach (SHOPS as $shop) foreach (Sheet::rows($shop, $models[$shop]) as $id => $rows) foreach (collect($rows)->whereNotNull('kind')->whereNull('market')->groupBy('kind') as $k => $some) if (count($some) > 1) $many[$k.': '.$some->pluck('repair')->unique()->sort()->implode(' + ')] = ($many[$k.': '.$some->pluck('repair')->unique()->sort()->implode(' + ')] ?? 0) + 1;
     arsort($many);
