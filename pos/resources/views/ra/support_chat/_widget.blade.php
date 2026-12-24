@@ -1,5 +1,8 @@
 {{-- Repair Agent support chat icon (RA_SUPPORT_CHAT_ENABLED). Shop staff chat with the Repair Access support team. --}}
 @if(Route::has('ra.support_chat.state') && \App\Services\RaSupportChat::enabled() && \App\Services\RaSupportChat::shopUser(auth()->user()))
+@php
+    $raaEva = !request()->routeIs('ra.eva') && \App\Services\AgentPro\EvaVoice::inChat(auth()->user());
+@endphp
 <div id="ra-agent" data-state="{{ route('ra.support_chat.state') }}" data-send="{{ route('ra.support_chat.send') }}" data-csrf="{{ csrf_token() }}" data-name="{{ \App\Services\RaSupportChat::agentName() }}">
 <span class="raa-name" aria-hidden="true">{{ \App\Services\RaSupportChat::agentName() }}</span>
 <div class="raa-tip" role="status" hidden><p></p><button type="button" aria-label="Hide messages">&times;</button></div>
@@ -8,6 +11,10 @@
 <span class="raa-badge" hidden></span></button>
 <section id="raa-panel" class="raa-panel" role="dialog" aria-modal="false" aria-labelledby="raa-title" hidden>
 <div class="raa-head"><h2 id="raa-title">{{ \App\Services\RaSupportChat::agentName() }}</h2><button type="button" class="raa-close" aria-label="Close chat">&times;</button></div>
+@if($raaEva)
+<div class="raa-tabs" role="group" aria-label="Type or talk"><button type="button" data-raa="type" aria-pressed="true">Type</button><button type="button" data-raa="talk" aria-pressed="false">Talk to Eva</button></div>
+<div class="raa-talk" data-src="{{ route('ra.eva', ['window' => 1]) }}" hidden></div>
+@endif
 <p class="raa-note" aria-live="polite">Ask me where things are. The support team reads this too.</p>
 <ol class="raa-log" aria-live="polite" aria-label="Conversation"></ol>
 <form class="raa-form" novalidate><label for="raa-msg">Message</label><textarea id="raa-msg" rows="3" maxlength="2000" required></textarea>
@@ -30,6 +37,8 @@
 #ra-agent .raa-body{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 12px;border-radius:12px;background:#f3f4f6}#ra-agent .me .raa-body{background:#dbeafe}
 #ra-agent .raa-form{display:flex;flex-direction:column;gap:6px;padding:10px 14px;border-top:1px solid #e5e7eb}#ra-agent .raa-form textarea{font:inherit;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px}
 #ra-agent .raa-err{margin:0;color:#b91c1c;font-size:13px;min-height:1em}
+#ra-agent .raa-tabs{display:flex;gap:4px;padding:8px 14px;background:#111827}#ra-agent .raa-tabs button{flex:1;min-height:40px;border:0;border-radius:9px;background:#2b3546;color:#fff;font:600 14px/1 system-ui,sans-serif;cursor:pointer}#ra-agent .raa-tabs [aria-pressed=true]{background:#fff;color:#111827}#ra-agent .raa-tabs button:focus-visible{outline:3px solid #7db2ff}
+#ra-agent .raa-talk{flex:1;min-height:0}#ra-agent .raa-talk iframe{display:block;width:100%;height:100%;border:0}#ra-agent .raa-talking{height:640px}
 @media (max-width:520px){#ra-agent .raa-panel{right:0;bottom:0;width:100vw;max-width:100vw;height:100%;max-height:100%;border-radius:0}}
 </style>
 <script>
@@ -41,6 +50,7 @@
   var lastId = 0, open = false, sending = false, timer = null, tipTimer = null, tipIndex = 0, tipsOff = false, pending = null;
   try { tipsOff = sessionStorage.getItem('ra-agent-tips') === 'off'; } catch (e) {}
   var tips = ['Hi, I\u2019m ' + name + '. Need a hand with the POS?', 'Chat with the Repair Access support team here.'];
+  if (root.querySelector('.raa-talk')) tips.push('You can talk to Eva in here too.');
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function token() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
   // Page addresses in Repair Agent's own answers become links. Everything else stays plain text.
@@ -78,7 +88,20 @@
     tipTimer = setTimeout(function () { tip.hidden = true; tipTimer = setTimeout(showTip, 1500); }, 6000);
   }
   function stopTips() { tipsOff = true; clearTimeout(tipTimer); tip.hidden = true; try { sessionStorage.setItem('ra-agent-tips', 'off'); } catch (e) {} }
+  // Eva's own screen, in the same window. Closing it, or going back to typing, hangs up.
+  var talkBox = $('.raa-talk');
+  function talk(on) {
+    if (!talkBox) return;
+    var f = talkBox.querySelector('iframe:not([hidden])');
+    // Her frame goes only once the server has been told the call ended, or the shop would be charged for the whole call.
+    if (!on && f) { f.hidden = true; var ended = null, gone = function () { f.remove(); }; try { ended = f.contentWindow.evaStop && f.contentWindow.evaStop(); } catch (e) {} ended ? ended.then(gone, gone) : gone(); }
+    if (on && !f) { f = el('iframe'); f.title = 'Talk to Eva'; f.allow = 'microphone; autoplay'; f.src = talkBox.dataset.src; talkBox.appendChild(f); }
+    talkBox.hidden = !on; panel.classList.toggle('raa-talking', on); note.hidden = log.hidden = form.hidden = on;
+    root.querySelectorAll('[data-raa]').forEach(function (b) { b.setAttribute('aria-pressed', (b.dataset.raa === 'talk') === on ? 'true' : 'false'); });
+  }
+  root.querySelectorAll('[data-raa]').forEach(function (b) { b.addEventListener('click', function () { talk(b.dataset.raa === 'talk'); }); });
   function setOpen(v) {
+    if (!v) talk(false);
     open = v; panel.hidden = !v; nameTag.hidden = v; btn.setAttribute('aria-expanded', v ? 'true' : 'false');
     if (v) { clearTimeout(tipTimer); tip.hidden = true; badge.hidden = true; poll(); msg.focus(); } else btn.focus();
     schedule();

@@ -23,6 +23,12 @@ final class EvaVoice
             && in_array($shop, array_map('intval', array_filter(explode(',', (string) config('ra_agent_pro.voice_shops')))), true);
     }
 
+    /** The chat window offers Eva only to someone who could use her: the shop's owner, where she is on and connected. */
+    public static function inChat(?object $u): bool
+    {
+        return $u && $u->ra_role === 'owner' && $u->ra_status === 'active' && self::on((int) $u->ra_shop_id) && self::hasKey();
+    }
+
     public static function hasKey(): bool
     {
         return (string) RaPlatformAccounts::get('gemini', 'api_key') !== '';

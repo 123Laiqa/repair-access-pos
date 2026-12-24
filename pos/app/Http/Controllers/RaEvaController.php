@@ -21,7 +21,7 @@ class RaEvaController extends Controller
     public function show(Request $r)
     {
         $u = $this->owner($r);
-        return response()->view('ra.eva', ['ready' => EvaVoice::hasKey(), 'left' => $this->left($u), 'limits' => EvaVoice::limits((int) $u->ra_shop_id)])->header('Cache-Control', 'no-store, private');
+        return response()->view($r->boolean('window') ? 'ra.eva.window' : 'ra.eva', ['ready' => EvaVoice::hasKey(), 'left' => $this->left($u), 'limits' => EvaVoice::limits((int) $u->ra_shop_id)])->header('Cache-Control', 'no-store, private');
     }
 
     public function start(Request $r)
