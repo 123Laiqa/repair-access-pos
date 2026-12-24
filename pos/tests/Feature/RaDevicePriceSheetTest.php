@@ -160,24 +160,64 @@ class RaDevicePriceSheetTest extends TestCase
         $this->assertSame('iPhone 13 128GB Tidy', DB::table('ra_products')->where('ra_shop_id', $shop)->where('sku', 'like', 'DEV-%')->value('name'));
     }
 
-    public function test_draft_words_stay_hidden_until_a_super_admin_approves_them(): void
+    public function test_short_words_are_ready_and_detailed_ones_wait_for_approval(): void
     {
         [$shop, $owner, , , $phone] = $this->shop('Sample Words Shop');
-        $draft = 'Light marks that are hard to see';
-        $this->actingAs($owner)->get(route('ra.grid.devices'))->assertOk()->assertDontSee($draft);
+        $short = 'Light marks that are hard to see'; $draft = 'Light marks you only see up close';
+        $this->actingAs($owner)->get(route('ra.grid.devices'))->assertOk()->assertSee($short)->assertDontSee($draft);
         $this->save($owner, ['device' => $phone, 'size' => 128, 'condition' => 'very_good', 'side' => 'sell', 'value' => '99']);
-        $this->assertSame('[]', DB::table('ra_trade_conditions')->where('standard', 'very_good')->value('bullets'));
+        $this->assertSame(config('ra_device_sheet.conditions.very_good.short'), Sheet::conditions($shop)['very_good']['lines']);
         $admin = User::query()->forceCreate(['name' => 'Admin', 'email' => 'admin@fix.test', 'password' => bcrypt('x-long-password-1'), 'ra_role' => 'super_admin', 'ra_status' => 'active']);
         $this->actingAs($owner)->get(route('ra.admin.device-prices'))->assertForbidden();
         $this->actingAs($owner)->post(route('ra.admin.device-prices.words'), [])->assertForbidden();
-        $this->actingAs($admin)->get(route('ra.admin.device-prices'))->assertOk()->assertSee($draft)->assertSee('Approve these words')->assertSee('Sample Words Shop');
+        $this->actingAs($admin)->get(route('ra.admin.device-prices'))->assertOk()->assertSee($draft)->assertSee('Approve the Detailed words')->assertSee('Sample Words Shop');
         $words = array_map(fn ($c) => ['short' => implode("\n", $c['short']), 'detailed' => implode("\n", $c['detailed'])], config('ra_device_sheet.conditions'));
-        $words['good']['short'] = 'Our edited words';
+        $words['good']['short'] = $words['very_good']['short'] = 'Our edited words';
+        // Saving is not approving.
         $this->actingAs($admin)->post(route('ra.admin.device-prices.words'), ['words' => $words])->assertSessionHasNoErrors()->assertRedirect();
-        $this->actingAs($owner)->get(route('ra.grid.devices'))->assertOk()->assertSee($draft)->assertSee('Our edited words');
+        $this->actingAs($owner)->get(route('ra.grid.devices'))->assertOk()->assertSee('Our edited words')->assertDontSee($draft);
+        $this->actingAs($admin)->post(route('ra.admin.device-prices.words'), ['words' => $words, 'detailed_ok' => 1])->assertSessionHasNoErrors()->assertRedirect();
+        $this->actingAs($owner)->get(route('ra.grid.devices'))->assertOk()->assertSee($draft);
+        $this->actingAs($admin)->get(route('ra.admin.device-prices'))->assertDontSee('Approve the Detailed words');
         // What the shop already had stays as it was.
-        $this->assertSame([], Sheet::conditions($shop)['very_good']['lines']);
+        $this->assertSame(config('ra_device_sheet.conditions.very_good.short'), Sheet::conditions($shop)['very_good']['lines']);
         $this->assertSame(['Our edited words'], Sheet::conditions($shop)['good']['lines']);
+    }
+
+    public function test_a_market_list_shows_its_range_beside_the_right_model_and_changes_no_price(): void
+    {
+        [$shop, $owner, , , $phone] = $this->shop('Sample List Shop');
+        config(['ra_reference_prices.enabled' => true]);
+        DB::table('ra_catalog_devices')->where('id', $phone)->update(['model' => 'iPhone SE (2020)']);
+        $brand = DB::table('ra_master_catalogue')->insertGetId(['parent_id' => 0, 'kind' => 'brand', 'name' => 'Apple', 'sort_order' => 1, 'published' => 1]);
+        foreach (['iPhone SE 2nd Gen', 'iPhone SE 3rd Gen'] as $n) DB::table('ra_master_catalogue')->insert(['parent_id' => $brand, 'kind' => 'model', 'name' => $n, 'sort_order' => 1, 'published' => 0]);
+        $svc = app(\App\Services\DevicePricing\RaReferencePrices::class);
+        $id = DB::table('ra_reference_sources')->where('key', 'cex-cash')->value('id');
+        $svc->updateSource((int) $id, ['status' => 'approved', 'allowed_uses' => ['show'], 'licence_note' => 'Sample note for a test'], 1);
+        $row = fn ($grade, $size, $low, $mid, $high) => ['brand' => 'Apple', 'model' => 'iPhone SE (2nd generation)', 'storage' => $size, 'grade' => $grade, 'price_pence' => $mid, 'low_pence' => $low, 'high_pence' => $high];
+        $n = $svc->ingest((int) $id, [$row('Good', '128GB', 5000, 6000, 7500), $row('Faulty', null, 900, 900, 900)], 'list', null);
+        $this->assertSame([2, 2], [$n['saved'], $n['matched']]);
+        $svc->review(DB::table('ra_reference_prices')->pluck('id')->all(), 'accepted', 1);
+        $good = $this->row($shop, $phone, 128, 'good');
+        $this->assertSame([[5000, 6000, 7500], null, null], [$good['market']['sell'], $good['market']['buy'], $good['sell']]);
+        // One price for a faulty phone of any memory size.
+        foreach ([64, 256] as $gb) $this->assertSame([900, 900, 900], $this->row($shop, $phone, $gb, 'faulty')['market']['sell']);
+        $this->assertNull($this->row($shop, $phone, 256, 'good')['market']['sell']);
+        // Shown only: no button to fill prices with it, and asking for it does nothing.
+        $this->actingAs($owner)->get(route('ra.grid.devices'))->assertOk()->assertSee('£75')->assertDontSee('Fill every empty price with')->assertDontSee('Market prices are not loaded yet');
+        $this->actingAs($owner)->postJson(route('ra.grid.devices.fill'), ['brand' => 'iPhone', 'side' => 'sell', 'level' => 'low', 'go' => 1])->assertOk()->assertJson(['done' => 0]);
+        $this->assertSame(0, DB::table('ra_sell_valuations')->count());
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $svc->ingest((int) $id, [$row('Good', '128GB', 6500, 6000, 7500)], 'list', null);
+    }
+
+    public function test_the_same_model_is_known_by_its_other_spellings(): void
+    {
+        $k = \App\Services\DevicePrices\RaModelSpelling::key(...);
+        foreach ([['Samsung', 'Galaxy Z Flip 5', 'Galaxy Z Flip5'], ['Samsung', 'Samsung Galaxy S24 Plus', 'Galaxy S24+'], ['Samsung', 'Galaxy A52 (A526)', 'Galaxy A52'], ['Samsung', 'Galaxy A35 5G', 'Galaxy A35'], ['Samsung', 'Galaxy Z Fold 6 5G', 'Galaxy Z Fold6'], ['Google', 'Google Pixel 9 Pro XL', 'Pixel 9 Pro XL'],
+            ['iPhone', 'iPhone SE (2022)', 'iPhone SE (3rd generation)'], ['Apple', 'iPad Mini 6', 'iPad mini (6th generation)'], ['Apple', 'iPad 10TH Gen (2022)', 'iPad (10th generation)']] as [$b, $x, $y]) $this->assertSame($k($b, $y), $k($b, $x), $x);
+        foreach ([['Samsung', 'Galaxy A7 (2017)', 'Galaxy A7 (2018)'], ['Samsung', 'Galaxy A51 5G', 'Galaxy A51'], ['Samsung', 'Galaxy A32 5G', 'Galaxy A32'], ['Samsung', 'Galaxy S24 FE', 'Galaxy S24'], ['Samsung', 'Galaxy Z Flip7 FE', 'Galaxy Z Flip7'], ['Samsung', 'Galaxy Z Fold8 Ultra', 'Galaxy Z Fold8'],
+            ['iPhone', 'iPhone SE (2020)', 'iPhone SE (2022)'], ['iPhone', 'iPhone 17e', 'iPhone 17']] as [$b, $x, $y]) $this->assertNotSame($k($b, $y), $k($b, $x), $x);
     }
 
     public function test_market_prices_come_from_approved_sources_and_never_mix_the_two_sides(): void

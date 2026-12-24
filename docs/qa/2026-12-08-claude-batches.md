@@ -1367,3 +1367,13 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - **Accessory prices** (`/pos/grids/accessories`): built from the owner's picture, off everywhere (`RA_ACCESSORY_PRICE_SHEET_SHOPS=0`), go-live not approved. A price is the product's own price; a usual accessory becomes a product, with no stock and not on the website, when first priced. No market prices loaded. No separate Google Drive file: the Drive stock sheet already carries accessory prices for stocked products.
 - A charging port clean no longer counts as a charging port repair on the repair sheet.
 - Checks: `RaAccessoryPriceSheetTest` (4), browser at 1440 and 390 wide with made-up data.
+
+## 24 Dec 2026: buy and sell market prices, and the Short condition words
+
+- Owner approved: load the CeX (sell) and Fonehouse (buy) prices into Super Admin for the buy and sell sheet, and use the Short condition words as written. The Detailed words stay a draft, hidden from shops.
+- New nullable `low_pence` / `high_pence` on `ra_reference_prices`, so one source can carry a range. A price without a memory size (faulty phones) shows on every size of that model.
+- Both sources are approved for **showing only**. Nothing can fill them into a shop's own prices, and the "Fill every empty price" bar is hidden while that is so. The sites' own terms have not been checked; the source note says so.
+- Models match across spellings (`RaModelSpelling`, shared with the repair price loader). A year in brackets keeps two models apart.
+- Loaded with `devicemarketpreview` / `devicemarketload`; the list stays on the server. It stops if any shop's own price would change.
+- Rollback: pause both sources in Super Admin, Price sources; or `migrate:rollback` drops the two columns.
+- Checks: `RaDevicePriceSheetTest` (8) on SQLite and MariaDB; browser on the sample shop.

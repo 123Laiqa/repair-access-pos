@@ -38,12 +38,12 @@
 @if($badSize)<p class="rp-err" role="alert">Write the memory like 128, 256 GB or 1 TB.</p>@endif
 @if($models->isEmpty())<p class="rp-card">{{ $empty ? 'Every price here is filled in.' : 'No model matches that. Check the spelling, or search for less of the name.' }}</p>@else
 <div class="ds {{ $side === 'buy' ? 'buy' : '' }}" id="sheet">
-@if($market && $q === '' && !$one)
+@if($canFill && $q === '' && !$one)
 @foreach(['sell' => 'fs', 'buy' => 'fb'] as $s => $c)<div class="fillm {{ $c }}"><span>Fill empty with</span><div class="rp-seg fill" data-s="{{ $s }}">@foreach($levels as $k => $n)<button type="button" data-l="{{ $k }}">{{ $n }}</button>@endforeach</div></div>@endforeach
 @endif
 <div class="ds-scroll"><table><thead>
 <tr><th class="md"></th><th class="gb"></th><th></th><th class="s" colspan="3">Sell to us: market prices</th><th class="y s"></th><th class="cc"></th><th class="b" colspan="3">Buy from us: market prices</th><th class="y b"></th></tr>
-@if($market && $q === '' && !$one)<tr class="fl"><th class="md l" colspan="3">Fill every empty price with</th>@foreach(['sell', 'buy'] as $s)@if($s === 'buy')<th class="cc"></th>@endif<th colspan="3"><div class="rp-seg fill" data-s="{{ $s }}">@foreach($levels as $k => $n)<button type="button" data-l="{{ $k }}">{{ $n }}</button>@endforeach</div></th><th></th>@endforeach</tr>@endif
+@if($canFill && $q === '' && !$one)<tr class="fl"><th class="md l" colspan="3">Fill every empty price with</th>@foreach(['sell', 'buy'] as $s)@if($s === 'buy')<th class="cc"></th>@endif<th colspan="3"><div class="rp-seg fill" data-s="{{ $s }}">@foreach($levels as $k => $n)<button type="button" data-l="{{ $k }}">{{ $n }}</button>@endforeach</div></th><th></th>@endforeach</tr>@endif
 <tr><th class="md l">Model</th><th class="gb l">Memory</th><th class="cn l">Condition</th><th class="s">Low</th><th class="s">Medium</th><th class="s">High</th><th class="y s">Your Sell price</th><th class="cc l">Colour</th><th class="b">Low</th><th class="b">Medium</th><th class="b">High</th><th class="y b">Your Buy price</th></tr></thead><tbody>
 @foreach($models as $m)
 @php $was = null; $url = route('ra.grid.devices', ['model' => $m->id]); @endphp
@@ -121,7 +121,7 @@
   if (say && sessionStorage.raFilled) { tell(sessionStorage.raFilled); delete sessionStorage.raFilled; }
   const cond = $('cond'); if (!cond || !$('editc')) return;
   let list = @json($conditions), key = null, changed = false; const READY = @json((object) $ready), err = (id, t) => { $(id).textContent = t || ''; $(id).hidden = !t; };
-  const view = k => { key = k; $('clist').hidden = !!k; $('cedit').hidden = !k; err('cerr'); err('eerr'); if (!k) return draw(); $('cname').value = list[k].name; $('clines').value = list[k].lines.join('\n'); $('cwords').hidden = !READY[k]; $('chelp').textContent = READY[k] ? 'Pick ready words, then change anything you like.' : 'Write one point on each line.'; mark(); };
+  const view = k => { key = k; $('clist').hidden = !!k; $('cedit').hidden = !k; err('cerr'); err('eerr'); if (!k) return draw(); $('cname').value = list[k].name; $('clines').value = list[k].lines.join('\n'); $('cwords').hidden = !READY[k]; document.querySelectorAll('#cwords button').forEach(b => { b.hidden = !READY[k] || !READY[k][b.dataset.w].length; }); $('chelp').textContent = READY[k] ? 'Pick ready words, then change anything you like.' : 'Write one point on each line.'; mark(); };
   const mark = () => document.querySelectorAll('#cwords button').forEach(b => b.classList.toggle('on', !!READY[key] && READY[key][b.dataset.w].join('\n') === $('clines').value.trim()));
   const draw = () => { $('crows').textContent = ''; for (const [k, c] of Object.entries(list)) { const r = document.createElement('div'), t = document.createElement('div'), n = document.createElement('b'), w = document.createElement('small'), e = document.createElement('button'), s = document.createElement('button'); r.className = 'cr'; n.textContent = c.name; w.textContent = c.lines.join(' · ') || 'No words yet'; t.append(n, w); e.type = s.type = 'button'; e.className = 'rp-text'; e.textContent = 'Edit'; e.setAttribute('aria-label', 'Edit ' + c.name); e.onclick = () => view(k); s.className = 'sw'; s.setAttribute('role', 'switch'); s.setAttribute('aria-checked', c.on); s.setAttribute('aria-label', c.name); s.onclick = async () => { s.disabled = true; err('cerr'); try { list = (await post(URLS.cond, {key: k, on: !c.on})).conditions; changed = true; draw(); } catch (x) { s.disabled = false; err('cerr', String(x)); } }; r.append(t, e, s); $('crows').append(r); } };
   $('editc').onclick = () => { view(null); cond.showModal(); }; $('cback').onclick = () => view(null); $('clines').oninput = mark;

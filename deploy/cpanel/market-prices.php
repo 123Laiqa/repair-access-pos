@@ -5,31 +5,12 @@
 require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use App\Services\DevicePrices\RaModelSpelling as Spelling;
 use App\Services\RepairPrices\RaRepairPriceSheet as Sheet;
 use App\Support\RaRepairServiceIdentity as Identity;
 use Illuminate\Support\Facades\DB;
 define('SHOPS', array_map('intval', explode(',', getenv('RA_MARKET_SHOPS') ?: '3,24')));
 $apply = ($argv[3] ?? '') === 'apply';
-
-/** One spelling for the same model: "S23+" and "S23 Plus", "Z Flip 5" and "Flip5", "iPad Air 4" and "iPad Air (4th generation)", "A52 (A526)" and "A52". */
-function canon(string $brand, string $model): string
-{
-    // A maker's code in brackets names the same phone. "A51 5G" keeps its 5G: that is another phone from "A51".
-    if (preg_match('/\bA12\s*\(A127/i', $model)) $model = 'Galaxy A12 Nacho';
-    $model = preg_replace('/\(\s*(sm-)?[a-z]?\d{3,4}[a-z]{0,2}\s*\)/i', ' ', $model);
-    $m = ' '.preg_replace('/[^a-z0-9.]+/', ' ', str_replace('+', ' plus ', Sheet::modelKey($brand, $model))).' ';
-    $m = preg_replace(['/ (inch|samsung|google|huawei|oneplus|apple|galaxy|wi fi)(?= )/', '/ (\d+)(st|nd|rd|th)( gen(eration)?)?(?= )/', '/ z? ?(flip|fold) ?(\d)/', '/ a (\d\d) /', '/(\d)xl /'], ['', ' g$1', ' $1$2', ' a$1 ', '$1 xl '], $m);
-    $m = trim(preg_replace('/\s+/', ' ', $m));
-    if (preg_match('/^iphone se\b(.*)$/', $m, $x)) return 'iphone se g'.(preg_match('/2022|g3|\b3\b/', $x[1]) ? 3 : (preg_match('/2020|g2|\b2\b/', $x[1]) ? 2 : (preg_match('/2016|g1|\b1\b/', $x[1]) ? 1 : 0)));
-    if ($m === 'iphone 17 air') return 'iphone air';
-    if (str_starts_with($m, 'ipad')) {
-        $m = preg_replace(['/ 20[12]\d$/', '/^ipad (air|mini) (\d)$/'], ['', 'ipad $1 g$2'], $m);
-        return ['ipad a16 11' => 'ipad a16', 'ipad pro 11 m1' => 'ipad pro 11 g3', 'ipad air 11 m4' => 'ipad air 11 g8', 'ipad air 13 m4' => 'ipad air 13 g8'][$m] ?? $m;
-    }
-    // Sold only as 5G, so the name with and without it is one phone.
-    if (preg_match('/^(a34|a42|a53|a54|a55|a56|s2[1-6].*|flip\d|fold\d) 5g$/', $m, $x)) $m = $x[1];
-    return $m;
-}
 
 $h = fopen($argv[2], 'r');
 $head = fgetcsv($h, null, ',', '"', '');
@@ -43,7 +24,7 @@ if ($bad || count($list) !== 920) exit("STOPPED: this is not the approved list.\
 $models = [];
 foreach (SHOPS as $shop) $models[$shop] = Sheet::models($shop);
 $live = [];
-foreach ($models as $some) foreach ($some as $m) $live[mb_strtolower($m->brand)][canon($m->brand, $m->model)][Sheet::modelKey($m->brand, $m->model)] = true;
+foreach ($models as $some) foreach ($some as $m) $live[mb_strtolower($m->brand)][Spelling::key($m->brand, $m->model)][Sheet::modelKey($m->brand, $m->model)] = true;
 // Which row of the sheet a repair is about. Anything else keeps its own name and shows only where the shop has a repair by that name.
 $kinds = ['Screen' => 'screen', 'Battery' => 'battery', 'Back glass' => 'back glass', 'Charging port' => 'charging port', 'Rear camera' => 'camera', 'Camera (front or rear)' => 'camera'];
 $has = [];
@@ -52,7 +33,7 @@ $put = []; $miss = []; $from = [];
 foreach ($list as $i => $r) {
     $brand = mb_strtolower(Sheet::brand($r['brand'], $r['model']));
     $own = Sheet::modelKey(Sheet::brand($r['brand'], $r['model']), $r['model']);
-    $hits = array_keys($live[$brand][canon(Sheet::brand($r['brand'], $r['model']), $r['model'])] ?? []);
+    $hits = array_keys($live[$brand][Spelling::key(Sheet::brand($r['brand'], $r['model']), $r['model'])] ?? []);
     if (!$hits) $miss[$r['brand'].' '.$r['model']] = ($miss[$r['brand'].' '.$r['model']] ?? 0) + 1;
     $keys = [Identity::key($r['repair'])];
     if (isset($kinds[$r['repair']]) && !($r['repair'] === 'Camera (front or rear)' && isset($has[$r['brand'].'|'.$r['model']]['Rear camera']))) $keys[] = $kinds[$r['repair']];
@@ -105,7 +86,7 @@ if (!$apply) {
     arsort($many);
     foreach (array_slice($many, 0, 14, true) as $k => $n) echo "  several rows for one repair, $k ($n models)\n";
     $listed = [];
-    foreach ($list as $r) $listed[mb_strtolower(Sheet::brand($r['brand'], $r['model']))][canon(Sheet::brand($r['brand'], $r['model']), $r['model'])] = true;
+    foreach ($list as $r) $listed[mb_strtolower(Sheet::brand($r['brand'], $r['model']))][Spelling::key(Sheet::brand($r['brand'], $r['model']), $r['model'])] = true;
     foreach (SHOPS as $shop) foreach ($models[$shop]->groupBy('brand') as $b => $some) if (isset($listed[mb_strtolower($b)]))
-        echo "shop $shop $b models with no market price: ".$some->filter(fn ($m) => !isset($listed[mb_strtolower($b)][canon($m->brand, $m->model)]))->pluck('model')->implode('; ')."\n";
+        echo "shop $shop $b models with no market price: ".$some->filter(fn ($m) => !isset($listed[mb_strtolower($b)][Spelling::key($m->brand, $m->model)]))->pluck('model')->implode('; ')."\n";
 }

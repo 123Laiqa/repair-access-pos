@@ -13,8 +13,8 @@ return [
 
     /*
      * The only conditions the sheet uses. A shop keeps the ones it wants and may rename them; the key never changes.
-     * 'also' = names already on shops' devices that mean the same. The words are a DRAFT: no shop sees them until a
-     * Super Admin approves them on the Buy and sell prices page.
+     * 'also' = names already on shops' devices that mean the same. The owner approved the short words on
+     * 24 Dec 2026. The detailed ones are a DRAFT: no shop sees them until a Super Admin approves them on the Buy and sell prices page.
      */
     'conditions' => [
         'new' => ['name' => 'Brand new', 'also' => ['new', 'sealed'],

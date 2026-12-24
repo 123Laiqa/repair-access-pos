@@ -48,7 +48,7 @@ class RaDevicePriceSheetController extends Controller
         $rows ??= Sheet::rows($shop, $shown, $add > 0 ? [$add] : []);
         return view('ra.device-prices.sheet', ['brands' => $brands, 'main' => (array) config('ra_repair_prices.brands'), 'brand' => $brand, 'q' => $one ? '' : $q, 'empty' => $empty, 'one' => $one, 'rows' => $rows,
             'badSize' => $add < 0, 'models' => new LengthAwarePaginator($shown, $models->count(), $per, $page, ['path' => route('ra.grid.devices'), 'query' => array_filter(['brand' => $brand, 'q' => $q, 'empty' => $empty ? 1 : null])]),
-            'market' => collect($rows)->flatten(1)->contains(fn ($x) => $x['market']['sell'] || $x['market']['buy']), 'conditions' => Sheet::conditions($shop), 'ready' => Sheet::words(),
+            'market' => collect($rows)->flatten(1)->contains(fn ($x) => $x['market']['sell'] || $x['market']['buy']), 'canFill' => collect($rows)->flatten(1)->contains(fn ($x) => (bool) array_filter($x['market']['fill'] ?? [])), 'conditions' => Sheet::conditions($shop), 'ready' => Sheet::words(),
             'owner' => $r->user()->ra_role === 'owner', 'drive' => RaRepairPriceSheetController::drive($r->user()), 'side' => in_array($r->query('side', $r->query('tab') === 'sell' ? 'buy' : ''), ['buy'], true) ? 'buy' : 'sell',
             'others' => Sheet::others($shop), 'older' => Sheet::olderOffers($shop)]);
     }
@@ -133,16 +133,16 @@ class RaDevicePriceSheetController extends Controller
             'market' => RaReferencePrices::enabled() ? DB::table('ra_reference_prices')->where('review_status', 'accepted')->count() : 0]);
     }
 
-    /** Saves the ready words and lets shops pick them. Words a shop already uses are never changed. */
+    /** Saves the ready words. The Detailed ones reach shops once they are approved too. Words a shop already uses are never changed. */
     public function words(Request $r)
     {
         $this->superAdmin($r);
-        $d = $r->validate(['words' => 'required|array', 'words.*.short' => 'required|string|max:1000', 'words.*.detailed' => 'required|string|max:3000']);
+        $d = $r->validate(['detailed_ok' => 'nullable|boolean', 'words' => 'required|array', 'words.*.short' => 'required|string|max:1000', 'words.*.detailed' => 'required|string|max:3000']);
         foreach (array_keys(config('ra_device_sheet.conditions')) as $key) {
             abort_unless(isset($d['words'][$key]), 422, 'Write the words for every condition.');
             $lines = array_map(fn ($t) => json_encode(array_slice(array_values(array_filter(array_map(fn ($l) => mb_substr(trim($l), 0, 500), preg_split('/\R/u', $t)), fn ($l) => $l !== '')), 0, 30)), $d['words'][$key]);
-            DB::table('ra_condition_words')->updateOrInsert(['standard' => $key], ['short' => $lines['short'], 'detailed' => $lines['detailed'], 'approved_at' => now(), 'approved_by' => $r->user()->id, 'updated_at' => now()]);
+            DB::table('ra_condition_words')->updateOrInsert(['standard' => $key], ['short' => $lines['short'], 'detailed' => $lines['detailed'], 'updated_at' => now()] + (!empty($d['detailed_ok']) ? ['approved_at' => now(), 'approved_by' => $r->user()->id] : []));
         }
-        return back()->with('message', 'Approved. Shops can now pick these words in Buy and sell prices.');
+        return back()->with('message', !empty($d['detailed_ok']) ? 'Approved. Shops can now pick the Detailed words too.' : 'Saved.');
     }
 }
