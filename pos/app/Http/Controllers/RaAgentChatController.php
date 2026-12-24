@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentShares as Shares, RaAgentStock};
+use App\Services\AgentPro\{AgentPro, AgentProSettings};
+use App\Services\RaSupportChat;
+use Illuminate\Http\{JsonResponse, Request};
+use Illuminate\Support\Facades\DB;
+
+/** The new Repair Agent chat. Shops not named in RA_AGENT_CHAT_SHOPS get "not found" and keep the window they had. */
+class RaAgentChatController extends Controller
+{
+    private function person(Request $r, bool $owner = false): User
+    {
+        $u = $r->user();
+        abort_unless(Chat::for($u), 404);
+        abort_unless(DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists(), 403);
+        abort_if($owner && $u->ra_role !== 'owner', 403, 'Only the shop owner can do this.');
+        return $u;
+    }
+
+    private function json(array $d): JsonResponse
+    {
+        return response()->json($d)->header('Cache-Control', 'no-store, private');
+    }
+
+    private function now(User $u, object $t, int $after, ?string $go = null): JsonResponse
+    {
+        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'left' => Shares::buttons($u), 'go' => $go]);
+    }
+
+    public function show(Request $r)
+    {
+        $u = $this->person($r);
+        Chat::started($u);
+        return response()->view('ra.agent.index', ['page' => 'chat', 'chats' => Chat::chats($u), 'open' => $r->integer('chat') ? (int) Chat::chat($u, $r->integer('chat'))->id : null])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function state(Request $r): JsonResponse
+    {
+        $u = $this->person($r);
+        $t = $r->integer('chat') ? Chat::chat($u, $r->integer('chat')) : null;
+        if ($t && $r->boolean('read')) app(RaSupportChat::class)->shopRead($t);
+        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'left' => Shares::buttons($u)]);
+    }
+
+    public function send(Request $r): JsonResponse
+    {
+        $u = $this->person($r);
+        $d = $r->validate(['body' => 'required|string|max:4000', 'token' => ['required', 'regex:/^[A-Za-z0-9-]{8,64}$/'], 'chat' => 'nullable|integer', 'after' => 'nullable|integer|min:0']);
+        [$t, $go] = Chat::send($u, $d['chat'] ?? null, $d['body'], $d['token']);
+        return $this->now($u, $t, (int) ($d['after'] ?? 0), $go);
+    }
+
+    /** A stock file. It is read, checked and let go: only its name and the numbers found stay in the chat. */
+    public function file(Request $r): JsonResponse
+    {
+        $u = $this->person($r);
+        $d = $r->validate(['file' => 'required|file|max:2048', 'body' => 'nullable|string|max:1500', 'token' => ['required', 'regex:/^[A-Za-z0-9-]{8,64}$/'], 'chat' => 'nullable|integer', 'after' => 'nullable|integer|min:0', 'branch_id' => 'nullable|integer'],
+            ['file.max' => 'That file is over 2 MB. Split it into smaller files.', 'file.uploaded' => 'That file is over 2 MB. Split it into smaller files.']);
+        $name = mb_strimwidth(preg_replace('/[^\P{C}]/u', '', basename((string) $r->file('file')->getClientOriginalName())), 0, 80, '…') ?: 'File';
+        [$t, $new] = Chat::say($u, $d['chat'] ?? null, trim((string) ($d['body'] ?? '')) ?: 'Check this file', $d['token'], ['type' => 'file', 'name' => $name], 'Load my stock');
+        if ($new && Chat::spend($u, $t)) RaAgentStock::check($r, $u, $t, $name);
+        return $this->now($u, $t, (int) ($d['after'] ?? 0));
+    }
+
+    public function load(Request $r, int $id): JsonResponse
+    {
+        $u = $this->person($r);
+        return $this->now($u, RaAgentStock::load($r, $u, $id), max(0, $r->integer('after')));
+    }
+
+    /** The owner's tap on a "switch this on?" card: yes, no or undo. */
+    public function decide(Request $r, int $id): JsonResponse
+    {
+        $u = $this->person($r, true);
+        abort_unless(AgentProSettings::ready(), 404);
+        $card = app(AgentPro::class)->decide($u, $id, $r->validate(['answer' => 'required|in:yes,no,undo'])['answer']);
+        return $this->json(['card' => $card, 'page' => Chat::pageOf($u, (string) ($card['name'] ?? ''))]);
+    }
+
+    public function pages(Request $r): JsonResponse
+    {
+        return $this->json(['data' => Chat::pages($this->person($r))]);
+    }
+
+    public function view(Request $r)
+    {
+        $u = $this->person($r);
+        $view = $r->validate(['view' => 'required|in:ai,classic'])['view'];
+        Chat::setView($u, $view);
+        return redirect()->route($view === 'ai' ? 'ra.agent' : 'ra.pos');
+    }
+
+    public function usage(Request $r)
+    {
+        $u = $this->person($r, true);
+        return response()->view('ra.agent.index', ['page' => 'usage', 'chats' => Chat::chats($u), 'open' => null, 'table' => Shares::table((int) $u->ra_shop_id)])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function saveUsage(Request $r): JsonResponse
+    {
+        $u = $this->person($r, true);
+        $shop = (int) $u->ra_shop_id;
+        $d = $r->validate(['share' => 'required_without:person|boolean', 'person' => 'nullable|integer'] + array_map(fn () => 'required_with:person|integer|min:0|max:100000', Shares::KINDS));
+        if (isset($d['person'])) Shares::give($shop, (int) $d['person'], array_map('intval', array_intersect_key($d, Shares::KINDS)));
+        else Shares::keep($shop, (bool) $d['share']);
+        DB::table('ra_audit_logs')->insert(['actor_id' => $u->id, 'ra_shop_id' => $shop, 'action' => 'agent.usage_shared', 'details' => json_encode($d), 'created_at' => now(), 'updated_at' => now()]);
+        return $this->json(Shares::table($shop));
+    }
+}

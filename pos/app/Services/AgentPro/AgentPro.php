@@ -149,6 +149,20 @@ final class AgentPro
         return ['I can\'t answer that one yet. I can show your sales, repairs and stock, find any POS page, change switches, and pass a request to the Repair Access team.', null, 'pos'];
     }
 
+    /** What the POS chat asks first: a switch or the shop's own figures. No outside AI is involved. @return array{0: string, 1: ?int}|null */
+    public function quick(User $u, string $body): ?array
+    {
+        $low = ' '.preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($body)).' ';
+        return $this->switchAsked($u, $low) ?? (($r = $this->figuresAsked($u, $low)) ? [$r, null] : null);
+    }
+
+    /** One of this person's own cards, as it stands now. */
+    public function ownCard(User $u, int $id): ?array
+    {
+        $a = DB::table('ra_agent_pro_actions')->where('id', $id)->where('ra_shop_id', $u->ra_shop_id)->where('user_id', $u->id)->first();
+        return $a ? $this->card($a) : null;
+    }
+
     private function waiting(User $u, int $chat): bool
     {
         return DB::table('ra_agent_pro_messages as m')->join('ra_agent_pro_actions as a', 'a.id', '=', 'm.action_id')->where('m.chat_id', $chat)
@@ -313,7 +327,7 @@ final class AgentPro
         if ($d['preview']['resumed']) $lines[] = 'This also brings back: '.$names($d['preview']['resumed']).'.';
         if ($d['on'] && !$f['effective']) $lines[] = 'It will stay paused until '.(implode(', ', $f['paused_by']) ?: 'the feature it needs').' is on.';
         return ['can_undo' => $a->status === 'done' && now()->subHours((int) config('ra_agent_pro.undo_hours'))->lessThan($a->done_at)] + $base
-            + ['title' => ($d['on'] ? 'Switch on ' : 'Switch off ').$f['name'], 'lines' => $lines];
+            + ['title' => ($d['on'] ? 'Switch on ' : 'Switch off ').$f['name'], 'lines' => $lines, 'name' => $f['name'], 'on' => $d['on']];
     }
 
     /** The owner's tap: yes, no or undo. */

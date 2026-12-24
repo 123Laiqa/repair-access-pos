@@ -1377,3 +1377,15 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Loaded with `devicemarketpreview` / `devicemarketload`; the list stays on the server. It stops if any shop's own price would change.
 - Rollback: pause both sources in Super Admin, Price sources; or `migrate:rollback` drops the two columns.
 - Checks: `RaDevicePriceSheetTest` (8) on SQLite and MariaDB; browser on the sample shop.
+
+## 24 Dec 2026: the new Repair Agent chat
+
+- Owner approved the design and asked for it on two shops only once tested. Switch: `RA_AGENT_CHAT_SHOPS` (0 by default). Every other shop keeps the support chat window it had.
+- `/pos/agent` full size (AI view) and the same chat in the corner of every page; AI / Classic switch in the header, remembered per person. Several chats per person. The support team still reads and answers in Super Admin.
+- Stock file: `RaStockFileController` does the check and the load, so the rules are the same as the Stock spreadsheets page. Nothing changes until the person taps Load; the check is kept on the server for 30 minutes, belongs to one person and works once. The file is not stored.
+- Use per person (`ra_agent_people_use`) on top of the shop's own limits. Owner page `/pos/agent/usage`. Until the owner sets numbers, employees have 20 messages a day and no voice. Employees can call Eva only with minutes the owner gave.
+- Two voice messages: minutes used up (with when they come back), and Eva not available.
+- Banners are drawn in the browser and cost nothing. Videos open the existing maker. Connect Facebook shows only when a real Facebook app is set up; until then the card says it is not open yet. Paid banners and clips are not built in.
+- Migration `2026_12_24_235000_create_ra_agent_chat`: three new tables, two empty columns on the support chat tables.
+- Checks: `RaAgentChatTest` (11) on SQLite and MariaDB; browser at 1440 and 390 wide with sample data and a pretend Google line. A real call through the new screens has not been made yet.
+- Rollback: `RA_AGENT_CHAT_SHOPS=0`, or the previous release.

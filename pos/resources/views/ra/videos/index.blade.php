@@ -151,6 +151,8 @@ dialog{border:0;border-radius:24px;padding:26px;width:min(400px,calc(100vw - 32p
   [...$('stars').children].forEach((b, i, all) => { b.onclick = async () => { all.forEach((x, k) => x.classList.toggle('on', k <= i)); try { await api('/' + id + '/stars', 'POST', {stars: i + 1}); } catch (e) { fail(e.say); } }; });
   $('more').onclick = () => { [...$('stars').children].forEach(x => x.classList.remove('on')); t && reset(); tab = 'trending'; history.pushState({n: 1}, ''); show(1); };
   show(1);
+  // A template already chosen in the Repair Agent chat opens at once.
+  { const x = D.templates.find(x => x.key === new URLSearchParams(location.search).get('template') && !x.soon); if (x) { t = x; reset(); go(2); } }
 })();
 </script>
 </body></html>

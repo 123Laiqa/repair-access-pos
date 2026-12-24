@@ -212,6 +212,10 @@
                 @endif
                 @endif
                 <div class="top-actions">
+                    @if(\App\Services\AgentChat\RaAgentChat::for(auth()->user()))
+                    <link rel="stylesheet" href="{{ asset('css/ra-agent.css') }}?v={{ filemtime(public_path('css/ra-agent.css')) }}">
+                    @include('ra.agent._views', ['ai' => false])
+                    @endif
                     @if($raPlaces['two'] && $raPlaces['act'] !== 'none')
                     @php($raFlags = \App\Support\RaShopFeatures::states((int) auth()->user()->ra_shop_id))
                     @php($raAtCounter = in_array(auth()->user()->ra_role, ['owner', 'manager', 'cashier'], true))
@@ -593,7 +597,7 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
     });
 })();
 </script>
-@auth @include('ra.support_chat._widget') @endauth
+@auth @if(\App\Services\AgentChat\RaAgentChat::for(auth()->user())) @include('ra.agent._chat', ['size' => 'corner', 'open' => null, 'chats' => []]) @else @include('ra.support_chat._widget') @endif @endauth
 @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))@include('ra.till-care._lock')@endif
 @if(config('ra_camera_scan.enabled'))
 <script src="{{ asset('js/ra-camera-scan.js') }}?v=1" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>

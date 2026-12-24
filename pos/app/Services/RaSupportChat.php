@@ -68,11 +68,11 @@ class RaSupportChat
                     'support' => 'Repair Access support',
                     default => self::agentName(),
                 };
-                return ['id' => (int) $m->id, 'sender' => $m->sender, 'label' => $label, 'body' => $m->body, 'at' => (string) $m->created_at];
+                return ['id' => (int) $m->id, 'sender' => $m->sender, 'label' => $label, 'body' => $m->body.(($f = json_decode($m->data ?? '', true)) && $f['type'] === 'file' ? "\n[File: {$f['name']}]" : ''), 'at' => (string) $m->created_at];
             })->all();
     }
 
-    private static function clean(string $body): string
+    public static function clean(string $body): string
     {
         $body = trim(preg_replace('/[^\P{C}\n\t]/u', '', str_replace("\r\n", "\n", $body)) ?? '');
         $max = (int) config('ra_support_chat.max_message_chars', 2000);

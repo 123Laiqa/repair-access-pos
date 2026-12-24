@@ -270,6 +270,7 @@ class RaController extends Controller
     public function pos(Request $request)
     {
         $this->member($request);
+        if (\App\Services\AgentChat\RaAgentChat::startsHere($request->user())) return redirect()->route('ra.agent');
         $shop = $this->shop($request);
         $branchCount = $shop->branches()->where('is_active', true)->count();
         $staffCount = $shop->staff()->where('ra_status', 'active')->count();
