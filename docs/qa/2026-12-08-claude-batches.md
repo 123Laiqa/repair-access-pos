@@ -1281,3 +1281,4 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Google's current terms allow only its paid service for apps offered to people in the UK, so this is a developer test and must not be opened to other shops on the free tier.
 - Checked with a pretend Google and a pretend microphone. The first real call to Google waits for the owner's key.
 - Rollback: `RA_AGENT_PRO_VOICE_SHOPS=0`. No database change.
+- Full suite passed before release, plus a real-browser run (word order, interruption, stop, time limit, refused key, dropped line, phone width).
