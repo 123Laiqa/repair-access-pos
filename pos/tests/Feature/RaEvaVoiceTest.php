@@ -116,6 +116,11 @@ class RaEvaVoiceTest extends TestCase
         $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'other'])->assertStatus(422);
         DB::table('ra_agent_pro_use')->update(['ptt_seconds' => 1790]);
         $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'ptt'])->assertStatus(429);
+        $l = EvaVoice::limits($this->owner->ra_shop_id);
+        $this->assertSame(['used' => 30, 'limit' => 30, 'month' => null, 'off' => true, 'back' => 'tomorrow'], $l['ptt']);
+        $this->assertFalse($l['live']['off']); // one limit never switches the other off
+        $admin = User::create(['name' => 'SA', 'email' => 'eva-lim@example.test', 'password' => 'test-password-123456', 'ra_role' => 'super_admin', 'ra_status' => 'active']);
+        $this->actingAs($admin)->get('/admin/agent-pro')->assertOk()->assertSee('Limit reached, off until tomorrow')->assertSee('Today: 0 of 30 min');
         $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertOk();
     }
 
@@ -137,6 +142,9 @@ class RaEvaVoiceTest extends TestCase
         $meters = collect(AiGuide::use($shop)['meters'])->keyBy('name');
         $this->assertSame([2, 50], [$meters['Push to talk']['used'], $meters['Push to talk']['limit']]);
         $this->assertSame([0, 100], [$meters['Live voice calls']['used'], $meters['Live voice calls']['limit']]);
+        $this->assertSame(['used' => 2, 'limit' => 10, 'month' => ['used' => 2, 'limit' => 50], 'off' => false, 'back' => 'tomorrow'], EvaVoice::limits($shop)['ptt']);
+        DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->update(['ptt_seconds' => 3000]);
+        $this->assertSame([true, 'next month'], [EvaVoice::limits($shop)['ptt']['off'], EvaVoice::limits($shop)['ptt']['back']]);
         AgentProSettings::save(['premium_ptt' => 0], $admin->id);
         $this->assertFalse(collect(AiGuide::use($shop)['meters'])->pluck('name')->contains('Push to talk'));
     }

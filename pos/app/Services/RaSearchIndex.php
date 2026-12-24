@@ -19,7 +19,7 @@ final class RaSearchIndex
     /** Super Admin labels and extra words; any other Super Admin page is named from its address. */
     private const ADMIN = [
         'ra.admin' => ['Super Admin home', 'dashboard shops create shop'],
-        'ra.admin.platform-accounts' => ['Accounts and resell', 'google sign-in client id secret picker api keys drive sheets stripe accounts platform gemini openai claude'],
+        'ra.admin.platform-accounts' => ['Accounts and resell', 'google sign-in client id secret picker api keys drive sheets stripe accounts platform gemini openai claude video makers omni flash xai grok higgsfield'],
         'ra.admin.google-drive' => ['Google Drive reports', 'google sheets drive reports'],
         'ra.admin.mailbox-settings' => ['Mailbox settings', 'email pos mailbox imap smtp'],
         'ra.admin.email-designs' => ['Email designs', 'templates customer emails'],

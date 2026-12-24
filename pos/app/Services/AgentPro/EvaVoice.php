@@ -40,6 +40,24 @@ final class EvaVoice
             - (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->value(self::MODES[$mode]));
     }
 
+    /** Used and allowed minutes for each way of talking, for the shop's page and Super Admin. */
+    public static function limits(int $shop): array
+    {
+        $tier = AgentProSettings::tier($shop);
+        $day = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->first();
+        $out = [];
+        foreach (self::MODES as $mode => $col) {
+            $plan = $tier ? (int) $tier[$mode === 'live' ? 'voice' : 'ptt'] : 0;
+            $own = $tier && ($mode === 'live' || $plan > 0);
+            $a = $own ? app(AgentPro::class)->allowance($shop, $tier) : [];
+            $most = $own ? (int) floor($plan * (int) AgentProSettings::all()['voice_day_percent'] / 100) : (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes');
+            $month = $own ? ['used' => $a[$mode === 'live' ? 'voice_used' : 'ptt_used'], 'limit' => $plan] : null;
+            $out[$mode] = ['used' => (int) ceil((int) ($day->$col ?? 0) / 60), 'limit' => $most, 'month' => $month, 'off' => self::secondsLeft($shop, $mode) < 20,
+                'back' => $month && $month['used'] >= $plan ? 'next month' : 'tomorrow'];
+        }
+        return $out;
+    }
+
     /** @return array{call: string, url: string, model: string, seconds: int, open: int} */
     public static function start(object $u, string $mode = 'live'): array
     {
