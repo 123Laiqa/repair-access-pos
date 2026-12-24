@@ -73,7 +73,8 @@ $r = Illuminate\Support\Facades\Http::withHeaders(['x-goog-api-key' => $key])->a
     'newSessionExpireTime' => now()->addMinute()->utc()->format('Y-m-d\TH:i:s\Z'), 'expireTime' => now()->addMinutes(2)->utc()->format('Y-m-d\TH:i:s\Z'), 'bidiGenerateContentSetup' => $setup]);
 echo 'one-use pass: '.($r->successful() && $r->json('name') ? 'ok' : 'REFUSED '.$r->status().' '.str_replace($key, '***', mb_substr((string) $r->json('error.message'), 0, 300)))."\n";
 $good = 0;
-$all = json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true);
+// Questions already answered well are skipped (take "answered" out to ask them again), so the shop's own allowance is not used up.
+$all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered'])));
 $began = microtime(true);
 foreach ($all as $i => $t) {
     if (microtime(true) - $began > 500) { echo 'stopped for time after '.$i." questions\n"; break; }
@@ -103,7 +104,11 @@ foreach ($all as $i => $t) {
         }
     } catch (Throwable $e) { $why = str_replace($key, '***', $e->getMessage()); }
     $w?->bye();
-    if (str_contains($why, 'quota') && !$tries++) { sleep(30); goto ask; }
+    if (str_contains($why, 'quota')) {
+        if (!$tries++) { sleep(60); goto ask; }
+        echo 'stopped at question '.($i + 1).": Google's free allowance is used up for now\n";
+        break;
+    }
     $low = str_replace('’', "'", mb_strtolower($said));
     if ($why === '') {
         if (!array_filter($t['any'], fn ($x) => str_contains($low, str_replace('’', "'", mb_strtolower($x))))) $why = 'expected words missing';
