@@ -85,6 +85,9 @@ class RaDevicePriceSheetTest extends TestCase
         $this->actingAs($owner)->get(route('ra.grid.devices', ['empty' => 1]))->assertOk()->assertSee('iPhone 13');
         $this->actingAs($owner)->get(route('ra.grid.devices', ['q' => 'iphone 12']))->assertOk()->assertSee('iPhone 12')->assertDontSee('iPhone 13');
         $this->actingAs($owner)->get(route('ra.grid.devices', ['model' => $phone, 'add' => '1TB']))->assertOk()->assertSee('1 TB')->assertDontSee('iPhone 12');
+        // The retail device form offers the same conditions and keeps what a device already has.
+        $this->product($shop, $phone, 'Excellent', 'Pink', 100);
+        $this->actingAs($owner)->get(route('ra.retail.index'))->assertOk()->assertSee('<option value="Brand new">Brand new</option>', false)->assertSee('Excellent (existing)');
         $this->actingAs($owner)->get(route('ra.grid.devices', ['tab' => 'sell']))->assertOk()->assertSee('class="ds buy"', false);
     }
 
