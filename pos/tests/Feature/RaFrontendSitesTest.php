@@ -37,6 +37,18 @@ class RaFrontendSitesTest extends TestCase
         return ['X-RA-Site' => $host, 'X-RA-Ts' => $ts, 'X-RA-Sig' => $sig, 'X-RA-Client-IP' => $ip];
     }
 
+    /** Without these the camera scanner, video maker and Repair Agent chat do nothing on a shop's own address. */
+    public function test_a_shops_own_address_gets_our_scripts_styles_and_pictures_and_nothing_else(): void
+    {
+        foreach (['/js/ra-agent.js' => 'application/javascript', '/css/ra-agent.css' => 'text/css', '/images/ra-videos/happy-customer.webp' => 'image/webp'] as $uri => $type) {
+            $r = $this->withHeaders($this->signed('GET', $uri))->get(self::ORIGIN.$uri)->assertOk();
+            $this->assertStringStartsWith($type, $r->headers->get('Content-Type'));
+            $this->assertSame(realpath(public_path($uri)), $r->baseResponse->getFile()->getRealPath());
+        }
+        foreach (['/js/missing.js', '/index.php', '/js/../index.php', '/js/..%2F..%2F.env', '/js/.htaccess', '/robots.js'] as $uri) $this->withHeaders($this->signed('GET', $uri))->get(self::ORIGIN.$uri)->assertNotFound();
+        $this->withHeaders($this->signed('GET', '/js/ra-agent.js', ['secret' => 'wrong']))->get(self::ORIGIN.'/js/ra-agent.js')->assertForbidden();
+    }
+
     public function test_signed_request_serves_the_shop_login_on_its_own_address(): void
     {
         $res = $this->withHeaders($this->signed('GET', '/login'))->get(self::ORIGIN.'/login');
