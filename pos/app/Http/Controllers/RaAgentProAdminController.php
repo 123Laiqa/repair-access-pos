@@ -24,7 +24,7 @@ final class RaAgentProAdminController extends Controller
     {
         $this->admin($r);
         $use = DB::table('ra_agent_pro_use')->where('day', '>=', now()->startOfMonth()->toDateString())->groupBy('ra_shop_id')
-            ->selectRaw('ra_shop_id, sum(messages) as messages, sum(voice_seconds) as voice, sum(ai_calls) as calls, sum(cost_micropence) as cost')->get()->keyBy('ra_shop_id');
+            ->selectRaw('ra_shop_id, sum(messages) as messages, sum(voice_seconds) as voice, sum(ptt_seconds) as ptt, sum(ai_calls) as calls, sum(cost_micropence) as cost')->get()->keyBy('ra_shop_id');
         return view('ra.admin.agent-pro', ['s' => S::all(), 'use' => $use, 'keys' => collect(S::PROVIDERS)->map(fn ($n, $p) => RaPlatformAccounts::available() && RaPlatformAccounts::get($p, 'api_key') !== null),
             'shops' => DB::table('ra_shops as s')->leftJoin('ra_agent_pro_shops as a', 'a.ra_shop_id', '=', 's.id')->where('s.status', 'approved')->orderBy('s.name')->get(['s.id', 's.name', 'a.tier']),
             'switches' => array_diff_key(RaShopFeatures::DEFINITIONS, array_flip(S::NEVER)), 'picked' => S::switches(),
@@ -36,7 +36,7 @@ final class RaAgentProAdminController extends Controller
         $u = $this->admin($r);
         $rules = ['voice_day_percent' => 'required|integer|between:1,100', 'month_cap_pounds' => 'required|numeric|between:0,1000', 'first' => ['required', Rule::in(array_keys(S::PROVIDERS))],
             'switches' => 'sometimes|array', 'switches.*' => Rule::in(array_diff(array_keys(RaShopFeatures::DEFINITIONS), S::NEVER))];
-        foreach (S::TIERS as $t => $_) $rules += ["{$t}_messages" => 'required|integer|between:0,5000', "{$t}_voice" => 'required|integer|between:0,20000', "{$t}_strong" => 'sometimes|boolean'];
+        foreach (S::TIERS as $t => $_) $rules += ["{$t}_messages" => 'required|integer|between:0,5000', "{$t}_voice" => 'required|integer|between:0,20000', "{$t}_ptt" => 'sometimes|required|integer|between:0,20000', "{$t}_strong" => 'sometimes|boolean'];
         foreach (S::PROVIDERS as $p => $_) foreach (["{$p}_", "{$p}_strong_"] as $x) $rules += ["{$p}_on" => 'sometimes|boolean', $x.'model' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._:-]+$/'], $x.'in' => 'nullable|numeric|between:0,100000', $x.'out' => 'nullable|numeric|between:0,100000'];
         $d = $r->validate($rules);
         foreach (S::TIERS as $t => $_) $d["{$t}_strong"] = (int) $r->boolean("{$t}_strong");

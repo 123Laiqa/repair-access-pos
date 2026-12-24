@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\AgentPro\EvaVoice;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 
 /** Talk to Eva. The owner of a named test shop only; every other shop gets "not found". */
@@ -20,18 +21,27 @@ class RaEvaController extends Controller
     public function show(Request $r)
     {
         $u = $this->owner($r);
-        return response()->view('ra.eva', ['ready' => EvaVoice::hasKey(), 'left' => EvaVoice::secondsLeft((int) $u->ra_shop_id)])->header('Cache-Control', 'no-store, private');
+        return response()->view('ra.eva', ['ready' => EvaVoice::hasKey(), 'left' => $this->left($u)])->header('Cache-Control', 'no-store, private');
     }
 
     public function start(Request $r)
     {
-        return response()->json(EvaVoice::start($this->owner($r)))->header('Cache-Control', 'no-store, private');
+        $u = $this->owner($r);
+        $mode = $r->validate(['mode' => ['nullable', Rule::in(array_keys(EvaVoice::MODES))]])['mode'] ?? 'live';
+        return response()->json(EvaVoice::start($u, $mode))->header('Cache-Control', 'no-store, private');
     }
 
     public function end(Request $r)
     {
         $u = $this->owner($r);
-        EvaVoice::finish($u, $r->validate(['call' => 'required|uuid'])['call']);
-        return response()->json(['left' => EvaVoice::secondsLeft((int) $u->ra_shop_id)]);
+        $d = $r->validate(['call' => 'required|uuid', 'talked' => 'nullable|integer|min:0|max:3600']);
+        EvaVoice::finish($u, $d['call'], $d['talked'] ?? null);
+        return response()->json(['left' => $this->left($u)]);
+    }
+
+    /** @return array{live: int, ptt: int} seconds left for each way of talking */
+    private function left(object $u): array
+    {
+        return ['live' => EvaVoice::secondsLeft((int) $u->ra_shop_id), 'ptt' => EvaVoice::secondsLeft((int) $u->ra_shop_id, 'ptt')];
     }
 }

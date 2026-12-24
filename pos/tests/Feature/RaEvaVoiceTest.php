@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\{RaShop, User};
+use App\Services\AgentPro\{AgentProSettings, AiGuide, EvaVoice};
 use App\Services\RaPlatformAccounts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{DB, Http};
@@ -49,7 +50,7 @@ class RaEvaVoiceTest extends TestCase
         $this->actingAs($this->other)->get('/pos/eva')->assertNotFound();
         $this->actingAs($this->other)->postJson('/pos/eva/start')->assertNotFound();
         $this->actingAs($this->owner('three', 'manager', $this->owner->ra_shop_id))->postJson('/pos/eva/start')->assertForbidden();
-        $this->actingAs($this->owner)->get('/pos/eva')->assertOk()->assertSee('30 test minutes left today')->assertDontSee($this->key);
+        $this->actingAs($this->owner)->get('/pos/eva')->assertOk()->assertSee('Push to talk')->assertSee('{"live":1800,"ptt":1800}', false)->assertDontSee($this->key);
         $labels = fn ($u) => collect($this->actingAs($u)->getJson(route('ra.find_pages'))->assertOk()->json('items'))->pluck('label');
         $this->assertTrue($labels($this->owner)->contains('Talk to Eva'));
         $this->assertFalse($labels($this->other)->contains('Talk to Eva'));
@@ -92,9 +93,52 @@ class RaEvaVoiceTest extends TestCase
         config(['ra_agent_pro.voice_shops' => $this->owner->ra_shop_id.','.$this->other->ra_shop_id]);
         $this->actingAs($this->other)->postJson('/pos/eva/end', ['call' => $call])->assertOk();
         $this->assertSame(300, $this->used());
-        $this->actingAs($this->owner)->postJson('/pos/eva/end', ['call' => $call])->assertOk()->assertJson(['left' => 1760]);
+        $this->actingAs($this->owner)->postJson('/pos/eva/end', ['call' => $call])->assertOk()->assertJson(['left' => ['live' => 1760, 'ptt' => 1800]]);
         $this->actingAs($this->owner)->postJson('/pos/eva/end', ['call' => $call])->assertOk();
         $this->assertSame(40, $this->used());
+    }
+
+    public function test_push_to_talk_has_its_own_minutes_and_lets_the_button_decide_when_you_speak(): void
+    {
+        $this->connect();
+        $this->freezeSecond();
+        $start = fn () => $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'ptt'])->assertOk()->assertJson(['seconds' => 600, 'open' => 600])->json('call');
+        $end = fn (string $call, ?int $talked) => $this->actingAs($this->owner)->postJson('/pos/eva/end', ['call' => $call, 'talked' => $talked])->assertOk()->json('left');
+        $call = $start();
+        Http::assertSent(fn ($q) => $q['bidiGenerateContentSetup']['realtimeInputConfig'] === ['automaticActivityDetection' => ['disabled' => true]]);
+        $this->travel(100)->seconds();
+        $this->assertSame(['live' => 1800, 'ptt' => 1760], $end($call, 40)); // the talking, not the waiting
+        $call = $start();
+        $this->travel(100)->seconds();
+        $this->assertSame(1735, $end($call, 0)['ptt']); // never less than a quarter of the open line
+        $this->assertSame(1135, $end($start(), null)['ptt']); // a page that says nothing gets nothing back
+        $this->assertSame(0, $this->used());
+        $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'other'])->assertStatus(422);
+        DB::table('ra_agent_pro_use')->update(['ptt_seconds' => 1790]);
+        $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'ptt'])->assertStatus(429);
+        $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertOk();
+    }
+
+    public function test_the_shops_plan_sets_both_limits_and_the_owner_sets_push_to_talk(): void
+    {
+        $this->connect();
+        $shop = $this->owner->ra_shop_id;
+        DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $shop, 'tier' => 'premium']);
+        // Premium: 100 live minutes a month, 20% in one day. Push to talk is not in the plan yet, so the test limit applies.
+        $this->assertSame([1200, 1800], [EvaVoice::secondsLeft($shop), EvaVoice::secondsLeft($shop, 'ptt')]);
+        $admin = User::create(['name' => 'SA', 'email' => 'eva-sa@example.test', 'password' => 'test-password-123456', 'ra_role' => 'super_admin', 'ra_status' => 'active']);
+        $this->actingAs($admin)->get('/admin/agent-pro')->assertOk()->assertSee('Push to talk minutes a month')->assertSee('name="premium_ptt" value="0"', false);
+        $form = array_diff_key(AgentProSettings::defaults(), ['switches' => 1]) + ['month_cap_pounds' => 50];
+        foreach ($form as $k => $v) if (str_ends_with($k, '_in') || str_ends_with($k, '_out')) $form[$k] = null;
+        $this->actingAs($admin)->post('/admin/agent-pro', ['premium_ptt' => 50] + $form)->assertSessionHasNoErrors();
+        $this->assertSame(600, EvaVoice::secondsLeft($shop, 'ptt'));
+        $this->assertSame(100, AgentProSettings::tier($shop)['voice']);
+        DB::table('ra_agent_pro_use')->insert(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'ptt_seconds' => 120]);
+        $meters = collect(AiGuide::use($shop)['meters'])->keyBy('name');
+        $this->assertSame([2, 50], [$meters['Push to talk']['used'], $meters['Push to talk']['limit']]);
+        $this->assertSame([0, 100], [$meters['Live voice calls']['used'], $meters['Live voice calls']['limit']]);
+        AgentProSettings::save(['premium_ptt' => 0], $admin->id);
+        $this->assertFalse(collect(AiGuide::use($shop)['meters'])->pluck('name')->contains('Push to talk'));
     }
 
     public function test_the_day_limit_stops_calls_and_a_refused_key_costs_nothing(): void

@@ -11,7 +11,10 @@ return [
     'voice_model' => 'gemini-live-1',
     'voice_name' => 'Kore',
     'voice_call_seconds' => 300,
-    'voice_day_minutes' => 30,
+    'voice_day_minutes' => 30, // for a test shop without a plan
+    'ptt_press_seconds' => 60,
+    'ptt_talk_seconds' => 600, // one connection stays open this long at most
+    'ptt_day_minutes' => 30, // for a test shop whose plan has no push to talk yet
     'undo_hours' => 24,
     'proposal_minutes' => 15,
 ];

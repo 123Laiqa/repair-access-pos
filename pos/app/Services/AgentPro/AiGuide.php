@@ -89,9 +89,11 @@ final class AiGuide
             // Past its limits the assistant still answers from the POS itself, so say so.
             $add('Text', min($a['messages_used'], $a['messages_a_day']), $a['messages_a_day'], 'messages', 'today',
                 $paused ? 'AI answers are paused until next month. Answers from your own POS still work.' : ($a['messages_used'] >= $a['messages_a_day'] ? 'Answers from your own POS still work.' : null));
-            $day = (int) floor($a['voice_seconds_left'] / 60);
-            $add('Voice', $a['voice_used'], $a['voice_a_month'], 'minutes', 'this month',
-                $a['voice_used'] < $a['voice_a_month'] && $day < $a['voice_a_month'] - $a['voice_used'] ? "You can use up to $day more ".($day === 1 ? 'minute' : 'minutes').' today.' : null);
+            foreach (['voice' => $a['ptt_a_month'] > 0 ? 'Live voice calls' : 'Voice', 'ptt' => 'Push to talk'] as $k => $name) {
+                if ($k === 'ptt' && $a['ptt_a_month'] < 1) continue;
+                [$used, $most, $day] = [$a["{$k}_used"], $a["{$k}_a_month"], (int) floor($a["{$k}_seconds_left"] / 60)];
+                $add($name, $used, $most, 'minutes', 'this month', $used < $most && $day < $most - $used ? "You can use up to $day more ".($day === 1 ? 'minute' : 'minutes').' today.' : null);
+            }
         }
         $services = RaResell::shopFacing() ? RaResell::forShop($shop) : [];
         foreach (['claude' => 'Claude tasks', 'chatgpt' => 'ChatGPT tasks', 'banners' => 'Banner designs'] as $k => $n)

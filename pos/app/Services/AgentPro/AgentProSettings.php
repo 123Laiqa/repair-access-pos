@@ -23,6 +23,7 @@ final class AgentProSettings
         foreach (['lite' => [20, 10, 0], 'standard' => [50, 30, 0], 'premium' => [100, 100, 1], 'pro' => [150, 1200, 1], 'pro_plus' => [300, 3000, 1]] as $t => [$m, $v, $s]) {
             $d["{$t}_messages"] = $m;
             $d["{$t}_voice"] = $v;
+            $d["{$t}_ptt"] = 0; // push to talk minutes a month: off until the owner sets a number
             $d["{$t}_strong"] = $s;
         }
         return $d + [
@@ -59,7 +60,7 @@ final class AgentProSettings
         $t = DB::table('ra_agent_pro_shops')->where('ra_shop_id', $shop)->value('tier');
         if (!isset(self::TIERS[$t])) return null;
         $s = self::all();
-        return ['key' => $t, 'name' => self::TIERS[$t], 'messages' => (int) $s["{$t}_messages"], 'voice' => (int) $s["{$t}_voice"], 'strong' => (bool) $s["{$t}_strong"]];
+        return ['key' => $t, 'name' => self::TIERS[$t], 'messages' => (int) $s["{$t}_messages"], 'voice' => (int) $s["{$t}_voice"], 'ptt' => (int) $s["{$t}_ptt"], 'strong' => (bool) $s["{$t}_strong"]];
     }
 
     /** @return string[] switches the agent may offer to change */
