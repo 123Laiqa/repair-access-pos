@@ -94,6 +94,10 @@ foreach ($list as $i => $r) if (!isset($seen[$i]) && !isset($miss[$r['brand'].' 
 arsort($rest);
 echo 'model matched, but neither shop has that repair as its own row: '.array_sum($rest)."\n  ".implode('; ', array_map(fn ($k, $n) => "$k ($n)", array_keys($rest), $rest))."\n";
 if (!$apply) {
+    $names = [];
+    foreach (SHOPS as $shop) foreach (Sheet::rows($shop, $models[$shop]) as $id => $rows) foreach ($rows as $x) { $n = &$names[$x['repair'].' ['.($x['kind'] ?? '-').']']; $n[0] = ($n[0] ?? 0) + 1; $n[1] = ($n[1] ?? 0) + ($x['market'] ? 1 : 0); unset($n); }
+    arsort($names);
+    echo 'repair names on the sheets, rows and how many got a market price: '.implode('; ', array_map(fn ($k, $n) => "$k $n[0]/$n[1]", array_keys($names), $names))."\n";
     $many = [];
     foreach (SHOPS as $shop) foreach (Sheet::rows($shop, $models[$shop]) as $id => $rows) foreach (collect($rows)->whereNotNull('kind')->whereNull('market')->groupBy('kind') as $k => $some) if (count($some) > 1) $many[$k.': '.$some->pluck('repair')->unique()->sort()->implode(' + ')] = ($many[$k.': '.$some->pluck('repair')->unique()->sort()->implode(' + ')] ?? 0) + 1;
     arsort($many);
