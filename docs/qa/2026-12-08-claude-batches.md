@@ -1295,3 +1295,10 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 
 - The owner asked to test on the live POS. The release tool now also accepts the test shop plus Phone Labs for `RA_AGENT_PRO_VOICE_SHOPS`; every other value is still refused. No app change.
 - The remaining shops wait for a paid Google key, because Google's terms ask for its paid service for apps offered to people in the UK. Rollback: set the switch back to the test shop only.
+
+## 24 Dec 2026: Eva's limits on her page, and the video makers in Super Admin
+
+- `/pos/eva` shows both limits: minutes used today of the day's limit, and of the month when the shop has a plan. At its limit, that way of talking switches off for that shop until tomorrow (or next month) and the other keeps working. Super Admin, Repair Agent Pro, shows the same for each shop with Eva on.
+- Super Admin, Accounts and resell: a Video makers group with three key slots (Google Gemini Omni Flash, xAI Grok, Higgsfield) and a price and monthly cap for each under Resell to shops. Google's video key is separate from Eva's.
+- The two new makers can't be switched on: no shop screen or provider code exists for them yet. No provider was called and nothing was spent. xAI's price and resale terms were not checked at source (its site is blocked from here).
+- No migration. Rollback: previous release.

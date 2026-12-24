@@ -2,7 +2,7 @@
 @section('title', 'Talk to Eva')
 @section('topbar', 'Talk to Eva')
 @section('content')
-<style>.eva{max-width:640px;margin:0 auto;text-align:center}.eva h1{margin-bottom:4px}.eva #eva-go{min-width:220px;min-height:56px;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.eva #eva-go.held{background:#0b3f86;color:#fff}.eva-how{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;margin:16px 0 0;border:0;border-radius:12px;background:#e8eef9}.eva-how label{position:relative;cursor:pointer;margin:0}.eva-how input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.eva-how span{display:block;padding:11px 18px;border-radius:9px;font-weight:600;color:#1f3b73}.eva-how input:checked+span{background:#fff;box-shadow:0 1px 3px #0b1f4433}.eva-how input:focus-visible+span{outline:3px solid #0b6bd3}.eva-face{width:112px;height:112px;border-radius:50%;margin:20px auto;display:grid;place-items:center;background:#e8eef9;color:#1f3b73;transition:box-shadow .15s}
+<style>.eva{max-width:640px;margin:0 auto;text-align:center}.eva h1{margin-bottom:4px}.eva #eva-go{min-width:220px;min-height:56px;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.eva #eva-go.held{background:#0b3f86;color:#fff}.eva-limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:18px 0 0;text-align:left}.eva-limits>div{border:1px solid #dce5f4;border-radius:12px;padding:12px 14px}.eva-limits b,.eva-limits span{display:block}.eva-limits progress{width:100%;height:8px;margin:8px 0 4px;accent-color:#0b6bd3}.eva-limits .off span{color:#a11a1a;font-weight:600}.eva-how{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;margin:16px 0 0;border:0;border-radius:12px;background:#e8eef9}.eva-how label{position:relative;cursor:pointer;margin:0}.eva-how input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.eva-how span{display:block;padding:11px 18px;border-radius:9px;font-weight:600;color:#1f3b73}.eva-how input:checked+span{background:#fff;box-shadow:0 1px 3px #0b1f4433}.eva-how input:focus-visible+span{outline:3px solid #0b6bd3}.eva-face{width:112px;height:112px;border-radius:50%;margin:20px auto;display:grid;place-items:center;background:#e8eef9;color:#1f3b73;transition:box-shadow .15s}
 .eva-face svg{width:48px;height:48px}.eva-face.hear{box-shadow:0 0 0 8px #d7e3f8}.eva-face.talk{box-shadow:0 0 0 14px #b9cff3}#eva-words{text-align:left;margin-top:20px;max-height:340px;overflow:auto}#eva-words p{margin:0 0 10px;overflow-wrap:anywhere}#eva-err{color:#a11d1d}@media (prefers-reduced-motion:reduce){.eva-face{transition:none}}</style>
 <div class="card eva"><h1>Talk to Eva</h1><p class="muted">Voice test. Use made-up examples only: no real customer names, numbers or devices.</p>
 @if($ready)
@@ -14,6 +14,7 @@
 <p id="eva-state" role="status"><b>Ready when you are.</b></p>
 <p><button class="btn" id="eva-go" type="button">Start call</button></p>
 <p class="muted" id="eva-left"></p>
+<div class="eva-limits" id="eva-limits" aria-label="This shop's limits"></div>
 @else
 <p><b>Eva isn't connected yet.</b></p><p>In Super Admin, open Accounts and resell, then save your key under Google Gemini API.</p>
 @endif
@@ -25,10 +26,18 @@
 (() => {
 const $ = id => document.getElementById(id), go = $('eva-go'), face = $('eva-face'), START = @json(route('ra.eva.start')), END = @json(route('ra.eva.end')), CSRF = @json(csrf_token());
 const PRESS = {{ (int) config('ra_agent_pro.ptt_press_seconds') }}, IDLE = 60;
-let run = null, left = @json($left), mode = 'live', held = false;
+let run = null, left = @json($left), limits = @json($limits), mode = 'live', held = false;
 const state = t => { $('eva-state').firstElementChild.textContent = t; };
 const fail = t => { $('eva-err').textContent = t; $('eva-err').hidden = !t; };
 const post = (url, body, keep) => fetch(url, {method: 'POST', keepalive: !!keep, credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF}, body: JSON.stringify(body)});
+function meters() {
+  $('eva-limits').replaceChildren(...[['ptt', 'Push to talk'], ['live', 'Live voice call']].map(([k, name]) => {
+    const l = limits[k], box = document.createElement('div'), b = document.createElement('b'), p = document.createElement('progress'), s = document.createElement('span');
+    b.textContent = name; p.max = Math.max(1, l.limit); p.value = l.used; p.setAttribute('aria-label', name + ' minutes used today'); box.classList.toggle('off', l.off);
+    s.textContent = l.off ? (l.limit ? 'Limit reached. Off until ' + l.back + '.' : 'Not in this plan.') : l.used + ' of ' + l.limit + ' minutes used today';
+    box.append(b, p, s); if (l.month) { const m = document.createElement('span'); m.className = 'tiny muted'; m.textContent = l.month.used + ' of ' + l.month.limit + ' this month'; box.append(m); } return box;
+  }));
+}
 function idle(text) {
   const n = left[mode]; go.disabled = n < 20; go.classList.remove('held'); go.textContent = mode === 'ptt' ? 'Hold to talk' : 'Start call';
   $('eva-left').textContent = n < 20 ? 'No ' + (mode === 'ptt' ? 'push to talk' : 'live call') + ' minutes left for now.' : Math.floor(n / 60) + (mode === 'ptt' ? ' push to talk' : ' live call') + ' minutes left today.';
@@ -59,7 +68,7 @@ async function stop(r, why, bad) {
   if (r.over) return; if (r.held) r.talked += (performance.now() - r.held) / 1000; r.held = 0; r.over = true; if (run === r) run = null;
   clearInterval(r.clock); quiet(r); r.mic && r.mic.getTracks().forEach(t => t.stop()); r.node && (r.node.port.onmessage = null); r.ws && r.ws.readyState < 2 && r.ws.close(1000); r.ctx && r.ctx.close().catch(() => {});
   face.classList.remove('hear', 'talk'); idle(why || 'Call ended.'); fail(bad || '');
-  if (r.call) try { const j = await (await post(END, {call: r.call, talked: r.ptt ? Math.ceil(r.talked) : null}, true)).json(); if (j.left) { left = j.left; if (!run) idle($('eva-state').textContent); } } catch (e) {}
+  if (r.call) try { const j = await (await post(END, {call: r.call, talked: r.ptt ? Math.ceil(r.talked) : null}, true)).json(); if (j.left) { left = j.left; if (j.limits) { limits = j.limits; meters(); } if (!run) idle($('eva-state').textContent); } } catch (e) {}
 }
 // Sent at once when connected; while still connecting it waits its turn, so the first words are not lost.
 function send(r, input) { const t = JSON.stringify({realtimeInput: input}); r.ready ? r.ws.readyState === 1 && r.ws.send(t) : r.wait.push(t); }
@@ -133,7 +142,7 @@ go.addEventListener('keydown', e => { if (mode === 'ptt' && (e.key === ' ' || e.
 go.addEventListener('keyup', e => { if (mode === 'ptt' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); release(); } });
 document.querySelectorAll('[name=eva-mode]').forEach(i => { if (i.checked) mode = i.value; i.addEventListener('change', () => { mode = i.value; held = false; fail(''); run ? stop(run, mode === 'ptt' ? 'Hold the button while you speak, then let go.' : 'Ready when you are.') : idle(); }); });
 addEventListener('pagehide', () => run && stop(run));
-idle();
+meters(); idle();
 })();
 </script>
 @endif

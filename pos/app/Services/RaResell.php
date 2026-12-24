@@ -19,7 +19,9 @@ final class RaResell
         'whatsapp' => ['name' => 'WhatsApp messages', 'unit' => 'template message', 'account' => 'meta', 'note' => 'Sent from the shop\'s own WhatsApp number. Meta charges per template message.'],
         'claude' => ['name' => 'Claude AI agent', 'unit' => 'task', 'account' => 'anthropic', 'note' => 'Chats go to Anthropic; the privacy page and chat say so.'],
         'chatgpt' => ['name' => 'ChatGPT AI agent', 'unit' => 'task', 'account' => 'openai', 'note' => 'Chats go to OpenAI; the privacy page and chat say so.'],
-        'video' => ['name' => 'Promo videos', 'unit' => 'video', 'account' => 'higgsfield', 'needs_terms' => true,
+        'video_google' => ['name' => 'Everyday videos (Google Gemini Omni Flash)', 'unit' => 'video', 'account' => 'gemini_video', 'building' => true, 'note' => 'Google charges by the second. Set a price that covers a 15 second video.'],
+        'video_grok' => ['name' => 'Low-cost videos (xAI Grok)', 'unit' => 'video', 'account' => 'xai', 'building' => true, 'needs_terms' => true, 'note' => 'xAI charges by the second, more for sharper video.'],
+        'video' => ['name' => 'Best quality videos (Higgsfield)', 'unit' => 'video', 'account' => 'higgsfield', 'needs_terms' => true,
             'note' => 'A "make a promo video" button with templates, not raw access. Needs Higgsfield\'s written OK before it can be switched on.'],
         'banners' => ['name' => 'Banner designs', 'unit' => 'design', 'account' => 'image_ai', 'note' => 'Banners from templates with the shop\'s logo.'],
         'imagekit' => ['name' => 'Image storage', 'unit' => 'GB', 'account' => 'imagekit', 'note' => 'Product photos on ImageKit.'],
@@ -51,6 +53,9 @@ final class RaResell
     public static function saveService(string $service, array $data, int $actor): void
     {
         abort_unless(isset(self::SERVICES[$service]), 404);
+        if (!empty($data['enabled']) && !empty(self::SERVICES[$service]['building'])) {
+            throw ValidationException::withMessages(['enabled' => 'The shop screen for this video maker is not built yet. Save the price with the switch off.']);
+        }
         $needsTerms = self::SERVICES[$service]['needs_terms'] ?? false;
         $terms = (bool) ($data['terms_confirmed'] ?? false);
         if (!empty($data['enabled']) && $needsTerms && !$terms) {

@@ -21,7 +21,7 @@ class RaEvaController extends Controller
     public function show(Request $r)
     {
         $u = $this->owner($r);
-        return response()->view('ra.eva', ['ready' => EvaVoice::hasKey(), 'left' => $this->left($u)])->header('Cache-Control', 'no-store, private');
+        return response()->view('ra.eva', ['ready' => EvaVoice::hasKey(), 'left' => $this->left($u), 'limits' => EvaVoice::limits((int) $u->ra_shop_id)])->header('Cache-Control', 'no-store, private');
     }
 
     public function start(Request $r)
@@ -36,7 +36,7 @@ class RaEvaController extends Controller
         $u = $this->owner($r);
         $d = $r->validate(['call' => 'required|uuid', 'talked' => 'nullable|integer|min:0|max:3600']);
         EvaVoice::finish($u, $d['call'], $d['talked'] ?? null);
-        return response()->json(['left' => $this->left($u)]);
+        return response()->json(['left' => $this->left($u), 'limits' => EvaVoice::limits((int) $u->ra_shop_id)]);
     }
 
     /** @return array{live: int, ptt: int} seconds left for each way of talking */

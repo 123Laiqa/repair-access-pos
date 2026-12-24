@@ -37,7 +37,8 @@ final class RaPlatformAccountsController extends Controller
         $owners = collect(RaIntegrationOwners::names())->map(fn ($group, $name) => ['name' => $name, 'group' => $group,
             'owner' => RaIntegrationOwners::owner($name, $overrides)]);
         return response()->view('ra.admin.platform-accounts', ['priority' => array_filter($slots, fn ($s) => $s['priority'] < 20),
-            'others' => array_filter($slots, fn ($s) => $s['priority'] >= 20), 'resell' => RaResell::settings(), 'usage' => RaResell::usage(),
+            'video' => array_filter($slots, fn ($s) => ($s['group'] ?? '') === 'video'),
+            'others' => array_filter($slots, fn ($s) => $s['priority'] >= 20 && empty($s['group'])), 'resell' => RaResell::settings(), 'usage' => RaResell::usage(),
             'owners' => $owners, 'resellOn' => (bool) config('ra_platform_accounts.resell_enabled')])->header('Cache-Control', 'no-store, private');
     }
 

@@ -21,10 +21,11 @@
 @foreach($shops as $s1)
 @php
     $x = $use->get($s1->id);
+    $eva = \App\Services\AgentPro\EvaVoice::on((int) $s1->id) ? \App\Services\AgentPro\EvaVoice::limits((int) $s1->id) : null;
 @endphp
 <tr><td>{{ $s1->name }}</td><td><form method="POST" action="{{ route('ra.admin.agent-pro.shop') }}" style="display:flex;gap:8px">@csrf<input type="hidden" name="shop" value="{{ $s1->id }}">
 <select name="tier" aria-label="Plan for {{ $s1->name }}"><option value="">Off</option>@foreach($S::TIERS as $k => $n)<option value="{{ $k }}" @selected($s1->tier === $k)>{{ $n }}</option>@endforeach</select><button class="btn light">Save</button></form></td>
-<td>{{ $x->messages ?? 0 }}</td><td>{{ (int) ceil(($x->voice ?? 0) / 60) }} min</td><td>{{ (int) ceil(($x->ptt ?? 0) / 60) }} min</td><td>£{{ number_format(($x->cost ?? 0) / 100000000, 2) }}</td></tr>
+<td>{{ $x->messages ?? 0 }}</td>@foreach(['live' => $x->voice ?? 0, 'ptt' => $x->ptt ?? 0] as $mode => $sec)<td>{{ (int) ceil($sec / 60) }} min @if($eva)<div class="tiny">{{ $eva[$mode]['off'] ? 'Limit reached, off until '.$eva[$mode]['back'] : 'Today: '.$eva[$mode]['used'].' of '.$eva[$mode]['limit'].' min' }}</div>@endif</td>@endforeach<td>£{{ number_format(($x->cost ?? 0) / 100000000, 2) }}</td></tr>
 @endforeach
 </tbody></table></div></div>
 

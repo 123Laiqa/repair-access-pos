@@ -130,6 +130,23 @@ class RaPlatformAccountsTest extends TestCase
             ->assertSessionHasNoErrors();
     }
 
+    public function test_three_video_makers_have_their_own_key_and_price_and_the_new_ones_stay_off(): void
+    {
+        $this->actingAs($this->admin)->get('/admin/platform-accounts')->assertOk()->assertSeeInOrder(['Video makers', 'Google Gemini Omni Flash (video)', 'xAI Grok (video)', 'Higgsfield (best quality video)', 'Other accounts'])->assertSee('shop screen not built yet');
+        foreach (['video_google' => 'gemini_video', 'video_grok' => 'xai'] as $service => $slot) {
+            $secret = 'test-secret-'.$slot;
+            $this->actingAs($this->admin)->post("/admin/platform-accounts/$slot", ['api_key' => $secret])->assertSessionHasNoErrors();
+            $this->assertSame($secret, RaPlatformAccounts::get($slot, 'api_key'));
+            $this->assertStringNotContainsString($secret, json_encode(DB::table('ra_platform_accounts')->get()));
+            $this->actingAs($this->admin)->get('/admin/platform-accounts')->assertDontSee($secret);
+            $this->actingAs($this->admin)->post("/admin/platform-accounts/services/$service", ['price' => '2.50', 'default_cap' => 5])->assertSessionHasNoErrors();
+            $this->actingAs($this->admin)->post("/admin/platform-accounts/services/$service", ['price' => '2.50', 'default_cap' => 5, 'enabled' => 1, 'terms_confirmed' => 1])->assertSessionHasErrors('enabled');
+            $this->assertSame([250, 0], [(int) DB::table('ra_resell_services')->where('service', $service)->value('price_pence'), (int) DB::table('ra_resell_services')->where('service', $service)->value('enabled')]);
+            $this->assertArrayNotHasKey($service, RaResell::forShop($this->shop->id));
+        }
+        $this->assertNull(RaPlatformAccounts::get('gemini', 'api_key')); // Eva's key is a different one
+    }
+
     public function test_other_shops_usage_is_separate(): void
     {
         $this->offerSms(3);

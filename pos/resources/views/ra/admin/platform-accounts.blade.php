@@ -8,8 +8,9 @@
 @if(session('status'))<div class="alert success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="alert error">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 
-@foreach(['Priority accounts' => $priority, 'Other accounts (run through Repair Access)' => $others] as $title => $slots)
+@foreach(['Priority accounts' => $priority, 'Video makers' => $video, 'Other accounts (run through Repair Access)' => $others] as $title => $slots)
 <h2>{{ $title }}</h2>
+@if($title === 'Video makers')<p class="sub">Saving a key here switches nothing on and spends nothing. Set your price for each one under Resell to shops, further down.</p>@endif
 @foreach($slots as $s)
 <details class="card" @if(!$s['configured'] && $s['priority'] < 20) open @endif>
 <summary><strong>{{ $s['name'] }}</strong> · <span class="badge {{ $s['configured'] ? 'ok' : '' }}">{{ $s['configured'] ? 'Saved' : 'Not set up' }}</span>@if($s['updated_at']) <span class="tiny">updated {{ \Carbon\Carbon::parse($s['updated_at'])->format('j M Y H:i') }}</span>@endif</summary>
@@ -48,7 +49,7 @@
 <td>{!! $s['account_ready'] ? '<span class="badge ok">Keys saved</span>' : '<span class="badge">Keys needed</span>' !!}</td>
 <td><input name="price" inputmode="decimal" pattern="[0-9]{1,6}(\.[0-9]{1,2})?" value="{{ number_format($s['price_pence'] / 100, 2, '.', '') }}" style="max-width:110px"></td>
 <td><input name="default_cap" type="number" min="0" value="{{ $s['default_cap'] }}" style="max-width:110px"></td>
-<td><input type="checkbox" name="enabled" value="1" @checked($s['enabled']) aria-label="Offer {{ $s['name'] }} to shops"></td>
+<td>@if(!empty($s['building']))<span class="tiny">Off: shop screen not built yet</span>@else<input type="checkbox" name="enabled" value="1" @checked($s['enabled']) aria-label="Offer {{ $s['name'] }} to shops">@endif</td>
 <td><button class="btn soft small" type="submit">Save</button></td>
 </form></tr>
 @endforeach
