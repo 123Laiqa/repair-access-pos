@@ -16,6 +16,9 @@ Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/grids')->group(functi
     Route::post('/devices/price', [\App\Http\Controllers\RaDevicePriceSheetController::class, 'price'])->name('ra.grid.devices.price');
     Route::post('/devices/fill', [\App\Http\Controllers\RaDevicePriceSheetController::class, 'fill'])->name('ra.grid.devices.fill');
     Route::post('/devices/conditions', [\App\Http\Controllers\RaDevicePriceSheetController::class, 'conditions'])->name('ra.grid.devices.conditions');
+    // Accessory prices (24 Dec 2026). 404 for a shop not named in RA_ACCESSORY_PRICE_SHEET_SHOPS.
+    Route::get('/accessories', [\App\Http\Controllers\RaAccessoryPriceSheetController::class, 'sheet'])->name('ra.grid.accessories');
+    Route::post('/accessories/price', [\App\Http\Controllers\RaAccessoryPriceSheetController::class, 'price'])->name('ra.grid.accessories.price');
     Route::post('/devices/cell', [G::class, 'deviceCell'])->name('ra.grid.devices.cell');
 });
 

@@ -1359,3 +1359,11 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Google Drive: a "Buy and sell prices" file in the shop's own folder, both directions, same checks as the other sheets. Rows deleted there come back; nothing is removed from the POS.
 - Migration `2026_12_24_210000_add_standard_device_conditions` (one empty column, one new table). Tests: `RaDevicePriceSheetTest` 6 on SQLite and MariaDB, one new `RaGoogleDriveTest` against a pretend Google; browser checks on a computer and phone size with sample data.
 - Rollback: `RA_DEVICE_PRICE_SHEET_SHOPS=0`, or the previous release.
+
+## 24 Dec 2026: repair market prices loaded; accessory price sheet built, switched off
+
+- **Buy and sell sheet**: live (PR 327), `RA_DEVICE_PRICE_SHEET_SHOPS=all`. Rollback: set it to 0.
+- **Repair market prices** (owner approved for Phone Labs and the test shop): `marketpreview` / `marketload` server actions. 920 repairs read, 1,423 table rows, 447 repairs show on 450 Phone Labs rows (142 models). 87 listed models are not in either shop's catalogue (200 repairs); 273 repairs have no row of their own, 71 of them screens on models with several screen grades, which stay blank rather than guessed. Shops' own prices compared before and after: unchanged. The test shop has one made-up model, so nothing matches there. Rollback: empty `ra_market_repair_prices`.
+- **Accessory prices** (`/pos/grids/accessories`): built from the owner's picture, off everywhere (`RA_ACCESSORY_PRICE_SHEET_SHOPS=0`), go-live not approved. A price is the product's own price; a usual accessory becomes a product, with no stock and not on the website, when first priced. No market prices loaded. No separate Google Drive file: the Drive stock sheet already carries accessory prices for stocked products.
+- A charging port clean no longer counts as a charging port repair on the repair sheet.
+- Checks: `RaAccessoryPriceSheetTest` (4), browser at 1440 and 390 wide with made-up data.

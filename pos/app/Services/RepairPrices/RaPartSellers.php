@@ -24,7 +24,7 @@ final class RaPartSellers
         return $out;
     }
 
-    private static function links(int $shop): Collection
+    public static function links(int $shop): Collection
     {
         if (!RaTradeBuying::enabled()) return collect();
         return RaTradeInvites::links($shop)->filter(fn ($l) => RaTradeInvites::isTrader((int) $l->trader_shop_id) && RaTradeBuying::available($l))->values();
