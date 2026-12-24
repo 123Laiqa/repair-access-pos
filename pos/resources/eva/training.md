@@ -68,7 +68,7 @@
 - One row for each model, memory size and condition. Type a price and press Enter; it saves by itself.
 - The Buy price covers all colours. Click "All colours" to give one colour its own price; empty it and that colour follows the shared price again.
 - Five conditions at most: Brand new, As new, Very good, Good, Faulty. The owner clicks "Edit conditions" to switch one off, rename it or change the words customers read. Prices are kept when one is switched off.
-- Low, Medium and High are market prices. A dash means none are loaded.
+- Low, Medium and High are market prices, shown as a guide. A dash means there is none for that row. They never change the shop's own prices.
 - Prices under a shop's older grades are not on this sheet. They stay in Sell To Us and Retail devices.
 - If Buy and sell prices is not in the page list, this shop still sees the older price page.
 

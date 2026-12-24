@@ -62,12 +62,12 @@ final class RaDevicePriceSheet
         return $out;
     }
 
-    /** The ready words, once a Super Admin has approved them; [] until then. */
+    /** The ready words. The owner approved the Short ones on 24 Dec 2026; the Detailed ones are [] until a Super Admin approves them. */
     public static function words(): array
     {
-        $out = [];
-        foreach (DB::table('ra_condition_words')->whereNotNull('approved_at')->get() as $w)
-            $out[$w->standard] = ['short' => json_decode($w->short, true) ?: [], 'detailed' => json_decode($w->detailed, true) ?: []];
+        $out = array_map(fn ($c) => ['short' => $c['short'], 'detailed' => []], config('ra_device_sheet.conditions'));
+        foreach (DB::table('ra_condition_words')->get() as $w) if (isset($out[$w->standard]))
+            $out[$w->standard] = ['short' => json_decode($w->short, true) ?: [], 'detailed' => $w->approved_at ? (json_decode($w->detailed, true) ?: []) : []];
         return $out;
     }
 
@@ -231,9 +231,17 @@ final class RaDevicePriceSheet
                     if ($p->price && $p->price !== $all) $own[$name] ??= $p->price;
                 }
                 $out[$m->id][] = ['size' => $size, 'key' => $key, 'condition' => $c['name'], 'sell' => $sell[$m->id][$size][$key] ?? null, 'buy' => $all, 'colours' => $own, 'ids' => $pid,
-                    'market' => $refs[$m->id][$size][$key] ?? ['sell' => null, 'buy' => null]];
+                    'market' => self::marketFor($refs[$m->id] ?? [], $size, $key)];
             }
         }
+        return $out;
+    }
+
+    /** This memory size's prices. Where a source gives one price for the whole model, as for a faulty phone, that one. */
+    private static function marketFor(array $refs, int $size, string $key): array
+    {
+        $out = ['sell' => null, 'buy' => null];
+        foreach ([$refs[0][$key] ?? [], $refs[$size][$key] ?? []] as $some) foreach (['sell', 'buy'] as $s) if ($some[$s] ?? null) { $out[$s] = $some[$s]; $out['fill'][$s] = $some['fill'][$s]; }
         return $out;
     }
 
@@ -264,11 +272,11 @@ final class RaDevicePriceSheet
         $sources = DB::table('ra_reference_sources')->where('status', 'approved')->get()->filter(fn ($s) => RaReferencePrices::canUse($s, 'show'))->keyBy('id');
         if ($sources->isEmpty()) return [];
         $want = [];
-        foreach ($models as $m) $want[mb_strtolower($m->brand)."\0".Models::modelKey($m->brand, $m->model)][] = $m->id;
+        foreach ($models as $m) $want[mb_strtolower($m->brand)."\0".RaModelSpelling::key($m->brand, $m->model)][] = $m->id;
         $master = [];
         foreach (app(RaReferencePrices::class)->models() as $id => $x) {
             $b = Models::brand((string) $x['brand'], $x['name']);
-            if ($hit = $want[mb_strtolower($b)."\0".Models::modelKey($b, $x['name'])] ?? null) $master[$id] = $hit;
+            if ($hit = $want[mb_strtolower($b)."\0".RaModelSpelling::key($b, $x['name'])] ?? null) $master[$id] = $hit;
         }
         $keys = [];
         foreach (config('ra_device_sheet.conditions') as $key => $c) $keys[self::fold($c['name'])] = $key;
@@ -286,7 +294,7 @@ final class RaDevicePriceSheet
                 $p = array_map(fn ($r) => (int) $r->price_pence, array_values($rows));
                 sort($p);
                 $n = count($p);
-                $cell[$side] = [$p[0], $n % 2 ? $p[intdiv($n, 2)] : (int) (round(($p[$n / 2 - 1] + $p[$n / 2]) / 200) * 100), $p[$n - 1]];
+                $cell[$side] = [min(array_map(fn ($r) => (int) ($r->low_pence ?? $r->price_pence), $rows)), $n % 2 ? $p[intdiv($n, 2)] : (int) (round(($p[$n / 2 - 1] + $p[$n / 2]) / 200) * 100), max(array_map(fn ($r) => (int) ($r->high_pence ?? $r->price_pence), $rows))];
                 $cell['fill'][$side] = !array_filter($rows, fn ($r) => RaReferencePrices::stale($r) || !RaReferencePrices::canUse($sources[$r->source_id], 'apply'));
             }
             foreach ($master[$id] as $mine) $out[$mine][$size][$key] = $cell;

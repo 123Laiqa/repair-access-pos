@@ -2,6 +2,8 @@
 
 namespace App\Services\DevicePricing;
 
+use App\Services\DevicePrices\RaModelSpelling as Spelling;
+use App\Services\RepairPrices\RaRepairPriceSheet as Sheet;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -92,6 +94,11 @@ final class RaReferencePrices
             $candidates = [$want];
             if ($mb !== '' && str_starts_with($want, $mb.' ')) $candidates[] = substr($want, strlen($mb) + 1);
             if (in_array($name, $candidates, true)) $hits[] = $id;
+        }
+        // No model by exactly this name: the same model written another way, such as "S24+" and "Galaxy S24 Plus".
+        if (!$hits && $b !== '') {
+            $key = fn (string $brand, string $name) => ($x = Sheet::brand($brand, $name))."\0".Spelling::key($x, $name);
+            foreach ($models as $id => $m) if (self::normalise($m['brand']) === $b && $key((string) $m['brand'], $m['name']) === $key((string) $brand, $model)) $hits[] = $id;
         }
         if (count($hits) === 1) return [$hits[0], 'matched'];
         return [null, $hits ? 'ambiguous' : 'unmatched'];
@@ -218,6 +225,9 @@ final class RaReferencePrices
             $gradeRaw = is_string($r['grade'] ?? null) ? mb_substr(trim($r['grade']), 0, 40) : '';
             if ($model === '') { $problems[] = "Row $n: model is missing."; continue; }
             if (!is_int($price) || $price < 1 || $price > 100_000_000) { $problems[] = "Row $n: price_pence must be a whole number of pence above 0."; continue; }
+            $range = [];
+            foreach (['low_pence', 'high_pence'] as $k) { $v = $r[$k] ?? null; $range[$k] = is_string($v) && ctype_digit($v) ? (int) $v : $v; }
+            if (array_filter($range, fn ($v) => $v !== null && (!is_int($v) || $v < 1 || $v > 100_000_000)) || ($range['low_pence'] ?? $price) > $price || ($range['high_pence'] ?? $price) < $price) { $problems[] = "Row $n: low_pence and high_pence must be whole pence either side of price_pence."; continue; }
             if ($storage === -1) { $problems[] = "Row $n: storage must be like 128, 128GB or 1TB."; continue; }
             if ($gradeRaw === '') { $problems[] = "Row $n: grade is missing."; continue; }
             $rowCurrency = strtoupper((string) ($r['currency'] ?? $currency));
@@ -235,7 +245,7 @@ final class RaReferencePrices
             if ($modelId && $storage && $models[$modelId]['storage'] && !in_array($storage, $models[$modelId]['storage'], true)) { $modelId = null; $status = 'unmatched'; }
             if ($rowCurrency !== $currency || $rowRegion !== $region) { $modelId = null; $status = 'unmatched'; }
             $clean[] = ['source_id' => $sourceId, 'master_model_id' => $modelId, 'raw_brand' => $brand, 'raw_model' => $model, 'storage_gb' => $storage,
-                'grade' => $grade ?? $gradeRaw, 'region' => $rowRegion, 'currency' => $rowCurrency, 'price_type' => $src->price_type, 'price_pence' => $price,
+                'grade' => $grade ?? $gradeRaw, 'region' => $rowRegion, 'currency' => $rowCurrency, 'price_type' => $src->price_type, 'price_pence' => $price, 'low_pence' => $range['low_pence'], 'high_pence' => $range['high_pence'],
                 'link' => $link !== '' ? mb_substr($link, 0, 255) : null, 'observed_at' => $observed, 'entered_via' => $via, 'entered_by' => $actor,
                 'match_status' => $status, 'review_status' => 'pending', 'created_at' => now(), 'updated_at' => now()];
         }
@@ -245,7 +255,7 @@ final class RaReferencePrices
         return ['saved' => count($clean), 'matched' => $count('matched'), 'unmatched' => $count('unmatched'), 'ambiguous' => $count('ambiguous')];
     }
 
-    /** Reads pasted CSV: header row with model, price_pence and grade; optional brand, storage, currency, region, link, observed_at. */
+    /** Reads pasted CSV: header row with model, price_pence and grade; optional brand, low_pence, high_pence, storage, currency, region, link, observed_at. */
     public static function csvRows(string $csv): array
     {
         $lines = array_values(array_filter(preg_split('/\r\n|\r|\n/', trim($csv)), fn ($l) => trim($l) !== ''));
