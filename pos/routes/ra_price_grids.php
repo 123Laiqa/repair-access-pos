@@ -6,6 +6,11 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/grids')->group(function () {
     Route::get('/repairs', [G::class, 'repairs'])->name('ra.grid.repairs');
     Route::post('/repairs/cell', [G::class, 'repairCell'])->name('ra.grid.repairs.cell');
+    // The repair price sheet's own pages (24 Dec 2026). 404 for a shop not named in RA_REPAIR_PRICE_SHEET_SHOPS.
+    Route::get('/repairs/find', [\App\Http\Controllers\RaRepairPriceSheetController::class, 'find'])->name('ra.grid.repairs.find');
+    Route::get('/repairs/model/{id}', [\App\Http\Controllers\RaRepairPriceSheetController::class, 'model'])->whereNumber('id')->name('ra.grid.repairs.model');
+    Route::post('/repairs/fill', [\App\Http\Controllers\RaRepairPriceSheetController::class, 'fill'])->name('ra.grid.repairs.fill');
+    Route::post('/repairs/buy', [\App\Http\Controllers\RaRepairPriceSheetController::class, 'buy'])->middleware('throttle:20,1,ra-part-buy')->name('ra.grid.repairs.buy');
     Route::get('/devices', [G::class, 'devices'])->name('ra.grid.devices');
     Route::post('/devices/cell', [G::class, 'deviceCell'])->name('ra.grid.devices.cell');
 });

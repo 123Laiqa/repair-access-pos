@@ -1319,3 +1319,15 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Not in this version, and said so on screen: posting straight to TikTok, Instagram or Facebook (phone share sheet or saving instead), and Drone view (Coming soon). Stars show only from three real shop ratings.
 - Migration `2026_12_24_140000_create_ra_videos` (new table only). Tests: `RaVideosTest` 8 on SQLite and MariaDB; browser checks on a computer and phone size with a pretend camera, including a finished file read back. Not checked on a real iPhone or Android phone.
 - Rollback: `RA_VIDEO_MAKER_SHOPS=0`, or the previous release.
+
+## 24 Dec 2026: repair price sheet, one-model screens and buying the part (approved design)
+
+- `/pos/grids/repairs` shows the new sheet to owners and managers of the shops named in `RA_REPAIR_PRICE_SHEET_SHOPS` (default 0, off). Other shops keep the old grid, and it stays reachable at `?grid=1` for adding another repair.
+- Sheet: brands in the agreed order, one row per model and repair, Low / Medium / High, up to four sellers, and Your price. Enter saves and moves down. Your price is the same price the till, Book a Repair and the catalogue already use.
+- Fill bar: fills only empty prices, after showing how many. Repairs set to "Ask for quote" or switched off are left alone.
+- One device: `/pos/grids/repairs/find` (kind, brand, model) then `/pos/grids/repairs/model/{id}` (price, what is left after the part, sellers).
+- Buying: a trade supplier gets a real order request (nothing charged); a supplier price list adds to a draft order that the shop sends itself. The price is checked again on the server, a double press makes one order, and a part already on order shows as such.
+- Part names are matched to models longest name first, so a Pro Max part never shows under Pro. Protectors, cases and tools are left out.
+- **No market prices are loaded**: the new table is empty, so Low / Medium / High show a dash and the fill bar is hidden until a price sheet is approved.
+- Migration `2026_12_24_170000_create_ra_market_repair_prices` (new table only). Tests: `RaRepairPriceSheetTest` 7 on SQLite and MariaDB; browser checks on a computer and phone size with sample data. New read-only server action `pricesheetcheck`.
+- Rollback: `RA_REPAIR_PRICE_SHEET_SHOPS=0`, or the previous release.

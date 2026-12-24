@@ -1,0 +1,1 @@
+<form class="rp-find" method="GET" action="{{ $to }}" role="search"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg><input type="search" name="q" value="{{ $q }}" maxlength="80" placeholder="Search any model" aria-label="Search any model"></form>
