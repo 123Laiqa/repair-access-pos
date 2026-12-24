@@ -17,6 +17,7 @@ final class RaPortalBoundary
     {
         if (RaStaffPortalOrigin::matches($request)) {
             return RaStaffPortalOrigin::serve($request, function (Request $canonical) use ($next) {
+                if ($file = $this->publicFile($canonical)) return $file;
                 if (RaDedicatedStorefront::published() && RaDedicatedStorefront::isCustomerPath($canonical)) {
                     return RaDedicatedStorefront::customer($canonical, $next);
                 }
@@ -131,6 +132,16 @@ final class RaPortalBoundary
             $session->setName($previousName);
             config()->set($previous);
         }
+    }
+
+    /** A shop's own address has no copy of our scripts, styles and pictures, so the app hands them over itself. */
+    private function publicFile(Request $request): ?Response
+    {
+        $types = ['js' => 'application/javascript', 'css' => 'text/css', 'webp' => 'image/webp', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'svg' => 'image/svg+xml', 'woff2' => 'font/woff2', 'wasm' => 'application/wasm'];
+        if (!$request->isMethodCacheable() || !preg_match('~^(?:js|css|images)/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.([a-z0-9]+)$~D', $request->path(), $m) || !isset($types[$m[1]])) return null;
+        $file = realpath(public_path($request->path()));
+        if (!$file || !str_starts_with($file, realpath(public_path()).DIRECTORY_SEPARATOR) || !is_file($file)) return null;
+        return response()->file($file, ['Content-Type' => $types[$m[1]], 'Cache-Control' => 'public, max-age=86400', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     private function identityPath(Request $request): bool

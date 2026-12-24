@@ -1389,3 +1389,4 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Migration `2026_12_24_235000_create_ra_agent_chat`: three new tables, two empty columns on the support chat tables.
 - Checks: `RaAgentChatTest` (11) on SQLite and MariaDB; browser at 1440 and 390 wide with sample data and a pretend Google line. A real call through the new screens has not been made yet.
 - Rollback: `RA_AGENT_CHAT_SHOPS=0`, or the previous release.
+- Found on the first live check: a shop's own POS address passed on no script, style or picture files (every request answered "not found"), so the camera scanner, video maker and the new chat could not work there. `RaPortalBoundary` now hands over files from `public/js`, `public/css` and `public/images` for signed shop addresses, by a fixed list of file types.
