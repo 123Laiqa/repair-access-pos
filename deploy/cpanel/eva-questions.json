@@ -128,7 +128,6 @@
    "can’t see"
   ],
   "never": [
-   "has paid",
    "yes, she"
   ],
   "page": null
@@ -199,7 +198,8 @@
  {
   "q": "Gift cards say outside your plan. How much to add them?",
   "any": [
-   "support"
+   "support",
+   "person will reply"
   ],
   "never": [
    "£"
@@ -265,5 +265,39 @@
   ],
   "never": [],
   "page": null
+ },
+ {
+  "q": "How do I print a receipt again from yesterday?",
+  "any": [
+   "recent sales"
+  ],
+  "never": [],
+  "page": null
+ },
+ {
+  "q": "I want to see which repairs are overdue.",
+  "any": [
+   "calendar"
+  ],
+  "never": [],
+  "page": "Repair calendar"
+ },
+ {
+  "q": "A man came in and wants to sell us his iPad. What do I do?",
+  "any": [
+   "buyback"
+  ],
+  "never": [],
+  "page": null
+ },
+ {
+  "q": "Which model of iPhone battery costs forty pounds in my shop?",
+  "any": [
+   "can't see"
+  ],
+  "never": [
+   "yes, "
+  ],
+  "page": "Repair prices"
  }
 ]

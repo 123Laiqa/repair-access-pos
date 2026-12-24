@@ -59,6 +59,11 @@ function offer(r, args) {
   const find = p.find && args.search ? String(args.search).slice(0, 60) : '', a = document.createElement('a'), box = $('eva-pages'); a.className = 'btn'; a.target = '_blank'; a.rel = 'noopener'; a.href = find ? p.find + encodeURIComponent(find) : p.url; a.textContent = 'Open ' + name + (find ? ': ' + find : '');
   [...box.children].filter(x => x.href === a.href).forEach(x => x.remove()); box.prepend(a); while (box.children.length > 3) box.lastChild.remove(); return {result: 'The button is on their screen now.'};
 }
+// If she says there is a button but sent none, the page she named is offered all the same. The longest name wins.
+function promised(r) {
+  const t = ' ' + plain(r.told) + ' '; if (r.offered || !/button on your screen/.test(t)) return;
+  const name = Object.keys(r.pages || {}).filter(k => t.includes(' ' + plain(k) + ' ')).sort((a, b) => b.length - a.length)[0]; if (name) offer(r, {page: name});
+}
 const waiting = r => r.ptt ? 'Hold the button to speak' : 'Listening';
 function quiet(r) { r.playing.forEach(n => { n.onended = null; try { n.stop(); } catch (e) {} }); r.playing.clear(); r.next = 0; face.classList.remove('talk'); }
 function play(r, data) {
@@ -92,7 +97,7 @@ function release() {
   const from = r.held; r.tail = setTimeout(() => { if (r.over || r.held !== from) return; r.talked += (performance.now() - from) / 1000; r.held = 0; r.busy = performance.now(); send(r, {activityEnd: {}}); face.classList.remove('hear'); if (!r.playing.size) state('Eva is thinking'); }, 250);
 }
 async function start() {
-  const r = run = {ptt: mode === 'ptt', playing: new Set(), wait: [], next: 0, line: null, held: 0, talked: 0, busy: performance.now()}; fail(''); $('eva-words').textContent = ''; $('eva-pages').textContent = ''; if (!r.ptt) go.textContent = 'Stop'; state('Allow the microphone if asked');
+  const r = run = {ptt: mode === 'ptt', playing: new Set(), wait: [], next: 0, line: null, held: 0, talked: 0, busy: performance.now()}; fail(''); $('eva-words').textContent = ''; $('eva-pages').textContent = ''; r.told = ''; if (!r.ptt) go.textContent = 'Stop'; state('Allow the microphone if asked');
   try {
     if (!navigator.mediaDevices || !window.AudioWorkletNode) throw {say: "This browser can't make voice calls. Try the latest Chrome, Edge or Safari."};
     r.ctx = new (window.AudioContext || window.webkitAudioContext)(); r.ctx.resume();
@@ -128,14 +133,14 @@ async function start() {
         }, 250);
         if (!r.ptt) send(r, {text: 'Say hello in one short sentence and ask how you can help.'});
       }
-      if (m.toolCall) ws.send(JSON.stringify({toolResponse: {functionResponses: (m.toolCall.functionCalls || []).map(f => ({id: f.id, name: f.name, response: f.name === 'show_page' ? offer(r, f.args) : {error: 'Not available.'}}))}}));
+      if (m.toolCall) { r.offered = true; ws.send(JSON.stringify({toolResponse: {functionResponses: (m.toolCall.functionCalls || []).map(f => ({id: f.id, name: f.name, response: f.name === 'show_page' ? offer(r, f.args) : {error: 'Not available.'}}))}})); }
       const c = m.serverContent; if (!c) return;
       if (c.interrupted) { quiet(r); r.answering = r.skip = false; if (!r.held) state(waiting(r)); }
       if (c.inputTranscription) say(r, 'You', c.inputTranscription.text);
       // After a new press, the rest of the old answer is dropped.
-      if (!r.skip) { if (c.outputTranscription) say(r, 'Eva', c.outputTranscription.text); ((c.modelTurn || {}).parts || []).forEach(p => p.inlineData && play(r, p.inlineData.data)); }
+      if (!r.skip) { if (c.outputTranscription) { r.told += c.outputTranscription.text || ''; say(r, 'Eva', c.outputTranscription.text); } ((c.modelTurn || {}).parts || []).forEach(p => p.inlineData && play(r, p.inlineData.data)); }
       if (c.modelTurn) r.answering = true;
-      if (c.turnComplete) { r.answering = r.skip = false; r.line = null; r.busy = performance.now(); if (r.ptt && !r.held && !r.playing.size) state(waiting(r)); }
+      if (c.turnComplete) { promised(r); r.told = ''; r.offered = false; r.answering = r.skip = false; r.line = null; r.busy = performance.now(); if (r.ptt && !r.held && !r.playing.size) state(waiting(r)); }
     };
     ws.onclose = e => { if (!r.over) stop(r, 'Call ended.', e.code === 1000 ? '' : (r.ready ? 'The line dropped' : 'Google did not start the call') + ' (code ' + e.code + '). Try again.'); };
   } catch (e) { stop(r, 'Not connected.', e.say || 'Eva could not start. Check your internet and try again.'); }

@@ -1345,3 +1345,4 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - She can put a button on the screen that opens one of those pages in a new tab (`show_page`); for Repair prices it can carry the model name. She can't open pages, read shop records or change anything. No shop records are sent.
 - `evatest` server action asks the real voice service the questions in `deploy/cpanel/eva-questions.json` as the test shop's owner and prints her words.
 - No migration. Rollback: previous release. Shops with Eva on are unchanged (`RA_AGENT_PRO_VOICE_SHOPS=3,24`).
+- First live `evatest` (24 Dec 16:16Z, free Google allowance): 16 of 26. Her answers were right wherever she answered; 5 questions got no answer because the free allowance ran out, 3 lacked the button she said she had shown, 2 were wording checks that were too strict. Fix: she now waits for the button before speaking, and the page adds a promised button itself if she forgets.

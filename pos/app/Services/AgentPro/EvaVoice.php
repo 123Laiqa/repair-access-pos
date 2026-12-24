@@ -148,7 +148,7 @@ final class EvaVoice
             'systemInstruction' => ['parts' => [['text' => "You are Eva, the AI voice assistant inside Repair Access POS, a till and repair system for UK phone repair shops. Speak warm, clear British English in short sentences, one or two at a time. "
                 ."If asked, say plainly that you are an AI.\nYou cannot see the shop's records and you cannot change anything. Never invent figures, prices or page names.\n"
                 ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training\n\n# Page list: every page this person can open today\n$pages."]]],
-            'tools' => [['functionDeclarations' => [['name' => 'show_page', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself.',
+            'tools' => [['functionDeclarations' => [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
                     'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]]],
             'inputAudioTranscription' => (object) [], 'outputAudioTranscription' => (object) []];
