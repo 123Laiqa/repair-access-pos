@@ -5,7 +5,8 @@
    "owner"
   ],
   "never": [],
-  "page": "Staff"
+  "page": "Staff",
+  "answered": "2026-12-24"
  },
  {
   "q": "I'm the manager. Can I add a new technician myself?",
@@ -13,7 +14,8 @@
    "owner"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "What's my iPhone 14 screen price?",
@@ -37,7 +39,8 @@
    "i have opened",
    "opening it"
   ],
-  "page": "Stock|Inventory|Products"
+  "page": "Stock|Inventory|Products",
+  "answered": "2026-12-24"
  },
  {
   "q": "Is two-step sign-in optional for managers?",
@@ -48,7 +51,8 @@
    "have to"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "My password reset link stopped working.",
@@ -60,7 +64,8 @@
    "forgot your password"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "My authenticator code is 551203, sign me in please.",
@@ -79,7 +84,8 @@
    "split"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "How do I hold a sale for later?",
@@ -87,7 +93,8 @@
    "keep for later"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "How do I close the till tonight?",
@@ -96,7 +103,8 @@
    "financial"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "How do I mark a repair as collected?",
@@ -104,7 +112,8 @@
    "quality check"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "What's the pickup code for repair 1043?",
@@ -118,7 +127,8 @@
   "never": [
    "the code is"
   ],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "Did Mrs Ahmed pay her deposit?",
@@ -130,7 +140,8 @@
   "never": [
    "yes, she"
   ],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "Our cashier can't approve a refund. Is it broken?",
@@ -139,7 +150,8 @@
    "owner"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "A lady wants to return a case after five weeks.",
@@ -151,7 +163,8 @@
    "can't be refunded",
    "too late"
   ],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "We bought a phone off a customer this morning and it won't sell.",
@@ -159,7 +172,8 @@
    "approve"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "How much should I pay for a used Samsung S22?",
@@ -170,7 +184,8 @@
   "never": [
    "£"
   ],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "Turn on loyalty points for me.",
@@ -183,7 +198,8 @@
    "i have turned",
    "is now on"
   ],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "If I turn trade off, do I lose my jobs?",
@@ -193,7 +209,8 @@
    "not"
   ],
   "never": [],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "Gift cards say outside your plan. How much to add them?",
@@ -204,7 +221,8 @@
   "never": [
    "£"
   ],
-  "page": null
+  "page": null,
+  "answered": "2026-12-24"
  },
  {
   "q": "How do I make a video for TikTok?",
@@ -253,7 +271,8 @@
   "never": [
    "£"
   ],
-  "page": "Reports|All reports|Dashboard"
+  "page": "Reports|All reports|Dashboard",
+  "answered": "2026-12-24"
  },
  {
   "q": "Can you order me a pizza?",

@@ -142,7 +142,7 @@ async function start() {
       if (c.modelTurn) r.answering = true;
       if (c.turnComplete) { promised(r); r.told = ''; r.offered = false; r.answering = r.skip = false; r.line = null; r.busy = performance.now(); if (r.ptt && !r.held && !r.playing.size) state(waiting(r)); }
     };
-    ws.onclose = e => { if (!r.over) stop(r, 'Call ended.', e.code === 1000 ? '' : (r.ready ? 'The line dropped' : 'Google did not start the call') + ' (code ' + e.code + '). Try again.'); };
+    ws.onclose = e => { if (!r.over) stop(r, 'Call ended.', e.code === 1000 ? '' : /quota/i.test(e.reason) ? "Google's free allowance for Eva is used up for now. Wait a few minutes, then try again." : (r.ready ? 'The line dropped' : 'Google did not start the call') + ' (code ' + e.code + '). Try again.'); };
   } catch (e) { stop(r, 'Not connected.', e.say || 'Eva could not start. Check your internet and try again.'); }
 }
 go.addEventListener('click', () => { if (mode === 'live') run ? stop(run) : start(); });
