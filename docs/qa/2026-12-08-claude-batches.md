@@ -1282,3 +1282,11 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Checked with a pretend Google and a pretend microphone. The first real call to Google waits for the owner's key.
 - Rollback: `RA_AGENT_PRO_VOICE_SHOPS=0`. No database change.
 - Full suite passed before release, plus a real-browser run (word order, interruption, stop, time limit, refused key, dropped line, phone width).
+
+## 24 Dec 2026: Talk to Eva, push to talk (one test shop)
+
+- `/pos/eva` now has two ways of talking: a live call, and push to talk (hold the button, or the space bar). Sound is sent only while the button is held, 60 seconds at most.
+- Separate limits. Each Repair Agent plan has live call minutes (unchanged) and push to talk minutes (new, 0 = off until the owner sets a number) in Super Admin, Repair Agent Pro. Eva now follows the shop's plan; the test shop has 30 minutes a day of each where its plan sets none.
+- Push to talk counts the talking the page reports, never less than a quarter of the time the line was open. Before paying shops use it, compare this with Google's own usage figures.
+- Additive migration `2026_12_24_080000` (one column). Rollback: previous release, or `RA_AGENT_PRO_VOICE_SHOPS=0`.
+- Checked in a real browser with a pretend Google and microphone (31 checks), and with 7 server tests. Real calls to Google are for the owner to try.

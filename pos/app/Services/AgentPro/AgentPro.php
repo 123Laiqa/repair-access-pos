@@ -29,11 +29,14 @@ final class AgentPro
         $month = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', '>=', now()->startOfMonth()->toDateString());
         $today = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->first();
         $voice = (int) (clone $month)->sum('voice_seconds');
-        $day = (int) floor($tier['voice'] * 60 * (int) AgentProSettings::all()['voice_day_percent'] / 100);
+        $ptt = (int) (clone $month)->sum('ptt_seconds');
+        $most = fn (int $minutes) => (int) floor($minutes * 60 * (int) AgentProSettings::all()['voice_day_percent'] / 100);
         return [
             'messages_used' => (int) ($today->messages ?? 0), 'messages_a_day' => $tier['messages'],
             'voice_used' => (int) ceil($voice / 60), 'voice_a_month' => $tier['voice'],
-            'voice_seconds_left' => max(0, min($tier['voice'] * 60 - $voice, $day - (int) ($today->voice_seconds ?? 0))),
+            'voice_seconds_left' => max(0, min($tier['voice'] * 60 - $voice, $most($tier['voice']) - (int) ($today->voice_seconds ?? 0))),
+            'ptt_used' => (int) ceil($ptt / 60), 'ptt_a_month' => $tier['ptt'],
+            'ptt_seconds_left' => max(0, min($tier['ptt'] * 60 - $ptt, $most($tier['ptt']) - (int) ($today->ptt_seconds ?? 0))),
             'cost' => (int) $month->sum('cost_micropence'),
         ];
     }

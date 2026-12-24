@@ -23,6 +23,8 @@ if (in_array($do, ['apply', 'undo'], true)) DB::transaction(function () use ($do
 });
 $s = F::states(SHOP[0]);
 foreach (FEATURES as $f) echo "$f | ".($s[$f]['enabled'] ? 'on' : 'off').' | plan includes it: '.($s[$f]['entitled'] ? 'yes' : 'no').($s[$f]['paused_by'] ? ' | paused by '.implode(', ', $s[$f]['paused_by']) : '')."\n";
+$t = App\Services\AgentPro\AgentProSettings::ready() ? App\Services\AgentPro\AgentProSettings::tier(SHOP[0]) : null;
+echo 'voice plan | '.($t['name'] ?? 'none').' | seconds left today: live '.App\Services\AgentPro\EvaVoice::secondsLeft(SHOP[0]).', push to talk '.App\Services\AgentPro\EvaVoice::secondsLeft(SHOP[0], 'ptt')."\n";
 echo 'layout | '.RaShopLayouts::key(SHOP[0])."\n";
 echo 'active branches | '.DB::table('ra_branches')->where('ra_shop_id', SHOP[0])->where('is_active', true)->whereNull('deleted_at')->count()."\n";
 echo "other shops switched on | before $before, after ".$others()."\n";

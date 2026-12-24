@@ -28,40 +28,50 @@ final class EvaVoice
         return (string) RaPlatformAccounts::get('gemini', 'api_key') !== '';
     }
 
-    public static function secondsLeft(int $shop): int
+    /** Way of talking => where its seconds are counted. */
+    public const MODES = ['live' => 'voice_seconds', 'ptt' => 'ptt_seconds'];
+
+    /** The shop's plan decides. A test shop with no plan, or a plan without push to talk yet, has its own small daily limit. */
+    public static function secondsLeft(int $shop, string $mode = 'live'): int
     {
-        return max(0, (int) config('ra_agent_pro.voice_day_minutes') * 60 - (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->value('voice_seconds'));
+        $tier = AgentProSettings::tier($shop);
+        if ($tier && ($mode === 'live' || $tier['ptt'] > 0)) return app(AgentPro::class)->allowance($shop, $tier)[$mode === 'live' ? 'voice_seconds_left' : 'ptt_seconds_left'];
+        return max(0, (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes') * 60
+            - (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->value(self::MODES[$mode]));
     }
 
-    /** @return array{call: string, url: string, model: string, seconds: int} */
-    public static function start(object $u): array
+    /** @return array{call: string, url: string, model: string, seconds: int, open: int} */
+    public static function start(object $u, string $mode = 'live'): array
     {
         $shop = (int) $u->ra_shop_id;
         abort_unless(self::hasKey(), 409, 'Eva is not connected yet. Save the Google Gemini key in Super Admin first.');
-        // The whole call is counted first and the unused part given back at the end, so a closed tab can't talk for free.
-        $seconds = DB::transaction(function () use ($shop) {
+        // The most it could use is counted first and the unused part given back at the end, so a closed tab can't talk for free.
+        $most = (int) config($mode === 'live' ? 'ra_agent_pro.voice_call_seconds' : 'ra_agent_pro.ptt_talk_seconds');
+        $seconds = DB::transaction(function () use ($shop, $mode, $most) {
             DB::table('ra_agent_pro_use')->insertOrIgnore(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
             $row = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->lockForUpdate();
             $row->first();
-            $n = min((int) config('ra_agent_pro.voice_call_seconds'), self::secondsLeft($shop));
-            abort_if($n < 20, 429, 'Today\'s test minutes are used up. They start again tomorrow.');
-            $row->increment('voice_seconds', $n, ['updated_at' => now()]);
+            $n = min($most, self::secondsLeft($shop, $mode));
+            abort_if($n < 20, 429, $mode === 'live' ? 'Your live call minutes are used up for now.' : 'Your push to talk minutes are used up for now.');
+            $row->increment(self::MODES[$mode], $n, ['updated_at' => now()]);
             return $n;
         });
+        // A live call is timed by the clock. Push to talk stays connected between presses, so its connection may outlast its talking time.
+        $open = $mode === 'live' ? $seconds : $most;
         $call = (string) Str::uuid();
-        Cache::put("eva:$call", ['user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'seconds' => $seconds, 'at' => now()->timestamp], $seconds + 120);
+        Cache::put("eva:$call", ['user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'mode' => $mode, 'seconds' => $seconds, 'at' => now()->timestamp], $open + 120);
         $model = (string) config('ra_agent_pro.voice_model');
         try {
             $r = Http::withHeaders(['x-goog-api-key' => (string) RaPlatformAccounts::get('gemini', 'api_key')])->acceptJson()->connectTimeout(5)->timeout(15)
                 ->post('https://generativelanguage.googleapis.com/v1beta/auth_tokens', ['uses' => 1,
-                    'newSessionExpireTime' => now()->addMinute()->utc()->format('Y-m-d\TH:i:s\Z'), 'expireTime' => now()->addSeconds($seconds + 15)->utc()->format('Y-m-d\TH:i:s\Z'),
-                    'bidiGenerateContentSetup' => self::setup($u, $model)]);
+                    'newSessionExpireTime' => now()->addMinute()->utc()->format('Y-m-d\TH:i:s\Z'), 'expireTime' => now()->addSeconds($open + 15)->utc()->format('Y-m-d\TH:i:s\Z'),
+                    'bidiGenerateContentSetup' => self::setup($u, $model, $mode)]);
             [$status, $pass] = [$r->status(), $r->successful() ? (string) $r->json('name') : ''];
         } catch (\Illuminate\Http\Client\ConnectionException) {
             [$status, $pass] = [0, ''];
         }
         if ($pass === '') {
-            self::finish($u, $call, false);
+            self::finish($u, $call, null, false);
             // Only the answer number is kept: Google's message can repeat part of the request.
             \Log::warning('Eva voice: Google gave no pass', ['status' => $status]);
             abort(502, match (true) {
@@ -70,23 +80,30 @@ final class EvaVoice
                 default => 'Google did not answer. Try again in a moment.',
             });
         }
-        return ['call' => $call, 'model' => "models/$model", 'seconds' => $seconds,
+        return ['call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open,
             'url' => 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='.rawurlencode($pass)];
     }
 
-    /** Gives back the seconds that were not used. Timed here, once per call, whatever the browser says. */
-    public static function finish(object $u, string $call, bool $spoke = true): void
+    /**
+     * Gives back what was not used, once per call. A live call is timed here. Push to talk counts the talking the page
+     * reports (yours and Eva's), but never less than a quarter of the time the line was open, whatever the page says.
+     */
+    public static function finish(object $u, string $call, ?int $talked = null, bool $spoke = true): void
     {
         $c = Cache::get("eva:$call");
         if (!$c || $c['user'] !== (int) $u->id || $c['shop'] !== (int) $u->ra_shop_id || !Cache::pull("eva:$call")) return;
-        $back = $spoke ? $c['seconds'] - (now()->timestamp - $c['at']) : $c['seconds'];
-        if ($back > 0) DB::table('ra_agent_pro_use')->where('ra_shop_id', $c['shop'])->where('day', $c['day'])->where('voice_seconds', '>=', $back)->decrement('voice_seconds', $back);
+        $open = max(0, now()->timestamp - $c['at']);
+        $used = !$spoke ? 0 : ($c['mode'] === 'live' ? $open : ($talked === null ? $c['seconds'] : max($talked, (int) ceil($open / 4))));
+        $back = $c['seconds'] - $used;
+        $col = self::MODES[$c['mode']];
+        if ($back > 0) DB::table('ra_agent_pro_use')->where('ra_shop_id', $c['shop'])->where('day', $c['day'])->where($col, '>=', $back)->decrement($col, $back);
     }
 
-    private static function setup(object $u, string $model): array
+    private static function setup(object $u, string $model, string $mode): array
     {
         $pages = implode(', ', array_column(RaSupportAnswers::pages($u), 1));
-        return ['model' => "models/$model",
+        // Push to talk: the button says when the person starts and stops, not Google.
+        return ($mode === 'ptt' ? ['realtimeInputConfig' => ['automaticActivityDetection' => ['disabled' => true]]] : []) + ['model' => "models/$model",
             'generationConfig' => ['responseModalities' => ['AUDIO'], 'speechConfig' => ['languageCode' => 'en-GB', 'voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => (string) config('ra_agent_pro.voice_name')]]]],
             'systemInstruction' => ['parts' => [['text' => "You are Eva, the AI voice assistant inside Repair Access POS, a till and repair system for UK phone repair shops. Speak warm, clear British English in short sentences, one or two at a time. "
                 ."If asked, say plainly that you are an AI.\nThis is a voice test. You cannot see the shop's sales, stock, repairs or customers, and you cannot change anything. If asked for those, say so and name the page to open. Never invent figures, prices or page names.\n"
