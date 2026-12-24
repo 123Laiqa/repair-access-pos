@@ -1,0 +1,13 @@
+<style>
+.rp{--b:#1a6fd6;--d:#122c49;--m:#5b6d84;--l:#dfe8f2;color:var(--d);max-width:1180px;margin:0 auto}.rp h1{font-size:clamp(27px,3.2vw,38px);letter-spacing:-.03em;line-height:1.15;margin:0;color:var(--d)}.rp h2{font-size:21px;letter-spacing:-.02em;margin:0;color:var(--d)}.rp a{color:#1162c0}
+.rp-top{display:flex;justify-content:space-between;align-items:center;gap:16px 24px;flex-wrap:wrap;margin-bottom:18px}.rp-find{position:relative;width:min(320px,100%);margin:0}.rp-find input{border-radius:99px;min-height:48px;padding:0 20px 0 48px;border:1px solid var(--l);background:#fff;font-size:15px}.rp-find svg{position:absolute;left:20px;top:15px;width:18px;color:var(--m)}
+.rp-tabs{display:flex;gap:28px;overflow-x:auto;align-items:center;scrollbar-width:none}.rp .rp-tabs a,.rp-tabs summary{color:var(--m);font-size:16px;font-weight:550;padding:10px 0 12px;white-space:nowrap;position:relative;list-style:none;cursor:pointer}.rp .rp-tabs [aria-current],.rp-tabs summary.on{color:var(--d);font-weight:700}.rp-tabs [aria-current]::after,.rp-tabs summary.on::after{content:"";position:absolute;left:20%;right:20%;bottom:3px;height:3px;border-radius:3px;background:var(--b)}
+.rp-back{display:inline-flex;gap:8px;align-items:center;min-height:44px;font-weight:600}.rp-back svg{width:16px}.rp-link{display:inline-flex;min-height:44px;align-items:center;font-weight:650}.rp-card{background:#fff;border-radius:24px;box-shadow:0 10px 30px #1e447612;padding:30px}
+.rp-go{border:0;border-radius:99px;background:var(--b);color:#fff;font-weight:700;font-size:16px;min-height:56px;width:100%;padding:0 24px}.rp-go:disabled{background:#c3d0df;cursor:default}.rp-text{border:0;background:none;color:#1162c0;font-weight:650;min-height:44px;padding:0 4px}
+.rp dialog{border:0;border-radius:28px;padding:34px;width:min(470px,calc(100vw - 24px));color:var(--d);box-shadow:0 30px 80px #0b1f3b55}.rp dialog::backdrop{background:#122c4980}.rp dialog h2{text-align:center;font-size:24px;margin:10px 0 6px}.rp-sub{color:var(--m);text-align:center;margin:0 0 20px}.rp-x{position:absolute;right:20px;top:20px;border:0;border-radius:50%;width:44px;height:44px;background:#f1f6fc;font-size:20px;color:var(--m)}
+.rp-err{color:#a32020;font-weight:650;margin:12px 0 0}
+@media(max-width:800px){.rp h1{font-size:27px}.rp-card{padding:20px;border-radius:20px}.rp-find{width:100%}.rp dialog{padding:26px 20px;margin-bottom:0;max-width:100%;width:100%;border-radius:28px 28px 0 0}}
+@if(!request()->routeIs('ra.grid.repairs')){{-- these pages have their own way back --}}
+.ra-sec:not(:has(a:not(.back))),.ra-sec a.back{display:none!important}
+@endif
+</style>

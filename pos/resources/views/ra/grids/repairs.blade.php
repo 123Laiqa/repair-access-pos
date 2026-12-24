@@ -10,6 +10,7 @@
 @if(config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Route::has('ra.repair-grid'))<a class="btn soft small" href="{{ route('ra.repair-grid', ['classic' => 1]) }}">"Ask for quote" settings</a>@endif</div></div>
 
 <form method="GET" class="pg-bar" action="{{ route('ra.grid.repairs') }}">
+@if(request()->boolean('grid'))<input type="hidden" name="grid" value="1">@endif
 @include('ra.grids._filter')
 <label>Add a repair column<input name="add[]" placeholder="e.g. Back glass" maxlength="160"></label>
 @foreach((array) request('add', []) as $a)@if(trim((string) $a) !== '')<input type="hidden" name="add[]" value="{{ $a }}">@endif @endforeach

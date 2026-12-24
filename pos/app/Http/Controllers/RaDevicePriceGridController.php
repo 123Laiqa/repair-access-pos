@@ -54,6 +54,7 @@ class RaDevicePriceGridController extends Controller
     public function repairs(Request $r)
     {
         $shop = $this->shop($r);
+        if (\App\Services\RepairPrices\RaRepairPriceSheet::on($shop) && !$r->boolean('grid')) return app(RaRepairPriceSheetController::class)->sheet($r);
         $f = RaPriceGridController::deviceFilter($r, $shop);
         $q = mb_substr(trim((string) $r->query('q', '')), 0, 60);
         $models = RaPriceGridController::modelQuery($shop, $f, $q)->where('active', true)->orderByDesc('id')->paginate(40, ['id', 'model', 'brand'])->withQueryString();
@@ -90,15 +91,21 @@ class RaDevicePriceGridController extends Controller
         abort_unless(DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('id', $d['device_id'])->exists(), 404);
         $pence = self::money((string) ($d['value'] ?? ''));
         if ($pence === null) return response()->json(['ok' => false, 'message' => trim((string) ($d['value'] ?? '')) === '' ? 'To remove a repair, use the repair prices list.' : 'Enter a price like 49.99.'], 422);
-        $row = ['model_id' => (string) $d['device_id'], 'service' => trim($d['repair']), 'price' => self::pounds($pence), 'active' => '1'];
         try {
-            $plan = $sheet->preview('repair', $shop, $row);
-            $sheet->write('repair', $shop, $row, $plan['fingerprint']);
+            self::saveRepair($sheet, $shop, (int) $r->user()->id, (int) $d['device_id'], $d['repair'], $pence);
         } catch (ValidationException $e) {
             return response()->json(['ok' => false, 'message' => collect($e->errors())->flatten()->first()], 422);
         }
-        $this->audit($shop, (int) $r->user()->id, 'price_grid.repair', ['device_id' => (int) $d['device_id'], 'repair' => trim($d['repair']), 'price_pence' => $pence]);
         return response()->json(['ok' => true, 'display' => self::pounds($pence)]);
+    }
+
+    /** One repair price, saved for the till, Book a Repair and the catalogue together. */
+    public static function saveRepair(RaRetailRateSheet $sheet, int $shop, int $user, int $device, string $repair, int $pence): void
+    {
+        $row = ['model_id' => (string) $device, 'service' => trim($repair), 'price' => self::pounds($pence), 'active' => '1'];
+        $plan = $sheet->preview('repair', $shop, $row);
+        $sheet->write('repair', $shop, $row, $plan['fingerprint']);
+        self::audit($shop, $user, 'price_grid.repair', ['device_id' => $device, 'repair' => trim($repair), 'price_pence' => $pence]);
     }
 
     // ---------------------------------------------------------------- devices
@@ -177,7 +184,7 @@ class RaDevicePriceGridController extends Controller
             $condName = $cond['name'] ?? '';
             $this->saveSell($shop, $model, (int) $d['storage_gb'], $condName, $pence);
         }
-        $this->audit($shop, $user, 'price_grid.device_'.$d['kind'], ['device_id' => (int) $model->id, 'storage_gb' => (int) $d['storage_gb'], 'condition' => $cond['name'] ?? null, 'price_pence' => $pence]);
+        self::audit($shop, $user, 'price_grid.device_'.$d['kind'], ['device_id' => (int) $model->id, 'storage_gb' => (int) $d['storage_gb'], 'condition' => $cond['name'] ?? null, 'price_pence' => $pence]);
         return response()->json(['ok' => true, 'display' => self::pounds($pence)]);
     }
 
@@ -205,7 +212,7 @@ class RaDevicePriceGridController extends Controller
         }, 3);
     }
 
-    private function audit(int $shop, int $user, string $action, array $details): void
+    private static function audit(int $shop, int $user, string $action, array $details): void
     {
         DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $user, 'action' => $action, 'details' => json_encode($details), 'created_at' => now(), 'updated_at' => now()]);
     }
