@@ -8,19 +8,26 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Services\RepairPrices\RaRepairPriceSheet as Sheet;
 use App\Support\RaRepairServiceIdentity as Identity;
 use Illuminate\Support\Facades\DB;
-const SHOPS = [3, 24];
+define('SHOPS', array_map('intval', explode(',', getenv('RA_MARKET_SHOPS') ?: '3,24')));
 $apply = ($argv[3] ?? '') === 'apply';
 
-/** One spelling for the same model: "S23+" and "S23 Plus", "SE (2nd generation)" and "SE 2020", "A54 5G" and "A54". */
+/** One spelling for the same model: "S23+" and "S23 Plus", "Z Flip 5" and "Flip5", "iPad Air 4" and "iPad Air (4th generation)", "A52 (A526)" and "A52". */
 function canon(string $brand, string $model): string
 {
-    $m = ' '.str_replace(['+', '″', '”', '"', '-', '(', ')', ',', '/', '.'], [' plus ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', '.'], Sheet::modelKey($brand, $model)).' ';
-    $m = preg_replace(['/ inch(es)? /', '/ (\d)(st|nd|rd|th)( gen(eration)?)? /', '/ gen(eration)? (\d+) /', '/ (\d+)th( gen(eration)?)? /', '/ (samsung|google|huawei|oneplus|apple) /', '/ galaxy (?=(s|a|z|note)\d| z | note | fold| flip)/', '/ z (flip|fold) (\d)/', '/ (flip|fold) ?(\d)/'],
-        [' ', ' g$1 ', ' g$2 ', ' g$1 ', ' ', ' ', ' $1$2', ' $1$2'], $m);
-    $m = preg_replace('/\s+/', ' ', trim($m));
-    if (preg_match('/^iphone se\b(.*)$/', $m, $x)) $m = 'iphone se g'.(preg_match('/2022|g3|\b3\b/', $x[1]) ? 3 : (preg_match('/2020|g2|\b2\b/', $x[1]) ? 2 : (preg_match('/2016|g1|\b1\b/', $x[1]) ? 1 : 0)));
+    // A maker's code in brackets names the same phone. "A51 5G" keeps its 5G: that is another phone from "A51".
+    if (preg_match('/\bA12\s*\(A127/i', $model)) $model = 'Galaxy A12 Nacho';
+    $model = preg_replace('/\(\s*(sm-)?[a-z]?\d{3,4}[a-z]{0,2}\s*\)/i', ' ', $model);
+    $m = ' '.preg_replace('/[^a-z0-9.]+/', ' ', str_replace('+', ' plus ', Sheet::modelKey($brand, $model))).' ';
+    $m = preg_replace(['/ (inch|samsung|google|huawei|oneplus|apple|galaxy|wi fi)(?= )/', '/ (\d+)(st|nd|rd|th)( gen(eration)?)?(?= )/', '/ z? ?(flip|fold) ?(\d)/', '/ a (\d\d) /', '/(\d)xl /'], ['', ' g$1', ' $1$2', ' a$1 ', '$1 xl '], $m);
+    $m = trim(preg_replace('/\s+/', ' ', $m));
+    if (preg_match('/^iphone se\b(.*)$/', $m, $x)) return 'iphone se g'.(preg_match('/2022|g3|\b3\b/', $x[1]) ? 3 : (preg_match('/2020|g2|\b2\b/', $x[1]) ? 2 : (preg_match('/2016|g1|\b1\b/', $x[1]) ? 1 : 0)));
+    if ($m === 'iphone 17 air') return 'iphone air';
+    if (str_starts_with($m, 'ipad')) {
+        $m = preg_replace(['/ 20[12]\d$/', '/^ipad (air|mini) (\d)$/'], ['', 'ipad $1 g$2'], $m);
+        return ['ipad a16 11' => 'ipad a16', 'ipad pro 11 m1' => 'ipad pro 11 g3', 'ipad air 11 m4' => 'ipad air 11 g8', 'ipad air 13 m4' => 'ipad air 13 g8'][$m] ?? $m;
+    }
     // Sold only as 5G, so the name with and without it is one phone.
-    if (preg_match('/^(a34|a42|a52s|a53|a54|a55|a56|s2[1-6].*|note20.*|flip\d|fold\d) 5g$/', $m, $x)) $m = $x[1];
+    if (preg_match('/^(a34|a42|a53|a54|a55|a56|s2[1-6].*|flip\d|fold\d) 5g$/', $m, $x)) $m = $x[1];
     return $m;
 }
 
@@ -87,6 +94,10 @@ foreach ($list as $i => $r) if (!isset($seen[$i]) && !isset($miss[$r['brand'].' 
 arsort($rest);
 echo 'model matched, but neither shop has that repair as its own row: '.array_sum($rest)."\n  ".implode('; ', array_map(fn ($k, $n) => "$k ($n)", array_keys($rest), $rest))."\n";
 if (!$apply) {
+    $many = [];
+    foreach (SHOPS as $shop) foreach (Sheet::rows($shop, $models[$shop]) as $id => $rows) foreach (collect($rows)->whereNotNull('kind')->whereNull('market')->groupBy('kind') as $k => $some) if (count($some) > 1) $many[$k.': '.$some->pluck('repair')->unique()->sort()->implode(' + ')] = ($many[$k.': '.$some->pluck('repair')->unique()->sort()->implode(' + ')] ?? 0) + 1;
+    arsort($many);
+    foreach (array_slice($many, 0, 14, true) as $k => $n) echo "  several rows for one repair, $k ($n models)\n";
     $listed = [];
     foreach ($list as $r) $listed[mb_strtolower(Sheet::brand($r['brand'], $r['model']))][canon(Sheet::brand($r['brand'], $r['model']), $r['model'])] = true;
     foreach (SHOPS as $shop) foreach ($models[$shop]->groupBy('brand') as $b => $some) if (isset($listed[mb_strtolower($b)]))
