@@ -78,6 +78,19 @@ class RaPlatformAccountsTest extends TestCase
         $this->actingAs($this->admin)->post('/admin/platform-accounts/nonsense', ['x' => 'y'])->assertNotFound();
     }
 
+    public function test_24_dec_google_gemini_key_has_its_own_slot_and_is_never_shown(): void
+    {
+        $secret = $this->fakeSecret();
+        $this->actingAs($this->admin)->get('/admin/platform-accounts')->assertOk()->assertSee('Google Gemini API');
+        $this->actingAs($this->owner)->post('/admin/platform-accounts/gemini', ['api_key' => $secret])->assertForbidden();
+        $this->actingAs($this->admin)->post('/admin/platform-accounts/gemini', ['api_key' => $secret])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($secret, RaPlatformAccounts::get('gemini', 'api_key'));
+        $this->assertStringNotContainsString($secret, json_encode(DB::table('ra_platform_accounts')->where('slot', 'gemini')->first()));
+        $this->actingAs($this->admin)->get('/admin/platform-accounts')->assertOk()->assertDontSee($secret);
+        // The Google sign-in keys are a different slot and stay as they were.
+        $this->assertNull(RaPlatformAccounts::get('google_signin', 'client_secret'));
+    }
+
     private function offerSms(int $cap = 10): void
     {
         $this->actingAs($this->admin)->post('/admin/platform-accounts/twilio', ['account_sid' => 'AC-sample', 'from' => 'RepairShop', 'auth_token' => $this->fakeSecret()]);
