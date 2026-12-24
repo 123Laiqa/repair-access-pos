@@ -1290,3 +1290,8 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Push to talk counts the talking the page reports, never less than a quarter of the time the line was open. Before paying shops use it, compare this with Google's own usage figures.
 - Additive migration `2026_12_24_080000` (one column). Rollback: previous release, or `RA_AGENT_PRO_VOICE_SHOPS=0`.
 - Checked in a real browser with a pretend Google and microphone (31 checks), and with 7 server tests. Real calls to Google are for the owner to try.
+
+## 24 Dec 2026: Talk to Eva also for Phone Labs
+
+- The owner asked to test on the live POS. The release tool now also accepts the test shop plus Phone Labs for `RA_AGENT_PRO_VOICE_SHOPS`; every other value is still refused. No app change.
+- The remaining shops wait for a paid Google key, because Google's terms ask for its paid service for apps offered to people in the UK. Rollback: set the switch back to the test shop only.
