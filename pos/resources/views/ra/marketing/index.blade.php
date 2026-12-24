@@ -4,7 +4,8 @@
 @section('content')
 @php $gbp = fn($p) => '£'.number_format(((int) $p)/100, 2); $chg = function($now, $was) { if (!$was) return ''; $d = round(($now - $was) / $was * 100); return ($d >= 0 ? '+' : '').$d.'%'; }; @endphp
 <div class="page-head"><div><div class="eyebrow">MARKETING</div><h1>Marketing Studio</h1>
-<p class="muted">Your Google Ads results, AI banners and videos, and posts to your social pages in one place.</p></div></div>
+<p class="muted">Your Google Ads results, AI banners and videos, and posts to your social pages in one place.</p></div>
+@if(\App\Services\Videos\RaVideos::on((int) auth()->user()->ra_shop_id))<a class="btn primary" href="{{ route('ra.videos') }}">Make a video</a>@endif</div>
 @include('ra.marketing._tabs')
 
 @if($adsOn)

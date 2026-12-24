@@ -395,3 +395,9 @@ Artisan::command('ra:repeat-bills', function () {
     $this->line('Bills ready: '.\App\Services\Customers\RaRepeatBills::run(now('Europe/London')->toDateString()));
 })->purpose('Make the repeat bills that are due today');
 \Illuminate\Support\Facades\Schedule::command('ra:repeat-bills')->hourlyAt(11)->withoutOverlapping(30);
+
+// Video maker (24 Dec 2026): unfinished videos, and the customer clips in them, go after a day.
+Artisan::command('ra:videos-tidy', function () {
+    $this->line('Unfinished videos removed: '.\App\Services\Videos\RaVideos::tidy());
+})->purpose('Remove video clips that were never finished');
+\Illuminate\Support\Facades\Schedule::command('ra:videos-tidy')->hourlyAt(47)->withoutOverlapping(30);
