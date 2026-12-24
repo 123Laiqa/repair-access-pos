@@ -76,8 +76,11 @@ $good = 0;
 $all = json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true);
 $began = microtime(true);
 foreach ($all as $i => $t) {
-    if (microtime(true) - $began > 380) { echo 'stopped for time after '.$i." questions\n"; break; }
+    if (microtime(true) - $began > 500) { echo 'stopped for time after '.$i." questions\n"; break; }
+    $tries = 0;
+    ask:
     [$said, $shown, $why, $w] = ['', [], '', null];
+    sleep(8); // the free allowance is counted by the minute
     try {
         $w = new Wire($at, $key); // a fresh call each time, so one answer can't help the next
         $w->send(['setup' => $setup]);
@@ -100,6 +103,7 @@ foreach ($all as $i => $t) {
         }
     } catch (Throwable $e) { $why = str_replace($key, '***', $e->getMessage()); }
     $w?->bye();
+    if (str_contains($why, 'quota') && !$tries++) { sleep(30); goto ask; }
     $low = str_replace('’', "'", mb_strtolower($said));
     if ($why === '') {
         if (!array_filter($t['any'], fn ($x) => str_contains($low, str_replace('’', "'", mb_strtolower($x))))) $why = 'expected words missing';
