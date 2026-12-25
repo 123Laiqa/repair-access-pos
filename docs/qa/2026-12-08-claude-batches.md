@@ -1485,3 +1485,14 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - **Brand order**: Apple, Samsung, Google, Huawei, OnePlus, Honor, Sony, Lenovo, Motorola, Amazon, Oppo, Xiaomi, TCL, Infinix, then A to Z (`config/ra_brands.php`, `App\Support\RaBrandOrder`) on stock, products, price grids, bulk prices, catalogue, booking, buy and sell pages. On for every shop. Display order only: no stored data changes. Storefront and exported files are unchanged.
 - Tests: `RaMarketingListingsTest`, `RaBrandOrderTest`; browser check at 1440 and 390 on sample data, no page errors or sideways scrolling.
 - Rollback: `RA_MARKETING_SCREENS_SHOPS=0` for the listings; revert this commit for the brand order. No migration.
+
+## Old website against the POS, before a new theme goes live (25 Dec 2026)
+
+- Owner's request: read the shop's old website, match its prices with the POS, show where they differ, ask the shopkeeper which to keep, go ahead where they are the same, and point out odd prices. Page `/pos/website/old-website`, linked from Go live; while switched on, Go live asks the question first.
+- Reads only the shop's own main domain (as set up by support, never typed in), over HTTPS, public addresses only, a few seconds at a time, up to 150 pages. Understands WooCommerce and Shopify public lists, structured data and price tables.
+- Odd = 2.5 times above or below the shop's usual price for that repair (needs 4 models), or the other price. Our own starting figure: `ra_site_copy.odd_times`.
+- Choosing the old website changes the repair price (website and till share it), the product's website price only, or the buying offer. Items only on the old website can be added: repairs live, products with no stock and hidden. Address, phone, email, hours and social links can be copied. One save, with Undo that leaves later hand changes alone.
+- Not copied: stock counts, delivery rules, payment accounts. The page says what the old website mentions.
+- Tests: `RaSiteCopyTest` 5 on SQLite and MariaDB; browser at 1440 and 390 on sample data. Not tried on a real website.
+- Switch `RA_SITE_COPY_SHOPS`, off (0). Migration `2026_12_26_020000_create_ra_site_copies`, additive. Rollback: switch to 0.
+- 25 Dec: brand order and Business listings released (PR 346). Listings on for the test shop only.

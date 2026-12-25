@@ -356,7 +356,7 @@ final class RaStorefrontThemesController extends Controller
         $shop = (int) $u->ra_shop_id;
         if (RaWebsiteLive::enabled()) {
             $s = RaWebsiteLive::state($shop);
-            return view('ra.website.go-live', ['s' => $s, 'check' => $r->boolean('check') && !$s['connected'] ? RaWebsiteLive::check($shop) : null]);
+            return view('ra.website.go-live', ['oldSite' => !\App\Services\SiteCopy\SiteCopy::on($shop) || !\App\Services\SiteCopy\SiteCopy::host($shop) ? null : (\App\Services\SiteCopy\SiteCopy::asks($shop) ? 'ask' : 'answered'), 's' => $s, 'check' => $r->boolean('check') && !$s['connected'] ? RaWebsiteLive::check($shop) : null]);
         }
         $site = RaThemeGoLive::site($shop);
         $domains = RaThemeGoLive::domains($shop);
@@ -372,6 +372,7 @@ final class RaStorefrontThemesController extends Controller
         $u = $this->goLiveOwner($r);
         if (RaWebsiteLive::enabled()) {
             $r->validate(['confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm you have checked your preview.']);
+            if (\App\Services\SiteCopy\SiteCopy::asks((int) $u->ra_shop_id)) return redirect()->route('ra.site-copy')->with('message', 'One question first: which prices do you want on your new website?');
             return redirect()->route('ra.website.themes.golive')->with('message', RaWebsiteLive::go((int) $u->ra_shop_id, (int) $u->id));
         }
         $d = $r->validate(['domain' => 'required|string|max:253', 'confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm the exact domain.']);
