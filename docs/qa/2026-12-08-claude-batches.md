@@ -1464,3 +1464,5 @@ Switched on for every open POS on 25 Dec 2026 (19:37 UTC). Eva operating the POS
 - Training calls: 30 minutes a day, five minutes each, apart from the shops' minutes, but they share Google's free allowance. Eva has one tool there, saving a lesson; she can't put one live, change or delete it.
 - Tests: `RaEvaTrainingTest` (4), `RaEvaVoiceTest` (11), 21 CRM tests on a copy of the CRM, browser on sample data with a pretend Google (desktop and phone). Real Eva saving a lesson: to be tried 26 Dec.
 - Rollback: `RA_EVA_TRAINING=false` stops the page and takes the lessons out of every call; the `crmeva` backup restores the CRM's routes and menu.
+
+Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok` (the live CRM reached the POS, page drawn as an administrator, signed-out visitors go to sign-in).
