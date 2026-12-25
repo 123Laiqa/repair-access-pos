@@ -1390,3 +1390,8 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Checks: `RaAgentChatTest` (11) on SQLite and MariaDB; browser at 1440 and 390 wide with sample data and a pretend Google line. A real call through the new screens has not been made yet.
 - Rollback: `RA_AGENT_CHAT_SHOPS=0`, or the previous release.
 - Found on the first live check: a shop's own POS address passed on no script, style or picture files (every request answered "not found"), so the camera scanner, video maker and the new chat could not work there. `RaPortalBoundary` now hands over files from `public/js`, `public/css` and `public/images` for signed shop addresses, by a fixed list of file types.
+
+## 25 Dec 2026: Eva's question test finished
+
+- All 30 questions asked against live Google. After the training fixes none is left open. Overdue repairs: she offers the Repair calendar where it is switched on and the Repair Jobs Board where it is not.
+- In push to talk and calls the page also adds the button itself if she names one without sending it.
