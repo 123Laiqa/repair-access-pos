@@ -401,3 +401,9 @@ Artisan::command('ra:videos-tidy', function () {
     $this->line('Unfinished videos removed: '.\App\Services\Videos\RaVideos::tidy());
 })->purpose('Remove video clips that were never finished');
 \Illuminate\Support\Facades\Schedule::command('ra:videos-tidy')->hourlyAt(47)->withoutOverlapping(30);
+
+// Seller ID and photo (25 Dec 2026): pictures whose time is up are deleted, for every shop, also one that switched the feature off.
+Artisan::command('ra:seller-ids-tidy', function () {
+    $this->line('Seller records deleted: '.\App\Services\RaSellerIds::tidy());
+})->purpose('Delete seller ID pictures when their time is up');
+\Illuminate\Support\Facades\Schedule::command('ra:seller-ids-tidy')->hourlyAt(52)->withoutOverlapping(30);

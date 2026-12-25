@@ -45,9 +45,10 @@ class RaCatalogueController extends Controller {
   $intakes=DB::table('ra_catalog_buy_intakes as b')->join('ra_products as p','p.id','=','b.product_id')->where('b.ra_shop_id',$shop)->whereColumn('p.ra_shop_id','b.ra_shop_id')
       ->when($r->user()->ra_role !== 'owner',fn($query)=>$query->whereIn('b.ra_branch_id',$branches->pluck('id')))
       ->select('b.*','p.name as product_name')->latest('b.id')->limit(30)->get();
+  $sellerIds=\App\Services\RaSellerIds::on($shop) && in_array($r->user()->ra_role,['owner','manager'],true) ? DB::table('ra_seller_ids')->where('ra_shop_id',$shop)->whereIn('ra_catalog_buy_intake_id',$intakes->pluck('id'))->where(fn($q)=>$q->whereNotNull('id_at')->orWhereNotNull('person_at'))->pluck('id','ra_catalog_buy_intake_id') : null;
   $categoryImages=DB::table('ra_catalog_media')->where('ra_shop_id',$shop)->where('entity_type','category')->get()->keyBy('entity_id');
   $canCreateCustomer = app(RaCustomerRecords::class)->canManage($r);
-  return view('ra.catalog.index',compact('categories','devices','repairs','products','customers','branches','intakes','categoryImages','canCreateCustomer')+['canEdit'=>in_array($r->user()->ra_role,['owner','manager'],true)]);
+  return view('ra.catalog.index',compact('categories','devices','repairs','products','customers','branches','intakes','categoryImages','canCreateCustomer','sellerIds')+['canEdit'=>in_array($r->user()->ra_role,['owner','manager'],true)]);
  }
  public function category(Request $r){$shop=$this->shop($r,true);$d=$r->validate(['name'=>'required|string|max:120','channel'=>'nullable|in:repair,buy,accessories','parent_id'=>'nullable|integer','image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:3072']);
   $parent=$this->scoped('ra_catalog_categories',$shop,$d['parent_id']??null);
@@ -135,8 +136,9 @@ class RaCatalogueController extends Controller {
   $serial = trim($d['serial']);
   $contact = $newCustomer ? ['name' => $d['new_name'], 'email' => $d['new_email'] ?? null, 'phone' => $d['new_phone'] ?? null] : [];
   $records = app(RaCustomerRecords::class);
+  $intakeId = 0;
   try {
-   DB::transaction(function () use ($r, $shop, $d, $product, $customerId, $serial, $contact, $records) {
+   DB::transaction(function () use ($r, $shop, $d, $product, $customerId, $serial, $contact, $records, &$intakeId) {
     $holdForReview = (bool) config('ra_buyback.hold_until_verified', false);
     $purchasePence=$this->money($d['acquisition_price']);
     $rate=null;
@@ -205,7 +207,7 @@ class RaCatalogueController extends Controller {
    throw $exception;
   }
   return redirect()->route('ra.catalog.index', ['tab' => 'intakes'])
-   ->with('message', config('ra_buyback.hold_until_verified', false)
+   ->with('seller_id_for', \App\Services\RaSellerIds::on($shop) ? $intakeId : null)->with('message', config('ra_buyback.hold_until_verified', false)
     ? 'Customer buyback recorded for verification. Device is NOT available for sale.'
     : 'Customer buyback recorded and serialised unit added to branch stock.');
  }
