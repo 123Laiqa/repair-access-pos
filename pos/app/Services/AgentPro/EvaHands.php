@@ -16,7 +16,7 @@ final class EvaHands
     public static function on(object $u): bool
     {
         return RaAgentChat::for($u) && EvaVoice::on((int) $u->ra_shop_id)
-            && in_array((int) $u->ra_shop_id, array_map('intval', array_filter(explode(',', (string) config('ra_eva_hands.shops')))), true);
+            && EvaVoice::named((string) config('ra_eva_hands.shops'), (int) $u->ra_shop_id);
     }
 
     /** What the browser needs: the address of the name check and the two lists. */

@@ -21,7 +21,7 @@ class RaEvaVoiceTest extends TestCase
         parent::setUp();
         Http::preventStrayRequests();
         [$this->owner, $this->other] = [$this->owner('one'), $this->owner('two')];
-        config(['ra_agent_pro.enabled' => true, 'ra_agent_pro.paid_ai' => false, 'ra_platform_accounts.enabled' => true, 'ra_agent_pro.voice_shops' => (string) $this->owner->ra_shop_id]);
+        config(['ra_agent_pro.enabled' => true, 'ra_agent_pro.paid_ai' => false, 'ra_platform_accounts.enabled' => true, 'ra_agent_pro.voice_shops' => (string) $this->owner->ra_shop_id, 'ra_agent_pro.voice_long_shops' => 'all']);
         $this->key = 'sample-'.str_repeat('k', 12);
     }
 
@@ -40,6 +40,21 @@ class RaEvaVoiceTest extends TestCase
     private function used(): int
     {
         return (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $this->owner->ra_shop_id)->value('voice_seconds');
+    }
+
+    public function test_every_shop_can_have_her_with_ten_minutes_each(): void
+    {
+        $this->connect();
+        config(['ra_agent_pro.voice_shops' => 'all', 'ra_agent_pro.voice_long_shops' => (string) $this->owner->ra_shop_id]);
+        $this->actingAs($this->owner)->get('/pos/eva')->assertOk()->assertSee('{"live":1800,"ptt":1800}', false);
+        $this->actingAs($this->other)->get('/pos/eva')->assertOk()->assertSee('{"live":600,"ptt":600}', false);
+        $this->actingAs($this->other)->postJson('/pos/eva/start')->assertOk()->assertJsonPath('seconds', 300);
+        $this->postJson('/pos/eva/start')->assertOk();
+        $this->postJson('/pos/eva/start')->assertStatus(429);
+        $this->actingAs($this->owner)->postJson('/pos/eva/start')->assertOk(); // one shop's test never uses up another's
+        $this->assertFalse(EvaVoice::named('', 3));
+        $this->assertFalse(EvaVoice::named('0', 3));
+        $this->assertFalse(EvaVoice::named('13,24', 3));
     }
 
     public function test_only_the_owner_of_a_named_shop_can_open_it(): void

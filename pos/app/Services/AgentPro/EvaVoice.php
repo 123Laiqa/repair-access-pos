@@ -23,8 +23,20 @@ final class EvaVoice
     /** Google's voice service allows only paid use for apps offered to people in the UK, so this stays a test until that is set up. */
     public static function on(int $shop): bool
     {
-        return $shop > 0 && AgentProSettings::ready() && RaPlatformAccounts::available()
-            && in_array($shop, array_map('intval', array_filter(explode(',', (string) config('ra_agent_pro.voice_shops')))), true);
+        return $shop > 0 && AgentProSettings::ready() && RaPlatformAccounts::available() && self::named((string) config('ra_agent_pro.voice_shops'), $shop);
+    }
+
+    /** Is this shop in a setting like "3,24"? "all" means every shop. */
+    public static function named(string $shops, int $shop): bool
+    {
+        return trim($shops) === 'all' || in_array($shop, array_map('intval', array_filter(explode(',', $shops))), true);
+    }
+
+    /** Minutes a day, for each way of talking, for a shop whose plan does not say. */
+    public static function dayMinutes(int $shop, string $mode): int
+    {
+        if (!self::named((string) config('ra_agent_pro.voice_long_shops'), $shop)) return (int) config('ra_agent_pro.voice_test_minutes');
+        return (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes');
     }
 
     /** The chat window offers Eva only to someone who could use her: the shop's owner, where she is on and connected. */
@@ -52,7 +64,7 @@ final class EvaVoice
     {
         $tier = AgentProSettings::tier($shop);
         if ($tier && ($mode === 'live' || $tier['ptt'] > 0)) return app(AgentPro::class)->allowance($shop, $tier)[$mode === 'live' ? 'voice_seconds_left' : 'ptt_seconds_left'];
-        return max(0, (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes') * 60
+        return max(0, self::dayMinutes($shop, $mode) * 60
             - (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->value(self::MODES[$mode]));
     }
 
@@ -66,7 +78,7 @@ final class EvaVoice
             $plan = $tier ? (int) $tier[$mode === 'live' ? 'voice' : 'ptt'] : 0;
             $own = $tier && ($mode === 'live' || $plan > 0);
             $a = $own ? app(AgentPro::class)->allowance($shop, $tier) : [];
-            $most = $own ? (int) floor($plan * (int) AgentProSettings::all()['voice_day_percent'] / 100) : (int) config($mode === 'live' ? 'ra_agent_pro.voice_day_minutes' : 'ra_agent_pro.ptt_day_minutes');
+            $most = $own ? (int) floor($plan * (int) AgentProSettings::all()['voice_day_percent'] / 100) : self::dayMinutes($shop, $mode);
             $month = $own ? ['used' => $a[$mode === 'live' ? 'voice_used' : 'ptt_used'], 'limit' => $plan] : null;
             $out[$mode] = ['used' => (int) ceil((int) ($day->$col ?? 0) / 60), 'limit' => $most, 'month' => $month, 'off' => self::secondsLeft($shop, $mode) < 20,
                 'back' => $month && $month['used'] >= $plan ? 'next month' : 'tomorrow'];

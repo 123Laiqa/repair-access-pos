@@ -24,8 +24,8 @@ final class RaAgentShares
         $voice = EvaVoice::on($shop) && EvaVoice::hasKey();
         return [
             'messages' => [$tier ? $tier['messages'] : (int) config('ra_agent_chat.day_messages'), 'day'],
-            'ptt' => !$voice ? [0, 'day'] : ($tier && $tier['ptt'] > 0 ? [$tier['ptt'], 'month'] : [(int) config('ra_agent_pro.ptt_day_minutes'), 'day']),
-            'live' => !$voice ? [0, 'day'] : ($tier ? [$tier['voice'], 'month'] : [(int) config('ra_agent_pro.voice_day_minutes'), 'day']),
+            'ptt' => !$voice ? [0, 'day'] : ($tier && $tier['ptt'] > 0 ? [$tier['ptt'], 'month'] : [EvaVoice::dayMinutes($shop, 'ptt'), 'day']),
+            'live' => !$voice ? [0, 'day'] : ($tier ? [$tier['voice'], 'month'] : [EvaVoice::dayMinutes($shop, 'live'), 'day']),
         ];
     }
 
