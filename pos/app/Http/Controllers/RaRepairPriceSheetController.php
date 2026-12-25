@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\RaRepairServiceIdentity;
 use App\Models\RaBranch;
 use App\Services\RaRetailRateSheet;
 use App\Services\RepairPrices\{RaPartSellers, RaRepairPriceSheet as Sheet};
@@ -67,10 +68,14 @@ class RaRepairPriceSheetController extends Controller
         $page = max(1, (int) $r->query('page', 1));
         $shown = $models->forPage($page, $per)->values();
         $rows ??= Sheet::rows($shop, $shown);
+        // A repair that isn't on the list yet: an empty row for each model shown. Nothing is saved until it has a price.
+        $add = collect((array) $r->query('add', []))->filter(fn ($x) => is_string($x))->map(fn ($x) => mb_substr(trim((string) preg_replace('/\s+/u', ' ', $x)), 0, 80))->filter(fn ($x) => mb_strlen($x) > 1)->unique()->take(5)->values()->all();
+        foreach ($shown as $m) foreach ($add as $name)
+            if (!collect($rows[$m->id] ?? [])->contains(fn ($x) => RaRepairServiceIdentity::key($x['repair']) === RaRepairServiceIdentity::key($name))) $rows[$m->id][] = ['repair' => $name, 'kind' => null, 'price' => null, 'quote' => false, 'market' => null];
         $sellers = RaPartSellers::sellers($shop);
-        return view('ra.repair-prices.sheet', ['brands' => $brands, 'main' => (array) config('ra_repair_prices.brands'), 'brand' => $brand, 'q' => $q, 'empty' => $empty, 'rows' => $rows,
+        return view('ra.repair-prices.sheet', ['add' => $add, 'brands' => $brands, 'main' => (array) config('ra_repair_prices.brands'), 'brand' => $brand, 'q' => $q, 'empty' => $empty, 'rows' => $rows,
             'drive' => self::drive($r->user()),
-            'models' => new LengthAwarePaginator($shown, $models->count(), $per, $page, ['path' => route('ra.grid.repairs'), 'query' => array_filter(['brand' => $brand, 'q' => $q, 'empty' => $empty ? 1 : null])]),
+            'models' => new LengthAwarePaginator($shown, $models->count(), $per, $page, ['path' => route('ra.grid.repairs'), 'query' => array_filter(['brand' => $brand, 'q' => $q, 'empty' => $empty ? 1 : null, 'add' => $add])]),
             'sellers' => array_slice($sellers, 0, 4), 'parts' => $sellers ? RaPartSellers::parts($shop, $shown, $all) : [],
             'market' => collect($rows)->flatten(1)->contains(fn ($x) => $x['market'] !== null)]);
     }

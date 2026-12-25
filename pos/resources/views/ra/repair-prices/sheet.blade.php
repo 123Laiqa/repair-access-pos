@@ -7,7 +7,7 @@
     $gbp = fn ($p) => $p === null ? '–' : '£'.($p % 100 ? number_format($p / 100, 2) : number_format($p / 100));
     $tabs = $brands->filter(fn ($b) => in_array($b, $main, true)); $rest = $brands->diff($tabs);
     if ($tabs->isEmpty()) [$tabs, $rest] = [$brands->take(8), $brands->slice(8)];
-    $link = fn ($b) => route('ra.grid.repairs', array_filter(['brand' => $b, 'empty' => $empty ? 1 : null]));
+    $link = fn ($b) => route('ra.grid.repairs', array_filter(['brand' => $b, 'empty' => $empty ? 1 : null, 'add' => $add]));
 @endphp
 <style>
 .rp.wide{max-width:1320px}.rp-line{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:16px}.rp-line .rp-tabs{min-width:0}.rp-more{position:static}.rp-more div{position:absolute;z-index:9;background:#fff;border-radius:16px;box-shadow:0 14px 40px #1e447633;padding:8px;max-height:320px;overflow:auto;display:grid;min-width:190px}.rp .rp-more div a{padding:10px 14px}.rp .rp-more div a::after{display:none}

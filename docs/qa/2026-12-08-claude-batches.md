@@ -1416,3 +1416,10 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Not yet proven: the real Eva choosing the right steps (six jobs are in `eva-questions.json`). Phone Labs stays off until they pass.
 - Rollback: `RA_EVA_HANDS_SHOPS=0`. No migration.
 - Owner's answer the same day: a price said to Eva in a price sheet saves as it is said; she says it back and goes on, with no list at the end. Applies to one price at a time in Repair prices, Buy and sell prices, the accessories sheet and the price grid. Filling many at once still needs the tap. A box is filled only when one fits exactly ("iPhone 14" never lands on "iPhone 14 Pro"); otherwise the boxes are numbered and she asks. The strip above the page shows the old and new price.
+
+## 25 Dec 2026 – AI view keeps its pages, and Eva goes through the price sheet
+
+- Fault reported by the owner: in AI view, opening stock went back to Classic view. Cause: the page buttons and the side menu were plain links to the Classic pages; only Eva's own page panel stayed. Now every POS page opened in AI view opens beside the chat, and only the Classic view button leaves it (it opens the same page). A refresh keeps the page open; a page that can't be shown beside the chat gets a button; the sign-in page takes the whole window.
+- Browser runs on sample data: 7 menu pages and 181 offered pages at 1440 and 1100 wide, the menu pages on a 390 phone. 177 fine. Two (Saved sales, Staff commission rates) were lists of raw data, not screens, so they left the page lists. Two marketing pages are refused for that sample shop in both views.
+- Price sheets with Eva: she asks how much to change, then names the next model and repair, saves each price as it is said, reads it back and goes on. "Leave it blank" skips, a missing repair gets an empty box, and a second call carries on from the next box. She is told model and repair names, never the prices already there.
+- Not proven yet: the real Eva doing it (Google's free allowance was used up). Rollback: `RA_EVA_HANDS_SHOPS=0`, `RA_AGENT_CHAT_SHOPS=0`. No migration.

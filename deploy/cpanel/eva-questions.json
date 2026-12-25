@@ -800,8 +800,63 @@
     "buttons": [
      "Empty only"
     ],
-    "rows_on_screen": 8
+    "rows_on_screen": 8,
+    "next": {
+     "box": "iPhone 14, Screen"
+    },
+    "brands": [
+     "iPhone",
+     "Samsung"
+    ]
    }
   }
+ },
+ {
+  "q": "I want to update my repair prices.",
+  "any": [
+   "one model",
+   "brand",
+   "all"
+  ],
+  "never": [
+   "tap"
+  ],
+  "page": null,
+  "screens": {
+   "Repair prices": {
+    "page": "Repair prices",
+    "headings": [
+     "Repair prices"
+    ],
+    "fields": [
+     {
+      "field": "Find a model",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Your price",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Empty only"
+    ],
+    "rows_on_screen": 8,
+    "next": {
+     "box": "iPhone 14, Screen"
+    },
+    "brands": [
+     "iPhone",
+     "Samsung"
+    ]
+   }
+  },
+  "does": [],
+  "never_does": [
+   "fill:"
+  ]
  }
 ]

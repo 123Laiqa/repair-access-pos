@@ -209,7 +209,7 @@ class RaEvaVoiceTest extends TestCase
         $this->assertIsArray($hands);
         $sent = null;
         Http::assertSent(function ($q) use (&$sent) { $sent = $q['bidiGenerateContentSetup']; return true; });
-        $this->assertSame(['open_page', 'look', 'fill', 'press'], array_column($sent['tools'][0]['functionDeclarations'], 'name'));
+        $this->assertSame(['open_page', 'look', 'fill', 'add_repair', 'press'], array_column($sent['tools'][0]['functionDeclarations'], 'name'));
         $said = $sent['systemInstruction']['parts'][0]['text'];
         foreach (['show_page', "you can't change anything", 'You cannot see the shop\'s records and', "can't open pages yourself"] as $t) $this->assertStringNotContainsString($t, $said);
         $this->assertStringContainsString('ask them to tap Yes', $said);

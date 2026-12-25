@@ -39,6 +39,17 @@ window.RaEvaHands = o => {
   const column = f => { const c = f.closest('td,th[scope=row]'), t = c && c.closest('table'), h = t && t.tHead && [...t.tHead.rows].pop(); return h && h.cells[c.cellIndex] ? text(h.cells[c.cellIndex]) : ''; };
   const called = (f, i) => known.get(label(f)) ? label(f) : f.type === 'search' ? 'Search' : known.get(column(f)) ? column(f) : 'field ' + (i + 1);
 
+  /* ---- Walking through a price sheet. Model and repair names are told; the prices already there are not. ---- */
+  const SHEET = /^\/pos\/grids\/(repairs|devices|accessories)$/, boxes = () => SHEET.test(win().location.pathname) ? [...main().querySelectorAll('input.p')].filter(seen) : [];
+  const about = f => label(f).split(/,\s/).slice(1).join(', ').slice(0, 120), which = f => (label(f).match(/^Your (Sell|Buy) price/) || [])[1];
+  const spot = f => ({box: about(f), ...(which(f) ? {side: which(f)} : {}), ...(f.value ? {has_a_price: true} : {})});
+  let at = null; // the box she did last, by name: the page may have been opened again since
+  function next() {
+    const all = boxes(); if (!all.length) return {}; const i = at ? all.findIndex(f => label(f) === at) : -1, side = at && (at.match(/^Your (Sell|Buy) price/) || [])[1], rest = all.slice(i + 1).filter(f => !side || which(f) === side), empty = rest.find(f => !f.value);
+    if (!rest.length) return {end_of_page: [...main().querySelectorAll('a')].some(a => /^Older models/.test(text(a))) ? 'That was the last one on this page. Press "Older models ›" for more.' : 'That was the last one.'};
+    return {next: spot(rest[0]), ...(rest[0].value ? {next_empty: empty ? spot(empty) : 'None left on this page.'} : {})};
+  }
+
   async function look(extra) {
     const m = main(); if (!m) return {...extra, error: 'No page is open. Use open_page first.'};
     const every = fields(), fs = every.filter(f => !f.closest('tbody tr') || every.length < 25).concat(every.filter(f => f.closest('tbody tr') && every.length >= 25)).slice(0, 120), bs = presses(), heads = [...m.querySelectorAll('h1,h2,h3,legend,th')].filter(seen).map(text).slice(0, 25);
@@ -52,7 +63,7 @@ window.RaEvaHands = o => {
     if (fs.some(private_)) out.typed_by_person_only = 'Some boxes here are private. The person types those.';
     out.buttons = [...new Set(bs.map(text).filter(clean))].slice(0, 60);
     const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
-    const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
+    Object.assign(out, next()); if (SHEET.test(win().location.pathname)) out.brands = [...m.querySelectorAll('.rp-tabs a')].map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
     if (notes.length) out.messages = notes.map(n => clean(n) ? n : 'A message is on the screen. Ask the person to read it.');
     if (m.localName === 'dialog' || m.getAttribute('role') === 'dialog') out.in_a_box = true;
     return out;
@@ -126,7 +137,8 @@ window.RaEvaHands = o => {
   }
   async function done(was, extra) {
     await settle(was); const wrote = await Promise.race([Promise.all(writes), nap(8000).then(() => null)]), sent = writes.length; writes = [];
-    if (extra && extra.cells && sent && moved === was) { said = ''; const warn = [...main().querySelectorAll('.rp-warn')].some(seen); return {set: extra.set, ...(wrote && wrote.every(Boolean) ? {saved: 'Saved already. Say the price back in a few words, then go on to the next one.'} : {problem: 'The POS did not save that price. Say so, and ask for it again.'}), ...(warn ? {note: 'The POS shows a warning about this price on the screen. Ask them to read it.'} : {})}; }
+    if (extra && extra.cells && sent && moved === was) { said = ''; const warn = [...main().querySelectorAll('.rp-warn')].some(seen); return {set: extra.set, ...(wrote && wrote.every(Boolean) ? {saved: 'Saved already. Say the price back in a few words, then go straight on to the next one.', ...next()} : {problem: 'The POS did not save that price. Say so, and ask for it again.'}), ...(warn ? {note: 'The POS shows a warning about this price on the screen. Ask them to read it.'} : {})}; }
+    if (extra && extra.cells && moved === was) { said = ''; return {set: extra.set, saved: 'It already had that price. Say so in a word or two, then go straight on to the next one.', ...next()}; }
     if (extra) delete extra.cells; const s = said; said = '';
     if (s === 'held') return {waiting: 'Nothing is saved yet. A card is on their screen with Yes and No. Say in a few words what will happen and ask them to tap Yes. A spoken yes does not count. You will be told when they tap.'};
     if (s === 'busy') return {error: 'A card is already waiting for their tap. Ask them to tap Yes or No first.'};
@@ -140,12 +152,13 @@ window.RaEvaHands = o => {
   const tools = {
     async open_page(a) {
       const n = Object.keys(o.pages).find(k => norm(k) === norm(a.page)), p = n && o.pages[n]; if (!p) return {error: 'There is no page with that name in the page list. Use an exact name, or say it is not switched on for them.'};
-      o.on.show(true); name = n; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); return look({opened: n});
+      o.on.show(true); name = n; if (a.search) at = null; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); return look({opened: n});
     },
     look: () => look(),
     async fill(a) {
       if (!main()) return look(); eva = true; const was = moved, out = {set: [], not_found: []}, picked = a.number && marks[a.number - 1]; unmark();
       for (const x of (a.fields || []).slice(0, 20)) {
+        const s = SHEET.test(win().location.pathname) && String(x.field).match(/\b(sell|buy)\b/i), v_ = s && main().querySelector(`.rp-view button[data-v=${s[1].toLowerCase()}]`); if (v_ && seen(v_) && !v_.classList.contains('on')) { v_.click(); await allowed(fields().map(column)); } // narrow screens show one side at a time
         const all = fields(), n = String(x.field || '').match(/^field (\d+)$/), v = String(x.value ?? ''); let hit = n ? [all[n[1] - 1]].filter(Boolean) : rank(nearby(all, a.near), x.field, f => called(f, all.indexOf(f)) + '').concat([]); if (!hit.length) hit = rank(nearby(all, a.near), x.field, label);
         if (!hit.length && a.near) hit = rank(all, x.field, f => called(f, all.indexOf(f))).filter(f => f.closest('tbody tr'));
         if (!hit.length) { out.not_found.push(x.field); continue; }
@@ -157,19 +170,27 @@ window.RaEvaHands = o => {
           if (!hit.length) { out.not_found.push(x.field + ' for ' + a.near); continue; }
           if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} boxes fit that. They are numbered on the screen now. Nothing was changed. Ask which number, then fill again with that number.`}; }
         }
+        if (rows.length && !v.trim() && SHEET.test(win().location.pathname)) { at = label(hit[0]); out.left_as_it_is = hit[0].value ? 'That one already has a price, and it stays.' : 'Left blank.'; continue; }
         let f = hit[0]; const before = f.value; if (private_(f)) { out.person_types = 'That box is private. Ask the person to type it themselves.'; continue; }
         if (f.type === 'radio') { const g = all.filter(r => r.type === 'radio' && r.name === f.name); f = rank(g, v, label)[0] || (/^(yes|true|on)$/i.test(v) ? f : null); if (!f) { out.not_found.push(x.field); continue; } f.checked || f.click(); }
         else if (f.type === 'checkbox') { const on = !/^(no|false|off|0)$/i.test(v); if (f.checked !== on) f.click(); }
         else if (f.localName === 'select') { const c = rank([...f.options], v, q => q.text); if (!c.length) { (out.no_such_choice ||= []).push(x.field); continue; } f.value = c[0].value; f.dispatchEvent(new (win().Event)('input', {bubbles: true})); f.dispatchEvent(new (win().Event)('change', {bubbles: true})); }
         else { f.focus(); Object.getOwnPropertyDescriptor(win()[f.localName === 'textarea' ? 'HTMLTextAreaElement' : 'HTMLInputElement'].prototype, 'value').set.call(f, v); ['input', 'keyup', 'change'].forEach(k => f.dispatchEvent(k === 'keyup' ? new (win().KeyboardEvent)(k, {bubbles: true}) : new (win().Event)(k, {bubbles: true}))); if (!f.value && v) { (out.wrong_kind ||= []).push(x.field); continue; } }
-        if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
+        if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { at = label(f); let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
         out.set.push(x.field); if (moved !== was) break;
       }
-      if (!out.not_found.length) delete out.not_found; return done(was, out);
+      if (!out.not_found.length) delete out.not_found; if (out.left_as_it_is && !out.set.length) { delete out.set; return {...out, ...next()}; } return done(was, out);
+    },
+    async add_repair(a) {
+      const u = main() && new URL(win().location.href), n = String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!u || u.pathname !== '/pos/grids/repairs') return look({error: 'Open Repair prices first.'}); if (n.length < 2) return {error: 'Ask what the repair is called.'};
+      if (!u.searchParams.getAll('add[]').includes(n)) u.searchParams.append('add[]', n); const wait = loaded(); eva = false; win().location.href = u.href; await wait; await nap(300);
+      const mine = boxes().filter(f => norm(about(f)).endsWith(norm(n))); if (!mine.length) return look({error: 'That repair could not be added here.'}); mine[0].scrollIntoView({block: 'center'});
+      return {added: 'The repair is on the list now, with an empty box for each model shown. It is kept for a model once it has a price. Ask for the price.', box: spot(mine[0]), ...next()};
     },
     async press(a) {
       if (!main()) return look(); const was = moved; let hit;
       if (a.number) { const m = marks[a.number - 1]; hit = m ? [m.e] : []; } else hit = rank(nearby(presses(), a.near), a.button, text);
+      const more = !hit.length && !a.number && main().querySelector('.rp-more'); if (more) { more.open = true; hit = rank([...more.querySelectorAll('a')], a.button, text); if (!hit.length) more.open = false; }
       unmark(); hit = hit.filter((b, i) => !hit.some((c, j) => j !== i && c.contains(b)));
       if (!hit.length) return look({error: 'Nothing on this page matches that. Here is what is on it.'});
       if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} things match. They are numbered on the screen now. Ask which number they want, then press with that number.`}; }
@@ -182,7 +203,7 @@ window.RaEvaHands = o => {
   };
   let line = Promise.resolve(); // one thing at a time, in the order she asked
   return {
-    start(tell) { alive = true; o.on.tell = tell; said = ''; }, page: () => { const d = doc(); return d && moved && win().raEvaWired ? name : ''; },
+    start(tell) { alive = true; o.on.tell = tell; said = ''; try { if (doc() && doc().readyState === 'complete' && win().location.href !== 'about:blank') wire(); } catch (e) {} }, page: () => { const d = doc(); return d && moved && win().raEvaWired ? name : ''; },
     has: n => n in tools, run: (n, a) => (line = line.then(() => alive ? tools[n](a || {}) : {error: 'The call has ended.'}).catch(() => ({error: 'That did not work on this page. Tell the person, and suggest they do that step on the screen.'}))),
     end() { alive = false; held && held.no(); unmark(); eva = false; }, address: () => { try { return win().location.pathname + win().location.search; } catch (e) { return null; } },
   };

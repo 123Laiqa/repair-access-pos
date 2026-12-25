@@ -94,7 +94,6 @@ final class RaSearchIndex
      */
     private const PAGES = [
         'ra.checkout' => ['Checkout', 'Sales', 'new sale sell till basket payment', ['owner', 'manager', 'cashier']],
-        'ra.checkout.drafts' => ['Saved sales', 'Sales', 'drafts held parked baskets', ['owner', 'manager', 'cashier']],
         'ra.stripe.payments.index' => ['Online card payments', 'Sales', 'stripe website payments', self::OM],
         'ra.gift-cards.index' => ['Gift cards', 'Sales', 'issue reload balance', self::OM],
         'ra.loyalty.settings' => ['Loyalty points', 'Sales', 'reward points settings', self::OM],
@@ -106,7 +105,6 @@ final class RaSearchIndex
         'ra.hours.productivity' => ['Staff productivity', 'Staff', 'performance sales per hour repairs finished', self::OM],
         'ra.hours.pay' => ['Staff pay', 'Staff', 'payroll wages hourly rate pay run', self::O],
         'ra.hours.activity' => ['Staff activity log', 'Staff', 'audit who did what history', self::O],
-        'ra.staff-commissions.rules' => ['Staff commission rates', 'Staff', 'commission rules percent', self::O],
         'ra.financial.void-readiness' => ['Sale void review', 'Sales', 'cancel sale void', self::OM],
         'ra.giveaways' => ['Giveaways', 'Marketing', 'prize competition win', self::O],
 

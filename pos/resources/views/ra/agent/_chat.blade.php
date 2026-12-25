@@ -29,7 +29,7 @@
 <button type="submit" class="rc-send" aria-label="Send" disabled>{!! $raIcon('M12 19V5M6 11l6-6 6 6') !!}</button></div>
 </form>
 <div class="rc-starts out"></div>
-<p class="rc-note rc-voice">Your voice goes to Google while you talk. The words are not saved. Please use made-up examples, not real customer details. @if(\App\Services\AgentPro\EvaHands::on($raMe)) Eva is told page and button names, not what is in your records. @endif</p>
+<p class="rc-note rc-voice">Your voice goes to Google while you talk. The words are not saved. Please use made-up examples, not real customer details. @if(\App\Services\AgentPro\EvaHands::on($raMe)) Eva is told page and button names, and the model and repair names on your price sheets, not the rest of your records. @endif</p>
 <p class="rc-note rc-team">Our support team can read this chat too.</p>
 </div></section>
 <script type="application/json" id="ra-chat-boot">{!! json_encode($raBoot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) !!}</script>
