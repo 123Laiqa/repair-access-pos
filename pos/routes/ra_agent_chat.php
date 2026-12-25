@@ -12,6 +12,7 @@ Route::middleware('auth')->prefix('pos/agent')->controller(C::class)->name('ra.a
     Route::post('/file', 'file')->middleware('throttle:15,1,ra-agent-file')->name('.file');
     Route::post('/stock/{id}', 'load')->whereNumber('id')->middleware('throttle:15,1,ra-agent-load')->name('.load');
     Route::post('/cards/{id}', 'decide')->whereNumber('id')->middleware('throttle:30,1,ra-agent-cards')->name('.decide');
+    Route::post('/task', 'task')->middleware('throttle:60,1,ra-agent-task')->name('.task');
     Route::post('/view', 'view')->middleware('throttle:60,1,ra-agent-view')->name('.view');
     Route::get('/usage', 'usage')->middleware('throttle:60,1,ra-agent-usage')->name('.usage');
     Route::post('/usage', 'saveUsage')->middleware('throttle:60,1,ra-agent-usage-save')->name('.usage.save');

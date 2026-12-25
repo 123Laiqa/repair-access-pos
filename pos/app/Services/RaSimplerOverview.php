@@ -48,7 +48,7 @@ final class RaSimplerOverview
     }
 
     /** Repairs that need someone, in the branches (and, for a technician, the jobs) this person may see. Each opens the same list. */
-    private static function counts(User $u): array
+    public static function counts(User $u): array
     {
         $q = DB::table('ra_repairs as r')->where('r.ra_shop_id', $u->ra_shop_id)->whereIn('r.ra_branch_id', \App\Support\RaActiveBranch::allowed($u)->pluck('id'));
         if ($u->ra_role === 'technician') $q->where('r.assigned_to', $u->id);

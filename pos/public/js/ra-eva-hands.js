@@ -6,7 +6,7 @@ const norm = t => String(t || '').toLowerCase().replace(/&/g, 'and').replace(/['
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const SECRET = /pass(word|code|phrase)|secret|token|api.?key|otp|cvv|cvc|card.?num|security.?code|recovery|sort.?code|account.?num|\bpin\b|_pin\b|pin_/i;
 
-// o: csrf, labels (address), routine and handsOff (path patterns), el(), on: {show(bool), title(text), card(held), tell(text), link(label, url)}
+// o: csrf, labels (address), routine and handsOff (path patterns), el(), on: {show(bool), title(text), card(held), tell(text), link(label, url), step(text), did()}
 window.RaEvaHands = o => {
   const frame = o.frame, known = new Map(); let ready = null, name = '', held = null, marks = [], alive = false, eva = false, said = '', writes = [], moved = 0;
   const win = () => frame.contentWindow, doc = () => { try { return frame.contentDocument; } catch (e) { return null; } };
@@ -59,7 +59,7 @@ window.RaEvaHands = o => {
     if (name === 'POS page') { const h = [...m.querySelectorAll('h1,h2')].filter(seen).map(text).find(clean); if (h) o.on.title(name = h); }
     const out = {...extra, page: name, headings: [...new Set(heads.filter(clean))]};
     const once = new Set(), row = f => !!f.closest('tbody tr');
-    out.fields = fs.map((f, i) => { const n = called(f, every.indexOf(f)); if (private_(f) || (row(f) && (once.has(n) || /^field \d/.test(n)))) return null; once.add(n); return {field: n, ...(row(f) ? {on_each_row: true} : {}), kind: f.localName === 'select' ? 'choice' : f.type, ...(/radio|checkbox/.test(f.type) ? {ticked: f.checked} : {filled: !!f.value}), ...(f.required ? {needed: true} : {}), ...(opts[i].filter(clean).length ? {choices: opts[i].filter(clean)} : {}), ...(f.validity && f.value && !f.validity.valid ? {problem: true} : {})}; }).filter(Boolean).slice(0, 45);
+    out.fields = fs.map((f, i) => { const n = called(f, every.indexOf(f)); if (private_(f) || (row(f) && (once.has(n) || /^field \d/.test(n)))) return null; once.add(n); return {field: n, ...(row(f) ? {on_each_row: true} : {}), kind: f.localName === 'select' ? 'choice' : f.type, ...(/radio|checkbox/.test(f.type) ? {ticked: f.checked} : {filled: !!f.value}), ...(f.required ? {needed: true} : {}), ...(opts[i].filter(clean).length ? {choices: opts[i].filter(clean)} : {}), ...(f.validity && f.value && !/radio|checkbox/.test(f.type) && !f.validity.valid ? {problem: true} : {})}; }).filter(Boolean).slice(0, 45);
     if (fs.some(private_)) out.typed_by_person_only = 'Some boxes here are private. The person types those.';
     out.buttons = [...new Set(bs.map(text).filter(clean))].slice(0, 60);
     const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
@@ -96,11 +96,11 @@ window.RaEvaHands = o => {
   /* ---- Saving waits for a tap ---- */
   function hold(url, method, what, go, no, form) {
     if (match(o.handsOff, url)) { no(); said = 'off'; return; }
-    if (match(o.routine, url)) { const p = go(); writes.push(Promise.resolve(p).then(x => !x || x.ok !== false)); return p; }
+    if (match(o.routine, url)) { const p = go(); writes.push(Promise.resolve(p).then(x => { const ok = !x || x.ok !== false; ok && /\/(cell|price)$/.test(new URL(url, location.origin).pathname) && o.on.did(); return ok; })); return p; }
     if (held) { no(); said = 'busy'; return; }
     const facts = form ? [...form.elements].filter(f => f.name && f.type !== 'hidden' && f.value && !private_(f) && (!/radio|checkbox/.test(f.type) || f.checked) && !/submit|button/.test(f.type)).slice(0, 12).map(f => [label(f), f.localName === 'select' ? f.selectedOptions[0].text : /radio|checkbox/.test(f.type) ? 'Yes' : f.value]) : [];
     const gone = method === 'DELETE' || /permanent|erase|delete|remove|void|scrap|wipe|cancel/i.test(new URL(url, location.origin).pathname);
-    held = {what: what || 'Save this', page: name, ask, facts, gone, async yes() { const h = held; if (!h || !alive) return; held = null; o.on.card(null); const was = moved; await go(); await settle(was); const l = await look(); o.on.tell('The person tapped yes and the POS has carried it out. Check messages for problems, then say in one short sentence what happened. Screen now: ' + JSON.stringify(l)); },
+    held = {what: what || 'Save this', page: name, ask, facts, gone, async yes() { const h = held; if (!h || !alive) return; held = null; o.on.card(null); const was = moved; await go(); await settle(was); const l = await look(); if (said !== 'refused' && ![...main().querySelectorAll('.notice.error,.invalid-feedback')].some(seen)) o.on.did(); o.on.tell('The person tapped yes and the POS has carried it out. Check messages for problems, then say in one short sentence what happened. Screen now: ' + JSON.stringify(l)); },
       no() { if (!held) return; held = null; o.on.card(null); no(); o.on.tell('The person tapped No. Nothing was saved. Ask what they would like to change.'); }};
     said = 'held'; o.on.card(held);
   }
@@ -152,7 +152,7 @@ window.RaEvaHands = o => {
   const tools = {
     async open_page(a) {
       const n = Object.keys(o.pages).find(k => norm(k) === norm(a.page)), p = n && o.pages[n]; if (!p) return {error: 'There is no page with that name in the page list. Use an exact name, or say it is not switched on for them.'};
-      o.on.show(true); name = n; if (a.search) at = null; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); return look({opened: n});
+      o.on.show(true); name = n; if (a.search) at = null; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); o.on.step('Open ' + n); return look({opened: n});
     },
     look: () => look(),
     async fill(a) {
@@ -177,7 +177,7 @@ window.RaEvaHands = o => {
         else if (f.localName === 'select') { const c = rank([...f.options], v, q => q.text); if (!c.length) { (out.no_such_choice ||= []).push(x.field); continue; } f.value = c[0].value; f.dispatchEvent(new (win().Event)('input', {bubbles: true})); f.dispatchEvent(new (win().Event)('change', {bubbles: true})); }
         else { f.focus(); Object.getOwnPropertyDescriptor(win()[f.localName === 'textarea' ? 'HTMLTextAreaElement' : 'HTMLInputElement'].prototype, 'value').set.call(f, v); ['input', 'keyup', 'change'].forEach(k => f.dispatchEvent(k === 'keyup' ? new (win().KeyboardEvent)(k, {bubbles: true}) : new (win().Event)(k, {bubbles: true}))); if (!f.value && v) { (out.wrong_kind ||= []).push(x.field); continue; } }
         if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { at = label(f); let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
-        out.set.push(x.field); if (moved !== was) break;
+        out.set.push(x.field); o.on.step('Fill in ' + (label(f) || x.field)); if (moved !== was) break;
       }
       if (!out.not_found.length) delete out.not_found; if (out.left_as_it_is && !out.set.length) { delete out.set; return {...out, ...next()}; } return done(was, out);
     },
@@ -198,7 +198,7 @@ window.RaEvaHands = o => {
       const link_ = b.closest('a[href]'); if (link_ && /^https?:/.test(link_.href) && new URL(link_.href).origin !== location.origin) { leave(link_.href); return done(was); }
       if (link_) link_.removeAttribute('target');
       const f = b.form; if (f && b.type === 'submit' && !f.noValidate && !b.formNoValidate && !f.checkValidity()) { const bad = [...f.elements].filter(x => x.willValidate && !x.validity.valid); bad[0].focus(); return look({error: 'Some needed boxes are empty or wrong.', needs: await allowed(bad.map(label))}); }
-      b.click(); return done(was, {pressed: true});
+      o.on.step('Press ' + text(b)); b.click(); return done(was, {pressed: true});
     },
   };
   let line = Promise.resolve(); // one thing at a time, in the order she asked
