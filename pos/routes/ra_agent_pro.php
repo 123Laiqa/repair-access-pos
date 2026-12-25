@@ -26,6 +26,7 @@ Route::prefix('api/v1/agent-pro')->withoutMiddleware([ValidateCsrfToken::class])
 Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaController::class)->prefix('pos/eva')->group(function () {
     Route::get('/', 'show')->middleware('throttle:60,1,ra-eva')->name('ra.eva');
     Route::post('/start', 'start')->middleware('throttle:6,1,ra-eva-start')->name('ra.eva.start');
+    Route::post('/labels', 'labels')->middleware('throttle:240,1,ra-eva-labels')->name('ra.eva.labels');
     Route::post('/end', 'end')->middleware('throttle:30,1,ra-eva-end')->name('ra.eva.end');
 });
 

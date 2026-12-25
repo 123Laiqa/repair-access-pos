@@ -1,0 +1,172 @@
+/* Eva's hands: during a call she opens POS pages in a panel beside the chat, fills them in and presses their buttons, as the
+   person who is signed in. Anything that saves waits for a real tap on Yes, unless the server lists it as routine. Google is
+   told page, field and button names only: what is typed or shown in the shop's own records stays in this browser. */
+(() => {
+const norm = t => String(t || '').toLowerCase().replace(/&/g, 'and').replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const nap = ms => new Promise(r => setTimeout(r, ms));
+const SECRET = /pass(word|code|phrase)|secret|token|api.?key|otp|cvv|cvc|card.?num|security.?code|recovery|sort.?code|account.?num|\bpin\b|_pin\b|pin_/i;
+
+// o: csrf, labels (address), routine and handsOff (path patterns), el(), on: {show(bool), title(text), card(held), tell(text), link(label, url)}
+window.RaEvaHands = o => {
+  const frame = o.frame, known = new Map(); let ready = null, name = '', held = null, marks = [], alive = false, eva = false, said = '', count = 0, moved = 0;
+  const win = () => frame.contentWindow, doc = () => { try { return frame.contentDocument; } catch (e) { return null; } };
+  const main = () => { const d = doc(); if (!d || !d.body) return null; const open = [...d.querySelectorAll('dialog[open],[role=dialog]:not([hidden]),[aria-modal=true]')].filter(seen).pop(); return open || d.querySelector('main') || d.body; };
+  const seen = e => e.checkVisibility ? e.checkVisibility({visibilityProperty: true, checkVisibilityCSS: true}) : !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length) && win().getComputedStyle(e).visibility !== 'hidden';
+  const match = (list, url) => { const p = new URL(url, location.origin).pathname; return list.some(x => new RegExp('^' + x + '$').test(p)); };
+
+  /* ---- What she may be told ---- */
+  async function allowed(texts) {
+    const ask = [...new Set(texts.map(t => t.replace(/\s+/g, ' ').trim()).filter(t => t.length > 1 && t.length < 81 && !/^#|\d{3}/.test(t)))].filter(t => !known.has(t)).slice(0, 200);
+    if (ask.length) try {
+      const r = await fetch(o.labels, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({texts: ask})});
+      if (r.ok) { const ok = new Set((await r.json()).known); ask.forEach(t => known.set(t, ok.has(t))); }
+    } catch (e) {}
+    return texts.map(t => t.replace(/\s+/g, ' ').trim()).filter(t => known.get(t));
+  }
+  const text = e => (e.getAttribute('aria-label') || e.innerText || e.value || e.title || '').replace(/\s+/g, ' ').trim();
+  const turned = b => { const v = b.getAttribute('aria-checked') || (b.getAttribute('role') === 'switch' ? b.getAttribute('aria-pressed') || 'false' : null); return v === null ? null : v === 'true'; };
+  function label(f) {
+    const by = f.getAttribute('aria-labelledby'), d = f.ownerDocument, l = f.labels && f.labels[0]; let t = f.getAttribute('aria-label') || (by && by.split(' ').map(i => (d.getElementById(i) || {}).textContent || '').join(' ')) || '';
+    if (!t && l) { const c = l.cloneNode(true); c.querySelectorAll('input,select,textarea,small,option').forEach(x => x.remove()); t = c.textContent; }
+    if (!t) { const p = f.closest('div,p,td'); const n = p && p.querySelector('label,legend'); t = (n && n.textContent) || f.placeholder || f.name || ''; }
+    return t.replace(/[*:]+\s*$/, '').replace(/\s+/g, ' ').trim();
+  }
+  const private_ = f => f.type === 'password' || f.type === 'file' || /^cc-|one-time-code|password/.test(f.autocomplete || '') || SECRET.test(f.name + ' ' + f.id + ' ' + label(f));
+  const fields = () => [...main().querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]),select,textarea')].filter(f => !f.disabled && !f.readOnly && (seen(f) || (f.labels && f.labels[0] && /radio|checkbox/.test(f.type) && seen(f.labels[0]))));
+  const presses = () => [...main().querySelectorAll('button,a[href],input[type=submit],input[type=button],[role=button],[role=tab],[role=option],summary,[onclick]')].filter(b => !b.disabled && seen(b) && text(b));
+
+  // A box whose own name is not ours to pass on is called by its place on the page.
+  const column = f => { const c = f.closest('td,th[scope=row]'), t = c && c.closest('table'), h = t && t.tHead && t.tHead.rows[0]; return h && h.cells[c.cellIndex] ? text(h.cells[c.cellIndex]) : ''; };
+  const called = (f, i) => known.get(label(f)) ? label(f) : f.type === 'search' ? 'Search' : known.get(column(f)) ? column(f) : 'field ' + (i + 1);
+
+  async function look(extra) {
+    const m = main(); if (!m) return {...extra, error: 'No page is open. Use open_page first.'};
+    const every = fields(), fs = every.filter(f => !f.closest('tbody tr') || every.length < 25).concat(every.filter(f => f.closest('tbody tr') && every.length >= 25)).slice(0, 120), bs = presses(), heads = [...m.querySelectorAll('h1,h2,h3,legend,th')].filter(seen).map(text).slice(0, 25);
+    const notes = [...m.querySelectorAll('[role=alert],[role=status],.alert,.error,.flash,.toast,.invalid-feedback')].filter(seen).map(text).filter(Boolean).slice(0, 6);
+    const names = fs.map(label), opts = fs.map(f => f.localName === 'select' && f.options.length <= 15 ? [...f.options].map(x => x.text.trim()) : []);
+    const ok = new Set(await allowed([...heads, ...fs.map(column), ...notes, ...names, ...opts.flat(), ...bs.map(text)])), clean = t => ok.has(t.replace(/\s+/g, ' ').trim());
+    if (name === 'POS page') { const h = [...m.querySelectorAll('h1,h2')].filter(seen).map(text).find(clean); if (h) o.on.title(name = h); }
+    const out = {...extra, page: name, headings: [...new Set(heads.filter(clean))]};
+    const once = new Set(), row = f => !!f.closest('tbody tr');
+    out.fields = fs.map((f, i) => { const n = called(f, every.indexOf(f)); if (private_(f) || (row(f) && (once.has(n) || /^field \d/.test(n)))) return null; once.add(n); return {field: n, ...(row(f) ? {on_each_row: true} : {}), kind: f.localName === 'select' ? 'choice' : f.type, ...(/radio|checkbox/.test(f.type) ? {ticked: f.checked} : {filled: !!f.value}), ...(f.required ? {needed: true} : {}), ...(opts[i].filter(clean).length ? {choices: opts[i].filter(clean)} : {}), ...(f.validity && f.value && !f.validity.valid ? {problem: true} : {})}; }).filter(Boolean).slice(0, 45);
+    if (fs.some(private_)) out.typed_by_person_only = 'Some boxes here are private. The person types those.';
+    out.buttons = [...new Set(bs.map(text).filter(clean))].slice(0, 60);
+    const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
+    const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
+    if (notes.length) out.messages = notes.map(n => clean(n) ? n : 'A message is on the screen. Ask the person to read it.');
+    if (m.localName === 'dialog' || m.getAttribute('role') === 'dialog') out.in_a_box = true;
+    return out;
+  }
+
+  /* ---- Finding what the person means. This happens here, so names and numbers never leave the browser. ---- */
+  function rank(list, want, get) {
+    const w = norm(want), words = w.split(' '); if (!w) return [];
+    const s = list.map(x => { const t = norm(get(x)); return [x, !t ? 0 : t === w ? 4 : t.startsWith(w + ' ') ? 3 : (' ' + t + ' ').includes(' ' + w + ' ') ? 2 : words.every(k => t.includes(k)) ? 1 : 0]; }).filter(x => x[1]);
+    const top = Math.max(0, ...s.map(x => x[1])); return s.filter(x => x[1] === top).map(x => x[0]);
+  }
+  function nearby(list, near) {
+    if (!near) return list; const w = norm(near).split(' ');
+    const within = list.map(b => { let e = b, up = 0; while (e && e !== main() && up < 9) { if (w.every(k => norm(e.textContent).includes(k))) return [b, up]; e = e.parentElement; up++; } return null; }).filter(Boolean);
+    const min = Math.min(...within.map(x => x[1])); return within.filter(x => x[1] === min).map(x => x[0]);
+  }
+  function unmark() { marks.forEach(m => m.tag.remove()); marks = []; }
+  function mark(list) {
+    unmark(); const d = doc();
+    marks = list.slice(0, 9).map((e, i) => { const r = e.getBoundingClientRect(), tag = d.createElement('b'); tag.textContent = i + 1; tag.style.cssText = `position:absolute;z-index:2147483000;left:${Math.max(2, r.left + win().scrollX - 12)}px;top:${r.top + win().scrollY - 8}px;min-width:26px;height:26px;border-radius:13px;background:#14213d;color:#fff;font:700 15px/26px system-ui;text-align:center`; d.body.append(tag); return {e, tag}; });
+    list[0].scrollIntoView({block: 'center'});
+  }
+
+  /* ---- Saving waits for a tap ---- */
+  function hold(url, method, what, go, no, form) {
+    if (match(o.handsOff, url)) { no(); said = 'off'; return; }
+    if (match(o.routine, url)) { count++; return go(); }
+    if (held) { no(); said = 'busy'; return; }
+    const facts = form ? [...form.elements].filter(f => f.name && f.type !== 'hidden' && f.value && !private_(f) && (!/radio|checkbox/.test(f.type) || f.checked) && !/submit|button/.test(f.type)).slice(0, 12).map(f => [label(f), f.localName === 'select' ? f.selectedOptions[0].text : /radio|checkbox/.test(f.type) ? 'Yes' : f.value]) : [];
+    const gone = method === 'DELETE' || /permanent|erase|delete|remove|void|scrap|wipe|cancel/i.test(new URL(url, location.origin).pathname);
+    held = {what: what || 'Save this', page: name, ask, facts, gone, async yes() { const h = held; if (!h || !alive) return; held = null; o.on.card(null); const was = moved; count = 0; await go(); await settle(was); const l = await look(); o.on.tell('The person tapped yes and the POS has carried it out. Check messages for problems, then say in one short sentence what happened. Screen now: ' + JSON.stringify(l)); },
+      no() { if (!held) return; held = null; o.on.card(null); no(); o.on.tell('The person tapped No. Nothing was saved. Ask what they would like to change.'); }};
+    said = 'held'; o.on.card(held);
+  }
+  let ask = '', pressed = '';
+  function wire() {
+    const w = win(), d = doc(); if (!d || w.raEvaWired) return; w.raEvaWired = true; unmark(); moved++; name = titled(d); o.on.title(name);
+    ['pointerdown', 'keydown'].forEach(n => w.addEventListener(n, e => { if (e.isTrusted) eva = false; }, true));
+    const F = w.fetch.bind(w), P = w.HTMLFormElement.prototype, S = P.submit, X = w.XMLHttpRequest.prototype, xo = X.open, xs = X.send, C = w.confirm.bind(w), A = w.alert.bind(w), O = w.open.bind(w);
+    const safe = m => /^(GET|HEAD|OPTIONS)$/i.test(m || 'GET');
+    w.fetch = (u, i) => { const m = (i && i.method) || (u && u.method) || 'GET', url = String((u && u.url) || u); if (!eva || safe(m)) return F(u, i);
+      return new w.Promise((yes, no) => hold(new URL(url, w.location.href).href, m.toUpperCase(), pressed, () => { const p = F(u, i); p.then(r => { if (!r.ok) said = 'refused'; yes(r); }, no); return p.catch(() => {}); }, () => no(new w.DOMException('Not saved', 'AbortError')))); };
+    X.open = function (m, u, ...r) { this.raTo = [m, new URL(u, w.location.href).href]; return xo.call(this, m, u, ...r); };
+    X.send = function (b) { const [m, u] = this.raTo || ['GET', '']; if (!eva || safe(m)) return xs.call(this, b); hold(u, m.toUpperCase(), pressed, () => new Promise(r => { this.addEventListener('loadend', r); xs.call(this, b); }), () => this.dispatchEvent(new w.Event('abort'))); };
+    w.navigator.sendBeacon = (u, b) => { w.fetch(u, {method: 'POST', body: b, keepalive: true}).catch(() => {}); return true; };
+    const go = (f, by) => { const m = ((by && by.getAttribute('formmethod')) || f.method || 'get'), u = (by && by.hasAttribute('formaction') ? by.formAction : f.getAttribute('action') ? new URL(f.getAttribute('action'), w.location.href).href : w.location.href), v = f.elements._method; f.target = ''; by && by.removeAttribute('formtarget');
+      const run = () => { if (by && by.name) { const h = d.createElement('input'); h.type = 'hidden'; h.name = by.name; h.value = by.value; f.append(h); } if (by && by.hasAttribute('formaction')) f.action = by.formAction; if (by && by.hasAttribute('formmethod')) f.method = m; S.call(f); };
+      safe(m) ? run() : hold(u, (v && v.value ? v.value : m).toUpperCase(), pressed, run, () => { [by, ...f.querySelectorAll('button,[type=submit]')].forEach(b => b && (b.disabled = false)); }, f); };
+    P.submit = function () { eva ? go(this) : S.call(this); };
+    w.addEventListener('submit', e => { if (!eva || e.defaultPrevented) return; e.preventDefault(); go(e.target, e.submitter); });
+    w.confirm = t => { if (!eva) return C(t); ask = String(t || ''); return true; };
+    w.alert = t => { if (!eva) return A(t); said = 'message'; o.on.note(String(t || '')); };
+    const pr = w.prompt.bind(w); w.prompt = (...a) => { if (!eva) return pr(...a); said = 'person'; return null; };
+    w.open = (u, ...r) => { if (!eva) return O(u, ...r); if (!u) { said = 'person'; return null; } leave(new URL(u, w.location.href).href); return null; };
+    w.print = (p => () => { eva ? o.on.print(() => p()) : p(); })(w.print.bind(w));
+  }
+  const titled = d => { const p = win().location.pathname, n = Object.keys(o.pages).find(k => new URL(o.pages[k].url, location.origin).pathname === p); return n || (known.get(d.title) ? d.title : 'POS page'); };
+  function leave(url) { const u = new URL(url, location.origin); if (u.origin === location.origin) win().location.href = u.href; else { said = 'outside'; o.on.link('Open ' + u.hostname, u.href); } }
+  frame.addEventListener('load', () => { let ok = false; try { ok = !!doc() && win().location.href !== 'about:blank'; } catch (e) {} if (!ok) return; wire(); ready && ready(); ready = null; });
+  const loaded = () => new Promise(r => { ready = r; setTimeout(r, 12000); });
+  async function settle(was) {
+    await nap(350); let left = 0; const w = win();
+    try { w.addEventListener('beforeunload', () => left = 1); } catch (e) {}
+    for (let i = 0; i < 40; i++) { const d = doc(); if (moved !== was) { await nap(250); return; } if (!d || d.readyState !== 'complete' || left) { await nap(250); continue; } if (i > 1) return; await nap(200); }
+  }
+  async function done(was, extra) {
+    await settle(was); const s = said; said = '';
+    if (s === 'held') return {waiting: 'Nothing is saved yet. A card is on their screen with Yes and No. Say in a few words what will happen and ask them to tap Yes. A spoken yes does not count. You will be told when they tap.'};
+    if (s === 'busy') return {error: 'A card is already waiting for their tap. Ask them to tap Yes or No first.'};
+    if (s === 'off') return {error: 'This one is always pressed by the person themselves. The page is open: ask them to press the button.'};
+    if (s === 'person') return {error: 'This step needs the person to do it on the screen. Ask them to press it.'};
+    if (s === 'outside') return {result: 'That is on another website. A button to it is on their screen.'};
+    return look({...extra, ...(s === 'refused' ? {problem: 'The POS did not accept it. See the message on the screen.'} : {})});
+  }
+
+  /* ---- Her four tools ---- */
+  const tools = {
+    async open_page(a) {
+      const n = Object.keys(o.pages).find(k => norm(k) === norm(a.page)), p = n && o.pages[n]; if (!p) return {error: 'There is no page with that name in the page list. Use an exact name, or say it is not switched on for them.'};
+      o.on.show(true); name = n; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); return look({opened: n});
+    },
+    look: () => look(),
+    async fill(a) {
+      if (!main()) return look(); eva = true; const was = moved, out = {set: [], not_found: []}; unmark();
+      for (const x of (a.fields || []).slice(0, 20)) {
+        const all = fields(), n = String(x.field || '').match(/^field (\d+)$/), v = String(x.value ?? ''); let hit = n ? [all[n[1] - 1]].filter(Boolean) : rank(nearby(all, a.near), x.field, f => called(f, all.indexOf(f)) + '').concat([]); if (!hit.length) hit = rank(nearby(all, a.near), x.field, label);
+        if (!hit.length) { out.not_found.push(x.field); continue; }
+        let f = hit[0]; if (private_(f)) { out.person_types = 'That box is private. Ask the person to type it themselves.'; continue; }
+        if (f.type === 'radio') { const g = all.filter(r => r.type === 'radio' && r.name === f.name); f = rank(g, v, label)[0] || (/^(yes|true|on)$/i.test(v) ? f : null); if (!f) { out.not_found.push(x.field); continue; } f.checked || f.click(); }
+        else if (f.type === 'checkbox') { const on = !/^(no|false|off|0)$/i.test(v); if (f.checked !== on) f.click(); }
+        else if (f.localName === 'select') { const c = rank([...f.options], v, q => q.text); if (!c.length) { (out.no_such_choice ||= []).push(x.field); continue; } f.value = c[0].value; f.dispatchEvent(new (win().Event)('input', {bubbles: true})); f.dispatchEvent(new (win().Event)('change', {bubbles: true})); }
+        else { f.focus(); Object.getOwnPropertyDescriptor(win()[f.localName === 'textarea' ? 'HTMLTextAreaElement' : 'HTMLInputElement'].prototype, 'value').set.call(f, v); ['input', 'keyup', 'change'].forEach(k => f.dispatchEvent(k === 'keyup' ? new (win().KeyboardEvent)(k, {bubbles: true}) : new (win().Event)(k, {bubbles: true}))); if (!f.value && v) { (out.wrong_kind ||= []).push(x.field); continue; } }
+        out.set.push(x.field); if (moved !== was) break;
+      }
+      if (!out.not_found.length) delete out.not_found; return done(was, out);
+    },
+    async press(a) {
+      if (!main()) return look(); const was = moved; let hit;
+      if (a.number) { const m = marks[a.number - 1]; hit = m ? [m.e] : []; } else hit = rank(nearby(presses(), a.near), a.button, text);
+      unmark(); hit = hit.filter((b, i) => !hit.some((c, j) => j !== i && c.contains(b)));
+      if (!hit.length) return look({error: 'Nothing on this page matches that. Here is what is on it.'});
+      if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} things match. They are numbered on the screen now. Ask which number they want, then press with that number.`}; }
+      const b = hit[0]; eva = true; ask = ''; const on = turned(b); pressed = on === null ? text(b) : `Switch ${on ? 'off' : 'on'} ${text(b)}`; b.scrollIntoView({block: 'center'});
+      const link_ = b.closest('a[href]'); if (link_ && /^https?:/.test(link_.href) && new URL(link_.href).origin !== location.origin) { leave(link_.href); return done(was); }
+      if (link_) link_.removeAttribute('target');
+      const f = b.form; if (f && b.type === 'submit' && !f.noValidate && !b.formNoValidate && !f.checkValidity()) { const bad = [...f.elements].filter(x => x.willValidate && !x.validity.valid); bad[0].focus(); return look({error: 'Some needed boxes are empty or wrong.', needs: await allowed(bad.map(label))}); }
+      b.click(); return done(was, {pressed: true});
+    },
+  };
+  let line = Promise.resolve(); // one thing at a time, in the order she asked
+  return {
+    start(tell) { alive = true; o.on.tell = tell; said = ''; }, page: () => { const d = doc(); return d && moved && win().raEvaWired ? name : ''; },
+    has: n => n in tools, run: (n, a) => (line = line.then(() => alive ? tools[n](a || {}) : {error: 'The call has ended.'}).catch(() => ({error: 'That did not work on this page. Tell the person, and suggest they do that step on the screen.'}))),
+    end() { alive = false; held && held.no(); unmark(); eva = false; }, address: () => { try { return win().location.pathname + win().location.search; } catch (e) { return null; } },
+  };
+};
+})();

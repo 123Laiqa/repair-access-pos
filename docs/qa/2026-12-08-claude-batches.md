@@ -1401,3 +1401,17 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Owner's request. Her instructions now say to reply in the language being spoken and to follow a change of language mid-call. Page and button names stay in English. The British accent setting for English is unchanged. Applies wherever Eva is on (Phone Labs and the test shop).
 - `eva-test.php` can now ask out loud (it has the sentence voiced first) and ask a second question in the same call.
 - Rollback: previous release. No migration, no new switch.
+
+### First spoken test (25 Dec, live Google)
+
+- Right: Hindi, Punjabi, Polish. Urdu: the made-up recording was not heard properly, so Urdu is not proven. Arabic, changing language mid-call and the English accent check were not reached (free allowance used up). To be asked again.
+
+## 25 Dec 2026: Eva works the POS during a call (`RA_EVA_HANDS_SHOPS`, off by default)
+
+- Owner's request: she operates the POS while the person talks and asks for a tap on yes for important things.
+- She opens real POS pages in a panel beside the chat, in the person's own sign-in, so every role, branch and feature rule applies. Four tools: open a page, look, fill, press.
+- Every save waits for a real tap on Yes (script clicks and a spoken yes don't count), except the routine list in `config/ra_eva_hands.php`. Sign-in, staff security, plan payments, keys and permanent deletion of staff or customers are always the person's own press. Password, code, key and card boxes are never filled.
+- Google is told page, field and button names found in our own code. Customer, product and price text stays in the browser; if several things match, they are numbered on the screen.
+- Browser proof with sample data and a stand-in for Google: customer added, repair request saved, cash sale completed, feature switched, No and pretend taps save nothing, hidden saves held, plan change refused, none of the 16 sample customer names sent. 1440 and 390 wide.
+- Not yet proven: the real Eva choosing the right steps (six jobs are in `eva-questions.json`). Phone Labs stays off until they pass.
+- Rollback: `RA_EVA_HANDS_SHOPS=0`. No migration.

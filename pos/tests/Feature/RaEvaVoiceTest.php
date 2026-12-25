@@ -195,4 +195,37 @@ class RaEvaVoiceTest extends TestCase
         $this->assertNotSame([], $only = array_diff_key($pages, $cashier));
         foreach (['Staff', 'Repair prices'] as $p) $this->assertArrayHasKey($p, $only, implode(', ', array_keys($only)));
     }
+
+    public function test_where_she_can_work_the_pos_she_gets_her_tools_and_hears_only_our_own_wording(): void
+    {
+        $this->connect();
+        $this->assertSame('', (require base_path('config/ra_eva_hands.php'))['shops']);
+        config(['ra_support_chat.enabled' => true, 'ra_agent_chat.shops' => (string) $this->owner->ra_shop_id]);
+        $this->assertNull($this->actingAs($this->owner)->postJson('/pos/eva/start')->assertOk()->json('hands'));
+        $this->actingAs($this->owner)->postJson('/pos/eva/labels', ['texts' => ['Save']])->assertNotFound();
+
+        config(['ra_eva_hands.shops' => (string) $this->owner->ra_shop_id]);
+        $hands = $this->actingAs($this->owner)->postJson('/pos/eva/start')->assertOk()->json('hands');
+        $this->assertIsArray($hands);
+        $sent = null;
+        Http::assertSent(function ($q) use (&$sent) { $sent = $q['bidiGenerateContentSetup']; return true; });
+        $this->assertSame(['open_page', 'look', 'fill', 'press'], array_column($sent['tools'][0]['functionDeclarations'], 'name'));
+        $said = $sent['systemInstruction']['parts'][0]['text'];
+        foreach (['show_page', "you can't change anything", 'You cannot see the shop\'s records and', "can't open pages yourself"] as $t) $this->assertStringNotContainsString($t, $said);
+        $this->assertStringContainsString('ask them to tap Yes', $said);
+
+        // A customer, a phone number or a price is never on the list of our own wording.
+        $this->actingAs($this->owner)->postJson($hands['labels'], ['texts' => ['Create staff account', 'Zubaida Hidden-Person', '07700 900123', '£45.00', 'Search']])
+            ->assertOk()->assertExactJson(['known' => ['Create staff account', 'Search']]);
+        $this->actingAs($this->other)->postJson('/pos/eva/labels', ['texts' => ['Save']])->assertNotFound();
+
+        // Money, prices, stock, messages and deleting always wait for the tap; security and plan pages are the person's own.
+        $hit = fn (string $list, string $path) => (bool) array_filter($hands[$list], fn ($x) => preg_match('#^'.$x.'$#', $path));
+        foreach (['/pos/checkout', '/pos/repairs', '/pos/customers', '/pos/customers/5', '/pos/grids/repairs/cell', '/pos/repairs/3/sms', '/pos/returns/2/approve', '/pos/inventory/files/confirm', '/pos/products/9', '/pos/staff', '/pos/sms'] as $p) $this->assertFalse($hit('routine', $p), $p);
+        foreach (['/account/two-step', '/pos/settings/plan/cancel', '/pos/settings/stripe', '/pos/staff/4/permanent', '/pos/customers/4/erase', '/pos/subscriptions/core/cancel', '/pos/unlock'] as $p) $this->assertTrue($hit('handsOff', $p), $p);
+        $this->assertTrue($hit('routine', '/pos/checkout/amount-due'));
+        // Every routine address is a real one, so a renamed page can't quietly stay on the list.
+        $posts = collect(\Illuminate\Support\Facades\Route::getRoutes())->filter(fn ($r) => in_array('POST', $r->methods()))->map(fn ($r) => '/'.preg_replace('/\{[^}]+\}/', '1', $r->uri()));
+        foreach ($hands['routine'] as $x) $this->assertTrue($posts->contains(fn ($p) => (bool) preg_match('#^'.$x.'$#', $p)), $x);
+    }
 }

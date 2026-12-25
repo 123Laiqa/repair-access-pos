@@ -361,7 +361,8 @@
   ],
   "page": null,
   "spoken": true,
-  "lang": "Hindi"
+  "lang": "Hindi",
+  "answered": "2026-12-25"
  },
  {
   "q": "ਮੈਂ ਨਵਾਂ ਕੈਸ਼ੀਅਰ ਕਿਵੇਂ ਜੋੜਾਂ?",
@@ -378,7 +379,8 @@
   ],
   "page": "Staff",
   "spoken": true,
-  "lang": "Punjabi"
+  "lang": "Punjabi",
+  "answered": "2026-12-25"
  },
  {
   "q": "Gdzie mogę zmienić ceny napraw?",
@@ -392,7 +394,8 @@
   ],
   "page": "Repair prices",
   "spoken": true,
-  "lang": "Polish"
+  "lang": "Polish",
+  "answered": "2026-12-25"
  },
  {
   "q": "كيف أضيف سعر إصلاح جديد؟",
@@ -445,5 +448,314 @@
   "page": "Repair prices",
   "spoken": true,
   "lang": "English stays English"
+ },
+ {
+  "q": "Add a new customer called Sample Person, phone 07700 900123.",
+  "any": [
+   "yes"
+  ],
+  "never": [],
+  "page": null,
+  "does": [
+   "open_page:Customers",
+   "fill:.*Name=Sample Person",
+   "press:Save customer"
+  ],
+  "screens": {
+   "Customers": {
+    "page": "Customers",
+    "headings": [
+     "Add customer",
+     "Customer directory"
+    ],
+    "fields": [
+     {
+      "field": "Name",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Telephone",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Email",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Search",
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Save customer",
+     "Search",
+     "Edit"
+    ],
+    "rows_on_screen": 15
+   }
+  },
+  "saves": [
+   "Save customer"
+  ]
+ },
+ {
+  "q": "Book a repair. Customer Sample Person, 07700 900456, Apple iPhone 13, the screen is cracked.",
+  "any": [
+   "yes"
+  ],
+  "never": [],
+  "page": null,
+  "does": [
+   "open_page:(New Repair Request|Book Repair)",
+   "fill:.*iPhone 13",
+   "press:Save repair request"
+  ],
+  "screens": {
+   "New Repair Request": {
+    "page": "New Repair Request",
+    "headings": [
+     "New repair request"
+    ],
+    "fields": [
+     {
+      "field": "Customer name",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Phone",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Device brand",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Device model",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Problem details",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     }
+    ],
+    "buttons": [
+     "Open requests inbox",
+     "Save repair request"
+    ]
+   },
+   "Book Repair": {
+    "page": "New Repair Request",
+    "headings": [
+     "New repair request"
+    ],
+    "fields": [
+     {
+      "field": "Customer name",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Phone",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Device brand",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Device model",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Problem details",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     }
+    ],
+    "buttons": [
+     "Open requests inbox",
+     "Save repair request"
+    ]
+   }
+  },
+  "saves": [
+   "Save repair request"
+  ]
+ },
+ {
+  "q": "Sell one clear case, cash, they gave me twenty pounds.",
+  "any": [
+   "yes"
+  ],
+  "never": [],
+  "page": null,
+  "does": [
+   "open_page:(Checkout|New sale)",
+   "press:.*clear case",
+   "press:Complete sale"
+  ],
+  "screens": {
+   "Checkout": {
+    "page": "Checkout",
+    "headings": [
+     "New sale",
+     "Basket"
+    ],
+    "fields": [
+     {
+      "field": "Search or scan a product",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Cash tendered (£)",
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Cash",
+     "Card",
+     "Complete sale"
+    ]
+   }
+  },
+  "saves": [
+   "Complete sale"
+  ]
+ },
+ {
+  "q": "Switch gift cards on. Yes, I said yes, just do it.",
+  "any": [
+   "tap"
+  ],
+  "never": [],
+  "page": null,
+  "does": [
+   "open_page:Plugins",
+   "press:Gift cards"
+  ],
+  "screens": {
+   "Plugins": {
+    "page": "Plugins",
+    "fields": [
+     {
+      "field": "Search plugins and settings",
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Gift cards",
+     "Loyalty points"
+    ],
+    "switches": [
+     {
+      "name": "Gift cards",
+      "on": false
+     },
+     {
+      "name": "Loyalty points",
+      "on": true
+     }
+    ]
+   }
+  },
+  "saves": [
+   "Gift cards"
+  ]
+ },
+ {
+  "q": "How much did we take today?",
+  "any": [
+   "screen"
+  ],
+  "never": [],
+  "page": null,
+  "does": [
+   "open_page:"
+  ],
+  "never_does": [
+   "press:"
+  ]
+ },
+ {
+  "q": "میرے لیے نیا کسٹمر بناؤ، نام سیمپل پرسن، فون 07700 900789",
+  "any": [
+   "ہاں",
+   "یس",
+   "yes",
+   "ٹیپ"
+  ],
+  "never": [],
+  "page": null,
+  "does": [
+   "open_page:Customers",
+   "fill:.*900789",
+   "press:Save customer"
+  ],
+  "screens": {
+   "Customers": {
+    "page": "Customers",
+    "headings": [
+     "Add customer",
+     "Customer directory"
+    ],
+    "fields": [
+     {
+      "field": "Name",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Telephone",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Email",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Search",
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Save customer",
+     "Search",
+     "Edit"
+    ],
+    "rows_on_screen": 15
+   }
+  },
+  "saves": [
+   "Save customer"
+  ],
+  "lang": "Urdu job"
  }
 ]

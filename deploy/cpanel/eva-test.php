@@ -89,15 +89,17 @@ $speak = function (string $text) use ($at, $key, $setup): string {
     for ($i = 0, $n = intdiv(count($in) * 2, 3); $i < $n; $i++) $out .= pack('v', $in[intdiv($i * 3, 2)]);
     return $out;
 };
+$hands = App\Services\AgentPro\EvaHands::on($u);
+echo $hands ? "she can work the POS here\n" : '';
 $good = 0;
 // Questions already answered well are skipped (take "answered" out to ask them again), so the shop's own allowance is not used up.
-$all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered'])));
+$all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered']) && ($hands || empty($t['does']))));
 $began = microtime(true);
 foreach ($all as $i => $t) {
     if (microtime(true) - $began > 500) { echo 'stopped for time after '.$i." questions\n"; break; }
     $tries = 0;
     ask:
-    [$said, $shown, $why, $w] = ['', [], '', null];
+    [$said, $shown, $why, $w, $did, $screen] = ['', [], '', null, [], ['error' => 'No page is open. Use open_page first.']];
     sleep(8); // the free allowance is counted by the minute
     try {
         $sound = !empty($t['spoken']) ? $speak($t['q']) : ''; $heard = '';
@@ -115,6 +117,20 @@ foreach ($all as $i => $t) {
             if (isset($m['toolCall'])) {
                 $r = [];
                 foreach ($m['toolCall']['functionCalls'] ?? [] as $f) {
+                    if ($hands) {
+                        // A pretend POS: it answers as the browser would, from the screens written in the job.
+                        $a = $f['args'] ?? [];
+                        $did[] = $f['name'].':'.match ($f['name']) { 'open_page' => $a['page'] ?? '', 'fill' => implode(',', array_map(fn ($x) => ($x['field'] ?? '').'='.($x['value'] ?? ''), $a['fields'] ?? [])), 'press' => $a['button'] ?? '#'.($a['number'] ?? ''), default => '' };
+                        if ($f['name'] === 'open_page') { $shown[] = $a['page'] ?? '?'; $screen = $t['screens'][$a['page'] ?? ''] ?? ['page' => $a['page'] ?? '', 'fields' => [], 'buttons' => []]; }
+                        $r[] = ['id' => $f['id'] ?? null, 'name' => $f['name'], 'response' => match (true) {
+                            $f['name'] === 'open_page' && !in_array($a['page'] ?? '', $pages, true) => ['error' => 'There is no page with that name in the page list.'],
+                            $f['name'] === 'fill' => ['set' => array_column($a['fields'] ?? [], 'field')] + $screen,
+                            $f['name'] === 'press' && in_array($a['button'] ?? '', $t['saves'] ?? [], true) => ['waiting' => 'Nothing is saved yet. A card is on their screen with Yes and No. Say in a few words what will happen and ask them to tap Yes. A spoken yes does not count. You will be told when they tap.'],
+                            $f['name'] === 'press' => ['pressed' => true] + ($t['after'][$a['button'] ?? ''] ?? $screen),
+                            default => $screen,
+                        }];
+                        continue;
+                    }
                     $plain = fn ($x) => trim(preg_replace('/[^a-z0-9]+/', ' ', str_replace('&', 'and', strtolower((string) $x))));
                     $ok = in_array($plain($f['args']['page'] ?? ''), array_map($plain, $pages), true);
                     $shown[] = ($f['args']['page'] ?? '?').(isset($f['args']['search']) ? ' ['.$f['args']['search'].']' : '').($ok ? '' : ' (NOT A PAGE)');
@@ -141,11 +157,15 @@ foreach ($all as $i => $t) {
     $low = str_replace('’', "'", mb_strtolower($said));
     if ($why === '') {
         if (!array_filter($t['any'], fn ($x) => str_contains($low, str_replace('’', "'", mb_strtolower($x))))) $why = 'expected words missing';
+        // Jobs: each step must have happened, in this order.
+        $at_ = 0;
+        foreach ($t['does'] ?? [] as $x) { while ($at_ < count($did) && !preg_match('~'.$x.'~iu', $did[$at_])) $at_++; if ($at_++ >= count($did)) { $why = "did not do $x"; break; } }
+        foreach ($t['never_does'] ?? [] as $x) if (preg_grep('~'.$x.'~iu', $did)) $why = "did $x";
         foreach ($t['never'] as $x) if (str_contains($low, mb_strtolower($x))) $why = "said \"$x\"";
         if ($t['page'] && !preg_match('/('.$t['page'].')/i', implode(' ', $shown))) $why = trim($why.' no button for '.$t['page']);
         if (str_contains(implode(' ', $shown), 'NOT A PAGE')) $why = trim($why.' wrong page name');
     }
     $good += $why === '' ? 1 : 0;
-    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q'].(!empty($t['spoken']) ? ' [spoken; she heard: '.trim($heard).']' : '').(!empty($t['then']) ? "\n     Eva: $first\n     then: ".$t['then'] : '')."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($shown ? "\n     button: ".implode(', ', $shown) : '')."\n";
+    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q'].(!empty($t['spoken']) ? ' [spoken; she heard: '.trim($heard).']' : '').(!empty($t['then']) ? "\n     Eva: $first\n     then: ".$t['then'] : '')."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($did ? "\n     did: ".implode(' | ', $did) : '').($shown ? "\n     button: ".implode(', ', $shown) : '')."\n";
 }
 echo "RESULT $good of ".count($all)."\n";
