@@ -1434,3 +1434,11 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Tests: `RaSellerIdsTest` (8), SQLite and MariaDB: off by default, roles, branch, other shop, phone link, expiry, retention, erasing. Browser on sample data with a pretend camera: signing on a phone-size page, both pictures, viewing, deleting, period. Not tried on a real phone or laptop camera.
 - Limit: a full hosting-account backup made while a picture existed still holds the encrypted file until that backup is deleted. The release backups leave these files out.
 - Rollback: `RA_SELLER_ID_SHOPS=0` (deletion on time carries on). The table can only be removed once no pictures are left.
+
+## 25 Dec 2026: Eva and the Phone Labs features can be on for every POS
+
+- Owner's request: everything already working on Phone Labs goes to the other POSs so they can be tested one by one before delivery after New Year, with 10 minutes of Eva per POS.
+- `RA_AGENT_PRO_VOICE_SHOPS` and `RA_EVA_HANDS_SHOPS` accept `all`. A shop without its own plan has 10 minutes of calls and 10 of push to talk a day; Phone Labs and the test shop keep 30 (`RA_AGENT_PRO_VOICE_LONG_SHOPS`).
+- Eva operating the POS stays on the test shop until her real test passes.
+- `pricesheetcheck` now lists every open shop with what is on.
+- Rollback: `RA_AGENT_PRO_VOICE_SHOPS=3,24`, `RA_AGENT_CHAT_SHOPS=3,24`, `RA_REPAIR_PRICE_SHEET_SHOPS=3,24`, `RA_VIDEO_MAKER_SHOPS=3,24`.

@@ -54,7 +54,7 @@ class RaAgentChatTest extends TestCase
 
     private function voice(): void
     {
-        config(['ra_platform_accounts.enabled' => true, 'ra_agent_pro.voice_shops' => (string) $this->shop->id]);
+        config(['ra_platform_accounts.enabled' => true, 'ra_agent_pro.voice_shops' => (string) $this->shop->id, 'ra_agent_pro.voice_long_shops' => 'all']);
         RaPlatformAccounts::save('gemini', ['api_key' => 'sample-key'], $this->owner->id);
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['name' => 'auth_tokens/sample'])]);
     }
