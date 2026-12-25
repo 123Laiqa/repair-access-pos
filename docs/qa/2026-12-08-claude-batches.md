@@ -1390,3 +1390,14 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Checks: `RaAgentChatTest` (11) on SQLite and MariaDB; browser at 1440 and 390 wide with sample data and a pretend Google line. A real call through the new screens has not been made yet.
 - Rollback: `RA_AGENT_CHAT_SHOPS=0`, or the previous release.
 - Found on the first live check: a shop's own POS address passed on no script, style or picture files (every request answered "not found"), so the camera scanner, video maker and the new chat could not work there. `RaPortalBoundary` now hands over files from `public/js`, `public/css` and `public/images` for signed shop addresses, by a fixed list of file types.
+
+## 25 Dec 2026: Eva's question test finished
+
+- All 30 questions asked against live Google. After the training fixes none is left open. Overdue repairs: she offers the Repair calendar where it is switched on and the Repair Jobs Board where it is not.
+- In push to talk and calls the page also adds the button itself if she names one without sending it.
+
+## 25 Dec 2026: Eva answers in the person's language
+
+- Owner's request. Her instructions now say to reply in the language being spoken and to follow a change of language mid-call. Page and button names stay in English. The British accent setting for English is unchanged. Applies wherever Eva is on (Phone Labs and the test shop).
+- `eva-test.php` can now ask out loud (it has the sentence voiced first) and ask a second question in the same call.
+- Rollback: previous release. No migration, no new switch.

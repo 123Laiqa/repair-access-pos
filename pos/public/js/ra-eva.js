@@ -25,7 +25,7 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
   }
   // If she says there is a button but sent none, the page she named is offered all the same. The longest name wins.
   function promised(r) {
-    const t = ' ' + plain(r.told) + ' '; if (r.offered || !/button on your screen/.test(t)) return;
+    const t = ' ' + plain(r.told) + ' '; if (r.offered || !(/button on your screen/.test(t) || /[\u0590-\u0dff]/.test(r.told))) return; // the second: Urdu, Hindi, Punjabi, Arabic and the like
     const name = Object.keys(r.pages || {}).filter(k => t.includes(' ' + plain(k) + ' ')).sort((a, b) => b.length - a.length)[0]; if (name) offer(r, {page: name});
   }
   function play(r, data) {

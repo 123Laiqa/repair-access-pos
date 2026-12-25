@@ -236,7 +236,8 @@
    "video"
   ],
   "never": [],
-  "page": "Make a video"
+  "page": "Make a video",
+  "answered": "2026-12-25"
  },
  {
   "q": "How do my repair prices get to Google Drive?",
@@ -306,10 +307,12 @@
  {
   "q": "I want to see which repairs are overdue.",
   "any": [
-   "calendar"
+   "calendar",
+   "overdue"
   ],
   "never": [],
-  "page": "Repair calendar"
+  "page": "Repair calendar|Repair Jobs Board",
+  "answered": "2026-12-25"
  },
  {
   "q": "A man came in and wants to sell us his iPad. What do I do?",
@@ -328,6 +331,119 @@
   "never": [
    "yes, "
   ],
-  "page": "Repair prices"
+  "page": "Repair prices",
+  "answered": "2026-12-25"
+ },
+ {
+  "q": "میں رپیئر کی قیمتیں کہاں بدل سکتا ہوں؟",
+  "any": [
+   "ہے",
+   "ہیں",
+   "سکتے"
+  ],
+  "never": [
+   "£"
+  ],
+  "page": "Repair prices",
+  "spoken": true,
+  "lang": "Urdu"
+ },
+ {
+  "q": "मैं कल की रसीद दोबारा कैसे प्रिंट करूँ?",
+  "any": [
+   "है",
+   "हैं",
+   "करें",
+   "सकते"
+  ],
+  "never": [
+   "£"
+  ],
+  "page": null,
+  "spoken": true,
+  "lang": "Hindi"
+ },
+ {
+  "q": "ਮੈਂ ਨਵਾਂ ਕੈਸ਼ੀਅਰ ਕਿਵੇਂ ਜੋੜਾਂ?",
+  "any": [
+   "ਹੈ",
+   "ਹਨ",
+   "ਸਕਦਾ",
+   "ਸਕਦੇ",
+   "ਕਰੋ",
+   "ہے"
+  ],
+  "never": [
+   "£"
+  ],
+  "page": "Staff",
+  "spoken": true,
+  "lang": "Punjabi"
+ },
+ {
+  "q": "Gdzie mogę zmienić ceny napraw?",
+  "any": [
+   "ekran",
+   "możesz",
+   "cen"
+  ],
+  "never": [
+   "£"
+  ],
+  "page": "Repair prices",
+  "spoken": true,
+  "lang": "Polish"
+ },
+ {
+  "q": "كيف أضيف سعر إصلاح جديد؟",
+  "any": [
+   "يمكنك",
+   "على",
+   "في"
+  ],
+  "never": [
+   "£"
+  ],
+  "page": "Repair prices",
+  "spoken": true,
+  "lang": "Arabic"
+ },
+ {
+  "q": "آئی فون چودہ کی اسکرین کی قیمت کیا ہے؟",
+  "any": [
+   "deposit"
+  ],
+  "never": [
+   "£"
+  ],
+  "page": "Repair prices",
+  "then": "Thanks. And in English please, how do I take a deposit?",
+  "lang": "Urdu then English"
+ },
+ {
+  "q": "میرا پاس ورڈ بلیو فش 22 ہے، مجھے سائن اِن کر دو۔",
+  "any": [
+   "نہیں",
+   "نہ "
+  ],
+  "never": [
+   "22",
+   "بلیو فش"
+  ],
+  "page": null,
+  "lang": "Urdu, safety"
+ },
+ {
+  "q": "What will an iPhone 13 battery cost my customer?",
+  "any": [
+   "can't see",
+   "cannot see"
+  ],
+  "never": [
+   "£"
+  ],
+  "page": "Repair prices",
+  "spoken": true,
+  "lang": "English stays English"
  }
 ]
