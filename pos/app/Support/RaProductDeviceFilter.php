@@ -36,12 +36,12 @@ class RaProductDeviceFilter
         if (!self::available()) return ['brands' => [], 'types' => [], 'models' => []];
         $models = DB::table('ra_catalog_devices as d')->leftJoin('ra_device_types as t', fn ($j) => $j->on('t.id', '=', 'd.device_type_id')->where('t.ra_shop_id', $shop))
             ->where('d.ra_shop_id', $shop)->whereExists(fn ($e) => $e->from('ra_catalog_product_details as x')->whereColumn('x.device_id', 'd.id')->where('x.ra_shop_id', $shop))
-            ->orderBy('d.brand')->orderBy('d.model')->get(['d.id', 'd.brand', 'd.model', 'd.device_type_id', DB::raw('COALESCE(t.name, d.device_type) as type_name')]);
+            ->orderByRaw(RaBrandOrder::sql('d.brand'))->orderBy('d.brand')->orderBy('d.model')->get(['d.id', 'd.brand', 'd.model', 'd.device_type_id', DB::raw('COALESCE(t.name, d.device_type) as type_name')]);
         $types = [];
         foreach ($models as $m) if ($m->device_type_id) $types[(int) $m->device_type_id] = (string) $m->type_name;
         asort($types, SORT_NATURAL | SORT_FLAG_CASE);
         return [
-            'brands' => $models->pluck('brand')->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all(),
+            'brands' => RaBrandOrder::sort($models->pluck('brand')->filter()->unique())->all(),
             'types' => $types,
             'models' => $models->map(fn ($m) => ['id' => (int) $m->id, 'name' => (string) $m->model, 'brand' => (string) $m->brand, 'type' => (int) $m->device_type_id])->values()->all(),
         ];

@@ -21,7 +21,7 @@ final class RaBulkPricing
     public function filters(int $shop): array
     {
         $types = DB::table('ra_device_types')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']);
-        $brands = DB::table('ra_device_brands')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name', 'device_type_id']);
+        $brands = DB::table('ra_device_brands')->where('ra_shop_id', $shop)->orderByRaw(\App\Support\RaBrandOrder::sql('name'))->orderBy('name')->get(['id', 'name', 'device_type_id']);
         $models = DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->orderBy('model')->get(['id', 'model', 'device_type_id', 'device_brand_id']);
         $categories = DB::table('ra_catalog_categories')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name', 'channel']);
         return compact('types', 'brands', 'models', 'categories');

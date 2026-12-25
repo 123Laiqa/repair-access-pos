@@ -44,7 +44,7 @@ class RaPriceGridController extends Controller
      */
     public static function deviceFilter(Request $r, int $shop): array
     {
-        $brandRows = DB::table('ra_device_brands')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']);
+        $brandRows = DB::table('ra_device_brands')->where('ra_shop_id', $shop)->orderByRaw(\App\Support\RaBrandOrder::sql('name'))->orderBy('name')->get(['id', 'name']);
         $brands = $brandRows->groupBy(fn ($b) => mb_strtolower(trim($b->name)))->map(fn ($g) => $g->first()->name);
         $brandKey = mb_strtolower(trim((string) $r->query('brand', '')));
         if (!$brands->has($brandKey)) $brandKey = (string) $brands->keys()->first();

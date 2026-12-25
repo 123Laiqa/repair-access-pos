@@ -43,7 +43,7 @@ class RaReferencePricesController extends Controller
             ->orderByDesc('p.observed_at')->orderByDesc('p.id')->limit(100)->get(['p.*', 's.name as source', 'm.name as model_name']);
         $models = $this->refs->models();
         $brand = trim((string) $r->input('brand', ''));
-        $brands = collect($models)->pluck('brand')->filter()->unique()->sort()->values();
+        $brands = \App\Support\RaBrandOrder::sort(collect($models)->pluck('brand')->filter()->unique());
         $details = DB::table('ra_master_catalogue')->where('kind', 'model')
             ->when($brand !== '', fn ($q) => $q->whereIn('id', collect($models)->filter(fn ($m) => $m['brand'] === $brand)->keys()->all() ?: [0]))
             ->orderBy('name')->limit(200)->get(['id', 'name', 'published', 'storage_options', 'colours', 'release_year', 'specs_checked_at']);

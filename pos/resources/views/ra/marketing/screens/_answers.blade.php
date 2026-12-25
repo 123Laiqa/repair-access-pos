@@ -11,6 +11,6 @@
 @elseif($i->kind === 'cost')
 <input type="hidden" name="say" value="cost"><label class="mk-cost">£<input name="cost" inputmode="decimal" autocomplete="off" aria-label="What the parts cost" required maxlength="9" placeholder="0.00"></label><button class="mk-main">Save the cost</button><button class="mk-soft" name="cost" value="0" formnovalidate>No parts used</button>
 @else
-<a class="mk-main" href="{{ route('ra.seo.listings') }}">Open the list</a>
+<a class="mk-main" href="{{ route('ra.marketing.screens.channel', 'listings') }}">Open the list</a>
 @endif
 </form>

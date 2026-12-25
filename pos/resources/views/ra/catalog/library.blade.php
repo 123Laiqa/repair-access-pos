@@ -106,7 +106,7 @@
    if(brandName){
      // Brand first: the brand name picks the device types it is in; the brand row is the one under that type.
      const pick=brands.find(x=>String(x.id)===String(b)), name=pick?low(pick.name):low(brandName.value);
-     if(!brandName.options.length){const seen=new Map();brands.forEach(x=>{if(!seen.has(low(x.name)))seen.set(low(x.name),x.name)});[...seen].sort((a,b)=>a[1].localeCompare(b[1])).forEach(([k,v])=>brandName.add(new Option(v,k)));}
+     if(!brandName.options.length){const seen=new Map();brands.forEach(x=>{if(!seen.has(low(x.name)))seen.set(low(x.name),x.name)});const first=@json($brandOrder);[...seen].sort((a,b)=>first.indexOf(a[1])-first.indexOf(b[1])).forEach(([k,v])=>brandName.add(new Option(v,k)));}
      if(name&&[...brandName.options].some(o=>o.value===name))brandName.value=name;
      const inTypes=new Set(brands.filter(x=>low(x.name)===brandName.value).map(x=>String(x.type)));
      for(const o of type.options)o.hidden=!inTypes.has(o.value);

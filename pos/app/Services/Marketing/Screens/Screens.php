@@ -3,7 +3,7 @@
 namespace App\Services\Marketing\Screens;
 
 use App\Models\User;
-use App\Services\{RaGbpApi, RaGiveaways, RaMarketing, RaSeoListings, RaSms};
+use App\Services\{RaGbpApi, RaGiveaways, RaMarketing, RaSms};
 use App\Services\Insights\RaGoogleInsights;
 use App\Services\WhatsApp\{RaWhatsAppNumbers, RaWhatsAppPromos};
 use App\Support\{RaRetailFeatureMap, RaShopFeatures};
@@ -49,7 +49,7 @@ final class Screens
     }
 
     /** Channels whose own page exists; the rest open the page the POS already has for them. */
-    public const BUILT = [];
+    public const BUILT = ['listings'];
 
     /** Where "Open" goes for a channel, when this shop can open it. */
     public static function link(User $u, string $k): ?string
@@ -92,16 +92,10 @@ final class Screens
                 $mail = Schema::hasTable('ra_newsletter_campaigns') && DB::table('ra_newsletter_campaigns')->where('ra_shop_id', $shop)->where('sent', '>', 0)->exists();
                 return $sms || $mail ? $yes($sms && $mail ? 'Both used' : ($sms ? 'Texts on' : 'Email used')) : $no('Switched off');
             case 'listings':
-                $n = self::listed($shop); $all = count(RaSeoListings::DIRECTORIES);
+                [$n, $all] = Listings::count($shop);
                 return $n >= $all ? $yes("$n of $all live") : ['on' => true, 'tone' => $n ? 'wait' : 'off', 'text' => "$n of $all live"];
         }
         return $no(); // Bing Ads and Snapchat can't be connected yet
-    }
-
-    /** The most places any one branch is live on. */
-    private static function listed(int $shop): int
-    {
-        return (int) DB::table('ra_seo_listings')->where('ra_shop_id', $shop)->where('kind', 'directory')->where('status', 'live')->whereIn('name', array_keys(RaSeoListings::DIRECTORIES))->groupBy('ra_branch_id')->selectRaw('COUNT(DISTINCT name) n')->pluck('n')->max();
     }
 
     /** What a channel itself reported for these days: spent pence, seen, taps. Null is "it has not told us". */

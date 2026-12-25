@@ -35,7 +35,7 @@ class RaAccessoryManageController extends Controller
         $products=$q->select('p.*','d.category_id','d.brand as detail_brand','d.accessory_type','d.compatibility','d.connector','d.wattage','d.extra_specs')
           ->orderByDesc('p.id')->paginate(30)->withQueryString();
         $categories=DB::table('ra_catalog_categories')->where('ra_shop_id',$shop)->where('active',1)->whereNotIn('id',DB::table('ra_category_junk')->where('ra_shop_id',$shop)->select('category_id'))->orderBy('name')->get();
-        $models=DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->orderBy('brand')->orderBy('model')->get();
+        $models=DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->orderByRaw(\App\Support\RaBrandOrder::sql('brand'))->orderBy('brand')->orderBy('model')->get();
         $links=DB::table('ra_accessory_model_links')->where('ra_shop_id',$shop)->whereIn('product_id',$products->pluck('id'))->get()->groupBy('product_id');
         $images=DB::table('ra_catalog_media')->where('ra_shop_id',$shop)->where('entity_type','accessory')->whereIn('entity_id',$products->pluck('id'))->get()->keyBy('entity_id');
         $junkIds=\Illuminate\Support\Facades\Schema::hasTable('ra_accessory_junk') ? DB::table('ra_accessory_junk')->where('ra_shop_id',$shop)->pluck('product_id')->all() : [];

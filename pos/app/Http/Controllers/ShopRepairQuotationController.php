@@ -38,10 +38,10 @@ final class ShopRepairQuotationController extends Controller
         $term = $r->validate(['q'=>'nullable|string|max:120'])['q'] ?? '';
         $devices = DB::table('ra_catalog_devices')->where('ra_shop_id', $shop->id)
             ->when($term !== '', fn ($q) => $q->where(fn($s)=>$s->where('model','like',"%$term%")->orWhere('brand','like',"%$term%")))
-            ->orderBy('brand')->orderBy('model')->paginate(25,['id','brand','model','active'],'models')->withQueryString();
+            ->orderByRaw(\App\Support\RaBrandOrder::sql('brand'))->orderBy('brand')->orderBy('model')->paginate(25,['id','brand','model','active'],'models')->withQueryString();
         $offers = Quotes::offers($shop->id)
             ->when($term !== '', fn ($q) => $q->where(fn ($s)=>$s->where('d.model','like',"%$term%")->orWhere('q.service','like',"%$term%")))
-            ->orderBy('b.name')->orderBy('d.model')->orderBy('q.service')
+            ->orderByRaw(\App\Support\RaBrandOrder::sql('b.name'))->orderBy('b.name')->orderBy('d.model')->orderBy('q.service')
             ->paginate(25,['q.id','q.service','q.published','q.device_id','b.name as brand','d.model'],'offers')->withQueryString();
         $inbox = DB::table(Quotes::REQUESTS)->where('ra_shop_id',$shop->id)
             ->whereIn('ra_branch_id', RaBranch::availableTo($r->user())->select('id'))

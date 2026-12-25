@@ -33,8 +33,8 @@ class RaRetailCatalogueController extends Controller
     {
         $shop = $this->shop($request);
         $types = DB::table('ra_device_types')->where('ra_shop_id',$shop)->orderBy('name')->get();
-        $brands = DB::table('ra_device_brands')->where('ra_shop_id',$shop)->orderBy('name')->get();
-        $models = DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->where('active',1)->orderBy('brand')->orderBy('model')->get();
+        $brands = DB::table('ra_device_brands')->where('ra_shop_id',$shop)->orderByRaw(\App\Support\RaBrandOrder::sql('name'))->orderBy('name')->get();
+        $models = DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->where('active',1)->orderByRaw(\App\Support\RaBrandOrder::sql('brand'))->orderBy('brand')->orderBy('model')->get();
         $categories = DB::table('ra_catalog_categories')->where('ra_shop_id',$shop)->where('active',1)->whereNotIn('id',DB::table('ra_category_junk')->where('ra_shop_id',$shop)->select('category_id'))->orderBy('name')->get();
         $junkIds = DB::table('ra_retail_junk')->where('ra_shop_id',$shop)->pluck('product_id')->map(fn($v)=>(int)$v)->all();
         $products = DB::table('ra_products as p')

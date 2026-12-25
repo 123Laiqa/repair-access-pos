@@ -344,7 +344,7 @@ class RaFastRepairController extends Controller
         }
         $preferences=RaCounterSettingsController::preferences($shop);
         $deviceTypes=DB::table('ra_device_types')->where('ra_shop_id',$shop)->orderBy('name')->get(['id','name']);
-        $deviceBrands=DB::table('ra_device_brands')->where('ra_shop_id',$shop)->orderBy('name')->get(['id','name','device_type_id']);
+        $deviceBrands=DB::table('ra_device_brands')->where('ra_shop_id',$shop)->orderByRaw(\App\Support\RaBrandOrder::sql('name'))->orderBy('name')->get(['id','name','device_type_id']);
         $deviceModels=DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->where('active',1)
             ->whereNotNull('device_type_id')->whereNotNull('device_brand_id')->orderBy('model')
             ->get(['id','model','brand','device_type_id','device_brand_id']);

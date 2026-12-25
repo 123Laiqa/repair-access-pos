@@ -54,7 +54,7 @@ class RaDevicePricingController extends Controller
             ->orderByDesc('r.id')->limit(20)->get(['r.*', 'u.name as by']);
         $rules = DB::table('ra_device_price_rules as r')->join('ra_reference_sources as s', 's.id', '=', 'r.source_id')->where('r.ra_shop_id', $shop)
             ->orderByDesc('r.id')->get(['r.*', 's.name as source']);
-        $brands = collect($devices)->pluck('brand')->unique()->sort()->values();
+        $brands = \App\Support\RaBrandOrder::sort(collect($devices)->pluck('brand')->unique());
         return view('ra.catalog.device-pricing', compact('side', 'devices', 'sources', 'buy', 'sell', 'refFor', 'runs', 'rules', 'brands')
             + ['grades' => RaReferencePrices::grades(), 'unlinked' => DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->count() - count($devices),
                'preview' => session('device_preview'), 'previewInput' => session('device_preview_input')]);

@@ -71,8 +71,8 @@ class RaSellValuationController extends Controller {
  private function pricingForm(int $shop,?object $value=null,?array $knownConditions=null): array
  {
   $types=DB::table('ra_device_types')->where('ra_shop_id',$shop)->orderBy('name')->get();
-  $brands=DB::table('ra_device_brands')->where('ra_shop_id',$shop)->orderBy('name')->get();
-  $models=DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->where('active',1)->orderBy('brand')->orderBy('model')->get();
+  $brands=DB::table('ra_device_brands')->where('ra_shop_id',$shop)->orderByRaw(\App\Support\RaBrandOrder::sql('name'))->orderBy('name')->get();
+  $models=DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->where('active',1)->orderByRaw(\App\Support\RaBrandOrder::sql('brand'))->orderBy('brand')->orderBy('model')->get();
   $categories=DB::table('ra_catalog_categories')->where('ra_shop_id',$shop)->where('active',1)->whereNotIn('id',DB::table('ra_category_junk')->where('ra_shop_id',$shop)->select('category_id'))->orderBy('name')->get();
   $conditions=array_values(array_filter($knownConditions ?? app(RaTradeConditions::class)->definitions($shop),fn($c)=>$c['active']));
   return compact('types','brands','models','categories','conditions','value');

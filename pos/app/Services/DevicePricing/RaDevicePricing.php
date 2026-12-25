@@ -49,7 +49,7 @@ final class RaDevicePricing
         $byName = [];
         foreach ($models as $id => $m) $byName[RaReferencePrices::normalise($m['brand'].' '.$m['name'])][] = $id;
         $out = [];
-        foreach (DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->orderBy('brand')->orderBy('model')->get(['id', 'brand', 'model', 'master_id']) as $d) {
+        foreach (DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->orderByRaw(\App\Support\RaBrandOrder::sql('brand'))->orderBy('brand')->orderBy('model')->get(['id', 'brand', 'model', 'master_id']) as $d) {
             $modelId = $d->master_id && isset($models[$d->master_id]) ? (int) $d->master_id : null;
             if (!$modelId) {
                 $hits = $byName[RaReferencePrices::normalise($d->brand.' '.$d->model)] ?? [];
