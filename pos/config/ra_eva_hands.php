@@ -10,6 +10,8 @@ return [
         '/pos/checkout/(amount-due|imei-check|drafts)',
         '/pos/.*/(preview|columns)', '/pos/stock/add/check', '/pos/parcel2go/quote', '/pos/price-lists/quote',
         '/pos/repair-calculator', '/pos/repair-tools/[0-9]+/(timer|comments)',
+        // One price at a time in the price sheets: she says it back and it saves (owner, 25 Dec 2026). Filling many at once still needs the tap.
+        '/pos/grids/repairs/cell', '/pos/grids/devices/(price|cell)', '/pos/grids/accessories/price', '/pos/price-grid/cell',
         '/pos/notifications/read-all', '/pos/repair-notifications/[^/]+/read', '/pos/customer-complaint-notifications/read',
         '/pos/reports/view/[^/]+/star', '/pos/dashboard/layout',
     ],

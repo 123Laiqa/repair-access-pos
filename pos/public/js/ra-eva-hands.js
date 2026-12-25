@@ -8,7 +8,7 @@ const SECRET = /pass(word|code|phrase)|secret|token|api.?key|otp|cvv|cvc|card.?n
 
 // o: csrf, labels (address), routine and handsOff (path patterns), el(), on: {show(bool), title(text), card(held), tell(text), link(label, url)}
 window.RaEvaHands = o => {
-  const frame = o.frame, known = new Map(); let ready = null, name = '', held = null, marks = [], alive = false, eva = false, said = '', count = 0, moved = 0;
+  const frame = o.frame, known = new Map(); let ready = null, name = '', held = null, marks = [], alive = false, eva = false, said = '', writes = [], moved = 0;
   const win = () => frame.contentWindow, doc = () => { try { return frame.contentDocument; } catch (e) { return null; } };
   const main = () => { const d = doc(); if (!d || !d.body) return null; const open = [...d.querySelectorAll('dialog[open],[role=dialog]:not([hidden]),[aria-modal=true]')].filter(seen).pop(); return open || d.querySelector('main') || d.body; };
   const seen = e => e.checkVisibility ? e.checkVisibility({visibilityProperty: true, checkVisibilityCSS: true}) : !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length) && win().getComputedStyle(e).visibility !== 'hidden';
@@ -36,7 +36,7 @@ window.RaEvaHands = o => {
   const presses = () => [...main().querySelectorAll('button,a[href],input[type=submit],input[type=button],[role=button],[role=tab],[role=option],summary,[onclick]')].filter(b => !b.disabled && seen(b) && text(b));
 
   // A box whose own name is not ours to pass on is called by its place on the page.
-  const column = f => { const c = f.closest('td,th[scope=row]'), t = c && c.closest('table'), h = t && t.tHead && t.tHead.rows[0]; return h && h.cells[c.cellIndex] ? text(h.cells[c.cellIndex]) : ''; };
+  const column = f => { const c = f.closest('td,th[scope=row]'), t = c && c.closest('table'), h = t && t.tHead && [...t.tHead.rows].pop(); return h && h.cells[c.cellIndex] ? text(h.cells[c.cellIndex]) : ''; };
   const called = (f, i) => known.get(label(f)) ? label(f) : f.type === 'search' ? 'Search' : known.get(column(f)) ? column(f) : 'field ' + (i + 1);
 
   async function look(extra) {
@@ -69,6 +69,12 @@ window.RaEvaHands = o => {
     const within = list.map(b => { let e = b, up = 0; while (e && e !== main() && up < 9) { if (w.every(k => norm(e.textContent).includes(k))) return [b, up]; e = e.parentElement; up++; } return null; }).filter(Boolean);
     const min = Math.min(...within.map(x => x[1])); return within.filter(x => x[1] === min).map(x => x[0]);
   }
+  // A box in a price sheet names its own model and repair. It is picked only when one box fits exactly: "iPhone 14" is never "iPhone 14 Pro".
+  function cell(list, near) {
+    const split = t => norm(String(t).replace(/(\d)(gb|tb)\b/gi, '$1 $2')).split(' '), w = split(near), has = (l, k) => l.some(t => t === k || (k.length > 3 && t.startsWith(k)));
+    const all = list.map(f => { const own = label(f).split(/,\s/).slice(1).join(' '); return [f, split(own || (f.closest('tr') || f).textContent), !!own]; }).filter(x => w.every(k => has(x[1], k)));
+    const exact = all.filter(x => x[2] && x[1].every(t => w.includes(t))); return (exact.length ? exact : all).map(x => x[0]);
+  }
   function unmark() { marks.forEach(m => m.tag.remove()); marks = []; }
   function mark(list) {
     unmark(); const d = doc();
@@ -79,11 +85,11 @@ window.RaEvaHands = o => {
   /* ---- Saving waits for a tap ---- */
   function hold(url, method, what, go, no, form) {
     if (match(o.handsOff, url)) { no(); said = 'off'; return; }
-    if (match(o.routine, url)) { count++; return go(); }
+    if (match(o.routine, url)) { const p = go(); writes.push(Promise.resolve(p).then(x => !x || x.ok !== false)); return p; }
     if (held) { no(); said = 'busy'; return; }
     const facts = form ? [...form.elements].filter(f => f.name && f.type !== 'hidden' && f.value && !private_(f) && (!/radio|checkbox/.test(f.type) || f.checked) && !/submit|button/.test(f.type)).slice(0, 12).map(f => [label(f), f.localName === 'select' ? f.selectedOptions[0].text : /radio|checkbox/.test(f.type) ? 'Yes' : f.value]) : [];
     const gone = method === 'DELETE' || /permanent|erase|delete|remove|void|scrap|wipe|cancel/i.test(new URL(url, location.origin).pathname);
-    held = {what: what || 'Save this', page: name, ask, facts, gone, async yes() { const h = held; if (!h || !alive) return; held = null; o.on.card(null); const was = moved; count = 0; await go(); await settle(was); const l = await look(); o.on.tell('The person tapped yes and the POS has carried it out. Check messages for problems, then say in one short sentence what happened. Screen now: ' + JSON.stringify(l)); },
+    held = {what: what || 'Save this', page: name, ask, facts, gone, async yes() { const h = held; if (!h || !alive) return; held = null; o.on.card(null); const was = moved; await go(); await settle(was); const l = await look(); o.on.tell('The person tapped yes and the POS has carried it out. Check messages for problems, then say in one short sentence what happened. Screen now: ' + JSON.stringify(l)); },
       no() { if (!held) return; held = null; o.on.card(null); no(); o.on.tell('The person tapped No. Nothing was saved. Ask what they would like to change.'); }};
     said = 'held'; o.on.card(held);
   }
@@ -119,7 +125,9 @@ window.RaEvaHands = o => {
     for (let i = 0; i < 40; i++) { const d = doc(); if (moved !== was) { await nap(250); return; } if (!d || d.readyState !== 'complete' || left) { await nap(250); continue; } if (i > 1) return; await nap(200); }
   }
   async function done(was, extra) {
-    await settle(was); const s = said; said = '';
+    await settle(was); const wrote = await Promise.race([Promise.all(writes), nap(8000).then(() => null)]), sent = writes.length; writes = [];
+    if (extra && extra.cells && sent && moved === was) { said = ''; const warn = [...main().querySelectorAll('.rp-warn')].some(seen); return {set: extra.set, ...(wrote && wrote.every(Boolean) ? {saved: 'Saved already. Say the price back in a few words, then go on to the next one.'} : {problem: 'The POS did not save that price. Say so, and ask for it again.'}), ...(warn ? {note: 'The POS shows a warning about this price on the screen. Ask them to read it.'} : {})}; }
+    if (extra) delete extra.cells; const s = said; said = '';
     if (s === 'held') return {waiting: 'Nothing is saved yet. A card is on their screen with Yes and No. Say in a few words what will happen and ask them to tap Yes. A spoken yes does not count. You will be told when they tap.'};
     if (s === 'busy') return {error: 'A card is already waiting for their tap. Ask them to tap Yes or No first.'};
     if (s === 'off') return {error: 'This one is always pressed by the person themselves. The page is open: ask them to press the button.'};
@@ -136,15 +144,25 @@ window.RaEvaHands = o => {
     },
     look: () => look(),
     async fill(a) {
-      if (!main()) return look(); eva = true; const was = moved, out = {set: [], not_found: []}; unmark();
+      if (!main()) return look(); eva = true; const was = moved, out = {set: [], not_found: []}, picked = a.number && marks[a.number - 1]; unmark();
       for (const x of (a.fields || []).slice(0, 20)) {
         const all = fields(), n = String(x.field || '').match(/^field (\d+)$/), v = String(x.value ?? ''); let hit = n ? [all[n[1] - 1]].filter(Boolean) : rank(nearby(all, a.near), x.field, f => called(f, all.indexOf(f)) + '').concat([]); if (!hit.length) hit = rank(nearby(all, a.near), x.field, label);
+        if (!hit.length && a.near) hit = rank(all, x.field, f => called(f, all.indexOf(f))).filter(f => f.closest('tbody tr'));
         if (!hit.length) { out.not_found.push(x.field); continue; }
-        let f = hit[0]; if (private_(f)) { out.person_types = 'That box is private. Ask the person to type it themselves.'; continue; }
+        const rows = hit.filter(f => f.closest('tbody tr'));
+        if (picked && hit.length > 1) hit = [picked.e];
+        else if (rows.length) {
+          if (!a.near) return look({error: 'That box is on many rows. Say which one with near, such as the model and the repair.'});
+          hit = cell(all.filter(f => rank([f], x.field, y => called(y, all.indexOf(y))).length || rank([f], x.field, label).length), a.near);
+          if (!hit.length) { out.not_found.push(x.field + ' for ' + a.near); continue; }
+          if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} boxes fit that. They are numbered on the screen now. Nothing was changed. Ask which number, then fill again with that number.`}; }
+        }
+        let f = hit[0]; const before = f.value; if (private_(f)) { out.person_types = 'That box is private. Ask the person to type it themselves.'; continue; }
         if (f.type === 'radio') { const g = all.filter(r => r.type === 'radio' && r.name === f.name); f = rank(g, v, label)[0] || (/^(yes|true|on)$/i.test(v) ? f : null); if (!f) { out.not_found.push(x.field); continue; } f.checked || f.click(); }
         else if (f.type === 'checkbox') { const on = !/^(no|false|off|0)$/i.test(v); if (f.checked !== on) f.click(); }
         else if (f.localName === 'select') { const c = rank([...f.options], v, q => q.text); if (!c.length) { (out.no_such_choice ||= []).push(x.field); continue; } f.value = c[0].value; f.dispatchEvent(new (win().Event)('input', {bubbles: true})); f.dispatchEvent(new (win().Event)('change', {bubbles: true})); }
         else { f.focus(); Object.getOwnPropertyDescriptor(win()[f.localName === 'textarea' ? 'HTMLTextAreaElement' : 'HTMLInputElement'].prototype, 'value').set.call(f, v); ['input', 'keyup', 'change'].forEach(k => f.dispatchEvent(k === 'keyup' ? new (win().KeyboardEvent)(k, {bubbles: true}) : new (win().Event)(k, {bubbles: true}))); if (!f.value && v) { (out.wrong_kind ||= []).push(x.field); continue; } }
+        if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
         out.set.push(x.field); if (moved !== was) break;
       }
       if (!out.not_found.length) delete out.not_found; return done(was, out);

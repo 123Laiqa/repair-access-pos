@@ -120,10 +120,11 @@ foreach ($all as $i => $t) {
                     if ($hands) {
                         // A pretend POS: it answers as the browser would, from the screens written in the job.
                         $a = $f['args'] ?? [];
-                        $did[] = $f['name'].':'.match ($f['name']) { 'open_page' => $a['page'] ?? '', 'fill' => implode(',', array_map(fn ($x) => ($x['field'] ?? '').'='.($x['value'] ?? ''), $a['fields'] ?? [])), 'press' => $a['button'] ?? '#'.($a['number'] ?? ''), default => '' };
+                        $did[] = $f['name'].':'.match ($f['name']) { 'open_page' => $a['page'] ?? '', 'fill' => implode(',', array_map(fn ($x) => ($x['field'] ?? '').'='.($x['value'] ?? ''), $a['fields'] ?? [])).(isset($a['near']) ? ' @ '.$a['near'] : ''), 'press' => $a['button'] ?? '#'.($a['number'] ?? ''), default => '' };
                         if ($f['name'] === 'open_page') { $shown[] = $a['page'] ?? '?'; $screen = $t['screens'][$a['page'] ?? ''] ?? ['page' => $a['page'] ?? '', 'fields' => [], 'buttons' => []]; }
                         $r[] = ['id' => $f['id'] ?? null, 'name' => $f['name'], 'response' => match (true) {
                             $f['name'] === 'open_page' && !in_array($a['page'] ?? '', $pages, true) => ['error' => 'There is no page with that name in the page list.'],
+                            $f['name'] === 'fill' && !empty($t['prices']) => ['set' => array_column($a['fields'] ?? [], 'field'), 'saved' => 'Saved already. Say the price back in a few words, then go on to the next one.'],
                             $f['name'] === 'fill' => ['set' => array_column($a['fields'] ?? [], 'field')] + $screen,
                             $f['name'] === 'press' && in_array($a['button'] ?? '', $t['saves'] ?? [], true) => ['waiting' => 'Nothing is saved yet. A card is on their screen with Yes and No. Say in a few words what will happen and ask them to tap Yes. A spoken yes does not count. You will be told when they tap.'],
                             $f['name'] === 'press' => ['pressed' => true] + ($t['after'][$a['button'] ?? ''] ?? $screen),
