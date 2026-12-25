@@ -1478,3 +1478,10 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Not in this batch: Google and Bing calls and Facebook or Instagram messages are not fetched yet, so today reminders are about the source and the cost of repairs. Matching covers repairs, not phones bought or sold. WhatsApp alerts to the admin are not offered. The eleven full channel pages and the listings check follow.
 - Tests: `RaMarketingScreensTest` (9) on SQLite and MariaDB; browser on sample data at computer and phone sizes, including two full bookings and answering every reminder.
 - Rollback: `RA_MARKETING_SCREENS_SHOPS=0`. The four new tables are additive.
+
+## Business listings pages and the owner's brand order (25 Dec 2026)
+
+- **Business listings** (approved designs 12, 12b, 12c): one table (National 32; Local by town, Halifax 8 so far), then one place at a time with details to copy, "Start listing" and "Yes, it's done / I was already there / Skip". Behind `RA_MARKETING_SCREENS_SHOPS` (test shop only). The list is `config/ra_listing_sites.php`; answers are kept in the existing `ra_seo_listings`, per branch. The POS never opens or fills in a site and never says a shop is "not listed"; no search service is connected. Not built: saying "done" to Eva.
+- **Brand order**: Apple, Samsung, Google, Huawei, OnePlus, Honor, Sony, Lenovo, Motorola, Amazon, Oppo, Xiaomi, TCL, Infinix, then A to Z (`config/ra_brands.php`, `App\Support\RaBrandOrder`) on stock, products, price grids, bulk prices, catalogue, booking, buy and sell pages. On for every shop. Display order only: no stored data changes. Storefront and exported files are unchanged.
+- Tests: `RaMarketingListingsTest`, `RaBrandOrderTest`; browser check at 1440 and 390 on sample data, no page errors or sideways scrolling.
+- Rollback: `RA_MARKETING_SCREENS_SHOPS=0` for the listings; revert this commit for the brand order. No migration.

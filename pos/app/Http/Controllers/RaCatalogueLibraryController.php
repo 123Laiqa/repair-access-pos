@@ -28,13 +28,14 @@ class RaCatalogueLibraryController extends Controller {
  public function home(Request $r){$this->shop($r);return view('ra.catalog.home');}
  public function library(Request $r){$shop=$this->shop($r);return view('ra.catalog.library',[
   'types'=>DB::table('ra_device_types')->where('ra_shop_id',$shop)->orderBy('name')->get(),
-  'brands'=>DB::table('ra_device_brands as b')->join('ra_device_types as t','t.id','=','b.device_type_id')->where('b.ra_shop_id',$shop)->select('b.*','t.name as type_name')->orderBy('t.name')->orderBy('b.name')->get(),
+  'brands'=>DB::table('ra_device_brands as b')->join('ra_device_types as t','t.id','=','b.device_type_id')->where('b.ra_shop_id',$shop)->select('b.*','t.name as type_name')->orderBy('t.name')->orderByRaw(\App\Support\RaBrandOrder::sql('b.name'))->orderBy('b.name')->get(),
   'masterImages'=>DB::table('ra_master_catalogue')->where('published',true)->whereNotNull('image_url')->get()->keyBy('id'),
   'series'=>self::seriesOn($shop)?DB::table('ra_device_series')->where('ra_shop_id',$shop)->orderBy('name')->get():collect(),
   'useSeries'=>self::seriesOn($shop),
   'brandFirst'=>self::brandFirst($shop),
+  'brandOrder'=>\App\Support\RaBrandOrder::sort(DB::table('ra_device_brands')->where('ra_shop_id',$shop)->pluck('name')->unique()),
   'media'=>DB::table('ra_catalog_media')->where('ra_shop_id',$shop)->get()->keyBy(fn($x)=>$x->entity_type.':'.$x->entity_id),
-  'models'=>DB::table('ra_catalog_devices as d')->leftJoin('ra_device_types as t','t.id','=','d.device_type_id')->leftJoin('ra_device_brands as b','b.id','=','d.device_brand_id')->where('d.ra_shop_id',$shop)->select('d.*','t.name as type_name','b.name as brand_name')->orderBy('d.brand')->orderBy('d.model')->get()
+  'models'=>DB::table('ra_catalog_devices as d')->leftJoin('ra_device_types as t','t.id','=','d.device_type_id')->leftJoin('ra_device_brands as b','b.id','=','d.device_brand_id')->where('d.ra_shop_id',$shop)->select('d.*','t.name as type_name','b.name as brand_name')->orderByRaw(\App\Support\RaBrandOrder::sql('d.brand'))->orderBy('d.brand')->orderBy('d.model')->get()
  ]);}
  public function typeSave(Request $r){$shop=$this->shop($r,true);$d=$r->validate(['image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:3072','name'=>'required|string|max:100','id'=>'nullable|integer']);$name=trim($d['name']);$id=(int)($d['id']??0);if($id)$this->row('ra_device_types',$shop,$id);
   if(DB::table('ra_device_types')->where('ra_shop_id',$shop)->whereRaw('LOWER(name)=?', [mb_strtolower($name)])->when($id,fn($q)=>$q->where('id','!=',$id))->exists())throw ValidationException::withMessages(['name'=>'Device type already exists.']);
@@ -105,7 +106,7 @@ class RaCatalogueLibraryController extends Controller {
  public function accessories(Request $r){$shop=$this->shop($r);return view('ra.catalog.compatibility',[
   'products'=>DB::table('ra_products as p')->join('ra_catalog_product_details as x','x.product_id','=','p.id')->where('p.ra_shop_id',$shop)->where('x.ra_shop_id',$shop)->where('x.channel','accessories')->select('p.id','p.name','p.sku','p.is_active')->orderBy('p.name')->get(),
   'media'=>DB::table('ra_catalog_media')->where('ra_shop_id',$shop)->get()->keyBy(fn($x)=>$x->entity_type.':'.$x->entity_id),
-  'models'=>DB::table('ra_catalog_devices as d')->where('d.ra_shop_id',$shop)->orderBy('d.brand')->orderBy('d.model')->get(),
+  'models'=>DB::table('ra_catalog_devices as d')->where('d.ra_shop_id',$shop)->orderByRaw(\App\Support\RaBrandOrder::sql('d.brand'))->orderBy('d.brand')->orderBy('d.model')->get(),
   'links'=>DB::table('ra_accessory_model_links')->where('ra_shop_id',$shop)->get()->groupBy('product_id')]);}
  public function compatibilitySave(Request $r,int $productId){$shop=$this->shop($r,true);$d=$r->validate(['device_ids'=>'array','device_ids.*'=>'integer|distinct']);$product=DB::table('ra_catalog_product_details')->where('ra_shop_id',$shop)->where('product_id',$productId)->where('channel','accessories')->first();abort_unless($product,404);$ids=array_map('intval',$d['device_ids']??[]);if($ids && DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->whereIn('id',$ids)->count()!==count($ids))throw ValidationException::withMessages(['device_ids'=>'One or more models are not in your shop.']);DB::transaction(function()use($shop,$productId,$ids){DB::table('ra_accessory_model_links')->where('ra_shop_id',$shop)->where('product_id',$productId)->delete();foreach($ids as $id)DB::table('ra_accessory_model_links')->insert(['ra_shop_id'=>$shop,'product_id'=>$productId,'device_id'=>$id,'created_at'=>now(),'updated_at'=>now()]);});return back()->with('message','Accessory compatibility updated. Empty selection means general accessory.');}
 }

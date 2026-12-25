@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\Marketing\Screens\{JobChannels, Screens, StaffReminders as Reminders};
+use App\Services\Marketing\Screens\{JobChannels, Listings, Screens, StaffReminders as Reminders};
 use App\Support\RaActiveBranch;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -56,6 +56,55 @@ class RaMarketingScreensController extends Controller
         $jobs = JobChannels::jobs((int) $u->ra_shop_id, $branches, $from, $to, $channel);
         $spent = Screens::reported((int) $u->ra_shop_id, $channel, $from, $to)['spent'];
         return view('ra.marketing.screens.jobs', compact('u', 'from', 'to', 'all', 'one', 'channel', 'jobs', 'spent') + ['page' => 'summary', 'sum' => JobChannels::sum($jobs, (int) $spent)]);
+    }
+
+    // ---- Business listings: the table, then one place at a time ----
+
+    /** One channel's own page. */
+    public function channel(Request $r, string $channel)
+    {
+        $u = $this->person($r);
+        abort_unless(in_array($channel, Screens::BUILT, true), 404);
+        return $this->listings($r, $u);
+    }
+
+    /** @return array{0:\Illuminate\Support\Collection, 1:object} the branches this person may see, and the one chosen */
+    private function place(Request $r, User $u): array
+    {
+        $r->validate(['branch' => 'nullable|integer']);
+        $all = RaGbpController::branchesFor($u, (int) $u->ra_shop_id); abort_if($all->isEmpty(), 403, 'No branch to manage.');
+        $id = (int) ($r->input('branch') ?: $all->keys()->first()); abort_unless($all->has($id), 403, 'Branch access denied.');
+        return [$all, $all[$id]];
+    }
+
+    private function listings(Request $r, User $u)
+    {
+        [$all, $branch] = $this->place($r, $u); $tab = $r->query('tab') === 'local' ? 'local' : 'national'; $sort = in_array($r->query('sort'), ['name', 'listed'], true) ? $r->query('sort') : '';
+        return view('ra.marketing.screens.listings', compact('all', 'branch', 'tab', 'sort') + ['page' => 'listings', 'town' => Listings::town($branch), 'rows' => Listings::rows((int) $u->ra_shop_id, $branch, $tab, $sort),
+            'counts' => ['national' => count(Listings::sites('national', $branch)), 'local' => count(Listings::sites('local', $branch))]]);
+    }
+
+    public function listing(Request $r, string $tab, string $site)
+    {
+        $u = $this->person($r); [$all, $branch] = $this->place($r, $u);
+        [$rows, $one, $next] = Listings::walk((int) $u->ra_shop_id, $branch, $tab, $site);
+        return view('ra.marketing.screens.listing', compact('all', 'branch', 'tab') + ['page' => 'listings', 'site' => $one, 'n' => $one->place + 1, 'of' => $rows->count(), 'next' => $next,
+            'back' => $this->table($all, $branch, $tab), 'details' => Listings::details((int) $u->ra_shop_id, $branch, RaSeoSettingsController::hosts((int) $u->ra_shop_id))]);
+    }
+
+    public function saveListing(Request $r, string $tab, string $site)
+    {
+        $u = $this->person($r); [$all, $branch] = $this->place($r, $u);
+        $d = $r->validate(['say' => ['required', Rule::in(array_keys(Listings::SAY))], 'phone' => ['nullable', 'string', 'max:30', Rule::requiredIf($r->input('say') === 'wrong' && !$r->filled('address'))], 'address' => 'nullable|string|max:255'],
+            ['phone.required' => 'Type the phone number or the address that is wrong there.']);
+        [$rows, $one, $next] = Listings::walk((int) $u->ra_shop_id, $branch, $tab, $site);
+        Listings::save((int) $u->ra_shop_id, (int) $u->id, $branch, $tab, $site, $d['say'], $d);
+        return redirect($next ? route('ra.marketing.listing', ['tab' => $tab, 'site' => $next->key] + ($all->count() > 1 ? ['branch' => $branch->id] : [])) : $this->table($all, $branch, $tab))->with('message', 'Saved for '.$one->name.'.');
+    }
+
+    private function table($all, object $branch, string $tab): string
+    {
+        return route('ra.marketing.screens.channel', ['channel' => 'listings'] + ($tab === 'local' ? ['tab' => 'local'] : []) + ($all->count() > 1 ? ['branch' => $branch->id] : []));
     }
 
     // ---- Staff answers: anyone at the counter, for jobs they can open ----

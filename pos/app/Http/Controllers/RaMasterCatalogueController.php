@@ -37,7 +37,7 @@ class RaMasterCatalogueController extends Controller
         $section = $r->input('section', 'type');
         abort_unless(is_string($section) && (isset($sections[$section]) || $section === 'all'), 404);
 
-        $query = DB::table('ra_master_catalogue')->orderBy('sort_order')->orderBy('name')->orderBy('id');
+        $query = DB::table('ra_master_catalogue')->orderBy('sort_order')->orderByRaw("CASE WHEN kind='brand' THEN (".\App\Support\RaBrandOrder::sql('name').") ELSE 0 END")->orderBy('name')->orderBy('id');
         $nodes = (clone $query)->where('kind', '!=', 'model')->get()->keyBy('id');
         if (($pattern = $this->searchPattern($r)) !== null) {
             $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]);
@@ -170,7 +170,7 @@ class RaMasterCatalogueController extends Controller
             ->join('ra_master_catalogue as b',function ($join) {
                 $join->on('b.id','=',DB::raw("CASE WHEN p.kind='series' THEN p.parent_id ELSE p.id END"));
             })->join('ra_master_catalogue as t','t.id','=','b.parent_id')
-            ->orderBy('t.sort_order')->orderBy('t.name')->orderBy('b.sort_order')->orderBy('b.name');
+            ->orderBy('t.sort_order')->orderBy('t.name')->orderBy('b.sort_order')->orderByRaw(\App\Support\RaBrandOrder::sql('b.name'))->orderBy('b.name');
         if ($view!=='all') $query->whereNotNull('d.id');
         if (($pattern = $this->searchPattern($r)) !== null) {
             $query->whereRaw("(m.name LIKE ? ESCAPE '!' OR d.model LIKE ? ESCAPE '!')", [$pattern, $pattern]);
@@ -195,7 +195,7 @@ class RaMasterCatalogueController extends Controller
             $query->whereRaw("m.name LIKE ? ESCAPE '!'", [$pattern]);
         }
         $localName = $kind === 'model' ? 'model' : 'name';
-        $entries = $query->orderBy('m.sort_order')->orderBy('m.name')->orderBy('m.id')
+        $entries = $query->orderBy('m.sort_order')->orderByRaw("CASE WHEN m.kind='brand' THEN (".\App\Support\RaBrandOrder::sql('m.name').") ELSE 0 END")->orderBy('m.name')->orderBy('m.id')
             ->paginate(36, ['m.*', 'local.id as local_id', "local.$localName as local_name"])->withQueryString();
         return view('ra.catalog.master-picker', compact('entries', 'kind', 'parents'));
     }

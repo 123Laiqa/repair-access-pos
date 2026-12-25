@@ -3,7 +3,6 @@
 namespace App\Services\Marketing\Screens;
 
 use App\Models\User;
-use App\Services\RaSeoListings;
 use App\Support\RaActiveBranch;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -73,7 +72,7 @@ final class StaffReminders
         if (!empty($on['listings']) && !DB::table('ra_seo_listings')->where('ra_shop_id', $shop)->where('kind', 'directory')->where('checked_on', '>=', now()->subMonthNoOverflow()->toDateString())->exists()
             && now()->subMonthNoOverflow()->gte($rules->started_at)) {
             $m = now('Europe/London');
-            $out->push($item('listings:'.$m->format('Y-m'), 'listings', $m->startOfMonth()->utc()->toDateTimeString(), 'Check your business listings', count(RaSeoListings::DIRECTORIES).' places, once a month'));
+            $out->push($item('listings:'.$m->format('Y-m'), 'listings', $m->startOfMonth()->utc()->toDateTimeString(), 'Check your business listings', count((array) config('ra_listing_sites.national')).' places, once a month'));
         }
         $gone = DB::table('ra_marketing_reminders')->where('ra_shop_id', $shop)->whereNotNull('left_out_at')->pluck('item')->flip();
         return $out->reject(fn ($i) => isset($gone[$i->key]))->sortBy(fn ($i) => $i->at->getTimestamp())->values();

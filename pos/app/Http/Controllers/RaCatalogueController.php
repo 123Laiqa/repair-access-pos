@@ -33,7 +33,7 @@ class RaCatalogueController extends Controller {
  }
  public function index(Request $r){$shop=$this->shop($r);
   $categories=DB::table('ra_catalog_categories')->where('ra_shop_id',$shop)->orderBy('channel')->orderBy('name')->get();
-  $devices=DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->orderBy('brand')->orderBy('model')->get();
+  $devices=DB::table('ra_catalog_devices')->where('ra_shop_id',$shop)->orderByRaw(\App\Support\RaBrandOrder::sql('brand'))->orderBy('brand')->orderBy('model')->get();
   $repairs=DB::table('ra_catalog_repair_types as t')->join('ra_catalog_devices as d','d.id','=','t.device_id')->where('t.ra_shop_id',$shop)->select('t.*','d.brand','d.model')->orderByDesc('t.id')->limit(100)->get();
   $products=DB::table('ra_products as p')->leftJoin('ra_catalog_product_details as x','x.product_id','=','p.id')->where('p.ra_shop_id',$shop)->select('p.*','x.channel','x.category_id','x.device_id','x.grade','x.colour','x.storage_gb','x.memory_gb','x.accessory_type','x.condition','x.compatibility','x.connector','x.wattage','x.extra_specs','x.brand as detail_brand')->orderByDesc('p.id')->limit(100)->get();
   $customerQuery = DB::table('ra_customers')->where('ra_shop_id', $shop)->select('id', 'name');

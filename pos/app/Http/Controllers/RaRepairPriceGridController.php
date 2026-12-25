@@ -37,11 +37,12 @@ class RaRepairPriceGridController extends Controller
         $shop = $this->shop($r);
         $brand = is_string($r->query('brand')) ? mb_substr(trim($r->query('brand')), 0, 80) : '';
         $q = is_string($r->query('q')) ? mb_substr(trim($r->query('q')), 0, 80) : '';
-        $brands = DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->distinct()->orderBy('brand')->pluck('brand');
+        $brands = DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->distinct()->pluck('brand');
+        $brands = \App\Support\RaBrandOrder::sort($brands);
         $modelsQ = DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)
             ->when($brand !== '', fn ($w) => $w->where('brand', $brand))
             ->when($q !== '', fn ($w) => $w->where('model', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%'))
-            ->orderBy('brand')->orderBy('model');
+            ->orderByRaw(\App\Support\RaBrandOrder::sql('brand'))->orderBy('brand')->orderBy('model');
         $total = (clone $modelsQ)->count();
         $models = $modelsQ->limit(self::MAX_MODELS)->get(['id', 'brand', 'model']);
 
