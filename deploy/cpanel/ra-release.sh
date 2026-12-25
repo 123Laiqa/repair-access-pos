@@ -603,7 +603,7 @@ devicesheetcheck)
 
 pricesheetcheck)
   # Read-only: counts and yes/no.
-  "$PHP" "$ROOT/deploy/cpanel/price-sheet-check.php" "$L" 2>&1 | tail -40
+  "$PHP" "$ROOT/deploy/cpanel/price-sheet-check.php" "$L" 2>&1 | tail -200
   ;;
 
 googlecheck)

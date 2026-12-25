@@ -67,8 +67,8 @@ class RaAgentChatTest extends TestCase
         $this->say($this->other, 'Hello')->assertNotFound();
         $this->actingAs($this->other)->get('/pos')->assertOk()->assertSee('id="ra-agent"', false)->assertDontSee('id="ra-chat"', false)->assertDontSee('ra-views', false);
         $this->actingAs($this->owner)->get('/pos')->assertOk()->assertDontSee('id="ra-agent"', false)->assertSee('id="ra-chat"', false)->assertSee('Classic <span', false);
-        $this->actingAs($this->owner)->get('/pos/agent')->assertOk()->assertSee('What do you need done?')->assertSee('Who can use what');
-        $this->actingAs($this->till)->get('/pos/agent')->assertOk()->assertDontSee('Who can use what')->assertSee('Find a repair')->assertDontSee('Load my stock');
+        $this->actingAs($this->owner)->get('/pos/agent')->assertOk()->assertSee('Pick a job, or just say it')->assertSee('Who can use what');
+        $this->actingAs($this->till)->get('/pos/agent')->assertOk()->assertDontSee('Who can use what')->assertSee('Book a repair')->assertDontSee('Load my stock');
         config(['ra_support_chat.enabled' => false]);
         $this->actingAs($this->owner)->get('/pos/agent')->assertNotFound();
     }
@@ -232,5 +232,31 @@ class RaAgentChatTest extends TestCase
         $this->actingAs($admin)->get("/admin/support-chats/$chat")->assertOk()->assertSee('[File: my-stock.csv]')->assertSee('right template');
         $this->post(route('ra.support_chat.reply', $chat), ['body' => 'Looks good to me', 'client_token' => 'admin-token-1'])->assertRedirect();
         $this->assertContains('team', array_column($this->actingAs($this->manager)->getJson("/pos/agent/state?chat=$chat")->json('messages'), 'from'));
+    }
+
+    public function test_the_menu_figures_and_usage_are_real_and_follow_the_role(): void
+    {
+        $boot = fn (User $u) => \App\Services\AgentChat\RaAgentChat::boot($u);
+        $this->actingAs($this->owner);
+        $b = $boot($this->owner);
+        $this->assertLessThanOrEqual(5, count(\App\Services\AgentChat\RaAgentChat::menu($this->owner)[0]));
+        foreach ($b['menu'] as $m) $this->assertStringStartsWith('/', $m['url']);
+        $this->assertSame(['tasks', 'text', 'live', 'ptt'], array_keys($b['use']['today']));
+        $this->assertSame(['used' => 0, 'limit' => null], $b['use']['today']['tasks']);
+        $this->assertNotContains('Who can use what', array_column($boot($this->till)['starters'], 0));
+
+        // Eva's finished jobs: counted for the person, and only where Eva may work in the POS.
+        config(['ra_eva_hands.shops' => '0']);
+        $this->postJson('/pos/agent/task')->assertNotFound();
+        \App\Services\AgentChat\RaAgentShares::count((int) $this->till->ra_shop_id, (int) $this->till->id, 'tasks', 1);
+        \App\Services\AgentChat\RaAgentShares::count((int) $this->till->ra_shop_id, (int) $this->till->id, 'voice_seconds', 61);
+        \App\Services\AgentChat\RaAgentShares::count((int) $this->till->ra_shop_id, (int) $this->till->id, 'tasks', 4, now()->subMonths(2)->toDateString());
+        $use = $boot($this->till)['use'];
+        $this->assertSame([1, 2, 1], [$use['today']['tasks']['used'], $use['today']['live']['used'], $use['month']['tasks']['used']]);
+        $this->assertSame(0, $boot($this->owner)['use']['today']['tasks']['used'], 'One person never sees another person\'s count');
+        $r = $this->say($this->owner, 'How much have we used?')->assertOk();
+        $this->assertSame('usage', collect($r->json('messages'))->last()['data']['type']);
+        $this->assertNotNull($r->json('messages.0.at'));
+        $this->assertNotNull($r->json('chats.0.at'));
     }
 }

@@ -1,24 +1,32 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f5f8fd">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f2540">
 <title>{{ $page === 'usage' ? 'Who can use what' : 'Repair Agent' }}</title><style>*{box-sizing:border-box}</style>
 <link rel="stylesheet" href="{{ asset('css/ra-agent.css') }}?v={{ filemtime(public_path('css/ra-agent.css')) }}"></head>
-@php $me = auth()->user(); $pen = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14l1-4 8-7 2 2-7 8z"/></svg>'; @endphp
+@php
+    $me = auth()->user(); $chat = $page === 'chat';
+    [$first] = \App\Services\AgentChat\RaAgentChat::menu($me);
+    $in = fn ($u) => $chat ? $u : route('ra.agent', ['page' => $u]);
+@endphp
 <body class="ap">
 <button type="button" class="ap-shade" aria-label="Close menu" onclick="document.body.classList.remove('ap-open')"></button>
-<aside class="ap-side" id="ap-side"><a class="ap-mark" href="{{ route('ra.agent') }}" aria-label="Repair Agent">RA</a>
-@if($page === 'chat')<button type="button" class="rc-new">{!! $pen !!}New chat</button>@else<a class="rc-new" href="{{ route('ra.agent') }}">{!! $pen !!}New chat</a>@endif
-<nav aria-label="POS menu">@foreach(\App\Services\RaMenuPrefs::apply($me, \App\Services\RaStarterMenus::topItems($me)) as $i)<a href="{{ $page === 'chat' ? $i['href'] : route('ra.agent', ['page' => parse_url($i['href'], PHP_URL_PATH).(($iq = parse_url($i['href'], PHP_URL_QUERY)) ? '?'.$iq : '')]) }}"><span aria-hidden="true">{{ $i['icon'] }}</span>{{ $i['label'] }}</a>@endforeach</nav>
-@if($chats)<h2>Your chats</h2>@endif
-<div class="rc-chats" role="group" aria-label="Your chats">@if($page !== 'chat') @foreach($chats as $c)<button type="button" onclick="location.href='{{ route('ra.agent', ['chat' => $c['id']]) }}'"><span>{{ $c['title'] }}</span></button>@endforeach @endif</div>
-@if($me->ra_role === 'owner')<nav class="ap-who" aria-label="Repair Agent settings"><a href="{{ route('ra.agent.usage') }}" @if($page === 'usage') aria-current="page" @endif><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5"/></svg>Who can use what</a></nav>@endif
-</aside>
-<main class="ap-main"><header class="ap-top"><button type="button" class="ap-round" aria-label="Menu" aria-controls="ap-side" onclick="document.body.classList.toggle('ap-open')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h9"/></svg></button><h1>Repair Agent</h1>@include('ra.agent._views', ['ai' => true])
-@if($page === 'chat')<button type="button" class="ap-round rc-new" aria-label="New chat">{!! $pen !!}</button>@else<a class="ap-round" href="{{ route('ra.agent') }}" aria-label="Back to the chat">{!! $pen !!}</a>@endif</header>
-@if($page === 'chat')
+<aside class="ap-side" id="ap-side"><div class="ap-shop"><a class="ap-mark" href="{{ route('ra.agent') }}" aria-label="Repair Agent">RA</a><b>{{ \Illuminate\Support\Facades\DB::table('ra_shops')->where('id', $me->ra_shop_id)->value('name') }}</b><button type="button" class="ap-x" aria-label="Close menu" onclick="document.body.classList.remove('ap-open')">@include('ra.agent._icon', ['n' => 'x'])</button></div>
+@if($chat)<button type="button" class="rc-new">@include('ra.agent._icon', ['n' => 'slip'])New chat</button>@else<a class="rc-new" href="{{ route('ra.agent') }}">@include('ra.agent._icon', ['n' => 'slip'])New chat</a>@endif
+<nav class="ap-tiles" aria-label="POS menu">@foreach($first as $i)<a href="{{ $in($i['url']) }}">@include('ra.agent._icon', ['n' => $i['icon']])<span>{{ $i['label'] }}</span></a>@endforeach
+@if($chat)<button type="button" class="ap-pages">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></button>@else<a href="{{ route('ra.agent', ['all' => 1]) }}">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></a>@endif</nav>
+<h2 id="ap-chats" @if(!$chats) hidden @endif>Your chats</h2>
+<div class="rc-chats" role="group" aria-label="Your chats">@if(!$chat) @foreach($chats as $c)<button type="button" onclick="location.href='{{ route('ra.agent', ['chat' => $c['id']]) }}'"><time datetime="{{ $c['at'] }}"></time><span>{{ $c['title'] }}</span></button>@endforeach @endif</div>
+<div class="ap-foot">
+@if($chat)<div class="ap-use" id="ap-use" hidden></div>@endif
+@if($me->ra_role === 'owner')<nav class="ap-who" aria-label="Repair Agent settings"><a href="{{ route('ra.agent.usage') }}" @if(!$chat) aria-current="page" @endif>@include('ra.agent._icon', ['n' => 'gear'])Who can use what</a></nav>@endif
+</div></aside>
+<main class="ap-main"><header class="ap-top"><button type="button" class="ap-menu" aria-controls="ap-side" onclick="document.body.classList.toggle('ap-open')">Menu</button><h1>{{ $chat ? 'New chat' : 'Who can use what' }}</h1>@include('ra.agent._views', ['ai' => true])
+@if($chat)<button type="button" class="ap-round rc-new" aria-label="New chat">@include('ra.agent._icon', ['n' => 'slip'])</button>@else<a class="ap-round" href="{{ route('ra.agent') }}" aria-label="Back to the chat">@include('ra.agent._icon', ['n' => 'slip'])</a>@endif</header>
+@if($chat)<div class="ap-strip" id="ap-strip" hidden></div>
 @include('ra.agent._chat', ['size' => 'full'])
 @else
 @include('ra.agent._usage')
 @endif
 </main>
+@if(!$chat)<script>document.querySelectorAll('.rc-chats time').forEach(t => { const d = new Date(t.dateTime), n = new Date(); t.textContent = d.toDateString() === n.toDateString() ? d.toLocaleTimeString('en-GB', {hour: 'numeric', minute: '2-digit'}) : n - d < 6 * 864e5 ? d.toLocaleDateString('en-GB', {weekday: 'short'}) : d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}); });</script>@endif
 @if(\App\Services\Till\RaTillCare::canLock($me))@include('ra.till-care._lock')@endif
 </body></html>

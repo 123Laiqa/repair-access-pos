@@ -4,12 +4,14 @@ const root = document.getElementById('ra-chat'); if (!root) return;
 const B = JSON.parse(document.getElementById('ra-chat-boot').textContent), full = root.dataset.size === 'full';
 const $ = s => root.querySelector(s), log = $('.rc-log'), box = $('textarea'), sendBtn = $('.rc-send'), fileIn = $('.rc-file'), KEY = 'ra-agent-chat-' + B.user;
 const ICONS = {box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01', video: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
-  phone: 'M8 3h8v18H8zM11 18h2', plus: 'M12 5v14M5 12h14', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5', sheet: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14', chat: 'M21 12a8 8 0 0 1-11.600 7.100L4 20l1-4.600A8 8 0 1 1 21 12z', tick: 'M5 12.500l4.500 4.500L19 7.500', right: 'M9 6l6 6-6 6'};
+  phone: 'M8 3h8v18H8zM11 18h2', plus: 'M12 5v14M5 12h14', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5', sheet: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14', chat: 'M21 12a8 8 0 0 1-11.600 7.100L4 20l1-4.600A8 8 0 1 1 21 12z', tick: 'M5 12.500l4.500 4.500L19 7.500', till: 'M4 5h16v11H4zM9 20h6M12 16v4', person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 20a7 7 0 0 1 14 0', x: 'M6 6l12 12M18 6L6 18',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200'};
 const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[n]); s.append(p); return s; };
 // el('button.rc-main', 'Text' or [children], {onclick, href…}): text is always text, never HTML
 const el = (tag, inside, set) => { const [t, ...c] = tag.split('.'), e = document.createElement(t); if (c.length) e.className = c.join(' '); if (t === 'button') e.type = 'button'; inside != null && e.append(...(Array.isArray(inside) ? inside.filter(x => x != null) : [inside])); return Object.assign(e, set || {}); };
 const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
-let chat = null, last = 0, left = B.left, pick = null, photo = null, busy = false, resend = null, spoken = null, seen = new Map();
+let chat = null, last = 0, left = B.left, use = B.use, pick = null, photo = null, busy = false, resend = null, spoken = null, seen = new Map();
+let work = null;
 const photos = new Map(); // message id => the picture chosen for its banner; it stays in this browser
 
 async function api(path, body, method) {
@@ -26,26 +28,29 @@ const bottom = () => { const s = $('.rc-scroll'); s.scrollTop = s.scrollHeight; 
 const link = (cls, text, href, set) => el('a.' + cls, text, Object.assign({href}, set));
 const down = (text, href) => link('rc-soft', text, href, {download: ''});
 async function tap(b, work) { const t = b.textContent; b.disabled = true; fail(''); try { await work(); } catch (e) { fail(e.say || 'Something went wrong. Try again.'); b.disabled = false; b.textContent = t; if (e.status === 409) refresh(); } }
+// A slip: what it is about, and a tear-off side with the choice. yes (yellow) waits for a tap, no (pink) needs fixing, done (green), eva (blue)
+const slip = (kind, inside, title, note, acts) => el('div.rc-slip.' + kind, [el('div.rc-card', inside), el('div.rc-tear', [el('div', [el('b.rc-h', title), note ? el('p', note) : null]), acts ? el('div.rc-acts', acts) : null])]);
+const templates = d => [link('rc-main', 'Download template', d.stock, {download: ''}), link('rc-soft', 'New products template', d.products, {download: ''})];
 const CARDS = {
   file: d => el('div.rc-filechip', [el('span.rc-xl', [icon('sheet')]), el('span', [el('b', d.name), el('small', kind(d.name))])]),
   stock(d, m) {
-    if (d.issues.length) return el('div.rc-card', [el('b.rc-h', 'Rows to fix'), ...d.issues.slice(0, 8).map(i => el('p.rc-need', [el('b', 'Row ' + i.line + (i.sku ? ' · ' + i.sku : '')), el('span', i.reason)])),
-      d.issues.length > 8 ? el('p.rc-tiny', 'And ' + many(d.issues.length - 8, 'more row') + '.') : null, el('p.rc-tiny', ['Items not in your POS yet? ', link('rc-link', 'Get the new products template', d.products, {download: ''})])]);
+    if (d.issues.length) return slip('no', [el('small', 'Rows to fix'), ...d.issues.slice(0, 8).map(i => el('p.rc-need', [el('i.rc-no', [icon('x')]), el('b', 'Row ' + i.line + (i.sku ? ' · ' + i.sku : '')), el('span', i.reason)])),
+      d.issues.length > 8 ? el('p.rc-tiny', 'And ' + many(d.issues.length - 8, 'more row') + '.') : null], 'Nothing was changed', 'Fix these rows and add the file again. For items not in your POS yet, use the new products template.', [link('rc-main', 'New products template', d.products, {download: ''})]);
     const n = d.rows.length, list = el('div'), row = x => el('div.rc-row', [el('span', [x.name]), el('i', String(x.now)), el('b', String(x.new))]);
     const draw = k => list.replaceChildren(...d.rows.slice(0, k).map(row)); draw(4);
     const all = n > 4 ? el('button.rc-link', 'See all ' + n + ' ›', {onclick() { draw(n); all.remove(); }}) : null;
     const go = d.ready ? el('button.rc-main', 'Load ' + many(n, 'product'), {onclick: () => tap(go, async () => { go.textContent = 'Loading…'; took(await api('/stock/' + m.id + '?after=' + last, {})); refresh(); })}) : null;
-    const card = el('div.rc-card', [el('div.rc-row.rc-top', [el('span', 'Into ' + d.branch), el('i', 'Now'), el('b', 'New')]), list, all, go, d.loaded ? el('p.rc-done', [icon('tick'), 'Loaded']) : null]);
-    return el('div', [card, go ? el('p.rc-tiny', 'The new numbers replace the old ones. There is no undo.') : !d.loaded && d.rows.some(x => x.now !== x.new) ? el('p.rc-tiny', 'This check is out of date. Add the file again to load it.') : null]);
+    const rows = [el('div.rc-row.rc-top', [el('span', 'Into ' + d.branch), el('i', 'Now'), el('b', 'New')]), list, all];
+    if (go) { const no = el('button.rc-soft', 'Not now', {onclick() { box.replaceWith(slip('plain', rows, 'Left as it was', 'Nothing was changed. Add the file again when you are ready.')); }}), box = slip('yes', rows, 'Needs your yes', 'The new numbers replace the old ones. There is no undo.', [go, no]); return box; }
+    return d.loaded ? slip('done', rows, 'Loaded', 'Your stock has the new numbers.') : d.rows.some(x => x.now !== x.new) ? slip('plain', rows, 'Out of date', 'Add the file again to load it.') : el('div.rc-card', rows);
   },
-  loaded: d => el('div', [el('div.rc-card.rc-ok', [el('span.rc-tick', [icon('tick')]), el('span', [el('b', many(d.count, 'product') + ' updated'), el('small', d.branch)])]), el('div.rc-acts', [link('rc-main', 'Open stock', d.stock), down('Receipt', d.receipt)])]),
-  template: d => el('div', [d.missing.length ? el('div.rc-card', [el('b.rc-h', 'What is missing'), ...d.missing.map(([a, b]) => el('p.rc-need', [el('b', a), el('span', b)]))]) : null, d.missing.length ? el('p', 'Fill in this one and add it here.') : null,
-    el('div.rc-card.rc-get', [el('span.rc-xl', [icon('sheet')]), el('span', [el('b', 'Stock template'), el('small', 'Excel file')]), link('rc-main', 'Download', d.stock, {download: ''})]),
-    el('p.rc-tiny', ['Items not in your POS yet? ', link('rc-link', 'Get the new products template', d.products, {download: ''})])]),
+  loaded: d => slip('done', [el('div.rc-ok', [el('span.rc-tick', [icon('tick')]), el('span', [el('b', many(d.count, 'product') + ' updated'), el('small', d.branch)])])], 'All done', null, [link('rc-main', 'Open stock', d.stock), down('Receipt', d.receipt)]),
+  template: d => d.missing.length ? slip('no', [el('small', 'What is missing'), ...d.missing.map(([a, b]) => el('p.rc-need', [el('i.rc-no', [icon('x')]), el('b', a), el('span', b)]))], 'Use this template', 'Fill it in and add it here.', templates(d))
+    : slip('eva', [el('div.rc-get', [el('span.rc-xl', [icon('sheet')]), el('span', [el('b', 'Stock template'), el('small', 'Excel file')])])], 'Fill it in', 'Then add it here and I will check it.', templates(d)),
   branch: d => el('div.rc-acts', d.branches.map(b => el('button.rc-soft', b.name, {onclick() { if (!resend || resend.name !== d.name) return fail('Add the file again, then choose the branch.'); send('Load it into ' + b.name, resend, b.id); }}))),
   pages(d) {
     const q = el('input', null, {type: 'search', placeholder: 'Find any page'}), out = el('div'); q.setAttribute('aria-label', 'Find any page'); let every = null;
-    const show = () => out.replaceChildren(...d.groups.map(g => el('div.rc-group', [el('small', g.name), el('div.rc-chips', g.pages.map(p => link('rc-chip', p.label, p.url)))])), link('rc-link', 'More pages', B.all));
+    const show = () => out.replaceChildren(...(B.menu.length ? [{name: 'Your menu', pages: B.menu}] : []).concat(d.groups).map(g => el('div.rc-group', [el('small', g.name), el('div.rc-chips', g.pages.map(p => link('rc-chip', p.label, p.url)))])), link('rc-link', 'More pages', B.all));
     q.oninput = async () => {
       const w = q.value.toLowerCase().trim(); if (!w) return show();
       try { every = every || (await (await fetch(B.find, {headers: {Accept: 'application/json'}})).json()).items.filter(i => !i.state); } catch (e) { return; }
@@ -63,9 +68,10 @@ const CARDS = {
     const form = el('div.rc-edit', [['big', 'Big words', 40], ['line', 'Next line', 60], ['tag', 'Yellow label', 30]].map(([k, t, most]) => el('label', [t, el('input', null, {value: v[k], maxLength: most, oninput(e) { v[k] = e.target.value; draw(); }})])), {hidden: true});
     const pic = el('input', null, {type: 'file', accept: 'image/*', async onchange(e) { const p = e.target.files[0] && await picture(e.target.files[0]); if (p) { photos.set(m.id, p); draw(); } }}); form.append(el('label', ['Photo', pic]));
     const note = el('p.rc-tiny', 'The photo and your changes stay on this device. Download the banner to keep it.');
-    return el('div.rc-banner', [c, el('div.rc-acts', [
+    const card = slip('done', [c, form, note], 'Ready to post', 'Check the words first.', [
       el('button.rc-main', 'Post it', {async onclick() { const f = new File([await blob()], name, {type: 'image/png'}); if (navigator.canShare && navigator.canShare({files: [f]})) return navigator.share({files: [f]}).catch(() => {}); await save(); note.textContent = 'The banner is saved on this device. Open Facebook or Instagram, start a new post and add it there.'; }}),
-      el('button.rc-soft', 'Change it', {onclick() { form.hidden = !form.hidden; }}), el('button.rc-soft', 'Download', {onclick: save})]), form, note]);
+      el('button.rc-soft', 'Change it', {onclick() { form.hidden = !form.hidden; }}), el('button.rc-soft', 'Download', {onclick: save})]);
+    card.classList.add('rc-banner'); return card;
   },
   video: d => el('div', [el('div.rc-vids', d.templates.map(t => link('rc-vid', [el('img', null, {src: t.image, alt: '', loading: 'lazy'}), el('span', t.name)], d.url + '?template=' + encodeURIComponent(t.key)))), el('p.rc-tiny', 'Film it now or use a clip you have. You choose on the next page.')]),
   facebook: d => el('div.rc-card', [el('div.rc-get', [el('span.rc-fb', 'f'), el('span', [el('b', d.connected || 'Facebook'), el('small', d.connected ? 'Connected' : d.connect ? 'Not connected' : 'Not open yet')]), d.connect && !d.connected ? link('rc-main', 'Connect', d.connect + '?chat=' + chat, {target: '_self'}) : null]),
@@ -73,11 +79,20 @@ const CARDS = {
   action(d, m) {
     const c = d.card, act = (text, cls, what) => { const b = el('button.' + cls, text, {onclick: () => tap(b, async () => { Object.assign(d, await api('/cards/' + c.id, {answer: what})); put(m); })}); return b; };
     const done = c.status === 'done', wait = c.status === 'waiting';
-    return el('div.rc-card', [el('div.rc-get', [el('span.rc-sw' + (done === c.on ? '.on' : ''), el('i')), el('span', [el('b', done ? c.name + (c.on ? ': on' : ': off') : c.title), ...(done ? [] : c.lines.map(x => el('small', x)))])]),
-      el('div.rc-acts', wait ? [act('Yes, switch ' + (c.on ? 'on' : 'off'), 'rc-main', 'yes'), act('No', 'rc-soft', 'no'), link('rc-soft', 'Show me in Plugins', d.plugins)] : [done && c.on && d.page ? link('rc-main', 'Open ' + c.name.toLowerCase(), d.page) : link('rc-soft', 'Open Plugins', d.plugins), c.can_undo ? act('Undo', 'rc-soft', 'undo') : null]),
-      wait || done ? null : el('p.rc-tiny', {declined: 'Left as it was.', undone: 'Undone.', expired: 'This card has expired. Ask me again.'}[c.status] || '')]);
+    const acts = wait ? [act('Yes, switch ' + (c.on ? 'on' : 'off'), 'rc-main', 'yes'), act('No', 'rc-soft', 'no'), link('rc-soft', 'Show me in Plugins', d.plugins)] : [done && c.on && d.page ? link('rc-main', 'Open ' + c.name.toLowerCase(), d.page) : link('rc-soft', 'Open Plugins', d.plugins), c.can_undo ? act('Undo', 'rc-soft', 'undo') : null];
+    return slip(wait ? 'yes' : done ? 'done' : 'plain', [el('div.rc-get', [el('span.rc-sw' + (done === c.on ? '.on' : ''), el('i')), el('span', [el('b', done ? c.name + (c.on ? ': on' : ': off') : c.title), ...(done ? [] : c.lines.map(x => el('small', x)))])])],
+      wait ? 'Needs your yes' : done ? 'Done' : {declined: 'Left as it was', undone: 'Undone', expired: 'This card has expired'}[c.status] || 'Closed', c.status === 'expired' ? 'Ask me again.' : null, acts);
+  },
+  usage() {
+    const out = el('div.rc-use'), pick = ['today', 'month'].map(k => el('button', k === 'today' ? 'Today' : 'This month', {onclick: () => draw(k)}));
+    const draw = k => {
+      pick.forEach((b, i) => b.setAttribute('aria-pressed', String((i ? 'month' : 'today') === k)));
+      const row = (name, x, min) => { const n = Math.max(0, (x.limit || 0) - x.used), hot = x.limit && x.used / x.limit > .8; return el('div.rc-urow' + (hot ? '.hot' : ''), [el('b', name), x.limit ? el('b', n + (min ? ' min' : '') + ' left') : el('b', x.used + (min ? ' min' : '') + ' used'), ...(x.limit ? [cells(x, 20), el('small', x.used + ' of ' + x.limit + (min ? ' min' : '') + ' used')] : [])]); }, u = use[k];
+      cards.replaceChildren(el('div.rc-card', [el('b.rc-h', 'Eva'), row('Tasks', u.tasks), row('Text', u.text), row('Calls', u.live, 1), row('Push to talk', u.ptt, 1)]), el('div.rc-card', [el('div.rc-get', [el('span', [el('b.rc-h', 'James')]), el('span.rc-soon', 'Not on yet')]), el('p.rc-tiny', 'James will answer calls from your customers. Nothing is counted until James is switched on.')]));
+    }, cards = el('div.rc-ucards'); out.append(el('div.rc-pick', pick), cards); draw('today'); return out;
   },
 };
+const cells = (x, n) => { const on = Math.min(n, x.used ? Math.max(1, Math.round(x.used / x.limit * n)) : 0), c = el('span.rc-cells', Array.from({length: n}, (_, i) => el(i < on ? 'i.on' : 'i'))); c.setAttribute('aria-hidden', 'true'); return c; };
 const kind = n => /\.csv$/i.test(n) ? 'CSV file' : /\.xlsx?$/i.test(n) ? 'Excel file' : 'File';
 
 /* The banner: drawn here from the shop's own words, so nothing is sent anywhere and nothing is charged. */
@@ -103,33 +118,41 @@ function words(t) {
   for (const l of t.split('\n')) { const m = l.match(/^(.{1,80}): (\/pos[\w\/?=&.#%-]*)$/), k = m ? 'div' : 'p'; if (!at || at.localName !== k) out.push(at = el(m ? 'div.rc-chips' : 'p')); m ? at.append(link('rc-chip', m[1], m[2])) : at.append((at.textContent ? '\n' : '') + l); }
   return out;
 }
+const clocked = t => new Date(t).toLocaleTimeString('en-GB', {hour: 'numeric', minute: '2-digit'});
+const day = t => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? clocked(t) : n - d < 6 * 864e5 ? d.toLocaleDateString('en-GB', {weekday: 'short'}) : d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}); };
+const NAMES = {me: 'You', agent: 'Repair Agent', eva: 'Eva', team: 'Support team'};
+// One line of the log: the time, who, and what
+function line(who, inside, at) { const t = el('time', at === '' ? '' : clocked(at || Date.now())); if (at) t.dateTime = at; return el('li.rc-' + who, [el('div.rc-name', [el('b', NAMES[who]), t]), el('div.rc-body', inside)]); }
 function put(m) {
   const card = m.data && CARDS[m.data.type] ? CARDS[m.data.type](m.data, m) : null, mine = m.from === 'me';
-  const li = el('li.rc-' + m.from, mine ? [m.data ? card : null, m.data && m.text === 'Check this file' ? null : el('p.rc-bub', m.text)] : [el('span.rc-face', [icon('chat')]), el('div.rc-body', [m.from === 'team' ? el('small', 'Support team') : null, ...words(m.text), card])]);
+  const li = line(NAMES[m.from] ? m.from : 'agent', mine ? [m.data && m.text === 'Check this file' ? null : el('p.rc-bub', m.text), m.data ? card : null] : [...words(m.text), card], m.at);
   const old = seen.get(m.id); old ? old.replaceWith(li) : log.append(li); seen.set(m.id, li); last = Math.max(last, m.id); return !old;
 }
+/* Shown here only: not a message, nothing is kept. The page beside it folds away so there is room to read. */
+function here(card) { log.append(line('agent', card)); state(); if (work) work.fold(true); document.body.classList.remove('ap-open'); log.lastChild.scrollIntoView({block: 'start'}); }
 function took(j) {
   if (j.chat && j.chat !== chat) open(j.chat);
   const at = photo; let fresh = 0;
   j.messages.forEach(m => { if (m.data && m.data.type === 'banner' && at && !seen.has(m.id)) { photos.set(m.id, at); photo = null; } fresh += put(m); });
-  if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); state(); if (fresh) bottom();
+  if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); state(); if (fresh) bottom();
 }
-const state = () => root.classList.toggle('rc-empty', !log.children.length);
+const state = () => { const none = !log.children.length; root.classList.toggle('rc-empty', none); document.body.classList.toggle('rc-quiet', none); };
+let titles = B.chats; const name = () => { const h = document.querySelector('.ap-top h1'), c = titles.find(x => x.id === chat); if (h) h.textContent = c ? c.title : (work && work.name()) || 'New chat'; };
 function open(id) {
   chat = id; last = 0; seen.clear(); log.replaceChildren(); spoken = null; fail(''); try { id ? sessionStorage.setItem(KEY, id) : sessionStorage.removeItem(KEY); } catch (e) {}
-  if (full) history.replaceState(null, '', B.url + (id ? '?chat=' + id : '')); document.querySelectorAll('.rc-chats [aria-current]').forEach(b => b.removeAttribute('aria-current')); state();
+  if (full) history.replaceState(null, '', B.url + (id ? '?chat=' + id : '')); document.querySelectorAll('.rc-chats [aria-current]').forEach(b => b.removeAttribute('aria-current')); state(); name();
 }
 async function refresh() { if (!chat || busy) return; const was = chat; try { const j = await api('/state?read=1&chat=' + chat); if (was === chat) took(j); } catch (e) { if (e.status === 404) open(null); } }
 function chats(list) {
-  const nav = document.querySelector('.rc-chats'); if (!nav) return;
-  nav.replaceChildren(...list.map(c => { const b = el('button', [el('span', c.title), c.unread && c.id !== chat ? el('i', String(c.unread)) : null], {onclick() { open(c.id); refresh(); document.body.classList.remove('ap-open'); }}); if (c.id === chat) b.setAttribute('aria-current', 'true'); return b; }));
+  titles = list; name(); const nav = document.querySelector('.rc-chats'); if (!nav) return; document.getElementById('ap-chats').hidden = !list.length;
+  nav.replaceChildren(...list.map(c => { const now = c.id === chat, b = el('button', [el('time', now ? 'Now' : c.at ? day(c.at) : ''), el('span', c.title), c.unread && !now ? el('i', String(c.unread)) : null], {onclick() { open(c.id); refresh(); work && work.fold(true); document.body.classList.remove('ap-open'); }}); if (now) b.setAttribute('aria-current', 'true'); return b; }));
 }
 async function send(text, file, branch) {
   text = (text || '').trim(); if (busy || (!text && !file && !photo)) return;
   if (photo && !text) text = 'Make a banner';
   if (photo && !/banner/i.test(text)) return fail('Pictures can only go on a banner for now. For example: Make a banner. 20% off screen repairs.');
   busy = true; fail(''); sendBtn.disabled = true; const token = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 12));
-  const wait = el('li.rc-agent.rc-wait', [el('span.rc-face', [icon('chat')]), el('div.rc-body', el('p', file ? 'Checking your file…' : '…'))]); const mine = el('li.rc-me', [file ? CARDS.file({name: file.name}) : null, text ? el('p.rc-bub', text) : null]);
+  const wait = line('agent', el('p', file ? 'Checking your file…' : '…')); wait.classList.add('rc-wait'); const mine = line('me', [text ? el('p.rc-bub', text) : null, file ? CARDS.file({name: file.name}) : null]);
   log.append(mine, wait); state(); bottom();
   try {
     let j;
@@ -156,24 +179,35 @@ function size() { box.style.height = 'auto'; box.style.height = Math.min(160, bo
 const callBtn = $('.rc-call'), mic = $('.rc-mic'), bar = $('.rc-bar'), mins = s => Math.floor(s / 60), clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const used = k => (k === 'ptt' ? 'Your push to talk minutes are used up. They come back ' : 'Your call minutes are used up. They come back ') + left[k].back + '. You can still type.';
 function buttons() {
-  callBtn.hidden = !left.live.on; mic.hidden = !left.ptt.on; root.classList.toggle('rc-hold', left.ptt.on && !left.live.on);
-  $('.rc-mins').textContent = left.live.seconds < 20 ? 'used up' : mins(left.live.seconds) + ' min'; callBtn.classList.toggle('gone', left.live.seconds < 20); mic.classList.toggle('gone', left.ptt.seconds < 20);
-  $('.rc-pmins').textContent = left.ptt.seconds < 20 ? 'used up' : mins(left.ptt.seconds) + ' min';
+  callBtn.hidden = !left.live.on; mic.hidden = !left.ptt.on; used_();
+  $('.rc-mins').textContent = left.live.seconds < 20 ? 'used up' : mins(left.live.seconds) + ' min left'; callBtn.classList.toggle('gone', left.live.seconds < 20); mic.classList.toggle('gone', left.ptt.seconds < 20);
+  $('.rc-pmins').textContent = left.ptt.seconds < 20 ? 'used up' : mins(left.ptt.seconds) + ' min left';
 }
-let from = 0, work = null;
+/* The small counts on the left, and the line at the top of a phone. Only real counts; a bar only where there is a real limit. */
+function used_() {
+  const side = document.getElementById('ap-use'), strip = document.getElementById('ap-strip'); if (!side) return;
+  const u = use.today, v = {used: u.live.used + u.ptt.used, limit: u.live.limit == null || u.ptt.limit == null ? null : u.live.limit + u.ptt.limit}, hot = v.limit && v.used / v.limit > .8;
+  const one = (n, x, min) => el('span' + (x === v && hot ? '.hot' : ''), [el('small', n), x.limit ? cells(x, 6) : null, el('b', x.used + (min ? ' min' : ''))]);
+  side.replaceChildren(el('div.ap-uhead', [el('span', 'Used today'), el('button', 'See all', {onclick: () => here(CARDS.usage())})]), el('b', 'Eva'), el('div.ap-ucols', [one('Tasks', u.tasks), one('Text', u.text), one('Voice', v, 1)]), el('div.ap-james', [el('b', 'James'), el('small', 'Not on yet')])); side.hidden = false;
+  const s = ['live', 'ptt'].reduce((n, k) => n + (left[k].on ? left[k].seconds : 0), 0), on = left.live.on || left.ptt.on;
+  strip.replaceChildren(el('button' + (hot ? '.hot' : ''), [el('b', 'Eva'), el('span', [on ? mins(s) + ' min left' : 'Not on for you', v.limit ? cells(v, 8) : null])], {onclick: () => here(CARDS.usage())}), el('span', [el('b', 'James'), el('span', 'Not on yet')])); strip.hidden = false;
+}
+let from = 0, doing = null;
 /* A POS page beside the chat: one the person opened in AI view, or the one Eva is working on. Yes only counts as a real tap by the person. */
 function panel(first) {
   const frame = el('iframe', null, {title: 'POS page beside the chat'}), title = el('b'), note = el('p.rc-wnote', null, {hidden: true}), ask = el('div.rc-ask', null, {hidden: true});
-  const go = el('button.rc-soft', 'Carry on here', {onclick() { const a = work.address(); if (a) location.href = a; }, hidden: full}), close = el('button.rc-soft', 'Close', {onclick() { show(false); }});
-  const box = el('section.rc-work', [el('header', [title, go, close]), note, frame, ask], {hidden: true}); box.setAttribute('aria-label', 'POS page'); if (first) frame.src = first; box.hidden = !first; document.body.append(box); document.body.classList.toggle('rc-working', !!first);
-  const show = on => { box.hidden = !on; document.body.classList.toggle('rc-working', on); if (!on) { eva && eva.stop(); work = null; box.remove(); shown(''); } };
+  const go = el('button.rc-soft', 'Carry on here', {onclick() { const a = work.address(); if (a) location.href = a; }, hidden: full}), hide = el('button.rc-soft', 'Hide chat', {onclick() { const on = document.body.classList.toggle('rc-alone'); hide.textContent = on ? 'Show chat' : 'Hide chat'; }, hidden: !full}), back = el('button.rc-soft', 'Show page', {onclick: () => fold(false), hidden: true}), close = el('button.rc-soft', 'Close', {onclick() { show(false); }});
+  const box = el('section.rc-work', [el('header', [title, back, hide, go, close]), note, frame, ask], {hidden: true}); box.setAttribute('aria-label', 'POS page'); if (first) frame.src = first; box.hidden = !first; full ? root.before(box) : document.body.append(box); document.body.classList.toggle('rc-working', !!first);
+  const fold = on => { if (!full) return; on && document.body.classList.contains('rc-alone') && hide.click(); document.body.classList.toggle('rc-fold', on); back.hidden = !on; hide.hidden = on; };
+  const show = on => { box.hidden = !on; document.body.classList.toggle('rc-working', on); if (on) fold(false); else { document.body.classList.remove('rc-fold', 'rc-alone'); eva && eva.stop(); work = null; box.remove(); shown(''); name(); } };
   const says = t => { note.textContent = t; note.hidden = !t; };
   const real = (b, run) => { const at = performance.now(); b.onclick = e => { if (e.isTrusted && performance.now() - at > 400) run(); }; return b; };
   const card = h => {
     ask.hidden = !h; if (!h) return ask.replaceChildren(); says('');
     ask.setAttribute('role', 'alertdialog'); ask.setAttribute('aria-label', h.what); ask.classList.toggle('gone', h.gone);
-    ask.replaceChildren(...[el('small', h.page), el('b', h.what + '?'), h.ask ? el('p', h.ask) : null, h.facts.length ? el('dl', h.facts.flatMap(([k, v]) => [el('dt', k), el('dd', v, {dir: 'auto'})])) : null, h.gone && !h.ask ? el('p', 'Check this one. It may not be possible to undo it.') : null,
-      el('div', [real(el('button.rc-main', 'Yes'), () => h.yes()), real(el('button.rc-soft', 'No'), () => h.no())])].filter(Boolean));
+    fold(false); root.querySelectorAll('.rc-say').forEach(x => x.textContent = 'Eva is waiting for your tap');
+    ask.replaceChildren(el('div.rc-slip.' + (h.gone ? 'no' : 'yes'), [el('div.rc-card', [el('small', h.page), el('b.rc-h', h.what + '?'), h.facts.length ? el('dl', h.facts.flatMap(([k, v]) => [el('dt', k), el('dd', v, {dir: 'auto'})])) : null]),
+      el('div.rc-tear', [el('div', [el('b.rc-h', 'Eva needs your yes'), h.ask ? el('p', h.ask) : h.gone ? el('p', 'Check this one. It may not be possible to undo it.') : null]), el('div.rc-acts', [real(el('button.rc-main', 'Yes'), () => h.yes()), real(el('button.rc-soft', 'No'), () => h.no())])])]));
   };
   const address = () => { try { const l = frame.contentWindow.location; return l.origin === location.origin ? l.pathname + l.search : null; } catch (e) { return null; } }; let was = first;
   frame.addEventListener('load', () => {
@@ -181,21 +215,28 @@ function panel(first) {
     const a = address(), d = a && frame.contentDocument;
     if (!a) { title.textContent = 'POS page'; says(''); note.replaceChildren('This page can\'t open beside the chat. ', el('button.rc-soft', 'Open it on its own', {onclick() { location.href = was; }})); note.hidden = false; return; }
     if (!isPage(a)) { location.href = a; return; } // the sign-in page, or the chat itself
-    was = a; says(''); const h = d.querySelector('main h1') || d.querySelector('h1'); title.textContent = (h && h.textContent.trim()) || d.title; shown(a); bottom();
+    was = a; says(''); const h = d.querySelector('main h1') || d.querySelector('h1'); title.textContent = (h && h.textContent.trim()) || d.title; shown(a); name(); bottom();
     d.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if (l && /^https?:/.test(l.href) && new URL(l.href).origin !== location.origin && !l.target) { l.target = '_blank'; l.rel = 'noopener'; } }, true);
   });
   const go_ = u => { frame.contentWindow.location.href = u; };
-  const attach = (set, pages) => RaEvaHands({frame, pages, el, csrf: B.csrf, ...set, on: {show, title: t => { title.textContent = t; says(''); }, card, note: says, link(l, u) { log.append(el('li.rc-agent', [el('div.rc-body', link('rc-main', l, u, {target: '_blank', rel: 'noopener'}))])); bottom(); },
-    print(run) { ask.hidden = false; ask.classList.remove('gone'); ask.replaceChildren(el('b', 'Print this?'), el('div', [real(el('button.rc-main', 'Print'), () => { card(null); run(); }), real(el('button.rc-soft', 'No'), () => card(null))])); }}});
-  return {hands: null, attach, show, address, go: go_};
+  const attach = (set, pages) => RaEvaHands({frame, pages, el, csrf: B.csrf, ...set, on: {show, title: t => { title.textContent = t; says(''); }, card, note: says, step, did() { api('/task', {}).then(j => { use = j.use; used_(); }).catch(() => {}); }, link(l, u) { log.append(line('eva', link('rc-main', l, u, {target: '_blank', rel: 'noopener'}))); state(); bottom(); },
+    print(run) { ask.hidden = false; ask.classList.remove('gone'); ask.replaceChildren(el('div.rc-slip.yes', [el('div.rc-card', el('b.rc-h', title.textContent)), el('div.rc-tear', [el('b.rc-h', 'Print this?'), el('div.rc-acts', [real(el('button.rc-main', 'Print'), () => { card(null); run(); }), real(el('button.rc-soft', 'No'), () => card(null))])])])); }}});
+  return {hands: null, attach, show, fold, address, go: go_, name: () => title.textContent};
 }
+/* What Eva is doing, step by step, as it really happens */
+function step(t) {
+  if (!doing) { const list = el('ul'), li = line('eva', el('div.rc-doing', [el('b.rc-h', 'Eva is doing this'), list, el('button.rc-soft', 'Stop', {onclick: () => eva.stop()})])); log.append(li); state(); doing = {li, list}; }
+  if (doing.list.lastChild && doing.list.lastChild.textContent === t) return;
+  while (doing.list.children.length > 4) doing.list.firstChild.remove(); doing.list.append(el('li', [el('i', [icon('tick')]), t])); bottom();
+}
+function rest() { if (!doing) return; doing.li.classList.add('rc-over'); doing.li.querySelector('.rc-h').textContent = 'What Eva did'; doing.li.querySelector('button').remove(); doing = null; }
 /* In AI view every POS page opens beside the chat. Only the Classic view button leaves it. */
 const isPage = a => /^\/(pos|account|support)(\/|\?|$)/.test(a) && !/^\/pos\/agent(\/|\?|$)/.test(a);
 function shown(a) {
   if (!full) return; const u = new URL(location.href); a ? u.searchParams.set('page', a) : u.searchParams.delete('page'); if (u.href !== location.href) history.replaceState(history.state, '', u);
-  document.querySelectorAll('.ap-side nav a').forEach(l => { const on = a && new URL(l.href).pathname === a.split('?')[0]; on ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current'); });
+  document.querySelectorAll('.ap-tiles a').forEach(l => { const on = a && new URL(l.href).pathname === a.split('?')[0]; on ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current'); });
 }
-function beside(a) { document.body.classList.remove('ap-open'); if (work) work.go(a); else work = panel(a); }
+function beside(a) { document.body.classList.remove('ap-open'); if (work) { work.fold(false); work.go(a); } else work = panel(a); }
 if (full) document.addEventListener('click', e => {
   const l = e.target.closest('a[href]'); if (!l || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || l.target || l.hasAttribute('download')) return;
   const u = new URL(l.href), a = u.pathname + u.search; if (u.origin !== location.origin || !isPage(a)) return;
@@ -204,15 +245,15 @@ if (full) document.addEventListener('click', e => {
 const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   state(t, talk) { root.querySelectorAll('.rc-say').forEach(x => x.textContent = t); bar.classList.toggle('talk', !!talk); },
   clock(s) { $('.rc-time').textContent = clock(s); $('.rc-left').textContent = Math.max(0, mins(from - s)) + ' min left'; },
-  words(who, t) { if (!t) return; if (!spoken || spoken.who !== who) { const p = el('p' + (who === 'me' ? '.rc-bub' : ''), null, {dir: 'auto'}); log.append(el('li.rc-' + who, who === 'me' ? p : [el('span.rc-face', [icon('chat')]), el('div.rc-body', p)])); spoken = {who, p}; state(); } spoken.p.textContent += t; bottom(); },
+  words(who, t) { if (!t) return; if (!spoken || spoken.who !== who) { if (who === 'me') rest(); const p = el('p' + (who === 'me' ? '.rc-bub' : ''), null, {dir: 'auto'}); log.append(line(who === 'me' ? 'me' : 'eva', p)); spoken = {who, p}; state(); } spoken.p.textContent += t; bottom(); },
   turn() { spoken = null; },
-  page(label, url) { spoken = null; log.append(el('li.rc-agent', [el('span.rc-face', [icon('chat')]), el('div.rc-body', link('rc-main', label, url, full ? {} : {target: '_blank', rel: 'noopener'}))])); state(); bottom(); },
+  page(label, url) { spoken = null; log.append(line('eva', link('rc-main', label, url, full ? {} : {target: '_blank', rel: 'noopener'}))); state(); bottom(); },
   hands(set, pages, tell) { work = work || panel(); work.hands = work.hands || work.attach(set, pages); work.hands.start(tell); return work.hands; },
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },
   ended({kind, why, mode}) {
-    root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null;
+    root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null; rest();
     fail(kind === 'used' ? used(mode) : kind === 'away' ? "Eva isn't available right now. Your minutes are not the problem. Try again in a few minutes, or type your question." : kind === 'off' ? 'Calls are not switched on for you. Ask the shop owner.' : kind === 'time' ? (mode === 'ptt' ? 'Hold the button again to carry on.' : 'That was the longest one call can be. Press Call to carry on.') : why);
-    api('/state').then(j => { left = j.left; buttons(); }).catch(() => {});
+    api('/state').then(j => { left = j.left; use = j.use; buttons(); }).catch(() => {});
   },
 }});
 function talk(mode) {
@@ -229,20 +270,22 @@ if (eva) {
 }
 
 /* ---- The box, first buttons and opening ---- */
-root.querySelectorAll('.rc-starts').forEach(b => b.append(...B.starters.map(([t, i, url]) => url ? link('rc-start', [icon(i), t], url) : el('button.rc-start', [icon(i), t], {onclick() { if (t !== 'Make a banner') return send(t); box.value = 'Make a banner. '; size(); box.focus(); box.setSelectionRange(99, 99); }}))));
+$('.rc-figs').append(...B.figures.map(f => link('rc-fig', [el('small', innerWidth < 500 ? f.label.replace('Ready to', 'To') : f.label), el('b', f.value)], f.url))); $('.rc-figs').hidden = !B.figures.length;
+$('.rc-starts').append(...B.starters.map(([t, i, url]) => { const in_ = [el('i', [icon(i)]), el('span', t)]; return url ? link('rc-start', in_, url) : el('button.rc-start', in_, {onclick() { if (t !== 'Make a banner') return send(t); box.value = 'Make a banner. '; size(); box.focus(); box.setSelectionRange(99, 99); }}); }));
 $('form').onsubmit = e => { e.preventDefault(); send(box.value, pick); };
 box.addEventListener('input', size); box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(box.value, pick); } });
 $('.rc-add').onclick = () => fileIn.click(); fileIn.onchange = () => fileIn.files[0] && attach(fileIn.files[0]);
 root.addEventListener('dragover', e => e.preventDefault()); root.addEventListener('drop', e => { e.preventDefault(); e.dataTransfer.files[0] && attach(e.dataTransfer.files[0]); });
-$('.rc-grid').onclick = () => send('Show me all the pages');
+const everyPage = async () => { try { const j = await (await fetch(B.pages, {headers: {Accept: 'application/json'}})).json(); here(CARDS.pages(j.data)); } catch (e) { fail('The pages could not be listed. Try again.'); } };
 // Classic view goes back to the page the person was last on.
 function leave(url) { let to = url; const a = work && work.address(); if (a && isPage(a)) return void (location.href = a); try { const s = sessionStorage.getItem('ra-classic'); if (url === B.home && s && /^\/pos(\/|\?|$)/.test(s) && !s.startsWith(B.url)) to = s; } catch (e) {} location.href = to; }
 document.querySelectorAll('.ra-views').forEach(f => f.addEventListener('submit', async e => { const v = e.submitter && e.submitter.value; if (!full || v !== 'classic') return; e.preventDefault(); try { await fetch(f.action, {method: 'POST', credentials: 'same-origin', redirect: 'manual', headers: {'X-CSRF-TOKEN': B.csrf, 'Content-Type': 'application/json', Accept: 'application/json'}, body: '{"view":"classic"}'}); } catch (x) {} leave(B.home); }));
 const kept = () => { try { return +sessionStorage.getItem(KEY) || null; } catch (e) { return null; } };
 buttons(); size(); state();
 if (full) {
-  document.querySelectorAll('.rc-new').forEach(b => b.onclick = () => { open(null); document.body.classList.remove('ap-open'); box.focus(); });
-  const at = new URLSearchParams(location.search).get('page'); if (at && isPage(at)) beside(at);
+  document.querySelector('.ap-pages').onclick = everyPage;
+  document.querySelectorAll('.rc-new').forEach(b => b.onclick = () => { work && work.show(false); open(null); document.body.classList.remove('ap-open'); box.focus(); });
+  const at = new URLSearchParams(location.search).get('page'); if (at && isPage(at)) beside(at); if (/[?&]all=1/.test(location.search)) everyPage();
   const c = B.open; chats(B.chats); if (c) { open(c); chats(B.chats); refresh(); } setInterval(() => document.hidden || refresh(), 8000);
 } else {
   try { sessionStorage.setItem('ra-classic', location.pathname + location.search); } catch (e) {}

@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentShares as Shares, RaAgentStock};
-use App\Services\AgentPro\{AgentPro, AgentProSettings};
+use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands};
 use App\Services\RaSupportChat;
 use Illuminate\Http\{JsonResponse, Request};
 use Illuminate\Support\Facades\DB;
@@ -28,7 +28,7 @@ class RaAgentChatController extends Controller
 
     private function now(User $u, object $t, int $after, ?string $go = null): JsonResponse
     {
-        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'left' => Shares::buttons($u), 'go' => $go]);
+        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'go' => $go]);
     }
 
     public function show(Request $r)
@@ -43,7 +43,7 @@ class RaAgentChatController extends Controller
         $u = $this->person($r);
         $t = $r->integer('chat') ? Chat::chat($u, $r->integer('chat')) : null;
         if ($t && $r->boolean('read')) app(RaSupportChat::class)->shopRead($t);
-        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'left' => Shares::buttons($u)]);
+        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u)]);
     }
 
     public function send(Request $r): JsonResponse
@@ -79,6 +79,15 @@ class RaAgentChatController extends Controller
         abort_unless(AgentProSettings::ready(), 404);
         $card = app(AgentPro::class)->decide($u, $id, $r->validate(['answer' => 'required|in:yes,no,undo'])['answer']);
         return $this->json(['card' => $card, 'page' => Chat::pageOf($u, (string) ($card['name'] ?? ''))]);
+    }
+
+    /** Eva finished a job on this person's screen. Only the number is kept. */
+    public function task(Request $r): JsonResponse
+    {
+        $u = $this->person($r);
+        abort_unless(EvaHands::on($u), 404);
+        Shares::count((int) $u->ra_shop_id, (int) $u->id, 'tasks', 1);
+        return $this->json(['use' => Shares::use($u)]);
     }
 
     public function pages(Request $r): JsonResponse

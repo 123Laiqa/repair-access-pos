@@ -1442,3 +1442,14 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Eva operating the POS stays on the test shop until her real test passes.
 - `pricesheetcheck` now lists every open shop with what is on.
 - Rollback: `RA_AGENT_PRO_VOICE_SHOPS=3,24`, `RA_AGENT_CHAT_SHOPS=3,24`, `RA_REPAIR_PRICE_SHEET_SHOPS=3,24`, `RA_VIDEO_MAKER_SHOPS=3,24`.
+
+Switched on for every open POS on 25 Dec 2026 (19:37 UTC). Eva operating the POS stays on the test shop.
+
+## 25 Dec 2026: the new AI view design
+
+- Owner approved the design with the menu on the left and usage counts. Every shop with the Repair Agent chat gets it; Classic view keeps its pages, with the new corner window.
+- Menu buttons follow the shop's menu and the person's role. Today's sales, repairs due and ready to collect are the same numbers as the Overview, for the branches that person may see.
+- The chat is a timed log. Anything that needs a yes is a yellow slip, and nothing changes until it is tapped. Pages open as a card inside the AI view, with "Hide chat" for more room.
+- Usage: real counts only. A bar shows only where a limit is set (calls and push to talk). Tasks and text show a count. James shows "Not on yet". One new number is kept: jobs Eva finished per person per day (`ra_agent_people_use.tasks`), never what the job was.
+- Tests: `RaAgentChatTest` (12). Browser on sample data, desktop, small laptop and phone, full size and corner: menu pages, wrong and right stock file, load, banner, usage, a pretend Eva call with a save, a refused save, Stop, cashier and technician. In the sample shop two marketing pages answer 403, as before this change.
+- Rollback: the previous release. The new column is additive.

@@ -3,7 +3,7 @@
 namespace App\Services\AgentChat;
 
 use App\Models\User;
-use App\Services\{RaMarketing, RaSearchIndex, RaSupportAnswers, RaSupportChat};
+use App\Services\{RaMarketing, RaMenuPrefs, RaSearchIndex, RaSimplerOverview, RaStarterMenus, RaSupportAnswers, RaSupportChat};
 use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaVoice};
 use App\Services\Staff\RaStaffRoles;
 use App\Services\Videos\RaVideos;
@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Cache, DB, RateLimiter, Route, Schema};
 use Illuminate\Validation\ValidationException;
 
 /**
- * The new Repair Agent chat (owner approved the design, 24 Dec 2026): full size and in the corner of every page. It keeps the
+ * The new Repair Agent chat (owner approved the look, 25 Dec 2026): full size and in the corner of every page. It keeps the
  * support chat's own records, so the support team still reads it and can answer in Super Admin. Answers come from the POS
  * itself; no outside AI reads a message. Nothing changes from words alone: a person taps the button on the card.
  */
@@ -81,10 +81,11 @@ final class RaAgentChat
 
     public static function chats(User $u): array
     {
+        $at = fn (?string $t) => $t ? \Illuminate\Support\Carbon::parse($t)->toIso8601ZuluString() : null;
         $rows = DB::table('ra_support_chat_threads')->where('ra_shop_id', $u->ra_shop_id)->where('user_id', $u->id)->orderByDesc(DB::raw('COALESCE(last_message_at, created_at)'))->orderByDesc('id')->limit(30)->get();
         $first = DB::table('ra_support_chat_messages')->whereIn('id', DB::table('ra_support_chat_messages')->whereIn('thread_id', $rows->whereNull('title')->pluck('id'))
             ->where('sender', 'shop')->groupBy('thread_id')->selectRaw('min(id)'))->pluck('body', 'thread_id');
-        return $rows->map(fn ($t) => ['id' => (int) $t->id, 'title' => $t->title ?? self::title($first[$t->id] ?? 'Support chat'), 'unread' => (int) $t->shop_unread, 'closed' => $t->status !== 'open'])->all();
+        return $rows->map(fn ($t) => ['id' => (int) $t->id, 'title' => $t->title ?? self::title($first[$t->id] ?? 'Support chat'), 'unread' => (int) $t->shop_unread, 'closed' => $t->status !== 'open', 'at' => $at($t->last_message_at ?? $t->created_at)])->all();
     }
 
     private static function title(string $body): string
@@ -114,7 +115,7 @@ final class RaAgentChat
             'stock' => $d + ['ready' => empty($d['loaded']) && Cache::has("agent-stock:{$m->id}")],
             default => $d,
         };
-        return ['id' => (int) $m->id, 'from' => match ($m->sender) { 'shop' => 'me', 'support' => 'team', default => 'agent' }, 'text' => $m->body, 'data' => $d];
+        return ['id' => (int) $m->id, 'from' => match ($m->sender) { 'shop' => 'me', 'support' => 'team', default => 'agent' }, 'text' => $m->body, 'data' => $d, 'at' => \Illuminate\Support\Carbon::parse($m->created_at)->toIso8601ZuluString()];
     }
 
     /** @return array{0: object, 1: bool} the chat, and whether this message is new. The same token never posts twice. */
@@ -186,13 +187,14 @@ final class RaAgentChat
         if (preg_match('/ (classic|normal|old) view /', $low) && !$how) { self::setView($u, 'classic'); return ['Opening Classic view. You can come back with the switch at the top of any page.', null, route('ra.pos', [], false)]; }
         if (preg_match('/ ai view /', $low) && !$how) { self::setView($u, 'ai'); return ['You are in AI view. I will open here next time you sign in.', null, route('ra.agent', [], false)]; }
         if (preg_match('/ (all|every|show me|list|find any) (the |my |your |of the )*(pages?|buttons|menu) /', $low)) return ['Tap a page to open it.', self::pages($u)];
+        if (preg_match('/ (my|our|the) usage | usage today | how (much|many) .*(have|did|has) (i|we|eva) used? | (minutes|messages) (are |do we have |do i have |have i got )?left /', $low)) return ['Here is what has been used.', ['type' => 'usage']];
         if (preg_match('/ banners? /', $low) && !$how) return self::banner($u, $body);
         if (preg_match('/ (make|create|film|record|need|want) .*videos? |^ videos? $/', $low) && !$how) return self::video($u);
         if (preg_match('/ (connect|link|join|add) .*(facebook|fb) | facebook page $/', $low)) return $u->ra_role === 'owner'
             ? [($f = self::facebook($u))['connected'] ? 'Your Facebook page is connected.' : ($f['connect'] ? 'Press Connect. Facebook opens, and you sign in there yourself.' : 'I can\'t connect Facebook yet.'), ['type' => 'facebook']]
             : ['Only the shop owner can connect Facebook.', null];
         if (preg_match('/ (load|upload|import|update) .*(stock|inventory)| stock (file|template|sheet) /', $low)) return RaAgentStock::allowed($u)
-            ? ['Add your stock file with the plus button and I will check it before anything changes. Fill in this one if you need the template.', RaAgentStock::template()]
+            ? ['Add your stock file with Add file and I will check it before anything changes. Fill in this one if you need the template.', RaAgentStock::template()]
             : [RaAgentStock::NOT_YOU, null];
         if (AgentProSettings::ready()) {
             if ($u->ra_role === 'owner' && ($r = app(AgentPro::class)->quick($u, $body))) return [$r[0], $r[1] ? ['type' => 'action', 'id' => $r[1]] : null];
@@ -260,17 +262,50 @@ final class RaAgentChat
     /** The first buttons under "What do you need done?": [label, icon, what it types or the address it opens]. */
     public static function starters(User $u): array
     {
-        if (in_array($u->ra_role, ['owner', 'manager'], true)) return array_values(array_filter([
-            RaAgentStock::allowed($u) ? ['Load my stock', 'box', 'say'] : null, ['Make a banner', 'image', 'say'], self::makesVideos($u) ? ['Make a video', 'video', 'say'] : null,
-            $u->ra_role === 'owner' ? ['Connect Facebook', 'link', 'say'] : null]));
-        return array_values(array_filter([['Find a repair', 'phone', 'ra.repairs'], ['Book a repair in', 'plus', 'ra.fast_repair'], ['Find a customer', 'search', 'ra.customers']], fn ($s) => self::opens($u, $s[2])));
+        $boss = in_array($u->ra_role, ['owner', 'manager'], true);
+        $sells = $boss || $u->ra_role === 'cashier';
+        return array_values(array_filter([
+            $sells && self::opens($u, 'ra.fast_repair') ? ['Book a repair', 'phone', 'ra.fast_repair'] : null,
+            !$sells && self::opens($u, 'ra.repairs') ? ['Find a repair', 'phone', 'ra.repairs'] : null,
+            $sells && self::opens($u, 'ra.checkout') ? ['Take a payment', 'till', 'ra.checkout'] : null,
+            RaAgentStock::allowed($u) ? ['Load my stock', 'box', 'say'] : null,
+            self::opens($u, 'ra.customers') ? ['Find a customer', 'person', 'ra.customers'] : null,
+            $boss ? ['Make a banner', 'image', 'say'] : null, self::makesVideos($u) ? ['Make a video', 'video', 'say'] : null,
+            $u->ra_role === 'owner' ? ['Connect Facebook', 'link', 'say'] : null, $u->ra_role === 'owner' ? ['Who can use what', 'gear', 'ra.agent.usage'] : null]));
+    }
+
+    private const ICONS = ['checkout' => 'till', 'repairs' => 'phone', 'stock' => 'box', 'customers' => 'person', 'marketing' => 'horn', 'trade' => 'swap', 'website' => 'globe', 'mailbox' => 'mail'];
+
+    /** The page buttons on the left: this shop's own menu for this person. Five are shown; the rest are under All pages. @return array{0: list<array>, 1: list<array>} */
+    public static function menu(User $u): array
+    {
+        $all = [];
+        foreach (RaMenuPrefs::apply($u, RaStarterMenus::topItems($u)) as $i) {
+            $q = parse_url($i['href'], PHP_URL_QUERY);
+            $all[$i['key']] = ['label' => $i['label'], 'url' => parse_url($i['href'], PHP_URL_PATH).($q ? "?$q" : ''), 'icon' => self::ICONS[$i['key']] ?? 'page'];
+        }
+        if (!isset($all['customers']) && self::opens($u, 'ra.customers')) $all['customers'] = ['label' => 'Customers', 'url' => route('ra.customers', [], false), 'icon' => 'person'];
+        $first = array_values(array_intersect(['checkout', 'repairs', 'trade', 'stock', 'customers', 'marketing'], array_keys($all)));
+        $first = array_slice([...$first, ...array_diff(array_keys($all), $first, ['overview', 'settings', 'features'])], 0, 5);
+        return [array_map(fn ($k) => $all[$k], $first), array_values(array_diff_key($all, array_flip($first)))];
+    }
+
+    /** Today's three numbers, for the people whose Overview shows them. Each opens the page it counts. */
+    public static function figures(User $u): array
+    {
+        $out = [];
+        $shop = (int) $u->ra_shop_id;
+        if (in_array($u->ra_role, ['owner', 'manager', 'cashier'], true) && self::opens($u, 'ra.checkout')) $out[] = ['label' => 'Sales today', 'value' => '£'.number_format(DB::table('ra_sales')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', \App\Support\RaActiveBranch::allowed($u)->pluck('id'))->where('status', 'completed')->whereDate('created_at', today())->sum('total_pence') / 100, 2), 'url' => route('ra.pos', [], false)];
+        foreach (self::opens($u, 'ra.repairs') ? RaSimplerOverview::counts($u) : [] as $c) if ($k = ['Due today or late' => 'Repairs due', 'Ready to collect' => 'Ready to collect'][$c['label']] ?? null) $out[$k === 'Repairs due' ? 1 : 2] = ['label' => $k, 'value' => (string) $c['n'], 'url' => parse_url($c['url'], PHP_URL_PATH).'?'.parse_url($c['url'], PHP_URL_QUERY)];
+        ksort($out);
+        return array_values($out);
     }
 
     /** Everything the page and the corner window need to start. */
-    public static function boot(User $u): array
+    public static function boot(User $u, bool $full = true): array
     {
         return ['csrf' => csrf_token(), 'url' => route('ra.agent', [], false), 'home' => route('ra.pos', [], false), 'find' => route('ra.find_pages', [], false),
             'eva' => ['start' => route('ra.eva.start', [], false), 'end' => route('ra.eva.end', [], false), 'press' => (int) config('ra_agent_pro.ptt_press_seconds')],
-            'left' => RaAgentShares::buttons($u), 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName()];
+            'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName()];
     }
 }

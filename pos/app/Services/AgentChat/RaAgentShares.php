@@ -82,6 +82,25 @@ final class RaAgentShares
         return $out;
     }
 
+    /**
+     * What this person has used, for the bars: today and this month. A limit is shown only where one is really set, and only for the
+     * period it is set for. Owners share one number, as they do for the limits themselves.
+     */
+    public static function use(User $u): array
+    {
+        $shop = (int) $u->ra_shop_id;
+        $who = $u->ra_role === 'owner' ? User::query()->where('ra_shop_id', $shop)->where('ra_role', 'owner')->pluck('id') : [$u->id];
+        $rows = DB::table('ra_agent_people_use')->where('ra_shop_id', $shop)->whereIn('user_id', $who)->where('day', '>=', now()->startOfMonth()->toDateString())->get();
+        $plan = self::plan($shop);
+        $out = [];
+        foreach (['today' => $rows->filter(fn ($r) => substr((string) $r->day, 0, 10) === now()->toDateString()), 'month' => $rows] as $when => $set) {
+            $out[$when] = ['tasks' => ['used' => (int) $set->sum('tasks'), 'limit' => null], 'text' => ['used' => (int) $set->sum('messages'), 'limit' => null]];
+            foreach (['live' => 'voice_seconds', 'ptt' => 'ptt_seconds'] as $k => $col) $out[$when][$k] = ['used' => (int) ceil($set->sum($col) / 60),
+                'limit' => $plan[$k][1] === ($when === 'today' ? 'day' : 'month') ? self::limit($u, $k) : null];
+        }
+        return $out;
+    }
+
     private static function monthGone(User $u, string $kind, int $limit): bool
     {
         $shop = (int) $u->ra_shop_id;
