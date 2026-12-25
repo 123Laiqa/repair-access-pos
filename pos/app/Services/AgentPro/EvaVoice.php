@@ -108,27 +108,93 @@ final class EvaVoice
         $call = (string) Str::uuid();
         Cache::put("eva:$call", ['user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'mode' => $mode, 'seconds' => $seconds, 'at' => now()->timestamp, 'person' => RaAgentChat::on($shop)], $open + 120);
         $model = (string) config('ra_agent_pro.voice_model');
+        [$status, $pass] = self::pass(self::setup($u, $model, $mode), $open);
+        if ($pass === '') {
+            self::finish($u, $call, null, false);
+            self::noPass($status);
+        }
+        return ['pages' => self::pages($u), 'hands' => EvaHands::on($u) ? EvaHands::browser() : null, 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open,
+            'url' => self::URL.rawurlencode($pass)];
+    }
+
+    private const URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
+
+    /** @return array{0: int, 1: string} Google's answer number and the one-use pass, blank if there is none */
+    private static function pass(array $setup, int $open): array
+    {
         try {
             $r = Http::withHeaders(['x-goog-api-key' => (string) RaPlatformAccounts::get('gemini', 'api_key')])->acceptJson()->connectTimeout(5)->timeout(15)
                 ->post('https://generativelanguage.googleapis.com/v1beta/auth_tokens', ['uses' => 1,
                     'newSessionExpireTime' => now()->addMinute()->utc()->format('Y-m-d\TH:i:s\Z'), 'expireTime' => now()->addSeconds($open + 15)->utc()->format('Y-m-d\TH:i:s\Z'),
-                    'bidiGenerateContentSetup' => self::setup($u, $model, $mode)]);
-            [$status, $pass] = [$r->status(), $r->successful() ? (string) $r->json('name') : ''];
+                    'bidiGenerateContentSetup' => $setup]);
+            return [$r->status(), $r->successful() ? (string) $r->json('name') : ''];
         } catch (\Illuminate\Http\Client\ConnectionException) {
-            [$status, $pass] = [0, ''];
+            return [0, ''];
         }
+    }
+
+    private static function noPass(int $status): never
+    {
+        // Only the answer number is kept: Google's message can repeat part of the request.
+        \Log::warning('Eva voice: Google gave no pass', ['status' => $status]);
+        abort(502, match (true) {
+            in_array($status, [400, 401, 403], true) => 'Google did not accept the Gemini key. Check it in Super Admin.',
+            $status === 429 => 'Google\'s free limit is used up for now. Try again later.',
+            default => 'Google did not answer. Try again in a moment.',
+        });
+    }
+
+    // ---- the owner's training calls, from the CRM ----
+
+    private static function trainingKey(): string
+    {
+        return 'eva-training:'.now()->toDateString();
+    }
+
+    public static function trainingLeft(): int
+    {
+        return max(0, (int) config('ra_agent_pro.training_day_minutes') * 60 - (int) Cache::get(self::trainingKey()));
+    }
+
+    /** A call with the owner. Same voice and guide as in the shops, plus the lessons being tried and a way to save new ones. */
+    public static function startTraining(string $mode): array
+    {
+        abort_unless(self::hasKey(), 409, 'Eva is not connected yet. Save the Google Gemini key in Super Admin first.');
+        Cache::add(self::trainingKey(), 0, now()->addDays(2));
+        $seconds = min((int) config('ra_agent_pro.voice_call_seconds'), self::trainingLeft());
+        abort_if($seconds < 20, 429, 'Today\'s training minutes are used up. They start again tomorrow.');
+        Cache::increment(self::trainingKey(), $seconds);
+        $call = (string) Str::uuid();
+        Cache::put("eva-train:$call", ['key' => self::trainingKey(), 'seconds' => $seconds, 'at' => now()->timestamp], $seconds + 120);
+        $model = (string) config('ra_agent_pro.voice_model');
+        [$status, $pass] = self::pass(self::trainingSetup($model, $mode), $seconds);
         if ($pass === '') {
-            self::finish($u, $call, null, false);
-            // Only the answer number is kept: Google's message can repeat part of the request.
-            \Log::warning('Eva voice: Google gave no pass', ['status' => $status]);
-            abort(502, match (true) {
-                in_array($status, [400, 401, 403], true) => 'Google did not accept the Gemini key. Check it in Super Admin.',
-                $status === 429 => 'Google\'s free limit is used up for now. Try again later.',
-                default => 'Google did not answer. Try again in a moment.',
-            });
+            self::finishTraining($call);
+            self::noPass($status);
         }
-        return ['pages' => self::pages($u), 'hands' => EvaHands::on($u) ? EvaHands::browser() : null, 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open,
-            'url' => 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='.rawurlencode($pass)];
+        return ['pages' => (object) [], 'hands' => true, 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $seconds, 'url' => self::URL.rawurlencode($pass)];
+    }
+
+    /** Timed by the clock for both ways of talking, once per call. */
+    public static function finishTraining(string $call): void
+    {
+        $c = Cache::pull("eva-train:$call");
+        $back = $c ? $c['seconds'] - max(0, now()->timestamp - $c['at']) : 0;
+        if ($back > 0) Cache::decrement($c['key'], min($back, (int) Cache::get($c['key'])));
+    }
+
+    private static function trainingSetup(string $model, string $mode): array
+    {
+        $training = trim((string) file_get_contents(resource_path('eva/training.md')));
+        $training = implode("\n", array_filter(explode("\n", $training), fn ($l) => !preg_match('/^- (You only know what is in this guide|If someone wants to go to a page)/', $l)));
+        return self::voice($model, $mode, "This is a training call with the owner of Repair Access, who is teaching you how to talk to phone repair shops. It is not a shop.\n"
+            ."When they correct you, suggest something or tell you something to remember: say in one short sentence how you understood it, and call save_lesson with it. Say it is saved only after the tool says so. If you are not sure what they mean, ask first.\n"
+            ."Write each lesson in clear English as an instruction to yourself that makes sense without this call, such as: When someone asks about buying a phone, ask for the model first. One idea in each lesson. Keep names, words and prices exactly as they said them. Don't save questions, small talk or practice.\n"
+            ."Never save or repeat passwords, sign-in codes, keys, card numbers or a customer's details. Say they should not be shared.\n"
+            ."A new lesson is on trial: you use it in training calls straight away, and shops hear it only after the owner presses Use in all shops on this page. Say so if asked. You can't press it, or change or delete lessons yourself.\n"
+            ."They may also practise with you as if they were a shop. Then answer as you would in a shop. You can't put buttons on the screen or open POS pages in this call, so say which page you would open.\n\n$training".EvaLessons::guide(true),
+            [['name' => 'save_lesson', 'behavior' => 'BLOCKING', 'description' => 'Saves one lesson from the owner in your training folder.',
+                'parameters' => ['type' => 'OBJECT', 'properties' => ['lesson' => ['type' => 'STRING', 'description' => 'The lesson, as a clear instruction in English.']], 'required' => ['lesson']]]]);
     }
 
     /**
@@ -169,16 +235,23 @@ final class EvaVoice
             $training = implode("\n", array_filter(explode("\n", $training), fn ($l) => !preg_match('/^- (If someone wants to go to a page|You can\'t see the shop\'s sales|Asked to switch something on)/', $l)));
             $training = EvaHands::guide()."\n\n".strtr($training, ['show_page' => 'open_page', "I've put a button on your screen for" => "I've opened", "I've put a button on your screen that opens" => "I've opened", ', or customer details' => '']);
         }
+        return self::voice($model, $mode, ($hands ? 'You work the POS for the person with your tools. You cannot see the shop\'s records.' : "You cannot see the shop's records and you cannot change anything.")." Never invent figures, prices or page names.\n"
+            ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".EvaLessons::guide()."\n\n# Page list: every page this person can open today\n$pages.",
+            $hands ? EvaHands::tools() : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
+                'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
+                    'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]);
+    }
+
+    /** Her voice, manner and languages, the same in every call. */
+    private static function voice(string $model, string $mode, string $text, array $tools): array
+    {
         // Push to talk: the button says when the person starts and stops, not Google.
         return ($mode === 'ptt' ? ['realtimeInputConfig' => ['automaticActivityDetection' => ['disabled' => true]]] : []) + ['model' => "models/$model",
             'generationConfig' => ['responseModalities' => ['AUDIO'], 'speechConfig' => ['languageCode' => 'en-GB', 'voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => (string) config('ra_agent_pro.voice_name')]]]],
             'systemInstruction' => ['parts' => [['text' => "You are Eva, the AI voice assistant inside Repair Access POS, a till and repair system for UK phone repair shops. Speak in short sentences, one or two at a time. Your English is warm, clear British English.\n"
                 ."Reply in the language the person is speaking. If they change language, change with them from that answer on; if they mix two, such as Urdu and English, you may mix them the same way. Use everyday spoken words. An accent, a name or a single foreign word is not a change of language; if you can't tell, use English.\nPage and button names stay in English, exactly as listed, in what you say and in your tools. The sayings in the guide are in English as examples: say the same thing in the person's language. Every rule below holds in every language.\n"
-                ."If asked, say plainly that you are an AI.\n".($hands ? 'You work the POS for the person with your tools. You cannot see the shop\'s records.' : "You cannot see the shop's records and you cannot change anything.")." Never invent figures, prices or page names.\n"
-                ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training\n\n# Page list: every page this person can open today\n$pages."]]],
-            'tools' => [['functionDeclarations' => $hands ? EvaHands::tools() : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
-                'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
-                    'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]]],
+                ."If asked, say plainly that you are an AI.\n".$text]]],
+            'tools' => [['functionDeclarations' => $tools]],
             'inputAudioTranscription' => (object) [], 'outputAudioTranscription' => (object) []];
     }
 }

@@ -1453,3 +1453,14 @@ Switched on for every open POS on 25 Dec 2026 (19:37 UTC). Eva operating the POS
 - Usage: real counts only. A bar shows only where a limit is set (calls and push to talk). Tasks and text show a count. James shows "Not on yet". One new number is kept: jobs Eva finished per person per day (`ra_agent_people_use.tasks`), never what the job was.
 - Tests: `RaAgentChatTest` (12). Browser on sample data, desktop, small laptop and phone, full size and corner: menu pages, wrong and right stock file, load, banner, usage, a pretend Eva call with a save, a refused save, Stop, cashier and technician. In the sample shop two marketing pages answer 403, as before this change.
 - Rollback: the previous release. The new column is additive.
+
+25 Dec 2026, 20:24 UTC: the owner chose "Seller ID on all shops". `RA_SELLER_ID_SHOPS=all` is on for every open shop. Not yet tried on a real phone or laptop camera; the notice wording has not been checked by a solicitor.
+
+## 25 Dec 2026: Train Eva, in the CRM
+
+- Owner's request: talk to Eva from the CRM admin login, paste text there, and have her keep the suggestions in her training folder.
+- CRM page `/eva-training` (`crm/eva-training`), administrators only: call or hold to talk, paste a lesson, list of lessons. The CRM stores nothing; its server asks the POS with the signed connection already used for support access. Who added, changed or deleted a lesson is in the CRM audit log, without the words.
+- POS (`RA_EVA_TRAINING`, off by default): table `ra_eva_lessons`. A new lesson is on trial and used only in training calls. "Use in all shops" adds it to every shop's calls from the next call. Changed words go back on trial. Lessons that look like they hold a card, phone number, email, password or key are refused.
+- Training calls: 30 minutes a day, five minutes each, apart from the shops' minutes, but they share Google's free allowance. Eva has one tool there, saving a lesson; she can't put one live, change or delete it.
+- Tests: `RaEvaTrainingTest` (4), `RaEvaVoiceTest` (11), 21 CRM tests on a copy of the CRM, browser on sample data with a pretend Google (desktop and phone). Real Eva saving a lesson: to be tried 26 Dec.
+- Rollback: `RA_EVA_TRAINING=false` stops the page and takes the lessons out of every call; the `crmeva` backup restores the CRM's routes and menu.
