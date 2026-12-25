@@ -369,6 +369,7 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
                 </section>
                 <section id="rb-step-3" class="rb-step" aria-labelledby="rb-heading-3" hidden>
                     <span id="rb-heading-3" class="rb-sr-only" tabindex="-1">Ready to book?</span>
+                    @if(\App\Services\Marketing\Screens\JobChannels::asks((int) auth()->user()->ra_shop_id)) @include('ra.marketing.screens._question') @endif
                     <div class="rb-review-context">
                         <div><span>Branch</span><strong id="review-branch">—</strong><button type="button" data-step-to="2">Change</button></div>
                         <div><span>Customer</span><strong id="review-customer">—</strong><button type="button" data-step-to="2">Edit details</button></div>
@@ -762,7 +763,8 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
         $('book-btn').hidden = state.step !== 3;
         $('booking-next').disabled = state.submitting || (state.step === 1 && !state.selected.length);
         $('booking-back').disabled = state.submitting;
-        $('book-btn').disabled = state.submitting || !state.selected.length;
+        const found = form.elements.found_by, foundContact = form.elements.found_contact;
+        $('book-btn').disabled = state.submitting || !state.selected.length || !!(found && !found.value && !foundContact.value);
         $('footer-total-label').textContent = state.step === 3 ? 'Booking total' : 'Estimated total';
         form.querySelectorAll('[data-step-to]').forEach(button => {
             button.disabled = state.submitting;
@@ -984,7 +986,8 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
             assigned_to:$('technician')?.value || null,
             fulfilment_mode:$('repair-mode').value,
             imei_serial:$('imei')?.value || '',
-            notes:$('notes')?.value || ''
+            notes:$('notes')?.value || '',
+            ...(form.elements.found_by ? {found_by:form.elements.found_by.value || null, found_contact:form.elements.found_contact.value || null} : {})
         };
     }
     function setBusy(busy) {
@@ -1138,6 +1141,7 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
         if (event.key === 'Enter' && event.target.tagName === 'INPUT') event.preventDefault();
     });
     form.addEventListener('submit', submitBooking);
+    form.addEventListener('mk-answer', updateControls);
     $('booking-next').addEventListener('click', () => goToStep(Math.min(3, state.step + 1)));
     $('booking-back').addEventListener('click', () => goToStep(Math.max(1, state.step - 1)));
     form.querySelectorAll('[data-step-to]').forEach(button => button.addEventListener('click', () => goToStep(Number(button.dataset.stepTo))));

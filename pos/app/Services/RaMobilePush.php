@@ -75,6 +75,7 @@ final class RaMobilePush
                     'body' => $q->words, 'data' => ['page_help_id' => (int) $q->id], 'roles' => ['owner']]; // only the owner can answer
             }
         }
+        if (Schema::hasTable('ra_marketing_reminders')) array_push($out, ...\App\Services\Marketing\Screens\StaffReminders::pushes($since));
         $done = DB::table('ra_mobile_push_log')->where('created_at', '>=', $since->copy()->subDay())->get(['ra_shop_id', 'kind', 'ref'])
             ->map(fn ($l) => $l->ra_shop_id.'|'.$l->kind.'|'.$l->ref)->flip();
         return array_values(array_filter($out, fn ($e) => !isset($done[$e['shop'].'|'.$e['kind'].'|'.$e['ref']])));

@@ -1,0 +1,17 @@
+<?php
+
+use App\Http\Controllers\RaMarketingScreensController as C;
+use Illuminate\Support\Facades\Route;
+
+// The marketing screens (approved 25 Dec 2026). Every address answers 404 for shops not in RA_MARKETING_SCREENS_SHOPS.
+Route::middleware('auth')->controller(C::class)->group(function () {
+    Route::get('/pos/marketing/summary', 'summary')->middleware('throttle:60,1,ra-mk')->name('ra.marketing.screens');
+    Route::get('/pos/marketing/jobs/{channel}', 'jobs')->where('channel', '[a-z_]+')->middleware('throttle:60,1,ra-mk')->name('ra.marketing.screens.jobs');
+    Route::get('/pos/marketing/reminders', 'reminders')->middleware('throttle:60,1,ra-mk')->name('ra.marketing.reminders');
+    Route::post('/pos/marketing/reminders', 'saveRules')->middleware('throttle:30,1,ra-mk-save')->name('ra.marketing.reminders.save');
+    Route::post('/pos/marketing/reminders/suggestion', 'suggestion')->middleware('throttle:30,1,ra-mk-save')->name('ra.marketing.reminders.suggestion');
+    Route::get('/pos/marketing/waiting', 'waiting')->middleware('throttle:60,1,ra-mk')->name('ra.marketing.waiting');
+    Route::post('/pos/marketing/waiting', 'decide')->middleware('throttle:30,1,ra-mk-save')->name('ra.marketing.waiting.decide');
+    // Outside /pos/marketing on purpose: staff who can't open Marketing still answer the question about their own jobs.
+    Route::post('/pos/job-answers', 'answer')->middleware('throttle:60,1,ra-mk-answer')->name('ra.job-answers');
+});

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RaBranch;
+use App\Services\Marketing\Screens\Screens;
 use App\Services\RaMarketing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Storage};
@@ -34,6 +35,7 @@ class RaMarketingController extends Controller
     {
         $u = $this->staff($r);
         $shop = (int) $u->ra_shop_id;
+        if (Screens::on($shop) && !$r->boolean('accounts') && !$r->query('days') && !session('message') && !session('errors')) return redirect()->route('ra.marketing.screens');
         $days = in_array((int) $r->query('days'), [7, 30], true) ? (int) $r->query('days') : 7;
         [$campaigns, $campaignProblem] = RaMarketing::adsCampaigns($shop, $days);
         return view('ra.marketing.index', [

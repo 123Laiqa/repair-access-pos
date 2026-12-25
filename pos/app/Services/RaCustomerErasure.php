@@ -105,6 +105,8 @@ final class RaCustomerErasure
             $repairs = fn () => DB::table('ra_repairs')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->select('id');
             if (Schema::hasTable('ra_repair_comments')) DB::table('ra_repair_comments')->whereIn('ra_repair_id', $repairs())->delete();
             foreach (['ra_repair_supplied', 'ra_repair_checks'] as $t) if (Schema::hasTable($t)) DB::table($t)->whereIn('ra_repair_id', $repairs())->update(['note' => null]);
+            // Caller numbers and names on calls and messages matched to this person's repairs.
+            if (Schema::hasTable('ra_marketing_contacts')) DB::table('ra_marketing_contacts')->whereIn('ra_repair_id', $repairs())->update(['who' => null, 'about' => null]);
             $null('ra_repeat_bills', ['active' => false]);
             if (Schema::hasTable('ra_customer_groups')) DB::table('ra_customer_groups')->where('ra_shop_id', $shop)->where('bill_to_customer_id', $customerId)->update(['bill_to_customer_id' => null, 'updated_at' => $now]);
             $null('ra_repair_intake_conditions', ['condition_notes' => null]);

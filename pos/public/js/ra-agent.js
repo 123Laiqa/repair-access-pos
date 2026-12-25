@@ -235,6 +235,8 @@ const isPage = a => /^\/(pos|account|support)(\/|\?|$)/.test(a) && !/^\/pos\/age
 function shown(a) {
   if (!full) return; const u = new URL(location.href); a ? u.searchParams.set('page', a) : u.searchParams.delete('page'); if (u.href !== location.href) history.replaceState(history.state, '', u);
   document.querySelectorAll('.ap-tiles a').forEach(l => { const on = a && new URL(l.href).pathname === a.split('?')[0]; on ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current'); });
+  const m = document.getElementById('ap-mk'); if (!m) return; const p = (a || '').split('?')[0]; m.hidden = !p.startsWith('/pos/marketing'); // the Marketing menu shows while a Marketing page is open
+  m.querySelectorAll('a').forEach(l => new URL(l.href).pathname === p ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current'));
 }
 function beside(a) { document.body.classList.remove('ap-open'); if (work) { work.fold(false); work.go(a); } else work = panel(a); }
 if (full) document.addEventListener('click', e => {

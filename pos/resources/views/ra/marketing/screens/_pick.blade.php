@@ -1,0 +1,1 @@
+<span class="mk-pills" role="radiogroup">@foreach($all as $v => $t)<label><input type="radio" name="{{ $name }}" value="{{ $v }}" @checked((int) $now === $v)><span>{{ $t }}</span></label>@endforeach</span>

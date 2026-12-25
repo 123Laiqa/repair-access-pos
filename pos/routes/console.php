@@ -407,3 +407,10 @@ Artisan::command('ra:seller-ids-tidy', function () {
     $this->line('Seller records deleted: '.\App\Services\RaSellerIds::tidy());
 })->purpose('Delete seller ID pictures when their time is up');
 \Illuminate\Support\Facades\Schedule::command('ra:seller-ids-tidy')->hourlyAt(52)->withoutOverlapping(30);
+
+// Marketing screens (RA_MARKETING_SCREENS_SHOPS, off by default): after the last reminder to staff goes unanswered, the owner is told.
+\Illuminate\Support\Facades\Artisan::command('ra:staff-reminders', function () {
+    $this->info(\App\Services\Marketing\Screens\StaffReminders::run().' passed on to owners.');
+    return 0;
+})->purpose('Tell the owner about calls and jobs nobody has answered for');
+if (!in_array(trim((string) config('ra_marketing.screens')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:staff-reminders')->everyFiveMinutes()->withoutOverlapping(10);
