@@ -23,6 +23,12 @@
 <div class="actions"><a class="btn light" href="{{ route('ra.website.themes.preview', [$s['theme']['slug'], $s['theme']['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a></div>
 @endif</div>
 
+@if($oldSite ?? null)<div class="card gl" data-step="old-website"><h2>Your old website's prices</h2>
+@if($oldSite === 'ask')<p>Before you go live, choose which prices to keep: the ones on your old website or the ones in your POS.</p>
+<div class="actions"><a class="btn" href="{{ route('ra.site-copy') }}">Compare my prices</a></div>
+@else<p>You have chosen your prices.</p><div class="actions"><a class="btn light" href="{{ route('ra.site-copy') }}">See them again</a></div>
+@endif</div>
+@endif
 <div class="card gl" id="golive" data-step="live"><h2>3. Your main website</h2>
 @if($s['connected'])
 <p><b>{{ $s['domain'] }}</b> now shows: <b>{{ $s['live'] }}</b></p>
