@@ -117,6 +117,7 @@ final class RaCustomerErasure
             $null('ra_customer_record_events', ['contact_value' => null]);
             RaRepairAftercare::wipeForCustomer($customerId, 'customer_erased');
             RaRepairPhotos::wipeForCustomer($shop, $customerId, $userId);
+            RaSellerIds::wipeForCustomer($shop, $customerId, $userId);
             if (Schema::hasTable('ra_repair_customer_links')) DB::table('ra_repair_customer_links')
                 ->whereIn('ra_repair_id', DB::table('ra_repairs')->where('ra_customer_id', $customerId)->select('id'))
                 ->whereNull('revoked_at')->update(['revoked_at' => $now]);

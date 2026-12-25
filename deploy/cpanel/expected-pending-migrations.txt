@@ -94,3 +94,4 @@
 2026_12_24_210000_add_standard_device_conditions
 2026_12_24_230000_add_range_to_reference_prices
 2026_12_24_235000_create_ra_agent_chat
+2026_12_25_210000_create_ra_seller_ids

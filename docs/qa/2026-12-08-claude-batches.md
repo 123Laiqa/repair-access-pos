@@ -1423,3 +1423,14 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 - Browser runs on sample data: 7 menu pages and 181 offered pages at 1440 and 1100 wide, the menu pages on a 390 phone. 177 fine. Two (Saved sales, Staff commission rates) were lists of raw data, not screens, so they left the page lists. Two marketing pages are refused for that sample shop in both views.
 - Price sheets with Eva: she asks how much to change, then names the next model and repair, saves each price as it is said, reads it back and goes on. "Leave it blank" skips, a missing repair gets an empty box, and a second call carries on from the next box. She is told model and repair names, never the prices already there.
 - Not proven yet: the real Eva doing it (Google's free allowance was used up). Rollback: `RA_EVA_HANDS_SHOPS=0`, `RA_AGENT_CHAT_SHOPS=0`. No migration.
+
+## 25 Dec 2026: Seller ID and photo on a bought device (`RA_SELLER_ID_SHOPS`, off by default)
+
+- Owner's request. After a device purchase is recorded, the owner or a manager can add a picture of the seller's ID and a photo of the seller. Both optional. Ways in: laptop camera, a phone through a square code (15 minutes, can add but never shows a picture or a name), or choosing a picture.
+- Nothing is stored before the seller has been told why, by signature or a tick. The exact words, time and signature are kept as proof. **The wording has not been checked by a solicitor.**
+- Pictures are re-saved without hidden details, encrypted, in private storage. Owner and branch managers only; every opening is recorded and shown.
+- Kept two years unless the owner picks another period (3 months to 6 years). A shorter period applies to existing records after a warning; a longer one to new records only. `ra:seller-ids-tidy` runs hourly, for every shop, also when the feature is off. Erasing a customer removes the files.
+- Eva cannot use these pages (`person_only`).
+- Tests: `RaSellerIdsTest` (8), SQLite and MariaDB: off by default, roles, branch, other shop, phone link, expiry, retention, erasing. Browser on sample data with a pretend camera: signing on a phone-size page, both pictures, viewing, deleting, period. Not tried on a real phone or laptop camera.
+- Limit: a full hosting-account backup made while a picture existed still holds the encrypted file until that backup is deleted. The release backups leave these files out.
+- Rollback: `RA_SELLER_ID_SHOPS=0` (deletion on time carries on). The table can only be removed once no pictures are left.

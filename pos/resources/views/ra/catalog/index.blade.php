@@ -98,6 +98,7 @@
 </section>
 <section class="ra-panel" data-panel="intakes" hidden>
 <div class="card" id="intakes">
+@if($sellerIds !== null && session('seller_id_for'))<div class="ra-guide" id="seller-next"><strong>Add the seller's ID and photo?</strong> It is optional. <a class="btn" href="{{ route('ra.seller-id', session('seller_id_for')) }}">Add them</a></div>@endif
 <h2>Customer sells a device to our shop</h2>
 <p class="sub">Select a customer or add their details here. Recording this buyback adds one device to branch stock. Pay the customer separately.</p>
 @php
@@ -144,7 +145,7 @@
 @endif
 <div class="field full"><label for="intake-notes">Inspection / provenance notes</label><textarea id="intake-notes" name="notes" maxlength="2000">{{ $buybackValue('notes') }}</textarea></div>
 </div><button class="btn">Record buyback{{ config('ra_buyback.hold_until_verified',false) ? ' for verification' : ' & add serialised stock' }}</button></form></div>
-<div class="card"><h2>Recent customer buybacks</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Product</th><th>Trade-in condition</th><th>Acquisition</th><th>Method</th></tr></thead><tbody>@forelse($intakes as $b)<tr><td>#{{ $b->id }}</td><td>{{ $b->product_name }}</td><td>{{ $b->trade_condition_name ?? '—' }}</td><td>£{{ number_format($b->acquisition_pence/100,2) }}</td><td>{{ str_replace('_',' ',$b->payment_method) }}</td></tr>@empty<tr><td colspan="5">No customer buybacks recorded.</td></tr>@endforelse</tbody></table></div></div>
+<div class="card"><h2>Recent customer buybacks</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Product</th><th>Trade-in condition</th><th>Acquisition</th><th>Method</th>@if($sellerIds !== null)<th>Seller ID</th>@endif</tr></thead><tbody>@forelse($intakes as $b)<tr><td>#{{ $b->id }}</td><td>{{ $b->product_name }}</td><td>{{ $b->trade_condition_name ?? '—' }}</td><td>£{{ number_format($b->acquisition_pence/100,2) }}</td><td>{{ str_replace('_',' ',$b->payment_method) }}</td>@if($sellerIds !== null)<td><a href="{{ route('ra.seller-id', $b->id) }}">{{ isset($sellerIds[$b->id]) ? 'Added' : 'Add' }}</a></td>@endif</tr>@empty<tr><td colspan="6">No customer buybacks recorded.</td></tr>@endforelse</tbody></table></div></div>
 </section>
 <section class="ra-panel" data-panel="manage" hidden>
 <div class="ra-guide"><strong>Find and manage records:</strong> Search by name, brand, model, SKU or service. Use Edit to change a record; Delete is permitted only for unused categories/models. Product removal means Archive.</div>
