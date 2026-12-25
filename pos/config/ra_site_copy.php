@@ -6,7 +6,7 @@
  */
 return [
     'shops' => (string) env('RA_SITE_COPY_SHOPS', '0'),
-    'max_pages' => 150,     // pages opened on the old website
+    'max_pages' => 400,     // pages opened on the old website
     'max_items' => 3000,
     'step_seconds' => 8,    // each request reads for this long, then the page asks for the next part
     // A price this many times above or below the shop's usual price for that repair, or the other price, is shown as odd.

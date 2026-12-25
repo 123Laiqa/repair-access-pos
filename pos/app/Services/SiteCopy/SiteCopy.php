@@ -16,9 +16,9 @@ use Illuminate\Validation\ValidationException;
 final class SiteCopy
 {
     /** Words that say nothing about which item it is. */
-    private const NOISE = ['repair', 'repairs', 'replacement', 'replacements', 'replace', 'service', 'fix', 'fixing', 'for', 'the', 'and', 'with', 'your', 'our', 'mobile', 'phone', 'a', 'of', 'my', 'cost', 'price',
+    private const NOISE = ['repair', 'repairs', 'replacement', 'replacements', 'replacment', 'replace', 'or', 'service', 'fix', 'fixing', 'for', 'the', 'and', 'with', 'your', 'our', 'mobile', 'phone', 'a', 'of', 'my', 'cost', 'price',
         'apple', 'samsung', 'galaxy', 'google', 'huawei', 'oneplus', 'honor', 'sony', 'lenovo', 'motorola', 'oppo', 'xiaomi', 'nokia'];
-    private const SAME = ['display' => 'screen', 'lcd' => 'screen', 'batt' => 'battery', 'charging' => 'charge', 'charger' => 'charger', 'cam' => 'camera', 'mic' => 'microphone', 'generation' => 'gen', 'screens' => 'screen', 'batteries' => 'battery'];
+    private const SAME = ['display' => 'screen', 'lcd' => 'screen', 'batt' => 'battery', 'charging' => 'charge', 'charger' => 'charger', 'cam' => 'camera', 'doc' => 'port', 'dock' => 'port', 'mic' => 'microphone', 'generation' => 'gen', 'screens' => 'screen', 'batteries' => 'battery'];
     private const REPAIR = '/\b(repair|replacement|fix)\b/i';
     private const SELL = '/\b(sell (your|my|us)|we buy|trade[ -]?in|buy ?back|cash for)\b/i';
 
@@ -48,23 +48,25 @@ final class SiteCopy
     /** The words that name an item, in any order: "iPhone 14 Screen Replacement" and "Screen - Apple iPhone 14" are the same. */
     public static function key(string $s): string
     {
-        $s = str_replace('+', ' plus ', mb_strtolower($s)); $s = preg_replace('/(\d+)\s*(gb|tb)\b/', '$1$2', $s); $s = preg_replace('/\b5g\b|["\'’`]/u', '', $s);
+        $s = str_replace('+', ' plus ', mb_strtolower($s)); // One spelling for: Galaxy A 55, Galaxy A50 S, iPhone13, 10 TH Gen, Z Flip 4
+        $s = preg_replace(['/\bgalaxy a (?=\d\d\b)/', '/\b(a\d\d) (?=[es]\b)/', '/\biphone(?=\d)/', '/(\d) (?=(st|nd|rd|th)\b)/', '/\bz (?=(flip|fold)\b)/'], ['galaxy a', '$1', 'iphone ', '$1', ''], $s);
+        $s = preg_replace('/(\d+)\s*(gb|tb)\b/', '$1$2', $s); $s = preg_replace('/\b5g\b|["\'’`]/u', '', $s);
         $w = array_map(fn ($x) => self::SAME[$x] ?? $x, array_filter(preg_split('/[^\pL\pN]+/u', $s), fn ($x) => $x !== ''));
         $w = array_unique(array_diff($w, self::NOISE)); sort($w, SORT_STRING);
         return implode(' ', $w);
     }
 
-    /** @return array{same:int, diff:list<object>, both:list<object>, only:list<object>, sell:int, unsure:int, pos:int} */
+    /** @return array{same:int, diff:list<object>, both:list<object>, only:list<object>, sell:int, unsure:int, doubt:list<string>, pos:int} */
     public static function compare(int $shop, array $items): array
     {
         $pos = self::posPrices($shop); $by = ['repair' => [], 'product' => [], 'sell' => [], 'sku' => []];
         foreach ($pos as $p) { $by[$p->kind][$p->key][] = $p; if ($p->kind === 'product' && $p->sku !== '') $by['sku'][mb_strtolower($p->sku)][] = $p; }
-        $found = []; $only = []; $unsure = 0; $sell = 0;
+        $found = []; $only = []; $doubt = []; $unsure = 0; $sell = 0;
         foreach ($items as $i) {
             $all = $i['name'].' '.$i['group']; $kind = preg_match(self::SELL, $all) ? 'sell' : null; $k = self::key($kind ? preg_replace(self::SELL, ' ', $i['name']) : $i['name']);
             if ($kind === 'sell') $hit = $by['sell'][$k] ?? [];
             else { $hit = $i['sku'] !== '' ? $by['sku'][mb_strtolower($i['sku'])] ?? [] : []; if (!$hit) $hit = preg_match(self::REPAIR, $all) || isset($by['repair'][$k]) ? $by['repair'][$k] ?? [] : $by['product'][$k] ?? []; }
-            if (count($hit) > 1 || $k === '') { $unsure++; continue; }
+            if (count($hit) > 1 || $k === '') { $unsure++; $doubt[] = $i['name'].' (more than one in the POS)'; continue; }
             if ($hit) $found[$hit[0]->id][$i['price']] = $i;
             elseif ($kind) $sell++;
             else $only[$k][$i['price']] = $i;
@@ -72,20 +74,24 @@ final class SiteCopy
         $same = 0; $diff = []; $both = []; $rows = [];
         foreach ($pos as $p) $rows[$p->id] = $p;
         foreach ($found as $id => $prices) {
-            if (count($prices) > 1) { $unsure++; continue; } // the old website itself shows two prices for it
+            if (count($prices) > 1) { $unsure++; $doubt[] = $rows[$id]->name.' (two prices on the old website)'; continue; }
             $i = reset($prices); $p = $rows[$id]; $web = (int) $i['price']; $row = (object) ['id' => $id, 'kind' => $p->kind, 'name' => $p->name, 'brand' => $p->brand, 'web' => $web, 'pos' => $p->price, 'usual' => $p->usual, 'odd' => self::odd($web, $p->price, $p->usual)];
             if ($web === $p->price) { $same++; if ($row->odd) $both[] = $row; } else $diff[] = $row;
         }
         $models = self::models($shop); $new = [];
         foreach ($only as $k => $prices) {
-            if (count($prices) > 1) { $unsure++; continue; }
+            if (count($prices) > 1) { $unsure++; $doubt[] = reset($prices)['name'].' (two prices on the old website)'; continue; }
             $i = reset($prices); $m = self::modelIn($k, $models); $isRepair = $m && $m[1] !== '' && (preg_match(self::REPAIR, $i['name'].' '.$i['group']) || preg_match('/\b(screen|battery|charge|camera|glass|speaker|microphone|button|housing)\b/', $m[1]) && !preg_match('/\b(case|cover|protector|cable|adapter|part)\b/', $k));
-            if (preg_match(self::REPAIR, $i['name'].' '.$i['group']) && !$isRepair) { $unsure++; continue; } // a repair for a model this shop does not have
+            if (preg_match(self::REPAIR, $i['name'].' '.$i['group']) && !$isRepair) { $unsure++; $doubt[] = $i['name'].' (model not found in the POS)'; continue; }
             $new[] = (object) ['id' => 'new:'.md5($k."\0".$i['price']), 'kind' => $isRepair ? 'repair' : 'product', 'name' => $i['name'], 'web' => (int) $i['price'], 'sku' => $i['sku'], 'group' => $i['group'], 'device' => $isRepair ? $m[0]->id : null, 'repair' => $isRepair ? ucfirst(trim($m[1])) : null, 'odd' => null];
         }
+        // A repair only the old website has: compared with that website's own price for the same repair on the brand's other models.
+        $like = []; $at = [];
+        foreach ($items as $i) if ($m = self::modelIn(self::key($i['name']), $models)) { $g = $m[0]->brand."\0".$m[1]; $like[$g][$m[0]->id] = (int) $i['price']; $at[$i['name']] = $g; }
+        foreach ($new as $r) if ($r->kind === 'repair' && count($g = $like[$at[$r->name] ?? ''] ?? []) >= 4) { sort($g); $u = $g[intdiv(count($g), 2)]; if (max($r->web, $u) / min($r->web, $u) >= (float) config('ra_site_copy.odd_times')) $r->odd = 'This looks odd. Your old website usually charges about '.self::gbp($u).' for this.'; }
         $order = fn ($a, $b) => [$a->odd ? 0 : 1, $a->kind !== 'repair', RaBrandOrder::rank($a->brand)] <=> [$b->odd ? 0 : 1, $b->kind !== 'repair', RaBrandOrder::rank($b->brand)] ?: strnatcasecmp($a->name, $b->name);
         usort($diff, $order); usort($both, $order); usort($new, fn ($a, $b) => [$a->kind !== 'repair', mb_strtolower($a->name)] <=> [$b->kind !== 'repair', mb_strtolower($b->name)]);
-        return ['same' => $same, 'diff' => $diff, 'both' => $both, 'only' => $new, 'sell' => $sell, 'unsure' => $unsure, 'pos' => count($pos)];
+        return ['same' => $same, 'diff' => $diff, 'both' => $both, 'only' => $new, 'sell' => $sell, 'unsure' => $unsure, 'doubt' => $doubt, 'pos' => count($pos)];
     }
 
     /** Why a price looks wrong, or null. Compared with the shop's usual price for the same repair, or with the other price. */
@@ -125,7 +131,7 @@ final class SiteCopy
 
     private static function models(int $shop): array
     {
-        return DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->get(['id', 'model'])->map(fn ($m) => (object) ['id' => (int) $m->id, 'words' => explode(' ', self::key($m->model))])->filter(fn ($m) => $m->words[0] !== '')->values()->all();
+        return DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->get(['id', 'brand', 'model'])->map(fn ($m) => (object) ['id' => (int) $m->id, 'brand' => mb_strtolower((string) $m->brand), 'words' => explode(' ', self::key($m->model))])->filter(fn ($m) => $m->words[0] !== '')->values()->all();
     }
 
     /** The one model named here and the words left over, or null. "14 Pro" is never read as "14": a leftover number or model word means no match. */
