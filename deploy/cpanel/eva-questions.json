@@ -757,5 +757,51 @@
    "Save customer"
   ],
   "lang": "Urdu job"
+ },
+ {
+  "q": "Open my iPhone 14 repair prices. The screen is two hundred and thirty pounds.",
+  "then": "And the battery is sixty five.",
+  "any": [
+   "65",
+   "sixty"
+  ],
+  "never": [
+   "tap"
+  ],
+  "page": null,
+  "prices": true,
+  "does": [
+   "open_page:Repair prices",
+   "fill:.*=£?230.*screen",
+   "fill:.*=£?65.*battery"
+  ],
+  "never_does": [
+   "press:"
+  ],
+  "screens": {
+   "Repair prices": {
+    "page": "Repair prices",
+    "headings": [
+     "Repair prices"
+    ],
+    "fields": [
+     {
+      "field": "Find a model",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Your price",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Empty only"
+    ],
+    "rows_on_screen": 8
+   }
+  }
  }
 ]
