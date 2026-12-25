@@ -6,6 +6,7 @@ use App\Services\RaCounterBookingEmail;
 use App\Support\RaCounterBookingAccess;
 use App\Services\RaCustomerRecords;
 use App\Models\{RaBranch, RaShop};
+use App\Services\Marketing\Screens\JobChannels;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -368,6 +369,7 @@ class RaFastRepairController extends Controller
     {
         $branches = RaCounterBookingAccess::branches($request);
         $shop = (int) $request->user()->ra_shop_id;
+        $asks = JobChannels::asks($shop);
         $data=$request->validate([
             'branch_id'=>'required|integer','service_id'=>'required_without:services|nullable|integer|min:1',
             'counter_booking_key'=>'required_with:services|required_if:booking_email_receipt,1|required_if:repair_status_consent,1|nullable|uuid',
@@ -382,7 +384,8 @@ class RaFastRepairController extends Controller
             'services.*.service_id'=>'required|integer|min:1|distinct',
             'services.*.repair_price'=>'required|string|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'walk_in'=>'nullable|boolean',
-        ]);
+        ] + ($asks ? ['found_by'=>['required_without:found_contact','nullable',Rule::in(array_keys(JobChannels::ANSWERS))],'found_contact'=>'nullable|integer|min:1'] : []),
+            ['found_by.required_without'=>'Tap how this customer found you.']);
         $branch = $branches->whereKey((int) $data['branch_id'])->first();
         abort_unless($branch, 403, 'This branch is not assigned to your account.');
         $lineInput=isset($data['services']) ? array_values($data['services'])
@@ -478,6 +481,10 @@ class RaFastRepairController extends Controller
                 return $this->customerMatchResponse($request,$shop,$data);
             }
             throw $exception;
+        }
+        if ($asks) {
+            // The booking is already saved; an answer that can't be stored must never look like a failed booking.
+            try { JobChannels::answered($request->user(), (int) $ticketId, $data['found_by'] ?? null, isset($data['found_contact']) ? (int) $data['found_contact'] : null); } catch (ValidationException) {} catch (\Throwable $e) { report($e); }
         }
         if ($request->boolean('marketing_opt_in')) {
             app(RaOperationsController::class)->marketingOptIn($request, $shop, DB::table('ra_repairs')->where('id', $ticketId)->value('ra_customer_id'), 'repair booking', 'repair #'.$ticketId);

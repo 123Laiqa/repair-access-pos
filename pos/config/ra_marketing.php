@@ -8,6 +8,9 @@ return [
     'enabled' => (bool) env('RA_MARKETING_ENABLED', false),
 
     // Owner's list, 18 Dec 2026. Each is off by default and only shows while Marketing Studio itself is on.
+    // The 16 marketing screens (approved 25 Dec 2026): "24", "3,24" or "all"; 0 is off. They show saved figures only and
+    // start nothing by themselves: no ads, no posts, no messages.
+    'screens' => env('RA_MARKETING_SCREENS_SHOPS', '0'),
     // Channel cards: Facebook, Instagram, TikTok and Google Business Profile each as a card with a Connect button.
     'channel_cards' => (bool) env('RA_MARKETING_CHANNEL_CARDS', false),
     // Marketing plans: the shop picks a plan before marketing starts. Prices are set in Super Admin; no card is charged here.

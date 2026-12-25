@@ -183,7 +183,7 @@ class RaStarterMenus
         if ($trade) $items[] = ['trade', 'Trade Orders', '⇄', $route('ra.starter.section', ['section' => 'trade']), 'ra.starter.section'];
         $items[] = ['stock', 'Stock', '▣', $route('ra.starter.section', ['section' => 'stock']), 'ra.starter.section'];
         if ($u->ra_role === 'owner') $items[] = ['website', 'Website Management', '⌘', $route('ra.website.hub'), 'ra.website.hub'];
-        $items[] = ['marketing', 'Marketing', '✺', $route('ra.starter.section', ['section' => 'marketing']), 'ra.starter.section'];
+        $items[] = Marketing\Screens\Screens::for($u) ? ['marketing', 'Marketing', '✺', $route('ra.marketing.screens'), 'ra.marketing.*'] : ['marketing', 'Marketing', '✺', $route('ra.starter.section', ['section' => 'marketing']), 'ra.starter.section'];
         // Owner, 18 Dec 2026: Mailbox and Manage features as their own sidebar buttons.
         if (\App\Services\RaBusinessEmail::enabled() && app(\App\Services\RaBusinessEmail::class)->hasAny($u)) {
             $items[] = ['mailbox', 'Mailbox', '✉', $route('ra.email.index'), 'ra.email.*'];

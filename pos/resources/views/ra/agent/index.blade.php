@@ -13,6 +13,7 @@
 @if($chat)<button type="button" class="rc-new">@include('ra.agent._icon', ['n' => 'slip'])New chat</button>@else<a class="rc-new" href="{{ route('ra.agent') }}">@include('ra.agent._icon', ['n' => 'slip'])New chat</a>@endif
 <nav class="ap-tiles" aria-label="POS menu">@foreach($first as $i)<a href="{{ $in($i['url']) }}">@include('ra.agent._icon', ['n' => $i['icon']])<span>{{ $i['label'] }}</span></a>@endforeach
 @if($chat)<button type="button" class="ap-pages">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></button>@else<a href="{{ route('ra.agent', ['all' => 1]) }}">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></a>@endif</nav>
+@if($chat && \App\Services\Marketing\Screens\Screens::for($me))<div id="ap-mk" hidden><h2>Marketing</h2><nav class="ap-mk" aria-label="Marketing">@foreach(\App\Services\Marketing\Screens\Screens::menu($me) as $m)<a href="{{ $m['url'] }}">@include('ra.marketing.screens._ic', ['n' => $m['icon']])<span>{{ $m['label'] }}</span>@if($m['off'])<small>Off</small>@endif</a>@endforeach</nav></div>@endif
 <h2 id="ap-chats" @if(!$chats) hidden @endif>Your chats</h2>
 <div class="rc-chats" role="group" aria-label="Your chats">@if(!$chat) @foreach($chats as $c)<button type="button" onclick="location.href='{{ route('ra.agent', ['chat' => $c['id']]) }}'"><time datetime="{{ $c['at'] }}"></time><span>{{ $c['title'] }}</span></button>@endforeach @endif</div>
 <div class="ap-foot">
@@ -21,6 +22,7 @@
 </div></aside>
 <main class="ap-main"><header class="ap-top"><button type="button" class="ap-menu" aria-controls="ap-side" onclick="document.body.classList.toggle('ap-open')">Menu</button><h1>{{ $chat ? 'New chat' : 'Who can use what' }}</h1>@include('ra.agent._views', ['ai' => true])
 @if($chat)<button type="button" class="ap-round rc-new" aria-label="New chat">@include('ra.agent._icon', ['n' => 'slip'])</button>@else<a class="ap-round" href="{{ route('ra.agent') }}" aria-label="Back to the chat">@include('ra.agent._icon', ['n' => 'slip'])</a>@endif</header>
+@if(\App\Services\Marketing\Screens\Screens::on((int) $me->ra_shop_id)) @include('ra.marketing.screens._box') @endif
 @if($chat)<div class="ap-strip" id="ap-strip" hidden></div>
 @include('ra.agent._chat', ['size' => 'full'])
 @else

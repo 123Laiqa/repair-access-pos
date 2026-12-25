@@ -310,6 +310,9 @@
             <div class="l2-try" role="status"><span>You are trying {{ $raPlaces['name'] }}. Only you see it until you use it for the shop.</span><span><form method="POST" action="{{ route('ra.layouts.try') }}">@csrf<button>Stop trying</button></form> <form method="POST" action="{{ route('ra.layouts.choose') }}">@csrf<input type="hidden" name="layout" value="{{ $raPlaces['key'] }}"><button class="yes">Use it for the shop</button></form></span></div>
             @endif
             <main class="page">
+                @if(\App\Services\Marketing\Screens\Screens::on((int) auth()->user()?->ra_shop_id))
+                @include('ra.marketing.screens._box')
+                @endif
                 @include('ra.live-support._banner')
                 @include('ra.website-renewal._banner')
                 @include('ra.mfa._window_banner')
@@ -317,7 +320,7 @@
                 @if($errors->any())
                     <div class="notice error" role="alert"><b>Please check your details.</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
                 @endif
-                @if(\App\Services\RaStarterMenus::active(auth()->user()))@include('ra.partials.section_tabs')@endif
+                @if(!request()->routeIs('ra.marketing.screens*', 'ra.marketing.reminders', 'ra.marketing.waiting') && \App\Services\RaStarterMenus::active(auth()->user()))@include('ra.partials.section_tabs')@endif
                 @yield('content')
             </main>
         </div>

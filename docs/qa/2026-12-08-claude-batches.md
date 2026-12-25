@@ -1466,3 +1466,15 @@ Switched on for every open POS on 25 Dec 2026 (19:37 UTC). Eva operating the POS
 - Rollback: `RA_EVA_TRAINING=false` stops the page and takes the lessons out of every call; the `crmeva` backup restores the CRM's routes and menu.
 
 Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok` (the live CRM reached the POS, page drawn as an administrator, signed-out visitors go to sign-in).
+
+## 25 Dec 2026: marketing screens, batch 1 (summary, jobs, reminders to staff, booking question)
+
+- Owner's request: "Send all 16 to be built". Approval covers building only: no numbers or paid services bought, no advert or budget started, nothing posted or sent to customers. Switch `RA_MARKETING_SCREENS_SHOPS`, off by default.
+- Built: All your marketing (designs 1 and 13), each channel's jobs (shared part of designs 2 to 12), the reminder on every page (14), the admin's rules (15), the not-matched list and the weekly suggestion (16). Phone sizes were designed here in the same style.
+- Money: only jobs paid at the till count, after refunds. Profit is paid minus parts cost minus what the ad account reported. A job with no known cost is left out and shown as left out. A figure nobody has reported is a dash. "Google" said at the counter stays its own row, because staff can't tell the advert from the free listing.
+- Booking a repair asks "How did they find us?" and will not save until answered. If a matched call or message came in the last four hours it asks about that one first.
+- Reminders count only when a person has seen one, so nobody is reported for a day off. The admin is told after the number they chose, in the POS and through the admin app if phone notifications are on. "Stop reminding me" typed to Repair Agent ends the weekly suggestion.
+- Fixed on the way, for every shop: on phones the round chat button covered "Next" on Book a repair.
+- Not in this batch: Google and Bing calls and Facebook or Instagram messages are not fetched yet, so today reminders are about the source and the cost of repairs. Matching covers repairs, not phones bought or sold. WhatsApp alerts to the admin are not offered. The eleven full channel pages and the listings check follow.
+- Tests: `RaMarketingScreensTest` (9) on SQLite and MariaDB; browser on sample data at computer and phone sizes, including two full bookings and answering every reminder.
+- Rollback: `RA_MARKETING_SCREENS_SHOPS=0`. The four new tables are additive.
