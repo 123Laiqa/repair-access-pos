@@ -1453,3 +1453,5 @@ Switched on for every open POS on 25 Dec 2026 (19:37 UTC). Eva operating the POS
 - Usage: real counts only. A bar shows only where a limit is set (calls and push to talk). Tasks and text show a count. James shows "Not on yet". One new number is kept: jobs Eva finished per person per day (`ra_agent_people_use.tasks`), never what the job was.
 - Tests: `RaAgentChatTest` (12). Browser on sample data, desktop, small laptop and phone, full size and corner: menu pages, wrong and right stock file, load, banner, usage, a pretend Eva call with a save, a refused save, Stop, cashier and technician. In the sample shop two marketing pages answer 403, as before this change.
 - Rollback: the previous release. The new column is additive.
+
+25 Dec 2026, 20:24 UTC: the owner chose "Seller ID on all shops". `RA_SELLER_ID_SHOPS=all` is on for every open shop. Not yet tried on a real phone or laptop camera; the notice wording has not been checked by a solicitor.
