@@ -149,6 +149,56 @@ final class RaGbpApi
         return $r->successful() ? [(string) $r->json('name'), null] : [null, self::error($r)];
     }
 
+    public const RESULTS_URL = 'https://businessprofileperformance.googleapis.com/v1/';
+    public const RESULTS = ['BUSINESS_IMPRESSIONS_MOBILE_SEARCH', 'BUSINESS_IMPRESSIONS_MOBILE_MAPS', 'BUSINESS_IMPRESSIONS_DESKTOP_SEARCH', 'BUSINESS_IMPRESSIONS_DESKTOP_MAPS', 'CALL_CLICKS', 'BUSINESS_DIRECTION_REQUESTS', 'WEBSITE_CLICKS'];
+
+    /** Google's own daily counts for one place: metric => [Y-m-d => n]. */
+    public static function results(int $shop, string $location, string $from, string $to): array
+    {
+        if (!preg_match(self::LOCATION_RE, $location)) throw new RuntimeException('Invalid location.');
+        $q = implode('&', array_map(fn ($m) => 'dailyMetrics='.$m, self::RESULTS));
+        foreach (['startDate' => $from, 'endDate' => $to] as $k => $d) { [$y, $m, $day] = array_map('intval', explode('-', $d)); $q .= "&dailyRange.$k.year=$y&dailyRange.$k.month=$m&dailyRange.$k.day=$day"; }
+        $r = self::authed($shop)->get(self::RESULTS_URL.$location.':fetchMultiDailyMetricsTimeSeries?'.$q);
+        if (!$r->successful()) throw new RuntimeException(self::error($r));
+        $out = array_fill_keys(self::RESULTS, []);
+        foreach ((array) $r->json('multiDailyMetricTimeSeries') as $a) foreach ((array) ($a['dailyMetricTimeSeries'] ?? []) as $s) foreach ((array) ($s['timeSeries']['datedValues'] ?? []) as $v)
+            $out[$s['dailyMetric'] ?? ''][sprintf('%04d-%02d-%02d', $v['date']['year'] ?? 0, $v['date']['month'] ?? 0, $v['date']['day'] ?? 0)] = (int) ($v['value'] ?? 0);
+        return $out;
+    }
+
+    /** What people typed, for one month: [word => times, or null when Google only says "a few"]. */
+    public static function typed(int $shop, string $location, string $month): array
+    {
+        if (!preg_match(self::LOCATION_RE, $location)) throw new RuntimeException('Invalid location.');
+        [$y, $m] = array_map('intval', explode('-', $month)); $q = [];
+        foreach (['startMonth', 'endMonth'] as $k) $q += ["monthlyRange.$k.year" => $y, "monthlyRange.$k.month" => $m];
+        $r = self::authed($shop)->get(self::RESULTS_URL.$location.'/searchkeywords/impressions/monthly', $q + ['pageSize' => 100]);
+        if (!$r->successful()) throw new RuntimeException(self::error($r));
+        $out = []; foreach ((array) $r->json('searchKeywordsCounts') as $k) $out[(string) ($k['searchKeyword'] ?? '')] = isset($k['insightsValue']['value']) ? (int) $k['insightsValue']['value'] : null;
+        arsort($out);
+        return $out;
+    }
+
+    /** The newest reviews. @return array{average:?float, total:int, reviews:list<array>} */
+    public static function reviews(int $shop, string $account, string $location): array
+    {
+        if (!preg_match(self::ACCOUNT_RE, $account) || !preg_match(self::LOCATION_RE, $location)) throw new RuntimeException('Invalid location.');
+        $r = self::authed($shop)->get(self::POSTS_URL.$account.'/'.$location.'/reviews', ['pageSize' => 50, 'orderBy' => 'updateTime desc']);
+        if (!$r->successful()) throw new RuntimeException(self::error($r));
+        $stars = ['ONE' => 1, 'TWO' => 2, 'THREE' => 3, 'FOUR' => 4, 'FIVE' => 5];
+        return ['average' => $r->json('averageRating') !== null ? round((float) $r->json('averageRating'), 1) : null, 'total' => (int) $r->json('totalReviewCount'),
+            'reviews' => array_map(fn ($v) => ['id' => (string) ($v['reviewId'] ?? ''), 'who' => mb_substr((string) ($v['reviewer']['displayName'] ?? 'A customer'), 0, 60), 'stars' => $stars[$v['starRating'] ?? ''] ?? 0,
+                'text' => mb_substr((string) ($v['comment'] ?? ''), 0, 1000), 'day' => substr((string) ($v['createTime'] ?? ''), 0, 10), 'answered' => !empty($v['reviewReply'])], (array) $r->json('reviews'))];
+    }
+
+    /** Puts the shop's answer under a review, for everyone to see. Null when it worked. */
+    public static function answerReview(int $shop, string $account, string $location, string $review, string $text): ?string
+    {
+        if (!preg_match(self::ACCOUNT_RE, $account) || !preg_match(self::LOCATION_RE, $location) || !preg_match('/^[A-Za-z0-9_-]{5,200}$/D', $review)) return 'Invalid review.';
+        $r = self::authed($shop)->put(self::POSTS_URL.$account.'/'.$location.'/reviews/'.$review.'/reply', ['comment' => $text]);
+        return $r->successful() ? null : self::error($r);
+    }
+
     private static function pages(int $shop, string $url, array $query, string $key, int $max): array
     {
         $items = [];

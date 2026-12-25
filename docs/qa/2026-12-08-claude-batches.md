@@ -1496,3 +1496,14 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Tests: `RaSiteCopyTest` 5 on SQLite and MariaDB; browser at 1440 and 390 on sample data. Not tried on a real website.
 - Switch `RA_SITE_COPY_SHOPS`, off (0). Migration `2026_12_26_020000_create_ra_site_copies`, additive. Rollback: switch to 0.
 - 25 Dec: brand order and Business listings released (PR 346). Listings on for the test shop only.
+
+## Marketing channel pages, batch 2 (25 Dec 2026)
+
+- Owner: "Send all 16 to be built". The ten channel pages (Google Ads, Bing Ads, Google profile, Website and SEO, Facebook, Instagram, TikTok, Snapchat, WhatsApp, Email and texts) now exist at `/pos/marketing/channel/{key}`, from one view and `ChannelPages`. Same switch as batch 1, `RA_MARKETING_SCREENS_SHOPS`.
+- Read from Google when the shop is connected: ad clicks by hour, device, kind and town; ad calls (kept in `ra_marketing_contacts` so staff can match them); profile views, calls, directions, typed words and reviews; Search Console searches with the place before. A part Google refuses is a dash and is named under "Not here yet".
+- The owner can answer a Google review; only that button posts. Shops keep their own list of Facebook groups and local pages (`ra_marketing_places`, links limited to facebook.com and instagram.com).
+- Google Ads figures are now read each morning at 06:23 UK by the app's own schedule (read only). Before this they were read only on connecting or pressing Sync.
+- Not built, because there is no data or approval yet: the ad map and towns to add, Bing Ads and Snapchat connections, Facebook, Instagram and TikTok results, broken links, AI mentions, buying an SEO plan.
+- Tests: `RaMarketingChannelsTest` 6 on SQLite and MariaDB, against faked Google replies; browser at 1440 and 390 with sample figures. Not yet tried on a real Google account.
+- Migration `2026_12_26_030000_create_ra_marketing_places`, additive. Rollback: `RA_MARKETING_SCREENS_SHOPS=0`.
+- 25 Dec: old-website price check released switched off (PR 347).

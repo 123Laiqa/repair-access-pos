@@ -99,3 +99,4 @@
 2026_12_26_000000_create_ra_eva_lessons
 2026_12_26_010000_create_ra_marketing_screens
 2026_12_26_020000_create_ra_site_copies
+2026_12_26_030000_create_ra_marketing_places

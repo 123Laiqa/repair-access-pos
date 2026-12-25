@@ -358,6 +358,10 @@ if (config('ra_mobile_staff.enabled') && config('ra_mobile_staff.push')) {
 if (config('ra_page_help.enabled') && config('ra_marketing.enabled')) {
     \Illuminate\Support\Facades\Schedule::command('ra:marketing-run')->everyFiveMinutes()->withoutOverlapping(10);
 }
+// Google Ads figures, once each morning. It only reads: posts keep to their own switch above.
+if (config('ra_marketing.enabled') && config('ra_marketing.google_ads.enabled')) {
+    \Illuminate\Support\Facades\Schedule::call(fn () => \App\Services\RaMarketing::syncAds())->name('ra-ads-morning-read')->dailyAt('06:23')->timezone('Europe/London')->withoutOverlapping(30);
+}
 
 // WhatsApp offers (RA_WHATSAPP_PROMOS, off by default): sends offers the shop owner has approved, in small batches.
 \Illuminate\Support\Facades\Artisan::command('ra:whatsapp-promos', function () {

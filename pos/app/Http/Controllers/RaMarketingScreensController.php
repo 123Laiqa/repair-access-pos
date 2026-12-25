@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\Marketing\Screens\{JobChannels, Listings, Screens, StaffReminders as Reminders};
+use App\Services\RaGbpApi;
+use App\Services\Marketing\Screens\{ChannelData, ChannelPages, JobChannels, Listings, Screens, StaffReminders as Reminders};
 use App\Support\RaActiveBranch;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -65,7 +66,45 @@ class RaMarketingScreensController extends Controller
     {
         $u = $this->person($r);
         abort_unless(in_array($channel, Screens::BUILT, true), 404);
-        return $this->listings($r, $u);
+        if ($channel === 'listings') return $this->listings($r, $u);
+        [$from, $to, $branches, $all, $one] = $this->period($r, $u);
+        return view('ra.marketing.screens.channel', compact('u', 'from', 'to', 'all', 'one', 'channel') + ['page' => $channel, 'd' => ChannelPages::build($u, $channel, $branches, $from, $to)]);
+    }
+
+    /** The owner's answer under a Google review. It goes out only from this button. */
+    public function answerReview(Request $r)
+    {
+        $u = $this->person($r, true); $shop = (int) $u->ra_shop_id;
+        $d = $r->validate(['branch' => 'required|integer', 'review' => ['required', 'regex:/^[A-Za-z0-9_-]{5,200}$/D'], 'text' => 'required|string|max:1000'], ['text.required' => 'Write your answer first.']);
+        $p = ChannelData::places($shop, [(int) $d['branch']])->first(); abort_unless($p && $p->google_account, 404);
+        abort_unless(collect(ChannelData::reviews($shop, [(int) $d['branch']])['reviews'] ?? [])->contains('id', $d['review']), 404);
+        try { $problem = RaGbpApi::answerReview($shop, $p->google_account, $p->google_location, $d['review'], trim($d['text'])); } catch (\RuntimeException $e) { $problem = $e->getMessage(); }
+        ChannelData::forgetReviews($shop, $p);
+        if ($problem) return back()->withInput()->withErrors(['text' => $problem]);
+        $this->log($u, 'marketing.review_answered', ['review' => $d['review'], 'branch' => (int) $d['branch']]);
+        return back()->with('message', 'Your answer is on Google.');
+    }
+
+    // ---- The shop's own list of groups and local pages ----
+
+    public function addPlace(Request $r)
+    {
+        $u = $this->person($r); $shop = (int) $u->ra_shop_id;
+        $d = $r->validate(['kind' => 'required|in:group,follow', 'name' => 'required|string|max:80', 'url' => 'required|string|max:255', 'note' => 'nullable|string|max:80']);
+        $site = $d['kind'] === 'group' ? 'facebook.com' : 'instagram.com'; $url = preg_match('#^https?://#i', trim($d['url'])) ? trim($d['url']) : 'https://'.trim($d['url']); $x = parse_url($url) ?: []; $host = strtolower($x['host'] ?? '');
+        if (!in_array($host, [$site, "www.$site", "m.$site"], true) || isset($x['user']) || strlen(trim($x['path'] ?? '', '/')) < 1) throw ValidationException::withMessages(['url' => "Paste the page's own link from $site."]);
+        if (DB::table('ra_marketing_places')->where('ra_shop_id', $shop)->count() >= 120) throw ValidationException::withMessages(['url' => 'Your list is full. Remove one first.']);
+        DB::table('ra_marketing_places')->updateOrInsert(['ra_shop_id' => $shop, 'kind' => $d['kind'], 'url' => "https://www.$site".rtrim($x['path'], '/')], ['name' => trim($d['name']), 'note' => $d['note'] ?? null, 'created_by' => $u->id, 'updated_at' => now()]);
+        return back()->with('message', 'Added.');
+    }
+
+    /** Opened: remember when. Remove: take it off the list. */
+    public function changePlace(Request $r, int $id)
+    {
+        $u = $this->person($r); $say = $r->validate(['say' => 'required|in:opened,remove'])['say'];
+        $q = DB::table('ra_marketing_places')->where('ra_shop_id', $u->ra_shop_id)->where('id', $id); abort_unless($q->exists(), 404);
+        $say === 'remove' ? $q->delete() : $q->update(['last_at' => now(), 'updated_at' => now()]);
+        return $r->expectsJson() ? response()->json(['ok' => true]) : back()->with('message', 'Removed.');
     }
 
     /** @return array{0:\Illuminate\Support\Collection, 1:object} the branches this person may see, and the one chosen */

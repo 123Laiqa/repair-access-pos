@@ -120,6 +120,7 @@ class RaMarketing
                             'currency' => mb_substr($row['currency'], 0, 3), 'created_at' => now(), 'updated_at' => now()]);
                 }
                 DB::table('ra_marketing_connections')->where('id', $c->id)->update(['last_error' => null, 'updated_at' => now()]);
+                \App\Services\Marketing\Screens\ChannelData::keepCalls($c);
                 $ok++;
             } catch (Throwable $e) {
                 DB::table('ra_marketing_connections')->where('id', $c->id)->update(['last_error' => mb_substr($e->getMessage(), 0, 250), 'updated_at' => now()]);
