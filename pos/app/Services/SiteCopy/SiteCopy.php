@@ -48,7 +48,9 @@ final class SiteCopy
     /** The words that name an item, in any order: "iPhone 14 Screen Replacement" and "Screen - Apple iPhone 14" are the same. */
     public static function key(string $s): string
     {
-        $s = str_replace('+', ' plus ', mb_strtolower($s)); $s = preg_replace('/(\d+)\s*(gb|tb)\b/', '$1$2', $s); $s = preg_replace('/\b5g\b|["\'’`]/u', '', $s);
+        $s = str_replace('+', ' plus ', mb_strtolower($s)); // One spelling for: Galaxy A 55, Galaxy A50 S, iPhone13, 10 TH Gen, Z Flip 4
+        $s = preg_replace(['/\bgalaxy a (?=\d\d\b)/', '/\b(a\d\d) (?=[es]\b)/', '/\biphone(?=\d)/', '/(\d) (?=(st|nd|rd|th)\b)/', '/\bz (?=(flip|fold)\b)/'], ['galaxy a', '$1', 'iphone ', '$1', ''], $s);
+        $s = preg_replace('/(\d+)\s*(gb|tb)\b/', '$1$2', $s); $s = preg_replace('/\b5g\b|["\'’`]/u', '', $s);
         $w = array_map(fn ($x) => self::SAME[$x] ?? $x, array_filter(preg_split('/[^\pL\pN]+/u', $s), fn ($x) => $x !== ''));
         $w = array_unique(array_diff($w, self::NOISE)); sort($w, SORT_STRING);
         return implode(' ', $w);

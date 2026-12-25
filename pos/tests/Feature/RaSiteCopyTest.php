@@ -153,6 +153,12 @@ class RaSiteCopyTest extends TestCase
         config(['ra_site_copy.shops' => '0']); $this->get('/pos/website/old-website')->assertNotFound(); $this->assertFalse(SiteCopy::on($this->shop));
     }
 
+    public function test_the_same_model_spelled_two_ways_matches_and_different_models_never_do(): void
+    {
+        foreach ([['Galaxy A 55 Screen', 'Samsung Galaxy A55 5G Screen Replacement'], ['Galaxy A50 S Battery', 'Galaxy A50s Battery'], ['Apple iphone13 mini Battery', 'iPhone 13 mini Battery Replacement'], ['iPad 10 TH GEN (2022) Screen', 'iPad 10TH Gen (2022) Screen'], ['Galaxy Flip 4 Outer Screen', 'Galaxy Z Flip 4 Outer Screen'], ['iPhone 14 Charging Doc Replacement', 'iPhone 14 Charging Port Repair']] as [$a, $b]) $this->assertSame(SiteCopy::key($a), SiteCopy::key($b));
+        foreach ([['Galaxy A50 Screen', 'Galaxy A50 S Screen'], ['Galaxy Flip 4 Screen', 'Galaxy Z Fold 4 Screen'], ['Galaxy Tab A 10 Screen', 'Galaxy A10 Screen'], ['iPhone 13 Screen', 'iPhone 13 mini Screen'], ['Galaxy S22 Screen', 'Galaxy S22 Plus Screen']] as [$a, $b]) $this->assertNotSame(SiteCopy::key($a), SiteCopy::key($b));
+    }
+
     public function test_price_cards_are_read_only_where_the_page_names_the_device(): void
     {
         $step = fn ($l, $v) => "<div class=\"pl-step is-done\"><div class=\"pl-step__label\">$l</div><div class=\"pl-step__meta\">$v</div></div>";

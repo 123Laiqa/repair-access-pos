@@ -134,7 +134,7 @@ final class PageReader
         $money = fn ($s) => preg_match('/^£\s?[\d,]+(\.\d{1,2})?$/u', $s) ? self::pence($s) : null; $head = array_filter(array_slice($rows[0], 1), $money) ? null : $rows[0]; $out = [];
         $title = ''; for ($p = $t->previousSibling, $i = 0; $p && $i < 6; $p = $p->previousSibling, $i++) if (preg_match('/^h[1-4]$/i', $p->nodeName)) { $title = self::clean($p->textContent, 100); break; }
         foreach ($rows as $r) {
-            $prices = array_filter(array_map($money, array_slice($r, 1, null, true))); if (!$prices || $r[0] === '' || $money($r[0])) continue;
+            $prices = array_filter(array_map($money, array_slice($r, 1, null, true))); if (!$prices || $r[0] === '' || $money($r[0]) || preg_match('/^(sub ?)?total\b/i', $r[0])) continue;
             foreach ($prices as $i => $p) {
                 $col = $head[$i] ?? ''; $plain = $col === '' || preg_match('/^(price|cost|our price|from|total|£)$/i', $col);
                 if ($plain && count($prices) > 1) continue; // can't tell which price is which
