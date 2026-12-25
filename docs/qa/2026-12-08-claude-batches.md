@@ -1453,3 +1453,12 @@ Switched on for every open POS on 25 Dec 2026 (19:37 UTC). Eva operating the POS
 - Usage: real counts only. A bar shows only where a limit is set (calls and push to talk). Tasks and text show a count. James shows "Not on yet". One new number is kept: jobs Eva finished per person per day (`ra_agent_people_use.tasks`), never what the job was.
 - Tests: `RaAgentChatTest` (12). Browser on sample data, desktop, small laptop and phone, full size and corner: menu pages, wrong and right stock file, load, banner, usage, a pretend Eva call with a save, a refused save, Stop, cashier and technician. In the sample shop two marketing pages answer 403, as before this change.
 - Rollback: the previous release. The new column is additive.
+
+## 25 Dec 2026: five signature website designs, waiting for the owner's approval (`RA_THEME_SIGNATURE_DESIGNS`, off by default)
+
+- Owner's request: five designs that do not look alike, before any larger batch. Set Menu (free), Aisle Five (£5), Interchange (£29), Showroom (£59), Teardown (£99). £29 and £59 are suggestions; Super Admin can change every price.
+- Hidden from every shop until approved. The current themes stay in the store, unchanged.
+- Each has its own home page, header, product cards and footer. Booking, basket and checkout are the existing ones, with no Walk-in. The 3D pictures are our own, made with the scripts in `pos/tools/storefront-themes/signature`; no picture, logo or text comes from another site.
+- Tests: `RaTheme*` and `RaStorefrontThemes*` 48 passed. The full suite was not run. Browser on sample data: nine pages of each design at 390, 820 and 1440 wide, plus nine extra brands with a long shop name: no sideways scrolling, no page errors. Repair links open the booking with the right model; Set Menu and Teardown also carry the chosen repair and price. Add to basket works in Aisle Five.
+- Not tested: a real shop's own logo, colours and catalogue on the five; staging; a real phone.
+- Rollback: `RA_THEME_SIGNATURE_DESIGNS=0`. No migration.

@@ -1,0 +1,44 @@
+{
+  "slug": "aisle-five",
+  "name": "Aisle Five",
+  "description": "A supermarket of tall colour aisles with giant products, shelf-edge price tickets and a big search bar.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "layout": "layout.js",
+  "feature": "signature_designs",
+  "status": "ready",
+  "source": "Repair Access own design (owner request 25 Dec 2026)",
+  "tier": "premium",
+  "price_pence": 500,
+  "filters": [
+    "accessories_only"
+  ],
+  "fonts": [
+    "baloo-2",
+    "figtree"
+  ],
+  "images": [
+    "cable",
+    "cases",
+    "charger",
+    "earbuds",
+    "game",
+    "glass",
+    "headphones",
+    "laptop",
+    "phone",
+    "power",
+    "tablet",
+    "watch"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}

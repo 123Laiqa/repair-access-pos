@@ -61,3 +61,15 @@ In the previews the switches are in the preview panel; on a live site the POS in
 `_layout-kit.js` gives the shared data helpers and `_layout-kit.css` the colour defaults. Booking, basket, checkout, accounts
 and catalogue data always stay in the core template. Each design writes its own pages: `RaThemeDesignsTest` fails when two are
 too alike. They carry `"feature": "layout_designs"` and stay hidden until `RA_THEME_LAYOUT_DESIGNS=true`.
+
+## Signature designs (25 Dec 2026)
+
+Set Menu (free), Aisle Five (£5), Interchange (£29), Showroom (£59) and Teardown (£99). Each has its own layout **and its own
+pictures**. They carry `"feature": "signature_designs"` and stay hidden until `RA_THEME_SIGNATURE_DESIGNS=true`.
+
+- `"images": ["plate"]` places `images/plate.webp` in the page as `RK.img.plate` (at most 24; nothing loads from another site).
+  Keep a whole page under 1 MB: `RaThemeDesignsTest` checks it.
+- `"price_pence": 2900` is the starting price of a premium design. A price saved in Super Admin replaces it.
+- A `layout.js` may redefine `art(type, colour, view)`: every page then shows that design's own product pictures.
+- The pictures are our own 3D models: `tools/storefront-themes/signature/` (`pip install bpy pillow`, then
+  `python3 render.py teardown`). Thumbnails: `node thumbs.cjs <slug> ...` against a running site.

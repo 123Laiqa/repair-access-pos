@@ -1,0 +1,31 @@
+{
+  "slug": "interchange",
+  "name": "Interchange",
+  "description": "A metro map drawn from your own brands and models. Every model is a stop, with a departures board of repairs and prices.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "layout": "layout.js",
+  "feature": "signature_designs",
+  "status": "ready",
+  "source": "Repair Access own design (owner request 25 Dec 2026)",
+  "tier": "premium",
+  "price_pence": 2900,
+  "filters": [
+    "retail_repair",
+    "retail_website"
+  ],
+  "fonts": [
+    "lexend",
+    "ibm-plex-sans"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}

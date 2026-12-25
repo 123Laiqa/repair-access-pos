@@ -70,11 +70,11 @@ final class RaThemeStore
         return in_array($set, ['standard', 'premium'], true) ? $set : ($t['tier'] ?? 'standard');
     }
 
-    /** What the design itself costs: 0 for standard; the set price for premium (null when no price is set yet). */
+    /** What the design itself costs: 0 for standard; for premium the set price, else the design's own starting price (null when neither). */
     public static function designPrice(array $t): ?int
     {
         if (self::tier($t) === 'standard') return 0;
-        $p = self::price($t['slug']);
+        $p = self::price($t['slug']) ?: (int) ($t['price_pence'] ?? 0);
         return $p > 0 ? $p : null;
     }
 

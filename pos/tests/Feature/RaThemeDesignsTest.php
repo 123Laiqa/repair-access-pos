@@ -166,10 +166,10 @@ class RaThemeDesignsTest extends TestCase
         $root = resource_path('storefront-themes');
         $files = glob($root.'/*/*/layout.js');
         $this->assertNotEmpty($files);
-        config(['ra_storefront_themes.path' => $root, 'ra_storefront_themes.layout_designs_enabled' => false]);
+        config(['ra_storefront_themes.path' => $root, 'ra_storefront_themes.layout_designs_enabled' => false, 'ra_storefront_themes.signature_designs_enabled' => false]);
         $slugs = array_map(fn ($f) => basename(dirname($f, 2)), $files);
         $this->assertSame([], array_intersect($slugs, array_column(\App\Services\RaStorefrontThemes::gallery(), 'slug')));
-        config(['ra_storefront_themes.layout_designs_enabled' => true]);
+        config(['ra_storefront_themes.layout_designs_enabled' => true, 'ra_storefront_themes.signature_designs_enabled' => true]);
         $themes = array_column(\App\Services\RaStorefrontThemes::gallery(), null, 'slug');
         $shape = [];
         foreach ($files as $i => $file) {
@@ -193,6 +193,34 @@ class RaThemeDesignsTest extends TestCase
             $same = count(array_intersect($x, $y)) / count(array_unique([...$x, ...$y]));
             $this->assertLessThan(0.45, $same, "$a and $b are too alike");
         }
+    }
+
+    /** Owner, 25 Dec 2026: free, £5, £29, £59 and £99, hidden until approved; Super Admin can change every price. */
+    public function test_signature_designs_are_hidden_until_approved_and_carry_their_prices_and_pictures(): void
+    {
+        $want = ['set-menu' => 0, 'aisle-five' => 500, 'interchange' => 2900, 'showroom' => 5900, 'teardown' => 9900];
+        config(['ra_storefront_themes.store_enabled' => true]);
+        foreach ($want as $slug => $_) {
+            $this->assertNull(RaStorefrontThemes::find($slug, '1.0.0'), $slug);
+            $this->get("/theme-demo/$slug/1.0.0")->assertNotFound();
+        }
+        config(['ra_storefront_themes.signature_designs_enabled' => true]);
+        foreach ($want as $slug => $pence) {
+            $t = RaStorefrontThemes::find($slug, '1.0.0');
+            $this->assertSame([$pence ? 'premium' : 'standard', $pence], [\App\Services\RaThemeStore::tier($t), \App\Services\RaThemeStore::designPrice($t)], $slug);
+            $html = $this->get("/theme-demo/$slug/1.0.0")->assertOk()->getContent();
+            foreach ($t['images'] ?? [] as $name) {
+                $this->assertFileExists($t['dir']."/images/$name.webp");
+                $this->assertStringContainsString('"'.$name.'":"data:image/webp;base64,', $html, "$slug $name");
+            }
+            $this->assertLessThan(1024 * 1024, strlen($html), $slug.' page weight');
+            preg_match('/--green:(#[0-9a-f]{6})/', file_get_contents($t['dir'].'/skin.css'), $m);
+            $this->assertGreaterThanOrEqual(4.5, RaAppearance::contrast('#ffffff', $m[1]), $slug);
+        }
+        $admin = User::query()->forceCreate(['name' => 'A', 'email' => 'a2@designs.test', 'password' => bcrypt('x-long-password-1'),
+            'ra_role' => 'super_admin', 'ra_status' => 'active', 'ra_shop_id' => null]);
+        $this->actingAs($admin)->post('/admin/theme-catalogue/interchange/price', ['tier' => 'premium', 'price' => '35.00'])->assertSessionHasNoErrors();
+        $this->assertSame(3500, \App\Services\RaThemeStore::designPrice(RaStorefrontThemes::find('interchange', '1.0.0')));
     }
 
     public function test_demo_customer_accounts_are_always_signed_out(): void

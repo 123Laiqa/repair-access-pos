@@ -95,12 +95,23 @@ final class RaStorefrontThemes
         $kit = dirname($theme['dir'], 2).'/_layout-kit.js';
         $file = $theme['dir'].'/'.$theme['layout'];
         if (!is_file($kit) || !is_file($file)) return $html;
-        $js = file_get_contents($kit).file_get_contents($file);
+        $js = file_get_contents($kit).self::images($theme).file_get_contents($file);
         if (stripos($js, '</script') !== false) return $html;
         // The catalogue may already have drawn the page once: draw it again with this layout.
         $script = '<script nonce="__RA_NONCE__">'.$js."\nif(document.querySelector('#main'))rerender();</script>";
         $at = strrpos($html, '</body>');
         return $at === false ? $html : substr($html, 0, $at).$script.substr($html, $at);
+    }
+
+    /** A design's own pictures (images/<name>.webp, named in its manifest), placed in the page as RK.img like its fonts. */
+    private static function images(array $theme): string
+    {
+        $out = [];
+        foreach ($theme['images'] ?? [] as $name) {
+            $file = $theme['dir'].'/images/'.$name.'.webp';
+            if (is_file($file)) $out[$name] = 'data:image/webp;base64,'.base64_encode((string) file_get_contents($file));
+        }
+        return $out ? 'RK.img='.json_encode($out, JSON_UNESCAPED_SLASHES).";\n" : '';
     }
 
     public static function choice(int $shop): ?object
@@ -139,11 +150,16 @@ final class RaStorefrontThemes
         if (($m['feature'] ?? null) === 'spt_trade_designs' && !config('ra_storefront_themes.spt_designs_enabled')) return null;
         // Designs with their own layout (22 Dec 2026): hidden until the owner has seen them.
         if (($m['feature'] ?? null) === 'layout_designs' && !config('ra_storefront_themes.layout_designs_enabled')) return null;
+        // Signature designs (owner request, 25 Dec 2026): hidden until the owner approves them.
+        if (($m['feature'] ?? null) === 'signature_designs' && !config('ra_storefront_themes.signature_designs_enabled')) return null;
         $modes = array_values(array_intersect(RaAccessoriesTheme::MODES, array_map('strval', (array) ($m['pricing_modes'] ?? []))));
         // Optional store sections the design has (Parts, Accessories, Phones); the shop admin switches each on or off.
         $sections = array_values(array_unique(array_intersect(array_map('strval', (array) ($m['sections'] ?? [])), self::SECTIONS)));
         $fonts = array_slice(array_values(array_filter(array_map('strval', (array) ($m['fonts'] ?? [])), fn ($f) => (bool) preg_match('/^[a-z0-9-]{2,40}$/', $f))), 0, 3);
-        return ($fonts ? ['fonts' => $fonts] : []) + ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
+        $images = array_slice(array_values(array_filter(array_map('strval', (array) ($m['images'] ?? [])), fn ($f) => (bool) preg_match('/^[a-z0-9-]{2,40}$/', $f))), 0, 24);
+        // Starting price for a premium design, used until Super Admin saves another one.
+        $price = is_int($m['price_pence'] ?? null) && $m['price_pence'] > 0 ? min($m['price_pence'], 1000000) : 0;
+        return ($images ? ['images' => $images] : []) + ($price ? ['price_pence' => $price] : []) + ($fonts ? ['fonts' => $fonts] : []) + ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
             'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
             'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
             'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',

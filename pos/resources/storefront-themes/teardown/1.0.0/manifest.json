@@ -1,0 +1,49 @@
+{
+  "slug": "teardown",
+  "name": "Teardown",
+  "description": "A 3D phone comes apart as you scroll. Each part shows its price and opens the booking for that repair.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "layout": "layout.js",
+  "feature": "signature_designs",
+  "status": "ready",
+  "source": "Repair Access own design (owner request 25 Dec 2026)",
+  "tier": "premium",
+  "price_pence": 9900,
+  "filters": [
+    "retail_repair"
+  ],
+  "fonts": [
+    "familjen-grotesk",
+    "figtree"
+  ],
+  "images": [
+    "screen",
+    "battery",
+    "board",
+    "port",
+    "frame",
+    "back",
+    "cable",
+    "case",
+    "charger",
+    "earbuds",
+    "glass",
+    "headphones",
+    "laptop",
+    "phone",
+    "power",
+    "tablet",
+    "watch"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}

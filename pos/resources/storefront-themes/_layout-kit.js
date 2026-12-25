@@ -32,4 +32,15 @@ const RK={
  flink(l){return `<a href="${l==='Contact Us'?'#/stores':'#'}" ${act('footer-link',`data-value="${esc(l)}"`)}>${esc(l)}</a>`},
  base(){return `<small>© ${new Date().getFullYear()} %%merchant%%</small> <a href="/pos">Staff sign in</a>`},
  parts(){return Array.isArray(window.raPartsCatalogue)?window.raPartsCatalogue:[]},
+ img:{},
+ /* A drawing as an image address, for designs that draw every product themselves. */
+ svg(box,body){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http'+'://www.w3.org/2000/svg" viewBox="'+box+'">'+body+'</svg>')},
+ /* Lowest price for one service on one model, and the price words that go with it. */
+ cost(p,v){const q=Object.values(p.branchRepairPrices?.[v[3]]||{}).filter(n=>Number.isSafeInteger(n)&&n>=0),n=q.length?Math.min(...q)/100:Number(v[1]);return{n,from:new Set(q).size>1}},
+ costText(p,v){const c=RK.cost(p,v);return (c.from?'from ':'')+money(c.n)},
+ /* Lowest price for a service on any model. */
+ least(name){const l=[];for(const p of products)if(p.channel==='repair')for(const v of p.services||[])if(v[0]===name)l.push(RK.cost(p,v).n);return l.length?Math.min(...l):null},
+ repairs(){return products.filter(p=>p.channel==='repair')},
+ /* Open the booking for one model with one service already chosen. */
+ book(id,service){selectProduct(id);const v=(find(id)?.services||[]).find(x=>x[3]===service||x[0]===service);if(v){S.service=v[0];ensureBranch(false);rerender()}},
 };

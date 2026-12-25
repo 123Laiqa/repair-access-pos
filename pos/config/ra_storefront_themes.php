@@ -26,6 +26,8 @@ return [
     'spt_designs_enabled' => (bool) env('RA_SPT_DESIGNS_ENABLED', false),
     // Designs with their own page layout (owner request, 22 Dec 2026). Off until the owner has seen them.
     'layout_designs_enabled' => (bool) env('RA_THEME_LAYOUT_DESIGNS', false),
+    // Signature designs (owner request, 25 Dec 2026): own layout and own pictures. Off until the owner approves them.
+    'signature_designs_enabled' => (bool) env('RA_THEME_SIGNATURE_DESIGNS', false),
     // A shop puts its own theme on its own main website, connecting the domain the first time (RaWebsiteLive). Off by default.
     'self_golive_enabled' => (bool) env('RA_THEME_SELF_GOLIVE', false),
     'golive_enabled' => (bool) env('RA_THEME_GOLIVE_ENABLED', false),
