@@ -147,8 +147,8 @@ window.RaEvaHands = o => {
       if (!main()) return look(); eva = true; const was = moved, out = {set: [], not_found: []}, picked = a.number && marks[a.number - 1]; unmark();
       for (const x of (a.fields || []).slice(0, 20)) {
         const all = fields(), n = String(x.field || '').match(/^field (\d+)$/), v = String(x.value ?? ''); let hit = n ? [all[n[1] - 1]].filter(Boolean) : rank(nearby(all, a.near), x.field, f => called(f, all.indexOf(f)) + '').concat([]); if (!hit.length) hit = rank(nearby(all, a.near), x.field, label);
-        if (!hit.length) { out.not_found.push(x.field); continue; }
         if (!hit.length && a.near) hit = rank(all, x.field, f => called(f, all.indexOf(f))).filter(f => f.closest('tbody tr'));
+        if (!hit.length) { out.not_found.push(x.field); continue; }
         const rows = hit.filter(f => f.closest('tbody tr'));
         if (picked && hit.length > 1) hit = [picked.e];
         else if (rows.length) {
