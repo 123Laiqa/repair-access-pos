@@ -96,3 +96,4 @@
 2026_12_24_235000_create_ra_agent_chat
 2026_12_25_210000_create_ra_seller_ids
 2026_12_25_230000_add_tasks_to_ra_agent_people_use
+2026_12_26_000000_create_ra_eva_lessons

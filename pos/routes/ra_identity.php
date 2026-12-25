@@ -52,3 +52,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/account/devices/{id}/revoke', [\App\Http\Controllers\RaSignInDevicesController::class, 'revoke'])->whereNumber('id')->middleware('throttle:20,1')->name('ra.account.devices.revoke');
     Route::post('/account/sign-out-everywhere', [\App\Http\Controllers\RaSignInDevicesController::class, 'everywhere'])->middleware('throttle:10,1')->name('ra.account.signout_everywhere');
 });
+
+// Eva's training page in the CRM: signed server calls, 404 until RA_EVA_TRAINING is on.
+Route::prefix('/api/v1/eva-training')->middleware('throttle:120,1')->controller(\App\Http\Controllers\RaEvaTrainingController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::post('/start', 'start');
+    Route::post('/end', 'end');
+    Route::post('/lessons', 'add');
+    Route::post('/lessons/{lesson}', 'change')->whereNumber('lesson');
+    Route::post('/lessons/{lesson}/delete', 'delete')->whereNumber('lesson');
+});

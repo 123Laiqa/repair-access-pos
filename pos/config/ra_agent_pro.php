@@ -8,6 +8,8 @@ return [
     'paid_ai' => (bool) env('RA_AGENT_PRO_PAID_AI', false),
     // Talk to Eva, the voice test: shop numbers that see it, separated by commas, or "all". Blank means nobody.
     'voice_shops' => (string) env('RA_AGENT_PRO_VOICE_SHOPS', ''),
+    'eva_training' => (bool) env('RA_EVA_TRAINING', false), // the owner teaches Eva from the CRM; lessons reach shops only when they say so
+    'training_day_minutes' => 30,
     'voice_model' => 'gemini-live-1',
     'voice_name' => 'Kore',
     'voice_call_seconds' => 300,
