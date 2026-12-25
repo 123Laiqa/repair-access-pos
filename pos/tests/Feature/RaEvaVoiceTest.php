@@ -187,7 +187,7 @@ class RaEvaVoiceTest extends TestCase
         foreach ($pages as $name => $p) $this->assertMatchesRegularExpression('#^(https?://[^/]+)?/(pos|account|support)#', $p['url'], $name);
         $said = '';
         Http::assertSent(function ($q) use (&$said) { $said = $q['bidiGenerateContentSetup']['systemInstruction']['parts'][0]['text']; return true; });
-        foreach (['Submit Return Request', "is the shop's owner", 'Repair prices', 'Never say a price yourself'] as $t) $this->assertStringContainsString($t, $said);
+        foreach (['Submit Return Request', "is the shop's owner", 'Repair prices', 'Never say a price yourself', 'Reply in the language the person is speaking', 'warm, clear British English', 'Page and button names stay in English'] as $t) $this->assertStringContainsString($t, $said);
         // Shops are never told about our own office tools, and nothing about this shop is in her notes.
         foreach (['Super Admin', 'CRM', 'Hidden Shop'] as $t) $this->assertStringNotContainsString($t, $said);
         // Another role is only offered its own pages.

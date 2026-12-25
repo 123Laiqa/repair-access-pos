@@ -1395,3 +1395,9 @@ One shop switch, `stock-tools`, off by default. Low-stock ordering, suppliers, s
 
 - All 30 questions asked against live Google. After the training fixes none is left open. Overdue repairs: she offers the Repair calendar where it is switched on and the Repair Jobs Board where it is not.
 - In push to talk and calls the page also adds the button itself if she names one without sending it.
+
+## 25 Dec 2026: Eva answers in the person's language
+
+- Owner's request. Her instructions now say to reply in the language being spoken and to follow a change of language mid-call. Page and button names stay in English. The British accent setting for English is unchanged. Applies wherever Eva is on (Phone Labs and the test shop).
+- `eva-test.php` can now ask out loud (it has the sentence voiced first) and ask a second question in the same call.
+- Rollback: previous release. No migration, no new switch.

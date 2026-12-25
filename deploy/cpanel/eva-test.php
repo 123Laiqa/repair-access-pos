@@ -72,6 +72,23 @@ echo 'training '.round(strlen(json_encode($setup)) / 1024)." KB | pages she can 
 $r = Illuminate\Support\Facades\Http::withHeaders(['x-goog-api-key' => $key])->acceptJson()->timeout(15)->post('https://generativelanguage.googleapis.com/v1beta/auth_tokens', ['uses' => 1,
     'newSessionExpireTime' => now()->addMinute()->utc()->format('Y-m-d\TH:i:s\Z'), 'expireTime' => now()->addMinutes(2)->utc()->format('Y-m-d\TH:i:s\Z'), 'bidiGenerateContentSetup' => $setup]);
 echo 'one-use pass: '.($r->successful() && $r->json('name') ? 'ok' : 'REFUSED '.$r->status().' '.str_replace($key, '***', mb_substr((string) $r->json('error.message'), 0, 300)))."\n";
+// Turns a sentence into speech with the same service, so she can be asked out loud. Comes back as 16 kHz sound.
+$speak = function (string $text) use ($at, $key, $setup): string {
+    $w = new Wire($at, $key);
+    $w->send(['setup' => ['model' => $setup['model'], 'generationConfig' => ['responseModalities' => ['AUDIO'], 'speechConfig' => ['voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => 'Puck']]]],
+        'systemInstruction' => ['parts' => [['text' => 'You are a voice recorder. Say the text you are given out loud, word for word, in its own language. Never answer it, translate it or add anything.']]]]]);
+    do { $m = $w->next(); } while (!isset($m['setupComplete']));
+    $w->send(['realtimeInput' => ['text' => $text]]);
+    for ($pcm = '', $end = microtime(true) + 45; microtime(true) < $end;) {
+        $m = $w->next();
+        foreach ($m['serverContent']['modelTurn']['parts'] ?? [] as $x) $pcm .= base64_decode($x['inlineData']['data'] ?? '');
+        if (!empty($m['serverContent']['turnComplete']) && $pcm !== '') break;
+    }
+    $w->bye();
+    $in = array_values(unpack('v*', $pcm)); $out = '';
+    for ($i = 0, $n = intdiv(count($in) * 2, 3); $i < $n; $i++) $out .= pack('v', $in[intdiv($i * 3, 2)]);
+    return $out;
+};
 $good = 0;
 // Questions already answered well are skipped (take "answered" out to ask them again), so the shop's own allowance is not used up.
 $all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered'])));
@@ -83,11 +100,17 @@ foreach ($all as $i => $t) {
     [$said, $shown, $why, $w] = ['', [], '', null];
     sleep(8); // the free allowance is counted by the minute
     try {
+        $sound = !empty($t['spoken']) ? $speak($t['q']) : ''; $heard = '';
+        if ($sound !== '') sleep(5);
         $w = new Wire($at, $key); // a fresh call each time, so one answer can't help the next
         $w->send(['setup' => $setup]);
         do { $m = $w->next(); } while (!isset($m['setupComplete']));
-        $w->send(['realtimeInput' => ['text' => $t['q']]]);
-        for ($end = microtime(true) + 45; microtime(true) < $end;) {
+        if ($sound !== '') {
+            foreach (str_split(str_repeat("\0", 6400).$sound.str_repeat("\0", 64000), 6400) as $bit) $w->send(['realtimeInput' => ['audio' => ['mimeType' => 'audio/pcm;rate=16000', 'data' => base64_encode($bit)]]]);
+            $w->send(['realtimeInput' => ['audioStreamEnd' => true]]);
+        } else $w->send(['realtimeInput' => ['text' => $t['q']]]);
+        $then = $t['then'] ?? null; $first = '';
+        for ($end = microtime(true) + 60; microtime(true) < $end;) {
             $m = $w->next();
             if (isset($m['toolCall'])) {
                 $r = [];
@@ -100,7 +123,13 @@ foreach ($all as $i => $t) {
                 $w->send(['toolResponse' => ['functionResponses' => $r]]);
             }
             $said .= $m['serverContent']['outputTranscription']['text'] ?? '';
-            if (!empty($m['serverContent']['turnComplete']) && trim($said) !== '') break;
+            $heard .= $m['serverContent']['inputTranscription']['text'] ?? '';
+            if (!empty($m['serverContent']['turnComplete']) && trim($said) !== '') {
+                if ($then === null) break;
+                [$first, $said] = [trim($said), ''];
+                $w->send(['realtimeInput' => ['text' => $then]]);
+                $then = null;
+            }
         }
     } catch (Throwable $e) { $why = str_replace($key, '***', $e->getMessage()); }
     $w?->bye();
@@ -117,6 +146,6 @@ foreach ($all as $i => $t) {
         if (str_contains(implode(' ', $shown), 'NOT A PAGE')) $why = trim($why.' wrong page name');
     }
     $good += $why === '' ? 1 : 0;
-    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q']."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($shown ? "\n     button: ".implode(', ', $shown) : '')."\n";
+    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q'].(!empty($t['spoken']) ? ' [spoken; she heard: '.trim($heard).']' : '').(!empty($t['then']) ? "\n     Eva: $first\n     then: ".$t['then'] : '')."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($shown ? "\n     button: ".implode(', ', $shown) : '')."\n";
 }
 echo "RESULT $good of ".count($all)."\n";

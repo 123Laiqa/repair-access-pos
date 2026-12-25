@@ -164,7 +164,7 @@ let from = 0;
 const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   state(t, talk) { root.querySelectorAll('.rc-say').forEach(x => x.textContent = t); bar.classList.toggle('talk', !!talk); },
   clock(s) { $('.rc-time').textContent = clock(s); $('.rc-left').textContent = Math.max(0, mins(from - s)) + ' min left'; },
-  words(who, t) { if (!t) return; if (!spoken || spoken.who !== who) { const p = el('p' + (who === 'me' ? '.rc-bub' : '')); log.append(el('li.rc-' + who, who === 'me' ? p : [el('span.rc-face', [icon('chat')]), el('div.rc-body', p)])); spoken = {who, p}; state(); } spoken.p.textContent += t; bottom(); },
+  words(who, t) { if (!t) return; if (!spoken || spoken.who !== who) { const p = el('p' + (who === 'me' ? '.rc-bub' : ''), null, {dir: 'auto'}); log.append(el('li.rc-' + who, who === 'me' ? p : [el('span.rc-face', [icon('chat')]), el('div.rc-body', p)])); spoken = {who, p}; state(); } spoken.p.textContent += t; bottom(); },
   turn() { spoken = null; },
   page(label, url) { spoken = null; log.append(el('li.rc-agent', [el('span.rc-face', [icon('chat')]), el('div.rc-body', link('rc-main', label, url, {target: '_blank', rel: 'noopener'}))])); state(); bottom(); },
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },
