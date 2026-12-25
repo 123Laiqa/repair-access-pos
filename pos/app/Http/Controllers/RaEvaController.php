@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\AgentChat\{RaAgentChat, RaAgentShares};
-use App\Services\AgentPro\EvaVoice;
+use App\Services\AgentPro\{EvaHands, EvaVoice};
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +31,14 @@ class RaEvaController extends Controller
         $mode = $r->validate(['mode' => ['nullable', Rule::in(array_keys(EvaVoice::MODES))]])['mode'] ?? 'live';
         $u = $this->person($r, $mode);
         return response()->json(EvaVoice::start($u, $mode))->header('Cache-Control', 'no-store, private');
+    }
+
+    /** Which of these page texts are our own wording. Only those may be told to Google; a customer's or product's name is not. */
+    public function labels(Request $r)
+    {
+        abort_unless(EvaHands::on($this->person($r, 'end')), 404);
+        $d = $r->validate(['texts' => 'required|array|max:200', 'texts.*' => 'string|max:80']);
+        return response()->json(['known' => EvaHands::known($d['texts'])])->header('Cache-Control', 'no-store, private');
     }
 
     public function end(Request $r)

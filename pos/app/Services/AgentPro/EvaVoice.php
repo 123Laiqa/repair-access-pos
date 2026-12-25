@@ -115,7 +115,7 @@ final class EvaVoice
                 default => 'Google did not answer. Try again in a moment.',
             });
         }
-        return ['pages' => self::pages($u), 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open,
+        return ['pages' => self::pages($u), 'hands' => EvaHands::on($u) ? EvaHands::browser() : null, 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open,
             'url' => 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='.rawurlencode($pass)];
     }
 
@@ -152,14 +152,19 @@ final class EvaVoice
     {
         $pages = implode('; ', array_keys(self::pages($u)));
         $training = trim((string) file_get_contents(resource_path('eva/training.md')));
+        if ($hands = EvaHands::on($u)) {
+            // The guide was written for a voice that can only talk. Where she can work the POS, those lines give way to hands.md.
+            $training = implode("\n", array_filter(explode("\n", $training), fn ($l) => !preg_match('/^- (If someone wants to go to a page|You can\'t see the shop\'s sales|Asked to switch something on)/', $l)));
+            $training = EvaHands::guide()."\n\n".strtr($training, ['show_page' => 'open_page', "I've put a button on your screen for" => "I've opened", "I've put a button on your screen that opens" => "I've opened", ', or customer details' => '']);
+        }
         // Push to talk: the button says when the person starts and stops, not Google.
         return ($mode === 'ptt' ? ['realtimeInputConfig' => ['automaticActivityDetection' => ['disabled' => true]]] : []) + ['model' => "models/$model",
             'generationConfig' => ['responseModalities' => ['AUDIO'], 'speechConfig' => ['languageCode' => 'en-GB', 'voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => (string) config('ra_agent_pro.voice_name')]]]],
             'systemInstruction' => ['parts' => [['text' => "You are Eva, the AI voice assistant inside Repair Access POS, a till and repair system for UK phone repair shops. Speak in short sentences, one or two at a time. Your English is warm, clear British English.\n"
-                ."Reply in the language the person is speaking. If they change language, change with them from that answer on; if they mix two, such as Urdu and English, you may mix them the same way. Use everyday spoken words. An accent, a name or a single foreign word is not a change of language; if you can't tell, use English.\nPage and button names stay in English, exactly as listed, in what you say and in show_page. The sayings in the guide are in English as examples: say the same thing in the person's language. Every rule below holds in every language.\n"
-                ."If asked, say plainly that you are an AI.\nYou cannot see the shop's records and you cannot change anything. Never invent figures, prices or page names.\n"
+                ."Reply in the language the person is speaking. If they change language, change with them from that answer on; if they mix two, such as Urdu and English, you may mix them the same way. Use everyday spoken words. An accent, a name or a single foreign word is not a change of language; if you can't tell, use English.\nPage and button names stay in English, exactly as listed, in what you say and in your tools. The sayings in the guide are in English as examples: say the same thing in the person's language. Every rule below holds in every language.\n"
+                ."If asked, say plainly that you are an AI.\n".($hands ? 'You work the POS for the person with your tools. You cannot see the shop\'s records.' : "You cannot see the shop's records and you cannot change anything.")." Never invent figures, prices or page names.\n"
                 ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training\n\n# Page list: every page this person can open today\n$pages."]]],
-            'tools' => [['functionDeclarations' => [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
+            'tools' => [['functionDeclarations' => $hands ? EvaHands::tools() : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
                     'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]]],
             'inputAudioTranscription' => (object) [], 'outputAudioTranscription' => (object) []];

@@ -160,13 +160,32 @@ function buttons() {
   $('.rc-mins').textContent = left.live.seconds < 20 ? 'used up' : mins(left.live.seconds) + ' min'; callBtn.classList.toggle('gone', left.live.seconds < 20); mic.classList.toggle('gone', left.ptt.seconds < 20);
   $('.rc-pmins').textContent = left.ptt.seconds < 20 ? 'used up' : mins(left.ptt.seconds) + ' min';
 }
-let from = 0;
+let from = 0, work = null;
+/* The POS page Eva is working on, beside the chat. Yes only counts as a real tap by the person. */
+function panel(set, pages) {
+  const frame = el('iframe', null, {title: 'POS page Eva is working on'}), title = el('b'), note = el('p.rc-wnote', null, {hidden: true}), ask = el('div.rc-ask', null, {hidden: true});
+  const go = el('button.rc-soft', 'Carry on here', {onclick() { const a = work.hands.address(); if (a) location.href = a; }}), close = el('button.rc-soft', 'Close', {onclick() { show(false); }});
+  const box = el('section.rc-work', [el('header', [title, go, close]), note, frame, ask], {hidden: true}); box.setAttribute('aria-label', 'POS page'); document.body.append(box);
+  const show = on => { box.hidden = !on; document.body.classList.toggle('rc-working', on); if (!on) { eva.stop(); frame.src = 'about:blank'; work = null; box.remove(); } };
+  const says = t => { note.textContent = t; note.hidden = !t; };
+  const real = (b, run) => { const at = performance.now(); b.onclick = e => { if (e.isTrusted && performance.now() - at > 400) run(); }; return b; };
+  const card = h => {
+    ask.hidden = !h; if (!h) return ask.replaceChildren(); says('');
+    ask.setAttribute('role', 'alertdialog'); ask.setAttribute('aria-label', h.what); ask.classList.toggle('gone', h.gone);
+    ask.replaceChildren(...[el('small', h.page), el('b', h.what + '?'), h.ask ? el('p', h.ask) : null, h.facts.length ? el('dl', h.facts.flatMap(([k, v]) => [el('dt', k), el('dd', v, {dir: 'auto'})])) : null, h.gone && !h.ask ? el('p', 'Check this one. It may not be possible to undo it.') : null,
+      el('div', [real(el('button.rc-main', 'Yes'), () => h.yes()), real(el('button.rc-soft', 'No'), () => h.no())])].filter(Boolean));
+  };
+  const hands = RaEvaHands({frame, pages, el, csrf: B.csrf, ...set, on: {show, title: t => { title.textContent = t; says(''); }, card, note: says, link(l, u) { log.append(el('li.rc-agent', [el('div.rc-body', link('rc-main', l, u, {target: '_blank', rel: 'noopener'}))])); bottom(); },
+    print(run) { ask.hidden = false; ask.classList.remove('gone'); ask.replaceChildren(el('b', 'Print this?'), el('div', [real(el('button.rc-main', 'Print'), () => { card(null); run(); }), real(el('button.rc-soft', 'No'), () => card(null))])); }}});
+  return {hands, show};
+}
 const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   state(t, talk) { root.querySelectorAll('.rc-say').forEach(x => x.textContent = t); bar.classList.toggle('talk', !!talk); },
   clock(s) { $('.rc-time').textContent = clock(s); $('.rc-left').textContent = Math.max(0, mins(from - s)) + ' min left'; },
   words(who, t) { if (!t) return; if (!spoken || spoken.who !== who) { const p = el('p' + (who === 'me' ? '.rc-bub' : ''), null, {dir: 'auto'}); log.append(el('li.rc-' + who, who === 'me' ? p : [el('span.rc-face', [icon('chat')]), el('div.rc-body', p)])); spoken = {who, p}; state(); } spoken.p.textContent += t; bottom(); },
   turn() { spoken = null; },
   page(label, url) { spoken = null; log.append(el('li.rc-agent', [el('span.rc-face', [icon('chat')]), el('div.rc-body', link('rc-main', label, url, {target: '_blank', rel: 'noopener'}))])); state(); bottom(); },
+  hands(set, pages, tell) { work = work || panel(set, pages); work.hands.start(tell); return work.hands; },
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },
   ended({kind, why, mode}) {
     root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null;
@@ -206,7 +225,7 @@ if (full) {
   try { sessionStorage.setItem('ra-classic', location.pathname + location.search); } catch (e) {}
   const btn = document.querySelector('.rc-round'), n = btn.querySelector('i'); let timer = 0;
   const show = on => { root.hidden = !on; btn.setAttribute('aria-expanded', on); clearInterval(timer); if (on) { n.hidden = true; if (!chat && kept()) open(kept()); refresh(); timer = setInterval(() => document.hidden || refresh(), 8000); bottom(); size(); box.focus(); } else { eva && eva.stop(); btn.focus(); } };
-  btn.onclick = () => show(root.hidden); $('.rc-x').onclick = () => show(false); root.addEventListener('keydown', e => e.key === 'Escape' && show(false));
+  btn.onclick = () => show(root.hidden); $('.rc-x').onclick = () => { work && work.show(false); show(false); }; root.addEventListener('keydown', e => e.key === 'Escape' && show(false));
   $('.rc-expand').onclick = () => { location.href = B.url + (chat ? '?chat=' + chat : ''); };
   const look = async () => { if (document.hidden || !root.hidden) return; try { const j = await api('/state'), c = j.chats.find(x => x.unread); n.hidden = !c; if (c) { n.textContent = c.unread; open(c.id); } } catch (e) {} };
   setTimeout(look, 3000); setInterval(look, 60000);

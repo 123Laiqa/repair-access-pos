@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Services\AgentPro;
+
+use App\Services\AgentChat\RaAgentChat;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Eva works the POS during a call (owner, 25 Dec 2026): she opens pages, fills them in and presses buttons inside the
+ * person's own sign-in, so every role, branch and feature rule applies as if they had clicked. The browser part
+ * (public/js/ra-eva-hands.js) holds anything that saves until the person taps Yes, except the routine list in
+ * config/ra_eva_hands.php. Google hears page, field and button names from our own screens, never the shop's records.
+ */
+final class EvaHands
+{
+    public static function on(object $u): bool
+    {
+        return RaAgentChat::for($u) && EvaVoice::on((int) $u->ra_shop_id)
+            && in_array((int) $u->ra_shop_id, array_map('intval', array_filter(explode(',', (string) config('ra_eva_hands.shops')))), true);
+    }
+
+    /** What the browser needs: the address of the name check and the two lists. */
+    public static function browser(): array
+    {
+        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'handsOff' => config('ra_eva_hands.person_only')];
+    }
+
+    /** Of these texts, the ones written in our own screens. Anything else could be a customer, a product or a note, so it is held back. */
+    public static function known(array $texts): array
+    {
+        $ours = Cache::remember('eva-hands-names:2', 3600, fn () => self::names());
+        return array_values(array_filter($texts, fn ($t) => isset($ours[self::key($t)])));
+    }
+
+    private static function key(string $t): string
+    {
+        return trim(mb_strtolower((string) preg_replace('/[^\p{L}\p{N}£%]+/u', ' ', html_entity_decode($t, ENT_QUOTES | ENT_HTML5))));
+    }
+
+    /** Every fixed text in the POS screens and their messages. */
+    private static function names(): array
+    {
+        $out = [];
+        $dirs = [resource_path('views/ra') => true, app_path('Http/Controllers') => false, app_path('Services') => false, config_path() => false];
+        foreach ($dirs as $dir => $view) foreach (\Illuminate\Support\Facades\File::allFiles($dir) as $f) {
+            if ($f->getExtension() !== 'php' || $f->getSize() > 600000) continue;
+            $s = (string) $f->getContents();
+            preg_match_all("/'((?:[^'\\\\\n]|\\\\.){2,80})'|\"([^\"\\\\\n\$<>]{2,80})\"/", $s, $q);
+            $all = array_merge(array_map('stripslashes', $q[1]), $q[2]);
+            if ($view) {
+                preg_match_all('/(?<=>)[^<>{}@]{2,90}(?=[<{@])/', (string) preg_replace('/\s+/', ' ', $s), $m);
+                $all = array_merge($all, $m[0]);
+            }
+            foreach ($all as $t) if (preg_match('/\p{L}{2}/u', $t) && !str_contains($t, '@') && ($k = self::key($t)) !== '') $out[$k] = 1;
+        }
+        return $out;
+    }
+
+    /** Her instructions for a call where she can work the POS. */
+    public static function guide(): string
+    {
+        return trim((string) file_get_contents(resource_path('eva/hands.md')));
+    }
+
+    public static function tools(): array
+    {
+        $s = fn (string $d) => ['type' => 'STRING', 'description' => $d];
+        $f = fn (string $n, string $d, array $p = [], array $need = []) => ['name' => $n, 'behavior' => 'BLOCKING', 'description' => $d] + ($p ? ['parameters' => ['type' => 'OBJECT', 'properties' => $p] + ($need ? ['required' => $need] : [])] : []);
+        return [
+            $f('open_page', 'Opens a POS page on the person\'s screen and tells you its fields and buttons.', ['page' => $s('The page name, exactly as in the page list.'), 'search' => $s('Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.')], ['page']),
+            $f('look', 'Tells you the fields, buttons and messages on the page that is open now.'),
+            $f('fill', 'Fills in fields on the open page. Send all the fields you know in one go. It does not save.', ['fields' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['field' => $s('The field name exactly as look gave it.'), 'value' => $s('What to put in, as the person said it. A date is YYYY-MM-DD, a time is HH:MM, a tick box is yes or no.')], 'required' => ['field', 'value']]], 'near' => $s('Only when the same field is on many rows: words the person said that are on the right row.')], ['fields']),
+            $f('press', 'Presses a button, tab, link or search result on the open page. If it saves something, a Yes card appears on their screen first.', ['button' => $s('The button name as look gave it, or the words the person said for something on the screen, such as a customer or product name.'), 'near' => $s('Only when the same button is on many rows: words the person said that are on the right row.'), 'number' => ['type' => 'INTEGER', 'description' => 'The number the person chose, after you were told that things are numbered on the screen.']]),
+        ];
+    }
+}
