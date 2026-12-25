@@ -1507,3 +1507,10 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Tests: `RaMarketingChannelsTest` 6 on SQLite and MariaDB, against faked Google replies; browser at 1440 and 390 with sample figures. Not yet tried on a real Google account.
 - Migration `2026_12_26_030000_create_ra_marketing_places`, additive. Rollback: `RA_MARKETING_SCREENS_SHOPS=0`.
 - 25 Dec: old-website price check released switched off (PR 347).
+
+## Old website check, first real read (25 Dec 2026)
+
+- First real website read by the live server, for Phone Labs, with the read-only action `sitecopycheck`: 328 pages and 761 prices in about 100 seconds. A before and after check showed no POS price changed. Results are with the owner, not in this repo.
+- Found and fixed: prices shown as cards were not read; "Charging Doc" and "Charging Port", "A 55" and "A55", "Flip 4" and "Z Flip 4" now match; a price that exists only on the old website is compared with the same brand's other models; "Total Price" boxes are left out; up to 400 pages are opened.
+- Not readable: prices that appear only after a customer picks options (devices for sale there), because the reader never presses anything.
+- Tests: `RaSiteCopyTest` 7. Switch `RA_SITE_COPY_SHOPS` stays 0. Marketing channel pages released in PR 348 for the test shop only.
