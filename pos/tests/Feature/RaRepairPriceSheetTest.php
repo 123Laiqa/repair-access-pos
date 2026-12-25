@@ -106,6 +106,16 @@ class RaRepairPriceSheetTest extends TestCase
         $this->assertNull($this->row('iPhone 16', 'Screen'));
     }
 
+    public function test_a_repair_not_on_the_list_gets_an_empty_row_and_is_kept_once_it_has_a_price(): void
+    {
+        $at = '/pos/grids/repairs?q=iPhone+16&add[]=Rear+camera+replacement&add[]=screen&add[]=%3Cb%3E&add[][x]=1';
+        $h = $this->actingAs($this->owner)->get($at)->assertOk()->assertSee('Your price, iPhone 16, Rear camera replacement')->assertDontSee('<b>"', false)->getContent();
+        $this->assertSame(1, preg_match_all('/aria-label="Your price, iPhone 16, screen"/i', $h)); // already there: not added twice
+        $this->assertNull($this->row('iPhone 16', 'Rear camera replacement'));
+        $this->price('iPhone 16', 'Rear camera replacement', '80')->assertOk();
+        $this->assertSame(8000, $this->row('iPhone 16', 'Rear camera replacement')['price']);
+    }
+
     public function test_market_prices_show_and_fill_only_empty_prices_after_counting(): void
     {
         $this->market('iphone 17 pro max', 'screen', 22000, 25000, 29000);

@@ -68,7 +68,7 @@ const CARDS = {
       el('button.rc-soft', 'Change it', {onclick() { form.hidden = !form.hidden; }}), el('button.rc-soft', 'Download', {onclick: save})]), form, note]);
   },
   video: d => el('div', [el('div.rc-vids', d.templates.map(t => link('rc-vid', [el('img', null, {src: t.image, alt: '', loading: 'lazy'}), el('span', t.name)], d.url + '?template=' + encodeURIComponent(t.key)))), el('p.rc-tiny', 'Film it now or use a clip you have. You choose on the next page.')]),
-  facebook: d => el('div.rc-card', [el('div.rc-get', [el('span.rc-fb', 'f'), el('span', [el('b', d.connected || 'Facebook'), el('small', d.connected ? 'Connected' : d.connect ? 'Not connected' : 'Not open yet')]), d.connect && !d.connected ? link('rc-main', 'Connect', d.connect + '?chat=' + chat) : null]),
+  facebook: d => el('div.rc-card', [el('div.rc-get', [el('span.rc-fb', 'f'), el('span', [el('b', d.connected || 'Facebook'), el('small', d.connected ? 'Connected' : d.connect ? 'Not connected' : 'Not open yet')]), d.connect && !d.connected ? link('rc-main', 'Connect', d.connect + '?chat=' + chat, {target: '_self'}) : null]),
     d.connected ? null : d.connect ? el('ol', ['Sign in to Facebook', "Choose your shop's page", 'Come back here, and I will check it'].map(x => el('li', x))) : el('p.rc-tiny', 'Connecting Facebook is not open on this POS yet. You can still download your banners and videos and post them yourself.'), d.page ? link('rc-link', 'Open the Marketing page', d.page) : null]),
   action(d, m) {
     const c = d.card, act = (text, cls, what) => { const b = el('button.' + cls, text, {onclick: () => tap(b, async () => { Object.assign(d, await api('/cards/' + c.id, {answer: what})); put(m); })}); return b; };
@@ -161,12 +161,12 @@ function buttons() {
   $('.rc-pmins').textContent = left.ptt.seconds < 20 ? 'used up' : mins(left.ptt.seconds) + ' min';
 }
 let from = 0, work = null;
-/* The POS page Eva is working on, beside the chat. Yes only counts as a real tap by the person. */
-function panel(set, pages) {
-  const frame = el('iframe', null, {title: 'POS page Eva is working on'}), title = el('b'), note = el('p.rc-wnote', null, {hidden: true}), ask = el('div.rc-ask', null, {hidden: true});
-  const go = el('button.rc-soft', 'Carry on here', {onclick() { const a = work.hands.address(); if (a) location.href = a; }}), close = el('button.rc-soft', 'Close', {onclick() { show(false); }});
-  const box = el('section.rc-work', [el('header', [title, go, close]), note, frame, ask], {hidden: true}); box.setAttribute('aria-label', 'POS page'); document.body.append(box);
-  const show = on => { box.hidden = !on; document.body.classList.toggle('rc-working', on); if (!on) { eva.stop(); frame.src = 'about:blank'; work = null; box.remove(); } };
+/* A POS page beside the chat: one the person opened in AI view, or the one Eva is working on. Yes only counts as a real tap by the person. */
+function panel(first) {
+  const frame = el('iframe', null, {title: 'POS page beside the chat'}), title = el('b'), note = el('p.rc-wnote', null, {hidden: true}), ask = el('div.rc-ask', null, {hidden: true});
+  const go = el('button.rc-soft', 'Carry on here', {onclick() { const a = work.address(); if (a) location.href = a; }, hidden: full}), close = el('button.rc-soft', 'Close', {onclick() { show(false); }});
+  const box = el('section.rc-work', [el('header', [title, go, close]), note, frame, ask], {hidden: true}); box.setAttribute('aria-label', 'POS page'); if (first) frame.src = first; box.hidden = !first; document.body.append(box); document.body.classList.toggle('rc-working', !!first);
+  const show = on => { box.hidden = !on; document.body.classList.toggle('rc-working', on); if (!on) { eva && eva.stop(); work = null; box.remove(); shown(''); } };
   const says = t => { note.textContent = t; note.hidden = !t; };
   const real = (b, run) => { const at = performance.now(); b.onclick = e => { if (e.isTrusted && performance.now() - at > 400) run(); }; return b; };
   const card = h => {
@@ -175,17 +175,39 @@ function panel(set, pages) {
     ask.replaceChildren(...[el('small', h.page), el('b', h.what + '?'), h.ask ? el('p', h.ask) : null, h.facts.length ? el('dl', h.facts.flatMap(([k, v]) => [el('dt', k), el('dd', v, {dir: 'auto'})])) : null, h.gone && !h.ask ? el('p', 'Check this one. It may not be possible to undo it.') : null,
       el('div', [real(el('button.rc-main', 'Yes'), () => h.yes()), real(el('button.rc-soft', 'No'), () => h.no())])].filter(Boolean));
   };
-  const hands = RaEvaHands({frame, pages, el, csrf: B.csrf, ...set, on: {show, title: t => { title.textContent = t; says(''); }, card, note: says, link(l, u) { log.append(el('li.rc-agent', [el('div.rc-body', link('rc-main', l, u, {target: '_blank', rel: 'noopener'}))])); bottom(); },
+  const address = () => { try { const l = frame.contentWindow.location; return l.origin === location.origin ? l.pathname + l.search : null; } catch (e) { return null; } }; let was = first;
+  frame.addEventListener('load', () => {
+    try { if (frame.contentWindow.location.href === 'about:blank') return; } catch (e) {}
+    const a = address(), d = a && frame.contentDocument;
+    if (!a) { title.textContent = 'POS page'; says(''); note.replaceChildren('This page can\'t open beside the chat. ', el('button.rc-soft', 'Open it on its own', {onclick() { location.href = was; }})); note.hidden = false; return; }
+    if (!isPage(a)) { location.href = a; return; } // the sign-in page, or the chat itself
+    was = a; says(''); const h = d.querySelector('main h1') || d.querySelector('h1'); title.textContent = (h && h.textContent.trim()) || d.title; shown(a); bottom();
+    d.addEventListener('click', e => { const l = e.target.closest && e.target.closest('a[href]'); if (l && /^https?:/.test(l.href) && new URL(l.href).origin !== location.origin && !l.target) { l.target = '_blank'; l.rel = 'noopener'; } }, true);
+  });
+  const go_ = u => { frame.contentWindow.location.href = u; };
+  const attach = (set, pages) => RaEvaHands({frame, pages, el, csrf: B.csrf, ...set, on: {show, title: t => { title.textContent = t; says(''); }, card, note: says, link(l, u) { log.append(el('li.rc-agent', [el('div.rc-body', link('rc-main', l, u, {target: '_blank', rel: 'noopener'}))])); bottom(); },
     print(run) { ask.hidden = false; ask.classList.remove('gone'); ask.replaceChildren(el('b', 'Print this?'), el('div', [real(el('button.rc-main', 'Print'), () => { card(null); run(); }), real(el('button.rc-soft', 'No'), () => card(null))])); }}});
-  return {hands, show};
+  return {hands: null, attach, show, address, go: go_};
 }
+/* In AI view every POS page opens beside the chat. Only the Classic view button leaves it. */
+const isPage = a => /^\/(pos|account|support)(\/|\?|$)/.test(a) && !/^\/pos\/agent(\/|\?|$)/.test(a);
+function shown(a) {
+  if (!full) return; const u = new URL(location.href); a ? u.searchParams.set('page', a) : u.searchParams.delete('page'); if (u.href !== location.href) history.replaceState(history.state, '', u);
+  document.querySelectorAll('.ap-side nav a').forEach(l => { const on = a && new URL(l.href).pathname === a.split('?')[0]; on ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current'); });
+}
+function beside(a) { document.body.classList.remove('ap-open'); if (work) work.go(a); else work = panel(a); }
+if (full) document.addEventListener('click', e => {
+  const l = e.target.closest('a[href]'); if (!l || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || l.target || l.hasAttribute('download')) return;
+  const u = new URL(l.href), a = u.pathname + u.search; if (u.origin !== location.origin || !isPage(a)) return;
+  e.preventDefault(); beside(a);
+});
 const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   state(t, talk) { root.querySelectorAll('.rc-say').forEach(x => x.textContent = t); bar.classList.toggle('talk', !!talk); },
   clock(s) { $('.rc-time').textContent = clock(s); $('.rc-left').textContent = Math.max(0, mins(from - s)) + ' min left'; },
   words(who, t) { if (!t) return; if (!spoken || spoken.who !== who) { const p = el('p' + (who === 'me' ? '.rc-bub' : ''), null, {dir: 'auto'}); log.append(el('li.rc-' + who, who === 'me' ? p : [el('span.rc-face', [icon('chat')]), el('div.rc-body', p)])); spoken = {who, p}; state(); } spoken.p.textContent += t; bottom(); },
   turn() { spoken = null; },
-  page(label, url) { spoken = null; log.append(el('li.rc-agent', [el('span.rc-face', [icon('chat')]), el('div.rc-body', link('rc-main', label, url, {target: '_blank', rel: 'noopener'}))])); state(); bottom(); },
-  hands(set, pages, tell) { work = work || panel(set, pages); work.hands.start(tell); return work.hands; },
+  page(label, url) { spoken = null; log.append(el('li.rc-agent', [el('span.rc-face', [icon('chat')]), el('div.rc-body', link('rc-main', label, url, full ? {} : {target: '_blank', rel: 'noopener'}))])); state(); bottom(); },
+  hands(set, pages, tell) { work = work || panel(); work.hands = work.hands || work.attach(set, pages); work.hands.start(tell); return work.hands; },
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },
   ended({kind, why, mode}) {
     root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null;
@@ -214,12 +236,13 @@ $('.rc-add').onclick = () => fileIn.click(); fileIn.onchange = () => fileIn.file
 root.addEventListener('dragover', e => e.preventDefault()); root.addEventListener('drop', e => { e.preventDefault(); e.dataTransfer.files[0] && attach(e.dataTransfer.files[0]); });
 $('.rc-grid').onclick = () => send('Show me all the pages');
 // Classic view goes back to the page the person was last on.
-function leave(url) { let to = url; try { const s = sessionStorage.getItem('ra-classic'); if (url === B.home && s && /^\/pos(\/|\?|$)/.test(s) && !s.startsWith(B.url)) to = s; } catch (e) {} location.href = to; }
+function leave(url) { let to = url; const a = work && work.address(); if (a && isPage(a)) return void (location.href = a); try { const s = sessionStorage.getItem('ra-classic'); if (url === B.home && s && /^\/pos(\/|\?|$)/.test(s) && !s.startsWith(B.url)) to = s; } catch (e) {} location.href = to; }
 document.querySelectorAll('.ra-views').forEach(f => f.addEventListener('submit', async e => { const v = e.submitter && e.submitter.value; if (!full || v !== 'classic') return; e.preventDefault(); try { await fetch(f.action, {method: 'POST', credentials: 'same-origin', redirect: 'manual', headers: {'X-CSRF-TOKEN': B.csrf, 'Content-Type': 'application/json', Accept: 'application/json'}, body: '{"view":"classic"}'}); } catch (x) {} leave(B.home); }));
 const kept = () => { try { return +sessionStorage.getItem(KEY) || null; } catch (e) { return null; } };
 buttons(); size(); state();
 if (full) {
   document.querySelectorAll('.rc-new').forEach(b => b.onclick = () => { open(null); document.body.classList.remove('ap-open'); box.focus(); });
+  const at = new URLSearchParams(location.search).get('page'); if (at && isPage(at)) beside(at);
   const c = B.open; chats(B.chats); if (c) { open(c); chats(B.chats); refresh(); } setInterval(() => document.hidden || refresh(), 8000);
 } else {
   try { sessionStorage.setItem('ra-classic', location.pathname + location.search); } catch (e) {}
