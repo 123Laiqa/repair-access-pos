@@ -43,4 +43,10 @@ interface GoogleAdsClient
 
     /** Daily totals for the connected account. @return list<array{day:string, impressions:int, clicks:int, cost_micros:int, conversions:float, currency:string}> */
     public function daily(object $connection, string $from, string $to): array;
+
+    /** Clicks by hour ("MONDAY:9"), device, kind and town. A part Google won't give is null. */
+    public function detail(object $connection, string $from, string $to): array;
+
+    /** Calls counted by Google since a day. @return list<array{id:string, at:\Carbon\CarbonImmutable, seconds:int}> */
+    public function calls(object $connection, string $from): array;
 }

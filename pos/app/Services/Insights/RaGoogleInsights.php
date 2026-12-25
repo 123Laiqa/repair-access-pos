@@ -165,6 +165,27 @@ final class RaGoogleInsights
             });
     }
 
+    /** Searches for any days, with the place each came up and the same number of days before. Null when Search Console isn't connected. */
+    public function searches(int $shop, string $from, string $to): ?array
+    {
+        $c = self::connection($shop); if (!$c || !$c->sc_site) return null;
+        $days = CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($to)) + 1; $b = [CarbonImmutable::parse($from)->subDays($days)->toDateString(), CarbonImmutable::parse($from)->subDay()->toDateString()];
+        if ($c->provider === 'fake') return ['sample' => true, 'clicks' => 371, 'impressions' => 6230, 'position' => 14.0, 'days' => [], 'countries' => ['GBR' => 389, 'IRL' => 6], 'queries' => [['phone repair sampleton', 4.0, 7.0, 96], ['ps5 repair sampleton', 21.0, null, 6]]];
+        return Cache::remember($this->cacheKey($shop, "searches$from$to".$c->sc_site), now()->addHours(3), function () use ($c, $from, $to, $b) {
+            $token = $this->accessToken($c); $url = 'https://www.googleapis.com/webmasters/v3/sites/'.rawurlencode($c->sc_site).'/searchAnalytics/query';
+            $ask = function (string $a, string $z, array $dim, int $n) use ($token, $url) {
+                $r = Http::withToken($token)->acceptJson()->timeout(20)->post($url, ['startDate' => $a, 'endDate' => $z, 'rowLimit' => $n] + ($dim ? ['dimensions' => $dim] : []));
+                if (!$r->successful()) throw new RuntimeException('Search Console said '.$r->status().'.');
+                return (array) $r->json('rows');
+            };
+            $t = $ask($from, $to, [], 1)[0] ?? []; $before = [];
+            foreach ($ask($b[0], $b[1], ['query'], 250) as $r) $before[$r['keys'][0] ?? ''] = round((float) $r['position'], 1);
+            return ['sample' => false, 'clicks' => (int) ($t['clicks'] ?? 0), 'impressions' => (int) ($t['impressions'] ?? 0), 'position' => isset($t['position']) ? round((float) $t['position'], 1) : null,
+                'days' => collect($ask($from, $to, ['date'], 400))->mapWithKeys(fn ($r) => [$r['keys'][0] => (int) $r['clicks']])->all(), 'countries' => collect($ask($from, $to, ['country'], 5))->mapWithKeys(fn ($r) => [strtoupper($r['keys'][0]) => (int) $r['clicks']])->all(),
+                'queries' => array_map(fn ($r) => [mb_substr((string) $r['keys'][0], 0, 80), round((float) $r['position'], 1), $before[$r['keys'][0]] ?? null, (int) $r['clicks']], $ask($from, $to, ['query'], 8))];
+        });
+    }
+
     private function sample(string $range): array
     {
         $m = ['today' => 1, 'yesterday' => 1, 'week' => 5, 'last_month' => 28][$range];

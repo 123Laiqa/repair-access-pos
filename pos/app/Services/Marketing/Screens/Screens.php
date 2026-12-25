@@ -49,19 +49,13 @@ final class Screens
     }
 
     /** Channels whose own page exists; the rest open the page the POS already has for them. */
-    public const BUILT = ['listings'];
+    public const BUILT = ['google_ads', 'bing_ads', 'google_profile', 'seo', 'facebook', 'instagram', 'tiktok', 'snapchat', 'whatsapp', 'email', 'listings'];
 
     /** Where "Open" goes for a channel, when this shop can open it. */
     public static function link(User $u, string $k): ?string
     {
         if (in_array($k, self::BUILT, true)) return route('ra.marketing.screens.channel', $k, false);
-        $name = ['google_ads' => 'ra.marketing.campaigns', 'google_profile' => 'ra.seo.google', 'seo' => 'ra.seo.insights', 'facebook' => 'ra.marketing.posts', 'instagram' => 'ra.marketing.posts', 'tiktok' => 'ra.marketing.posts',
-            'whatsapp' => 'ra.whatsapp.promos', 'email' => 'ra.newsletter.index', 'listings' => 'ra.seo.listings'][$k] ?? null;
-        if (!$name || !Route::has($name) || (in_array($name, ['ra.marketing.campaigns', 'ra.newsletter.index'], true) && $u->ra_role !== 'owner')) return null;
-        if ($name === 'ra.marketing.posts' && !RaMarketing::socialOn()) return null;
-        if ($name === 'ra.marketing.campaigns' && !\App\Services\Marketing\RaAdsCampaigns::on()) return null;
-        $url = route($name, [], false); $f = RaRetailFeatureMap::key($url);
-        return $f === null || RaShopFeatures::allows((int) $u->ra_shop_id, $f) ? $url : null;
+        return null;
     }
 
     // ---- How each channel stands ----

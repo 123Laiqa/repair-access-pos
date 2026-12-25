@@ -94,6 +94,38 @@ final class GoogleAdsApiClient implements GoogleAdsClient
         return array_values($out);
     }
 
+    public function detail(object $connection, string $from, string $to): array
+    {
+        abort_unless(preg_match('/^\d{10}$/D', (string) $connection->account_id) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $from) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $to), 422);
+        $when = " WHERE segments.date BETWEEN '$from' AND '$to'";
+        // Each question is asked on its own: when Google won't answer one, that part stays null and the rest still shows.
+        $ask = function (string $q) use ($connection) { try { return $this->search($connection, $q); } catch (RuntimeException) { return null; } };
+        $add = function (?array $rows, callable $key) { if ($rows === null) return null; $out = []; foreach ($rows as $r) if (($k = $key($r)) !== null) $out[$k] = ($out[$k] ?? 0) + (int) ($r['metrics']['clicks'] ?? 0); arsort($out); return $out; };
+        $out = ['hours' => $add($ask('SELECT segments.day_of_week, segments.hour, metrics.clicks FROM campaign'.$when), fn ($r) => ($r['segments']['dayOfWeek'] ?? '').':'.(int) ($r['segments']['hour'] ?? 0)),
+            'devices' => $add($ask('SELECT segments.device, metrics.clicks FROM campaign'.$when), fn ($r) => (string) ($r['segments']['device'] ?? 'OTHER')),
+            'types' => $add($ask('SELECT segments.click_type, metrics.clicks FROM campaign'.$when), fn ($r) => (string) ($r['segments']['clickType'] ?? 'OTHER')),
+            'towns' => $add($ask('SELECT segments.geo_target_city, metrics.clicks FROM user_location_view'.$when), fn ($r) => (string) ($r['segments']['geoTargetCity'] ?? ''))];
+        if ($out['towns']) {
+            $ids = array_slice(array_filter(array_keys($out['towns']), fn ($n) => preg_match('/^geoTargetConstants\/\d+$/D', $n)), 0, 50); $names = [];
+            foreach ($ids ? (array) $ask("SELECT geo_target_constant.resource_name, geo_target_constant.name FROM geo_target_constant WHERE geo_target_constant.resource_name IN ('".implode("', '", $ids)."')") : [] as $r) $names[$r['geoTargetConstant']['resourceName'] ?? ''] = (string) ($r['geoTargetConstant']['name'] ?? '');
+            $towns = []; foreach ($out['towns'] as $id => $n) { $k = $names[$id] ?? 'Other places'; $towns[$k] = ($towns[$k] ?? 0) + $n; }
+            arsort($towns); $out['towns'] = $names ? $towns : null;
+        }
+        return $out;
+    }
+
+    public function calls(object $connection, string $from): array
+    {
+        abort_unless(preg_match('/^\d{10}$/D', (string) $connection->account_id) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $from), 422);
+        $out = [];
+        foreach ($this->search($connection, "SELECT call_view.resource_name, call_view.start_call_date_time, call_view.call_duration_seconds, customer.time_zone FROM call_view WHERE call_view.start_call_date_time >= '$from 00:00:00'") as $r) {
+            $v = $r['callView'] ?? [];
+            try { $at = \Carbon\CarbonImmutable::parse((string) ($v['startCallDateTime'] ?? ''), $r['customer']['timeZone'] ?? 'Europe/London')->utc(); } catch (\Throwable) { continue; }
+            if (!empty($v['resourceName']) && !empty($v['startCallDateTime'])) $out[] = ['id' => (string) $v['resourceName'], 'at' => $at, 'seconds' => (int) ($v['callDurationSeconds'] ?? 0)];
+        }
+        return $out;
+    }
+
     public function account(object $connection): array
     {
         $c = $this->search($connection, 'SELECT customer.currency_code, customer.manager FROM customer LIMIT 1')[0]['customer'] ?? [];

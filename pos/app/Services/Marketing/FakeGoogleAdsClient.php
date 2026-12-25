@@ -26,6 +26,17 @@ final class FakeGoogleAdsClient implements GoogleAdsClient
         return [['name' => 'Test campaign', 'status' => 'ENABLED', 'budget_micros' => 5000000, 'clicks' => 40, 'cost_micros' => 31000000, 'calls' => 9]];
     }
 
+    public static ?array $detail = null;
+
+    public function detail(object $connection, string $from, string $to): array
+    {
+        return self::$detail ?? ['hours' => ['SATURDAY:12' => 11, 'MONDAY:10' => 6, 'FRIDAY:17' => 7], 'devices' => ['MOBILE' => 189, 'DESKTOP' => 33, 'TABLET' => 9], 'types' => ['URL_CLICKS' => 94, 'CALLS' => 96, 'GET_DIRECTIONS' => 41], 'towns' => ['Sampleton' => 92, 'Testford' => 38]];
+    }
+
+    public static array $calls = [];
+
+    public function calls(object $connection, string $from): array { return self::$calls; }
+
     /** Changes a test asked for: [check only?, operations]. */
     public static array $changes = [];
 

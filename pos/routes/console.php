@@ -357,6 +357,8 @@ if (config('ra_mobile_staff.enabled') && config('ra_mobile_staff.push')) {
 // Page help (RA_PAGE_HELP, off by default): a post the owner said Yes to goes out by itself within five minutes.
 if (config('ra_page_help.enabled') && config('ra_marketing.enabled')) {
     \Illuminate\Support\Facades\Schedule::command('ra:marketing-run')->everyFiveMinutes()->withoutOverlapping(10);
+    // Google Ads figures, once each morning. Reading only.
+    \Illuminate\Support\Facades\Schedule::command('ra:marketing-run --ads')->dailyAt('06:23')->timezone('Europe/London')->withoutOverlapping(30);
 }
 
 // WhatsApp offers (RA_WHATSAPP_PROMOS, off by default): sends offers the shop owner has approved, in small batches.
