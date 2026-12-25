@@ -42,6 +42,7 @@
 #   devicemarketpreview / devicemarketload  preview or load the approved buy and sell market prices, shown only; no shop's own price changes
 #   marketpreview / marketload  preview or load the approved repair market prices (Phone Labs and the test shop); no shop's own price changes
 #   devicesheetcheck read-only: conditions and price counts the buy and sell price sheet finds in each shop
+#   sitecopycheck   read-only: Phone Labs' old website against its POS prices; changes nothing on either side
 #   pricesheetcheck read-only: what the repair price sheet shows Phone Labs and the test shop (counts only)
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   ownergrants / ownergrantsapply  preview or give what the owner approved in ~/ra-release-control/owner-grants
@@ -600,6 +601,11 @@ marketpreview|marketload)
 devicesheetcheck)
   # Read-only: condition names and counts for each shop.
   "$PHP" "$ROOT/deploy/cpanel/device-sheet-check.php" "$L" 2>&1 | tail -150
+  ;;
+
+sitecopycheck)
+  # Read-only: Phone Labs' own old website against its POS prices (owner, 25 Dec 2026). Saves nothing on either side.
+  "$PHP" "$ROOT/deploy/cpanel/site-copy-check.php" "$L" "$ROOT/pos" 3 phonelabs.co.uk 2>&1 | tail -3000
   ;;
 
 pricesheetcheck)

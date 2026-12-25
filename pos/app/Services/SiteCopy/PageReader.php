@@ -66,6 +66,7 @@ final class PageReader
             if (count($links) < 500) $links[] = $h;
         }
         foreach ($x->query('//script|//style|//noscript') as $n) $n->parentNode?->removeChild($n);
+        foreach (self::cards($x) as $i) $items[] = $i;
         $text = self::clean($d->textContent, 200000);
         foreach (['delivery' => self::DELIVERY, 'payment' => self::PAYMENT] as $k => $words) foreach ($words as $w) if (preg_match('/(?<![\pL\d])'.preg_quote($w, '/').'(?![\pL\d])/iu', $text)) $details[$k][str_replace('&', 'and', ucfirst(strtolower($w))) === 'Click and collect' ? 'Click and collect' : $w] = true;
         return ['items' => self::keep($items), 'details' => $details, 'links' => $links];
@@ -139,6 +140,30 @@ final class PageReader
                 if ($plain && count($prices) > 1) continue; // can't tell which price is which
                 $text = implode(' ', array_filter(array_slice($r, 0, count($prices) === 1 && $plain ? $i : 1), fn ($c) => !$money($c)));
                 $out[] = ['name' => trim($text.($plain ? '' : ' '.$col)), 'price' => $p, 'sku' => '', 'group' => $title];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Price cards: one heading and one price in the same box, on a page whose own steps name the device (Device Type, Brand, Model). Without
+     * them a price could be anything, such as a price slider. A box with two headings or two prices is left out, and so is "3x £25" or "From £25".
+     */
+    private static function cards(\DOMXPath $x): array
+    {
+        $step = []; foreach ($x->query('//*[contains(concat(" ", normalize-space(@class), " "), " pl-step ")]') as $n) {
+            $v = fn ($c) => self::clean($x->query('.//*[contains(@class, "'.$c.'")]', $n)->item(0)?->textContent, 100); $step[mb_strtolower($v('__label'))] = $v('__meta');
+        }
+        $model = $step['model'] ?? ''; if ($model === '') return []; $brand = preg_replace('/\s+(\w|note)\s+series$/i', '', $step['brand'] ?? ''); $kind = $step['device type'] ?? '';
+        $device = str_contains(mb_strtolower($model), mb_strtolower($brand)) ? $model : trim("$brand $model"); $out = [];
+        foreach ($x->query('//h2|//h3|//h4|//h5') as $h) {
+            $title = self::clean($h->textContent, 120); if ($title === '' || str_contains($title, '£')) continue;
+            for ($box = $h->parentNode, $up = 0; $box instanceof \DOMElement && $up < 5; $box = $box->parentNode, $up++) {
+                if ($x->query('.//h2|.//h3|.//h4|.//h5', $box)->length > 1) break;
+                $prices = []; foreach ($x->query('.//text()[contains(., "£")][not(ancestor::del or ancestor::s)]', $box) as $t) if (preg_match('/^£\s?[\d,]+(\.\d{1,2})?$/u', self::clean($t->textContent))) $prices[self::pence(self::clean($t->textContent))] = true;
+                if (!$prices) continue;
+                if (count($prices) === 1 && ($p = array_key_first($prices))) $out[] = ['name' => trim("$device $title"), 'price' => $p, 'sku' => '', 'group' => $kind];
+                break;
             }
         }
         return $out;

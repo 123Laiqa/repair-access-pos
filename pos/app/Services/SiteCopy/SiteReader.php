@@ -29,6 +29,15 @@ final class SiteReader
         return $status;
     }
 
+    /** Reads a whole website into memory and saves nothing. For support's own check. */
+    public static function all(string $host, int $seconds): array
+    {
+        $s = self::begin(); $end = microtime(true) + $seconds;
+        while ($s['stage'] !== 'end' && microtime(true) < $end) self::one($host, $s);
+        $s['items'] = array_values($s['items']);
+        return $s;
+    }
+
     private static function one(string $host, array &$s): void
     {
         $full = fn () => $s['opened'] >= (int) config('ra_site_copy.max_pages') || count($s['items']) >= (int) config('ra_site_copy.max_items');

@@ -83,6 +83,9 @@ final class SiteCopy
             if (preg_match(self::REPAIR, $i['name'].' '.$i['group']) && !$isRepair) { $unsure++; continue; } // a repair for a model this shop does not have
             $new[] = (object) ['id' => 'new:'.md5($k."\0".$i['price']), 'kind' => $isRepair ? 'repair' : 'product', 'name' => $i['name'], 'web' => (int) $i['price'], 'sku' => $i['sku'], 'group' => $i['group'], 'device' => $isRepair ? $m[0]->id : null, 'repair' => $isRepair ? ucfirst(trim($m[1])) : null, 'odd' => null];
         }
+        // A repair only the old website has: compared with that website's own price for the same repair on other models.
+        $like = []; foreach ($new as $r) if ($r->kind === 'repair') $like[mb_strtolower($r->repair)][] = $r->web;
+        foreach ($new as $r) if ($r->kind === 'repair' && count($g = $like[mb_strtolower($r->repair)]) >= 4) { sort($g); $u = $g[intdiv(count($g), 2)]; if (max($r->web, $u) / min($r->web, $u) >= (float) config('ra_site_copy.odd_times')) $r->odd = 'This looks odd. Your old website usually charges about '.self::gbp($u).' for this.'; }
         $order = fn ($a, $b) => [$a->odd ? 0 : 1, $a->kind !== 'repair', RaBrandOrder::rank($a->brand)] <=> [$b->odd ? 0 : 1, $b->kind !== 'repair', RaBrandOrder::rank($b->brand)] ?: strnatcasecmp($a->name, $b->name);
         usort($diff, $order); usort($both, $order); usort($new, fn ($a, $b) => [$a->kind !== 'repair', mb_strtolower($a->name)] <=> [$b->kind !== 'repair', mb_strtolower($b->name)]);
         return ['same' => $same, 'diff' => $diff, 'both' => $both, 'only' => $new, 'sell' => $sell, 'unsure' => $unsure, 'pos' => count($pos)];

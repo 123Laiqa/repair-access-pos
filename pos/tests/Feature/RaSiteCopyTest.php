@@ -152,4 +152,20 @@ class RaSiteCopyTest extends TestCase
         $this->assertNull(SiteCopy::host($this->shop)); $this->post('/pos/website/old-website/read')->assertStatus(422);
         config(['ra_site_copy.shops' => '0']); $this->get('/pos/website/old-website')->assertNotFound(); $this->assertFalse(SiteCopy::on($this->shop));
     }
+
+    public function test_price_cards_are_read_only_where_the_page_names_the_device(): void
+    {
+        $step = fn ($l, $v) => "<div class=\"pl-step is-done\"><div class=\"pl-step__label\">$l</div><div class=\"pl-step__meta\">$v</div></div>";
+        $card = fn ($t, $p, $x = '') => "<a class=\"repair-card\" href=\"/x?price=1\"><h3>$t</h3><div>$x<span>£$p</span><br><div>3x £9.99</div></div></a>";
+        $pages = ['/' => '<a href="/buy">b</a>', '/buy' => '<div><h4>Choose Your Device</h4><p>MAX PRICE:</p><span>£12,000</span></div>'];
+        foreach (['iPhone 12' => '39.00', 'iPhone 13' => '35.00', 'iPhone 14' => '39.00', 'iPhone 14 Pro' => '39.00', 'iPhone 15' => '339.00'] as $m => $p) {
+            $u = '/repair/'.str_replace(' ', '-', strtolower($m)); $pages['/'] .= "<a href=\"$u\">$m</a>";
+            $pages[$u] = $step('Device Type', 'Repair My Phone').$step('Brand', 'Apple').$step('Model', $m).'<div class="grid">'.$card('Mobile Screen Repair', '80.00', '<del>£95.00</del>').$card('Charging Port', $p).'<div><h3>Two prices</h3><i>£5</i><i>£6</i></div></div>';
+        }
+        $this->website($pages); $s = json_decode($this->read()->state, true); $names = array_column($s['items'], 'price', 'name');
+        $this->assertCount(10, $names); $this->assertSame([8000, 33900], [$names['Apple iPhone 14 Mobile Screen Repair'], $names['Apple iPhone 15 Charging Port']]);
+        $c = SiteCopy::compare($this->shop, $s['items']); $this->assertSame(1, $c['same']); $this->assertCount(4, $c['diff']); $this->assertCount(5, $c['only']);
+        $odd = array_values(array_filter($c['only'], fn ($r) => $r->odd)); $this->assertCount(1, $odd); $this->assertSame([33900, 'This looks odd. Your old website usually charges about £39 for this.'], [$odd[0]->web, $odd[0]->odd]);
+        $this->get('/pos/website/old-website')->assertOk()->assertSee('Your old website usually charges about £39 for this.');
+    }
 }
