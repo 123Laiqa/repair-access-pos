@@ -157,7 +157,7 @@ final class PageReader
         $model = $step['model'] ?? ''; if ($model === '') return []; $brand = preg_replace('/\s+(\w|note)\s+series$/i', '', $step['brand'] ?? ''); $kind = $step['device type'] ?? '';
         $device = str_contains(mb_strtolower($model), mb_strtolower($brand)) ? $model : trim("$brand $model"); $out = [];
         foreach ($x->query('//h2|//h3|//h4|//h5') as $h) {
-            $title = self::clean($h->textContent, 120); if ($title === '' || str_contains($title, '£')) continue;
+            $title = self::clean($h->textContent, 120); if ($title === '' || str_contains($title, '£') || preg_match('/^total|summary|basket/i', $title)) continue;
             for ($box = $h->parentNode, $up = 0; $box instanceof \DOMElement && $up < 5; $box = $box->parentNode, $up++) {
                 if ($x->query('.//h2|.//h3|.//h4|.//h5', $box)->length > 1) break;
                 $prices = []; foreach ($x->query('.//text()[contains(., "£")][not(ancestor::del or ancestor::s)]', $box) as $t) if (preg_match('/^£\s?[\d,]+(\.\d{1,2})?$/u', self::clean($t->textContent))) $prices[self::pence(self::clean($t->textContent))] = true;
