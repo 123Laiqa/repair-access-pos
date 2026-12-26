@@ -29,3 +29,6 @@ error_log
 /pos/bootstrap/cache/*.php
 /pos/database/*.sqlite
 __pycache__/
+
+# Files the POS writes while it runs
+pos/storage/framework/cache/data/
