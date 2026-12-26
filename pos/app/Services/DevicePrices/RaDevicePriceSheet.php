@@ -3,7 +3,6 @@
 namespace App\Services\DevicePrices;
 
 use App\Services\DevicePricing\RaReferencePrices;
-use App\Services\Prices\RaPriceGrades;
 use App\Services\RaRetailRateSheet;
 use App\Services\RaTradeConditions;
 use App\Services\RepairPrices\RaRepairPriceSheet as Models;
@@ -45,13 +44,9 @@ final class RaDevicePriceSheet
 
     // ---------------------------------------------------------------- conditions
 
-    /**
-     * The five, in order: [key => ['id' => 0 when the shop has not used it yet, 'name', 'on', 'lines']].
-     * A shop on the one price page has two lists instead: its Sell conditions (s12), then its Buy grades (b34), each with its 'side'.
-     */
+    /** The five, in order: [key => ['id' => 0 when the shop has not used it yet, 'name', 'on', 'lines']]. */
     public static function conditions(int $shop): array
     {
-        if (RaPriceGrades::split($shop)) return array_map(fn ($c) => ['name' => $c['label']] + $c, RaPriceGrades::columns($shop));
         $all = DB::table('ra_trade_conditions')->where('ra_shop_id', $shop)->get();
         $mine = $all->whereNotNull('standard')->keyBy('standard');
         $byName = $all->whereNull('standard')->keyBy('name_key');
@@ -80,10 +75,6 @@ final class RaDevicePriceSheet
     private static function keysByName(array $conditions): array
     {
         $out = [];
-        if (isset(reset($conditions)['side'])) {
-            foreach ($conditions as $key => $c) if ($c['side'] === 'buy') $out[self::fold($c['name'])] = $out[self::fold(RaPriceGrades::plain($c['name']))] = $key;
-            return $out;
-        }
         foreach (config('ra_device_sheet.conditions') as $key => $c) foreach ([$c['name'], ...$c['also']] as $n) $out[self::fold($n)] = $key;
         foreach ($conditions as $key => $c) $out[self::fold($c['name'])] = $key;
         return $out;
@@ -94,8 +85,6 @@ final class RaDevicePriceSheet
     {
         $c = self::conditions($shop);
         $key = self::keysByName($c)[self::fold($name)] ?? null;
-        // Two lists: a Sell condition by this name comes first; the row it finds then takes only a Sell price.
-        foreach ($c as $k => $x) if (($x['side'] ?? '') === 'sell' && self::fold($x['name']) === self::fold($name)) { $key = $k; break; }
         return $key && $c[$key]['on'] ? $key : null;
     }
 
@@ -175,17 +164,12 @@ final class RaDevicePriceSheet
             $out = $out->concat(DB::table('ra_products as p')->join('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')
                 ->where('p.ra_shop_id', $shop)->where('d.channel', 'buy')->whereIn('d.device_id', $some)->where('p.is_active', true)
                 ->when(Schema::hasTable('ra_retail_junk'), fn ($w) => $w->whereNotIn('p.id', DB::table('ra_retail_junk')->where('ra_shop_id', $shop)->select('product_id')))
-                ->orderBy('p.id')->get(['p.id', 'p.price_pence', 'p.publish_website', 'd.device_id', 'd.storage_gb', 'd.condition', 'd.colour', ...(self::quotes() ? ['p.ask_quote'] : [])]));
+                ->orderBy('p.id')->get(['p.id', 'p.price_pence', 'd.device_id', 'd.storage_gb', 'd.condition', 'd.colour']));
         return $out->map(function ($p) use ($names) {
             [$p->id, $p->price, $p->size, $p->colour] = [(int) $p->id, (int) $p->price_pence, (int) $p->storage_gb, trim((string) $p->colour)];
             $p->key = $names[self::fold($p->condition)] ?? null;
             return $p;
         });
-    }
-
-    private static function quotes(): bool
-    {
-        return Schema::hasColumn('ra_products', 'ask_quote');
     }
 
     /** The price for all colours among one cell's products, or null. */
@@ -212,12 +196,11 @@ final class RaDevicePriceSheet
         $ids = $models->pluck('id')->all();
         if (!$ids) return [];
         $conditions = self::conditions($shop);
-        $keys = array_flip(array_filter(array_map(fn ($c) => ($c['side'] ?? 'sell') === 'sell' ? $c['id'] : 0, $conditions)));
-        $sell = []; $state = []; $sizes = []; $cells = []; $colours = [];
+        $keys = array_flip(array_filter(array_map(fn ($c) => $c['id'], $conditions)));
+        $sell = []; $sizes = []; $cells = []; $colours = [];
         foreach ($keys ? array_chunk($ids, 500) : [] as $some)
             foreach (DB::table('ra_sell_valuations')->where('ra_shop_id', $shop)->whereIn('device_id', $some)->whereIn('trade_condition_id', array_keys($keys))->whereNull('junked_at')->whereNull('condition_review')
-                ->whereNull('memory_gb')->where(fn ($w) => $w->whereNull('colour')->orWhere('colour', ''))->get(['device_id', 'storage_gb', 'trade_condition_id', 'offer_pence', 'publish_website', 'active', ...(self::quotes() ? ['ask_quote'] : [])]) as $v) {
-                $state[$v->device_id][(int) $v->storage_gb][$keys[$v->trade_condition_id]] = ['quote' => (bool) ($v->ask_quote ?? false), 'web' => $v->publish_website && $v->active];
+                ->whereNull('memory_gb')->where(fn ($w) => $w->whereNull('colour')->orWhere('colour', ''))->get(['device_id', 'storage_gb', 'trade_condition_id', 'offer_pence']) as $v) {
                 $sell[$v->device_id][(int) $v->storage_gb][$keys[$v->trade_condition_id]] = (int) $v->offer_pence;
                 $sizes[$v->device_id][(int) $v->storage_gb] = true;
             }
@@ -238,7 +221,6 @@ final class RaDevicePriceSheet
             $out[$m->id] = [];
             foreach ($gb as $size) foreach ($conditions as $key => $c) {
                 if (!$c['on']) continue;
-                $side = $c['side'] ?? null;
                 $cell = $cells[$m->id][$size][$key] ?? [];
                 $all = self::shared($cell);
                 $own = array_fill_keys($names, null); $pid = [];
@@ -249,19 +231,17 @@ final class RaDevicePriceSheet
                     if ($p->price && $p->price !== $all) $own[$name] ??= $p->price;
                 }
                 $out[$m->id][] = ['size' => $size, 'key' => $key, 'condition' => $c['name'], 'sell' => $sell[$m->id][$size][$key] ?? null, 'buy' => $all, 'colours' => $own, 'ids' => $pid,
-                    'market' => self::marketFor($refs[$m->id] ?? [], $size, $side ? (string) $c['std'] : $key, $side)] 
-                    + ($side ? ['side' => $side] + ($side === 'sell' ? $state[$m->id][$size][$key] ?? ['quote' => false, 'web' => false]
-                        : ['quote' => (bool) array_filter($cell, fn ($p) => $p->ask_quote ?? false), 'web' => (bool) array_filter($cell, fn ($p) => $p->publish_website)]) : []);
+                    'market' => self::marketFor($refs[$m->id] ?? [], $size, $key)];
             }
         }
         return $out;
     }
 
     /** This memory size's prices. Where a source gives one price for the whole model, as for a faulty phone, that one. */
-    private static function marketFor(array $refs, int $size, string $key, ?string $side = null): array
+    private static function marketFor(array $refs, int $size, string $key): array
     {
         $out = ['sell' => null, 'buy' => null];
-        foreach ([$refs[0][$key] ?? [], $refs[$size][$key] ?? []] as $some) foreach ($side ? [$side] : ['sell', 'buy'] as $s) if ($some[$s] ?? null) { $out[$s] = $some[$s]; $out['fill'][$s] = $some['fill'][$s]; }
+        foreach ([$refs[0][$key] ?? [], $refs[$size][$key] ?? []] as $some) foreach (['sell', 'buy'] as $s) if ($some[$s] ?? null) { $out[$s] = $some[$s]; $out['fill'][$s] = $some['fill'][$s]; }
         return $out;
     }
 
@@ -277,7 +257,7 @@ final class RaDevicePriceSheet
     public static function olderOffers(int $shop): int
     {
         return DB::table('ra_sell_valuations as v')->leftJoin('ra_trade_conditions as c', 'c.id', '=', 'v.trade_condition_id')->where('v.ra_shop_id', $shop)->whereNull('v.junked_at')
-            ->where(fn ($w) => $w->whereNull(RaPriceGrades::split($shop) ? 'c.page_sort' : 'c.standard')->orWhereNotNull('v.memory_gb')->orWhere('v.colour', '<>', ''))->count();
+            ->where(fn ($w) => $w->whereNull('c.standard')->orWhereNotNull('v.memory_gb')->orWhere('v.colour', '<>', ''))->count();
     }
 
     // ---------------------------------------------------------------- market prices
@@ -329,13 +309,8 @@ final class RaDevicePriceSheet
         return DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('id', $id)->where('active', 1)->first(['id', 'model', 'brand']) ?? self::reject('That model is not in your catalogue any more. Refresh the page.');
     }
 
-    private static function condition(int $shop, string $key, string $side): object
+    private static function condition(int $shop, string $key): object
     {
-        if (RaPriceGrades::split($shop)) {
-            $c = self::conditions($shop)[$key] ?? self::reject('That column is not on the page any more. Refresh the page.', 'condition');
-            if ($c['side'] !== $side) self::reject($side === 'sell' ? $c['name'].' is a grade of the phones you sell. Write a Sell price beside a Sell condition.' : $c['name'].' is a condition for phones customers sell to you. Write a Buy price beside a grade.', 'condition');
-            return (object) $c;
-        }
         $c = self::ensure($shop, $key);
         if (!$c->active) self::reject($c->name.' is switched off. Switch it on in Edit conditions first.', 'condition');
         return $c;
@@ -348,7 +323,7 @@ final class RaDevicePriceSheet
         if (!DB::table('ra_catalog_devices as m')->join('ra_device_brands as b', fn ($j) => $j->on('b.id', '=', 'm.device_brand_id')->on('b.ra_shop_id', '=', 'm.ra_shop_id')->on('b.device_type_id', '=', 'm.device_type_id'))
             ->join('ra_device_types as t', fn ($j) => $j->on('t.id', '=', 'm.device_type_id')->on('t.ra_shop_id', '=', 'm.ra_shop_id'))->where('m.id', $m->id)->exists())
             self::reject('Choose a device type and brand for '.$m->model.' in Catalogue Management first.');
-        $c = self::condition($shop, $key, 'sell');
+        $c = self::condition($shop, $key);
         $sheet = app(RaRetailRateSheet::class);
         $row = ['model_id' => (string) $m->id, 'condition' => $c->name, 'storage_gb' => $size ? (string) $size : '', 'offer' => number_format($pence / 100, 2, '.', '')];
         $sheet->write('trade', $shop, $row, $sheet->preview('trade', $shop, $row)['fingerprint']);
@@ -359,7 +334,7 @@ final class RaDevicePriceSheet
     public static function saveBuy(int $shop, int $user, int $device, int $size, string $key, string $colour, ?int $pence): void
     {
         $m = self::device($shop, $device);
-        $c = self::condition($shop, $key, 'buy');
+        $c = self::condition($shop, $key);
         $colour = trim(preg_replace('/\s+/u', ' ', $colour) ?? $colour);
         if (mb_strlen($colour) > 80 || preg_match('/[\p{Cc}\p{Cf}]/u', $colour)) self::reject('Enter a colour of up to 80 letters.', 'colour');
         if (in_array(self::fold($colour), ['all', 'all colours', 'any'], true)) $colour = '';
