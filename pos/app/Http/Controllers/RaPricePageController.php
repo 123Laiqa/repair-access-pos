@@ -93,6 +93,7 @@ class RaPricePageController extends Controller
 
     private function accessories(Request $r): ?string
     {
+        if (\App\Services\Prices\RaPriceAccessories::on((int) $r->user()->ra_shop_id)) return route('ra.prices.accessories', array_filter(['brand' => (int) $r->input('brand')]));
         if (\App\Services\AccessoryPrices\RaAccessoryPriceSheet::on((int) $r->user()->ra_shop_id)) return route('ra.grid.accessories');
         return Route::has('ra.accessory.manage') ? route('ra.accessory.manage') : null;
     }

@@ -1582,3 +1582,14 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Migration (additive): `2026_12_26_060000_add_order_and_pictures_to_catalogue`. Same switch as part 1; shops not on the page keep their old order and website.
 - Evidence: `RaPriceModelsTest` (5 tests, 60 checks, SQLite and MariaDB): order, late additions, hide and show with prices kept, our catalogue, pictures, other shop, roles. Browser at 1440 and 390, including dragging and the made-up shop's website.
 - Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. The columns can stay.
+- 26 Dec: part 2 released (6848d960), on for ZZ Test Shop Claude only.
+
+### One price page, part 3: Accessories (26 Dec 2026)
+- `/pos/prices/accessories`: the shop's own categories, each going with phone models (table of models), a plug (table of plugs) or any phone (plain list). "Edit categories" renames, adds, orders and removes; a subcategory with items in it cannot be removed.
+- A price belongs to an item, so one case that fits two models has one price in both boxes. A price typed in an empty box makes one item when Accessories goes live. Quote, hide, the check and "Put Accessories live" work as on the other tabs (built this way as a suggestion; the owner has not decided on it separately).
+- "Use these categories" sorts existing accessories by name and links cases to the models they name. No price changes. Accessories without a category were never on the website; the page now lists them. Published ones appear on the website once they have a category.
+- Website: the shop's names and order, category tiles, "Your phone" and "Type" filters. A case with no model no longer claims to fit every phone. Quote-only accessories show without a price. The V3 design and accessories-only themes keep their own menus.
+- Suggested prices are not on this tab yet: there is no price data for accessories.
+- Migration (additive): `2026_12_26_080000_add_accessory_category_setup`. Same switch as part 1.
+- Evidence: `RaPriceAccessoriesTest` (5 tests, SQLite and MariaDB): sorting, one price in two boxes, drafts, repeat, quote, hidden, website, renames, other shop, roles. Browser at 1440 and 390 and the made-up shop's website.
+- Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. The columns can stay.

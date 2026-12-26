@@ -10,9 +10,10 @@
 @media(max-width:800px){.pl{grid-template-columns:1fr}.pl-top .pp-go{position:fixed;left:14px;right:14px;bottom:16px;z-index:900}.pl .row{padding:12px 16px}}
 </style>
 @php
-    $back = route('ra.prices', ['tab' => $tab]);
+    $own = $tab === 'accessories';
+    $back = $own ? route('ra.prices.accessories') : route('ra.prices', ['tab' => $tab]);
     $fix = fn ($at) => route('ra.prices', ['tab' => $tab, 'model' => $at['d']]);
-    $thing = ['repairs' => ['model ready', 'models ready'], 'buy' => ['phone model ready, with one in stock', 'phone models ready, all with one in stock'], 'sell' => ['device ready', 'devices ready']][$tab];
+    $thing = ['repairs' => ['model ready', 'models ready'], 'buy' => ['phone model ready, with one in stock', 'phone models ready, all with one in stock'], 'sell' => ['device ready', 'devices ready'], 'accessories' => ['item ready, in stock', 'items ready, all in stock']][$tab];
 @endphp
 <div class="pp" id="pl">
 <div class="pp-top pl-top"><a class="pl-b" href="{{ $back }}" style="background:#fff">‹ Back to prices</a><h1>Go live: {{ $title }}</h1><div class="pp-end">@if($x['waiting'] || $x['fresh'] && $x['online'])<button type="button" class="pp-go" id="plGo">Put {{ $title }} live</button>@endif</div></div>
@@ -25,16 +26,18 @@
 @if($x['odd'])<section class="warn"><h2>{{ $x['odds'] === 1 ? 'Check this price first' : 'Check these '.$x['odds'].' prices first' }}</h2>
 @foreach($x['odd'] as $o)<div class="row" data-at="{{ json_encode($o['at']) }}"><div><b>{{ $o['n'] }}</b><small>{{ $o['why'] }}</small></div><span class="pb"><input class="p" value="{{ \App\Services\Prices\RaPricePage::pounds($o['p']) }}" inputmode="decimal" maxlength="12" aria-label="Your price, {{ $o['n'] }}"></span><button type="button" class="pl-b" data-ok>It’s right</button></div>@endforeach
 @if($x['odds'] > count($x['odd']))<div class="row"><small>And {{ $x['odds'] - count($x['odd']) }} more. They show here once these are checked.</small></div>@endif</section>@endif
-@if($x['noStocks'])<section><h2>Not ready, so these stay hidden</h2>@foreach($x['noStock'] as $o)<div class="row"><div><b>{{ $o['n'] }}</b><small>None in stock</small></div><a class="pl-b" href="{{ $stock }}">Add IMEI</a></div>@endforeach
+@if($x['noStocks'])<section><h2>Not ready, so these stay hidden</h2>@foreach($x['noStock'] as $o)<div class="row"><div><b>{{ $o['n'] }}</b><small>None in stock</small></div><a class="pl-b" href="{{ $stock }}">{{ $own ? 'Add stock' : 'Add IMEI' }}</a></div>@endforeach
 @if($x['noStocks'] > 5)<div class="row"><small>And {{ $x['noStocks'] - 5 }} more with none in stock. Each shows by itself when you add one.</small></div>@endif</section>@endif
+@if(!empty($x['losts']))<section><h2>Not in a category, so these stay hidden</h2>@foreach($x['lost'] as $o)<div class="row"><div><b>{{ $o['n'] }}</b><small>No category yet</small></div><a class="pl-b" href="{{ route('ra.prices.accessories', ['cat' => 'none']) }}">Choose</a></div>@endforeach
+@if($x['losts'] > 5)<div class="row"><small>And {{ $x['losts'] - 5 }} more.</small></div>@endif</section>@endif
 @if($x['hiddens'])<section><h2>You hid these</h2>@foreach($x['hidden'] as $o)<div class="row" data-at="{{ json_encode($o['at']) }}"><div><b>{{ $o['n'] }}</b><small>You hid this price</small></div><button type="button" class="pl-b" data-show>Show it</button></div>@endforeach
 @if($x['hiddens'] > 5)<div class="row"><small>And {{ $x['hiddens'] - 5 }} more you hid.</small></div>@endif</section>@endif
-@if($x['noPrices'])<section><h2>No price yet, so these stay hidden</h2>@foreach($x['noPrice'] as $o)<div class="row"><div><b>{{ $o['n'] }}</b><small>No {{ $tab === 'repairs' ? 'repair prices' : 'price' }}</small></div><a class="pl-b" href="{{ route('ra.prices', ['tab' => $tab, 'model' => $o['id']]) }}">Add price</a></div>@endforeach
-@if($x['noPrices'] > 5)<div class="row"><small>And {{ $x['noPrices'] - 5 }} more models without a price.</small></div>@endif</section>@endif
-@if($x['waiting'])<form method="POST" action="{{ route('ra.prices.undo', ['tab' => $tab]) }}" id="plUndo">@csrf<button class="pp-text">Undo the changes that are waiting</button></form>@endif
+@if($x['noPrices'])<section><h2>No price yet, so these stay hidden</h2>@foreach($x['noPrice'] as $o)<div class="row"><div><b>{{ $o['n'] }}</b><small>No {{ $tab === 'repairs' ? 'repair prices' : 'price' }}</small></div><a class="pl-b" href="{{ $o['url'] ?? route('ra.prices', ['tab' => $tab, 'model' => $o['id']]) }}">Add price</a></div>@endforeach
+@if($x['noPrices'] > 5)<div class="row"><small>And {{ $x['noPrices'] - 5 }} more {{ $own ? 'items' : 'models' }} without a price.</small></div>@endif</section>@endif
+@if($x['waiting'])<form method="POST" action="{{ $own ? route('ra.prices.accessories.undo') : route('ra.prices.undo', ['tab' => $tab]) }}" id="plUndo">@csrf<button class="pp-text">Undo the changes that are waiting</button></form>@endif
 </div>
 <aside class="pl-site"><h2>How your website will look</h2><div class="pl-ph"><p>{{ $shopName }}</p>
-@if($x['sample'])<h3>{{ $x['sample']['name'] }}</h3><p>{{ ['repairs' => 'Repair prices', 'buy' => 'For sale', 'sell' => 'We pay you'][$tab] }}</p><ul>@foreach(array_slice($x['sample']['rows'], 0, 7) as [$n, $p])<li>{{ $n }}<b @if($p === null) style="color:#1162c0" @endif>{{ $p === null ? 'Ask for quote' : \App\Services\Prices\RaPricePage::pounds($p) }}</b></li>@endforeach</ul><span>{{ ['repairs' => 'Book a repair', 'buy' => 'Buy now', 'sell' => 'Sell my phone'][$tab] }}</span>
+@if($x['sample'])<h3>{{ $x['sample']['name'] }}</h3><p>{{ ['repairs' => 'Repair prices', 'buy' => 'For sale', 'sell' => 'We pay you', 'accessories' => 'In stock'][$tab] }}</p><ul>@foreach(array_slice($x['sample']['rows'], 0, 7) as [$n, $p])<li>{{ $n }}<b @if($p === null) style="color:#1162c0" @endif>{{ $p === null ? 'Ask for quote' : \App\Services\Prices\RaPricePage::pounds($p) }}</b></li>@endforeach</ul><span>{{ ['repairs' => 'Book a repair', 'buy' => 'Buy now', 'sell' => 'Sell my phone', 'accessories' => 'See all'][$tab] }}</span>
 @else<h3>Nothing to show yet</h3><p>Prices appear here when they are ready.</p>@endif
 </div></aside></div>
 <div class="pp-say" id="plSay" role="alert"></div>
@@ -64,7 +67,7 @@
       if (start) { total = Math.max(1, j.total); start = false; }
       after = j.after; done += j.done; seen += j.done + j.failed.length; bad.push(...j.failed); bar.style.width = Math.min(100, 100 * seen / total) + '%';
       $('plTxt').textContent = `${done} of ${total} live. Keep this page open.`;
-      if (!j.left) { bar.style.width = '100%'; $('plT').textContent = b.title + ' are live'.replace('are', b.title === 'Repairs' ? 'are' : 'is'); $('plTxt').textContent = `${done} ${done === 1 ? 'price is' : 'prices are'} on your till and your website now.`; break; }
+      if (!j.left) { bar.style.width = '100%'; $('plT').textContent = b.title + ' are live'.replace('are', ['Repairs', 'Accessories'].includes(b.title) ? 'are' : 'is'); $('plTxt').textContent = `${done} ${done === 1 ? 'price is' : 'prices are'} on your till and your website now.`; break; }
     }
     if (bad.length) { const p = document.createElement('div'); p.className = 'pp-none'; p.style.marginBottom = '16px'; const h = document.createElement('b'); h.textContent = `${bad.length} did not go live and still ${bad.length === 1 ? 'waits' : 'wait'}:`; p.append(h); bad.slice(0, 6).forEach(x => { const q = document.createElement('p'); q.style.margin = '6px 0 0'; q.textContent = `${x.n}: ${x.why}`; p.append(q); }); $('plBad').append(p); }
     $('plDone').hidden = false; $('plDone').focus();

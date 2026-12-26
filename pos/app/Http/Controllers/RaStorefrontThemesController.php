@@ -109,7 +109,7 @@ final class RaStorefrontThemesController extends Controller
         try {
             if ($r->query('times') === '1') return RaDedicatedStorefrontController::visitTimes($r, $shop);
             $items = StorefrontCatalogue::items(true);
-            return response()->json(['items' => $items, 'quotes' => StorefrontCatalogue::$quotes, 'pictures' => (object) StorefrontCatalogue::$pictures, 'ordered' => StorefrontCatalogue::$ordered, 'homeSections' => StorefrontHomeSections::publicSections($shop, $items),
+            return response()->json(['items' => $items, 'quotes' => StorefrontCatalogue::$quotes, 'pictures' => (object) StorefrontCatalogue::$pictures, 'ordered' => StorefrontCatalogue::$ordered, 'accessories' => StorefrontCatalogue::$accessories, 'homeSections' => StorefrontHomeSections::publicSections($shop, $items),
                 'shop' => app(RaDedicatedStorefrontController::class)->profileFor($shop)])->header('Cache-Control', 'private, no-store');
         } finally {
             StorefrontTenant::reset();

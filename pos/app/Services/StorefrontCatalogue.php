@@ -17,6 +17,8 @@ final class StorefrontCatalogue {
     public static array $quotes = [];
     /** Pictures the shop picked for its device types and brands (one price page). Filled by items(). */
     public static array $pictures = [];
+    /** Accessory categories in the shop's order, once set up on the price page, and the phones they fit: ['list' => [['n', 'goes', 'subs']], 'phones' => [...]]. */
+    public static array $accessories = [];
     /** True when items() came back in the order set on the price page. */
     public static bool $ordered = false;
 
@@ -39,12 +41,13 @@ final class StorefrontCatalogue {
         ->where('m.ra_shop_id',$shop)->where('t.ra_shop_id',$shop)->where('b.ra_shop_id',$shop)
         ->whereColumn('b.device_type_id','t.id')->get(['m.id','m.model','m.device_type_id','m.device_brand_id','t.name as category','b.name as brand'])->keyBy('id');
     // One price page: hidden device types and brands are left out, and models come in the shop's own order.
-    $place = null; self::$pictures = []; self::$ordered = false;
+    $place = null; self::$pictures = []; self::$ordered = false; self::$accessories = []; $acc = null;
     if (\App\Services\Prices\RaPriceModels::on((int)$shop)) {
         $place = \App\Services\RepairPrices\RaRepairPriceSheet::models((int)$shop)->pluck('id')->flip();
         $models = $models->filter(fn($m)=>isset($place[$m->id]))->sortBy(fn($m)=>$place[$m->id]);
         self::$ordered = true;
         self::$pictures = \App\Services\Prices\RaPriceModels::forWebsite((int)$shop);
+        $acc = \App\Services\Prices\RaPriceAccessories::forWebsite((int)$shop);
     }
     $stock = DB::table('ra_products as p')->join('ra_catalog_product_details as d','d.product_id','=','p.id')
         ->join('ra_stocks as s','s.ra_product_id','=','p.id')->join('ra_catalog_categories as c','c.id','=','d.category_id')
@@ -53,16 +56,18 @@ final class StorefrontCatalogue {
     foreach (['p','c','s','d'] as $alias) $stock->where($alias.'.ra_shop_id',$shop);
     // Trade POS: a shop can keep app prices for approved trade accounts only (website price for everyone else).
     $appPrices = self::$channel==='app' && \App\Services\RaTradeBuyers::appPricesAllowed($shop);
-    $items=[]; self::$quotes=[];
+    $items=[]; self::$quotes=[]; $sorted=[];
     $words = \App\Services\Prices\RaPriceGrades::ownWords((int)$shop, 'buy');
     $grades = \App\Services\Prices\RaPriceGrades::split((int)$shop) ? collect(\App\Services\Prices\RaPriceGrades::columns((int)$shop, 'buy'))->flatMap(fn ($g) => [\App\Services\Prices\RaPriceGrades::fold($g['name']) => $g, \App\Services\Prices\RaPriceGrades::fold($g['label']) => $g]) : collect();
-    $productRows=$stock->orderBy('p.id')->get(['p.*','d.channel','d.device_id','d.storage_gb','d.colour','d.condition','d.brand','c.name as category','s.quantity','s.ra_branch_id as stock_branch']);
+    $productRows=$stock->orderBy('p.id')->get(['p.*','d.channel','d.device_id','d.storage_gb','d.colour','d.condition','d.brand','d.category_id','c.name as category','s.quantity','s.ra_branch_id as stock_branch']);
     $links=DB::table('ra_accessory_model_links')->where('ra_shop_id',$shop)->whereIn('product_id',$productRows->pluck('id'))->get(['product_id','device_id'])->groupBy('product_id');
     $reserved=DB::table('ra_stripe_stock_reservations')->where('ra_shop_id',$shop)->whereIn('ra_branch_id',$branches)
         ->where('status','reserved')->whereIn('ra_product_id',$productRows->pluck('id'))
         ->groupBy('ra_product_id','ra_branch_id')->selectRaw('ra_product_id, ra_branch_id, SUM(quantity) AS held')
         ->get()->keyBy(fn($r)=>$r->ra_product_id.':'.$r->ra_branch_id);
     $requestHolds=\App\Support\RaStockRequestHolds::byProductBranch((int)$shop,(array)$branches,$productRows->pluck('id')->all());
+    // The phones there are accessories for, in the shop's order, for the website's "Your phone" filter.
+    if ($acc) { $fits = $links->flatten(1)->pluck('device_id')->flip(); self::$accessories = ['list' => $acc['list'], 'phones' => $models->filter(fn($m)=>isset($fits[$m->id]))->map(fn($m)=>['id'=>(int)$m->id,'name'=>$m->model,'brand'=>$m->brand])->values()->all()]; }
     foreach ($productRows->groupBy('id') as $rows) {
         $p = $rows->first();
         $branchStock = [];
@@ -83,7 +88,13 @@ final class StorefrontCatalogue {
             $item['grade'] = $g['label'];
             $item['gradeWords'] = $words["$m->device_type_id:$m->device_brand_id:{$g['id']}"] ?? $words["$m->device_type_id:0:{$g['id']}"] ?? $words["0:0:{$g['id']}"] ?? implode("\n", $g['lines']);
         }
-        if ($p->channel==='buy' && !empty($p->ask_quote)) { unset($item['price']); if ($largest) self::$quotes[] = $item; continue; }
+        // Accessories set up on the price page: the category, then the type, and a case without models does not claim to fit every phone.
+        if ($p->channel==='accessories' && ($a = $acc['by'][$p->category_id] ?? null)) {
+            $item['cat'] = $a['n']; $item['type'] = $a['sub'];
+            if ($a['goes']==='model' && $compat->isEmpty()) $item['universal'] = false;
+            $sorted[$item['id']] = [$a['at'], $compat->map(fn($id)=>$place[$id] ?? PHP_INT_MAX)->min() ?? PHP_INT_MAX];
+        }
+        if (!empty($p->ask_quote) && ($p->channel==='buy' || $acc)) { unset($item['price']); if ($largest) self::$quotes[] = $item; continue; }
         $items[]=$item;
     }
     $services=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('is_active',1)->where('publish_website',true)
@@ -145,7 +156,7 @@ final class StorefrontCatalogue {
     if ($place !== null) {
         $at = fn(array $x) => $place[(int)($x['modelId'] ?? ($x['channel']==='repair' ? substr($x['id'], 7) : 0))] ?? PHP_INT_MAX;
         $channels = array_flip(array_values(array_unique(array_column($items, 'channel'))));
-        usort($items, fn($a,$b)=>[$channels[$a['channel']], $at($a)] <=> [$channels[$b['channel']], $at($b)]);
+        usort($items, fn($a,$b)=>[$channels[$a['channel']], $sorted[$a['id']] ?? [PHP_INT_MAX, $at($a)]] <=> [$channels[$b['channel']], $sorted[$b['id']] ?? [PHP_INT_MAX, $at($b)]]);
     }
     return $items;
 }
