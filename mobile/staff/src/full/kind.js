@@ -2,16 +2,18 @@
 // and its "What you mainly sell" setups; the app shows only the pages, words, prices and buttons that match them.
 // This file also turns the sample text, written for a shop that does everything, into the same text for the other kinds of shop.
 export const TYPES = [
-  { key: 'parts', n: 'Parts and accessories', s: 'Sells parts and accessories. No repairs.', rep: 0, phones: 0, parts: 1, acc: 1, to: 'both' },
-  { key: 'repair', n: 'Repairs', s: 'Fixes phones for people or for other shops.', rep: 1, phones: 0, parts: 0, acc: 1, to: 'public' },
-  { key: 'phones', n: 'Phones and accessories', s: 'Buys and sells phones. No repairs.', rep: 0, phones: 1, parts: 0, acc: 1, to: 'public' },
-  { key: 'mix', n: 'Repairs and sales', s: 'Repairs, phones and accessories.', rep: 1, phones: 1, parts: 0, acc: 1, to: 'public' }];
+  { key: 'parts', n: 'Parts and accessories', s: 'Sells parts and accessories. No repairs.', mail: 'sam@parts.example.co.uk', dash: 1, rep: 0, phones: 0, parts: 1, acc: 1, to: 'both' },
+  { key: 'repair', n: 'Repairs', s: 'Fixes phones for people or for other shops.', mail: 'sam@repairs.example.co.uk', rep: 1, phones: 0, parts: 0, acc: 1, to: 'public' },
+  { key: 'phones', n: 'Phones and accessories', s: 'Buys and sells phones. No repairs.', mail: 'sam@phones.example.co.uk', rep: 0, phones: 1, parts: 0, acc: 1, to: 'public' },
+  { key: 'mix', n: 'Repairs and sales', s: 'Repairs, phones and accessories.', mail: 'sam@mix.example.co.uk', rep: 1, phones: 1, parts: 0, acc: 1, to: 'public' }];
 export const SELLS = [['rep', 'Repairs', 'Booking in, tickets and repair prices'], ['phones', 'Phones', 'Buying from customers and selling'], ['parts', 'Parts', 'Screens, batteries and other parts'], ['acc', 'Accessories', 'Cases, glass and chargers']];
 export const SERVES = [['public', 'The public'], ['trade', 'Other shops'], ['both', 'Both']];
-const pick = ({ rep, phones, parts, acc, to }) => ({ rep, phones, parts, acc, to });
+// dash: the shop has its own customer app and website, run from the "Old dashboard" of the web POS. Its app starts with only that and the
+// everyday till and stock pages (BASE); more holds the other groups of pages it has switched on.
+const pick = ({ rep, phones, parts, acc, to, dash = 0, more = {} }) => ({ rep, phones, parts, acc, to, dash, more });
 export const K = pick(TYPES[0]);
 export const setK = k => Object.assign(K, pick(k));
-export const typeOf = () => TYPES.find(t => SELLS.every(([k]) => !t[k] === !K[k]));
+export const typeOf = () => TYPES.find(t => !t.dash === !K.dash && SELLS.every(([k]) => !t[k] === !K[k]));
 export const shopName = () => 'Northside ' + (K.rep ? 'Repairs' : K.parts ? 'Parts' : K.phones ? 'Phones' : 'Accessories');
 export const trade = () => K.to !== 'public';
 
@@ -23,7 +25,16 @@ const NEEDS = {
 };
 const NEED = Object.fromEntries(Object.entries(NEEDS).flatMap(([k, ids]) => ids.split(' ').map(id => [id, k])));
 const ANY = { 'ra.storefront.inbox': 1, 'ra.device-checks': 1 }; // listed under Repairs, but not only for repairs
+export const MORE = [['sales', 'Till extras', 'Gift cards, loyalty, estimates, expenses'], ['stock', 'Stock extras', 'Stock grid, requests, supplier files'], ['cust', 'Counter customers', 'Credit accounts, groups, complaints'], ['reports', 'More reports', 'Targets, email reports, VAT review'],
+  ['staff', 'Staff tools', 'Clock in, timesheets, pay'], ['web', 'Website tools', 'Pages, themes, delivery, web addresses'], ['msg', 'Messages', 'WhatsApp, email and website chat'], ['mkt', 'Marketing', 'Posts, newsletters, Google ranking'], ['conn', 'Connectors', 'Card machines, accounts, couriers'],
+  ['trade', 'Trade tools', 'Invited shops and trade orders'], ['whole', 'Wholesale marketplace', 'Buy from and sell to other suppliers'], ['cat', 'POS catalogue', 'Categories and website listings'], ['set', 'More settings', 'Displays, sounds, moving from another POS, billing']];
+const BASE = new Set(`ra.checkout ra.invoices.index ra.returns.index ra.financial ra.payment-methods ra.grid.repairs ra.grid.devices ra.grid.parts ra.grid.accessories ra.repair-grid ra.price-grid ra.device-pricing ra.grid.repairs.find ra.pricing.bulk
+  ra.products ra.stock-wizard ra.stock.index ra.stocktake.index ra.damaged-stock.index ra.buying.low ra.buying.suppliers ra.po.index ra.reports ra.reports.all ra.google-drive ra.branches ra.features.shop ra.layouts ra.appearance.index ra.hardware ra.labels ra.tax.settings ra.notifications.settings
+  ra.support ra.sounds.mine ra.privacy_lock ra.support_access ra.live_support ra.help ra.eva ra.my.profile ra.account.emails ra.account.devices ra.mobile_sessions.index ra.till-care.pin ra.till_pin.edit ra.plan.index ra.all-pages ra.pos`.split(/\s+/));
+const OWN = g => g === 'repairs' || g === 'corp';
 export const has = (id, group) => {
+  if (/^ra\.spt/.test(id)) return !!K.dash;
+  if (K.dash && group && !BASE.has(id) && !(OWN(group) && !ANY[id]) && !(NEED[id] && !/trade|web/.test(group)) && !K.more[ANY[id] ? 'web' : group === 'acc' ? 'set' : group]) return false;
   if (id === 'ra.device-checks') return !!(K.rep || K.phones);
   if (NEED[id]) return !!K[NEED[id]];
   return !(group === 'repairs' || group === 'corp') || !!K.rep || !!ANY[id];
@@ -33,6 +44,7 @@ export const has = (id, group) => {
 // [when, find, put], used in this order, so a longer text goes before a shorter one inside it.
 const noRep = () => !K.rep, noParts = () => !K.parts && !K.rep, noPhones = () => !K.phones;
 const WORDS = [
+  [() => K.dash, 'Trade orders~1|', 'New app orders~1|New shops to approve~1|New devices to let in~1|Support tickets~1|'],
   [trade, 'Hannah Cole and H. Cole', 'Quayside Phones and Quayside Phones Ltd'], [trade, 'Hannah', 'Quayside'], [trade, 'Quayside Cole', 'Quayside Phones'], [trade, 'Omar Rashid', 'Dock Road Mobiles'], [trade, 'Omar', 'Dock'], [trade, 'Megan Price', 'Station Mobiles'], [trade, 'Megan', 'Station'],
   [trade, 'Hill Lane School', 'Bluebell Phones'], [trade, 'Bright Cabs', 'Pier View Phones'], [trade, 'Corner Dental', 'Lantern Phones'],
 
@@ -79,7 +91,7 @@ const WORDS = [
 export const fitText = s => WORDS.reduce((t, [when, a, b]) => (when() ? (typeof a === 'string' ? t.split(a).join(typeof b === 'function' ? b() : b) : t.replace(a, b)) : t), s);
 
 // Lines about work this shop does not do. Anything matching is left out.
-const REP = /repair(?!\s?(access|agent))|\btickets?\b|technician|\bbench\b|diagnos/i;
+const REP = /repair(?!\s?(access|agent))|(?<!support )\btickets?\b|technician|\bbench\b|diagnos/i;
 const PHONE = /trade-in|second-hand|\bIMEI|phones bought|iPhone \d+( Pro)?( Max)?, \d+ ?GB|^Galaxy S21|^Phones\b|^Buying a phone/i;
 const PART = /^Parts\b/;
 export const fits = s => !((!K.rep && REP.test(s)) || (!K.phones && PHONE.test(s)) || (!K.parts && !K.rep && PART.test(s)));

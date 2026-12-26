@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { S, act, back, canConnect, go, openDrive, priceOf, say, sheet, shut, useShop } from '../shop';
 import { PRICES, REPORTS, WEEK } from '../sample';
 import { K, shopName } from '../kind';
+import { listName } from '../desk.data';
 import { FormSheet, Head } from '../sheets';
 import { connect } from './Connect';
 import { Bar, Btn, Btns, Card, Cols, Full, Good, H2, Li, Muted, Stack, Stat, Stats, T, Table, TurnHint } from '../kit';
@@ -14,7 +15,7 @@ export function Reports() {
 }
 export function Report({ a }) { const R = REPORTS.find(r => r.id === a); return <View><Card><H2>December 2026</H2><TurnHint cols={R.cols.length} /><Table cols={R.cols} rows={R.rows} /></Card><Btn t="Open in Google Drive" on={act(() => openDrive(a))} /></View>; }
 const TAB = { parts: 'Part prices', repairs: 'Repair prices', buy: 'Buy prices', sell: 'Sell prices', acc: 'Accessory prices' };
-export const docName = a => (a.startsWith('prices') ? TAB[a.split(':')[1] || 'repairs'] + (a.endsWith(':trade') ? ', trade' : '') : REPORTS.find(r => r.id === a).n);
+export const docName = a => (a.startsWith('prices') ? TAB[a.split(':')[1] || 'repairs'] + (a.endsWith(':trade') ? ', trade' : a.split(':')[3] ? `, ${listName(a.split(':')[2])}, ${a.endsWith('app') ? 'App' : 'Web'}` : '') : REPORTS.find(r => r.id === a).n);
 export function Doc({ a }) {
   const D = a.startsWith('prices') ? PRICES[a.slice(7) || 'repairs'] : null, R = D ? { cols: ['Model', ...D.cols], rows: D.rows.map(r => r.map((v, i) => (i ? priceOf(v) : v))) } : REPORTS.find(r => r.id === a);
   return <View style={{ margin: -16, backgroundColor: '#fff', minHeight: '100%' }}><View style={{ backgroundColor: '#1d7345', paddingHorizontal: 16, paddingVertical: 12 }}><T b="800" size={16} color="#fff">{docName(a)}, December 2026</T><T size={13} color="#dff3e7">Google Sheets · {shopName()} POS</T></View>

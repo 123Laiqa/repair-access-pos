@@ -5,14 +5,15 @@ import { PAGES, detail } from './pages';
 import { Bar, Btn, Btns, Card, Cols, Fact, Form, Full, Good, H2, Li, Muted, Pill, Stack, Stat, Stats, T, Table, Toggle, TurnHint, c, input } from './kit';
 import { shopName } from './kind';
 import { CUSTOMERS } from './sample';
+import { LISTS } from './desk.data';
 import { AskSheet, CallSheet, CameraSheet, FileSheet, FormSheet, Head, PinSheet, SignSheet, TicketPick, web } from './sheets';
 import SCREENS from './screens';
 
 // "@page", "@prices:tab" and "@drive:file" go somewhere; "!thing" opens a part of the phone; other words are a message.
 function follow(d, tell, name = '') {
   if (d[0] === '@') {
-    const [p, a] = d.slice(1).split(':');
-    if (p === 'prices') openPrices(a); else if (p === 'drive') openDrive(a); else if (p === 'ticket') go('ticket', +name.match(/\d+/)[0]); else go(p);
+    const [p, a, pl] = d.slice(1).split(':');
+    if (p === 'prices') openPrices(a, pl || (LISTS.find(l => l[1] === name) || [])[0]); else if (p === 'drive') openDrive(a); else if (p === 'ticket') go('ticket', +name.match(/\d+/)[0]); else go(p);
     return true;
   }
   if (d[0] !== '!') return false;
@@ -32,6 +33,7 @@ const ASK = [
   [/^Reply$/, () => [{ l: 'Message', v: '*Thank you. We will get back to you today.' }], 'Send'],
   [/^Rename$/, r => [{ l: 'Name', v: r.n }], 'Save', (r, v) => { r.n = v[0]; }],
   [/^Edit words$|^Edit$/, (r, P) => (P.id === 'ra.expenses' ? [{ l: 'What for', v: r.n }, { l: 'Amount £', v: '#' + r.p.replace('£', '') }] : [{ l: 'Words', v: '*' + (r.words || r.s || r.n) }]), 'Save', (r, v, P) => { if (P.id === 'ra.expenses') { r.n = v[0]; r.p = '£' + (+v[1]).toFixed(2); return true; } r.words = v[0]; return false; }],
+  [/^Change role$/, () => [{ l: 'Role', v: 'Order manager^Catalogue manager^Viewer' }], 'Save role', (r, v) => { r.s = v[0]; return true; }],
   [/^Change hours$/, () => [{ l: 'Opens', v: '9:00 AM' }, { l: 'Closes', v: '6:00 PM' }, { l: 'Closed on', v: 'Sunday^Saturday and Sunday^Never' }], 'Save hours'],
   [/^Change discount$/, () => [{ l: 'Discount', v: '5%^10%^15%^20%' }], 'Save', (r, v) => { r.p = v[0] + ' off'; return true; }],
   [/^Take a payment$|^Take payment$|^Record payment$/, r => [{ l: 'Amount £', v: '#' + ((r.p.match(/[\d.]+/) || ['20.00'])[0]) }, { l: 'Paid by', v: HOW }], 'Record payment'],

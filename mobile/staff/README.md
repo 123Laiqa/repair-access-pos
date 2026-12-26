@@ -54,7 +54,8 @@ approved screen is connected where it is, not drawn again. It is only built with
 - `npm run build:review` makes one HTML file, `deploy/admin-app-review/index.html`. It sends nothing anywhere.
 - The app fits the shop: `src/full/kind.js` says which pages, words and sample data go with repairs, phones, parts and accessories, and `src/full/look.js`
   brings over the web POS's layouts (`php scripts/pos-layouts.php > src/full/layouts.data.js` after they change). Try one with `?shop=mix&layout=workshop`.
-- `node test/full-app-press.cjs parts` presses every button on every page (or `repair`, `phones`, `mix`; add `sideways` for a phone on its side). `node test/full-app-jobs.cjs` does whole jobs.
+- `src/full/screens/Desk.js` and `desk.data.js` are the shop's own customer app and website (orders, approvals, customers, tickets), as in the web POS's Old dashboard.
+- `node test/full-app-press.cjs parts` presses every button on every page (or `repair`, `phones`, `mix`; add `more` for every extra tool, `sideways` for a phone on its side). `node test/full-app-jobs.cjs` does whole jobs.
   Both need Playwright.
 - `src/full/pages.data.js` has the ordinary pages, one line for each part. Bigger screens are in `src/full/screens/`.
 - Eva's screen is there to look at. Its buttons do nothing.

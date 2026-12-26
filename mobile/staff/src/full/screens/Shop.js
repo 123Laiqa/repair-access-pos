@@ -1,22 +1,23 @@
 import React from 'react';
 import { View } from 'react-native';
 import { S, act, flip, isOn, say, setLayout, setShop, sheet, shut, useShop } from '../shop';
-import { K, SELLS, SERVES, TYPES, typeOf } from '../kind';
+import { K, MORE, SELLS, SERVES, TYPES, typeOf } from '../kind';
 import { layout, layouts, tabs, ink } from '../look';
 import { Head } from '../sheets';
 import { Btn, Card, Chips, Cols, Full, H2, Lab, Muted, Pick, Seg, T, Toggle } from '../kit';
 
 const Types = ({ done }) => TYPES.map((t, i) => <Pick key={t.key} first={!i} n={t.n} s={t.s} picked={(typeOf() || {}).key === t.key} onPick={act(() => { setShop(t); if (done) done(); say('The app now fits: ' + t.n.toLowerCase()); })} />);
-export const TypeSheet = () => <View><Head t="What kind of shop?" s="For looking around: the app changes to fit, with a fresh sample shop." /><Types done={shut} /></View>;
+export const TypeSheet = () => <View><Head t="Whose app do you want to see?" s="Everyone gets the same app. The account they sign in with decides what they see." /><Types done={shut} /></View>;
 
 // Plugins: what the shop does comes first, because it decides which pages, prices and buttons the app has.
+const last = k => K[k] && SELLS.filter(([x]) => K[x]).length < 2;
+const Parts = () => SELLS.map(([k, n, s], i) => <Toggle key={k} first={!i} n={n} s={s} v={!!K[k]} on={act(() => { if (last(k)) say('Keep at least one part on'); else { setShop({ ...K, [k]: K[k] ? 0 : 1 }); say(n + (K[k] ? ' are on' : ' are off')); } })} />);
 export function Plugins() {
   useShop();
-  const last = k => K[k] && SELLS.filter(([x]) => K[x]).length < 2;
-  return <Cols><Card><H2>What your shop does</H2><Muted>The app shows only what you need.</Muted><Types /></Card>
-    <Card><H2>Switch each part</H2>{SELLS.map(([k, n, s], i) => <Toggle key={k} first={!i} n={n} s={s} v={!!K[k]} on={act(() => { if (last(k)) say('Keep at least one part on'); else { setShop({ ...K, [k]: K[k] ? 0 : 1 }); say(n + (K[k] ? ' are on' : ' are off')); } })} />)}</Card>
+  return <Cols><Card><H2>What your shop does</H2><Muted>The app shows only what you need.</Muted>{K.dash ? null : <Types />}{K.dash ? <Parts /> : null}</Card>
+    {K.dash ? null : <Card><H2>Switch each part</H2><Parts /></Card>}
     <Card><H2>Who you sell to</H2><Seg list={SERVES} on={K.to} pick={act(to => { setShop({ ...K, to }); say(to === 'public' ? 'One price for everyone' : 'Trade prices are on'); })} /><Muted>Other shops pay your trade prices.</Muted></Card>
-    <Card><H2>Extras</H2>{['Checkout', 'Damaged stock', 'Expenses', 'Gift cards', 'Loyalty points', 'Staff hours', 'Estimates and leads', 'Repeat bills', 'Trade credit', 'Sound alerts'].map((n, i) => <Toggle key={n} first={!i} n={n} v={isOn('pl' + i, i < 6)} on={act(() => flip('pl' + i, i < 6))} />)}</Card></Cols>;
+    {K.dash ? <Card><H2>More from the POS</H2><Muted>Off until you want them. Their pages then show in Menu.</Muted>{MORE.map(([k, n, s], i) => <Toggle key={k} first={!i} n={n} s={s} v={!!K.more[k]} on={act(() => { const on = K.more[k] ? 0 : 1; setShop({ ...K, more: { ...K.more, [k]: on } }); say(n + (on ? ': on' : ': off')); })} />)}</Card> : <Card><H2>Extras</H2>{['Checkout', 'Damaged stock', 'Expenses', 'Gift cards', 'Loyalty points', 'Staff hours', 'Estimates and leads', 'Repeat bills', 'Trade credit', 'Sound alerts'].map((n, i) => <Toggle key={n} first={!i} n={n} v={isOn('pl' + i, i < 6)} on={act(() => flip('pl' + i, i < 6))} />)}</Card>}</Cols>;
 }
 
 const Small = ({ l }) => { const [bar = '#ffffff', accent = '#1370de', link = '#1370de', page = '#f4f8fd'] = l.look[0] ? l.look : [];

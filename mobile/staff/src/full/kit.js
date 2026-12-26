@@ -8,7 +8,7 @@ import { S } from './shop';
 // The building blocks of every screen.
 export { money, Icon };
 export { c };
-const TONE = { o: ['#e4f7ed', '#1d7345'], w: ['#fff4df', '#7d5a0e'], b: ['#ffe9e9', '#ac3030'] }, tint = t => TONE[t] || [c.sky, c.deep];
+const TONE = { o: ['#e4f7ed', '#1d7345'], w: ['#fff4df', '#7d5a0e'], b: ['#ffe9e9', '#ac3030'] }, tint = t => TONE[t] || ['#e9eff6', '#3f566e'];
 
 export const T = ({ b, size = 14, color = c.dark, style, children, ...p }) => <Text {...p} style={[{ fontSize: size, lineHeight: Math.round(size * 1.36), color, fontWeight: b ? (b === true ? '700' : b) : '400' }, style]}>{children}</Text>;
 export const H1 = ({ children, style }) => <T b="800" size={25} accessibilityRole="header" style={[{ letterSpacing: -0.5 }, style]}>{children}</T>;

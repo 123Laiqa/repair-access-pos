@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import { S, act, go, inShop, list, mayOpen, openPrices, say, sheet, stockHere, useShop, who } from '../shop';
 import { K, fitText, trade } from '../kind';
+import { Figures, Needs, NewOrders, PriceNews, ToApprove, waiting } from './Desk';
 import { firstPrices, layout } from '../look';
 import { GROUPS, ORDER, PAGES, groupName } from '../pages';
 import { PRODUCTS, TICKETS, WEEK, priceTabs } from '../sample';
@@ -17,7 +18,10 @@ export const BuySell = () => (K.phones ? <Cols><Big t="Buy" s="A customer buys f
 
 const open = t => !/Completed|Cancelled|Ready/.test(t.s);
 const lows = () => PRODUCTS.filter(p => !p.imei && p.q[S.branch] <= 2);
-const tilesFor = () => (K.rep
+// A shop with its own customer app: its dashboard's sections, then the till and stock, then anything else it has switched on.
+const dashTiles = () => [...(K.rep ? [['Book a repair', 'ra.fast_repair', 'tool'], ['Repairs', 'ra.repairs', 'tool']] : []), ...(K.phones ? [['Buy a phone in', 'sellin', 'phone']] : []), ['New sale', 'ra.checkout', 'cart'], ['Orders', 'ra.spt.orders', 'truck'], ['Approvals', 'ra.spt.business-verification', 'tick'], ['Prices', firstPrices(), 'tag'], ['Products and stock', 'ra.products', 'box'], ['App customers', 'ra.spt.app-customers', 'user'],
+  ['Push notifications', 'ra.spt.push-notifications', 'bell'], ['Support tickets', 'ra.spt.support-tickets', 'chat'], ['Price lists', 'ra.spt.price-lists', 'grid'], ['Reports', 'ra.reports', 'bars'], ['Connectors', 'ra.integrations', 'plug'], ['Messages', 'ra.whatsapp', 'chat'], ['Eva', 'ra.eva', 'mic'], ['Switch on more', 'ra.features.shop', 'gear']].filter(t => mayOpen(t[1]));
+const tilesFor = () => (K.dash ? dashTiles() : K.rep
   ? [['Book a repair', 'ra.fast_repair', 'tool'], ['Prices', 'ra.grid.repairs', 'tag'], ['Customers', 'ra.customers', 'user'], ['Reports', 'ra.reports', 'bars'], ['Bills and receipts', 'ra.invoices.index', 'cart'], ...(trade() ? [['Trade repair jobs', 'ra.trade.jobs', 'swap'], ['Price lists', 'ra.price-lists.index', 'grid'], ['Who owes money', 'ra.credit-accounts.aged', 'case']] : []), ['Connectors', 'ra.integrations', 'plug'], ['Messages', 'ra.whatsapp', 'chat'], ['Eva', 'ra.eva', 'mic'], ['Every page', 'ra.all-pages', 'menu']]
   : [['Prices', firstPrices(), 'tag'], ['Add stock', 'ra.stock-wizard', 'box'], ['Website orders', 'ra.storefront.inbox', 'globe'], ['Customers', 'ra.customers', 'user'], ['Bills and receipts', 'ra.invoices.index', 'cart'], ['Reports', 'ra.reports', 'bars'], ...(trade() ? [['Price lists', 'ra.price-lists.index', 'grid'], ['Who owes money', 'ra.credit-accounts.aged', 'case'], ['Purchase orders', 'ra.po.index', 'truck']] : []), ['Connectors', 'ra.integrations', 'plug'], ['Messages', 'ra.whatsapp', 'chat'], ['Eva', 'ra.eva', 'mic']]).filter(t => mayOpen(t[1]));
 
@@ -28,25 +32,26 @@ const PART = {
   find: () => <Btn t="Find a page" icon="find" kind="light" style={{ marginBottom: 13 }} on={act(() => { S.q = ''; go('ra.all-pages'); })} />,
   counts: () => { const count = f => TICKETS.filter(f).length; return <Stats>
     <Stat l="Sales today" v={S.money ? money(S.taken) : '£ •••'} h={S.money ? S.sales + ' sales, tap to hide' : 'Tap to show'} on={act(() => { S.money = !S.money; })} />
-    {K.rep ? <Stat l="Open repairs" v={String(count(open))} h={count(t => t.due === 0 && open(t)) + ' due today'} on={act(() => { S.rf = 'Open'; go('ra.repairs'); })} /> : <Stat l="Website orders" v={String(list('ra.storefront.inbox').rows.length)} h="to look at" on={act(() => go('ra.storefront.inbox'))} />}
-    {K.rep ? <Stat l="Ready to collect" v={String(count(t => t.s === 'Ready'))} h="waiting for customers" on={act(() => { S.rf = 'Ready'; go('ra.repairs'); })} /> : <Stat l="Owed to you" v="£640" h="£120 is late" on={act(() => go('ra.credit-accounts.aged'))} />}
+    {K.rep ? <Stat l="Open repairs" v={String(count(open))} h={count(t => t.due === 0 && open(t)) + ' due today'} on={act(() => { S.rf = 'Open'; go('ra.repairs'); })} /> : K.dash ? <Stat l="New orders" v={String(waiting.orders())} h="to pack" on={act(() => go('ra.spt.orders'))} /> : <Stat l="Website orders" v={String(list('ra.storefront.inbox').rows.length)} h="to look at" on={act(() => go('ra.storefront.inbox'))} />}
+    {K.rep ? <Stat l="Ready to collect" v={String(count(t => t.s === 'Ready'))} h="waiting for customers" on={act(() => { S.rf = 'Ready'; go('ra.repairs'); })} /> : K.dash ? <Stat l="New shops" v={String(waiting.verify())} h="to approve" on={act(() => go('ra.spt.business-verification'))} /> : <Stat l="Owed to you" v="£640" h="£120 is late" on={act(() => go('ra.credit-accounts.aged'))} />}
     <Stat l="Low stock" v={String(lows().length)} h="2 or fewer at this branch" on={act(() => go('ra.stock.index'))} /></Stats>; },
   jobs: () => (K.rep ? <Card><H2>Open repairs</H2>{TICKETS.filter(open).slice(0, 4).map((t, i) => <Li key={t.id} first={!i} n={`#${t.id} · ${t.d}`} s={t.c + ' · ' + t.f} right={<Pill t={t.s} />} on={act(() => go('ticket', t.id))} />)}</Card> : null),
   sales: () => <Card><H2>Latest sales</H2>{list('ra.invoices.index').rows.slice(0, 3).map((r, i) => <Li key={r.n} first={!i} n={r.n} s={r.s} right={<Pill t={r.p} tone={r.c} />} on={act(() => go('ra.invoices.index'))} />)}</Card>,
   low: () => <Card><H2>Running low</H2>{lows().slice(0, 4).map((p, i) => <Li key={p.id} first={!i} n={p.n} right={<Pill t={stockHere(p) + ' left'} tone={stockHere(p) ? 'w' : 'b'} />} on={act(() => go('ra.buying.low'))} />)}</Card>,
   chart: () => <Card><H2>Sales this week</H2>{WEEK.map(d => <Bar key={d[0]} l={d[0]} p={d[1]} s={d[2]} />)}</Card>,
-  attention: () => <Card><H2>Needs you</H2><Li first n={fitText('Corner Dental') + ' is late paying'} s="£120.00, 31 to 60 days" on={act(() => go('ra.credit-accounts.aged'))} /><Li n="Website order W-311" s="Grace, to collect" on={act(() => go('ra.storefront.inbox'))} /></Card>,
+  needs: () => <Needs />, orders: () => <NewOrders />, approve: () => <ToApprove />, pricenews: () => <PriceNews />, figures: () => <Figures />,
+  attention: () => (K.dash ? <ToApprove /> : <Card><H2>Needs you</H2><Li first n={fitText('Corner Dental') + ' is late paying'} s="£120.00, 31 to 60 days" on={act(() => go('ra.credit-accounts.aged'))} /><Li n="Website order W-311" s="Grace, to collect" on={act(() => go('ra.storefront.inbox'))} /></Card>),
 };
 const SAME = { lanes: 'jobs', diary: 'jobs', team: 'jobs', groups: 'jobs', unpaid: 'attention' };
 export function Home() {
   useShop();
-  const wants = layout(S.layout).home.map(x => SAME[x] || x), order = [...(wants.length ? wants : ['counts']), 'deal', 'buttons'].filter((x, i, l) => PART[x] && l.indexOf(x) === i);
+  const wants = layout(S.layout).home.map(x => SAME[x] || x), own = S.layout === 'dashboard', order = [...(wants.length ? wants : ['counts']), ...(own ? [] : ['deal']), ...(own && K.rep ? ['jobs'] : []), 'buttons'].filter((x, i, l) => PART[x] && l.indexOf(x) === i);
   return (
     <View>
       <Muted>Saturday 26 December</Muted><H1 style={{ marginBottom: 12 }}>Hello, {who().split(' ')[0]}</H1>
       {order.map(x => <React.Fragment key={x}>{PART[x]()}</React.Fragment>)}
       <Muted style={{ textAlign: 'center', marginTop: 6 }}>Test version with a made-up shop. Nothing you do here is real, and it starts again when you reload.</Muted>
-      <Btn small kind="light" t="Change the kind of shop" style={{ marginTop: 10 }} on={act(() => sheet(TypeSheet))} />
+      <Btn small kind="light" t="See another shop's app" style={{ marginTop: 10 }} on={act(() => sheet(TypeSheet))} />
     </View>
   );
 }

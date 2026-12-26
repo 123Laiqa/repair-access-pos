@@ -42,25 +42,45 @@ const parts = {
     await a.fill('Find a page', 'Repair prices'); await a.see(/No page matches/);
   },
   async 'a repair page opened by its address says the shop does not use it'(a) { await a.page.goto('about:blank'); await a.page.goto(file + '#ra.fast_repair'); await a.see('Your shop does not use this page'); await a.tap('Open Plugins'); await a.see('What your shop does'); },
-  async 'shop and trade prices are kept apart'(a) {
-    await a.tab('Prices'); await a.tap('iPhone 17, OLED screen: £189.99'); await a.fill('Your price £', '195'); await a.tap('Save'); await a.see('£195'); await a.tap('Trade prices'); await a.see('£151.99'); await a.gone('£195');
-    await a.tap('iPhone 17, OLED screen: £151.99'); await a.fill('Your price £', '150'); await a.tap('Save'); await a.see('£150'); await a.tap('Shop prices'); await a.see('£195');
+  async 'each price list has its own web and app price, and a change shows on Home'(a) {
+    await a.tab('Prices'); await a.tap('iPhone 17, OLED screen: £151.99'); await a.fill('Your price £', '150'); await a.tap('Save'); await a.see('£150'); await a.tap('App price'); await a.see('£148.95'); await a.gone('£150');
+    await a.tap('iPhone 17, OLED screen: £148.95'); await a.see(/get a message that prices have changed/); await a.fill('Your price £', '147'); await a.tap('Save'); await a.tap('Website'); await a.gone('£147'); await a.tap('Web price'); await a.see('£189.99');
+    await a.tab('Home'); await a.see('£148.95 → £147'); await a.see('Wholesale, App · Just now');
+  },
+  async 'packing and cancelling an order'(a) {
+    await a.tab('Orders'); await a.tap('A-1048 · Dock Road Mobiles'); await a.see('£731.85'); await a.tap('Start packing'); await a.tap('Close', 1); await a.see('Pending 2'); await a.see('Processing 2');
+    await a.tap('A-1047 · Quayside Phones'); await a.page.getByLabel(/^Or change the status/).click(); await a.page.getByRole('radio', { name: 'Cancelled' }).click(); await a.see('Cancel this order?'); await a.tap('Yes, cancel it'); await a.see('Pending 1'); await a.tab('Home'); await a.see('A-1046 · Station Mobiles'); await a.gone('A-1048 · Dock Road Mobiles');
+  },
+  async 'approving a shop gives it a price list, and lets it in'(a) {
+    await a.tab('Approvals'); await a.tap('Lantern Phones'); await a.page.getByLabel(/^Price list/).click(); await a.page.getByRole('radio', { name: 'VIP' }).click(); await a.tap('Approve'); await a.see('New shops (1)');
+    await a.tap('New devices (2)'); await a.tap('Quayside Phones'); await a.tap('Approve'); await a.see('New devices (1)'); await a.tap('Station Mobiles'); await a.tap('Reject'); await a.tap('Yes, reject'); await a.see('New devices');
+    await a.tab('Home'); await a.tap('App customers'); await a.tap('Lantern Phones'); await a.see('Approved'); await a.see('VIP'); await a.tap('Suspend'); await a.tap('Yes, suspend'); await a.see('Suspended 2');
+  },
+  async 'answering a support ticket'(a) { await a.tap('Support tickets', 0); await a.tap('One screen has a line on it'); await a.fill('Your reply', 'Yes, we will swap it.'); await a.tap('Send reply'); await a.see('Yes, we will swap it.'); await a.tap('Close', 1); await a.gone('Needs a reply'); },
+  async 'other POS tools stay out until they are switched on, and orders keep their status'(a) {
+    await a.tab('Orders'); await a.tap('A-1048 · Dock Road Mobiles'); await a.tap('Start packing'); await a.tap('Close', 1); await a.tab('Menu'); for (const t of ['Marketing', 'Wholesale', 'Messages', 'Trade', 'Repairs']) await a.gone(t);
+    await a.tap('Settings'); await a.tap('Plugins'); await a.tap('Marketing', 0); await a.tap('Repairs', 0); await a.tab('Menu'); await a.see('Marketing'); await a.see('Repairs'); await a.gone('Wholesale'); await a.tab('Home'); await a.see('Book a repair');
+    await a.tab('Orders'); await a.see('Pending 2'); await a.page.reload(); await a.tab('Menu'); await a.see('Marketing'); await a.see('Repairs');
+  },
+  async 'the account you sign in with decides what you see'(a) {
+    const go = async mail => { await a.tab('Menu'); await a.tap('Sign out of this phone'); await a.tap('Sign out'); await a.fill('Email', mail); await a.fill('Password', 'sample'); await a.tap('Continue'); await a.fill('Code', '123456'); await a.tap('Sign in'); await a.tap('High Street'); };
+    await go('sam@repairs.example.co.uk'); await a.see('Northside Repairs'); await a.see('Book a repair'); await a.gone('Approvals'); await go('sam@parts.example.co.uk'); await a.see('Northside Parts'); await a.see('Waiting for your approval'); await a.gone('Book a repair');
   },
   async 'a customer who is a shop pays trade prices'(a) {
-    await a.tab('New sale'); await a.tap('iPhone 13 screen, OLED'); await a.see(/· £89.99$/); await a.tap('Customer'); await a.tap('Dock Road Mobiles'); await a.see('For Dock Road Mobiles, trade prices'); await a.see('Take payment · 1 in basket · £71.99');
-    await a.tap(/^Take payment ·/); await a.tap('On account'); await a.tap('Bluebell Phones'); await a.see('On account £71.99'); await a.tab('Stock'); await a.see('5 here');
+    await a.tap('New sale'); await a.tap('iPhone 13 screen, OLED'); await a.see(/· £89.99$/); await a.tap('Customer'); await a.tap('Dock Road Mobiles'); await a.see('For Dock Road Mobiles, trade prices'); await a.see('Take payment · 1 in basket · £71.99');
+    await a.tap(/^Take payment ·/); await a.tap('On account'); await a.tap('Bluebell Phones'); await a.see('On account £71.99'); await a.tab('Home'); await a.tap('Products and stock'); await a.see('5 here');
   },
   async 'changing the kind of shop changes the app'(a) {
-    await a.tap('Change the kind of shop'); await a.tap(/^Repairs and sales$/); await a.see('Northside Repairs'); await a.see('Book a repair'); await a.tab('Repairs'); await a.see('#2051 · iPhone 13'); await a.page.reload(); await a.see('Northside Repairs');
-    await a.tab('Home'); await a.tap('Change the kind of shop'); await a.tap('Phones and accessories'); await a.see('Northside Phones'); await a.gone('Repairs'); await a.tap('Prices'); await a.see('Buy and sell prices'); await a.gone('Parts');
+    await a.tap("See another shop's app"); await a.tap(/^Repairs and sales$/); await a.see('Northside Repairs'); await a.see('Book a repair'); await a.tab('Repairs'); await a.see('#2051 · iPhone 13'); await a.page.reload(); await a.see('Northside Repairs');
+    await a.tab('Home'); await a.tap("See another shop's app"); await a.tap('Phones and accessories'); await a.see('Northside Phones'); await a.gone('Repairs'); await a.tap('Prices'); await a.see('Buy and sell prices'); await a.gone('Parts');
   },
   async 'switching one part on or off, but never the last'(a) {
-    await a.tab('Menu'); await a.tap('Settings'); await a.tap('Plugins'); await a.tap('Phones', 0); await a.tab('Home'); await a.see('A customer sells to you'); await a.tab('Menu'); await a.tap('Settings'); await a.tap('Plugins');
+    await a.tab('Menu'); await a.tap('Settings'); await a.tap('Plugins'); await a.tap('Phones', 0); await a.tab('Home'); await a.see('Buy a phone in'); await a.tab('Menu'); await a.tap('Settings'); await a.tap('Plugins');
     await a.tap('Phones', 0); await a.tap('Parts', 0); await a.tap('Accessories', 0); await a.see('Keep at least one part on'); await a.tab('Home'); await a.see('Northside Accessories');
   },
   async 'a POS layout sets the buttons, first page and colours'(a) {
-    const bar = () => a.page.locator('[role=tablist]').last().locator('[role=tab]').allInnerTexts(); assert.deepEqual(await bar(), ['Home', 'New sale', 'Prices', 'Stock', 'Menu']);
-    await a.tab('Menu'); await a.tap('Settings'); await a.tap('POS layout'); await a.gone('Repair Station'); await a.tap('Till Express'); await a.tap('Use this one'); assert.deepEqual(await bar(), ['New sale', 'Home', 'Returns', 'Customers', 'Menu']);
+    const bar = () => a.page.locator('[role=tablist]').last().locator('[role=tab]').allInnerTexts(); assert.deepEqual((await bar()).map(t => t.replace(/[\d\s]/g, '')), ['Home', 'Orders', 'Approvals', 'Prices', 'Menu']);
+    await a.tab('Menu'); await a.tap('Settings'); await a.tap('POS layout'); await a.gone('Repair Station'); await a.tap('Till Express'); await a.tap('Use this one'); assert.deepEqual(await bar(), ['New sale', 'Home', 'Returns', 'Stock', 'Menu']);
     await a.page.goto('about:blank'); await a.page.goto(file + '?shop=parts&layout=till'); await a.page.getByPlaceholder('Item name or barcode').waitFor(); assert.equal(await a.page.getByText('Northside Parts').evaluate(x => { for (let q = x; q; q = q.parentElement) { const b = getComputedStyle(q).backgroundColor; if (b !== 'rgba(0, 0, 0, 0)') return b; } }), 'rgb(13, 79, 74)');
   },
   async 'every POS layout opens for every kind of shop'(a) {
@@ -76,7 +96,7 @@ const jobs = [...Object.entries(mix).map(j => [...j, '?shop=mix']), ...Object.en
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true }), sent = []; page.setDefaultTimeout(6000);
     page.on('request', r => { if (!/^(file|data|about):/.test(r.url())) sent.push(r.url()); });
     const at = (t, n) => { const l = page.locator('[role=button],[role=switch],[role=radio],[role=tab]').filter({ has: page.getByText(t, { exact: true }) }).or(page.getByLabel(t, { exact: true })).filter({ visible: true }); return n === 0 ? l.first() : l.last(); };
-    const a = { page, sent, tap: (t, n) => at(t, n).click(), tab: t => page.locator('[role=tablist] >> [role=tab]').filter({ hasText: new RegExp('^' + t + '$') }).last().click(), see: t => page.getByText(t, typeof t === 'string' ? { exact: true } : {}).filter({ visible: true }).first().waitFor(), gone: async t => { await page.waitForTimeout(150); assert.equal(await page.getByText(t, { exact: true }).count(), 0, t + ' is still there'); }, fill: (l, v) => page.getByLabel(l, { exact: true }).last().fill(v) };
+    const a = { page, sent, tap: (t, n) => at(t, n).click(), tab: t => page.locator('[role=tablist] >> [role=tab]').filter({ hasText: new RegExp('^\\d*' + t + '$') }).last().click(), see: t => page.getByText(t, typeof t === 'string' ? { exact: true } : {}).filter({ visible: true }).first().waitFor(), gone: async t => { await page.waitForTimeout(150); assert.equal(await page.getByText(t, { exact: true }).count(), 0, t + ' is still there'); }, fill: (l, v) => page.getByLabel(l, { exact: true }).last().fill(v) };
     a.see = (f => (t, exact) => (exact === undefined ? f(t) : page.getByText(t).first().waitFor()))(a.see);
     try { await page.goto(file + j[2]); await j[1](a); console.log('ok   ' + j[0]); } catch (e) { failed++; console.log('FAIL ' + j[0] + '\n     ' + e.message.split('\n').slice(0, 3).join(' ')); if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'fail-' + failed + '.png') }); }
     await page.close();

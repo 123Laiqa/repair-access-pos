@@ -1,4 +1,5 @@
 import { K, fitText, fits } from './kind';
+import { DESK, LISTS } from './desk.data';
 
 // A made-up shop. Nobody here is a real customer, and no number works. Used until the screens are connected to the POS.
 const PR = (id, n, sku, code, cat, price, cost, q, imei) => ({ id, n, sku, code, cat, price, cost, q, imei });
@@ -125,7 +126,7 @@ export const REPORTS = [['profit', 'Profit and loss', 'Money', 0, 'Line;Amount',
 
 // ---- the same shop as another kind ----------------------------------------------------
 // Everything above is written for a shop that does it all. This puts the matching sample into the same lists, fresh each time.
-const LIVE = { PRODUCTS, CUSTOMERS, PRICES, CONN, STAFF, TICKETS, REPORTS }, RAW = JSON.stringify(LIVE);
+const LIVE = { DESK, PRODUCTS, CUSTOMERS, PRICES, CONN, STAFF, TICKETS, REPORTS }, RAW = JSON.stringify(LIVE);
 export const priceTabs = () => [K.rep && ['repairs', 'Repairs'], K.phones && ['buy', 'Buy'], K.phones && ['sell', 'Sell'], K.parts && ['parts', 'Parts'], K.acc && ['acc', 'Accessories']].filter(Boolean);
 export function loadSample() {
   const D = JSON.parse(fitText(RAW)), G = { Phones: K.phones, Parts: K.parts || K.rep, 'Power and watches': 1 };
@@ -141,6 +142,7 @@ export function loadSample() {
   if (K.parts) D.REPORTS.find(r => r.id === 'items').rows.unshift(['iPhone 13 screen, OLED', 'SCR-IP13-OL', '64', '2', '£5,579.38', '£2,387.00', '£3,192.38', '57%'], ['iPhone 13 battery', 'BAT-IP13', '51', '0', '£2,294.49', '£724.20', '£1,570.29', '68%']);
   const types = D.REPORTS.find(r => r.id === 'types'); if (K.parts) types.rows.unshift(['Parts', '118', '£9,640.00', '£4,310.00', '£5,330.00', '55%']);
   ['repairs', 'parts', 'acc'].forEach(k => { D.PRICES[k + ':trade'] = { cols: D.PRICES[k].cols, rows: D.PRICES[k].rows.map(r => r.map((v, i) => (i && typeof v === 'number' ? Math.round(v * 80) / 100 : v))) }; }); // the "Trade" list: 20% under shop prices
+  if (K.dash) ['repairs', 'parts', 'acc'].forEach(k => LISTS.forEach(([l, , f]) => ['web', 'app'].forEach(ch => { D.PRICES[`${k}:${l}:${ch}`] = { cols: D.PRICES[k].cols, rows: D.PRICES[k].rows.map(r => r.map((v, i) => (i && typeof v === 'number' ? Math.round(v * f * (ch === 'app' ? 98 : 100)) / 100 : v))) }; }))); // a web and an app price on each list
   Object.keys(LIVE).forEach(k => { if (Array.isArray(LIVE[k])) LIVE[k].splice(0, LIVE[k].length, ...D[k]); else Object.assign(LIVE[k], D[k]); });
 }
 loadSample();

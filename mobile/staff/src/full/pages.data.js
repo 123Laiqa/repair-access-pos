@@ -1,4 +1,4 @@
-// Every page of the web POS (288) as the phone app shows it, and Part prices (ra.grid.parts), which the web POS does not have yet. The words here are what people read; the shop is made up.
+// Every page of the web POS (288) as the phone app shows it, the sections of its Old dashboard (ra.spt.*), and Part prices (ra.grid.parts), which the web POS does not have yet. The words here are what people read; the shop is made up.
 // pages.js turns this text into blocks and Page.js draws them.
 //
 //   @route name|Page name|group|state      state: t in the app today, o in the app but switched off, p partly, n new, w computer only
@@ -662,7 +662,6 @@ l Hardware::Test it=Test sent,Change=Saved|Receipt printer~High Street · 80 mm~
 f Labels>Print labels>12 labels sent to the printer|Which=iPhone 13 clear case^New stock today^Repair ticket 2051|How many=#12|Size=50 × 25 mm^40 × 30 mm
 @ra.print-agent|Print agent|set|w|It is a small program that runs on a computer in the shop, so it has to be set up there. A phone prints straight to a Bluetooth printer instead.
 @ra.desktop.index|Desktop app|set|w|It is the till program for a Windows or Mac computer, so it can only be installed on a computer.
-@ra.spt|Old dashboard|set|w|Your older admin system opens on a computer while you move over to the new one.
 @ra.devices.index|Computer tills|set|n
 f Let a new till in>Approve till>Till approved|Code on the till=K7PM-42QX|Branch=High Street^Market Hall
 l Tills::Remove=-|Front counter PC~High Street · used today~On~o|Market Hall laptop~Used yesterday~On~o
@@ -744,4 +743,57 @@ l Work::Approve=Approved,Ask for a change=Asked*|New year banner~Ready for you t
 c allpages
 @ra.pos|Home|home|p
 c home
+@ra.spt|Dashboard figures|reports|n
+c dashfig
+@ra.spt.orders|Orders|desk|n
+c desk orders
+@ra.spt.app-customers|App customers|desk|n
+c desk people
+@ra.spt.support-tickets|Support tickets|desk|n
+c desk tickets
+@ra.spt.delivery-types|Delivery types|desk|n
+a Add a delivery type>Add>Added. Customers see it at checkout.|Name=Saturday delivery|Price £=#9.00|How long=By Saturday noon
+l Shown at checkout::Edit=Saved,Move up=Moved,Switch off=Off*,Delete=-|Standard delivery~1 to 2 working days~£7.00~o|Express delivery~Same day~£12.00~o
+@ra.spt.referrals|Referral program|desk|n
+s Friends invited=3;Rewarded=1;Vouchers in use=1;Saved by customers=£8.40
+f Reward>Save>Program saved|Status=On^Off|Reward %=#10|Runs out after (days)=#90
+l Referrals::Give the reward=Rewarded,Reject=Rejected!|Harbour Phones~Invited by Quayside Phones · code QUAY10~Pending~w|Pier View Phones~Invited by Dock Road Mobiles · code DOCK10~Rewarded~o
+@ra.spt.business-verification|New shops to approve|appr|n
+c desk verify
+@ra.spt.device-logins|New devices to let in|appr|n
+c desk logins
+@ra.spt.price-lists|Your price lists|prices|n
+a New price list>Add>Price list added|Name=Gold|Who it is for=Shops that order every week
+l Price lists::See prices=@prices:parts,Rename=Saved,Switch off=Off*,Delete=-|Wholesale~Most approved shops~On~o|Distribution~Larger orders~On~o|VIP~Best customers~On~o|Website~Only for the public website~On~o
+@ra.spt.website-pricing|Website prices|prices|n
+f Prices the public sees>Save>Saved. The website shows these prices now.|Take them from=Wholesale^Website^Distribution^VIP
+b See website prices>@prices:parts:s
+@ra.spt.brands|Brands|cat|n
+a Add a brand>Add brand>Brand added|Name=Nokia|Shown under=Displays and parts^Displays^Parts
+l Brands::Rename=Saved,Move up=Moved,Hide=Hidden*,Delete=-|Apple~Displays and parts~On~o|Samsung~Displays and parts~On~o|Google~Displays and parts~On~o|Huawei~Displays~On~o
+@ra.spt.devices|Device families|cat|n
+a Add a family>Add>Added|Name=Galaxy Z|Brand=Samsung^Apple^Google^Huawei|Shown under=Displays and parts^Displays^Parts
+l Families::Rename=Saved,Move up=Moved,Hide=Hidden*,Delete=-|iPhone~Apple~On~o|iPad~Apple~On~o|Galaxy S~Samsung~On~o|Galaxy A~Samsung~On~o|Pixel~Google~On~o
+@ra.spt.models|Models|cat|n
+a Add a model>Add model>Model added|Name=iPhone 17e|Family=iPhone^iPad^Galaxy S^Galaxy A^Pixel|Release year=#2026
+l Models::Rename=Saved,Change the picture=!photo,Move up=Moved,Hide=Hidden*,Delete=-|iPhone 17~iPhone · 2025~On~o|iPhone 16~iPhone · 2024~On~o|Galaxy S24~Galaxy S · 2024~On~o|Galaxy S22~Galaxy S · 2022~On~o|Pixel 7~Pixel · 2022~On~o
+@ra.spt.accessory-categories|Accessory categories|cat|n
+a Add a category>Add>Category added|Name=Cables|Words=USB-C and Lightning
+l Categories::Rename=Saved,Change the picture=!photo,Hide=Hidden*,Delete=-|Cases~Clear, silicone and tough~On~o|Screen protectors~Tempered glass~On~o|Chargers~Plugs and cables~On~o
+@ra.spt.push-notifications|Push notifications|app|n
+n Goes to every approved customer who has your app.
+a New notification>Send to all customers>Sent to 5 customers|Title=New stock|Message=*iPhone 14 screens are back in stock.
+l Sent before::Send again=Sent again|Christmas hours~We are back on Monday 28 December. · 23 Dec~5 people~o|Prices updated~New prices on iPhone 14 screens. · 18 Dec~5 people~o
+@ra.spt.app-content|App pages|app|n
+l In your app's menu::Edit words=Saved,Hide=Hidden*|Help and support~Contact and questions~On~o|Questions and answers~12 answers~On~o|About us~Your shop~On~o|Terms~Changed 2 Dec~On~o|Privacy~Changed 2 Dec~On~o|Data rules~Changed 2 Dec~On~o|Refunds~Changed 2 Dec~On~o|Returns~Changed 2 Dec~On~o|Cancelling an order~Changed 2 Dec~On~o
+@ra.spt.ads|Banner in the app|app|n
+n One banner shows at a time.
+a Add a banner>Add banner>Banner added|Title=January offer|Opens=iPhone 13 screens^iPhone 14 screens^All accessories
+l Banners::Show this one=Showing,Change the picture=!photo,Edit=Saved,Delete=-|New arrivals~Opens iPhone 14 screens~Showing~o|Winter offer~Opens all accessories~Off~i
+@ra.spt.users|Dashboard users|staff|n
+a Add a user>Send invite>Invite sent|Name=Robin Shaw|Email=robin@example.co.uk|Role=Order manager^Catalogue manager^Viewer
+l Users::Change role=Role changed,Switch off=Off*,Remove=-|Sam Taylor~Owner · here now~On~o|Alex Reed~Order manager · today~On~o|Kit Lawson~Catalogue manager · 24 Dec~On~o
+@ra.spt.roles|Dashboard roles|staff|n
+a New role>Save role>Role saved|Name=Packing|Can use=Orders^Orders and approvals^Prices
+l Roles::Edit=Saved,Delete=-|Catalogue manager~29 things allowed~On~o|Order manager~13 things allowed~On~o|Viewer~Can look, not change~On~o
 `;
