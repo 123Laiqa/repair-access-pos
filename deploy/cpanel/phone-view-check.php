@@ -21,6 +21,8 @@ foreach (array_slice($argv, 2) as $shop) {
         };
         [$c, $s] = $ask('GET', '/setup'); $desk = $s['desk'] ?? null;
         echo "shop $shop: setup $c | own dashboard ".($desk ? 'yes, '.($desk['practice'] ? 'practice records' : 'real records').', changes offered '.($desk['changes'] ? 'yes' : 'no') : 'no, usual app')."\n";
+        $app2 = $s['app'] ?? []; echo '  in the app: POS pages '.(($app2['pages'] ?? false) ? 'yes' : 'no').', Eva '.(($app2['eva'] ?? false) ? 'yes' : 'no').', look only '.(($app2['look'] ?? false) ? 'yes' : 'no')."\n";
+        if ($app2['pages'] ?? false) { [$c, $d, $sec] = $ask('GET', '/pages'); echo "  list of pages $c in {$sec}s | ".count($d['pages'] ?? [])." pages\n"; [$c, $d] = $ask('POST', '/web-pass?to=/pos/agent'); echo "  pass for a page $c ".(isset($d['pass']) ? 'given' : 'none')."\n"; }
         if ($desk) {
             [$c, $d, $sec] = $ask('GET', '/desk'); echo "  first page $c in {$sec}s | orders ".count($d['orders'] ?? []).', approvals '.count($d['verify'] ?? []).', devices '.count($d['logins'] ?? []).', tickets '.count($d['tickets'] ?? []).(isset($d['error']) ? ' | '.$d['error'] : '')."\n";
             [$c, $d, $sec] = $ask('GET', '/desk/prices'); echo "  prices $c in {$sec}s | models ".count($d['models'] ?? [])."\n";

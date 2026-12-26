@@ -5,6 +5,7 @@ import * as push from '../push';
 import * as offline from '../offline';
 import { DASH_LOOK, setLook, view } from '../full/colours';
 import { Bad, Btn, Grow, H1, Icon, IconBtn, Li, Muted, Row, Strip, T, c } from '../full/kit';
+import { EvaButton } from '../web/WithEva';
 import { Desk, Go, Home, List, Menu, Prices, Push, waiting } from './screens';
 
 // The approved app for a shop with its own customer app, working on that shop's real dashboard through the POS
@@ -14,7 +15,7 @@ const TITLES = { orders: 'Orders', verify: 'New shops to approve', logins: 'New 
 export const LISTS = [['products', 'Products in your app', 'box'], ['accessory-products', 'Accessories in your app', 'box'], ['price-lists', 'Your price lists', 'tag'], ['website-pricing', 'Website prices', 'globe'], ['delivery-types', 'Delivery types', 'truck'], ['referrals', 'Referral program', 'user'], ['brands', 'Brands', 'grid'], ['devices', 'Device families', 'grid'],
   ['models', 'Models', 'grid'], ['accessory-categories', 'Accessory categories', 'grid'], ['app-content', 'App pages', 'phone'], ['ads', 'Banner in the app', 'horn'], ['users', 'Dashboard users', 'team'], ['roles', 'Dashboard roles', 'team']];
 
-export default function DeskApp({ ctx, setup, pages, onError }) {
+export default function DeskApp({ ctx, setup, pages, onError, onEva }) {
   const { width, height } = useWindowDimensions();
   view.land = width > height; setLook(DASH_LOOK);
   const [stack, setStack] = useState([{ p: 'home' }]), [sheet, setSheet] = useState(null), [toast, setToast] = useState(null), [busy, setBusy] = useState(false);
@@ -65,7 +66,7 @@ export default function DeskApp({ ctx, setup, pages, onError }) {
   return <Go.Provider value={go}><View style={{ flex: 1, backgroundColor: c.bg }}>
     <Row style={{ gap: 8, backgroundColor: c.bar, borderBottomWidth: 1, borderColor: c.stroke, minHeight: land ? 50 : 60, paddingLeft: root ? 16 : 10, paddingRight: 10 }}>
       {root ? <Grow><T b="800" size={16} color={c.barInk} numberOfLines={1}>{setup.shop}</T><T size={13} color={c.muted} numberOfLines={1}>{[branch && branch.name, setup.person.name].filter(Boolean).join(' · ')}</T></Grow> : <><IconBtn icon="back" label="Back" on={back} /><Grow><T b="800" size={17} color={c.barInk} numberOfLines={2} accessibilityRole="header">{title}</T></Grow></>}
-      <IconBtn icon="bell" label="Alerts" dot={!!(needs.orders || needs.verify)} on={() => go.sheet(Alerts)} />
+      <IconBtn icon="bell" label="Alerts" dot={!!(needs.orders || needs.verify)} on={() => go.sheet(Alerts)} />{onEva ? <EvaButton on={onEva} /> : null}
     </Row>
     <View style={{ flex: 1, flexDirection: land ? 'row' : 'column', minHeight: 0 }}>{land ? nav : null}
       {own ? <View style={{ flex: 1 }}>{own[3](back)}</View> : <ScrollView key={at.p + stack.length} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 26, flexGrow: 1 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { setTick(n => n + 1); load(); }} />}>

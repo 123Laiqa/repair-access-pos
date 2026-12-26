@@ -79,7 +79,7 @@ class RaMobileDeskTest extends TestCase
         $this->phone($this->real)->getJson(self::API.'/desk')->assertOk()->assertJsonPath('orders.0.id', 'X-1');
 
         // Every address of the phone app that isn't a plain read is refused, except signing in or out and choosing a branch.
-        $may = ['api/v1/staff/auth/login', 'api/v1/staff/auth/mfa', 'api/v1/staff/auth/logout', 'api/v1/staff/context/branch', 'api/v1/staff/sessions/{id}/revoke'];
+        $may = ['api/v1/staff/auth/login', 'api/v1/staff/auth/mfa', 'api/v1/staff/auth/logout', 'api/v1/staff/context/branch', 'api/v1/staff/web-pass', 'api/v1/staff/sessions/{id}/revoke'];
         $tried = 0;
         foreach (app('router')->getRoutes() as $route) {
             if (!str_starts_with($route->uri(), 'api/v1/staff/') || in_array('GET', $route->methods(), true) || in_array($route->uri(), $may, true)) continue;

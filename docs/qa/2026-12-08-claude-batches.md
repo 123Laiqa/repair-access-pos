@@ -1828,3 +1828,14 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Later price changes and sold phones are shown on the listing. Google hears only the phone's name and selling price.
 - Tests: `RaFacebookSellTest` (SQLite and MariaDB), browser at 1366 and 390 with the pretend voice. Not tried on a real call.
 - New table `ra_facebook_listings`, additive. Rollback: `RA_FACEBOOK_SELL_SHOPS=0`.
+
+## 26 Dec 2026: Eva, the AI view and the approved everyday view in the phone app (`RA_MOBILE_APP_PAGES_SHOPS`, off by default)
+
+- One app. A login of the parts trader opens its own dashboard, look only. Every other shop's owner and managers get the approved everyday view on their real records. Counter staff and technicians keep the app they had.
+- Home (figures, Buy and Sell, buttons, open repairs), repairs, stock and account are the app's own screens. The bottom buttons follow the shop's layout. Every other page is the POS's own page, opened inside the app; the POS decides which ones a person has.
+- Classic view / AI view switch at the top and an Eva button on every screen. AI view is the POS's `/pos/agent`: call Eva, hold to talk or type. Leaving it hangs up.
+- How a page opens: the phone's sign-in is swapped for a pass that works once, for a minute, sent in a header. The web session belongs to that phone sign-in and ends with it. Sensitive pages still ask for a fresh code.
+- Look only: `RaAppWebSession` refuses every save from these pages, with a short list of exceptions (talking to Eva, the view switch, the lock, signing out). Eva is told, and has no reminder, note, email or listing tool there. The web POS on a computer is unchanged.
+- Tests: `RaAppWebTest` tries every POS address that isn't a plain read from a look-only phone. App checked in a browser at 390 wide. The build check opens a POS page, Eva and the microphone question on an emulated phone.
+- Not in the app: connecting a Google account (Google refuses sign-in inside apps) and printing from a POS page.
+- No new table. Rollback: `RA_MOBILE_APP_PAGES_SHOPS=0` (everyone gets the earlier app, build 32's screens).

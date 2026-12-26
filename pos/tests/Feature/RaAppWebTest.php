@@ -1,0 +1,162 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\{RaShop, User};
+use App\Services\{RaAppWeb, RaMobileStaff};
+use App\Services\AgentPro\EvaVoice;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{DB, Http};
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** The POS's own pages, Eva and the AI view inside the phone app. Made-up shops only. */
+class RaAppWebTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const API = '/api/v1/staff';
+    private User $a; private User $b; private int $phone = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+        $this->a = $this->person('a'); $this->b = $this->person('b');
+        config(['ra_mobile_staff.enabled' => true, 'ra_mobile_staff.full_app' => true, 'ra_mobile_staff.app_pages_shops' => 'all', 'ra_mobile_staff.read_only_shops' => '0', 'ra_agent_chat.shops' => 'all', 'ra_support_chat.enabled' => true, 'ra_agent_pro.enabled' => true, 'ra_platform_accounts.enabled' => true, 'ra_agent_pro.voice_shops' => 'all', 'ra_eva_hands.shops' => 'all']);
+    }
+
+    private function person(string $n, string $role = 'owner', ?int $shop = null): User
+    {
+        $shop ??= (int) RaShop::create(['name' => "Sample $n", 'slug' => "app-$n", 'contact_email' => "$n@example.test", 'status' => 'approved'])->id;
+        return User::forceCreate(['name' => "Sample $n", 'email' => "$n-$role@example.test", 'password' => bcrypt('x'), 'ra_shop_id' => $shop, 'ra_role' => $role, 'ra_status' => 'active', 'mfa_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', 'mfa_enabled_at' => now()]);
+    }
+
+    private function phone(User $u, ?int $branch = null): self
+    {
+        $token = 'ramob_'.Str::random(48);
+        $this->phone = DB::table('ra_mobile_sessions')->insertGetId(['ra_shop_id' => $u->ra_shop_id, 'user_id' => $u->id, 'token_hash' => hash('sha256', $token), 'credential_stamp' => RaMobileStaff::stamp($u->fresh()), 'active_branch_id' => $branch,
+            'device_name' => 'Test phone', 'platform' => 'android', 'expires_at' => now()->addDay(), 'last_used_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        return $this->withHeader('Authorization', 'Bearer '.$token);
+    }
+
+    /** What the app does: swap the phone's sign-in for a pass, then open the page with it. */
+    private function enter(User $u, string $to = '/pos', ?int $branch = null)
+    {
+        $pass = $this->phone($u, $branch)->postJson(self::API.'/web-pass', ['to' => $to])->assertOk()->json('pass');
+        $this->flushHeaders(); $this->app['auth']->forgetGuards();
+        return $this->get('/pos/app-open', [RaAppWeb::HEADER => $pass]);
+    }
+
+    public function test_off_until_switched_on_and_only_for_owners_and_managers(): void
+    {
+        $this->assertSame('0', (require config_path('ra_mobile_staff.php'))['app_pages_shops']);
+        $this->assertSame(['pages' => true, 'eva' => true, 'ai' => false, 'look' => false], $this->phone($this->a)->getJson(self::API.'/setup')->assertOk()->json('app'));
+        config(['ra_mobile_staff.app_pages_shops' => (string) $this->b->ra_shop_id]);
+        $this->assertFalse($this->phone($this->a)->getJson(self::API.'/setup')->json('app.pages'));
+        $this->phone($this->a)->postJson(self::API.'/web-pass', ['to' => '/pos'])->assertNotFound();
+        $this->phone($this->a)->getJson(self::API.'/pages')->assertNotFound();
+        $counter = $this->person('b2', 'cashier', (int) $this->b->ra_shop_id);
+        $this->assertFalse($this->phone($counter)->getJson(self::API.'/setup')->json('app.eva'));
+        $this->phone($counter)->postJson(self::API.'/web-pass', ['to' => '/pos'])->assertNotFound();
+        $this->flushHeaders();
+        $this->postJson(self::API.'/web-pass', ['to' => '/pos'])->assertUnauthorized();
+    }
+
+    public function test_a_pass_opens_one_page_once_and_its_session_ends_with_the_phone(): void
+    {
+        $b = (int) DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->a->ra_shop_id, 'name' => 'Market Hall', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $pass = $this->phone($this->a, $b)->postJson(self::API.'/web-pass', ['to' => '/pos/customers?q=x'])->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('pass');
+        $this->flushHeaders(); $this->app['auth']->forgetGuards();
+        $this->get('/pos/app-open', [RaAppWeb::HEADER => str_repeat('a', 64)])->assertUnauthorized();
+        $this->get('/pos/app-open?pass='.$pass)->assertUnauthorized(); // never in an address
+        $this->get('/pos/app-open', [RaAppWeb::HEADER => $pass])->assertRedirect('/pos/customers?q=x')->assertSessionHas(['ra_active_branch_id' => $b, 'ra_mfa_passed' => $this->a->id]);
+        $this->flushHeaders();
+        $this->get('/pos/customers')->assertOk()->assertSee('.sidebar,.topbar{display:none!important}', false);
+        // The same phone opens another page: the session carries on, so a call with Eva is not cut off.
+        $token = session()->token();
+        $this->app['auth']->forgetGuards();
+        $next = RaAppWeb::pass($this->a, DB::table('ra_mobile_sessions')->find($this->phone), '/pos/repairs');
+        $this->get('/pos/app-open', [RaAppWeb::HEADER => $next])->assertRedirect('/pos/repairs');
+        $this->assertSame($token, session()->token());
+        $this->flushHeaders(); $this->app['auth']->forgetGuards();
+        // Used once.
+        $this->get('/pos/app-open', [RaAppWeb::HEADER => $next])->assertUnauthorized();
+        $this->flushHeaders();
+        // Another shop's records stay out of reach, as on the web.
+        $c = DB::table('ra_customers')->insertGetId(['ra_shop_id' => $this->b->ra_shop_id, 'name' => 'Sample', 'created_at' => now(), 'updated_at' => now()]);
+        $theirs = DB::table('ra_repairs')->insertGetId(['ra_shop_id' => $this->b->ra_shop_id, 'ra_customer_id' => $c, 'ra_branch_id' => (int) DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->b->ra_shop_id, 'name' => 'B', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]), 'device_model' => 'Sample', 'device_brand' => 'Sample', 'fault' => 'x', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        $this->get('/pos/repairs/'.$theirs)->assertStatus(404);
+        // Signing the phone out ends the page too.
+        DB::table('ra_mobile_sessions')->where('id', $this->phone)->update(['revoked_at' => now()]);
+        $this->app['auth']->forgetGuards();
+        $this->get('/pos/customers')->assertUnauthorized()->assertSee('This page has closed.');
+        $this->app['auth']->forgetGuards();
+        $this->get('/pos/customers')->assertRedirect(route('login'));
+    }
+
+    public function test_a_pass_runs_out_and_only_opens_our_own_pages(): void
+    {
+        foreach (['https://example.test/pos', '//example.test/pos', '/admin', '/pos/../admin//x', '/posx', '/pos/a b', '/pos\\x', '/pos/app-open', '/pos?next=//example.test'] as $bad) $this->assertNull(RaAppWeb::path($bad), $bad);
+        foreach (['/pos', '/pos/agent', '/pos/prices?tab=buy#x', '/account/phones', '/help'] as $good) $this->assertSame($good, RaAppWeb::path($good));
+        $this->phone($this->a)->postJson(self::API.'/web-pass', ['to' => 'https://example.test'])->assertStatus(422);
+        $pass = $this->phone($this->a)->postJson(self::API.'/web-pass', ['to' => '/pos'])->json('pass');
+        $this->travel(2)->minutes();
+        $this->flushHeaders(); $this->app['auth']->forgetGuards();
+        $this->get('/pos/app-open', [RaAppWeb::HEADER => $pass])->assertUnauthorized();
+        // A password change ends it.
+        $pass = $this->phone($this->a)->postJson(self::API.'/web-pass', ['to' => '/pos'])->json('pass');
+        $this->a->forceFill(['password' => bcrypt('other')])->save();
+        $this->flushHeaders(); $this->app['auth']->forgetGuards();
+        $this->get('/pos/app-open', [RaAppWeb::HEADER => $pass])->assertUnauthorized();
+    }
+
+    public function test_look_only_opens_every_page_and_saves_nothing(): void
+    {
+        config(['ra_mobile_staff.read_only_shops' => (string) $this->a->ra_shop_id, 'ra_eva_reminders.shops' => 'all', 'ra_eva_shop_notes.shops' => 'all']);
+        $this->enter($this->a, '/pos/agent')->assertRedirect('/pos/agent');
+        $this->flushHeaders();
+        $this->get('/pos/agent')->assertOk();
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $may = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.end', 'ra.agent.send', 'ra.agent.task', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout'];
+        $before = DB::table('ra_audit_logs')->count(); $tried = 0;
+        foreach (app('router')->getRoutes() as $route) {
+            if (in_array('GET', $route->methods(), true) || !preg_match('#^(pos|account)(/|$)#', $route->uri()) || in_array($route->getName(), $may, true)) continue;
+            $r = $this->json($route->methods()[0], '/'.preg_replace('/\{[^}]+\}/', '1', $route->uri()));
+            if ($r->status() === 404 || $r->status() === 405) continue; // the sample "1" does not fit this address
+            $this->assertSame([403, 'look_only'], [$r->status(), $r->json('error')], $route->uri());
+            $tried++;
+        }
+        $this->assertGreaterThan(500, $tried);
+        $this->assertSame($before, DB::table('ra_audit_logs')->count());
+        $this->post('/pos/customers', ['name' => 'Sample'])->assertForbidden()->assertSee('Look only: nothing was changed.');
+        $this->get('/pos/app-management/spt/sync')->assertForbidden();
+        // Eva is told, and has no tool that keeps anything.
+        $this->postJson('/pos/eva/labels', ['texts' => ['Customers']])->assertOk();
+        $said = json_encode(EvaVoice::setup($this->a, 'm', 'live'));
+        $this->assertStringContainsString('This phone is look only', $said);
+        $this->assertStringNotContainsString('"remember"', $said);
+        // The same person on a computer is not affected.
+        $this->flushSession();
+        $this->actingAs($this->a)->withSession(['ra_mfa_passed' => $this->a->id]);
+        $this->assertNotSame(403, $this->post('/pos/customers', ['name' => 'Sample'])->status());
+        $this->assertStringNotContainsString('This phone is look only', json_encode(EvaVoice::setup($this->a, 'm', 'live')));
+    }
+
+    public function test_an_ordinary_shop_can_save_and_gets_its_own_list_of_pages(): void
+    {
+        $pages = collect($this->phone($this->a)->getJson(self::API.'/pages')->assertOk()->json('pages'));
+        $this->assertGreaterThan(60, $pages->count());
+        $this->assertSame('/pos/customers', $pages->firstWhere('id', 'ra.customers')['path']);
+        $this->assertSame($pages->count(), $pages->pluck('path')->unique()->count());
+        $manager = collect($this->phone($this->person('a2', 'manager', (int) $this->a->ra_shop_id))->getJson(self::API.'/pages')->assertOk()->json('pages'));
+        $this->assertLessThan($pages->count(), $manager->count());
+        $this->enter($this->a, '/pos/customers');
+        $this->flushHeaders();
+        $r = $this->post('/pos/agent/view', ['view' => 'ai'])->assertRedirect('/pos/agent');
+        $this->app['auth']->forgetGuards();
+        $this->assertTrue($this->phone($this->a)->getJson(self::API.'/setup')->json('app.ai'));
+    }
+}

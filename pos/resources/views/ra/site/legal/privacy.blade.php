@@ -40,6 +40,7 @@
 <ul>
     <li><b>The phones you sign in on:</b> the phone’s name, Android or iPhone, and when it was last used, so that you can see each phone and sign it out.</li>
     <li><b>Camera:</b> used only when you scan a barcode or take a stock photo. Stock photos are saved to your shop’s records.</li>
+    <li><b>Microphone:</b> used only while you talk to Eva, the AI assistant, in a call you start or while you hold the talk button. What is said goes to Google, whose Gemini service gives Eva her voice.</li>
     <li><b>Bluetooth and location:</b> used only to connect a printer or card reader, if your shop uses them. We do not track where you are.</li>
     <li><b>Alerts:</b> if your shop uses them and you allow them, an address that lets us send alerts to that phone.</li>
 </ul>

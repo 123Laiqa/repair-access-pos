@@ -39,6 +39,9 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::post('/sessions/{id}/revoke', [Api::class, 'revoke'])->whereNumber('id')->middleware('throttle:30,1')->name('revoke');
     // The full app (RA_MOBILE_FULL_APP): what this shop's app looks like, and its Old dashboard on the phone.
     Route::get('/setup', [Desk::class, 'setup'])->middleware('throttle:240,1,staff-desk')->name('setup');
+    // The POS's own pages and Eva inside the app (RA_MOBILE_APP_PAGES_SHOPS).
+    Route::get('/pages', [\App\Http\Controllers\RaAppWebController::class, 'pages'])->middleware('throttle:60,1,staff-pages')->name('pages');
+    Route::post('/web-pass', [\App\Http\Controllers\RaAppWebController::class, 'pass'])->middleware('throttle:120,1,staff-web-pass')->name('web_pass');
     Route::get('/desk', [Desk::class, 'desk'])->middleware('throttle:240,1,staff-desk')->name('desk');
     Route::get('/desk/people', [Desk::class, 'people'])->middleware('throttle:240,1,staff-desk')->name('desk.people');
     Route::get('/desk/prices', [Desk::class, 'prices'])->middleware('throttle:240,1,staff-desk')->name('desk.prices');
@@ -46,6 +49,8 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::get('/desk/list/{page}', [Desk::class, 'list'])->where('page', '[a-z-]+')->middleware('throttle:240,1,staff-desk')->name('desk.list');
     Route::post('/desk/do/{action}/{id?}', [Desk::class, 'change'])->where(['action' => '[a-z-]+', 'id' => '[a-f0-9]{24}'])->middleware('throttle:60,1,staff-desk-do')->name('desk.do');
 });
+
+Route::get('/pos/app-open', [\App\Http\Controllers\RaAppWebController::class, 'open'])->middleware('throttle:120,1,app-open')->name('ra.app.open');
 
 Route::middleware(['auth', 'throttle:60,1'])->group(function () {
     Route::get('/account/phones', [Web::class, 'index'])->name('ra.mobile_sessions.index');

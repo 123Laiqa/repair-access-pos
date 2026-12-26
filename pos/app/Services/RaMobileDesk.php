@@ -48,6 +48,7 @@ final class RaMobileDesk
             'person' => ['name' => $u->name, 'role' => $u->ra_role],
             'kind' => ['rep' => $has('retail-repairs'), 'phones' => $has('sell-devices'), 'parts' => $has('sell-parts'), 'acc' => $has('sell-accessories'),
                 'to' => ['trade' => 'trade', 'both' => 'both'][DB::table('ra_shops')->where('id', $shop)->value('business_mode')] ?? 'public', 'dash' => $dash],
+            'app' => RaAppWeb::setup($u) + ['look' => RaMobileStaff::lookOnly($shop)],
             'layout' => RaShopLayouts::enabled() ? RaShopLayouts::saved($shop) : 'standard',
             'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => $look || RaSptDashboard::writesEnabled()] : null,
         ];

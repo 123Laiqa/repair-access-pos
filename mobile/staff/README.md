@@ -32,7 +32,7 @@ The token is stored in the Keychain (iOS) or Keystore (Android) via `expo-secure
   - `expo export --platform android` and `--platform ios` both compile.
   - `expo prebuild --platform all` generates both native projects.
   - iPhone: the camera permission text covers barcode scanning and stock photos; the push entitlement is added; alerts show while the app is open.
-  - Android: alerts use the "Shop alerts" channel (`shop-alerts`), which the server's push messages target. Unused storage, overlay and microphone permissions are blocked.
+  - Android: alerts use the "Shop alerts" channel (`shop-alerts`), which the server's push messages target. Unused storage and overlay permissions are blocked.
   - Both phones still need a store build (EAS) and an Expo project ID before release. Store submission is held.
 - **Card readers and Tap to Pay** (`src/CardPay.js`, 19 Dec call):
   - Uses the Stripe Terminal React Native SDK (`@stripe/stripe-terminal-react-native` 6.0.0) on the shop's own Stripe account, through the shop's Stripe terminal in the POS (Settings › Card terminals). That terminal needs a **location ID** (`tml_…`).
@@ -46,6 +46,13 @@ The token is stored in the Keychain (iOS) or Keystore (Android) via `expo-secure
     - A native EAS build (it does not run in Expo Go).
 - **Brother and DYMO:** no supported phone SDK is wired in. Brother's Print SDK needs a custom native module and its licence accepting. DYMO has no phone SDK. Both work from the Windows/Mac desktop till through the computer's printer driver (`desktop/`, *Printers and cash drawer…*).
 - **Not in this batch:** themes and email templates as phone previews.
+
+## Eva, the AI view and the everyday view (26 Dec, `RA_MOBILE_APP_PAGES_SHOPS`)
+- Owners and managers of the shops named get the approved everyday view (`src/retail/RetailApp.js`) on their real records. A shop with its own dashboard keeps `src/desk`.
+- `src/web/PosPage.js` opens the POS's own pages inside the app, with a one-use pass from `POST /api/v1/staff/web-pass`. The page's session ends with the phone's sign-in.
+- `src/web/WithEva.js` is the Classic view / AI view switch. AI view is the POS's `/pos/agent` page, with Eva. Leaving it, or leaving the app, hangs up. The microphone is asked for at the first call.
+- In a look-only shop (`RA_MOBILE_READ_ONLY_SHOPS`) the server refuses every save from these pages, Eva's included.
+- Not in these pages: printing from the page, and connecting a Google account (Google refuses sign-in inside apps). Use a computer for those.
 
 ## The full app (front end for review)
 `src/full/` is the full POS app: all 288 pages of the web POS, with a made-up shop and **no server behind it yet**. It is the real app code, so an

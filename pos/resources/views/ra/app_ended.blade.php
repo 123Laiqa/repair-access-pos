@@ -1,0 +1,3 @@
+{{-- Shown inside the phone app. The app reads the title and offers its own button. --}}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ isset($say) ? 'Look only' : 'Session ended' }}</title></head>
+<body style="font:17px/1.5 system-ui,sans-serif;color:#122c49;background:#f4f8fd;margin:0;padding:40px 22px"><h1 style="font-size:22px">{{ $say ?? 'This page has closed.' }}</h1><p>{{ isset($say) ? 'You can look at everything in the app. To change something, use the POS on a computer.' : 'Go back and open it again.' }}</p></body></html>

@@ -71,3 +71,8 @@ checks the page against the Data safety answers. Either SPT's page gets a short 
 1. **Signing key:** in cPanel's File Manager open the folder `ra-upload-key`. In GitHub, Settings > Secrets and variables > Actions, add `ANDROID_KEYSTORE_BASE64`
    and `ANDROID_KEYSTORE_PASSWORD`, each with the whole content of the file of the same name. Never paste them into a chat.
 2. **Company details** in Super Admin > Company details (name, address, company number, ICO number, email, phone). The privacy page says "To be added" until then.
+
+## Version 1.1.0 (26 Dec 2026): microphone
+
+The app now asks for the microphone, for calls with Eva. Before any public release the Data safety form must say that voice is sent to Google while someone talks to
+Eva, the privacy page must show its phone-app part (`RA_PRIVACY_PHONE_APP`), and the listing must say that the app has an AI assistant.

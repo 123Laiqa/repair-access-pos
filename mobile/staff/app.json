@@ -2,7 +2,7 @@
   "expo": {
     "name": "Repair Access Staff",
     "slug": "repair-access-staff",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -10,7 +10,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "uk.co.repairaccess.staff",
       "infoPlist": {
-        "NSCameraUsageDescription": "Scan product barcodes and take stock photos at your branch."
+        "NSCameraUsageDescription": "Scan product barcodes and take stock photos at your branch.",
+        "NSMicrophoneUsageDescription": "Talk to Eva, the assistant in your POS. She listens only during a call or while you hold the talk button."
       }
     },
     "android": {
@@ -21,10 +22,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
@@ -49,7 +51,7 @@
         "expo-camera",
         {
           "cameraPermission": "Scan product barcodes and take stock photos at your branch.",
-          "microphonePermission": false,
+          "microphonePermission": "Talk to Eva, the assistant in your POS. She listens only during a call or while you hold the talk button.",
           "recordAudioAndroid": false
         }
       ],
@@ -58,7 +60,7 @@
         {
           "cameraPermission": "Take stock photos at your branch.",
           "photosPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Talk to Eva, the assistant in your POS. She listens only during a call or while you hold the talk button."
         }
       ],
       [
