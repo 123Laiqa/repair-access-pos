@@ -1,21 +1,12 @@
 import LAYOUTS from './layouts.data';
 import { K } from './kind';
-import { c } from './colours';
+import { DASH_LOOK, ink, setLook } from './colours';
 
 // The layout chosen in the web POS, brought to the phone: its button order, first page and colours. The Simple layout keeps our own.
-// How the POS works out readable text colours: pos/app/Support/RaLayoutLook.php.
-const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const mix = (a, b, n) => '#' + rgb(a).map((v, i) => Math.round(v * (1 - n) + rgb(b)[i] * n).toString(16).padStart(2, '0')).join('');
-const light = h => { const [r, g, b] = rgb(h).map(v => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-export const ink = h => (1.05 / (light(h) + 0.05) >= 4.5 ? '#ffffff' : '#14181d');
-const OWN = { ...c };
-export function paint(key) {
-  const [bar, accent, link, page] = layout(key).look;
-  if (!bar) return Object.assign(c, OWN);
-  return Object.assign(c, { bar, barInk: ink(bar), accent, accentInk: ink(accent), brand: link, brandDark: link, deep: link, sky: mix(link, '#ffffff', 0.88), softLine: mix(link, '#ffffff', 0.76), bg: page });
-}
+export { ink };
+export const paint = key => setLook(layout(key).look);
 // The layout of a shop with its own customer app: the sections of its old dashboard first, in that dashboard's colours.
-const DASH = { key: 'dashboard', n: 'Your dashboard', s: 'Orders, approvals and prices first, like your old dashboard.', type: 'any', look: ['#ffffff', '#c2410c', '#b23a0a', '#fbf6f2'], menu: ['overview', 'd-orders', 'd-approvals', 'prices'], start: 'overview', home: ['needs', 'orders', 'approve', 'pricenews', 'buttons', 'figures'] };
+const DASH = { key: 'dashboard', n: 'Your dashboard', s: 'Orders, approvals and prices first, like your old dashboard.', type: 'any', look: DASH_LOOK, menu: ['overview', 'd-orders', 'd-approvals', 'prices'], start: 'overview', home: ['needs', 'orders', 'approve', 'pricenews', 'buttons', 'figures'] };
 export const ownLayout = () => (K.dash ? 'dashboard' : 'standard');
 export const layout = key => (key === 'dashboard' ? DASH : null) || LAYOUTS.find(l => l.key === key) || LAYOUTS[0];
 // A shop without repairs is only offered the layouts made for selling.

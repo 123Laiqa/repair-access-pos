@@ -302,7 +302,12 @@ class RaMobileStaffApiController extends Controller
     {
         [$u, $branch, $error] = $this->cardScope($r);
         if ($error) return $error;
-        $d = $r->validate(['terminal_id' => 'required|integer', 'amount' => 'required|integer|min:1|max:99999999']);
+        $d = $r->validate(['terminal_id' => 'required|integer', 'amount' => 'required|integer|min:1|max:99999999', 'items' => 'sometimes|array|min:1|max:50',
+            'items.*.product_id' => 'required|integer', 'items.*.quantity' => 'required|integer|min:1|max:100', 'items.*.serial' => 'nullable|string|max:120']);
+        // The basket is checked before any card is charged: a sale the till would refuse must not take money first.
+        if (isset($d['items']) && $why = app(\App\Services\RaMobileStaffPilot::class)->cannotSell($u, (int) $branch, $d['items'], (int) $d['amount'])) {
+            return $this->json(['error' => 'cannot_sell', 'message' => $why.' The card was not charged.'], 422);
+        }
         return $this->json(app(\App\Services\RaCardTerminals::class)->phoneStart((int) $u->ra_shop_id, (int) $branch, (int) $u->id, (int) $d['terminal_id'], (int) $d['amount']), 201);
     }
 

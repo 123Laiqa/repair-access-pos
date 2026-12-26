@@ -79,7 +79,16 @@ export function uploadPhoto(productId, uri) {
 // Card readers and Tap to Pay (19 Dec call). 404 until RA_MOBILE_CARD_PAYMENTS and RA_STRIPE_TERMINAL are on.
 export const cardSetup = () => call('GET', '/card/setup');
 export const cardToken = terminalId => call('POST', '/card/token', { terminal_id: terminalId });
-export const cardStart = (terminalId, amount) => call('POST', '/card/payments', { terminal_id: terminalId, amount });
+export const cardStart = (terminalId, amount, items) => call('POST', '/card/payments', { terminal_id: terminalId, amount, items });
 export const cardStatus = id => call('GET', '/card/payments/' + id);
 export const cardCancel = id => call('POST', '/card/payments/' + id + '/cancel');
 export const cardSale = sale => call('POST', '/card/sales', sale);
+
+// The full app (RA_MOBILE_FULL_APP): the kind of shop this login belongs to, and its Old dashboard. 404 while the switch is off.
+export const setup = () => call('GET', '/setup');
+export const desk = () => call('GET', '/desk');
+export const deskPeople = (q, show, page) => call('GET', '/desk/people?' + new URLSearchParams({ q: q || '', show: show || '', page: page || 1 }));
+export const deskPrices = (brand, device) => call('GET', '/desk/prices?' + new URLSearchParams({ brand: brand || '', device: device || '' }));
+export const deskTicket = id => call('GET', '/desk/tickets/' + id);
+export const deskList = (name, q, page) => call('GET', '/desk/list/' + name + '?' + new URLSearchParams({ q: q || '', page: page || 1 }));
+export const deskDo = (action, id, body) => call('POST', '/desk/do/' + action + (id ? '/' + id : ''), body || {});

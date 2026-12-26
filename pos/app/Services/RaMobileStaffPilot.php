@@ -117,6 +117,31 @@ class RaMobileStaffPilot
                 'branch_quantity' => (int) ($qty[$p->id] ?? 0)], fn ($v) => $v !== null))->all();
     }
 
+    /** Why the till would refuse this basket, or null. Read before a card is charged; the till checks everything again when the sale is recorded. */
+    public function cannotSell(User $u, int $branchId, array $items, int $amount): ?string
+    {
+        $shop = (int) $u->ra_shop_id;
+        $products = DB::table('ra_products')->where('ra_shop_id', $shop)->where('is_active', true)->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+        $total = 0; $seen = []; $want = [];
+        foreach ($items as $i) {
+            if (!$p = $products->get($i['product_id'])) return 'An item is no longer for sale.';
+            $total += (int) $p->price_pence * (int) $i['quantity'];
+            $want[$p->id] = ($want[$p->id] ?? 0) + (int) $i['quantity'];
+            if (!$p->serialized) continue;
+            $serial = trim((string) ($i['serial'] ?? ''));
+            if ($serial === '') return 'Enter the IMEI or serial number for '.$p->name.'.';
+            if ((int) $i['quantity'] !== 1 || isset($seen[mb_strtoupper($serial)])) return 'Each phone needs its own line and IMEI.';
+            $seen[mb_strtoupper($serial)] = true;
+            if (!DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('ra_branch_id', $branchId)->where('ra_product_id', $p->id)->where('serial', $serial)->where('status', 'in_stock')->exists()) return $serial.' is not in stock at this branch.';
+        }
+        foreach ($want as $id => $n) {
+            $have = (int) DB::table('ra_stocks')->where('ra_shop_id', $shop)->where('ra_branch_id', $branchId)->where('ra_product_id', $id)->sum('quantity');
+            if ($have < $n) return 'Only '.$have.' of '.$products[$id]->name.' at this branch.';
+        }
+        try { RaTradeLines::assertAllowed($shop, $products->values()); } catch (\Illuminate\Validation\ValidationException $e) { return $e->getMessage(); }
+        return $total === $amount ? null : 'A price has changed. Take the items out and add them again.';
+    }
+
     /** Staff see the customer's first name only on the phone; the full record stays on the web POS. */
     private function firstName(?string $name): ?string
     {

@@ -2,12 +2,13 @@
 
 use App\Http\Controllers\RaMobileSessionsController as Web;
 use App\Http\Controllers\RaMobileStaffApiController as Api;
+use App\Http\Controllers\RaMobileDeskController as Desk;
 use Illuminate\Support\Facades\Route;
 
 // 0110 staff mobile apps. Everything answers 404 unless RA_MOBILE_STAFF_API_ENABLED is on.
 Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
-    Route::post('/auth/login', [Api::class, 'login'])->middleware('throttle:10,1')->name('login');
-    Route::post('/auth/mfa', [Api::class, 'mfa'])->middleware('throttle:20,1')->name('mfa');
+    Route::post('/auth/login', [Api::class, 'login'])->middleware('throttle:10,1,staff-login')->name('login');
+    Route::post('/auth/mfa', [Api::class, 'mfa'])->middleware('throttle:20,1,staff-mfa')->name('mfa');
     Route::post('/auth/logout', [Api::class, 'logout'])->middleware('throttle:60,1')->name('logout');
     Route::get('/context', [Api::class, 'context'])->middleware('throttle:120,1')->name('context');
     Route::post('/context/branch', [Api::class, 'switchBranch'])->middleware('throttle:60,1')->name('branch');
@@ -33,6 +34,14 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::post('/page-help/always', [Api::class, 'pageHelpAlways'])->middleware('throttle:30,1')->name('page_help_always');
     Route::post('/page-help/{id}', [Api::class, 'pageHelpAnswer'])->whereNumber('id')->middleware('throttle:30,1')->name('page_help_answer');
     Route::post('/sessions/{id}/revoke', [Api::class, 'revoke'])->whereNumber('id')->middleware('throttle:30,1')->name('revoke');
+    // The full app (RA_MOBILE_FULL_APP): what this shop's app looks like, and its Old dashboard on the phone.
+    Route::get('/setup', [Desk::class, 'setup'])->middleware('throttle:240,1,staff-desk')->name('setup');
+    Route::get('/desk', [Desk::class, 'desk'])->middleware('throttle:240,1,staff-desk')->name('desk');
+    Route::get('/desk/people', [Desk::class, 'people'])->middleware('throttle:240,1,staff-desk')->name('desk.people');
+    Route::get('/desk/prices', [Desk::class, 'prices'])->middleware('throttle:240,1,staff-desk')->name('desk.prices');
+    Route::get('/desk/tickets/{id}', [Desk::class, 'ticket'])->where('id', '[a-f0-9]{24}')->middleware('throttle:240,1,staff-desk')->name('desk.ticket');
+    Route::get('/desk/list/{page}', [Desk::class, 'list'])->where('page', '[a-z-]+')->middleware('throttle:240,1,staff-desk')->name('desk.list');
+    Route::post('/desk/do/{action}/{id?}', [Desk::class, 'change'])->where(['action' => '[a-z-]+', 'id' => '[a-f0-9]{24}'])->middleware('throttle:60,1,staff-desk-do')->name('desk.do');
 });
 
 Route::middleware(['auth', 'throttle:60,1'])->group(function () {

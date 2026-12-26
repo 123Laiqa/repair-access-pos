@@ -410,6 +410,29 @@ class RaSptDashboard
         return $out;
     }
 
+    /** Every record of one of the pages as SPT sent it, from the same short cache as the pages. Throws when SPT does not answer. */
+    public function records(string $page): array
+    {
+        $query = self::PAGES[$page]['query'] ?? [];
+        $first = !empty(self::PAGES[$page]['server_pages']) ? $query + ['page' => 1, 'limit' => 100] : $query;
+        $json = $this->restOf($this->getJson((string) self::endpoint($page), $first), fn ($q) => $this->getJson((string) self::endpoint($page), $q + $query));
+        return array_values(array_filter(self::listFrom($json), 'is_array'));
+    }
+
+    /** SPT's set prices, from the same short cache. */
+    public function prices(): array
+    {
+        return self::priceMap(self::listFrom($this->getJson('/product-prices')));
+    }
+
+    /** Steps that reach customers or can't be undone in SPT: the person must say yes to them first. */
+    public static function needsConfirm(string $action, array $in): bool
+    {
+        return ($action === 'order-status' && ($in['status'] ?? '') === 'cancelled') || $action === 'broadcast'
+            || ($action === 'customer-status' && ($in['active'] ?? '') === '0') || $action === 'device-reject'
+            || ($action === 'price-set' && ($in['channel'] ?? '') === 'app'); // SPT tells app users when App prices change
+    }
+
     /** All set prices: SPT product id => [price list id => ['web' => £, 'app' => £]]. */
     public function allPrices(): array
     {

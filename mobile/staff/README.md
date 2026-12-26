@@ -59,7 +59,7 @@ approved screen is connected where it is, not drawn again. It is only built with
   Both need Playwright.
 - `src/full/pages.data.js` has the ordinary pages, one line for each part. Bigger screens are in `src/full/screens/`.
 - Eva's screen is there to look at. Its buttons do nothing.
-- Before a phone build of it: `app.json` keeps the app upright, and the full app also works sideways.
+- The app turns with the phone (`app.json`, orientation `default`).
 
 ## API
 Everything lives under `/api/v1/staff/*` and answers 404 unless `RA_MOBILE_STAFF_API_ENABLED=true` on the server.
@@ -95,3 +95,9 @@ is ticked, and never to the public: see `docs/play/store-setup.md`.
   `MAC_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`.
 
 Secrets are added by the owner in GitHub > Settings > Secrets and variables > Actions. They are never put in chat or in the code.
+
+## The dashboard app (`src/desk`)
+
+After sign-in the app asks the POS (`GET /setup`) what the shop is. A shop with its own customer app gets `src/desk/DeskApp.js`, the approved screens on that shop's real records;
+every other login, and everyone while `RA_MOBILE_FULL_APP` is off, gets the staff app. It shares only colours, icons and building blocks with `src/full`, never the made-up shop.
+Check it against a local POS with `test/desk-connected.cjs`.

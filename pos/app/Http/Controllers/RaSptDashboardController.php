@@ -167,12 +167,7 @@ class RaSptDashboardController extends Controller
         abort_unless(in_array($action, self::ACTIONS, true), 404);
         $in = array_map(fn ($v) => is_scalar($v) ? (string) $v : null, $r->only(['status', 'user_id', 'reason', 'price_list_id', 'pricing_mode', 'active', 'type', 'value', 'body', 'title', 'message', 'confirm',
             'stock', 'name', 'sku', 'version', 'channel', 'price', 'was']));
-        // Steps that reach customers or can't be undone in SPT need a tick to confirm.
-        $needsConfirm = ($action === 'order-status' && ($in['status'] ?? '') === 'cancelled') || $action === 'broadcast'
-            || ($action === 'customer-status' && ($in['active'] ?? '') === '0') || $action === 'device-reject'
-            || ($action === 'price-set' && ($in['channel'] ?? '') === 'app'); // SPT tells app users when App prices change
-
-        if ($needsConfirm && ($in['confirm'] ?? '') !== '1') return back()->with('spt_error', 'Tick the box to confirm, then try again.');
+        if (RaSptDashboard::needsConfirm($action, $in) && ($in['confirm'] ?? '') !== '1') return back()->with('spt_error', 'Tick the box to confirm, then try again.');
         if (preg_match('/^(brand|device|model|product|category)-(save|delete)$|^reorder$/', $action)) {
             $in = array_map(fn ($v) => is_scalar($v) ? (string) $v : null, $r->only(['name', 'description', 'image', 'active', 'brand', 'device', 'model', 'release_year', 'category', 'sku', 'stock', 'confirm', 'confirm_name', 'kind', 'group']));
             $in['categories'] = array_values(array_filter((array) $r->input('categories', []), 'is_string'));

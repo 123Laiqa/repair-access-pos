@@ -18,6 +18,7 @@ import { Doc, Report } from './screens/Reports';
 import { lookAs } from './screens/Team';
 import { REPORTS } from './sample';
 import SignIn from './SignIn';
+import { view } from './colours';
 import { Btn, Cols, Grow, H1, Icon, IconBtn, Muted, Row, T, c } from './kit';
 
 // The full POS app: every page of the web POS, with a made-up shop and no server behind it yet.
@@ -69,7 +70,7 @@ function Main() {
 export default function FullApp() {
   useShop();
   const { width, height } = useWindowDimensions(), desk = Platform.OS === 'web' && width >= 700 && height >= 480, land = desk ? !!S.turned : width > height;
-  if (S.land !== land) S.land = land;
+  S.land = view.land = land;
   useEffect(() => { const h = BackHandler.addEventListener('hardwareBackPress', () => { const did = back(); redraw(); return did; }); return () => h.remove(); }, []);
   const app = S.signedIn ? <Main /> : <SignIn />;
   if (!desk) return <SafeAreaProvider><StatusBar style="dark" /><SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>{app}</SafeAreaView></SafeAreaProvider>;

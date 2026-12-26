@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { StripeTerminalProvider, useStripeTerminal, requestNeededAndroidPermissions } from '@stripe/stripe-terminal-react-native';
 import * as api from './api';
-import { uuid } from './offline';
+import { line, uuid } from './offline';
 import { c, card, money } from './theme';
 import { Button, H2, Muted, Notice } from './ui';
 
@@ -13,7 +13,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 function Pay({ terminal, amount, items, shopName, onPaid, onClose }) {
   const [mode, setMode] = useState(null); const [msg, setMsg] = useState(null); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
-  const [readers, setReaders] = useState([]); const pending = useRef(null);
+  const [readers, setReaders] = useState([]); const pending = useRef(null), taken = useRef(null); const [paid, setPaid] = useState(false);
   const t = useStripeTerminal({
     onUpdateDiscoveredReaders: rs => setReaders(rs || []),
     onDidRequestReaderDisplayMessage: m => setMsg(String(m)),
@@ -54,11 +54,18 @@ function Pay({ terminal, amount, items, shopName, onPaid, onClose }) {
   };
   useEffect(() => { if (mode === 'tap' && readers.length && !t.connectedReader) connect(readers[0]); }, [mode, readers]);
 
+  // The card is charged by now. The same sale is sent again with the same id, so it is never recorded or charged twice.
+  const record = async () => {
+    setErr(null); setBusy(true);
+    try { onPaid((await api.cardSale(taken.current)).sale_id); }
+    catch (e) { setMsg(null); setErr('The card was charged, but the sale is not on the till yet: ' + e.message + ' Do not charge the card again.'); }
+    setBusy(false);
+  };
   const charge = async () => {
     setErr(null); setBusy(true);
     let pay;
     try {
-      pay = await api.cardStart(terminal.id, amount); pending.current = pay.id;
+      pay = await api.cardStart(terminal.id, amount, items.map(line)); pending.current = pay.id;
       const got = await t.retrievePaymentIntent(pay.client_secret);
       if (got.error) throw new Error(got.error.message);
       setMsg(mode === 'tap' ? 'Ask the customer to tap their card or phone on this phone.' : 'Ask the customer to tap, insert or swipe their card.');
@@ -71,8 +78,8 @@ function Pay({ terminal, amount, items, shopName, onPaid, onClose }) {
       for (let i = 0; i < 10 && s.status === 'pending'; i++) { s = await api.cardStatus(pay.id); if (s.status === 'pending') await wait(1500); }
       if (s.status !== 'successful') throw new Error(s.reason || 'The card payment did not go through.');
       pending.current = null;
-      const sale = await api.cardSale({ id: uuid(), payment_id: pay.id, items: items.map(i => ({ product_id: i.product_id, quantity: i.quantity })) });
-      onPaid(sale.sale_id);
+      taken.current = { id: uuid(), payment_id: pay.id, items: items.map(line) }; setPaid(true);
+      await record();
     } catch (e) {
       if (pending.current) { await api.cardCancel(pending.current).catch(() => {}); pending.current = null; }
       setErr(e.message || 'The card payment did not go through.');
@@ -102,8 +109,8 @@ function Pay({ terminal, amount, items, shopName, onPaid, onClose }) {
           <Button kind="soft" title="Scan again" busy={busy} onPress={scan} />
         </View>
       ) : null}
-      {t.connectedReader ? <Button title={'Take ' + money(amount)} busy={busy} onPress={charge} /> : null}
-      <Button kind="soft" title="Cancel" onPress={async () => { await t.cancelDiscovering().catch(() => {}); onClose(); }} />
+      {paid ? <Button title="Record the sale again" busy={busy} onPress={record} /> : t.connectedReader ? <Button title={'Take ' + money(amount)} busy={busy} onPress={charge} /> : null}
+      <Button kind="soft" title={paid ? 'Close, I will sort it out on the till' : 'Cancel'} onPress={async () => { await t.cancelDiscovering().catch(() => {}); onClose(); }} />
     </View>
   );
 }

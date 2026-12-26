@@ -1,9 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { card as baseCard, money } from '../theme';
-import { c } from './colours';
+import { c, view } from './colours';
 import { Icon } from './icons';
-import { S } from './shop';
 
 // The building blocks of every screen.
 export { money, Icon };
@@ -70,7 +69,7 @@ export const Steps = ({ n, of }) => <View accessibilityLabel={`Step ${n + 1} of 
 export function Chips({ list, on, pick }) {
   const row = useRef(null), show = e => { const x = e.nativeEvent.layout.x; if (row.current && x > 200) row.current.scrollTo({ x: x - 60, animated: false }); };
   return (
-    <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: S.land ? 0 : -16, marginBottom: 12, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: S.land ? 0 : 16 }}>
+    <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: view.land ? 0 : -16, marginBottom: 12, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: view.land ? 0 : 16 }}>
       {list.map(x => <Pressable key={x} onLayout={x === on ? show : undefined} accessibilityRole="button" accessibilityState={{ selected: x === on }} aria-pressed={x === on} onPress={() => pick(x)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 99, borderWidth: 1, borderColor: x === on ? c.softLine : c.stroke, backgroundColor: x === on ? c.sky : '#fff' }}><T b color={x === on ? c.deep : '#54697f'}>{x}</T></Pressable>)}
     </ScrollView>
   );
@@ -130,7 +129,7 @@ export const Fact = ({ l, v }) => <Row style={{ paddingVertical: 7, alignItems: 
 export const Bar = ({ l, s, p }) => <View style={{ marginBottom: 11 }}><Row><T b>{l}</T><Muted>{s}</Muted></Row><View style={{ height: 12, borderRadius: 7, backgroundColor: '#e3ebf4', marginTop: 5, overflow: 'hidden' }}><View style={{ height: 12, borderRadius: 7, width: p + '%', backgroundColor: c.brand }} /></View></View>;
 export const Tiles = ({ list }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginBottom: 8 }}>
-    {list.map(x => <View key={x.t} style={{ width: S.land ? '20%' : '33.333%', padding: 5 }}><Pressable accessibilityRole="button" onPress={x.on} style={({ pressed }) => [baseCard, { flex: 1, marginBottom: 0, paddingHorizontal: 6, paddingVertical: 13, alignItems: 'center', gap: 7, opacity: pressed ? 0.7 : 1 }]}><Icon name={x.icon} size={25} color={c.brandDark} /><T b size={13} style={{ textAlign: 'center' }}>{x.t}</T>{x.s ? <T size={12} color={c.muted}>{x.s}</T> : null}</Pressable></View>)}
+    {list.map(x => <View key={x.t} style={{ width: view.land ? '20%' : '33.333%', padding: 5 }}><Pressable accessibilityRole="button" onPress={x.on} style={({ pressed }) => [baseCard, { flex: 1, marginBottom: 0, paddingHorizontal: 6, paddingVertical: 13, alignItems: 'center', gap: 7, opacity: pressed ? 0.7 : 1 }]}><Icon name={x.icon} size={25} color={c.brandDark} /><T b size={13} style={{ textAlign: 'center' }}>{x.t}</T>{x.s ? <T size={12} color={c.muted}>{x.s}</T> : null}</Pressable></View>)}
   </View>
 );
 
@@ -138,7 +137,7 @@ export const Tiles = ({ list }) => (
 export const Full = ({ children }) => children;
 export function Cols({ children }) {
   const kids = React.Children.toArray(children);
-  if (!S.land) return <>{kids}</>;
+  if (!view.land) return <>{kids}</>;
   const out = []; let pair = [[], []], n = 0;
   const flush = () => { if (n) out.push(<View key={'p' + out.length} style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}><Grow>{pair[0]}</Grow><Grow>{pair[1]}</Grow></View>); pair = [[], []]; n = 0; };
   kids.forEach(k => { if (k.type === Full || k.props.full) { flush(); out.push(k); } else pair[n++ % 2].push(k); });
@@ -151,7 +150,7 @@ const isNum = v => /^[-+]?£?[\d,.]+%?( h)?$/.test(String(v || ''));
 export function Table({ cols, rows, cell, height = 46 }) {
   const wide = (i, min) => Math.max(min, Math.min(230, 7.7 * Math.max(cols[i].length, ...rows.map(r => String(r[i] ?? '').length)) + 22));
   const sum = r => String(r[0])[0] === '=';
-  const first = Math.min(S.land ? 230 : 145, wide(0, 90));
+  const first = Math.min(view.land ? 230 : 145, wide(0, 90));
   const box = r => ({ height, justifyContent: 'center', borderTopWidth: sum(r) ? 2 : 1, borderColor: sum(r) ? c.stroke : c.line });
   return (
     <View style={{ flexDirection: 'row' }}>
@@ -164,4 +163,4 @@ export function Table({ cols, rows, cell, height = 46 }) {
     </View>
   );
 }
-export const TurnHint = ({ cols }) => (cols > 4 && !S.land ? <Muted style={{ marginBottom: 8 }}>Slide the table across, or turn the phone sideways to see more.</Muted> : null);
+export const TurnHint = ({ cols }) => (cols > 4 && !view.land ? <Muted style={{ marginBottom: 8 }}>Slide the table across, or turn the phone sideways to see more.</Muted> : null);
