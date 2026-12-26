@@ -278,7 +278,8 @@ function talk(mode) {
 }
 if (eva) {
   callBtn.onclick = () => { if (!eva.busy() && talk('live')) eva.call(); };
-  $('.rc-end').onclick = () => eva.stop(); $('.rc-mute').onclick = e => e.currentTarget.setAttribute('aria-pressed', String(eva.mute()));
+  // The phone app presses this when it goes to the back. The microphone question does that too, and must not end the call it is for.
+  $('.rc-end').onclick = e => { if (e.isTrusted || !eva.asking()) eva.stop(); }; $('.rc-mute').onclick = e => e.currentTarget.setAttribute('aria-pressed', String(eva.mute()));
   const press = () => { if (eva.busy() || talk('ptt')) { mic.classList.add('held'); eva.press(); } }, letgo = () => { mic.classList.remove('held'); eva.release(); };
   mic.addEventListener('pointerdown', e => { if (e.button) return; try { mic.setPointerCapture(e.pointerId); } catch (x) {} press(); });
   ['pointerup', 'pointercancel', 'blur'].forEach(n => mic.addEventListener(n, letgo)); addEventListener('blur', letgo); mic.addEventListener('contextmenu', e => e.preventDefault());

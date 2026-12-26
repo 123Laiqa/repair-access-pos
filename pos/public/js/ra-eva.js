@@ -107,7 +107,7 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
   }
   addEventListener('pagehide', () => run && stop(run));
   return {
-    call: () => run || start('live'), stop: () => run && stop(run), release, busy: () => !!run,
+    call: () => run || start('live'), stop: () => run && stop(run), release, busy: () => !!run, asking: () => !!run && !run.mic,
     press() { if (held) return; held = true; if (!run) start('ptt'); else if (run.ptt && run.mic) speak(run); },
     mute() { if (!run) return false; run.muted = !run.muted; if (!run.playing.size) on.state(waiting(run)); return run.muted; },
   };
