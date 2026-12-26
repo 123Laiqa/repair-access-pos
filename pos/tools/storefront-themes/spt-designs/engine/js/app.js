@@ -687,7 +687,8 @@
     view().innerHTML = `<div class="wrap">${skeleton(1, 'cards')}</div>`;
     let p;
     try { p = await API.product(id); } catch (e) {
-      view().innerHTML = e.notFound ? notFoundHtml('That product isn’t in the catalogue') : `<div class="wrap">${errorState(e)}</div>`;
+      if (e.notFound) { toFront(); toast('That product is not listed any more.', 'warn'); return; }
+      view().innerHTML = `<div class="wrap">${errorState(e)}</div>`;
       const r = $('[data-retry]'); if (r) r.addEventListener('click', () => productPage(id));
       return;
     }
@@ -1201,6 +1202,8 @@
   }
 
   /* ---------------- router ---------------- */
+  // An old or mistyped link opens the front page instead of an error (owner, 26 Dec).
+  const toFront = () => { history.replaceState(null, '', location.pathname + location.search + '#/'); route(); };
   function route() {
     const h = location.hash.replace(/^#/, '') || '/';
     const [path, qs] = h.split('?');
@@ -1217,7 +1220,8 @@
     else if (parts[0] === 'p') { const p = D.products.find((x) => x.id === parts[1]); dept = p ? p.dept : currentDept; fn = () => productPage(parts[1]); }
     else {
       dept = live.includes(currentDept) ? currentDept : live[0];
-      fn = { 'quick-order': quickOrder, basket: basketPage, checkout: checkoutPage, 'order-done': orderDonePage, signin: signinPage, apply: applyPage, account: accountPage, orders: accountPage, contact: contactPage, delivery: deliveryPage }[parts[0]] || (() => { view().innerHTML = notFoundHtml(); });
+      fn = { 'quick-order': quickOrder, basket: basketPage, checkout: checkoutPage, 'order-done': orderDonePage, signin: signinPage, apply: applyPage, account: accountPage, orders: accountPage, contact: contactPage, delivery: deliveryPage }[parts[0]] || toFront;
+      if (fn === toFront) { toFront(); return; }
     }
     // A section the admin has switched off (or this theme does not have) is not shown.
     if (!live.includes(dept)) {
@@ -1241,6 +1245,8 @@
     if (b) toast('Preview only: on the test website this button sends the design to sptmanchester.co.uk after the owner confirms', 'warn');
   });
   window.addEventListener('hashchange', route);
+  // "Skip to content" moves down the page the reader is on.
+  document.addEventListener('click', (e) => { if (!e.target.closest('a.skip')) return; e.preventDefault(); const v = view(); v.tabIndex = -1; v.focus({ preventScroll: true }); v.scrollIntoView(); });
   document.addEventListener('DOMContentLoaded', () => {
     if (T.id) document.body.classList.add('theme-' + T.id);
     // Back from a card check (3-D Secure): Stripe returns to /order-done; the site serves this page there.

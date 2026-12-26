@@ -1748,3 +1748,9 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 
 - `pos/resources/eva/training.md`, "Dealing with traders": general know-how for every shop. The parts trader's own training stays in `resources/eva/shops/old-dashboard.md`, sent only for that shop.
 - Tests: `RaEva*` 27 OK. Not tried on a real call. Rollback: revert the commit.
+
+## 26 Dec 2026: parts test websites, wrong links open the front page (testweb and testweb1 to 9)
+
+- Unknown links and products no longer listed go to the front page; "Skip to content" stays on the page. Design copies used by the go-live button and `spt-designs/` source match.
+- Checked with a saved copy of the live catalogue at 1366 and 390 px on all nine: no page errors, 908 products. Uploads read back identical. The real website was not touched.
+- Rollback: upload the saved earlier pages again.
