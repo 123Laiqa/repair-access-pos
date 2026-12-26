@@ -64,9 +64,10 @@ ok('the parts dashboard opens', find('Hello, Sample') is not None); ok('it says 
 for tab, seen in [('Orders', 'SAMPLE-'), ('Approvals', 'Sample Lantern'), ('Prices', 'iPhone'), ('Menu', 'Support tickets')]:
     tap(rf'^ ?{tab}|{tab}(, \d+ waiting)?$', last=True); ok(f'{tab} opens', find(seen, 25) is not None); picture('parts-' + tab.lower())
 sign_in('owner@fix.example.test')
-ok('an ordinary shop gets its usual app', find('Sample Fix') is not None and find('Hello, Sample', 3) is None); time.sleep(2); picture('shop-home')
-for tab in ['Repairs', 'Stock', 'Sell', 'More']:
+ok('an ordinary shop gets its usual app', find('Ready to collect') is not None and find('Practice copy', 3) is None); time.sleep(2); picture('shop-home')
+for tab in ['Repairs', 'Account', 'Stock']:
     if tap(rf'^ ?{tab} *({tab})?$', wait=6, last=True): time.sleep(3); ok(f'{tab}: still open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-' + tab.lower())
+tap('Scan barcode', wait=6); time.sleep(5); ok('the barcode camera does not close the app', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-camera')
 crash = adb('logcat', '-d', '-b', 'crash'); ok('no crash in the phone log', PKG not in crash); print(crash[-6000:] if PKG in crash else '')
 js = [l for l in adb('logcat', '-d', 'ReactNativeJS:E', '*:S').splitlines() if 'ReactNativeJS' in l]; print('app messages:', js[-10:])
 sys.exit(1 if bad else 0)
