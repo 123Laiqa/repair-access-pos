@@ -250,10 +250,11 @@ class RaEvaVoiceTest extends TestCase
         $this->assertIsArray($hands);
         $sent = null;
         Http::assertSent(function ($q) use (&$sent) { $sent = $q['bidiGenerateContentSetup']; return true; });
-        $this->assertSame(['open_page', 'look', 'fill', 'add_repair', 'press'], array_column($sent['tools'][0]['functionDeclarations'], 'name'));
+        $this->assertSame(['open_page', 'look', 'fill', 'add_repair', 'press', 'go_ahead'], array_column($sent['tools'][0]['functionDeclarations'], 'name'));
         $said = $sent['systemInstruction']['parts'][0]['text'];
-        foreach (['show_page', "you can't change anything", 'You cannot see the shop\'s records and', "can't open pages yourself"] as $t) $this->assertStringNotContainsString($t, $said);
+        foreach (['show_page', "you can't change anything", 'You cannot see the shop\'s records and', "can't see their prices", "can't see your prices", 'Going live needs their tap', "can't open pages yourself"] as $t) $this->assertStringNotContainsString($t, $said);
         $this->assertStringContainsString('ask them to tap Yes', $said);
+        foreach (['their spoken go-ahead is enough', 'Shall I put them live?', 'What are we charging for', 'Walk-in customer'] as $t) $this->assertStringContainsString($t, $said);
 
         // A customer, a phone number or a price is never on the list of our own wording.
         $this->actingAs($this->owner)->postJson($hands['labels'], ['texts' => ['Create staff account', 'Zubaida Hidden-Person', '07700 900123', '£45.00', 'Search']])
@@ -266,8 +267,12 @@ class RaEvaVoiceTest extends TestCase
         foreach (['/account/two-step', '/pos/settings/plan/cancel', '/pos/settings/stripe', '/pos/staff/4/permanent', '/pos/customers/4/erase', '/pos/subscriptions/core/cancel', '/pos/unlock'] as $p) $this->assertTrue($hit('handsOff', $p), $p);
         // One price in a price sheet saves as it is said; filling many at once does not.
         foreach (['/pos/checkout/amount-due', '/pos/grids/repairs/cell', '/pos/grids/devices/price'] as $p) $this->assertTrue($hit('routine', $p), $p);
+        // Prices and products save on a spoken go-ahead; money, stock counts, customers, bookings, bulk changes and deleting do not.
+        foreach (['/pos/prices/repairs/live', '/pos/prices/accessories/live', '/pos/prices/sell/fill', '/pos/products', '/pos/products/9', '/pos/catalog-manager/buy/3', '/pos/app-management/spt/do/price-set/64b0c0ffee64b0c0ffee64b0'] as $p) $this->assertTrue($hit('spoken', $p), $p);
+        foreach (['/pos/checkout', '/pos/customers', '/pos/repairs/fast', '/pos/repairs/3/sms', '/pos/returns/2/approve', '/pos/inventory/files/confirm', '/pos/inventory/adjust', '/pos/pricing/bulk', '/pos/products/bulk', '/pos/prices/repairs/undo', '/pos/prices/buy/words',
+            '/pos/catalog-manager/sell/4/permanent', '/pos/catalog-manager/sell/4/junk', '/pos/product-photos/3/4/delete', '/pos/app-management/spt/do/product-save', '/pos/app-management/spt/do/product-delete/64b0c0ffee64b0c0ffee64b0', '/pos/app-management/spt/do/broadcast'] as $p) $this->assertFalse($hit('spoken', $p), $p);
         // Every routine address is a real one, so a renamed page can't quietly stay on the list.
-        $posts = collect(\Illuminate\Support\Facades\Route::getRoutes())->filter(fn ($r) => in_array('POST', $r->methods()))->map(fn ($r) => '/'.preg_replace('/\{[^}]+\}/', '1', $r->uri()));
-        foreach ($hands['routine'] as $x) $this->assertTrue($posts->contains(fn ($p) => (bool) preg_match('#^'.$x.'$#', $p)), $x);
+        $posts = collect(\Illuminate\Support\Facades\Route::getRoutes())->filter(fn ($r) => in_array('POST', $r->methods()))->map(fn ($r) => '/'.preg_replace(['/\{action\}/', '/\{tab\}/', '/\{[^}]+\}/'], ['price-set', 'repairs', '1'], $r->uri()));
+        foreach (array_merge($hands['routine'], $hands['spoken']) as $x) $this->assertTrue($posts->contains(fn ($p) => (bool) preg_match('#^'.$x.'$#', $p)), $x);
     }
 }

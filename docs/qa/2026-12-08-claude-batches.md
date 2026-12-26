@@ -1628,3 +1628,20 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - While Eva is being tested, every shop has 10 minutes a day of live calls and 10 of push to talk, whatever its plan; shops 23 and 24 have 30 of each. The number on the screen, "Who can use what", the usage page and the phone app use the same rule. `RA_EVA_TEST_LIMITS=false` gives shops their plan's minutes again.
 - `sptfullcopy` (server action, reads only): the whole POS database, the POS's saved files, the SPT shop's own rows and every record its app sends, each read back after saving.
 - Tests: `RaEvaVoiceTest` (new case), `RaAgentChatTest`, `RaAgentProTest`, `RaAiGuideTest`. Rollback: the switch above, or revert the commit.
+
+## 26 Dec 2026: Eva saves prices and products on a spoken go-ahead, says prices, and a Walk-in customer button
+
+- **Spoken go-ahead** (owner, 26 Dec): a new `spoken` list in `config/ra_eva_hands.php` covers prices and products. She presses with the person's words (`agreed`), or answers a waiting card with `go_ahead`. One go-ahead covers a go-live sent in parts, and one No stops it, so the card no longer comes back. The tap stays for payments, refunds, deleting, customers, bookings, messages, bulk changes, and an old dashboard App price (it tells every app user).
+- **Cause of "I can't press that button"**: the go-live button's name is put together from parts, so it was held back from her. `data-ours` marks our own wording.
+- **Prices**: she is told the shop's own selling prices on the price pages, Products and the old dashboard's pricing pages. Never costs, traders' prices, stock or customers. The note under the call button says so.
+- **Walk-in customer** on the POS booking pages (step by step, Repair counter, Work list): no name asked; uses the existing shared record. The customer website's booking is unchanged.
+- Tests: `RaEvaVoiceTest`, `RaEvaOldDashboardTest`, `RaRepairLayoutsTest` (new case). Browser with a pretend voice: spoken no, spoken yes, a go-live in 6 parts with one failure, an odd price, sample old dashboard; bookings at 1440 and 390. Not tested: a real voice.
+- Rollback: revert the commit (no database change).
+
+## 26 Dec 2026: "Go live with this website" on every trade test website
+
+- Owner, 26 Dec: a clear header button on each test website, one pop-up saying the live website will be replaced, then a yes puts it live. The pop-up is on the test website; the yes is one button in the POS, which only the shop's owner can press (a public test page cannot be trusted with it). The typed confirmation is gone. The backup before each switch and Undo stay.
+- The first design is in the list (`partscounter`). `spt-apply.php` accepts any design file we have uploaded.
+- The copies for the real website no longer say PREVIEW or "Sample data"; their made-up contact details, opening hours and return rules are replaced by the website's own help email and links to its present privacy and help pages.
+- Tests: `RaSptWebsiteTest`; switch, switch again, unknown design, undo twice on a copy of the site's folder (the first page came back identical); pop-up at 1366, 390 and 320; basket and checkout on all six. Not tested: a real sign-in, a real order or payment.
+- `RA_SPT_SITE_SWITCH_ENABLED=true` turns the button on. Rollback: set it to false.

@@ -149,7 +149,20 @@ class RaRepairLayoutsTest extends TestCase
         $this->actingAs($this->owner)->get('/pos')->assertOk()->assertSee('Nothing is waiting to be collected.')->assertDontSee('Quick start');
         $this->postJson('/pos/repairs/fast/new', $this->booking())->assertCreated();
         $this->get('/pos')->assertSee('Quick start')->assertSee('q=Screen%20replacement', false);
-        $this->get('/pos/repairs/fast/new?q=one+screen')->assertOk()->assertSee('id="booking"', false)->assertSee('const find = "one screen"', false)->assertSee('Repair slip')->assertDontSee('Walk-in');
+        $this->get('/pos/repairs/fast/new?q=one+screen')->assertOk()->assertSee('id="booking"', false)->assertSee('const find = "one screen"', false)->assertSee('Repair slip')->assertSee('Walk-in customer');
+    }
+
+    /** Owner, 26 Dec 2026: a Walk-in customer button in the shop's own booking page. No name is asked, and every such booking shares one record. */
+    public function test_a_walk_in_customer_is_booked_without_a_name(): void
+    {
+        $this->actingAs($this->cashier)->get('/pos/repairs/fast/new')->assertOk()->assertSee('data-walk-in', false);
+        $walk = fn () => $this->postJson('/pos/repairs/fast/new', $this->booking(['walk_in' => true, 'customer_name' => '', 'customer_phone' => '']))->assertCreated()->json('repair_id');
+        $who = fn ($id) => DB::table('ra_repairs')->where('id', $id)->value('ra_customer_id');
+        $one = $walk(); $two = $walk();
+        $this->assertNotSame($one, $two);
+        $this->assertSame($who($one), $who($two));
+        $this->assertSame('Walk-in customer', DB::table('ra_customers')->where('id', $who($one))->value('name'));
+        $this->postJson('/pos/repairs/fast/new', $this->booking(['customer_name' => '', 'customer_phone' => '']))->assertUnprocessable()->assertJsonValidationErrors('customer_name');
     }
 
     public function test_booking_saves_an_optional_day_and_time_and_a_double_tap_makes_one_repair(): void

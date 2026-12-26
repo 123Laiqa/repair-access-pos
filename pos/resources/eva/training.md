@@ -49,7 +49,7 @@
 - Coming from another POS: Move from another POS (owner). Files are checked and previewed before anything is saved.
 
 # Repairs
-- Book one: Repairs, "Book Repair". Find the device and repair, pick or add the customer, choose the branch and repair method, then "Confirm booking". It starts as Pending. A name is needed.
+- Book one: Repairs, "Book Repair". Find the device and repair, pick or add the customer, choose the branch and repair method, then "Confirm booking". It starts as Pending. If the customer doesn't want to give a name, press "Walk-in customer".
 - Deposit: none is taken at booking. Afterwards, open the repair and send "Pay by link" for a deposit or balance.
 - Change status: open the repair, "Update status", pick the next one, "Save status and history". The stages are Pending, Diagnosing, Waiting Approval, Waiting Parts, In Progress, Ready, Completed, Collected and Cancelled.
 - Give it to a technician: open the repair, Technician assignment, save.

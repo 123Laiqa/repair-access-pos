@@ -16,14 +16,14 @@
     $thing = ['repairs' => ['model ready', 'models ready'], 'buy' => ['phone model ready, with one in stock', 'phone models ready, all with one in stock'], 'sell' => ['device ready', 'devices ready'], 'accessories' => ['item ready, in stock', 'items ready, all in stock']][$tab];
 @endphp
 <div class="pp" id="pl">
-<div class="pp-top pl-top"><a class="pl-b" href="{{ $back }}" style="background:#fff">‹ Back to prices</a><h1>Go live: {{ $title }}</h1><div class="pp-end">@if($x['waiting'] || $x['fresh'] && $x['online'])<button type="button" class="pp-go" id="plGo">Put {{ $title }} live</button>@endif</div></div>
+<div class="pp-top pl-top"><a class="pl-b" href="{{ $back }}" style="background:#fff">‹ Back to prices</a><h1 data-ours>Go live: {{ $title }}</h1><div class="pp-end">@if($x['waiting'] || $x['fresh'] && $x['online'])<button type="button" class="pp-go" id="plGo" data-ours>Put {{ $title }} live</button>@endif</div></div>
 @if($tab === 'buy')<div class="pp-line buy"><b>Buy</b> Customers are buying from you <span>They pay you these prices.</span></div>@endif
 @if($tab === 'sell')<div class="pp-line sell"><b>Sell</b> Customers are selling to you <span>You pay them these prices.</span></div>@endif
 <div class="pl"><div>
 <section class="ok {{ $x['ready'] ? '' : 'none' }}"><b>{{ $x['ready'] }}</b> {{ $thing[$x['ready'] === 1 ? 0 : 1] }}</section>
 @if(!$x['waiting'] && !($x['fresh'] && $x['online']))<section><div class="row"><div><b>Everything is live already</b><small>Change a price, then come back here.</small></div></div></section>
 @else<p class="pp-hint" style="margin:0 2px 14px">{{ $x['waiting'] }} {{ $x['waiting'] === 1 ? 'price is' : 'prices are' }} waiting. Going live changes your till and your website together.</p>@endif
-@if($x['odd'])<section class="warn"><h2>{{ $x['odds'] === 1 ? 'Check this price first' : 'Check these '.$x['odds'].' prices first' }}</h2>
+@if($x['odd'])<section class="warn"><h2 data-ours>{{ $x['odds'] === 1 ? 'Check this price first' : 'Check these '.$x['odds'].' prices first' }}</h2>
 @foreach($x['odd'] as $o)<div class="row" data-at="{{ json_encode($o['at']) }}"><div><b>{{ $o['n'] }}</b><small>{{ $o['why'] }}</small></div><span class="pb"><input class="p" value="{{ \App\Services\Prices\RaPricePage::pounds($o['p']) }}" inputmode="decimal" maxlength="12" aria-label="Your price, {{ $o['n'] }}"></span><button type="button" class="pl-b" data-ok>It’s right</button></div>@endforeach
 @if($x['odds'] > count($x['odd']))<div class="row"><small>And {{ $x['odds'] - count($x['odd']) }} more. They show here once these are checked.</small></div>@endif</section>@endif
 @if($x['noStocks'])<section><h2>Not ready, so these stay hidden</h2>@foreach($x['noStock'] as $o)<div class="row"><div><b>{{ $o['n'] }}</b><small>None in stock</small></div><a class="pl-b" href="{{ $stock }}">{{ $own ? 'Add stock' : 'Add IMEI' }}</a></div>@endforeach
@@ -63,13 +63,14 @@
     const d = $('plDlg'), bar = d.querySelector('i'); d.addEventListener('cancel', x => { if ($('plDone').hidden) x.preventDefault(); }); d.showModal();
     let after = 0, total = 1, done = 0, seen = 0, tries = 0, start = true; const bad = [];
     while (true) {
-      let j; try { j = await send('/live', {after, start}); tries = 0; } catch (x) { if (++tries > 5) { $('plTxt').textContent = `${x.message} ${done} went live. The rest is still waiting; nothing is lost.`; break; } await new Promise(r => setTimeout(r, x.status === 429 ? 20000 : 1500 * tries)); continue; }
+      let j; try { j = await send('/live', {after, start}); tries = 0; } catch (x) { if (x.name === 'AbortError') { d.close(); sure = false; return say(done ? `${done} went live. The rest is still waiting.` : 'Nothing was put live.'); } if (++tries > 5) { $('plTxt').textContent = `${x.message} ${done} went live. The rest is still waiting; nothing is lost.`; break; } await new Promise(r => setTimeout(r, x.status === 429 ? 20000 : 1500 * tries)); continue; }
       if (start) { total = Math.max(1, j.total); start = false; }
       after = j.after; done += j.done; seen += j.done + j.failed.length; bad.push(...j.failed); bar.style.width = Math.min(100, 100 * seen / total) + '%';
       $('plTxt').textContent = `${done} of ${total} live. Keep this page open.`;
       if (!j.left) { bar.style.width = '100%'; $('plT').textContent = b.title + ' are live'.replace('are', ['Repairs', 'Accessories'].includes(b.title) ? 'are' : 'is'); $('plTxt').textContent = `${done} ${done === 1 ? 'price is' : 'prices are'} on your till and your website now.`; break; }
     }
     if (bad.length) { const p = document.createElement('div'); p.className = 'pp-none'; p.style.marginBottom = '16px'; const h = document.createElement('b'); h.textContent = `${bad.length} did not go live and still ${bad.length === 1 ? 'waits' : 'wait'}:`; p.append(h); bad.slice(0, 6).forEach(x => { const q = document.createElement('p'); q.style.margin = '6px 0 0'; q.textContent = `${x.n}: ${x.why}`; p.append(q); }); $('plBad').append(p); }
+    d.dataset.result = `${done} of ${total} went live.${bad.length ? ` ${bad.length} did not and still wait. The reasons are on the screen.` : ''}${done < total && !bad.length ? ' The rest is still waiting.' : ''}`;
     $('plDone').hidden = false; $('plDone').focus();
   };
 })();

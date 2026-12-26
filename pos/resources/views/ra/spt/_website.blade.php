@@ -1,28 +1,21 @@
 @php $live = $row->live_design ?? null; $waiting = $row && $row->request_ticket; @endphp
-<div class="spt-head"><div><h1>Website designs</h1><p>Five designs for sptmanchester.co.uk, each running on SPT's real catalogue on its own test website. Choose what the website sells, and which design customers see.</p></div>
+<div class="spt-head"><div><h1>Website designs</h1><p>Designs for sptmanchester.co.uk, each running on SPT's real catalogue on its own test website. Choose what the website sells, and which design customers see.</p></div>
 <a class="spt-back" href="{{ route('ra.spt') }}">← Back to dashboard</a></div>
 
 @if($use)
 @php $d = $designs[$use]; @endphp
 <div class="spt-box" style="padding:20px;margin-bottom:16px;border:2px solid #f97316">
-@if($step === 1)
-  <h2 style="margin:0 0 8px">Use {{ $d['name'] }} on sptmanchester.co.uk?</h2>
-  <div class="spt-note err"><b>This replaces the website your customers see at sptmanchester.co.uk.</b> Everyone who visits the website will see the {{ $d['name'] }} design straight away. SPT's admin, apps, products, prices and orders are not changed. The current website is backed up first, and Undo puts it back.</div>
-  <p class="tiny">Check it first on <a href="https://{{ $d['host'] }}/" target="_blank" rel="noopener">{{ $d['host'] }}</a>.</p>
-  <a class="spt-btn" href="{{ route('ra.spt.website', ['use' => $use, 'step' => 2]) }}">Continue</a> <a class="spt-btn ghost" href="{{ route('ra.spt.website') }}">Cancel</a>
-@else
-  <h2 style="margin:0 0 8px">Second confirmation: switch sptmanchester.co.uk to {{ $d['name'] }}</h2>
-  @if(!$owner)<div class="spt-note err">Only the shop owner can switch the live website.</div>
-  @elseif(!$switchOn)<div class="spt-note">Switching the live website is turned off for now: the designs send customers to the current website to sign in and pay, so they need their own sign-in and checkout first.</div>
+  <h2 style="margin:0 0 8px">Go live with {{ $d['name'] }} on sptmanchester.co.uk?</h2>
+  <div class="spt-note err"><b>sptmanchester.co.uk is a live website. The existing website there will be replaced with this one.</b> Customers see it straight away. The existing website is copied first, so Undo puts it back. The SPT app, products, prices and orders do not change.</div>
+  <p class="tiny">See it first on <a href="https://{{ $d['host'] }}/" target="_blank" rel="noopener">{{ $d['host'] }}</a>.</p>
+  @if(!$owner)<div class="spt-note">Only the shop owner can change the live website. Sign in as the owner to go on.</div>
+  @elseif(!$switchOn)<div class="spt-note">Changing the live website is turned off for now.</div>
   @else
-  <form method="POST" action="{{ route('ra.spt.website.step', 'switch') }}">@csrf
-    <input type="hidden" name="design" value="{{ $use }}">
-    <label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 10px"><input type="checkbox" name="confirm" value="1" style="width:auto;margin-top:3px"> I understand this changes the live website at sptmanchester.co.uk now.</label>
-    <label style="display:block;margin:0 0 12px;font-weight:600">Type <code>sptmanchester.co.uk</code> to confirm<input name="type_site" autocomplete="off" style="display:block;margin-top:6px;max-width:320px"></label>
-    <button class="spt-btn">Switch the website now</button> <a class="spt-btn ghost" href="{{ route('ra.spt.website') }}">Cancel</a>
+  <form method="POST" action="{{ route('ra.spt.website.step', 'switch') }}" onsubmit="this.querySelector('button').disabled=true">@csrf
+    <input type="hidden" name="design" value="{{ $use }}"><input type="hidden" name="confirm" value="1">
+    <button class="spt-btn">Yes, replace the live website now</button> <a class="spt-btn ghost" href="{{ route('ra.spt.website') }}">No, keep the existing website</a>
   </form>
   @endif
-@endif
 </div>
 @endif
 
@@ -62,7 +55,7 @@
 <div class="spt-card">
   <h3>{{ $d['name'] }} @if($live === $slug)<span class="spt-badge ok">Live</span>@endif</h3>
   <p>Test website: <a href="https://{{ $d['host'] }}/" target="_blank" rel="noopener">{{ $d['host'] }}</a></p>
-  <a class="spt-btn soft" href="{{ route('ra.spt.website', ['use' => $slug]) }}">Use this design</a>
+  <a class="spt-btn soft" href="{{ route('ra.spt.website', ['use' => $slug]) }}">Go live with this website</a>
 </div>
 @endforeach
 </div>
@@ -71,7 +64,6 @@
 <details class="spt-box" style="padding:16px 20px;margin-top:16px"><summary style="cursor:pointer;font-weight:700">Undo the last switch</summary>
 <form method="POST" action="{{ route('ra.spt.website.step', 'undo') }}" style="margin-top:10px">@csrf
   <label style="display:flex;gap:8px;margin:0 0 10px"><input type="checkbox" name="confirm" value="1" style="width:auto"> Put the previous website back on sptmanchester.co.uk now.</label>
-  <label style="display:block;margin:0 0 12px;font-weight:600">Type <code>sptmanchester.co.uk</code> to confirm<input name="type_site" autocomplete="off" style="display:block;margin-top:6px;max-width:320px"></label>
   <button class="spt-btn bad">Undo</button>
 </form></details>
 @endif
