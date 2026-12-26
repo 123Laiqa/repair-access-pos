@@ -1683,3 +1683,7 @@ Rollback: `RA_LOGINS_SHOPS=0`. Leave the three tables; dropping them loses saved
 - Pictures: four models had one already. The rest wait: Wikimedia limits lookups from our shared address, and we do not go around a limit.
 - Tests: `RaFullCatalogueTest` (4). Browser: shop picker and Super Admin list with the full list loaded.
 - Rollback: the undo command, or the copied table in `~/backups/master-catalogue-*.sql.gz`.
+
+### Full catalogue, second step: matched to the live catalogue (26 Dec 2026)
+
+The read-only check on live (`cataloguecheck`, then the new `cataloguenames`) showed 9,250 models already there, spelled in their own way, with 1,407 pictures (1,370 our own artwork, the rest credited Wikimedia photos). The first version would have added about 540 second copies. The loader now looks for a model under every spelling, writes new ones the way that brand is written, puts them beside their neighbour and leaves the existing order alone. Tried on a copy of the live names: 448 models, 21 brands and 3 device types to add, a second load adds nothing. Undo: `php artisan ra:full-catalogue --undo=<file>`, or the copied table in `~/backups/master-catalogue-*.sql.gz`.

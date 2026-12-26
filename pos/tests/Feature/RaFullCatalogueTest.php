@@ -65,6 +65,28 @@ class RaFullCatalogueTest extends TestCase
         $this->assertSame(1, (int) DB::table('ra_master_catalogue')->where('id', $taken->id)->value('published'));
     }
 
+    public function test_a_catalogue_with_its_own_long_list_gets_no_second_copy_of_a_model(): void
+    {
+        DB::table('ra_master_catalogue')->delete();
+        $type = $this->add(0, 'type', 'Mobile Phones', ['published' => true]); $models = [];
+        $long = function (string $brand, array $names) use ($type, &$models) {
+            $b = $this->add($type, 'brand', $brand, ['published' => true]);
+            foreach ([...$names, ...array_map(fn ($i) => "Old $i", range(1, 25))] as $i => $n) $models[$n] = $this->add($b, 'model', $n, ['published' => true, 'sort_order' => 3000 + $i]);
+            return $b;
+        };
+        $one = $long('OnePlus', ['15', '12', 'Nord 3 5G']); $sam = $long('Samsung', ['Galaxy A57', 'Galaxy J5', 'Galaxy S III', 'Galaxy A17 5G']); $long('BlackBerry', ['9320 Curve']);
+        $redmi = $long('Redmi', ['Note 13 Pro']); $mi = $long('Xiaomi', ['14 Ultra']);
+        (new FullCatalogue)->load();
+        $names = fn (int $b) => DB::table('ra_master_catalogue')->where('parent_id', $b)->orderBy('sort_order')->orderBy('id')->pluck('name');
+        foreach ([$one => ['OnePlus 15', 'OnePlus 12', 'Nord 3'], $sam => ['Galaxy A57 5G', 'Galaxy S3', 'Galaxy A17']] as $b => $not) foreach ($not as $n) $this->assertNotContains($n, $names($b), $n);
+        $this->assertSame(['15', '13R', '13'], array_values(array_intersect($names($one)->all(), ['15', '13R', '13'])));   // written as that brand is, beside its neighbour
+        $this->assertContains('Galaxy A52', $names($sam)); $this->assertContains('10C', $names($redmi)); $this->assertNotContains('Redmi 10C', $names($mi));
+        $this->assertSame(0, DB::table('ra_master_catalogue')->where('kind', 'brand')->where('name', 'Xiaomi Redmi')->where('parent_id', $type)->count());
+        $this->assertSame(0, DB::table('ra_master_catalogue')->where('name', 'Curve 9320')->count());
+        $this->assertSame([3000, 2025], [(int) DB::table('ra_master_catalogue')->where('id', $models['15'])->value('sort_order'), (int) DB::table('ra_master_catalogue')->where('id', $models['15'])->value('release_year')]);
+        $this->assertSame([[], [], []], array_values((new FullCatalogue)->load()));
+    }
+
     public function test_the_command_only_counts_unless_told_to_save(): void
     {
         $was = DB::table('ra_master_catalogue')->count();
