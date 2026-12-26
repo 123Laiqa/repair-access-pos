@@ -102,6 +102,17 @@ class RaSptWebsiteTest extends TestCase
         $this->getJson('/pos/spt-site/settings.json')->assertJsonPath('request', null);
     }
 
+    public function test_signing_in_from_a_test_website_carries_on_to_the_confirm_page(): void
+    {
+        $page = route('ra.spt.website', ['use' => 'promise']);
+        $this->get($page)->assertRedirect(route('login'));
+        $this->post(route('ra.login.submit'), ['email' => $this->owner->email, 'password' => 'x'])->assertRedirect($page);
+        auth()->logout();
+        // Any other page still leads home, as before.
+        $this->get(route('ra.spt'))->assertRedirect(route('login'));
+        $this->post(route('ra.login.submit'), ['email' => $this->owner->email, 'password' => 'x'])->assertRedirect(route('ra.home'));
+    }
+
     public function test_the_site_confirms_the_switch_and_undo_is_offered(): void
     {
         config(['ra_spt.site_switch_enabled' => true]);

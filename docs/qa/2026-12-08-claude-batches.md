@@ -1645,3 +1645,5 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - The copies for the real website no longer say PREVIEW or "Sample data"; their made-up contact details, opening hours and return rules are replaced by the website's own help email and links to its present privacy and help pages.
 - Tests: `RaSptWebsiteTest`; switch, switch again, unknown design, undo twice on a copy of the site's folder (the first page came back identical); pop-up at 1366, 390 and 320; basket and checkout on all six. Not tested: a real sign-in, a real order or payment.
 - `RA_SPT_SITE_SWITCH_ENABLED=true` turns the button on. Rollback: set it to false.
+- Four more designs (owner, 26 Dec): Backed (testweb1), Three Taps (testweb7), Workbench (testweb8), Stock Board (testweb9; 7 to 9 are new addresses). Same basket rules, pop-up and real-website copy as the others. The steps that make the uploaded pages are in `tools/storefront-themes/spt-designs/golive`.
+- Signing in from a test website now carries on to its confirm page; every other sign-in still leads home.
