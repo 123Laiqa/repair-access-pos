@@ -37,8 +37,8 @@ final class Drafts
             case 'repair':
                 $r = DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('id', (int) $id)->where('is_active', 1)->where('ask_quote', 0)->where('price_pence', '>', 0)->first(); if (!$r) return null;
                 $n = Facts::repairName($r); $p = Facts::pounds((int) $r->price_pence);
-                return ['kind' => 'price', 'title' => mb_substr($n, 0, 80), 'words' => $say("Need ".(preg_match('/^[aeiou]/i', $n) ? 'an' : 'a')." $n repair? It's $p at $where. That's the price on our till today. Pop in, or send us a message to book.", ucfirst($n)." repair: $p at $where. Message us to book.", "Is your ".preg_replace('/ (screen|battery)$/', '', $n)." having a bad week? We'll sort the ".(preg_match('/ (screen|battery)$/', $n, $m) ? $m[1] : 'repair')." for $p. Pop in and say hello, or message us to book."),
-                    'art' => $art('mint', $p, ucfirst($n), "At $where"), 'targets' => ['facebook', 'gbp'], 'note' => 'This is your own price, from your POS.'];
+                return ['kind' => 'price', 'title' => mb_substr($n, 0, 80), 'words' => $say("Need ".(preg_match('/^[aeiou]/i', $n) ? 'an' : 'a')." $n repair? It's $p at $where. That's the price on our till today. Pop in, or send us a message to book.", Facts::cap($n)." repair: $p at $where. Message us to book.", "Is your ".preg_replace('/ (screen|battery)$/', '', $n)." having a bad week? We'll sort the ".(preg_match('/ (screen|battery)$/', $n, $m) ? $m[1] : 'repair')." for $p. Pop in and say hello, or message us to book."),
+                    'art' => $art('mint', $p, Facts::cap($n), "At $where"), 'targets' => ['facebook', 'gbp'], 'note' => 'This is your own price, from your POS.'];
             case 'phone':
                 $x = Facts::phones($shop, 50)->firstWhere('id', (int) $id); if (!$x) return null; $p = Facts::pounds((int) ($x->website_price_pence ?: $x->price_pence));
                 return ['kind' => 'price', 'title' => mb_substr($x->name, 0, 80), 'words' => $say("In the shop now: $x->name, $p. Come and see it at $where, or message us and we'll put it to one side.", "$x->name, $p. In the shop now at $where.", "Look what's on our shelf! $x->name for $p. Come and have a play with it at $where."),
@@ -48,7 +48,7 @@ final class Drafts
                 $off = $o->kind === 'percent' ? ((int) $o->value).'% off' : Facts::pounds((int) $o->value).' off each item'; $on = $o->category ? mb_strtolower($o->category) : 'at the till';
                 $until = $o->ends_on ? 'Until '.CarbonImmutable::parse($o->ends_on)->format('j F') : 'Ask in the shop'; $min = $o->min_spend_pence ? ' when you spend '.Facts::pounds((int) $o->min_spend_pence).' or more' : '';
                 $line = "$off".($o->category ? " $on" : '')."$min with the code $o->code".($o->ends_on ? ', '.lcfirst($until) : '');
-                return ['kind' => 'offer', 'title' => mb_substr($off.($o->category ? " $on" : ''), 0, 80), 'words' => $say("Get $line. Use it at $where.", ucfirst($line).'.', "Here's a little something for you: $line. See you at $where!"),
+                return ['kind' => 'offer', 'title' => mb_substr($off.($o->category ? " $on" : ''), 0, 80), 'words' => $say("Get $line. Use it at $where.", Facts::cap($line).'.', "Here's a little something for you: $line. See you at $where!"),
                     'art' => $art('yellow', $off, $o->category ? $on : "Code $o->code", $until), 'targets' => ['gbp', 'facebook'], 'note' => "This is the offer you made in your POS, code $o->code. Eva never makes up a discount."];
             case 'hours':
                 $d = CarbonImmutable::parse($id); if (!in_array($id, Facts::specialClosures($shop, $b, CarbonImmutable::now('Europe/London')), true)) return null; $on = $d->format('l j F');

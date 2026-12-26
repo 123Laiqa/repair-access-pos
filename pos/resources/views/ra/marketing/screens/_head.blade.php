@@ -4,3 +4,4 @@
 @isset($from)<form class="mk-pick" method="get"><label><span>Branch</span><select name="branch" onchange="this.form.submit()">@if($all->count() > 1)<option value="">All branches</option>@endif @foreach($all as $b)<option value="{{ $b->id }}" @selected($one === (int) $b->id)>{{ $b->name }}</option>@endforeach</select></label>
 <label><span>From</span><input type="date" name="from" value="{{ $from }}" max="{{ now('Europe/London')->toDateString() }}" required></label><label><span>To</span><input type="date" name="to" value="{{ $to }}" max="{{ now('Europe/London')->toDateString() }}" required></label><button class="mk-soft">Show</button></form>@endisset
 {{ $slot ?? '' }}</header>
+<script>(function(){var mkNav=document.querySelector('.mk-nav'),on=mkNav&&mkNav.querySelector('[aria-current]');if(on)mkNav.scrollLeft=on.offsetLeft-mkNav.offsetLeft-12})()</script>

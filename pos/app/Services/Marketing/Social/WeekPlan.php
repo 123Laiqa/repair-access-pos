@@ -220,7 +220,9 @@ final class WeekPlan
             if ($p->kind === 'before_after' && !$p->ra_design_job_id) self::no('Add your own photo first.', 'photo');
             if (in_array('tiktok', $p->targets, true) && $p->tiktok_who !== 'me') self::no('Choose who can see it on TikTok first.', 'tiktok_who');
             if (in_array('gbp', $p->targets, true) && !$p->ra_branch_id) self::no('Add a branch first, so Google knows which profile it is for.');
-            if ($p->from_key && $p->kind !== 'before_after' && !Drafts::make($shop, $p->from_key, 'normal', $p->day)) self::no('The price, offer or stock behind this post has changed since Eva wrote it. Skip it, and she will write a new one.');
+            $now = $p->from_key && $p->kind !== 'before_after' ? Drafts::make($shop, $p->from_key, 'normal', $p->day) : null;
+            if ($now && ($old = self::oldFigure($now, $p))) self::no("This post says $old, but your POS now says {$now['art']['big']}. Change it, or skip it and Eva will write a new one.");
+            if ($p->from_key && $p->kind !== 'before_after' && !$now) self::no('The price, offer or stock behind this post has changed since Eva wrote it. Skip it, and she will write a new one.');
             $job = $p->ra_design_job_id ?: ($p->art && array_diff($p->targets, ['gbp']) ? PostPicture::card($shop, (int) $u->id, $p->art) : null);
             if (!$job && array_intersect($p->targets, ['instagram', 'tiktok'])) self::no('Instagram and TikTok need a photo. Add one first.', 'photo');
             $post = RaMarketing::createPost($u, $shop, ['targets' => $p->targets, 'caption' => $p->words, 'branch_id' => $p->ra_branch_id, 'design_id' => $job, 'publish_after' => "$p->day $p->time"]);
@@ -229,6 +231,15 @@ final class WeekPlan
 
             return $p;
         });
+    }
+
+    /** A price or percentage still in the words or the picture that is no longer the shop's own. */
+    private static function oldFigure(array $now, object $p): ?string
+    {
+        $figure = '/£[\d,]+(?:\.\d{2})?|\d+%/u'; if (!preg_match($figure, (string) ($now['art']['big'] ?? ''), $m)) return null;
+        foreach ([$p->words, (string) ($p->art['big'] ?? '')] as $text) if (preg_match_all($figure, $text, $f) && !in_array($m[0], $f[0], true)) return $f[0][0];
+
+        return null;
     }
 
     /** Takes a yes back while the post has not started to go out. */

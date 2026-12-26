@@ -215,8 +215,9 @@ final class WatchShops
         if (RaWebhooks::urlProblem($url) || !preg_match('/^[A-Za-z0-9\-]{2,40}$/D', $head)) self::no('Check the address and the name of the key.', 'search');
         $host = strtolower((string) parse_url($url, PHP_URL_HOST)); $ips = RaWebhooks::publicIps($host); if (!$ips) self::no('That address does not answer.', 'search');
         $full = str_contains($url, '{q}') ? str_replace('{q}', rawurlencode($words), $url) : $url.(str_contains($url, '?') ? '&' : '?').'q='.rawurlencode($words);
+        $full = str_replace('{key}', rawurlencode($key), $full); $inUrl = str_contains($url, '{key}');
         $s = self::settings(); DB::table('ra_watch_settings')->where('id', $s->id)->update(['search_month' => now()->format('Y-m'), 'search_used' => $s->search_used + 1]); // counted before asking: a failed search may still cost money
-        try { $r = Http::timeout(15)->connectTimeout(5)->acceptJson()->withHeaders([$head => strcasecmp($head, 'Authorization') === 0 && !str_contains($key, ' ') ? "Bearer $key" : $key])->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["$host:443:$ips[0]"]]])->get($full); }
+        try { $r = Http::timeout(15)->connectTimeout(5)->acceptJson()->withHeaders($inUrl ? [] : [$head => strcasecmp($head, 'Authorization') === 0 && !str_contains($key, ' ') ? "Bearer $key" : $key])->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["$host:443:$ips[0]"]]])->get($full); }
         catch (\Throwable) { self::no('The search company did not answer.', 'search'); }
         if (!$r->successful() || !is_array($r->json())) self::no('The search company said no ('.$r->status().'). Check the key.', 'search');
         $links = []; $tree = $r->json(); array_walk_recursive($tree, function ($v, $k) use (&$links) { if (is_string($v) && in_array(strtolower((string) $k), ['url', 'link', 'href'], true) && preg_match('#^https://#i', $v)) $links[] = $v; });

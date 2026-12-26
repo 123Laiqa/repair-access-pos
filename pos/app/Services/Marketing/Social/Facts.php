@@ -45,6 +45,9 @@ final class Facts
         return $days->map(fn ($d) => substr((string) $d, 0, 10))->unique()->sort()->values()->all();
     }
 
+    /** A capital at the start of a sentence; iPhone and iPad keep their own small i. */
+    public static function cap(string $s): string { return preg_match('/^i[A-Z]/', $s) ? $s : ucfirst($s); }
+
     /** Discounts the shop has already agreed: its own live codes. */
     public static function offers(int $shop, string $day): \Illuminate\Support\Collection
     {

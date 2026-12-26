@@ -1687,3 +1687,15 @@ Rollback: `RA_LOGINS_SHOPS=0`. Leave the three tables; dropping them loses saved
 ### Full catalogue, second step: matched to the live catalogue (26 Dec 2026)
 
 The read-only check on live (`cataloguecheck`, then the new `cataloguenames`) showed 9,250 models already there, spelled in their own way, with 1,407 pictures (1,370 our own artwork, the rest credited Wikimedia photos). The first version would have added about 540 second copies. The loader now looks for a model under every spelling, writes new ones the way that brand is written, puts them beside their neighbour and leaves the existing order alone. Tried on a copy of the live names: 448 models, 21 brands and 3 device types to add, a second load adds nothing. Undo: `php artisan ra:full-catalogue --undo=<file>`, or the copied table in `~/backups/master-catalogue-*.sql.gz`.
+
+Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697), 1,184 release years filled, table copied first; a second check adds nothing.
+
+## Eva's social media screens (26 Dec 2026, switched off)
+
+- Marketing: Week plan, Post ideas, Shops you watch, Buyer messages (`RA_SOCIAL_SCREENS_SHOPS`, 0). Super Admin: Research, Shops to watch (`RA_SHOPS_TO_WATCH`, false).
+- Posts are written by plain rules from the shop's own prices, stock, live discount codes and closed days. One yes per post, owner only. A price that changed since the post was written stops the yes. TikTok's viewer choice is never preselected.
+- Watched shops: numbers from Instagram's official tool for 30 days, no captions or pictures kept. A shop can add or hide shops on its own list only.
+- Paid search is a slot under Accounts and resell; it asks nothing without a key and its own switch, and has a monthly limit.
+- Buyer messages: WhatsApp from the shop's own number now; Facebook and Instagram once Meta approves the app. Sorted by rules, not sent to any AI. A booking made there links the job to the message. Cleared after the keep time and when a customer is erased.
+- Tests: `RaSocialScreensTest` (15, SQLite and MariaDB). Browser with made-up data at 1366 and 390. Not tested: real Facebook, Instagram or TikTok accounts, a real WhatsApp reply from this page, a real search company.
+- Rollback: `RA_SOCIAL_SCREENS_SHOPS=0`, `RA_SHOPS_TO_WATCH=false`.
