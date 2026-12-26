@@ -36,6 +36,11 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaRemindersContro
     Route::post('/alerts', 'choose')->middleware('throttle:60,1,ra-eva-choose')->name('ra.eva.alerts.choose');
     Route::post('/reminders', 'change')->middleware('throttle:60,1,ra-eva-reminders')->name('ra.eva.reminders');
 });
+// What Eva remembers about one shop (RA_EVA_SHOP_NOTES_SHOPS, off by default).
+Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaShopNotesController::class)->prefix('pos/eva')->group(function () {
+    Route::get('/remembers', 'index')->middleware('throttle:60,1,ra-eva-notes')->name('ra.eva.notes');
+    Route::post('/remembers', 'change')->middleware('throttle:60,1,ra-eva-notes-change')->name('ra.eva.notes.change');
+});
 
 Route::middleware('auth')->controller(Admin::class)->prefix('admin/agent-pro')->group(function () {
     Route::get('/', 'index')->name('ra.admin.agent-pro');

@@ -145,7 +145,7 @@ final class RaWebsiteLive
     // ---------- Hosting ----------
 
     /** The hosting connection. The automatic signup set-up may stay off ("manual"): this uses the same saved connection directly. */
-    private static function hosting(): ?RaCpanelProvisioner
+    public static function hosting(): ?RaCpanelProvisioner
     {
         $d = app(RaHostingAutoSetup::class)->driver();
         if ($d instanceof RaCpanelProvisioner) return $d;

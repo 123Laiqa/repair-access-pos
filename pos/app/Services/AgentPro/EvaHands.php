@@ -23,7 +23,7 @@ final class EvaHands
     /** What the browser needs: the address of the name check and the two lists. */
     public static function browser(): array
     {
-        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'everyday' => config('ra_eva_hands.everyday'), 'tells' => config('ra_eva_hands.tells_customer'), 'handsOff' => config('ra_eva_hands.person_only'), 'reminders' => route('ra.eva.reminders', [], false)];
+        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'everyday' => config('ra_eva_hands.everyday'), 'tells' => config('ra_eva_hands.tells_customer'), 'handsOff' => config('ra_eva_hands.person_only'), 'reminders' => route('ra.eva.reminders', [], false), 'notes' => route('ra.eva.notes.change', [], false)];
     }
 
     /** Of these texts, the ones written in our own screens. Anything else could be a customer, a product or a note, so it is held back. */
@@ -63,11 +63,11 @@ final class EvaHands
         return trim((string) file_get_contents(resource_path('eva/hands.md')));
     }
 
-    public static function tools(bool $reminders = false): array
+    public static function tools(bool $reminders = false, bool $notes = false): array
     {
         $s = fn (string $d) => ['type' => 'STRING', 'description' => $d];
         $f = fn (string $n, string $d, array $p = [], array $need = []) => ['name' => $n, 'behavior' => 'BLOCKING', 'description' => $d] + ($p ? ['parameters' => ['type' => 'OBJECT', 'properties' => $p] + ($need ? ['required' => $need] : [])] : []);
-        return array_merge($reminders ? [$f('reminders', 'Keeps the reminders of the person you are talking to. It saves straight away.', ['action' => $s('add, list, done, later or stop.'), 'what' => $s('For add: what to be reminded of, in a few words.'), 'minutes' => ['type' => 'INTEGER', 'description' => 'For add: how many minutes from now, when they say it that way.'],
+        return array_merge($notes ? [$f('shop_notes', 'Keeps what this shop asks you to remember about how it works. It saves straight away.', ['action' => $s('add, list or forget.'), 'note' => $s('For add: the note, as a clear instruction in English.'), 'id' => ['type' => 'INTEGER', 'description' => 'For forget: the id that list gave.']], ['action'])] : [], $reminders ? [$f('reminders', 'Keeps the reminders of the person you are talking to. It saves straight away.', ['action' => $s('add, list, done, later or stop.'), 'what' => $s('For add: what to be reminded of, in a few words.'), 'minutes' => ['type' => 'INTEGER', 'description' => 'For add: how many minutes from now, when they say it that way.'],
             'date' => $s('For add: the day, YYYY-MM-DD. Leave it out for the next time it is that hour.'), 'time' => $s('For add: the UK time, HH:MM.'), 'every' => $s('For add: day or week, only when it repeats.'), 'id' => ['type' => 'INTEGER', 'description' => 'For done, later and stop: the id that list gave.']], ['action'])] : [], [
             $f('open_page', 'Opens a POS page on the person\'s screen and tells you its fields and buttons.', ['page' => $s('The page name, exactly as in the page list.'), 'search' => $s('Only for price pages and Old dashboard pages: the device model or product to find, such as iPhone 14.')], ['page']),
             $f('look', 'Tells you the fields, buttons and messages on the page that is open now.'),
