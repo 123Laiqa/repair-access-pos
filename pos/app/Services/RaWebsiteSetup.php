@@ -77,6 +77,10 @@ final class RaWebsiteSetup
         $full = RaStorefrontThemes::find($t['slug'], $t['version']);
         if ($t['taken'] || !$full) return ['golive', 'Go live', 'Another shop now has “'.$t['name'].'”. Please choose another theme.', false, [$change], false, false];
         $q = RaThemeStore::quote($shop, $full);
+        if (RaWebsiteLive::enabled() && RaWebsiteLive::free($q)) {
+            return ['golive', 'Go live', 'Check your preview, then put “'.$t['name'].'” on your main website. There is nothing to pay.', false,
+                [['label' => 'Check and go live', 'url' => route('ra.website.themes.golive')]], false, false];
+        }
         $open = ['label' => $q['total'] ? 'Check and pay' : 'Go live', 'url' => route('ra.website.themes.use', [$t['slug'], $t['version']])];
         if ($q['kind'] === 'unavailable') return ['golive', 'Go live', 'This theme has no price yet. Please choose another one.', false, [$change], false, false];
         if (!$q['total']) return ['golive', 'Go live', 'You have a website licence, so there is nothing to pay for this theme.', false, [$open], false, false];

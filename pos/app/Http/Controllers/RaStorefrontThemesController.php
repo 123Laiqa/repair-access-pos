@@ -148,6 +148,7 @@ final class RaStorefrontThemesController extends Controller
             'updated_by' => $u->id, 'updated_at' => now(), 'created_at' => now()]);
         $this->audit($u, 'themes.chosen', ['theme' => $t['slug'], 'version' => $t['version']]);
         if ($pick) DB::table('ra_website_setup_steps')->where('ra_shop_id', $u->ra_shop_id)->where('step', 'design')->delete(); // the choice itself finishes the step now
+        if ($pick && RaWebsiteLive::enabled()) return redirect()->route('ra.website.themes.golive')->with('message', '“'.$t['name'].'” is your theme. Check your preview, then go live. Your main website has not changed yet.');
         if ($pick) return redirect()->route('ra.website.hub')->with('message', '“'.$t['name'].'” is your theme. Now follow the steps below. Your website has not changed yet.');
         return redirect()->route('ra.website.themes', ['tab' => $t['category']])->with('message', '“'.$t['name'].'” chosen. Your website has not changed.');
     }
@@ -356,7 +357,7 @@ final class RaStorefrontThemesController extends Controller
         $shop = (int) $u->ra_shop_id;
         if (RaWebsiteLive::enabled()) {
             $s = RaWebsiteLive::state($shop);
-            return view('ra.website.go-live', ['oldSite' => !\App\Services\SiteCopy\SiteCopy::on($shop) || !\App\Services\SiteCopy\SiteCopy::host($shop) ? null : (\App\Services\SiteCopy\SiteCopy::asks($shop) ? 'ask' : 'answered'), 's' => $s, 'check' => $r->boolean('check') && !$s['connected'] ? RaWebsiteLive::check($shop) : null]);
+            return view('ra.website.go-live', ['oldSite' => !\App\Services\SiteCopy\SiteCopy::on($shop) || !\App\Services\SiteCopy\SiteCopy::host($shop) ? null : (\App\Services\SiteCopy\SiteCopy::asks($shop) ? 'ask' : 'answered'), 's' => $s, 'shows' => $s['theme'] && $s['preview'] ? RaWebsiteLive::previewShows($shop) : null, 'check' => $r->boolean('check') && !$s['connected'] ? RaWebsiteLive::check($shop) : null]);
         }
         $site = RaThemeGoLive::site($shop);
         $domains = RaThemeGoLive::domains($shop);
@@ -378,6 +379,14 @@ final class RaStorefrontThemesController extends Controller
         $d = $r->validate(['domain' => 'required|string|max:253', 'confirm' => 'accepted'], ['confirm.accepted' => 'Tick the box to confirm the exact domain.']);
         RaThemeGoLive::goLive((int) $u->ra_shop_id, $u->id, $d['domain']);
         return redirect()->route('ra.website.themes.golive', ['domain' => $d['domain']])->with('message', $d['domain'].' now shows your new design. You can roll back here at any time.');
+    }
+
+    /** An older website still sits on the preview address: connect it, so the chosen theme shows there. */
+    public function connectPreview(Request $r)
+    {
+        $u = $this->owner($r);
+        abort_unless(RaWebsiteLive::enabled(), 404);
+        return redirect()->route('ra.website.themes.golive')->with('message', RaWebsiteLive::connectPreview((int) $u->ra_shop_id, (int) $u->id));
     }
 
     public function goLiveRollback(Request $r)

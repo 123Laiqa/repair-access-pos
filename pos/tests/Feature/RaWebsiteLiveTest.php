@@ -91,6 +91,7 @@ class RaWebsiteLiveTest extends TestCase
 
     public function test_choose_preview_go_live_change_theme_and_go_back(): void
     {
+        $this->net->https['https://testweb.shop-one.example/'] = ['ok' => true, 'status' => 200, 'error' => null, 'body' => RaWebsiteLive::mark('bright-repair')];
         $this->take('bright-repair')->assertRedirect(route('ra.website.themes.golive'));
         $this->get('/pos/website/themes/go-live')->assertOk()->assertSee('https://testweb.shop-one.example/', false)->assertSee('still shows your old website');
         $this->get('/pos/website/themes/go-live?check=1')->assertSee('Everything is ready');
@@ -196,5 +197,95 @@ class RaWebsiteLiveTest extends TestCase
         $this->live()->assertSessionHasNoErrors();
         $this->assertSame('www.shop-one.example', RaWebsiteLive::mainHost($this->shop));
         $this->assertStringContainsString('https://www.shop-one.example%{REQUEST_URI}', $this->cp->files[self::ROOT]['.htaccess']);
+    }
+
+    private function choose(string $slug, ?User $u = null)
+    {
+        return $this->actingAs($u ?? $this->owner)->post('/pos/website/themes/choose', ['theme' => $slug, 'version' => '1.0.0']);
+    }
+
+    public function test_a_chosen_theme_shows_on_the_preview_at_once_and_goes_live_from_there(): void
+    {
+        config(['ra_website_setup.theme_first' => true]);
+        $host = 'testweb.shop-one.example';
+        $this->assertNull(RaThemeStore::templateForHost($this->shop, $host));
+        $this->choose('bright-repair')->assertRedirect(route('ra.website.themes.golive'));
+        $html = RaThemeStore::templateForHost($this->shop, $host);
+        $this->assertStringContainsString('THEME-bright-repair', $html);
+        $this->assertStringContainsString('<head><meta name="ra-theme" content="bright-repair">', $html);
+        foreach (['shop-one.example', 'pos.shop-one.example'] as $h) $this->assertNull(RaThemeStore::templateForHost($this->shop, $h));
+        // Looking reserves nothing, and another choice shows at once too.
+        $this->choose('calm-retail');
+        $this->assertStringContainsString('THEME-calm-retail', RaThemeStore::templateForHost($this->shop, $host));
+        $this->assertSame(0, DB::table('ra_theme_claims')->count());
+        $this->get('/pos/website-management')->assertSee('Check and go live')->assertSee('There is nothing to pay');
+        // Go live installs it and puts it on the main website in one step.
+        $this->live()->assertSessionHasNoErrors();
+        $this->assertStringContainsString('THEME-calm-retail', RaWebsiteLive::liveTemplate($this->shop));
+        $this->assertSame('calm-retail', RaThemeStore::active($this->shop));
+        // A theme another shop now has no longer shows on a preview.
+        $this->choose('bright-repair', $this->rival);
+        $this->assertStringContainsString('THEME-bright-repair', RaThemeStore::templateForHost($this->other, 'testweb.shop-two.example'));
+        $this->take('bright-repair');
+        $this->assertNull(RaThemeStore::templateForHost($this->other, 'testweb.shop-two.example'));
+        $this->live($this->rival)->assertSessionHasErrors('golive');
+    }
+
+    public function test_a_theme_that_still_costs_money_cannot_go_live_unpaid(): void
+    {
+        config(['ra_website_setup.theme_first' => true]);
+        \App\Services\RaKeepFree::set(false, $this->owner->id);
+        DB::table('ra_website_licences')->delete();
+        DB::table('ra_free_mode_periods')->delete();
+        $this->choose('bright-repair');
+        $this->live()->assertSessionHasErrors('golive');
+        $this->assertStringContainsString('pay for', session('errors')->first('golive'));
+        $this->assertSame([[], 0, 0], [$this->cp->writes, DB::table('ra_theme_claims')->count(), DB::table('ra_website_licences')->count()]);
+    }
+
+    public function test_an_old_site_on_the_preview_address_is_replaced_with_a_copy_kept(): void
+    {
+        config(['ra_website_setup.theme_first' => true]);
+        $host = 'testweb.shop-one.example'; $root = '/home/shopone/'.$host;
+        $old = ['index.html' => 'OLD TEST PAGE', '.htaccess' => "old\n# php -- BEGIN cPanel-generated handler, do not edit\nAddHandler x\n# php -- END cPanel-generated handler, do not edit\n"];
+        $this->cp->files[$root] = $old;
+        $this->post('/pos/website/themes/go-live/preview')->assertRedirect();   // signed out
+        $this->choose('bright-repair');
+        $this->get('/pos/website/themes/go-live')->assertOk()->assertSee('does not show Bright Repair yet')->assertSee('Show my theme on my preview address');
+        // The page outside still shows something else: everything goes back and the connection stays on.
+        $this->net->https["https://$host/shop-catalogue.php"] = ['ok' => true, 'status' => 200, 'error' => null, 'body' => '{"items":[]}'];
+        $this->post('/pos/website/themes/go-live/preview')->assertSessionHasErrors('golive');
+        $this->assertSame($old, array_intersect_key($this->cp->files[$root], $old));
+        $this->assertArrayNotHasKey('ra-config.php', $this->cp->files[$root]);
+        $this->assertSame('active', DB::table('ra_frontend_sites')->where('host', $host)->value('status'));
+        // Now it answers with the theme.
+        $this->net->https["https://$host/"] = ['ok' => true, 'status' => 200, 'error' => null, 'body' => '<head>'.RaWebsiteLive::mark('bright-repair').'</head>'];
+        $this->post('/pos/website/themes/go-live/preview')->assertSessionHasNoErrors()->assertSessionHas('message');
+        $now = $this->cp->files[$root];
+        $this->assertSame('OLD TEST PAGE', $now['index.html']);
+        $this->assertStringContainsString("'host' => '$host'", $now['ra-config.php']);
+        $this->assertStringContainsString('AddHandler x', $now['.htaccess']);
+        $this->assertStringNotContainsString('One address for visitors', $now['.htaccess']);
+        $this->assertSame(1, (int) DB::table('ra_frontend_sites')->where('host', $host)->value('preview_only'));
+        $this->assertNull(RaWebsiteLive::record($this->shop));   // the main website's own history is separate
+        $this->assertSame('OLD HOME', $this->cp->files[self::ROOT]['index.html']);
+        $this->assertArrayNotHasKey('ra-config.php', $this->cp->files[self::ROOT]);
+        $this->get('/pos/website/themes/go-live')->assertSee('Open my preview')->assertDontSee('does not show');
+        $this->assertTrue(RaWebsiteLive::restorePreview($this->shop));
+        $this->assertSame($old, array_intersect_key($this->cp->files[$root], $old));
+    }
+
+    public function test_the_preview_button_never_touches_another_shop_or_the_main_folder(): void
+    {
+        $this->choose('bright-repair');
+        $this->actingAs($this->manager)->post('/pos/website/themes/go-live/preview')->assertForbidden();
+        $try = function (?string $host, string $see) {
+            try { RaWebsiteLive::connectPreview($this->shop, null, $host); $this->fail('should stop'); } catch (\Illuminate\Validation\ValidationException $e) { $this->assertStringContainsString($see, $e->getMessage()); }
+            $this->assertSame([], $this->cp->writes);
+        };
+        $try('testweb.shop-two.example', 'another shop');
+        $try('shop-one.example', 'no preview address');
+        $this->cp->subs['shopone']['testweb.shop-one.example'] = self::ROOT;
+        $try(null, 'could not find the folder');
     }
 }

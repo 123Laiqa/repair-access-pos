@@ -17,6 +17,10 @@
 
 <div class="card gl" data-step="preview"><h2>2. Check your preview</h2>
 @if(!$s['theme'])<p>Your theme shows here once you have chosen it.</p>
+@elseif($s['preview'] && $shows === false)<p><b>{{ $s['preview'] }}</b> does not show {{ $s['theme']['name'] }} yet. An older website may still be there.</p>
+<form method="POST" action="{{ route('ra.website.themes.golive.preview') }}" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Working. This can take a minute…'">@csrf
+<div class="actions"><button class="btn">Show my theme on my preview address</button> <a class="btn light" href="{{ route('ra.website.themes.preview', [$s['theme']['slug'], $s['theme']['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a></div></form>
+<p class="tiny">The files that are there now are kept, and they go back by themselves if a check fails. Your main website is not changed.</p>
 @elseif($s['preview'])<p><b>{{ $s['preview'] }}</b> shows {{ $s['theme']['name'] }} with your own shop details. Customers do not see this address.</p>
 <div class="actions"><a class="btn light" href="https://{{ $s['preview'] }}/" target="_blank" rel="noopener">Open my preview ↗</a></div>
 @else<p>Your shop has no preview address yet. Ask Repair Access support to set one up. You can still see the theme with your shop details here.</p>
