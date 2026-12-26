@@ -60,7 +60,13 @@ final class RaStorefrontThemes
         $html = is_file($file) ? file_get_contents($file) : false;
         if ($html === false || !str_contains($html, '__RA_NONCE__') || !str_contains($html, '__RA_COPY_JSON__')) return null;
         if (!empty($theme['skin'])) $html = self::withSkin($html, $theme);
-        return !empty($theme['layout']) ? self::withLayout($html, $theme) : $html;
+        return !empty($theme['layout']) || !empty($theme['look']) ? self::withLayout($html, $theme) : $html;
+    }
+
+    /** "Your website look" designs are made for one shop and only that shop may see or use them. */
+    public static function allowed(array $theme, ?int $shop): bool
+    {
+        return empty($theme['only_shops']) || ($shop && in_array($shop, $theme['only_shops'], true));
     }
 
     /**
@@ -75,7 +81,8 @@ final class RaStorefrontThemes
             $file = dirname($theme['dir'], 2).'/_fonts/'.$font.'.woff2';
             if (is_file($file)) $css .= "@font-face{font-family:'T {$font}';font-display:swap;src:url(data:font/woff2;base64,".base64_encode((string) file_get_contents($file)).") format('woff2')}";
         }
-        $kit = !empty($theme['layout']) ? [dirname($theme['dir'], 2).'/_layout-kit.css'] : [];
+        $kit = !empty($theme['layout']) || !empty($theme['look']) ? [dirname($theme['dir'], 2).'/_layout-kit.css'] : [];
+        if (!empty($theme['look'])) $kit[] = dirname($theme['dir'], 2).'/_own-look.css';
         foreach ([dirname($theme['dir'], 2).'/_skin-base.css', ...$kit, $theme['dir'].'/'.$theme['skin']] as $file) {
             if (is_file($file)) $css .= (string) file_get_contents($file);
         }
@@ -92,10 +99,14 @@ final class RaStorefrontThemes
      */
     private static function withLayout(string $html, array $theme): string
     {
-        $kit = dirname($theme['dir'], 2).'/_layout-kit.js';
-        $file = $theme['dir'].'/'.$theme['layout'];
-        if (!is_file($kit) || !is_file($file)) return $html;
-        $js = file_get_contents($kit).file_get_contents($file);
+        $root = dirname($theme['dir'], 2);
+        // A "Your website look" design is only a list of sections and words (look.js); _own-look.js draws them.
+        $files = !empty($theme['look']) ? [$root.'/_layout-kit.js', $theme['dir'].'/'.$theme['look'], $root.'/_own-look.js'] : [$root.'/_layout-kit.js', $theme['dir'].'/'.$theme['layout']];
+        $js = '';
+        foreach ($files as $file) {
+            if (!is_file($file)) return $html;
+            $js .= file_get_contents($file)."\n";
+        }
         if (stripos($js, '</script') !== false) return $html;
         // The catalogue may already have drawn the page once: draw it again with this layout.
         $script = '<script nonce="__RA_NONCE__">'.$js."\nif(document.querySelector('#main'))rerender();</script>";
@@ -115,7 +126,7 @@ final class RaStorefrontThemes
         $c = self::choice($shop);
         if (!$c || !$c->published_theme) return null;
         $t = self::find((string) $c->published_theme, (string) $c->published_version);
-        return $t ? self::template($t) : null;
+        return $t && self::allowed($t, $shop) ? self::template($t) : null;
     }
 
     /** Store sections a design can declare in its manifest ("sections"). */
@@ -139,11 +150,15 @@ final class RaStorefrontThemes
         if (($m['feature'] ?? null) === 'spt_trade_designs' && !config('ra_storefront_themes.spt_designs_enabled')) return null;
         // Designs with their own layout (22 Dec 2026): hidden until the owner has seen them.
         if (($m['feature'] ?? null) === 'layout_designs' && !config('ra_storefront_themes.layout_designs_enabled')) return null;
+        // "Your website look" (26 Dec 2026): one design per shop, matched to its current website.
+        $only = array_values(array_filter(array_map('intval', (array) ($m['only_shops'] ?? [])), fn ($id) => $id > 0));
+        if (($m['feature'] ?? null) === 'own_look' && (!config('ra_storefront_themes.own_look_enabled') || !$only)) return null;
         $modes = array_values(array_intersect(RaAccessoriesTheme::MODES, array_map('strval', (array) ($m['pricing_modes'] ?? []))));
         // Optional store sections the design has (Parts, Accessories, Phones); the shop admin switches each on or off.
         $sections = array_values(array_unique(array_intersect(array_map('strval', (array) ($m['sections'] ?? [])), self::SECTIONS)));
         $fonts = array_slice(array_values(array_filter(array_map('strval', (array) ($m['fonts'] ?? [])), fn ($f) => (bool) preg_match('/^[a-z0-9-]{2,40}$/', $f))), 0, 3);
-        return ($fonts ? ['fonts' => $fonts] : []) + ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
+        $look = isset(self::CORE[$template]) && ($m['look'] ?? null) === 'look.js' ? 'look.js' : null;
+        return ($only ? ['only_shops' => $only] : []) + ($look ? ['look' => $look] : []) + ($fonts ? ['fonts' => $fonts] : []) + ($modes ? ['pricing_modes' => $modes] : []) + ($sections ? ['sections' => $sections] : []) + [
             'slug' => $slug, 'version' => $version, 'category' => $m['category'], 'template' => $template, 'dir' => $dir,
             'name' => mb_substr(trim((string) ($m['name'] ?? $slug)), 0, 60), 'description' => mb_substr(trim((string) ($m['description'] ?? '')), 0, 300),
             'source' => mb_substr(trim((string) ($m['source'] ?? '')), 0, 200), 'status' => ($m['status'] ?? '') === 'ready' ? 'ready' : 'packaging',

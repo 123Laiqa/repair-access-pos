@@ -1514,3 +1514,12 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Found and fixed: prices shown as cards were not read; "Charging Doc" and "Charging Port", "A 55" and "A55", "Flip 4" and "Z Flip 4" now match; a price that exists only on the old website is compared with the same brand's other models; "Total Price" boxes are left out; up to 400 pages are opened.
 - Not readable: prices that appear only after a customer picks options (devices for sale there), because the reader never presses anything.
 - Tests: `RaSiteCopyTest` 7. Switch `RA_SITE_COPY_SHOPS` stays 0. Marketing channel pages released in PR 348 for the test shop only.
+
+## "Your website look": one theme per shop, matched to its current website (26 Dec 2026)
+
+- Owner: "For each of our POS shops, please create a theme that closely matches that shop's main website, so it looks as similar as possible". 22 designs, one per shop, each visible only to its own shop and listed first in its gallery. No shop's theme was changed: the owner picks it and presses Go live.
+- Real parts in place of pictures: the finder, services, device cards and track box open the shop's own booking and status pages; logo, contact details, stock and prices come from the POS. No Walk-in option.
+- Left out: customer quotes, ratings and repair counts, pay-in-3 boxes and guarantees shown on the old websites; photos (our own drawings are used); contact forms (phone, email and address are shown instead).
+- Not built: three shops whose websites did not open (two answer error 500, one does not connect).
+- Tests: `RaOwnLookThemesTest` 3; browser at 1440 and 390 on all 22: finder to booking, track box, services, search, every home and menu link, basket, phone menu, no sideways scrolling. Sample stock only.
+- Switch `RA_THEME_OWN_LOOK`, off by default. No migration. Rollback: `RA_THEME_OWN_LOOK=false` (a shop already using its design goes back to the standard one).

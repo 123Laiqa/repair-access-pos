@@ -38,7 +38,7 @@ final class RaThemeCatalogueController extends Controller
         $admin = $role === 'super_admin';
         $store = $admin && RaThemeStore::enabled();
         return view('ra.website.theme-catalogue', ['themes' => array_values(RaThemeShop::catalogue(false)), 'filters' => RaThemeShop::FILTERS,
-            'role' => $role, 'canPublish' => RaThemeGallery::canPublish($role), 'admin' => $admin,
+            'ownShops' => DB::table('ra_shops')->pluck('name', 'id'), 'role' => $role, 'canPublish' => RaThemeGallery::canPublish($role), 'admin' => $admin,
             'store' => $store, 'prices' => RaThemeStore::enabled() ? RaThemeStore::prices() : [],
             'licences' => $store ? DB::table('ra_website_licences as l')->join('ra_shops as s', 's.id', '=', 'l.ra_shop_id')->orderByDesc('l.id')->limit(200)
                 ->get(['l.*', 's.name as shop_name']) : collect(),

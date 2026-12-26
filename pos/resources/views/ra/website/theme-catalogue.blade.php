@@ -19,7 +19,7 @@
 <div class="card"><table id="tc-list"><thead><tr><th>Theme</th><th>Status</th><th>Gallery</th>@if($admin && $store)<th>Section and price</th>@endif</tr></thead><tbody>
 @foreach($themes as $t)
 @php($pr = $prices[$t['slug']] ?? ['tier' => $t['tier'] ?? 'standard', 'price' => 0])
-<tr><td><b>{{ $t['name'] }}</b><br><span class="tiny">{{ $t['slug'] }} · showing {{ $t['version'] }} · versions {{ implode(', ', $t['versions']) }}</span>
+<tr><td><b>{{ $t['name'] }}</b>@if(!empty($t['only_shops'])) <span class="pill">Only for {{ $ownShops[$t['only_shops'][0]] ?? 'shop '.$t['only_shops'][0] }}</span> @endif<br><span class="tiny">{{ $t['slug'] }} · showing {{ $t['version'] }} · versions {{ implode(', ', $t['versions']) }}</span>
 <br><a class="tiny" href="{{ \App\Services\RaThemeShop::demoUrl($t) }}" target="_blank" rel="noopener">Open demo ↗</a></td>
 <td>@if($t['claim'] && ($t['claim']->status ?? 'sold') === 'held')<span class="pill pending">Reserved</span> {{ $t['claim']->shop_name }}@elseif($t['claim'])<span class="pill rejected">Sold</span> {{ $t['claim']->shop_name }}@else<span class="pill approved">Available</span>
 @endif @if(!$t['listed'])<span class="pill">Draft (not in gallery)</span>

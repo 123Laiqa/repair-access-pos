@@ -61,3 +61,10 @@ In the previews the switches are in the preview panel; on a live site the POS in
 `_layout-kit.js` gives the shared data helpers and `_layout-kit.css` the colour defaults. Booking, basket, checkout, accounts
 and catalogue data always stay in the core template. Each design writes its own pages: `RaThemeDesignsTest` fails when two are
 too alike. They carry `"feature": "layout_designs"` and stay hidden until `RA_THEME_LAYOUT_DESIGNS=true`.
+
+## "Your website look" designs (26 Dec 2026)
+
+`own-*` folders are written by `tools/storefront-themes/own-looks/generate.py`; change that file, not the
+folders. `look.js` is a list of sections and words, drawn by `_own-look.js` and `_own-look.css`.
+`only_shops` names the one shop that may see or use the design: it is checked in the gallery, preview,
+thumbnail, choose, checkout and on the published website. All are hidden while `RA_THEME_OWN_LOOK` is off.
