@@ -20,14 +20,24 @@ export default function SellScreen({ onError, canPrint, canCard, shopName }) {
     setErr(null);
     try { setFound((await api.stock(q.trim())).products || []); } catch (e) { setErr(e.status === 0 ? 'No signal: search again when you are back online, or use items already listed.' : e.message); }
   };
-  const addItem = p => setCart(cs => { const x = cs.find(i => i.product_id === p.id); return x ? cs.map(i => (i === x ? { ...i, quantity: i.quantity + 1 } : i)) : [...cs, { product_id: p.id, name: p.name, quantity: 1, price_pence: p.price_pence }]; });
+  // A tracked phone gets a line of its own with its IMEI; anything else adds up on one line.
+  const addItem = p => setCart(cs => { if (p.tracked) return [...cs, { key: offline.uuid(), product_id: p.id, name: p.name, quantity: 1, price_pence: p.price_pence, tracked: true, serial: '' }];
+    const x = cs.find(i => i.product_id === p.id); return x ? cs.map(i => (i === x ? { ...i, quantity: i.quantity + 1 } : i)) : [...cs, { key: String(p.id), product_id: p.id, name: p.name, quantity: 1, price_pence: p.price_pence }]; });
+  const setSerial = (i, v) => setCart(cs => cs.map(x => (x.key === i.key ? { ...x, serial: v } : x)));
+  // What stops this basket being sold, before any money is taken.
+  const missing = () => { if (!cart.length) return 'Add an item first.'; const x = cart.find(i => i.tracked && !i.serial.trim()); return x ? 'Enter the IMEI or serial number for ' + x.name + '.' : null; };
   const take = async () => {
     const pence = Math.round(parseFloat(cash || '0') * 100);
-    if (!cart.length) return setErr('Add an item first.');
+    if (missing()) return setErr(missing());
     if (!(pence >= total)) return setErr('Enter the cash handed over (at least ' + money(total) + ').');
-    setBusy(true); setErr(null);
-    await offline.add(cart, pence);
+    setBusy(true); setErr(null); setMsg(null);
+    const kept = await offline.add(cart, pence);
     const r = await offline.syncAll();
+    // The till said no: nothing was sold, so the basket stays and the sale is not kept to send again.
+    if (r.refused[kept.id]) {
+      await offline.discard(kept.id);
+      setErr('Not sold. ' + r.refused[kept.id] + ' Give the cash back, or put it right and try again.'); setBusy(false); return refresh();
+    }
     setMsg((pence > total ? 'Give ' + money(pence - total) + ' change. ' : '') + (r.offline ? 'Saved on this phone: it will be sent to the till when you are back online.' : 'Sale recorded on the till.'));
     // Receipt and cash drawer on this phone's Bluetooth printer, if one is set. The sale stands even if printing fails.
     if (canPrint && printing.available() && (await printing.settings()).receipt) {
@@ -77,16 +87,16 @@ export default function SellScreen({ onError, canPrint, canCard, shopName }) {
       <View style={card}>
         <H2>Basket</H2>
         {cart.length ? cart.map(i => (
-          <View key={i.product_id} style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
+          <View key={i.key} style={{ marginBottom: 8 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: i.tracked ? 6 : 0 }}>
             <Text style={{ flex: 1, color: c.dark }}>{i.quantity} x {i.name}</Text>
             <Text style={{ fontWeight: '700' }}>{money(i.price_pence * i.quantity)}</Text>
             <Pressable onPress={() => setCart(cs => cs.filter(x => x !== i))} accessibilityLabel={'Remove ' + i.name}><Text style={{ color: c.bad, marginLeft: 10 }}>✕</Text></Pressable>
-          </View>
+          </View>{i.tracked ? <Field label="IMEI or serial number" value={i.serial} onChangeText={v => setSerial(i, v)} autoCapitalize="characters" autoCorrect={false} /> : null}</View>
         )) : <Muted>Tap an item to add it.</Muted>}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 10 }}><Text style={{ fontWeight: '800' }}>Total</Text><Pill text={money(total)} /></View>
         <Field label="Cash handed over (£)" value={cash} onChangeText={setCash} keyboardType="decimal-pad" />
         <Button title="Take cash" busy={busy} onPress={take} />
-        {canCard && cart.length && !paying ? <Button kind="soft" title={'Take card ' + money(total)} onPress={() => { setErr(null); setPaying(true); }} /> : null}
+        {canCard && cart.length && !paying ? <Button kind="soft" title={'Take card ' + money(total)} onPress={() => { setErr(missing()); if (!missing()) setPaying(true); }} /> : null}
       </View>
       {paying ? <CardPay amount={total} items={cart} shopName={shopName} onPaid={cardPaid} onClose={() => setPaying(false)} /> : null}
     </ScrollView>

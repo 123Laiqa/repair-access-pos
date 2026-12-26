@@ -84,7 +84,7 @@ class RaEvaRemindersTest extends TestCase
 
     public function test_what_waits_in_the_dashboard_is_told_once_by_number_only(): void
     {
-        $this->assertSame(6, EvaReminders::run(true)); // shops, a device and an order, each to the owner and the manager
+        $this->assertSame(8, EvaReminders::run(true)); // shops, a device, orders and a message, each to the owner and the manager
         $this->assertSame(0, $this->alerts($this->other)->count());
         $this->assertSame('3 new shops to approve', $this->alerts($this->test, 'approval')->value('title'));
         $this->assertSame(0, EvaReminders::run(true));
@@ -94,7 +94,7 @@ class RaEvaRemindersTest extends TestCase
         // Eva hears the numbers and where to open them, never who.
         $said = json_encode(EvaVoice::setup($this->test, 'x', 'live'), JSON_UNESCAPED_SLASHES);
         foreach (['3 shops to approve (page \"Old dashboard: Business Verification\")', 'Monday 28 December 2026, 1:00 PM', '"name":"reminders"'] as $t) $this->assertStringContainsString($t, $said);
-        foreach (['Sample Phones', 'Sample Buyer', 'example.test'] as $t) $this->assertStringNotContainsString($t, $said);
+        foreach (['Sample Lantern', 'Sample Corner', 'Sample Buyer', 'example.test'] as $t) $this->assertStringNotContainsString($t, $said);
         $this->assertStringContainsString('waiting', EvaReminders::hello($this->test)); $this->assertNull(EvaReminders::hello($this->other));
 
         // One is approved, so two are left and nobody is told again.
