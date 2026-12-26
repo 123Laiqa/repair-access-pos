@@ -35,6 +35,7 @@
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
 #   testwebtheme / testwebthemeapply / testwebthemeundo  show the chosen theme on the listed testweb addresses; undo puts the old files back
+#   testwebordercheck / testweborders  try a sample booking (undone) on the listed testweb addresses; let them take requests, or not
 #   testwebcheck read-only: which testweb addresses are answered by the POS, and which theme each shop chose
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
 #   backuplist read-only: folders and files in our home and backups folders with size and date; deletes nothing
@@ -640,6 +641,12 @@ testwebtheme|testwebthemeapply|testwebthemeundo)
   # The chosen theme on the testweb addresses in the control file. Preview unless "apply"; "undo" puts the old testweb files back.
   case "$ACTION" in *apply) OPT=apply;; *undo) OPT=undo;; *) OPT=;; esac
   "$PHP" "$ROOT/deploy/cpanel/testweb-theme.php" "$L" "$CTL/testweb-themes" $OPT 2>&1 | tail -40
+  ;;
+
+testwebordercheck|testweborders)
+  # Check: one sample booking, always undone, no email. testweborders applies the on/off lines in the control file.
+  case "$ACTION" in testweborders) OPT=apply;; *) OPT=;; esac
+  "$PHP" "$ROOT/deploy/cpanel/testweb-orders.php" "$L" "$CTL/testweb-orders" $OPT 2>&1 | tail -40
   ;;
 
 themecheck)
