@@ -48,6 +48,7 @@
 #   devicesheetcheck read-only: conditions and price counts the buy and sell price sheet finds in each shop
 #   sitecopycheck   read-only: Phone Labs' old website against its POS prices; changes nothing on either side
 #   pricesheetcheck read-only: what the repair price sheet shows Phone Labs and the test shop (counts only)
+#   pricepagecheck tries the one price page on every shop's data in a transaction that is undone (counts only)
 #   googlecheck read-only: are the Google sign-in app keys saved (yes/no only) and is Drive ready for shops
 #   ownergrants / ownergrantsapply  preview or give what the owner approved in ~/ra-release-control/owner-grants
 #   packcopies  pack older rollback copies into one verified archive each (the hosting limits the number of files)
@@ -615,6 +616,11 @@ sitecopycheck)
 pricesheetcheck)
   # Read-only: counts and yes/no.
   "$PHP" "$ROOT/deploy/cpanel/price-sheet-check.php" "$L" 2>&1 | tail -200
+  ;;
+
+pricepagecheck)
+  # Everything is rolled back; counts only.
+  timeout 900 "$PHP" -d memory_limit=768M "$ROOT/deploy/cpanel/price-page-check.php" "$L" 2>&1 | tail -80
   ;;
 
 googlecheck)
