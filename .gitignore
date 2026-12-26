@@ -28,3 +28,4 @@ error_log
 *.orig
 /pos/bootstrap/cache/*.php
 /pos/database/*.sqlite
+__pycache__/

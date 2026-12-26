@@ -1541,3 +1541,5 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - The trade parts design (shop 23) shows Accessories and Parts, because that site sells nothing else.
 - Checked in a browser at 1440 and 390 on all 22: every menu button, category, dropdown, phone menu, basket, booking entry, no sideways scroll, no script errors, no Walk-in. New thumbnails.
 - Test: `RaOwnLookThemesTest::test_every_design_keeps_the_standard_menu`. No migration. Rollback: revert the commit.
+- 26 Dec: released in PR 353; all eight testweb sites checked live at both sizes.
+- Found on live: five shops had repeated items at the end of the device row ("Phone", "Tablet", "iPads"), and on two of them the standard Mobile Phones button opened an empty repair list because every phone was under the shop's own "Phone". The shared page now files a shop's own name for a standard type under the standard item (exact names only; the POS catalogue itself is not changed). Other types keep their own place. Test: `test_a_shops_own_type_names_go_under_the_standard_menu_items`. Rollback: revert the commit.
