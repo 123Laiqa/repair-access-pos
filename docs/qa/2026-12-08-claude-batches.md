@@ -1543,3 +1543,9 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Test: `RaOwnLookThemesTest::test_every_design_keeps_the_standard_menu`. No migration. Rollback: revert the commit.
 - 26 Dec: released in PR 353; all eight testweb sites checked live at both sizes.
 - Found on live: five shops had repeated items at the end of the device row ("Phone", "Tablet", "iPads"), and on two of them the standard Mobile Phones button opened an empty repair list because every phone was under the shop's own "Phone". The shared page now files a shop's own name for a standard type under the standard item (exact names only; the POS catalogue itself is not changed). Other types keep their own place. Test: `test_a_shops_own_type_names_go_under_the_standard_menu_items`. Rollback: revert the commit.
+- 26 Dec: released in PR 354; the device row is the same on all eight testweb sites, and Mobile Phones opens the full list on the two shops where it was empty.
+
+### 5G Connect testweb bookings (26 Dec 2026, owner's report)
+- Cause: when its theme was connected that morning the new testweb connection was made "preview only", which refuses bookings at the last step.
+- New server actions `testwebordercheck` (one sample booking inside a transaction that is always undone, email off) and `testweborders` (on/off lines in the control file, written to the audit log). Used for this shop only.
+- Removed "Retailer terms will be connected before launch." from the booking and selling pages. Rollback: `testweborders` with `off`; revert the commit.
