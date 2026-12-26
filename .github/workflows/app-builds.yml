@@ -163,6 +163,9 @@ jobs:
           V=$(jq -r .expo.version ../app.json); OUT="$GITHUB_WORKSPACE/play/${{ inputs.app }}-$V-$GITHUB_RUN_NUMBER"
           [ "$UPLOAD_SIGNED" = 1 ] && OUT="$OUT.aab" || OUT="$OUT-NOT-FOR-PLAY.aab"
           cp app/build/outputs/bundle/release/app-release.aab "$OUT"
+          # Google Play refuses a permission that is asked for twice with different limits. Found here, it is named before the upload.
+          TWICE=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | grep -E 'merged_manifest/|bundle_manifest/' | head -1 | xargs cat | tr '\n' ' ' | grep -oP '<uses-permission(-sdk-23)?\s[^>]*?android:name="\K[^"]+' | sort | uniq -d)
+          [ -z "$TWICE" ] || echo "::error title=Asked for twice::$(echo $TWICE)"
           # What Google Play will see: signer, target version and permissions.
           { echo "file: $(basename "$OUT") ($(du -h "$OUT" | cut -f1))"
             keytool -printcert -jarfile "$OUT" | grep -E "Owner|SHA256:|until"
