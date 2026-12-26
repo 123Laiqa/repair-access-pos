@@ -1673,3 +1673,13 @@ Switch `RA_LOGINS_SHOPS` (`0` off, `24` test shop, `all`). Owner only; support v
 
 Tests: `RaLoginsTest` (8). Browser with a pretend fingerprint reader, both kinds of device, 1366 and 390 wide. Not tested: a real phone or laptop reader, real emails, a real call with Eva.
 Rollback: `RA_LOGINS_SHOPS=0`. Leave the three tables; dropping them loses saved logins for good.
+
+## Full device list in the Super Admin catalogue (26 Dec 2026)
+
+- `database/data/ra_full_catalogue.php`: 1,772 released models in 61 brand lists over six device types (Mobile Phones, iPads, Tablets, Smart Watches, Laptops, Game Consoles), newest first, with the year where we are sure of it. Names only: no prices, no pictures.
+- `php artisan ra:full-catalogue` counts, `--apply` adds what is missing and publishes the entries on the list, `--undo=<file>` takes one load back (an entry a shop uses by then stays). It never renames or removes an entry and stops if any shop product, device or repair changes.
+- Release actions `cataloguecheck` and `catalogueload` (the table is copied first).
+- Shops: "Choose from master catalogue" has device type and brand filters; models run in the owner's brand order, newest first. The Super Admin model list has the same order.
+- Pictures: four models had one already. The rest wait: Wikimedia limits lookups from our shared address, and we do not go around a limit.
+- Tests: `RaFullCatalogueTest` (4). Browser: shop picker and Super Admin list with the full list loaded.
+- Rollback: the undo command, or the copied table in `~/backups/master-catalogue-*.sql.gz`.
