@@ -6,7 +6,7 @@
 .rc button,.rc a,.ap button,.ap a,.rc-work button{font:inherit;text-decoration:none;cursor:pointer}.rc button:disabled{cursor:default}.rc :focus-visible,.ap :focus-visible,.ra-views :focus-visible,.rc-work :focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
 .ap-side :focus-visible,.rc-foot :focus-visible,.rc-head :focus-visible{outline-color:#8fc0ff}
 .rc-scroll{flex:1;min-height:0;overflow:auto;padding:28px 36px 20px;overscroll-behavior:contain}.rc small{color:var(--m);font-size:14px;display:block}.rc p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
-.rc-note{color:var(--m);font-size:14px}.rc-team{margin:16px 0 0!important}.rc-err{background:#fbe2dd;color:#8c1d12;border-radius:10px;padding:10px 14px;margin:0 0 12px!important;font-size:15px}
+.rc-note{color:var(--m);font-size:14px}.rc-team{margin:16px 0 0!important}.rc .rc-report{display:block;background:none;border:0;padding:12px 0;font:inherit;font-weight:600;color:inherit;text-decoration:underline!important;cursor:pointer}.rc-err{background:#fbe2dd;color:#8c1d12;border-radius:10px;padding:10px 14px;margin:0 0 12px!important;font-size:15px}
 /* New chat */
 .rc-home{display:none}.rc-empty .rc-home{display:block}.rc-figs{display:flex;background:#fff;border-radius:14px;padding:18px 0}.rc-fig{flex:1;min-width:0;padding:0 30px;color:var(--n)}.rc-fig+.rc-fig{border-left:2px dashed var(--l)}.rc-fig small{font-size:16px}.rc-fig b{font-size:36px;line-height:1.2;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .rc-hello{font-size:28px;line-height:1.25;letter-spacing:-.8px;font-weight:700;margin:36px 0 18px;color:var(--n)}.rc-figs[hidden]+.rc-hello{margin-top:0}.rc-starts{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}

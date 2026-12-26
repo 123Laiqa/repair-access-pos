@@ -164,6 +164,8 @@ final class RaAgentChat
         return $ok;
     }
 
+    public const REPORT = 'Report about Eva:';
+
     /** Sends a message and its answer. @return array{0: object, 1: ?string} the chat, and an address to go to */
     public static function send(User $u, ?int $chat, string $body, string $token): array
     {
@@ -185,6 +187,8 @@ final class RaAgentChat
     {
         $low = ' '.trim(preg_replace('/[^\p{L}\p{N}%£]+/u', ' ', mb_strtolower($body))).' ';
         $how = (bool) preg_match('/ (how|where|why|what|can i|price|cost) /', $low);
+        // The report button below the chat. App stores ask for one wherever people talk to an AI.
+        if (str_starts_with(trim($body), self::REPORT)) return ['Thank you. Our support team can see your report in this chat and will answer here.', null];
         if (preg_match('/ (classic|normal|old) view /', $low) && !$how) { self::setView($u, 'classic'); return ['Opening Classic view. You can come back with the switch at the top of any page.', null, route('ra.pos', [], false)]; }
         if (preg_match('/ ai view /', $low) && !$how) { self::setView($u, 'ai'); return ['You are in AI view. I will open here next time you sign in.', null, route('ra.agent', [], false)]; }
         if (preg_match('/ (all|every|show me|list|find any) (the |my |your |of the )*(pages?|buttons|menu) /', $low)) return ['Tap a page to open it.', self::pages($u)];
