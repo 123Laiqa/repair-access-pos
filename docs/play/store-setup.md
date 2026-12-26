@@ -2,6 +2,7 @@
 
 One set-up for every app in `mobile/`. **Actions > App builds > Run workflow** on `main`, choose the app, tick `send_to_testing`.
 
+- The staff app is first opened on emulated phones; it is not sent if it does not reach sign-in. To check an earlier file only, fill in `check_run`.
 - Android (`android_store` ticked): a **draft** in Play Console > Internal testing. A person presses "Roll out".
 - iPhone (`ios` ticked): TestFlight, marked **internal testing only**. Apple doesn't allow such a build into the App Store.
 

@@ -56,6 +56,10 @@ on:
         description: Send to your own testers (Google Play internal testing draft, TestFlight internal). Never public.
         type: boolean
         default: false
+      check_run:
+        description: Only open a file that an earlier run built (its run number in the address), build nothing
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -66,16 +70,11 @@ concurrency:
 
 jobs:
   android:
-    if: ${{ inputs.android || inputs.android_store }}
+    if: ${{ !inputs.check_run && (inputs.android || inputs.android_store) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    permissions:
-      contents: read
-      id-token: write # proves to Google that this run is ours, so no Google key is stored
-    env:
-      # Names, not secrets. Filled in once the Google side exists (docs/play/store-setup.md).
-      PLAY_IDENTITY_PROVIDER: projects/1045994168898/locations/global/workloadIdentityPools/github/providers/repair-access-pos
-      PLAY_SERVICE_ACCOUNT: github-play-upload@github-app-uploads.iam.gserviceaccount.com
+    outputs:
+      signed: ${{ steps.signed.outputs.signed }}
     defaults:
       run:
         working-directory: mobile/${{ inputs.app }}
@@ -118,6 +117,10 @@ jobs:
               && sed -i 's/^android.minSdkVersion=.*/android.minSdkVersion=26/' android/gradle.properties \
               || printf '\nandroid.minSdkVersion=26\n' >> android/gradle.properties
           fi
+          # No code shrinking. It renamed one half of a Kotlin class and not the other, and the staff app closed itself at the first screen
+          # (build 26: IllegalAccessError in kotlin.collections, before any of our code ran). The file is a little bigger without it.
+          sed -i '/^android.enable\(Minify\|ShrinkResources\)InReleaseBuilds=/d' android/gradle.properties
+          printf '\nandroid.enableMinifyInReleaseBuilds=false\nandroid.enableShrinkResourcesInReleaseBuilds=false\n' >> android/gradle.properties
           grep -rn "minSdkVersion" android/build.gradle android/gradle.properties || echo "usual minimum Android version"
       - name: Use the owner's upload key when it has been added (optional)
         env:
@@ -150,6 +153,8 @@ jobs:
           }
           GRADLE
           echo "UPLOAD_SIGNED=1" >> "$GITHUB_ENV"
+      - id: signed
+        run: echo "signed=$UPLOAD_SIGNED" >> "$GITHUB_OUTPUT"
       - name: Build the Google Play file
         if: ${{ inputs.android_store }}
         working-directory: mobile/${{ inputs.app }}/android
@@ -183,30 +188,6 @@ jobs:
           name: google-play-${{ inputs.app }}
           path: play/*
           retention-days: 14
-      - name: Check that Google Play can be reached and the file is signed
-        if: ${{ inputs.android_store && inputs.send_to_testing }}
-        run: |
-          [ "$UPLOAD_SIGNED" = 1 ] || { echo "::error::Not sent: the upload key secrets are missing, so Google Play would refuse this file."; exit 1; }
-          [ -n "$PLAY_IDENTITY_PROVIDER" ] && [ -n "$PLAY_SERVICE_ACCOUNT" ] || { echo "::error::Not sent: the Google side is not set up yet. See docs/play/store-setup.md."; exit 1; }
-      - name: Sign in to Google without a stored key (works only for this repository, on main)
-        id: google
-        if: ${{ inputs.android_store && inputs.send_to_testing }}
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ env.PLAY_IDENTITY_PROVIDER }}
-          service_account: ${{ env.PLAY_SERVICE_ACCOUNT }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          access_token_lifetime: 1800s
-          create_credentials_file: false
-      - name: Send to Google Play internal testing (draft; nobody gets it until it is rolled out in Play Console)
-        if: ${{ inputs.android_store && inputs.send_to_testing }}
-        working-directory: ${{ github.workspace }}
-        env:
-          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
-        run: |
-          A=mobile/${{ inputs.app }}/app.json
-          node tools/store-upload/play-upload.mjs "$(jq -r .expo.android.package $A)" play/*.aab "$(jq -r .expo.version $A) ($GITHUB_RUN_NUMBER)"
       - name: Build the APK
         if: ${{ inputs.android }}
         working-directory: mobile/${{ inputs.app }}/android
@@ -228,6 +209,74 @@ jobs:
           name: android-${{ inputs.app }}-apk
           path: out/*.apk
           retention-days: 14
+
+  # The staff app once reached Google Play and closed itself as soon as it was opened (26 Dec 2026). The exact file is now opened
+  # on emulated phones first, and nothing is sent unless it reaches the sign-in screen and stays there.
+  opens:
+    needs: android
+    if: ${{ !cancelled() && inputs.app == 'staff' && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: google-play-${{ inputs.app }}
+          path: play
+          run-id: ${{ inputs.check_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Let the emulated phone use the machine's own processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Open the Google Play file and wait for the sign-in screen
+        run: bash tools/app-check/opens.sh play/*.aab ${{ matrix.api }} "Sign in"
+
+  send:
+    needs: [android, opens]
+    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && (needs.opens.result == 'success' || (needs.opens.result == 'skipped' && inputs.app != 'staff')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # proves to Google that this run is ours, so no Google key is stored
+    env:
+      # Names, not secrets. Filled in once the Google side exists (docs/play/store-setup.md).
+      PLAY_IDENTITY_PROVIDER: projects/1045994168898/locations/global/workloadIdentityPools/github/providers/repair-access-pos
+      PLAY_SERVICE_ACCOUNT: github-play-upload@github-app-uploads.iam.gserviceaccount.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: google-play-${{ inputs.app }}
+          path: play
+      - name: Check that Google Play can be reached and the file is signed
+        run: |
+          [ "${{ needs.android.outputs.signed }}" = 1 ] || { echo "::error::Not sent: the upload key secrets are missing, so Google Play would refuse this file."; exit 1; }
+          [ -n "$PLAY_IDENTITY_PROVIDER" ] && [ -n "$PLAY_SERVICE_ACCOUNT" ] || { echo "::error::Not sent: the Google side is not set up yet. See docs/play/store-setup.md."; exit 1; }
+      - name: Sign in to Google without a stored key (works only for this repository, on main)
+        id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.PLAY_IDENTITY_PROVIDER }}
+          service_account: ${{ env.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 1800s
+          create_credentials_file: false
+      - name: Send to Google Play internal testing (draft; nobody gets it until it is rolled out in Play Console)
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          A=mobile/${{ inputs.app }}/app.json
+          node tools/store-upload/play-upload.mjs "$(jq -r .expo.android.package $A)" play/*.aab "$(jq -r .expo.version $A) ($GITHUB_RUN_NUMBER)"
 
   ios:
     if: ${{ inputs.ios }}
