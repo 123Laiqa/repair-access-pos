@@ -61,6 +61,7 @@ final class RaAiGuideTest extends TestCase
 
     public function test_it_shows_this_shops_use_and_what_is_left(): void
     {
+        config(['ra_agent_pro.voice_testing' => false]);
         DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $this->shop, 'tier' => 'standard']); // 50 a day, 30 minutes a month
         DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $this->u['two-owner']->ra_shop_id, 'tier' => 'lite']);
         $use = fn (int $shop, int $m, int $v) => DB::table('ra_agent_pro_use')->insert(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'messages' => $m, 'voice_seconds' => $v, 'created_at' => now(), 'updated_at' => now()]);

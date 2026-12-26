@@ -32,7 +32,13 @@ final class EvaVoice
         return trim($shops) === 'all' || in_array($shop, array_map('intval', array_filter(explode(',', $shops))), true);
     }
 
-    /** Minutes a day, for each way of talking, for a shop whose plan does not say. */
+    /** Are we still testing? Then the daily limit below replaces the plan's minutes in every shop. */
+    public static function testing(): bool
+    {
+        return (bool) config('ra_agent_pro.voice_testing');
+    }
+
+    /** Minutes a day, for each way of talking: every shop while we test, and later a shop whose plan does not say. */
     public static function dayMinutes(int $shop, string $mode): int
     {
         if (!self::named((string) config('ra_agent_pro.voice_long_shops'), $shop)) return (int) config('ra_agent_pro.voice_test_minutes');
@@ -59,10 +65,10 @@ final class EvaVoice
     /** Way of talking => where its seconds are counted. */
     public const MODES = ['live' => 'voice_seconds', 'ptt' => 'ptt_seconds'];
 
-    /** The shop's plan decides. A test shop with no plan, or a plan without push to talk yet, has its own small daily limit. */
+    /** The shop's plan decides, once testing is over. A test shop with no plan, or a plan without push to talk yet, has its own small daily limit. */
     public static function secondsLeft(int $shop, string $mode = 'live'): int
     {
-        $tier = AgentProSettings::tier($shop);
+        $tier = self::testing() ? null : AgentProSettings::tier($shop);
         if ($tier && ($mode === 'live' || $tier['ptt'] > 0)) return app(AgentPro::class)->allowance($shop, $tier)[$mode === 'live' ? 'voice_seconds_left' : 'ptt_seconds_left'];
         return max(0, self::dayMinutes($shop, $mode) * 60
             - (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->value(self::MODES[$mode]));
@@ -71,7 +77,7 @@ final class EvaVoice
     /** Used and allowed minutes for each way of talking, for the shop's page and Super Admin. */
     public static function limits(int $shop): array
     {
-        $tier = AgentProSettings::tier($shop);
+        $tier = self::testing() ? null : AgentProSettings::tier($shop);
         $day = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->first();
         $out = [];
         foreach (self::MODES as $mode => $col) {

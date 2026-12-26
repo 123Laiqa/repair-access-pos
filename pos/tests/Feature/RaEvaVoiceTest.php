@@ -139,8 +139,34 @@ class RaEvaVoiceTest extends TestCase
         $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertOk();
     }
 
+    public function test_while_we_test_every_shop_has_ten_minutes_a_day_and_named_shops_thirty_whatever_the_plan(): void
+    {
+        $this->connect();
+        $this->assertSame('23,24', (require base_path('config/ra_agent_pro.php'))['voice_long_shops']); // SPT Manchester and our test shop
+        $shop = (int) $this->owner->ra_shop_id;
+        DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $shop, 'tier' => 'premium']);
+        AgentProSettings::save(['premium_ptt' => 50], (int) $this->owner->id);
+        config(['ra_agent_pro.voice_shops' => 'all', 'ra_agent_pro.voice_long_shops' => '']);
+        $ten = ['used' => 0, 'limit' => 10, 'month' => null, 'off' => false, 'back' => 'tomorrow'];
+        $this->assertSame(['live' => $ten, 'ptt' => $ten], EvaVoice::limits($shop));
+        $this->actingAs($this->owner)->get('/pos/eva')->assertOk()->assertSee('{"live":600,"ptt":600}', false);
+        $a = app(\App\Services\AgentPro\AgentPro::class)->allowance($shop, AgentProSettings::tier($shop));
+        $this->assertSame([600, 600], [$a['voice_seconds_left'], $a['ptt_seconds_left']]);
+        $this->assertSame([[10, 'day'], [10, 'day']], [\App\Services\AgentChat\RaAgentShares::plan($shop)['live'], \App\Services\AgentChat\RaAgentShares::plan($shop)['ptt']]);
+        $meters = collect(AiGuide::use($shop)['meters'])->keyBy('name');
+        $this->assertSame([10, 'today'], [$meters['Live voice calls']['limit'], $meters['Live voice calls']['per']]);
+        DB::table('ra_agent_pro_use')->insert(['ra_shop_id' => $shop, 'day' => now()->toDateString(), 'voice_seconds' => 600]);
+        $this->assertSame([0, 600], [EvaVoice::secondsLeft($shop), EvaVoice::secondsLeft($shop, 'ptt')]);
+        $this->postJson('/pos/eva/start')->assertStatus(429);
+        config(['ra_agent_pro.voice_long_shops' => (string) $shop]);
+        $this->assertSame([1200, 1800], [EvaVoice::secondsLeft($shop), EvaVoice::secondsLeft($shop, 'ptt')]);
+        $this->travel(1)->days();
+        $this->assertSame(1800, EvaVoice::secondsLeft($shop));
+    }
+
     public function test_the_shops_plan_sets_both_limits_and_the_owner_sets_push_to_talk(): void
     {
+        config(['ra_agent_pro.voice_testing' => false]);
         $this->connect();
         $shop = $this->owner->ra_shop_id;
         DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $shop, 'tier' => 'premium']);

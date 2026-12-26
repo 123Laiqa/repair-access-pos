@@ -13,12 +13,15 @@ return [
     'voice_model' => 'gemini-live-1',
     'voice_name' => 'Kore',
     'voice_call_seconds' => 300,
-    'voice_long_shops' => (string) env('RA_AGENT_PRO_VOICE_LONG_SHOPS', '3,24'), // these keep the longer test limits below
-    'voice_test_minutes' => 10, // every other shop while the owner tests them one by one (25 Dec 2026)
-    'voice_day_minutes' => 30, // for a test shop without a plan
+    // While the owner tests Eva, every shop has the same small daily limit whatever its plan says (owner, 26 Dec 2026).
+    // Off: a shop with a plan gets its plan's minutes again.
+    'voice_testing' => (bool) env('RA_EVA_TEST_LIMITS', true),
+    'voice_long_shops' => (string) env('RA_AGENT_PRO_VOICE_LONG_SHOPS', '23,24'), // these have the longer daily limits below
+    'voice_test_minutes' => 10, // every other shop, a day, for live calls and for push to talk each
+    'voice_day_minutes' => 30,
     'ptt_press_seconds' => 60,
     'ptt_talk_seconds' => 600, // one connection stays open this long at most
-    'ptt_day_minutes' => 30, // for a test shop whose plan has no push to talk yet
+    'ptt_day_minutes' => 30,
     'undo_hours' => 24,
     'proposal_minutes' => 15,
 ];
