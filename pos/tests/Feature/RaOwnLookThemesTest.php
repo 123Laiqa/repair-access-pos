@@ -40,7 +40,7 @@ class RaOwnLookThemesTest extends TestCase
         $this->assertCount(22, array_unique($shops));
         $kit = file_get_contents(resource_path('storefront-themes/_own-look.js'));
         foreach (['http://', 'https://', 'fetch(', 'localStorage', 'eval('] as $no) $this->assertStringNotContainsString($no, $kit);
-        foreach (['RK.must()', 'RK.help()', 'RK.legal()', 'RK.burger()', 'newsletterSection()', 'id="mega"'] as $need) $this->assertStringContainsString($need, $kit);
+        foreach (['RK.must()', 'RK.help()', 'RK.legal()', 'newsletterSection()'] as $need) $this->assertStringContainsString($need, $kit);
         foreach ($looks as $t) {
             $html = RaStorefrontThemes::template($t);
             $this->assertStringContainsString('const LOOK={', $html, $t['slug']);
@@ -53,6 +53,20 @@ class RaOwnLookThemesTest extends TestCase
         }
         config(['ra_storefront_themes.own_look_enabled' => false]);
         $this->assertSame([], $this->looks());
+    }
+
+    /** Owner, 26 Dec 2026: every new design has the same menu, same items and same places. A design may only colour it. */
+    public function test_every_design_keeps_the_standard_menu(): void
+    {
+        $standard = file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
+        $this->assertSame(1, preg_match('/function header\(\)\{return `.*`\}/', $standard, $m));
+        foreach (['class="topstrip"', 'class="maintabs"', 'Our store', 'Check status', 'My account', 'Basket', 'class="wrap navinner"', 'id="mega"'] as $part) $this->assertStringContainsString($part, $m[0]);
+        foreach ($this->looks() as $t) {
+            $html = RaStorefrontThemes::template($t);
+            $this->assertStringContainsString($m[0], $html, $t['slug']);
+            $this->assertSame(1, substr_count($html, 'function header()'), $t['slug'].' draws its own header');
+            $this->assertDoesNotMatchRegularExpression('/\.(topstrip|headrow|maintabs|headtools|navrow|navinner|storehead|statushead)[^{}]*\{[^}]*(display|position|order|visibility)\s*:/', file_get_contents($t['dir'].'/skin.css'), $t['slug'].' moves or hides part of the menu');
+        }
     }
 
     public function test_only_the_shop_it_was_made_for_can_see_or_use_a_design(): void

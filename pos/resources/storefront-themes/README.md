@@ -68,3 +68,8 @@ too alike. They carry `"feature": "layout_designs"` and stay hidden until `RA_TH
 folders. `look.js` is a list of sections and words, drawn by `_own-look.js` and `_own-look.css`.
 `only_shops` names the one shop that may see or use the design: it is checked in the gallery, preview,
 thumbnail, choose, checkout and on the published website. All are hidden while `RA_THEME_OWN_LOOK` is off.
+
+**The menu is the same on every new theme** (owner, 26 Dec 2026): top strip, Repair / Buy / Sell / Accessories, Our store,
+Check status, account, basket, and the row of device types below. Use the template's own `header()`; never write another one.
+A theme only gives it colours and lettering: `--strip-*`, `--header-*`, `--tab-*`, `--nav-*`. The rest of the page follows the
+shop's main website. Eight older layout themes (from before this rule) still draw their own header.
