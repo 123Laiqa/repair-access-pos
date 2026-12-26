@@ -34,6 +34,8 @@
 <div id="ppBody" class="pp-card"><p style="padding:26px" class="pp-none">Loading your prices…</p></div>
 <div id="ppPages"></div>
 @if($data['missing'])<p class="pp-hint">You also have {{ $data['missing'] }} {{ $data['missing'] === 1 ? 'device' : 'devices' }} for sale under another grade name. {{ $data['missing'] === 1 ? 'It keeps its price.' : 'They keep their prices.' }} Add a column with that name to see {{ $data['missing'] === 1 ? 'it' : 'them' }} here.</p>@endif
+@if($tab === 'buy' && \App\Http\Controllers\RaPriceStockController::on(auth()->user()))<p class="pp-hint">Your website shows a phone once it is in stock. <a href="{{ route('ra.price-stock', array_filter(['tab' => 'devices', 'brand' => $data['brand']])) }}">Add phones to your stock</a></p>@endif
+<p class="pp-hint" id="ppOwn" hidden>Type your own prices. Each model shows on your website once it has one.</p>
 <div class="pp-pill" id="ppPill" role="status" hidden><span></span><a class="go" href="{{ route('ra.prices.check', ['tab' => $tab]) }}">Check and go live</a></div>
 <div class="pp-say" id="ppSay" role="alert"></div>
 <dialog id="ppDlg" aria-label="Prices"></dialog>

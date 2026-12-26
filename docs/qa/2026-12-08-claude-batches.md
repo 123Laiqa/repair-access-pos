@@ -1593,3 +1593,13 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Migration (additive): `2026_12_26_080000_add_accessory_category_setup`. Same switch as part 1.
 - Evidence: `RaPriceAccessoriesTest` (5 tests, SQLite and MariaDB): sorting, one price in two boxes, drafts, repeat, quote, hidden, website, renames, other shop, roles. Browser at 1440 and 390 and the made-up shop's website.
 - Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. The columns can stay.
+
+### One price page, part 4: Stock (26 Dec 2026)
+- `/pos/stock/list/{devices|accessories}`: the live prices, read only, with the count for one branch. "Add IMEI" takes several numbers with an optional colour; accessories have − number + and save by themselves. Linked from Inventory, the Stock section, page search, the Prices page and "Add stock" on the go-live check.
+- Every change is an ordinary stock movement (`RaStockCount::adjust`): + is "purchase", a typed number or − is "correction". An accessory is saved against the number the person saw, so a sale in between or a repeated save is refused, not overwritten. Stock held for online orders cannot be taken.
+- IMEIs: check digit for phones; a serial number is accepted for other devices; a repeat, or one already in the shop, adds nothing at all. If the shop's IMEI checks are on and free, a phone reported stolen or on finance needs a second tap. A check that costs money is never started here.
+- A new colour gets its own line with the same price and website setting. Items counted without IMEIs start tracking them only when their count is 0.
+- Prices page: a model without any price is grey with a crossed eye, and "Type your own prices. Each model shows on your website once it has one."
+- No migration. Same switch as part 1, and only with "Stock and inventory" on. Owners and managers, own branches.
+- Evidence: `RaPriceStockTest` (5 tests, 79 checks, SQLite and MariaDB): colours, website, repeats, stolen phone, sale in between, other shop, branches, roles. Browser at 1440 and 390.
+- Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. Stock added stays as ordinary stock.

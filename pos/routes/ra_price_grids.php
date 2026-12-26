@@ -30,6 +30,12 @@ Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices/manage')->wher
     Route::post('/{kind}/{id}/picture', 'picture')->whereNumber('id')->name('ra.prices.manage.picture');
     Route::post('/models/{id}/year', 'year')->whereNumber('id')->name('ra.prices.manage.year');
 });
+Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/stock/list')->controller(\App\Http\Controllers\RaPriceStockController::class)->group(function () {
+    Route::get('/{tab?}', 'page')->whereIn('tab', ['devices', 'accessories'])->name('ra.price-stock');
+    Route::post('/devices', 'add')->name('ra.price-stock.add');
+    Route::post('/devices/units', 'units')->name('ra.price-stock.units');
+    Route::post('/accessories/{id}', 'count')->whereNumber('id')->name('ra.price-stock.count');
+});
 Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices/accessories')->controller(\App\Http\Controllers\RaPriceAccessoriesController::class)->group(function () {
     Route::get('/', 'page')->name('ra.prices.accessories');
     Route::post('/cell', 'cell')->name('ra.prices.accessories.cell');

@@ -36,7 +36,7 @@
 <div class="pp-end"><button type="button" class="pp-text" id="paEdit"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 3 10.7 10.8 3l2.2 2.2L5.300 13Z"/></svg>Edit categories</button></div></div>
 <div id="ppBody" class="pp-card"><p style="padding:26px" class="pp-none">Loading your prices…</p></div>
 <div id="ppPages"></div>
-<p class="pp-hint" id="paHint"></p>
+<p class="pp-hint"><span id="paHint"></span>@if(\App\Http\Controllers\RaPriceStockController::on(auth()->user())) Your website shows an accessory once it is in stock. <a href="{{ route('ra.price-stock', array_filter(['tab' => 'accessories', 'cat' => $data['cat'], 'brand' => $data['brand']])) }}">Set how many you have</a>@endif</p>
 @else
 <div class="pp-card" style="padding:34px 30px"><h2 style="font-size:22px;margin:0 0 8px;color:var(--d)">Start with these categories</h2><p class="pp-none" style="font-size:15px;margin:0 0 16px">You can rename, add or remove any of them.</p>
 <p style="display:flex;flex-wrap:wrap;gap:9px;margin:0 0 22px">@foreach(config('ra_price_page.accessories') as [$n, $g])<span class="pa-tag">{{ $n }}</span>@endforeach</p>

@@ -72,7 +72,7 @@ class RaPriceAccessoriesController extends Controller
             'waiting' => A::waiting($shop), 'fresh' => A::fresh($shop) && array_filter($items, fn ($x) => $x['new'])];
         if ($r->expectsJson()) return response()->json($data)->header('Cache-Control', 'no-store');
         return response()->view('ra.prices.accessories', ['data' => $data, 'q' => $q, 'drive' => RaRepairPriceSheetController::drive($r->user()), 'models' => $all->map(fn ($m) => ['id' => $m->id, 'n' => $m->model, 'b' => $m->maker])->values(),
-            'stock' => Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory')]);
+            'stock' => RaPriceStockController::on($r->user()) ? route('ra.price-stock', ['tab' => 'accessories']) : (Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory'))]);
     }
 
     public function cell(Request $r)
@@ -117,7 +117,7 @@ class RaPriceAccessoriesController extends Controller
     public function check(Request $r)
     {
         $shop = $this->shop($r);
-        return view('ra.prices.live', ['tab' => 'accessories', 'title' => 'Accessories', 'x' => A::check($shop), 'shopName' => DB::table('ra_shops')->where('id', $shop)->value('name'), 'stock' => Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory')]);
+        return view('ra.prices.live', ['tab' => 'accessories', 'title' => 'Accessories', 'x' => A::check($shop), 'shopName' => DB::table('ra_shops')->where('id', $shop)->value('name'), 'stock' => RaPriceStockController::on($r->user()) ? route('ra.price-stock', ['tab' => 'accessories']) : (Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory'))]);
     }
 
     public function live(Request $r)
