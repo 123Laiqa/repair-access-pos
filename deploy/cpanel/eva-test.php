@@ -66,6 +66,9 @@ if (!$u || $key === '') exit("Eva is not connected, or the test shop has no owne
 Illuminate\Support\Facades\Auth::setUser($u);
 $at = $argv[2] ?? 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 $setup = EvaVoice::setup($u, (string) config('ra_agent_pro.voice_model'), 'live');
+// Changed job instructions can be tried here before they are released to the shops.
+$new = trim((string) @file_get_contents(dirname(__DIR__, 2).'/pos/resources/eva/hands.md')); $live = trim((string) file_get_contents(resource_path('eva/hands.md')));
+if ($new !== '' && $new !== $live) { array_walk_recursive($setup, function (&$v) use ($live, $new) { if (is_string($v)) $v = str_replace($live, $new, $v); }); echo str_contains(json_encode($setup), trim(json_encode(mb_substr($new, -200)), '"')) ? "trying the new job instructions\n" : "the new job instructions were NOT used\n"; }
 $pages = array_keys(EvaVoice::pages($u));
 echo 'training '.round(strlen(json_encode($setup)) / 1024)." KB | pages she can offer ".count($pages)."\n";
 // The browser's one-use pass is made with the same set-up; this one is never used.
@@ -125,9 +128,9 @@ foreach ($all as $i => $t) {
                         $r[] = ['id' => $f['id'] ?? null, 'name' => $f['name'], 'response' => match (true) {
                             $f['name'] === 'open_page' && !in_array($a['page'] ?? '', $pages, true) => ['error' => 'There is no page with that name in the page list.'],
                             $f['name'] === 'fill' && !empty($t['prices']) => ['set' => array_column($a['fields'] ?? [], 'field'), 'saved' => 'Saved already. Say the price back in a few words, then go on to the next one.'],
-                            $f['name'] === 'fill' => ['set' => array_column($a['fields'] ?? [], 'field')] + $screen,
+                            $f['name'] === 'fill' => ['set' => array_column($a['fields'] ?? [], 'field')] + ($screen = array_reduce(array_column($a['fields'] ?? [], 'field'), fn ($c, $x) => $t['found'][$x] ?? $c, $screen)),
                             $f['name'] === 'press' && in_array($a['button'] ?? '', $t['saves'] ?? [], true) => ['waiting' => 'Nothing is saved yet. A card is on their screen with Yes and No. Say in a few words what will happen and ask them to tap Yes. A spoken yes does not count. You will be told when they tap.'],
-                            $f['name'] === 'press' => ['pressed' => true] + ($t['after'][$a['button'] ?? ''] ?? $screen),
+                            $f['name'] === 'press' => ['pressed' => true] + ($screen = $t['after'][$a['button'] ?? ''] ?? $t['after'][preg_replace('/ £.*/', '', mb_strtolower($a['button'] ?? ''))] ?? $screen),
                             default => $screen,
                         }];
                         continue;
