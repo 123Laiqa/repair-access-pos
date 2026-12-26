@@ -55,19 +55,36 @@ if ($apply) {
 DB::beginTransaction();
 $svc = app(Refs::class);
 $models = $svc->models();
-$known = $exact = [];
+$known = $exact = $loose = [];
+// The same model whoever writes it: "Nord CE2" and "Nord CE 2", "Moto G35" and "G35", with or without 4G, 5G, LTE or a maker's code.
+// The list gives the 4G and 5G versions of a model one line, so that line belongs to each of them. Apple names need none of this.
+$brand = fn (string $b) => preg_match('/^(amazon|xiaomi|redmi|poco)\b/i', $b, $x) ? (strtolower($x[1]) === 'amazon' ? 'amazon' : 'xiaomi') : mb_strtolower($b);
+$same = function (string $b, string $model) use ($brand): ?string {
+    if (($maker = $brand($b)) === 'apple') return null;
+    $m = ' '.Refs::normalise(preg_replace('/\b(xt|cph|lna|crt|phz|phy|le|h|g|d|x|dub|tb)-?\d{3,4}(-\w+)?\b/i', ' ', $model)).' ';
+    if (preg_match('/^(redmi|poco)$/i', $b, $x) && !str_contains($m, ' '.strtolower($x[1]).' ')) $m = ' '.strtolower($x[1]).$m;
+    $m = preg_replace('/ (4g|5g|lte|galaxy|moto|samsung|google|huawei|oneplus|honor|sony|lenovo|motorola|amazon|oppo|xiaomi|tcl|infinix)(?= )/', '', $m);
+    return ($m = str_replace(' ', '', $m)) === '' ? null : $maker."\0".$m;
+};
 foreach ($models as $id => $m) {
     $b = Models::brand((string) $m['brand'], $m['name']);
     $known[mb_strtolower($b)."\0".Spelling::key($b, $m['name'])][] = $id;
     $exact[mb_strtolower($b)."\0".Refs::normalise($m['name'])][] = $id;
+    if ($k = $same((string) $m['brand'], $m['name'])) $loose[$k][] = $id;
 }
 echo 'shared catalogue: '.count($models)." models\n";
-// One catalogue model by exactly this name, else one by the same model written another way.
-$find = function ($r) use ($known, $exact) {
+// Two names in the list for one such model: which line is right can't be told, so only the exact name counts for those.
+$written = [];
+foreach ($list as $r) if ($k = $same($r['brand'], $r['model'])) $written[$k][$name($r)] = true;
+$find = function ($r) use ($known, $exact, $loose, $same, $written) {
     $b = Models::brand($r['brand'], $r['model']);
     $hits = $exact[mb_strtolower($b)."\0".Refs::normalise($r['model'])] ?? $known[mb_strtolower($b)."\0".Spelling::key($b, $r['model'])] ?? [];
-    return count($hits) === 1 ? [$hits[0], 1] : [null, count($hits)];
+    if (count($hits) > 1) return [[], count($hits)];
+    $k = $same($r['brand'], $r['model']);
+    if ($k && count($written[$k]) === 1) $hits = array_values(array_unique([...$hits, ...$loose[$k] ?? []]));
+    return [$hits, count($hits)];
 };
+$also = [];
 $lost = $size = $vague = [];
 foreach (SIDES as $side => [$key, $title, $type]) {
     $id = $sources([$key])->value('id') ?? DB::table('ra_reference_sources')->insertGetId(['key' => $key, 'name' => $title, 'price_type' => $type, 'status' => 'proposed', 'allowed_uses' => '[]', 'created_at' => now(), 'updated_at' => now()]);
@@ -77,26 +94,33 @@ foreach (SIDES as $side => [$key, $title, $type]) {
     $rows = []; $n = ['matched' => 0, 'unmatched' => 0, 'ambiguous' => 0];
     foreach ($list as $r) {
         if ($r['side'] !== $side) continue;
-        [$model, $hits] = $find($r);
+        [$ids, $hits] = $find($r);
         $gb = Refs::storage(in_array($r['storage'], ['Any', 'Not shown'], true) ? null : $r['storage']);
-        $status = $model ? 'matched' : ($hits ? 'ambiguous' : 'unmatched');
-        if (!$model) $lost[$name($r)] = $hits;
-        elseif ($gb && $models[$model]['storage'] && !in_array($gb, $models[$model]['storage'], true)) { $size[$name($r)][$gb] = true; $status = 'unmatched'; }
-        // No memory size on the website: used only where the model comes in one size, so it can't stand beside the wrong one.
-        elseif ($r['storage'] === 'Not shown' && count($models[$model]['storage'] ?? []) > 1) { $vague[$name($r)] = true; $status = 'unmatched'; }
+        if (!$ids) $lost[$name($r)] = $hits;
+        $use = [];
+        foreach ($ids as $model) {
+            $made = $models[$model]['storage'] ?: [];
+            if ($gb && $made && !in_array($gb, $made, true)) $size[$name($r)][$gb] = true;
+            // No memory size on the website: used only where the model comes in one size, so it can't stand beside the wrong one.
+            elseif ($r['storage'] === 'Not shown' && count($made) > 1) $vague[$name($r)] = true;
+            else $use[] = $model;
+        }
+        if (count($ids) > 1) $also[$name($r)] = array_map(fn ($x) => $models[$x]['name'], $ids);
+        $status = $use ? 'matched' : (!$ids && $hits ? 'ambiguous' : 'unmatched');
         $n[$status]++;
-        $rows[] = ['source_id' => $id, 'master_model_id' => $status === 'matched' ? $model : null, 'raw_brand' => $r['brand'], 'raw_model' => $r['model'], 'storage_gb' => $gb, 'grade' => GRADES[$side][$r['condition']],
+        foreach ($use ?: [null] as $model) $rows[] = ['source_id' => $id, 'master_model_id' => $model, 'raw_brand' => $r['brand'], 'raw_model' => $r['model'], 'storage_gb' => $gb, 'grade' => GRADES[$side][$r['condition']],
             'region' => 'GB', 'currency' => 'GBP', 'price_type' => $type, 'price_pence' => (int) $r['medium_pence'], 'low_pence' => (int) $r['low_pence'], 'high_pence' => (int) $r['high_pence'],
             'link' => mb_substr($r['example_link'], 0, 255), 'observed_at' => $r['observed_at'].' 00:00:00', 'entered_via' => 'list', 'entered_by' => null, 'match_status' => $status, 'review_status' => 'pending', 'created_at' => now(), 'updated_at' => now()];
     }
     foreach (array_chunk($rows, 200) as $some) DB::table('ra_reference_prices')->insert($some);
     $ok = $svc->review(DB::table('ra_reference_prices')->where('source_id', $id)->where('entered_via', 'list')->pluck('id')->all(), 'accepted', 0);
-    echo "$side: ".count($rows)." lines, {$n['matched']} matched, {$n['unmatched']} not matched, {$n['ambiguous']} unclear, $ok accepted\n";
+    echo "$side: ".array_sum($n)." lines, {$n['matched']} matched, {$n['unmatched']} not matched, {$n['ambiguous']} unclear; $ok price rows accepted\n";
 }
 $old = $sources(BEFORE)->pluck('id');
 echo 'earlier list paused, kept: '.DB::table('ra_reference_prices')->whereIn('source_id', $old)->where('entered_via', 'list')->count().' lines; entered another way under those two: '.DB::table('ra_reference_prices')->whereIn('source_id', $old)->where('entered_via', '<>', 'list')->count()."\n";
 $sources(BEFORE)->update(['status' => 'paused', 'updated_at' => now()]);
 if ($size) echo 'memory sizes the shared catalogue does not list ('.count($size).' models): '.implode('; ', array_map(fn ($k, $v) => $k.' '.implode('/', array_keys($v)), array_keys($size), $size))."\n";
+if ($also) echo 'one line for several versions ('.count($also).' models): '.implode('; ', array_map(fn ($k, $v) => $k.' = '.implode(' + ', $v), array_keys($also), $also))."\n";
 if ($vague) echo 'no memory size given and the model comes in several: '.implode('; ', array_keys($vague))."\n";
 $listed = [];
 foreach ($list as $r) { $b = Models::brand($r['brand'], $r['model']); $listed[mb_strtolower($b)."\0".Spelling::key($b, $r['model'])] = $name($r); }
