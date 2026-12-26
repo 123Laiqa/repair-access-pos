@@ -65,6 +65,7 @@ class RaMasterCatalogueController extends Controller
         if ($section === 'model' && ($typeId || $brandId)) {
             $query->whereIn('parent_id', $parents->keys()->all());
         }
+        if ($section === 'model') $query->reorder()->orderByRaw(self::parentOrder($nodes, 'parent_id'))->orderBy('sort_order')->orderBy('name')->orderBy('id');
         $entries = $query->paginate(48)->withQueryString();
 
         return view('ra.catalog.master-sections', compact('sections', 'section', 'nodes', 'types', 'typeId', 'brands', 'brandId', 'parents', 'entries'));
@@ -178,6 +179,19 @@ class RaMasterCatalogueController extends Controller
         $models=$query->orderBy('m.sort_order')->orderBy('m.id')->paginate(40,['m.*','d.id as shop_model','d.model as shop_name','d.device_type_id as local_type','d.device_brand_id as local_brand','photo.path as override_path'])->withQueryString();
         return view('ra.catalog.available',compact('models','parents','view'));
     }
+    /** Models sit in the order of their type and brand (parents: id => row), then newest first. Only ids of our own rows go in. */
+    private static function parentOrder(\Illuminate\Support\Collection $parents, string $column): string
+    {
+        $type = fn ($p) => $p->kind === 'type' ? $p : (($up = $parents->get($p->parent_id)) ? ($up->kind === 'type' ? $up : $parents->get($up->parent_id)) : null);
+        $brand = fn ($p) => $p->kind === 'series' ? $parents->get($p->parent_id) : $p;
+        $ids = $parents->where('kind', '!=', 'type')->filter(fn ($p) => $brand($p) && $type($p))
+            ->sort(fn ($a, $b) => [$type($a)->sort_order, $type($a)->name, $brand($a)->sort_order, \App\Support\RaBrandOrder::rank($brand($a)->name), $brand($a)->name]
+                <=> [$type($b)->sort_order, $type($b)->name, $brand($b)->sort_order, \App\Support\RaBrandOrder::rank($brand($b)->name), $brand($b)->name])->values();
+        $out = ''; $at = []; foreach ($ids as $p) { $at[$brand($p)->id] ??= count($at); $out .= ' WHEN '.(int) $p->id.' THEN '.$at[$brand($p)->id]; }
+
+        return $out === '' ? '0' : "CASE $column$out ELSE 99999 END";
+    }
+
     private function picker(Request $r, int $shop, string $kind)
     {
         $parents = DB::table('ra_master_catalogue')->where('published', true)->where('kind', '!=', 'model')->get()->keyBy('id');
@@ -188,6 +202,16 @@ class RaMasterCatalogueController extends Controller
             'model' => $brands->keys()->merge($parents->where('kind', 'series')->whereIn('parent_id', $brands->keys())->keys()),
             default => collect([0]),
         };
+        // Device type and brand, so a shop never has to page through every model there is.
+        $types = $parents->where('kind', 'type')->sortBy('sort_order');
+        $typeId = $kind !== 'type' && $types->has($r->integer('device_type')) ? $r->integer('device_type') : 0;
+        $brandList = \App\Support\RaBrandOrder::sort($brands->when($typeId, fn ($b) => $b->where('parent_id', $typeId)), 'name');
+        $brandName = $kind === 'model' && is_string($r->input('brand')) && $brandList->contains('name', $r->input('brand')) ? $r->input('brand') : '';
+        if ($kind === 'brand' && $typeId) $availableParents = collect([$typeId]);
+        if ($kind === 'model' && ($typeId || $brandName !== '')) {
+            $in = $brandList->when($brandName !== '', fn ($b) => $b->where('name', $brandName))->pluck('id');
+            $availableParents = $in->merge($parents->where('kind', 'series')->whereIn('parent_id', $in)->keys());
+        }
         $query = DB::table('ra_master_catalogue as m')->leftJoin(self::TABLES[$kind].' as local', function ($join) use ($shop) {
             $join->on('local.master_id', '=', 'm.id')->where('local.ra_shop_id', $shop);
         })->where('m.published', true)->where('m.kind', $kind)->whereIn('m.parent_id', $availableParents);
@@ -195,9 +219,10 @@ class RaMasterCatalogueController extends Controller
             $query->whereRaw("m.name LIKE ? ESCAPE '!'", [$pattern]);
         }
         $localName = $kind === 'model' ? 'model' : 'name';
+        if ($kind === 'model') $query->orderByRaw(self::parentOrder($parents, 'm.parent_id'));
         $entries = $query->orderBy('m.sort_order')->orderByRaw("CASE WHEN m.kind='brand' THEN (".\App\Support\RaBrandOrder::sql('m.name').") ELSE 0 END")->orderBy('m.name')->orderBy('m.id')
             ->paginate(36, ['m.*', 'local.id as local_id', "local.$localName as local_name"])->withQueryString();
-        return view('ra.catalog.master-picker', compact('entries', 'kind', 'parents'));
+        return view('ra.catalog.master-picker', compact('entries', 'kind', 'parents', 'types', 'typeId', 'brandList', 'brandName'));
     }
 
     public function enable(Request $r, int $id)
