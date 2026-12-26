@@ -1787,3 +1787,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Google's own search tool in the voice call (free on the free plan; charged after 5,000 a month on a paid plan). The website links and Google's search buttons show under her answer, as Google's terms ask; nothing is kept on the server. She must not search for a person or their details, and a web page can't make her save anything: the usual yes or tap still stands.
 - Only where she can work the POS (the chat that can show the links). Switch `RA_EVA_WEB_SHOPS`, off by default. Rollback: set it to 0.
 - `RaEvaWebTest`; browser with a pretend voice at 1366 and 390 px, including a harmful snippet. Four real questions added to `evatest`.
+
+## 26 Dec 2026: website speed, and telling search engines about changes
+
+- Marketing > Website speed: Google's PageSpeed score for phone and computer in plain words, run in the background (10 a day per shop). Needs a free Google Cloud key in Super Admin > accounts (`pagespeed`); until then the page says so.
+- IndexNow: every 15 minutes, only pages that changed, were added or went; the shop switches it on itself. Never for test addresses, shut shops, or shops without search pages. The key file is public by design.
+- Tests: `RaWebsiteChecksTest` on SQLite and MariaDB; page at 1366 and 390 px. No real search engine or Google was called.
+- Switch `RA_WEBSITE_CHECKS_SHOPS`, off by default. Rollback: set it to 0.
