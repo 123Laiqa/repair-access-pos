@@ -47,6 +47,20 @@ The token is stored in the Keychain (iOS) or Keystore (Android) via `expo-secure
 - **Brother and DYMO:** no supported phone SDK is wired in. Brother's Print SDK needs a custom native module and its licence accepting. DYMO has no phone SDK. Both work from the Windows/Mac desktop till through the computer's printer driver (`desktop/`, *Printers and cash drawer…*).
 - **Not in this batch:** themes and email templates as phone previews.
 
+## The full app (front end for review)
+`src/full/` is the full POS app: all 288 pages of the web POS, with a made-up shop and **no server behind it yet**. It is the real app code, so an
+approved screen is connected where it is, not drawn again. It is only built with `EXPO_PUBLIC_FULL_APP=1`; every other build is still the app above.
+
+- `npm run build:review` makes one HTML file, `deploy/admin-app-review/index.html`. It sends nothing anywhere.
+- The app fits the shop: `src/full/kind.js` says which pages, words and sample data go with repairs, phones, parts and accessories, and `src/full/look.js`
+  brings over the web POS's layouts (`php scripts/pos-layouts.php > src/full/layouts.data.js` after they change). Try one with `?shop=mix&layout=workshop`.
+- `src/full/screens/Desk.js` and `desk.data.js` are the shop's own customer app and website (orders, approvals, customers, tickets), as in the web POS's Old dashboard.
+- `node test/full-app-press.cjs parts` presses every button on every page (or `repair`, `phones`, `mix`; add `more` for every extra tool, `sideways` for a phone on its side). `node test/full-app-jobs.cjs` does whole jobs.
+  Both need Playwright.
+- `src/full/pages.data.js` has the ordinary pages, one line for each part. Bigger screens are in `src/full/screens/`.
+- Eva's screen is there to look at. Its buttons do nothing.
+- The app turns with the phone (`app.json`, orientation `default`).
+
 ## API
 Everything lives under `/api/v1/staff/*` and answers 404 unless `RA_MOBILE_STAFF_API_ENABLED=true` on the server.
 
@@ -81,3 +95,9 @@ is ticked, and never to the public: see `docs/play/store-setup.md`.
   `MAC_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`.
 
 Secrets are added by the owner in GitHub > Settings > Secrets and variables > Actions. They are never put in chat or in the code.
+
+## The dashboard app (`src/desk`)
+
+After sign-in the app asks the POS (`GET /setup`) what the shop is. A shop with its own customer app gets `src/desk/DeskApp.js`, the approved screens on that shop's real records;
+every other login, and everyone while `RA_MOBILE_FULL_APP` is off, gets the staff app. It shares only colours, icons and building blocks with `src/full`, never the made-up shop.
+Check it against a local POS with `test/desk-connected.cjs`.

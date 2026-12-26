@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Cache;
  */
 final class RaSptSample
 {
-    private const KEY = 'ra_spt_sample:2';
+    private const KEY = 'ra_spt_sample:3';
 
     private static function id(string $kind, int $n): string
     {
@@ -40,11 +40,20 @@ final class RaSptSample
         }
         $cat = ['_id' => self::id('category', 1), 'name' => 'Sample cases', 'description' => 'Made up', 'isActive' => true];
         $user = ['_id' => self::id('customer', 1), 'name' => 'Sample Buyer'];
+        // Recent, so the first page has something in it.
+        $ago = fn (int $h) => now()->utc()->subHours($h)->format('Y-m-d\TH:i:s.v\Z');
+        $line = fn (int $n, int $q) => ['productId' => $products[$n]['_id'], 'name' => $products[$n]['name'], 'price' => 20 + 5 * ($n % 3), 'quantity' => $q];
+        $order = fn (int $n, int $h, string $st, string $pay, array $items) => ['_id' => self::id('order', $n), 'orderId' => "SAMPLE-$n", 'user' => $user, 'createdAt' => $ago($h), 'items' => $items,
+            'total' => array_sum(array_map(fn ($i) => $i['price'] * $i['quantity'], $items)) + 7, 'paymentStatus' => $pay, 'paymentMethod' => 'card', 'orderStatus' => $st];
+        $ask = fn (int $n, string $shop, string $own, int $h) => ['_id' => self::id('ask', $n), 'businessName' => $shop, 'ownerName' => $own, 'email' => "shop$n@example.test", 'contact' => '07700 90000'.$n,
+            'address' => ['line1' => "$n Sample Street", 'town' => 'Sampletown', 'postcode' => 'ZZ1 1ZZ'], 'businessType' => 'Phone shop', 'createdAt' => $ago($h), 'status' => 'pending'];
         return ['brands' => $brands, 'devices' => $devices, 'models' => $models, 'products' => $products, 'price-lists' => $lists, 'product-prices' => $prices, 'category' => [$cat],
             'accessory-product' => [['_id' => self::id('accessory', 1), 'name' => 'Sample clear case', 'sku' => 'SAMPLE-900', 'categoryId' => ['_id' => $cat['_id'], 'name' => $cat['name']], 'price' => ['basic' => 5], 'stock' => 20, 'isActive' => true]],
-            'verification' => array_map(fn ($n) => ['_id' => self::id('shop', $n), 'businessName' => "Sample Phones $n", 'ownerName' => 'Sample Owner', 'email' => "shop$n@example.test", 'contact' => '07700 900000', 'businessType' => 'Repair shop', 'createdAt' => $at, 'status' => 'pending'], [1, 2, 3]),
-            'device-login-requests' => [['_id' => self::id('login', 1), 'userName' => 'Sample Buyer', 'email' => 'buyer@example.test', 'devicePlatform' => 'Android', 'createdAt' => $at, 'status' => 'pending']],
-            'orders' => [['_id' => self::id('order', 1), 'orderId' => 'SAMPLE-1', 'user' => $user, 'createdAt' => $at, 'items' => [['name' => 'Sample item', 'quantity' => 1]], 'total' => 25, 'paymentStatus' => 'paid', 'paymentMethod' => 'card', 'orderStatus' => 'pending']],
+            'orders' => [['_id' => self::id('order', 1), 'orderId' => 'SAMPLE-1', 'user' => $user, 'createdAt' => $at, 'items' => [['name' => 'Sample item', 'quantity' => 1]], 'total' => 25, 'paymentStatus' => 'paid', 'paymentMethod' => 'card', 'orderStatus' => 'pending'],
+                $order(2, 2, 'pending', 'paid', [$line(0, 3), $line(1, 5)]), $order(3, 20, 'pending', 'pending', [$line(2, 2)]), $order(4, 70, 'Shipped', 'paid', [$line(4, 4)])],
+            'verification' => [$ask(1, 'Sample Lantern Phones', 'Sample Owner', 3), $ask(2, 'Sample Corner Mobiles', 'Sample Manager', 26), $ask(3, 'Sample Harbour Phones', 'Sample Partner', 50)],
+            'device-login-requests' => [['_id' => self::id('login', 1), 'userName' => 'Sample Buyer', 'email' => 'buyer@example.test', 'devicePlatform' => 'android', 'createdAt' => $ago(1), 'expiresAt' => $ago(-47), 'status' => 'pending']],
+            'queries' => [['_id' => self::id('ticket', 1), 'ticketNumber' => 'SAMPLE-T1', 'subject' => 'Can I add to my order?', 'name' => 'Sample Buyer', 'status' => 'open', 'message' => 'Can I add 5 batteries?', 'messages' => [], 'createdAt' => $ago(2), 'lastMessageAt' => $ago(2), 'unreadByAdmin' => true]],
             'customers' => [$user + ['email' => 'buyer@example.test', 'phone' => '07700 900000', 'verificationStatus' => 'approved', 'isActive' => true, 'discountType' => 'none', 'discountValue' => 0]]];
     }
 
@@ -70,7 +79,11 @@ final class RaSptSample
         $list = $all[$kind] ?? null;
         // Messages, approvals, tickets and the like: nothing to show, and nothing is sent.
         if ($list === null) return self::reply(200, $method === 'GET' ? ['data' => [], 'pagination' => ['total' => 0]] : ['ok' => true]);
+        // The steps with an address of their own.
+        if ($method !== 'GET' && ($did = self::step($all, $kind, $id, $then, $data))) return self::keep($all, $did);
         $at = array_search($id, array_column($list, '_id'), true);
+        // SPT is told "priceListId" and answers with "priceList".
+        if ($kind === 'product-prices') $list = array_map(fn ($x) => $x + ['priceList' => $x['priceListId']], $list);
         if ($method === 'GET') return $id === '' ? self::reply(200, ['data' => $list, 'pagination' => ['total' => count($list)]]) : ($at === false ? self::reply(404, ['message' => 'Not found']) : self::reply(200, ['data' => $list[$at]]));
         if ($id === 'reorder') {
             $place = array_flip($data['orderedIds'] ?? []);
@@ -92,6 +105,23 @@ final class RaSptSample
         else $all[$kind][$at] = $data + $list[$at];
         $all[$kind] = array_values($all[$kind]);
         return self::keep($all, $all[$kind][$at] ?? []);
+    }
+
+    /** Approving a shop or a device, answering a ticket, and a customer's discount. Changes $all; null when it is something else. */
+    private static function step(array &$all, string $kind, string $id, string $then, array $data): ?array
+    {
+        $approve = $kind === 'verification' && $id === 'approve';
+        $at = array_search($approve ? ($data['requestId'] ?? '') : $id, array_column($all[$kind], '_id'), true);
+        if ($at === false) return null;
+        $one = &$all[$kind][$at];
+        if ($approve) $one = ['status' => 'accepted', 'priceListId' => collect($all['price-lists'])->firstWhere('_id', $data['priceListId'] ?? '')] + $one;
+        elseif ($kind === 'device-login-requests' && in_array($then, ['approve', 'reject'], true)) $one['status'] = $then === 'approve' ? 'approved' : 'rejected';
+        elseif ($kind === 'queries' && $then === 'messages') {
+            $one['messages'][] = ['senderType' => 'admin', 'body' => $data['body'] ?? '', 'createdAt' => $one['lastMessageAt'] = now()->utc()->format('Y-m-d\TH:i:s.v\Z')];
+            $one['unreadByAdmin'] = false;
+        } elseif ($kind === 'queries' && $then === 'status') $one = ['status' => $data['status'], 'unreadByAdmin' => false] + $one;
+        else return null;
+        return $one;
     }
 
     private static function keep(array $all, array $one, int $status = 200): Response

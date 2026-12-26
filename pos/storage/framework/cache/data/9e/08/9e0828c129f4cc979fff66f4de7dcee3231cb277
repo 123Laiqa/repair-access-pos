@@ -1,0 +1,1 @@
+1798298781a:2:{s:4:"data";a:1:{i:0;a:8:{s:3:"_id";s:24:"145a83d8fb201ced8db50001";s:4:"name";s:12:"Sample Buyer";s:5:"email";s:18:"buyer@example.test";s:5:"phone";s:12:"07700 900000";s:18:"verificationStatus";s:8:"approved";s:8:"isActive";b:1;s:12:"discountType";s:4:"none";s:13:"discountValue";i:0;}}s:10:"pagination";a:1:{s:5:"total";i:1;}}

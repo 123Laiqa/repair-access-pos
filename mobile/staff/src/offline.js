@@ -13,6 +13,9 @@ export function uuid() {
   return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
 }
 
+/** One basket line as the till wants it. */
+export const line = i => ({ product_id: i.product_id, quantity: i.quantity, ...(i.serial && i.serial.trim() ? { serial: i.serial.trim() } : {}) });
+
 export async function queued() {
   try { return JSON.parse((await AsyncStorage.getItem(KEY)) || '[]'); } catch (e) { return []; }
 }
@@ -25,22 +28,22 @@ export async function add(items, tenderedPence) {
   return sale;
 }
 
-/** Send every kept sale. Stops at the first network failure; a sale the till refuses stays with its reason. */
+/** Send every kept sale. Stops at the first network failure; a sale the till refuses stays with its reason, also in `refused`. */
 export async function syncAll() {
   const list = await queued();
-  const left = []; let sent = 0, offline = false;
+  const left = [], refused = {}; let sent = 0, offline = false;
   for (const s of list) {
     if (offline) { left.push(s); continue; }
     try {
-      await api.syncSale({ id: s.id, taken_at: s.taken_at, tendered: s.tendered, items: s.items.map(i => ({ product_id: i.product_id, quantity: i.quantity })) });
+      await api.syncSale({ id: s.id, taken_at: s.taken_at, tendered: s.tendered, items: s.items.map(line) });
       sent++;
     } catch (e) {
       if (e.status === 0) { offline = true; left.push(s); }
-      else left.push({ ...s, error: e.message });
+      else { refused[s.id] = e.message; left.push({ ...s, error: e.message }); }
     }
   }
   await save(left);
-  return { sent, left: left.length, offline };
+  return { sent, left: left.length, offline, refused };
 }
 
 export async function discard(id) { await save((await queued()).filter(s => s.id !== id)); }

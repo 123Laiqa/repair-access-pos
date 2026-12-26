@@ -12,6 +12,7 @@ import SellScreen from './src/SellScreen';
 import PrintersScreen from './src/PrintersScreen';
 import * as push from './src/push';
 import * as offline from './src/offline';
+import DeskApp from './src/desk/DeskApp';
 
 export default function App() {
   const [boot, setBoot] = useState(null);
@@ -25,7 +26,7 @@ export default function App() {
       <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
         {!ctx ? <SignIn server={boot.server} onDone={setCtx} />
           : ctx.needs_branch_choice ? <ChooseBranch ctx={ctx} onDone={setCtx} onSignOut={signedOut} />
-          : <Main ctx={ctx} setCtx={setCtx} onSignOut={signedOut} />}
+          : <Shop ctx={ctx} setCtx={setCtx} onSignOut={signedOut} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -105,6 +106,32 @@ function ChooseBranch({ ctx, onDone, onSignOut }) {
       <Button title="Sign out" kind="light" onPress={async () => { await api.logout().catch(() => {}); onSignOut(); }} />
     </ScrollView>
   );
+}
+
+// One app for every shop: the login decides. A shop with its own customer app gets its dashboard; every other shop, and
+// everyone while the server's RA_MOBILE_FULL_APP switch is off, gets the app below.
+function Shop(props) {
+  const { ctx, onSignOut } = props, [setup, setSetup] = useState(null), [err, setErr] = useState(null);
+  const ask = useCallback(() => { setErr(null); api.setup().then(setSetup, e => { if (e.status === 404) setSetup({ desk: null }); else if (e.status === 401 || e.status === 423) onSignOut(); else setErr(e.message); }); }, [onSignOut]);
+  useEffect(ask, [ask, ctx.user.id]);
+  const handle = useCallback(e => { if (e.status === 401 || e.status === 423) onSignOut(); }, [onSignOut]);
+  if (err) return <View style={{ padding: 22, paddingTop: 40 }}><Brand /><Notice text={err} /><Button title="Try again" onPress={ask} /></View>;
+  if (!setup) return null;
+  if (!setup.desk) return <Main {...props} />;
+  const app = ctx.app || {}, boss = ['owner', 'manager'].includes(ctx.user.role);
+  // The everyday pages that already work with the POS, inside the dashboard's app.
+  const pages = [
+    app.sales && ['sale', 'New sale', 'cart', () => <SellScreen onError={handle} canPrint={!!app.printing} canCard={!!app.card_payments} shopName={ctx.shop.name} />],
+    ['stock', 'Products and stock', 'box', () => <StockScreen onError={handle} canDamaged={ctx.features.includes('damaged-stock')} canPhoto={boss} canPrint={!!app.printing} />],
+    setup.kind.rep && ['repairs', 'Repairs', 'tool', () => <RepairPages onError={handle} />],
+    app.page_help && ['pages', 'Requests from our team', 'horn', back => <PageHelpScreen onBack={back} onError={handle} />],
+    ['account', 'My account and phones', 'user', () => <Account {...props} />],
+  ].filter(Boolean);
+  return <DeskApp ctx={ctx} setup={setup} pages={pages} onError={handle} />;
+}
+function RepairPages({ onError }) {
+  const [id, setId] = useState(null);
+  return id ? <RepairDetail id={id} onBack={() => setId(null)} onError={onError} /> : <Repairs onOpen={setId} onError={onError} />;
 }
 
 // ---- signed in --------------------------------------------------------------------------

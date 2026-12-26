@@ -1,0 +1,1 @@
+1798298781a:2:{s:4:"data";a:1:{i:0;a:7:{s:3:"_id";s:24:"719cc24ac76b5c60c9ca0001";s:8:"userName";s:12:"Sample Buyer";s:5:"email";s:18:"buyer@example.test";s:14:"devicePlatform";s:7:"android";s:9:"createdAt";s:24:"2026-12-26T14:25:14.624Z";s:9:"expiresAt";s:24:"2026-12-28T14:25:14.624Z";s:6:"status";s:8:"approved";}}s:10:"pagination";a:1:{s:5:"total";i:1;}}
