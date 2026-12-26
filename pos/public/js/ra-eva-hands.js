@@ -246,6 +246,11 @@ window.RaEvaHands = o => {
       let j; try { const r = await fetch(o.emails, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, id: a.id || null, reply: a.reply || null})}); j = await r.json(); if (!r.ok) return {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not work.'}; } catch (e) { return {error: 'The emails did not open. Ask them to try again in a minute.'}; }
       if (!j.url) return j; o.on.show(true); name = 'My emails'; const wait = loaded(); eva = false; win().location.href = j.url; await wait; await nap(300); o.on.step('Write a reply'); return {result: j.result};
     },
+    // A phone for Facebook: written from the POS and opened here. Posting it on Facebook is the person's own doing.
+    async facebook_listing(a) {
+      let j; try { const r = await fetch(o.facebook, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({phone: a.phone || '', extra: a.extra || null})}); j = await r.json(); if (!r.ok) return {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not work.'}; } catch (e) { return {error: 'The listing did not open. Ask them to try again in a minute.'}; }
+      if (!j.url) return j; o.on.show(true); name = 'Sell on Facebook'; const wait = loaded(); eva = false; win().location.href = j.url; await wait; await nap(300); o.on.step('Write a listing'); return {result: j.result};
+    },
     async shop_notes(a) {
       try { const r = await fetch(o.notes, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, text: a.note || null, id: a.id || null})}), j = await r.json();
         if (r.ok && a.action === 'add') { o.on.step('Remembered: ' + a.note); o.on.did(); } return r.ok ? {result: j.message, notes: j.notes} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }

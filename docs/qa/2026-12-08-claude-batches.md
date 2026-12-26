@@ -1819,3 +1819,12 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - The steps stay on the screen so the owner can click through them; the last tap says "Look only: nothing was changed." and the shop name shows "(look only)". Works with build 32, so no new build. Sale, card and page-request pages are hidden too.
 - `RaMobileDeskTest` walks every phone address that isn't a plain read. `phoneviewcheck` repeats the check on the server inside a rolled-back transaction.
 - Rollback: `RA_MOBILE_READ_ONLY_SHOPS=0` (that login gets the usual app again).
+
+## 26 Dec 2026: Sell on Facebook, test shop first (`RA_FACEBOOK_SELL_SHOPS`, off by default)
+
+- Marketing > Sell on Facebook lists phones in stock with a price. Eva (or the Write it button) writes a Marketplace listing from the stock item: name, storage, colour, condition and selling price. What the POS doesn't know (battery health, unlocked, warranty) is asked for, never made up. IMEI and serial numbers are taken out of names. Each listing holds up to 10 of the shop's own photos.
+- The person posts it on Facebook themselves with copy buttons. Nothing signs in to, reads or posts to Facebook; there is no Facebook automation.
+- Writing it also puts it on a pretend Page kept in our own table. A real Page needs a Facebook app, Meta's review and the owner's yes.
+- Later price changes and sold phones are shown on the listing. Google hears only the phone's name and selling price.
+- Tests: `RaFacebookSellTest` (SQLite and MariaDB), browser at 1366 and 390 with the pretend voice. Not tried on a real call.
+- New table `ra_facebook_listings`, additive. Rollback: `RA_FACEBOOK_SELL_SHOPS=0`.
