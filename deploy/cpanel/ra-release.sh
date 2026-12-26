@@ -46,7 +46,7 @@
 #   capacitycheck read-only: sizes and limits of our own hosting, before any move
 #   testshopcheck / testshopon / testshopoff  see, turn on, or turn off the newest features for the one test shop
 #   evatest    asks Eva the sample questions in eva-questions.json and prints what she said
-#   devicemarketpreview / devicemarketload  preview or load the approved buy and sell market prices, shown only; no shop's own price changes
+#   devicemarketpreview / devicemarketload  preview or load the approved buy and sell market prices, shown only; no shop's own price changes; devicemarketundo shows the earlier list again
 #   marketpreview / marketload  preview or load the approved repair market prices (Phone Labs and the test shop); no shop's own price changes
 #   devicesheetcheck read-only: conditions and price counts the buy and sell price sheet finds in each shop
 #   sitecopycheck   read-only: Phone Labs' old website against its POS prices; changes nothing on either side
@@ -634,10 +634,10 @@ evatest)
   timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
   ;;
 
-devicemarketpreview|devicemarketload)
-  # The approved buy and sell market prices from ~/ra-release-control/market-device-prices.csv. The preview is rolled back.
-  [ -f "$HOME/ra-release-control/market-device-prices.csv" ] || { echo "no market-device-prices.csv"; exit 1; }
-  "$PHP" "$ROOT/deploy/cpanel/device-market-prices.php" "$L" "$HOME/ra-release-control/market-device-prices.csv" "$([ "$ACTION" = devicemarketload ] && echo apply || echo preview)" 2>&1 | tail -40
+devicemarketpreview|devicemarketload|devicemarketundo)
+  # The approved buy and sell market prices from ~/ra-release-control/market-device-prices-20261226.csv. The preview is rolled back.
+  [ -f "$HOME/ra-release-control/market-device-prices-20261226.csv" ] || { echo "no market-device-prices-20261226.csv"; exit 1; }
+  "$PHP" "$ROOT/deploy/cpanel/device-market-prices.php" "$L" "$HOME/ra-release-control/market-device-prices-20261226.csv" "$(case "$ACTION" in devicemarketload) echo apply;; devicemarketundo) echo undo;; *) echo preview;; esac)" 2>&1 | tail -60
   ;;
 
 marketpreview|marketload)
