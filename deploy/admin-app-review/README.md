@@ -6,7 +6,10 @@ sends nothing to any server.
 **To put it online:** copy `index.html` and `.htaccess` into the document root of the review address. Nothing else is needed. It must be served over
 HTTPS from its own address, not inside the POS or a shop website.
 
-**To check it:** the page opens on "Hello, Sam", `/#ra.repairs` opens Repairs, and Eva's screen says she is not live.
+**To check it:** the page opens on "Northside Parts" and "Hello, Sam", Prices shows Parts and Accessories, and Eva's screen says she is not live.
+
+**Other kinds of shop:** use *Change the kind of shop* at the bottom of Home, or add `?shop=parts`, `repair`, `phones` or `mix` to the address. `&layout=till`
+adds a POS layout.
 
 **To take it down:** delete the two files.
 

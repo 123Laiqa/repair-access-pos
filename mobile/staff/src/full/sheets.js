@@ -3,7 +3,8 @@ import { Pressable, ScrollView, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { BRANCHES, S, act, go, mayOpen, redraw, say, sheet, shut, useShop } from './shop';
 import { Btn, Btns, Form, Icon, IconBtn, Li, Muted, Pick, Stack, T, c } from './kit';
-import { TICKETS } from './sample';
+import { PRODUCTS, TICKETS } from './sample';
+import { K } from './kind';
 
 export function SheetHost() {
   useShop();
@@ -70,4 +71,4 @@ export function PinSheet() {
 export const TicketPick = send => sheet(PickSheet, { t: 'Which repair?', list: TICKETS.filter(t => !/Completed|Cancelled/.test(t.s)).map(t => [`#${t.id} · ${t.d}`, t.c + ' · ' + t.s, t.id]), pick: send });
 
 export const BranchSheet = () => <View><Head t="Where are you working?" s="The figures and stock change with the branch." />{BRANCHES.map((b, i) => <Pick key={b} first={!i} n={b} s={i ? '10 to 5' : '9 to 6'} picked={S.branch === i} onPick={act(() => { S.branch = i; shut(); say('You are working at ' + b); })} />)}{mayOpen('ra.branches') ? <Btn t="All branches" kind="light" style={{ marginTop: 10 }} on={act(() => go('ra.branches'))} /> : null}</View>;
-export const AlertsSheet = () => <View><Head t="Alerts" /><Li first n="New repair: iPhone 13" s="Hannah · 9:12" on={act(() => go('ticket', 2051))} /><Li n="Low stock: iPhone 13 battery" s="1 left at High Street" on={act(() => go('ra.stock.index'))} /><Li n="New website order W-311" s="Grace · collect" on={act(() => go('ra.storefront.inbox'))} />{S.as === 'owner' ? <Li n="Can we work on your Facebook?" s="A post needs your yes" on={act(() => go('ra.marketing.page_help'))} /> : null}<Btn t="Choose which alerts you get" kind="light" style={{ marginTop: 10 }} on={act(() => go('ra.notifications.settings'))} /></View>;
+export const AlertsSheet = () => <View><Head t="Alerts" />{K.rep ? <Li first n="New repair: iPhone 13" s={TICKETS.find(t => t.id === 2051).c + ' · 9:12'} on={act(() => go('ticket', 2051))} /> : null}<Li first={!K.rep} n={'Low stock: ' + (PRODUCTS.find(p => !p.imei && p.q[0] === 1) || PRODUCTS[0]).n} s="1 left at High Street" on={act(() => go('ra.stock.index'))} /><Li n="New website order W-311" s="Grace · collect" on={act(() => go('ra.storefront.inbox'))} />{S.as === 'owner' ? <Li n="Can we work on your Facebook?" s="A post needs your yes" on={act(() => go('ra.marketing.page_help'))} /> : null}<Btn t="Choose which alerts you get" kind="light" style={{ marginTop: 10 }} on={act(() => go('ra.notifications.settings'))} /></View>;

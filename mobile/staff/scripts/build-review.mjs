@@ -13,7 +13,7 @@ const code = readFileSync(join(js, files[0]), 'utf8').replace(/<\/script/gi, '<\
 if (/api\/v1\/staff/.test(code)) throw new Error('The review build must not contain the server calls.');
 const icon = readFileSync(join(app, 'assets/favicon.png')).toString('base64');
 const html = readFileSync(join(tmp, 'index.html'), 'utf8')
-  .replace(/<title>.*?<\/title>/, '<title>Repair Access</title>\n    <meta name="claude:search" content="Clickable test version of the full POS admin phone app for a repair shop, with a made-up shop. Sales, repairs, prices, stock, customers, reports, connectors and every other POS page. Works upright and sideways.">\n    <meta name="robots" content="noindex, nofollow">')
+  .replace(/<title>.*?<\/title>/, '<title>Repair Access</title>\n    <meta name="claude:search" content="Clickable test version of the full POS admin phone app for a made-up shop that you can switch between parts, repairs and phone sales. Sales, prices, stock, customers, reports, connectors and every other POS page. Works upright and sideways.">\n    <meta name="robots" content="noindex, nofollow">')
   .replace(/<link rel="icon"[^>]*>/, `<link rel="icon" href="data:image/png;base64,${icon}">`)
   .replace(/<script src="[^"]*"[^>]*><\/script>/, () => `<script>${code}</script>`);
 if (html.includes('src="/_expo') || !html.includes('data:image/png')) throw new Error('index.html has changed shape: update build-review.mjs.');

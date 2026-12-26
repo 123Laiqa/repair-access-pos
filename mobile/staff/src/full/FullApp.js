@@ -2,11 +2,14 @@ import React, { useEffect, useRef } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { BRANCHES, S, act, back, mayOpen, redraw, sheet, startAddress, tab, top, useShop, who } from './shop';
+import { BRANCHES, S, act, back, mayOpen, redraw, sheet, startAddress, inShop, tab, top, useShop, who } from './shop';
 import { PAGES, groupName } from './pages';
 import { Opened, blocks } from './Page';
 import { AlertsSheet, BranchSheet, SheetHost } from './sheets';
-import { Computer, Deal, Group, OwnerOnly } from './screens/Home';
+import { Computer, Deal, Group, NotHere, OwnerOnly } from './screens/Home';
+import { TypeSheet } from './screens/Shop';
+import { shopName } from './kind';
+import { tabs } from './look';
 import { Ticket } from './screens/Repairs';
 import { BuyIn } from './screens/Till';
 import { Customer } from './screens/Stock';
@@ -18,16 +21,16 @@ import { Btn, Cols, Grow, H1, Icon, IconBtn, Muted, Row, T, c } from './kit';
 
 // The full POS app: all 288 pages of the web POS, with a made-up shop and no server behind it yet.
 startAddress();
-const TABS = [['ra.pos', 'Home', 'home'], ['ra.repairs', 'Repairs', 'tool'], ['deal', 'Buy and sell', 'swap'], ['ra.products', 'Stock', 'box'], ['ra.all-pages', 'Menu', 'menu']];
 
 function screen() {
   const { p, a } = top(), P = PAGES[p];
+  if (!inShop(p)) return [P ? P.name : 'Not in your app', <NotHere />];
   if (p === 'deal') return ['Buy and sell', <Deal />];
   if (p === 'sellin') return ['Sell: buy a phone in', <BuyIn />];
   if (p === 'ticket') return ['Ticket #' + a, <Ticket a={a} />];
   if (p === 'customer') return ['Customer', <Customer a={a} />];
   if (p === 'group') return [groupName(a), <Group a={a} />];
-  if (p === 'report') return [REPORTS.find(r => r.id === a).n, <Report a={a} />];
+  if (p === 'report') return [(REPORTS.find(r => r.id === a) || REPORTS[0]).n, <Report a={a} />];
   if (p === 'doc') return ['Google Drive', <Doc a={a} />];
   if (p === 'open') return [PAGES[a.split('|')[0]].name, <Opened a={a} />];
   if (P.state === 'w') return [P.name, <Computer P={P} />];
@@ -41,12 +44,12 @@ function Main() {
   useEffect(() => { if (scroll.current) scroll.current.scrollTo({ y: 0, animated: false }); }, [key]);
   useEffect(() => { if (Platform.OS === 'web' && typeof document !== 'undefined') document.title = title + ' · Repair Access'; }, [title]);
   const nav = <View accessibilityRole="tablist" style={[{ backgroundColor: '#fff', borderColor: c.stroke }, land ? { width: 84, borderRightWidth: 1, justifyContent: 'space-around' } : { flexDirection: 'row', borderTopWidth: 1, paddingVertical: 4 }]}>
-    {TABS.map(([p, t, icon]) => { const on = S.stack[0].p === p, col = on ? '#1465c9' : '#566a80'; return <Pressable key={p} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={act(() => { if (p === 'ra.all-pages') S.q = ''; tab(p); })} style={{ flexGrow: land ? 0 : 1, flexBasis: land ? 'auto' : 0, alignItems: 'center', gap: 3, minHeight: 48, justifyContent: 'center' }}><Icon name={icon} color={col} /><T b size={11.5} color={col}>{t}</T></Pressable>; })}</View>;
+    {tabs(S.layout).map(([p, t, icon]) => { const on = S.stack[0].p === p || (t === 'Prices' && /^ra\.grid\./.test(S.stack[0].p)), col = on ? c.deep : '#566a80'; return <Pressable key={p} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={act(() => { if (p === 'ra.all-pages') S.q = ''; tab(p); })} style={{ flexGrow: land ? 0 : 1, flexBasis: land ? 'auto' : 0, alignItems: 'center', gap: 3, minHeight: 48, justifyContent: 'center' }}><Icon name={icon} color={col} /><T b size={11.5} color={col}>{t}</T></Pressable>; })}</View>;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Row style={{ gap: 8, backgroundColor: '#fff', borderBottomWidth: 1, borderColor: c.stroke, minHeight: land ? 50 : 60, paddingLeft: root ? 16 : 10, paddingRight: 10 }}>
-        {root ? <Pressable accessibilityRole="button" accessibilityLabel={`${BRANCHES[S.branch]}. Change branch`} onPress={act(() => sheet(BranchSheet))} style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' }}><T b="800" size={16} numberOfLines={1}>Northside Repairs</T><Muted>{BRANCHES[S.branch]} ▾ · {who()}</Muted></Pressable>
-          : <><IconBtn icon="back" label="Back" on={act(back)} /><Grow><T b="800" size={17} numberOfLines={2} accessibilityRole="header">{title}</T></Grow></>}
+      <Row style={{ gap: 8, backgroundColor: c.bar, borderBottomWidth: 1, borderColor: c.bar === '#ffffff' ? c.stroke : c.bar, minHeight: land ? 50 : 60, paddingLeft: root ? 16 : 10, paddingRight: 10 }}>
+        {root ? <Pressable accessibilityRole="button" accessibilityLabel={`${BRANCHES[S.branch]}. Change branch`} onPress={act(() => sheet(BranchSheet))} style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' }}><T b="800" size={16} color={c.barInk} numberOfLines={1}>{shopName()}</T><T size={13} color={c.bar === '#ffffff' ? c.muted : c.barInk}>{BRANCHES[S.branch]} ▾ · {who()}</T></Pressable>
+          : <><IconBtn icon="back" label="Back" on={act(back)} /><Grow><T b="800" size={17} color={c.barInk} numberOfLines={2} accessibilityRole="header">{title}</T></Grow></>}
         <IconBtn icon="find" label="Find a page" on={act(() => { S.q = ''; tab('ra.all-pages'); if (Platform.OS === 'web') setTimeout(() => { const f = document.getElementById('find'); if (f) f.focus(); }, 60); })} /><IconBtn icon="bell" label="Alerts" dot on={act(() => sheet(AlertsSheet))} />
       </Row>
       {S.as === 'staff' ? <Row style={{ backgroundColor: '#fff4df', paddingHorizontal: 16, paddingVertical: 6 }}><T b size={13} color="#6d4e0b" style={{ flex: 1 }}>Looking as Alex, a manager</T><Btn small kind="light" t="Back to Sam" on={act(() => lookAs('owner'))} /></Row> : null}
@@ -73,7 +76,7 @@ export default function FullApp() {
   return (
     <View style={{ flex: 1, backgroundColor: '#d5e4f4', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
       <View style={{ width: W, height: H, borderRadius: 30, overflow: 'hidden', backgroundColor: '#fff', boxShadow: '0 20px 60px rgba(30,68,118,.28)' }}>{app}</View>
-      <View style={{ flexDirection: 'row', gap: 10 }}><Btn small kind="light" t={land ? 'Turn it upright' : 'Turn it sideways'} on={act(() => { S.turned = !S.turned; })} /><Btn small kind="light" t={S.as === 'owner' ? 'Look as a manager' : 'Look as the owner'} on={act(() => { S.signedIn = true; lookAs(S.as === 'owner' ? 'staff' : 'owner'); })} /><Btn small kind="light" t="Start again" on={() => { try { window.history.replaceState(null, '', '#'); } catch (e) { /* some frames do not allow it */ } window.location.reload(); }} /></View>
+      <View style={{ flexDirection: 'row', gap: 10 }}><Btn small kind="light" t="Change the kind of shop" on={act(() => { S.signedIn = true; sheet(TypeSheet); })} /><Btn small kind="light" t={land ? 'Turn it upright' : 'Turn it sideways'} on={act(() => { S.turned = !S.turned; })} /><Btn small kind="light" t={S.as === 'owner' ? 'Look as a manager' : 'Look as the owner'} on={act(() => { S.signedIn = true; lookAs(S.as === 'owner' ? 'staff' : 'owner'); })} /><Btn small kind="light" t="Start again" on={() => { try { window.history.replaceState(null, '', window.location.search + '#'); } catch (e) { /* some frames do not allow it */ } window.location.reload(); }} /></View>
     </View>
   );
 }

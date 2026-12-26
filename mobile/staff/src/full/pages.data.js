@@ -1,4 +1,4 @@
-// Every page of the web POS (288) as the phone app shows it. The words here are what people read; the shop is made up.
+// Every page of the web POS (288) as the phone app shows it, and Part prices (ra.grid.parts), which the web POS does not have yet. The words here are what people read; the shop is made up.
 // pages.js turns this text into blocks and Page.js draws them.
 //
 //   @route name|Page name|group|state      state: t in the app today, o in the app but switched off, p partly, n new, w computer only
@@ -195,6 +195,8 @@ c prices buy
 @ra.device-pricing|Device price rules|prices|n
 f Work out prices for me>Save rules>Price rules saved|Pay customers=60% of the selling price^65% of the selling price^70% of the selling price|Round to=Nearest £1^Nearest £5^End in .99|Take off for a faulty phone=#40%
 b See the prices>@prices:sell
+@ra.grid.parts|Part prices|prices|n
+c prices parts
 @ra.grid.accessories|Accessory prices|prices|n
 c prices acc
 @ra.grid.repairs.find|Repair price for one device|prices|n
@@ -250,7 +252,7 @@ a Add a place>Add place>Place added|Name=Box 5, row 1
 l Batches::Mark tested=Tested,Put in stock=In stock|December batch~8 iPhones · 5 done~In progress~w|November batch~6 phones~Finished~o
 a New batch>Start batch>Batch started|Name=January batch|IMEIs=*350000000000136
 @ra.refurb.index|Refurbishing|stock|n
-l On the bench::Add a part=Part added,Set grade A=Grade A,Set grade B=Grade B,Ready to sell=Ready to sell|iPhone 12, 64GB~Bought £120 · parts £22.00~Needs a battery~w|Galaxy S21~Bought £95~To test~w|iPhone 11~Bought £70 · parts £18.00~Grade B~o
+l To finish::Add a part=Part added,Set grade A=Grade A,Set grade B=Grade B,Ready to sell=Ready to sell|iPhone 12, 64GB~Bought £120 · parts £22.00~Needs a battery~w|Galaxy S21~Bought £95~To test~w|iPhone 11~Bought £70 · parts £18.00~Grade B~o
 @ra.buying.low|Low stock to order|stock|n
 l Order these::Add to an order=Added to the order,Skip=Skipped*|Galaxy S22 screen~ScreenWorks · £86.00~Order 3~w|iPhone 13 battery~City Parts · £14.20~Order 10~w|USB-C to Lightning cable~Volt Accessories · £1.60~Order 20~w
 b Make purchase orders>3 purchase orders made
@@ -643,11 +645,10 @@ a Add a branch>Create branch>Branch created|Name=Station Road|Address=12 Station
 @ra.features.shop|Plugins|set|n
 c plugins
 @ra.layouts|POS layout|set|n
-l Layouts for the web POS::Use this one=In use|Simple~Short menu~In use~o|Till Express~Checkout first~Try it~i|Repair Station~Repairs first~Try it~i
+c layouts
 @ra.appearance.index|Appearance|set|n
 w Look|Dark at night~0|Bigger letters~0
-f Shop colours>Save>Appearance saved|Main colour=Blue^Green^Purple^Black
-b Change the logo>!photo
+b Change the colours and buttons>@ra.layouts|Change the logo>!photo
 @ra.starter.section|Menu size|set|n
 w Menu|Short menu~1|Show every page in the menu~0
 @ra.counter.settings|Counter preferences|set|n
@@ -710,7 +711,7 @@ b Change my password>We emailed you a link|New backup codes>New codes shown once
 @ra.account.devices|Signed-in computers|acc|n
 l Computers::Sign out=-|Front counter PC~High Street · now~On~o|Home laptop~2 days ago~On~i
 @ra.mobile_sessions.index|Signed-in phones|acc|t
-l Phones::Sign out=-|Sam's iPhone~This phone~On~o|Counter phone~Android~On~i
+l Signed in::Sign out=-|Sam's iPhone~This phone~On~o|Counter phone~Android~On~i
 @ra.till-care.pin|My screen PIN|acc|n
 n The PIN unlocks the till screen when you change person.
 b Change my PIN>!pin

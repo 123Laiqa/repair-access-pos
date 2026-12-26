@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { BRANCHES, S, act, redraw, tab, useShop } from './shop';
+import { shopName } from './kind';
+import { startPage } from './look';
 import { Bad, Btn, Card, H1, Input, Li, Muted, T, c } from './kit';
 
 export default function SignIn() {
@@ -12,6 +14,6 @@ export default function SignIn() {
     {step < 2 ? <Card><H1>{step ? 'Enter your code' : 'Welcome back'}</H1><Muted style={{ marginBottom: 16 }}>{step ? 'Open your authenticator app and type the 6-digit code.' : 'Use the same email and password as the POS website.'}</Muted>
       {step ? <Input label="Code" value={code} onChangeText={setCode} inputMode="numeric" maxLength={6} onSubmitEditing={next} /> : <><Input label="Email" value={email} onChangeText={setEmail} inputMode="email" autoCapitalize="none" /><Input label="Password" value={pass} onChangeText={setPass} secureTextEntry onSubmitEditing={next} /></>}
       <Bad t={err} /><Btn t={step ? 'Sign in' : 'Continue'} on={next} />{step ? <Btn t="Back" kind="light" style={{ marginTop: 9 }} on={() => { setStep(0); setErr(null); }} /> : null}</Card>
-      : <Card><H1>Where are you working?</H1><Muted style={{ marginBottom: 8 }}>Northside Repairs</Muted>{BRANCHES.map((b, i) => <Li key={b} first={!i} n={b} on={act(() => { S.branch = i; S.as = 'owner'; S.signedIn = true; tab('ra.pos'); redraw(); })} />)}</Card>}
+      : <Card><H1>Where are you working?</H1><Muted style={{ marginBottom: 8 }}>{shopName()}</Muted>{BRANCHES.map((b, i) => <Li key={b} first={!i} n={b} on={act(() => { S.branch = i; S.as = 'owner'; S.signedIn = true; tab(startPage(S.layout)); redraw(); })} />)}</Card>}
   </ScrollView>;
 }

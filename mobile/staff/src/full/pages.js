@@ -1,6 +1,7 @@
 import text from './pages.data';
 import ownerText from './owner.data';
 import detailText from './details.data';
+import { fitText, fits, has } from './kind';
 
 export const GROUPS = [['sales', 'Sales and till', 'cart'], ['repairs', 'Repairs', 'tool'], ['prices', 'Prices', 'tag'], ['stock', 'Stock and buying', 'box'], ['cust', 'Customers', 'user'],
   ['reports', 'Reports', 'bars'], ['conn', 'Connectors', 'plug'], ['mkt', 'Marketing', 'horn'], ['msg', 'Messages', 'chat'], ['web', 'Website and delivery', 'globe'], ['staff', 'Staff', 'team'],
@@ -36,8 +37,32 @@ function read(src) {
   return [pages, order];
 }
 
-export const [PAGES, ORDER] = read(text);
+export const PAGES = {}, ORDER = [], GROUP = Object.fromEntries([...text.matchAll(/^@([^|]+)\|[^|]*\|(\w+)/gm)].map(m => [m[1], m[2]]));
 export const OWNER = new Set(ownerText.trim().split(/\s+/));
-const [DETAILS, DETAIL_KEYS] = read(detailText);
+// Only what this kind of shop uses: its pages, and on each page the lines, buttons, choices and columns that are about its work.
+const ID = /@([\w.:-]+)/, mine = r => { const id = (String(r).match(ID) || [])[1]; return !id || id.startsWith('prices:') || id.startsWith('drive:') || has(id, GROUP[id]); };
+const some = (list, words) => { if (list) for (let i = list.length - 1; i >= 0; i--) if (!fits(words(list[i]))) list.splice(i, 1); return list; };
+function trim(b) {
+  if (b.t && !fits(b.t)) return false;
+  if (b.k === 's') return some(b.items, x => x.l).length > 0;
+  if (b.k === 'n') return fits(b.t);
+  if (b.k === 'b') { b.items = b.items.filter(x => fits(x.t) && mine(x.d)); return b.items.length > 0; }
+  if (b.k === 'f' || b.k === 'a') { some(b.fields, f => f.l); b.fields.forEach(f => { if (f.v.includes('^')) f.v = f.v.split('^').filter(fits).join('^') + (f.v.split('^').filter(fits).length < 2 ? '^' : ''); }); return b.fields.length > 0; }
+  if (b.k === 'l') { b.acts = b.acts.filter(x => fits(x.t) && mine(x.r)); some(b.rows, r => r.n); some(b.rows, r => r.s); return b.rows.length > 0; }
+  if (b.k === 'k') return some(b.rows, r => r.join(' ')).length > 0;
+  if (b.k === 'w') return some(b.rows, r => r.n).length > 0;
+  if (b.k === 'h') return some(b.rows, r => r.l).length > 0;
+  if (b.k === 'g' || b.k === 'e') return some(b.rows, r => r[0]).length > 0;
+  return true;
+}
+let DETAILS, DETAIL_KEYS;
+// Called again when the kind of shop changes, so every page starts fresh.
+export function loadPages() {
+  const [P, O] = read(fitText(text)), [D, DK] = read(fitText(detailText));
+  Object.keys(PAGES).forEach(k => delete PAGES[k]); Object.assign(PAGES, P); ORDER.splice(0, ORDER.length, ...O);
+  [...O.map(id => P[id]), ...DK.map(k => D[k])].forEach(p => { if (has(p.id, p.group)) p.blocks = p.blocks.filter(trim); });
+  DETAILS = D; DETAIL_KEYS = DK;
+}
+loadPages();
 // The blocks shown when a line of a page is opened: the entry for that line, or the one for the whole page.
 export const detail = (page, name) => DETAILS[DETAIL_KEYS.find(k => { const [p, n] = k.split('#'); return n && p === page && name.startsWith(n); })] || DETAILS[page];

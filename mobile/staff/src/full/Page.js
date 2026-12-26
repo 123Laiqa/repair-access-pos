@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { BRANCHES, S, act, go, list, openDrive, openPrices, redraw, say, sheet, shut } from './shop';
 import { PAGES, detail } from './pages';
-import { Bar, Btn, Btns, Card, Cols, Fact, Form, Full, Good, H2, Li, Muted, Pill, Stack, Stat, Stats, T, Table, Toggle, TurnHint, input } from './kit';
+import { Bar, Btn, Btns, Card, Cols, Fact, Form, Full, Good, H2, Li, Muted, Pill, Stack, Stat, Stats, T, Table, Toggle, TurnHint, c, input } from './kit';
+import { shopName } from './kind';
+import { CUSTOMERS } from './sample';
 import { AskSheet, CallSheet, CameraSheet, FileSheet, FormSheet, Head, PinSheet, SignSheet, TicketPick, web } from './sheets';
 import SCREENS from './screens';
 
@@ -38,14 +40,14 @@ const ASK = [
   [/^Add tracking$/, () => [{ l: 'Sent with', v: 'Royal Mail^Parcel2Go^Other' }, { l: 'Tracking number', v: 'SAMPLE123GB' }], 'Save and tell the customer'],
   [/^Send a price$/, () => [{ l: 'Price £', v: '#65.00' }, { l: 'Ready in', v: '2 days^3 days^5 days' }], 'Send price'],
   [/^Set prices$/, () => [{ l: 'Price list', v: 'Trade^Shop prices^Staff' }, { l: 'Credit limit £', v: '#500' }], 'Save'],
-  [/^Lend it$/, () => [{ l: 'Customer', v: 'Omar Rashid^Hannah Cole^Megan Price' }, { l: 'Back by', v: '28 December' }], 'Lend it'],
+  [/^Lend it$/, () => [{ l: 'Customer', v: CUSTOMERS.slice(0, 3).map(x => x.n).join('^') }, { l: 'Back by', v: '28 December' }], 'Lend it'],
   [/^Add a part$/, () => [{ l: 'Part', v: 'iPhone 13 battery^iPhone 13 screen, OLED^Other' }, { l: 'Cost £', v: '#14.20' }], 'Add part'],
   [/^Add a note$/, () => [{ l: 'Note', v: '*Box was opened. Everything is inside.' }], 'Save note'],
   [/^Add devices$/, () => [{ l: 'How many devices?', v: '#10' }, { l: 'What needs fixing', v: 'Cracked screens^Batteries^Mixed' }], 'Start batch'],
   [/^Ask about it$|^Ask for a change$|^Ask the seller$|^Something is wrong$/, () => [{ l: 'Message', v: '*Can you check this for me, please?' }], 'Send'],
   [/^Offer a refund$/, () => [{ l: 'Refund £', v: '#77.00' }], 'Offer refund'],
   [/^Change$/, () => [{ l: 'Name', v: 'Receipt printer' }, { l: 'Branch', v: 'High Street^Market Hall' }, { l: 'Connect by', v: 'Bluetooth^Network^USB' }], 'Save'],
-  [/^Send a reminder$|^Tell the company$/, () => [{ l: 'Send by', v: 'Email^Text' }, { l: 'Message', v: '*A friendly reminder from Northside Repairs.' }], 'Send'],
+  [/^Send a reminder$|^Tell the company$/, () => [{ l: 'Send by', v: 'Email^Text' }, { l: 'Message', v: '*A friendly reminder from ' + shopName() + '.' }], 'Send'],
 ];
 
 function run(P, b, r, q) {
@@ -103,7 +105,7 @@ function Block({ P, b, k }) {
   if (b.k === 'c') { const C = SCREENS[b.c]; return <C a={b.a} P={P} />; }
   if (b.k === 's') return <Stats>{b.items.map(x => <Stat key={x.l} l={x.l} v={x.v} h={x.h} />)}</Stats>;
   if (b.k === 'n') return <Muted style={{ marginHorizontal: 2, marginBottom: 13 }}>{b.t}</Muted>;
-  if (b.k === 'k') return <Card><H2>{b.t}</H2>{b.rows.map(([l, v]) => (/^\d$/.test(l) ? <View key={l} style={{ flexDirection: 'row', gap: 10, paddingVertical: 6 }}><T b color="#1864b5">{l}</T><T style={{ flex: 1 }}>{v}</T></View> : <Fact key={l} l={l} v={v} />))}</Card>;
+  if (b.k === 'k') return <Card><H2>{b.t}</H2>{b.rows.map(([l, v]) => (/^\d$/.test(l) ? <View key={l} style={{ flexDirection: 'row', gap: 10, paddingVertical: 6 }}><T b color={c.deep}>{l}</T><T style={{ flex: 1 }}>{v}</T></View> : <Fact key={l} l={l} v={v} />))}</Card>;
   if (b.k === 'h') return <Card><H2>{b.t}</H2>{b.rows.map(r => <Bar key={r.l} {...r} />)}</Card>;
   if (b.k === 'g') return <Card><H2>{b.t}</H2><TurnHint cols={b.cols.length} /><Table cols={b.cols} rows={b.rows} /></Card>;
   if (b.k === 'e') return <Sheet b={b} />;

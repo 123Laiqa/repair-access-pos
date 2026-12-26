@@ -1,13 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { c as base, card as baseCard, money } from '../theme';
+import { card as baseCard, money } from '../theme';
+import { c } from './colours';
 import { Icon } from './icons';
 import { S } from './shop';
 
-// The building blocks of every screen. Colours come from ../theme, with a darker grey so small text is easy to read.
+// The building blocks of every screen.
 export { money, Icon };
-export const c = { ...base, muted: '#5d7188', line: '#eaf0f6', deep: '#125fb5' };
-const TONE = { o: ['#e4f7ed', '#1d7345'], w: ['#fff4df', '#7d5a0e'], b: ['#ffe9e9', '#ac3030'], i: [c.sky, '#1864b5'] };
+export { c };
+const TONE = { o: ['#e4f7ed', '#1d7345'], w: ['#fff4df', '#7d5a0e'], b: ['#ffe9e9', '#ac3030'] }, tint = t => TONE[t] || [c.sky, c.deep];
 
 export const T = ({ b, size = 14, color = c.dark, style, children, ...p }) => <Text {...p} style={[{ fontSize: size, lineHeight: Math.round(size * 1.36), color, fontWeight: b ? (b === true ? '700' : b) : '400' }, style]}>{children}</Text>;
 export const H1 = ({ children, style }) => <T b="800" size={25} accessibilityRole="header" style={[{ letterSpacing: -0.5 }, style]}>{children}</T>;
@@ -17,9 +18,10 @@ export const Card = ({ children, style }) => <View style={[baseCard, { padding: 
 export const Row = ({ children, style }) => <View style={[{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }, style]}>{children}</View>;
 export const Grow = ({ children, style }) => <View style={[{ flex: 1, minWidth: 0 }, style]}>{children}</View>;
 
-const LOOK = { main: [c.brandDark, '#fff', c.brandDark], soft: ['#edf5ff', c.deep, '#d9e9fc'], light: ['#fff', c.ink, c.stroke], danger: ['#fff2f2', c.bad, '#f9c6c6'] };
+const btnLook = k => (k === 'main' ? [c.accent, c.accentInk, c.accent] : k === 'soft' ? [c.sky, c.deep, c.softLine] : LOOK[k]);
+const LOOK = { light: ['#fff', c.ink, c.stroke], danger: ['#fff2f2', c.bad, '#f9c6c6'] };
 export function Btn({ t, on, kind = 'main', small, icon, off, style }) {
-  const [bg, fg, bd] = LOOK[kind];
+  const [bg, fg, bd] = btnLook(kind);
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off }} disabled={!!off} onPress={on}
       style={({ pressed }) => [{ backgroundColor: bg, borderColor: bd, borderWidth: 1, borderRadius: 12, minHeight: small ? 44 : 48, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.5 : pressed ? 0.8 : 1 }, style]}>
@@ -32,7 +34,7 @@ export function Btn({ t, on, kind = 'main', small, icon, off, style }) {
 export const Btns = ({ children, style }) => <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 13 }, style]}>{React.Children.toArray(children).map((x, i) => <View key={i} style={{ flexGrow: 1, flexBasis: x.props.small ? 'auto' : 140 }}>{x}</View>)}</View>;
 export const Stack = ({ children, style }) => <View style={[{ gap: 9 }, style]}>{children}</View>;
 
-export const Pill = ({ t, tone = 'i' }) => t ? <View style={{ backgroundColor: TONE[tone][0], borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4, maxWidth: 150, flexShrink: 0, alignSelf: 'center' }}><T b="800" size={12} color={TONE[tone][1]} style={{ textAlign: 'center' }}>{t}</T></View> : null;
+export const Pill = ({ t, tone = 'i' }) => t ? <View style={{ backgroundColor: tint(tone)[0], borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4, maxWidth: 150, flexShrink: 0, alignSelf: 'center' }}><T b="800" size={12} color={tint(tone)[1]} style={{ textAlign: 'center' }}>{t}</T></View> : null;
 
 const rowStyle = first => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 10, borderTopWidth: first ? 0 : 1, borderColor: c.line });
 export const Li = ({ n, s, right, on, first, chev = true }) => (
@@ -62,14 +64,14 @@ export const IconBtn = ({ icon, label, on, dot, text, off, bg = c.bg }) => (
 
 export const Good = ({ t }) => t ? <View accessibilityRole="alert" style={{ borderWidth: 1, borderColor: '#9fd9b5', backgroundColor: '#e9f8ef', borderRadius: 12, padding: 12, marginBottom: 12 }}><T b="600" color="#1d6b40">{t}</T></View> : null;
 export const Bad = ({ t }) => t ? <View accessibilityRole="alert" style={{ borderWidth: 1, borderColor: '#f3b3b3', backgroundColor: '#fff0f0', borderRadius: 12, padding: 12, marginBottom: 12 }}><T b="600" color="#9b2c2c">{t}</T></View> : null;
-export const Strip = ({ sell, t }) => <View style={{ borderWidth: 1, borderColor: sell ? '#d5c5fb' : '#b9d8fb', backgroundColor: sell ? '#efe8ff' : '#e3f0ff', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 12, marginBottom: 12 }}><T b="600" size={13.5} color={sell ? '#4b2fa0' : '#0f4f9a'}>{t}</T></View>;
+export const Strip = ({ sell, t }) => <View style={{ borderWidth: 1, borderColor: sell ? '#d5c5fb' : c.softLine, backgroundColor: sell ? '#efe8ff' : c.sky, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 12, marginBottom: 12 }}><T b="600" size={13.5} color={sell ? '#4b2fa0' : c.deep}>{t}</T></View>;
 export const Steps = ({ n, of }) => <View accessibilityLabel={`Step ${n + 1} of ${of}`} style={{ flexDirection: 'row', gap: 6, marginBottom: 14 }}>{Array.from({ length: of }, (_, i) => <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= n ? c.brand : '#d8e4f1' }} />)}</View>;
 
 export function Chips({ list, on, pick }) {
   const row = useRef(null), show = e => { const x = e.nativeEvent.layout.x; if (row.current && x > 200) row.current.scrollTo({ x: x - 60, animated: false }); };
   return (
     <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: S.land ? 0 : -16, marginBottom: 12, flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: S.land ? 0 : 16 }}>
-      {list.map(x => <Pressable key={x} onLayout={x === on ? show : undefined} accessibilityRole="button" accessibilityState={{ selected: x === on }} aria-pressed={x === on} onPress={() => pick(x)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 99, borderWidth: 1, borderColor: x === on ? '#bcd9f9' : c.stroke, backgroundColor: x === on ? c.sky : '#fff' }}><T b color={x === on ? c.deep : '#54697f'}>{x}</T></Pressable>)}
+      {list.map(x => <Pressable key={x} onLayout={x === on ? show : undefined} accessibilityRole="button" accessibilityState={{ selected: x === on }} aria-pressed={x === on} onPress={() => pick(x)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 99, borderWidth: 1, borderColor: x === on ? c.softLine : c.stroke, backgroundColor: x === on ? c.sky : '#fff' }}><T b color={x === on ? c.deep : '#54697f'}>{x}</T></Pressable>)}
     </ScrollView>
   );
 }

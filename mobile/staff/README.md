@@ -52,7 +52,9 @@ The token is stored in the Keychain (iOS) or Keystore (Android) via `expo-secure
 approved screen is connected where it is, not drawn again. It is only built with `EXPO_PUBLIC_FULL_APP=1`; every other build is still the app above.
 
 - `npm run build:review` makes one HTML file, `deploy/admin-app-review/index.html`. It sends nothing anywhere.
-- `node test/full-app-press.cjs` presses every button on every page (add `sideways` for a phone on its side). `node test/full-app-jobs.cjs` does whole jobs.
+- The app fits the shop: `src/full/kind.js` says which pages, words and sample data go with repairs, phones, parts and accessories, and `src/full/look.js`
+  brings over the web POS's layouts (`php scripts/pos-layouts.php > src/full/layouts.data.js` after they change). Try one with `?shop=mix&layout=workshop`.
+- `node test/full-app-press.cjs parts` presses every button on every page (or `repair`, `phones`, `mix`; add `sideways` for a phone on its side). `node test/full-app-jobs.cjs` does whole jobs.
   Both need Playwright.
 - `src/full/pages.data.js` has the ordinary pages, one line for each part. Bigger screens are in `src/full/screens/`.
 - Eva's screen is there to look at. Its buttons do nothing.
