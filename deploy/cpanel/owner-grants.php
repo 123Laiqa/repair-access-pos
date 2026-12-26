@@ -19,7 +19,7 @@ try {
         [$id, $tier] = [(int) $m[2], $m[3] ?? null];
         $name = DB::table('ra_shops')->where('id', $id)->where('status', 'approved')->value('name') ?? throw new RuntimeException("shop $id not found or not approved");
         if ($m[1] === 'licence') {
-            $note = 'Free website licence. Owner decision, 23 Dec 2026.';
+            $note = 'Free website licence. Owner decision, '.gmdate('j M Y').'.';
             $done = DB::table('ra_website_licences')->insertOrIgnore(['ra_shop_id' => $id, 'source' => 'grant', 'granted_by' => null, 'note' => $note, 'amount_pence' => 0] + $t);
             if ($done) DB::table('ra_audit_logs')->insert(['actor_id' => null, 'ra_shop_id' => $id, 'action' => 'themes.licence_granted', 'details' => json_encode(['note' => $note])] + $t);
             echo "$id | $name | ".($done ? 'free website licence given' : 'already has a licence')."\n";

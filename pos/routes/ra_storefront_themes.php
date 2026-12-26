@@ -31,6 +31,7 @@ Route::middleware('auth')->prefix('pos/website/themes')->group(function () {
     Route::get('/checkout-return', [T::class, 'checkoutReturn'])->middleware('throttle:30,1')->name('ra.website.themes.return');
     Route::get('/go-live', [T::class, 'goLiveForm'])->middleware('throttle:60,1')->name('ra.website.themes.golive');
     Route::post('/go-live', [T::class, 'goLive'])->middleware('throttle:60,1')->name('ra.website.themes.golive.submit');
+    Route::post('/go-live/preview', [T::class, 'connectPreview'])->middleware('throttle:10,1')->name('ra.website.themes.golive.preview');
     Route::post('/go-live/rollback', [T::class, 'goLiveRollback'])->middleware('throttle:60,1')->name('ra.website.themes.golive.rollback');
     Route::get('/{slug}/{version}/preview', [T::class, 'preview'])
         ->where(['slug' => '[a-z0-9][a-z0-9-]{1,58}', 'version' => '\d{1,3}\.\d{1,3}\.\d{1,3}'])->name('ra.website.themes.preview');

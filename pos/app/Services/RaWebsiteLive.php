@@ -36,6 +36,46 @@ final class RaWebsiteLive
 
     // ---------- Addresses ----------
 
+    private static function prefix(): string
+    {
+        return config('ra_hosting_setup.testweb_prefix', 'testweb').'.';
+    }
+
+    /** The theme the shop has chosen but not installed yet, or null. It shows on the preview address straight away (26 Dec 2026). */
+    public static function chosen(int $shop): ?array
+    {
+        $c = RaStorefrontThemes::choice($shop);
+        $t = $c && $c->draft_theme ? RaStorefrontThemes::find((string) $c->draft_theme, (string) $c->draft_version) : null;
+        if (!$t || $t['status'] !== 'ready' || !RaStorefrontThemes::allowed($t, $shop)) return null;
+        $owner = RaThemeShop::ownerOf($t['slug']);
+        return $owner && (int) $owner !== $shop ? null : $t;
+    }
+
+    /** Nothing to pay for this theme now. */
+    public static function free(array $quote): bool
+    {
+        return $quote['kind'] !== 'unavailable' && ($quote['total'] === 0 || RaKeepFree::on());
+    }
+
+    /** Does the preview address really show the theme? Asks the address itself; remembered for a minute. */
+    public static function previewShows(int $shop): bool
+    {
+        [$host, $t] = [self::previewHost($shop), self::state($shop)['theme']];
+        return $host && $t && Cache::remember('ra-preview-shows-'.$shop.'-'.$t['slug'], 60, fn () => self::shows($host, $t['slug']) ? 1 : 0) === 1;
+    }
+
+    private static function shows(string $host, string $slug): bool
+    {
+        $r = self::probe()->https('https://'.$host.'/');
+        return $r['ok'] && $r['status'] === 200 && str_contains($r['body'], self::mark($slug));
+    }
+
+    /** Printed in the page head, so a check from outside can tell which theme an address shows. */
+    public static function mark(string $slug): string
+    {
+        return '<meta name="ra-theme" content="'.$slug.'">';
+    }
+
     private static function sites(int $shop)
     {
         return RaFrontendSites::installed()
@@ -77,14 +117,14 @@ final class RaWebsiteLive
 
     public static function record(int $shop): ?object
     {
-        return Schema::hasTable(self::TABLE) ? DB::table(self::TABLE)->where('ra_shop_id', $shop)->orderByDesc('id')->first() : null;
+        return Schema::hasTable(self::TABLE) ? DB::table(self::TABLE)->where('ra_shop_id', $shop)->where('host', 'not like', self::prefix().'%')->orderByDesc('id')->first() : null;
     }
 
     /** Everything the page shows. Makes no network call. */
     public static function state(int $shop): array
     {
         $site = DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->where('status', 'installed')->first();
-        $t = $site ? RaStorefrontThemes::find((string) $site->theme_slug, (string) $site->version) : null;
+        $t = $site ? RaStorefrontThemes::find((string) $site->theme_slug, (string) $site->version) : self::chosen($shop);
         $c = RaStorefrontThemes::choice($shop);
         $live = $c && $c->published_theme ? RaStorefrontThemes::find((string) $c->published_theme, (string) $c->published_version) : null;
         $main = self::mainHost($shop);
@@ -169,19 +209,26 @@ final class RaWebsiteLive
         try {
             $s = self::state($shop);
             $t = $s['theme'];
-            if (!$t || !in_array($t['slug'], RaThemeStore::ownedSlugs($shop), true)) self::fail('Choose a theme first.');
+            $owned = $t && in_array($t['slug'], RaThemeStore::ownedSlugs($shop), true);
+            // Chosen but not installed yet: going live installs it, when there is nothing to pay.
+            $take = $t && !$owned && RaThemeStore::active($shop) === null;
+            if (!$owned && !$take) self::fail('Choose a theme first.');
+            if ($take && !self::free(RaThemeStore::quote($shop, $t))) self::fail('Please pay for “'.$t['name'].'” first, from the last step in Website Management.');
             if (RaStorefrontThemes::template($t) === null) self::fail('This theme cannot be opened right now. Your website has not changed.');
+            $install = fn () => $take ? RaThemeStore::checkout($shop, $actor, $t) : null;
             if ($s['connected']) {
+                $install();
                 self::publish($shop, $actor, $t, $s['same']);
                 return '“'.$t['name'].'” is now on '.$s['domain'].'.';
             }
             @set_time_limit(300);
             $c = self::check($shop);
             if (!$c['ok']) self::fail('Not changed: '.collect($c['checks'])->firstWhere('ok', false)['detail']);
+            $install();
             $before = RaStorefrontThemes::choice($shop);
             self::publish($shop, $actor, $t, false);
             try {
-                self::connect($shop, $actor, $c);
+                self::connect($shop, $actor, $c + ['domain' => (string) self::domain($shop)]);
             } catch (Throwable $e) {
                 DB::table('ra_shop_themes')->where('ra_shop_id', $shop)->update(['published_theme' => $before?->published_theme, 'published_version' => $before?->published_version,
                     'published_at' => $before?->published_at, 'published_by' => $before?->published_by, 'updated_at' => now()]);
@@ -260,10 +307,67 @@ RewriteCond %{REQUEST_URI} !^/\.well-known/
 RewriteRule ^ https://{$site->host}%{REQUEST_URI} [L,R=302]
 "], $f['.htaccess'], $n);
         if ($n !== 2) throw new RuntimeException('The website package has changed: the main domain rules could not be added.');
+        return self::ordered($f, $old);
+    }
+
+    /** The forwarder files for a preview address, which has its own folder. */
+    private static function previewFiles(object $site, string $old): array
+    {
+        return self::ordered(array_intersect_key(RaFrontendSites::packageFiles($site), array_flip(self::OWN)), $old);
+    }
+
+    private static function ordered(array $f, string $old): array
+    {
         // The PHP version the shop's hosting chose for this folder stays.
         if (preg_match('/^# php -- BEGIN cPanel-generated handler.*?^# php -- END cPanel-generated handler[^\n]*$/ms', $old, $m)) $f['.htaccess'] .= "\n".$m[0]."\n";
         uksort($f, fn ($a, $b) => array_search($a, self::OWN, true) <=> array_search($b, self::OWN, true));
         return $f;
+    }
+
+    /**
+     * Connects the shop's testweb address to the POS when an older website still sits in its folder, so the chosen theme shows
+     * there (26 Dec 2026). Same safety as going live: the files it replaces are copied first, the rest stays, and a failed
+     * check puts everything back. $host is only given by Repair Access for a testweb address that has no connection yet.
+     */
+    public static function connectPreview(int $shop, ?int $actor, ?string $host = null): string
+    {
+        abort_unless(self::enabled(), 404);
+        $lock = Cache::lock('ra-website-live-'.$shop, 600);
+        if (!$lock->get()) self::fail('This is already running. Please wait a minute and look again.');
+        try {
+            $t = self::state($shop)['theme'];
+            if (!$t) self::fail('Choose a theme first.');
+            $host = strtolower($host ?? (string) self::previewHost($shop));
+            if (!str_starts_with($host, self::prefix()) || !RaFrontendSites::validHost($host)) self::fail('Your shop has no preview address yet. Ask Repair Access support to set one up.');
+            $domain = substr($host, strlen(self::prefix()));
+            foreach ([[RaFrontendSites::TABLE, 'host'], ['ra_storefront_domains', 'domain']] as [$table, $col]) {
+                if (DB::table($table)->whereIn($col, [$host, $domain, 'www.'.$domain])->where('ra_shop_id', '!=', $shop)->exists()) self::fail('This address is recorded for another shop. Ask Repair Access support.');
+            }
+            $cp = self::hosting();
+            if (!$cp) self::fail('The hosting connection is not set up. Ask Repair Access support.');
+            @set_time_limit(300);
+            $user = $rel = null;
+            try {
+                $m = $cp->findDomain($domain);
+                $user = count($m) === 1 && !$m[0]['suspended'] ? (string) $m[0]['user'] : null;
+                if ($user !== null && !in_array($user, (array) config('ra_hosting_setup.own_cpanel_users', []), true)) {
+                    $home = rtrim((string) config('ra_hosting_setup.whm.home_base', '/home'), '/').'/'.$user.'/';
+                    $root = rtrim((string) ($cp->subdomains($user)[$host] ?? ''), '/');
+                    $rel = str_starts_with($root.'/', $home) ? trim(substr($root, strlen($home)), '/') : '';
+                    // Only a folder of its own: never the main website's folder.
+                    if ($rel === '' || $root === rtrim((string) $m[0]['docroot'], '/') || $cp->listFiles($user, $rel) === null) $rel = null;
+                }
+            } catch (Throwable $e) {
+                report($e);
+                self::fail('Your hosting did not answer. Please try again in a few minutes.');
+            }
+            if (!$rel) self::fail('We could not find the folder of '.$host.' in our hosting. Ask Repair Access support.');
+            self::connect($shop, $actor, ['user' => $user, 'rel' => $rel, 'host' => $host, 'domain' => $domain], $t['slug']);
+            Cache::forget('ra-preview-shows-'.$shop.'-'.$t['slug']);
+            return $host.' now shows “'.$t['name'].'”. The files that were there before are kept.';
+        } finally {
+            $lock->release();
+        }
     }
 
     private static function split(string $rel, string $name): array
@@ -271,19 +375,34 @@ RewriteRule ^ https://{$site->host}%{REQUEST_URI} [L,R=302]
         return str_contains($name, '/') ? [$rel.'/'.dirname($name), basename($name)] : [$rel, $name];
     }
 
-    private static function connect(int $shop, int $actor, array $c): void
+    /** Puts back what was on the preview address before connectPreview. Used by Repair Access. */
+    public static function restorePreview(int $shop): bool
+    {
+        $rec = DB::table(self::TABLE)->where('ra_shop_id', $shop)->where('host', 'like', self::prefix().'%')->where('status', 'live')->orderByDesc('id')->first();
+        $cp = self::hosting();
+        if (!$rec || !$cp) return false;
+        $left = self::putBack($cp, $rec);
+        // The old page used this connection for its own bookings, so it stays on.
+        if (!$left) DB::table(RaFrontendSites::TABLE)->where('id', $rec->frontend_site_id)->update(['status' => 'active', 'updated_at' => now()]);
+        DB::table(self::TABLE)->where('id', $rec->id)->update(['status' => $left ? 'needs_help' : 'restored', 'updated_at' => now()]);
+        RaHostingAutoSetup::audit(null, $shop, 'website.restored', ['host' => $rec->host, 'not_restored' => $left]);
+        return !$left;
+    }
+
+    /** $preview: the theme a preview address must show afterwards; null when connecting the main website. */
+    private static function connect(int $shop, ?int $actor, array $c, ?string $preview = null): void
     {
         $cp = self::hosting();
         $p = self::probe();
         [$user, $rel, $host] = [$c['user'], $c['rel'], $c['host']];
-        $domain = (string) self::domain($shop);
+        $domain = (string) $c['domain'];
         $mx = $p->mx($domain);
         $table = RaFrontendSites::TABLE;
         $row = DB::table($table)->where('host', $host)->first();
         $branch = DB::table($table)->where('host', config('ra_hosting_setup.testweb_prefix', 'testweb').'.'.$domain)->value('default_branch_id');
         $id = $row->id ?? DB::table($table)->insertGetId(['host' => $host, 'slug' => RaFrontendSites::slug($host), 'ra_shop_id' => $shop, 'default_branch_id' => $branch,
-            'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => true, 'notes' => 'Main website (shop went live)',
-            'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
+            'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => true, 'notes' => $preview ? 'Preview address' : 'Main website (shop went live)',
+            'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()] + ($preview && Schema::hasColumn($table, 'preview_only') ? ['preview_only' => true] : []));
         RaFrontendSites::forgetInstalled();
         $backup = trim((string) config('ra_hosting_setup.backups_dir', 'ra-backups'), '/').'/'.$domain.'-'.now()->format('YmdHis');
         $rec = DB::table(self::TABLE)->insertGetId(['ra_shop_id' => $shop, 'domain' => $domain, 'host' => $host, 'cpanel_user' => $user, 'folder' => $rel, 'backup_path' => $backup,
@@ -307,8 +426,8 @@ RewriteRule ^ https://{$site->host}%{REQUEST_URI} [L,R=302]
             $site = DB::table($table)->where('id', $id)->first();
             $old = in_array('.htaccess', $saved, true) ? (string) $cp->readFile($user, $rel, '.htaccess') : '';
             DB::table($table)->where('id', $id)->update(['status' => 'active', 'storefront_enabled' => true, 'updated_at' => now()]
-                + (Schema::hasColumn($table, 'preview_only') ? ['preview_only' => false] : []));
-            foreach (self::files($site, $domain, $old) as $name => $body) {
+                + (!$preview && Schema::hasColumn($table, 'preview_only') ? ['preview_only' => false] : []));
+            foreach ($preview ? self::previewFiles($site, $old) : self::files($site, $domain, $old) as $name => $body) {
                 [$dir, $file] = self::split($rel, $name);
                 if ($dir !== $rel) $cp->ensureDir($user, $dir);
                 $cp->writeFile($user, $dir, $file, $body);
@@ -318,7 +437,8 @@ RewriteRule ^ https://{$site->host}%{REQUEST_URI} [L,R=302]
                 if ($i && !app()->runningUnitTests()) sleep(3);
                 $page = $p->https('https://'.$host.'/');
                 $cat = $p->https('https://'.$host.'/shop-catalogue.php');
-                if ($ok = $page['ok'] && $page['status'] === 200 && $cat['status'] === 200 && str_starts_with(ltrim($cat['body']), '{')) break;
+                if ($ok = $page['ok'] && $page['status'] === 200 && $cat['status'] === 200 && str_starts_with(ltrim($cat['body']), '{')
+                    && (!$preview || str_contains($page['body'], self::mark($preview)))) break;
             }
             if (!$ok) throw new RuntimeException('The new website did not answer as expected (page '.$page['status'].', catalogue '.$cat['status'].').');
             if ($p->mx($domain) !== $mx) throw new RuntimeException('Mail records changed during the switch.');
@@ -327,8 +447,12 @@ RewriteRule ^ https://{$site->host}%{REQUEST_URI} [L,R=302]
         } catch (Throwable $e) {
             report($e);
             $left = self::putBack($cp, DB::table(self::TABLE)->where('id', $rec)->first());
+            // A preview address that was connected before stays as it was.
+            if ($preview && $row) DB::table($table)->where('id', $id)->update(['status' => $row->status, 'storefront_enabled' => $row->storefront_enabled, 'updated_at' => now()]);
             $note(['status' => $left ? 'needs_help' : 'rolled_back', 'message' => mb_substr($e->getMessage(), 0, 300)]);
             RaHostingAutoSetup::audit($actor, $shop, 'website.connect_failed', ['host' => $host, 'reason' => mb_substr($e->getMessage(), 0, 200), 'not_restored' => $left]);
+            if ($preview) self::fail($left ? 'Your preview address may need help. Please contact Repair Access support. The backup is safe.'
+                : 'Your preview address did not pass its checks, so it was put back as it was. Please try again later or ask Repair Access support.');
             self::fail($left ? 'Going live stopped and your old website may need help. Please contact Repair Access support now. The backup is safe.'
                 : 'Going live did not pass its checks, so your old website was put back. Please try again later or ask Repair Access support.');
         }

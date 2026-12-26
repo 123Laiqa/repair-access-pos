@@ -425,6 +425,11 @@ final class RaThemeStore
         return DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->first();
     }
 
+    private static function marked(string $html, string $slug): string
+    {
+        return preg_replace_callback('~<head[^>]*>~i', fn ($m) => $m[0].RaWebsiteLive::mark($slug), $html, 1) ?? $html;
+    }
+
     /** Template for a request to the shop's theme subdomain; null elsewhere (the main domain keeps its published design). */
     public static function templateForHost(int $shop, string $host): ?string
     {
@@ -432,10 +437,17 @@ final class RaThemeStore
         $site = DB::table('ra_theme_sites')->where('ra_shop_id', $shop)->where('status', 'installed')->first();
         // The shop's preview address is the one saved with the theme, or any preview address connected to the shop: a theme
         // installed before (or without) its preview address was recorded must still show there (Top Mobile Repair, 23 Dec 2026).
-        if (!$site || (strtolower((string) $site->subdomain) !== strtolower($host) && !RaWebsiteLive::isPreview($shop, $host))) return null;
+        if (!$site) {
+            // Chosen but not installed yet: the preview address shows it straight away. Nothing is reserved or paid by looking.
+            $t = RaWebsiteLive::enabled() && RaWebsiteLive::isPreview($shop, $host) ? RaWebsiteLive::chosen($shop) : null;
+            $html = $t ? RaStorefrontThemes::template($t) : null;
+            return $html === null ? null : self::marked(\App\Http\Controllers\RaStorefrontThemesController::withBranding($html, RaThemeShop::css($t, RaThemeShop::branding($shop))), $t['slug']);
+        }
+        if (strtolower((string) $site->subdomain) !== strtolower($host) && !RaWebsiteLive::isPreview($shop, $host)) return null;
         $t = RaStorefrontThemes::find((string) $site->theme_slug, (string) $site->version);
         $html = $t ? RaStorefrontThemes::template($t) : null;
         if ($html === null) return null;
+        $html = self::marked($html, $t['slug']);
         $b = json_decode((string) $site->branding, true);
         return is_array($b) ? \App\Http\Controllers\RaStorefrontThemesController::withBranding($html, RaThemeShop::css($t, $b + ['logo_url' => null, 'primary' => null, 'font' => 'theme'])) : $html;
     }

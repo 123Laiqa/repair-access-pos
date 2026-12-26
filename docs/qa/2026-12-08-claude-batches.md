@@ -1523,3 +1523,12 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Not built: three shops whose websites did not open (two answer error 500, one does not connect).
 - Tests: `RaOwnLookThemesTest` 3; browser at 1440 and 390 on all 22: finder to booking, track box, services, search, every home and menu link, basket, phone menu, no sideways scrolling. Sample stock only.
 - Switch `RA_THEME_OWN_LOOK`, off by default. No migration. Rollback: `RA_THEME_OWN_LOOK=false` (a shop already using its design goes back to the standard one).
+- 26 Dec: released in PR 350, then `RA_THEME_OWN_LOOK=true` on live. Sign-in pages answered 200 after both. The signed-in theme page of a real shop has not been looked at on live.
+- 26 Dec: free website licences given to the 12 shops with a matched theme that had none (owner's yes in chat), with `ownergrantsapply`.
+
+### Chosen theme shows on testweb at once (26 Dec 2026, owner's request)
+- Why themes did not change on testweb: (1) choosing a theme only saved it, and testweb showed it only after a separate install step; (2) four testweb folders still held an older hand-built site that never asked the POS.
+- Now: the chosen theme shows on the shop's testweb address straight away (nothing reserved or paid). Choosing opens the Go live page: check the preview, then one button installs it and puts it on the main website. Paid themes still have to be paid first.
+- The Go live page asks the preview address which theme it really shows (`ra-theme` tag). If an older site is in the way, one button connects it: replaced files are copied first, the rest stay, a failed check puts all back.
+- Server tools: `testwebcheck` (read-only), `testwebtheme` / `testwebthemeapply` / `testwebthemeundo` (control file `testweb-themes`).
+- Tests: 4 new in `RaWebsiteLiveTest`. No migration. Rollback: revert the commit; `testwebthemeundo` puts old testweb files back.

@@ -34,6 +34,8 @@
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
 #   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
+#   testwebtheme / testwebthemeapply / testwebthemeundo  show the chosen theme on the listed testweb addresses; undo puts the old files back
+#   testwebcheck read-only: which testweb addresses are answered by the POS, and which theme each shop chose
 #   accountcheck read-only: mailbox/theme switches (yes/no), hosting accounts, and POS shops with website and licence
 #   backuplist read-only: folders and files in our home and backups folders with size and date; deletes nothing
 #   capacitycheck read-only: sizes and limits of our own hosting, before any move
@@ -627,6 +629,17 @@ salessite)
 goliveprobe)
   # Writes only to a new folder under ~/ra-backups in our own account: proves the calls Go live uses.
   "$PHP" "$ROOT/deploy/cpanel/golive-probe.php" "$L" "$(id -un)" 2>&1 | tail -20
+  ;;
+
+testwebcheck)
+  # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
+  "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
+  ;;
+
+testwebtheme|testwebthemeapply|testwebthemeundo)
+  # The chosen theme on the testweb addresses in the control file. Preview unless "apply"; "undo" puts the old testweb files back.
+  case "$ACTION" in *apply) OPT=apply;; *undo) OPT=undo;; *) OPT=;; esac
+  "$PHP" "$ROOT/deploy/cpanel/testweb-theme.php" "$L" "$CTL/testweb-themes" $OPT 2>&1 | tail -40
   ;;
 
 themecheck)
