@@ -23,7 +23,7 @@ for n in 1 2; do
   adb shell am start -W -n "$PKG/.MainActivity" | tr '\n' ' '; echo
   SEEN=0; for i in $(seq 1 30); do
     adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; T=$(adb shell cat /sdcard/w.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | sort -u | tr '\n' '|')
-    case "$T" in *"$WORDS"*) SEEN=1; break;; esac; sleep 2
+    grep -qiF "$WORDS" <<<"$T" && { SEEN=1; break; }; sleep 2
   done
   # Still there ten seconds later, not only for a moment.
   sleep 10; ALIVE=$(adb shell pidof "$PKG")

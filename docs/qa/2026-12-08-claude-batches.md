@@ -1767,3 +1767,9 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - RaEva*/RaAgent* 47 tests OK. Browser with a pretend voice at 1440 and 390 px: all checks passed. Not tried on a real call.
 - Staff app build 26 accepted by Google Play as a draft in Internal testing. Not tried on a real phone.
 - Rollback: empty the `everyday` list, or revert the merge.
+
+## 26 Dec 2026: staff app build 26 closed itself on opening
+
+- Reported by the owner. Reproduced with the exact Play file on emulated Android 14 and 16: `IllegalAccessError` in `kotlin.collections`, thrown in `androidx.startup` before the app's own code. Cause: release code shrinking (R8), on by default in the project template.
+- Fix: shrinking off for every phone app build. Start picture: `expo-splash-screen` was missing, so Android showed the template's placeholder; it now shows the RA mark.
+- `tools/app-check/opens.sh` and the `opens` job open the exact Play file on Android 11, 14 and 16. The send job needs them to pass for the staff app.

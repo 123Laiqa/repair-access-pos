@@ -6,11 +6,6 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f4f8fd"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "uk.co.repairaccess.staff",
@@ -40,6 +35,15 @@
     },
     "plugins": [
       "./plugins/one-location-permission",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#f4f8fd"
+        }
+      ],
       "expo-secure-store",
       [
         "expo-camera",

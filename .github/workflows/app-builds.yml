@@ -117,6 +117,10 @@ jobs:
               && sed -i 's/^android.minSdkVersion=.*/android.minSdkVersion=26/' android/gradle.properties \
               || printf '\nandroid.minSdkVersion=26\n' >> android/gradle.properties
           fi
+          # No code shrinking. It renamed one half of a Kotlin class and not the other, and the staff app closed itself at the first screen
+          # (build 26: IllegalAccessError in kotlin.collections, before any of our code ran). The file is a little bigger without it.
+          sed -i '/^android.enable\(Minify\|ShrinkResources\)InReleaseBuilds=/d' android/gradle.properties
+          printf '\nandroid.enableMinifyInReleaseBuilds=false\nandroid.enableShrinkResourcesInReleaseBuilds=false\n' >> android/gradle.properties
           grep -rn "minSdkVersion" android/build.gradle android/gradle.properties || echo "usual minimum Android version"
       - name: Use the owner's upload key when it has been added (optional)
         env:
