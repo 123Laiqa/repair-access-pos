@@ -31,7 +31,7 @@ window.RaEvaHands = o => {
     if (!t) { const p = f.closest('div,p,td'); const n = p && p.querySelector('label,legend'); t = (n && n.textContent) || f.placeholder || f.name || ''; }
     return t.replace(/[*:]+\s*$/, '').replace(/\s+/g, ' ').trim();
   }
-  const private_ = f => f.type === 'password' || f.type === 'file' || /^cc-|one-time-code|password/.test(f.autocomplete || '') || SECRET.test(f.name + ' ' + f.id + ' ' + label(f));
+  const private_ = f => 'person' in f.dataset || f.type === 'password' || f.type === 'file' || /^cc-|one-time-code|password/.test(f.autocomplete || '') || SECRET.test(f.name + ' ' + f.id + ' ' + label(f));
   const fields = () => [...main().querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]),select,textarea')].filter(f => !f.disabled && !f.readOnly && (seen(f) || (f.labels && f.labels[0] && /radio|checkbox/.test(f.type) && seen(f.labels[0]))));
   const presses = () => [...main().querySelectorAll('button,a[href],input[type=submit],input[type=button],[role=button],[role=tab],[role=option],summary,[onclick]')].filter(b => !b.disabled && seen(b) && text(b));
 
@@ -43,6 +43,8 @@ window.RaEvaHands = o => {
   const SHEET = /^\/pos\/(grids\/(repairs|devices|accessories)|prices(\/(repairs|buy|sell))?)$/, boxes = () => SHEET.test(win().location.pathname) ? [...main().querySelectorAll('input.p')].filter(seen) : [];
   const about = f => label(f).split(/,\s/).slice(1).join(', ').slice(0, 120), which = f => (label(f).match(/^Your (Sell|Buy) price/) || [])[1];
   const spot = f => ({box: about(f), ...(which(f) ? {side: which(f)} : {}), ...(f.value ? {has_a_price: true} : {})});
+  // Brands are tabs on the older sheets and a list on the Prices page.
+  const brandList = () => SHEET.test(win().location.pathname) && main().querySelector('#ppBrand'), brands = () => { const t = [...main().querySelectorAll('.rp-tabs a')], l = brandList(); return t.length || !l ? t : [...l.options].filter(x => x.value && !/^(All |Manage |\+)/.test(x.text.trim())); };
   let at = null; // the box she did last, by name: the page may have been opened again since
   function next() {
     const all = boxes(); if (!all.length) return {}; const i = at ? all.findIndex(f => label(f) === at) : -1, side = at && (at.match(/^Your (Sell|Buy) price/) || [])[1], rest = all.slice(i + 1).filter(f => !side || which(f) === side), empty = rest.find(f => !f.value);
@@ -63,7 +65,7 @@ window.RaEvaHands = o => {
     if (fs.some(private_)) out.typed_by_person_only = 'Some boxes here are private. The person types those.';
     out.buttons = [...new Set(bs.map(text).filter(clean))].slice(0, 60);
     const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
-    Object.assign(out, next()); if (SHEET.test(win().location.pathname)) out.brands = [...m.querySelectorAll('.rp-tabs a')].map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
+    Object.assign(out, next()); if (SHEET.test(win().location.pathname)) out.brands = brands().map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
     if (notes.length) out.messages = notes.map(n => clean(n) ? n : 'A message is on the screen. Ask the person to read it.');
     if (m.localName === 'dialog' || m.getAttribute('role') === 'dialog') out.in_a_box = true;
     return out;
@@ -80,6 +82,8 @@ window.RaEvaHands = o => {
     const within = list.map(b => { let e = b, up = 0; while (e && e !== main() && up < 9) { if (w.every(k => norm(e.textContent).includes(k))) return [b, up]; e = e.parentElement; up++; } return null; }).filter(Boolean);
     const min = Math.min(...within.map(x => x[1])); return within.filter(x => x[1] === min).map(x => x[0]);
   }
+  // Its own name first, then the right row: a row can hold several buttons, and the closest one is not always the one meant.
+  const beside = (list, want, get, near) => rank(near ? nearby(list.filter(x => rank([x], want, get).length), near) : list, want, get);
   // A box in a price sheet names its own model and repair. It is picked only when one box fits exactly: "iPhone 14" is never "iPhone 14 Pro".
   function cell(list, near) {
     const split = t => norm(String(t).replace(/(\d)(gb|tb)\b/gi, '$1 $2')).split(' '), w = split(near), has = (l, k) => l.some(t => t === k || (k.length > 3 && t.startsWith(k)));
@@ -159,7 +163,7 @@ window.RaEvaHands = o => {
       if (!main()) return look(); eva = true; const was = moved, out = {set: [], not_found: []}, picked = a.number && marks[a.number - 1]; unmark();
       for (const x of (a.fields || []).slice(0, 20)) {
         const s = SHEET.test(win().location.pathname) && String(x.field).match(/\b(sell|buy)\b/i), v_ = s && main().querySelector(`.rp-view button[data-v=${s[1].toLowerCase()}]`); if (v_ && seen(v_) && !v_.classList.contains('on')) { v_.click(); await allowed(fields().map(column)); } // narrow screens show one side at a time
-        const all = fields(), n = String(x.field || '').match(/^field (\d+)$/), v = String(x.value ?? ''); let hit = n ? [all[n[1] - 1]].filter(Boolean) : rank(nearby(all, a.near), x.field, f => called(f, all.indexOf(f)) + '').concat([]); if (!hit.length) hit = rank(nearby(all, a.near), x.field, label);
+        const all = fields(), n = String(x.field || '').match(/^field (\d+)$/), v = String(x.value ?? ''); let hit = n ? [all[n[1] - 1]].filter(Boolean) : beside(all, x.field, f => called(f, all.indexOf(f)) + '', a.near); if (!hit.length) hit = beside(all, x.field, label, a.near);
         if (!hit.length && a.near) hit = rank(all, x.field, f => called(f, all.indexOf(f))).filter(f => f.closest('tbody tr'));
         if (!hit.length) { out.not_found.push(x.field); continue; }
         const rows = hit.filter(f => f.closest('tbody tr'));
@@ -176,7 +180,7 @@ window.RaEvaHands = o => {
         else if (f.type === 'checkbox') { const on = !/^(no|false|off|0)$/i.test(v); if (f.checked !== on) f.click(); }
         else if (f.localName === 'select') { const c = rank([...f.options], v, q => q.text); if (!c.length) { (out.no_such_choice ||= []).push(x.field); continue; } f.value = c[0].value; f.dispatchEvent(new (win().Event)('input', {bubbles: true})); f.dispatchEvent(new (win().Event)('change', {bubbles: true})); }
         else { f.focus(); Object.getOwnPropertyDescriptor(win()[f.localName === 'textarea' ? 'HTMLTextAreaElement' : 'HTMLInputElement'].prototype, 'value').set.call(f, v); ['input', 'keyup', 'change'].forEach(k => f.dispatchEvent(k === 'keyup' ? new (win().KeyboardEvent)(k, {bubbles: true}) : new (win().Event)(k, {bubbles: true}))); if (!f.value && v) { (out.wrong_kind ||= []).push(x.field); continue; } }
-        if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { at = label(f); let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
+        if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { at = label(f); let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); if (!f.form || SHEET.test(win().location.pathname)) out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
         out.set.push(x.field); o.on.step('Fill in ' + (label(f) || x.field)); if (moved !== was) break;
       }
       if (!out.not_found.length) delete out.not_found; if (out.left_as_it_is && !out.set.length) { delete out.set; return {...out, ...next()}; } return done(was, out);
@@ -189,8 +193,9 @@ window.RaEvaHands = o => {
     },
     async press(a) {
       if (!main()) return look(); const was = moved; let hit;
-      if (a.number) { const m = marks[a.number - 1]; hit = m ? [m.e] : []; } else hit = rank(nearby(presses(), a.near), a.button, text);
+      if (a.number) { const m = marks[a.number - 1]; hit = m ? [m.e] : []; } else hit = beside(presses(), a.button, text, a.near);
       const more = !hit.length && !a.number && main().querySelector('.rp-more'); if (more) { more.open = true; hit = rank([...more.querySelectorAll('a')], a.button, text); if (!hit.length) more.open = false; }
+      if (!hit.length && !a.number && brandList()) { const c = rank(brands(), a.button, x => x.text); if (c.length === 1) return tools.fill({fields: [{field: 'Brand', value: c[0].text}]}); }
       unmark(); hit = hit.filter((b, i) => !hit.some((c, j) => j !== i && c.contains(b)));
       if (!hit.length) return look({error: 'Nothing on this page matches that. Here is what is on it.'});
       if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} things match. They are numbered on the screen now. Ask which number they want, then press with that number.`}; }

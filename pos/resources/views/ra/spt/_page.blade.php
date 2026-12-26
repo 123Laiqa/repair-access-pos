@@ -42,7 +42,7 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 <form method="POST" action="{{ route('ra.spt.do', 'broadcast') }}" class="spt-filters" style="flex-direction:column;align-items:stretch">@csrf
 <label>Title <input name="title" maxlength="100" required minlength="3" placeholder="e.g. New stock arrival" style="width:100%"></label>
 <label>Message <textarea name="message" maxlength="500" required minlength="10" rows="3" placeholder="Write the announcement message users will see…" style="width:100%;border:1px solid #e5e7eb;border-radius:9px;padding:8px"></textarea></label>
-<label class="tiny"><input type="checkbox" name="confirm" value="1" required> I've checked the wording. Send it to every verified app user now.</label>
+<label class="tiny"><input type="checkbox" name="confirm" data-person value="1" required> I've checked the wording. Send it to every verified app user now.</label>
 <div><button class="spt-btn">Send to all users</button></div>
 </form>
 @else
@@ -112,13 +112,13 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 @if($row['raw']['user_id'])
 <form method="POST" action="{{ route('ra.spt.do', ['order-status', $row['id']]) }}">@csrf<input type="hidden" name="user_id" value="{{ $row['raw']['user_id'] }}">
 <select name="status" aria-label="New status">@foreach(\App\Services\Spt\RaSptDashboard::ORDER_STATUSES as $v => $l)<option value="{{ $v }}" @selected(($row['raw']['orderStatus'] ?? '') === $v)>{{ $l }}</option>@endforeach</select>
-<label class="tiny" title="Needed when cancelling"><input type="checkbox" name="confirm" value="1"> confirm</label>
+<label class="tiny" title="Needed when cancelling"><input type="checkbox" name="confirm" data-person value="1"> confirm</label>
 <button class="spt-btn soft">Update</button></form>
 @else<span class="tiny">No customer on this order</span>@endif
 @elseif(in_array('device', $acts, true))
 @if(($row['raw']['status'] ?? '') === 'pending')
 <form method="POST" action="{{ route('ra.spt.do', ['device-approve', $row['id']]) }}">@csrf<button class="spt-btn">Approve</button></form>
-<details><summary>Reject</summary><form method="POST" action="{{ route('ra.spt.do', ['device-reject', $row['id']]) }}">@csrf<input name="reason" maxlength="300" placeholder="Reason (optional)"><label class="tiny"><input type="checkbox" name="confirm" value="1" required> confirm</label><button class="spt-btn bad">Reject</button></form></details>
+<details><summary>Reject</summary><form method="POST" action="{{ route('ra.spt.do', ['device-reject', $row['id']]) }}">@csrf<input name="reason" maxlength="300" placeholder="Reason (optional)"><label class="tiny"><input type="checkbox" name="confirm" data-person value="1" required> confirm</label><button class="spt-btn bad">Reject</button></form></details>
 @else<span class="tiny">Reviewed</span>@endif
 @elseif(in_array('verify', $acts, true))
 @if(($row['raw']['status'] ?? '') === 'pending')
@@ -133,7 +133,7 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 @if($row['raw']['isActive'] === false)
 <form method="POST" action="{{ route('ra.spt.do', ['customer-status', $row['id']]) }}">@csrf<input type="hidden" name="active" value="1"><button class="spt-btn soft">Reactivate</button></form>
 @else
-<details><summary>Suspend</summary><form method="POST" action="{{ route('ra.spt.do', ['customer-status', $row['id']]) }}">@csrf<input type="hidden" name="active" value="0"><input name="reason" maxlength="300" placeholder="Reason"><label class="tiny"><input type="checkbox" name="confirm" value="1" required> confirm</label><button class="spt-btn bad">Suspend</button></form></details>
+<details><summary>Suspend</summary><form method="POST" action="{{ route('ra.spt.do', ['customer-status', $row['id']]) }}">@csrf<input type="hidden" name="active" value="0"><input name="reason" maxlength="300" placeholder="Reason"><label class="tiny"><input type="checkbox" name="confirm" data-person value="1" required> confirm</label><button class="spt-btn bad">Suspend</button></form></details>
 @endif
 @elseif(in_array('product', $acts, true))
 @if($row['raw']['updatedAt'])
@@ -154,7 +154,7 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 @php $was = $row['prices'][$lid][$ch] ?? null; @endphp
 <form method="POST" action="{{ route('ra.spt.do', ['price-set', $row['id']]) }}" class="spt-edit">@csrf<input type="hidden" name="price_list_id" value="{{ $lid }}"><input type="hidden" name="channel" value="{{ $ch }}"><input type="hidden" name="was" value="{{ $was === null ? '' : number_format($was, 2, '.', '') }}">
 <span class="tiny" style="min-width:130px">{{ $lname }} · {{ $chl }}</span><input name="price" type="number" min="0" max="100000" step="0.01" required value="{{ $was === null ? '' : number_format($was, 2, '.', '') }}" placeholder="Not set" aria-label="{{ $lname }} {{ $chl }} price" style="width:90px">
-@if($ch === 'app')<label class="tiny" title="SPT tells app users that prices changed"><input type="checkbox" name="confirm" value="1" required> app users are told</label>@endif
+@if($ch === 'app')<label class="tiny" title="SPT tells app users that prices changed"><input type="checkbox" name="confirm" data-person value="1" required> app users are told</label>@endif
 <button class="spt-btn soft">Save</button></form>
 @endforeach @endforeach
 </details>

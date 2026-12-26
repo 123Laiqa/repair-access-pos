@@ -12,6 +12,8 @@ return [
     'enabled' => (bool) env('RA_SPT_DASHBOARD_ENABLED', false),
     // Only these POS shops see the dashboard (comma-separated shop ids).
     'shop_ids' => $csv('RA_SPT_DASHBOARD_SHOP_IDS'),
+    // Our own test shop: the same pages with made-up records (RaSptSample). Never contacts SPT.
+    'sample_shop_ids' => $csv('RA_SPT_SAMPLE_SHOP_IDS'),
     'base_url' => env('RA_SPT_API_BASE_URL'),
     'writes_enabled' => (bool) env('RA_SPT_WRITES_ENABLED', false),
     // Spreadsheet-style price grid for every shop (SPT's allowlisted shops have it whenever the dashboard is on).

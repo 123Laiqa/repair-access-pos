@@ -160,13 +160,16 @@ $sptLink = fn (array $p) => ($p['key'] === 'dashboard' ? route('ra.spt') : route
     return $html;
 }; @endphp
 {!! $sptRender($sptTree, 0) !!}
+@if(!\App\Services\Spt\RaSptDashboard::practice((int) auth()->user()->ra_shop_id))
 <div class="spt-menu-pos">
 <a class="d0" href="{{ route('ra.spt.sync') }}" @if($page === 'sync') aria-current="page" @endif>{!! $sptIcon('sync') !!}<span>POS ⇄ SPT sync</span></a>
 <a class="d0" href="{{ route('ra.spt.website') }}" @if($page === 'website') aria-current="page" @endif>{!! $sptIcon('copy') !!}<span>Website designs</span></a>
 <a class="d0" href="{{ route('ra.spt.copy') }}" @if($page === 'copy-to-pos') aria-current="page" @endif>{!! $sptIcon('copy') !!}<span>Copy SPT into the POS</span></a>
 </div>
+@endif
 </nav>
 <section>
+@if(\App\Services\Spt\RaSptDashboard::practice((int) auth()->user()->ra_shop_id))<div class="spt-note">Practice copy. Every record here is made up, and nothing reaches SPT, its app or its customers.</div>@endif
 @if(session('spt_ok'))<div class="spt-note ok" role="status">{{ session('spt_ok') }}</div>@endif
 @if(session('spt_error'))<div class="spt-note err" role="alert">{{ session('spt_error') }}</div>@endif
 @if(!$configured)

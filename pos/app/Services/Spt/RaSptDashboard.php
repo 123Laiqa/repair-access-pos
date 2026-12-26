@@ -117,6 +117,26 @@ class RaSptDashboard
     public const ORDER_STATUSES = ['pending' => 'Pending', 'processing' => 'Processing', 'Shipped' => 'Shipped', 'Delivered' => 'Delivered', 'cancelled' => 'Cancelled'];
     public const TICKET_STATUSES = ['open' => 'Open', 'in_progress' => 'In Progress', 'resolved' => 'Resolved', 'closed' => 'Closed'];
 
+    /** This request shows the practice copy (made-up records, RaSptSample) and never contacts SPT. Set for each request by the page. */
+    private static bool $sample = false;
+
+    /** Our own test shop's practice copy. A shop with the real dashboard never gets it. */
+    public static function practice(int $shop): bool
+    {
+        return in_array($shop, array_map('intval', (array) config('ra_spt.sample_shop_ids', [])), true) && !in_array($shop, array_map('intval', (array) config('ra_spt.shop_ids', [])), true);
+    }
+
+    /** Does this shop have an old dashboard in its POS, real or for practice? */
+    public static function opens(int $shop): bool
+    {
+        return self::practice($shop) || (self::enabled() && in_array($shop, array_map('intval', (array) config('ra_spt.shop_ids', [])), true));
+    }
+
+    public static function use(int $shop): bool
+    {
+        return self::$sample = self::practice($shop);
+    }
+
     public static function enabled(): bool
     {
         return (bool) config('ra_spt.enabled');
@@ -124,12 +144,13 @@ class RaSptDashboard
 
     public static function writesEnabled(): bool
     {
-        return self::enabled() && (bool) config('ra_spt.writes_enabled');
+        return self::$sample || (self::enabled() && (bool) config('ra_spt.writes_enabled'));
     }
 
     /** https address plus either a sign-in (email + password) or a fixed token. */
     public static function configured(): bool
     {
+        if (self::$sample) return true;
         $url = (string) config('ra_spt.base_url');
         $auth = (string) config('ra_spt.token') !== '' || ((string) config('ra_spt.admin_email') !== '' && (string) config('ra_spt.admin_password') !== '');
         return str_starts_with(strtolower($url), 'https://') && filter_var($url, FILTER_VALIDATE_URL) && $auth;
@@ -137,7 +158,7 @@ class RaSptDashboard
 
     public static function endpoint(string $page): ?string
     {
-        $path = trim((string) (config('ra_spt.endpoints.'.$page) ?? (self::PAGES[$page]['path'] ?? '')));
+        $path = trim((string) ((self::$sample ? null : config('ra_spt.endpoints.'.$page)) ?? (self::PAGES[$page]['path'] ?? '')));
         // Relative paths only, so a setting can never send the session to another host.
         if ($path === '' || preg_match('#^[a-z][a-z0-9+.-]*:|^//|\.\.|\s#i', $path)) return null;
         return '/'.ltrim($path, '/');
@@ -177,6 +198,7 @@ class RaSptDashboard
     /** One call to SPT with the POS session; signs in again once if SPT says the session has expired. */
     public function call(string $method, string $path, array $data = [])
     {
+        if (self::$sample) return RaSptSample::answer($method, $path, $data);
         $res = $this->client($this->token())->send($method, $path, $method === 'GET' ? ['query' => $data] : ['json' => $data]);
         if ($res->status() === 401 && (string) config('ra_spt.token') === '') {
             $res = $this->client($this->token(true))->send($method, $path, $method === 'GET' ? ['query' => $data] : ['json' => $data]);
@@ -191,7 +213,7 @@ class RaSptDashboard
 
     private function getJson(string $path, array $query = []): array
     {
-        $key = 'ra_spt:'.self::version().':'.md5($path.'?'.json_encode($query));
+        $key = 'ra_spt:'.(self::$sample ? 'sample:' : '').self::version().':'.md5($path.'?'.json_encode($query));
         return Cache::remember($key, max(0, (int) config('ra_spt.cache_seconds', 60)), function () use ($path, $query) {
             $res = $this->call('GET', $path, $query);
             if (!$res->successful()) throw new \RuntimeException('HTTP '.$res->status());

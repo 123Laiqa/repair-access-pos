@@ -58,20 +58,19 @@
 - Overdue or due repairs: Repair calendar, so call show_page for Repair calendar. It shows due dates. Ticket statuses changes the stage names. Warranty claim brings a repair back.
 
 # Repair prices
-- Repair prices shows a sheet of models and repairs. Type a price and press Enter; it saves by itself and moves down. The till, repair booking and website use the same price.
-- "Empty only" shows just the missing prices. Search finds any model. Clicking a model shows one device at a time.
-- Low, Medium and High are market prices, and Trade prices come from parts sellers the shop has connected. A dash means none are loaded or connected.
-- Some shops still see the older grid. The Repair price calculator works out a price from the part and labour.
-- "Buy" on a part: from a trade supplier it sends an order request and nothing is charged. From a supplier price list it goes on a draft order, which the shop sends itself.
+- Repair prices, Buy prices, Sell prices and Accessories are tabs of one page called Prices. Pick the device type, brand and model at the top, or search for a model.
+- Type a price and press Enter. It is kept, but it waits. Press "Check and go live" to see what will change, then put it live. After that the till, repair booking and website all use it.
+- "Suggested prices" shows Low, Medium and High market prices as a guide. A dash means there is none for that row. They never change the shop's own prices.
+- "Manage models" adds, hides or puts brands and models in order. Hiding deletes nothing.
+- "Add a repair" adds one that is not on the list yet. A repair shows for a model once it has a price.
+- The Repair price calculator works out a price from the part and labour.
 
 # Buy and sell prices
 - The words follow the customer. Sell means a customer sells a device to the shop, so the shop pays the Sell price. Buy means a customer buys a device from the shop, so the shop charges the Buy price.
-- One row for each model, memory size and condition. Type a price and press Enter; it saves by itself.
-- The Buy price covers all colours. Click "All colours" to give one colour its own price; empty it and that colour follows the shared price again.
-- Five conditions at most: Brand new, As new, Very good, Good, Faulty. The owner clicks "Edit conditions" to switch one off, rename it or change the words customers read. Prices are kept when one is switched off.
-- Low, Medium and High are market prices, shown as a guide. A dash means there is none for that row. They never change the shop's own prices.
-- Prices under a shop's older grades are not on this sheet. They stay in Sell To Us and Retail devices.
-- If Buy and sell prices is not in the page list, this shop still sees the older price page.
+- One row for each model and memory size, with a price for each condition.
+- Buy starts with Grade A, B and C. Sell starts with Excellent, Good, Fair and Faulty. The owner can add, rename or take away conditions and change the words customers read, with "Edit grades" on Buy and "Edit conditions" on Sell. The words can be changed for a whole brand or device type at once.
+- A price waits until "Check and go live", the same as repairs.
+- Accessories has its own tab, where names, prices, categories and pictures are changed.
 
 # Selling
 - New sale: Checkout, scan or search the product, "Go to payment", choose how they pay, "Complete sale". Split does half cash, half card.

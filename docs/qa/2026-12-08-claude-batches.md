@@ -1603,3 +1603,11 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - No migration. Same switch as part 1, and only with "Stock and inventory" on. Owners and managers, own branches.
 - Evidence: `RaPriceStockTest` (5 tests, 79 checks, SQLite and MariaDB): colours, website, repeats, stolen phone, sale in between, other shop, branches, roles. Browser at 1440 and 390.
 - Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. Stock added stays as ordinary stock.
+
+### 26 Dec 2026: one price page on every shop; Eva learns a shop's own old dashboard
+
+- **Price page on for every shop** (`RA_PRICE_PAGE_SHOPS=all`). First `pricepagecheck` ran the page on all 26 approved shops' data inside a transaction that was undone: 0 website items and 0 prices changed anywhere. After the switch, 8 connected test websites still listed their items and the sign-in pages answered. Not tested: the live screens after sign-in, a real barcode scanner. Rollback: `RA_PRICE_PAGE_SHOPS=24` (old pages return, nothing is deleted).
+- **Practice copy of the old dashboard** (`RA_SPT_SAMPLE_SHOP_IDS`, test shop only): same pages with made-up records (`RaSptSample`), never contacts the real service, refuses to replace the real dashboard.
+- **Eva**: shops with an old dashboard get its pages in her list and `resources/eva/shops/old-dashboard.md`; other shops hear nothing about it. Adding products, deleting, reordering, notifications, suspending and rejecting sign-ins are the person's own, as are the "app users are told" boxes. Everything else there needs the tap on Yes.
+- **Fixes found on the way**: with several buttons in a row she took the closest, not the named one; on a table with its own Save button she was told a value was already saved; on the new price page she could not pick a brand; her guide still described the older price pages.
+- Tests: `RaEvaOldDashboardTest` (4), Eva, old dashboard and price tests together 68 passed; browser at 1440 and 390 with a pretend voice. Her controls stay off for the real old-dashboard shop until the owner says go. Rollback: `RA_SPT_SAMPLE_SHOP_IDS=0`, or revert the commit (no database change).
