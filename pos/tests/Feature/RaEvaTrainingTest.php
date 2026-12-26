@@ -95,6 +95,7 @@ class RaEvaTrainingTest extends TestCase
 
     public function test_training_minutes_are_capped_and_unused_time_comes_back(): void
     {
+        $this->freezeSecond(); // a tick between two calls must not count as talking
         $call = $this->crm('POST', '/start')->assertOk()->assertJsonPath('seconds', 300)->json('call');
         $this->assertSame(1500, EvaVoice::trainingLeft());
         $this->travel(40)->seconds();

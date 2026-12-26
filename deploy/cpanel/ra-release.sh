@@ -7,6 +7,7 @@
 #             upgrade it, smoke test, then roll the code back and smoke test again; deletes the copies after
 #   release   fresh backup, pending-migration check, upgrade live, smoke test; rolls the code back on failure
 #   cataloguecheck / catalogueload  count, or add, the full device list in the Super Admin catalogue (that table is copied first)
+#   cataloguenames  read-only: the names in the Super Admin catalogue, into a private file in ~/backups
 #   menulist  read-only shop/sidebar inventory and live on/off switches
 #   starteron / starteroff  set RA_STARTER_MENUS in the live .env (copy kept), smoke test, restore on failure
 #   switchesundo  put back the .env copy the last switches action kept (smoke tested, restored on failure)
@@ -303,6 +304,12 @@ release)
 
 packcopies)
   pack_copies "$(tr -dc 0-9 < "$CTL/pack-max" 2>/dev/null | grep . || echo 5)"
+  ;;
+
+cataloguenames)
+  # Read-only: every name in the Super Admin catalogue, into a private file in ~/backups.
+  "$PHP" "$ROOT/deploy/cpanel/catalogue-names.php" "$L" > "$H/backups/catalogue-names.tsv" || { echo "FAIL: could not read"; exit 1; }
+  wc -l "$H/backups/catalogue-names.tsv"
   ;;
 
 cataloguecheck)
