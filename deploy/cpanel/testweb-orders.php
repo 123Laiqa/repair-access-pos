@@ -36,9 +36,13 @@ foreach ($lines as $line) {
         $p = collect(StorefrontCatalogue::items(false, $branch))->first(fn ($i) => $i['channel'] === 'repair' && !empty($i['services']));
         if (!$p) { echo " | no repair with a price to try\n"; continue; }
         $s = array_values($p['services'])[0];
+        $visit = null;
+        foreach (app(App\Services\RaWebsiteSettings::class)->visitTimes($shop, $branch, now('Europe/London')->format('Y-m-d'), 14)['days'] as $day => $times) if ($times) { $visit = $day.' '.$times[0]; break; }
+        if (!$visit) { echo " | no opening hours saved, so no visit times to try\n"; continue; }
+        echo " | first visit time $visit";
         $r = StorefrontRequests::submit(['key' => (string) Illuminate\Support\Str::uuid(), 'type' => 'repair', 'name' => 'Sample Check', 'email' => 'sample.check@example.com',
             'phone' => '07000 000000', 'notes' => '', 'terms' => true, 'method' => 'store', 'total' => (int) round($s[1] * 100), 'model' => $p['id'], 'service' => $s[0],
-            'visit' => now('Europe/London')->addDays(3)->format('Y-m-d').' 10:00', 'branch' => $branch]);
+            'visit' => $visit, 'branch' => $branch]);
         echo ' | sample booking works ('.($r['ref'] ? 'got a reference' : 'no reference').', '.$r['status'].')';
     } catch (Throwable $e) {
         echo ' | sample booking STOPPED: '.mb_substr($e instanceof Illuminate\Validation\ValidationException ? json_encode($e->errors()) : get_class($e).' '.$e->getMessage(), 0, 300);

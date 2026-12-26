@@ -130,12 +130,12 @@ final class StorefrontRequests
             $r=self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->lockForUpdate()->first();
             if (!$r || (int)$r->ra_branch_id !== $branch || !hash_equals($r->fingerprint,$fingerprint)) self::reject('Start a new request for these changed details.');
             if (!$new) return $r;
-            // An identical committed booking may be retrieved after its appointment time.
+            // An identical committed booking was returned above, even after its appointment time.
+            // A new visit must be a free time in this branch's own opening hours (same service as the picker).
+            $slot=null;
             if ($d['type']!=='buy' && !$post && !$repairMode && ($d['visit']??'')!=='walk-in') {
-                $visit=\DateTimeImmutable::createFromFormat('!Y-m-d H:i',$d['visit'],new \DateTimeZone('Europe/London'));
-                $now=now()->getTimestamp();
-                if (!$visit || $visit->format('Y-m-d H:i')!==$d['visit'] || $visit->getTimestamp()<=$now || $visit->getTimestamp()>$now+60*86400 || !preg_match('/^(09|1[0-6]):(00|30)$|^17:00$/',$visit->format('H:i')))
-                    self::reject('Select a future visit time within the next 60 days.');
+                DB::table('ra_shops')->where('id',$shop)->lockForUpdate()->first(['id']);
+                $slot=app(RaWebsiteSettings::class)->claimVisit($shop,$branch,(string)$d['visit']);
             }
             $recipientKey='storefront-receipts:'.hash('sha256',$d['email']);
             if (RateLimiter::tooManyAttempts($recipientKey,8)) self::reject('Too many requests for this email. Please contact the shop.');
@@ -212,7 +212,7 @@ final class StorefrontRequests
                 }
             }
             $catalog=$d['type']==='sell' ? null : collect(StorefrontCatalogue::items(false,$branch))->keyBy('id');
-            $details=['notes'=>$d['notes']??'','terms_accepted'=>true,'method'=>$d['method'],'items'=>[]];
+            $details=['notes'=>$d['notes']??'','terms_accepted'=>true,'policies'=>RaWebsiteSettings::policies($shop),'method'=>$d['method'],'items'=>[]];
             if ($delivery) $details+=['address'=>$address,'shipping_pence'=>$charge['customer'],'shop_shipping_pence'=>$charge['shop'],'shipping_fee_payer'=>$charge['payer'],'delivery_estimate'=>$policy['estimate'],'delivery_service'=>$policy['service'],'postage_product_id'=>$postageId];
             $total=0;
             if ($d['type']==='buy') {
@@ -263,7 +263,8 @@ final class StorefrontRequests
                     DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                         'reference'=>$reference,'customer_name'=>$r->customer_name,'customer_phone'=>$r->customer_phone,'customer_email'=>$r->customer_email,
                         'device_brand'=>$p['brand'],'device_model'=>$p['name'],'issue'=>$service[0].($addonText!==''?' | '.$addonText:'').' | '.$where.' | '.($details['notes']),
-                        'status'=>'pending','created_at'=>now(),'updated_at'=>now()]+$extra);
+                        'status'=>'pending','created_at'=>now(),'updated_at'=>now()]+$extra
+                        +($slot ? ['service_method'=>'in_store','appointment_at'=>$slot->format('Y-m-d H:i:s')] : []));
                 } else {
                     if ((isset($d['condition_id']) && (int)$d['condition_id']!==$p['conditionId'])
                         || (isset($d['offer_version']) && !hash_equals($p['offerVersion'],$d['offer_version']))) {

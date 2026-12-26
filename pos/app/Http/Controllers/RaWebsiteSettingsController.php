@@ -60,7 +60,7 @@ class RaWebsiteSettingsController extends Controller
     public function saveSite(Request $request)
     {
         $shopId = $this->owner($request);
-        $in = $request->only(['name', 'website_url', 'whatsapp_url', 'repair_time_minutes', 'warranty_text', 'review_banner_enabled', 'review_rating', 'review_count', 'review_url', 'social']);
+        $in = $request->only(['name', 'website_url', 'terms_url', 'privacy_url', 'whatsapp_url', 'repair_time_minutes', 'warranty_text', 'review_banner_enabled', 'review_rating', 'review_count', 'review_url', 'social']);
         if ($p = $this->storeImage($shopId, $request->file('logo'), 'logo', ['png', 'jpg', 'webp'], 1024)) $in['logo_path'] = $p;
         if ($p = $this->storeImage($shopId, $request->file('favicon'), 'favicon', ['png', 'ico'], 256)) $in['favicon_path'] = $p;
         if ($request->boolean('remove_logo')) $in['logo_path'] = null;

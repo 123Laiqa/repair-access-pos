@@ -28,6 +28,7 @@
 <div><label for="image">Branch photo (PNG/JPG/WebP, max 2 MB)</label><input type="file" id="image" name="image" accept="image/png,image/jpeg,image/webp"></div>
 </div>
 <h2 id="opening-hours" tabindex="-1">Opening hours</h2>
+<p>Customers can only book a website visit inside these hours.@if($branch && !$branch->hours_structured) <strong>No hours are saved yet, so your website offers no visit times.</strong>@endif</p>
 @if($branch && !$branch->hours_structured && $branch->opening_hours)<p class="notice">Current free-text hours: “{{ $branch->opening_hours }}”. Set the weekly hours below to replace them.</p>@endif
 <table><thead><tr><th>Day</th><th>Closed</th><th>Opens</th><th>Closes</th></tr></thead><tbody>
 @foreach($hours as $d=>$h)
