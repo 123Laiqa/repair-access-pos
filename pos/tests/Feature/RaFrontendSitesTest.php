@@ -258,4 +258,25 @@ class RaFrontendSitesTest extends TestCase
         $this->actingAs($admin)->post("/admin/frontend-sites/{$id}", ['action' => 'preview_off'])->assertRedirect();
         $this->assertFalse((bool) DB::table('ra_frontend_sites')->where('id', $id)->value('preview_only'));
     }
+
+    /** POS Shutdown, "pause new transactions", on the shop's own address. */
+    public function test_a_paused_shop_keeps_its_website_up_takes_no_orders_and_reopens_from_its_own_address(): void
+    {
+        config(['ra_privacy_lock.shutdown_shops' => 'all']);
+        DB::table('ra_frontend_sites')->update(['storefront_enabled' => true]);
+        RaFrontendSites::forgetInstalled();
+        $see = fn () => $this->withHeaders($this->signed('GET', '/'))->get(self::ORIGIN.'/')->assertOk();
+        $see()->assertDontSee('not taking new bookings');
+        $hash = fn (string $c) => hash_hmac('sha256', 'ra-shutdown|'.$c, (string) config('app.key'));
+        $other = DB::table('ra_shops')->insertGetId(['name' => 'Elsewhere', 'slug' => 'elsewhere', 'contact_email' => 'e@example.test', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        foreach ([$this->shop => 'ABCDEFGHJKMN', $other => 'NMKJHGFEDCBA'] as $id => $c) DB::table('ra_shop_locks')->insert(['ra_shop_id' => $id, 'active_shop_id' => $id, 'website_mode' => 'pause', 'passcode_hash' => $hash($c), 'locked_by' => 1, 'locked_at' => now()]);
+        $see()->assertSee('not taking new bookings');
+        $this->withHeaders($this->signed('POST', '/shop-request.php'))->postJson(self::ORIGIN.'/shop-request.php', ['type' => 'repair'])->assertStatus(503)->assertJson(['paused' => true]);
+        $this->withHeaders($this->signed('GET', '/reopen'))->get(self::ORIGIN.'/reopen')->assertOk()->assertSee('Reopen my POS');
+        $open = fn (string $c) => $this->withHeaders($this->signed('POST', '/reopen'))->post(self::ORIGIN.'/reopen', ['way' => 'passcode', 'passcode' => $c]);
+        $open('NMKJ-HGFE-DCBA')->assertSessionHasErrors('passcode');
+        $open('ABCD-EFGH-JKMN')->assertRedirect();
+        $this->assertSame([$other], DB::table('ra_shop_locks')->whereNotNull('active_shop_id')->pluck('ra_shop_id')->map(fn ($x) => (int) $x)->all());
+        $see()->assertDontSee('not taking new bookings');
+    }
 }

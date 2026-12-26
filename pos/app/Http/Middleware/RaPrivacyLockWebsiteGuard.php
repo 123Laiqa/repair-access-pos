@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\RaPrivacyLock;
+use App\Services\RaShutdown;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,8 +27,21 @@ class RaPrivacyLockWebsiteGuard
             if ($shop && ((Schema::hasTable('ra_shop_locks') && RaPrivacyLock::websiteOffline((int) $shop)) || \App\Services\RaWebsiteRenewal::websiteOffline((int) $shop))) {
                 return response()->json(['message' => 'Service unavailable.'], 503)->header('Cache-Control', 'no-store');
             }
+            if ($shop && !$request->isMethodSafe() && Schema::hasTable('ra_shop_locks') && RaPrivacyLock::websitePaused((int) $shop) && !self::accountRequest($request)) return self::paused();
         }
 
         return $next($request);
+    }
+
+    /** What a customer may still do on a paused website: sign in and out, look after their account, write to support. */
+    public static function accountRequest(Request $request): bool
+    {
+        return preg_match('~(^|/)account/(code|verify|logout|claim|settings|promo|support|support/[0-9]+/reply)$~D', $request->path()) === 1;
+    }
+
+    /** The website pages show "error"; the public API shows "message". */
+    public static function paused()
+    {
+        return response()->json(['error' => RaShutdown::PAUSED, 'message' => RaShutdown::PAUSED, 'paused' => true], 503)->header('Cache-Control', 'no-store');
     }
 }

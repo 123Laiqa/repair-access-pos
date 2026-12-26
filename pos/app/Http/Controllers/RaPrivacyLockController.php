@@ -24,6 +24,7 @@ class RaPrivacyLockController extends Controller
     public function show(Request $r, RaPrivacyLock $locks)
     {
         $u = $this->owner($r);
+        if (\App\Services\RaShutdown::for($u)) return redirect()->route('ra.shutdown');
         $shop = DB::table('ra_shops')->where('id', $u->ra_shop_id)->first(['id', 'name']);
 
         return view('ra.privacy-lock.owner', ['shop' => $shop, 'impact' => $locks->impact((int) $shop->id),
@@ -34,6 +35,7 @@ class RaPrivacyLockController extends Controller
     public function lock(Request $r, RaPrivacyLock $locks)
     {
         $u = $this->owner($r);
+        if (\App\Services\RaShutdown::for($u)) return redirect()->route('ra.shutdown');
         $d = $r->validate([
             'confirm_name' => 'required|string|max:190', 'password' => 'required|string|max:200', 'code' => 'required|string|max:20',
             'website_offline' => 'sometimes|boolean', 'reason' => 'nullable|string|max:500', 'understood' => 'accepted',
@@ -65,7 +67,7 @@ class RaPrivacyLockController extends Controller
         $locks->staff($r->user());
         $rows = DB::table('ra_shop_locks as l')->join('ra_shops as s', 's.id', '=', 'l.ra_shop_id')
             ->whereNotNull('l.active_shop_id')->orderBy('l.locked_at')
-            ->get(['l.id', 'l.status', 'l.locked_at', 'l.website_offline', 's.name as shop_name', 's.id as shop_id']);
+            ->get(['l.id', 'l.status', 'l.locked_at', 'l.website_offline', 'l.website_mode', 's.name as shop_name', 's.id as shop_id']);
         $recent = DB::table('ra_shop_locks as l')->join('ra_shops as s', 's.id', '=', 'l.ra_shop_id')
             ->whereNull('l.active_shop_id')->orderByDesc('l.restored_at')->limit(10)
             ->get(['l.id', 'l.locked_at', 'l.restored_at', 's.name as shop_name']);
