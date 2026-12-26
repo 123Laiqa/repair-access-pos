@@ -1842,3 +1842,4 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 
 - Follow-up: "Report something Eva said" under the chat (AI view and the corner chat) sends a report to our support inbox. Google Play asks for this where people chat with an AI. Rollback: revert its merge.
 - Before a public release: Google's Gemini terms allow only the paid plan for apps offered to people in the UK. Eva is on the free plan, for testing.
+- Phone app: the first call no longer ends by itself when the phone asks about the microphone (Android puts the app in the background for a moment). The build check now looks for this.
