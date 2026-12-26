@@ -42,9 +42,15 @@ def picture(name):
     open(f + '.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
     subprocess.run(['convert', f + '.png', '-resize', '330x', '-quality', '65', f + '.jpg'])
     print('PICTURE', name, base64.b64encode(open(f + '.jpg', 'rb').read()).decode(), flush=True)
+def open_address():
+    # A tap while the opening picture is still fading away is lost, so look whether it worked.
+    for i in range(4):
+        time.sleep(2); tap('different POS address', wait=5)
+        if find('https://pos', 6) is not None or len([n for n in nodes() if n.get('class') == 'android.widget.EditText']) == 3: return ok(f'other POS address opens (tap {i + 1})', True)
+    ok('other POS address opens', False)
 def sign_in(email):
     adb('shell', 'pm', 'clear', PKG); adb('shell', 'am', 'start', '-n', PKG + '/.MainActivity')
-    ok('sign-in screen', find('Welcome back', 60) is not None); tap('different POS address'); fill(0, POS); fill(1, email); fill(2, 'test-password-123456'); tap('^ ?Continue|Continue$')
+    ok('sign-in screen', find('Welcome back', 60) is not None); open_address(); fill(0, POS); fill(1, email); fill(2, 'test-password-123456'); tap('^ ?Continue|Continue$')
     ok('password accepted for ' + email, find('Enter your code') is not None)
     while time.time() % 30 > 18 or int(time.time()) // 30 == sign_in.used: time.sleep(1) # a code works once
     sign_in.used = int(time.time()) // 30; fill(0, code()); tap('^ ?Sign in *(Sign in)?$', last=True)
