@@ -451,3 +451,7 @@ if (config('ra_social_screens.watch_admin') || !in_array(trim((string) config('r
     $this->info(\App\Services\AgentPro\EvaReminders::run($this->option('count') || now()->minute % 5 === 0).' alert(s).');
 })->purpose('Tell people about due reminders and what is waiting');
 if (!in_array(trim((string) config('ra_eva_reminders.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-reminders')->everyMinute()->withoutOverlapping(10);
+
+// Super Admin's Clear test data: the copies kept for putting things back go when their time is over.
+\Illuminate\Support\Facades\Artisan::command('ra:cleared-test-data-tidy', fn () => $this->info(\App\Services\RaTestDataClear::tidy().' old copies removed.'))->purpose('Removes copies of cleared test data after their time');
+\Illuminate\Support\Facades\Schedule::command('ra:cleared-test-data-tidy')->dailyAt('03:41')->withoutOverlapping(30);

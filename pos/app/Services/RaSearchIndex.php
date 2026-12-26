@@ -60,6 +60,7 @@ final class RaSearchIndex
         'ra.admin.stock-preview' => ['Stock preview', ''],
         'ra.admin.financial_test' => ['Money test applications', 'financial'],
         'ra.admin.billing.offline' => ['Paid offline', 'bank transfer cash billing'],
+        'ra.admin.clear-test-data' => ['Clear test data', 'empty reset delete trial orders stock prices before delivery'],
         'ra.admin.billing.delivery' => ['Billing email delivery', 'invoices sent'],
         'ra.support_chat.index' => ['Website support chats', 'messages'],
         'ra.help.admin' => ['Help guides', 'articles write'],
@@ -409,6 +410,7 @@ final class RaSearchIndex
         return (bool) match ($route) {
             'ra.admin.ai-guide' => AgentPro\AiGuide::ready(),
             'ra.admin.platform-accounts' => RaPlatformAccounts::available(),
+            'ra.admin.clear-test-data' => RaTestDataClear::enabled(),
             'ra.admin.billing.delivery' => RaShopDelivery::adminVisible(),
             'ra.admin.browser_assist' => RaBrowserAssist::available(),
             'ra.admin.customer_app' => RaCustomerMarket::enabled(),

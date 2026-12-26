@@ -1733,3 +1733,13 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - A shop made before the switch has no code yet: the page asks the owner to get one before it lets them shut down. A used code is replaced the same way.
 - Tests: `RaShutdownTest` (14). No migration. A code emailed by the earlier version still opens the lock it was made for.
 - Rollback: revert the merge; `RA_SHUTDOWN_SHOPS=0` hides the button.
+
+## 26 Dec 2026: Clear test data in Super Admin (off until switched on), and the staff app's location permission
+
+- **What**: Super Admin > Clear test data. One shop at a time: "Just the orders", or "Orders, all the stock and prices"; chats are a separate tick. Nothing is cleared until the shop's name is typed and the button pressed.
+- **Clears / keeps**: the exact tables are in `pos/config/ra_clear_test_data.php`. Customers, staff, branches, settings, website content, suppliers, expenses, brands and models, and the plan always stay. A test fails when a new table points at a cleared one and isn't listed.
+- **Undo**: every row is first copied to an encrypted file, kept 30 days, and one button puts all of it back or nothing. Seller ID photos go for good the next day, by the existing tidy-up.
+- **Refused**: a shop marked delivered, one with a real card payment, or one with a card payment in progress.
+- **Tests**: `RaTestDataClearTest` (6) fills every listed table for two shops, clears one and puts it back identical; run on SQLite and MariaDB. Browser: 1366 and 390 px. **Not run on any real shop.**
+- **Switch**: `RA_CLEAR_TEST_DATA`. **Rollback**: switch off; migration `2026_12_26_210000` is additive.
+- **Staff app**: Google Play refused the file for a location permission declared twice; `mobile/staff/plugins/one-location-permission.js` keeps one.
