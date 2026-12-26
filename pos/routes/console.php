@@ -450,6 +450,10 @@ if (config('ra_social_screens.watch_admin') || !in_array(trim((string) config('r
 \Illuminate\Support\Facades\Artisan::command('ra:eva-reminders {--count}', function () {
     $this->info(\App\Services\AgentPro\EvaReminders::run($this->option('count') || now()->minute % 5 === 0).' alert(s).');
 })->purpose('Tell people about due reminders and what is waiting');
+\Illuminate\Support\Facades\Artisan::command('ra:eva-folders', function () {
+    $this->info(\App\Services\AgentPro\EvaShopNotes::copy().' folder(s) saved.');
+})->purpose("Copy what Eva learned in each shop to that shop's own hosting");
+if (!in_array(trim((string) config('ra_eva_shop_notes.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-folders')->everyTenMinutes()->withoutOverlapping(30);
 if (!in_array(trim((string) config('ra_eva_reminders.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-reminders')->everyMinute()->withoutOverlapping(10);
 
 // Super Admin's Clear test data: the copies kept for putting things back go when their time is over.

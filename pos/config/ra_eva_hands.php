@@ -7,7 +7,7 @@ return [
     // Saves that go ahead without a tap: checks, previews, unfinished sales, timers and marking things as read.
     // Everything that is not listed here or under 'spoken' or 'everyday' waits for the person's tap on Yes, including anything new.
     'routine' => [
-        '/pos/eva/(alerts|reminders)', // the person's own reminders and alert switches
+        '/pos/eva/(alerts|reminders|remembers)', // the person's own reminders and alert switches, and what she remembers for the shop
         '/pos/checkout/(amount-due|imei-check|drafts)',
         '/pos/.*/(preview|columns)', '/pos/stock/add/check', '/pos/parcel2go/quote', '/pos/price-lists/quote',
         '/pos/repair-calculator', '/pos/repair-tools/[0-9]+/(timer|comments)',
@@ -42,7 +42,7 @@ return [
         '/pos/staff/[^/]+/(reset-two-step|permanent)', '/pos/staff/rules/two-step', '/pos/customers/[^/]+/erase', '/pos/customer-service-access/.*',
         '/pos/settings/plan/.*', '/pos/subscriptions/.*', '/pos/billing/.*', '/pos/wallet/.*', '/pos/support-access/.*',
         '/pos/settings/(stripe|paypal|pay-later/.*|card-terminals.*)', '/pos/stripe-settings/.*', '/pos/integrations/.*',
-        '/pos/logins/.*', '/pos/(shutdown|settings/privacy-lock)(/.*)?', '/reopen', '/pos/browser-assist.*', '/pos/live-help.*', '/pos/(update|move|migration)(/.*)?', '/pos/eva(/(?!alerts$|reminders$).*)?', '/pos/agent/.*', '/pos/bought-devices/.*', '/pos/seller-photo/.*',
+        '/pos/logins/.*', '/pos/(shutdown|settings/privacy-lock)(/.*)?', '/reopen', '/pos/browser-assist.*', '/pos/live-help.*', '/pos/(update|move|migration)(/.*)?', '/pos/eva(/(?!alerts$|reminders$|remembers$).*)?', '/pos/agent/.*', '/pos/bought-devices/.*', '/pos/seller-photo/.*',
         // Old dashboard: these message every app user, turn someone away or can't be undone. Editing (with an id) needs the tap only.
         '/pos/app-management/spt/do/((brand|device|model|product|category)-delete/.*|product-save|broadcast|reorder|customer-status/.*|device-reject/.*)',
         '/pos/app-management/spt/(copy-to-pos|sync|website)/.*',

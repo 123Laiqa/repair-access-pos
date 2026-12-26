@@ -63,7 +63,7 @@ final class EvaLessons
     }
 
     /** Lessons go to Google with every call, so nothing private may get in. */
-    private static function clean(string $text): string
+    public static function clean(string $text): string
     {
         $text = trim((string) preg_replace('/[^\P{C}\n]+/u', '', str_replace(["\r\n", "\r"], "\n", $text)));
         $bad = $text === '' ? 'Write the lesson first.' : (mb_strlen($text) > self::MOST ? 'That is too long for one lesson. Keep it under '.number_format(self::MOST).' letters, or split it.' : null);

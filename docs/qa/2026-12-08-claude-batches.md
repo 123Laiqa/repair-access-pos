@@ -1774,3 +1774,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Fix: shrinking off for every phone app build. Start picture: `expo-splash-screen` was missing, so Android showed the template's placeholder; it now shows the RA mark.
 - `tools/app-check/opens.sh` and the `opens` job open the exact Play file on Android 11, 14 and 16. The send job needs them to pass for the staff app.
 - The Play file also carries x86_64, only so emulated phones can open it. Build 30: opened on Android 11, 14 and 16 (twice each). On Android 13 it signed in against a practice POS with made-up shops: parts dashboard with Orders, Approvals, Prices and Menu; an ordinary shop with Home, Repairs and Stock; no crash, no app errors. Not tried on a real phone.
+
+## 26 Dec 2026: what Eva learns in one shop, kept in that shop's own hosting
+
+- Owner or manager says "remember…" in a call, or types it on Account > What Eva remembers. Only calls in that shop hear it (`ra_eva_shop_notes`, max 60). Phone numbers, emails, card numbers, keys and passwords with digits are refused; a person's name can't be detected, so the page and her guide ask to leave names out.
+- `ra:eva-folders` (every ten minutes) copies the shop's own training and notes to `repair-agent-eva/<shop>` in the home of the one hosting account that holds the shop's web address, beside its website folders. Never our own accounts; not when addresses sit in two accounts. The POS uses its own copy, so calls don't depend on the hosting.
+- Tests: `RaEvaShopNotesTest` 6 on SQLite (first 5 also on MariaDB). Browser with a pretend voice at 1366 and 390 px. Not tried on a real call.
+- Switch: `RA_EVA_SHOP_NOTES_SHOPS`, off by default. Rollback: set it to 0; notes and files stay.

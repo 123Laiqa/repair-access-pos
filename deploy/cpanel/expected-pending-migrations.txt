@@ -110,3 +110,4 @@
 2026_12_26_190000_create_ra_social_screens
 2026_12_26_200000_create_ra_eva_reminders
 2026_12_26_210000_create_ra_test_data_clears
+2026_12_26_220000_create_ra_eva_shop_notes
