@@ -1781,3 +1781,9 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - `ra:eva-folders` (every ten minutes) copies the shop's own training and notes to `repair-agent-eva/<shop>` in the home of the one hosting account that holds the shop's web address, beside its website folders. Never our own accounts; not when addresses sit in two accounts. The POS uses its own copy, so calls don't depend on the hosting.
 - Tests: `RaEvaShopNotesTest` 6 on SQLite (first 5 also on MariaDB). Browser with a pretend voice at 1366 and 390 px. Not tried on a real call.
 - Switch: `RA_EVA_SHOP_NOTES_SHOPS`, off by default. Rollback: set it to 0; notes and files stay.
+
+## 26 Dec 2026: Eva looks things up on the web in a call
+
+- Google's own search tool in the voice call (free on the free plan; charged after 5,000 a month on a paid plan). The website links and Google's search buttons show under her answer, as Google's terms ask; nothing is kept on the server. She must not search for a person or their details, and a web page can't make her save anything: the usual yes or tap still stands.
+- Only where she can work the POS (the chat that can show the links). Switch `RA_EVA_WEB_SHOPS`, off by default. Rollback: set it to 0.
+- `RaEvaWebTest`; browser with a pretend voice at 1366 and 390 px, including a harmful snippet. Four real questions added to `evatest`.

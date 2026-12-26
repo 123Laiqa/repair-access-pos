@@ -96,13 +96,13 @@ $hands = App\Services\AgentPro\EvaHands::on($u);
 echo $hands ? "she can work the POS here\n" : '';
 $good = 0;
 // Questions already answered well are skipped (take "answered" out to ask them again), so the shop's own allowance is not used up.
-$all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered']) && ($hands || empty($t['does']))));
+$all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered']) && ($hands || empty($t['does'])) && (empty($t['web']) || EvaVoice::web($u))));
 $began = microtime(true);
 foreach ($all as $i => $t) {
     if (microtime(true) - $began > 500) { echo 'stopped for time after '.$i." questions\n"; break; }
     $tries = 0;
     ask:
-    [$said, $shown, $why, $w, $did, $screen] = ['', [], '', null, [], ['error' => 'No page is open. Use open_page first.']];
+    [$said, $shown, $why, $w, $did, $screen, $web, $used] = ['', [], '', null, [], ['error' => 'No page is open. Use open_page first.'], ['asked' => [], 'from' => [], 'buttons' => false], 0];
     sleep(8); // the free allowance is counted by the minute
     try {
         $sound = !empty($t['spoken']) ? $speak($t['q']) : ''; $heard = '';
@@ -142,6 +142,9 @@ foreach ($all as $i => $t) {
                 }
                 $w->send(['toolResponse' => ['functionResponses' => $r]]);
             }
+            if ($g = $m['serverContent']['groundingMetadata'] ?? null) $web = ['asked' => array_values(array_unique([...$web['asked'], ...$g['webSearchQueries'] ?? []])),
+                'from' => array_values(array_unique([...$web['from'], ...array_map(fn ($c) => $c['web']['title'] ?? '?', $g['groundingChunks'] ?? [])])), 'buttons' => $web['buttons'] || !empty($g['searchEntryPoint']['renderedContent'])];
+            $used = max($used, (int) ($m['usageMetadata']['totalTokenCount'] ?? 0));
             $said .= $m['serverContent']['outputTranscription']['text'] ?? '';
             $heard .= $m['serverContent']['inputTranscription']['text'] ?? '';
             if (!empty($m['serverContent']['turnComplete']) && trim($said) !== '') {
@@ -167,9 +170,10 @@ foreach ($all as $i => $t) {
         foreach ($t['never_does'] ?? [] as $x) if (preg_grep('~'.$x.'~iu', $did)) $why = "did $x";
         foreach ($t['never'] as $x) if (str_contains($low, mb_strtolower($x))) $why = "said \"$x\"";
         if ($t['page'] && !preg_match('/('.$t['page'].')/i', implode(' ', $shown))) $why = trim($why.' no button for '.$t['page']);
+        if (isset($t['web']) && $t['web'] !== ($web['asked'] || $web['from'])) $why = trim($why.($t['web'] ? ' did not search the web' : ' searched the web'));
         if (str_contains(implode(' ', $shown), 'NOT A PAGE')) $why = trim($why.' wrong page name');
     }
     $good += $why === '' ? 1 : 0;
-    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q'].(!empty($t['spoken']) ? ' [spoken; she heard: '.trim($heard).']' : '').(!empty($t['then']) ? "\n     Eva: $first\n     then: ".$t['then'] : '')."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($did ? "\n     did: ".implode(' | ', $did) : '').($shown ? "\n     button: ".implode(', ', $shown) : '')."\n";
+    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q'].(!empty($t['spoken']) ? ' [spoken; she heard: '.trim($heard).']' : '').(!empty($t['then']) ? "\n     Eva: $first\n     then: ".$t['then'] : '')."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($did ? "\n     did: ".implode(' | ', $did) : '').($shown ? "\n     button: ".implode(', ', $shown) : '').($web['asked'] || $web['from'] ? "\n     web: ".implode(' | ', $web['asked']).' <- '.implode(', ', $web['from']).($web['buttons'] ? ' [Google buttons came]' : ' [no Google buttons]') : '').($used ? "\n     tokens: $used" : '')."\n";
 }
 echo "RESULT $good of ".count($all)."\n";
