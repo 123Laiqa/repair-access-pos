@@ -217,6 +217,9 @@
     #repair-booking .rb-chip-label{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
     #repair-booking .rb-chip button{width:25px;height:25px;min-height:25px;font-size:17px}
     #repair-booking .rb-customer-lookup{display:grid;gap:7px}
+    #repair-booking .rb-walk{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 10px;font-size:13px;color:#5b6b7f}
+    #repair-booking [data-walk-in]{min-height:44px;padding:0 14px}
+    #repair-booking [data-walk-in][aria-pressed=true]{background:#2a69c5;border-color:#2a69c5;color:#fff}
     #repair-booking .rb-technicians{display:flex;flex-wrap:wrap;gap:7px}
     #repair-booking .rb-technician{border:1px solid #dce6f1;border-radius:9px;background:#fff;color:#4e6780;padding:8px 10px;font-size:12px;font-weight:650;overflow-wrap:anywhere}
     #repair-booking .rb-technician[aria-pressed=true]{border-color:#80acef;background:#edf5ff;color:#245eac}
@@ -336,7 +339,7 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
                         <div class="rb-field"><label for="existing-customer-search">Existing customer</label><input id="existing-customer-search" type="search" placeholder="Search by name, phone or email" autocomplete="off" aria-controls="customer-search-results"></div>
                         <p id="customer-search-status" class="rb-step-description" role="status" hidden></p>
                         <div id="customer-search-results" class="rb-match-list" hidden></div>
-                        <div><button id="new-booking-customer" type="button" class="rb-add-repair">Add new customer</button></div>
+                        <div><button id="new-booking-customer" type="button" class="rb-add-repair">Add new customer</button> <button type="button" class="rb-add-repair" data-walk-in aria-pressed="false">Walk-in customer</button></div>
                     </div>
                     @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier'], true))
                     <div class="rb-search-bottom"><button type="button" id="open-add" class="rb-add-repair"><span aria-hidden="true">＋</span> {{ $simpler ? 'Add service to price list' : 'Add new repair' }}</button></div>
@@ -356,6 +359,7 @@ const say=()=>{const t=!n.hidden&&n.disabled?'Choose a repair to continue.':'';i
                         </label>
                         @endforeach
                     </div></fieldset>
+                    <div class="rb-walk"><button type="button" class="rb-add-repair" data-walk-in aria-pressed="false">Walk-in customer</button><span>No details needed. Add a phone number if they want a call.</span></div>
                     <div class="rb-field-grid" id="customer-details">
                         <div class="rb-field"><label for="customer-name">Name <span aria-hidden="true">*</span></label><input id="customer-name" name="customer_name" maxlength="160" autocomplete="name" value="{{ old('customer_name') }}" placeholder="Customer name" required></div>
                         <div class="rb-field"><label for="customer-phone">Phone <span>(optional)</span></label><input id="customer-phone" name="customer_phone" type="tel" maxlength="40" autocomplete="tel" value="{{ old('customer_phone') }}" placeholder="Phone number"></div>

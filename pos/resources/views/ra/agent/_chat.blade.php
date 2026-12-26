@@ -23,7 +23,7 @@
 <textarea rows="1" maxlength="2000" aria-label="Message to Repair Agent" placeholder="Type what you need"></textarea><button type="submit" class="rc-send" disabled>Send</button></div></form>
 <button type="button" class="rc-mic" hidden>@include('ra.agent._icon', ['n' => 'mic'])<span><b>Hold to talk</b><small class="rc-pmins"></small></span></button>
 <button type="button" class="rc-call" hidden>@include('ra.agent._icon', ['n' => 'call'])<span><b>Call Eva</b><small class="rc-mins"></small></span></button></div>
-<p class="rc-note rc-voice"><span class="rc-short">Your voice goes to Google while you talk.</span> The words are not saved. Please use made-up examples, not real customer details. @if(\App\Services\AgentPro\EvaHands::on($raMe)) Eva is told page and button names, and the model and repair names on your price sheets, not the rest of your records. @endif</p>
+<p class="rc-note rc-voice"><span class="rc-short">Your voice goes to Google while you talk.</span> The words are not saved. Please use made-up examples, not real customer details. @if(\App\Services\AgentPro\EvaHands::on($raMe)) Eva is told page and button names, and your selling prices with the model, repair or product they are for, not the rest of your records. @endif</p>
 </div></section>
 <script type="application/json" id="ra-chat-boot">{!! json_encode($raBoot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) !!}</script>
 @if(\App\Services\AgentPro\EvaHands::on($raMe)) <script src="{{ $raV('js/ra-eva-hands.js') }}" defer></script> @endif <script src="{{ $raV('js/ra-eva.js') }}" defer></script><script src="{{ $raV('js/ra-agent.js') }}" defer></script>

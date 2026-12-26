@@ -386,7 +386,7 @@
     }
     function updateReview() {
         $('review-branch').textContent = currentBranch()?.dataset.branchName || 'Choose a branch';
-        $('review-customer').textContent = $('customer-name').value.trim() || 'Customer details needed';
+        $('review-customer').textContent = $('customer-name').value.trim() || (walkIn ? 'Walk-in customer' : 'Customer details needed');
         $('mail-options').hidden = !$('customer-email').value.trim();
     }
     function updateControls() {
@@ -459,7 +459,7 @@
         if (step === 1 && !state.selected.length) errors.services = [sheet ? 'Pick a repair first.' : 'Add at least one repair to continue.'];
         if (step === 2) {
             if (!currentBranch()) errors.branch_id = ['Choose a branch.'];
-            if (!$('customer-name').value.trim() && !$('customer-id').value) errors.customer_name = ['Choose an existing customer or enter a customer name.'];
+            if (!walkIn && !$('customer-name').value.trim() && !$('customer-id').value) errors.customer_name = ['Choose an existing customer, enter a name, or press Walk-in customer.'];
             const email = $('customer-email');
             if (email.value && !email.validity.valid) errors.customer_email = ['Enter a valid email address.'];
             if ($('booking-status-email').checked && !email.value.trim()) errors.customer_email = ['Add an email address for repair status updates.'];
@@ -482,6 +482,26 @@
         clearErrors();
         setStep(step);
     }
+    // A customer who gives no details. Typing a name or picking someone turns it off again.
+    let walkIn = false;
+    function setWalkIn(on) {
+        walkIn = on;
+        form.querySelectorAll('[data-walk-in]').forEach(button => button.setAttribute('aria-pressed', String(on)));
+        $('customer-name').required = !on;
+        $('customer-name').placeholder = on ? 'Walk-in customer' : namePlaceholder;
+        updateReview();
+    }
+    const namePlaceholder = $('customer-name').placeholder;
+    form.querySelectorAll('[data-walk-in]').forEach(button => button.addEventListener('click', () => {
+        const on = !walkIn;
+        clearSelectedCustomer();
+        customerSearch.value = '';
+        resetCustomerSearch();
+        clearErrors();
+        setWalkIn(on);
+        if (on && !sheet && state.selected.length) goToStep(2);
+        announce(on ? 'Walk-in customer. No details needed.' : 'Walk-in customer turned off.');
+    }));
     function clearCustomerMatch() {
         $('customer-id').value = '';
         state.customerMatches = [];
@@ -505,6 +525,7 @@
             const selected = element('span', '', 'Choose');
             button.append(info, selected);
             button.addEventListener('click', () => {
+                setWalkIn(false);
                 $('customer-id').value = String(customer.id);
                 $('customer-name').value = customer.name || '';
                 $('customer-phone').value = customer.phone || '';
@@ -561,6 +582,7 @@
                 details.append(element('strong', '', customer.name), element('small', '', [customer.phone, customer.email].filter(Boolean).join(' · ')));
                 option.append(details, element('span', '', 'Select'));
                 option.addEventListener('click', () => {
+                    setWalkIn(false);
                     clearCustomerMatch();
                     $('customer-id').value = String(customer.id);
                     $('customer-name').value = customer.name || '';
@@ -612,6 +634,7 @@
         }
     });
     $('new-booking-customer').addEventListener('click', () => {
+        setWalkIn(false);
         clearSelectedCustomer();
         customerSearch.value = '';
         resetCustomerSearch();
@@ -624,6 +647,7 @@
             services:state.selected.map(item => ({service_id:item.id, repair_price:item.repair_price.trim()})),
             branch_id:currentBranch()?.value || '',
             customer_id:$('customer-id').value || null,
+            ...(walkIn ? {walk_in:true} : {}),
             customer_name:$('customer-name').value.trim(),
             customer_phone:$('customer-phone').value.trim(),
             customer_email:$('customer-email').value.trim(),
@@ -807,6 +831,7 @@
     }));
     $('repair-mode').addEventListener('change', () => { renderTotals(); clearErrors(); });
     ['customer-name', 'customer-phone', 'customer-email'].forEach(id => $(id).addEventListener('input', () => {
+        if (walkIn && $('customer-name').value.trim()) setWalkIn(false);
         clearCustomerMatch();
         customerSearch.value = '';
         $(id).removeAttribute('aria-invalid');

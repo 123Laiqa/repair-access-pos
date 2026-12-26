@@ -5,7 +5,7 @@ return [
     'shops' => (string) env('RA_EVA_HANDS_SHOPS', ''),
 
     // Saves that go ahead without a tap: checks, previews, unfinished sales, timers and marking things as read.
-    // Everything that is not listed here waits for the person's tap on Yes, including anything new.
+    // Everything that is not listed here or under 'spoken' waits for the person's tap on Yes, including anything new.
     'routine' => [
         '/pos/checkout/(amount-due|imei-check|drafts)',
         '/pos/.*/(preview|columns)', '/pos/stock/add/check', '/pos/parcel2go/quote', '/pos/price-lists/quote',
@@ -14,6 +14,15 @@ return [
         '/pos/grids/repairs/cell', '/pos/grids/devices/(price|cell)', '/pos/grids/accessories/price', '/pos/price-grid/cell', '/pos/prices/[a-z0-9]+/cell',
         '/pos/notifications/read-all', '/pos/repair-notifications/[^/]+/read', '/pos/customer-complaint-notifications/read',
         '/pos/reports/view/[^/]+/star', '/pos/dashboard/layout',
+    ],
+
+    // Prices and products: she says what will be saved, and the person's spoken go-ahead is enough (owner, 26 Dec 2026). One go-ahead covers the
+    // whole job. Deleting never counts, and neither does an old dashboard App price, which tells every app user: those keep the tap.
+    'spoken' => [
+        '/pos/prices/[a-z0-9]+/(live|fill|column)', '/pos/prices/accessories/item/[0-9]+',
+        '/pos/grids/(repairs|devices)/fill', '/pos/price-grid/(fill|product)', '/pos/repair-prices', '/pos/price-lists/[0-9]+/items',
+        '/pos/products(/[0-9]+)?', '/pos/catalog/products(/[0-9]+)?', '/pos/catalog-manager/(buy|sell)(/[0-9]+)?', '/pos/catalog-manager/accessories/manage(/[0-9]+)?',
+        '/pos/app-management/spt/do/(product-edit|price-set)/[^/]+',
     ],
 
     // Never pressed by Eva, even with a tap: sign-in, staff security, what the shop pays us, and keys to other services.

@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Schema;
 class RaSptWebsite
 {
     public const DESIGNS = [
+        'partscounter' => ['name' => 'Parts Counter', 'host' => 'testweb.sptmanchester.co.uk'],
         'mobilefun' => ['name' => 'Gadget Hub', 'host' => 'testweb2.sptmanchester.co.uk'],
         'sentrix' => ['name' => 'Wholesale Pro', 'host' => 'testweb3.sptmanchester.co.uk'],
         'surgery' => ['name' => 'Repair Lab', 'host' => 'testweb4.sptmanchester.co.uk'],
@@ -27,7 +28,6 @@ class RaSptWebsite
     public const SECTIONS = ['parts' => 'Parts', 'accessories' => 'Accessories', 'phones' => 'Phones'];
     /** A request the site has not picked up in this time lapses: the owner asks again. */
     public const REQUEST_MINUTES = 30;
-    public const CONFIRM_TEXT = 'sptmanchester.co.uk';
 
     public static function available(): bool
     {
@@ -66,11 +66,11 @@ class RaSptWebsite
         $this->audit($shop, $userId, 'spt.website-sections', $sections);
     }
 
-    /** Owner confirmed twice: record the request, then nudge the site to pick it up now. */
+    /** Owner confirmed (a pop-up on the test website, then a yes here): record the request, then nudge the site to pick it up now. */
     public function request(int $shop, int $userId, string $action, ?string $design): array
     {
         if (!self::switchEnabled()) return [false, 'Switching the live website is turned off for now.'];
-        if ($action === 'switch' && !isset(self::DESIGNS[$design])) return [false, 'Choose one of the five designs.'];
+        if ($action === 'switch' && !isset(self::DESIGNS[$design])) return [false, 'Choose one of the designs.'];
         $ticket = bin2hex(random_bytes(16));
         $this->upsert($shop, ['request_action' => $action, 'request_design' => $action === 'switch' ? $design : null, 'request_ticket' => $ticket,
             'requested_by' => $userId, 'requested_at' => now()]);
