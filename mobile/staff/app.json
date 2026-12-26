@@ -39,6 +39,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/one-location-permission",
       "expo-secure-store",
       [
         "expo-camera",
