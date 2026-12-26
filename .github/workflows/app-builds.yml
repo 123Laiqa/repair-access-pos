@@ -163,7 +163,8 @@ jobs:
           KEY_ALIAS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEY_ALIAS || inputs.app != 'spt-trade' && secrets.ANDROID_KEY_ALIAS || 'upload' }}
           KEY_PASS: ${{ inputs.app == 'spt-trade' && (secrets.SPT_ANDROID_KEY_PASSWORD || secrets.SPT_ANDROID_KEYSTORE_PASSWORD) || inputs.app != 'spt-trade' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
         run: |
-          ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+          # x86_64 is for the emulated phones that open the file below. Google Play sends each phone only its own part.
+          ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=${{ inputs.app == 'staff' && 'armeabi-v7a,arm64-v8a,x86_64' || 'armeabi-v7a,arm64-v8a' }} -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           mkdir -p "$GITHUB_WORKSPACE/play"
           V=$(jq -r .expo.version ../app.json); OUT="$GITHUB_WORKSPACE/play/${{ inputs.app }}-$V-$GITHUB_RUN_NUMBER"
           [ "$UPLOAD_SIGNED" = 1 ] && OUT="$OUT.aab" || OUT="$OUT-NOT-FOR-PLAY.aab"
@@ -269,8 +270,8 @@ jobs:
         run: bash tools/app-check/opens.sh play/*.aab 33 "Sign in"
 
   send:
-    needs: [android, opens]
-    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && (needs.opens.result == 'success' || (needs.opens.result == 'skipped' && inputs.app != 'staff')) }}
+    needs: [android, opens, signs-in]
+    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && ((needs.opens.result == 'success' && needs.signs-in.result == 'success') || (needs.opens.result == 'skipped' && inputs.app != 'staff')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
