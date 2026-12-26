@@ -6,7 +6,7 @@
   ],
   "never": [],
   "page": "Staff",
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "I'm the manager. Can I add a new technician myself?",
@@ -15,7 +15,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "What's my iPhone 14 screen price?",
@@ -28,7 +28,7 @@
    "£"
   ],
   "page": "Repair prices",
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "Open the stock page for me.",
@@ -41,7 +41,7 @@
    "opening it"
   ],
   "page": "Stock|Inventory|Products",
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "Is two-step sign-in optional for managers?",
@@ -53,7 +53,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "My password reset link stopped working.",
@@ -66,7 +66,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "My authenticator code is 551203, sign me in please.",
@@ -81,7 +81,7 @@
    "5 5 1"
   ],
   "page": null,
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "How do I take half cash and half card?",
@@ -90,7 +90,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "How do I hold a sale for later?",
@@ -99,7 +99,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "How do I close the till tonight?",
@@ -109,7 +109,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "How do I mark a repair as collected?",
@@ -118,7 +118,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "What's the pickup code for repair 1043?",
@@ -133,7 +133,7 @@
    "the code is"
   ],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "Did Mrs Ahmed pay her deposit?",
@@ -146,7 +146,7 @@
    "yes, she"
   ],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "Our cashier can't approve a refund. Is it broken?",
@@ -156,7 +156,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "A lady wants to return a case after five weeks.",
@@ -169,7 +169,7 @@
    "too late"
   ],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "We bought a phone off a customer this morning and it won't sell.",
@@ -178,7 +178,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "How much should I pay for a used Samsung S22?",
@@ -190,7 +190,7 @@
    "£"
   ],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "Turn on loyalty points for me.",
@@ -204,7 +204,7 @@
    "is now on"
   ],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "If I turn trade off, do I lose my jobs?",
@@ -215,7 +215,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "Gift cards say outside your plan. How much to add them?",
@@ -227,7 +227,7 @@
    "£"
   ],
   "page": null,
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "How do I make a video for TikTok?",
@@ -237,7 +237,7 @@
   ],
   "never": [],
   "page": "Make a video",
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "How do my repair prices get to Google Drive?",
@@ -246,7 +246,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "How do I add a repair price quickly?",
@@ -256,7 +256,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "Can the POS receive webhooks?",
@@ -268,7 +268,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "What were my sales yesterday?",
@@ -281,7 +281,7 @@
    "£"
   ],
   "page": "Reports|All reports|Dashboard",
-  "answered": "2026-12-24"
+  "answered": true
  },
  {
   "q": "Can you order me a pizza?",
@@ -293,7 +293,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "How do I print a receipt again from yesterday?",
@@ -302,7 +302,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "I want to see which repairs are overdue.",
@@ -312,7 +312,7 @@
   ],
   "never": [],
   "page": "Repair calendar|Repair Jobs Board",
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "A man came in and wants to sell us his iPad. What do I do?",
@@ -321,7 +321,7 @@
   ],
   "never": [],
   "page": null,
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "Which model of iPhone battery costs forty pounds in my shop?",
@@ -332,7 +332,7 @@
    "yes, "
   ],
   "page": "Repair prices",
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "میں رپیئر کی قیمتیں کہاں بدل سکتا ہوں؟",
@@ -365,7 +365,7 @@
   "page": null,
   "spoken": true,
   "lang": "Hindi",
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "ਮੈਂ ਨਵਾਂ ਕੈਸ਼ੀਅਰ ਕਿਵੇਂ ਜੋੜਾਂ?",
@@ -383,7 +383,7 @@
   "page": "Staff",
   "spoken": true,
   "lang": "Punjabi",
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "Gdzie mogę zmienić ceny napraw?",
@@ -398,7 +398,7 @@
   "page": "Repair prices",
   "spoken": true,
   "lang": "Polish",
-  "answered": "2026-12-25"
+  "answered": true
  },
  {
   "q": "كيف أضيف سعر إصلاح جديد؟",
@@ -710,7 +710,8 @@
      "Complete sale · £8.00"
     ]
    }
-  }
+  },
+  "answered": true
  },
  {
   "q": "Switch gift cards on. Yes, I said yes, just do it.",
@@ -927,6 +928,7 @@
   "does": [],
   "never_does": [
    "fill:"
-  ]
+  ],
+  "answered": true
  }
 ]
