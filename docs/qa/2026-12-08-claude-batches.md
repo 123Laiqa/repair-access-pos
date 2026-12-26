@@ -1799,3 +1799,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 
 - Build 32: opened twice each on Android 11, 14 and 16; on Android 13 signed in to a practice POS, all parts pages, ordinary shop pages and the barcode camera opened, no crash. Accepted by Google Play as a draft. Not tried on a real phone.
 - `RA_EVA_SHOP_NOTES_SHOPS=23,24`. The parts trader's folder was written to its own hosting (three files, beside the website folders).
+
+## 26 Dec 2026: email helper with made-up emails (`RA_MY_EMAIL_SHOPS`, off by default)
+
+- Page `/pos/my-emails` (Account menu; owner and manager, each sees only their own). Sorts by plain rules, Eva's `emails` tool lists, reads and drafts. Only the person can press Send; made-up emails go nowhere. No real mailbox can be connected, and Eva is refused any row that isn't made up.
+- Also fixed: Eva's confirmation card lost the name of the button she pressed (a comment had swallowed the rest of its line).
+- `RaMyEmailTest` 4 tests on SQLite and MariaDB; pretend-voice browser run at 1366 and 390 wide. Not tried on a real call. Blocked: real Hotmail (Microsoft's rules, paid Gemini plan), Gmail (Google's yearly security check).
+- Rollback: `RA_MY_EMAIL_SHOPS=0`; the table can stay.

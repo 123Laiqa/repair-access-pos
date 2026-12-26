@@ -261,7 +261,7 @@ final class EvaVoice
     {
         // Saved website sign-ins (owner, 26 Dec 2026): she finds one and reads it out, never the password.
         $logins = \App\Services\Logins\Logins::for($u) ? "\n\n# Saved logins\nThe Logins page keeps the person's website sign-ins. Asked for one, such as their Spotify account: open Logins, put its name in the Search box, then say the website and the username or email you are given. You never see a password. To see it, the person presses View password and uses their fingerprint, face or screen lock. If they start to say a password aloud, stop them kindly: they type it themselves." : '';
-        return $logins.(EvaReminders::on($u) ? EvaReminders::note($u) : '').(self::oldDashboard($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/old-dashboard.md'))) : '').(EvaShopNotes::on($u) ? EvaShopNotes::guide($u) : '').(self::web($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/web.md'))) : '');
+        return $logins.(EvaReminders::on($u) ? EvaReminders::note($u) : '').(self::oldDashboard($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/old-dashboard.md'))) : '').(EvaShopNotes::on($u) ? EvaShopNotes::guide($u) : '').(self::web($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/web.md'))) : '').(\App\Services\MyEmail\MyEmail::forEva($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/emails.md'))) : '');
     }
 
     public static function setup(object $u, string $model, string $mode): array
@@ -275,7 +275,7 @@ final class EvaVoice
         }
         return self::voice($model, $mode, ($hands ? 'You work the POS for the person with your tools. You can see the prices your tools give you, but not the rest of the shop\'s records.' : "You cannot see the shop's records and you cannot change anything.")." Never invent figures, prices or page names.\n"
             ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".($hands ? self::shopGuide($u) : '').EvaLessons::guide()."\n\n# Page list: every page this person can open today\n$pages.",
-            $hands ? EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u)) : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
+            $hands ? EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u), \App\Services\MyEmail\MyEmail::forEva($u)) : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
                     'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]], self::web($u));
     }
