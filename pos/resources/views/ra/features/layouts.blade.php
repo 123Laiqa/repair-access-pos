@@ -19,6 +19,9 @@
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
 @if($old)<div class="notice" style="margin-top:14px"><b>{{ $cards[$current]['name'] }} has a new version.</b> Buttons, menu and pages sit in different places. Your shop keeps the version it has until you change it.
 <form method="POST" action="{{ route('ra.layouts.try') }}" style="display:inline-block;margin:10px 8px 0 0">@csrf<input type="hidden" name="layout" value="{{ $current }}"><button class="btn light">Try the new version</button></form><form method="POST" action="{{ route('ra.layouts.choose') }}" style="display:inline-block;margin-top:10px">@csrf<input type="hidden" name="layout" value="{{ $current }}"><button class="btn">Use the new version</button></form></div>@endif
+@if($before)<div class="notice" style="margin-top:14px"><b>You can go back.</b> Before this, your shop used {{ config('ra_layouts.list.'.$before['layout'].'.name') }}{{ $before['custom'] ?? null ? ' with your own arrangement' : '' }}.
+<form method="POST" action="{{ route('ra.layouts.back') }}" style="margin-top:10px">@csrf<button class="btn light">Go back to {{ config('ra_layouts.list.'.$before['layout'].'.name') }}</button></form></div>@endif
+@if($arranged)<div class="notice" style="margin-top:14px"><b>Your shop has its own arrangement.</b> Another layout replaces the button order and basket side you set up. They are kept, not deleted.</div>@endif
 <div class="ly-find"><label for="ly-q">Find a layout</label><input id="ly-q" type="search" placeholder="Name or what you need, e.g. board" autocomplete="off">
 <div role="group" aria-label="Kind of shop">@foreach(['' => 'All', 'repair' => 'Repair shops', 'shop' => 'Counter sales'] as $k => $n)<button type="button" data-kind="{{ $k }}" aria-pressed="{{ $k === '' ? 'true' : 'false' }}">{{ $n }}</button>@endforeach</div>
 <span id="ly-count" role="status">{{ count($cards) }} layouts</span></div>

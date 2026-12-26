@@ -108,6 +108,84 @@ final class RaLayoutPages
         return [($late ? 'Late: ' : '').$words, $late];
     }
 
+    /** The day and time in the words of the Repair counter and Work list. @return array{0: string, 1: bool} */
+    public static function when(object $r): array
+    {
+        if (in_array($r->status, [...self::DONE, 'ready'], true)) return [$r->status === 'ready' ? 'To collect' : self::stageName($r->status), false];
+        [$words, $late] = self::due($r);
+        if ($late) {
+            $n = (int) round(\Carbon\Carbon::parse(substr((string) $r->due_date, 0, 10), 'UTC')->diffInDays(\Carbon\Carbon::parse(self::today(), 'UTC')));
+            return [$n === 1 ? '1 day late' : "$n days late", true];
+        }
+        if ($words === '' || !preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', (string) ($r->due_time ?? ''), $m)) return [$words, false];
+        $time = ((int) $m[1] % 12 ?: 12).($m[2] === '00' ? '' : ':'.$m[2]).((int) $m[1] < 12 ? ' AM' : ' PM');
+        return [$words === 'Today' ? 'By '.$time : $words.', '.$time, false];
+    }
+
+    /** Booked, Parts, Repair, Ready: 0 to 3, or 4 once the job is finished. */
+    public static function step(string $status): int
+    {
+        foreach (array_values(self::STAGES) as $i => [, , $in]) if (in_array($status, $in, true)) return $i;
+        return 4;
+    }
+
+    /** Adds what is left to pay and the one button each job needs next. Nothing is worked out here that the till or the ticket does not already say. */
+    public static function acts(Collection $rows, User $u): Collection
+    {
+        $f = RaShopFeatures::states((int) $u->ra_shop_id); $counter = self::counter($u);
+        $tills = $counter && ($f['retail-checkout']['enabled'] ?? false) && Till\RaTillExtras::enabled((int) $u->ra_shop_id) && Schema::hasTable('ra_repair_sale_links');
+        foreach ($rows as $r) {
+            $priced = (int) $r->quote_pence > 0;
+            $r->left = $tills && $priced ? Till\RaTillExtras::repairDue($r) : null;
+            $r->paid = $r->left === 0;
+            $r->act = match (true) {
+                $r->status === 'ready' && $r->paid => 'hand',
+                $r->status === 'ready' && $tills && Till\RaTillExtras::repairProblem($r) === null => 'pay',
+                self::next($r->status) !== null => 'next',
+                default => 'open',
+            };
+        }
+        return $rows;
+    }
+
+    /** Ready to collect, late and due today: how many, and the first few of each. */
+    private static function lanes(User $u): array
+    {
+        $n = self::counts(self::jobs($u), $u); $out = [];
+        foreach (['ready' => 'Ready to collect', 'late' => 'Late', 'today' => 'Due today'] as $k => $name) {
+            $rows = self::acts(self::stage(self::jobs($u), $k)->orderBy('r.due_date')->orderByRaw('case when r.due_time is null then 1 else 0 end')->orderBy('r.due_time')->orderBy('r.id')->limit(4)->get(), $u);
+            $out[$k] = ['name' => $name, 'n' => $n[$k], 'rows' => $k === 'late' ? self::texts($rows, $u) : $rows];
+        }
+        return $out;
+    }
+
+    /** Where a message to each customer would open. Staff read it and send it themselves; nothing is sent from here. */
+    public static function texts(Collection $rows, User $u): Collection
+    {
+        if (!self::counter($u) || $rows->isEmpty()) return $rows;
+        $shop = (int) $u->ra_shop_id; $name = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
+        $cols = RaCustomerRecords::numbersAvailable() ? ['mobile', 'phone'] : ['phone'];
+        $people = DB::table('ra_customers')->where('ra_shop_id', $shop)->whereIn('id', $rows->pluck('ra_customer_id'))->get(array_merge(['id'], $cols))->keyBy('id');
+        $number = WhatsApp\RaWhatsAppNumbers::number($shop);
+        foreach ($rows as $r) {
+            $to = null;
+            foreach ($cols as $c) $to ??= RaSms::e164($people[$r->ra_customer_id]->{$c} ?? null);
+            if (!$to) continue;
+            $chat = $number && DB::table('ra_whatsapp_messages')->where('ra_shop_id', $shop)->where('phone_e164', $to)->where('direction', 'in')->where('created_at', '>', now()->subHours(24))->exists();
+            $first = explode(' ', trim($r->customer_name))[0];
+            $r->text = ['to' => $to, 'first' => $first, 'chat' => $chat ? route('ra.whatsapp.thread', $to) : null,
+                'words' => "Hi $first, your {$r->device_brand} {$r->device_model} repair (job {$r->id}) is taking longer than we planned. We are sorry for the wait. We will message you as soon as it is ready. $name"];
+        }
+        return $rows;
+    }
+
+    /** The repairs this shop books most, by its own names. A shop with no bookings yet gets none. @return list<string> */
+    public static function mostBooked(User $u): array
+    {
+        return DB::table('ra_repair_booking_lines')->where('ra_shop_id', $u->ra_shop_id)->whereIn('ra_branch_id', self::branches($u))->where('created_at', '>=', now()->subDays(180))
+            ->groupBy('repair_name')->orderByRaw('count(*) desc')->orderBy('repair_name')->limit(5)->pluck('repair_name')->all();
+    }
+
     public static function link(object $r): string
     {
         return route('ra.repairs.show', RaRepairSlug::key($r->id));
@@ -151,7 +229,7 @@ final class RaLayoutPages
         $f = RaShopFeatures::states((int) $u->ra_shop_id); $on = fn (string $k) => $f[$k]['enabled'] ?? false;
         $repairs = $on('retail-repairs') && in_array($u->ra_role, ['owner', 'manager', 'cashier', 'technician'], true);
         $sells = self::counter($u) && $on('retail-checkout'); $boss = in_array($u->ra_role, ['owner', 'manager'], true);
-        $may = ['buttons' => true, 'groups' => true, 'find' => true, 'counts' => $repairs || $sells, 'jobs' => $repairs, 'attention' => $repairs, 'diary' => $repairs, 'team' => $repairs && $boss,
+        $may = ['buttons' => true, 'groups' => true, 'find' => true, 'counts' => $repairs || $sells, 'jobs' => $repairs, 'fixing' => $repairs, 'lanes' => $repairs, 'attention' => $repairs, 'diary' => $repairs, 'team' => $repairs && $boss,
             'sales' => $sells, 'unpaid' => $sells, 'chart' => $sells && $boss, 'low' => $boss && $on('retail-stock')];
         $out = [];
         foreach ($rows as $row) {
@@ -162,6 +240,8 @@ final class RaLayoutPages
                 $blocks[] = ['name' => $name, 'n' => (int) $n, 'data' => match ($name) {
                     'counts' => self::figures($u, $repairs, $sells, (int) $n ?: 6),
                     'jobs' => self::stage(self::jobs($u), 'open')->orderByDesc('r.id')->limit(8)->get(),
+                    'fixing' => self::mostBooked($u),
+                    'lanes' => self::lanes($u),
                     'attention' => self::attention($u),
                     'diary' => self::diary($u),
                     'team' => self::team($u),
@@ -174,7 +254,8 @@ final class RaLayoutPages
             }
             if ($blocks) $out[] = $blocks;
         }
-        return $out;
+        // A layout that starts with repairs still has something to press where a shop has repairs switched off.
+        return $out ?: [[['name' => 'buttons', 'n' => 6, 'data' => null]]];
     }
 
     private static function sales(User $u): Builder

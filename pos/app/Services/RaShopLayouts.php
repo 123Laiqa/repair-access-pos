@@ -27,7 +27,83 @@ final class RaShopLayouts
 
     private static function row(int $shop): ?object
     {
-        return self::enabled() ? DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first() : null;
+        $find = fn () => DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first();
+        $row = self::enabled() ? $find() : null;
+        if (!$row || self::open($shop, $row->layout)) return $row;
+        self::leave($shop);
+        return $find();
+    }
+
+    /** Some layouts are only for the shops named in the settings (ra_layouts.repair_shops). */
+    public static function open(int $shop, string $key): bool
+    {
+        return !in_array($key, config('ra_layouts2.gated'), true) || AgentPro\EvaVoice::named((string) config('ra_layouts.repair_shops'), $shop);
+    }
+
+    /** The layouts this shop may see, try and use. @return list<string> */
+    public static function offered(int $shop, string $list = 'ra_layouts.list'): array
+    {
+        return array_values(array_filter(array_keys(config($list)), fn ($k) => self::open($shop, $k)));
+    }
+
+    /** What the shop had before its last change of layout. */
+    public static function before(int $shop): ?array
+    {
+        $b = json_decode((string) (self::row($shop)->before ?? ''), true);
+        return $b && self::open($shop, $b['layout']) && config("ra_layouts.list.{$b['layout']}") ? $b : null;
+    }
+
+    /** Has the shop got a button order and basket side of its own on top of its layout? */
+    public static function arranged(int $shop): bool
+    {
+        return (bool) (self::row($shop)->custom ?? null);
+    }
+
+    /** One tap back to the layout, version and own arrangement the shop had before. */
+    public static function back(User $u): ?string
+    {
+        $shop = (int) $u->ra_shop_id;
+        return DB::transaction(function () use ($u, $shop) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
+            if (!$b = self::before($shop)) return null;
+            session()->forget('ra_layout_try');
+            self::restore($shop, (int) $u->id, $b, 'layout.back');
+            return $b['layout'];
+        }, 3);
+    }
+
+    /** A layout that is no longer open to this shop gives way to the one it had before. */
+    private static function leave(int $shop): void
+    {
+        DB::transaction(function () use ($shop) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
+            $row = DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first();
+            if (!$row || self::open($shop, $row->layout)) return;
+            $b = json_decode((string) ($row->before ?? ''), true);
+            while ($b && !self::open($shop, $b['layout'])) $b = $b['before'] ?? null;
+            self::restore($shop, $row->updated_by === null ? null : (int) $row->updated_by, $b ?: ['layout' => 'standard'], 'layout.closed');
+        }, 3);
+    }
+
+    private static function restore(int $shop, ?int $actor, array $b, string $action): void
+    {
+        $from = DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->value('layout') ?? 'standard';
+        self::swap($shop, $actor, $from, $b['layout']);
+        DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['edition' => $b['edition'] ?? 2, 'custom' => $b['custom'] ?? null, 'before' => isset($b['before']) ? json_encode($b['before']) : null, 'updated_at' => now()]);
+        if (($b['style'] ?? null) === 'full') RaStarterMenus::setStyle($shop, false);
+        DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $actor, 'action' => $action, 'details' => json_encode(['from' => $from, 'to' => $b['layout']]), 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** Puts another layout in use and swaps the menu changes that belong to each. */
+    private static function swap(int $shop, ?int $actor, string $from, string $to): void
+    {
+        if ($from === $to) return;
+        $row = DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->first();
+        $menus = json_decode((string) ($row->menus ?? ''), true) ?: [];
+        $menus[$from] = RaMenuPrefs::get($shop);
+        $mine = $menus[$to] ?? ['order' => [], 'hidden' => []];
+        RaMenuPrefs::put($shop, $actor, ['menu_order' => $mine['order'], 'hidden' => $mine['hidden']]);
+        DB::table('ra_shop_layouts')->updateOrInsert(['ra_shop_id' => $shop], ['layout' => $to, 'menus' => json_encode($menus), 'updated_by' => $actor, 'updated_at' => now()] + ($row ? [] : ['created_at' => now()]));
     }
 
     /** The layout this shop has saved. */
@@ -50,7 +126,7 @@ final class RaShopLayouts
         $t = $r->hasSession() ? $r->session()->get('ra_layout_try') : null;
         $u = $t ? $r->user() : null;
         return $u && ($t['user'] ?? 0) === (int) $u->id && ($t['shop'] ?? 0) === $shop && (int) $u->ra_shop_id === $shop
-            && isset(config('ra_layouts.list')[$t['key'] ?? '']) && self::canChoose($u) ? $t['key'] : null;
+            && isset(config('ra_layouts.list')[$t['key'] ?? '']) && self::open($shop, $t['key']) && self::canChoose($u) ? $t['key'] : null;
     }
 
     /** 2 for the redrawn layouts, 1 for a shop that chose its layout before them and has not moved over. */
@@ -126,16 +202,14 @@ final class RaShopLayouts
             if ($on) app(RaFeaturePreferences::class)->apply($shop, (int) $u->id, array_fill_keys($on, true), null, ['layout' => $layout]);
             $from = self::saved($shop);
             session()->forget('ra_layout_try');
-            if (RaStarterMenus::style($shop) === 'full') RaStarterMenus::setStyle($shop, true);
-            if (DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->value('custom')) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['custom' => null]);
-            if ($from !== $layout) {
-                $menus = json_decode((string) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->value('menus'), true) ?: [];
-                $menus[$from] = RaMenuPrefs::get($shop);
-                $mine = $menus[$layout] ?? ['order' => [], 'hidden' => []];
-                RaMenuPrefs::put($shop, (int) $u->id, ['menu_order' => $mine['order'], 'hidden' => $mine['hidden']]);
-                $row = ['layout' => $layout, 'menus' => json_encode($menus), 'updated_by' => $u->id, 'updated_at' => now()];
-                DB::table('ra_shop_layouts')->updateOrInsert(['ra_shop_id' => $shop], $row + (DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->exists() ? [] : ['created_at' => now()]));
-            }
+            $row = self::row($shop); $style = RaStarterMenus::style($shop);
+            // Kept for one tap back: the layout, its version and the shop's own arrangement.
+            $before = ['layout' => $from, 'edition' => self::edition($shop), 'custom' => $row->custom ?? null, 'style' => $style]
+                + (in_array($from, config('ra_layouts2.gated'), true) ? ['before' => json_decode((string) ($row->before ?? ''), true)] : []);
+            if ($style === 'full') RaStarterMenus::setStyle($shop, true);
+            self::swap($shop, (int) $u->id, $from, $layout);
+            if (Schema::hasColumn('ra_shop_layouts', 'before') && ($from !== $layout || $before['edition'] === 1 || $before['custom'])) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['before' => json_encode($before)]);
+            if ($before['custom']) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['custom' => null]);
             if (Schema::hasColumn('ra_shop_layouts', 'edition')) DB::table('ra_shop_layouts')->where('ra_shop_id', $shop)->update(['edition' => 2]);
             DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shop, 'actor_id' => $u->id, 'action' => 'layout.changed',
                 'details' => json_encode(['from' => $from, 'to' => $layout, 'switched_on' => array_values($on)]), 'created_at' => now(), 'updated_at' => now()]);

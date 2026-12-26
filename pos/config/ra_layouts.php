@@ -6,6 +6,10 @@ return [
     // Owner, 22 Dec call: a default layout plus others the shop can switch to. false returns every shop to the standard menu.
     'themes' => (bool) env('RA_LAYOUT_THEMES', true),
 
+    // Owner, 26 Dec: Repair counter and Work list on the test shop first. "24", "all", or 0 for no shop. A shop taken off this
+    // list goes back to the layout it had before.
+    'repair_shops' => env('RA_REPAIR_LAYOUTS_SHOPS', '0'),
+
     // Pages a layout may put in the menu, on top of the standard buttons. Any page of the full sidebar can be added here;
     // people only see the ones their role and the shop's features allow.
     'pages' => [

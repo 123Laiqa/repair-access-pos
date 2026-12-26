@@ -9,6 +9,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/menu/sidebar', [C::class, 'style'])->middleware('throttle:20,1')->name('ra.starter.style');
     Route::get('/pos/layouts', [\App\Http\Controllers\RaShopLayoutsController::class, 'index'])->name('ra.layouts');
     Route::post('/pos/layouts', [\App\Http\Controllers\RaShopLayoutsController::class, 'choose'])->middleware('throttle:20,1,layouts')->name('ra.layouts.choose');
+    Route::post('/pos/layouts/back', [\App\Http\Controllers\RaShopLayoutsController::class, 'back'])->middleware('throttle:20,1,layouts')->name('ra.layouts.back');
     Route::post('/pos/layouts/try', [\App\Http\Controllers\RaShopLayoutsController::class, 'try'])->middleware('throttle:60,1,layouts-try')->name('ra.layouts.try');
 });
 

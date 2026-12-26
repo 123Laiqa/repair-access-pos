@@ -36,7 +36,7 @@ class RaMenuPrefs
         return ['order' => $row ? $list($row->menu_order) : [], 'hidden' => $row ? $list($row->hidden) : []];
     }
 
-    public static function put(int $shop, int $user, array $values): void
+    public static function put(int $shop, ?int $user, array $values): void
     {
         $now = now();
         $vals = array_map(fn ($v) => json_encode(array_values(array_unique($v))), $values) + ['updated_by' => $user, 'updated_at' => $now];

@@ -19,14 +19,17 @@
 @media(min-width:901px){.l2h-row:not([style='--n:1']) .l2h-days{grid-template-columns:minmax(0,1fr)}.l2h-row:not([style='--n:1']) .l2h-days section{border-left:0;border-top:1px solid var(--l-line);min-height:0}.l2h-row:not([style='--n:1']) .l2h-days a{display:flex;flex-wrap:wrap;gap:2px 10px}}
 @media(max-width:900px){.l2h-btns{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:560px){.l2h-btns{grid-template-columns:repeat(2,minmax(0,1fr))}.l2h-btns a,.l2h-btns.big a{min-height:104px;font-size:15px}.l2h-days{grid-template-columns:minmax(0,1fr)}.l2h-days section{border:0;border-top:1px solid var(--l-line);min-height:0}.l2h-figs{grid-template-columns:repeat(2,minmax(0,1fr))}.l2h-find{flex-direction:column}}
 </style>
-<div class="l2h"><h1 class="{{ $raTwo['bar'] === 'home' ? 'sr-only' : '' }}">{{ $shop->name }}</h1>
-@if(in_array($me->ra_role, ['owner','manager'], true) && \App\Services\Reports\RaShopDashboard::enabled((int) $me->ra_shop_id))@include('ra.dashboard._tabs')@endif
+<div class="l2h"><h1 class="{{ $raTwo['bar'] === 'home' || $raTwo['home'][0] === ['fixing'] ? 'sr-only' : '' }}">{{ $shop->name }}</h1>
+@php $raTabs = in_array($me->ra_role, ['owner','manager'], true) && \App\Services\Reports\RaShopDashboard::enabled((int) $me->ra_shop_id); $raFirstBox = $raTwo['home'][0] === ['fixing']; @endphp
+@if($raTabs && !$raFirstBox)@include('ra.dashboard._tabs')@endif
 @foreach($rows as $row)
 <div class="l2h-row" style="--n:{{ count($row) }}">
 @foreach($row as $b)
 @if($b['name'] === 'buttons')
 @php $list = $raTwo['bar'] === 'home' || $b['n'] > 12 ? $raItems : array_slice(array_values(array_filter($raItems, fn ($i) => in_array($i['key'], $raFirst, true))), 0, $b['n'] ?: 6); $n = count($list); $k = count($row) > 1 ? 2 : ($n <= 6 ? ($n === 6 ? 3 : max(1, $n)) : ($n <= 8 ? 4 : ($n <= 12 ? 5 : 6))); @endphp
 <nav class="l2h-btns {{ $n <= 5 && count($row) === 1 ? 'big' : '' }}" style="--k:{{ $k }}" aria-label="Open a page">@foreach($list as $i => $x)<a href="{{ $x['href'] }}" class="{{ $i === 0 && $n <= 6 ? 'main' : '' }}">{!! $lk::icon($x['key']) !!}{{ $x['label'] }}</a>@endforeach</nav>
+@elseif($b['name'] === 'fixing') @include('ra.layouts2._fixing', ['names' => $b['data']])
+@elseif($b['name'] === 'lanes') @include('ra.layouts2._lanes', ['lanes' => $b['data']])
 @elseif($b['name'] === 'groups')
 <div>@foreach(['Every day' => fn ($i) => in_array($i['key'], $raFirst, true), 'Running the shop' => fn ($i) => !in_array($i['key'], $raFirst, true)] as $title => $in)@php $list = array_filter($raItems, $in); @endphp
 @if($list)<section class="l2h-set"><h2>{{ $title }}</h2><nav class="l2h-btns" style="--k:7" aria-label="{{ $title }}">@foreach($list as $x)<a href="{{ $x['href'] }}">{!! $lk::icon($x['key']) !!}{{ $x['label'] }}</a>@endforeach</nav></section>@endif @endforeach</div>
@@ -56,5 +59,6 @@
 @endforeach
 </div>
 @endforeach
+@if($raTabs && $raFirstBox)@include('ra.dashboard._tabs')@endif
 </div>
 <script>document.getElementById('l2h-find')?.addEventListener('submit',e=>{const q=document.getElementById('ra-lookup-q');if(!q)return;e.preventDefault();q.value=document.getElementById('l2h-q').value;q.form.requestSubmit();scrollTo({top:0});});</script>

@@ -1611,3 +1611,14 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - **Eva**: shops with an old dashboard get its pages in her list and `resources/eva/shops/old-dashboard.md`; other shops hear nothing about it. Adding products, deleting, reordering, notifications, suspending and rejecting sign-ins are the person's own, as are the "app users are told" boxes. Everything else there needs the tap on Yes.
 - **Fixes found on the way**: with several buttons in a row she took the closest, not the named one; on a table with its own Save button she was told a value was already saved; on the new price page she could not pick a brand; her guide still described the older price pages.
 - Tests: `RaEvaOldDashboardTest` (4), Eva, old dashboard and price tests together 68 passed; browser at 1440 and 390 with a pretend voice. Her controls stay off for the real old-dashboard shop until the owner says go. Rollback: `RA_SPT_SAMPLE_SHOP_IDS=0`, or revert the commit (no database change).
+
+### 26 Dec 2026: Repair counter and Work list layouts, test shop only
+
+- Two repair layouts of our own (owner's yes, 26 Dec), only for shops named in `RA_REPAIR_LAYOUTS_SHOPS` ("24", "all", "0"). The gate is checked when layouts are listed, tried, chosen and shown.
+- **Repair counter** (`front-desk`): one question, "What are we fixing?", with the shop's own most booked repairs under it, then Ready to collect, Late and Due today. **Work list** (`work-list`): every open repair on one line with four steps, booking always open beside it; refreshing the list never touches a half typed booking.
+- One booking sheet for both: same saving, duplicate-customer check, double-tap key and rules as the step by step page (one shared script, `_booking_script`), plus an optional day and time. "Often done together" only shows repairs the shop has booked together at least twice.
+- Buttons: Take payment opens the till with the ticket, Hand over opens the quality check page, "Text" opens a message staff read and send themselves. Technicians see neither. Nothing is paid, handed over or sent in one tap.
+- Going back: choosing any layout now keeps the earlier layout and the shop's own arrangement, with one button to return. A shop taken off the list returns to what it had before.
+- Migration (additive): `2026_12_26_100000_add_repair_layouts` (`ra_shop_layouts.before`, `ra_repairs.due_time`).
+- Evidence: `RaRepairLayoutsTest` (13), layout and booking tests. Browser as owner, cashier and technician at 1366 and 390: book once on a double tap, start, ready, pay cash, hand over, text; every screen at 320, 390, 640 (200% zoom), 768, 1024 and 1366 with no sideways scroll. Not tested: a real barcode scanner, a real phone, the live screens after sign-in.
+- Rollback: `RA_REPAIR_LAYOUTS_SHOPS=0`; revert the commit. The columns can stay.

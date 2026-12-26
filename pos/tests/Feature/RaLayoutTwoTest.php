@@ -18,17 +18,17 @@ class RaLayoutTwoTest extends TestCase
         'bar' => ['side', 'drawer', 'rail', 'top', 'bottom', 'home', 'right'], 'act' => ['none', 'book', 'sale', 'both'], 'find' => ['center', 'left', 'right'], 'start' => ['overview', 'checkout', 'repairs'],
         'sale' => ['tiles', 'desk', 'form'], 'groups' => ['rail', 'left', 'tabs', 'chips', 'bottom', 'right', 'drill', 'select', 'none'], 'tile' => ['plain', 'edge', 'solid', 'photo', 'compact', 'round', 'list'],
         'cust' => ['top', 'under', 'main'], 'pay' => ['one', 'save', 'icon', 'bar', 'methods', 'now'], 'at' => ['over', 'under', 'bottom', 'side', 'top'], 'hide' => [true, false], 'pad' => ['none', 'products', 'basket'],
-        'lines' => ['rows', 'table'], 'search' => ['products', 'basket', 'bar'], 'basket_left' => [true, false], 'work_tabs' => [true, false], 'jobs' => ['table', 'dense', 'rows', 'cards', 'board', 'split', 'grouped'],
+        'lines' => ['rows', 'table'], 'search' => ['products', 'basket', 'bar'], 'basket_left' => [true, false], 'work_tabs' => [true, false], 'jobs' => ['table', 'dense', 'rows', 'cards', 'board', 'split', 'grouped', 'track'],
         'stages' => ['left', 'right', 'tabs', 'chips', 'cards', 'select'], 'totals' => [true, false], 'panel' => ['none', 'history', 'job'], 'job' => ['right', 'left', 'top'],
     ];
-    private const HOME = ['buttons', 'counts', 'jobs', 'attention', 'sales', 'unpaid', 'low', 'diary', 'chart', 'team', 'find', 'groups'];
+    private const HOME = ['buttons', 'counts', 'jobs', 'attention', 'sales', 'unpaid', 'low', 'diary', 'chart', 'team', 'find', 'groups', 'fixing', 'lanes'];
 
     private int $shop; private User $owner; private User $cashier; private User $tech; private int $other; private int $branch;
 
     protected function setUp(): void
     {
         parent::setUp();
-        config(['ra_starter_menus.enabled' => true]);
+        config(['ra_starter_menus.enabled' => true, 'ra_layouts.repair_shops' => 'all']);
         [$this->other] = $this->make('b');
         [$this->shop, $this->owner, $this->cashier, $this->tech, $this->branch] = $this->make('a');
     }
@@ -59,7 +59,7 @@ class RaLayoutTwoTest extends TestCase
     public function test_every_recipe_uses_known_places_our_own_fonts_and_readable_colours(): void
     {
         $list = config('ra_layouts2.list'); $pages = array_merge(array_keys(config('ra_layouts.pages')), ['overview', 'checkout', 'repairs', 'stock', 'website', 'marketing', 'mailbox', 'settings', 'features', 'price-grid', 'trade', 'app-dashboard', 'whatsapp', 'whatsapp-offers']);
-        $this->assertCount(50, $list);
+        $this->assertCount(52, $list);
         $this->assertSame([], array_diff(array_keys($list), array_keys(config('ra_layouts.list'))));
         foreach (array_keys($list) as $k) {
             $l = L::def($k);

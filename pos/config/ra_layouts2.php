@@ -36,14 +36,18 @@ return [
         'width' => 370,          // basket width
         'lines' => 'rows',       // basket lines as rows or a table with headings
         // Repairs
-        'jobs' => 'table',       // table, dense, rows, cards, board, split (jobs left, the open one right) or grouped (one block per stage)
+        'jobs' => 'table',       // table, dense, rows, cards, board, split (jobs left, the open one right) or grouped (one block per stage) or track (every repair on a line with its four steps, booking beside it)
         'stages' => 'tabs',      // left, right, tabs, chips, cards or select
         'cols_jobs' => ['job', 'device', 'fault', 'customer', 'stage', 'due', 'price'],
         'totals' => false,       // due today, late and open work beside the heading
         'panel' => 'none',       // none, history (customer and past repairs) or job (money and next step)
         'job' => 'right',        // status and money on a repair page: right, left or top
     ],
+    // Only for the shops named in ra_layouts.repair_shops.
+    'gated' => ['front-desk', 'work-list'],
     'new' => [
+        'front-desk' => $new('repair', 'Repair counter', 'One question first: what are we fixing? Ready, late and due today sit below.'),
+        'work-list' => $new('repair', 'Work list', 'Every open repair on one line, with booking always open beside the list.'),
         'tap-board' => $new('shop', 'Tap Board', 'Big coloured buttons, with the basket and number pad on the left.'),
         'carrier-desk' => $new('shop', 'Carrier Desk', 'One search box and your numbers first. Sales on one sheet.'),
         'penny-till' => $new('shop', 'Penny Till', 'Product groups down the left, a number pad and round product buttons.'),
@@ -60,6 +64,11 @@ return [
         'service-bar' => $new('repair', 'Service Bar', 'One menu bar. Repairs sit in a block for each stage.'),
     ],
     'list' => [
+        // Our own designs, 26 Dec 2026
+        'front-desk' => $l('#10253f #ffc832 #10253f #e9eef3 inter 10', ['overview', 'repairs', 'checkout', 'page-customers', 'stock', 'page-invoices', 'page-reports'], [
+            'bar' => 'side', 'show' => 5, 'home' => [['fixing'], ['lanes']], 'groups' => 'tabs', 'tile' => 'plain', 'cols' => 4, 'cust' => 'top', 'pay' => 'one', 'acts' => ['discount', 'keep', 'clear'], 'at' => 'over', 'jobs' => 'table', 'stages' => 'chips', 'totals' => true]),
+        'work-list' => $l('#10253f #ffc832 #10253f #e9eef3 inter 10', ['repairs', 'checkout', 'page-customers', 'stock', 'overview', 'page-invoices', 'page-reports'], [
+            'start' => 'repairs', 'bar' => 'bottom', 'show' => 4, 'home' => [['fixing'], ['counts'], ['buttons:6']], 'groups' => 'chips', 'tile' => 'edge', 'cols' => 4, 'cust' => 'under', 'pay' => 'methods', 'acts' => ['discount', 'keep', 'returns'], 'at' => 'under', 'jobs' => 'track', 'stages' => 'chips']),
         // Counter sales
         'till' => $l('#0d4f4a #ffb703 #0d5c55 #eef2f1 archivo 3', ['checkout', 'overview', 'page-returns', 'page-customers', 'stock', 'page-reports', 'repairs'], [
             'start' => 'checkout', 'bar' => 'drawer', 'home' => [['buttons:6'], ['counts'], ['sales']], 'groups' => 'rail', 'tile' => 'edge', 'cols' => 4, 'cust' => 'top', 'pay' => 'one',
