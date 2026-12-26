@@ -31,7 +31,7 @@ return [
         '/pos/staff/[^/]+/(reset-two-step|permanent)', '/pos/staff/rules/two-step', '/pos/customers/[^/]+/erase', '/pos/customer-service-access/.*',
         '/pos/settings/plan/.*', '/pos/subscriptions/.*', '/pos/billing/.*', '/pos/wallet/.*', '/pos/support-access/.*',
         '/pos/settings/(stripe|paypal|pay-later/.*|card-terminals.*)', '/pos/stripe-settings/.*', '/pos/integrations/.*',
-        '/pos/(shutdown|settings/privacy-lock)(/.*)?', '/reopen', '/pos/browser-assist.*', '/pos/live-help.*', '/pos/(update|move|migration)(/.*)?', '/pos/eva/.*', '/pos/agent/.*', '/pos/bought-devices/.*', '/pos/seller-photo/.*',
+        '/pos/logins/.*', '/pos/(shutdown|settings/privacy-lock)(/.*)?', '/reopen', '/pos/browser-assist.*', '/pos/live-help.*', '/pos/(update|move|migration)(/.*)?', '/pos/eva/.*', '/pos/agent/.*', '/pos/bought-devices/.*', '/pos/seller-photo/.*',
         // Old dashboard: these message every app user, turn someone away or can't be undone. Editing (with an id) needs the tap only.
         '/pos/app-management/spt/do/((brand|device|model|product|category)-delete/.*|product-save|broadcast|reorder|customer-status/.*|device-reject/.*)',
         '/pos/app-management/spt/(copy-to-pos|sync|website)/.*',

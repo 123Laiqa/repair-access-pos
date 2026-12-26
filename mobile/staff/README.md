@@ -82,7 +82,8 @@ iOS needs a Mac with Xcode (`npx expo prebuild --platform ios`, then build in Xc
 ## Test builds on GitHub (no store upload)
 
 Actions > **App builds** > Run workflow (choose the app; Android is ticked by default). Each run produces downloadable
-files under the run's **Artifacts**, kept for 14 days. Nothing is sent to Google Play, the App Store or TestFlight.
+files under the run's **Artifacts**, kept for 14 days. Nothing is sent to Google Play or TestFlight unless `send_to_testing`
+is ticked, and never to the public: see `docs/play/store-setup.md`.
 
 - **Android:** an `.apk` signed with the build's own test key. Install it on your own phone by opening the file and allowing
   "Install unknown apps". No account is needed. For a Play-ready signed build later, add these repository secrets:

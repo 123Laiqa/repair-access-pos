@@ -1658,3 +1658,18 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Tests: `RaShutdownTest` (13; two retail shops, a trader with two invited shops and another supplier, all six choices), `RaFrontendSitesTest` (new case through a shop's own address). Browser: shut, locked sign-in, back button, wrong and right passcode, sign-in reopen at 1366 and 390; header at 320 to 1920. Not tested: a real email arriving, a real desktop till going offline.
 - Not done: stock sync and other background jobs without AI still run while shut; refunds in progress are not counted separately; a passcode at sign-up waits for the owner's answer.
 - Rollback: `RA_SHUTDOWN_SHOPS=0`. A shop shut down at that moment stays shut; support reopens it with the call-back route.
+
+## Logins: the owner's saved website sign-ins (26 Dec 2026)
+
+Switch `RA_LOGINS_SHOPS` (`0` off, `24` test shop, `all`). Owner only; support visits and Super Admin have no way in.
+
+- Page `/pos/logins`: website, username, email, and a hidden password that opens after the person's fingerprint, face or screen lock, every time, for 30 seconds.
+- Passwords are locked in the browser (AES-256-GCM). The server holds only locked passwords and locked keys: one per device (passkey secret, or a key that browser keeps) and one for the recovery code, which never reaches the server.
+- The device check is verified on the server (one-time question, address, person checked, signature, counter). Locked data is handed out only after it.
+- Eva reads out website, username and email of a login she searched for; View password, the password box and every Logins write are the person's own.
+- Not shown while live support or screen sharing is open. Audit keeps which login, never its name. Emails: device added, recovery code changed, started again.
+- Lost every device and the code: nobody can open the passwords; the owner can only delete all and start again.
+- Limits: a passkey belongs to one web address, so after a change of POS address each owner needs the recovery code. The page itself comes from our server, so this protects stored passwords, not a tampered page.
+
+Tests: `RaLoginsTest` (8). Browser with a pretend fingerprint reader, both kinds of device, 1366 and 390 wide. Not tested: a real phone or laptop reader, real emails, a real call with Eva.
+Rollback: `RA_LOGINS_SHOPS=0`. Leave the three tables; dropping them loses saved logins for good.

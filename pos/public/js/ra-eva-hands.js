@@ -80,6 +80,9 @@ window.RaEvaHands = o => {
     const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
     const res = m.matches('[data-result]') ? m : m.querySelector('[data-result]'); if (res) out.result = res.dataset.result;
     Object.assign(out, next(), prices()); if (SHEET.test(win().location.pathname)) out.brands = brands().map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
+    // Saved website sign-ins: she may say the website, username and email of the few she searched for. The password is not on the page until the person's own device opens it.
+    const saved = /^\/pos\/logins$/.test(win().location.pathname) ? [...m.querySelectorAll('[data-login]')].filter(seen) : [];
+    if (saved.length > 3) out.logins = saved.length + ' logins. Search for the one the person wants.'; else if (saved.length) out.logins = saved.map(r => { const l = JSON.parse(r.dataset.login); return {name: l.name, website: l.url, username: l.username, email: l.email, password: 'Hidden. The person presses View password and uses their fingerprint.'}; });
     if (notes.length && !out.result) out.messages = notes.map(n => clean(n) ? n : 'A message is on the screen. Ask the person to read it.');
     if (m.localName === 'dialog' || m.getAttribute('role') === 'dialog') out.in_a_box = true;
     return out;
