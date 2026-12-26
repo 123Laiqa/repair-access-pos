@@ -127,7 +127,15 @@ jobs:
           KEY_PASS: ${{ inputs.app == 'spt-trade' && (secrets.SPT_ANDROID_KEY_PASSWORD || secrets.SPT_ANDROID_KEYSTORE_PASSWORD) || inputs.app != 'spt-trade' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
         run: |
           if [ -z "$KS" ]; then echo "No upload key: the APK is signed with this build's test key (fine for installing on your own phone)."; exit 0; fi
-          echo "$KS" | base64 -d > android/app/upload.keystore
+          # Checked now, not after a 10-minute build. Messages say which secret looks wrong and never show any of it.
+          bad() { echo "::error title=Upload key::$1"; exit 1; }
+          echo "$KS" | base64 -d > android/app/upload.keystore 2>/dev/null || bad "The KEYSTORE_BASE64 secret is not complete base64. Copy the whole file again."
+          [ "$(printf '%s' "$KS_PASS" | wc -l)" = 0 ] || bad "The KEYSTORE_PASSWORD secret has an extra line. Paste it again without the line break."
+          if ! keytool -list -keystore android/app/upload.keystore -storepass:env KS_PASS > "$RUNNER_TEMP/key.txt" 2>&1; then
+            grep -qi 'password was incorrect' "$RUNNER_TEMP/key.txt" && bad "The key file opens as a keystore, but the KEYSTORE_PASSWORD secret does not match it."
+            bad "The KEYSTORE_BASE64 secret does not hold a complete key file. Copy the whole file again."
+          fi
+          keytool -list -keystore android/app/upload.keystore -storepass:env KS_PASS -alias "$KEY_ALIAS" > /dev/null 2>&1 || bad "The key file opens, but has no key named as expected."
           cat >> android/app/build.gradle <<'GRADLE'
           android {
               signingConfigs {
