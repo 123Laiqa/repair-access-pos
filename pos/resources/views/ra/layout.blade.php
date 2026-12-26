@@ -295,6 +295,7 @@
                             @if(config('ra_mobile_staff.enabled') && auth()->user()->ra_shop_id)<a href="{{ route('ra.mobile_sessions.index') }}">Signed-in phones</a>@endif
                             @if(config('ra_desktop_devices.enabled') && in_array(auth()->user()->ra_role ?? null, config('ra_desktop_devices.pin_roles', []), true))<a href="{{ route('ra.till_pin.edit') }}">Till PIN</a>@endif
                             @if(config('ra_customer_market.enabled') && auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.customer_app.index') }}">Customer app</a>@endif
+                            @if(\App\Services\AgentPro\EvaReminders::on(auth()->user()))<a href="{{ route('ra.eva.alerts') }}">Reminders and alerts</a>@endif
                             @if(\App\Services\Logins\Logins::for(auth()->user()))<a href="{{ route('ra.logins') }}">Logins</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">{{ \App\Services\RaShutdown::for(auth()->user()) ? 'Shut down my POS' : 'Privacy Lock' }}</a>@endif
                             @if(\App\Services\RaAppearance::enabled() && \App\Services\RaAppearance::eligible(auth()->user()))<a href="{{ route('ra.appearance.index') }}">Appearance</a>@endif
@@ -610,6 +611,9 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
 @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))@include('ra.till-care._lock')@endif
 @if(config('ra_camera_scan.enabled'))
 <script src="{{ asset('js/ra-camera-scan.js') }}?v=1" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>
+@endif
+@if(auth()->check() && \App\Services\AgentPro\EvaReminders::on(auth()->user()))
+<script src="{{ asset('js/ra-eva-alerts.js') }}?v={{ filemtime(public_path('js/ra-eva-alerts.js')) }}" data-feed="{{ route('ra.eva.alerts.fresh', [], false) }}" data-change="{{ route('ra.eva.reminders', [], false) }}" data-csrf="{{ csrf_token() }}" data-who="{{ auth()->id() }}" data-poll="{{ config('ra_eva_reminders.poll_seconds') }}"></script>
 @endif
 </body>
 </html>

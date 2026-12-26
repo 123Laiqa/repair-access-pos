@@ -234,6 +234,10 @@ window.RaEvaHands = o => {
       if (f && b.type === 'submit' && !f.noValidate && !b.formNoValidate && !f.checkValidity()) { const bad = [...f.elements].filter(x => x.willValidate && !x.validity.valid); bad[0].focus(); return look({error: 'Some needed boxes are empty or wrong.', needs: await allowed(bad.map(label))}); }
       o.on.step('Press ' + text(b)); b.click(); const r = await done(was, {pressed: true}); agreed = ''; return r;
     },
+    async reminders(a) {
+      try { const r = await fetch(o.reminders, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, what: a.what || null, minutes: a.minutes || null, date: a.date || null, time: a.time || null, every: a.every || '', id: a.id || null})}), j = await r.json();
+        if (r.ok && a.action === 'add') { o.on.step('Reminder: ' + a.what); o.on.did(); } return r.ok ? {result: j.message, reminders: (j.reminders || []).slice(0, 15).map(x => ({id: x.id, what: x.what, when: x.due ? 'Due now' : x.when, every: x.every || 'once'}))} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }
+    },
     // A spoken answer to a card. A yes counts for prices and products only; a no always counts.
     async go_ahead(a) {
       const h = held; if (!h) return look({error: 'No card is waiting. Press the button first.'});

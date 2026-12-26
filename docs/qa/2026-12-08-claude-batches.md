@@ -1707,3 +1707,12 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Her SPT notes (`resources/eva/shops/old-dashboard.md`) now cover the app's sections by their everyday names.
 - Checked: RaSptDashboardTest, RaEvaVoiceTest, and a pretend voice in the browser at 1440 and 390 on made-up records. Not checked: a real call, SPT's real dashboard.
 - Rollback: revert this commit.
+
+## Eva's reminders and alerts (26 Dec 2026), `RA_EVA_REMINDERS_SHOPS`, off by default
+- Owner's words (14:23Z): Eva sets reminders, says what still waits (shops to approve, new devices), alerts show on the screen, and alerts and sounds can be switched on or off.
+- Her tool `reminders`; page `/pos/eva/alerts`; alerts in the bell and as one small card on the open page; each person's own switches; phone API in `docs/eva-alerts-app-api.md`.
+- The old dashboard is counted every five minutes. Only record ids are stored, Google hears numbers only, and a failed answer changes nothing. A shut-down shop is left alone.
+- Migration `2026_12_26_200000_create_ra_eva_reminders` (three new tables). Command `ra:eva-reminders`, every minute while a shop has it.
+- Checked: 7 tests on SQLite and MariaDB, phone API test, browser at 1366 and 390 with a pretend voice. Not checked: a real call, a real phone, SPT's real dashboard.
+- Rollback: `RA_EVA_REMINDERS_SHOPS=0`.
+- The widget and wallpaper are the phone app's part.

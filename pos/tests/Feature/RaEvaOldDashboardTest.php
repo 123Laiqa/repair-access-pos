@@ -85,9 +85,10 @@ class RaEvaOldDashboardTest extends TestCase
         $id = str_repeat('a', 24); $do = '/pos/app-management/spt/do';
         foreach (["$do/product-save", "$do/product-delete/$id", "$do/brand-delete/$id", "$do/broadcast", "$do/reorder", "$do/customer-status/$id", "$do/device-reject/$id", '/pos/app-management/spt/sync/now'] as $p) $this->assertTrue($hit('person_only', $p), $p);
         foreach (["$do/product-edit/$id", "$do/product-save/$id", "$do/price-set/$id", "$do/order-status/$id"] as $p) { $this->assertFalse($hit('person_only', $p), $p); $this->assertFalse($hit('routine', $p), $p); }
-        // The boxes that tell app users are marked, so her tools leave them alone.
+        // The boxes that tell app users are marked, so her tools leave them alone. App prices are the one exception (owner, 26 Dec
+        // 14:20Z): that box is ticked with the person's spoken yes, and only on the price form.
         $html = $this->actingAs($this->test)->get('/pos/app-management/spt/product-pricing')->assertOk()->getContent();
-        $this->assertStringContainsString('name="confirm" data-person', $html);
-        foreach (['_page', '_crud'] as $v) $this->assertSame(0, preg_match('/name="confirm(_name)?"(?! data-person)/', (string) file_get_contents(resource_path("views/ra/spt/$v.blade.php"))));
+        $this->assertStringContainsString('name="confirm" data-agreed', $html); $this->assertSame(1, substr_count((string) file_get_contents(resource_path('views/ra/spt/_page.blade.php')), 'name="confirm" data-agreed'));
+        foreach (['_page', '_crud'] as $v) $this->assertSame(0, preg_match('/name="confirm(_name)?"(?! data-(person|agreed))/', (string) file_get_contents(resource_path("views/ra/spt/$v.blade.php"))));
     }
 }

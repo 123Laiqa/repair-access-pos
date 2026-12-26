@@ -18,6 +18,9 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::post('/repairs/{id}/status', [Api::class, 'repairStatus'])->whereNumber('id')->middleware('throttle:30,1')->name('repair_status');
     Route::get('/credit-accounts', [Api::class, 'creditAccounts'])->middleware('throttle:60,1')->name('credit_accounts');
     Route::post('/push-token', [Api::class, 'pushToken'])->middleware('throttle:30,1')->name('push_token');
+    Route::get('/alerts', [Api::class, 'alerts'])->middleware('throttle:120,1')->name('alerts');
+    Route::post('/alerts', [Api::class, 'alertChoices'])->middleware('throttle:60,1')->name('alert_choices');
+    Route::post('/reminders', [Api::class, 'reminders'])->middleware('throttle:60,1')->name('reminders');
     Route::post('/stock/{id}/photo', [Api::class, 'photo'])->whereNumber('id')->middleware('throttle:30,1')->name('photo');
     Route::post('/sales', [Api::class, 'offlineSale'])->middleware('throttle:60,1')->name('offline_sale');
     Route::get('/card/setup', [Api::class, 'cardSetup'])->middleware('throttle:60,1')->name('card_setup');

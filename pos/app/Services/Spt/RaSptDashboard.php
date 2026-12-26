@@ -502,6 +502,20 @@ class RaSptDashboard
         return $res->successful() && is_array($res->json()) ? $res->json() : null;
     }
 
+    /** Ids of what waits for the shop, by kind. A list SPT did not send is left out, so nothing is counted from a failed answer. */
+    public function waiting(int $shop): array
+    {
+        $before = self::$sample; self::use($shop); $out = [];
+        $of = ['approval' => ['/verification', [], fn ($x) => ($x['status'] ?? '') === 'pending'], 'device' => ['/device-login-requests', ['status' => 'pending'], fn ($x) => ($x['status'] ?? 'pending') === 'pending' && (!is_string($x['expiresAt'] ?? null) || !($t = strtotime($x['expiresAt'])) || $t > now()->getTimestamp())],
+            'order' => ['/orders', [], fn ($x) => ($x['orderStatus'] ?? '') === 'pending' && ($x['paymentStatus'] ?? '') !== 'failed'], 'ticket' => ['/queries', [], fn ($x) => !empty($x['unreadByAdmin']) && ($x['status'] ?? '') !== 'closed']];
+        foreach ($of as $kind => [$path, $query, $is]) {
+            try { $out[$kind] = array_values(array_filter(array_map(fn ($x) => is_array($x) && $is($x) && is_string($x['_id'] ?? null) ? $x['_id'] : null, self::listFrom($this->getJson($path, $query))))); }
+            catch (\Throwable $e) { Log::warning('SPT dashboard read failed', ['page' => "waiting $kind", 'reason' => mb_substr($e->getMessage(), 0, 60)]); }
+        }
+        self::$sample = $before;
+        return $out;
+    }
+
     /** SPT's dashboard, worked out from SPT's real orders, customers, approvals and tickets (SPT's own cards are placeholders). */
     private function summary(): array
     {

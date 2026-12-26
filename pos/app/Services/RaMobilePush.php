@@ -76,6 +76,7 @@ final class RaMobilePush
             }
         }
         if (Schema::hasTable('ra_marketing_reminders')) array_push($out, ...\App\Services\Marketing\Screens\StaffReminders::pushes($since));
+        array_push($out, ...\App\Services\AgentPro\EvaReminders::pushes($since));
         $done = DB::table('ra_mobile_push_log')->where('created_at', '>=', $since->copy()->subDay())->get(['ra_shop_id', 'kind', 'ref'])
             ->map(fn ($l) => $l->ra_shop_id.'|'.$l->kind.'|'.$l->ref)->flip();
         return array_values(array_filter($out, fn ($e) => !isset($done[$e['shop'].'|'.$e['kind'].'|'.$e['ref']])));
@@ -89,10 +90,14 @@ final class RaMobilePush
         foreach (self::pending() as $e) {
             if (!DB::table('ra_mobile_push_log')->insertOrIgnore(['ra_shop_id' => $e['shop'], 'kind' => $e['kind'], 'ref' => $e['ref'], 'created_at' => now(), 'updated_at' => now()])) continue;
             $tokens = DB::table('ra_mobile_push_tokens as t')->join('users as u', 'u.id', '=', 't.user_id')->where('t.ra_shop_id', $e['shop'])
-                ->where('u.ra_shop_id', $e['shop'])->where('u.ra_status', 'active')->whereIn('u.ra_role', $e['roles'] ?? self::ROLES)->whereNull('u.deleted_at')
-                ->pluck('t.token')->all();
+                ->where('u.ra_shop_id', $e['shop'])->where('u.ra_status', 'active')->whereNull('u.deleted_at')
+                ->when(isset($e['user']), fn ($q) => $q->where('u.id', $e['user']), fn ($q) => $q->whereIn('u.ra_role', $e['roles'] ?? self::ROLES))->pluck('t.user_id', 't.token')->all();
+            // Each person's own alert and sound choices, where that page is switched on.
+            $said = \App\Services\AgentPro\EvaReminders::live() ? array_map([\App\Services\AgentPro\EvaReminders::class, 'choices'], array_combine($ids = array_unique(array_values($tokens)), $ids)) : [];
+            $tokens = array_filter($tokens, fn ($id) => !isset($said[$id]) || \App\Services\AgentPro\EvaReminders::wants($said[$id], preg_replace('/^eva-/', '', $e['kind'])));
             if (!$tokens) continue;
-            $messages = array_map(fn ($t) => ['to' => $t, 'title' => $e['title'], 'body' => mb_substr($e['body'], 0, 178), 'data' => $e['data'] + ['kind' => $e['kind']], 'sound' => 'default', 'channelId' => 'shop-alerts', 'priority' => 'high'], $tokens);
+            $messages = array_map(fn ($t, $id) => ['to' => $t, 'title' => $e['title'], 'body' => mb_substr($e['body'], 0, 178), 'data' => $e['data'] + ['kind' => $e['kind']], 'priority' => 'high']
+                + (($said[$id]['sound'] ?? true) ? ['sound' => 'default', 'channelId' => 'shop-alerts'] : ['sound' => null, 'channelId' => 'shop-alerts-quiet']), array_keys($tokens), $tokens);
             foreach (array_chunk($messages, 100) as $chunk) {
                 $token = RaPlatformAccounts::get('expo', 'access_token');
                 $r = Http::timeout(15)->acceptJson()->when($token, fn ($h) => $h->withToken((string) $token))->post(self::URL, $chunk);

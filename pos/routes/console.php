@@ -445,3 +445,9 @@ if (!in_array(trim((string) config('ra_marketing.screens')), ['', '0'], true)) \
 
 // Shops to watch and buyer messages: one small reading an hour, only where a shop or Super Admin has them.
 if (config('ra_social_screens.watch_admin') || !in_array(trim((string) config('ra_social_screens.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:shops-to-watch')->hourlyAt(23)->withoutOverlapping(30);
+
+// Eva's reminders and alerts (RA_EVA_REMINDERS_SHOPS, off by default): due reminders every minute, old dashboards every five.
+\Illuminate\Support\Facades\Artisan::command('ra:eva-reminders {--count}', function () {
+    $this->info(\App\Services\AgentPro\EvaReminders::run($this->option('count') || now()->minute % 5 === 0).' alert(s).');
+})->purpose('Tell people about due reminders and what is waiting');
+if (!in_array(trim((string) config('ra_eva_reminders.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-reminders')->everyMinute()->withoutOverlapping(10);
