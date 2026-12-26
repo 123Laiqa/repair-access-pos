@@ -47,6 +47,17 @@ The token is stored in the Keychain (iOS) or Keystore (Android) via `expo-secure
 - **Brother and DYMO:** no supported phone SDK is wired in. Brother's Print SDK needs a custom native module and its licence accepting. DYMO has no phone SDK. Both work from the Windows/Mac desktop till through the computer's printer driver (`desktop/`, *Printers and cash drawer…*).
 - **Not in this batch:** themes and email templates as phone previews.
 
+## The full app (front end for review)
+`src/full/` is the full POS app: all 288 pages of the web POS, with a made-up shop and **no server behind it yet**. It is the real app code, so an
+approved screen is connected where it is, not drawn again. It is only built with `EXPO_PUBLIC_FULL_APP=1`; every other build is still the app above.
+
+- `npm run build:review` makes one HTML file, `deploy/admin-app-review/index.html`. It sends nothing anywhere.
+- `node test/full-app-press.cjs` presses every button on every page (add `sideways` for a phone on its side). `node test/full-app-jobs.cjs` does whole jobs.
+  Both need Playwright.
+- `src/full/pages.data.js` has the ordinary pages, one line for each part. Bigger screens are in `src/full/screens/`.
+- Eva's screen is there to look at. Its buttons do nothing.
+- Before a phone build of it: `app.json` keeps the app upright, and the full app also works sideways.
+
 ## API
 Everything lives under `/api/v1/staff/*` and answers 404 unless `RA_MOBILE_STAFF_API_ENABLED=true` on the server.
 
