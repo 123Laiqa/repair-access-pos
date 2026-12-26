@@ -19,7 +19,7 @@ GitHub > Settings > Secrets and variables > Actions. Never in a chat, an issue o
 `APPLE_API_KEY_P8` replaces the four certificate and profile secrets for store builds. Those still sign ad-hoc builds, if they exist.
 
 ## Google Play needs no secret
-GitHub proves to Google who it is on each run, and gets a pass that lasts 30 minutes. Needs the owner's yes before it is made:
+GitHub proves to Google who it is on each run, and gets a pass that lasts 30 minutes. Made on 26 Dec 2026 with the owner's yes, in the Google Cloud project `github-app-uploads` (no billing). Steps 1 to 4 and 6 are done; step 5 waits until the app exists in Play Console:
 
 1. In Google Cloud: switch on **Google Play Android Developer API** and **IAM Service Account Credentials API**.
 2. A service account with no roles in the project and no key.

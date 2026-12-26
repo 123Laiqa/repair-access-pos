@@ -74,8 +74,8 @@ jobs:
       id-token: write # proves to Google that this run is ours, so no Google key is stored
     env:
       # Names, not secrets. Filled in once the Google side exists (docs/play/store-setup.md).
-      PLAY_IDENTITY_PROVIDER: ''
-      PLAY_SERVICE_ACCOUNT: ''
+      PLAY_IDENTITY_PROVIDER: projects/1045994168898/locations/global/workloadIdentityPools/github/providers/repair-access-pos
+      PLAY_SERVICE_ACCOUNT: github-play-upload@github-app-uploads.iam.gserviceaccount.com
     defaults:
       run:
         working-directory: mobile/${{ inputs.app }}
