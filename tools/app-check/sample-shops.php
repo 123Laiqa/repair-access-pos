@@ -1,0 +1,14 @@
+<?php
+// Two made-up shops for the phone check, on an empty throwaway database only.
+if (DB::getDriverName() !== 'sqlite' || DB::table('ra_shops')->exists()) { exit('Only for an empty test database.'); }
+
+$mk=function($slug,$name,$people){ $id=(int)RaShop::create(['name'=>$name,'slug'=>$slug,'contact_email'=>"$slug@example.test",'status'=>'approved'])->id;
+ $b=(int)DB::table('ra_branches')->insertGetId(array_filter(['ra_shop_id'=>$id,'name'=>'Main','created_at'=>now(),'updated_at'=>now(),'is_active'=>Schema::hasColumn('ra_branches','is_active')?1:null],fn($v)=>$v!==null));
+ foreach($people as [$mail,$role]){ $u=User::forceCreate(['name'=>'Sample '.ucfirst($role),'email'=>$mail,'password'=>bcrypt('test-password-123456'),'ra_shop_id'=>$id,'ra_role'=>$role,'ra_status'=>'active','mfa_secret'=>'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP','mfa_enabled_at'=>now()]);
+  DB::table('ra_branch_user')->insert(['ra_shop_id'=>$id,'user_id'=>$u->id,'ra_branch_id'=>$b]); } return [$id,$b]; };
+[$a]=$mk('parts-x','Sample Parts',[['owner@parts.example.test','owner'],['cashier@parts.example.test','cashier']]);
+[$f,$b]=$mk('fix-x','Sample Fix',[['owner@fix.example.test','owner']]);
+$p=DB::table('ra_products')->insertGetId(['ra_shop_id'=>$f,'name'=>'Sample Phone X','sku'=>'SPX','price_pence'=>1000,'serialized'=>1,'is_active'=>1,'created_at'=>now(),'updated_at'=>now()]);
+DB::table('ra_stocks')->insert(['ra_shop_id'=>$f,'ra_branch_id'=>$b,'ra_product_id'=>$p,'quantity'=>1,'created_at'=>now(),'updated_at'=>now()]);
+DB::table('ra_serial_units')->insert(['ra_shop_id'=>$f,'ra_branch_id'=>$b,'ra_product_id'=>$p,'serial'=>'350000000000001','status'=>'in_stock','created_at'=>now(),'updated_at'=>now()]);
+echo "ids $a $f\n";
