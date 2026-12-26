@@ -11,8 +11,8 @@
     $s = fn (int $n, string $one, ?string $many = null) => $n.' '.($n === 1 ? $one : ($many ?? $one.'s'));
 @endphp
 <style>
-.sd{max-width:760px;display:grid;gap:18px}.sd h2{margin-top:0}.sd ul{margin:0;padding-left:20px;display:grid;gap:6px}.sd .check{display:flex;gap:10px;align-items:flex-start;margin:12px 0}.sd .check input{width:20px;height:20px;min-height:0;flex:none;margin:1px 0 0}
-.sd .does{background:#f3f7fb;border-radius:10px;padding:10px 12px;margin:8px 0 0}.sd .warn{background:#fff4e5}.sd select{width:100%}.sd .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sd summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.sd{max-width:760px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.sd h2{margin-top:0}.sd ul{margin:0;padding-left:20px;display:grid;gap:6px}.sd .check{display:flex;gap:10px;align-items:flex-start;margin:12px 0}.sd .check input{width:20px;height:20px;min-height:0;flex:none;margin:1px 0 0}
+.sd .does{background:#f3f7fb;border-radius:10px;padding:10px 12px;margin:8px 0 0}.sd .warn{background:#fff4e5}.sd select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}.sd .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sd summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 .sd .code{font:700 26px/1.3 ui-monospace,monospace;letter-spacing:.06em;user-select:all;overflow-wrap:anywhere}.sd .btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}
 </style>
 <div class="pagehead"><div><div class="eyebrow">Settings · Security</div><h1>Shut down my POS</h1>
@@ -33,10 +33,10 @@
 <ul>
 <li><b>{{ $s(count($impact['branches']), 'branch', 'branches') }}</b>: {{ implode(', ', $impact['branches']) ?: 'none' }}</li>
 <li><b>{{ $s($impact['staff_accounts'], 'person', 'people') }}</b> can't use the POS, including you. {{ $s($impact['sessions'], 'signed-in computer') }} and {{ $s($impact['phones'], 'phone') }} are signed out now.</li>
-<li>{{ $s($impact['desktop_tills'], 'desktop till') }}. A till that is offline carries on for up to {{ $impact['offline_window_hours'] }} hours, until it connects again.</li>
-<li>Support access ends: {{ $impact['support_grants'] }} open, {{ $s($impact['live_support'], 'live session') }}.</li>
+@if($impact['desktop_tills'])<li>{{ $s($impact['desktop_tills'], 'desktop till') }}. A till that is offline carries on for up to {{ $impact['offline_window_hours'] }} hours, until it connects again.</li>@endif
+@if($impact['support_grants'] || $impact['live_support'])<li>Support access ends: {{ $impact['support_grants'] }} open, {{ $s($impact['live_support'], 'live session') }}.</li>@endif
 <li>Waiting for you when you reopen: {{ $s($impact['open_repairs'], 'open repair') }}, {{ $s($impact['web_orders'], 'website request') }}, {{ $s($impact['stock_in_transit'], 'stock transfer') }}@if($trades), {{ $s($impact['trade_orders'], 'trade order') }}@endif.</li>
-<li>{{ $s($impact['payments'], 'card payment') }} in progress. Payments and refunds already started still finish and are recorded.</li>
+<li>@if($impact['payments']){{ $s($impact['payments'], 'card payment') }} in progress. @endif Payments and refunds already started still finish and are recorded.</li>
 @if($trades)<li>Your {{ $s($impact['invited_shops'], 'invited shop') }} keep their own POS. Nothing changes for them except new orders to you, if you pause those.</li>@endif
 </ul>
 

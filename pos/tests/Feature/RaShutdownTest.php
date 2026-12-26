@@ -297,7 +297,9 @@ class RaShutdownTest extends TestCase
         $this->assertFalse($hit('/pos/inventory'));
         $this->get(route('ra.shutdown'))->assertRedirect();
         $this->post(route('ra.login.submit'), ['email' => $this->owner->email, 'password' => self::PW])->assertRedirect(route('ra.shutdown'));
-        $this->guest()->get(route('login'))->assertSee('Reopen it');
+        $this->guest()->get(route('login'))->assertDontSee('Reopen it');
+        config(['ra_privacy_lock.shutdown_shops' => 'all']);
+        $this->get(route('login'))->assertSee('Reopen it');
     }
 
     public function test_the_banner_shows_on_a_paused_website_and_a_failed_email_shows_the_passcode_once(): void

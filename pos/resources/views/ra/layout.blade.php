@@ -273,10 +273,6 @@
                             <a href="{{ route('ra.desktop.index') }}">About the desktop app</a>
                         </div>
                     </details>
-                    @if(\App\Services\RaShutdown::for(auth()->user()) && !request()->routeIs('ra.shutdown'))
-                    <a class="ra-shutdown" href="{{ route('ra.shutdown') }}" aria-label="Shut down my POS" title="Shut down my POS"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><span>Shut down</span></a>
-                    <style>.ra-shutdown{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 13px;border:1.5px solid #b3261e;border-radius:10px;color:#b3261e;background:#fff;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}.ra-shutdown:hover{background:#fdecea}@media(max-width:1100px){.ra-shutdown span{display:none}.ra-shutdown{padding:0;width:42px;justify-content:center;flex:none}}</style>
-                    @endif
                     @php($raAccountTools = \App\Services\Staff\RaAccountTools::on(auth()->user()))
                     @includeWhen($raAccountTools, 'ra.account._header')
                     <details class="ra-account">
@@ -309,6 +305,10 @@
                             <form action="{{ route('ra.logout') }}" method="POST">@csrf<button class="btn light small" type="submit">Log out</button></form>
                         </div>
                     </details>
+                    @if(\App\Services\RaShutdown::for(auth()->user()) && !request()->routeIs('ra.shutdown'))
+                    <a class="ra-shutdown" href="{{ route('ra.shutdown') }}" aria-label="Shut down my POS" title="Shut down my POS"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><span>Shut down</span></a>
+                    <style>.ra-shutdown{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 13px;border:1.5px solid #b3261e;border-radius:10px;color:#b3261e;background:#fff;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}.ra-shutdown:hover{background:#fdecea}@media(max-width:1600px){.top-actions .ra-desktop summary{width:42px;padding:0;justify-content:center}.top-actions .ra-desktop summary>:not(svg){display:none}}@media(min-width:801px) and (max-width:1200px){.topbar{flex-wrap:wrap;height:auto!important;padding-top:8px!important;padding-bottom:8px!important}.topbar .ra-lookup-area{order:3;flex-basis:100%;max-width:none}}@media(max-width:360px){.top-actions{flex-wrap:wrap}}@media(max-width:1100px){.ra-shutdown span{display:none}.ra-shutdown{padding:0;width:42px;justify-content:center;flex:none}}</style>
+                    @endif
                 </div>
             </header>
             @if($raPlaces['two'] && \App\Services\RaShopLayouts::trying((int) auth()->user()->ra_shop_id))
