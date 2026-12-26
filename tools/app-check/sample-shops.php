@@ -11,4 +11,6 @@ $mk=function($slug,$name,$people){ $id=(int)RaShop::create(['name'=>$name,'slug'
 $p=DB::table('ra_products')->insertGetId(['ra_shop_id'=>$f,'name'=>'Sample Phone X','sku'=>'SPX','price_pence'=>1000,'serialized'=>1,'is_active'=>1,'created_at'=>now(),'updated_at'=>now()]);
 DB::table('ra_stocks')->insert(['ra_shop_id'=>$f,'ra_branch_id'=>$b,'ra_product_id'=>$p,'quantity'=>1,'created_at'=>now(),'updated_at'=>now()]);
 DB::table('ra_serial_units')->insert(['ra_shop_id'=>$f,'ra_branch_id'=>$b,'ra_product_id'=>$p,'serial'=>'350000000000001','status'=>'in_stock','created_at'=>now(),'updated_at'=>now()]);
+// A made-up key, so Eva's buttons show and the phone asks for the microphone. No call can connect with it.
+App\Services\RaPlatformAccounts::save('gemini',['api_key'=>'AIza'.str_repeat('x',35)],(int)User::first()->id);
 echo "ids $a $f\n";

@@ -267,6 +267,7 @@ final class EvaVoice
     public static function setup(object $u, string $model, string $mode): array
     {
         $pages = implode('; ', array_keys(self::pages($u)));
+        $look = \App\Services\RaAppWeb::looking($u); // the phone app of a shop that is look only there
         $training = trim((string) file_get_contents(resource_path('eva/training.md')));
         if ($hands = EvaHands::on($u)) {
             // The guide was written for a voice that can only talk. Where she can work the POS, those lines give way to hands.md.
@@ -274,8 +275,8 @@ final class EvaVoice
             $training = EvaHands::guide()."\n\n".strtr($training, ['show_page' => 'open_page', "I've put a button on your screen for" => "I've opened", "I've put a button on your screen that opens" => "I've opened", ', or customer details' => '']);
         }
         return self::voice($model, $mode, ($hands ? 'You work the POS for the person with your tools. You can see the prices your tools give you, but not the rest of the shop\'s records.' : "You cannot see the shop's records and you cannot change anything.")." Never invent figures, prices or page names.\n"
-            ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".($hands ? self::shopGuide($u) : '').EvaLessons::guide()."\n\n# Page list: every page this person can open today\n$pages.",
-            $hands ? EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u), \App\Services\MyEmail\MyEmail::forEva($u), \App\Services\Marketing\Social\FacebookSell::forEva($u)) : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
+            ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".($hands ? self::shopGuide($u) : '').EvaLessons::guide().($look ? "\n\n".trim((string) file_get_contents(resource_path('eva/look-only.md'))) : '')."\n\n# Page list: every page this person can open today\n$pages.",
+            $hands ? ($look ? EvaHands::tools() : EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u), \App\Services\MyEmail\MyEmail::forEva($u), \App\Services\Marketing\Social\FacebookSell::forEva($u))) : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
                     'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]], self::web($u));
     }

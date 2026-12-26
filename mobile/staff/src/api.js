@@ -35,7 +35,8 @@ async function call(method, path, body) {
   if (body && !form) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
   let r;
-  try { r = await fetch(server + '/api/v1/staff' + path, { method, headers, body: body ? (form ? body : JSON.stringify(body)) : undefined }); }
+  // No cookies: the POS pages shown inside the app have their own session, and it must not mix with this sign-in.
+  try { r = await fetch(server + '/api/v1/staff' + path, { method, headers, credentials: 'omit', body: body ? (form ? body : JSON.stringify(body)) : undefined }); }
   catch (e) { throw new ApiError(0, { message: 'Cannot reach the POS. Check your connection.' }); }
   let json = null; try { json = await r.json(); } catch (e) { /* empty */ }
   if (r.status === 401 && token) { token = null; await store.del('token'); }
@@ -48,7 +49,7 @@ export async function login(email, password, deviceName) {
 }
 export async function verify(challenge, code) {
   const r = await call('POST', '/auth/mfa', { challenge_token: challenge, code });
-  token = r.token; await store.set('token', token);
+  token = r.token; await store.set('token', token); await store.del('view');
   return r;
 }
 export async function logout() { try { await call('POST', '/auth/logout'); } finally { token = null; await store.del('token'); } }
@@ -92,3 +93,9 @@ export const deskPrices = (brand, device) => call('GET', '/desk/prices?' + new U
 export const deskTicket = id => call('GET', '/desk/tickets/' + id);
 export const deskList = (name, q, page) => call('GET', '/desk/list/' + name + '?' + new URLSearchParams({ q: q || '', page: page || 1 }));
 export const deskDo = (action, id, body) => call('POST', '/desk/do/' + action + (id ? '/' + id : ''), body || {});
+
+// The POS's own pages and Eva inside the app (RA_MOBILE_APP_PAGES_SHOPS). 404 while the switch is off.
+export const pages = () => call('GET', '/pages');
+export const webPass = to => call('POST', '/web-pass', { to });
+// Classic view or AI view, remembered on this phone until someone signs in again.
+export async function view(v) { if (v === undefined) return store.get('view'); return v ? store.set('view', v) : store.del('view'); }

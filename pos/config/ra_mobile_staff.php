@@ -18,6 +18,8 @@ return [
     // Shops whose own dashboard opens on the phone to look at only (owner, 26 Dec 2026): ids, or '0' for none. Every change from a phone signed
     // in to one of these shops is refused, whatever RA_SPT_WRITES_ENABLED says; the POS on the web is not affected.
     'read_only_shops' => (string) env('RA_MOBILE_READ_ONLY_SHOPS', '0'),
+    // Shops whose owner and managers get the approved everyday view, the POS's own pages and Eva inside the phone app (owner, 26 Dec 2026): ids, 'all' or '0'.
+    'app_pages_shops' => (string) env('RA_MOBILE_APP_PAGES_SHOPS', '0'),
     // One-go list 5 (19 Dec): the admin phone app. Both off by default.
     // RA_MOBILE_PUSH: push notifications (new repair, low stock, trade order) through Expo's push service.
     // RA_MOBILE_OFFLINE_SALES: cash sales taken while the phone was offline are synced to the till when back online.

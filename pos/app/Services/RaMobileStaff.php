@@ -26,8 +26,8 @@ class RaMobileStaff
 {
     public const ROLES = ['owner', 'manager', 'cashier', 'technician'];
 
-    /** What a look-only phone may still send: its own sign-in, its branch, and signing a phone out. Anything else, new pages included, is refused. */
-    private const LOOK_ONLY_MAY = '#^api/v1/staff/(auth/logout|context/branch|sessions/[0-9]+/revoke)$#';
+    /** What a look-only phone may still send: its own sign-in, its branch, opening a page (look only too, see RaAppWebSession), and signing a phone out. Anything else, new pages included, is refused. */
+    private const LOOK_ONLY_MAY = '#^api/v1/staff/(auth/logout|context/branch|web-pass|sessions/[0-9]+/revoke)$#';
 
     public static function lookOnly(int $shop): bool
     {

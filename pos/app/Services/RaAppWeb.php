@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Services\AgentChat\RaAgentChat;
+use App\Services\AgentPro\EvaVoice;
+use App\Support\RaPortalHosts;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth, Cache, DB};
+use Illuminate\Support\Str;
+
+/**
+ * The POS's own pages, Eva and the AI view inside the phone app (owner, 26 Dec 2026).
+ *
+ * The phone swaps its own sign-in for a pass that works once and for a minute. The pass opens a web session that belongs to that
+ * phone sign-in: it ends when the phone is signed out, expires or the account changes, and it is look only where the phone is.
+ */
+final class RaAppWeb
+{
+    public const SESSION = 'ra_app_session';
+    public const HEADER = 'X-RA-App-Pass';
+    private const SECONDS = 60;
+
+    /** All a look-only phone may send: talking to Eva and the assistant, the view switch, its own code, the lock and signing out. */
+    private const LOOK_ONLY_MAY = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.end', 'ra.agent.send', 'ra.agent.task', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout'];
+    /** Opened with a plain link, but they start something: joining another company's account, or a fresh copy from one. */
+    private const LOOK_ONLY_NOT = ['*.callback', '*.connect', '*.authorize', '*.start', '*.sync', 'ra.google-connect.return', 'ra.wallet.connected', 'ra.notifications.open'];
+
+    public static function on(int $shop): bool
+    {
+        return config('ra_mobile_staff.enabled') && EvaVoice::named((string) config('ra_mobile_staff.app_pages_shops'), $shop);
+    }
+
+    /** The approved everyday view, with the POS's own pages: owners and managers. */
+    public static function for(User $u): bool
+    {
+        return self::on((int) $u->ra_shop_id) && in_array($u->ra_role, ['owner', 'manager'], true);
+    }
+
+    /** @return array{pages: bool, eva: bool, ai: bool} what the app adds for this person */
+    public static function setup(User $u): array
+    {
+        $eva = self::for($u) && RaAgentChat::for($u);
+        return ['pages' => self::for($u), 'eva' => $eva, 'ai' => $eva && RaAgentChat::view($u) === 'ai'];
+    }
+
+    public static function path(string $to): ?string
+    {
+        return strlen($to) <= 500 && preg_match('~^/(pos|account|help)(?:[/?#][^\s\\\\]*)?$~D', $to) && !str_contains($to, '//') && !str_starts_with($to, '/pos/app-open') ? $to : null;
+    }
+
+    public static function pass(User $u, object $phone, string $to): string
+    {
+        $pass = Str::random(64);
+        Cache::put('ra-app-pass:'.hash('sha256', $pass), ['user' => (int) $u->id, 'phone' => (int) $phone->id, 'to' => $to], self::SECONDS);
+        return $pass;
+    }
+
+    /** The page to open, or null when the pass is wrong, used or too old. */
+    public static function redeem(Request $r): ?string
+    {
+        $pass = (string) $r->header(self::HEADER);
+        if (!preg_match('/^[A-Za-z0-9]{64}$/D', $pass)) return null;
+        $key = hash('sha256', $pass);
+        if (!($p = Cache::get("ra-app-pass:$key")) || !Cache::add("ra-app-pass-used:$key", 1, self::SECONDS * 2)) return null;
+        Cache::forget("ra-app-pass:$key");
+        [$u, $phone] = self::phone($p['phone']);
+        if (!$u || (int) $u->id !== $p['user'] || !self::for($u)) return null;
+        $s = $r->session();
+        // A page that is already open, such as a call with Eva, carries on: the same phone keeps its session.
+        if ((int) $s->get(self::SESSION) !== (int) $phone->id || Auth::id() !== $u->id) {
+            $s->invalidate();
+            Auth::login($u);
+            $s->put(self::SESSION, (int) $phone->id);
+            // The phone signed in with a code. As on a remembered computer, the most sensitive pages still ask for a new one.
+            if ($u->hasMfa()) $s->put(['ra_mfa_passed' => $u->id, RaSignInMemory::SESSION_TRUSTED => $u->id]);
+        }
+        if ($phone->active_branch_id) $s->put('ra_active_branch_id', (int) $phone->active_branch_id);
+        return $p['to'];
+    }
+
+    /** @return array{0: ?User, 1: ?object} the person and the phone sign-in, while both are still good */
+    public static function phone(int $id): array
+    {
+        $s = DB::table('ra_mobile_sessions')->where('id', $id)->first();
+        $u = $s && !$s->revoked_at && now()->lessThan($s->expires_at) ? User::find($s->user_id) : null;
+        $good = $u && app(RaMobileStaff::class)->eligible($u) && (int) $u->ra_shop_id === (int) $s->ra_shop_id && hash_equals($s->credential_stamp, RaMobileStaff::stamp($u));
+        return $good ? [$u, $s] : [null, null];
+    }
+
+    /** Is this request from a page inside the phone app? */
+    public static function inside(): bool
+    {
+        $r = request();
+        return $r->hasSession() && $r->session()->has(self::SESSION);
+    }
+
+    /** From the app of a shop whose phones are look only. */
+    public static function looking(object $u): bool
+    {
+        return self::inside() && RaMobileStaff::lookOnly((int) $u->ra_shop_id);
+    }
+
+    public static function lookOnlyMay(Request $r): bool
+    {
+        $route = (string) $r->route()?->getName();
+        return $r->isMethodSafe() ? !Str::is(self::LOOK_ONLY_NOT, $route) : in_array($route, self::LOOK_ONLY_MAY, true);
+    }
+
+    /** Every page this person can open, for the app's own menu: the POS's list, with the name of each page's address. */
+    public static function pages(User $u): array
+    {
+        $out = [];
+        foreach (RaSearchIndex::pages($u) as $area => $list) foreach ($list as $p) {
+            $path = '/'.ltrim((string) parse_url($p['url'], PHP_URL_PATH), '/');
+            if (!self::path($path) || isset($out[$path])) continue;
+            try { $id = app('router')->getRoutes()->match(Request::create($path))->getName(); } catch (\Throwable) { continue; }
+            $out[$path] = ['id' => (string) $id, 'label' => $p['label'], 'area' => (string) $area, 'path' => $path, 'words' => mb_substr((string) $p['words'], 0, 160)];
+        }
+        return array_values($out);
+    }
+}

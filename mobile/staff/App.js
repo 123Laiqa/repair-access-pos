@@ -13,6 +13,8 @@ import PrintersScreen from './src/PrintersScreen';
 import * as push from './src/push';
 import * as offline from './src/offline';
 import DeskApp from './src/desk/DeskApp';
+import RetailApp from './src/retail/RetailApp';
+import WithEva from './src/web/WithEva';
 
 export default function App() {
   const [boot, setBoot] = useState(null);
@@ -117,7 +119,7 @@ function Shop(props) {
   const handle = useCallback(e => { if (e.status === 401 || e.status === 423) onSignOut(); }, [onSignOut]);
   if (err) return <View style={{ padding: 22, paddingTop: 40 }}><Brand /><Notice text={err} /><Button title="Try again" onPress={ask} /></View>;
   if (!setup) return null;
-  if (!setup.desk) return <Main {...props} />;
+  if (!setup.desk && !(setup.app && setup.app.pages)) return <Main {...props} />;
   const app = ctx.app || {}, boss = ['owner', 'manager'].includes(ctx.user.role);
   // The everyday pages that already work with the POS, inside the dashboard's app.
   const pages = [
@@ -127,7 +129,8 @@ function Shop(props) {
     app.page_help && ['pages', 'Requests from our team', 'horn', back => <PageHelpScreen onBack={back} onError={handle} />],
     ['account', 'My account and phones', 'user', () => <Account {...props} />],
   ].filter(Boolean);
-  return <DeskApp ctx={ctx} setup={setup} pages={pages} onError={handle} />;
+  return <WithEva setup={setup} onError={handle}>{onEva => (setup.desk ? <DeskApp ctx={ctx} setup={setup} pages={pages} onError={handle} onEva={onEva} />
+    : <RetailApp {...props} setup={setup} pages={pages} onError={handle} onEva={onEva} />)}</WithEva>;
 }
 function RepairPages({ onError }) {
   const [id, setId] = useState(null);

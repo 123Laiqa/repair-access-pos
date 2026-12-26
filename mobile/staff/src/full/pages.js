@@ -3,10 +3,7 @@ import ownerText from './owner.data';
 import detailText from './details.data';
 import { fitText, fits, has } from './kind';
 
-export const GROUPS = [['desk', 'Orders and customers', 'cart'], ['appr', 'Approvals', 'tick'], ['app', 'Your customer app', 'phone'], ['sales', 'Sales and till', 'cart'], ['repairs', 'Repairs', 'tool'], ['prices', 'Prices', 'tag'], ['stock', 'Stock and buying', 'box'], ['cust', 'Customers', 'user'],
-  ['reports', 'Reports', 'bars'], ['conn', 'Connectors', 'plug'], ['mkt', 'Marketing', 'horn'], ['msg', 'Messages', 'chat'], ['web', 'Website and delivery', 'globe'], ['staff', 'Staff', 'team'],
-  ['cat', 'Catalogue', 'grid'], ['trade', 'Trade', 'swap'], ['whole', 'Wholesale', 'truck'], ['corp', 'Company repairs', 'case'], ['set', 'Settings', 'gear'], ['acc', 'Account and help', 'help']];
-export const groupName = k => (GROUPS.find(g => g[0] === k) || [0, 'Home'])[1];
+export { GROUPS, groupName } from './groups';
 
 const cut = (s, by) => { const i = s.indexOf(by); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + by.length)]; };
 const field = x => { const [l, v] = cut(x, '='); return { l, v }; };
