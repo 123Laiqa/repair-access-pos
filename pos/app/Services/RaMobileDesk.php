@@ -27,10 +27,10 @@ final class RaMobileDesk
         return in_array($u->ra_role, ['owner', 'manager'], true);
     }
 
-    /** The shop has a dashboard the phone may open: any with RA_MOBILE_FULL_APP_PRACTICE_ONLY off, only the practice copy while it is on. */
+    /** The shop has a dashboard the phone may open: any with RA_MOBILE_FULL_APP_PRACTICE_ONLY off, only the practice copy while it is on, and a look-only shop's own. */
     public static function opens(int $shop): bool
     {
-        return RaSptDashboard::opens($shop) && (!config('ra_mobile_staff.full_app_practice_only', true) || RaSptDashboard::use($shop));
+        return RaSptDashboard::opens($shop) && (!config('ra_mobile_staff.full_app_practice_only', true) || RaMobileStaff::lookOnly($shop) || RaSptDashboard::use($shop));
     }
 
     /** The kind of shop: what it does, who it sells to, whether it has its own dashboard, and the layout it chose. */
@@ -47,7 +47,7 @@ final class RaMobileDesk
             'kind' => ['rep' => $has('retail-repairs'), 'phones' => $has('sell-devices'), 'parts' => $has('sell-parts'), 'acc' => $has('sell-accessories'),
                 'to' => ['trade' => 'trade', 'both' => 'both'][DB::table('ra_shops')->where('id', $shop)->value('business_mode')] ?? 'public', 'dash' => $dash],
             'layout' => RaShopLayouts::enabled() ? RaShopLayouts::saved($shop) : 'standard',
-            'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => RaSptDashboard::writesEnabled()] : null,
+            'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => RaSptDashboard::writesEnabled() && !RaMobileStaff::lookOnly($shop)] : null,
         ];
     }
 

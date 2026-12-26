@@ -26,6 +26,14 @@ class RaMobileStaff
 {
     public const ROLES = ['owner', 'manager', 'cashier', 'technician'];
 
+    /** What a look-only phone may still send: its own sign-in, its branch, and signing a phone out. Anything else, new pages included, is refused. */
+    private const LOOK_ONLY_MAY = '#^api/v1/staff/(auth/logout|context/branch|sessions/[0-9]+/revoke)$#';
+
+    public static function lookOnly(int $shop): bool
+    {
+        return \App\Services\AgentPro\EvaVoice::named((string) config('ra_mobile_staff.read_only_shops'), $shop);
+    }
+
     public function enabled(): bool
     {
         return (bool) config('ra_mobile_staff.enabled');
@@ -114,6 +122,9 @@ class RaMobileStaff
             return $deny;
         }
         if (\App\Services\Staff\RaStaffRoles::blocksApp($u, request()->path())) return [null, [403, ['error' => 'not_in_role', 'message' => 'This is not part of your role. Ask the shop owner.']]];
+        if (self::lookOnly((int) $s->ra_shop_id) && !request()->isMethodSafe() && !preg_match(self::LOOK_ONLY_MAY, request()->path())) {
+            return [null, [403, ['error' => 'look_only', 'message' => 'The app is to look at only for now. Nothing was changed. Use the POS on the web.']]];
+        }
         if (RaPrivacyLock::active((int) $s->ra_shop_id)) return [null, [423, ['error' => 'locked', 'message' => 'POS unavailable.']]];
         if (!$s->last_used_at || now()->diffInMinutes($s->last_used_at, true) >= 5) {
             DB::table('ra_mobile_sessions')->where('id', $s->id)->update(['last_used_at' => now()]);
@@ -164,6 +175,7 @@ class RaMobileStaff
         ][$home];
         $tiles = array_values(array_filter($tiles, fn ($t) => $this->tileAllowed($t, $features) && \App\Services\Staff\RaStaffRoles::tile($u, $t)));
         if (!$active) $tiles = []; // choose a branch first
+        if (self::lookOnly((int) $shop->id)) $tiles = array_values(array_diff($tiles, ['new_sale', 'book_repair', 'update_status', 'add_photos', 'receive_goods', 'transfers', 'stock_requests']));
         return [
             'user' => ['id' => (int) $u->id, 'name' => $u->name, 'role' => $u->ra_role, 'mfa' => $u->hasMfa()],
             'shop' => ['id' => (int) $shop->id, 'name' => $shop->name, 'mode' => $shop->business_mode ?: 'retail'],
@@ -175,10 +187,10 @@ class RaMobileStaff
             'features' => $features,
             // Push alerts: the app asks for a token only while the switch is on and an Expo project ID is saved.
             'app' => ['push_project_id' => RaMobilePush::enabled() ? RaMobilePush::projectId() : null,
-                'sales' => (bool) config('ra_mobile_staff.offline_sales'), // the app hides Sell while the till would refuse its sales
+                'sales' => (bool) config('ra_mobile_staff.offline_sales') && !self::lookOnly((int) $shop->id), // the app hides Sell while the till would refuse its sales
                 'printing' => (bool) config('ra_mobile_staff.printing'),
-                'page_help' => RaPageHelp::enabled() && RaPageHelp::isOwner($u), // the owner answers our team's requests here
-                'card_payments' => \App\Services\RaCardTerminals::phoneEnabled()],
+                'page_help' => RaPageHelp::enabled() && RaPageHelp::isOwner($u) && !self::lookOnly((int) $shop->id), // the owner answers our team's requests here
+                'card_payments' => \App\Services\RaCardTerminals::phoneEnabled() && !self::lookOnly((int) $shop->id)],
             'session' => ['id' => (int) $s->id, 'device' => $s->device_name, 'expires_at' => \Illuminate\Support\Carbon::parse($s->expires_at)->toIso8601String()],
         ];
     }

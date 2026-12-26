@@ -65,6 +65,41 @@ class RaMobileDeskTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_look_only_shop_sees_its_own_dashboard_and_can_change_nothing_from_a_phone(): void
+    {
+        $this->assertSame('0', (require config_path('ra_mobile_staff.php'))['read_only_shops']);
+        // Changes are on for the web, and the test shop may change its practice copy: neither opens the real shop's phone.
+        config(['ra_mobile_staff.full_app_practice_only' => true, 'ra_mobile_staff.read_only_shops' => (string) $this->real->ra_shop_id, 'ra_mobile_staff.offline_sales' => true, 'ra_spt.writes_enabled' => true]);
+        $order = ['_id' => str_repeat('a', 24), 'orderId' => 'X-1', 'user' => ['_id' => str_repeat('b', 24), 'name' => 'Sample'], 'createdAt' => now()->toIso8601String(), 'total' => 10, 'items' => [], 'paymentStatus' => 'paid', 'orderStatus' => 'pending'];
+        Http::fake(fn ($q) => Http::response(str_ends_with($q->url(), '/orders') ? [$order] : ['data' => []]));
+        $b = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->real->ra_shop_id, 'name' => 'Main', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        $setup = $this->phone($this->real)->getJson(self::API.'/setup')->assertOk()->json();
+        $this->assertSame([true, false, false], [$setup['kind']['dash'], $setup['desk']['practice'], $setup['desk']['changes']]);
+        $this->phone($this->real)->getJson(self::API.'/desk')->assertOk()->assertJsonPath('orders.0.id', 'X-1');
+
+        // Every address of the phone app that isn't a plain read is refused, except signing in or out and choosing a branch.
+        $may = ['api/v1/staff/auth/login', 'api/v1/staff/auth/mfa', 'api/v1/staff/auth/logout', 'api/v1/staff/context/branch', 'api/v1/staff/sessions/{id}/revoke'];
+        $tried = 0;
+        foreach (app('router')->getRoutes() as $route) {
+            if (!str_starts_with($route->uri(), 'api/v1/staff/') || in_array('GET', $route->methods(), true) || in_array($route->uri(), $may, true)) continue;
+            foreach (str_contains($route->uri(), '{action}') ? ['order-status', 'device-approve', 'verify-approve', 'price-set', 'broadcast', 'customer-status', 'ticket-reply'] : [''] as $do) {
+                $url = '/'.strtr($route->uri(), ['{action}' => $do, '{id?}' => $order['_id'], '{id}' => '1']);
+                $this->phone($this->real)->json($route->methods()[0], $url, ['status' => 'processing', 'confirm' => '1'])->assertForbidden()->assertJsonPath('error', 'look_only');
+                $tried++;
+            }
+        }
+        $this->assertGreaterThan(18, $tried);
+        Http::assertNotSent(fn ($q) => $q->method() !== 'GET');
+        $this->assertSame(0, DB::table('ra_audit_logs')->where('ra_shop_id', $this->real->ra_shop_id)->where('action', 'like', 'spt.%')->count());
+
+        $this->phone($this->real)->postJson(self::API.'/context/branch', ['branch_id' => $b])->assertOk()->assertJsonPath('app.sales', false)->assertJsonPath('app.card_payments', false);
+        // Another shop, and the practice copy, are as before.
+        $this->phone($this->other)->getJson(self::API.'/setup')->assertOk()->assertJsonPath('desk', null)->assertJsonPath('shop', 'Sample other');
+        $this->phone($this->test)->getJson(self::API.'/setup')->assertOk()->assertJsonPath('desk.changes', true)->assertJsonPath('desk.practice', true);
+        $this->phone($this->test)->postJson(self::API.'/desk/do/device-approve/'.$this->phone($this->test)->getJson(self::API.'/desk')->json('logins.0.id'))->assertOk();
+    }
+
     public function test_each_login_gets_its_own_shops_app(): void
     {
         $mine = $this->phone($this->test)->getJson(self::API.'/setup')->assertOk()->json();
