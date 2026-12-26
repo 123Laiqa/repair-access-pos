@@ -1622,3 +1622,9 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Migration (additive): `2026_12_26_100000_add_repair_layouts` (`ra_shop_layouts.before`, `ra_repairs.due_time`).
 - Evidence: `RaRepairLayoutsTest` (13), layout and booking tests. Browser as owner, cashier and technician at 1366 and 390: book once on a double tap, start, ready, pay cash, hand over, text; every screen at 320, 390, 640 (200% zoom), 768, 1024 and 1366 with no sideways scroll. Not tested: a real barcode scanner, a real phone, the live screens after sign-in.
 - Rollback: `RA_REPAIR_LAYOUTS_SHOPS=0`; revert the commit. The columns can stay.
+
+## 26 Dec 2026: one daily limit for Eva while we test, and a full copy of the SPT shop
+
+- While Eva is being tested, every shop has 10 minutes a day of live calls and 10 of push to talk, whatever its plan; shops 23 and 24 have 30 of each. The number on the screen, "Who can use what", the usage page and the phone app use the same rule. `RA_EVA_TEST_LIMITS=false` gives shops their plan's minutes again.
+- `sptfullcopy` (server action, reads only): the whole POS database, the POS's saved files, the SPT shop's own rows and every record its app sends, each read back after saving.
+- Tests: `RaEvaVoiceTest` (new case), `RaAgentChatTest`, `RaAgentProTest`, `RaAiGuideTest`. Rollback: the switch above, or revert the commit.

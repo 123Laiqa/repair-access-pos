@@ -12,6 +12,7 @@
 #   sptcopy   apply the SPT copy preview the owner approved in words (reference in ~/ra-release-control/spt-copy)
 #   whmcheck  read-only WHM connection check (which RA_WHM_* settings are present, account count; never values)
 #   sptmatch  read-only: match the SPT shop's POS products to brand, device type and model (full list to ~/backups CSV)
+#   sptfullcopy the whole POS database, saved files, the SPT shop's own rows and SPT's app records, verified (reads only)
 #   sptbackup full restorable database backup before SPT catalogue work, verified, plus the SPT shop's catalogue row counts
 #   sptsteps  read-only: SPT vs POS in the owner's order (brands, device types, models, products, stock and prices)
 #   sptposmail / sptposmailapply  preview or ask for SPT's pos@<domain> mailbox (created on our hosting when provisioning is on)
@@ -398,6 +399,25 @@ sptbackup)
     || { echo "FAIL: backup did not verify (rc=$rc)"; exit 1; }
   echo "BACKUP=ok ~/backups/spt-before-catalogue-$TS.sql.gz ($(du -h "$H/backups/spt-before-catalogue-$TS.sql.gz" | cut -f1), $(zcat "$H/backups/spt-before-catalogue-$TS.sql.gz" | grep -c 'CREATE TABLE') tables)"
   (cd "$L" && "$PHP" artisan ra:spt-step-check "$SHOP" --counts --no-ansi 2>&1 | sed 's/^/  shop rows: /' | tail -12)
+  ;;
+
+sptfullcopy)
+  # 26 Dec: "take a backup of SPT before I start testing". The whole POS database, the POS's saved files, and this shop's own rows
+  # plus everything SPT's app sends. Reads only; deletes nothing. The hosting backup of SPT's own cPanel is taken there.
+  SHOP=$(grep -E '^RA_SPT_DASHBOARD_SHOP_IDS=[0-9]{1,6}$' "$L/.env" | tail -1 | cut -d= -f2)
+  [ -n "$SHOP" ] || { echo "FAIL: no SPT shop set; nothing done"; exit 1; }
+  D="$H/backups/spt-full-$TS"; mkdir -p "$D" && chmod 700 "$D"
+  mycnf "$L/.env" "$H/.rarel.cnf"
+  mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces --routines "$(envget DB_DATABASE "$L/.env")" | gzip > "$D/pos-database.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+  gzip -t "$D/pos-database.sql.gz" && [ "$rc" = 0 ] && [ "$(zcat "$D/pos-database.sql.gz" | grep -c 'CREATE TABLE')" -gt 50 ] && zcat "$D/pos-database.sql.gz" | tail -1 | grep -q 'Dump completed' \
+    || { echo "FAIL: the database copy did not verify (rc=$rc)"; exit 1; }
+  echo "database: ok, $(zcat "$D/pos-database.sql.gz" | wc -c) bytes unpacked, $(zcat "$D/pos-database.sql.gz" | grep -c 'CREATE TABLE') tables"
+  echo "saved files: $(du -sm "$L/storage/app" | cut -f1) MB"
+  tar -czf "$D/pos-files.tar.gz" -C "$L/storage" app; rc=$?
+  A=$(find "$L/storage/app" -type f | wc -l); B=$(tar -tzf "$D/pos-files.tar.gz" | grep -vc '/$')
+  echo "files packed: $B of $A (tar $rc)"; [ "$rc" = 0 ] && [ "$B" -ge "$A" ] || { echo "FAIL: the files copy did not verify"; exit 1; }
+  timeout 900 "$PHP" -d memory_limit=512M "$ROOT/deploy/cpanel/spt-copy.php" "$L" "$SHOP" "$D" 2>&1 | tail -60
+  chmod 600 "$D"/*; echo "folder: ~/backups/spt-full-$TS ($(du -sm "$D" | cut -f1) MB, $(ls "$D" | wc -l) files)"
   ;;
 
 sptsteps)

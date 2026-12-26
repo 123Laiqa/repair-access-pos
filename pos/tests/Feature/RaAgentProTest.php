@@ -27,7 +27,7 @@ class RaAgentProTest extends TestCase
     {
         parent::setUp();
         Http::preventStrayRequests();
-        config(['ra_agent_pro.enabled' => true, 'ra_agent_pro.paid_ai' => false]);
+        config(['ra_agent_pro.enabled' => true, 'ra_agent_pro.paid_ai' => false, 'ra_agent_pro.voice_testing' => false]);
         [$this->shop, $this->owner] = $this->makeShop('one');
         [$this->other] = $this->makeShop('two');
         $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.test', 'password' => 'test-password-123456', 'ra_role' => 'super_admin', 'ra_status' => 'active']);

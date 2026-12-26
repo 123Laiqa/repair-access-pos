@@ -30,13 +30,15 @@ final class AgentPro
         $today = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->first();
         $voice = (int) (clone $month)->sum('voice_seconds');
         $ptt = (int) (clone $month)->sum('ptt_seconds');
+        // While Eva is being tested, her daily limit replaces the plan's minutes, in the phone app as well.
+        $test = EvaVoice::testing() ? fn (string $mode, string $col) => max(0, EvaVoice::dayMinutes($shop, $mode) * 60 - (int) ($today->$col ?? 0)) : null;
         $most = fn (int $minutes) => (int) floor($minutes * 60 * (int) AgentProSettings::all()['voice_day_percent'] / 100);
         return [
             'messages_used' => (int) ($today->messages ?? 0), 'messages_a_day' => $tier['messages'],
             'voice_used' => (int) ceil($voice / 60), 'voice_a_month' => $tier['voice'],
-            'voice_seconds_left' => max(0, min($tier['voice'] * 60 - $voice, $most($tier['voice']) - (int) ($today->voice_seconds ?? 0))),
+            'voice_seconds_left' => $test ? $test('live', 'voice_seconds') : max(0, min($tier['voice'] * 60 - $voice, $most($tier['voice']) - (int) ($today->voice_seconds ?? 0))),
             'ptt_used' => (int) ceil($ptt / 60), 'ptt_a_month' => $tier['ptt'],
-            'ptt_seconds_left' => max(0, min($tier['ptt'] * 60 - $ptt, $most($tier['ptt']) - (int) ($today->ptt_seconds ?? 0))),
+            'ptt_seconds_left' => $test ? ($tier['ptt'] > 0 ? $test('ptt', 'ptt_seconds') : 0) : max(0, min($tier['ptt'] * 60 - $ptt, $most($tier['ptt']) - (int) ($today->ptt_seconds ?? 0))),
             'cost' => (int) $month->sum('cost_micropence'),
         ];
     }
