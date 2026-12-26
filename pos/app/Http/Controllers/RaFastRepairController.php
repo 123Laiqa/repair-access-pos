@@ -84,6 +84,7 @@ class RaFastRepairController extends Controller
         $data=$request->validate(['q'=>'nullable|string|max:220','device_service_id'=>'nullable|integer|min:1']);
         $input=trim($data['q']??'');
         if (!empty($data['device_service_id'])) return $this->searchSelectedDevice($shop,(int)$data['device_service_id'],$input);
+        if ($request->filled('together')) return $this->bookedTogether($request,$shop,(int)$request->query('together'));
         if(mb_strlen($input)<2) return response()->json(['model'=>null,'services'=>[]]);
         $q=$this->key($input);
         $active=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('is_active',true);
@@ -147,6 +148,21 @@ class RaFastRepairController extends Controller
     }
 
     /** A selected service supplies trusted device context for a short second-repair query. */
+    /** Repairs this shop has booked on the same ticket as this one, for the same device, at least twice. */
+    private function bookedTogether(Request $request, int $shop, int $service): JsonResponse
+    {
+        $anchor=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('id',$service)->where('is_active',true)->first(['id','device_id','device_brand','device_model','repair_name','price_pence']);
+        if (!$anchor) return response()->json(['services'=>[]]);
+        $names=DB::table('ra_repair_booking_lines as a')->join('ra_repair_booking_lines as b','b.ra_repair_id','=','a.ra_repair_id')
+            ->where('a.ra_shop_id',$shop)->whereIn('a.ra_branch_id',RaCounterBookingAccess::branches($request)->pluck('id'))
+            ->where('a.repair_name',$anchor->repair_name)->where('b.repair_name','!=',$anchor->repair_name)
+            ->groupBy('b.repair_name')->havingRaw('count(*) >= 2')->orderByRaw('count(*) desc')->orderBy('b.repair_name')->limit(3)->pluck('b.repair_name')->all();
+        $rows=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('is_active',true)->whereIn('repair_name',$names)
+            ->where(fn($q)=>$anchor->device_id ? $q->where('device_id',$anchor->device_id) : $q->whereNull('device_id')->where('model_key',Identity::key($anchor->device_model)))
+            ->orderBy('repair_name')->get(['id','device_id','device_brand','device_model','repair_name','price_pence']);
+        $same=$this->labelModels($shop,collect([clone $anchor]))->first()?->device_identity;
+        return response()->json(['services'=>$this->labelModels($shop,$rows)->filter(fn($r)=>$r->device_identity===$same)->values()]);
+    }
     private function searchSelectedDevice(int $shop, int $serviceId, string $input): JsonResponse
     {
         $anchor=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('id',$serviceId)->where('is_active',true)->first();
@@ -326,6 +342,16 @@ class RaFastRepairController extends Controller
                 })->orderBy('name')->orderBy('id')->limit(12)->get(['id', 'name', 'phone', 'email']);
             return response()->json($customers)->header('Cache-Control', 'private, no-store');
         }
+        $key = \App\Services\RaShopLayouts::for($request->user())['key'];
+        $sheet = in_array($key, config('ra_layouts2.gated'), true);
+        return view($sheet ? 'ra.layouts2.book_page' : 'ra.operations.quick_repair', $this->bookingData($request, $branches));
+    }
+
+    /** Everything a booking screen needs: people, methods, devices and what was typed before a mistake. */
+    public function bookingData(Request $request, $branches = null): array
+    {
+        $shop = (int) $request->user()->ra_shop_id;
+        $branches ??= RaCounterBookingAccess::branches($request)->orderBy('name')->get();
         $assignments=DB::table('ra_branch_user')->where('ra_shop_id',$shop)
             ->whereIn('ra_branch_id',$branches->pluck('id'))->get(['user_id','ra_branch_id'])->groupBy('user_id');
         $technicians=DB::table('users')->where('ra_shop_id',$shop)->where('ra_role','technician')
@@ -362,7 +388,9 @@ class RaFastRepairController extends Controller
             $price=is_scalar($line['repair_price']??null) ? mb_substr((string)$line['repair_price'],0,48) : number_format($service->price_pence/100,2,'.','');
             $restoredServices[]=array_merge((array)$service,['repair_price'=>$price]);
         }
-        return view('ra.operations.quick_repair',compact('restoredServices','receiptDefault','branches','technicians','modes','preferences','deviceTypes','deviceBrands','deviceModels','repairTypes')+['names'=>self::NAMES]);
+        // Words to search for straight away: from the first page's box, or one of its quick buttons.
+        $find=is_string($request->query('q')) ? mb_substr(trim($request->query('q')),0,120) : '';
+        return compact('restoredServices','receiptDefault','branches','technicians','modes','preferences','deviceTypes','deviceBrands','deviceModels','repairTypes','find')+['names'=>self::NAMES];
     }
 
     public function quickCreate(Request $request)
@@ -384,8 +412,9 @@ class RaFastRepairController extends Controller
             'services.*.service_id'=>'required|integer|min:1|distinct',
             'services.*.repair_price'=>'required|string|regex:/^\d{1,8}(\.\d{1,2})?$/',
             'walk_in'=>'nullable|boolean',
+            'due_date'=>'nullable|required_with:due_time|date_format:Y-m-d|after_or_equal:today','due_time'=>'nullable|date_format:H:i',
         ] + ($asks ? ['found_by'=>['required_without:found_contact','nullable',Rule::in(array_keys(JobChannels::ANSWERS))],'found_contact'=>'nullable|integer|min:1'] : []),
-            ['found_by.required_without'=>'Tap how this customer found you.']);
+            ['found_by.required_without'=>'Tap how this customer found you.','due_date.required_with'=>'Choose the day as well as the time.','due_date.after_or_equal'=>'Choose today or a later day.']);
         $branch = $branches->whereKey((int) $data['branch_id'])->first();
         abort_unless($branch, 403, 'This branch is not assigned to your account.');
         $lineInput=isset($data['services']) ? array_values($data['services'])
@@ -452,7 +481,7 @@ class RaFastRepairController extends Controller
                 'quote_pence'=>$quote,
                 'fulfilment_mode'=>$method->mode,'fulfilment_charge_pence'=>$methodCharge,
                 'status'=>'pending','created_at'=>now(),'updated_at'=>now(),
-            ]);
+            ]+(!empty($data['due_date']) ? ['due_date'=>$data['due_date'],'due_time'=>$data['due_time']??null] : []));
             foreach ($lines as $position=>$line) {
                 $chosen=$line['service'];
                 DB::table('ra_repair_booking_lines')->insert([

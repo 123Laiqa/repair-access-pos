@@ -15,7 +15,7 @@
 </div>
 <div class="card">
 @if($canReply)
-<form method="POST" action="{{ route('ra.whatsapp.reply', $phone) }}">@csrf<textarea name="body" rows="3" maxlength="4096" required style="width:100%"></textarea><button class="btn">Send reply</button></form>
+<form method="POST" action="{{ route('ra.whatsapp.reply', $phone) }}">@csrf<textarea name="body" rows="3" maxlength="4096" required style="width:100%">{{ old('body', is_string(request('words')) ? mb_substr(request('words'), 0, 1000) : '') }}</textarea><button class="btn">Send reply</button></form>
 @if(isset($usage['free']))<p class="tiny">{{ $usage['replies'] }} of about {{ number_format($usage['free']) }} free replies used this month.</p>
 @elseif($usage)<p class="tiny">{{ $usage['used'] }} of {{ $usage['cap'] }} WhatsApp messages used this month.</p>@endif
 @else

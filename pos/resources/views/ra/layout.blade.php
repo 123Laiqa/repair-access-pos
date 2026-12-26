@@ -127,7 +127,7 @@
 @media(min-width:801px){.ra-pin{display:flex}.ra-rail .sidebar:not(:hover):not(:focus-within) .ra-pin{display:none}}
 </style>
 @php $raPlaces = \App\Services\RaShopLayouts::for(auth()->user()); @endphp
-@if($raPlaces['two'])@include('ra.layouts2.style')@elseif($raPlaces['nav'] !== 'side' || $raPlaces['summary'] === 'left')@include('ra.partials.layout_places')@endif
+@if($raPlaces['two'])@include('ra.layouts2.style')@includeWhen(in_array($raPlaces['key'], config('ra_layouts2.gated'), true), 'ra.layouts2.fresh')@elseif($raPlaces['nav'] !== 'side' || $raPlaces['summary'] === 'left')@include('ra.partials.layout_places')@endif
 </head>
 @php $raBody = $raPlaces['two'] ? 'l2 ra-nav-home l2b-'.$raPlaces['bar'].' l2f-'.$raPlaces['find'].' l2s-'.$raPlaces['job'].' l2k-'.$raPlaces['key'] : trim(($raPlaces['nav'] !== 'side' ? 'ra-nav-'.$raPlaces['nav'] : (request()->routeIs('ra.spt*') ? 'ra-rail' : '')).($raPlaces['summary'] === 'left' ? ' ra-sum-left' : '')); @endphp
 <body @if($raBody) class="{{ $raBody }}" @endif>
@@ -212,6 +212,7 @@
                 @endif
                 @endif
                 <div class="top-actions">
+                    @if($raPlaces['two'] && in_array($raPlaces['key'], config('ra_layouts2.gated'), true))<button type="button" class="ev-call ev-top" data-ev-call hidden>{!! \App\Support\RaLayoutLook::icon('call') !!}<span>Eva</span></button>@endif
                     @if(\App\Services\AgentChat\RaAgentChat::for(auth()->user()))
                     <link rel="stylesheet" href="{{ asset('css/ra-agent.css') }}?v={{ filemtime(public_path('css/ra-agent.css')) }}">
                     @include('ra.agent._views', ['ai' => false])
@@ -307,7 +308,7 @@
                 </div>
             </header>
             @if($raPlaces['two'] && \App\Services\RaShopLayouts::trying((int) auth()->user()->ra_shop_id))
-            <div class="l2-try" role="status"><span>You are trying {{ $raPlaces['name'] }}. Only you see it until you use it for the shop.</span><span><form method="POST" action="{{ route('ra.layouts.try') }}">@csrf<button>Stop trying</button></form> <form method="POST" action="{{ route('ra.layouts.choose') }}">@csrf<input type="hidden" name="layout" value="{{ $raPlaces['key'] }}"><button class="yes">Use it for the shop</button></form></span></div>
+            <div class="l2-try" role="status"><span>You are trying {{ $raPlaces['name'] }}. Only you see it until you use it for the shop.{{ \App\Services\RaShopLayouts::arranged((int) auth()->user()->ra_shop_id) ? ' It replaces your own button order, which is kept so you can go back.' : '' }}</span><span><form method="POST" action="{{ route('ra.layouts.try') }}">@csrf<button>Stop trying</button></form> <form method="POST" action="{{ route('ra.layouts.choose') }}">@csrf<input type="hidden" name="layout" value="{{ $raPlaces['key'] }}"><button class="yes">Use it for the shop</button></form></span></div>
             @endif
             <main class="page">
                 @if(\App\Services\Marketing\Screens\Screens::on((int) auth()->user()?->ra_shop_id))

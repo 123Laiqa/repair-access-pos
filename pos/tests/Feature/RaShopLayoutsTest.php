@@ -20,7 +20,7 @@ class RaShopLayoutsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['ra_starter_menus.enabled' => true]);
+        config(['ra_starter_menus.enabled' => true, 'ra_layouts.repair_shops' => 'all']);
         [$this->shop, $this->owner, $this->cashier] = $this->make('a');
         [$this->other] = $this->make('b');
     }

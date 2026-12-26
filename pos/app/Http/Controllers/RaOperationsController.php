@@ -1084,7 +1084,7 @@ class RaOperationsController extends Controller
     private function repairsByLayout(Request $request,array $places,bool $tools,int $shopId)
     {
         $u=$request->user(); $P=\App\Services\RaLayoutPages::class;
-        $views=['table','dense','rows','cards','board','split','grouped'];
+        $views=array_merge(['table','dense','rows','cards','board','split','grouped'],$places['jobs']==='track'?['track']:[]);
         $view=in_array($request->query('view'),$views,true)?$request->query('view'):$places['jobs'];
         $q=$P::jobs($u); $counts=$P::counts($q,$u);
         $search=mb_substr(trim((string)$request->query('q','')),0,100);
@@ -1102,6 +1102,8 @@ class RaOperationsController extends Controller
         $linked=array_filter($request->only($tools?['status','show','tech','period']:['status']),fn($v)=>$v!==null&&$v!=='');
         if(in_array($request->query('status'),self::REPAIR_STATUSES,true))$q->where('r.status',$request->query('status'));
         if($linked&&!$request->query('stage'))$stage='all';else $P::stage($q,$stage,$u);
+        // The work list goes by what is due first; the others by what came in last.
+        if($view==='track')$q->orderByRaw('case when r.due_date is null then 1 else 0 end')->orderBy('r.due_date')->orderByRaw('case when r.due_time is null then 1 else 0 end')->orderBy('r.due_time');
         $q->orderByDesc('r.id');
         $board=in_array($view,['board','grouped'],true)?(clone $q)->whereNotIn('r.status',$P::DONE)->limit(self::BOARD_LIMIT)->get():collect();
         $repairs=$q->paginate(20)->withQueryString();
@@ -1118,6 +1120,13 @@ class RaOperationsController extends Controller
             $tools&&$boss?['Ticket statuses',route('ra.tickets.statuses')]:null,
             $boss&&Schema::hasTable('ra_repair_packaging')&&\App\Support\RaShopFeatures::allows($shopId,'repair-packaging')?['Postal packaging',route('ra.packaging.index')]:null,
             $boss&&\Illuminate\Support\Facades\Route::has('ra.record-files.index')?['Repair spreadsheets',route('ra.record-files.index',['domain'=>'repairs'])]:null]));
+        if($view==='track'){
+            $P::acts($repairs->getCollection(),$u);
+            $booked=($id=(int)$request->query('booked'))?$P::jobs($u)->where('r.id',$id)->first():null;
+            // A refresh of the list alone leaves the open booking beside it as it is.
+            $book=$request->headers->get('X-Work-List')?[]:app(RaFastRepairController::class)->bookingData($request);
+            return view('ra.layouts2.work_list',$book+compact('repairs','counts','stage','more','booked')+['raL'=>$places,'book'=>$book&&$book['branches']->isNotEmpty()]);
+        }
         return view('ra.layouts2.repairs',compact('repairs','board','counts','stage','view','panel','job','more')+['raL'=>$places,'canCreate'=>$can,'boardLimit'=>self::BOARD_LIMIT]);
     }
 

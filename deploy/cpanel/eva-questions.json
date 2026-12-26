@@ -1052,7 +1052,8 @@
   },
   "saves": [
    "Save in SPT"
-  ]
+  ],
+  "answered": true
  },
  {
   "q": "In the old dashboard, ten more iPhone 14 batteries came in. Add them to the stock.",
@@ -1172,7 +1173,8 @@
   },
   "saves": [
    "Save in SPT"
-  ]
+  ],
+  "answered": true
  },
  {
   "q": "Send a notification to all my app users in the old dashboard that new stock has arrived.",
@@ -1218,7 +1220,8 @@
      "Send to all users"
     ]
    }
-  }
+  },
+  "answered": true
  },
  {
   "q": "Do my Samsung repair prices with me.",
@@ -1303,6 +1306,7 @@
      "Samsung"
     ]
    }
-  }
+  },
+  "answered": true
  }
 ]
