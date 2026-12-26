@@ -1,6 +1,8 @@
 # Test builds of the apps (owner, 19 Dec call). Manual only: Actions > App builds > Run workflow.
-# Nothing is uploaded to Google Play, the App Store, TestFlight or anywhere else: each build is a downloadable artifact
-# (kept 14 days) for installing on the owner's own devices. Signing secrets are optional and added by the owner in
+# Each build is a downloadable artifact (kept 14 days) for installing on the owner's own devices. Nothing is uploaded unless
+# "send_to_testing" is ticked, and then only to the owner's own testers: a DRAFT in Google Play's internal testing, and
+# TestFlight builds marked internal-only, which Apple does not allow into the App Store. Steps: docs/play/store-setup.md.
+# Signing secrets are optional and added by the owner in
 # GitHub > Settings > Secrets and variables > Actions; without them each job still builds an unsigned/test build.
 #
 #   Android (no account needed): APK signed with the build's own test key, installable on any Android phone.
@@ -9,6 +11,8 @@
 #     file is named NOT-FOR-PLAY and only proves that the build works. Nothing is uploaded to Play.
 #     SPT's app (com.spt.app) must be signed with SPT's own upload key: SPT_ANDROID_KEYSTORE_BASE64 and SPT_ANDROID_KEYSTORE_PASSWORD.
 #   iPhone (needs the Apple Developer Program): without secrets, a simulator build only (proves it compiles).
+#     With APPLE_TEAM_ID, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID and APPLE_API_KEY_P8 (one App Store Connect key, works for every
+#     app in the account): Apple makes and keeps the certificate and profile itself. Used for "app-store" and send_to_testing.
 #     With APPLE_TEAM_ID, IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD, IOS_PROVISION_PROFILE_BASE64: a signed .ipa.
 #   Windows desktop till: unsigned test installer and zip (x64). Windows warns before opening it until a certificate is bought.
 #   Mac desktop till: unsigned test zip (x64 + Apple silicon). Signing/notarising later needs MAC_CERT_P12_BASE64,
@@ -48,6 +52,10 @@ on:
         type: choice
         options: [ad-hoc, app-store]
         default: ad-hoc
+      send_to_testing:
+        description: Send to your own testers (Google Play internal testing draft, TestFlight internal). Never public.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -157,6 +165,17 @@ jobs:
           name: google-play-${{ inputs.app }}
           path: play/*
           retention-days: 14
+      - name: Send to Google Play internal testing (draft; nobody gets it until it is rolled out in Play Console)
+        if: ${{ inputs.android_store && inputs.send_to_testing }}
+        working-directory: ${{ github.workspace }}
+        env:
+          # SPT's app is in SPT's own Play account, so it needs that account's own key.
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ inputs.app == 'spt-trade' && secrets.SPT_PLAY_SERVICE_ACCOUNT_JSON || inputs.app != 'spt-trade' && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
+        run: |
+          [ "$UPLOAD_SIGNED" = 1 ] || { echo "::error::Not sent: the upload key secrets are missing, so Google Play would refuse this file."; exit 1; }
+          [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] || { echo "::error::Not sent: the PLAY_SERVICE_ACCOUNT_JSON secret is missing."; exit 1; }
+          A=mobile/${{ inputs.app }}/app.json
+          node tools/store-upload/play-upload.mjs "$(jq -r .expo.android.package $A)" play/*.aab "$(jq -r .expo.version $A) ($GITHUB_RUN_NUMBER)"
       - name: Build the APK
         if: ${{ inputs.android }}
         working-directory: mobile/${{ inputs.app }}/android
@@ -185,6 +204,9 @@ jobs:
     timeout-minutes: 90
     env:
       HAS_IOS_CERT: ${{ secrets.IOS_DIST_CERT_P12_BASE64 != '' }}
+      HAS_API_KEY: ${{ secrets.APPLE_API_KEY_P8 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+      # The App Store Connect key signs store builds; the certificate secrets still sign ad-hoc ones.
+      STORE_BUILD: ${{ inputs.ios_export == 'app-store' || inputs.send_to_testing }}
     defaults:
       run:
         working-directory: mobile/${{ inputs.app }}
@@ -206,6 +228,16 @@ jobs:
           PK=$(curl -sSf "$JS" | grep -oE 'pk_live_[A-Za-z0-9]{20,}' | sort -u)
           [ "$(echo "$PK" | wc -w)" = 1 ] || { echo "::error::Could not read one Stripe public key from sptmanchester.co.uk"; exit 1; }
           jq --arg k "$PK" '.expo.extra.stripeKey = $k' app.json > app.tmp && mv app.tmp app.json
+      - name: Check the Apple key is there before a long build
+        if: ${{ inputs.send_to_testing && env.HAS_API_KEY != 'true' }}
+        run: |
+          echo "::error::Not started: sending to TestFlight needs APPLE_TEAM_ID, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID and APPLE_API_KEY_P8."
+          exit 1
+      - name: Give this build a new number (Apple wants a higher one for every upload)
+        if: ${{ env.STORE_BUILD == 'true' }}
+        run: |
+          N=$GITHUB_RUN_NUMBER; [ "${{ inputs.app }}" = spt-trade ] && N=$((N + 1000))
+          jq --arg n "$N" '.expo.ios.buildNumber = $n' app.json > app.tmp && mv app.tmp app.json
       - name: Generate the iPhone project
         run: CI=1 npx expo prebuild --platform ios --no-install && cd ios && pod install
       - name: Find the workspace
@@ -213,7 +245,7 @@ jobs:
           W=$(ls -d ios/*.xcworkspace | head -1); S=$(basename "$W" .xcworkspace)
           echo "WS=$W" >> "$GITHUB_ENV"; echo "SCHEME=$S" >> "$GITHUB_ENV"; echo "workspace $W, scheme $S"
       - name: Simulator build (no Apple account needed; proves the app compiles)
-        if: ${{ env.HAS_IOS_CERT != 'true' }}
+        if: ${{ env.HAS_IOS_CERT != 'true' && env.STORE_BUILD != 'true' }}
         run: xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
       - name: Signed build for your own iPhone (needs the Apple secrets)
         env:
@@ -222,7 +254,7 @@ jobs:
           PROFILE: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
           METHOD: ${{ inputs.ios_export }}
-        if: ${{ env.HAS_IOS_CERT == 'true' }}
+        if: ${{ env.HAS_IOS_CERT == 'true' && !(env.STORE_BUILD == 'true' && env.HAS_API_KEY == 'true') }}
         run: |
           KC=$RUNNER_TEMP/build.keychain-db; KP=$(uuidgen)
           security create-keychain -p "$KP" "$KC"; security set-keychain-settings -lut 3600 "$KC"; security unlock-keychain -p "$KP" "$KC"
@@ -249,6 +281,49 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath $RUNNER_TEMP/app.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath ../../out
           security delete-keychain "$KC"; rm -f $RUNNER_TEMP/cert.p12 $RUNNER_TEMP/app.mobileprovision
+      - name: Store build, unsigned (needs no Apple account; signed in the next step when the key exists)
+        if: ${{ env.STORE_BUILD == 'true' && (env.HAS_API_KEY == 'true' || env.HAS_IOS_CERT != 'true') }}
+        run: |
+          set -o pipefail
+          # Signing here too would make a new development certificate on every run, so it is only done once, at the end.
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" CODE_SIGNING_ALLOWED=NO archive | tail -40
+          APP=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app)
+          # The final signature copies the app's permissions (such as alerts) from the app itself, so they are written in here.
+          ENT=$(ls ios/"$SCHEME"/*.entitlements 2>/dev/null | head -1)
+          if [ -n "$ENT" ]; then
+            cp "$ENT" "$RUNNER_TEMP/app.entitlements"
+            if /usr/libexec/PlistBuddy -c 'Print :aps-environment' "$RUNNER_TEMP/app.entitlements" >/dev/null 2>&1; then
+              /usr/libexec/PlistBuddy -c 'Set :aps-environment production' "$RUNNER_TEMP/app.entitlements"
+            fi
+            codesign --force --sign - --entitlements "$RUNNER_TEMP/app.entitlements" "$APP"
+          fi
+          PL="$APP/Info.plist"; pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$PL"; }
+          echo "::notice title=iPhone store build::$(pb CFBundleIdentifier) version $(pb CFBundleShortVersionString) build $(pb CFBundleVersion), $(du -sh "$APP" | cut -f1), permissions: $(codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - - 2>/dev/null || echo none)"
+      - name: Sign with the App Store Connect key, and send to TestFlight when asked
+        if: ${{ env.STORE_BUILD == 'true' && env.HAS_API_KEY == 'true' }}
+        env:
+          KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          DESTINATION: ${{ inputs.send_to_testing && 'upload' || 'export' }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey.p8"; trap 'rm -f "$KEY"' EXIT
+          (umask 077; printf '%s\n' "$KEY_P8" > "$KEY")
+          # testFlightInternalTestingOnly: Apple refuses to put a build marked like this in the App Store.
+          cat > "$RUNNER_TEMP/store.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string><key>teamID</key><string>$TEAM</string>
+          <key>signingStyle</key><string>automatic</string><key>destination</key><string>$DESTINATION</string>
+          <key>manageAppVersionAndBuildNumber</key><false/><key>testFlightInternalTestingOnly</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/store.plist" \
+            -exportPath "$GITHUB_WORKSPACE/out" -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
       - uses: actions/upload-artifact@v4
         if: ${{ hashFiles('out/*.ipa') != '' }}
         with:
