@@ -220,8 +220,13 @@ final class EvaVoice
         foreach (RaSearchIndex::pages($u)->flatten(1) as $p) $out[$p['label']] ??= ['url' => $p['url']];
         foreach (RaSupportAnswers::pages($u) as [$route, $label]) $out[$label] ??= ['url' => route($route, [], false)];
         unset($out['Talk to Eva']);
-        if (in_array($u->ra_role, ['owner', 'manager'], true) && RaRepairPriceSheet::on((int) $u->ra_shop_id)) $out['Repair prices'] = ['url' => route('ra.grid.repairs', [], false), 'find' => route('ra.grid.repairs', [], false).'?q='];
-        if (in_array($u->ra_role, ['owner', 'manager'], true) && \App\Services\DevicePrices\RaDevicePriceSheet::on((int) $u->ra_shop_id)) $out['Buy and sell prices'] = ['url' => route('ra.grid.devices', [], false), 'find' => route('ra.grid.devices', [], false).'?q='];
+        if (in_array($u->ra_role, ['owner', 'manager'], true) && \App\Services\Prices\RaPriceGrades::on((int) $u->ra_shop_id)) {
+            foreach (['repairs' => 'Repair prices', 'buy' => 'Buy prices', 'sell' => 'Sell prices'] as $tab => $name) $out[$name] = ['url' => $at = route('ra.prices', ['tab' => $tab], false), 'find' => $at.'?q='];
+            unset($out['Prices']);
+        } else {
+            if (in_array($u->ra_role, ['owner', 'manager'], true) && RaRepairPriceSheet::on((int) $u->ra_shop_id)) $out['Repair prices'] = ['url' => route('ra.grid.repairs', [], false), 'find' => route('ra.grid.repairs', [], false).'?q='];
+            if (in_array($u->ra_role, ['owner', 'manager'], true) && \App\Services\DevicePrices\RaDevicePriceSheet::on((int) $u->ra_shop_id)) $out['Buy and sell prices'] = ['url' => route('ra.grid.devices', [], false), 'find' => route('ra.grid.devices', [], false).'?q='];
+        }
         ksort($out);
         return $out;
     }

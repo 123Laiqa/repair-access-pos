@@ -15,6 +15,11 @@
         $sheet = \App\Services\DevicePrices\RaDevicePriceSheet::on((int) auth()->user()->ra_shop_id);
         $map['buyback'] = [$sheet ? 'Manage Sell prices' : 'Manage Buyback Prices', 'ra.grid.devices', ['tab' => 'buy']];
         $map['sale'] = [$sheet ? 'Manage Buy prices' : 'Manage Sale Prices', 'ra.grid.devices', ['tab' => 'sell']];
+        if (\App\Services\Prices\RaPriceGrades::on((int) auth()->user()->ra_shop_id)) {
+            $map['repair'] = ['Manage Repair Prices', 'ra.prices', []];
+            $map['sale'] = ['Manage Buy prices', 'ra.prices', ['tab' => 'buy']];
+            $map['buyback'] = ['Manage Sell prices', 'ra.prices', ['tab' => 'sell']];
+        }
     }
     // The older repair grid (RA_REPAIR_PRICE_GRID_ENABLED) only when the price grids are off (owner, 19 Dec call: use the grid).
     elseif (config('ra_pos_tools.repair_price_grid')) $map['repair'] = ['Manage Repair Prices', 'ra.repair-grid', []];

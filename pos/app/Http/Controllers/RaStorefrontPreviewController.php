@@ -89,7 +89,7 @@ final class RaStorefrontPreviewController extends Controller
                 }
             }
             if (isset($profile['websiteHome'])) $profile['websiteHome'] = (object) $home;
-            return response()->json(['items' => $items, 'homeSections' => StorefrontHomeSections::publicSections($shop, $items),
+            return response()->json(['items' => $items, 'quotes' => StorefrontCatalogue::$quotes, 'homeSections' => StorefrontHomeSections::publicSections($shop, $items),
                 'shop' => $profile])->header('Cache-Control', 'private, no-store');
         } finally {
             StorefrontTenant::reset();

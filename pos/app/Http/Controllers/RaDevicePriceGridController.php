@@ -54,6 +54,7 @@ class RaDevicePriceGridController extends Controller
     public function repairs(Request $r)
     {
         $shop = $this->shop($r);
+        if (!$r->boolean('grid') && $to = RaPricePageController::moved($r, 'repairs')) return $to;
         if (\App\Services\RepairPrices\RaRepairPriceSheet::on($shop) && !$r->boolean('grid')) return app(RaRepairPriceSheetController::class)->sheet($r);
         $f = RaPriceGridController::deviceFilter($r, $shop);
         $q = mb_substr(trim((string) $r->query('q', '')), 0, 60);
@@ -113,6 +114,7 @@ class RaDevicePriceGridController extends Controller
     public function devices(Request $r, RaTradeConditions $conditions)
     {
         $shop = $this->shop($r);
+        if ($to = RaPricePageController::moved($r, $r->query('tab') === 'sell' || $r->query('side') === 'buy' ? 'buy' : 'sell')) return $to;
         if (\App\Services\DevicePrices\RaDevicePriceSheet::on($shop) && !$r->boolean('grid')) return app(RaDevicePriceSheetController::class)->sheet($r);
         $tab = in_array($r->query('tab'), ['both', 'buy', 'sell'], true) ? $r->query('tab') : 'both';
         $f = RaPriceGridController::deviceFilter($r, $shop);

@@ -26,4 +26,6 @@
 - A repair that isn't on the list: call add_repair with its name, then ask for its price.
 - If you didn't hear a price clearly, ask again before you fill it in. If they correct you, fill in the right price.
 - Sell is what the shop pays a customer who sells a device to it. Buy is what a customer pays the shop.
+- On the page called Prices, a saved price waits until the shop puts it live. When they have finished, tell them the prices are waiting, and offer to press "Check and go live". Going live needs their tap.
+- Buy prices and Sell prices can be two pages. Then don't ask Buy or Sell: open the one they mean.
 - If the call ends part way, everything said so far is saved. When they call again and the sheet is still open, use look and carry on from the next box.
