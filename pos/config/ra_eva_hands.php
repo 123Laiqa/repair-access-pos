@@ -17,12 +17,12 @@ return [
     ],
 
     // Prices and products: she says what will be saved, and the person's spoken go-ahead is enough (owner, 26 Dec 2026). One go-ahead covers the
-    // whole job. Deleting never counts, and neither does an old dashboard App price, which tells every app user: those keep the tap.
+    // whole job. Deleting never counts. An old dashboard App price tells every app user, so she always asks once before it (owner, 26 Dec 2026, for SPT).
     'spoken' => [
         '/pos/prices/[a-z0-9]+/(live|fill|column)', '/pos/prices/accessories/item/[0-9]+',
         '/pos/grids/(repairs|devices)/fill', '/pos/price-grid/(fill|product)', '/pos/repair-prices', '/pos/price-lists/[0-9]+/items',
         '/pos/products(/[0-9]+)?', '/pos/catalog/products(/[0-9]+)?', '/pos/catalog-manager/(buy|sell)(/[0-9]+)?', '/pos/catalog-manager/accessories/manage(/[0-9]+)?',
-        '/pos/app-management/spt/do/(product-edit|price-set)/[^/]+',
+        '/pos/app-management/spt/do/(product-edit|prices-set)/[^/]+',
     ],
 
     // Never pressed by Eva, even with a tap: sign-in, staff security, what the shop pays us, and keys to other services.

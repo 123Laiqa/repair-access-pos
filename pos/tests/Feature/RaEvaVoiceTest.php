@@ -268,11 +268,11 @@ class RaEvaVoiceTest extends TestCase
         // One price in a price sheet saves as it is said; filling many at once does not.
         foreach (['/pos/checkout/amount-due', '/pos/grids/repairs/cell', '/pos/grids/devices/price'] as $p) $this->assertTrue($hit('routine', $p), $p);
         // Prices and products save on a spoken go-ahead; money, stock counts, customers, bookings, bulk changes and deleting do not.
-        foreach (['/pos/prices/repairs/live', '/pos/prices/accessories/live', '/pos/prices/sell/fill', '/pos/products', '/pos/products/9', '/pos/catalog-manager/buy/3', '/pos/app-management/spt/do/price-set/64b0c0ffee64b0c0ffee64b0'] as $p) $this->assertTrue($hit('spoken', $p), $p);
+        foreach (['/pos/prices/repairs/live', '/pos/prices/accessories/live', '/pos/prices/sell/fill', '/pos/products', '/pos/products/9', '/pos/catalog-manager/buy/3', '/pos/app-management/spt/do/prices-set/64b0c0ffee64b0c0ffee64b0'] as $p) $this->assertTrue($hit('spoken', $p), $p);
         foreach (['/pos/checkout', '/pos/customers', '/pos/repairs/fast', '/pos/repairs/3/sms', '/pos/returns/2/approve', '/pos/inventory/files/confirm', '/pos/inventory/adjust', '/pos/pricing/bulk', '/pos/products/bulk', '/pos/prices/repairs/undo', '/pos/prices/buy/words',
             '/pos/catalog-manager/sell/4/permanent', '/pos/catalog-manager/sell/4/junk', '/pos/product-photos/3/4/delete', '/pos/app-management/spt/do/product-save', '/pos/app-management/spt/do/product-delete/64b0c0ffee64b0c0ffee64b0', '/pos/app-management/spt/do/broadcast'] as $p) $this->assertFalse($hit('spoken', $p), $p);
         // Every routine address is a real one, so a renamed page can't quietly stay on the list.
-        $posts = collect(\Illuminate\Support\Facades\Route::getRoutes())->filter(fn ($r) => in_array('POST', $r->methods()))->map(fn ($r) => '/'.preg_replace(['/\{action\}/', '/\{tab\}/', '/\{[^}]+\}/'], ['price-set', 'repairs', '1'], $r->uri()));
+        $posts = collect(\Illuminate\Support\Facades\Route::getRoutes())->filter(fn ($r) => in_array('POST', $r->methods()))->map(fn ($r) => '/'.preg_replace(['/\{action\}/', '/\{tab\}/', '/\{[^}]+\}/'], ['prices-set', 'repairs', '1'], $r->uri()));
         foreach (array_merge($hands['routine'], $hands['spoken']) as $x) $this->assertTrue($posts->contains(fn ($p) => (bool) preg_match('#^'.$x.'$#', $p)), $x);
     }
 }

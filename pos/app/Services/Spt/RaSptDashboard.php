@@ -423,7 +423,7 @@ class RaSptDashboard
         foreach ($all as $p) {
             if (!is_array($p)) continue;
             $item = $p['itemId'] ?? null; $item = is_array($item) ? ($item['_id'] ?? null) : $item;
-            $list = $p['priceList'] ?? null; $list = is_array($list) ? ($list['_id'] ?? null) : $list;
+            $list = $p['priceList'] ?? $p['priceListId'] ?? null; $list = is_array($list) ? ($list['_id'] ?? null) : $list;
             if (!is_string($item) || !is_string($list) || !in_array($p['channel'] ?? '', ['web', 'app'], true) || !is_numeric($p['price'] ?? null)) continue;
             if (($p['itemType'] ?? 'Product') !== 'Product') continue;
             $map[$item][$list][$p['channel']] = (float) $p['price'];
@@ -569,6 +569,41 @@ class RaSptDashboard
      * Sends one change to SPT. $action is one of the keys below; returns [ok, message]. Every attempt is audited
      * (action, SPT record id, outcome; no customer details). Never retried automatically, so nothing is sent twice.
      */
+    /**
+     * Every changed price of one product, over all price lists, Web and App. Only boxes that were changed are sent. All of them are
+     * checked against SPT's prices of this moment first, so one that somebody changed meanwhile stops the lot before anything is sent.
+     */
+    public function setPrices(int $shopId, int $actorId, string $id, array $in, bool $told): array
+    {
+        if (!self::writesEnabled()) return [false, 'Changes from the POS are switched off.'];
+        if (!preg_match(self::ID, $id)) return [false, 'That record was not found.'];
+        $money = fn ($v) => is_string($v) && preg_match('/^\d{1,6}(\.\d{1,2})?$/', $v) && (float) $v <= 100000; $set = [];
+        foreach ($in['price'] as $list => $row) foreach ((array) $row as $ch => $v) {
+            $v = is_scalar($v) ? trim((string) $v) : ''; $was = $in['was'][$list][$ch] ?? ''; $was = is_scalar($was) ? (string) $was : '';
+            if ($v === '' && $was === '') continue;
+            if ($v === '') return [false, 'A price can be changed here, but not emptied. Nothing was saved.'];
+            if (!preg_match(self::ID, (string) $list) || !in_array($ch, ['web', 'app'], true) || !$money($v) || ($was !== '' && !$money($was))) return [false, 'Please check the prices and try again. Nothing was saved.'];
+            if ($was === '' || round((float) $v, 2) !== round((float) $was, 2)) $set[] = [(string) $list, $ch, round((float) $v, 2), $was === '' ? null : round((float) $was, 2)];
+        }
+        if (!$set) return [false, 'No price was changed.'];
+        if (!$told && in_array('app', array_column($set, 1), true)) return [false, 'App users are told when an App price changes. Tick the box, then save again.'];
+        $all = $this->fresh('/product-prices');
+        if ($all === null) return [false, 'SPT did not send its current prices, so nothing was saved. Try again in a minute.'];
+        $now = self::priceMap(self::listFrom($all))[$id] ?? [];
+        foreach ($set as [$list, $ch, , $was]) { $cur = $now[$list][$ch] ?? null; if (($cur === null ? null : round($cur, 2)) !== $was) return [false, 'A price was changed in SPT after you opened the page. Nothing was saved: reload and try again.']; }
+        $done = 0; $why = '';
+        foreach ($set as [$list, $ch, $price, $was]) {
+            try { $ok = $this->call('POST', '/product-prices/set', ['itemId' => $id, 'itemType' => 'Product', 'priceListId' => $list, 'channel' => $ch, 'price' => $price])->successful(); if (!$ok) $why = 'SPT did not accept the next one.'; }
+            catch (\Throwable $e) { Log::warning('SPT dashboard change failed', ['action' => 'prices-set', 'reason' => mb_substr($e->getMessage(), 0, 60)]); $ok = false; $why = 'SPT stopped answering, so check the page before trying again.'; }
+            if (Schema::hasTable('ra_audit_logs')) DB::table('ra_audit_logs')->insert(['ra_shop_id' => $shopId, 'actor_id' => $actorId, 'action' => 'spt.price-set', 'details' => json_encode(['spt_id' => $id, 'ok' => $ok, 'price_list' => $list, 'channel' => $ch, 'was' => $was, 'price' => $price]), 'created_at' => now(), 'updated_at' => now()]);
+            if (!$ok) break;
+            $done++;
+        }
+        Cache::forever('ra_spt:v', self::version() + 1); $n = count($set);
+
+        return $done === $n ? [true, $n === 1 ? 'Saved in SPT.' : "All $n prices are saved in SPT."] : [false, "$done of $n prices were saved in SPT. $why"];
+    }
+
     public function change(int $shopId, int $actorId, string $action, string $id, array $in): array
     {
         if (!self::writesEnabled()) return [false, 'Changes from the POS are switched off.'];

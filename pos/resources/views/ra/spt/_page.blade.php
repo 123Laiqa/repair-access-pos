@@ -150,13 +150,13 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 @elseif(empty($result['priceLists']))<span class="tiny">No price lists in SPT</span>
 @else
 <details><summary>Set price</summary>
-@foreach($result['priceLists'] as $lid => $lname)@foreach(['web' => 'Web', 'app' => 'App'] as $ch => $chl)
-@php $was = $row['prices'][$lid][$ch] ?? null; @endphp
-<form method="POST" action="{{ route('ra.spt.do', ['price-set', $row['id']]) }}" class="spt-edit">@csrf<input type="hidden" name="price_list_id" value="{{ $lid }}"><input type="hidden" name="channel" value="{{ $ch }}"><input type="hidden" name="was" value="{{ $was === null ? '' : number_format($was, 2, '.', '') }}">
-<span class="tiny" style="min-width:130px">{{ $lname }} · {{ $chl }}</span><input name="price" type="number" min="0" max="100000" step="0.01" required value="{{ $was === null ? '' : number_format($was, 2, '.', '') }}" placeholder="Not set" aria-label="{{ $lname }} {{ $chl }} price" style="width:90px">
-@if($ch === 'app')<label class="tiny" title="SPT tells app users that prices changed"><input type="checkbox" name="confirm" data-person value="1" required> app users are told</label>@endif
-<button class="spt-btn soft">Save</button></form>
-@endforeach @endforeach
+<form method="POST" action="{{ route('ra.spt.do', ['prices-set', $row['id']]) }}" class="spt-edit spt-prices">@csrf
+@foreach($result['priceLists'] as $lid => $lname)<div>@foreach(['web' => 'Web', 'app' => 'App'] as $ch => $chl)
+@php $was = $row['prices'][$lid][$ch] ?? null; $was = $was === null ? '' : number_format($was, 2, '.', ''); @endphp
+<input type="hidden" name="was[{{ $lid }}][{{ $ch }}]" value="{{ $was }}"><label class="tiny">{{ $lname }} · {{ $chl }}<input name="price[{{ $lid }}][{{ $ch }}]" type="number" min="0" max="100000" step="0.01" value="{{ $was }}" placeholder="Not set" data-ours data-{{ $ch }} aria-label="{{ $lname }} {{ $chl }} price"></label>
+@endforeach</div>@endforeach
+<label class="tiny" title="SPT tells app users that prices changed"><input type="checkbox" name="confirm" data-agreed value="1"> app users are told</label>
+<button class="spt-btn soft">Save prices</button></form>
 </details>
 @endif
 @elseif(in_array('ticket', $acts, true))
@@ -181,4 +181,7 @@ $svg = fn ($d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 @if($canCrud)
 @include('ra.spt._crud')
+@endif
+@if(in_array('price', $acts ?? [], true))
+<script>document.querySelectorAll('.spt-prices').forEach(f=>{const tick=f.elements.confirm,set=()=>{const app=[...f.querySelectorAll('[data-app]')].some(i=>i.value!==i.defaultValue);tick.required=app;tick.closest('label').hidden=!app;if(!app)tick.checked=false};f.addEventListener('input',e=>e.target!==tick&&set());set()})</script>
 @endif

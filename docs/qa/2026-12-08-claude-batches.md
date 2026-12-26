@@ -1699,3 +1699,11 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Buyer messages: WhatsApp from the shop's own number now; Facebook and Instagram once Meta approves the app. Sorted by rules, not sent to any AI. A booking made there links the job to the message. Cleared after the keep time and when a customer is erased.
 - Tests: `RaSocialScreensTest` (15, SQLite and MariaDB). Browser with made-up data at 1366 and 390. Not tested: real Facebook, Instagram or TikTok accounts, a real WhatsApp reply from this page, a real search company.
 - Rollback: `RA_SOCIAL_SCREENS_SHOPS=0`, `RA_SHOPS_TO_WATCH=false`.
+
+## Eva on SPT's prices and app sections (26 Dec 2026)
+- Owner's words (14:20Z): she reads the prices, adds them as told, and asks once before they go live, App prices included.
+- Product Pricing has one form per part for all price lists, Web and App. Only changed prices are sent; all are checked against SPT's current prices first. `ra.spt.do` action `prices-set`; the single `price-set` still works.
+- "App users are told" is ticked with the person's spoken yes, never before. Payments, deletes and messages to customers keep the tap.
+- Her SPT notes (`resources/eva/shops/old-dashboard.md`) now cover the app's sections by their everyday names.
+- Checked: RaSptDashboardTest, RaEvaVoiceTest, and a pretend voice in the browser at 1440 and 390 on made-up records. Not checked: a real call, SPT's real dashboard.
+- Rollback: revert this commit.
