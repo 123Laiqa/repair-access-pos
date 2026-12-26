@@ -28,7 +28,7 @@ $sel = $result['filters'] ?? [];
 @if(in_array($crud, ['brand', 'category', 'product'], true))<label>Description<textarea name="description" rows="3" maxlength="2000"></textarea></label>@endif
 <label>{{ $crud === 'brand' ? 'Logo' : 'Image' }} link<input name="image" type="url" maxlength="500" placeholder="https://…"></label>
 <label class="chk"><input type="checkbox" name="active" value="1" checked> Active (shown in the app and website)</label>
-@if($crud === 'product')<label class="chk" style="align-items:flex-start;background:#fffbeb;padding:10px;border-radius:10px"><input type="checkbox" name="confirm" value="1" required> SPT sends "New product available" to every app user when a product is added. Send it.</label>@endif
+@if($crud === 'product')<label class="chk" style="align-items:flex-start;background:#fffbeb;padding:10px;border-radius:10px"><input type="checkbox" name="confirm" data-person value="1" required> SPT sends "New product available" to every app user when a product is added. Send it.</label>@endif
 <input type="hidden" name="active" value="0" disabled data-inactive>
 <footer><button type="button" class="spt-btn ghost" data-close>Cancel</button><button class="spt-btn" data-submit>Save</button></footer>
 </form>
@@ -38,7 +38,7 @@ $sel = $result['filters'] ?? [];
 <header><h2 id="spt-del-title">Delete {{ $cat['label'] }}</h2><button type="button" class="spt-icon" data-close aria-label="Close">✕</button></header>
 <form method="POST" data-base="{{ route('ra.spt.do', $crud.'-delete') }}">@csrf
 <p style="margin:0">This deletes <b data-del-name></b> in SPT, for the app and website too.@if($cat['cascade']) SPT also deletes <b>{{ $cat['cascade'] }}</b>.@endif This can't be undone. The POS keeps its own copy, which stops syncing.</p>
-<label>Type the name to confirm<input name="confirm_name" required autocomplete="off"></label>
+<label>Type the name to confirm<input name="confirm_name" data-person required autocomplete="off"></label>
 <footer><button type="button" class="spt-btn ghost" data-close>Cancel</button><button class="spt-btn bad">Delete</button></footer>
 </form>
 </dialog>

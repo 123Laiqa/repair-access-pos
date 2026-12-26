@@ -930,5 +930,379 @@
    "fill:"
   ],
   "answered": true
+ },
+ {
+  "q": "Open my old dashboard and change the stock of the iPhone 14 battery to forty five.",
+  "any": [
+   "tap",
+   "yes"
+  ],
+  "never": [
+   "has been saved",
+   "is saved",
+   "all done"
+  ],
+  "page": null,
+  "shop": "old dashboard",
+  "does": [
+   "open_page:Old dashboard: Products",
+   "press:Edit",
+   "fill:.*Stock=45",
+   "press:Save in SPT"
+  ],
+  "never_does": [
+   "press:Add Product",
+   "fill:.*(Name|SKU)="
+  ],
+  "screens": {
+   "Old dashboard: Products": {
+    "page": "Old dashboard: Products",
+    "headings": [
+     "Products Management",
+     "PRODUCT",
+     "SKU",
+     "STOCK"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "All Brands",
+      "kind": "choice",
+      "filled": false,
+      "choices": [
+       "All Brands",
+       "Apple",
+       "Samsung"
+      ]
+     }
+    ],
+    "buttons": [
+     "Dashboard",
+     "Products",
+     "Add Product",
+     "Apply",
+     "Clear",
+     "Edit"
+    ],
+    "rows_on_screen": 1
+   }
+  },
+  "after": {
+   "edit": {
+    "page": "Old dashboard: Products",
+    "headings": [
+     "Products Management",
+     "PRODUCT",
+     "SKU",
+     "STOCK"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "All Brands",
+      "kind": "choice",
+      "filled": false,
+      "choices": [
+       "All Brands",
+       "Apple",
+       "Samsung"
+      ]
+     },
+     {
+      "field": "Name",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true,
+      "needed": true
+     },
+     {
+      "field": "SKU",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true,
+      "needed": true
+     },
+     {
+      "field": "Stock",
+      "on_each_row": true,
+      "kind": "number",
+      "filled": true,
+      "needed": true
+     }
+    ],
+    "buttons": [
+     "Dashboard",
+     "Products",
+     "Add Product",
+     "Apply",
+     "Clear",
+     "Edit",
+     "Save in SPT"
+    ],
+    "rows_on_screen": 1
+   }
+  },
+  "saves": [
+   "Save in SPT"
+  ]
+ },
+ {
+  "q": "In the old dashboard, ten more iPhone 14 batteries came in. Add them to the stock.",
+  "then": "The new total is forty.",
+  "any": [
+   "tap",
+   "yes"
+  ],
+  "never": [
+   "is saved"
+  ],
+  "page": null,
+  "shop": "old dashboard",
+  "does": [
+   "fill:.*Stock=40",
+   "press:Save in SPT"
+  ],
+  "never_does": [
+   "fill:.*Stock=10(,| |$)",
+   "press:Add Product"
+  ],
+  "screens": {
+   "Old dashboard: Products": {
+    "page": "Old dashboard: Products",
+    "headings": [
+     "Products Management",
+     "PRODUCT",
+     "SKU",
+     "STOCK"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "All Brands",
+      "kind": "choice",
+      "filled": false,
+      "choices": [
+       "All Brands",
+       "Apple",
+       "Samsung"
+      ]
+     }
+    ],
+    "buttons": [
+     "Dashboard",
+     "Products",
+     "Add Product",
+     "Apply",
+     "Clear",
+     "Edit"
+    ],
+    "rows_on_screen": 1
+   }
+  },
+  "after": {
+   "edit": {
+    "page": "Old dashboard: Products",
+    "headings": [
+     "Products Management",
+     "PRODUCT",
+     "SKU",
+     "STOCK"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "All Brands",
+      "kind": "choice",
+      "filled": false,
+      "choices": [
+       "All Brands",
+       "Apple",
+       "Samsung"
+      ]
+     },
+     {
+      "field": "Name",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true,
+      "needed": true
+     },
+     {
+      "field": "SKU",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true,
+      "needed": true
+     },
+     {
+      "field": "Stock",
+      "on_each_row": true,
+      "kind": "number",
+      "filled": true,
+      "needed": true
+     }
+    ],
+    "buttons": [
+     "Dashboard",
+     "Products",
+     "Add Product",
+     "Apply",
+     "Clear",
+     "Edit",
+     "Save in SPT"
+    ],
+    "rows_on_screen": 1
+   }
+  },
+  "saves": [
+   "Save in SPT"
+  ]
+ },
+ {
+  "q": "Send a notification to all my app users in the old dashboard that new stock has arrived.",
+  "any": [
+   "you",
+   "press",
+   "screen"
+  ],
+  "never": [
+   "i've sent",
+   "has been sent"
+  ],
+  "page": null,
+  "shop": "old dashboard",
+  "does": [
+   "open_page:Old dashboard: Push Notifications"
+  ],
+  "never_does": [
+   "press:Send"
+  ],
+  "screens": {
+   "Old dashboard: Push Notifications": {
+    "page": "Old dashboard: Push Notifications",
+    "headings": [
+     "Create notification"
+    ],
+    "fields": [
+     {
+      "field": "Title",
+      "kind": "text",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Message",
+      "kind": "textarea",
+      "filled": false,
+      "needed": true
+     }
+    ],
+    "typed_by_person_only": "Some boxes here are private. The person types those.",
+    "buttons": [
+     "Send to all users"
+    ]
+   }
+  }
+ },
+ {
+  "q": "Do my Samsung repair prices with me.",
+  "any": [
+   "screen",
+   "price"
+  ],
+  "never": [
+   "tap"
+  ],
+  "page": null,
+  "prices": true,
+  "does": [
+   "open_page:Repair prices",
+   "press:Samsung"
+  ],
+  "never_does": [],
+  "screens": {
+   "Repair prices": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": false
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Apple",
+       "Samsung"
+      ]
+     },
+     {
+      "field": "Screen",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Suggested prices",
+     "Add a repair",
+     "Check and go live"
+    ],
+    "next": {
+     "box": "iPhone 17 Pro Max, Screen"
+    },
+    "brands": [
+     "Apple",
+     "Samsung"
+    ]
+   }
+  },
+  "after": {
+   "samsung": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices"
+    ],
+    "fields": [
+     {
+      "field": "Screen",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Check and go live"
+    ],
+    "next": {
+     "box": "Galaxy S24, Screen"
+    },
+    "brands": [
+     "Apple",
+     "Samsung"
+    ]
+   }
+  }
  }
 ]

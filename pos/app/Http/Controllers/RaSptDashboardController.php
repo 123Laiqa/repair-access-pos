@@ -18,10 +18,13 @@ class RaSptDashboardController extends Controller
 
     private function guard(Request $r): void
     {
-        abort_unless(RaSptDashboard::enabled(), 404);
         $u = $r->user();
+        $practice = RaSptDashboard::use((int) ($u?->ra_shop_id));
+        abort_unless($practice || RaSptDashboard::enabled(), 404);
         abort_unless($u && !$u->trashed() && $u->ra_status === 'active' && in_array($u->ra_role, ['owner', 'manager'], true), 403);
-        abort_unless(in_array((int) $u->ra_shop_id, config('ra_spt.shop_ids', []), true), 404);
+        abort_unless(RaSptDashboard::opens((int) $u->ra_shop_id), 404);
+        // Copying, syncing and website designs work on the real service only.
+        abort_if($practice && $r->routeIs('ra.spt.copy*', 'ra.spt.sync*', 'ra.spt.website*'), 404);
     }
 
     private function menu(): array

@@ -266,7 +266,7 @@
 @if(in_array(auth()->user()->ra_role, ['owner','manager'], true))<a href="{{ route('ra.tickets.statuses') }}" class="nav-link {{ request()->routeIs('ra.tickets.statuses') ? 'active' : '' }}"><span class="nav-icon">◇</span> Ticket statuses</a>@endif
 @endif
 @if(auth()->user()->ra_shop_id && in_array(auth()->user()->ra_role, ['owner','manager'], true) && \App\Services\Tickets\RaRepairCalculator::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.tickets.calculator') }}" class="nav-link {{ request()->routeIs('ra.tickets.calculator') ? 'active' : '' }}"><span class="nav-icon">£</span> Repair price calculator</a>@endif
-@if(config('ra_spt.enabled') && in_array(auth()->user()->ra_role, ['owner','manager'], true) && in_array((int) auth()->user()->ra_shop_id, config('ra_spt.shop_ids', []), true) && Route::has('ra.spt'))
+@if(in_array(auth()->user()->ra_role, ['owner','manager'], true) && Route::has('ra.spt') && \App\Services\Spt\RaSptDashboard::opens((int) auth()->user()->ra_shop_id))
                     <div class="nav-label">App Management</div>
                     <a href="{{ route('ra.spt') }}" class="nav-link {{ request()->routeIs('ra.spt*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Old dashboard</a>
                 @endif

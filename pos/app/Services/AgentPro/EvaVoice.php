@@ -227,8 +227,26 @@ final class EvaVoice
             if (in_array($u->ra_role, ['owner', 'manager'], true) && RaRepairPriceSheet::on((int) $u->ra_shop_id)) $out['Repair prices'] = ['url' => route('ra.grid.repairs', [], false), 'find' => route('ra.grid.repairs', [], false).'?q='];
             if (in_array($u->ra_role, ['owner', 'manager'], true) && \App\Services\DevicePrices\RaDevicePriceSheet::on((int) $u->ra_shop_id)) $out['Buy and sell prices'] = ['url' => route('ra.grid.devices', [], false), 'find' => route('ra.grid.devices', [], false).'?q='];
         }
+        // Only a shop that kept its old dashboard hears of it (owner, 26 Dec 2026: "that POS may have some appearance that other POSs doesn't").
+        if (self::oldDashboard($u)) {
+            foreach (\App\Services\Spt\RaSptDashboard::PAGES as $k => $p) {
+                $at = $k === 'dashboard' ? route('ra.spt', [], false) : route('ra.spt.page', $k, false);
+                $out[$k === 'dashboard' ? 'Old dashboard' : 'Old dashboard: '.$p['label']] = ['url' => $at] + (empty($p['search']) ? [] : ['find' => $at.'?q=']);
+            }
+        }
         ksort($out);
         return $out;
+    }
+
+    private static function oldDashboard(object $u): bool
+    {
+        return in_array($u->ra_role, ['owner', 'manager'], true) && \Illuminate\Support\Facades\Route::has('ra.spt') && \App\Services\Spt\RaSptDashboard::opens((int) $u->ra_shop_id);
+    }
+
+    /** What is different in this shop's own POS. Written by us, never taken from a shop's calls or records. */
+    private static function shopGuide(object $u): string
+    {
+        return self::oldDashboard($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/old-dashboard.md'))) : '';
     }
 
     public static function setup(object $u, string $model, string $mode): array
@@ -241,7 +259,7 @@ final class EvaVoice
             $training = EvaHands::guide()."\n\n".strtr($training, ['show_page' => 'open_page', "I've put a button on your screen for" => "I've opened", "I've put a button on your screen that opens" => "I've opened", ', or customer details' => '']);
         }
         return self::voice($model, $mode, ($hands ? 'You work the POS for the person with your tools. You cannot see the shop\'s records.' : "You cannot see the shop's records and you cannot change anything.")." Never invent figures, prices or page names.\n"
-            ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".EvaLessons::guide()."\n\n# Page list: every page this person can open today\n$pages.",
+            ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".($hands ? self::shopGuide($u) : '').EvaLessons::guide()."\n\n# Page list: every page this person can open today\n$pages.",
             $hands ? EvaHands::tools() : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
                     'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]);
