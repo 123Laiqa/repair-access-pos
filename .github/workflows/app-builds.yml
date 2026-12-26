@@ -11,7 +11,7 @@
 #     file is named NOT-FOR-PLAY and only proves that the build works. Nothing is uploaded to Play.
 #     SPT's app (com.spt.app) must be signed with SPT's own upload key: SPT_ANDROID_KEYSTORE_BASE64 and SPT_ANDROID_KEYSTORE_PASSWORD.
 #   iPhone (needs the Apple Developer Program): without secrets, a simulator build only (proves it compiles).
-#     With APPLE_TEAM_ID, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID and APPLE_API_KEY_P8 (one App Store Connect key, works for every
+#     With APPLE_API_KEY_P8, APPLE_API_KEY_ID and APPLE_API_ISSUER_ID (one App Store Connect key, works for every
 #     app in the account): Apple makes and keeps the certificate and profile itself. Used for "app-store" and send_to_testing.
 #     With APPLE_TEAM_ID, IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD, IOS_PROVISION_PROFILE_BASE64: a signed .ipa.
 #   Windows desktop till: unsigned test installer and zip (x64). Windows warns before opening it until a certificate is bought.
@@ -69,6 +69,13 @@ jobs:
     if: ${{ inputs.android || inputs.android_store }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write # proves to Google that this run is ours, so no Google key is stored
+    env:
+      # Names, not secrets. Filled in once the Google side exists (docs/play/store-setup.md).
+      PLAY_IDENTITY_PROVIDER: ''
+      PLAY_SERVICE_ACCOUNT: ''
     defaults:
       run:
         working-directory: mobile/${{ inputs.app }}
@@ -165,15 +172,28 @@ jobs:
           name: google-play-${{ inputs.app }}
           path: play/*
           retention-days: 14
+      - name: Check that Google Play can be reached and the file is signed
+        if: ${{ inputs.android_store && inputs.send_to_testing }}
+        run: |
+          [ "$UPLOAD_SIGNED" = 1 ] || { echo "::error::Not sent: the upload key secrets are missing, so Google Play would refuse this file."; exit 1; }
+          [ -n "$PLAY_IDENTITY_PROVIDER" ] && [ -n "$PLAY_SERVICE_ACCOUNT" ] || { echo "::error::Not sent: the Google side is not set up yet. See docs/play/store-setup.md."; exit 1; }
+      - name: Sign in to Google without a stored key (works only for this repository, on main)
+        id: google
+        if: ${{ inputs.android_store && inputs.send_to_testing }}
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.PLAY_IDENTITY_PROVIDER }}
+          service_account: ${{ env.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 1800s
+          create_credentials_file: false
       - name: Send to Google Play internal testing (draft; nobody gets it until it is rolled out in Play Console)
         if: ${{ inputs.android_store && inputs.send_to_testing }}
         working-directory: ${{ github.workspace }}
         env:
-          # SPT's app is in SPT's own Play account, so it needs that account's own key.
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ inputs.app == 'spt-trade' && secrets.SPT_PLAY_SERVICE_ACCOUNT_JSON || inputs.app != 'spt-trade' && secrets.PLAY_SERVICE_ACCOUNT_JSON || '' }}
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
-          [ "$UPLOAD_SIGNED" = 1 ] || { echo "::error::Not sent: the upload key secrets are missing, so Google Play would refuse this file."; exit 1; }
-          [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] || { echo "::error::Not sent: the PLAY_SERVICE_ACCOUNT_JSON secret is missing."; exit 1; }
           A=mobile/${{ inputs.app }}/app.json
           node tools/store-upload/play-upload.mjs "$(jq -r .expo.android.package $A)" play/*.aab "$(jq -r .expo.version $A) ($GITHUB_RUN_NUMBER)"
       - name: Build the APK
@@ -204,7 +224,7 @@ jobs:
     timeout-minutes: 90
     env:
       HAS_IOS_CERT: ${{ secrets.IOS_DIST_CERT_P12_BASE64 != '' }}
-      HAS_API_KEY: ${{ secrets.APPLE_API_KEY_P8 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+      HAS_API_KEY: ${{ secrets.APPLE_API_KEY_P8 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' }}
       # The App Store Connect key signs store builds; the certificate secrets still sign ad-hoc ones.
       STORE_BUILD: ${{ inputs.ios_export == 'app-store' || inputs.send_to_testing }}
     defaults:
@@ -231,7 +251,7 @@ jobs:
       - name: Check the Apple key is there before a long build
         if: ${{ inputs.send_to_testing && env.HAS_API_KEY != 'true' }}
         run: |
-          echo "::error::Not started: sending to TestFlight needs APPLE_TEAM_ID, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID and APPLE_API_KEY_P8."
+          echo "::error::Not started: sending to TestFlight needs APPLE_API_KEY_P8, APPLE_API_KEY_ID and APPLE_API_ISSUER_ID."
           exit 1
       - name: Give this build a new number (Apple wants a higher one for every upload)
         if: ${{ env.STORE_BUILD == 'true' }}
@@ -306,7 +326,7 @@ jobs:
           KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID || 'P7J859RN55' }} # not a secret: it is inside every app
           DESTINATION: ${{ inputs.send_to_testing && 'upload' || 'export' }}
         run: |
           KEY="$RUNNER_TEMP/AuthKey.p8"; trap 'rm -f "$KEY"' EXIT

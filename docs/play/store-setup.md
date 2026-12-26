@@ -1,6 +1,6 @@
 # Sending our apps to Google Play and TestFlight
 
-One set-up for every app in `mobile/`. **Actions > App builds > Run workflow**, choose the app, tick `send_to_testing`.
+One set-up for every app in `mobile/`. **Actions > App builds > Run workflow** on `main`, choose the app, tick `send_to_testing`.
 
 - Android (`android_store` ticked): a **draft** in Play Console > Internal testing. A person presses "Roll out".
 - iPhone (`ios` ticked): TestFlight, marked **internal testing only**. Apple doesn't allow such a build into the App Store.
@@ -12,16 +12,22 @@ GitHub > Settings > Secrets and variables > Actions. Never in a chat, an issue o
 
 | Secret | What it is |
 |---|---|
-| `APPLE_TEAM_ID` | Apple Developer > Membership details > Team ID |
-| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` | Shown beside the key in App Store Connect > Users and Access > Integrations > App Store Connect API > Team Keys |
-| `APPLE_API_KEY_P8` | The whole text of the `.p8` file. Access: **Admin** (a lower one can't sign). Apple lets it be downloaded once |
+| `APPLE_API_KEY_P8` | The whole text of the `.p8` file. Apple lets it be downloaded once. Access: **Admin**, because a lower role can't use Apple's own signing |
+| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` | Shown beside the key in App Store Connect > Users and Access > Integrations > Team Keys |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` | Upload key, from the owner's hosting folder `ra-upload-key` |
-| `PLAY_SERVICE_ACCOUNT_JSON` | The whole JSON key of a Google Cloud service account, with the Google Play Android Developer API switched on in its project |
 
 `APPLE_API_KEY_P8` replaces the four certificate and profile secrets for store builds. Those still sign ad-hoc builds, if they exist.
-SPT's own app (`spt-trade`) uses `SPT_PLAY_SERVICE_ACCOUNT_JSON` and SPT's own upload key.
 
-In Play Console > Users and permissions, invite the service account's email with access to the app and **Release apps to testing tracks** only.
+## Google Play needs no secret
+GitHub proves to Google who it is on each run, and gets a pass that lasts 30 minutes. Needs the owner's yes before it is made:
+
+1. In Google Cloud: switch on **Google Play Android Developer API** and **IAM Service Account Credentials API**.
+2. A service account with no roles in the project and no key.
+3. A Workload Identity pool and provider for `https://token.actions.githubusercontent.com`, with the condition
+   `assertion.repository_id == '1480494207' && assertion.ref == 'refs/heads/main'`. No other repository or branch can use it.
+4. Let only that repository act as the service account (role **Workload Identity User**).
+5. Play Console > Users and permissions: invite the service account's email, for the chosen app only, with **Release apps to testing tracks**.
+6. Put the provider's full name and the service account's email in `PLAY_IDENTITY_PROVIDER` and `PLAY_SERVICE_ACCOUNT` in `app-builds.yml`. They are names, not secrets.
 
 ## Once for each new app
 1. The owner chooses the name and the id. The id can never change after the first upload.
