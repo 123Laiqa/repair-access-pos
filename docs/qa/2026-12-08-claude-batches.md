@@ -1524,3 +1524,4 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Tests: `RaOwnLookThemesTest` 3; browser at 1440 and 390 on all 22: finder to booking, track box, services, search, every home and menu link, basket, phone menu, no sideways scrolling. Sample stock only.
 - Switch `RA_THEME_OWN_LOOK`, off by default. No migration. Rollback: `RA_THEME_OWN_LOOK=false` (a shop already using its design goes back to the standard one).
 - 26 Dec: released in PR 350, then `RA_THEME_OWN_LOOK=true` on live. Sign-in pages answered 200 after both. The signed-in theme page of a real shop has not been looked at on live.
+- 26 Dec: free website licences given to the 12 shops with a matched theme that had none (owner's yes in chat), with `ownergrantsapply`.
