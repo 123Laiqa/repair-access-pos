@@ -24,6 +24,10 @@ class RaSptWebsite
         'surgery' => ['name' => 'Repair Lab', 'host' => 'testweb4.sptmanchester.co.uk'],
         'iparts' => ['name' => 'Parts Express', 'host' => 'testweb5.sptmanchester.co.uk'],
         'replacebase' => ['name' => 'Fix Supply', 'host' => 'testweb6.sptmanchester.co.uk'],
+        'promise' => ['name' => 'Backed', 'host' => 'testweb1.sptmanchester.co.uk'],
+        'finder' => ['name' => 'Three Taps', 'host' => 'testweb7.sptmanchester.co.uk'],
+        'workbench' => ['name' => 'Workbench', 'host' => 'testweb8.sptmanchester.co.uk'],
+        'stockboard' => ['name' => 'Stock Board', 'host' => 'testweb9.sptmanchester.co.uk'],
     ];
     public const SECTIONS = ['parts' => 'Parts', 'accessories' => 'Accessories', 'phones' => 'Phones'];
     /** A request the site has not picked up in this time lapses: the owner asks again. */

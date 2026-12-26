@@ -21,6 +21,7 @@
     </form>
     @if(session('message') && !config('ra_identity.simple_sign_in'))<p class="notice">{{ session('message') }}</p>@endif
     <p class="footnote"><a href="{{ route('ra.password.request') }}">Forgot your password?</a></p>
+    @if($portal !== 'operator' && trim((string) config('ra_privacy_lock.shutdown_shops')) === 'all' && \App\Services\RaShutdown::anywhere())<p class="footnote">POS shut down? <a href="{{ route('ra.reopen') }}">Reopen it</a></p>@endif
     @if($portal !== 'operator' && !\App\Support\RaDedicatedStorefront::brandedStaff(request()))
     <p class="footnote">New shopkeeper? <a href="{{ route('ra.register') }}">Apply for your free POS</a></p>
     @endif

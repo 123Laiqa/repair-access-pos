@@ -141,7 +141,7 @@ final class RaWhatsAppPromos
     {
         if (!self::enabled()) return ['sent' => 0];
         $sent = 0;
-        foreach (DB::table('ra_whatsapp_promos')->whereIn('status', ['approved', 'sending'])->orderBy('id')->limit(5)->get() as $p) {
+        foreach (DB::table('ra_whatsapp_promos')->whereIn('status', ['approved', 'sending'])->whereNotIn('ra_shop_id', \App\Services\RaPrivacyLock::lockedShops())->orderBy('id')->limit(5)->get() as $p) {
             $sent += self::sendBatch($p);
         }
         return ['sent' => $sent];

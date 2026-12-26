@@ -49,6 +49,19 @@ class RaPrivacyLock
         return (bool) (self::active($shop)?->website_offline);
     }
 
+    /** Shutdown choice 1: the website stays up but takes no new bookings, orders, sell requests, quotes or payments. */
+    public static function websitePaused(int $shop): bool
+    {
+        return (self::active($shop)?->website_mode ?? null) === 'pause';
+    }
+
+    /** Shops shut down right now. Scheduled sends and AI work leave these alone until they reopen. @return array<int, int> */
+    public static function lockedShops(): array
+    {
+        return Schema::hasTable('ra_shop_locks')
+            ? DB::table('ra_shop_locks')->whereNotNull('active_shop_id')->pluck('active_shop_id')->map(fn ($id) => (int) $id)->all() : [];
+    }
+
     /** What the owner sees before confirming. Counts only; no names or customer data. */
     public function impact(int $shop): array
     {
@@ -69,8 +82,9 @@ class RaPrivacyLock
             'support_grants' => $grants,
             'open_repairs' => $repairs,
             'stock_in_transit' => $transfers,
-            'desktop_tills' => 0, // No desktop till app exists yet; offline tills will honour the window in Q-DSK-2.
-            'offline_window_hours' => (int) config('ra_privacy_lock.offline_window_hours', 12),
+            'desktop_tills' => Schema::hasTable('ra_devices') ? DB::table('ra_devices')->where('ra_shop_id', $shop)->where('status', 'active')->count() : 0,
+            'offline_window_hours' => Schema::hasTable('ra_device_settings')
+                ? app(RaDesktopDevices::class)->offlineHours($shop) : (int) config('ra_privacy_lock.offline_window_hours', 12),
         ];
     }
 
@@ -87,7 +101,21 @@ class RaPrivacyLock
             throw ValidationException::withMessages(['password' => 'Password or code did not match.']);
         }
 
-        $lock = DB::transaction(function () use ($owner, $shop, $websiteOffline, $reason) {
+        $lock = $this->close($owner, $websiteOffline, $reason);
+        $this->notifyOwners($shop, 'Your Repair Access POS is locked',
+            "Your shop's POS was locked at " . now()->format('j M Y H:i') . " by the owner account.\n\n"
+            . "Everyone in the shop has been signed out. Nothing has been deleted."
+            . ($lock->website_offline ? " Your public website is offline." : " Your public website is still online.")
+            . "\n\nTo restore access, contact Soft Access support. We will call you back on the phone number on file before anything is restored.");
+
+        return $lock;
+    }
+
+    /** Puts the lock in force and signs everyone in the shop out. The caller has already checked the owner. */
+    public function close(User $owner, bool $websiteOffline, ?string $reason, array $extra = []): object
+    {
+        $shop = (int) $owner->ra_shop_id;
+        $lock = DB::transaction(function () use ($owner, $shop, $websiteOffline, $reason, $extra) {
             DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
             $existing = DB::table('ra_shop_locks')->where('active_shop_id', $shop)->first();
             if ($existing) return $existing;
@@ -102,17 +130,12 @@ class RaPrivacyLock
                 'reason' => $reason !== null && trim($reason) !== '' ? mb_substr(trim($reason), 0, 500) : null,
                 'locked_by' => $owner->id, 'locked_at' => now(), 'sessions_ended' => $sessions, 'grants_revoked' => $grants,
                 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            ] + $extra);
             $this->audit($shop, $owner->id, 'privacy_lock.locked', ['lock_id' => $id, 'website_offline' => $websiteOffline, 'sessions_ended' => $sessions, 'grants_revoked' => $grants]);
 
             return DB::table('ra_shop_locks')->find($id);
         });
         self::flush();
-        $this->notifyOwners($shop, 'Your Repair Access POS is locked',
-            "Your shop's POS was locked at " . now()->format('j M Y H:i') . " by the owner account.\n\n"
-            . "Everyone in the shop has been signed out. Nothing has been deleted."
-            . ($lock->website_offline ? " Your public website is offline." : " Your public website is still online.")
-            . "\n\nTo restore access, contact Soft Access support. We will call you back on the phone number on file before anything is restored.");
 
         return $lock;
     }
@@ -214,7 +237,7 @@ class RaPrivacyLock
         return $lock;
     }
 
-    private function checkTotp(User $u, string $code): bool
+    public function checkTotp(User $u, string $code): bool
     {
         $code = preg_replace('/\s+/', '', $code) ?? '';
         if (!$u->hasMfa() || !preg_match('/^\d{6}$/', $code)) return false;
@@ -226,7 +249,7 @@ class RaPrivacyLock
     }
 
     /** The shop's contact email and its active owner accounts, never other staff. */
-    private function notifyOwners(int $shop, string $subject, string $body, bool $ownersOnly = false): void
+    public function notifyOwners(int $shop, string $subject, string $body, bool $ownersOnly = false): void
     {
         $to = DB::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'owner')->where('ra_status', 'active')->pluck('email')->all();
         if (!$ownersOnly) $to[] = DB::table('ra_shops')->where('id', $shop)->value('contact_email');
@@ -235,7 +258,7 @@ class RaPrivacyLock
         }
     }
 
-    private function audit(int $shop, int $actor, string $action, array $details = []): void
+    public function audit(int $shop, ?int $actor, string $action, array $details = []): void
     {
         DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $shop, 'action' => $action,
             'details' => json_encode($details), 'created_at' => now(), 'updated_at' => now()]);

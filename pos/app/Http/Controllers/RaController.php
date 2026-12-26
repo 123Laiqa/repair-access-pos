@@ -118,6 +118,9 @@ class RaController extends Controller
         RateLimiter::clear($key);
         $request->session()->regenerate();
         $request->session()->forget('ra_mfa_passed');
+        // "Go live with this website" on a trade test website: after signing in, carry on to the page that asks for the yes.
+        $next = (string) $request->session()->get('url.intended');
+        if (in_array(parse_url($next, PHP_URL_PATH), [route('ra.spt.website', [], false), route('ra.shutdown', [], false)], true)) return redirect()->intended(route('ra.home'));
         if (RaDedicatedStorefront::brandedStaff($request)) return $this->home($request);
         return redirect()->route('ra.home');
     }

@@ -98,7 +98,7 @@ final class RaEmailAutoReplies
     {
         $totals = ['would_send' => 0, 'sent' => 0, 'skipped' => 0, 'failed' => 0];
         if (!RaEmailManagement::enabled()) return $totals;
-        $rules = DB::table('ra_email_auto_reply_rules')->where('enabled', true)->where('trigger_type', 'keywords')->when($ruleId, fn ($q) => $q->where('id', $ruleId))->get();
+        $rules = DB::table('ra_email_auto_reply_rules')->where('enabled', true)->where('trigger_type', 'keywords')->whereNotIn('ra_shop_id', \App\Services\RaPrivacyLock::lockedShops())->when($ruleId, fn ($q) => $q->where('id', $ruleId))->get();
         foreach ($rules as $r) foreach ($this->runRule($r, (bool) $r->dry_run) as $k => $n) $totals[$k] += $n;
         return $totals;
     }

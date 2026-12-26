@@ -73,6 +73,10 @@ final class StorefrontTenant
                 ? response()->json(['message' => 'Service unavailable.'], 503)->header('Cache-Control', 'no-store')
                 : response()->view('ra.privacy-lock.website', [], 503)->header('Cache-Control', 'no-store'));
         }
+        // Shut down with "pause new transactions": people can look, sign in and write to support, nothing else.
+        if (!request()->isMethodSafe() && \App\Services\RaPrivacyLock::websitePaused($shop) && !\App\Http\Middleware\RaPrivacyLockWebsiteGuard::accountRequest(request())) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(\App\Http\Middleware\RaPrivacyLockWebsiteGuard::paused());
+        }
         self::$shop = $shop;
         self::$domain = $domain;
         self::$displayName = null;

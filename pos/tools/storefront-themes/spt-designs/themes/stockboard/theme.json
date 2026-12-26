@@ -1,0 +1,8 @@
+{
+  "slug": "stockboard",
+  "name": "Stock Board",
+  "inspiredBy": "Original SPT design (no reference site)",
+  "testweb": "testweb9",
+  "fonts": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap",
+  "description": "Blunt black, white and yellow bulletin board: a three-column live stock board by part type with brand filters, SKU-first rows and Quick Order one click away."
+}
