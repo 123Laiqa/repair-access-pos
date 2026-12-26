@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Cache;
  */
 final class RaSptSample
 {
-    private const KEY = 'ra_spt_sample:1';
+    private const KEY = 'ra_spt_sample:2';
 
     private static function id(string $kind, int $n): string
     {
@@ -42,6 +42,8 @@ final class RaSptSample
         $user = ['_id' => self::id('customer', 1), 'name' => 'Sample Buyer'];
         return ['brands' => $brands, 'devices' => $devices, 'models' => $models, 'products' => $products, 'price-lists' => $lists, 'product-prices' => $prices, 'category' => [$cat],
             'accessory-product' => [['_id' => self::id('accessory', 1), 'name' => 'Sample clear case', 'sku' => 'SAMPLE-900', 'categoryId' => ['_id' => $cat['_id'], 'name' => $cat['name']], 'price' => ['basic' => 5], 'stock' => 20, 'isActive' => true]],
+            'verification' => array_map(fn ($n) => ['_id' => self::id('shop', $n), 'businessName' => "Sample Phones $n", 'ownerName' => 'Sample Owner', 'email' => "shop$n@example.test", 'contact' => '07700 900000', 'businessType' => 'Repair shop', 'createdAt' => $at, 'status' => 'pending'], [1, 2, 3]),
+            'device-login-requests' => [['_id' => self::id('login', 1), 'userName' => 'Sample Buyer', 'email' => 'buyer@example.test', 'devicePlatform' => 'Android', 'createdAt' => $at, 'status' => 'pending']],
             'orders' => [['_id' => self::id('order', 1), 'orderId' => 'SAMPLE-1', 'user' => $user, 'createdAt' => $at, 'items' => [['name' => 'Sample item', 'quantity' => 1]], 'total' => 25, 'paymentStatus' => 'paid', 'paymentMethod' => 'card', 'orderStatus' => 'pending']],
             'customers' => [$user + ['email' => 'buyer@example.test', 'phone' => '07700 900000', 'verificationStatus' => 'approved', 'isActive' => true, 'discountType' => 'none', 'discountValue' => 0]]];
     }
@@ -63,6 +65,8 @@ final class RaSptSample
             $all['product-prices'][] = $data;
             return self::keep($all, $data);
         }
+        if ($path === '/verification/approve') [$id, $data, $method] = [$data['requestId'] ?? '', ['status' => 'accepted', 'priceListId' => collect($all['price-lists'])->firstWhere('_id', $data['priceListId'] ?? '')], 'PUT'];
+        if ($kind === 'device-login-requests' && in_array($then, ['approve', 'reject'], true)) $data = ['status' => $then === 'approve' ? 'approved' : 'rejected'];
         $list = $all[$kind] ?? null;
         // Messages, approvals, tickets and the like: nothing to show, and nothing is sent.
         if ($list === null) return self::reply(200, $method === 'GET' ? ['data' => [], 'pagination' => ['total' => 0]] : ['ok' => true]);

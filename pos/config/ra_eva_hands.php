@@ -7,6 +7,7 @@ return [
     // Saves that go ahead without a tap: checks, previews, unfinished sales, timers and marking things as read.
     // Everything that is not listed here or under 'spoken' waits for the person's tap on Yes, including anything new.
     'routine' => [
+        '/pos/eva/(alerts|reminders)', // the person's own reminders and alert switches
         '/pos/checkout/(amount-due|imei-check|drafts)',
         '/pos/.*/(preview|columns)', '/pos/stock/add/check', '/pos/parcel2go/quote', '/pos/price-lists/quote',
         '/pos/repair-calculator', '/pos/repair-tools/[0-9]+/(timer|comments)',
@@ -17,12 +18,12 @@ return [
     ],
 
     // Prices and products: she says what will be saved, and the person's spoken go-ahead is enough (owner, 26 Dec 2026). One go-ahead covers the
-    // whole job. Deleting never counts, and neither does an old dashboard App price, which tells every app user: those keep the tap.
+    // whole job. Deleting never counts. An old dashboard App price tells every app user, so she always asks once before it (owner, 26 Dec 2026, for SPT).
     'spoken' => [
         '/pos/prices/[a-z0-9]+/(live|fill|column)', '/pos/prices/accessories/item/[0-9]+',
         '/pos/grids/(repairs|devices)/fill', '/pos/price-grid/(fill|product)', '/pos/repair-prices', '/pos/price-lists/[0-9]+/items',
         '/pos/products(/[0-9]+)?', '/pos/catalog/products(/[0-9]+)?', '/pos/catalog-manager/(buy|sell)(/[0-9]+)?', '/pos/catalog-manager/accessories/manage(/[0-9]+)?',
-        '/pos/app-management/spt/do/(product-edit|price-set)/[^/]+',
+        '/pos/app-management/spt/do/(product-edit|prices-set)/[^/]+',
     ],
 
     // Never pressed by Eva, even with a tap: sign-in, staff security, what the shop pays us, and keys to other services.
@@ -31,7 +32,7 @@ return [
         '/pos/staff/[^/]+/(reset-two-step|permanent)', '/pos/staff/rules/two-step', '/pos/customers/[^/]+/erase', '/pos/customer-service-access/.*',
         '/pos/settings/plan/.*', '/pos/subscriptions/.*', '/pos/billing/.*', '/pos/wallet/.*', '/pos/support-access/.*',
         '/pos/settings/(stripe|paypal|pay-later/.*|card-terminals.*)', '/pos/stripe-settings/.*', '/pos/integrations/.*',
-        '/pos/logins/.*', '/pos/(shutdown|settings/privacy-lock)(/.*)?', '/reopen', '/pos/browser-assist.*', '/pos/live-help.*', '/pos/(update|move|migration)(/.*)?', '/pos/eva/.*', '/pos/agent/.*', '/pos/bought-devices/.*', '/pos/seller-photo/.*',
+        '/pos/logins/.*', '/pos/(shutdown|settings/privacy-lock)(/.*)?', '/reopen', '/pos/browser-assist.*', '/pos/live-help.*', '/pos/(update|move|migration)(/.*)?', '/pos/eva(/(?!alerts$|reminders$).*)?', '/pos/agent/.*', '/pos/bought-devices/.*', '/pos/seller-photo/.*',
         // Old dashboard: these message every app user, turn someone away or can't be undone. Editing (with an id) needs the tap only.
         '/pos/app-management/spt/do/((brand|device|model|product|category)-delete/.*|product-save|broadcast|reorder|customer-status/.*|device-reject/.*)',
         '/pos/app-management/spt/(copy-to-pos|sync|website)/.*',

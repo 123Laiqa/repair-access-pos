@@ -23,7 +23,7 @@ final class EvaHands
     /** What the browser needs: the address of the name check and the two lists. */
     public static function browser(): array
     {
-        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'handsOff' => config('ra_eva_hands.person_only')];
+        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'handsOff' => config('ra_eva_hands.person_only'), 'reminders' => route('ra.eva.reminders', [], false)];
     }
 
     /** Of these texts, the ones written in our own screens. Anything else could be a customer, a product or a note, so it is held back. */
@@ -63,11 +63,12 @@ final class EvaHands
         return trim((string) file_get_contents(resource_path('eva/hands.md')));
     }
 
-    public static function tools(): array
+    public static function tools(bool $reminders = false): array
     {
         $s = fn (string $d) => ['type' => 'STRING', 'description' => $d];
         $f = fn (string $n, string $d, array $p = [], array $need = []) => ['name' => $n, 'behavior' => 'BLOCKING', 'description' => $d] + ($p ? ['parameters' => ['type' => 'OBJECT', 'properties' => $p] + ($need ? ['required' => $need] : [])] : []);
-        return [
+        return array_merge($reminders ? [$f('reminders', 'Keeps the reminders of the person you are talking to. It saves straight away.', ['action' => $s('add, list, done, later or stop.'), 'what' => $s('For add: what to be reminded of, in a few words.'), 'minutes' => ['type' => 'INTEGER', 'description' => 'For add: how many minutes from now, when they say it that way.'],
+            'date' => $s('For add: the day, YYYY-MM-DD. Leave it out for the next time it is that hour.'), 'time' => $s('For add: the UK time, HH:MM.'), 'every' => $s('For add: day or week, only when it repeats.'), 'id' => ['type' => 'INTEGER', 'description' => 'For done, later and stop: the id that list gave.']], ['action'])] : [], [
             $f('open_page', 'Opens a POS page on the person\'s screen and tells you its fields and buttons.', ['page' => $s('The page name, exactly as in the page list.'), 'search' => $s('Only for price pages and Old dashboard pages: the device model or product to find, such as iPhone 14.')], ['page']),
             $f('look', 'Tells you the fields, buttons and messages on the page that is open now.'),
             $f('fill', 'Fills in fields on the open page. Send all the fields you know in one go. It does not save, except a single price in a price sheet, which saves by itself.', ['fields' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['field' => $s('The field name exactly as look gave it.'), 'value' => $s('What to put in, as the person said it. Empty means leave that price as it is. A date is YYYY-MM-DD, a time is HH:MM, a tick box is yes or no.')], 'required' => ['field', 'value']]], 'near' => $s('Only when the same field is on many rows: words the person said that are on the right row, such as iPhone 14 screen.'), 'number' => ['type' => 'INTEGER', 'description' => 'The number the person chose, after you were told that boxes are numbered on the screen.']], ['fields']),
@@ -75,6 +76,6 @@ final class EvaHands
             $f('press', 'Presses a button, tab, link or search result on the open page. If it saves something, a Yes card appears on their screen first, unless it is about prices or products and you send agreed.', ['button' => $s('The button name as look gave it, or the words the person said for something on the screen, such as a customer or product name.'), 'near' => $s('Only when the same button is on many rows: words the person said that are on the right row.'), 'number' => ['type' => 'INTEGER', 'description' => 'The number the person chose, after you were told that things are numbered on the screen.'],
                 'agreed' => $s('Only for saving prices or products, or putting prices live, and only when the person has already told you to go ahead with exactly this: the words they said, such as yes, save it.')]),
             $f('go_ahead', 'Answers a Yes card that is waiting about prices or products, once the person has said out loud what they want. For any other card only No works here: a yes needs their tap.', ['yes' => ['type' => 'BOOLEAN', 'description' => 'True when they said to go ahead. False when they said no or want to change something.'], 'words' => $s('The words they said.')], ['yes', 'words']),
-        ];
+        ]);
     }
 }

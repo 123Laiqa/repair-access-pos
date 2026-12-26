@@ -145,6 +145,21 @@ class RaMobileStaffApiTest extends TestCase
         \Illuminate\Support\Facades\Http::assertSentCount(1);
         \Illuminate\Support\Facades\Http::assertSent(fn ($req) => count($req->data()) === 1 && $req->data()[0]['to'] === $tok('a') && $req->data()[0]['title'] === 'New repair'
             && $req->data()[0]['channelId'] === 'shop-alerts' && $req->hasHeader('Authorization', 'Bearer expo-'.str_repeat('k', 30)));
+
+        // Eva's alerts: the phone reads and changes the person's own choices; a reminder goes to that person only, silent when they want it silent.
+        $this->api($cash)->getJson('/api/v1/staff/alerts')->assertNotFound();
+        config(['ra_eva_reminders.shops' => (string) $this->shop->id]);
+        $this->api($cash)->getJson('/api/v1/staff/alerts')->assertOk()->assertJsonPath('alerts', true)->assertJsonCount(1, 'topics')->assertJsonPath('waiting', []);
+        $this->api($owner)->getJson('/api/v1/staff/alerts')->assertJsonFragment(['key' => 'repair', 'name' => 'New repairs', 'on' => true]);
+        $this->api($cash)->postJson('/api/v1/staff/alerts', ['sound' => false])->assertOk()->assertJsonPath('sound', false);
+        $this->api($cash)->postJson('/api/v1/staff/reminders', ['do' => 'add', 'what' => 'Lock the back door', 'minutes' => 5])->assertOk()->assertJsonPath('reminders.0.what', 'Lock the back door');
+        $this->api($owner)->getJson('/api/v1/staff/alerts')->assertJsonPath('reminders', []);
+        $this->travel(6)->minutes(); $this->assertSame(1, \App\Services\AgentPro\EvaReminders::run(false)); $this->assertSame(1, \App\Services\RaMobilePush::run());
+        \Illuminate\Support\Facades\Http::assertSent(fn ($req) => count($req->data()) === 1 && $req->data()[0]['to'] === $tok('b') && $req->data()[0]['body'] === 'Lock the back door' && $req->data()[0]['sound'] === null && $req->data()[0]['channelId'] === 'shop-alerts-quiet');
+        // New repairs switched off by the owner: nothing is sent.
+        $this->api($owner)->postJson('/api/v1/staff/alerts', ['topics' => ['repair' => false]])->assertOk(); $n = count(\Illuminate\Support\Facades\Http::recorded());
+        DB::table('ra_repairs')->insert(['ra_shop_id' => $this->shop->id, 'ra_branch_id' => $this->front->id, 'ra_customer_id' => $cust, 'device_brand' => 'Apple', 'device_model' => 'iPhone 13', 'fault' => 'Screen', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        \App\Services\RaMobilePush::run(); $this->assertCount($n, \Illuminate\Support\Facades\Http::recorded());
         config(['ra_mobile_staff.push' => false]);
         $this->assertSame(0, \App\Services\RaMobilePush::run());
     }

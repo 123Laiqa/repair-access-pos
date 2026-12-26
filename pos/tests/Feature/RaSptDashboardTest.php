@@ -166,8 +166,18 @@ class RaSptDashboardTest extends TestCase
         $this->assertSame(['itemId' => $P, 'itemType' => 'Product', 'priceListId' => $L, 'channel' => 'web', 'price' => 13.0], $sets->first()[0]->data());
         $this->assertSame(3, DB::table('ra_audit_logs')->where('action', 'like', 'spt.p%')->where('details', 'like', '%"ok":true%')->count());
 
+        // All prices of a part in one save: only the changed ones go, and one that changed in SPT meanwhile stops the lot.
+        $all = ['price' => [$L => ['web' => '14', 'app' => '11.50']], 'was' => [$L => ['web' => '12.50', 'app' => '']]]; $go = fn ($x) => $this->actingAs($this->owner)->post(route('ra.spt.do', ['prices-set', $P]), $x);
+        $go($all)->assertSessionHas('spt_error', 'App users are told when an App price changes. Tick the box, then save again.');
+        $go(['was' => [$L => ['web' => '11', 'app' => '']], 'confirm' => '1'] + $all)->assertSessionHas('spt_error'); $go(['price' => [$L => ['web' => '12.5', 'app' => '']]] + $all)->assertSessionHas('spt_error', 'No price was changed.');
+        $go(['price' => [$L => ['web' => '', 'app' => '']]] + $all)->assertSessionHas('spt_error'); $go(['price' => ['nope' => ['web' => '3']]] + $all)->assertSessionHas('spt_error');
+        $this->travel(2)->minutes();
+        $sent = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/product-prices/set'))->count(); $this->assertSame(2, $sent());
+        $go(['confirm' => '1'] + $all)->assertSessionHas('spt_ok', 'All 2 prices are saved in SPT.'); $this->assertSame(4, $sent());
+        $go(['price' => [$L => ['web' => '15', 'app' => '']]] + $all)->assertSessionHas('spt_ok', 'Saved in SPT.'); $this->assertSame(5, $sent()); // Web alone needs no tick
+
         config(['ra_spt.writes_enabled' => false]);
-        $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), $price)->assertNotFound();
+        $this->actingAs($this->owner)->post(route('ra.spt.do', ['price-set', $P]), $price)->assertNotFound(); $go($all)->assertNotFound();
     }
 
     public function test_copy_into_the_pos_needs_the_owner_to_approve_the_exact_preview_and_can_be_undone(): void

@@ -229,6 +229,32 @@ class RaMobileStaffApiController extends Controller
         return $this->json(['ok' => true, 'alerts' => in_array($u->ra_role, \App\Services\RaMobilePush::ROLES, true)]);
     }
 
+    /** Eva's reminders and alerts on the phone: what waits, the person's reminders and their on/off choices. Also feeds a widget. */
+    public function alerts(Request $r)
+    {
+        [$u, , $error] = $this->auth($r);
+        if ($error) return $error;
+        return \App\Services\AgentPro\EvaReminders::on($u) ? $this->json(\App\Services\AgentPro\EvaReminders::forPhone($u)) : $this->json(['error' => 'alerts_off'], 404);
+    }
+
+    public function alertChoices(Request $r)
+    {
+        [$u, , $error] = $this->auth($r);
+        if ($error) return $error;
+        if (!\App\Services\AgentPro\EvaReminders::on($u)) return $this->json(['error' => 'alerts_off'], 404);
+        \App\Services\AgentPro\EvaReminders::choose($u, RaEvaRemindersController::choicesIn($r));
+        return $this->json(\App\Services\AgentPro\EvaReminders::forPhone($u));
+    }
+
+    public function reminders(Request $r)
+    {
+        [$u, , $error] = $this->auth($r);
+        if ($error) return $error;
+        if (!\App\Services\AgentPro\EvaReminders::on($u)) return $this->json(['error' => 'alerts_off'], 404);
+        [$ok, $said] = RaEvaRemindersController::act($r, $u);
+        return $this->json(['ok' => $ok, 'message' => $said] + \App\Services\AgentPro\EvaReminders::forPhone($u), $ok ? 200 : 404);
+    }
+
     /** Admin phone app: "Take photo" on a stock item (owners and managers; needs image storage). */
     public function photo(Request $r, int $id)
     {

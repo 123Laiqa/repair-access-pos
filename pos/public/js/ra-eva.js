@@ -90,7 +90,7 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
             if (r.held && now - r.held > PRESS * 1000) release();
             if (!r.held && !r.playing.size && (s <= 0 || now - r.busy > IDLE * 1000)) stop(r);
           }, 250);
-          if (!r.ptt) send(r, {text: r.hands && r.hands.page() ? 'The page ' + r.hands.page() + ' is still open from before. Say in one short sentence that you can carry on there.' : 'Say hello in one short sentence and ask how you can help.'});
+          if (!r.ptt) send(r, {text: r.hands && r.hands.page() ? 'The page ' + r.hands.page() + ' is still open from before. Say in one short sentence that you can carry on there.' : j.hello || 'Say hello in one short sentence and ask how you can help.'});
         }
         if (m.toolCall) { r.offered = true; Promise.all((m.toolCall.functionCalls || []).map(async f => ({id: f.id, name: f.name, response: await use(r, f)}))).then(a => r.over || ws.readyState !== 1 || ws.send(JSON.stringify({toolResponse: {functionResponses: a}}))); }
         const c = m.serverContent; if (!c) return;

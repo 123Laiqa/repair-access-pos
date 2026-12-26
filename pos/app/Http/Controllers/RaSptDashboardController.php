@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
  */
 class RaSptDashboardController extends Controller
 {
-    private const ACTIONS = ['order-status', 'device-approve', 'device-reject', 'verify-approve', 'customer-status', 'customer-discount', 'ticket-reply', 'ticket-status', 'broadcast', 'product-edit', 'price-set',
+    private const ACTIONS = ['order-status', 'device-approve', 'device-reject', 'verify-approve', 'customer-status', 'customer-discount', 'ticket-reply', 'ticket-status', 'broadcast', 'product-edit', 'price-set', 'prices-set',
         'brand-save', 'brand-delete', 'device-save', 'device-delete', 'model-save', 'model-delete', 'product-save', 'product-delete', 'category-save', 'category-delete', 'reorder'];
 
     public function __construct(private RaSptDashboard $spt) {}
@@ -172,6 +172,11 @@ class RaSptDashboardController extends Controller
             || ($action === 'customer-status' && ($in['active'] ?? '') === '0') || $action === 'device-reject'
             || ($action === 'price-set' && ($in['channel'] ?? '') === 'app'); // SPT tells app users when App prices change
 
+        if ($action === 'prices-set') {
+            $in = ['price' => (array) $r->input('price', []), 'was' => (array) $r->input('was', [])];
+            [$ok, $msg] = $this->spt->setPrices((int) $r->user()->ra_shop_id, (int) $r->user()->id, (string) ($id ?? ''), $in, $r->input('confirm') === '1');
+            return back()->with($ok ? 'spt_ok' : 'spt_error', $msg);
+        }
         if ($needsConfirm && ($in['confirm'] ?? '') !== '1') return back()->with('spt_error', 'Tick the box to confirm, then try again.');
         if (preg_match('/^(brand|device|model|product|category)-(save|delete)$|^reorder$/', $action)) {
             $in = array_map(fn ($v) => is_scalar($v) ? (string) $v : null, $r->only(['name', 'description', 'image', 'active', 'brand', 'device', 'model', 'release_year', 'category', 'sku', 'stock', 'confirm', 'confirm_name', 'kind', 'group']));

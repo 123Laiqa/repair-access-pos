@@ -33,7 +33,7 @@ window.RaEvaHands = o => {
     return t.replace(/[*:]+\s*$/, '').replace(/\s+/g, ' ').trim();
   }
   const private_ = f => 'person' in f.dataset || f.type === 'password' || f.type === 'file' || /^cc-|one-time-code|password/.test(f.autocomplete || '') || SECRET.test(f.name + ' ' + f.id + ' ' + label(f));
-  const fields = () => [...main().querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]),select,textarea')].filter(f => !f.disabled && !f.readOnly && (seen(f) || (f.labels && f.labels[0] && /radio|checkbox/.test(f.type) && seen(f.labels[0]))));
+  const fields = () => [...main().querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]),select,textarea')].filter(f => !f.disabled && !f.readOnly && !('agreed' in f.dataset) && (seen(f) || (f.labels && f.labels[0] && /radio|checkbox/.test(f.type) && seen(f.labels[0]))));
   const presses = () => [...main().querySelectorAll('button,a[href],input[type=submit],input[type=button],[role=button],[role=tab],[role=option],summary,[onclick]')].filter(b => !b.disabled && seen(b) && text(b));
 
   // A box whose own name is not ours to pass on is called by its place on the page.
@@ -118,7 +118,7 @@ window.RaEvaHands = o => {
   function hold(url, method, what, go, no, form) {
     if (match(o.handsOff, url)) { no(); said = 'off'; return; }
     if (match(o.routine, url)) { const p = go(); writes.push(Promise.resolve(p).then(x => { const ok = !x || x.ok !== false; ok && /\/(cell|price)$/.test(new URL(url, location.origin).pathname) && o.on.did(); return ok; })); return p; }
-    const path = new URL(url, location.origin).pathname, voice = match(o.spoken || [], url) && method !== 'DELETE' && !(form && form.elements.channel && form.elements.channel.value === 'app'), same = p => p && p.path === path && p.page === moved && performance.now() - p.at < 30000;
+    const path = new URL(url, location.origin).pathname, voice = match(o.spoken || [], url) && method !== 'DELETE', same = p => p && p.path === path && p.page === moved && performance.now() - p.at < 30000;
     // A long job, such as going live, is sent in parts: one go-ahead covers them all, and so does one No.
     const run = () => { if (!voice) return go(); pass = {path, page: moved, at: performance.now()}; flying++; return Promise.resolve(go()).then(x => { if (x && x.ok && said === 'refused') said = ''; return x; }).finally(() => { flying--; if (pass) pass.at = performance.now(); }); };
     if (voice && same(pass)) return run();
@@ -229,8 +229,14 @@ window.RaEvaHands = o => {
       const b = hit[0]; eva = true; ask = ''; agreed = String(a.agreed || '').trim(); refused = null; if (!flying && pass && performance.now() - pass.at > 1500) pass = null; // a new press is a new question const on = turned(b); pressed = on === null ? text(b) : `Switch ${on ? 'off' : 'on'} ${text(b)}`; b.scrollIntoView({block: 'center'});
       const link_ = b.closest('a[href]'); if (link_ && /^https?:/.test(link_.href) && new URL(link_.href).origin !== location.origin) { leave(link_.href); return done(was); }
       if (link_) link_.removeAttribute('target');
-      const f = b.form; if (f && b.type === 'submit' && !f.noValidate && !b.formNoValidate && !f.checkValidity()) { const bad = [...f.elements].filter(x => x.willValidate && !x.validity.valid); bad[0].focus(); return look({error: 'Some needed boxes are empty or wrong.', needs: await allowed(bad.map(label))}); }
+      // A box that stands for the person's own yes, such as "app users are told". It is ticked with their spoken go-ahead and never before.
+      const f = b.form, yes = f && b.type === 'submit' && f.querySelector('[data-agreed]'); if (yes && yes.required && !yes.checked) { if (!agreed) return look({ask: 'Nothing was saved yet. App customers get a message when an App price changes. Say the prices back and ask once if they should go live. When they say yes, press again with agreed.'}); yes.checked = true; }
+      if (f && b.type === 'submit' && !f.noValidate && !b.formNoValidate && !f.checkValidity()) { const bad = [...f.elements].filter(x => x.willValidate && !x.validity.valid); bad[0].focus(); return look({error: 'Some needed boxes are empty or wrong.', needs: await allowed(bad.map(label))}); }
       o.on.step('Press ' + text(b)); b.click(); const r = await done(was, {pressed: true}); agreed = ''; return r;
+    },
+    async reminders(a) {
+      try { const r = await fetch(o.reminders, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, what: a.what || null, minutes: a.minutes || null, date: a.date || null, time: a.time || null, every: a.every || '', id: a.id || null})}), j = await r.json();
+        if (r.ok && a.action === 'add') { o.on.step('Reminder: ' + a.what); o.on.did(); } return r.ok ? {result: j.message, reminders: (j.reminders || []).slice(0, 15).map(x => ({id: x.id, what: x.what, when: x.due ? 'Due now' : x.when, every: x.every || 'once'}))} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }
     },
     // A spoken answer to a card. A yes counts for prices and products only; a no always counts.
     async go_ahead(a) {
