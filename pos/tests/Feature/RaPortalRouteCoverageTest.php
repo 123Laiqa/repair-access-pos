@@ -61,6 +61,7 @@ class RaPortalRouteCoverageTest extends TestCase
         'abc-def',
         'repair', // the storefront journey segments are repair|buy|sell|accessories
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // 48 chars, for the identity tokens
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // 32 letters a-f, for the search engines' key file on a shop's website
     ];
 
     protected function setUp(): void

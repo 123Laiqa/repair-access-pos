@@ -1794,3 +1794,8 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - IndexNow: every 15 minutes, only pages that changed, were added or went; the shop switches it on itself. Never for test addresses, shut shops, or shops without search pages. The key file is public by design.
 - Tests: `RaWebsiteChecksTest` on SQLite and MariaDB; page at 1366 and 390 px. No real search engine or Google was called.
 - Switch `RA_WEBSITE_CHECKS_SHOPS`, off by default. Rollback: set it to 0.
+
+## 26 Dec 2026: staff app build 32 (draft in Internal testing), and Eva's shop memory live
+
+- Build 32: opened twice each on Android 11, 14 and 16; on Android 13 signed in to a practice POS, all parts pages, ordinary shop pages and the barcode camera opened, no crash. Accepted by Google Play as a draft. Not tried on a real phone.
+- `RA_EVA_SHOP_NOTES_SHOPS=23,24`. The parts trader's folder was written to its own hosting (three files, beside the website folders).
