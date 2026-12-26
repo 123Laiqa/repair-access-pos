@@ -3,8 +3,8 @@
 // Lives in the kwikfixphones hosting account (testweb1.sptmanchester.co.uk), next to the site it changes.
 //
 // It takes no instructions from the request: anyone may call it, and it only ever does what the POS says, read
-// over HTTPS from POS_SETTINGS. The POS offers a request only after the SPT owner has signed in and confirmed
-// twice, only while RA_SPT_SITE_SWITCH_ENABLED is on, and only for 30 minutes. Each ticket is done once.
+// over HTTPS from POS_SETTINGS. The POS offers a request only after the SPT owner has signed in and confirmed,
+// only while RA_SPT_SITE_SWITCH_ENABLED is on, and only for 30 minutes. Each ticket is done once.
 //
 // Switch: back up every file of the current site (outside the web folder), then copy the chosen design's
 // site build and spt-live.php in. Undo: put the last backup's files back. It never touches DNS, SPT's backend,
@@ -19,8 +19,10 @@ const HOME = '/home/kwikfixphones';
 const SITE = HOME . '/sptmanchester.co.uk';
 const DESIGNS = HOME . '/spt-site-designs';     // <slug>.html site builds + spt-live.php, not public
 const BACKUPS = HOME . '/spt-site-backups';      // one folder per switch, not public
-const SLUGS = ['mobilefun', 'sentrix', 'surgery', 'iparts', 'replacebase'];
 const OURS = ['spt-live.php', 'spt-design.json'];
+
+/** A design is any <slug>.html we have put in DESIGNS. */
+function known(string $d): bool { return preg_match('/^[a-z]{3,30}$/', $d) === 1 && is_file(DESIGNS . "/$d.html"); }
 
 function done(array $r, int $code = 200): never { http_response_code($code); echo json_encode($r), "\n"; exit; }
 
@@ -60,7 +62,7 @@ function put(string $file, string $content): void
 
 try {
     if ($action === 'switch') {
-        if (!in_array($design, SLUGS, true)) done(['ok' => false, 'why' => 'unknown design'], 422);
+        if (!known($design)) done(['ok' => false, 'why' => 'unknown design'], 422);
         $html = @file_get_contents(DESIGNS . "/$design.html"); $adapter = @file_get_contents(DESIGNS . '/spt-live.php');
         if (!$html || strlen($html) < 50000 || !str_contains($html, 'spt-live.php') || !$adapter) done(['ok' => false, 'why' => 'design files missing'], 500);
         $backup = BACKUPS . '/' . gmdate('Ymd-His') . '-' . substr($ticket, 0, 8);
@@ -77,7 +79,7 @@ try {
         $before = @json_decode((string) @file_get_contents("$last/spt-design.json"), true);
         copy_tree($last, SITE);
         foreach (OURS as $f) if (!is_file("$last/$f") && is_file(SITE . "/$f")) unlink(SITE . "/$f");
-        put(SITE . '/spt-design.json', json_encode(['design' => is_array($before) && in_array($before['design'] ?? '', SLUGS, true) ? $before['design'] : 'original',
+        put(SITE . '/spt-design.json', json_encode(['design' => is_array($before) && known((string) ($before['design'] ?? '')) ? $before['design'] : 'original',
             'ticket' => $ticket, 'at' => gmdate('c'), 'restored' => basename($last)]));
         rename($last, $last . '-restored');
         $result = ['ok' => true, 'restored' => basename($last)];

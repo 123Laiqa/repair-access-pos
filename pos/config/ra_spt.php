@@ -30,8 +30,7 @@ return [
     // Show customer emails and phone numbers partly hidden (default) or in full.
     'mask_contacts' => (bool) env('RA_SPT_MASK_CONTACTS', true),
     // SPT website designs (POS > Old dashboard > Website designs). The section switches are always saveable.
-    // Putting a design on sptmanchester.co.uk (and undo) also needs this switch: off until the designs have
-    // their own sign-in and checkout. The site's spt-apply.php carries out a confirmed request.
+    // Putting a design on sptmanchester.co.uk (and undo) also needs this switch. The site's spt-apply.php carries out a confirmed request.
     'site_switch_enabled' => (bool) env('RA_SPT_SITE_SWITCH_ENABLED', false),
     'site_url' => 'https://sptmanchester.co.uk',
     'site_applier_url' => 'https://testweb1.sptmanchester.co.uk/spt-apply.php',

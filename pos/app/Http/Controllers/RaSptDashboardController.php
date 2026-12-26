@@ -115,7 +115,7 @@ class RaSptDashboardController extends Controller
             $c['checked'], $c['to_spt'], $c['to_pos'], $c['prices_to_spt'], $c['prices_to_pos'], $c['failed'] ? ', '.$c['failed'].' to retry' : ''));
     }
 
-    /** Website designs: section switches and "Use this design" (warning, then a second confirmation). */
+    /** Website designs: section switches and "Use this design" (one clear warning; the owner confirms). */
     public function website(Request $r)
     {
         $this->guard($r);
@@ -128,7 +128,7 @@ class RaSptDashboardController extends Controller
             'designs' => \App\Services\Spt\RaSptWebsite::DESIGNS, 'sectionNames' => \App\Services\Spt\RaSptWebsite::SECTIONS,
             'sections' => \App\Services\Spt\RaSptWebsite::sections($shop), 'row' => \App\Services\Spt\RaSptWebsite::row($shop),
             'switchOn' => \App\Services\Spt\RaSptWebsite::switchEnabled(), 'owner' => $r->user()->ra_role === 'owner',
-            'use' => isset(\App\Services\Spt\RaSptWebsite::DESIGNS[$use]) ? $use : null, 'step' => $r->query('step') === '2' ? 2 : 1]);
+            'use' => isset(\App\Services\Spt\RaSptWebsite::DESIGNS[$use]) ? $use : null]);
     }
 
     public function websiteStep(Request $r, string $step)
@@ -143,9 +143,9 @@ class RaSptDashboardController extends Controller
         }
         abort_unless($r->user()->ra_role === 'owner', 403);
         $design = (string) $r->input('design', '');
-        if ($r->input('confirm') !== '1' || strtolower(trim((string) $r->input('type_site'))) !== \App\Services\Spt\RaSptWebsite::CONFIRM_TEXT) {
-            return redirect()->route('ra.spt.website', $step === 'switch' ? ['use' => $design, 'step' => 2] : [])
-                ->with('spt_error', 'Tick the box and type sptmanchester.co.uk to confirm, then try again.');
+        if ($r->input('confirm') !== '1') {
+            return redirect()->route('ra.spt.website', $step === 'switch' ? ['use' => $design] : [])
+                ->with('spt_error', 'Please confirm first, then try again.');
         }
         [$ok, $msg] = $site->request($shop, (int) $r->user()->id, $step, $step === 'switch' ? $design : null);
         return redirect()->route('ra.spt.website')->with($ok ? 'spt_ok' : 'spt_error', $msg);
