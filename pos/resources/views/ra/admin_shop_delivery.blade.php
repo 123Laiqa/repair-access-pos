@@ -4,7 +4,7 @@
 @section('content')
 @php $fmt = fn ($d) => $d ? \Carbon\CarbonImmutable::parse($d)->format('j M Y') : '—'; @endphp
 <div class="pagehead"><div><div class="eyebrow">Super admin · <a href="{{ route('ra.admin.billing') }}">Commissions &amp; billing</a></div><h1>Shop delivery and trial start</h1>
-<p class="sub">A shop's free trial starts on the day it is delivered to the customer. Until you set that date, nothing is charged, the trial does not count down and the shop is never suspended for payment.</p></div></div>
+<p class="sub">A shop's free trial starts on the day it is delivered to the customer. Until you set that date, nothing is charged, the trial does not count down and the shop is never suspended for payment.</p>@if(\App\Services\RaTestDataClear::enabled())<p class="sub">Handing one over? <a href="{{ route('ra.admin.clear-test-data') }}">Clear its test data</a> first.</p>@endif</div></div>
 @if(session('message'))<div class="notice success">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice">{{ $errors->first() }}</div>@endif
 @unless($switchOn)<div class="notice" id="delivery-switch-off">New shops are not held for delivery right now (the switch is off). Shops already waiting below still wait until you set their delivered date.</div>@endunless

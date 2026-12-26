@@ -50,12 +50,12 @@ class RaShutdownController extends Controller
             throw ValidationException::withMessages(['confirm_name' => 'Type the shop name exactly as shown to confirm.']);
         }
         $this->limited('ra-shutdown:'.$u->id, 5, 'password', fn () => $this->shutdown->checkOwner($u, $d['password'], $d['code'] ?? null));
-        [, $code] = $this->shutdown->shut($u, $d['website_mode'], $d['trade_mode'] ?? 'receive', $d['reason'] ?? null);
+        $this->shutdown->shut($u, $d['website_mode'], $d['trade_mode'] ?? 'receive', $d['reason'] ?? null);
         Auth::logout();
         $r->session()->invalidate();
         $r->session()->regenerateToken();
 
-        return response()->view('ra.shutdown.done', ['code' => $code])->header('Cache-Control', 'no-store');
+        return response()->view('ra.shutdown.done')->header('Cache-Control', 'no-store');
     }
 
     public function settings(Request $r)
@@ -94,7 +94,7 @@ class RaShutdownController extends Controller
         if ($r->input('way') === 'passcode') {
             $d = $r->validate(['passcode' => 'required|string|max:40']);
             $this->limited($key, 8, 'passcode', function () use ($d, $shop) {
-                if (!$this->shutdown->reopenByPasscode($d['passcode'], $shop)) throw ValidationException::withMessages(['passcode' => 'That passcode did not work. Check it and try again.']);
+                if (!$this->shutdown->reopenByPasscode($d['passcode'], $shop)) throw ValidationException::withMessages(['passcode' => 'That backup code did not work. Check it and try again.']);
             });
         } else {
             $d = $r->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:200', 'code' => 'nullable|string|max:40']);
@@ -113,7 +113,7 @@ class RaShutdownController extends Controller
         $lock = null;
         $this->limited('ra-reopen-support:'.$staff->id, 8, 'passcode', function () use ($d, $staff, &$lock) {
             $lock = $this->shutdown->reopenByPasscode($d['passcode'], null, $staff);
-            if (!$lock) throw ValidationException::withMessages(['passcode' => 'That passcode does not match a shop that is shut down.']);
+            if (!$lock) throw ValidationException::withMessages(['passcode' => 'That backup code does not match a shop that is shut down.']);
         });
 
         return redirect()->route('ra.admin.privacy_locks')->with('message', DB::table('ra_shops')->where('id', $lock->ra_shop_id)->value('name').' is open again. The owner has been emailed.');

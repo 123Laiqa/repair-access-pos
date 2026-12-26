@@ -271,8 +271,17 @@ class RaEvaVoiceTest extends TestCase
         foreach (['/pos/prices/repairs/live', '/pos/prices/accessories/live', '/pos/prices/sell/fill', '/pos/products', '/pos/products/9', '/pos/catalog-manager/buy/3', '/pos/app-management/spt/do/prices-set/64b0c0ffee64b0c0ffee64b0'] as $p) $this->assertTrue($hit('spoken', $p), $p);
         foreach (['/pos/checkout', '/pos/customers', '/pos/repairs/fast', '/pos/repairs/3/sms', '/pos/returns/2/approve', '/pos/inventory/files/confirm', '/pos/inventory/adjust', '/pos/pricing/bulk', '/pos/products/bulk', '/pos/prices/repairs/undo', '/pos/prices/buy/words',
             '/pos/catalog-manager/sell/4/permanent', '/pos/catalog-manager/sell/4/junk', '/pos/product-photos/3/4/delete', '/pos/app-management/spt/do/product-save', '/pos/app-management/spt/do/product-delete/64b0c0ffee64b0c0ffee64b0', '/pos/app-management/spt/do/broadcast'] as $p) $this->assertFalse($hit('spoken', $p), $p);
+        // Everyday records save on a spoken go-ahead too (owner, 26 Dec 2026). Money, status, stock counts, messages and deleting do not.
+        foreach (['/pos/repairs', '/pos/repairs/fast/new', '/pos/repairs/3/technician', '/pos/repair-tools/3/due', '/pos/customers', '/pos/customers/5', '/pos/estimates', '/pos/estimates/4/book', '/pos/leads/2/notes', '/pos/hours/clock'] as $p) $this->assertTrue($hit('everyday', $p), $p);
+        foreach (['/pos/checkout', '/pos/repairs/3/status', '/pos/repairs/3/sms', '/pos/repairs/3/pay-links', '/pos/repair-tools/bulk', '/pos/estimates/4/status', '/pos/customers/merge', '/pos/customers/4/erase', '/pos/customers/4/notify-prefs', '/pos/customer-records/4/consent', '/pos/expenses',
+            '/pos/inventory/adjust', '/pos/stock/add', '/pos/returns/2/approve', '/pos/store-credit/4', '/pos/hours/pay/runs', '/pos/live-chat/4/reply'] as $p) $this->assertFalse($hit('everyday', $p), $p);
+        // The boxes that email the customer or record their consent are the ones on the booking screens.
+        $this->assertSame($hands['tells'], ['booking_email_receipt', 'repair_status_consent', 'marketing_opt_in']);
+        foreach (['ra/operations/quick_repair', 'ra/layouts2/_book'] as $v) foreach ($hands['tells'] as $n) $this->assertStringContainsString('name="'.$n.'"', (string) file_get_contents(resource_path("views/$v.blade.php")));
+        $this->assertStringContainsString('Shall I book it in?', $said);
+
         // Every routine address is a real one, so a renamed page can't quietly stay on the list.
-        $posts = collect(\Illuminate\Support\Facades\Route::getRoutes())->filter(fn ($r) => in_array('POST', $r->methods()))->map(fn ($r) => '/'.preg_replace(['/\{action\}/', '/\{tab\}/', '/\{[^}]+\}/'], ['prices-set', 'repairs', '1'], $r->uri()));
-        foreach (array_merge($hands['routine'], $hands['spoken']) as $x) $this->assertTrue($posts->contains(fn ($p) => (bool) preg_match('#^'.$x.'$#', $p)), $x);
+        $posts = collect(\Illuminate\Support\Facades\Route::getRoutes())->filter(fn ($r) => array_intersect(['POST', 'PATCH'], $r->methods()))->map(fn ($r) => '/'.preg_replace(['/\{action\}/', '/\{tab\}/', '/\{[^}]+\}/'], ['prices-set', 'repairs', '1'], $r->uri()));
+        foreach (array_merge($hands['routine'], $hands['spoken'], $hands['everyday']) as $x) $this->assertTrue($posts->contains(fn ($p) => (bool) preg_match('#^'.$x.'$#', $p)), $x);
     }
 }

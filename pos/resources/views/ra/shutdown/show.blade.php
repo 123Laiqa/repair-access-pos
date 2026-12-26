@@ -47,26 +47,27 @@
 @if($mfa)<div class="field"><label for="sd-code">Authenticator code</label><input id="sd-code" name="code" required maxlength="40" autocomplete="one-time-code"></div>@endif
 </div>
 <div class="field"><label for="sd-why">Reason (optional)</label><input id="sd-why" name="reason" maxlength="500" value="{{ old('reason') }}"></div>
-<label class="check"><input type="checkbox" name="understood" value="1" required> <span>I understand everyone in {{ $shop->name }} is signed out and nobody can use the POS until it is reopened. We email you a passcode to reopen it.</span></label>
-<div class="row"><button class="btn danger" type="submit">Shut down my POS now</button><a class="btn light" href="{{ route('ra.home') }}">Cancel</a></div>
+<label class="check"><input type="checkbox" name="understood" value="1" required> <span>I understand everyone in {{ $shop->name }} is signed out and nobody can use the POS until it is reopened. I have my backup code.</span></label>
+@unless($saved->passcode_hash)<p class="does warn">You need a backup code first. <a href="#passcode">Get my backup code</a></p>@endunless
+<div class="row"><button class="btn danger" type="submit" @disabled(!$saved->passcode_hash)>Shut down my POS now</button><a class="btn light" href="{{ route('ra.home') }}">Cancel</a></div>
 </form>
 
 <div class="card"><h2>How to reopen</h2><p>Any one of these is enough:</p><ul>
-<li>Go to <b>{{ preg_replace('~^https?://~', '', route('ra.reopen')) }}</b> and type your passcode.</li>
-<li>Go to the same page and sign in with your owner email and password.</li>
-<li>Contact support and give them your passcode.</li></ul></div>
+<li>Go to <b>{{ preg_replace('~^https?://~', '', route('ra.reopen')) }}</b> and type your backup code.</li>
+<li>Go to the same page and sign in with your owner email and password{{ $mfa ? ', and your two-step code' : '' }}.</li>
+<li>Contact support and give them your backup code.</li></ul></div>
 
-<div class="card" id="passcode"><h2>Your saved passcode</h2>
+<div class="card" id="passcode"><h2>Your backup code</h2>
 @if($passcode)
 <p>Write this down now. It is shown only once, and we have emailed it to you.</p><p class="code" data-private>{{ $passcode }}</p>
 @else
-<p>{{ $saved->passcode_hash ? 'You have a saved passcode, made on '.\Carbon\Carbon::parse($saved->passcode_made_at)->format('j M Y').'.' : 'You have no saved passcode yet.' }} You always get a new one by email when you shut down. A saved one is a spare to keep somewhere safe, and works once.</p>
+<p>{{ $saved->passcode_hash ? 'You have a backup code, sent on '.\Carbon\Carbon::parse($saved->passcode_made_at)->format('j M Y').'.' : 'You have no backup code yet.' }} It opens your POS again after a shutdown, even if you forget your sign-in. It works once. We don't send it when you shut down, so keep it somewhere safe.</p>
 @endif
-<details @if($errors->any() && !old('confirm_name')) open @endif><summary>{{ $saved->passcode_hash ? 'Make a new passcode' : 'Make a passcode' }}</summary>
+<details @if(!$saved->passcode_hash || ($errors->any() && !old('confirm_name'))) open @endif><summary>{{ $saved->passcode_hash ? 'Lost it? Get a new backup code' : 'Get my backup code' }}</summary>
 <form method="POST" action="{{ route('ra.shutdown.passcode') }}" autocomplete="off">@csrf
 <div class="form-grid"><div class="field"><label for="pc-pass">Your password</label><input id="pc-pass" type="password" name="password" required autocomplete="current-password"></div>
 @if($mfa)<div class="field"><label for="pc-code">Authenticator code</label><input id="pc-code" name="code" required maxlength="40" autocomplete="one-time-code"></div>@endif</div>
-<button class="btn light" type="submit">Make a passcode</button></form></details></div>
+<button class="btn light" type="submit">Email it to me</button></form></details></div>
 
 <div class="card"><h2>Shutdown preferences</h2>
 <form method="POST" action="{{ route('ra.shutdown.settings') }}">@csrf
@@ -77,7 +78,7 @@
 
 @if($history->isNotEmpty())
 <div class="card"><h2>Earlier shutdowns</h2><div class="table-wrap"><table><thead><tr><th>Shut down</th><th>Reopened</th><th>How</th></tr></thead><tbody>
-@foreach($history as $h)<tr><td>{{ \Carbon\Carbon::parse($h->locked_at)->timezone('Europe/London')->format('j M Y H:i') }}</td><td>{{ $h->restored_at ? \Carbon\Carbon::parse($h->restored_at)->timezone('Europe/London')->format('j M Y H:i') : '—' }}</td><td>{{ ['login' => 'Owner sign-in', 'passcode' => 'Passcode', 'support' => 'Support, with the passcode'][$h->restored_how] ?? 'Support' }}</td></tr>@endforeach
+@foreach($history as $h)<tr><td>{{ \Carbon\Carbon::parse($h->locked_at)->timezone('Europe/London')->format('j M Y H:i') }}</td><td>{{ $h->restored_at ? \Carbon\Carbon::parse($h->restored_at)->timezone('Europe/London')->format('j M Y H:i') : '—' }}</td><td>{{ ['login' => 'Owner sign-in', 'passcode' => 'Backup code', 'support' => 'Support, with the backup code'][$h->restored_how] ?? 'Support' }}</td></tr>@endforeach
 </tbody></table></div></div>
 @endif
 </div>

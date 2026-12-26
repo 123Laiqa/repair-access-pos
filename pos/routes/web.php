@@ -281,6 +281,7 @@ require __DIR__ . '/ra_stock_requests.php';
 require __DIR__ . '/ra_platform_billing.php';
 require __DIR__ . '/ra_paid_offline.php';
 require __DIR__ . '/ra_shop_delivery.php';
+require __DIR__ . '/ra_clear_test_data.php';
 require __DIR__ . '/ra_legal.php';
 require __DIR__ . '/ra_gift_cards.php';
 require __DIR__ . '/ra_trade_credit.php';

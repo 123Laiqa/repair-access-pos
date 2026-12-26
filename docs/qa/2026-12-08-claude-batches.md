@@ -1725,3 +1725,45 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Tests: `RaMobileDeskTest` (8), reminders, Eva, dashboard and staff app suites. Browser run of the app against a local POS on made-up records.
 - Not tested: a real phone, a real card payment. No migration.
 - Rollback: `RA_MOBILE_FULL_APP=false`.
+
+## 26 Dec 2026: Shut down my POS, backup code at sign-up (still `RA_SHUTDOWN_SHOPS=24`)
+
+- Owner: the backup code is emailed when a shop signs up, never at shutdown. The shutdown email says so and holds no code.
+- Reopening: the backup code alone (on our website or read out to support), or the owner sign-in, which also asks for the two-step code when the account uses one. No second support person.
+- A shop made before the switch has no code yet: the page asks the owner to get one before it lets them shut down. A used code is replaced the same way.
+- Tests: `RaShutdownTest` (14). No migration. A code emailed by the earlier version still opens the lock it was made for.
+- Rollback: revert the merge; `RA_SHUTDOWN_SHOPS=0` hides the button.
+
+## 26 Dec 2026: Clear test data in Super Admin (off until switched on), and the staff app's location permission
+
+- **What**: Super Admin > Clear test data. One shop at a time: "Just the orders", or "Orders, all the stock and prices"; chats are a separate tick. Nothing is cleared until the shop's name is typed and the button pressed.
+- **Clears / keeps**: the exact tables are in `pos/config/ra_clear_test_data.php`. Customers, staff, branches, settings, website content, suppliers, expenses, brands and models, and the plan always stay. A test fails when a new table points at a cleared one and isn't listed.
+- **Undo**: every row is first copied to an encrypted file, kept 30 days, and one button puts all of it back or nothing. Seller ID photos go for good the next day, by the existing tidy-up.
+- **Refused**: a shop marked delivered, one with a real card payment, or one with a card payment in progress.
+- **Tests**: `RaTestDataClearTest` (6) fills every listed table for two shops, clears one and puts it back identical; run on SQLite and MariaDB. Browser: 1366 and 390 px. **Not run on any real shop.**
+- **Switch**: `RA_CLEAR_TEST_DATA`. **Rollback**: switch off; migration `2026_12_26_210000` is additive.
+- **Staff app**: Google Play refused the file for a location permission declared twice; `mobile/staff/plugins/one-location-permission.js` keeps one.
+
+## 26 Dec 2026: Eva's shared training on dealing with traders
+
+- `pos/resources/eva/training.md`, "Dealing with traders": general know-how for every shop. The parts trader's own training stays in `resources/eva/shops/old-dashboard.md`, sent only for that shop.
+- Tests: `RaEva*` 27 OK. Not tried on a real call. Rollback: revert the commit.
+
+## 26 Dec 2026: parts test websites, wrong links open the front page (testweb and testweb1 to 9)
+
+- Unknown links and products no longer listed go to the front page; "Skip to content" stays on the page. Design copies used by the go-live button and `spt-designs/` source match.
+- Checked with a saved copy of the live catalogue at 1366 and 390 px on all nine: no page errors, 908 products. Uploads read back identical. The real website was not touched.
+- Rollback: upload the saved earlier pages again.
+
+## 26 Dec 2026: buy and sell market prices, 26 December list (live, shown only)
+
+- 4,476 lines loaded as suggested prices: 4,144 matched to the Super Admin catalogue, 332 not. No shop's own price changed (checked before and after).
+- The 24 December list is paused, not deleted, and a copy of both tables is kept on the server. Undo: `devicemarketundo` (not run).
+- Social media screens switched on for the test shop only (`RA_SOCIAL_SCREENS_SHOPS=24`). Undo: set it to 0.
+
+## 26 Dec 2026: Eva saves everyday records on a spoken yes; staff app build 26
+
+- `config/ra_eva_hands.php` `everyday`: repair bookings, customers, estimates, leads, due date, technician, device checks, clocking in, stock place. Anything not listed keeps the tap: payments, refunds, deleting, customer messages, repair status, stock counts, expenses. A booking with an email, status email or offers box ticked needs the tap too.
+- RaEva*/RaAgent* 47 tests OK. Browser with a pretend voice at 1440 and 390 px: all checks passed. Not tried on a real call.
+- Staff app build 26 accepted by Google Play as a draft in Internal testing. Not tried on a real phone.
+- Rollback: empty the `everyday` list, or revert the merge.
