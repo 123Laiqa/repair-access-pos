@@ -4,11 +4,17 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use App\Support\RaRepairServiceIdentity as Identity;
 final class StorefrontCatalogue {
-    /** Quote-only repairs are kept apart only while the repair price grid is switched on. */
+    /** Quote-only repairs are kept apart only while the repair price grid, or the one price page, is switched on. */
     public static function askQuoteOn(): bool
     {
-        return (bool) config('ra_pos_tools.repair_price_grid') && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote');
+        return (config('ra_pos_tools.repair_price_grid') || \App\Services\Prices\RaPriceGrades::split((int) \App\Support\StorefrontTenant::shop())) && \Illuminate\Support\Facades\Schema::hasColumn('ra_repair_services', 'ask_quote');
     }
+
+    /**
+     * Phones for sale, and phones customers sell, that show "Ask for quote" instead of a price (one price page). They are never
+     * in items(): no client can put them in a basket. Filled by items(), without a price.
+     */
+    public static array $quotes = [];
 
     /** "web" for the website, "app" for the customer app: the app uses its own price when one is set. */
     public static string $channel = 'web';
@@ -35,7 +41,9 @@ final class StorefrontCatalogue {
     foreach (['p','c','s','d'] as $alias) $stock->where($alias.'.ra_shop_id',$shop);
     // Trade POS: a shop can keep app prices for approved trade accounts only (website price for everyone else).
     $appPrices = self::$channel==='app' && \App\Services\RaTradeBuyers::appPricesAllowed($shop);
-    $items=[];
+    $items=[]; self::$quotes=[];
+    $words = \App\Services\Prices\RaPriceGrades::ownWords((int)$shop, 'buy');
+    $grades = \App\Services\Prices\RaPriceGrades::split((int)$shop) ? collect(\App\Services\Prices\RaPriceGrades::columns((int)$shop, 'buy'))->flatMap(fn ($g) => [\App\Services\Prices\RaPriceGrades::fold($g['name']) => $g, \App\Services\Prices\RaPriceGrades::fold($g['label']) => $g]) : collect();
     $productRows=$stock->orderBy('p.id')->get(['p.*','d.channel','d.device_id','d.storage_gb','d.colour','d.condition','d.brand','c.name as category','s.quantity','s.ra_branch_id as stock_branch']);
     $links=DB::table('ra_accessory_model_links')->where('ra_shop_id',$shop)->whereIn('product_id',$productRows->pluck('id'))->get(['product_id','device_id'])->groupBy('product_id');
     $reserved=DB::table('ra_stripe_stock_reservations')->where('ra_shop_id',$shop)->whereIn('ra_branch_id',$branches)
@@ -55,9 +63,16 @@ final class StorefrontCatalogue {
         $m=$models->get($p->device_id);
         if ($p->channel==='buy' && !$m) continue;
         $compat=$links->get($p->id,collect())->pluck('device_id');
-        $items[]=['id'=>'stock-'.$p->id,'channel'=>$p->channel,'modelId'=>$m?(int)$m->id:null,'name'=>$p->name,'brand'=>$m->brand??$p->brand,'cat'=>$m->category??$p->category,'price'=>(($appPrices ? ($p->app_price_pence ?? null) : null) ?? $p->website_price_pence ?? $p->price_pence)/100,'stock'=>$largest,'branchStock'=>(object)$branchStock,'serialized'=>(bool)$p->serialized,'storage'=>$p->storage_gb?$p->storage_gb.'GB':'','colour'=>$p->colour,'grade'=>$p->condition,'compatibleDevices'=>$compat->map(fn($id)=>$models->get($id))->filter()->map(fn($device)=>[
+        $item=['id'=>'stock-'.$p->id,'channel'=>$p->channel,'modelId'=>$m?(int)$m->id:null,'name'=>$p->name,'brand'=>$m->brand??$p->brand,'cat'=>$m->category??$p->category,'price'=>(($appPrices ? ($p->app_price_pence ?? null) : null) ?? $p->website_price_pence ?? $p->price_pence)/100,'stock'=>$largest,'branchStock'=>(object)$branchStock,'serialized'=>(bool)$p->serialized,'storage'=>$p->storage_gb?$p->storage_gb.'GB':'','colour'=>$p->colour,'grade'=>$p->condition,'compatibleDevices'=>$compat->map(fn($id)=>$models->get($id))->filter()->map(fn($device)=>[
             'id'=>(int)$device->id, 'name'=>$device->model, 'type'=>$device->category, 'brand'=>$device->brand,
         ])->values(),'universal'=>$compat->isEmpty(),'models'=>$compat->map(fn($id)=>$models->get($id)->model??null)->filter()->values()];
+        // The grade in the shop's own name, with the words customers read for this brand or type.
+        if ($p->channel==='buy' && $m && ($g = $grades->get(\App\Services\Prices\RaPriceGrades::fold($p->condition)))) {
+            $item['grade'] = $g['label'];
+            $item['gradeWords'] = $words["$m->device_type_id:$m->device_brand_id:{$g['id']}"] ?? $words["$m->device_type_id:0:{$g['id']}"] ?? $words["0:0:{$g['id']}"] ?? implode("\n", $g['lines']);
+        }
+        if ($p->channel==='buy' && !empty($p->ask_quote)) { unset($item['price']); if ($largest) self::$quotes[] = $item; continue; }
+        $items[]=$item;
     }
     $services=DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('is_active',1)->where('publish_website',true)
         ->whereNotIn('id',DB::table('ra_counter_repair_junk')->where('ra_shop_id',$shop)->select('repair_service_id'))
@@ -103,8 +118,10 @@ final class StorefrontCatalogue {
         if ($askQuote) $item['askQuote'] = $askQuote;
         $items[] = $item;
     }
+    $own = \App\Services\Prices\RaPriceGrades::ownWords((int)$shop, 'sell');
     foreach (app(RaTradeConditions::class)->publishedOffers($shop) as $offer) {
-        $items[] = self::tradeItem($offer);
+        if (empty($offer->ask_quote)) $items[] = self::tradeItem($offer, $own);
+        else self::$quotes[] = array_diff_key(self::tradeItem($offer, $own), ['price' => 1, 'offerVersion' => 1]);
     }
     // Trade website batch 2: parts catalogue (RA_TRADE_PARTS_SECTION_ENABLED, off by default). Parts already
     // shown under Buy or Accessories are not repeated.
@@ -125,10 +142,20 @@ final class StorefrontCatalogue {
             || !DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',StorefrontRequests::branch())->where('is_active',true)->exists()) {
             return null;
         }
-        return self::tradeItem(reset($offers));
+        $offer = reset($offers);
+        $own = \App\Services\Prices\RaPriceGrades::ownWords((int)$shop, 'sell');
+        return empty($offer->ask_quote) ? self::tradeItem($offer, $own) : null;
     }
 
-    private static function tradeItem(object $offer): array
+    /** The words for this condition: the brand's, else the device type's, else the usual ones. */
+    private static function bullets(object $offer, array $own): array
+    {
+        $c = $offer->trade_condition_id;
+        $w = $own["$offer->model_type_id:$offer->model_brand_id:$c"] ?? $own["$offer->model_type_id:0:$c"] ?? null;
+        return $w === null ? $offer->condition_bullets : array_values(array_filter(array_map('trim', explode("\n", $w)), 'strlen'));
+    }
+
+    private static function tradeItem(object $offer, array $own): array
     {
         $row = [
             'id'=>'sell-'.$offer->id, 'channel'=>'sell', 'modelId'=>(int)$offer->device_id,
@@ -137,7 +164,7 @@ final class StorefrontCatalogue {
             'memory'=>$offer->memory_gb===null ? '' : $offer->memory_gb.'GB',
             'colour'=>$offer->colour,
             'conditionId'=>(int)$offer->trade_condition_id, 'condition'=>$offer->condition_name,
-            'conditionBullets'=>$offer->condition_bullets, 'price'=>((int)$offer->offer_pence)/100,
+            'conditionBullets'=>self::bullets($offer, $own), 'price'=>((int)$offer->offer_pence)/100,
         ];
         $row['offerVersion'] = hash('sha256', json_encode($row, JSON_THROW_ON_ERROR));
         // Existing app clients read this key as the condition. It is never a second selection.

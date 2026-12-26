@@ -273,7 +273,12 @@
                 @if(Route::has('ra.price-grid') && \App\Http\Controllers\RaPriceGridController::allowed(auth()->user()))
                     <a href="{{ route('ra.price-grid') }}" class="nav-link {{ request()->routeIs('ra.price-grid*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Price grid</a>
                 @endif
-                @if(Route::has('ra.grid.repairs') && \App\Http\Controllers\RaDevicePriceGridController::allowed(auth()->user()))
+                @if(Route::has('ra.prices') && \App\Services\Prices\RaPriceGrades::on((int) auth()->user()->ra_shop_id) && \App\Http\Controllers\RaDevicePriceGridController::allowed(auth()->user()))
+                    <a href="{{ route('ra.prices') }}" class="nav-link {{ request()->routeIs('ra.prices*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Prices</a>
+                    @if(\App\Services\AccessoryPrices\RaAccessoryPriceSheet::on((int) auth()->user()->ra_shop_id))
+                    <a href="{{ route('ra.grid.accessories') }}" class="nav-link {{ request()->routeIs('ra.grid.accessories*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Accessory prices</a>
+                    @endif
+                @elseif(Route::has('ra.grid.repairs') && \App\Http\Controllers\RaDevicePriceGridController::allowed(auth()->user()))
                     <a href="{{ route('ra.grid.repairs') }}" class="nav-link {{ request()->routeIs('ra.grid.repairs*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Repair prices grid</a>
                     <a href="{{ route('ra.grid.devices') }}" class="nav-link {{ request()->routeIs('ra.grid.devices*') ? 'active' : '' }}"><span class="nav-icon">▦</span> Buy and sell prices</a>
                     @if(\App\Services\AccessoryPrices\RaAccessoryPriceSheet::on((int) auth()->user()->ra_shop_id))

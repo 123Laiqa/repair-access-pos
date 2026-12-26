@@ -476,6 +476,7 @@ final class RaTradeConditions
             if (!hash_equals($key,$v->condition_variant_key) || isset($unsafe[$key])
                 || isset($unsafe[$this->legacyKey($id,$c['name'],(array)$v)]) || isset($unsafe[$this->legacyKey($id,(string)$v->condition,(array)$v)])) continue;
             $v->model_id=$id; $v->model_name=$model->model; $v->model_brand=$model->brand_name; $v->model_type=$model->type_name;
+            $v->model_type_id=(int)$model->type_id; $v->model_brand_id=(int)$model->brand_id;
             $v->condition_name=$c['name']; $v->condition_bullets=$c['bullets']; $items[]=$v;
         }
         return $items;

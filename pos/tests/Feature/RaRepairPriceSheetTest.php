@@ -179,4 +179,22 @@ class RaRepairPriceSheetTest extends TestCase
         $this->assertSame([3, 6600], [(int) DB::table('ra_purchase_order_lines')->sole()->quantity, (int) DB::table('ra_purchase_order_lines')->sole()->unit_cost_pence]);
         $this->assertSame([$buy['part']], array_keys(RaPartSellers::onOrder($this->shop, [$buy['part'], 't'.$this->trader.'-'.$this->p['max']])));
     }
+
+    public function test_the_one_price_page_shows_an_invited_shop_only_its_own_trader(): void
+    {
+        config(['ra_price_page.shops' => (string) $this->shop, 'ra_price_grids.enabled' => true]);
+        DB::table('ra_trade_shop_links')->update(['kind' => 'supplier']);
+        $brand = DB::table('ra_catalog_devices')->where('id', $this->m['iPhone 16'])->value('device_brand_id');
+        $see = fn () => $this->actingAs($this->owner)->getJson('/pos/prices/repairs?view=suggested&brand='.$brand)->assertOk();
+        $all = $see()->json('trade');
+        $this->assertEqualsCanonicalizing(['Sample Trade Parts', 'Example Spares'], array_column($all['sellers'], 'n'));
+        $this->assertSame([7000, true], $all['prices'][$this->m['iPhone 17 Pro Max']]['screen']['t'.$this->trader]);
+        // A customer page, or the table view, never carries them.
+        $this->assertSame([], $this->actingAs($this->owner)->getJson('/pos/prices/repairs?view=table&brand='.$brand)->json('trade.sellers'));
+        DB::table('ra_trade_shop_links')->where('trader_shop_id', $this->trader)->update(['kind' => 'invited']);
+        $r = $see();
+        $this->assertSame([['Sample Trade Parts'], true], [array_column($r->json('trade.sellers'), 'n'), $r->json('trade.one')]);
+        $this->assertStringNotContainsString('Example Spares', $r->getContent());
+        $this->assertStringNotContainsString('6600', $r->getContent());
+    }
 }

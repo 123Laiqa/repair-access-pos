@@ -40,7 +40,7 @@ window.RaEvaHands = o => {
   const called = (f, i) => known.get(label(f)) ? label(f) : f.type === 'search' ? 'Search' : known.get(column(f)) ? column(f) : 'field ' + (i + 1);
 
   /* ---- Walking through a price sheet. Model and repair names are told; the prices already there are not. ---- */
-  const SHEET = /^\/pos\/grids\/(repairs|devices|accessories)$/, boxes = () => SHEET.test(win().location.pathname) ? [...main().querySelectorAll('input.p')].filter(seen) : [];
+  const SHEET = /^\/pos\/(grids\/(repairs|devices|accessories)|prices(\/(repairs|buy|sell))?)$/, boxes = () => SHEET.test(win().location.pathname) ? [...main().querySelectorAll('input.p')].filter(seen) : [];
   const about = f => label(f).split(/,\s/).slice(1).join(', ').slice(0, 120), which = f => (label(f).match(/^Your (Sell|Buy) price/) || [])[1];
   const spot = f => ({box: about(f), ...(which(f) ? {side: which(f)} : {}), ...(f.value ? {has_a_price: true} : {})});
   let at = null; // the box she did last, by name: the page may have been opened again since
@@ -182,7 +182,7 @@ window.RaEvaHands = o => {
       if (!out.not_found.length) delete out.not_found; if (out.left_as_it_is && !out.set.length) { delete out.set; return {...out, ...next()}; } return done(was, out);
     },
     async add_repair(a) {
-      const u = main() && new URL(win().location.href), n = String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!u || u.pathname !== '/pos/grids/repairs') return look({error: 'Open Repair prices first.'}); if (n.length < 2) return {error: 'Ask what the repair is called.'};
+      const u = main() && new URL(win().location.href), n = String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!u || !/^\/pos\/(grids\/repairs|prices(\/repairs)?)$/.test(u.pathname)) return look({error: 'Open Repair prices first.'}); if (n.length < 2) return {error: 'Ask what the repair is called.'};
       if (!u.searchParams.getAll('add[]').includes(n)) u.searchParams.append('add[]', n); const wait = loaded(); eva = false; win().location.href = u.href; await wait; await nap(300);
       const mine = boxes().filter(f => norm(about(f)).endsWith(norm(n))); if (!mine.length) return look({error: 'That repair could not be added here.'}); mine[0].scrollIntoView({block: 'center'});
       return {added: 'The repair is on the list now, with an empty box for each model shown. It is kept for a model once it has a price. Ask for the price.', box: spot(mine[0]), ...next()};

@@ -22,6 +22,19 @@ Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/grids')->group(functi
     Route::post('/devices/cell', [G::class, 'deviceCell'])->name('ra.grid.devices.cell');
 });
 
+// One price page (26 Dec 2026). 404 for a shop not named in RA_PRICE_PAGE_SHOPS.
+Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices')->where(['tab' => 'repairs|buy|sell'])->controller(\App\Http\Controllers\RaPricePageController::class)->group(function () {
+    Route::get('/{tab?}', 'page')->name('ra.prices');
+    Route::post('/{tab}/cell', 'cell')->name('ra.prices.cell');
+    Route::post('/{tab}/fill', 'fill')->name('ra.prices.fill');
+    Route::post('/{tab}/column', 'column')->name('ra.prices.column');
+    Route::get('/{tab}/words', 'grades')->name('ra.prices.words');
+    Route::post('/{tab}/words', 'saveGrades')->name('ra.prices.words.save');
+    Route::get('/{tab}/check', 'check')->name('ra.prices.check');
+    Route::post('/{tab}/live', 'live')->name('ra.prices.live');
+    Route::post('/{tab}/undo', 'undo')->name('ra.prices.undo');
+});
+
 // Super Admin: the words for each condition, and how shops are doing with their buy and sell prices.
 Route::middleware('auth')->prefix('admin/master-catalogue/buy-and-sell-prices')->group(function () {
     Route::get('/', [\App\Http\Controllers\RaDevicePriceSheetController::class, 'admin'])->name('ra.admin.device-prices');
