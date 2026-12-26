@@ -230,6 +230,22 @@ class RaFrontendSitesTest extends TestCase
         $this->assertNull($res->headers->get('X-Robots-Tag'));
     }
 
+    /** Owner, 26 Dec 2026: a shop's testweb takes bookings to the end, and still stays out of search engines. */
+    public function test_a_testweb_address_takes_bookings_but_is_not_indexed(): void
+    {
+        $now = ['created_at' => now(), 'updated_at' => now()];
+        $host = 'testweb.halifaxrepairs.example';
+        DB::table('ra_frontend_sites')->insert(['host' => $host, 'slug' => 'testweb-halifaxrepairs-example', 'ra_shop_id' => $this->shop, 'default_branch_id' => $this->branch,
+            'secret' => Crypt::encryptString($this->secret), 'status' => 'active', 'storefront_enabled' => true, 'assets_version' => 1] + $now);
+        $this->assertSame(0, (int) DB::table('ra_frontend_sites')->where('host', $host)->value('preview_only'));
+        $this->json('POST', self::ORIGIN.'/shop-request.php', [], $this->signed('POST', '/shop-request.php', ['host' => $host]) + ['Origin' => 'https://'.$host])
+            ->assertStatus(422)->assertHeader('X-Robots-Tag', 'noindex, nofollow');   // a real answer about the details, not a preview refusal
+        // No setup path may make preview only the starting point again.
+        foreach (['RaExistingDomainSetup', 'RaThemeStore', 'RaWebsiteLive', 'RaHostingAutoSetup', 'RaHostingPublish'] as $file) {
+            $this->assertDoesNotMatchRegularExpression("/'preview_only'\\s*=>\\s*(true|1)\\b/", file_get_contents(app_path("Services/$file.php")), $file);
+        }
+    }
+
     public function test_super_admin_toggles_preview_only(): void
     {
         $admin = User::query()->forceCreate(['name' => 'Admin', 'email' => 'a2@example.test', 'password' => bcrypt('x-long-password-2'), 'ra_role' => 'super_admin', 'ra_status' => 'active']);

@@ -36,14 +36,14 @@ final class RaSeoPublicController extends Controller
     public function robots(Request $request)
     {
         [$shop, , $base] = $this->context($request);
-        return response(RaSeo::robots($base, RaSeo::enabled($shop), RaDedicatedStorefront::previewOnly()), 200)
+        return response(RaSeo::robots($base, RaSeo::enabled($shop), RaDedicatedStorefront::testAddress()), 200)
             ->header('Content-Type', 'text/plain; charset=UTF-8');
     }
 
     public function sitemap(Request $request)
     {
         [$shop, $site, $base] = $this->context($request);
-        abort_unless(RaSeo::enabled($shop) && !RaDedicatedStorefront::previewOnly(), 404);
+        abort_unless(RaSeo::enabled($shop) && !RaDedicatedStorefront::testAddress(), 404);
         $pages = $this->pages($shop, $site);
         $index = [];
         foreach ($pages as $p) {

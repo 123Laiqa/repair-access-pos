@@ -402,7 +402,7 @@ RewriteRule ^ https://{$site->host}%{REQUEST_URI} [L,R=302]
         $branch = DB::table($table)->where('host', config('ra_hosting_setup.testweb_prefix', 'testweb').'.'.$domain)->value('default_branch_id');
         $id = $row->id ?? DB::table($table)->insertGetId(['host' => $host, 'slug' => RaFrontendSites::slug($host), 'ra_shop_id' => $shop, 'default_branch_id' => $branch,
             'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => true, 'notes' => $preview ? 'Preview address' : 'Main website (shop went live)',
-            'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()] + ($preview && Schema::hasColumn($table, 'preview_only') ? ['preview_only' => true] : []));
+            'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
         RaFrontendSites::forgetInstalled();
         $backup = trim((string) config('ra_hosting_setup.backups_dir', 'ra-backups'), '/').'/'.$domain.'-'.now()->format('YmdHis');
         $rec = DB::table(self::TABLE)->insertGetId(['ra_shop_id' => $shop, 'domain' => $domain, 'host' => $host, 'cpanel_user' => $user, 'folder' => $rel, 'backup_path' => $backup,

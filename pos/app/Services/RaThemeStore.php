@@ -412,9 +412,8 @@ final class RaThemeStore
                 if ($existing && (int) $existing->ra_shop_id !== $shop) self::fail('This shop\'s subdomain is already used by another shop. Ask support to rename it.');
                 $branch = app(RaWebsiteSettings::class)->mainBranchId($shop)
                     ?? \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)->whereNull('deleted_at'))->orderBy('id')->value('id');
-                // Preview-only until the owner goes live: pages and catalogue show, but no orders or requests are taken there.
-                $extra = Schema::hasColumn('ra_frontend_sites', 'preview_only') ? ['preview_only' => true] : [];
-                $fid = $existing->id ?? DB::table('ra_frontend_sites')->insertGetId($extra + ['host' => $site->subdomain, 'slug' => \App\Support\RaFrontendSites::slug($site->subdomain),
+                // Takes bookings and orders from the start; "preview only" is a Super Admin choice per address, never a default.
+                $fid = $existing->id ?? DB::table('ra_frontend_sites')->insertGetId(['host' => $site->subdomain, 'slug' => \App\Support\RaFrontendSites::slug($site->subdomain),
                     'ra_shop_id' => $shop, 'default_branch_id' => $branch, 'secret' => Crypt::encryptString(\App\Support\RaFrontendSites::newSecret()),
                     'status' => 'active', 'storefront_enabled' => true, 'notes' => 'Theme Store site', 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
                 DB::table('ra_theme_sites')->where('id', $site->id)->update(['frontend_site_id' => $fid]);

@@ -36,6 +36,20 @@ final class RaDedicatedStorefront
         return $site !== null && (bool) ($site->preview_only ?? false);
     }
 
+    /**
+     * A testweb or theme preview address. It takes bookings and orders like the main website (owner, 26 Dec 2026: every shop's
+     * testweb must work to the end), but stays out of search engines so it never competes with the shop's own website.
+     */
+    public static function testAddress(): bool
+    {
+        $site = RaStaffPortalOrigin::site();
+        if ($site === null) return false;
+        $sites = trim((string) config('ra_storefront_themes.sites_domain'), '.');
+        return (bool) ($site->preview_only ?? false)
+            || str_starts_with((string) $site->host, config('ra_hosting_setup.testweb_prefix', 'testweb').'.')
+            || ($sites !== '' && str_ends_with((string) $site->host, '.'.$sites));
+    }
+
     private static function previewAllows(Request $request): bool
     {
         if (in_array($request->getMethod(), ['GET', 'HEAD', 'OPTIONS'], true)) return true;
@@ -138,7 +152,7 @@ final class RaDedicatedStorefront
             $response = $preview && !self::previewAllows($request)
                 ? response()->json(['error' => 'This is a preview of the website. Requests can’t be sent from it yet.', 'preview' => true], 403)
                 : $next($request);
-            if ($preview) $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+            if (self::testAddress()) $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
             // The customer app reads its own session token. Leave the staff browser's XSRF cookie alone.
             $response->headers->removeCookie('XSRF-TOKEN','/',null);
             $response->headers->set('Cache-Control', 'private, no-store');
