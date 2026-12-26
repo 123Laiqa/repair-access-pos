@@ -80,7 +80,7 @@ final class RaRepairPriceSheet
         $rank = fn ($b) => $order[$b] ?? 50 + \App\Support\RaBrandOrder::rank($b); // iPhone has its own place at the top; other Apple devices follow the main brands
         return DB::table('ra_catalog_devices as m')->join('ra_device_brands as b', fn ($j) => $j->on('b.id', '=', 'm.device_brand_id')->on('b.ra_shop_id', '=', 'm.ra_shop_id'))
             ->join('ra_device_types as t', fn ($j) => $j->on('t.id', '=', 'm.device_type_id')->on('t.ra_shop_id', '=', 'm.ra_shop_id'))
-            ->where('m.ra_shop_id', $shop)->where('m.active', true)->get(['m.id', 'm.model', 'b.name as maker', 't.name as type'])
+            ->where('m.ra_shop_id', $shop)->where('m.active', true)->get(['m.id', 'm.model', 'b.name as maker', 't.name as type', 't.name as type_name', 't.id as type_id', 'b.id as brand_id'])
             ->map(function ($m) {
                 $m->id = (int) $m->id;
                 $m->model = trim($m->model);
@@ -104,11 +104,11 @@ final class RaRepairPriceSheet
         $found = [];
         foreach (array_chunk($ids, 500) as $some) {
             foreach (DB::table('ra_catalog_repair_types')->where('ra_shop_id', $shop)->whereIn('device_id', $some)->orderBy('id')->get(['device_id', 'name', 'price_pence', 'active']) as $t)
-                $found[$t->device_id][Identity::key($t->name)] = ['repair' => trim($t->name), 'price' => (int) $t->price_pence ?: null, 'quote' => false, 'off' => !$t->active];
+                $found[$t->device_id][Identity::key($t->name)] = ['repair' => trim($t->name), 'price' => (int) $t->price_pence ?: null, 'quote' => false, 'web' => false, 'off' => !$t->active];
             // The counter price is the one the till charges, so it wins.
             foreach (DB::table('ra_repair_services')->where('ra_shop_id', $shop)->whereIn('device_id', $some)->orderBy('id')->get() as $s)
                 $found[$s->device_id][Identity::key($s->repair_name)] = ['repair' => trim($s->repair_name), 'price' => (int) $s->price_pence ?: null,
-                    'quote' => $quote && $s->ask_quote, 'off' => !$s->is_active || isset($junk[$s->id])];
+                    'quote' => $quote && $s->ask_quote, 'web' => (bool) $s->publish_website, 'off' => !$s->is_active || isset($junk[$s->id])];
         }
         $market = self::market($models);
         $order = array_flip(array_keys(self::KINDS));
@@ -124,7 +124,7 @@ final class RaRepairPriceSheet
             foreach ($usual as $k => $name) if (!isset($kinds[$k])) $rows[] = ['repair' => $name, 'price' => null, 'quote' => false, 'kind' => $k];
             usort($rows, fn ($a, $b) => [$order[$a['kind']] ?? 9, mb_strtolower($a['repair'])] <=> [$order[$b['kind']] ?? 9, mb_strtolower($b['repair'])]);
             $prices = $market[mb_strtolower($m->brand)."\0".self::modelKey($m->brand, $m->model)] ?? [];
-            $out[$m->id] = array_map(fn ($r) => ['repair' => $r['repair'], 'kind' => $r['kind'], 'price' => $r['price'], 'quote' => $r['quote'],
+            $out[$m->id] = array_map(fn ($r) => ['repair' => $r['repair'], 'kind' => $r['kind'], 'price' => $r['price'], 'quote' => $r['quote'], 'web' => $r['web'] ?? false,
                 // Two kinds of screen for one model: a price for "screen" can't say which, so only an exact name gets one.
                 'market' => $prices[Identity::key($r['repair'])] ?? ($r['kind'] && ($kinds[$r['kind']] ?? 0) <= 1 ? $prices[$r['kind']] ?? null : null)], $rows);
         }
