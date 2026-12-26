@@ -221,6 +221,30 @@ Artisan::command('ra:device-catalogue-load', function () {
     return 0;
 })->purpose('Load the released-device list as draft master catalogue entries');
 
+// The full device list for the Super Admin catalogue (owner, 26 Dec 2026). Without --apply it only counts. No shop's own list or price changes.
+Artisan::command('ra:full-catalogue {--apply} {--undo=}', function () {
+    $make = new \App\Services\Catalogue\FullCatalogue;
+    if ($file = $this->option('undo')) {
+        $n = $make->undo(json_decode((string) file_get_contents($file), true, 8, JSON_THROW_ON_ERROR));
+        $this->info("{$n['removed']} removed, {$n['kept']} kept because a shop uses them or something is inside.");
+        return 0;
+    }
+    $prices = fn () => md5(json_encode(DB::table('ra_products')->selectRaw('COUNT(*) n, SUM(price_pence) p')->first()).DB::table('ra_catalog_devices')->count().DB::table('ra_repair_services')->count());
+    $was = $prices();
+    DB::beginTransaction();
+    $log = $make->load();
+    $this->info(count($log['created']).' added, '.count($log['published']).' existing ones published, '.count($log['years']).' years filled.');
+    $kinds = DB::table('ra_master_catalogue')->selectRaw('kind, COUNT(*) n, SUM(published) p, SUM(image_url IS NOT NULL) pics')->groupBy('kind')->get();
+    foreach ($kinds as $k) $this->line("  $k->kind: $k->n in the catalogue, $k->p published, $k->pics with a picture");
+    if ($prices() !== $was) { DB::rollBack(); $this->error('Something in a shop changed. Nothing was saved.'); return 1; }
+    if (!$this->option('apply')) { DB::rollBack(); $this->line('Only counted. Nothing was saved.'); return 0; }
+    \Illuminate\Support\Facades\File::ensureDirectoryExists(storage_path('app/catalogue'));
+    file_put_contents($path = storage_path('app/catalogue/load-'.now()->format('Ymd-His').'.json'), json_encode($log));
+    DB::commit();
+    $this->info("Saved. To undo: php artisan ra:full-catalogue --undo=$path");
+    return 0;
+})->purpose('Load the full device list into the Super Admin catalogue');
+
 // Email Management: opt-in auto-replies. Only scheduled when Business Email and Email Management are both switched on.
 if (config('ra_business_email.enabled') && config('ra_business_email.management_enabled')) {
     \Illuminate\Support\Facades\Schedule::command('ra:email-auto-replies')->everyFiveMinutes()->withoutOverlapping(15);
