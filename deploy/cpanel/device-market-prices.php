@@ -62,6 +62,8 @@ $brand = fn (string $b) => preg_match('/^(amazon|xiaomi|redmi|poco)\b/i', $b, $x
 $same = function (string $b, string $model) use ($brand): ?string {
     if (($maker = $brand($b)) === 'apple') return null;
     $m = ' '.Refs::normalise(preg_replace('/\b(xt|cph|lna|crt|phz|phy|le|h|g|d|x|dub|tb)-?\d{3,4}(-\w+)?\b/i', ' ', $model)).' ';
+    // A Fire tablet is told apart by its year; the generation says the same again.
+    if ($maker === 'amazon' && preg_match('/ 20\d\d /', $m)) $m = preg_replace('/ \d+(st|nd|rd|th) gen(?= )/', '', $m);
     if (preg_match('/^(redmi|poco)$/i', $b, $x) && !str_contains($m, ' '.strtolower($x[1]).' ')) $m = ' '.strtolower($x[1]).$m;
     $m = preg_replace('/ (4g|5g|lte|galaxy|moto|samsung|google|huawei|oneplus|honor|sony|lenovo|motorola|amazon|oppo|xiaomi|tcl|infinix)(?= )/', '', $m);
     return ($m = str_replace(' ', '', $m)) === '' ? null : $maker."\0".$m;
