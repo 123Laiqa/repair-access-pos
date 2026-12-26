@@ -20,9 +20,9 @@ PKG=$(java -jar "$W/bundletool.jar" dump manifest --bundle="$AAB" --xpath=/manif
 BAD=0
 for n in 1 2; do
   adb shell am force-stop "$PKG"; adb logcat -c
-  adb shell am start -W -n "$PKG/.MainActivity" | tr '\n' ' '; echo
+  timeout 40 adb shell am start -W -n "$PKG/.MainActivity" | tr '\n' ' '; echo # waits for ever on Android 11 when the app dies
   SEEN=0; for i in $(seq 1 30); do
-    adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; T=$(adb shell cat /sdcard/w.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | sort -u | tr '\n' '|')
+    timeout 20 adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; T=$(adb shell cat /sdcard/w.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | sort -u | tr '\n' '|')
     grep -qiF "$WORDS" <<<"$T" && { SEEN=1; break; }; sleep 2
   done
   # Still there ten seconds later, not only for a moment.
@@ -34,4 +34,6 @@ for n in 1 2; do
   fi
 done
 adb exec-out screencap -p > "$W/s.png"; convert "$W/s.png" -resize 360x -quality 70 "$W/s.jpg" 2>/dev/null && { echo "PICTURE-START"; base64 -w 0 "$W/s.jpg"; echo; echo "PICTURE-END"; }
+# With SIGN_IN_POS set, the same phone and file carry on to a real sign-in on a practice copy of the POS.
+[ $BAD = 0 ] && [ -n "${SIGN_IN_POS:-}" ] && { python3 "$(dirname "$0")/signs-in.py" "$SIGN_IN_POS" "$PKG" "${SIGN_IN_CA:?}" || BAD=1; }
 exit $BAD

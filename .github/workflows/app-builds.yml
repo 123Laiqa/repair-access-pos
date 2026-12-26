@@ -163,7 +163,8 @@ jobs:
           KEY_ALIAS: ${{ inputs.app == 'spt-trade' && secrets.SPT_ANDROID_KEY_ALIAS || inputs.app != 'spt-trade' && secrets.ANDROID_KEY_ALIAS || 'upload' }}
           KEY_PASS: ${{ inputs.app == 'spt-trade' && (secrets.SPT_ANDROID_KEY_PASSWORD || secrets.SPT_ANDROID_KEYSTORE_PASSWORD) || inputs.app != 'spt-trade' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
         run: |
-          ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+          # x86_64 is for the emulated phones that open the file below. Google Play sends each phone only its own part.
+          ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=${{ inputs.app == 'staff' && 'armeabi-v7a,arm64-v8a,x86_64' || 'armeabi-v7a,arm64-v8a' }} -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           mkdir -p "$GITHUB_WORKSPACE/play"
           V=$(jq -r .expo.version ../app.json); OUT="$GITHUB_WORKSPACE/play/${{ inputs.app }}-$V-$GITHUB_RUN_NUMBER"
           [ "$UPLOAD_SIGNED" = 1 ] && OUT="$OUT.aab" || OUT="$OUT-NOT-FOR-PLAY.aab"
@@ -239,9 +240,40 @@ jobs:
       - name: Open the Google Play file and wait for the sign-in screen
         run: bash tools/app-check/opens.sh play/*.aab ${{ matrix.api }} "Sign in"
 
+  # The same file again, this time signing in for real: a practice copy of the POS with two made-up shops runs next to the emulated phone.
+  signs-in:
+    needs: android
+    if: ${{ !cancelled() && inputs.app == 'staff' && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: google-play-${{ inputs.app }}
+          path: play
+          run-id: ${{ inputs.check_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Let the emulated phone use the machine's own processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Start a practice POS with made-up shops
+        run: |
+          command -v convert >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq imagemagick; } >/dev/null
+          bash tools/app-check/practice-pos.sh "$RUNNER_TEMP/practice"
+      - name: Sign in on the emulated phone and open each tab
+        env:
+          SIGN_IN_POS: https://10.0.2.2:8443
+          SIGN_IN_CA: ${{ runner.temp }}/practice/ca.pem
+        run: bash tools/app-check/opens.sh play/*.aab 33 "Sign in"
+
   send:
-    needs: [android, opens]
-    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && (needs.opens.result == 'success' || (needs.opens.result == 'skipped' && inputs.app != 'staff')) }}
+    needs: [android, opens, signs-in]
+    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && ((needs.opens.result == 'success' && needs.signs-in.result == 'success') || (needs.opens.result == 'skipped' && inputs.app != 'staff')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
