@@ -159,6 +159,18 @@ foreach ($all as $i => $t) {
     if (str_contains($why, 'quota')) {
         if (!$tries++) { sleep(60); goto ask; }
         echo 'stopped at question '.($i + 1).": Google's free allowance is used up for now\n";
+        echo '     Google said: '.mb_substr($why, 0, 300)."\n";
+        // Is it her daily allowance, or the web search? The same call once more without the search.
+        if (EvaVoice::web($u)) {
+            $plain = $setup; $plain['tools'] = array_values(array_filter($plain['tools'], fn ($x) => !isset($x['googleSearch'])));
+            try {
+                $w = new Wire($at, $key); $w->send(['setup' => $plain]); $said = '';
+                do { $m = $w->next(); } while (!isset($m['setupComplete']));
+                $w->send(['realtimeInput' => ['text' => 'Say hello in one short sentence.']]);
+                do { $m = $w->next(); $said .= $m['serverContent']['outputTranscription']['text'] ?? ''; } while (empty($m['serverContent']['turnComplete']));
+                $w->bye(); echo "     without the web search she answers: $said\n";
+            } catch (Throwable $e) { echo '     without the web search too: '.mb_substr(str_replace($key, '***', $e->getMessage()), 0, 300)."\n"; }
+        }
         break;
     }
     $low = str_replace('’', "'", mb_strtolower($said));
