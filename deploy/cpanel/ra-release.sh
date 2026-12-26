@@ -668,7 +668,7 @@ pricepagecheck)
 
 googlecheck)
   # Read-only: yes/no, counts and dates; never a key.
-  "$PHP" "$ROOT/deploy/cpanel/google-check.php" "$L" 2>&1 | tail -40
+  "$PHP" "$ROOT/deploy/cpanel/google-check.php" "$L" 2>&1 | tail -90
   ;;
 
 salessite)
