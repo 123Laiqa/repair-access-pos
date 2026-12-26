@@ -1716,3 +1716,12 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Checked: 7 tests on SQLite and MariaDB, phone API test, browser at 1366 and 390 with a pretend voice. Not checked: a real call, a real phone, SPT's real dashboard.
 - Rollback: `RA_EVA_REMINDERS_SHOPS=0`.
 - The widget and wallpaper are the phone app's part.
+
+## 26 Dec 2026: phone app, server part (RA_MOBILE_FULL_APP, off)
+
+- The app chat's branch joined with the reminders work. One app, the login decides; a shop with its own dashboard gets the dashboard app.
+- Added here: `RA_MOBILE_FULL_APP_PRACTICE_ONLY` (on by default). Only the practice copy opens on the phone, so no real dashboard record can be read or changed from it.
+- Practice records: three shops to approve, one device, three orders, one message.
+- Tests: `RaMobileDeskTest` (8), reminders, Eva, dashboard and staff app suites. Browser run of the app against a local POS on made-up records.
+- Not tested: a real phone, a real card payment. No migration.
+- Rollback: `RA_MOBILE_FULL_APP=false`.
