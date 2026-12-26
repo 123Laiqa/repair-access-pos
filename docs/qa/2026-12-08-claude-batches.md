@@ -1743,3 +1743,8 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - **Tests**: `RaTestDataClearTest` (6) fills every listed table for two shops, clears one and puts it back identical; run on SQLite and MariaDB. Browser: 1366 and 390 px. **Not run on any real shop.**
 - **Switch**: `RA_CLEAR_TEST_DATA`. **Rollback**: switch off; migration `2026_12_26_210000` is additive.
 - **Staff app**: Google Play refused the file for a location permission declared twice; `mobile/staff/plugins/one-location-permission.js` keeps one.
+
+## 26 Dec 2026: Eva's shared training on dealing with traders
+
+- `pos/resources/eva/training.md`, "Dealing with traders": general know-how for every shop. The parts trader's own training stays in `resources/eva/shops/old-dashboard.md`, sent only for that shop.
+- Tests: `RaEva*` 27 OK. Not tried on a real call. Rollback: revert the commit.
