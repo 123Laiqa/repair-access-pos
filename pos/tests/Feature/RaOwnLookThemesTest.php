@@ -69,6 +69,21 @@ class RaOwnLookThemesTest extends TestCase
         }
     }
 
+    /** A shop that calls a type "Phone" or "iPads" fills the menu's own item instead of adding a second one beside an empty one. */
+    public function test_a_shops_own_type_names_go_under_the_standard_menu_items(): void
+    {
+        $html = file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
+        $this->assertSame(1, preg_match('/const SAME_CAT=.*?;\nconst standardCat=.*?;\n/s', $html, $m));
+        $this->assertStringContainsString('item.cat=standardCat(item.channel,item.cat);', $html);
+        $cases = [['repair', 'Phone', 'Mobile Phones'], ['repair', 'iPads', 'Tablets'], ['repair', 'Tablets and iPads', 'Tablets'], ['buy', 'Gaming Consoles', 'Gaming'],
+            ['sell', 'mobile phones', 'Mobile Phones'], ['accessories', 'Phone Cases', 'Cases'], ['accessories', 'Cables & Adapters', 'Cables'],
+            ['repair', 'Drones', 'Drones'], ['accessories', 'Stands & Mounts', 'Stands & Mounts'], ['repair', '', '']];
+        $js = $m[0].'console.log(JSON.stringify('.json_encode($cases).'.map(c=>standardCat(c[0],c[1]))))';
+        $node = trim((string) shell_exec('command -v node'));
+        if ($node === '') $this->markTestSkipped('Node is not here.');
+        $this->assertSame(array_column($cases, 2), json_decode((string) shell_exec($node.' -e '.escapeshellarg($js)), true));
+    }
+
     public function test_only_the_shop_it_was_made_for_can_see_or_use_a_design(): void
     {
         $look = $this->looks()[0];
