@@ -76,7 +76,7 @@ ok('a POS page opens inside the app', tap('^ ?Customers', wait=10) and find('Add
 adb('shell', 'input', 'keyevent', '4'); ok('and goes back', find('Ready to collect', 20) is not None)
 tap('^ ?Eva|Eva ?$', last=False); ok('Eva and the AI view open', find('Pick a job', 60) is not None); time.sleep(2); picture('shop-eva')
 ok('she can be called', tap('Call Eva', wait=15)); ok('the phone asks for the microphone', find('record audio', 20) is not None); picture('shop-mic')
-tap('While using the app|^ ?Allow', wait=8); time.sleep(6); ok('and the app stays open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-eva-call')
+tap('While using the app', wait=8); time.sleep(6); ok('and the app stays open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-eva-call')
 tap('Classic view'); ok('back to classic view', find('Ready to collect', 20) is not None)
 for tab in ['Repairs', 'Account', 'Stock']:
     if tap(rf'^ ?{tab} *({tab})?$', wait=6, last=True): time.sleep(3); ok(f'{tab}: still open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-' + tab.lower())
