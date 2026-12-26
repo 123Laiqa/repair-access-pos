@@ -107,6 +107,9 @@ final class RaCustomerErasure
             foreach (['ra_repair_supplied', 'ra_repair_checks'] as $t) if (Schema::hasTable($t)) DB::table($t)->whereIn('ra_repair_id', $repairs())->update(['note' => null]);
             // Caller numbers and names on calls and messages matched to this person's repairs.
             if (Schema::hasTable('ra_marketing_contacts')) DB::table('ra_marketing_contacts')->whereIn('ra_repair_id', $repairs())->update(['who' => null, 'about' => null]);
+            // Their conversations in Buyer messages: the ones booked in, and the ones from a number we know is theirs.
+            if (Schema::hasTable('ra_buyer_threads')) DB::table('ra_buyer_threads')->where('ra_shop_id', $shop)->where(fn ($q) => $q->whereIn('ra_repair_id', $repairs())
+                ->orWhere(fn ($q) => $q->where('channel', 'whatsapp')->whereIn('person_key', DB::table('ra_whatsapp_messages')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->select('phone_e164'))))->delete();
             $null('ra_repeat_bills', ['active' => false]);
             if (Schema::hasTable('ra_customer_groups')) DB::table('ra_customer_groups')->where('ra_shop_id', $shop)->where('bill_to_customer_id', $customerId)->update(['bill_to_customer_id' => null, 'updated_at' => $now]);
             $null('ra_repair_intake_conditions', ['condition_notes' => null]);

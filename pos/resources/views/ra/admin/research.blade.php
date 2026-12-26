@@ -3,7 +3,7 @@
 @section('topbar', 'Research')
 @section('content')
 <div class="pagehead"><div><div class="eyebrow">{{ $shopScope ? 'Integrations' : 'Super Admin' }}</div><h1>Research</h1>
-<p class="sub">Market and content research with the platforms' own official tools. Nothing is scraped. {{ $shopScope ? 'Your shop uses its own Meta and TikTok apps and its own connected Facebook account.' : 'Meta searches run on your own Facebook account.' }} Results are shown, not stored.</p></div></div>
+<p class="sub">Market and content research with the platforms' own official tools. Nothing is scraped. {{ $shopScope ? 'Your shop uses its own Meta and TikTok apps and its own connected Facebook account.' : 'Meta searches run on your own Facebook account.' }} Results are shown, not stored.</p></div>@if(!$shopScope && config('ra_social_screens.watch_admin'))<div class="actions"><a class="btn" href="{{ route('ra.admin.watch') }}">Shops to watch</a></div>@endif</div>
 @if(session('status'))<div class="alert success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="alert error">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 

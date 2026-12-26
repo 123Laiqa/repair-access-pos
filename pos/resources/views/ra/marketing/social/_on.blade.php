@@ -1,0 +1,2 @@
+{{-- The channels of a watched shop; a dashed box for a missing one --}}
+<span class="mk-on">@foreach(['facebook' => ['Facebook', 'people'], 'instagram' => ['Instagram', 'camera'], 'tiktok' => ['TikTok', 'clip2']] as $c => [$cn, $ci])<i @class(['mk-miss' => !$w->$c]) title="{{ $w->$c ? $cn : "No $cn link yet" }}">@include('ra.marketing.screens._ic', ['n' => $w->$c ? $ci : 'plus'])<span class="mk-sr">{{ $w->$c ? $cn : "No $cn" }}</span></i>@endforeach</span>

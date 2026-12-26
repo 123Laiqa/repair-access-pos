@@ -62,7 +62,7 @@ final class JobChannels
     /** Calls and messages from the last four hours that nobody has matched yet, newest first. */
     public static function candidates(int $shop, array $branches): Collection
     {
-        return self::open($shop, $branches)->where('happened_at', '>=', now()->subHours(4))->orderByDesc('happened_at')->limit(3)->get();
+        return self::open($shop, $branches)->where('external_id', 'not like', 'buyer:%')->where('happened_at', '>=', now()->subHours(4))->orderByDesc('happened_at')->limit(3)->get();
     }
 
     public static function open(int $shop, array $branches)

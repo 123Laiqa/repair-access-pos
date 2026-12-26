@@ -27,3 +27,4 @@ Open-licence variable fonts (Latin), from the @fontsource-variable packages, ser
 | source-serif-4 | SIL Open Font License, Version 1.1 |
 | space-grotesk | SIL Open Font License, Version 1.1 |
 | work-sans | SIL Open Font License, Version 1.1 |
+- `inter-700.ttf`: Inter at weight 700, made from the Inter variable font. SIL Open Font License 1.1. Used to draw the pictures in the week plan.
