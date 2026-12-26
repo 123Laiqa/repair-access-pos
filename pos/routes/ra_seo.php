@@ -36,6 +36,11 @@ Route::middleware('auth')->prefix('pos/seo')->name('ra.seo.')->group(function ()
     Route::get('/photos', [\App\Http\Controllers\RaCataloguePhotosController::class, 'index'])->name('photos');
     Route::post('/photos', [\App\Http\Controllers\RaCataloguePhotosController::class, 'store'])->middleware('throttle:60,1')->name('photos.add');
     Route::post('/photos/{photo}/remove', [\App\Http\Controllers\RaCataloguePhotosController::class, 'destroy'])->whereNumber('photo')->middleware('throttle:60,1')->name('photos.remove');
+    Route::controller(\App\Http\Controllers\RaWebsiteChecksController::class)->group(function () { // RA_WEBSITE_CHECKS_SHOPS
+        Route::get('/speed', 'index')->name('speed');
+        Route::post('/speed', 'check')->middleware('throttle:10,1,ra-website-speed')->name('speed.check');
+        Route::post('/speed/news', 'news')->middleware('throttle:20,1,ra-website-news')->name('speed.news');
+    });
     Route::get('/report', [RaSeoReportController::class, 'index'])->name('report');
     Route::get('/listings', [RaSeoListingsController::class, 'index'])->name('listings');
     Route::post('/listings', [RaSeoListingsController::class, 'save'])->name('listings.save');

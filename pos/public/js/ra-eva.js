@@ -98,6 +98,7 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
         if (c.inputTranscription) on.words('me', c.inputTranscription.text);
         // After a new press, the rest of the old answer is dropped.
         if (!r.skip) { if (c.outputTranscription) { r.told += c.outputTranscription.text || ''; on.words('agent', c.outputTranscription.text); } ((c.modelTurn || {}).parts || []).forEach(p => p.inlineData && play(r, p.inlineData.data)); }
+        if (c.groundingMetadata && !r.skip && on.web) on.web(c.groundingMetadata);
         if (c.modelTurn) r.answering = true;
         if (c.turnComplete) { promised(r); r.told = ''; r.offered = false; r.answering = r.skip = false; on.turn(); r.busy = performance.now(); if (r.ptt && !r.held && !r.playing.size) on.state(waiting(r)); }
       };

@@ -250,12 +250,18 @@ final class EvaVoice
         return in_array($u->ra_role, ['owner', 'manager'], true) && \Illuminate\Support\Facades\Route::has('ra.spt') && \App\Services\Spt\RaSptDashboard::opens((int) $u->ra_shop_id);
     }
 
+    /** May she search the web in this person's calls? Only in the chat that can show Google's links beside the answer. */
+    public static function web(object $u): bool
+    {
+        return self::named((string) config('ra_eva_web.shops'), (int) $u->ra_shop_id) && EvaHands::on($u);
+    }
+
     /** What is different in this shop's own POS: written by us, and then what the owner or manager asked her to remember. */
     private static function shopGuide(object $u): string
     {
         // Saved website sign-ins (owner, 26 Dec 2026): she finds one and reads it out, never the password.
         $logins = \App\Services\Logins\Logins::for($u) ? "\n\n# Saved logins\nThe Logins page keeps the person's website sign-ins. Asked for one, such as their Spotify account: open Logins, put its name in the Search box, then say the website and the username or email you are given. You never see a password. To see it, the person presses View password and uses their fingerprint, face or screen lock. If they start to say a password aloud, stop them kindly: they type it themselves." : '';
-        return $logins.(EvaReminders::on($u) ? EvaReminders::note($u) : '').(self::oldDashboard($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/old-dashboard.md'))) : '').(EvaShopNotes::on($u) ? EvaShopNotes::guide($u) : '');
+        return $logins.(EvaReminders::on($u) ? EvaReminders::note($u) : '').(self::oldDashboard($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/old-dashboard.md'))) : '').(EvaShopNotes::on($u) ? EvaShopNotes::guide($u) : '').(self::web($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/web.md'))) : '');
     }
 
     public static function setup(object $u, string $model, string $mode): array
@@ -271,11 +277,11 @@ final class EvaVoice
             ."The person you are talking to is the shop's {$u->ra_role}.\n\n$training".($hands ? self::shopGuide($u) : '').EvaLessons::guide()."\n\n# Page list: every page this person can open today\n$pages.",
             $hands ? EvaHands::tools(EvaReminders::on($u), EvaShopNotes::on($u)) : [['name' => 'show_page', 'behavior' => 'BLOCKING', 'description' => 'Puts a button on the person\'s screen that opens a POS page when they press it. It does not open the page by itself. Call this before you say there is a button.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['page' => ['type' => 'STRING', 'description' => 'The page name, exactly as in the page list.'],
-                    'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]]);
+                    'search' => ['type' => 'STRING', 'description' => 'Only for Repair prices and Buy and sell prices: the device model to find, such as iPhone 14.']], 'required' => ['page']]]], self::web($u));
     }
 
     /** Her voice, manner and languages, the same in every call. */
-    private static function voice(string $model, string $mode, string $text, array $tools): array
+    private static function voice(string $model, string $mode, string $text, array $tools, bool $web = false): array
     {
         // Push to talk: the button says when the person starts and stops, not Google.
         return ($mode === 'ptt' ? ['realtimeInputConfig' => ['automaticActivityDetection' => ['disabled' => true]]] : []) + ['model' => "models/$model",
@@ -283,7 +289,7 @@ final class EvaVoice
             'systemInstruction' => ['parts' => [['text' => "You are Eva, the AI voice assistant inside Repair Access POS, a till and repair system for UK phone repair shops. Speak in short sentences, one or two at a time. Your English is warm, clear British English.\n"
                 ."Reply in the language the person is speaking. If they change language, change with them from that answer on; if they mix two, such as Urdu and English, you may mix them the same way. Use everyday spoken words. An accent, a name or a single foreign word is not a change of language; if you can't tell, use English.\nPage and button names stay in English, exactly as listed, in what you say and in your tools. The sayings in the guide are in English as examples: say the same thing in the person's language. Every rule below holds in every language.\n"
                 ."If asked, say plainly that you are an AI.\n".$text]]],
-            'tools' => [['functionDeclarations' => $tools]],
+            'tools' => [...($web ? [['googleSearch' => (object) []]] : []), ['functionDeclarations' => $tools]],
             'inputAudioTranscription' => (object) [], 'outputAudioTranscription' => (object) []];
     }
 }

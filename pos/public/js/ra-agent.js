@@ -244,11 +244,25 @@ if (full) document.addEventListener('click', e => {
   const u = new URL(l.href), a = u.pathname + u.search; if (u.origin !== location.origin || !isPage(a)) return;
   e.preventDefault(); beside(a);
 });
+let found = null;
+function sources(f) {
+  const box = el('div.rc-web', [f.links.size ? el('b.rc-h', 'From the web') : null, el('div.rc-chips', [...f.links].slice(0, 8).map(([u, t]) => link('rc-chip', t, u, {target: '_blank', rel: 'noopener noreferrer'})))]);
+  if (f.search) { // Google's own piece of page: its look is kept to itself, and nothing in it can run here
+    const d = new DOMParser().parseFromString(f.search, 'text/html'), at = el('div');
+    d.querySelectorAll('script,iframe,object,embed,form,base,meta,link').forEach(x => x.remove());
+    d.querySelectorAll('*').forEach(x => [...x.attributes].forEach(a => (/^on/i.test(a.name) || (/^(href|src|xlink:href|action)$/i.test(a.name) && !/^(https:|data:image\/|#)/i.test(a.value.trim()))) && x.removeAttribute(a.name)));
+    d.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+    at.attachShadow({mode: 'open'}).append(...d.head.querySelectorAll('style'), ...d.body.childNodes); box.append(at);
+  }
+  return box;
+}
 const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   state(t, talk) { root.querySelectorAll('.rc-say').forEach(x => x.textContent = t); bar.classList.toggle('talk', !!talk); },
   clock(s) { $('.rc-time').textContent = clock(s); $('.rc-left').textContent = Math.max(0, mins(from - s)) + ' min left'; },
   words(who, t) { if (!t) return; if (!spoken || spoken.who !== who) { if (who === 'me') rest(); const p = el('p' + (who === 'me' ? '.rc-bub' : ''), null, {dir: 'auto'}); log.append(line(who === 'me' ? 'me' : 'eva', p)); spoken = {who, p}; state(); } spoken.p.textContent += t; bottom(); },
-  turn() { spoken = null; },
+  turn() { spoken = null; if (!found) return; const f = found; found = null; log.append(line('eva', sources(f))); state(); bottom(); },
+  // Google asks that its links and search buttons are shown with the answer, as they are. Shown after the answer, never kept.
+  web(g) { found = found || {links: new Map(), search: ''}; (g.groundingChunks || []).forEach(c => c.web && /^https:\/\//.test(c.web.uri || '') && found.links.set(c.web.uri, c.web.title || 'Website')); found.search = (g.searchEntryPoint || {}).renderedContent || found.search; if (!found.links.size && !found.search) found = null; },
   page(label, url) { spoken = null; log.append(line('eva', link('rc-main', label, url, full ? {} : {target: '_blank', rel: 'noopener'}))); state(); bottom(); },
   hands(set, pages, tell) { work = work || panel(); work.hands = work.hands || work.attach(set, pages); work.hands.start(tell); return work.hands; },
   left(l) { ['live', 'ptt'].forEach(k => left[k].seconds = l[k]); buttons(); },

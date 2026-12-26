@@ -40,6 +40,14 @@ final class RaSeoPublicController extends Controller
             ->header('Content-Type', 'text/plain; charset=UTF-8');
     }
 
+    /** The file that shows search engines this website agrees to be told about (IndexNow). */
+    public function newsKey(Request $request, string $newsKey)
+    {
+        [$shop] = $this->context($request);
+        abort_unless($key = \App\Services\RaWebsiteChecks::key($shop, $newsKey), 404);
+        return response($key, 200)->header('Content-Type', 'text/plain; charset=UTF-8');
+    }
+
     public function sitemap(Request $request)
     {
         [$shop, $site, $base] = $this->context($request);

@@ -40,6 +40,8 @@ final class RaPlatformAccounts
         'expo' => ['name' => 'Expo (phone app builds and push alerts)', 'priority' => 8,
             'why' => 'Push alerts to the admin phone app on Android and iPhone. The project ID is on the project\'s page at expo.dev.',
             'fields' => ['project_id' => ['Expo project ID', 'plain'], 'access_token' => ['Push access token (optional, if push security is on)', 'secret']]],
+        'pagespeed' => ['name' => 'Google PageSpeed (website speed checks)', 'priority' => 28, 'why' => 'Shops see how fast their website opens. The key is free: Google Cloud, PageSpeed Insights API, then Credentials.',
+            'fields' => ['api_key' => ['API key', 'secret']]],
         'shop_search' => ['name' => 'Search company (finds shops to watch)', 'priority' => 27, 'why' => 'Finds new names for Research, Shops to watch. Any company that answers searches with JSON will do. It stays off until its switch on that page is on.',
             'fields' => ['provider' => ['Company', 'plain'], 'address' => ['Search address (https, with {q} where the words go)', 'plain'], 'key_name' => ['Name of the header that carries the key, such as X-API-Key (optional)', 'plain'], 'api_key' => ['API key', 'secret']]],
         // Other accounts that run through Repair Access (resell section).

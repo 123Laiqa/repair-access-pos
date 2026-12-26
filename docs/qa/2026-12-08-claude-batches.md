@@ -1781,3 +1781,21 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - `ra:eva-folders` (every ten minutes) copies the shop's own training and notes to `repair-agent-eva/<shop>` in the home of the one hosting account that holds the shop's web address, beside its website folders. Never our own accounts; not when addresses sit in two accounts. The POS uses its own copy, so calls don't depend on the hosting.
 - Tests: `RaEvaShopNotesTest` 6 on SQLite (first 5 also on MariaDB). Browser with a pretend voice at 1366 and 390 px. Not tried on a real call.
 - Switch: `RA_EVA_SHOP_NOTES_SHOPS`, off by default. Rollback: set it to 0; notes and files stay.
+
+## 26 Dec 2026: Eva looks things up on the web in a call
+
+- Google's own search tool in the voice call (free on the free plan; charged after 5,000 a month on a paid plan). The website links and Google's search buttons show under her answer, as Google's terms ask; nothing is kept on the server. She must not search for a person or their details, and a web page can't make her save anything: the usual yes or tap still stands.
+- Only where she can work the POS (the chat that can show the links). Switch `RA_EVA_WEB_SHOPS`, off by default. Rollback: set it to 0.
+- `RaEvaWebTest`; browser with a pretend voice at 1366 and 390 px, including a harmful snippet. Four real questions added to `evatest`.
+
+## 26 Dec 2026: website speed, and telling search engines about changes
+
+- Marketing > Website speed: Google's PageSpeed score for phone and computer in plain words, run in the background (10 a day per shop). Needs a free Google Cloud key in Super Admin > accounts (`pagespeed`); until then the page says so.
+- IndexNow: every 15 minutes, only pages that changed, were added or went; the shop switches it on itself. Never for test addresses, shut shops, or shops without search pages. The key file is public by design.
+- Tests: `RaWebsiteChecksTest` on SQLite and MariaDB; page at 1366 and 390 px. No real search engine or Google was called.
+- Switch `RA_WEBSITE_CHECKS_SHOPS`, off by default. Rollback: set it to 0.
+
+## 26 Dec 2026: staff app build 32 (draft in Internal testing), and Eva's shop memory live
+
+- Build 32: opened twice each on Android 11, 14 and 16; on Android 13 signed in to a practice POS, all parts pages, ordinary shop pages and the barcode camera opened, no crash. Accepted by Google Play as a draft. Not tried on a real phone.
+- `RA_EVA_SHOP_NOTES_SHOPS=23,24`. The parts trader's folder was written to its own hosting (three files, beside the website folders).

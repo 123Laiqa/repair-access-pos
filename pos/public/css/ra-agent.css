@@ -86,3 +86,5 @@ body.ap.rc-fold .rc-work{flex:none;margin-bottom:6px}body.ap.rc-fold .rc-work if
 @media(max-width:900px){.rc-work{inset:0 0 38dvh 0}body.rc-working .rc[data-size=corner]{inset:62dvh 0 0 0;width:100%;height:38dvh;border-left:0;border-top:1px solid var(--l)}body.rc-working .rc[data-size=corner] .rc-head,body.rc-working .rc[data-size=corner] .rc-home,body.rc-working .rc[data-size=corner] .rc-team{display:none}}
 @media(prefers-reduced-motion:reduce){.rc *,.ap *{animation:none!important;transition:none!important}}@media print{.rc,.rc-round,.ra-views,.ap-side,.ap-top{display:none!important}}
 @media(max-width:800px){body:has(#repair-booking) .rc-round{bottom:96px;width:48px;height:48px;right:14px}}
+
+.rc-web .rc-chip{background:#fff;text-decoration:underline}.rc-web>*+*{margin-top:10px}

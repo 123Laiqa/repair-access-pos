@@ -130,7 +130,7 @@ final class RaDedicatedStorefront
         if ($request->is('robots.txt', 'sitemap.xml', 'repairs', 'repairs/*', 'branches', 'branches/*', 'shop/*')) {
             return true;
         }
-        return preg_match('~^(repair|buy|sell|accessories)(?:/index\.html)?$~D', $request->path()) === 1;
+        return preg_match('~^(?:(repair|buy|sell|accessories)(?:/index\.html)?|[a-f0-9]{32}\.txt)$~D', $request->path()) === 1;
     }
 
     /** Shut down with "pause new transactions": one line at the top of every page of the shop's website. */
