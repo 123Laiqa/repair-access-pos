@@ -187,6 +187,14 @@ class RaAgentChatTest extends TestCase
         $this->assertSame('classic', RaAgentChat::view($this->till));
     }
 
+    public function test_something_eva_said_can_be_reported_to_support(): void
+    {
+        $this->actingAs($this->owner)->get('/pos/agent')->assertOk()->assertSee('Report something Eva said');
+        $this->say($this->owner, 'Report about Eva: she opened classic view and was rude')->assertOk()->assertJsonPath('go', null)->assertSee('Our support team can see your report');
+        $this->assertDatabaseHas('ra_support_chat_messages', ['body' => 'Report about Eva: she opened classic view and was rude']);
+        $this->assertGreaterThan(0, (int) DB::table('ra_support_chat_threads')->where('ra_shop_id', $this->owner->ra_shop_id)->max('support_unread'), 'support sees a new message');
+    }
+
     public function test_messages_are_counted_per_person_and_support_still_gets_them_when_used_up(): void
     {
         $give = fn ($n, $who = null) => $this->actingAs($this->owner)->postJson('/pos/agent/usage', ['person' => ($who ?? $this->till)->id, 'messages' => $n, 'ptt' => 0, 'live' => 0]);

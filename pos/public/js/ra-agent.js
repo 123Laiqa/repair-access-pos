@@ -288,6 +288,7 @@ if (eva) {
 /* ---- The box, first buttons and opening ---- */
 $('.rc-figs').append(...B.figures.map(f => link('rc-fig', [el('small', innerWidth < 500 ? f.label.replace('Ready to', 'To') : f.label), el('b', f.value)], f.url))); $('.rc-figs').hidden = !B.figures.length;
 $('.rc-starts').append(...B.starters.map(([t, i, url]) => { const in_ = [el('i', [icon(i)]), el('span', t)]; return url ? link('rc-start', in_, url) : el('button.rc-start', in_, {onclick() { if (t !== 'Make a banner') return send(t); box.value = 'Make a banner. '; size(); box.focus(); box.setSelectionRange(99, 99); }}); }));
+$('.rc-report').onclick = e => { box.value = e.currentTarget.dataset.start + ' '; size(); box.focus(); box.setSelectionRange(box.value.length, box.value.length); };
 $('form').onsubmit = e => { e.preventDefault(); send(box.value, pick); };
 box.addEventListener('input', size); box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(box.value, pick); } });
 $('.rc-add').onclick = () => fileIn.click(); fileIn.onchange = () => fileIn.files[0] && attach(fileIn.files[0]);

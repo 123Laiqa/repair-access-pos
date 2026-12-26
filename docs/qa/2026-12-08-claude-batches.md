@@ -1839,3 +1839,6 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Tests: `RaAppWebTest` tries every POS address that isn't a plain read from a look-only phone. App checked in a browser at 390 wide. The build check opens a POS page, Eva and the microphone question on an emulated phone.
 - Not in the app: connecting a Google account (Google refuses sign-in inside apps) and printing from a POS page.
 - No new table. Rollback: `RA_MOBILE_APP_PAGES_SHOPS=0` (everyone gets the earlier app, build 32's screens).
+
+- Follow-up: "Report something Eva said" under the chat (AI view and the corner chat) sends a report to our support inbox. Google Play asks for this where people chat with an AI. Rollback: revert its merge.
+- Before a public release: Google's Gemini terms allow only the paid plan for apps offered to people in the UK. Eva is on the free plan, for testing.

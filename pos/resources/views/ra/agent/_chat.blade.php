@@ -11,7 +11,7 @@
 @if($size === 'corner')
 <div class="rc-head">@include('ra.agent._icon', ['n' => 'slip'])<b>Repair Agent</b><button type="button" class="rc-expand" aria-label="Open full size">@include('ra.agent._icon', ['n' => 'big'])</button><button type="button" class="rc-x" aria-label="Close chat">@include('ra.agent._icon', ['n' => 'x'])</button></div>
 @endif
-<div class="rc-scroll"><div class="rc-home"><div class="rc-figs"></div><h2 class="rc-hello">Pick a job, or just say it</h2><div class="rc-starts"></div></div><ol class="rc-log" aria-live="polite" aria-label="Conversation"></ol><p class="rc-note rc-team">Our support team can read this chat too.</p></div>
+<div class="rc-scroll"><div class="rc-home"><div class="rc-figs"></div><h2 class="rc-hello">Pick a job, or just say it</h2><div class="rc-starts"></div></div><ol class="rc-log" aria-live="polite" aria-label="Conversation"></ol><p class="rc-note rc-team">Our support team can read this chat too. <button type="button" class="rc-report" data-start="{{ \App\Services\AgentChat\RaAgentChat::REPORT }}">Report something Eva said</button></p></div>
 <div class="rc-foot">
 <p class="rc-err" role="alert" hidden></p>
 <p class="rc-ptt rc-say" role="status"></p>
