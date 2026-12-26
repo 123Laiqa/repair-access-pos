@@ -27,10 +27,10 @@ final class RaMobileDesk
         return in_array($u->ra_role, ['owner', 'manager'], true);
     }
 
-    /** The shop has a dashboard the phone may open: any with RA_MOBILE_FULL_APP_PRACTICE_ONLY off, only the practice copy while it is on. */
+    /** The shop has a dashboard the phone may open: any with RA_MOBILE_FULL_APP_PRACTICE_ONLY off, only the practice copy while it is on, and a look-only shop's own. */
     public static function opens(int $shop): bool
     {
-        return RaSptDashboard::opens($shop) && (!config('ra_mobile_staff.full_app_practice_only', true) || RaSptDashboard::use($shop));
+        return RaSptDashboard::opens($shop) && (!config('ra_mobile_staff.full_app_practice_only', true) || RaMobileStaff::lookOnly($shop) || RaSptDashboard::use($shop));
     }
 
     /** The kind of shop: what it does, who it sells to, whether it has its own dashboard, and the layout it chose. */
@@ -41,13 +41,15 @@ final class RaMobileDesk
         $has = fn (string $f) => (bool) ($on[$f]['enabled'] ?? false);
         $dash = self::opens($shop) && self::mayOpen($u);
         $practice = $dash && RaSptDashboard::use($shop);
+        // Look only: the steps stay on the screen so they can be clicked through; the server refuses the last tap (RaMobileStaff::authenticate).
+        $look = $dash && RaMobileStaff::lookOnly($shop);
         return [
-            'shop' => (string) DB::table('ra_shops')->where('id', $shop)->value('name'),
+            'shop' => DB::table('ra_shops')->where('id', $shop)->value('name').($look ? ' (look only)' : ''),
             'person' => ['name' => $u->name, 'role' => $u->ra_role],
             'kind' => ['rep' => $has('retail-repairs'), 'phones' => $has('sell-devices'), 'parts' => $has('sell-parts'), 'acc' => $has('sell-accessories'),
                 'to' => ['trade' => 'trade', 'both' => 'both'][DB::table('ra_shops')->where('id', $shop)->value('business_mode')] ?? 'public', 'dash' => $dash],
             'layout' => RaShopLayouts::enabled() ? RaShopLayouts::saved($shop) : 'standard',
-            'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => RaSptDashboard::writesEnabled()] : null,
+            'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => $look || RaSptDashboard::writesEnabled()] : null,
         ];
     }
 
