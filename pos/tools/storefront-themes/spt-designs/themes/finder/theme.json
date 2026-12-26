@@ -1,0 +1,8 @@
+{
+  "slug": "finder",
+  "name": "Three Taps",
+  "inspiredBy": "Original SPT design (no reference site)",
+  "testweb": "testweb7",
+  "fonts": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap",
+  "description": "Calm navy and blue trade store built around one big three-step picker: tap the brand, the model and the part, and go straight to what fits."
+}

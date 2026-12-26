@@ -1,0 +1,8 @@
+{
+  "slug": "workbench",
+  "name": "Workbench",
+  "inspiredBy": "Original SPT design (no reference site)",
+  "testweb": "testweb8",
+  "fonts": "https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap",
+  "description": "Dark bench-side trade store: charcoal panels, orange actions, heavy headings, a wide search up top and parts grouped by repair job."
+}
