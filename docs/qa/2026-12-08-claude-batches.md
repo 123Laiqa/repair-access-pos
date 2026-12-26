@@ -1754,3 +1754,9 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Unknown links and products no longer listed go to the front page; "Skip to content" stays on the page. Design copies used by the go-live button and `spt-designs/` source match.
 - Checked with a saved copy of the live catalogue at 1366 and 390 px on all nine: no page errors, 908 products. Uploads read back identical. The real website was not touched.
 - Rollback: upload the saved earlier pages again.
+
+## 26 Dec 2026: buy and sell market prices, 26 December list (live, shown only)
+
+- 4,476 lines loaded as suggested prices: 4,144 matched to the Super Admin catalogue, 332 not. No shop's own price changed (checked before and after).
+- The 24 December list is paused, not deleted, and a copy of both tables is kept on the server. Undo: `devicemarketundo` (not run).
+- Social media screens switched on for the test shop only (`RA_SOCIAL_SCREENS_SHOPS=24`). Undo: set it to 0.
