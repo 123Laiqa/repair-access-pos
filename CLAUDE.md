@@ -43,6 +43,8 @@ customer data in it.
 - Keep the **current approved storefront** intact.
 - **Book a Repair**: keep the latest flow, which has **no Walk-in option**.
   (This supersedes the older "keep Walk-in preselected" note for that flow.)
+  That is the customer website. The POS's own Book Repair page has a Walk-in
+  customer button for people who give no details (product owner, 26 Dec 2026).
 - **Delivery on the storefront**: keep the unchanged storefront when no
   service is ready or readiness cannot be read; treat *Royal Mail only*,
   *Instant only* and *both* as separate eligible states. The postcode check

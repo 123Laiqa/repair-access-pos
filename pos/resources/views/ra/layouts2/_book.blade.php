@@ -31,6 +31,7 @@
 <div class="bk-grid">
 <div class="bk-who"><label for="customer-name">Customer</label><input id="customer-name" name="customer_name" maxlength="160" autocomplete="off" value="{{ old('customer_name') }}" placeholder="Name or mobile" required aria-controls="customer-search-results"></div>
 <div class="bk-tel"><label for="customer-phone">Mobile</label><input id="customer-phone" name="customer_phone" type="tel" maxlength="40" autocomplete="off" value="{{ old('customer_phone') }}"></div>
+<div class="bk-wide bk-walk"><button type="button" class="bk-link" data-walk-in aria-pressed="false">Walk-in customer</button><span>No name needed</span></div>
 <div class="bk-found bk-wide"><p id="customer-search-status" role="status" hidden></p><div id="customer-search-results" class="bk-people" hidden></div>
 <div id="customer-matches" hidden><p id="customer-match-message"></p><div class="bk-people" id="customer-match-list"></div></div></div>
 <div><label for="due-date">Ready by</label><input id="due-date" name="due_date" type="date" min="{{ now()->toDateString() }}" value="{{ old('due_date') }}"></div>

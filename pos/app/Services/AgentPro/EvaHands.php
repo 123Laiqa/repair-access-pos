@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Cache;
  * Eva works the POS during a call (owner, 25 Dec 2026): she opens pages, fills them in and presses buttons inside the
  * person's own sign-in, so every role, branch and feature rule applies as if they had clicked. The browser part
  * (public/js/ra-eva-hands.js) holds anything that saves until the person taps Yes, except the routine list in
- * config/ra_eva_hands.php. Google hears page, field and button names from our own screens, never the shop's records.
+ * config/ra_eva_hands.php, and prices and products, where the person's spoken go-ahead is enough (owner, 26 Dec 2026). Google hears page, field and
+ * button names from our own screens and the shop's own selling prices, so she can say them (owner, 26 Dec 2026). Never costs, stock, sales or customers.
  */
 final class EvaHands
 {
@@ -22,7 +23,7 @@ final class EvaHands
     /** What the browser needs: the address of the name check and the two lists. */
     public static function browser(): array
     {
-        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'handsOff' => config('ra_eva_hands.person_only')];
+        return ['labels' => route('ra.eva.labels', [], false), 'routine' => config('ra_eva_hands.routine'), 'spoken' => config('ra_eva_hands.spoken'), 'handsOff' => config('ra_eva_hands.person_only')];
     }
 
     /** Of these texts, the ones written in our own screens. Anything else could be a customer, a product or a note, so it is held back. */
@@ -71,7 +72,9 @@ final class EvaHands
             $f('look', 'Tells you the fields, buttons and messages on the page that is open now.'),
             $f('fill', 'Fills in fields on the open page. Send all the fields you know in one go. It does not save, except a single price in a price sheet, which saves by itself.', ['fields' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => ['field' => $s('The field name exactly as look gave it.'), 'value' => $s('What to put in, as the person said it. Empty means leave that price as it is. A date is YYYY-MM-DD, a time is HH:MM, a tick box is yes or no.')], 'required' => ['field', 'value']]], 'near' => $s('Only when the same field is on many rows: words the person said that are on the right row, such as iPhone 14 screen.'), 'number' => ['type' => 'INTEGER', 'description' => 'The number the person chose, after you were told that boxes are numbered on the screen.']], ['fields']),
             $f('add_repair', 'Only on Repair prices: adds a repair that is not on the list yet, such as rear camera replacement. It gets an empty price box for each model shown.', ['name' => $s('What the repair is called, as the person said it.')], ['name']),
-            $f('press', 'Presses a button, tab, link or search result on the open page. If it saves something, a Yes card appears on their screen first.', ['button' => $s('The button name as look gave it, or the words the person said for something on the screen, such as a customer or product name.'), 'near' => $s('Only when the same button is on many rows: words the person said that are on the right row.'), 'number' => ['type' => 'INTEGER', 'description' => 'The number the person chose, after you were told that things are numbered on the screen.']]),
+            $f('press', 'Presses a button, tab, link or search result on the open page. If it saves something, a Yes card appears on their screen first, unless it is about prices or products and you send agreed.', ['button' => $s('The button name as look gave it, or the words the person said for something on the screen, such as a customer or product name.'), 'near' => $s('Only when the same button is on many rows: words the person said that are on the right row.'), 'number' => ['type' => 'INTEGER', 'description' => 'The number the person chose, after you were told that things are numbered on the screen.'],
+                'agreed' => $s('Only for saving prices or products, or putting prices live, and only when the person has already told you to go ahead with exactly this: the words they said, such as yes, save it.')]),
+            $f('go_ahead', 'Answers a Yes card that is waiting about prices or products, once the person has said out loud what they want. For any other card only No works here: a yes needs their tap.', ['yes' => ['type' => 'BOOLEAN', 'description' => 'True when they said to go ahead. False when they said no or want to change something.'], 'words' => $s('The words they said.')], ['yes', 'words']),
         ];
     }
 }
