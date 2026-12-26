@@ -139,10 +139,12 @@ final class RaDedicatedStorefrontController extends Controller
         if ($request->query('times') === '1') return self::visitTimes($request, $shop);
         $items = StorefrontCatalogue::items(true);
         $quotes = StorefrontCatalogue::$quotes;
+        $pictures = StorefrontCatalogue::$pictures;
+        $ordered = StorefrontCatalogue::$ordered;
         // Accessories theme trade-only mode: product prices never leave the server for visitors without an approved trade account.
         [$items, $pricing] = \App\Services\RaAccessoriesTheme::gate($request, $shop, $items);
         $response = response()->json(['items'=>$items, 'homeSections'=>StorefrontHomeSections::publicSections($shop, $items),
-            'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))] + ($quotes ? ['quotes'=>$quotes] : []) + ($pricing !== null ? ['pricing'=>$pricing] : []));
+            'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))] + ($quotes ? ['quotes'=>$quotes] : []) + ($pictures ? ['pictures'=>$pictures] : []) + ($ordered ? ['ordered'=>true] : []) + ($pricing !== null ? ['pricing'=>$pricing] : []));
         return ($pricing['mode'] ?? null) === 'trade_only' ? $response->header('Cache-Control', 'private, no-store') : $response;
     }
 

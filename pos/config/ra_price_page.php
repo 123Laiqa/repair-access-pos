@@ -27,6 +27,9 @@ return [
         ],
     ],
 
+    // Phone brands offered to every shop in Manage brands, even before the Super Admin catalogue has them.
+    'brands' => ['Apple', 'Samsung', 'Google', 'Huawei', 'OnePlus', 'Honor', 'Sony', 'Motorola', 'Oppo', 'Xiaomi Redmi', 'TCL', 'Infinix', 'Nokia'],
+
     // A price this many times above or below the middle of its own column is shown first in the check before going live.
     'odd_times' => 2.5,
 ];

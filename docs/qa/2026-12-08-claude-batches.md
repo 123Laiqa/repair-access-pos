@@ -1572,3 +1572,13 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Migration (additive): `2026_12_26_040000_create_ra_price_page`. Switch: `RA_PRICE_PAGE_SHOPS` (24, `3,24`, `all`, 0), off by default.
 - Evidence: `RaPricePageTest` (7 tests, 131 checks, SQLite and MariaDB): another shop, staff roles, drafts, undo, repeat, quote, hidden, colours, wording. `RaRepairPriceSheetTest` adds that an invited shop only ever receives its own trader's prices. Browser at 1440 and 390 through typing, filling, going live and the made-up shop's website.
 - Rollback: `RA_PRICE_PAGE_SHOPS=0` (old pages return); then revert the commit. The new table and columns can stay.
+- 26 Dec: part 1 released (4ea6ba75) and switched on for ZZ Test Shop Claude only.
+
+### One price page, part 2: manage device types, brands and models (26 Dec 2026)
+- `/pos/prices/manage/{types|brands|models}`, opened from the lists on the price page ("Manage …", "+ Add new"). Tick what the shop shows; unticking hides and never deletes a model or a price.
+- Models: newest launch first, "Move to top", a typed position, or drag. The shop's own order is kept; a model added later goes in right after the closest newer one. Launch years come from the shop, the Super Admin catalogue or our device list; a model without a year is placed by its number. Published Super Admin models the shop lacks are offered unticked.
+- Pictures for device types and brands: five of our own drawings each, or the shop's upload; one for all, or separate for Repairs, Buy and Sell. Brand logos are not used (letters instead) until each brand's rules are checked. "Ask Eva to make one" is left out because it costs money per picture.
+- Website: follows the ticks, the order and the pictures. Hidden types and brands disappear from the catalogue.
+- Migration (additive): `2026_12_26_060000_add_order_and_pictures_to_catalogue`. Same switch as part 1; shops not on the page keep their old order and website.
+- Evidence: `RaPriceModelsTest` (5 tests, 60 checks, SQLite and MariaDB): order, late additions, hide and show with prices kept, our catalogue, pictures, other shop, roles. Browser at 1440 and 390, including dragging and the made-up shop's website.
+- Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. The columns can stay.

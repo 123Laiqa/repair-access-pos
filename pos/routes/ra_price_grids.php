@@ -23,6 +23,13 @@ Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/grids')->group(functi
 });
 
 // One price page (26 Dec 2026). 404 for a shop not named in RA_PRICE_PAGE_SHOPS.
+Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices/manage')->where(['kind' => 'types|brands|models'])->controller(\App\Http\Controllers\RaPriceModelsController::class)->group(function () {
+    Route::get('/{kind}', 'page')->name('ra.prices.manage');
+    Route::post('/{kind}', 'save')->name('ra.prices.manage.save');
+    Route::post('/{kind}/add', 'add')->name('ra.prices.manage.add');
+    Route::post('/{kind}/{id}/picture', 'picture')->whereNumber('id')->name('ra.prices.manage.picture');
+    Route::post('/models/{id}/year', 'year')->whereNumber('id')->name('ra.prices.manage.year');
+});
 Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices')->where(['tab' => 'repairs|buy|sell'])->controller(\App\Http\Controllers\RaPricePageController::class)->group(function () {
     Route::get('/{tab?}', 'page')->name('ra.prices');
     Route::post('/{tab}/cell', 'cell')->name('ra.prices.cell');
