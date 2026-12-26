@@ -13,7 +13,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * POS Shutdown (26 Dec 2026), on top of the Privacy Lock: the owner picks what the website (and, for a trade
  * shop, orders from invited shops) does meanwhile, and can reopen three ways, each enough on its own:
- * support with the passcode, our website with the owner's sign-in, or our website with the passcode.
+ * support with the backup code, our website with the owner's sign-in, or our website with the backup code.
+ * An owner with two-step sign-in needs that as well as the password, or the backup code. No second person approves.
+ * The backup code ("passcode" in the code) is emailed at sign-up, never when the shop is shut down (owner, 26 Dec).
  */
 class RaShutdown
 {
@@ -112,41 +114,47 @@ class RaShutdown
         return true;
     }
 
-    /** @return array{0: object, 1: ?string} the lock, and the passcode only when it could not be emailed */
-    public function shut(User $owner, string $website, string $trade, ?string $reason): array
+    public function shut(User $owner, string $website, string $trade, ?string $reason): object
     {
         abort_unless(self::for($owner), 403);
         $shop = (int) $owner->ra_shop_id;
-        $code = self::newCode();
-        $lock = $this->locks->close($owner, $website === 'offline', $reason, [
-            'website_mode' => $website, 'trade_mode' => self::trades($shop) ? $trade : null, 'passcode_hash' => self::hash($code),
-        ]);
-        if ($lock->passcode_hash !== self::hash($code)) return [$lock, null]; // someone shut it down a moment earlier
+        if (!self::settings($shop)->passcode_hash) throw ValidationException::withMessages(['password' => 'Get your backup code first. It is how you reopen if you forget your sign-in.']);
+        if ($already = DB::table('ra_shop_locks')->where('active_shop_id', $shop)->first()) return $already;
+        $lock = $this->locks->close($owner, $website === 'offline', $reason, ['website_mode' => $website, 'trade_mode' => self::trades($shop) ? $trade : null]);
         $users = DB::table('users')->where('ra_shop_id', $shop)->pluck('id');
         DB::table('users')->whereIn('id', $users)->update(['remember_token' => null]);
         foreach (['ra_mobile_sessions' => ['revoke_reason' => 'shutdown'], 'ra_mfa_trusted_devices' => []] as $table => $why) {
             if (Schema::hasTable($table)) DB::table($table)->whereIn('user_id', $users)->whereNull('revoked_at')->update($why + ['revoked_at' => now(), 'updated_at' => now()]);
         }
         $this->locks->audit($shop, $owner->id, 'shutdown.choices', ['lock_id' => $lock->id, 'website' => $website, 'trade' => $lock->trade_mode]);
-        $sent = $this->mail($owner, 'Your POS is shut down: keep this passcode',
-            "Your POS was shut down at ".now('Europe/London')->format('j M Y H:i').".\n\nYour passcode to reopen it: {$code}\n\n"
-            ."Nothing has been deleted. Website: ".self::WEBSITE[$website].".\n\nTo reopen it, use any one of these:\n"
-            ."1. Go to ".route('ra.reopen')." and type this passcode.\n"
-            ."2. Go to the same page and sign in with your owner email and password.\n"
-            ."3. Contact support and give them this passcode.\n\n"
-            ."Anyone with this passcode can reopen your POS, so keep it private. It works once.\n\nIf you did not do this, contact support straight away.");
+        $this->mail($owner, 'Your POS is shut down',
+            "Your POS was shut down at ".now('Europe/London')->format('j M Y H:i').".\n\n"
+            ."Nothing has been deleted. Website: ".self::WEBSITE[$website].".\n\nTo reopen it, go to ".route('ra.reopen')." and use your backup code or your owner sign-in. "
+            ."Or contact support and give them your backup code.\n\nFor your safety the backup code is not in this email.\n\nIf you did not do this, contact support straight away.");
 
-        return [$lock, $sent ? null : $code];
+        return $lock;
     }
 
-    /** The shop's own saved passcode: emailed to the owner and shown once. Replaces the one before. */
-    public function newPasscode(User $owner): string
+    /** A new shop's first owner gets the backup code by email, once. Never replaces one that is already there. */
+    public static function signUp(User $owner): void
+    {
+        $shop = (int) $owner->ra_shop_id;
+        if ($owner->ra_role !== 'owner' || !self::on($shop) || DB::table('ra_shutdown_settings')->where('ra_shop_id', $shop)->whereNotNull('passcode_made_at')->exists()
+            || DB::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'owner')->where('id', '!=', $owner->id)->exists()) return;
+        app(self::class)->newPasscode($owner, true);
+    }
+
+    /** The shop's backup code: emailed to the owner and shown once. Replaces the one before. */
+    public function newPasscode(User $owner, bool $signUp = false): string
     {
         $code = self::newCode();
         DB::table('ra_shutdown_settings')->updateOrInsert(['ra_shop_id' => $owner->ra_shop_id],
             ['passcode_hash' => self::hash($code), 'passcode_made_at' => now(), 'updated_by' => $owner->id, 'updated_at' => now()]);
-        $this->locks->audit((int) $owner->ra_shop_id, $owner->id, 'shutdown.passcode_made');
-        $this->mail($owner, 'Your POS passcode', "Your passcode to reopen your POS after a shutdown: {$code}\n\nKeep it somewhere safe and private. It works once. The passcode you had before no longer works.\n\nIf you did not ask for this, contact support.");
+        $this->locks->audit((int) $owner->ra_shop_id, $owner->id, 'shutdown.passcode_made', $signUp ? ['at' => 'sign-up'] : []);
+        $sent = $this->mail($owner, 'Your POS backup code', "Your backup code: {$code}\n\nYou can shut your POS down at any time. This code opens it again, even if you forget your sign-in.\n\n"
+            ."Keep it somewhere safe and private. It works once.".($signUp ? '' : " The code you had before no longer works.\n\nIf you did not ask for this, contact support."));
+        // Nobody has seen a code that was not sent and not shown, so the shop is asked to make one instead.
+        if ($signUp && !$sent) DB::table('ra_shutdown_settings')->where('ra_shop_id', $owner->ra_shop_id)->update(['passcode_hash' => null, 'passcode_made_at' => null]);
 
         return $code;
     }
@@ -182,7 +190,7 @@ class RaShutdown
         if (!$right) throw ValidationException::withMessages(['email' => 'Those details did not match a shop owner.']);
         if ($u->hasMfa() && !$this->secondStep($u, (string) $code)) {
             $this->locks->audit((int) $u->ra_shop_id, $u->id, 'shutdown.reopen_failed', ['how' => 'login', 'step' => 'code']);
-            throw ValidationException::withMessages(['code' => trim((string) $code) === '' ? 'Type the code from your authenticator app too.' : 'That authenticator code did not work.']);
+            throw ValidationException::withMessages(['code' => trim((string) $code) === '' ? 'Type the code from your authenticator app too, or use your backup code above.' : 'That authenticator code did not work. You can use your backup code above instead.']);
         }
         $lock = DB::table('ra_shop_locks')->where('active_shop_id', $u->ra_shop_id)->first();
         if (!$lock) throw ValidationException::withMessages(['email' => 'Your POS is not shut down. You can sign in as usual.']);
@@ -203,8 +211,8 @@ class RaShutdown
         if ($used) DB::table('ra_shutdown_settings')->where('ra_shop_id', $shop)->where('passcode_hash', $used)->update(['passcode_hash' => null, 'passcode_made_at' => null, 'updated_at' => now()]);
         $this->locks->audit($shop, $who, 'shutdown.reopened', ['lock_id' => $lock->id, 'how' => $how]);
         $this->locks->notifyOwners($shop, 'Your POS is open again', "Your POS was reopened at ".now('Europe/London')->format('j M Y H:i').' '
-            .['login' => "with the owner's sign-in on our website", 'passcode' => 'with the passcode on our website', 'support' => 'by support, with the passcode'][$how]
-            .".\n\nEverything is as you left it. Everyone needs to sign in again.\n\nIf this was not you, sign in, shut it down again and change your password, then contact support.");
+            .['login' => "with the owner's sign-in on our website", 'passcode' => 'with the backup code on our website', 'support' => 'by support, with the backup code'][$how]
+            .".\n\nEverything is as you left it. Everyone needs to sign in again.\n\n".($used ? "Your backup code is used up. Get a new one under Shut down my POS.\n\n" : '')."If this was not you, sign in, shut it down again and change your password, then contact support.");
 
         return DB::table('ra_shop_locks')->find($lock->id);
     }

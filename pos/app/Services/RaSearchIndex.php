@@ -265,7 +265,7 @@ final class RaSearchIndex
         'ra.privacy_lock' => ['Privacy Lock', 'Your account', 'hide support access', self::O],
         'ra.eva.alerts' => ['Reminders and alerts', 'Your account', 'eva reminder remind me notifications sound bell', ['owner', 'manager', 'cashier', 'technician', 'staff']],
         'ra.logins' => ['Logins', 'Your account', 'passwords websites username accounts saved sign-ins vault', self::O],
-        'ra.shutdown' => ['Shut down my POS', 'Your account', 'shutdown lock close deactivate passcode reopen', self::O],
+        'ra.shutdown' => ['Shut down my POS', 'Your account', 'shutdown lock close deactivate passcode backup code reopen', self::O],
         'ra.account.emails' => ['Sign-in and security', 'Your account', 'password login email two-step authenticator', ['owner', 'manager', 'cashier', 'technician', 'staff']],
         'ra.account.devices' => ['Signed-in devices', 'Your account', 'sign out everywhere computers', ['owner', 'manager', 'cashier', 'technician', 'staff']],
         'ra.mobile_sessions.index' => ['Signed-in phones', 'Your account', 'staff app mobile', ['owner', 'manager', 'cashier', 'technician', 'staff']],

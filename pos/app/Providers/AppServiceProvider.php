@@ -24,6 +24,9 @@ class AppServiceProvider extends ServiceProvider
     {
         \Illuminate\Pagination\Paginator::defaultView('ra.partials.pager');
         \App\Services\Stock\RaProductHistory::listen($this->app);
+        // Shut down my POS: a new shop's owner gets the backup code when they sign up, whichever way the shop was made.
+        \App\Models\User::created(fn ($u) => $u->ra_role === 'owner' && $u->ra_shop_id
+            ? \Illuminate\Support\Facades\DB::afterCommit(fn () => rescue(fn () => \App\Services\RaShutdown::signUp($u))) : null);
         // Free-trial signup: each step has its own per-visitor budget, so checking a short name never uses up the form's.
         foreach (['submit' => [10, 60], 'check' => [60, 1], 'verify' => [30, 1], 'payment' => [20, 60], 'return' => [30, 1]] as $name => [$max, $minutes]) {
             \Illuminate\Support\Facades\RateLimiter::for('ra-trial-'.$name, fn (\Illuminate\Http\Request $r) => \Illuminate\Cache\RateLimiting\Limit::perMinutes($minutes, $max)->by('ra-trial-'.$name.'|'.$r->ip()));

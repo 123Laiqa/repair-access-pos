@@ -1725,3 +1725,11 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Tests: `RaMobileDeskTest` (8), reminders, Eva, dashboard and staff app suites. Browser run of the app against a local POS on made-up records.
 - Not tested: a real phone, a real card payment. No migration.
 - Rollback: `RA_MOBILE_FULL_APP=false`.
+
+## 26 Dec 2026: Shut down my POS, backup code at sign-up (still `RA_SHUTDOWN_SHOPS=24`)
+
+- Owner: the backup code is emailed when a shop signs up, never at shutdown. The shutdown email says so and holds no code.
+- Reopening: the backup code alone (on our website or read out to support), or the owner sign-in, which also asks for the two-step code when the account uses one. No second support person.
+- A shop made before the switch has no code yet: the page asks the owner to get one before it lets them shut down. A used code is replaced the same way.
+- Tests: `RaShutdownTest` (14). No migration. A code emailed by the earlier version still opens the lock it was made for.
+- Rollback: revert the merge; `RA_SHUTDOWN_SHOPS=0` hides the button.

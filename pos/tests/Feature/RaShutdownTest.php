@@ -6,6 +6,7 @@ use App\Models\RaBranch;
 use App\Models\RaShop;
 use App\Models\User;
 use App\Services\RaPrivacyLock;
+use App\Services\RaShutdown;
 use App\Services\RaTotp;
 use App\Services\RaTradeBuying;
 use App\Support\StorefrontTenant;
@@ -62,6 +63,7 @@ class RaShutdownTest extends TestCase
     {
         RaPrivacyLock::flush();
         $as ??= $this->owner->fresh();
+        if (!RaShutdown::settings((int) $as->ra_shop_id)->passcode_hash && $as->ra_role === 'owner') app(RaShutdown::class)->newPasscode($as);
 
         return $this->actingAs($as)->post(route('ra.shutdown.shut'), $with + ['website_mode' => 'pause', 'trade_mode' => 'receive', 'understood' => '1', 'password' => self::PW,
             'confirm_name' => DB::table('ra_shops')->where('id', $as->ra_shop_id)->value('name')] + ($as->hasMfa() ? ['code' => $this->code()] : []));
@@ -75,7 +77,7 @@ class RaShutdownTest extends TestCase
 
     private function emailed(): string
     {
-        $m = collect($this->mails())->last(fn ($m) => str_contains($m['subject'], 'passcode'));
+        $m = collect($this->mails())->last(fn ($m) => str_contains($m['subject'], 'backup code'));
         $this->assertSame(1, preg_match('/([2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4})/', $m['body'], $x));
 
         return $x[1];
@@ -113,6 +115,31 @@ class RaShutdownTest extends TestCase
         $this->shut([], $this->user('super_admin', null))->assertForbidden();
     }
 
+    public function test_a_new_shop_gets_its_backup_code_at_sign_up_and_cannot_shut_down_without_one(): void
+    {
+        $codes = fn () => collect($this->mails())->filter(fn ($m) => $m['subject'] === 'Your POS backup code');
+        $this->assertSame([$this->owner->email], $codes()->pluck('to')->values()->all()); // the other shop was made without the switch
+        DB::table('ra_shutdown_settings')->delete(); app('mailer')->getSymfonyTransport()->flush(); // as for a shop from before the switch
+        $this->actingAs($this->owner)->get(route('ra.shutdown'))->assertSee('You need a backup code first')->assertSee('Get my backup code');
+        $this->post(route('ra.shutdown.shut'), ['website_mode' => 'pause', 'understood' => '1', 'password' => self::PW, 'code' => $this->code(), 'confirm_name' => 'Shut Shop'])->assertSessionHasErrors('password');
+        $this->assertFalse($this->locked());
+
+        config(['ra_privacy_lock.shutdown_shops' => 'all']);
+        $this->guest()->post(route('ra.register.submit'), ['name' => 'New Owner', 'shop_name' => 'New Shop', 'email' => 'new@example.test', 'password' => self::PW, 'password_confirmation' => self::PW])->assertRedirect();
+        $new = User::where('email', 'new@example.test')->first();
+        $this->assertSame(['new@example.test'], $codes()->pluck('to')->values()->all());
+        $hash = DB::table('ra_shutdown_settings')->where('ra_shop_id', $new->ra_shop_id)->value('passcode_hash');
+        $this->assertNotNull($hash);
+        $this->user('owner', (int) $new->ra_shop_id); // a second owner does not replace it
+        $this->user('manager', (int) $new->ra_shop_id);
+        $this->assertCount(1, $codes());
+        $this->assertSame($hash, DB::table('ra_shutdown_settings')->where('ra_shop_id', $new->ra_shop_id)->value('passcode_hash'));
+        // Mail down at sign-up: the shop still opens, and is asked to get a code later.
+        \Illuminate\Support\Facades\Mail::shouldReceive('raw')->andThrow(new \RuntimeException('mail down'));
+        $late = $this->makeShop('Late Shop'); $this->user('owner', $late->id);
+        $this->assertNull(DB::table('ra_shutdown_settings')->where('ra_shop_id', $late->id)->value('passcode_hash'));
+    }
+
     public function test_support_visits_and_wrong_answers_never_shut_a_shop(): void
     {
         foreach ([['password' => 'wrong-password'], ['code' => '000000'], ['confirm_name' => 'Open Shop'], ['understood' => '0'], ['website_mode' => 'x']] as $bad) {
@@ -126,7 +153,7 @@ class RaShutdownTest extends TestCase
         $this->guest()->get(route('ra.reopen'))->assertNotFound();
     }
 
-    public function test_shutting_down_signs_everyone_out_and_emails_a_passcode_to_the_owner(): void
+    public function test_shutting_down_signs_everyone_out_and_never_emails_the_backup_code(): void
     {
         $staff = $this->user('cashier', $this->shop->id);
         $staff->forceFill(['remember_token' => 'keep-me'])->save();
@@ -138,8 +165,10 @@ class RaShutdownTest extends TestCase
         $this->assertNotNull(DB::table('ra_mobile_sessions')->value('revoked_at'));
         $code = $this->emailed();
         $mail = collect($this->mails())->last();
-        $this->assertSame($this->owner->email, $mail['to']);
-        $all = json_encode([DB::table('ra_shop_locks')->get(), DB::table('ra_audit_logs')->get()]);
+        $this->assertSame([$this->owner->email, 'Your POS is shut down'], [$mail['to'], $mail['subject']]);
+        $this->assertStringNotContainsString($code, $mail['body']);
+        $this->assertSame(1, collect($this->mails())->filter(fn ($m) => str_contains($m['body'], $code))->count()); // only when it was made
+        $all = json_encode([DB::table('ra_shop_locks')->get(), DB::table('ra_shutdown_settings')->get(), DB::table('ra_audit_logs')->get()]);
         $this->assertStringNotContainsString($code, $all);
         $this->assertStringNotContainsString(str_replace('-', '', $code), $all);
         // Staff see a neutral page that says how to reopen; other shops carry on.
@@ -166,7 +195,7 @@ class RaShutdownTest extends TestCase
         $this->assertTrue($this->locked());
     }
 
-    public function test_the_owner_sign_in_alone_reopens(): void
+    public function test_the_owner_sign_in_reopens_with_two_step_only_when_it_is_on(): void
     {
         $this->shut();
         $try = fn (array $d) => $this->guest()->post(route('ra.reopen.submit'), $d + ['way' => 'login', 'email' => $this->owner->email, 'password' => self::PW]);
@@ -179,13 +208,20 @@ class RaShutdownTest extends TestCase
         $try(['code' => $this->code()])->assertRedirect(route('login'));
         $this->assertFalse($this->locked());
         $this->assertSame('login', DB::table('ra_shop_locks')->value('restored_how'));
+        // The backup code was not used, so it still stands. Without two-step sign-in, email and password are enough.
+        $this->assertNotNull(DB::table('ra_shutdown_settings')->value('passcode_hash'));
+        config(['ra_identity.mfa_enforce' => false]);
+        $this->owner->forceFill(['mfa_secret' => null, 'mfa_enabled_at' => null])->save();
+        $this->guest()->shut()->assertOk();
+        $try([])->assertRedirect(route('login'));
+        $this->assertFalse($this->locked());
     }
 
     public function test_support_reopens_with_the_passcode_alone(): void
     {
         $this->shut();
         $code = $this->emailed(); $staff = $this->user('super_admin', null);
-        $this->guest()->actingAs($staff)->get(route('ra.admin.privacy_locks'))->assertOk()->assertSee('Reopen with a passcode')->assertSee('Shut Shop')->assertDontSee($code);
+        $this->guest()->actingAs($staff)->get(route('ra.admin.privacy_locks'))->assertOk()->assertSee('Reopen with a backup code')->assertSee('Shut Shop')->assertDontSee($code);
         $this->actingAs($this->otherOwner)->post(route('ra.admin.privacy_locks.passcode'), ['passcode' => $code])->assertForbidden();
         $this->actingAs($staff)->post(route('ra.admin.privacy_locks.passcode'), ['passcode' => 'AAAA-BBBB-CCCC'])->assertSessionHasErrors('passcode');
         $this->actingAs($staff)->post(route('ra.admin.privacy_locks.passcode'), ['passcode' => $code])->assertRedirect(route('ra.admin.privacy_locks'));
@@ -302,7 +338,7 @@ class RaShutdownTest extends TestCase
         $this->get(route('login'))->assertSee('Reopen it');
     }
 
-    public function test_the_banner_shows_on_a_paused_website_and_a_failed_email_shows_the_passcode_once(): void
+    public function test_the_banner_shows_on_a_paused_website_and_a_failed_email_shows_the_backup_code_once(): void
     {
         $banner = new \ReflectionMethod(\App\Support\RaDedicatedStorefront::class, 'pausedBanner');
         $page = response('<html><body class="x"><h1>Hi</h1></body></html>')->header('Content-Type', 'text/html; charset=UTF-8');
@@ -314,8 +350,9 @@ class RaShutdownTest extends TestCase
         $this->assertSame('<body>', $css->getContent());
 
         \Illuminate\Support\Facades\Mail::shouldReceive('raw')->andThrow(new \RuntimeException('mail down'));
-        $html = $this->shut()->assertOk()->assertSee('could not email your passcode')->getContent();
-        $this->assertSame(1, preg_match('/([2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4})/', $html, $m));
+        $this->actingAs($this->owner->fresh())->post(route('ra.shutdown.passcode'), ['password' => self::PW, 'code' => $this->code()])->assertRedirect();
+        $this->assertSame(1, preg_match('/([2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4})/', $this->get(route('ra.shutdown'))->getContent(), $m));
+        $this->shut()->assertOk();
         $this->guest()->post(route('ra.reopen.submit'), ['way' => 'passcode', 'passcode' => $m[1]])->assertRedirect(route('login'));
         $this->assertFalse($this->locked());
     }
