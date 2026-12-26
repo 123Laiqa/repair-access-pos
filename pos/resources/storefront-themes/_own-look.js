@@ -5,21 +5,8 @@ const OL={
  word(){return LOOK.word||'Repair'},
  /* *word* = the accent colour, _word_ = outlined letters, | = new line, {W}/{w} = Repair or Mend. */
  t(s){return esc(String(s||'').replace(/\{W\}/g,OL.word()).replace(/\{w\}/g,OL.word().toLowerCase())).replace(/\*(.+?)\*/g,'<em class="ac">$1</em>').replace(/_(.+?)_/g,'<em class="ol">$1</em>').replace(/\|/g,'<br>')},
- phone(){const p=String(SHOP.publicContact?.phone||RK.main().phone||'');return /^\+?[\d ()\-.]{6,}$/.test(p)?p:''},
- tel(cls=''){const p=OL.phone();return p?`<a class="o-tel ${cls}" href="tel:${esc(p.replace(/[^+\d]/g,''))}">${ic('call')}<span>${esc(p)}</span></a>`:''},
  has(t){return tabs.includes(t)},
  first(){return OL.has('repair')?'#/repair/devices':'#/'+tabs[0]},
- quote(){return MERCHANT_COPY.canQuote?'/storefront/account/repair-quotations':OL.first()},
- nav(){const n=LOOK.nav||{},l=[];if(n.home)l.push([n.home,'#/']);
-  if(OL.has('repair'))l.push([OL.t(n.repair||'Book a {W}'),'#/repair/devices']);
-  if(OL.has('buy'))l.push([n.buy||'Buy a Device','#/buy']);if(OL.has('sell'))l.push([n.sell||'Sell a Device','#/sell']);
-  if(OL.has('accessories'))l.push([n.accessories||'Accessories','#/accessories']);if(PARTS_TAB)l.push(['Parts','#/parts']);
-  l.push([n.track||'Track','#/status'],[n.stores||'Stores','#/stores']);
-  const one=x=>`<a href="${x[1]}" ${location.hash===x[1]||(x[1]==='#/'&&!location.hash)?'aria-current="page"':''}>${x[0]}</a>`,max=n.max||(LOOK.head?.v==='bar'?8:5),cut=l.length>max+1?max:l.length;
-  return `<nav class="o-nav lx-desk" aria-label="Main services">${l.slice(0,cut).map(one).join('')}${cut<l.length?`<details class="o-more"><summary>More</summary><div>${l.slice(cut).map(one).join('')}</div></details>`:''}</nav>`},
- basket(){return `<button class="iconbtn o-basket" ${act('basket')} aria-label="Basket">${ic('bag')}<b>${RK.count()}</b></button>`},
- login(){return `<button class="o-btn line o-login lx-desk" ${act('account')}>${esc(LOOK.login||'Login / Register')}</button><button class="iconbtn lx-mob" ${act('account')} aria-label="My account">${ic('user')}</button>`},
- cta(cls=''){return `<a class="o-btn o-quote ${cls}" href="${OL.quote()}">${esc(LOOK.cta||'Get a Quote')}</a>`},
  ticker(l,cls=''){const one=l.map(x=>`<span>${OL.t(x)}</span><i aria-hidden="true"></i>`).join('');return `<div class="o-tick ${cls}"><div>${one}</div><div aria-hidden="true">${one}</div><div aria-hidden="true">${one}</div></div>`},
  head(o){return `<div class="o-head ${o.left?'left':''}">${o.tag?`<div class="o-tag">${OL.t(o.tag)}</div>`:''}<h2>${OL.t(o.h)}</h2>${o.p?`<p>${OL.t(o.p)}</p>`:''}</div>`},
  sec(o,name,html){return `<section class="o-sec o-${name} ${o.cls||''}"><div class="wrap">${html}</div></section>`},
@@ -69,11 +56,7 @@ document.addEventListener('change',e=>{const k=e.target.dataset?.own;if(!k)retur
 document.addEventListener('click',e=>{if(!e.target.closest('[data-own-go]'))return;const F=OL.f;if(!F.model)return go(catalogPath('repair',F.type,F.brand));
  S.section='repair';const service=F.service;selectProduct(F.model);const s=service&&repairServicesForModel(F.model).find(x=>x[0]===service);if(s){S.service=s[0];S.repairPrice=s[1]}});
 OL.finderOpts=()=>{for(const [n,o] of LOOK.home){if(n==='finder')return o;if(n==='hero'&&o.finder)return o.finder}};
-function header(){const h=LOOK.head||{},v=h.v||'clean',strip=h.ticker?OL.ticker(h.ticker,'strip'):h.strip?`<div class="o-strip">${OL.t(h.strip)}</div>`:'';
- const inner=v==='bar'?`<div class="wrap o-top">${RK.burger()}${logo()}<div class="o-hsearch lx-desk"><form class="o-hform" id="o-hsearch"><input aria-label="Search your model" placeholder="Search, type your phone model here.."><button aria-label="Search">${ic('search')}</button></form></div><div class="o-tools">${OL.cta('line lx-desk')}${OL.tel('box lx-desk')}${OL.login()}${OL.basket()}</div></div><div class="o-bar lx-desk"><div class="wrap">${OL.nav()}</div></div>`
-  :`<div class="wrap o-top">${RK.burger()}${logo()}${OL.nav()}<div class="o-tools">${OL.tel('lx-desk')}${h.login===false?`<button class="iconbtn" ${act('account')} aria-label="My account">${ic('user')}</button>`:OL.login()}${OL.basket()}${OL.cta()}</div></div>`;
- return `${h.under?'':strip}<header class="header lx o-header h-${v}">${inner}<div id="mega"></div></header>${h.under?strip:''}`}
-document.addEventListener('submit',e=>{if(e.target.id==='o-hsearch'){const q=e.target.querySelector('input').value.trim();openCatalog('','',q)}});
+/* The header and menu are the approved storefront's own, the same on every design (owner, 26 Dec 2026): never redefine header() here. */
 function productCard(p,mode=S.section){return `<article class="o-item"><button class="lx-plain" ${RK.open(p)}><span class="o-pic">${RK.pic(p,'both')}</span><span class="o-body">${mode==='buy'&&p.grade?`<span class="o-pill">${esc(p.grade)}</span>`:''}<b>${p.name}</b><small>${mode==='repair'?'Choose your '+OL.word().toLowerCase():RK.sub(p)||p.cat}</small>${RK.price(p,mode)}</span></button></article>`}
 function productGrid(l,mode){return `<div class="o-prods productgrid">${l.map(p=>productCard(p,mode)).join('')||'<p class="empty">No matching items available.</p>'}</div>`}
 function home(){const hero=LOOK.home.find(x=>x[0]==='hero'),rep=S.section==='repair'||LOOK.all;
