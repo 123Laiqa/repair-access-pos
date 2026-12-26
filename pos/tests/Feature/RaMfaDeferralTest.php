@@ -85,6 +85,7 @@ class RaMfaDeferralTest extends TestCase
     {
         $this->grant();
         $this->actingAs($this->owner)->withSession(['ra_mfa_later' => $this->owner->id]);
+        $this->get(route('ra.account.emails'))->assertOk()->assertSee('Set it up'); // the "not set up yet" line is a way in
         $this->post(route('ra.staff.create'), ['name' => 'New staff', 'email' => 'staff@example.test', 'role' => 'cashier'])
             ->assertRedirect(route('ra.mfa.setup'));
         $this->assertSame(0, DB::table('users')->where('email', 'staff@example.test')->count());
