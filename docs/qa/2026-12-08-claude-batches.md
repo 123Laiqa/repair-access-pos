@@ -1760,3 +1760,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - 4,476 lines loaded as suggested prices: 4,144 matched to the Super Admin catalogue, 332 not. No shop's own price changed (checked before and after).
 - The 24 December list is paused, not deleted, and a copy of both tables is kept on the server. Undo: `devicemarketundo` (not run).
 - Social media screens switched on for the test shop only (`RA_SOCIAL_SCREENS_SHOPS=24`). Undo: set it to 0.
+
+## 26 Dec 2026: Eva saves everyday records on a spoken yes; staff app build 26
+
+- `config/ra_eva_hands.php` `everyday`: repair bookings, customers, estimates, leads, due date, technician, device checks, clocking in, stock place. Anything not listed keeps the tap: payments, refunds, deleting, customer messages, repair status, stock counts, expenses. A booking with an email, status email or offers box ticked needs the tap too.
+- RaEva*/RaAgent* 47 tests OK. Browser with a pretend voice at 1440 and 390 px: all checks passed. Not tried on a real call.
+- Staff app build 26 accepted by Google Play as a draft in Internal testing. Not tried on a real phone.
+- Rollback: empty the `everyday` list, or revert the merge.

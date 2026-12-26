@@ -5,7 +5,7 @@ return [
     'shops' => (string) env('RA_EVA_HANDS_SHOPS', ''),
 
     // Saves that go ahead without a tap: checks, previews, unfinished sales, timers and marking things as read.
-    // Everything that is not listed here or under 'spoken' waits for the person's tap on Yes, including anything new.
+    // Everything that is not listed here or under 'spoken' or 'everyday' waits for the person's tap on Yes, including anything new.
     'routine' => [
         '/pos/eva/(alerts|reminders)', // the person's own reminders and alert switches
         '/pos/checkout/(amount-due|imei-check|drafts)',
@@ -25,6 +25,16 @@ return [
         '/pos/products(/[0-9]+)?', '/pos/catalog/products(/[0-9]+)?', '/pos/catalog-manager/(buy|sell)(/[0-9]+)?', '/pos/catalog-manager/accessories/manage(/[0-9]+)?',
         '/pos/app-management/spt/do/(product-edit|prices-set)/[^/]+',
     ],
+
+    // Everyday records: the same, her question and a spoken yes (owner, 26 Dec 2026). Still a tap: payments, refunds, deleting and messages to
+    // customers. A repair's status can email the customer, stock counts and expenses are money, so none of those are here. New addresses need the tap.
+    'everyday' => [
+        '/pos/repairs(/fast/new)?', '/pos/repairs/[0-9]+/technician', '/pos/repair-tools/[0-9]+/(details|due|pin)', '/pos/ticket-sections/[0-9]+/check',
+        '/pos/customers(/[0-9]+)?', '/pos/customer-devices', '/pos/estimates(/[0-9]+(/book)?)?', '/pos/leads(/[0-9]+(/notes)?)?',
+        '/pos/hours/clock', '/pos/stock-location', '/pos/purchase-orders/[0-9]+/expected-delivery',
+    ],
+    // Boxes that send the customer something, or say they agreed to it. With one of these ticked an everyday save needs the tap again.
+    'tells_customer' => ['booking_email_receipt', 'repair_status_consent', 'marketing_opt_in'],
 
     // Never pressed by Eva, even with a tap: sign-in, staff security, what the shop pays us, and keys to other services.
     'person_only' => [

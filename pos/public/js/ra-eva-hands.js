@@ -7,7 +7,7 @@ const norm = t => String(t || '').toLowerCase().replace(/&/g, 'and').replace(/['
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const SECRET = /pass(word|code|phrase)|secret|token|api.?key|otp|cvv|cvc|card.?num|security.?code|recovery|sort.?code|account.?num|\bpin\b|_pin\b|pin_/i;
 
-// o: csrf, labels (address), routine and handsOff and spoken (path patterns), el(), on: {show(bool), title(text), card(held), tell(text), link(label, url), step(text), did()}
+// o: csrf, labels (address), routine, handsOff, spoken and everyday (path patterns), tells (box names), el(), on: {show(bool), title(text), card(held), tell(text), link(label, url), step(text), did()}
 window.RaEvaHands = o => {
   const frame = o.frame, known = new Map(); let ready = null, name = '', held = null, marks = [], alive = false, eva = false, said = '', writes = [], moved = 0, agreed = '', pass = null, refused = null, flying = 0;
   const win = () => frame.contentWindow, doc = () => { try { return frame.contentDocument; } catch (e) { return null; } };
@@ -115,10 +115,16 @@ window.RaEvaHands = o => {
   }
 
   /* ---- Saving waits for a tap ---- */
-  function hold(url, method, what, go, no, form) {
+  // Does this save send the customer something, or say they agreed to it? What can't be read counts as yes, so it waits for the tap.
+  const on_ = v => !/^(0|false|off|no|null|undefined)?$/i.test(String(v ?? '').trim());
+  function tells(form, body) {
+    const names = o.tells || []; if (form) return [...form.elements].some(f => names.includes(f.name) && (!/radio|checkbox/.test(f.type) || f.checked) && on_(f.value));
+    try { const b = typeof body === 'string' && /^\s*\{/.test(body) ? Object.entries(JSON.parse(body)) : typeof body === 'string' ? [...new URLSearchParams(body)] : body && typeof body.entries === 'function' ? [...body.entries()] : null; return !b || b.some(([k, v]) => names.includes(k) && on_(v)); } catch (e) { return true; }
+  }
+  function hold(url, method, what, go, no, form, body) {
     if (match(o.handsOff, url)) { no(); said = 'off'; return; }
     if (match(o.routine, url)) { const p = go(); writes.push(Promise.resolve(p).then(x => { const ok = !x || x.ok !== false; ok && /\/(cell|price)$/.test(new URL(url, location.origin).pathname) && o.on.did(); return ok; })); return p; }
-    const path = new URL(url, location.origin).pathname, voice = match(o.spoken || [], url) && method !== 'DELETE', same = p => p && p.path === path && p.page === moved && performance.now() - p.at < 30000;
+    const path = new URL(url, location.origin).pathname, voice = method !== 'DELETE' && (match(o.spoken || [], url) || (match(o.everyday || [], url) && !tells(form, body))), same = p => p && p.path === path && p.page === moved && performance.now() - p.at < 30000;
     // A long job, such as going live, is sent in parts: one go-ahead covers them all, and so does one No.
     const run = () => { if (!voice) return go(); pass = {path, page: moved, at: performance.now()}; flying++; return Promise.resolve(go()).then(x => { if (x && x.ok && said === 'refused') said = ''; return x; }).finally(() => { flying--; if (pass) pass.at = performance.now(); }); };
     if (voice && same(pass)) return run();
@@ -138,9 +144,9 @@ window.RaEvaHands = o => {
     const F = w.fetch.bind(w), P = w.HTMLFormElement.prototype, S = P.submit, X = w.XMLHttpRequest.prototype, xo = X.open, xs = X.send, C = w.confirm.bind(w), A = w.alert.bind(w), O = w.open.bind(w);
     const safe = m => /^(GET|HEAD|OPTIONS)$/i.test(m || 'GET');
     w.fetch = (u, i) => { const m = (i && i.method) || (u && u.method) || 'GET', url = String((u && u.url) || u); if (!eva || safe(m)) return F(u, i);
-      return new w.Promise((yes, no) => hold(new URL(url, w.location.href).href, m.toUpperCase(), pressed, () => { const p = F(u, i); p.then(r => { if (!r.ok) said = 'refused'; yes(r); }, no); return p.catch(() => {}); }, () => no(new w.DOMException('Not saved', 'AbortError')))); };
+      return new w.Promise((yes, no) => hold(new URL(url, w.location.href).href, m.toUpperCase(), pressed, () => { const p = F(u, i); p.then(r => { if (!r.ok) said = 'refused'; yes(r); }, no); return p.catch(() => {}); }, () => no(new w.DOMException('Not saved', 'AbortError')), null, i && i.body)); };
     X.open = function (m, u, ...r) { this.raTo = [m, new URL(u, w.location.href).href]; return xo.call(this, m, u, ...r); };
-    X.send = function (b) { const [m, u] = this.raTo || ['GET', '']; if (!eva || safe(m)) return xs.call(this, b); hold(u, m.toUpperCase(), pressed, () => new Promise(r => { this.addEventListener('loadend', r); xs.call(this, b); }), () => this.dispatchEvent(new w.Event('abort'))); };
+    X.send = function (b) { const [m, u] = this.raTo || ['GET', '']; if (!eva || safe(m)) return xs.call(this, b); hold(u, m.toUpperCase(), pressed, () => new Promise(r => { this.addEventListener('loadend', r); xs.call(this, b); }), () => this.dispatchEvent(new w.Event('abort')), null, b); };
     w.navigator.sendBeacon = (u, b) => { w.fetch(u, {method: 'POST', body: b, keepalive: true}).catch(() => {}); return true; };
     const go = (f, by) => { const m = ((by && by.getAttribute('formmethod')) || f.method || 'get'), u = (by && by.hasAttribute('formaction') ? by.formAction : f.getAttribute('action') ? new URL(f.getAttribute('action'), w.location.href).href : w.location.href), v = f.elements._method; f.target = ''; by && by.removeAttribute('formtarget');
       const run = () => { if (by && by.name) { const h = d.createElement('input'); h.type = 'hidden'; h.name = by.name; h.value = by.value; f.append(h); } if (by && by.hasAttribute('formaction')) f.action = by.formAction; if (by && by.hasAttribute('formmethod')) f.method = m; S.call(f); };
@@ -171,7 +177,7 @@ window.RaEvaHands = o => {
     if (extra && extra.cells && moved === was) { said = ''; return {set: extra.set, saved: 'It already had that price. Say so in a word or two, then go straight on to the next one.', ...next()}; }
     if (extra) delete extra.cells; const s = said; said = '';
     if (s === 'held') return {waiting: 'Nothing is saved yet. A card is on their screen with Yes and No. Say in a few words what will happen and ask them to tap Yes. A spoken yes does not count. You will be told when they tap.'};
-    if (s === 'ask') return {waiting: 'Nothing is saved yet. Say in a few words what will be saved, with the price, and ask if you should go ahead. When they say yes, call go_ahead. They can also tap Yes on the card.'};
+    if (s === 'ask') return {waiting: 'Nothing is saved yet. Say in a few words what will be saved, with the price if there is one, and ask if you should go ahead. When they say yes, call go_ahead. They can also tap Yes on the card.'};
     if (s === 'busy') return {error: 'A card is already waiting for their tap. Ask them to answer that one first.'};
     if (s === 'off') return {error: 'This one is always pressed by the person themselves. The page is open: ask them to press the button.'};
     if (s === 'person') return {error: 'This step needs the person to do it on the screen. Ask them to press it.'};
@@ -238,7 +244,7 @@ window.RaEvaHands = o => {
       try { const r = await fetch(o.reminders, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, what: a.what || null, minutes: a.minutes || null, date: a.date || null, time: a.time || null, every: a.every || '', id: a.id || null})}), j = await r.json();
         if (r.ok && a.action === 'add') { o.on.step('Reminder: ' + a.what); o.on.did(); } return r.ok ? {result: j.message, reminders: (j.reminders || []).slice(0, 15).map(x => ({id: x.id, what: x.what, when: x.due ? 'Due now' : x.when, every: x.every || 'once'}))} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }
     },
-    // A spoken answer to a card. A yes counts for prices and products only; a no always counts.
+    // A spoken answer to a card. A yes counts for prices, products and everyday records only; a no always counts.
     async go_ahead(a) {
       const h = held; if (!h) return look({error: 'No card is waiting. Press the button first.'});
       if (!a.yes) { h.no(true); said = ''; return look({result: 'Nothing was saved. Ask what they would like to change.'}); }
