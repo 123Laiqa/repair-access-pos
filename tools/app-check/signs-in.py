@@ -42,9 +42,15 @@ def picture(name):
     open(f + '.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
     subprocess.run(['convert', f + '.png', '-resize', '330x', '-quality', '65', f + '.jpg'])
     print('PICTURE', name, base64.b64encode(open(f + '.jpg', 'rb').read()).decode(), flush=True)
+def open_address():
+    # A tap while the opening picture is still fading away is lost, so look whether it worked.
+    for i in range(4):
+        time.sleep(2); tap('different POS address', wait=5)
+        if find('https://pos', 6) is not None or len([n for n in nodes() if n.get('class') == 'android.widget.EditText']) == 3: return ok(f'other POS address opens (tap {i + 1})', True)
+    ok('other POS address opens', False)
 def sign_in(email):
     adb('shell', 'pm', 'clear', PKG); adb('shell', 'am', 'start', '-n', PKG + '/.MainActivity')
-    ok('sign-in screen', find('Welcome back', 60) is not None); tap('different POS address'); fill(0, POS); fill(1, email); fill(2, 'test-password-123456'); tap('^ ?Continue|Continue$')
+    ok('sign-in screen', find('Welcome back', 60) is not None); open_address(); fill(0, POS); fill(1, email); fill(2, 'test-password-123456'); tap('^ ?Continue|Continue$')
     ok('password accepted for ' + email, find('Enter your code') is not None)
     while time.time() % 30 > 18 or int(time.time()) // 30 == sign_in.used: time.sleep(1) # a code works once
     sign_in.used = int(time.time()) // 30; fill(0, code()); tap('^ ?Sign in *(Sign in)?$', last=True)
@@ -70,7 +76,7 @@ ok('a POS page opens inside the app', tap('^ ?Customers', wait=10) and find('Add
 adb('shell', 'input', 'keyevent', '4'); ok('and goes back', find('Ready to collect', 20) is not None)
 tap('^ ?Eva|Eva ?$', last=False); ok('Eva and the AI view open', find('Pick a job', 60) is not None); time.sleep(2); picture('shop-eva')
 ok('she can be called', tap('Call Eva', wait=15)); ok('the phone asks for the microphone', find('record audio', 20) is not None); picture('shop-mic')
-tap('While using the app|^ ?Allow', wait=8); time.sleep(6); ok('and the app stays open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-eva-call')
+tap('While using the app', wait=8); time.sleep(6); ok('and the app stays open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-eva-call')
 tap('Classic view'); ok('back to classic view', find('Ready to collect', 20) is not None)
 for tab in ['Repairs', 'Account', 'Stock']:
     if tap(rf'^ ?{tab} *({tab})?$', wait=6, last=True): time.sleep(3); ok(f'{tab}: still open', bool(adb('shell', 'pidof', PKG).strip())); picture('shop-' + tab.lower())
