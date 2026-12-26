@@ -49,7 +49,7 @@ return [
         'ra_stock_thresholds' => null, 'ra_stock_file_batches' => null, 'ra_bulk_stock_batches' => null, 'ra_damaged_stock' => null, 'ra_stock_draft_applications' => null,
         'ra_purchase_orders' => null, 'ra_purchase_order_lines' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_purchase_order_extras' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_purchase_order_dispatches' => null,
         'ra_goods_receipts' => null, 'ra_supplier_rmas' => null, 'ra_refurb_jobs' => null, 'ra_refurb_batches' => null, 'ra_refurb_parts' => ['ra_refurb_job_id', 'ra_refurb_jobs'], 'ra_refurb_batch_jobs' => ['ra_refurb_job_id', 'ra_refurb_jobs'],
-        'ra_multibuy_offers' => null, 'ra_till_suggestions' => null, 'ra_woocommerce_product_links' => null, 'ra_marketplace_listings' => null, 'ra_trade_notify_prices' => ['ra_product_id', 'ra_products'],
+        'ra_facebook_listings' => null, 'ra_multibuy_offers' => null, 'ra_till_suggestions' => null, 'ra_woocommerce_product_links' => null, 'ra_marketplace_listings' => null, 'ra_trade_notify_prices' => ['ra_product_id', 'ra_products'],
         // Prices
         'ra_repair_services' => null, 'ra_counter_repair_junk' => null, 'ra_device_sell_prices' => null, 'ra_sell_valuations' => null, 'ra_device_price_rules' => null, 'ra_device_price_runs' => null,
         'ra_price_list_items' => null, 'ra_price_list_breaks' => null, 'ra_price_changes' => null, 'ra_price_page_shops' => null, 'ra_price_draft_applications' => null,

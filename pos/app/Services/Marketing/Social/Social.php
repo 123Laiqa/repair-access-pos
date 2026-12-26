@@ -26,7 +26,7 @@ final class Social
     {
         if (!self::for($u)) return [];
         $line = fn ($key, $label, $icon, $route, $n) => ['key' => $key, 'label' => $label, 'icon' => $icon, 'url' => route($route, [], false), 'off' => false, 'n' => $n];
-        return [$line('week', 'Week plan', 'cal', 'ra.social.week', WeekPlan::waiting((int) $u->ra_shop_id)), $line('ideas', 'Post ideas', 'bulb', 'ra.social.ideas', 0),
+        return [...(FacebookSell::for($u) ? [$line('sell', 'Sell on Facebook', 'bag', 'ra.social.sell', 0)] : []), $line('week', 'Week plan', 'cal', 'ra.social.week', WeekPlan::waiting((int) $u->ra_shop_id)), $line('ideas', 'Post ideas', 'bulb', 'ra.social.ideas', 0),
             $line('buyers', 'Buyer messages', 'bag', 'ra.social.buyers', BuyerMessages::waiting($u))];
     }
 

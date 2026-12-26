@@ -6,6 +6,17 @@ use Illuminate\Support\Facades\Route;
 // Eva's social screens (approved 26 Dec 2026). Every address answers 404 for shops not in RA_SOCIAL_SCREENS_SHOPS.
 Route::middleware('auth')->controller(C::class)->group(function () {
     Route::prefix('/pos/marketing')->group(function () {
+        // Sell on Facebook (RA_FACEBOOK_SELL_SHOPS, off by default).
+        Route::controller(\App\Http\Controllers\RaFacebookSellController::class)->prefix('/sell')->name('ra.social.sell')->group(function () {
+            Route::get('/', 'index')->middleware('throttle:60,1,ra-soc');
+            Route::post('/', 'write')->middleware('throttle:30,1,ra-soc-save')->name('.write');
+            Route::post('/eva', 'eva')->middleware('throttle:30,1,ra-soc-eva')->name('.eva');
+            Route::get('/{id}', 'show')->whereNumber('id')->middleware('throttle:120,1,ra-soc')->name('.one');
+            Route::post('/{id}', 'save')->whereNumber('id')->middleware('throttle:60,1,ra-soc-save')->name('.save');
+            Route::post('/{id}/photos', 'addPhotos')->whereNumber('id')->middleware('throttle:20,1,ra-soc-photo')->name('.photos');
+            Route::get('/{id}/photos/{photo}', 'photo')->whereNumber(['id', 'photo'])->middleware('throttle:240,1,ra-soc-pic')->name('.photo');
+            Route::post('/{id}/photos/{photo}/off', 'dropPhoto')->whereNumber(['id', 'photo'])->middleware('throttle:60,1,ra-soc-save')->name('.photo.drop');
+        });
         Route::get('/week', 'week')->middleware('throttle:60,1,ra-soc')->name('ra.social.week');
         Route::post('/week/add', 'weekAdd')->middleware('throttle:30,1,ra-soc-save')->name('ra.social.week.add');
         Route::post('/week/{id}', 'weekDo')->whereNumber('id')->middleware('throttle:60,1,ra-soc-save')->name('ra.social.week.do');
