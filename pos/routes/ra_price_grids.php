@@ -30,6 +30,23 @@ Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices/manage')->wher
     Route::post('/{kind}/{id}/picture', 'picture')->whereNumber('id')->name('ra.prices.manage.picture');
     Route::post('/models/{id}/year', 'year')->whereNumber('id')->name('ra.prices.manage.year');
 });
+Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/stock/list')->controller(\App\Http\Controllers\RaPriceStockController::class)->group(function () {
+    Route::get('/{tab?}', 'page')->whereIn('tab', ['devices', 'accessories'])->name('ra.price-stock');
+    Route::post('/devices', 'add')->name('ra.price-stock.add');
+    Route::post('/devices/units', 'units')->name('ra.price-stock.units');
+    Route::post('/accessories/{id}', 'count')->whereNumber('id')->name('ra.price-stock.count');
+});
+Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices/accessories')->controller(\App\Http\Controllers\RaPriceAccessoriesController::class)->group(function () {
+    Route::get('/', 'page')->name('ra.prices.accessories');
+    Route::post('/cell', 'cell')->name('ra.prices.accessories.cell');
+    Route::post('/start', 'start')->name('ra.prices.accessories.start');
+    Route::post('/categories', 'category')->name('ra.prices.accessories.category');
+    Route::post('/categories/{id}/up', 'up')->whereNumber('id')->name('ra.prices.accessories.up');
+    Route::post('/item/{id}', 'item')->whereNumber('id')->name('ra.prices.accessories.item');
+    Route::get('/check', 'check')->name('ra.prices.accessories.check');
+    Route::post('/live', 'live')->name('ra.prices.accessories.live');
+    Route::post('/undo', 'undo')->name('ra.prices.accessories.undo');
+});
 Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices')->where(['tab' => 'repairs|buy|sell'])->controller(\App\Http\Controllers\RaPricePageController::class)->group(function () {
     Route::get('/{tab?}', 'page')->name('ra.prices');
     Route::post('/{tab}/cell', 'cell')->name('ra.prices.cell');

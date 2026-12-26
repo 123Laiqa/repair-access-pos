@@ -1582,3 +1582,24 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - Migration (additive): `2026_12_26_060000_add_order_and_pictures_to_catalogue`. Same switch as part 1; shops not on the page keep their old order and website.
 - Evidence: `RaPriceModelsTest` (5 tests, 60 checks, SQLite and MariaDB): order, late additions, hide and show with prices kept, our catalogue, pictures, other shop, roles. Browser at 1440 and 390, including dragging and the made-up shop's website.
 - Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. The columns can stay.
+- 26 Dec: part 2 released (6848d960), on for ZZ Test Shop Claude only.
+
+### One price page, part 3: Accessories (26 Dec 2026)
+- `/pos/prices/accessories`: the shop's own categories, each going with phone models (table of models), a plug (table of plugs) or any phone (plain list). "Edit categories" renames, adds, orders and removes; a subcategory with items in it cannot be removed.
+- A price belongs to an item, so one case that fits two models has one price in both boxes. A price typed in an empty box makes one item when Accessories goes live. Quote, hide, the check and "Put Accessories live" work as on the other tabs (built this way as a suggestion; the owner has not decided on it separately).
+- "Use these categories" sorts existing accessories by name and links cases to the models they name. No price changes. Accessories without a category were never on the website; the page now lists them. Published ones appear on the website once they have a category.
+- Website: the shop's names and order, category tiles, "Your phone" and "Type" filters. A case with no model no longer claims to fit every phone. Quote-only accessories show without a price. The V3 design and accessories-only themes keep their own menus.
+- Suggested prices are not on this tab yet: there is no price data for accessories.
+- Migration (additive): `2026_12_26_080000_add_accessory_category_setup`. Same switch as part 1.
+- Evidence: `RaPriceAccessoriesTest` (5 tests, SQLite and MariaDB): sorting, one price in two boxes, drafts, repeat, quote, hidden, website, renames, other shop, roles. Browser at 1440 and 390 and the made-up shop's website.
+- Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. The columns can stay.
+
+### One price page, part 4: Stock (26 Dec 2026)
+- `/pos/stock/list/{devices|accessories}`: the live prices, read only, with the count for one branch. "Add IMEI" takes several numbers with an optional colour; accessories have − number + and save by themselves. Linked from Inventory, the Stock section, page search, the Prices page and "Add stock" on the go-live check.
+- Every change is an ordinary stock movement (`RaStockCount::adjust`): + is "purchase", a typed number or − is "correction". An accessory is saved against the number the person saw, so a sale in between or a repeated save is refused, not overwritten. Stock held for online orders cannot be taken.
+- IMEIs: check digit for phones; a serial number is accepted for other devices; a repeat, or one already in the shop, adds nothing at all. If the shop's IMEI checks are on and free, a phone reported stolen or on finance needs a second tap. A check that costs money is never started here.
+- A new colour gets its own line with the same price and website setting. Items counted without IMEIs start tracking them only when their count is 0.
+- Prices page: a model without any price is grey with a crossed eye, and "Type your own prices. Each model shows on your website once it has one."
+- No migration. Same switch as part 1, and only with "Stock and inventory" on. Owners and managers, own branches.
+- Evidence: `RaPriceStockTest` (5 tests, 79 checks, SQLite and MariaDB): colours, website, repeats, stolen phone, sale in between, other shop, branches, roles. Browser at 1440 and 390.
+- Rollback: `RA_PRICE_PAGE_SHOPS=0`; revert the commit. Stock added stays as ordinary stock.

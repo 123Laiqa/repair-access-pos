@@ -93,6 +93,7 @@ class RaPricePageController extends Controller
 
     private function accessories(Request $r): ?string
     {
+        if (\App\Services\Prices\RaPriceAccessories::on((int) $r->user()->ra_shop_id)) return route('ra.prices.accessories', array_filter(['brand' => (int) $r->input('brand')]));
         if (\App\Services\AccessoryPrices\RaAccessoryPriceSheet::on((int) $r->user()->ra_shop_id)) return route('ra.grid.accessories');
         return Route::has('ra.accessory.manage') ? route('ra.accessory.manage') : null;
     }
@@ -163,7 +164,7 @@ class RaPricePageController extends Controller
     {
         $shop = $this->shop($r);
         return view('ra.prices.live', ['tab' => $tab, 'title' => Page::TABS[$tab], 'x' => Page::check($shop, $tab), 'shopName' => DB::table('ra_shops')->where('id', $shop)->value('name'),
-            'stock' => Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory')]);
+            'stock' => RaPriceStockController::on($r->user()) ? route('ra.price-stock', ['tab' => 'devices']) : (Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory'))]);
     }
 
     public function live(Request $r, string $tab)

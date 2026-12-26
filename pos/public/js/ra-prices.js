@@ -26,12 +26,16 @@
   const thing = repairs ? 'repair' : buy ? 'grade' : 'condition', addCol = (text) => (repairs || boot.owner) && !D.q ? `<button type="button" class="${text ? 'pp-text' : 'pp-plus'}" data-act="column" aria-label="Add a ${thing}">${I.plus}${text ? `Add a ${thing}` : ''}</button>` : '';
   const addRow = () => D.q ? '' : `<button type="button" class="pp-text" data-act="row"><span class="pp-plus" style="width:28px;height:28px">${I.plus}</span>Add row</button>`;
   const link = m => D.model ? esc(m.n) : `<a href="${esc(boot.base)}?model=${m.id}">${esc(m.n)}</a>`;
+  // A model without any price is grey with a crossed eye: customers do not see it yet.
+  const nm = m => `<span class="pp-nm" data-m="${m.id}">${esc(m.n)} <i title="Not on your website yet">${I.eye}</i></span>`;
+  const bare = m => !m.rows.some(r => Object.values(r.cells).some(x => x.p || x.q));
+  const owners = () => { document.querySelectorAll('.pp-nm').forEach(s => { const m = D.rows.find(x => x.id === +s.dataset.m), b = bare(m); s.classList.toggle('no', b); s.querySelector('i').hidden = !b; }); if ($('ppOwn')) $('ppOwn').hidden = !D.rows.length || !D.rows.some(bare); };
   const nothing = () => `<p style="padding:30px 24px;margin:0" class="pp-none">${D.empty ? 'Every price here is filled in.' : D.q ? `No model called “${esc(D.q)}”.` : 'No models here yet.'} ${D.empty || D.q ? '' : '<button type="button" class="pp-text" data-act="model">Add a model</button>'}</p>`;
 
   function table() {
-    if (small.matches) return D.rows.map(m => m.rows.map(r => `<h2>${esc(m.n)}${r.g ? ', ' + esc(r.gl) : ''}</h2>` + D.columns.map(c => `<div class="r"><span>${esc(c.l)} ${pen(c.k)}</span>${box(m.id, r.g, c.k)}</div>`).join('')).join('')).join('') + `<div class="pp-foot">${addCol(true)}${addRow()}</div>`;
+    if (small.matches) return D.rows.map(m => m.rows.map(r => `<h2>${nm(m)}${r.g ? ', ' + esc(r.gl) : ''}</h2>` + D.columns.map(c => `<div class="r"><span>${esc(c.l)} ${pen(c.k)}</span>${box(m.id, r.g, c.k)}</div>`).join('')).join('')).join('') + `<div class="pp-foot">${addCol(true)}${addRow()}</div>`;
     const head = `<tr><th scope="col">Model</th>${repairs ? '' : '<th scope="col">Memory</th>'}${D.columns.map(c => `<th scope="col" class="w" data-col="${esc(c.k)}"><span>${esc(c.l)}</span>${pen(c.k)}</th>`).join('')}<th scope="col" id="ppNew">${addCol(false)}</th></tr>`;
-    return `<div class="pp-roll"><table class="pp-t"><thead>${head}</thead><tbody>` + D.rows.map(m => m.rows.map((r, i) => `<tr class="${i ? '' : 'go'}"><th scope="row" class="${i ? 'dim' : ''}">${esc(m.n)}</th>${repairs ? '' : `<td>${esc(r.gl)}</td>`}${D.columns.map(c => `<td>${box(m.id, r.g, c.k)}</td>`).join('')}<td></td></tr>`).join('')).join('') + `</tbody></table></div><div class="pp-foot">${addRow()}</div>`;
+    return `<div class="pp-roll"><table class="pp-t"><thead>${head}</thead><tbody>` + D.rows.map(m => m.rows.map((r, i) => `<tr class="${i ? '' : 'go'}"><th scope="row" class="${i ? 'dim' : ''}">${i ? esc(m.n) : nm(m)}</th>${repairs ? '' : `<td>${esc(r.gl)}</td>`}${D.columns.map(c => `<td>${box(m.id, r.g, c.k)}</td>`).join('')}<td></td></tr>`).join('')).join('') + `</tbody></table></div><div class="pp-foot">${addRow()}</div>`;
   }
 
   const levels = ['Low', 'Medium', 'High'];
@@ -71,6 +75,7 @@
     pill();
   }
   function pill() {
+    owners();
     const some = waiting > 0; $('ppPill').hidden = !some && !(D.fresh && D.rows.some(m => m.rows.some(r => Object.values(r.cells).some(x => x.new))));
     $('ppPill').firstElementChild.textContent = some ? waiting + (waiting === 1 ? ' price changed' : ' prices changed') : 'Not on your website yet';
   }
