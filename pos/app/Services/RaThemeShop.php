@@ -40,7 +40,7 @@ final class RaThemeShop
     }
 
     /** Every theme slug with its catalogue settings and the version the gallery shows. */
-    public static function catalogue(bool $listedOnly = true): array
+    public static function catalogue(bool $listedOnly = true, ?int $shop = null): array
     {
         $rows = DB::table('ra_theme_catalogue')->get()->keyBy('slug');
         $claims = self::activeClaims(DB::table('ra_theme_claims as c'), 'c.')->join('ra_shops as s', 's.id', '=', 'c.ra_shop_id')
@@ -55,14 +55,15 @@ final class RaThemeShop
             if (!$shown) foreach ($versions as $v) if ($v['status'] === 'ready') { $shown = $v; break; }
             $shown ??= $versions[0];
             $listed = $row ? (bool) $row->listed : true;
-            if ($listedOnly && !$listed) continue;
+            if ($listedOnly && (!$listed || !RaStorefrontThemes::allowed($shown, $shop))) continue;
             $filters = $row && $row->filters !== null ? array_values(array_intersect(json_decode($row->filters, true) ?: [], array_keys(self::FILTERS)))
                 : ($shown['filters'] ?: self::DEFAULT_FILTERS[$shown['category']]);
             $claim = $claims->get($slug);
             $out[$slug] = $shown + ['filter_keys' => $filters, 'listed' => $listed, 'pinned' => $row?->pinned_version,
                 'versions' => array_column($versions, 'version'), 'claim' => $claim];
         }
-        uasort($out, fn ($a, $b) => [$a['category'], $a['name']] <=> [$b['category'], $b['name']]);
+        // The design made for this shop comes first.
+        uasort($out, fn ($a, $b) => [empty($a['only_shops']), $a['category'], $a['name'], $a['slug']] <=> [empty($b['only_shops']), $b['category'], $b['name'], $b['slug']]);
         return $out;
     }
 
@@ -202,7 +203,7 @@ final class RaThemeShop
      */
     public function useTheme(int $shop, int $actor, array $t): array
     {
-        if ($t['status'] !== 'ready' || !RaStorefrontThemes::template($t)) throw ValidationException::withMessages(['theme' => 'That theme is not available yet.']);
+        if ($t['status'] !== 'ready' || !RaStorefrontThemes::allowed($t, $shop) || !RaStorefrontThemes::template($t)) throw ValidationException::withMessages(['theme' => 'That theme is not available yet.']);
         $own = self::claimOf($shop);
         if ($own && $own->theme_slug !== $t['slug']) {
             throw ValidationException::withMessages(['theme' => 'Your shop already has its own design. Changing to another design is not available yet.']);

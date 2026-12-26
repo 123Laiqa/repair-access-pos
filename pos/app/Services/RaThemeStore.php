@@ -193,7 +193,7 @@ final class RaThemeStore
      */
     public static function checkout(int $shop, int $actor, array $t): array
     {
-        if ($t['status'] !== 'ready' || !RaStorefrontThemes::template($t)) self::fail('That theme is not available yet.');
+        if ($t['status'] !== 'ready' || !RaStorefrontThemes::allowed($t, $shop) || !RaStorefrontThemes::template($t)) self::fail('That theme is not available yet.');
         self::expireHolds();
         $open = DB::table('ra_theme_orders')->where('ra_shop_id', $shop)->where('theme_slug', $t['slug'])->where('status', 'pending')->first();
         if ($open) return ['order' => $open, 'url' => $open->checkout_url ?? null];

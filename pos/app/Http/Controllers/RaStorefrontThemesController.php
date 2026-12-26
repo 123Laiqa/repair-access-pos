@@ -37,7 +37,7 @@ final class RaStorefrontThemesController extends Controller
     private function theme(string $slug, string $version, bool $ready = true): array
     {
         $t = RaStorefrontThemes::find($slug, $version);
-        abort_unless($t && (!$ready || RaStorefrontThemes::template($t) !== null), 404, 'That theme is not available yet.');
+        abort_unless($t && RaStorefrontThemes::allowed($t, (int) request()->user()?->ra_shop_id) && (!$ready || RaStorefrontThemes::template($t) !== null), 404, 'That theme is not available yet.');
         return $t;
     }
 
@@ -45,7 +45,7 @@ final class RaStorefrontThemesController extends Controller
     public static function shopData(Request $r, int $shop): array
     {
         $filter = array_key_exists((string) $r->query('filter'), RaThemeShop::FILTERS) ? (string) $r->query('filter') : null;
-        return ['cards' => array_values(RaThemeShop::catalogue()), 'filter' => $filter, 'filters' => RaThemeShop::FILTERS,
+        return ['cards' => array_values(RaThemeShop::catalogue(true, $shop)), 'filter' => $filter, 'filters' => RaThemeShop::FILTERS,
             'branding' => RaThemeShop::branding($shop), 'fonts' => \App\Services\RaAppearance::FONTS, 'claim' => RaThemeShop::claimOf($shop), 'shop' => $shop,
             'choice' => RaStorefrontThemes::choice($shop), 'publishEnabled' => RaStorefrontThemes::publishEnabled(),
             'store' => RaThemeStore::enabled(), 'prices' => RaThemeStore::enabled() ? RaThemeStore::prices() : [],
@@ -61,7 +61,7 @@ final class RaStorefrontThemesController extends Controller
             return view('ra.website.theme-shop', self::shopData($r, (int) $u->ra_shop_id));
         }
         $tab = $r->query('tab') === 'trade' ? 'trade' : 'retail';
-        $all = RaStorefrontThemes::gallery();
+        $all = array_values(array_filter(RaStorefrontThemes::gallery(), fn ($t) => RaStorefrontThemes::allowed($t, (int) $u->ra_shop_id)));
         return view('ra.website.themes', [
             'tab' => $tab, 'themes' => array_values(array_filter($all, fn ($t) => $t['category'] === $tab)),
             'counts' => array_count_values(array_column($all, 'category')), 'choice' => RaStorefrontThemes::choice((int) $u->ra_shop_id),
@@ -219,7 +219,7 @@ final class RaStorefrontThemesController extends Controller
         $this->owner($r);
         $this->shopTheme();
         $t = RaStorefrontThemes::find($slug, $version);
-        abort_unless($t, 404);
+        abort_unless($t && RaStorefrontThemes::allowed($t, (int) $r->user()->ra_shop_id), 404);
         $img = $r->query('view') === 'mobile' ? $t['thumbnail_mobile'] : $t['thumbnail'];
         if ($img && is_file($t['dir'].'/'.$img)) {
             return response()->file($t['dir'].'/'.$img, ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);

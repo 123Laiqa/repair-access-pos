@@ -1,0 +1,32 @@
+{
+  "slug": "own-mint-night",
+  "name": "Your website look",
+  "description": "Made to match your current website: the same order, colours and lettering, with your own prices, stock and online booking.",
+  "category": "retail",
+  "version": "1.0.0",
+  "contract": "ra-storefront-v1",
+  "template": "core:dedicated-shop",
+  "skin": "skin.css",
+  "look": "look.js",
+  "feature": "own_look",
+  "only_shops": [
+    39
+  ],
+  "status": "ready",
+  "source": "Matched to the shop's own website (owner request 26 Dec 2026)",
+  "filters": [
+    "retail_repair",
+    "retail_website"
+  ],
+  "fonts": [
+    "manrope",
+    "outfit"
+  ],
+  "branding": {
+    "primary": "--green",
+    "dark": "--accent",
+    "tint": "--soft"
+  },
+  "thumbnail": "thumb-desktop.jpg",
+  "thumbnail_mobile": "thumb-mobile.jpg"
+}

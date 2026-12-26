@@ -11,6 +11,8 @@
 <div class="ts-body">
 <h2>{{ $t['name'] }} <span class="pill">{{ $t['version'] }}</span>
 @if($active)<span class="pill approved">Yours · on your site</span>@elseif($mine)<span class="pill approved">Yours</span>@elseif($held && !$sold)<span class="pill pending">In your checkout</span>@elseif($held)<span class="pill pending">Reserved</span>@elseif($sold)<span class="pill rejected">Sold</span>@elseif($t['status'] !== 'ready')<span class="pill pending">Coming soon</span>@else<span class="pill approved">Available</span>@endif</h2>
+@if(!empty($t['only_shops']))<p class="tiny"><b>Made for your shop. Other shops can’t see it.</b></p>
+@endif
 <div class="ts-tags">@foreach($t['filter_keys'] as $k)<span>{{ $filters[$k] }}</span>@endforeach</div>
 <p class="tiny">{{ $t['description'] }}</p>
 @if($store)<p class="tiny ts-price"><b>@if($mine)Bought: switching to it is free
@@ -29,7 +31,8 @@
 @endif
 @endif
 <a class="btn small {{ $pick ? 'light' : '' }}" href="{{ route('ra.website.themes.preview', [$t['slug'], $t['version']]) }}" target="_blank" rel="noopener">Preview with my shop ↗</a>
-<a class="btn small light" href="{{ \App\Services\RaThemeShop::demoUrl($t) }}" target="_blank" rel="noopener">Live demo ↗</a>
+@if(empty($t['only_shops']))<a class="btn small light" href="{{ \App\Services\RaThemeShop::demoUrl($t) }}" target="_blank" rel="noopener">Live demo ↗</a>
+@endif
 @if(!$pick && !$sold && ($store || !$claim || $mine) && !($store && !$mine && $pr['tier'] === 'premium' && !$pr['price']))<a class="btn small light" href="{{ route('ra.website.themes.use', [$t['slug'], $t['version']]) }}">{{ $active || ($mine && !$store) ? 'Update my site' : ($mine ? 'Switch back to this design' : 'Use this theme') }}</a>
 @endif
 </div>
