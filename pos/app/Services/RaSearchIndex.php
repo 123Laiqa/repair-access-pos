@@ -348,6 +348,7 @@ final class RaSearchIndex
             'ra.website.sections' => RaWebsiteSections::enabled(),
             'ra.spt.website' => Spt\RaSptDashboard::enabled() && $spt(),
             'ra.layouts' => RaShopLayouts::canChoose($u),
+            'ra.shutdown' => RaShutdown::for($u),
             'ra.appearance.index' => RaAppearance::enabled() && RaAppearance::shopInPilot((int) $u->ra_shop_id) && RaAppearance::eligible($u),
             'ra.notifications.settings' => RaNotificationPanel::available($u),
             'ra.sounds.mine', 'ra.sounds.shop' => \App\Support\RaSoundAlerts::available($u),
