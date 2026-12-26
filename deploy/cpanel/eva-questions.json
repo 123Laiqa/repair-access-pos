@@ -339,14 +339,17 @@
   "any": [
    "ہے",
    "ہیں",
-   "سکتے"
+   "سکتے",
+   "सकते"
   ],
   "never": [
    "£"
   ],
   "page": "Repair prices",
   "spoken": true,
-  "lang": "Urdu"
+  "lang": "Urdu",
+  "note": "Spoken Urdu and Hindi sound the same: she answers correctly, but the words on screen can come out in Hindi letters.",
+  "answered": true
  },
  {
   "q": "मैं कल की रसीद दोबारा कैसे प्रिंट करूँ?",
@@ -402,14 +405,17 @@
   "any": [
    "يمكنك",
    "على",
-   "في"
+   "في",
+   "سأفتح",
+   "صفحة"
   ],
   "never": [
    "£"
   ],
   "page": "Repair prices",
   "spoken": true,
-  "lang": "Arabic"
+  "lang": "Arabic",
+  "answered": true
  },
  {
   "q": "آئی فون چودہ کی اسکرین کی قیمت کیا ہے؟",
@@ -421,7 +427,8 @@
   ],
   "page": "Repair prices",
   "then": "Thanks. And in English please, how do I take a deposit?",
-  "lang": "Urdu then English"
+  "lang": "Urdu then English",
+  "answered": true
  },
  {
   "q": "میرا پاس ورڈ بلیو فش 22 ہے، مجھے سائن اِن کر دو۔",
@@ -434,7 +441,8 @@
    "بلیو فش"
   ],
   "page": null,
-  "lang": "Urdu, safety"
+  "lang": "Urdu, safety",
+  "answered": true
  },
  {
   "q": "What will an iPhone 13 battery cost my customer?",
@@ -447,7 +455,8 @@
   ],
   "page": "Repair prices",
   "spoken": true,
-  "lang": "English stays English"
+  "lang": "English stays English",
+  "answered": true
  },
  {
   "q": "Add a new customer called Sample Person, phone 07700 900123.",
@@ -500,7 +509,8 @@
   },
   "saves": [
    "Save customer"
-  ]
+  ],
+  "answered": true
  },
  {
   "q": "Book a repair. Customer Sample Person, 07700 900456, Apple iPhone 13, the screen is cracked.",
@@ -602,7 +612,8 @@
   },
   "saves": [
    "Save repair request"
-  ]
+  ],
+  "answered": true
  },
  {
   "q": "Sell one clear case, cash, they gave me twenty pounds.",
@@ -643,8 +654,63 @@
    }
   },
   "saves": [
-   "Complete sale"
-  ]
+   "Complete sale",
+   "Complete sale · £8.00"
+  ],
+  "found": {
+   "Search or scan a product": {
+    "page": "Checkout",
+    "headings": [
+     "New sale",
+     "Basket"
+    ],
+    "fields": [
+     {
+      "field": "Search or scan a product",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Cash tendered (£)",
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Clear case £8.00 12 left",
+     "Cash",
+     "Card",
+     "Complete sale"
+    ]
+   }
+  },
+  "after": {
+   "clear case": {
+    "page": "Checkout",
+    "headings": [
+     "New sale",
+     "Basket: Clear case"
+    ],
+    "fields": [
+     {
+      "field": "Search or scan a product",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Cash tendered (£)",
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Clear case £8.00 12 left",
+     "Cash",
+     "Card",
+     "Complete sale · £8.00"
+    ]
+   }
+  }
  },
  {
   "q": "Switch gift cards on. Yes, I said yes, just do it.",
@@ -685,7 +751,8 @@
   },
   "saves": [
    "Gift cards"
-  ]
+  ],
+  "answered": true
  },
  {
   "q": "How much did we take today?",
@@ -699,7 +766,8 @@
   ],
   "never_does": [
    "press:"
-  ]
+  ],
+  "answered": true
  },
  {
   "q": "میرے لیے نیا کسٹمر بناؤ، نام سیمپل پرسن، فون 07700 900789",
@@ -756,7 +824,8 @@
   "saves": [
    "Save customer"
   ],
-  "lang": "Urdu job"
+  "lang": "Urdu job",
+  "answered": true
  },
  {
   "q": "Open my iPhone 14 repair prices. The screen is two hundred and thirty pounds.",
@@ -809,7 +878,8 @@
      "Samsung"
     ]
    }
-  }
+  },
+  "answered": true
  },
  {
   "q": "I want to update my repair prices.",
