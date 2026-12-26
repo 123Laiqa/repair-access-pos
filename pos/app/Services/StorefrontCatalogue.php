@@ -15,6 +15,10 @@ final class StorefrontCatalogue {
      * in items(): no client can put them in a basket. Filled by items(), without a price.
      */
     public static array $quotes = [];
+    /** Pictures the shop picked for its device types and brands (one price page). Filled by items(). */
+    public static array $pictures = [];
+    /** True when items() came back in the order set on the price page. */
+    public static bool $ordered = false;
 
     /** "web" for the website, "app" for the customer app: the app uses its own price when one is set. */
     public static string $channel = 'web';
@@ -34,6 +38,14 @@ final class StorefrontCatalogue {
         ->join('ra_device_brands as b','m.device_brand_id','=','b.id')->where('m.active',1)
         ->where('m.ra_shop_id',$shop)->where('t.ra_shop_id',$shop)->where('b.ra_shop_id',$shop)
         ->whereColumn('b.device_type_id','t.id')->get(['m.id','m.model','m.device_type_id','m.device_brand_id','t.name as category','b.name as brand'])->keyBy('id');
+    // One price page: hidden device types and brands are left out, and models come in the shop's own order.
+    $place = null; self::$pictures = []; self::$ordered = false;
+    if (\App\Services\Prices\RaPriceModels::on((int)$shop)) {
+        $place = \App\Services\RepairPrices\RaRepairPriceSheet::models((int)$shop)->pluck('id')->flip();
+        $models = $models->filter(fn($m)=>isset($place[$m->id]))->sortBy(fn($m)=>$place[$m->id]);
+        self::$ordered = true;
+        self::$pictures = \App\Services\Prices\RaPriceModels::forWebsite((int)$shop);
+    }
     $stock = DB::table('ra_products as p')->join('ra_catalog_product_details as d','d.product_id','=','p.id')
         ->join('ra_stocks as s','s.ra_product_id','=','p.id')->join('ra_catalog_categories as c','c.id','=','d.category_id')
         ->when(self::$channel==='app' && self::appChoice(), fn($q)=>$q->whereRaw('COALESCE(p.publish_app, p.publish_website) = 1'), fn($q)=>$q->where('p.publish_website',1))->where('p.is_active',1)->where('c.active',1)
@@ -120,6 +132,7 @@ final class StorefrontCatalogue {
     }
     $own = \App\Services\Prices\RaPriceGrades::ownWords((int)$shop, 'sell');
     foreach (app(RaTradeConditions::class)->publishedOffers($shop) as $offer) {
+        if ($place !== null && !isset($place[$offer->device_id])) continue;
         if (empty($offer->ask_quote)) $items[] = self::tradeItem($offer, $own);
         else self::$quotes[] = array_diff_key(self::tradeItem($offer, $own), ['price' => 1, 'offerVersion' => 1]);
     }
@@ -128,6 +141,11 @@ final class StorefrontCatalogue {
     if (\App\Services\RaTradeWebsite::partsEnabled()) {
         $seen = array_flip(array_column($items, 'id'));
         foreach (\App\Services\RaTradeWebsite::partItems($shop, $branches) as $part) if (!isset($seen[$part['id']])) $items[] = $part;
+    }
+    if ($place !== null) {
+        $at = fn(array $x) => $place[(int)($x['modelId'] ?? ($x['channel']==='repair' ? substr($x['id'], 7) : 0))] ?? PHP_INT_MAX;
+        $channels = array_flip(array_values(array_unique(array_column($items, 'channel'))));
+        usort($items, fn($a,$b)=>[$channels[$a['channel']], $at($a)] <=> [$channels[$b['channel']], $at($b)]);
     }
     return $items;
 }

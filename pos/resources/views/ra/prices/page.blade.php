@@ -22,7 +22,7 @@
 @if($tab === 'repairs')<p class="pp-note pp-m">Buy: customers buy from you. Sell: customers sell to you.</p>@endif
 <div class="pp-bar">
 <select id="ppType" aria-label="Device type"></select><select id="ppBrand" aria-label="Brand"></select><select id="ppModel" aria-label="Model"></select>
-@if($manage)<a class="pp-man pp-d" href="{{ route('ra.catalog2.library', ['section' => 'models', 'type' => $data['type'], 'brand' => $data['brand']]) }}"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01"/></svg>Manage models</a>@endif
+@if($manage)<a class="pp-man pp-d" href="{{ \App\Services\Prices\RaPriceModels::ready() ? route('ra.prices.manage', array_filter(['kind' => 'models', 'tab' => $tab, 'type' => $data['type'], 'brand' => $data['brand']])) : route('ra.catalog2.library', ['section' => 'models', 'type' => $data['type'], 'brand' => $data['brand']]) }}"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01"/></svg>Manage models</a>@endif
 <div class="pp-end">
 @if($tab !== 'repairs' && $owner)<button type="button" class="pp-text" id="ppEdit"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 3 10.7 10.8 3l2.2 2.2L5.300 13Z"/></svg>{{ $tab === 'buy' ? 'Edit grades' : 'Edit conditions' }}</button>@endif
 <nav class="pp-seg" aria-label="View">
@@ -39,7 +39,7 @@
 <dialog id="ppDlg" aria-label="Prices"></dialog>
 <noscript><p class="pp-hint">This page needs JavaScript to show your prices.</p></noscript>
 </div>
-@php $boot = ['data' => $data, 'owner' => $owner, 'csrf' => csrf_token(), 'base' => route('ra.prices', ['tab' => $tab]), 'post' => url('/pos/prices/'.$tab), 'addModel' => route('ra.catalog2.model.save')]; @endphp
+@php $boot = ['data' => $data, 'owner' => $owner, 'csrf' => csrf_token(), 'base' => route('ra.prices', ['tab' => $tab]), 'post' => url('/pos/prices/'.$tab), 'addModel' => route('ra.catalog2.model.save'), 'manage' => \App\Services\Prices\RaPriceModels::ready() ? url('/pos/prices/manage') : '']; @endphp
 <script type="application/json" id="ppData">{!! json_encode($boot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR) !!}</script>
 <script src="{{ asset('js/ra-prices.js') }}?v={{ @filemtime(public_path('js/ra-prices.js')) }}" defer></script>
 @endsection

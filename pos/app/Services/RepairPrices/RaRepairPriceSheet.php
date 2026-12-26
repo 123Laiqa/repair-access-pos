@@ -57,7 +57,7 @@ final class RaRepairPriceSheet
     }
 
     /** Bigger first: newest number, then Pro Max, Ultra, Pro, Plus, and the plain one. */
-    private static function rank(string $brand, string $model): array
+    public static function rank(string $brand, string $model): array
     {
         $m = mb_strtolower($model);
         $line = 0;
@@ -78,9 +78,9 @@ final class RaRepairPriceSheet
     {
         $order = array_flip((array) config('ra_repair_prices.brands'));
         $rank = fn ($b) => $order[$b] ?? 50 + \App\Support\RaBrandOrder::rank($b); // iPhone has its own place at the top; other Apple devices follow the main brands
-        return DB::table('ra_catalog_devices as m')->join('ra_device_brands as b', fn ($j) => $j->on('b.id', '=', 'm.device_brand_id')->on('b.ra_shop_id', '=', 'm.ra_shop_id'))
+        return \App\Services\Prices\RaPriceModels::arrange($shop, DB::table('ra_catalog_devices as m')->join('ra_device_brands as b', fn ($j) => $j->on('b.id', '=', 'm.device_brand_id')->on('b.ra_shop_id', '=', 'm.ra_shop_id'))
             ->join('ra_device_types as t', fn ($j) => $j->on('t.id', '=', 'm.device_type_id')->on('t.ra_shop_id', '=', 'm.ra_shop_id'))
-            ->where('m.ra_shop_id', $shop)->where('m.active', true)->get(['m.id', 'm.model', 'b.name as maker', 't.name as type', 't.name as type_name', 't.id as type_id', 'b.id as brand_id'])
+            ->where('m.ra_shop_id', $shop)->where('m.active', true)->get(array_merge(['m.id', 'm.model', 'b.name as maker', 't.name as type', 't.name as type_name', 't.id as type_id', 'b.id as brand_id'], \App\Services\Prices\RaPriceModels::on($shop) ? ['m.master_id', 'm.release_year', 'm.page_position'] : []))
             ->map(function ($m) {
                 $m->id = (int) $m->id;
                 $m->model = trim($m->model);
@@ -88,7 +88,7 @@ final class RaRepairPriceSheet
                 $m->type = self::type((string) $m->type, $m->model);
                 $m->rank = self::rank($m->brand, $m->model);
                 return $m;
-            })->sort(fn ($a, $b) => [$rank($a->brand), mb_strtolower($a->brand)] <=> [$rank($b->brand), mb_strtolower($b->brand)] ?: $b->rank <=> $a->rank ?: strnatcasecmp($b->model, $a->model))->values();
+            })->sort(fn ($a, $b) => [$rank($a->brand), mb_strtolower($a->brand)] <=> [$rank($b->brand), mb_strtolower($b->brand)] ?: $b->rank <=> $a->rank ?: strnatcasecmp($b->model, $a->model))->values());
     }
 
     /**

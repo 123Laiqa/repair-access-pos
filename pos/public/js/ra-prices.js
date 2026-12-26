@@ -220,8 +220,8 @@
       }
       if (f.dataset.form === 'colour') { const a = dlg.at, x = find(a.d, a.g, a.k); if (!x.p) throw Error('Enter the price for all colours first.'); if (!Object.keys(x.col).some(c => c.toLowerCase() === n.toLowerCase())) x.col[n] = {p: null, ch: false}; draw(); colourDialog(a); const mine = [...dlg.querySelectorAll('.pb[data-c]')].find(b => b.dataset.c.toLowerCase() === n.toLowerCase()); mine.querySelector('input').focus(); }
       if (f.dataset.form === 'model') {
-        const d = new FormData(); d.append('_token', boot.csrf); d.append('device_type_id', D.type); d.append('device_brand_id', D.brand); d.append('model', n);
-        const r = await fetch(boot.addModel, {method: 'POST', body: d, credentials: 'same-origin', headers: {Accept: 'application/json'}}); if (!r.ok) { const j = await r.json().catch(() => ({})); throw Error((j.errors && Object.values(j.errors).flat()[0]) || 'That did not save. Try again.'); } return go({q: n});
+        const d = new FormData(); d.append('_token', boot.csrf); d.append('device_type_id', D.type); d.append('device_brand_id', D.brand); d.append('model', n); d.append('name', n); d.append('brand', D.brand);
+        const r = await fetch(boot.manage ? boot.manage + '/models/add' : boot.addModel, {method: 'POST', body: d, credentials: 'same-origin', headers: {Accept: 'application/json'}}); if (!r.ok) { const j = await r.json().catch(() => ({})); throw Error((j.errors && Object.values(j.errors).flat()[0]) || 'That did not save. Try again.'); } return go({q: n});
       }
     } catch (x) { err(x.message); }
     b.disabled = false;
@@ -232,6 +232,12 @@
   list($('ppType'), D.types, D.type, D.q && 'Search results'); if (D.q) $('ppType').value = 0;
   list($('ppBrand'), D.brands.filter(b => !D.type || b.type === D.type), D.brand, D.q && !D.brand && 'All brands');
   list($('ppModel'), D.models, D.model, 'All models');
+  // Each list ends with its own page, and "Add new" last.
+  const manage = (kind, add) => location.href = `${boot.manage}/${kind}?` + new URLSearchParams(Object.fromEntries(Object.entries({tab: D.tab, type: D.type, brand: D.brand, add: add ? 1 : 0}).filter(([, v]) => v)));
+  if (boot.manage) for (const [id, kind, word] of [['ppType', 'types', 'device types'], ['ppBrand', 'brands', 'brands'], ['ppModel', 'models', 'models']]) if (id !== 'ppBrand' || D.type || D.types.length < 2) {
+    $(id).insertAdjacentHTML('beforeend', `<optgroup label="Change this list"><option value="manage">Manage ${word}</option><option value="new">+ Add new</option></optgroup>`);
+    $(id).addEventListener('change', e => { if (e.target.value !== 'manage' && e.target.value !== 'new') return; e.stopImmediatePropagation(); manage(kind, e.target.value === 'new'); });
+  }
   $('ppType').onchange = e => go({type: e.target.value}); $('ppBrand').onchange = e => go({brand: e.target.value}); $('ppModel').onchange = e => +e.target.value ? go({model: e.target.value}) : go({brand: D.brand});
   if ($('ppEdit')) $('ppEdit').onclick = () => words(D.type, D.brand);
   small.addEventListener('change', () => { shut(); draw(); });
