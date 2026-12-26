@@ -1532,3 +1532,5 @@ Live 25 Dec 2026, 20:58 UTC: PR 344 released, `RA_EVA_TRAINING=true`, `CRMEVA=ok
 - The Go live page asks the preview address which theme it really shows (`ra-theme` tag). If an older site is in the way, one button connects it: replaced files are copied first, the rest stay, a failed check puts all back.
 - Server tools: `testwebcheck` (read-only), `testwebtheme` / `testwebthemeapply` / `testwebthemeundo` (control file `testweb-themes`).
 - Tests: 4 new in `RaWebsiteLiveTest`. No migration. Rollback: revert the commit; `testwebthemeundo` puts old testweb files back.
+- 26 Dec: released in PR 351, then `testwebthemeapply` for the eight addresses the owner named. All eight answer with their theme tag; opened in a browser at 1440 and 390: no script errors, no failed requests, no Walk-in. Five had their connection files replaced, old files copied to `ra-backups` in each account.
+- Found on the way: the newsletter box in every design was about 50px too wide for phones, its consent text was squeezed and the line above it was hard to read. Fixed in the shared page; checked on all eight at both sizes.
