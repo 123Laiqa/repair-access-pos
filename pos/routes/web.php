@@ -312,6 +312,7 @@ require __DIR__ . '/ra_desktop.php';
 require __DIR__ . '/ra_accounting.php';
 require __DIR__ . '/ra_privacy_lock.php';
 require __DIR__ . '/ra_shutdown.php';
+require __DIR__ . '/ra_logins.php';
 require __DIR__ . '/ra_appearance.php';
 require __DIR__ . '/ra_plan.php';
 require __DIR__ . '/ra_trade_pos.php';

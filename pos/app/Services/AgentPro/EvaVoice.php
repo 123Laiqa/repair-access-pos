@@ -226,6 +226,7 @@ final class EvaVoice
         foreach (RaSearchIndex::pages($u)->flatten(1) as $p) $out[$p['label']] ??= ['url' => $p['url']];
         foreach (RaSupportAnswers::pages($u) as [$route, $label]) $out[$label] ??= ['url' => route($route, [], false)];
         unset($out['Talk to Eva']);
+        if (isset($out['Logins'])) $out['Logins']['find'] = $out['Logins']['url'].'?q=';
         if (in_array($u->ra_role, ['owner', 'manager'], true) && \App\Services\Prices\RaPriceGrades::on((int) $u->ra_shop_id)) {
             foreach (['repairs' => 'Repair prices', 'buy' => 'Buy prices', 'sell' => 'Sell prices'] as $tab => $name) $out[$name] = ['url' => $at = route('ra.prices', ['tab' => $tab], false), 'find' => $at.'?q='];
             unset($out['Prices']);
@@ -252,7 +253,9 @@ final class EvaVoice
     /** What is different in this shop's own POS. Written by us, never taken from a shop's calls or records. */
     private static function shopGuide(object $u): string
     {
-        return self::oldDashboard($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/old-dashboard.md'))) : '';
+        // Saved website sign-ins (owner, 26 Dec 2026): she finds one and reads it out, never the password.
+        $logins = \App\Services\Logins\Logins::for($u) ? "\n\n# Saved logins\nThe Logins page keeps the person's website sign-ins. Asked for one, such as their Spotify account: open Logins, put its name in the Search box, then say the website and the username or email you are given. You never see a password. To see it, the person presses View password and uses their fingerprint, face or screen lock. If they start to say a password aloud, stop them kindly: they type it themselves." : '';
+        return $logins.(self::oldDashboard($u) ? "\n\n".trim((string) file_get_contents(resource_path('eva/shops/old-dashboard.md'))) : '');
     }
 
     public static function setup(object $u, string $model, string $mode): array
