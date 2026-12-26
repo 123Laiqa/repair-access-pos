@@ -18,17 +18,19 @@ class RaPrivacyLockGuard
         $u = $request->user();
         if (!$u || !$u->ra_shop_id || !RaPrivacyLock::active((int) $u->ra_shop_id)) return $next($request);
 
+        // Shut down with the header button: the page also says how to reopen.
+        $reopen = RaPrivacyLock::active((int) $u->ra_shop_id)->website_mode ?? null;
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return self::unavailable($request);
+        return self::unavailable($request, 423, $reopen !== null);
     }
 
-    public static function unavailable(Request $request, int $status = 423)
+    public static function unavailable(Request $request, int $status = 423, bool $reopen = false)
     {
         if ($request->expectsJson()) return response()->json(['message' => 'POS unavailable.'], $status)->header('Cache-Control', 'no-store');
 
-        return response()->view('ra.privacy-lock.unavailable', [], $status)->header('Cache-Control', 'no-store');
+        return response()->view('ra.privacy-lock.unavailable', ['reopen' => $reopen], $status)->header('Cache-Control', 'no-store');
     }
 }

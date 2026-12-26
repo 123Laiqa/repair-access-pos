@@ -93,7 +93,7 @@ final class RaPortalBoundary
             || ($account && RaPortalHosts::accountSessionPath($request));
         $allowed = $portal === RaPortalHosts::OPERATOR
             ? $request->is('admin', 'admin/*')
-            : ($request->is('pos', 'pos/*', 'pending', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
+            : ($request->is('pos', 'pos/*', 'pending', 'reopen', 'register', 'trade/workshop/apply', 'wholesale/verified-image/*')
                 || ($account && RaPortalHosts::accountStaffOnlyPath($request))
                 || ($request->isMethod('GET') && $request->is('support-access/enter')));
         // The sales site sends sign-ups to the staff address; only that exact host, never a shop-branded one.

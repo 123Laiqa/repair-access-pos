@@ -273,6 +273,10 @@
                             <a href="{{ route('ra.desktop.index') }}">About the desktop app</a>
                         </div>
                     </details>
+                    @if(\App\Services\RaShutdown::for(auth()->user()) && !request()->routeIs('ra.shutdown'))
+                    <a class="ra-shutdown" href="{{ route('ra.shutdown') }}" aria-label="Shut down my POS" title="Shut down my POS"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><span>Shut down</span></a>
+                    <style>.ra-shutdown{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 13px;border:1.5px solid #b3261e;border-radius:10px;color:#b3261e;background:#fff;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}.ra-shutdown:hover{background:#fdecea}@media(max-width:1100px){.ra-shutdown span{display:none}.ra-shutdown{padding:0;width:42px;justify-content:center;flex:none}}</style>
+                    @endif
                     @php($raAccountTools = \App\Services\Staff\RaAccountTools::on(auth()->user()))
                     @includeWhen($raAccountTools, 'ra.account._header')
                     <details class="ra-account">
@@ -295,7 +299,7 @@
                             @if(config('ra_mobile_staff.enabled') && auth()->user()->ra_shop_id)<a href="{{ route('ra.mobile_sessions.index') }}">Signed-in phones</a>@endif
                             @if(config('ra_desktop_devices.enabled') && in_array(auth()->user()->ra_role ?? null, config('ra_desktop_devices.pin_roles', []), true))<a href="{{ route('ra.till_pin.edit') }}">Till PIN</a>@endif
                             @if(config('ra_customer_market.enabled') && auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.customer_app.index') }}">Customer app</a>@endif
-                            @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">Privacy Lock</a>@endif
+                            @if(auth()->user()->ra_role === 'owner' && auth()->user()->ra_shop_id && !auth()->user()->ra_support_grant_id)<a href="{{ route('ra.privacy_lock') }}">{{ \App\Services\RaShutdown::for(auth()->user()) ? 'Shut down my POS' : 'Privacy Lock' }}</a>@endif
                             @if(\App\Services\RaAppearance::enabled() && \App\Services\RaAppearance::eligible(auth()->user()))<a href="{{ route('ra.appearance.index') }}">Appearance</a>@endif
                             @if(\App\Services\RaTrialBilling::ownerHasPlan(auth()->user()))<a href="{{ route('ra.plan.index') }}">Plan and billing</a>@endif
                             @if(auth()->user()->ra_role === 'owner' && !auth()->user()->ra_support_grant_id && \Illuminate\Support\Facades\Route::has('ra.subscriptions.index') && \App\Services\RaSubscriptions::available())<a href="{{ route('ra.subscriptions.index') }}">Manage Subscriptions</a>@endif

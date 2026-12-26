@@ -223,7 +223,7 @@ class RaMarketing
     {
         $out = ['done' => 0, 'running' => 0, 'failed' => 0];
         if (!self::designOn()) return $out;
-        foreach (DB::table('ra_design_jobs')->whereIn('status', ['queued', 'running'])->orderBy('id')->limit($limit)->get() as $job) {
+        foreach (DB::table('ra_design_jobs')->whereIn('status', ['queued', 'running'])->whereNotIn('ra_shop_id', RaPrivacyLock::lockedShops())->orderBy('id')->limit($limit)->get() as $job) {
             $claimed = DB::table('ra_design_jobs')->where('id', $job->id)->where('status', $job->status)->where('attempts', $job->attempts)
                 ->update(['attempts' => $job->attempts + 1, 'updated_at' => now()]);
             if (!$claimed) continue;
@@ -320,7 +320,7 @@ class RaMarketing
         $out = ['published' => 0, 'failed' => 0, 'gbp' => 0];
         if (!self::socialOn()) return $out;
         RaPageHelp::sweep();
-        $posts = DB::table('ra_social_posts')->where('status', 'approved')
+        $posts = DB::table('ra_social_posts')->where('status', 'approved')->whereNotIn('ra_shop_id', RaPrivacyLock::lockedShops())
             ->where(fn ($q) => $q->whereNull('publish_after')->orWhere('publish_after', '<=', now()))->orderBy('id')->limit($limit)->get();
         foreach ($posts as $post) {
             if (!DB::table('ra_social_posts')->where('id', $post->id)->where('status', 'approved')->update(['status' => 'publishing', 'updated_at' => now()])) continue;

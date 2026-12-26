@@ -508,7 +508,7 @@ final class RaLiveChat
                 $job = DB::table('ra_live_chat_ai_jobs')->where('id', $jobId)->lockForUpdate()->first();
                 if (!$job || $job->status !== 'queued') return;
                 $t = DB::table('ra_live_chat_threads')->where('id', $job->thread_id)->lockForUpdate()->first();
-                if (!$t || $t->mode !== 'ai' || $t->status !== 'open' || !self::aiEligible((int) $t->ra_shop_id, (int) $t->ra_branch_id, $t->channel)) {
+                if (!$t || $t->mode !== 'ai' || $t->status !== 'open' || RaPrivacyLock::websitePaused((int) $t->ra_shop_id) || RaPrivacyLock::websiteOffline((int) $t->ra_shop_id) || !self::aiEligible((int) $t->ra_shop_id, (int) $t->ra_branch_id, $t->channel)) {
                     DB::table('ra_live_chat_ai_jobs')->where('id', $jobId)->update(['status' => 'dropped', 'dropped_reason' => 'not_eligible', 'updated_at' => now()]);
                     return;
                 }
@@ -552,7 +552,7 @@ final class RaLiveChat
             }
             if ($job->status !== 'claimed') return ['dropped', null];
             $t = DB::table('ra_live_chat_threads')->where('id', $job->thread_id)->lockForUpdate()->first();
-            if (!$t || $t->mode !== 'ai' || $t->status !== 'open' || !self::aiEligible((int) $t->ra_shop_id, (int) $t->ra_branch_id, $t->channel)) {
+            if (!$t || $t->mode !== 'ai' || $t->status !== 'open' || RaPrivacyLock::websitePaused((int) $t->ra_shop_id) || RaPrivacyLock::websiteOffline((int) $t->ra_shop_id) || !self::aiEligible((int) $t->ra_shop_id, (int) $t->ra_branch_id, $t->channel)) {
                 DB::table('ra_live_chat_ai_jobs')->where('id', $job->id)->update(['status' => 'dropped', 'dropped_reason' => 'not_eligible', 'updated_at' => now()]);
                 return ['dropped', null];
             }

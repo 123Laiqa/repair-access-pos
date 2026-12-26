@@ -133,6 +133,15 @@ final class RaDedicatedStorefront
         return preg_match('~^(repair|buy|sell|accessories)(?:/index\.html)?$~D', $request->path()) === 1;
     }
 
+    /** Shut down with "pause new transactions": one line at the top of every page of the shop's website. */
+    private static function pausedBanner(Response $response): void
+    {
+        $html = $response->getContent();
+        if (!is_string($html) || !str_contains((string) $response->headers->get('Content-Type'), 'text/html') || !preg_match('~<body\b[^>]*>~i', $html, $m, PREG_OFFSET_CAPTURE)) return;
+        $line = '<div role="status" style="background:#fff4e5;color:#3d2a00;padding:12px 16px;text-align:center;font:600 15px/1.4 system-ui,sans-serif;position:relative;z-index:9999">'.e(\App\Services\RaShutdown::PAUSED).'</div>';
+        $response->setContent(substr_replace($html, $line, $m[0][1] + strlen($m[0][0]), 0));
+    }
+
     public static function customer(Request $request, Closure $next): Response
     {
         $shop = self::binding($request);
@@ -152,6 +161,7 @@ final class RaDedicatedStorefront
             $response = $preview && !self::previewAllows($request)
                 ? response()->json(['error' => 'This is a preview of the website. Requests can’t be sent from it yet.', 'preview' => true], 403)
                 : $next($request);
+            if ($request->isMethod('GET') && \App\Services\RaPrivacyLock::websitePaused((int) $shop->ra_shop_id)) self::pausedBanner($response);
             if (self::testAddress()) $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
             // The customer app reads its own session token. Leave the staff browser's XSRF cookie alone.
             $response->headers->removeCookie('XSRF-TOKEN','/',null);
