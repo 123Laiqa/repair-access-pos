@@ -42,7 +42,7 @@ final class Screens
     public static function menu(User $u): array
     {
         $shop = (int) $u->ra_shop_id;
-        $out = [['key' => 'summary', 'label' => 'Summary', 'icon' => 'grid', 'url' => route('ra.marketing.screens', [], false), 'off' => false]];
+        $out = [['key' => 'summary', 'label' => 'Summary', 'icon' => 'grid', 'url' => route('ra.marketing.screens', [], false), 'off' => false], ...\App\Services\Marketing\Social\Social::menu($u)];
         foreach (self::CHANNELS as $k => [$name, $icon]) if (Route::has('ra.marketing.screens.channel') && in_array($k, self::BUILT, true)) $out[] = ['key' => $k, 'label' => $name, 'icon' => $icon, 'url' => route('ra.marketing.screens.channel', $k, false), 'off' => !self::state($shop, $k)['on']];
         if ($u->ra_role === 'owner') $out[] = ['key' => 'reminders', 'label' => "Eva's reminders", 'icon' => 'bell', 'url' => route('ra.marketing.reminders', [], false), 'off' => false];
         return $out;

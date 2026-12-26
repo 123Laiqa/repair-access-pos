@@ -418,3 +418,6 @@ Artisan::command('ra:seller-ids-tidy', function () {
     return 0;
 })->purpose('Tell the owner about calls and jobs nobody has answered for');
 if (!in_array(trim((string) config('ra_marketing.screens')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:staff-reminders')->everyFiveMinutes()->withoutOverlapping(10);
+
+// Shops to watch and buyer messages: one small reading an hour, only where a shop or Super Admin has them.
+if (config('ra_social_screens.watch_admin') || !in_array(trim((string) config('ra_social_screens.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:shops-to-watch')->hourlyAt(23)->withoutOverlapping(30);

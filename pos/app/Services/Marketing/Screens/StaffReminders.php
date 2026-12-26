@@ -52,7 +52,7 @@ final class StaffReminders
         $since = max((string) $rules->started_at, now()->subDays(14)->toDateTimeString());
         $on = $rules->topics; $out = collect();
         $item = fn (string $key, string $kind, string $at, string $title, string $more, array $x = []) => (object) ($x + ['key' => $key, 'kind' => $kind, 'at' => CarbonImmutable::parse($at), 'title' => $title, 'more' => $more, 'user' => null, 'channel' => null, 'contact' => null, 'repair' => null]);
-        foreach (JobChannels::open($shop, $branches)->where('happened_at', '>=', $since)->orderBy('happened_at')->limit(100)->get() as $c) {
+        foreach (JobChannels::open($shop, $branches)->where('external_id', 'not like', 'buyer:%')->where('happened_at', '>=', $since)->orderBy('happened_at')->limit(100)->get() as $c) {
             if (empty($on[$c->kind])) continue;
             $out->push($item("$c->kind:$c->id", $c->kind, $c->happened_at, self::contactTitle($c), self::contactMore($c), ['contact' => $c, 'channel' => $c->channel]));
         }
