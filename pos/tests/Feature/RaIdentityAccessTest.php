@@ -95,6 +95,27 @@ class RaIdentityAccessTest extends TestCase
         $this->actingAs($this->cashier)->withSession([])->get('/pos')->assertOk();
     }
 
+    public function test_a_set_up_that_is_already_on_makes_no_second_key_and_a_wrong_code_says_why(): void
+    {
+        $try = fn (string $code) => $this->post('/account/two-step/setup', ['code' => $code, 'password' => 'Correct-horse-1']);
+        $said = fn () => session('errors')->first('code');
+        $this->actingAs($this->owner)->get('/account/two-step/setup')->assertOk()->assertSee('Open my authenticator app')->assertSee('otpauth://', false); $key = session('ra_mfa_setup_secret');
+        $try(RaTotp::code($key, intdiv(time() - 300, 30))); $this->assertStringContainsString('behind', $said()); $this->assertFalse($this->owner->fresh()->hasMfa());
+        $try(RaTotp::code(RaTotp::newSecret(), intdiv(time(), 30))); $this->assertStringContainsString('newest one', $said());
+        $good = RaTotp::code($key, intdiv(time(), 30));
+        $try($good)->assertRedirect(route('ra.mfa.codes')); $try($good)->assertRedirect(route('ra.mfa.codes')); // pressed twice
+        $this->get('/account/two-step/codes')->assertOk();
+        // Opening the page again: it is on, the working entry is left alone, and an old open form changes nothing.
+        $this->get('/account/two-step/setup')->assertOk()->assertSee('Two-step sign-in is on')->assertDontSee('otpauth://', false); $this->assertNull(session('ra_mfa_setup_secret'));
+        $try('123456')->assertRedirect(route('ra.mfa.setup')); $this->assertSame($key, $this->owner->fresh()->mfa_secret);
+        // Changing it on purpose still works, and the first entry's code is explained.
+        $this->get('/account/two-step/setup?change=1')->assertOk()->assertSee('Change your authenticator'); $new = session('ra_mfa_setup_secret'); $this->assertNotSame($key, $new);
+        $try(RaTotp::code($key, intdiv(time(), 30))); $this->assertStringContainsString('already on', $said()); $this->assertSame($key, $this->owner->fresh()->mfa_secret);
+        $try(RaTotp::code($new, intdiv(time(), 30)))->assertRedirect(route('ra.mfa.codes')); $this->assertSame($new, $this->owner->fresh()->mfa_secret);
+        $why = DB::table('ra_audit_logs')->where('action', 'auth.mfa_setup_failed')->orderBy('id')->pluck('details')->map(fn ($x) => json_decode($x, true)['why'])->all();
+        $this->assertSame(['clock', 'other_entry', 'current_entry'], $why);
+    }
+
     public function test_every_sign_in_needs_a_fresh_code_and_codes_cannot_be_replayed(): void
     {
         [$secret, $codes] = $this->enrol($this->owner);

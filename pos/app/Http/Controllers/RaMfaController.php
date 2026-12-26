@@ -23,6 +23,9 @@ class RaMfaController extends Controller
         $u = $r->user();
         // Changing an existing authenticator needs a fresh check of the current one (handled by passing the challenge first).
         if ($u->hasMfa() && $r->session()->get('ra_mfa_passed') !== $u->id) return redirect()->route('ra.mfa.challenge');
+        // Already on: say so, and make a new key only when asked. A second key beside a working entry makes its codes look wrong (26 Dec 2026).
+        if ($u->hasMfa() && $r->boolean('change')) $r->session()->put('ra_mfa_changing', $u->id);
+        if ($u->hasMfa() && $r->session()->get('ra_mfa_changing') !== $u->id) return response()->view('ra.mfa.already')->header('Cache-Control', 'no-store');
         $secret = $r->session()->get('ra_mfa_setup_secret') ?: RaTotp::newSecret();
         $r->session()->put('ra_mfa_setup_secret', $secret);
         $window = $u->hasMfa() ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
@@ -45,17 +48,24 @@ class RaMfaController extends Controller
     {
         $u = $r->user();
         if ($u->hasMfa() && $r->session()->get('ra_mfa_passed') !== $u->id) return redirect()->route('ra.mfa.challenge');
+        // A page left open from before it was turned on, or the button pressed twice.
+        if ($u->hasMfa() && $r->session()->get('ra_mfa_changing') !== $u->id) return redirect()->route($r->session()->has('ra_mfa_new_codes') ? 'ra.mfa.codes' : 'ra.mfa.setup');
         $d = $r->validate(['code' => 'required|string|max:10', 'password' => 'required|string']);
         $key = 'ra-mfa-setup:' . $u->id;
         if (RateLimiter::tooManyAttempts($key, 5)) return back()->withErrors(['code' => 'Too many attempts. Wait a minute and try again.']);
         if (!Hash::check($d['password'], $u->password)) { RateLimiter::hit($key, 60); return back()->withErrors(['password' => 'Your password is not correct.']); }
         $secret = (string) $r->session()->get('ra_mfa_setup_secret');
         $step = $secret ? RaTotp::verify($secret, $d['code']) : null;
-        if ($step === null) { RateLimiter::hit($key, 60); return back()->withErrors(['code' => 'That code did not match. Check the time on your phone and try again.']); }
+        if ($step === null) {
+            RateLimiter::hit($key, 60);
+            [$why, $say] = $this->whyNot($u, $secret, $d['code']);
+            $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_setup_failed', ['why' => $why]); // the reason only, never the code
+            return back()->withErrors(['code' => $say]);
+        }
         $codes = collect(range(1, (int) config('ra_identity.recovery_codes', 8)))->map(fn () => strtoupper(Str::random(5) . '-' . Str::random(5)))->all();
         $u->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now(), 'mfa_last_step' => $step,
             'mfa_recovery_codes' => array_map(fn ($c) => hash('sha256', $c), $codes)])->save();
-        $r->session()->forget('ra_mfa_setup_secret');
+        $r->session()->forget(['ra_mfa_setup_secret', 'ra_mfa_changing']);
         // A new authenticator ends trust given under the old one.
         if (\Illuminate\Support\Facades\Schema::hasTable('ra_mfa_trusted_devices')) {
             DB::table('ra_mfa_trusted_devices')->where('user_id', $u->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
@@ -67,6 +77,17 @@ class RaMfaController extends Controller
         app(\App\Services\RaMfaDeferral::class)->enrolled($u);
         $r->session()->forget('ra_mfa_later');
         return redirect()->route('ra.mfa.codes');
+    }
+
+    /** @return array{string, string} what went wrong for the record, and what to tell the person. Nothing here lets a code in. */
+    private function whyNot(User $u, string $secret, string $code): array
+    {
+        if (!$secret) return ['no_key', 'This page was open too long. Here is a new key: add it to your authenticator app, then type its code.'];
+        if ($u->hasMfa() && RaTotp::verify((string) $u->mfa_secret, $code) !== null) return ['current_entry', 'That code is from the entry you already use, and two-step sign-in is already on. To change it, add the new key below first.'];
+        for ($min = 1; $min <= 60; $min++) foreach ([-60, 60] as $way) if (RaTotp::verify($secret, $code, now()->getTimestamp() + $min * $way) !== null) {
+            return ['clock', "Your phone's clock is about $min ".($min === 1 ? 'minute' : 'minutes').' '.($way < 0 ? 'behind' : 'ahead').'. Set its time to automatic, then try the next code.'];
+        }
+        return ['other_entry', 'That code did not match this key. If your app has more than one Repair Access entry, use the newest one, or add the key below again.'];
     }
 
     public function codes(Request $r)

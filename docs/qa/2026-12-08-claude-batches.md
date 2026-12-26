@@ -1806,3 +1806,9 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Also fixed: Eva's confirmation card lost the name of the button she pressed (a comment had swallowed the rest of its line).
 - `RaMyEmailTest` 4 tests on SQLite and MariaDB; pretend-voice browser run at 1366 and 390 wide. Not tried on a real call. Blocked: real Hotmail (Microsoft's rules, paid Gemini plan), Gmail (Google's yearly security check).
 - Rollback: `RA_MY_EMAIL_SHOPS=0`; the table can stay.
+
+## 26 Dec 2026: two-step set-up no longer makes a second key by surprise
+
+- Report: "code did not match" on `/account/two-step/setup`. Server and database clocks were right and the code maths matches RFC 6238. The account had already enrolled; reopening the page made a new key, so codes from the first entry failed.
+- Now: an account that is already on sees "Two-step sign-in is on"; a new key needs "Change your authenticator". A wrong code says why (phone clock, older entry, page open too long) and the reason is kept in the audit log, never the code. Added "Open my authenticator app" and "Copy the key". "Not set up yet" on Sign-in addresses is a link.
+- No rule for accepting a code changed. `twostepcheck` action is read-only. Rollback: revert this merge.
