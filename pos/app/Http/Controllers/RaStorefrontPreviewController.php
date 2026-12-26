@@ -78,6 +78,7 @@ final class RaStorefrontPreviewController extends Controller
     {
         $shop = $this->bind($r, $token);
         try {
+            if ($r->query('times') === '1') return RaDedicatedStorefrontController::visitTimes($r, $shop);
             $items = StorefrontCatalogue::items(true);
             $profile = app(RaDedicatedStorefrontController::class)->profileFor($shop);
             // Hosts may drop the trailing slash, so package-relative slide images are made absolute to the preview folder.

@@ -648,6 +648,11 @@ bookinghours)
   "$PHP" "$ROOT/deploy/cpanel/booking-hours.php" "$L" 2>&1 | tail -120
   ;;
 
+policylinkcheck|policylinks)
+  # Fill empty terms/privacy links from control file policy-links (check first; never overwrites a shop's own link).
+  "$PHP" "$ROOT/deploy/cpanel/policy-links.php" "$L" "$CTL/policy-links" "$([ "$ACTION" = policylinks ] && echo apply)" 2>&1 | tail -60
+  ;;
+
 testwebordercheck|testweborders)
   # Check: one sample booking, always undone, no email. testweborders applies the on/off lines in the control file.
   case "$ACTION" in testweborders) OPT=apply;; *) OPT=;; esac

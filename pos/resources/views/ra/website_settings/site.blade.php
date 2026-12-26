@@ -23,6 +23,12 @@
 <td><input type="checkbox" aria-label="Show {{ $ch }}" name="social[{{ $ch }}][visible]" value="1" @checked(old("social.$ch.visible",$socials[$ch]->visible ?? true))></td></tr>
 @endforeach
 </tbody></table>
+<h2 id="policies" tabindex="-1">Terms and privacy pages</h2>
+@unless($shop->terms_url && $shop->privacy_url)<p class="notice">Your website checkout asks customers to agree to your terms and privacy policy. Add the address of each page so they can read them.</p>@endunless
+<div class="grid">
+<div><label for="terms_url">Terms and conditions page</label><input type="url" maxlength="255" id="terms_url" name="terms_url" placeholder="https://" value="{{ old('terms_url',$shop->terms_url) }}"></div>
+<div><label for="privacy_url">Privacy policy page</label><input type="url" maxlength="255" id="privacy_url" name="privacy_url" placeholder="https://" value="{{ old('privacy_url',$shop->privacy_url) }}"></div>
+</div>
 <h2>Contact & promises</h2>
 <div class="grid">
 <div><label for="whatsapp_url">WhatsApp link</label><input type="url" id="whatsapp_url" name="whatsapp_url" placeholder="https://wa.me/44…" value="{{ old('whatsapp_url',$shop->whatsapp_url) }}"></div>

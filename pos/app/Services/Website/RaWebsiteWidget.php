@@ -113,7 +113,7 @@ final class RaWebsiteWidget
             if ($slot) {
                 $b = DB::table('ra_branches')->where('id', $branch->id)->lockForUpdate()->first();
                 $used = DB::table('ra_public_repair_requests')->where('ra_shop_id', $w->ra_shop_id)->where('ra_branch_id', $branch->id)
-                    ->where('appointment_at', $slot->format('Y-m-d H:i:s'))->whereNotIn('status', ['cancelled', 'rejected'])->count();
+                    ->where('appointment_at', $slot->format('Y-m-d H:i:s'))->whereNotIn('status', \App\Services\RaWebsiteSettings::SLOT_FREE)->count();
                 $london = $slot->copy()->setTimezone(RaAppointments::TZ)->format('Y-m-d');
                 if ($used >= (int) $b->slot_capacity || RaAppointments::capReached((int) $w->ra_shop_id, (int) $branch->id, $london)
                     || RaAppointments::closedOn((int) $w->ra_shop_id, (int) $branch->id, $london)) {

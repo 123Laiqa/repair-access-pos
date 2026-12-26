@@ -34,7 +34,7 @@ final class RaDedicatedStorefrontController extends Controller
         $name = trim((string) $profile['name']);
         $profile['name'] = $copy['brand_name'] ?? (strtolower($name) === 'phone fix zone' ? 'Phone Fix Zone' : $name);
         // The newsletter sign-up only appears when it is switched on; the consent text shown is the one stored with each sign-up.
-        $profile = $profile + WebsiteFulfilment::profile($shop) + ['newsletter' => \App\Services\RaNewsletter::enabled(), 'newsletterConsent' => (string) config('ra_newsletter.consent_text')];
+        $profile = $profile + WebsiteFulfilment::profile($shop) + ['policies' => \App\Services\RaWebsiteSettings::policies($shop), 'newsletter' => \App\Services\RaNewsletter::enabled(), 'newsletterConsent' => (string) config('ra_newsletter.consent_text')];
         return self::withWebsiteHome($shop, $profile);
     }
 
@@ -136,12 +136,27 @@ final class RaDedicatedStorefrontController extends Controller
     {
         $this->customer($request);
         $shop = RaDedicatedStorefront::shopId($request);
+        if ($request->query('times') === '1') return self::visitTimes($request, $shop);
         $items = StorefrontCatalogue::items(true);
         // Accessories theme trade-only mode: product prices never leave the server for visitors without an approved trade account.
         [$items, $pricing] = \App\Services\RaAccessoriesTheme::gate($request, $shop, $items);
         $response = response()->json(['items'=>$items, 'homeSections'=>StorefrontHomeSections::publicSections($shop, $items),
             'shop'=>$this->profile($shop, RaStorefrontPageCopy::forShop($shop))] + ($pricing !== null ? ['pricing'=>$pricing] : []));
         return ($pricing['mode'] ?? null) === 'trade_only' ? $response->header('Cache-Control', 'private, no-store') : $response;
+    }
+
+    /**
+     * Free visit times for one of the shop's public branches, a week at a time. Served from the catalogue address
+     * (?times=1&branch=&from=) because connected shop websites only forward a fixed list of addresses.
+     */
+    public static function visitTimes(Request $request, int $shop)
+    {
+        $branch = (int) $request->query('branch', 0);
+        $from = (string) $request->query('from', '');
+        $known = $branch > 0 && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $from) === 1
+            && \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shop)->where('id', $branch)->where('is_active', 1)->whereNull('deleted_at'))->exists();
+        if (!$known) return response()->json(['error' => 'Choose a branch and date.'], 422);
+        return response()->json(app(\App\Services\RaWebsiteSettings::class)->visitTimes($shop, $branch, $from))->header('Cache-Control', 'private, no-store');
     }
 
     /** Same-origin postcode check for the storefront address form (postcodes.io via the server). */

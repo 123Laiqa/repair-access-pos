@@ -19,6 +19,8 @@ class RaWebsiteSettings
         'twitter' => ['twitter.com', 'x.com'], 'tiktok' => ['tiktok.com'], 'snapchat' => ['snapchat.com'],
         'google_map' => ['google.com', 'google.co.uk', 'goo.gl', 'g.page', 'maps.app.goo.gl'],
     ];
+    /** Bookings in these states no longer take up a time. */
+    public const SLOT_FREE = ['cancelled', 'rejected', 'declined'];
     public const DAYS = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
     public const RECIPIENT_LIMIT = 10;
 
@@ -98,6 +100,8 @@ class RaWebsiteSettings
         $row = [
             'name' => $name,
             'website_url' => self::httpsUrl($in['website_url'] ?? null, 'website_url'),
+            ...(array_key_exists('terms_url', $in) ? ['terms_url' => self::httpsUrl($in['terms_url'], 'terms_url')] : []),
+            ...(array_key_exists('privacy_url', $in) ? ['privacy_url' => self::httpsUrl($in['privacy_url'], 'privacy_url')] : []),
             'whatsapp_url' => self::httpsUrl($in['whatsapp_url'] ?? null, 'whatsapp_url', ['wa.me', 'whatsapp.com']),
             'repair_time_minutes' => ($repair === null || $repair === '') ? null : (int) $repair,
             'warranty_text' => mb_substr(trim((string) ($in['warranty_text'] ?? '')), 0, 255) ?: null,
@@ -377,7 +381,7 @@ class RaWebsiteSettings
         $start = Carbon::parse($date.' '.$h->opens, $tz);
         $close = Carbon::parse($date.' '.$h->closes, $tz);
         $taken = DB::table('ra_public_repair_requests')->where('ra_shop_id', $shopId)->where('ra_branch_id', $b->id)
-            ->whereNotIn('status', ['cancelled', 'rejected'])
+            ->whereNotIn('status', self::SLOT_FREE)
             ->whereBetween('appointment_at', [$start->copy()->utc(), $close->copy()->utc()])
             ->pluck('appointment_at')->map(fn ($t) => Carbon::parse($t, 'UTC')->setTimezone($tz)->format('H:i'))->countBy();
         // Two-way calendars (RA_CALENDAR_TWO_WAY): other events in the branch's calendar block the slots they overlap.
@@ -404,6 +408,46 @@ class RaWebsiteSettings
         $match = collect($this->slots($shopId, $branchId, $t->format('Y-m-d')))->firstWhere('time', $t->format('H:i'));
         if (!$match || !$match['available']) throw ValidationException::withMessages(['appointment_at' => 'That time slot is no longer available. Please choose another.']);
         return $t->utc();
+    }
+
+    /** Free visit times ("HH:MM", UK time) for each of the next $days dates, from the branch's own opening hours. */
+    public function visitTimes(int $shopId, int $branchId, string $from, int $days = 7): array
+    {
+        $b = $this->branch($shopId, $branchId);
+        try { $day = Carbon::createFromFormat('!Y-m-d', $from, 'Europe/London'); } catch (\Throwable) { throw ValidationException::withMessages(['from' => 'Use YYYY-MM-DD.']); }
+        $out = [];
+        for ($i = 0; $i < $days; $i++, $day->addDay()) {
+            $date = $day->format('Y-m-d');
+            $out[$date] = $b->hours_structured ? array_values(array_column(array_filter($this->slots($shopId, $branchId, $date), fn ($s) => $s['available']), 'time')) : [];
+        }
+        return ['hours' => (bool) $b->hours_structured, 'days' => $out];
+    }
+
+    /**
+     * Hold a visit time ("YYYY-MM-DD HH:MM", UK time) for a website request; returns it in UTC. Call inside the
+     * transaction that saves the request: the branch row is locked first, so two people can't take the last place.
+     */
+    public function claimVisit(int $shopId, int $branchId, string $visit): Carbon
+    {
+        $b = DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', $branchId)->whereNull('deleted_at')->lockForUpdate()->first();
+        if (!$b || !$b->is_active) throw ValidationException::withMessages(['visit' => 'This branch is no longer available.']);
+        if (!$b->hours_structured) throw ValidationException::withMessages(['visit' => 'This branch does not take visit times online yet. Please contact the shop to arrange your visit.']);
+        $t = \DateTimeImmutable::createFromFormat('!Y-m-d H:i', $visit, new \DateTimeZone('Europe/London'));
+        if (!$t || $t->format('Y-m-d H:i') !== $visit) throw ValidationException::withMessages(['visit' => 'Choose a valid visit time.']);
+        $slot = $this->assertSlot($shopId, $branchId, $t->format(DATE_ATOM));
+        $used = DB::table('ra_public_repair_requests')->where('ra_shop_id', $shopId)->where('ra_branch_id', $branchId)
+            ->where('appointment_at', $slot->format('Y-m-d H:i:s'))->whereNotIn('status', self::SLOT_FREE)->lockForUpdate()->get(['id'])->count();
+        if ($used >= (int) $b->slot_capacity) throw ValidationException::withMessages(['visit' => 'That time slot is no longer available. Please choose another.']);
+        return $slot;
+    }
+
+    /** The shop's own terms and privacy pages for the website checkout; null for one that has not been added. */
+    public static function policies(int $shopId): array
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('ra_shops', 'terms_url')) return ['terms' => null, 'privacy' => null];
+        $s = DB::table('ra_shops')->where('id', $shopId)->first(['terms_url', 'privacy_url']);
+        $ok = fn ($u) => is_string($u) && filter_var($u, FILTER_VALIDATE_URL) && str_starts_with($u, 'https://') ? $u : null;
+        return ['terms' => $ok($s->terms_url ?? null), 'privacy' => $ok($s->privacy_url ?? null)];
     }
 
     private function audit(?int $actor, int $shopId, string $action, array $details): void

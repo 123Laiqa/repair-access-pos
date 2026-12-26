@@ -52,6 +52,15 @@ final class RaThemeDemoController extends Controller
     public function catalogue(Request $r)
     {
         $this->on();
+        if ($r->query('times') === '1') {
+            // Sample opening hours for the demo shop: Monday to Saturday, 9 to 5.
+            $day = \Carbon\Carbon::now('Europe/London')->startOfDay();
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) $r->query('from'))) $day = \Carbon\Carbon::parse((string) $r->query('from'), 'Europe/London');
+            $times = array_map(fn ($i) => sprintf('%02d:%02d', 9 + intdiv($i, 2), $i % 2 * 30), range(0, 15));
+            $days = [];
+            for ($i = 0; $i < 7; $i++, $day->addDay()) $days[$day->format('Y-m-d')] = $day->isSunday() || $day->isToday() ? [] : $times;
+            return response()->json(['hours' => true, 'days' => $days])->header('Cache-Control', 'no-store');
+        }
         $parts = $r->query('parts') === '1';
         return response()->json(['items' => RaThemeShop::sampleItems($parts), 'homeSections' => [], 'shop' => RaThemeShop::sampleFields($parts)['profile']])
             ->header('Cache-Control', 'no-store');

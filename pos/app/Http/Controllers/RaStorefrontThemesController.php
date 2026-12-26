@@ -107,6 +107,7 @@ final class RaStorefrontThemesController extends Controller
         $shop = (int) $this->owner($r)->ra_shop_id;
         $this->bindTenant($r, $shop);
         try {
+            if ($r->query('times') === '1') return RaDedicatedStorefrontController::visitTimes($r, $shop);
             $items = StorefrontCatalogue::items(true);
             return response()->json(['items' => $items, 'homeSections' => StorefrontHomeSections::publicSections($shop, $items),
                 'shop' => app(RaDedicatedStorefrontController::class)->profileFor($shop)])->header('Cache-Control', 'private, no-store');

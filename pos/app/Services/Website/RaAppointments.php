@@ -35,7 +35,7 @@ final class RaAppointments
     {
         $start = Carbon::parse($date.' 00:00', self::TZ)->utc();
         return DB::table('ra_public_repair_requests')->where('ra_shop_id', $shopId)->where('ra_branch_id', $branchId)
-            ->whereNotIn('status', ['cancelled', 'rejected'])->whereNotNull('appointment_at')
+            ->whereNotIn('status', \App\Services\RaWebsiteSettings::SLOT_FREE)->whereNotNull('appointment_at')
             ->where('appointment_at', '>=', $start)->where('appointment_at', '<', $start->copy()->addDay())->count();
     }
 

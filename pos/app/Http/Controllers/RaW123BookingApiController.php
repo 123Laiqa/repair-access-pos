@@ -88,7 +88,7 @@ class RaW123BookingApiController extends Controller
                         // Re-check capacity under a branch lock so two concurrent bookings cannot overfill a slot.
                         $branch=DB::table('ra_branches')->where('id',$branchId)->lockForUpdate()->first();
                         $used=DB::table('ra_public_repair_requests')->where('ra_shop_id',$shopId)->where('ra_branch_id',$branchId)
-                            ->where('appointment_at',$extra['appointment_at'])->whereNotIn('status',['cancelled','rejected'])->count();
+                            ->where('appointment_at',$extra['appointment_at'])->whereNotIn('status',\App\Services\RaWebsiteSettings::SLOT_FREE)->count();
                         if ($used >= (int)$branch->slot_capacity) throw ValidationException::withMessages(['appointment_at'=>'That time slot is no longer available. Please choose another.']);
                     }
                     $reference='WEB-'.strtoupper(Str::random(12));
