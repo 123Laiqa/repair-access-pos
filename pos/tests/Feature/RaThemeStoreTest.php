@@ -111,7 +111,7 @@ class RaThemeStoreTest extends TestCase
         $fs = DB::table('ra_frontend_sites')->where('host', $site->subdomain)->first();
         $this->assertSame($this->shop, (int) $fs->ra_shop_id);
         $this->assertSame((int) DB::table('ra_branches')->where('ra_shop_id', $this->shop)->value('id'), (int) $fs->default_branch_id);
-        $this->assertTrue((bool) $fs->preview_only);
+        $this->assertFalse((bool) $fs->preview_only, 'a new test website takes bookings');
         // The subdomain shows the design; the main domain is not published.
         $this->assertStringContainsString('THEME-bright-repair', RaThemeStore::templateForHost($this->shop, $site->subdomain));
         $this->assertNull(RaThemeStore::templateForHost($this->shop, 'www.sample-store.test'));

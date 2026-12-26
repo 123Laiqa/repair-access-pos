@@ -249,6 +249,7 @@ class RaWebsiteLiveTest extends TestCase
         $host = 'testweb.shop-one.example'; $root = '/home/shopone/'.$host;
         $old = ['index.html' => 'OLD TEST PAGE', '.htaccess' => "old\n# php -- BEGIN cPanel-generated handler, do not edit\nAddHandler x\n# php -- END cPanel-generated handler, do not edit\n"];
         $this->cp->files[$root] = $old;
+        DB::table('ra_frontend_sites')->where('host', $host)->update(['preview_only' => false]);
         $this->post('/pos/website/themes/go-live/preview')->assertRedirect();   // signed out
         $this->choose('bright-repair');
         $this->get('/pos/website/themes/go-live')->assertOk()->assertSee('does not show Bright Repair yet')->assertSee('Show my theme on my preview address');
@@ -266,7 +267,7 @@ class RaWebsiteLiveTest extends TestCase
         $this->assertStringContainsString("'host' => '$host'", $now['ra-config.php']);
         $this->assertStringContainsString('AddHandler x', $now['.htaccess']);
         $this->assertStringNotContainsString('One address for visitors', $now['.htaccess']);
-        $this->assertSame(1, (int) DB::table('ra_frontend_sites')->where('host', $host)->value('preview_only'));
+        $this->assertSame(0, (int) DB::table('ra_frontend_sites')->where('host', $host)->value('preview_only'), 'bookings stay open');
         $this->assertNull(RaWebsiteLive::record($this->shop));   // the main website's own history is separate
         $this->assertSame('OLD HOME', $this->cp->files[self::ROOT]['index.html']);
         $this->assertArrayNotHasKey('ra-config.php', $this->cp->files[self::ROOT]);

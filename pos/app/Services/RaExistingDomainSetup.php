@@ -89,8 +89,7 @@ final class RaExistingDomainSetup
     {
         $site = DB::table(RaFrontendSites::TABLE)->where('host', $host)->first();
         if ($site) return (int) $site->ra_shop_id === $shopId ? (int) $site->id : null;
-        $extra = $storefront && Schema::hasColumn(RaFrontendSites::TABLE, 'preview_only') ? ['preview_only' => true] : [];
-        $id = DB::table(RaFrontendSites::TABLE)->insertGetId($extra + [
+        $id = DB::table(RaFrontendSites::TABLE)->insertGetId([
             'host' => $host, 'slug' => RaFrontendSites::slug($host), 'ra_shop_id' => $shopId,
             'default_branch_id' => DB::table('ra_branches')->where('ra_shop_id', $shopId)->orderBy('id')->value('id'),
             'secret' => Crypt::encryptString(RaFrontendSites::newSecret()),
