@@ -629,6 +629,11 @@ accountcheck)
   "$PHP" "$ROOT/deploy/cpanel/account-check.php" "$L" 2>&1 | tail -120
   ;;
 
+twostepcheck)
+  # Read-only: times and yes/no about two-step set-up; never a key, code or address.
+  "$PHP" "$ROOT/deploy/cpanel/two-step-check.php" "$L" 2>&1 | tail -80
+  ;;
+
 evatest)
   # Asks the real voice service sample questions with Eva's training. Sample questions only; no shop records; never prints the key.
   timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
