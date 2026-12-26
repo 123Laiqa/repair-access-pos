@@ -176,7 +176,7 @@ class RaGoogleDriveSheets
     /** One row of the buy and sell sheet by its ref, or null when this shop's sheet no longer has it. */
     private function deviceTarget(int $shop, string $ref): ?object
     {
-        if (!preg_match('/^d(\d{1,18})\.(\d{1,5})\.([a-z0-9_]{1,24})(?:\.p(\d{1,18}))?$/D', $ref, $m)) return null;
+        if (!preg_match('/^d(\d{1,18})\.(\d{1,5})\.([a-z_]{1,12})(?:\.p(\d{1,18}))?$/D', $ref, $m)) return null;
         $id = (int) $m[1];
         if (!isset($this->cells[$id])) {
             $model = RaRepairPriceSheet::models($shop)->firstWhere('id', $id);
@@ -334,15 +334,6 @@ class RaGoogleDriveSheets
             $id = self::files($c)[$area] ?? null;
             if (!$id) continue;
             $mod = $this->drive->modifiedTime($c, $id);
-            // The shop's conditions were split into Buy grades and Sell conditions: the old rows mean nothing now, so write the sheet again.
-            if ($area === 'devices' && !empty((json_decode((string) $c->exported, true) ?: [])['rewrite_devices'])) {
-                $this->export($c, $area);
-                $c = $this->fresh($c);
-                DB::table('ra_google_drive_connections')->where('id', $c->id)->update(['exported' => json_encode(array_diff_key(json_decode((string) $c->exported, true) ?: [], ['rewrite_devices' => 1]))]);
-                $c = $this->fresh($c);
-                $read[] = $area;
-                continue;
-            }
             if (!$force && $mod && ($seen[$area] ?? null) === $mod && !$this->moved($this->fresh($c), $area)) continue;
             foreach ($this->import($this->fresh($c), $area, $id) as $k => $n) $counts[$k] += $n;
             $read[] = $area;
