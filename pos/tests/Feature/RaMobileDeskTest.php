@@ -75,7 +75,7 @@ class RaMobileDeskTest extends TestCase
         $b = DB::table('ra_branches')->insertGetId(['ra_shop_id' => $this->real->ra_shop_id, 'name' => 'Main', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
 
         $setup = $this->phone($this->real)->getJson(self::API.'/setup')->assertOk()->json();
-        $this->assertSame([true, false, false], [$setup['kind']['dash'], $setup['desk']['practice'], $setup['desk']['changes']]);
+        $this->assertSame(['Sample real (look only)', true, false, true], [$setup['shop'], $setup['kind']['dash'], $setup['desk']['practice'], $setup['desk']['changes']]); // the steps can be clicked through
         $this->phone($this->real)->getJson(self::API.'/desk')->assertOk()->assertJsonPath('orders.0.id', 'X-1');
 
         // Every address of the phone app that isn't a plain read is refused, except signing in or out and choosing a branch.

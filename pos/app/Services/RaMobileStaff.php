@@ -123,7 +123,7 @@ class RaMobileStaff
         }
         if (\App\Services\Staff\RaStaffRoles::blocksApp($u, request()->path())) return [null, [403, ['error' => 'not_in_role', 'message' => 'This is not part of your role. Ask the shop owner.']]];
         if (self::lookOnly((int) $s->ra_shop_id) && !request()->isMethodSafe() && !preg_match(self::LOOK_ONLY_MAY, request()->path())) {
-            return [null, [403, ['error' => 'look_only', 'message' => 'The app is to look at only for now. Nothing was changed. Use the POS on the web.']]];
+            return [null, [403, ['error' => 'look_only', 'message' => 'Look only: nothing was changed.']]];
         }
         if (RaPrivacyLock::active((int) $s->ra_shop_id)) return [null, [423, ['error' => 'locked', 'message' => 'POS unavailable.']]];
         if (!$s->last_used_at || now()->diffInMinutes($s->last_used_at, true) >= 5) {

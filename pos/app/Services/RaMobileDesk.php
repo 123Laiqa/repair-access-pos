@@ -41,13 +41,15 @@ final class RaMobileDesk
         $has = fn (string $f) => (bool) ($on[$f]['enabled'] ?? false);
         $dash = self::opens($shop) && self::mayOpen($u);
         $practice = $dash && RaSptDashboard::use($shop);
+        // Look only: the steps stay on the screen so they can be clicked through; the server refuses the last tap (RaMobileStaff::authenticate).
+        $look = $dash && RaMobileStaff::lookOnly($shop);
         return [
-            'shop' => (string) DB::table('ra_shops')->where('id', $shop)->value('name'),
+            'shop' => DB::table('ra_shops')->where('id', $shop)->value('name').($look ? ' (look only)' : ''),
             'person' => ['name' => $u->name, 'role' => $u->ra_role],
             'kind' => ['rep' => $has('retail-repairs'), 'phones' => $has('sell-devices'), 'parts' => $has('sell-parts'), 'acc' => $has('sell-accessories'),
                 'to' => ['trade' => 'trade', 'both' => 'both'][DB::table('ra_shops')->where('id', $shop)->value('business_mode')] ?? 'public', 'dash' => $dash],
             'layout' => RaShopLayouts::enabled() ? RaShopLayouts::saved($shop) : 'standard',
-            'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => RaSptDashboard::writesEnabled() && !RaMobileStaff::lookOnly($shop)] : null,
+            'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => $look || RaSptDashboard::writesEnabled()] : null,
         ];
     }
 

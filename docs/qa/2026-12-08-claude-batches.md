@@ -1816,6 +1816,6 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 ## 26 Dec 2026: the parts trader's own dashboard in the phone app, to look at only (`RA_MOBILE_READ_ONLY_SHOPS`)
 
 - A shop listed there opens its real dashboard on the phone. The server refuses every change from a phone signed in to it (default deny: only signing out, choosing a branch and signing a phone out pass), whatever `RA_SPT_WRITES_ENABLED` says. The web POS is unchanged.
-- Build 32 already hides its change buttons when told changes are off, so no new build. Sale, card and page-request pages are hidden too.
+- The steps stay on the screen so the owner can click through them; the last tap says "Look only: nothing was changed." and the shop name shows "(look only)". Works with build 32, so no new build. Sale, card and page-request pages are hidden too.
 - `RaMobileDeskTest` walks every phone address that isn't a plain read. `phoneviewcheck` repeats the check on the server inside a rolled-back transaction.
 - Rollback: `RA_MOBILE_READ_ONLY_SHOPS=0` (that login gets the usual app again).
