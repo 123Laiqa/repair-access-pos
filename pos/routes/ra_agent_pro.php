@@ -41,6 +41,15 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaShopNotesContro
     Route::get('/remembers', 'index')->middleware('throttle:60,1,ra-eva-notes')->name('ra.eva.notes');
     Route::post('/remembers', 'change')->middleware('throttle:60,1,ra-eva-notes-change')->name('ra.eva.notes.change');
 });
+// A person's own emails with Eva's help, made-up ones for now (RA_MY_EMAIL_SHOPS, off by default).
+Route::middleware('auth')->controller(\App\Http\Controllers\RaMyEmailController::class)->prefix('pos/my-emails')->group(function () {
+    Route::get('/', 'index')->middleware('throttle:120,1,ra-my-email')->name('ra.my_email');
+    Route::post('/samples', 'samples')->middleware('throttle:20,1,ra-my-email-samples')->name('ra.my_email.samples');
+    Route::post('/eva', 'eva')->middleware('throttle:60,1,ra-my-email-eva')->name('ra.my_email.eva');
+    Route::get('/{id}', 'show')->whereNumber('id')->middleware('throttle:120,1,ra-my-email')->name('ra.my_email.show');
+    Route::post('/{id}/draft', 'draft')->whereNumber('id')->middleware('throttle:60,1,ra-my-email-draft')->name('ra.my_email.draft');
+    Route::post('/{id}/send', 'send')->whereNumber('id')->middleware('throttle:20,1,ra-my-email-send')->name('ra.my_email.send');
+});
 
 Route::middleware('auth')->controller(Admin::class)->prefix('admin/agent-pro')->group(function () {
     Route::get('/', 'index')->name('ra.admin.agent-pro');

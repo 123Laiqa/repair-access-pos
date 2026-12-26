@@ -232,13 +232,19 @@ window.RaEvaHands = o => {
       unmark(); hit = hit.filter((b, i) => !hit.some((c, j) => j !== i && c.contains(b)));
       if (!hit.length) return look({error: 'Nothing on this page matches that. Here is what is on it.'});
       if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} things match. They are numbered on the screen now. Ask which number they want, then press with that number.`}; }
-      const b = hit[0]; eva = true; ask = ''; agreed = String(a.agreed || '').trim(); refused = null; if (!flying && pass && performance.now() - pass.at > 1500) pass = null; // a new press is a new question const on = turned(b); pressed = on === null ? text(b) : `Switch ${on ? 'off' : 'on'} ${text(b)}`; b.scrollIntoView({block: 'center'});
+      const b = hit[0]; eva = true; ask = ''; agreed = String(a.agreed || '').trim(); refused = null; if (!flying && pass && performance.now() - pass.at > 1500) pass = null; // a new press is a new question
+      const on = turned(b); pressed = on === null ? text(b) : `Switch ${on ? 'off' : 'on'} ${text(b)}`; b.scrollIntoView({block: 'center'});
       const link_ = b.closest('a[href]'); if (link_ && /^https?:/.test(link_.href) && new URL(link_.href).origin !== location.origin) { leave(link_.href); return done(was); }
       if (link_) link_.removeAttribute('target');
       // A box that stands for the person's own yes, such as "app users are told". It is ticked with their spoken go-ahead and never before.
       const f = b.form, yes = f && b.type === 'submit' && f.querySelector('[data-agreed]'); if (yes && yes.required && !yes.checked) { if (!agreed) return look({ask: 'Nothing was saved yet. App customers get a message when an App price changes. Say the prices back and ask once if they should go live. When they say yes, press again with agreed.'}); yes.checked = true; }
       if (f && b.type === 'submit' && !f.noValidate && !b.formNoValidate && !f.checkValidity()) { const bad = [...f.elements].filter(x => x.willValidate && !x.validity.valid); bad[0].focus(); return look({error: 'Some needed boxes are empty or wrong.', needs: await allowed(bad.map(label))}); }
       o.on.step('Press ' + text(b)); b.click(); const r = await done(was, {pressed: true}); agreed = ''; return r;
+    },
+    // Their emails: she reads and writes a draft; the page's own Send button is the only way one goes.
+    async emails(a) {
+      let j; try { const r = await fetch(o.emails, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, id: a.id || null, reply: a.reply || null})}); j = await r.json(); if (!r.ok) return {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not work.'}; } catch (e) { return {error: 'The emails did not open. Ask them to try again in a minute.'}; }
+      if (!j.url) return j; o.on.show(true); name = 'My emails'; const wait = loaded(); eva = false; win().location.href = j.url; await wait; await nap(300); o.on.step('Write a reply'); return {result: j.result};
     },
     async shop_notes(a) {
       try { const r = await fetch(o.notes, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, text: a.note || null, id: a.id || null})}), j = await r.json();
