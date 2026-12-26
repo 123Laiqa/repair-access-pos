@@ -262,7 +262,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Start a practice POS with made-up shops
-        run: bash tools/app-check/practice-pos.sh "$RUNNER_TEMP/practice"
+        run: |
+          command -v convert >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq imagemagick; } >/dev/null
+          bash tools/app-check/practice-pos.sh "$RUNNER_TEMP/practice"
       - name: Sign in on the emulated phone and open each tab
         env:
           SIGN_IN_POS: https://10.0.2.2:8443

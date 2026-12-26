@@ -56,6 +56,9 @@ adb('root'); time.sleep(3); adb('wait-for-device'); adb('push', CA, f'/data/loca
 D = '/system/etc/security/cacerts'
 print(adb('shell', f'mkdir -p /data/local/tmp/c && cp {D}/* /data/local/tmp/c/ && mount -t tmpfs tmpfs {D} && mv /data/local/tmp/c/* {D}/ && mv /data/local/tmp/{h}.0 {D}/ && chown root:root {D}/* && chmod 644 {D}/* && chcon u:object_r:system_file:s0 {D}/* && ls {D} | wc -l'))
 
+# The start picture: a few quick looks while a cold app starts.
+adb('shell', 'am', 'force-stop', PKG); time.sleep(2); subprocess.Popen(['adb', 'shell', 'am', 'start', '-n', PKG + '/.MainActivity'], stdout=subprocess.DEVNULL)
+for i in range(4): picture(f'start-{i}')
 sign_in('owner@parts.example.test')
 ok('the parts dashboard opens', find('Hello, Sample') is not None); ok('it says practice copy', find('Practice copy', 5) is not None); time.sleep(2); picture('parts-home')
 for tab, seen in [('Orders', 'SAMPLE-'), ('Approvals', 'Sample Lantern'), ('Prices', 'iPhone'), ('Menu', 'Support tickets')]:
