@@ -6,6 +6,7 @@
 #   rehearse  copy live code + a copy of the live database into ~/ra-rehearsal and a throwaway database,
 #             upgrade it, smoke test, then roll the code back and smoke test again; deletes the copies after
 #   release   fresh backup, pending-migration check, upgrade live, smoke test; rolls the code back on failure
+#   cataloguecheck / catalogueload  count, or add, the full device list in the Super Admin catalogue (that table is copied first)
 #   menulist  read-only shop/sidebar inventory and live on/off switches
 #   starteron / starteroff  set RA_STARTER_MENUS in the live .env (copy kept), smoke test, restore on failure
 #   switchesundo  put back the .env copy the last switches action kept (smoke tested, restored on failure)
@@ -302,6 +303,21 @@ release)
 
 packcopies)
   pack_copies "$(tr -dc 0-9 < "$CTL/pack-max" 2>/dev/null | grep . || echo 5)"
+  ;;
+
+cataloguecheck)
+  # Counts what the full device list would add to the Super Admin catalogue. Saves nothing.
+  (cd "$L" && "$PHP" artisan ra:full-catalogue --no-ansi) || { echo "FAIL: check did not finish"; exit 1; }
+  ;;
+
+catalogueload)
+  # Adds the full device list to the Super Admin catalogue. That table is copied first; no shop's devices or prices are touched.
+  mycnf "$L/.env" "$H/.rarel.cnf"
+  mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$L/.env")" ra_master_catalogue \
+    | gzip > "$H/backups/master-catalogue-$TS.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+  [ "$rc" = 0 ] && gzip -t "$H/backups/master-catalogue-$TS.sql.gz" || { echo "FAIL: backup did not verify; nothing changed"; exit 1; }
+  echo "backup ok: ~/backups/master-catalogue-$TS.sql.gz"
+  (cd "$L" && "$PHP" artisan ra:full-catalogue --apply --no-ansi) || { echo "FAIL: nothing was saved"; exit 1; }
   ;;
 
 menulist)

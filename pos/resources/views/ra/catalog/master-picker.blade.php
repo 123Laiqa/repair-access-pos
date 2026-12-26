@@ -15,12 +15,27 @@
     <a href="{{ route('ra.catalog2.library', ['section' => $tabs[$kind]]) }}">Manage or create your own</a>
 </nav>
 @if($errors->any()) <p role="alert">{{ $errors->first() }}</p> @endif
-<form method="GET" class="card">
+<form method="GET" class="card master-find">
     <input type="hidden" name="pick" value="{{ $kind }}">
-    <label>Search {{ strtolower($labels[$kind]) }} <input type="search" name="q" maxlength="150" value="{{ request('q') }}"></label>
+    @if($kind !== 'type')
+        <label>Device type <select name="device_type" onchange="if (this.form.elements.brand) this.form.elements.brand.value = ''; this.form.requestSubmit()">
+            <option value="">All</option>
+            @foreach($types as $t)<option value="{{ $t->id }}" @selected($typeId === (int) $t->id)>{{ $t->name }}</option>@endforeach
+        </select></label>
+    @endif
+    @if($kind === 'model')
+        <label>Brand <select name="brand" onchange="this.form.requestSubmit()">
+            <option value="">All</option>
+            @foreach($brandList->pluck('name')->unique() as $b)<option @selected($brandName === $b)>{{ $b }}</option>@endforeach
+        </select></label>
+    @endif
+    <label class="master-word">Search {{ strtolower($labels[$kind]) }} <input type="search" name="q" maxlength="150" value="{{ request('q') }}"></label>
     <button class="btn" type="submit">Search</button>
 </form>
 <style>
+    .master-find { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; }
+    .master-find label { flex:0 1 13rem; min-width:0; margin:0; } .master-find .master-word { flex:1 1 14rem; }
+    .master-find select, .master-find input { width:100%; }
     .master-picker { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, 17rem),1fr)); gap:1rem; }
     .master-picker .card { margin:0; min-width:0; overflow-wrap:anywhere; }
     .master-options { display:flex; flex-wrap:wrap; gap:.75rem; border:0; margin:.75rem 0; padding:0; }
