@@ -63,6 +63,7 @@ D = '/system/etc/security/cacerts'
 print(adb('shell', f'mkdir -p /data/local/tmp/c && cp {D}/* /data/local/tmp/c/ && mount -t tmpfs tmpfs {D} && mv /data/local/tmp/c/* {D}/ && mv /data/local/tmp/{h}.0 {D}/ && chown root:root {D}/* && chmod 644 {D}/* && chcon u:object_r:system_file:s0 {D}/* && ls {D} | wc -l'))
 
 
+def swipe(): adb('shell', 'input', 'swipe', '540', '1450', '540', '750', '500'); time.sleep(2)
 # A tidy bar at the top: a fixed time, full battery, no alerts.
 adb('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1'); time.sleep(3)
 for x in ['enter', 'clock -e hhmm 0941', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4 -e fully true', 'network -e mobile hide', 'notifications -e visible false']:
@@ -74,10 +75,10 @@ adb('shell', 'wm', 'size', '1080x1920'); time.sleep(4)
 if find('Hello, Alex', 15) is None: adb('shell', 'am', 'start', '-n', PKG + '/.MainActivity')
 ok('home', find('Hello, Alex', 60) is not None and find('Book a repair', 30) is not None); tap('Sales today', wait=5); picture('1-home')
 ok('repairs', tap('^ ?Repairs *(Repairs)?$', wait=10, last=True) and find('iPhone 15', 30) is not None); picture('2-repairs')
-ok('one repair', tap('iPhone 15', wait=10) and find('Cracked screen', 20) is not None); picture('3-repair'); adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
+ok('one repair', tap('iPhone 15', wait=10) and find('Cracked screen', 20) is not None); picture('3-repair')
 ok('stock', tap('^ ?Stock *(Stock)?$', wait=10, last=True)); time.sleep(2); fill(0, 'iPhone'); find('Clear case', 15); picture('4-stock')
 ok('buy and sell', tap('Buy and sell *(Buy and sell)?$', wait=10, last=True)); picture('5-buy-sell')
-tap('^ ?Home *(Home)?$', wait=10, last=True); ok('book a repair', tap('^ ?Book a repair', wait=20)); find('Customer|Device|Brand', 45); time.sleep(4); picture('6-book'); adb('shell', 'input', 'keyevent', '4')
-find('Hello, Alex', 20); ok('reports', tap('^ ?Reports', wait=20)); time.sleep(12); picture('7-reports'); adb('shell', 'input', 'keyevent', '4')
-find('Hello, Alex', 20); ok('Eva', tap('^ ?Eva|Eva ?$') and find('Pick a job', 60) is not None); picture('8-eva')
+tap('^ ?Home *(Home)?$', wait=10, last=True); find('Hello, Alex', 20); swipe(); ok('book a repair', tap('^ ?Book a repair', wait=20)); find('Customer|Device|Brand', 45); time.sleep(4); picture('6-book'); adb('shell', 'input', 'keyevent', '4')
+time.sleep(3); swipe(); ok('reports', tap('^ ?Reports', wait=20)); time.sleep(12); picture('7-reports'); adb('shell', 'input', 'keyevent', '4')
+time.sleep(3); ok('Eva', tap('AI view', wait=20) and find('Pick a job', 60) is not None); picture('8-eva')
 sys.exit(1 if bad else 0)
