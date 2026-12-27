@@ -28,6 +28,7 @@
 <div class="field"><label for="ti-address">Address (optional)</label><input id="ti-address" name="address" maxlength="255" value="{{ old('address') }}"></div>
 <div class="field"><label for="ti-city">Town (optional)</label><input id="ti-city" name="city" maxlength="100" value="{{ old('city') }}"></div>
 <div class="field"><label for="ti-postcode">Postcode (optional)</label><input id="ti-postcode" name="postcode" maxlength="20" value="{{ old('postcode') }}"></div>
+@if($priceLists->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasColumn('ra_trade_invites', 'price_list_id'))<div class="field"><label for="ti-level">Price level (only you see its name)</label><select id="ti-level" name="price_list_id"><option value="">Pick later</option>@foreach($priceLists as $pl)<option value="{{ $pl->id }}" @selected((string) old('price_list_id') === (string) $pl->id)>{{ $pl->name }}</option>@endforeach</select></div>@endif
 <div class="field"><label>&nbsp;</label><button class="btn small" type="submit">Create invite</button></div>
 </form>
 </div>

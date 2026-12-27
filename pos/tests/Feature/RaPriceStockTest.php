@@ -30,7 +30,7 @@ class RaPriceStockTest extends TestCase
             $brand = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $shop, 'device_type_id' => $type, 'name' => 'Apple'] + $now);
             $m[$t] = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $shop, 'device_type_id' => $type, 'device_brand_id' => $brand, 'device_type' => $t, 'brand' => 'Apple', 'model' => $x, 'active' => 1] + $now);
         }
-        config(['ra_price_page.shops' => trim(config('ra_price_page.shops').','.$shop, '0,')]);
+        config(['ra_price_page.shops' => preg_replace('/^0?,/', '', config('ra_price_page.shops').','.$shop)]);
         $s = (object) ['id' => $shop, 'owner' => $u('owner'), 'manager' => $u('manager'), 'cashier' => $u('cashier'), 'm' => $m, 'b' => $b];
         DB::table('ra_branch_user')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $b[0], 'user_id' => $s->manager->id, 'created_at' => now(), 'updated_at' => now()]);
         \App\Services\Prices\RaPriceGrades::splitShop($shop);

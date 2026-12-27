@@ -64,6 +64,9 @@ final class RaCommercialSettings
         'trade_commission_collect_at_pence' => ['Trade', 'Collect trade commission once it reaches', 'pence', 20000, 'Collected by Direct Debit at this amount or at month end, whichever comes first.'],
         'trade_commission_pause_days' => ['Trade', 'Pause trade sales when a commission payment is unpaid for (days)', 'int', 14, ''],
         'commission_needs_direct_debit' => ['Trade', 'Commission features need a Direct Debit', 'bool', true, 'Still open: Taswar is deciding whether card-only shops get another way (e.g. a card-topped commission wallet).'],
+        // Prices page
+        'accessories_common' => ['Prices page', 'Common accessories, shown first', 'text', 'Screen protectors, Cases and covers, Plug charger, Cable, Car charger, Car holders, Headphones, Earphones, Power banks, Wireless charger', 'Category or subcategory names with a comma between. Everything else is listed under More.'],
+        'price_search_max_sites' => ['Prices page', 'Own price search: most websites for each tab', 'int', 5, 'How many websites a shop may give Eva for one tab.'],
         // Direct Debit
         'perks_need_direct_debit' => ['Direct Debit', 'Best perks only for shops paying by Direct Debit', 'bool', true, 'Verified badge, top spot for nearby repairs and the free premium theme (each switched on under POS sign-up). Card-only shops keep everything they need to run.'],
         'dd_monthly_discount_pence' => ['Direct Debit', 'Direct Debit perk: monthly discount', 'pence', null, 'Not decided yet (discount or extra trial week).'],

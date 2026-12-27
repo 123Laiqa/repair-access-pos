@@ -135,6 +135,24 @@ final class RaAccessoryPriceSheet
         return $out;
     }
 
+    /** Every accessory on offer to this shop: ['seller', 'name' of the seller, 'item', 'pence', 'in' stock]. With $only, that trader's and nobody else's. */
+    public static function offers(int $shop, ?int $only = null, ?callable $want = null): iterable
+    {
+        $words = ['charg', 'plug', 'adapt', 'power', 'cable', 'lead', 'case', 'cover', 'protector', 'glass', 'ear', 'buds', 'airpod', 'head', 'speaker', 'holder', 'mount'];
+        $like = fn ($q, string $c) => $q->where(function ($w) use ($c, $words) { foreach ($words as $x) $w->orWhere($c, 'like', "%$x%"); });
+        foreach (RaPartSellers::links($shop) as $l) {
+            if ($only ? (int) $l->trader_shop_id !== $only : !in_array('accessory', RaTradeBuying::available($l), true)) continue;
+            $ids = DB::table('ra_products')->where('ra_shop_id', $l->trader_shop_id)->where('is_active', true)->tap(fn ($q) => $like($q, 'name'))->orderBy('id')->limit(4000)->get(['id', 'name'])
+                ->filter(fn ($p) => !$want || $want($p->name))->pluck('id');
+            foreach ($ids->chunk(300) as $some) foreach (RaTradeBuying::catalogue($l, null, $some->all()) as $p) if ($p->unit_pence > 0 && $p->line === 'accessory')
+                yield ['seller' => 't'.$l->trader_shop_id, 'name' => $l->trader_name, 'item' => $p->name, 'pence' => (int) $p->unit_pence, 'in' => (bool) $p->in_stock];
+        }
+        if (!$only && RaSupplierCatalogue::available())
+            foreach (DB::table('ra_supplier_catalogue_items as i')->join('ra_po_suppliers as s', fn ($j) => $j->on('s.id', '=', 'i.ra_po_supplier_id')->on('s.ra_shop_id', '=', 'i.ra_shop_id'))
+                ->where('i.ra_shop_id', $shop)->where('i.active', 1)->where('i.cost_pence', '>', 0)->tap(fn ($q) => $like($q, 'i.name'))->orderBy('i.id')->limit(4000)->get(['i.*', 's.name as supplier']) as $p)
+                if (!$want || $want($p->name)) yield ['seller' => 's'.$p->ra_po_supplier_id, 'name' => $p->supplier, 'item' => $p->name, 'pence' => (int) $p->cost_pence, 'in' => $p->stock_status !== 'out'];
+    }
+
     /** Sellers' prices: [match key => [seller key => ['pence', 'stock', 'name', 'item']]], the cheapest in stock from each seller. */
     public static function trade(int $shop, array $rows): array
     {

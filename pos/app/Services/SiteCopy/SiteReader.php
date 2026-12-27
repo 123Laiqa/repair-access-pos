@@ -30,9 +30,9 @@ final class SiteReader
     }
 
     /** Reads a whole website into memory and saves nothing. For support's own check. */
-    public static function all(string $host, int $seconds): array
+    public static function all(string $host, int $seconds, ?array $rules = null): array
     {
-        $s = self::begin(); $end = microtime(true) + $seconds;
+        $s = self::begin(); if ($rules !== null) { $s['rules'] = $rules; $s['slow'] = !app()->runningUnitTests(); } $end = microtime(true) + $seconds;
         while ($s['stage'] !== 'end' && microtime(true) < $end) self::one($host, $s);
         $s['items'] = array_values($s['items']);
         return $s;
@@ -107,19 +107,31 @@ final class SiteReader
         return preg_replace('/^www\./', '', strtolower($h));
     }
 
+    /** One page, by the same safe way in. $s['code'] is what the website answered, 0 for nothing. */
+    public static function open(string $host, string $path, array &$s): ?string
+    {
+        return self::get($host, $path, $s);
+    }
+
     /** A page of this website, or null. Follows it to and from www. only, and only while the address is a public one. */
     private static function get(string $host, string $path, array &$s): ?string
     {
-        $url = 'https://'.($s['www'] ?? $host).$path; $s['opened'] ??= 0;
+        $url = 'https://'.($s['www'] ?? $host).$path; $s['opened'] ??= 0; $s['code'] = 0;
+        // Somebody else's website: only what its robots.txt lets us read, and one page a second.
+        if (isset($s['rules']) && !SiteRules::allowed($s['rules'], $path)) return null;
+        if (!empty($s['slow'])) sleep(1);
         for ($i = 0; $i < 4; $i++) {
             $h = strtolower((string) parse_url($url, PHP_URL_HOST)); if (self::bare($h) !== self::bare($host) || parse_url($url, PHP_URL_PORT)) return null;
-            $ips = RaWebhooks::publicIps($h); if (!$ips) { if ($h === $host && $path === '/' && $i === 0) { $url = "https://www.$host/"; continue; } return null; }
+            $ips = RaWebhooks::publicIps($h); if (!$ips) { if ($h === $host && in_array($path, ['/', '/robots.txt'], true) && $i === 0) { $url = "https://www.$host$path"; continue; } return null; }
             try {
                 $r = Http::timeout(12)->connectTimeout(5)->withHeaders(['User-Agent' => 'RepairAccess-SiteCopy/1'])->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["$h:443:{$ips[0]}"]],
                     'progress' => function ($total, $got) { if ($got > self::MAX_BYTES) throw new \RuntimeException('Page too large.'); }])->get($url);
             } catch (\Throwable) { return null; }
+            $s['code'] = $r->status();
             if ($r->redirect() && ($to = $r->header('Location'))) {
-                $url = str_starts_with($to, '/') && !str_starts_with($to, '//') ? "https://$h$to" : preg_replace('#^http://#i', 'https://', $to); continue;
+                $url = str_starts_with($to, '/') && !str_starts_with($to, '//') ? "https://$h$to" : preg_replace('#^http://#i', 'https://', $to);
+                if (isset($s['rules']) && !SiteRules::allowed($s['rules'], parse_url($url, PHP_URL_PATH) ?: '/')) return null;
+                continue;
             }
             if (!$r->successful() || strlen($r->body()) > self::MAX_BYTES) return null;
             $s['opened']++; if ($h !== $host) $s['www'] = $h;

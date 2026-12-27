@@ -41,7 +41,7 @@ window.RaEvaHands = o => {
   const called = (f, i) => known.get(label(f)) ? label(f) : f.type === 'search' ? 'Search' : known.get(column(f)) ? column(f) : 'field ' + (i + 1);
 
   /* ---- Walking through a price sheet. Model and repair names are told, and the shop's own prices. ---- */
-  const SHEET = /^\/pos\/(grids\/(repairs|devices|accessories)|prices(\/(repairs|buy|sell))?)$/, boxes = () => SHEET.test(win().location.pathname) ? [...main().querySelectorAll('input.p')].filter(seen) : [];
+  const SHEET = /^\/pos\/(grids\/(repairs|devices|accessories)|prices(\/(repairs|buy|sell))?)$/, boxes = () => SHEET.test(win().location.pathname) ? (win().dispatchEvent(new (win().Event)('ra-open-types')), [...main().querySelectorAll('input.p')].filter(seen)) : [];
   const about = f => label(f).split(/,\s/).slice(1).join(', ').slice(0, 120), which = f => (label(f).match(/^Your (Sell|Buy) price/) || [])[1];
   const spot = f => ({box: about(f), ...(which(f) ? {side: which(f)} : {}), ...(f.value ? {price: f.value} : {})});
   // Brands are tabs on the older sheets and a list on the Prices page.
@@ -58,7 +58,7 @@ window.RaEvaHands = o => {
     return out.length ? {prices: out.slice(0, 12), ...(out.length > 12 ? {more_prices: 'There are more. Search for the product to hear the others.'} : {})} : {};
   }
   // The same words, whichever way they are said: "budget display price" is the box "Budget screen".
-  const SAID = {display: 'screen', lcd: 'screen', rear: 'back', charger: 'charging', charge: 'charging'}, key = t => [...new Set(norm(String(t).replace(/(\d)(gb|tb)\b/gi, '$1 $2')).split(' ').filter(w => w && !/^(price|prices|the|a|an|for|of|on|my|our|your|repair|repairs|replacement|replace|pounds?)$/.test(w)).map(w => SAID[w] || (w.length > 4 ? w.replace(/([^s])s$/, '$1') : w)))];
+  const SAID = {display: 'screen', rear: 'back', charger: 'charging', charge: 'charging'}, key = t => [...new Set(norm(String(t).replace(/(\d)(gb|tb)\b/gi, '$1 $2')).split(' ').filter(w => w && !/^(price|prices|the|a|an|for|of|on|my|our|your|repair|repairs|replacement|replace|pounds?)$/.test(w)).map(w => SAID[w] || (w.length > 4 ? w.replace(/([^s])s$/, '$1') : w)))];
   const all_ = (a, b) => a.every(w => b.includes(w)), same = (a, b) => a.length > 0 && a.length === b.length && all_(a, b);
   const REPAIRS = /^\/pos\/(grids\/repairs|prices(\/repairs)?)$/, repair = f => about(f).split(/,\s/).pop(), repairs = () => REPAIRS.test(win().location.pathname) ? [...new Set(boxes().map(repair))].slice(0, 60) : [];
   // Book Repair: each repair found, and each one already on the booking, with the shop's own price.

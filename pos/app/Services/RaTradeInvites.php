@@ -43,11 +43,13 @@ final class RaTradeInvites
             'shop_name' => 'nullable|string|max:160', 'owner_name' => 'nullable|string|max:100',
             'email' => 'nullable|email:rfc|max:190', 'phone' => 'nullable|string|max:40',
             'address' => 'nullable|string|max:255', 'city' => 'nullable|string|max:100', 'postcode' => 'nullable|string|max:20',
+            'price_list_id' => 'nullable|integer|min:1',
         ])->validate();
         // Only the email is needed for an emailed invite; with no email the trader gets a link to share (for example on WhatsApp).
         $d['email'] = strtolower(trim((string) ($d['email'] ?? ''))) ?: null;
         foreach (['shop_name', 'owner_name', 'phone', 'address', 'city', 'postcode'] as $k) $d[$k] = trim((string) ($d[$k] ?? '')) ?: null;
         $d['channel'] = $d['email'] ? 'email' : 'share';
+        if (empty($d['price_list_id'])) unset($d['price_list_id']);
         return $d;
     }
 
@@ -95,6 +97,10 @@ final class RaTradeInvites
     public function invite(int $trader, int $actor, array $in): array
     {
         $d = self::validateInvite($in);
+        if (isset($d['price_list_id'])) {
+            if (!RaPriceLists::find($trader, (int) $d['price_list_id'])) throw ValidationException::withMessages(['price_list_id' => 'Choose one of your active price levels.']);
+            if (!Schema::hasColumn('ra_trade_invites', 'price_list_id')) unset($d['price_list_id']);
+        }
         return DB::transaction(function () use ($trader, $actor, $d) {
             DB::table('ra_shops')->where('id', $trader)->lockForUpdate()->first();
             $existing = $d['email'] ? self::existingShopFor($trader, $d['email']) : null;
@@ -236,7 +242,7 @@ final class RaTradeInvites
                 'postcode' => $d['postcode'], 'phone' => $d['phone'], 'is_active' => true]);
             if (Schema::hasColumn('ra_shops', 'main_branch_id')) DB::table('ra_shops')->where('id', $shop->id)->update(['main_branch_id' => $branch->id]);
             DB::table('ra_trade_shop_links')->insert(['trader_shop_id' => $invite->trader_shop_id, 'ra_shop_id' => $shop->id, 'invite_id' => $invite->id,
-                'pos_enabled' => true, 'created_at' => now(), 'updated_at' => now()]
+                'pos_enabled' => true, 'created_at' => now(), 'updated_at' => now()] + self::level($invite)
                 + (Schema::hasColumn('ra_trade_shop_links', 'core_monthly_pence') ? ['core_monthly_pence' => $offer, 'core_terms_accepted_at' => now()] : []));
             DB::table('ra_trade_invites')->where('id', $invite->id)->update(['status' => 'accepted', 'accepted_at' => now(), 'token_hash' => null,
                 'ra_shop_id' => $shop->id, 'user_id' => $user->id, 'email' => $email, 'shop_name' => $d['shop_name'], 'owner_name' => $d['owner_name'], 'opened_at' => $invite->opened_at ?? now(), 'updated_at' => now()]);
@@ -244,6 +250,13 @@ final class RaTradeInvites
             self::audit($user->id, (int) $invite->trader_shop_id, 'trade_invite.accepted', ['invite_id' => $invite->id, 'shop_id' => $shop->id]);
             return DB::table('ra_trade_invites')->find($invite->id);
         });
+    }
+
+    /** The price level picked with the invite, if the trader still has it. */
+    public static function level(object $invite): array
+    {
+        $list = RaPriceLists::find((int) $invite->trader_shop_id, (int) ($invite->price_list_id ?? 0) ?: null);
+        return $list && Schema::hasColumn('ra_trade_shop_links', 'price_list_id') ? ['price_list_id' => (int) $list->id] : [];
     }
 
     /** Invites and linked shops for the trader's Invited shops page. */

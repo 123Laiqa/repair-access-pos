@@ -21,7 +21,7 @@ class RaAccessoryPriceSheetTest extends TestCase
         DB::table('ra_branches')->insert(['ra_shop_id' => $shop, 'name' => 'High Street', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $u = fn ($role) => User::query()->forceCreate(['name' => $role, 'email' => "$role-$shop@fix.test", 'password' => bcrypt('x-long-password-1'), 'ra_role' => $role, 'ra_status' => 'active', 'ra_shop_id' => $shop]);
         foreach (['iPhone 15', 'iPhone 15 Pro'] as $m) DB::table('ra_catalog_devices')->insert(['ra_shop_id' => $shop, 'device_type' => 'Phone', 'brand' => 'Apple', 'model' => $m, 'active' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        if ($on) config(['ra_accessory_prices.shops' => trim(config('ra_accessory_prices.shops').','.$shop, '0,')]);
+        if ($on) config(['ra_accessory_prices.shops' => preg_replace('/^0?,/', '', config('ra_accessory_prices.shops').','.$shop)]);
         return [$shop, $u('owner'), $u('manager'), $u('cashier')];
     }
 

@@ -62,7 +62,7 @@ final class RaTradeSupplierLinks
             $shop = (int) $invite->target_shop_id;
             DB::table('ra_trade_shop_links')->insert(['trader_shop_id' => $invite->trader_shop_id, 'ra_shop_id' => $shop, 'invite_id' => $invite->id,
                 'kind' => $sponsor ? 'sponsored' : 'supplier', 'pos_enabled' => true, 'sponsored_at' => $sponsor ? now() : null,
-                'core_monthly_pence' => $sponsor ? $offer : null, 'core_terms_accepted_at' => $sponsor ? now() : null, 'created_at' => now(), 'updated_at' => now()]);
+                'core_monthly_pence' => $sponsor ? $offer : null, 'core_terms_accepted_at' => $sponsor ? now() : null, 'created_at' => now(), 'updated_at' => now()] + RaTradeInvites::level($invite));
             DB::table('ra_trade_invites')->where('id', $invite->id)->update(['status' => 'accepted', 'accepted_at' => now(), 'token_hash' => null,
                 'ra_shop_id' => $shop, 'user_id' => $user->id, 'opened_at' => $invite->opened_at ?? now(), 'updated_at' => now()]);
             $details = ['invite_id' => $invite->id, 'kind' => $sponsor ? 'sponsored' : 'supplier'] + ($sponsor ? ['core_monthly_pence' => $offer] : []);

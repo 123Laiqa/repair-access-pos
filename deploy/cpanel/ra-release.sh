@@ -605,6 +605,11 @@ testshopcheck|testshopon|testshopoff)
   "$PHP" "$ROOT/deploy/cpanel/test-shop-switches.php" "$L" $OPT 2>&1 | tail -20
   ;;
 
+oldsitepreview|oldsiteload|oldsiteundo)
+  # One shop's own old-website models, repairs and prices into its empty POS. The private list names the shop. Undo takes out only what was added.
+  "$PHP" "$ROOT/deploy/cpanel/old-site-load.php" "$L" "$H/ra-release-control/old-site-list.json" "$(case "$ACTION" in oldsiteload) echo apply;; oldsiteundo) echo undo;; *) echo preview;; esac)" 2>&1 | tail -30
+  ;;
+
 shopjobscheck|shopjobson|shopjobsoff)
   # The five set jobs for the one test shop, which the script itself names. shopjobscheck saves nothing.
   "$PHP" "$ROOT/deploy/cpanel/shop-jobs.php" "$L" "$(case "$ACTION" in shopjobson) echo apply;; shopjobsoff) echo undo;; esac)" 2>&1 | tail -45

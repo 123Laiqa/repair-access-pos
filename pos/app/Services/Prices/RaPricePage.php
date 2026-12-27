@@ -5,7 +5,7 @@ namespace App\Services\Prices;
 use App\Http\Controllers\RaDevicePriceGridController as Money;
 use App\Services\DevicePrices\RaDevicePriceSheet as Devices;
 use App\Services\{RaRetailRateSheet, RaTradeBuying, RaTradeInvites};
-use App\Services\RepairPrices\{RaPartSellers, RaRepairPriceSheet as Repairs};
+use App\Services\RepairPrices\{RaPartSellers, RaRepairPriceSheet as Repairs, RaScreenTypes as Screens};
 use App\Support\RaRepairServiceIdentity as Identity;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{DB, Schema};
@@ -33,7 +33,7 @@ final class RaPricePage
 
     // ---------------------------------------------------------------- reading
 
-    private static function cellKey(array $c): string
+    public static function cellKey(array $c): string
     {
         return hash('sha256', isset($c['r']) ? $c['d']."\0".Identity::key($c['r']) : implode("\0", [$c['d'], $c['g'], $c['key'], Devices::fold($c['c'] ?? '')]));
     }
@@ -70,25 +70,32 @@ final class RaPricePage
 
     /**
      * Every row for these models, in order.
-     *  repairs: [model id => [['g' => 0, 'cells' => [repair key => state + n name, k kind, m suggested]]]]
+     *  repairs: [model id => [['g' => 0, 'cells' => [repair key => state + n name, k kind, m suggested, and for a screen t type, tl its name]]]]; $sold: screen types traders sell
      *  buy, sell: [model id => [['g' => memory size, 'cells' => [column key => state + m, and on Buy col: colour => state]], ...]]
      */
-    public static function rows(int $shop, string $tab, Collection $models, bool $market = true, ?array $changes = null, ?bool $fresh = null): array
+    public static function rows(int $shop, string $tab, Collection $models, bool $market = true, ?array $changes = null, ?bool $fresh = null, array $sold = []): array
     {
         $changes ??= self::changes($shop, $tab);
         $fresh ??= self::fresh($shop, $tab);
+        $own = $market ? RaPriceSearch::prices($shop, $tab) : null; // a shop that has its own price search sees those prices, never ours
         $ids = array_flip($models->pluck('id')->all());
         $mine = []; $sizes = [];
         foreach ($changes as $x) if (isset($ids[$x->cell['d']])) { $mine[$x->cell['d']][] = $x; if (isset($x->cell['g'])) $sizes[$x->cell['d']][(int) $x->cell['g']] = true; }
         $out = [];
         if ($tab === 'repairs') {
-            foreach (Repairs::rows($shop, $models) as $d => $rows) {
+            $brand = $models->pluck('brand_id', 'id');
+            $type = fn ($d, $n) => Repairs::kind($n) === 'screen' ? ['t' => $t = Repairs::screenType($shop, (int) $brand[$d], $n), 'tl' => Screens::label($t, $n)] : [];
+            foreach (Repairs::rows($shop, $models, $sold) as $d => $rows) {
                 $cells = [];
                 foreach ($rows as $x) {
                     $k = Identity::key($x['repair']);
-                    $cells[$k] = self::state($x['price'], (bool) $x['quote'], (bool) $x['web'], $fresh, $changes[self::cellKey(['d' => $d, 'r' => $x['repair']])] ?? null) + ['n' => $x['repair'], 'k' => $x['kind'], 'm' => $x['market'], 'lp' => $x['price']];
+                    $cells[$k] = self::state($x['price'], (bool) $x['quote'], (bool) $x['web'], $fresh, $changes[self::cellKey(['d' => $d, 'r' => $x['repair']])] ?? null) + ['n' => $x['repair'], 'k' => $x['kind'], 'm' => $x['market'], 'lp' => $x['price']] + ($x['kind'] === 'screen' ? ['t' => $x['type'], 'tl' => Screens::label($x['type'], $x['repair'])] : []);
                 }
-                foreach ($mine[$d] ?? [] as $x) $cells[Identity::key($x->cell['r'])] ??= self::state(null, false, false, $fresh, $x) + ['n' => $x->cell['r'], 'k' => Repairs::kind($x->cell['r']), 'm' => null, 'lp' => null];
+                foreach ($mine[$d] ?? [] as $x) $cells[Identity::key($x->cell['r'])] ??= self::state(null, false, false, $fresh, $x) + ['n' => $x->cell['r'], 'k' => Repairs::kind($x->cell['r']), 'm' => null, 'lp' => null] + $type($d, $x->cell['r']);
+                // An empty "Screen" line has no place beside the types, unless a trader sells one that doesn't say its type.
+                $typed = array_filter($cells, fn ($c) => ($c['t'] ?? '') !== '');
+                if ($typed && !in_array('', $sold[$d] ?? [], true)) $cells = array_filter($cells, fn ($c) => ($c['t'] ?? null) !== '' || $c['p'] || $c['q'] || $c['ch'] || $c['n'] !== Repairs::KINDS['screen']);
+                if ($own !== null) foreach ($cells as $k => $c) $cells[$k]['m'] = $own[self::cellKey(['d' => $d, 'r' => $c['n']])] ?? null;
                 $out[$d] = [['g' => 0, 'cells' => $cells]];
             }
             return $out;
@@ -112,21 +119,30 @@ final class RaPricePage
                 $by[$g][$key] ??= self::state(null, false, false, $fresh, $changes[self::cellKey(['d' => $d, 'g' => $g, 'key' => $key])] ?? null) + ['m' => null, 'mf' => false, 'lp' => null] + ($tab === 'buy' ? ['col' => []] : []);
             foreach ($mine[$d] ?? [] as $x) if (($x->cell['c'] ?? '') !== '' && isset($by[$x->cell['g']][$x->cell['key']])) $by[$x->cell['g']][$x->cell['key']]['col'][$x->cell['c']] ??= ['p' => $x->price_pence, 'ch' => true];
             ksort($by);
+            if ($own !== null) foreach ($by as $g => $some) foreach ($some as $k => $c) { $by[$g][$k]['m'] = $own[self::cellKey(['d' => $d, 'g' => $g, 'key' => $k])] ?? null; $by[$g][$k]['mf'] = true; }
             $out[$d] = array_map(fn ($g) => ['g' => $g, 'cells' => $by[$g]], array_keys($by));
         }
+        return $out;
+    }
+
+    /** The screen types connected traders sell for these models, from their prices: [model id => [type, ...]]. */
+    public static function sold(array $trade): array
+    {
+        $out = [];
+        foreach ($trade['prices'] as $d => $some) foreach (array_keys($some) as $k) if (str_starts_with($k, 'screen:')) $out[$d][] = substr($k, 7);
         return $out;
     }
 
     /** The repairs across the top for these models: the usual five first, then what most models have. [key => name] */
     public static function repairColumns(int $shop, array $rows, Collection $models): array
     {
-        $n = []; $names = []; $kind = [];
-        foreach ($rows as $some) foreach ($some as $row) foreach ($row['cells'] as $k => $c) { $names[$k] ??= $c['n']; $kind[$k] = $c['k']; $n[$k] = ($n[$k] ?? 0) + ($c['p'] || $c['q'] ? 1 : 0); }
-        foreach (DB::table('ra_price_columns')->where('ra_shop_id', $shop)->whereIn('device_brand_id', $models->pluck('brand_id')->unique()->values()->all())->orderBy('id')->pluck('name') as $x) { $names[Identity::key($x)] ??= $x; $kind[Identity::key($x)] ??= Repairs::kind($x); $n[Identity::key($x)] ??= 0; }
+        $n = []; $names = []; $kind = []; $rank = [];
+        foreach ($rows as $some) foreach ($some as $row) foreach ($row['cells'] as $k => $c) { $names[$k] ??= $c['n']; $kind[$k] = $c['k']; $n[$k] = ($n[$k] ?? 0) + ($c['p'] || $c['q'] ? 1 : 0); $rank[$k] ??= Screens::rank($c['t'] ?? ''); }
+        foreach (DB::table('ra_price_columns')->where('ra_shop_id', $shop)->whereIn('device_brand_id', $models->pluck('brand_id')->unique()->values()->all())->when(Schema::hasColumn('ra_price_columns', 'screen_type'), fn ($q) => $q->whereNull('screen_type'))->orderBy('id')->pluck('name') as $x) { $names[Identity::key($x)] ??= $x; $kind[Identity::key($x)] ??= Repairs::kind($x); $n[Identity::key($x)] ??= 0; }
         // A usual name nobody has a price under stays out when the shop has its own names for that repair.
         foreach ($names as $k => $x) if (!$n[$k] && in_array($x, Repairs::KINDS, true)) foreach ($kind as $k2 => $kk) if ($k2 !== $k && $kk === $kind[$k] && $n[$k2] > 0) { unset($names[$k]); break; }
         $order = array_flip(array_keys(Repairs::KINDS));
-        uksort($names, fn ($a, $b) => [$order[$kind[$a]] ?? 9, -$n[$a], $names[$a]] <=> [$order[$kind[$b]] ?? 9, -$n[$b], $names[$b]]);
+        uksort($names, fn ($a, $b) => [$order[$kind[$a]] ?? 9, $kind[$a] === 'screen' ? $rank[$a] ?? 0 : 0, -$n[$a], $names[$a]] <=> [$order[$kind[$b]] ?? 9, $kind[$b] === 'screen' ? $rank[$b] ?? 0 : 0, -$n[$b], $names[$b]]);
         return $names;
     }
 
@@ -134,9 +150,10 @@ final class RaPricePage
     private static function words(string $name): array
     {
         $w = array_diff(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($name), -1, PREG_SPLIT_NO_EMPTY), ['price', 'prices', 'the', 'a', 'an', 'for', 'of', 'on', 'my', 'our', 'your', 'repair', 'repairs', 'replacement', 'replace', 'pound', 'pounds']);
-        $w = array_unique(array_map(fn ($x) => ['display' => 'screen', 'lcd' => 'screen', 'rear' => 'back', 'charger' => 'charging', 'charge' => 'charging'][$x] ?? (mb_strlen($x) > 4 ? preg_replace('/([^s])s$/u', '$1', $x) : $x), $w));
+        $w = array_unique(array_map(fn ($x) => ['display' => 'screen', 'rear' => 'back', 'charger' => 'charging', 'charge' => 'charging'][$x] ?? (mb_strlen($x) > 4 ? preg_replace('/([^s])s$/u', '$1', $x) : $x), $w));
+        if (in_array('lcd', $w, true)) $w = array_unique([...$w, 'screen']); // "LCD" is the LCD screen, not any screen
         sort($w);
-        return $w;
+        return array_values($w);
     }
 
     /** The name this shop already uses for a repair said slightly differently, or the name as it was said. */
@@ -173,11 +190,12 @@ final class RaPricePage
             $sellers = RaPartSellers::sellers($shop);
             if ($only) $sellers = array_values(array_filter($sellers, fn ($s) => $s['key'] === "t$only"));
             $see = array_flip(array_column($sellers, 'key'));
+            $names = $models->pluck('model', 'id');
             foreach ($sellers ? RaPartSellers::parts($shop, $models, $all) : [] as $d => $kinds) foreach ($kinds as $kind => $parts) foreach ($parts as $p)
                 if (isset($see[$p['seller']])) {
-                    // In stock and cheapest first. An OLED repair shows OLED screens, an LCD one LCD screens.
-                    $type = $kind === 'screen' && preg_match('/oled|lcd/i', $p['name'], $w) ? ':'.strtolower($w[0]) : null;
-                    foreach ($type ? [$kind, $kind.$type] : [$kind] as $k) $prices[$d][$k][$p['seller']] ??= [(int) $p['pence'], $p['stock'] !== 'out'];
+                    // In stock and cheapest first. Every screen type keeps to its own line; one that doesn't say goes on "Type not given".
+                    $k = $kind === 'screen' ? 'screen:'.Screens::key($p['part'], (string) ($names[$d] ?? '')) : $kind;
+                    $prices[$d][$k][$p['seller']] ??= [(int) $p['pence'], $p['stock'] !== 'out'];
                 }
         } else {
             $sellers = [];
@@ -326,7 +344,8 @@ final class RaPricePage
     {
         $at = ['low' => 0, 'medium' => 1, 'high' => 2][$level];
         $new = [];
-        foreach (self::rows($shop, $tab, $models) as $d => $rows) foreach ($rows as $row) foreach ($row['cells'] as $k => $c)
+        $sold = $tab === 'repairs' ? self::sold(self::trade($shop, $tab, $models, Repairs::models($shop))) : [];
+        foreach (self::rows($shop, $tab, $models, true, null, null, $sold) as $d => $rows) foreach ($rows as $row) foreach ($row['cells'] as $k => $c)
             if (!$c['p'] && !$c['q'] && ($c['m'][$at] ?? null) && ($c['mf'] ?? true)) $new[] = [$tab === 'repairs' ? ['d' => $d, 'r' => $c['n']] : ['d' => $d, 'g' => $row['g'], 'key' => $k], (int) $c['m'][$at]];
         if ($go && $new) {
             self::bulk($shop, $user, $tab, array_map(fn ($x) => [$x[0], $x[1], false], $new));
@@ -357,9 +376,11 @@ final class RaPricePage
         return $name;
     }
 
-    public static function addRepair(int $shop, int $user, int $brand, string $name): void
+    public static function addRepair(int $shop, int $user, int $brand, string $name, bool $screen = false): void
     {
         $name = self::repairName($name);
+        // "Soft OLED" typed as a screen type is kept as "Soft OLED screen", which is what customers read.
+        if ($screen && !preg_match('/\b(screen|display)s?\b/i', $name)) $name = self::repairName(strcasecmp(Screens::label($t = Screens::key($name)), $name) === 0 ? Screens::name($t) : "$name screen");
         $models = self::brandModels($shop, $brand);
         if (isset(self::repairColumns($shop, self::rows($shop, 'repairs', $models, false), $models)[Identity::key($name)])) self::reject("You already have $name.", 'name');
         DB::table('ra_price_columns')->updateOrInsert(['ra_shop_id' => $shop, 'device_brand_id' => $brand, 'name_key' => RaPriceGrades::hash($name)], ['name' => $name, 'created_at' => now(), 'updated_at' => now()]);
@@ -386,10 +407,15 @@ final class RaPricePage
                 || array_filter($waiting, fn ($x) => Identity::key($x->cell['r']) === $new))) self::reject("You already have $name.", 'name');
             foreach ($services->where('key', $old)->pluck('id')->chunk(500) as $x) DB::table('ra_repair_services')->whereIn('id', $x->all())->update(['repair_name' => $name, 'repair_key' => $new, 'updated_at' => now()]);
             foreach ($types->where('key', $old)->pluck('id')->chunk(500) as $x) DB::table('ra_catalog_repair_types')->whereIn('id', $x->all())->update(['name' => $name, 'updated_at' => now()]);
+            $type = Repairs::kind($from) === 'screen' ? Repairs::screenType($shop, $brand, $from) : '';
             foreach ($waiting as $x) if (Identity::key($x->cell['r']) === $old) { $c = ['r' => $name] + $x->cell; DB::table('ra_price_changes')->where('id', $x->id)->update(['cell' => json_encode($c), 'cell_key' => self::cellKey($c)]); }
             // A column without prices yet is only a name on the page.
             if (!(clone $own)->where('name_key', RaPriceGrades::hash($from))->update(['name' => $name, 'name_key' => RaPriceGrades::hash($name), 'updated_at' => now()]) && !$services->contains('key', $old) && !$types->contains('key', $old))
                 DB::table('ra_price_columns')->insert(['ra_shop_id' => $shop, 'device_brand_id' => $brand, 'name' => $name, 'name_key' => RaPriceGrades::hash($name), 'created_at' => now(), 'updated_at' => now()]);
+            // A screen type keeps its trader prices under the shop's own name for it.
+            if ($type !== '' && Schema::hasColumn('ra_price_columns', 'screen_type')) if (Screens::key($name) === $type) (clone $own)->where('name_key', RaPriceGrades::hash($name))->update(['screen_type' => null]);
+            else DB::table('ra_price_columns')->updateOrInsert(['ra_shop_id' => $shop, 'device_brand_id' => $brand, 'name_key' => RaPriceGrades::hash($name)],
+                ['name' => $name, 'screen_type' => $type, 'updated_at' => now()]);
             RaPriceGrades::audit($shop, $user, 'price_page.column_renamed', ['side' => 'repairs', 'brand' => $brand, 'from' => $from, 'to' => $name]);
         }, 3);
     }

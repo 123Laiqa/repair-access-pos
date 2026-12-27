@@ -40,12 +40,21 @@ Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices/accessories')-
     Route::get('/', 'page')->name('ra.prices.accessories');
     Route::post('/cell', 'cell')->name('ra.prices.accessories.cell');
     Route::post('/start', 'start')->name('ra.prices.accessories.start');
+    Route::get('/find', 'find')->name('ra.prices.accessories.find');
+    Route::post('/find', 'saveFind')->name('ra.prices.accessories.find.save');
+    Route::post('/fill', 'fill')->name('ra.prices.accessories.fill');
     Route::post('/categories', 'category')->name('ra.prices.accessories.category');
     Route::post('/categories/{id}/up', 'up')->whereNumber('id')->name('ra.prices.accessories.up');
     Route::post('/item/{id}', 'item')->whereNumber('id')->name('ra.prices.accessories.item');
     Route::get('/check', 'check')->name('ra.prices.accessories.check');
     Route::post('/live', 'live')->name('ra.prices.accessories.live');
     Route::post('/undo', 'undo')->name('ra.prices.accessories.undo');
+});
+// A shop's own price search, for each tab (27 Dec 2026).
+Route::middleware(['auth', 'throttle:120,1'])->prefix('pos/prices/search')->where(['tab' => 'repairs|buy|sell|accessories'])->controller(\App\Http\Controllers\RaPriceSearchController::class)->group(function () {
+    Route::post('/{tab}/ask', 'ask')->middleware('throttle:12,1,ra-price-ask')->name('ra.prices.search.ask');
+    Route::post('/{tab}', 'save')->name('ra.prices.search.save');
+    Route::post('/{tab}/stop', 'stop')->name('ra.prices.search.stop');
 });
 Route::middleware(['auth', 'throttle:240,1'])->prefix('pos/prices')->where(['tab' => 'repairs|buy|sell'])->controller(\App\Http\Controllers\RaPricePageController::class)->group(function () {
     Route::get('/{tab?}', 'page')->name('ra.prices');

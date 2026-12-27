@@ -26,7 +26,7 @@ class RaDevicePriceSheetTest extends TestCase
         $type = DB::table('ra_device_types')->insertGetId(['ra_shop_id' => $shop, 'name' => 'Phone'] + $now);
         $brand = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $shop, 'device_type_id' => $type, 'name' => 'Apple'] + $now);
         $m = fn ($model) => DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $shop, 'device_type_id' => $type, 'device_brand_id' => $brand, 'device_type' => 'Phone', 'brand' => 'Apple', 'model' => $model, 'active' => 1] + $now);
-        if ($on) config(['ra_device_sheet.shops' => trim(config('ra_device_sheet.shops').','.$shop, '0,')]);
+        if ($on) config(['ra_device_sheet.shops' => preg_replace('/^0?,/', '', config('ra_device_sheet.shops').','.$shop)]);
         return [$shop, $u('owner'), $u('manager'), $u('cashier'), $m('iPhone 13'), $m('iPhone 12')];
     }
 
