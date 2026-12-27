@@ -45,6 +45,7 @@ final class RaSupportAnswers
         // Manage features decides by page address, the same way the feature gate does.
         return array_values(array_filter($all, function ($p) use ($shop) {
             if (!$p[3] || !Route::has($p[0])) return false;
+            if (RaAppWeb::inside() && RaAppWeb::sells(route($p[0], [], false))) return false;
             $feature = RaRetailFeatureMap::key(route($p[0], [], false));
             return $feature === null || RaShopFeatures::allows($shop, $feature);
         }));

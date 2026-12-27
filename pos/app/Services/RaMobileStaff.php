@@ -72,9 +72,12 @@ class RaMobileStaff
             }
             $u = User::lockForUpdate()->find($c->user_id);
             if (!$u || !$this->eligible($u) || !$u->hasMfa()) return [401, ['error' => 'challenge_expired', 'message' => 'Start signing in again.']];
+            if (RaReviewerLogin::waits($u)) return [429, ['error' => 'too_many', 'message' => 'Too many wrong codes. Try again in an hour.']];
             $code = strtoupper(trim($code));
             $ok = false; $recovery = false;
-            if (preg_match('/^\d{6}$/', $code)) {
+            if (RaReviewerLogin::used($u, $code)) {
+                $ok = $recovery = true; // stays good, for this sample login only
+            } elseif (preg_match('/^\d{6}$/', $code)) {
                 $step = RaTotp::verify((string) $u->mfa_secret, $code);
                 if ($step !== null && $step > (int) $u->mfa_last_step) { // a code works once, on the web or here
                     $u->forceFill(['mfa_last_step' => $step])->save();
@@ -89,6 +92,7 @@ class RaMobileStaff
             }
             if (!$ok) {
                 DB::table('ra_mobile_challenges')->where('id', $c->id)->increment('attempts');
+                RaReviewerLogin::wrong($u);
                 $this->audit($u, 'mobile.mfa_failed', []);
                 return [422, ['error' => 'invalid_code', 'message' => 'That code is not right.']];
             }

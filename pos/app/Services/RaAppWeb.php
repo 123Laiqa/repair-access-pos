@@ -27,6 +27,32 @@ final class RaAppWeb
     /** Opened with a plain link, but they start something: joining another company's account, or a fresh copy from one. */
     private const LOOK_ONLY_NOT = ['*.callback', '*.connect', '*.authorize', '*.start', '*.sync', 'ra.google-connect.return', 'ra.wallet.connected', 'ra.notifications.open'];
 
+    /**
+     * Where a shop pays us: not in the phone app (owner, 27 Dec 2026; Google wants its own billing for software sold in an app).
+     * The POS website keeps every one of these pages.
+     */
+    private const NOT_IN_APP = ['ra.plan.*', 'ra.subscriptions.*', 'ra.billing', 'ra.billing.*', 'ra.direct-debit', 'ra.direct-debit.*', 'ra.services', 'ra.services.*',
+        'ra.store', 'ra.store.buy', 'ra.marketing.plans', 'ra.marketing.plans.*', 'ra.website.themes', 'ra.website.themes.*', 'ra.wallet.subscriptions'];
+    /** The start of those pages' addresses, for links to them on other pages. */
+    private const NOT_IN_APP_PATHS = ['/pos/settings/plan', '/pos/subscriptions', '/pos/billing', '/pos/services', '/pos/online-platforms', '/pos/marketing/plans', '/pos/website/themes', '/pos/wallet/subscriptions'];
+
+    public static function sells(string $path): bool
+    {
+        foreach (self::NOT_IN_APP_PATHS as $p) if ($path === $p || str_starts_with($path, $p.'/')) return true;
+        return false;
+    }
+
+    public static function kept(Request $r): bool
+    {
+        return Str::is(self::NOT_IN_APP, (string) $r->route()?->getName()) || self::sells('/'.trim($r->decodedPath(), '/'));
+    }
+
+    /** Takes links and buttons to those pages off every other page. */
+    public static function css(): string
+    {
+        return implode(',', array_map(fn ($p) => "a[href*=\"$p\"],form[action*=\"$p\"]", self::NOT_IN_APP_PATHS)).'{display:none!important}';
+    }
+
     public static function on(int $shop): bool
     {
         return config('ra_mobile_staff.enabled') && EvaVoice::named((string) config('ra_mobile_staff.app_pages_shops'), $shop);
@@ -114,7 +140,7 @@ final class RaAppWeb
         $out = [];
         foreach (RaSearchIndex::pages($u) as $area => $list) foreach ($list as $p) {
             $path = '/'.ltrim((string) parse_url($p['url'], PHP_URL_PATH), '/');
-            if (!self::path($path) || isset($out[$path])) continue;
+            if (!self::path($path) || self::sells($path) || isset($out[$path])) continue;
             try { $id = app('router')->getRoutes()->match(Request::create($path))->getName(); } catch (\Throwable) { continue; }
             $out[$path] = ['id' => (string) $id, 'label' => $p['label'], 'area' => (string) $area, 'path' => $path, 'words' => mb_substr((string) $p['words'], 0, 160)];
         }

@@ -1930,3 +1930,11 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Empty ICO and phone rows are left out on Terms and Privacy. Company details are filled by the `companydetails` action from a private server file.
 - Waits for the owner's yes. Then: release, `companydetails`, `RA_PRIVACY_PHONE_APP=true`, check both pages signed out.
 - Tests: `RaLegalPagesTest`, `RaPlayReviewerTest` (9). Rollback: revert the merge, `RA_PRIVACY_PHONE_APP=false`, old details in `~/backups/company-details-before-*.json`.
+
+## 27 Dec 2026: app reviewer login and billing pages out of the phone app
+
+- Reviewer login (owner's yes, 27 Dec): the sample shop's one login now has one 10-digit code that keeps working (the app's code box is a number pad). Only that login: address, role, shop and our own record must all agree. Everyone else's codes still work once.
+- 10 wrong codes in an hour and it waits. It cannot change its own sign-in, invite, connect a mailbox or send an email. Actions: `playreviewerrenew` (new password and code, old phones signed out), `playreviewerclose`.
+- Plan and billing, bills, how you pay, subscriptions, paid services, online platforms, marketing plans and website themes do not open inside the phone app, are not in its menu or Eva's page list, and links to them are hidden. The POS website keeps them all. Works with the app build already made.
+- Tests: `RaPlayReviewerTest`, `RaAppWebTest`; browser at 390 px, 82 and 135 pages opened from the app, no link or price found.
+- Rollback: `playreviewerclose`, revert the merge.

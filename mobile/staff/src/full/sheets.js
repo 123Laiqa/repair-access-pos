@@ -27,7 +27,7 @@ export const FormSheet = ({ t, s, fields, button, send }) => <View><Head t={t} s
 export const AskSheet = ({ t, s, yes, no = 'Keep it', send }) => <View><Head t={t} s={s} /><Stack><Btn t={yes} kind="danger" on={act(() => { shut(); send(); })} /><Btn t={no} kind="light" on={act(shut)} /></Stack></View>;
 export const TellSheet = ({ t, s, ok = 'OK' }) => <View><Head t={t} s={s} /><Btn t={ok} on={act(shut)} /></View>;
 export const CallSheet = ({ n, ph = '01632 960141', after }) => <View><Head t={'Call ' + n} s={ph} /><Muted style={{ marginBottom: 12 }}>The finished app opens your phone's dialler here. This test version does not call anyone.</Muted><Stack><Btn t="Mark as called" icon="tick" on={act(() => { shut(); say('Marked as called'); if (after) after(); })} /><Btn t="Not now" kind="light" on={act(shut)} /></Stack></View>;
-export const web = () => sheet(TellSheet, { t: 'Opens on the website', s: 'Billing stays on the Repair Access website. The finished app opens it in your browser. This test version does not.' });
+export const web = () => sheet(TellSheet, { t: 'Not in the app', s: 'This page is not in the app.' });
 
 // The camera, for photos and barcodes. The test version shows the frame and gives a sample result.
 export function CameraSheet({ scan, what, send }) {

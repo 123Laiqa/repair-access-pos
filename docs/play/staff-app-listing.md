@@ -36,7 +36,7 @@ Add sales, card payments, printing or alerts only once each is switched on for s
 **Pictures:** icon 512 × 512, banner 1024 × 500 and phone screenshots, all made from our own mark and a sample shop.
 
 ## Answers for Google's forms
-**App access:** sign-in needed. Google's reviewer gets a login for a sample shop, with single-use codes, because
+**App access:** sign-in needed. Google's reviewer gets a login for a sample shop, with one code that keeps working, because
 two-step sign-in stays on. The owner types these into Play Console. Never put them in chat or in this repository.
 
 **Content rating:** Utility/Productivity/Business. No to violence, sexual content, bad language, drugs, gambling, user chat and public sharing.
@@ -64,7 +64,7 @@ checks the page against the Data safety answers. Either SPT's page gets a short 
 "Our phone app" part is written but hidden (`RA_PRIVACY_PHONE_APP`).
 
 **Waiting for the owner's yes:**
-1. **Reviewer login:** release action `playreviewer` makes a separate sample shop and one manager login with 20 single-use codes, and saves them in the private
+1. **Reviewer login:** release action `playreviewer` makes a separate sample shop and one manager login with one 10-digit code that keeps working for that login only, and saves them in the private
    folder `ra-play-review` on the owner's hosting. The owner pastes them into Play Console. `playreviewerclose` closes it after the review.
 
 **Only the owner can do:**

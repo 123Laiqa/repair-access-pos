@@ -817,11 +817,17 @@ crmeva)
   smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/eva-training" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
   echo "CRMEVA=ok"
   ;;
-playreviewer|playreviewerclose)
+playreviewer|playreviewerrenew|playreviewerclose)
   # Sample shop and login for the app store reviewer. The login goes to a private file for the owner; nothing secret is printed.
   D=$H/ra-play-review
   if [ "$ACTION" = playreviewerclose ]; then (cd "$L" && "$PHP" artisan ra:play-reviewer --remove --apply --no-ansi 2>&1 | tail -3); rm -f "$D/reviewer-login.txt"; exit 0; fi
   (umask 077; mkdir -p "$D")
+  if [ "$ACTION" = playreviewerrenew ]; then
+    # New password and one lasting code for the same sample login. The old file only goes once the new one is made.
+    rm -f "$D/new.txt"; (cd "$L" && "$PHP" artisan ra:play-reviewer --file="$D/new.txt" --renew --apply --no-ansi 2>&1 | tail -3)
+    [ -s "$D/new.txt" ] && mv -f "$D/new.txt" "$D/reviewer-login.txt" && echo REVIEWER=renewed
+    ls -l "$D" | awk 'NR>1{print $1,$5,$9}'; exit 0
+  fi
   (cd "$L" && "$PHP" artisan ra:play-reviewer --file="$D/reviewer-login.txt" --apply --no-ansi 2>&1 | tail -4)
   ls -l "$D" | awk 'NR>1{print $1,$5,$9}'
   ;;

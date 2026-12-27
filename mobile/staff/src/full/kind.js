@@ -32,7 +32,10 @@ const BASE = new Set(`ra.checkout ra.invoices.index ra.returns.index ra.financia
   ra.products ra.stock-wizard ra.stock.index ra.stocktake.index ra.damaged-stock.index ra.buying.low ra.buying.suppliers ra.po.index ra.reports ra.reports.all ra.google-drive ra.branches ra.features.shop ra.layouts ra.appearance.index ra.hardware ra.labels ra.tax.settings ra.notifications.settings
   ra.support ra.sounds.mine ra.privacy_lock ra.support_access ra.live_support ra.help ra.eva ra.my.profile ra.account.emails ra.account.devices ra.mobile_sessions.index ra.till-care.pin ra.till_pin.edit ra.plan.index ra.all-pages ra.pos`.split(/\s+/));
 const OWN = g => g === 'repairs' || g === 'corp';
+// Where a shop pays us stays on the website: Google wants its own billing for software sold inside an app.
+const PAYS_US = /^ra\.(plan|subscriptions|billing|direct-debit|services|marketing\.plans|website\.themes)(\.|$)|^ra\.store(\.buy)?$/;
 export const has = (id, group) => {
+  if (PAYS_US.test(id)) return false;
   if (/^ra\.spt/.test(id)) return !!K.dash;
   if (K.dash && group && !BASE.has(id) && !(OWN(group) && !ANY[id]) && !(NEED[id] && !/trade|web/.test(group)) && !K.more[ANY[id] ? 'web' : group === 'acc' ? 'set' : group]) return false;
   if (id === 'ra.device-checks') return !!(K.rep || K.phones);
