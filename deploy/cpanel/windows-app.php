@@ -17,6 +17,7 @@ if (is_file($from)) {
     if (hash_file('sha256', $from) !== $sha) { echo "FAIL: the uploaded file is not the checked one\n"; exit(1); }
     if (!is_dir(dirname($to))) mkdir(dirname($to), 0750, true);
     rename($from, $to); chmod($to, 0640);
+    if (is_file($to.'.off')) unlink($to.'.off'); // an earlier copy taken off the page
 }
 echo 'file: ', is_file($to) ? filesize($to).' bytes, SHA-256 '.(hash_file('sha256', $to) === $sha ? 'correct' : 'WRONG') : 'missing', "\n";
 echo 'offered on Desktop tills: ', RaWindowsTill::build() ? 'yes' : 'no', "\naddress to type: ", RaWindowsTill::posAddress(), "\n";

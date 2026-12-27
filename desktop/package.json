@@ -51,6 +51,7 @@
       "signAndEditExecutable": false
     },
     "nsis": {
+      "installerIcon": "icons/till.ico",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
