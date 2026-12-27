@@ -1882,3 +1882,9 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - `eva-questions.json`: say a price, book for a walk-in, and put one price live, all spoken, on a pretend POS whose screens were recorded from the real pages with sample data. Questions 3 and 38 now expect the price.
 - `eva-test.php`: at most 10 real calls in a run, web look-ups last, the recorded jobs without the web search (as every shop but the test shop has it). Checked with a scripted voice: right behaviour passes 3 of 3, the 26 Dec mistakes fail 3 of 3.
 - Found while recording: Book Repair tells Eva its boxes and buttons but not the repair's price. Real run planned for 27 Dec 08:20 UTC.
+
+## 27 Dec 2026: Stripe paid-order return page on shop sites (left over from PR 241): nothing to change
+
+- `bridgecheck` read all 47 registered shop site addresses: none has the old `ra-bridge.php` line. They use the newer package, whose `.htaccess` passes every path except its own assets, certificate checks and `cgi-bin` to the POS.
+- On 8 connected test websites `/shop-paid.php` reached the POS return page (GET allowed) and a made-up path gave 404. Three more could not be opened from here; the rest are not connected. No real payment was made and the "paid" wording was not seen live.
+- No file was changed. `bridgepaid` stays for an old-style site only.
