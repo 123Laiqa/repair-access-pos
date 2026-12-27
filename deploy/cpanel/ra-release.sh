@@ -639,6 +639,11 @@ accountcheck)
   "$PHP" "$ROOT/deploy/cpanel/account-check.php" "$L" 2>&1 | tail -120
   ;;
 
+growcheck|growcheckall)
+  # The six call ideas, tried as the owner of the test shop, or of every open shop. Everything is undone; counts only.
+  timeout 600 "$PHP" -d memory_limit=768M "$ROOT/deploy/cpanel/grow-check.php" "$L" "$([ "$ACTION" = growcheckall ] && echo all || echo 24)" 2>&1 | tail -80
+  ;;
+
 phoneviewcheck)
   # Read-only: which app each login gets on the phone, and that a look-only shop is refused changes. Counts only.
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/phone-view-check.php" "$L" 23 24 3 2>&1 | tail -40
