@@ -1946,3 +1946,11 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Web: clearer rule that opening pages, bookings, own prices and how the POS works never need a search.
 - Tests: `RaPricePageTest`, browser run with made-up data at 390 and 1440 px, real voice test on the pretend screens.
 - Rollback: revert the merge.
+
+## 27 Dec 2026: five set jobs on for the test shop only
+
+- Owner's yes: the five set jobs on for ZZ Test Shop Claude only, with no message to any customer.
+- `ra_shop_jobs.own_address_shops` (default the test shop): collection reminders, late repair messages and review requests go to the shop's own address with "Test:" in the subject, never to a customer. No text messages. With no valid address nothing is sent. Both pages say so.
+- Server actions `shopjobscheck` (read only), `shopjobson`, `shopjobsoff`. The script names the one shop by number and name.
+- Tests: RaShopJobsTest and the aftercare tests, 19 OK.
+- Rollback: `shopjobsoff`, then `RA_SHOP_JOBS_SHOPS=0`.

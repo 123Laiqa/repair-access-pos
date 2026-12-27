@@ -97,6 +97,16 @@ final class ShopJobs
             && DB::table('ra_shops')->where('id', $u->ra_shop_id)->where('status', 'approved')->exists();
     }
 
+    /** Null for a normal shop. For a shop that is only trying the jobs out: its own address, or '' when it has none, and then nothing is sent. */
+    public static function ownAddress(int $shop): ?string
+    {
+        if (!EvaVoice::named((string) config('ra_shop_jobs.own_address_shops'), $shop)) return null;
+        $to = trim((string) DB::table('ra_shops')->where('id', $shop)->value('contact_email'));
+        return filter_var($to, FILTER_VALIDATE_EMAIL) ? $to : '';
+    }
+
+    public const TRYING = 'You are trying this out, so it came to your own address. In a real shop the customer gets it.';
+
     /* ---- What the shop chose ---- */
 
     public static function job(int $shop, string $job): object
@@ -329,17 +339,19 @@ final class ShopJobs
         if (!$c || $c->erased_at) return $end('skipped', 'customer_erased');
         $m = self::letter($shop, $q->job, $r, $c); $name = (string) DB::table('ra_shops')->where('id', $shop)->value('name');
         if ($text !== null) { $m['text'] = $text; $m['html'] = RaEmailTemplates::layout('<p>'.nl2br(e($text), false).'</p>', $name); }
-        if ($q->channel === 'sms') {
+        $own = self::ownAddress($shop);
+        if ($q->channel === 'sms' && $own === null) {
             $pref = Schema::hasTable('ra_sms_preferences') ? DB::table('ra_sms_preferences')->where('ra_repair_id', $r->id)->where('enabled', true)->first() : null; $to = RaSms::e164($c->phone);
             if (!self::texts() || !$pref || !$to || $pref->phone_e164 !== $to) return $end('skipped', 'no_sms_consent');
             $body = "$name: your ".self::values($shop, $r, $c)['device'].' is ready to collect. Reply STOP to opt out.';
             DB::table('ra_sms_outbox')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $r->ra_branch_id, 'ra_repair_id' => $r->id, 'ra_customer_id' => $c->id, 'to_e164' => $to, 'body' => $body, 'segments' => RaSms::segments($body), 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
             return $end('sent', null, ['body' => $body, 'sent_at' => now()]);
         }
-        if (!filter_var((string) $c->email, FILTER_VALIDATE_EMAIL)) return $end('skipped', 'no_email');
+        $to = $own ?? (string) $c->email;
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return $end('skipped', 'no_email');
         $reply = DB::table('ra_branches')->where('ra_shop_id', $shop)->where('id', $r->ra_branch_id)->value('email');
         try {
-            self::mail($c->email, $m['subject'], $m['html'], $m['text'], $name, $reply);
+            self::mail($to, ($own === null ? '' : 'Test: ').$m['subject'], $own === null ? $m['html'] : '<p>'.e(self::TRYING).'</p>'.$m['html'], ($own === null ? '' : self::TRYING."\n\n").$m['text'], $name, $reply);
         } catch (\Throwable $e) {
             report(new \RuntimeException("Shop job message $id was not sent (".class_basename($e).')'));
             return $end('failed', 'mail_server');
@@ -394,7 +406,8 @@ final class ShopJobs
         $id = DB::table('ra_shop_job_runs')->where('ra_shop_id', $shop)->where('job', $job)->where('ref', $ref)->value('id');
         self::bell($shop, ['owner', 'manager'], $job, $ref, $title, 'Tap to read it.', '/pos/shop-jobs/'.$id);
         $html = RaEmailTemplates::layout('<p>'.nl2br(e($body), false).'</p>', $title);
-        foreach (User::query()->where('ra_shop_id', $shop)->where('ra_status', 'active')->where('ra_role', 'owner')->pluck('email') as $to) {
+        $own = self::ownAddress($shop);
+        foreach ($own === null ? User::query()->where('ra_shop_id', $shop)->where('ra_status', 'active')->where('ra_role', 'owner')->pluck('email') : [$own] as $to) {
             if (!filter_var((string) $to, FILTER_VALIDATE_EMAIL)) continue;
             try { self::mail($to, $title, $html, $body, 'Repair Access'); } catch (\Throwable $e) { report(new \RuntimeException("Shop job $job email to the owner was not sent (".class_basename($e).')')); }
         }
