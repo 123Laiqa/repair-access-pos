@@ -17,8 +17,7 @@ class RaRepairAftercareController extends Controller
     private function repairFor(Request $r, int $id): object
     {
         $u = $r->user();
-        abort_unless(A::anyOn(), 403);
-        abort_unless($u && $u->ra_shop_id && $u->ra_status === 'active' && !$u->trashed() && in_array($u->ra_role, self::STAFF, true), 403);
+        abort_unless($u && $u->ra_shop_id && A::anyOn((int) $u->ra_shop_id) && $u->ra_status === 'active' && !$u->trashed() && in_array($u->ra_role, self::STAFF, true), 403);
         $shop = (int) $u->ra_shop_id;
         abort_unless(DB::table('ra_shops')->where('id', $shop)->where('status', 'approved')->exists(), 403);
         abort_unless(RaShopFeatures::allows($shop, 'retail-repairs'), 403);
@@ -41,12 +40,12 @@ class RaRepairAftercareController extends Controller
         $customer = DB::table('ra_customers')->where('id', $repair->ra_customer_id)->first();
         return view('ra.aftercare.repair', [
             'repair' => $repair, 'customer' => $customer, 'revealed' => $revealed,
-            'passcodesOn' => A::passcodesOn(), 'waiversOn' => A::waiversOn(), 'reviewsOn' => A::reviewsOn(),
+            'passcodesOn' => A::passcodesOn(), 'waiversOn' => A::waiversOn(), 'reviewsOn' => $on = A::reviewsOn((int) $repair->ra_shop_id),
             'access' => A::access($repair), 'waivers' => A::waivers($repair),
             'templates' => A::waiversOn() ? A::templates((int) $repair->ra_shop_id, true) : collect(),
             'missing' => A::missingRequired($repair),
-            'review' => A::reviewsOn() ? DB::table('ra_review_requests')->where('ra_repair_id', $repair->id)->first() : null,
-            'wantsReviews' => A::reviewsOn() ? A::wantsReviews((int) $repair->ra_shop_id, (int) $repair->ra_customer_id) : true,
+            'review' => $on ? DB::table('ra_review_requests')->where('ra_repair_id', $repair->id)->first() : null,
+            'wantsReviews' => $on ? A::wantsReviews((int) $repair->ra_shop_id, (int) $repair->ra_customer_id) : true,
         ]);
     }
 
@@ -88,7 +87,7 @@ class RaRepairAftercareController extends Controller
     public function reviewPreference(Request $r, int $id)
     {
         $repair = $this->repairFor($r, $id);
-        abort_unless(A::reviewsOn() && in_array($r->user()->ra_role, ['owner', 'manager', 'cashier'], true), 403);
+        abort_unless(A::reviewsOn((int) $repair->ra_shop_id) && in_array($r->user()->ra_role, ['owner', 'manager', 'cashier'], true), 403);
         $d = $r->validate(['wants' => 'required|boolean']);
         A::setReviewPreference((int) $repair->ra_shop_id, (int) $repair->ra_customer_id, (bool) $d['wants'], 'staff', $r->user()->id);
         return redirect()->route('ra.aftercare.repair', $id)->with('message', 'Review request choice saved for this customer.');
@@ -110,7 +109,7 @@ class RaRepairAftercareController extends Controller
     public function reviews(Request $r)
     {
         $shop = $this->owner($r);
-        abort_unless(A::reviewsOn(), 403);
+        abort_unless(A::reviewsOn($shop), 403);
         if ($r->isMethod('post')) {
             $d = $r->validate(['enabled' => 'nullable|boolean', 'channel' => 'required|in:email,sms', 'delay_hours' => 'required|integer|min:0|max:72',
                 'review_url' => 'nullable|string|max:255', 'trustpilot_bcc' => 'nullable|string|max:191']);

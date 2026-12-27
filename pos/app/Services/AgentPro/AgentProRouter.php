@@ -21,11 +21,12 @@ final class AgentProRouter
     }
 
     /** @return array{text: string, tool: ?array, provider: string, cost: int}|null null when no company answered */
-    public static function ask(array $models, string $system, array $turns, array $switches): ?array
+    public static function ask(array $models, string $system, array $turns, ?array $switches): ?array
     {
+        $tools = $switches === null ? [] : self::tools($switches); // null: words only
         foreach ($models as $m) {
             try {
-                $r = $m['provider'] === 'anthropic' ? self::anthropic($m, $system, $turns, self::tools($switches)) : self::openai($m, $system, $turns, self::tools($switches));
+                $r = $m['provider'] === 'anthropic' ? self::anthropic($m, $system, $turns, $tools) : self::openai($m, $system, $turns, $tools);
             } catch (\Throwable $e) {
                 report(new \RuntimeException('Repair Agent Pro: '.$m['provider'].' did not answer ('.class_basename($e).').')); // never the message or key
                 continue;
@@ -40,8 +41,8 @@ final class AgentProRouter
     private static function anthropic(array $m, string $system, array $turns, array $tools): ?array
     {
         $r = Http::withHeaders(['x-api-key' => $m['key'], 'anthropic-version' => '2023-06-01'])->connectTimeout(5)->timeout(25)->acceptJson()
-            ->post('https://api.anthropic.com/v1/messages', ['model' => $m['model'], 'max_tokens' => self::MAX_OUT, 'system' => $system,
-                'tools' => array_map(fn ($t) => ['name' => $t['name'], 'description' => $t['description'], 'input_schema' => $t['schema']], $tools), 'messages' => $turns]);
+            ->post('https://api.anthropic.com/v1/messages', array_filter(['model' => $m['model'], 'max_tokens' => self::MAX_OUT, 'system' => $system,
+                'tools' => array_map(fn ($t) => ['name' => $t['name'], 'description' => $t['description'], 'input_schema' => $t['schema']], $tools), 'messages' => $turns]));
         if (!$r->successful()) return null;
         $parts = collect($r->json('content') ?? []);
         $tool = $parts->firstWhere('type', 'tool_use');
@@ -52,9 +53,9 @@ final class AgentProRouter
     private static function openai(array $m, string $system, array $turns, array $tools): ?array
     {
         $r = Http::withToken($m['key'])->connectTimeout(5)->timeout(25)->acceptJson()
-            ->post('https://api.openai.com/v1/chat/completions', ['model' => $m['model'], 'max_completion_tokens' => self::MAX_OUT,
+            ->post('https://api.openai.com/v1/chat/completions', array_filter(['model' => $m['model'], 'max_completion_tokens' => self::MAX_OUT,
                 'tools' => array_map(fn ($t) => ['type' => 'function', 'function' => ['name' => $t['name'], 'description' => $t['description'], 'parameters' => $t['schema']]], $tools),
-                'messages' => [['role' => 'system', 'content' => $system], ...$turns]]);
+                'messages' => [['role' => 'system', 'content' => $system], ...$turns]]));
         if (!$r->successful()) return null;
         $call = $r->json('choices.0.message.tool_calls.0.function');
         return ['text' => trim((string) $r->json('choices.0.message.content')), 'tool' => $call ? ['name' => $call['name'], 'input' => json_decode($call['arguments'] ?? '', true) ?: []] : null,

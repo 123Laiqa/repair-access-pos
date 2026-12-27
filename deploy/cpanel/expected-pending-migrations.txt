@@ -115,3 +115,4 @@
 2026_12_27_000000_create_ra_my_email
 2026_12_27_010000_create_ra_facebook_listings
 2026_12_27_020000_create_ra_eva_words
+2026_12_27_070000_create_ra_shop_jobs

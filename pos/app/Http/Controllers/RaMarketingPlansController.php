@@ -34,7 +34,7 @@ class RaMarketingPlansController extends Controller
         abort_unless(RaMarketingPlans::plansOn(), 404);
         $u = $this->staff($r);
         $plans = RaMarketingPlans::plans();
-        return view('ra.marketing.plans', ['agent' => $plans->filter(fn ($p) => str_starts_with((string) $p->key, 'agent-')),
+        return view('ra.marketing.plans', ['jobsIn' => \App\Services\ShopJobs\ShopJobs::open((int) $u->ra_shop_id) ? \App\Services\ShopJobs\ShopJobs::inPlans() : [], 'agent' => $plans->filter(fn ($p) => str_starts_with((string) $p->key, 'agent-')),
             'groups' => $plans->reject(fn ($p) => str_starts_with((string) $p->key, 'agent-'))->groupBy(fn ($p) => RaMarketingPlans::serviceOf($p)), 'plans' => $plans,
             'open' => RaMarketingPlans::openRequests((int) $u->ra_shop_id)->keyBy('plan_id'), 'isOwner' => $u->ra_role === 'owner']);
     }

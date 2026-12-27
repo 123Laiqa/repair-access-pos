@@ -466,6 +466,12 @@ if (!in_array(trim((string) config('ra_website_checks.shops')), ['', '0'], true)
 }
 if (!in_array(trim((string) config('ra_eva_reminders.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-reminders')->everyMinute()->withoutOverlapping(10);
 
+// The five set jobs in the Repair Agent plans (RA_SHOP_JOBS_SHOPS, off by default).
+\Illuminate\Support\Facades\Artisan::command('ra:shop-jobs', function () {
+    foreach (\App\Services\ShopJobs\ShopJobs::run() as $job => $n) $this->info("$job: $n");
+})->purpose('Collection reminders, low stock, daily summary, late repairs and review requests');
+if (!in_array(trim((string) config('ra_shop_jobs.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:shop-jobs')->everyTenMinutes()->withoutOverlapping(30);
+
 // Super Admin's Clear test data: the copies kept for putting things back go when their time is over.
 \Illuminate\Support\Facades\Artisan::command('ra:cleared-test-data-tidy', fn () => $this->info(\App\Services\RaTestDataClear::tidy().' old copies removed.'))->purpose('Removes copies of cleared test data after their time');
 \Illuminate\Support\Facades\Schedule::command('ra:cleared-test-data-tidy')->dailyAt('03:41')->withoutOverlapping(30);

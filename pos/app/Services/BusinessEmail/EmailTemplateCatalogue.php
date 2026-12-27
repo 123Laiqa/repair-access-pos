@@ -80,6 +80,12 @@ final class EmailTemplateCatalogue
             '<p>Hi {{customer_name}},</p><p>Your {{device}} is repaired and ready to collect from {{branch_name}}, {{branch_address}}.</p><p>We are open {{opening_hours}}. Please bring your ticket reference {{ticket_ref}}.</p><p>{{signature}}</p>'],
         'repair_follow_up' => ['repairs', 'Repair follow-up and warranty', 'How is your {{device}}?',
             '<p>Hi {{customer_name}},</p><p>Thanks for choosing {{shop_name}}. We hope your {{device}} is working well.</p><p>Your repair is covered until {{warranty_end_date}}. If anything is not right, reply to this email or call {{branch_phone}}.</p><p>{{signature}}</p>'],
+        'collection_reminder' => ['repairs', 'Collection reminder', 'Your {{device}} is still here, ready to collect',
+            '<p>Hi {{customer_name}},</p><p>A friendly reminder that your {{device}} is ready and waiting for you at {{branch_name}}.</p><p>If you have already picked it up, please ignore this email.</p><p>{{signature}}</p>'],
+        'repair_delay' => ['repairs', 'Repair running late', 'Update on your {{device}} repair',
+            '<p>Hi {{customer_name}},</p><p>We are sorry, your {{device}} repair is taking longer than we told you. We are still working on it and will be in touch as soon as it is ready.</p><p>{{signature}}</p>'],
+        'review_request' => ['repairs', 'Google review request', 'How was your repair at {{shop_name}}?',
+            '<p>Hi {{customer_name}},</p><p>Thank you for choosing {{shop_name}} for your {{device}} repair. Would you leave us a Google review? It takes a minute and helps other people choose a repair shop.</p><p>{{signature}}</p>'],
         // ---- buyback ----
         'buyback_enquiry_ack' => ['buyback', 'Buyback enquiry acknowledgement', 'Thanks for offering us your {{device}}',
             '<p>Hi {{customer_name}},</p><p>Thanks for asking us about selling your {{device}}. We will look at the details and reply with a valuation shortly.</p><p>{{signature}}</p>'],

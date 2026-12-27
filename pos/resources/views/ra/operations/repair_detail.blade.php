@@ -7,7 +7,7 @@
 <a href="{{ route('ra.w142.readiness.show', $ticket->id) }}" class="btn light">Readiness Diagnostic</a>
 @if(\App\Services\RaCustomerLinks::available() || \App\Services\RaSms::available() || \App\Services\RaRepairPayLinks::available())<a href="{{ route('ra.comms.repair', $ticket->id) }}" class="btn light">Customer links and texts</a>@endif
 @endif
-@if(\App\Services\RaRepairAftercare::anyOn() && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))<a href="{{ route('ra.aftercare.repair', $ticket->id) }}" class="btn light">Passcode, forms and review</a>@endif
+@if(\App\Services\RaRepairAftercare::anyOn((int) auth()->user()->ra_shop_id) && in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true))<a href="{{ route('ra.aftercare.repair', $ticket->id) }}" class="btn light">Passcode, forms and review</a>@endif
 @php $raShopNow = (int) auth()->user()->ra_shop_id; @endphp
 @if(in_array(auth()->user()->ra_role, ['owner','manager','cashier','technician'], true) && \App\Services\RaRepairPhotos::available())<a href="{{ route('ra.photos.repair', $ticket->id) }}" class="btn light">Device photos</a>@endif
 @if(in_array(auth()->user()->ra_role, ['owner','manager','technician'], true) && app(\App\Services\RaDiagnosticImports::class)->enabled($raShopNow))

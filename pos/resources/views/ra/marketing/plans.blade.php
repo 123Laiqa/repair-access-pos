@@ -24,7 +24,7 @@
 <div class="card" data-plan="{{ $p->key }}"><h3>{{ $p->name }}</h3>
 <div class="p">@if($p->price_pence !== null){{ $gbp($p->price_pence) }} <small>a month</small>@else<small>Price to be confirmed</small>@endif</div>
 @if($p->summary)<p class="muted" style="margin:0">{{ $p->summary }}</p>@endif
-<ul>@foreach(preg_split('/\r?\n/', (string) $p->features) as $f)@if(trim($f) !== '')<li>{{ trim($f) }}</li>@endif @endforeach</ul>
+<ul>@foreach(preg_split('/\r?\n/', (string) $p->features) as $f)@if(trim($f) !== '')<li>{{ trim($f) }}</li>@endif @endforeach @foreach($jobsIn[$p->key] ?? [] as $job)<li>{{ \App\Services\ShopJobs\ShopJobs::JOBS[$job][0] }}</li>@endforeach</ul>
 <div class="go">@if($req)<span class="badge">{{ $req->status === 'subscribed' ? 'Your plan' : 'Chosen' }}</span>
 @elseif(!$isOwner)
 @elseif($p->price_pence === null)<button class="btn light" type="button" disabled>Price coming soon</button>
