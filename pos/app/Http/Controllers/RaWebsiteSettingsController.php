@@ -54,7 +54,7 @@ class RaWebsiteSettingsController extends Controller
         $recipients = DB::table('ra_booking_recipients')->where('ra_shop_id', $shopId)->whereNull('ra_branch_id')->orderBy('id')->pluck('email');
         $main = $this->site->mainBranchId($shopId);
         $mainBranch = $main ? DB::table('ra_branches')->where('id', $main)->first() : null;
-        return $this->page('ra.website_settings.site', compact('shop', 'socials', 'recipients', 'mainBranch'));
+        return $this->page('ra.website_settings.site', compact('shop', 'socials', 'recipients', 'mainBranch') + ['waNumber' => RaWebsiteSettings::whatsappNumber($shop->whatsapp_url)]);
     }
 
     public function saveSite(Request $request)
@@ -63,6 +63,12 @@ class RaWebsiteSettingsController extends Controller
         $in = $request->only(['name', 'website_url', 'terms_url', 'privacy_url', 'whatsapp_url', 'repair_time_minutes', 'warranty_text', 'review_banner_enabled', 'review_rating', 'review_count', 'review_url', 'social']);
         if ($p = $this->storeImage($shopId, $request->file('logo'), 'logo', ['png', 'jpg', 'webp'], 1024)) $in['logo_path'] = $p;
         if ($p = $this->storeImage($shopId, $request->file('favicon'), 'favicon', ['png', 'ico'], 256)) $in['favicon_path'] = $p;
+        if ($request->has('whatsapp_number')) {
+            // The form asks for the number; an empty box keeps a special link (wa.me/message/...) unless it was ticked away.
+            $now = DB::table('ra_shops')->where('id', $shopId)->value('whatsapp_url');
+            $in['whatsapp_url'] = RaWebsiteSettings::whatsappLink($request->input('whatsapp_number'))
+                ?? (RaWebsiteSettings::whatsappNumber($now) === '' && !$request->boolean('remove_whatsapp') ? $now : null);
+        }
         if ($request->boolean('remove_logo')) $in['logo_path'] = null;
         if ($request->boolean('remove_favicon')) $in['favicon_path'] = null;
         $this->site->saveSite($shopId, $in, $request->user()->id);

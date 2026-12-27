@@ -744,6 +744,11 @@ themecheck)
   "$PHP" "$ROOT/deploy/cpanel/theme-check.php" "$L" 2>&1 | cut -c1-400 | tail -120
   ;;
 
+siteemptycheck)
+  # Read-only: why Top Mobile Repair's new website shows nothing, beside two shops whose sites do show their prices.
+  "$PHP" "$ROOT/deploy/cpanel/site-empty-check.php" "$L" 26 3 27 2>&1 | tail -90
+  ;;
+
 walletcheck)
   # Read-only: what each shop's website payment page offers today; never a key.
   "$PHP" "$ROOT/deploy/cpanel/wallet-check.php" "$L" 2>&1 | tail -40

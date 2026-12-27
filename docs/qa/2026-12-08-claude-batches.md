@@ -1900,3 +1900,13 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - App builds input `check_windows_link` downloads the exact live file on a Windows computer, installs, opens and uninstalls it, and asks the POS as the app does.
 - Not tried: Windows 10 or 11 home computers, the warning screens themselves, or a full till approval by a real shop.
 - Rollback: action `windowsappoff`, or revert the merge.
+- Live 27 Dec 2026, 05:43 UTC, all 27 shops (one POS). The exact live file was downloaded, installed, opened and uninstalled on Windows Server 2025, and the POS answered the app (run 52064427060). No till was approved on live.
+
+## 27 Dec 2026: help on Website settings, and 35 days for price rises in the POS terms (owner's yes, 27 Dec 05:03 UTC)
+
+- Site settings and Branches: a red star on the one compulsory field (business name, branch name), blue ? help on 13 to 16 fields (hover, tap or keyboard; the favicon one has a small browser tab picture), booking copy emails as chips, and the WhatsApp link made from a number. A special link without a number (wa.me/message/...) stays unless ticked away.
+- The help says "where the design has a place for it": today's website designs do not show social links, WhatsApp or "About this branch". Not changed here.
+- These pages no longer run off the side of a phone.
+- POS terms: at least 35 days' notice of a price rise, covering subscription, marketing and commission prices. A shop's own notice to cancel stays 30 days. Super Admin does not hold a rise back for 35 days: rates can start straight away. Not changed, reported.
+- Top Mobile Repair's empty website (look only, action `siteemptycheck`): the POS itself holds no models, repairs, products or branch phone; the connection works. Nothing changed.
+- Tests: `RaWebsiteSettingsHelpTest`; browser at 390 and 1280 px. Rollback: revert the merge; no migration.

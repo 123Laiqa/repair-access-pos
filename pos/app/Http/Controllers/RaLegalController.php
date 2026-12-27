@@ -14,6 +14,9 @@ class RaLegalController extends Controller
 {
     public const UPDATED = '17 December 2026';
 
+    /** The terms page only: the price rise notice went from 30 to 35 days. */
+    public const TERMS_UPDATED = '27 December 2026';
+
     private function data(): array
     {
         $t = config('ra_trial');
@@ -34,7 +37,7 @@ class RaLegalController extends Controller
 
     public function terms()
     {
-        return view('ra.site.legal.terms', $this->data());
+        return view('ra.site.legal.terms', array_merge($this->data(), ['updated' => self::TERMS_UPDATED]));
     }
 
     public function privacy()

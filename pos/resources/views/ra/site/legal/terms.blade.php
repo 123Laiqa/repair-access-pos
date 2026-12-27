@@ -50,7 +50,7 @@
     <li>We collect each payment {{ $leadDays }} days before the period it pays for starts, from the card saved on your account.</li>
     <li>If a payment fails we try again every {{ $retryDays }} days while it is still due, and tell you so you can update your card. If it stays unpaid we may limit your account until it is paid (see section 14).</li>
     <li>Prices are shown without VAT. If we are registered for VAT, we add VAT at the current rate and show it on your invoice.</li>
-    <li>We give at least 30 days’ notice of a price change. A new price applies from the first period that starts after the notice ends.</li>
+    <li>We give at least 35 days’ notice of a price rise. This covers subscription, marketing and commission prices. A new price applies from the first period that starts after the notice ends.</li>
     <li>If we have agreed in writing that you pay us another way, for example by invoice, that agreement replaces card collection for your shop.</li>
     <li>Any paid add-on shows its price before you buy it.</li>
 </ul>
