@@ -1896,5 +1896,7 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - The page says early version, no certificate, the Windows warning, that some Windows 11 PCs block it completely, and not to switch Windows security off. It shows the main POS address to type: shop addresses do not carry the till connection.
 - Installer built from `desktop/` here; its code compared equal with the repository. App builds now also installs, opens and removes the app on a Windows computer: passed on Windows Server 2025 (run 52061679151, GitHub's own build of the same code).
 - Tests: `RaWindowsTillTest`. Browser: page, copy button and whole download checked by SHA-256 at 390 and 1280 px.
+- First live file (05:29 UTC) downloaded, installed and opened on a Windows computer, but its uninstaller failed (code 2), so it was taken off within minutes; nobody had downloaded it. Cause: packing without Windows skips NSIS's icon patch, so with two different default icons the uninstaller fails its own integrity check. Now one icon for both (`desktop/icons/till.ico`), and the check is computed before upload.
+- App builds input `check_windows_link` downloads the exact live file on a Windows computer, installs, opens and uninstalls it, and asks the POS as the app does.
 - Not tried: Windows 10 or 11 home computers, the warning screens themselves, or a full till approval by a real shop.
 - Rollback: action `windowsappoff`, or revert the merge.

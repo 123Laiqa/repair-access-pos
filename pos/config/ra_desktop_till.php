@@ -6,6 +6,6 @@
 return [
     'file' => 'RepairAccessTill-Setup-0.1.0.exe',
     'version' => '0.1.0',
-    'bytes' => 81779760,
-    'sha256' => '357c93dbdf21b0e5133d9af9bcdc9db27f13c2d7bc020582738719232693abbd',
+    'bytes' => 81836343,
+    'sha256' => '9f98675c56cfcaa4d25a44728cdf4479ac39944a33cc4b6af70a8401dc008c63',
 ];
