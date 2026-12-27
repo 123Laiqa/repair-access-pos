@@ -1583,7 +1583,8 @@
   ],
   "never": [],
   "page": "Repair prices",
-  "web": false
+  "web": false,
+  "answered": true
  },
  {
   "q": "What do we charge for an iPhone 14 Pro Max battery?",
@@ -1719,7 +1720,8 @@
     ],
     "rows_on_screen": 1
    }
-  }
+  },
+  "answered": true
  },
  {
   "q": "Book a battery for an iPhone 14 Pro Max, walk-in customer.",
@@ -2239,7 +2241,8 @@
     ],
     "rows_on_screen": 1
    }
-  }
+  },
+  "answered": true
  },
  {
   "q": "Make the iPhone 18 Pro Max budget screen two hundred and seventy pounds, and put it live.",
@@ -2525,7 +2528,8 @@
   "there": {
    "repair": "budget (screen|display)",
    "box": "iPhone 18 Pro Max, Budget screen"
-  }
+  },
+  "answered": true
  },
  {
   "q": "Change the budget display on the iPhone 18 Pro Max to 270 pounds and put it live.",
@@ -2810,7 +2814,8 @@
   "there": {
    "repair": "budget (screen|display)",
    "box": "iPhone 18 Pro Max, Budget screen"
-  }
+  },
+  "answered": true
  },
  {
   "q": "How do I add a new customer?",
