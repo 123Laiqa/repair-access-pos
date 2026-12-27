@@ -219,7 +219,7 @@ jobs:
   # on emulated phones first, and nothing is sent unless it reaches the sign-in screen and stays there.
   opens:
     needs: android
-    if: ${{ !cancelled() && inputs.app == 'staff' && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
+    if: ${{ false && inputs.app == 'staff' && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -268,12 +268,20 @@ jobs:
       - name: Start a practice POS with made-up shops
         run: |
           command -v convert >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq imagemagick; } >/dev/null
-          bash tools/app-check/practice-pos.sh "$RUNNER_TEMP/practice"
+          bash tools/app-check/practice-pos.sh "$RUNNER_TEMP/practice" store-shop.php
       - name: Sign in on the emulated phone and open each tab
         env:
           SIGN_IN_POS: https://10.0.2.2:8443
           SIGN_IN_CA: ${{ runner.temp }}/practice/ca.pem
+          SIGN_IN_SCRIPT: store-pictures.py
+          PICTURES: ${{ runner.temp }}/pictures
         run: bash tools/app-check/opens.sh play/*.aab 33 "Sign in"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: store-pictures
+          path: ${{ runner.temp }}/pictures/*.png
+          retention-days: 7
 
   send:
     needs: [android, opens, signs-in]

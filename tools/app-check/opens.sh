@@ -35,5 +35,5 @@ for n in 1 2; do
 done
 adb exec-out screencap -p > "$W/s.png"; convert "$W/s.png" -resize 360x -quality 70 "$W/s.jpg" 2>/dev/null && { echo "PICTURE-START"; base64 -w 0 "$W/s.jpg"; echo; echo "PICTURE-END"; }
 # With SIGN_IN_POS set, the same phone and file carry on to a real sign-in on a practice copy of the POS.
-[ $BAD = 0 ] && [ -n "${SIGN_IN_POS:-}" ] && { python3 "$(dirname "$0")/signs-in.py" "$SIGN_IN_POS" "$PKG" "${SIGN_IN_CA:?}" || BAD=1; }
+[ $BAD = 0 ] && [ -n "${SIGN_IN_POS:-}" ] && { python3 "$(dirname "$0")/${SIGN_IN_SCRIPT:-signs-in.py}" "$SIGN_IN_POS" "$PKG" "${SIGN_IN_CA:?}" || BAD=1; }
 exit $BAD
