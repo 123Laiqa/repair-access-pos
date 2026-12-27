@@ -749,6 +749,11 @@ siteemptycheck)
   "$PHP" "$ROOT/deploy/cpanel/site-empty-check.php" "$L" 26 3 27 2>&1 | tail -90
   ;;
 
+companydetails)
+  # The company named on the Terms and Privacy pages, from a private file. Run only on the owner's yes; old values kept.
+  "$PHP" "$ROOT/deploy/cpanel/company-details.php" "$L" "$HOME/ra-release-control/company-details.json" "$HOME/backups" 2>&1 | tail -20
+  ;;
+
 walletcheck)
   # Read-only: what each shop's website payment page offers today; never a key.
   "$PHP" "$ROOT/deploy/cpanel/wallet-check.php" "$L" 2>&1 | tail -40

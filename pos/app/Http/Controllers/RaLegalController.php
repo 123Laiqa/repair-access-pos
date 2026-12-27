@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
  */
 class RaLegalController extends Controller
 {
-    public const UPDATED = '17 December 2026';
+    public const PRIVACY_UPDATED = '27 December 2026';
 
     /** The terms page only: the price rise notice went from 30 to 35 days. */
     public const TERMS_UPDATED = '27 December 2026';
@@ -31,7 +31,6 @@ class RaLegalController extends Controller
             'leadDays' => (int) ($t['renewal_lead_days'] ?? 10),
             'retryDays' => (int) ($t['retry_every_days'] ?? 5),
             'noticeDays' => (int) ($t['notice_days'] ?? 30),
-            'updated' => self::UPDATED,
         ];
     }
 
@@ -42,7 +41,7 @@ class RaLegalController extends Controller
 
     public function privacy()
     {
-        return view('ra.site.legal.privacy', array_merge($this->data(), config('ra_mobile_staff.privacy_section') ? ['updated' => '22 December 2026'] : []));
+        return view('ra.site.legal.privacy', array_merge($this->data(), ['updated' => self::PRIVACY_UPDATED]));
     }
 
     private function admin(Request $r): int

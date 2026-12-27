@@ -1923,3 +1923,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Not done: no real email sent, no real AI wording call.
 - Rollback: `RA_SHOP_JOBS_SHOPS=0`; the tables can stay.
 - Also: the opening hours table on the New branch page now fits a phone.
+
+## 27 Dec 2026: privacy page wording (built, not live)
+
+- Privacy page: new phone app and Eva wording, Google named in who we share with, how long chats, seller pictures and security records are kept.
+- Empty ICO and phone rows are left out on Terms and Privacy. Company details are filled by the `companydetails` action from a private server file.
+- Waits for the owner's yes. Then: release, `companydetails`, `RA_PRIVACY_PHONE_APP=true`, check both pages signed out.
+- Tests: `RaLegalPagesTest`, `RaPlayReviewerTest` (9). Rollback: revert the merge, `RA_PRIVACY_PHONE_APP=false`, old details in `~/backups/company-details-before-*.json`.
