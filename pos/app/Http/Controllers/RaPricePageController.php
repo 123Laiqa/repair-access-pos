@@ -78,6 +78,7 @@ class RaPricePageController extends Controller
         // ?add[]=Name puts a repair on the page before it has a price (Eva, and the link from a booking).
         if ($tab === 'repairs') foreach (array_slice(array_filter((array) $r->query('add'), 'is_string'), 0, 10) as $x) {
             $x = mb_substr(trim(preg_replace('/\s+/u', ' ', $x) ?? ''), 0, 80);
+            $x = Page::knownRepair($shop, $x); // the shop's own name for it, not a second one
             if (mb_strlen($x) > 1 && !in_array($k = \App\Support\RaRepairServiceIdentity::key($x), array_column($columns, 'k'), true)) $columns[] = ['k' => $k, 'n' => $x, 'l' => $x];
         }
         $data = ['tab' => $tab, 'view' => $view, 'q' => $p['q'], 'type' => $p['type'], 'brand' => $p['brand'], 'model' => $p['one']->id ?? 0, 'types' => $p['types'], 'brands' => $p['brands'],
