@@ -7,6 +7,8 @@ require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Services\AgentPro\EvaVoice;
+// Her tools as they are in this copy, so a change can be tried before it is released.
+if (is_file($x = dirname(__DIR__, 2).'/pos/app/Services/AgentPro/EvaHands.php')) require_once $x;
 
 /** A pretend POS for one job. The screens in eva-questions.json were recorded from the real pages with sample data, so nothing is saved anywhere. */
 final class PretendPos
@@ -49,6 +51,7 @@ final class PretendPos
             }
             return ['error' => 'Nothing on this page matches that. Here is what is on it.'] + $this->screen;
         }
+        if ($tool === 'add_repair' && preg_match('~'.($this->job['there']['repair'] ?? '(?!)').'~i', (string) ($a['name'] ?? ''))) return ['already_there' => 'Nothing was added: this repair is on the sheet already. Use fill to put the price in this box.', 'box' => ['box' => $this->job['there']['box']]];
         if ($tool === 'go_ahead') {
             if (!$this->card) return ['error' => 'No card is waiting. Press the button first.'] + $this->screen;
             $x = $this->card; $this->card = null;
@@ -128,7 +131,12 @@ Illuminate\Support\Facades\Auth::setUser($u);
 $at = $argv[2] ?? 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 $setup = EvaVoice::setup($u, (string) config('ra_agent_pro.voice_model'), 'live');
 // Changed job instructions can be tried here before they are released to the shops.
-$new = trim((string) @file_get_contents(dirname(__DIR__, 2).'/pos/resources/eva/hands.md')); $live = trim((string) file_get_contents(resource_path('eva/hands.md')));
+foreach (['hands', 'web'] as $n) {
+    $new = trim((string) @file_get_contents(dirname(__DIR__, 2)."/pos/resources/eva/$n.md")); $live = trim((string) file_get_contents(resource_path("eva/$n.md")));
+    if ($new === '' || $new === $live) continue;
+    array_walk_recursive($setup, function (&$v) use ($live, $new) { if (is_string($v)) $v = str_replace($live, $new, $v); });
+    echo str_contains(json_encode($setup), trim(json_encode(mb_substr($new, -200)), '"')) && str_contains(json_encode($setup), trim(json_encode(mb_substr($new, 0, 400)), '"')) ? "trying the new $n instructions\n" : "the new $n instructions could not be put in\n";
+}
 if ($new !== '' && $new !== $live) { array_walk_recursive($setup, function (&$v) use ($live, $new) { if (is_string($v)) $v = str_replace($live, $new, $v); }); echo str_contains(json_encode($setup), trim(json_encode(mb_substr($new, -200)), '"')) ? "trying the new job instructions\n" : "the new job instructions were NOT used\n"; }
 $pages = array_keys(EvaVoice::pages($u));
 echo 'training '.round(strlen(json_encode($setup)) / 1024)." KB | pages she can offer ".count($pages)."\n";

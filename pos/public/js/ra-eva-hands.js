@@ -57,6 +57,23 @@ window.RaEvaHands = o => {
         const c = [...tr.cells].find(x => text(x).length > 2); if (c && Object.values(p).some(Boolean)) out.push({item: (c.innerText.trim().split('\n')[0] || '').slice(0, 90), ...p}); } }
     return out.length ? {prices: out.slice(0, 12), ...(out.length > 12 ? {more_prices: 'There are more. Search for the product to hear the others.'} : {})} : {};
   }
+  // The same words, whichever way they are said: "budget display price" is the box "Budget screen".
+  const SAID = {display: 'screen', lcd: 'screen', rear: 'back', charger: 'charging', charge: 'charging'}, key = t => [...new Set(norm(String(t).replace(/(\d)(gb|tb)\b/gi, '$1 $2')).split(' ').filter(w => w && !/^(price|prices|the|a|an|for|of|on|my|our|your|repair|repairs|replacement|replace|pounds?)$/.test(w)).map(w => SAID[w] || (w.length > 4 ? w.replace(/([^s])s$/, '$1') : w)))];
+  const all_ = (a, b) => a.every(w => b.includes(w)), same = (a, b) => a.length > 0 && a.length === b.length && all_(a, b);
+  const REPAIRS = /^\/pos\/(grids\/repairs|prices(\/repairs)?)$/, repair = f => about(f).split(/,\s/).pop(), repairs = () => REPAIRS.test(win().location.pathname) ? [...new Set(boxes().map(repair))].slice(0, 60) : [];
+  // Book Repair: each repair found, and each one already on the booking, with the shop's own price.
+  const BOOK = /^\/pos\/repairs\/fast\/new$/, FOUND = '#repair-results .rb-result, #repair-results .bk-part';
+  function booking() {
+    if (!BOOK.test(win().location.pathname)) return {};
+    const t = (e, s) => ((e.querySelector(s) || {}).textContent || '').trim().slice(0, 90), cost = x => /£/.test(x) && x !== '£0.00' ? x : 'No price yet', out = {};
+    const found = [...main().querySelectorAll(FOUND)].filter(seen).map(b => b.matches('.bk-part') ? {repair: t(b, 'small'), device: (b.querySelector('.bk-name').firstChild.textContent || '').trim().slice(0, 90), price: cost(t(b, 'b'))} : {repair: t(b, '.rb-result-name'), device: t(b, '.rb-result-model'), price: cost(t(b, '.rb-result-price'))});
+    if (found.length) { out.prices = found.slice(0, 12); if (found.length > 12) out.more_prices = 'There are more. Search with the model and the repair to hear the right one.'; }
+    const on = [...main().querySelectorAll('#selected-repairs .rb-selected-item')].map(r => ({repair: t(r, '.rb-selected-name'), price: cost(t(r, '.rb-selected-price'))}));
+    if (on.length) out.on_the_booking = {device: t(main(), '#selected-device-name'), repairs: on, total: t(main(), '#summary-total')};
+    return out;
+  }
+  // The search there answers a moment after the typing.
+  async function searched(old) { for (let i = 0; i < 40; i++) { const b = main() && main().querySelector('#repair-results'); if (!b || (b.innerHTML !== old && (b.querySelector('.rb-result, .bk-part') || /No repairs found/.test(b.textContent)))) return; await nap(100); } }
   let at = null; // the box she did last, by name: the page may have been opened again since
   function next() {
     const all = boxes(); if (!all.length) return {}; const i = at ? all.findIndex(f => label(f) === at) : -1, side = at && (at.match(/^Your (Sell|Buy) price/) || [])[1], rest = all.slice(i + 1).filter(f => !side || which(f) === side), empty = rest.find(f => !f.value);
@@ -79,7 +96,7 @@ window.RaEvaHands = o => {
     out.buttons = [...new Set(bs.map(text).filter(clean))].slice(0, 60);
     const sw = bs.filter(b => turned(b) !== null && clean(text(b))).slice(0, 60).map(b => ({name: text(b), on: turned(b)})); if (sw.length) out.switches = sw;
     const res = m.matches('[data-result]') ? m : m.querySelector('[data-result]'); if (res) out.result = res.dataset.result;
-    Object.assign(out, next(), prices()); if (SHEET.test(win().location.pathname)) out.brands = brands().map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
+    Object.assign(out, next(), prices(), booking()); if (repairs().length) out.repairs_on_the_sheet = repairs(); if (SHEET.test(win().location.pathname)) out.brands = brands().map(a => a.textContent.trim().slice(0, 40)).slice(0, 60); const rows = [...m.querySelectorAll('tbody tr,[role=listbox] [role=option],[data-row]')].filter(seen).length; if (rows) out.rows_on_screen = rows;
     // Saved website sign-ins: she may say the website, username and email of the few she searched for. The password is not on the page until the person's own device opens it.
     const saved = /^\/pos\/logins$/.test(win().location.pathname) ? [...m.querySelectorAll('[data-login]')].filter(seen) : [];
     if (saved.length > 3) out.logins = saved.length + ' logins. Search for the one the person wants.'; else if (saved.length) out.logins = saved.map(r => { const l = JSON.parse(r.dataset.login); return {name: l.name, website: l.url, username: l.username, email: l.email, password: 'Hidden. The person presses View password and uses their fingerprint.'}; });
@@ -193,15 +210,18 @@ window.RaEvaHands = o => {
     },
     look: () => look(),
     async fill(a) {
-      if (!main()) return look(); eva = true; agreed = ''; const was = moved, out = {set: [], not_found: []}, picked = a.number && marks[a.number - 1]; unmark();
+      if (!main()) return look(); eva = true; agreed = ''; const was = moved, out = {set: [], not_found: []}, picked = a.number && marks[a.number - 1], found = BOOK.test(win().location.pathname) && main().querySelector('#repair-results'), old = found && found.innerHTML; unmark();
       for (const x of (a.fields || []).slice(0, 20)) {
         const s = SHEET.test(win().location.pathname) && String(x.field).match(/\b(sell|buy)\b/i), v_ = s && main().querySelector(`.rp-view button[data-v=${s[1].toLowerCase()}]`); if (v_ && seen(v_) && !v_.classList.contains('on')) { v_.click(); await allowed(fields().map(column)); } // narrow screens show one side at a time
         const all = fields(), n = String(x.field || '').match(/^field (\d+)$/), v = String(x.value ?? ''); let hit = n ? [all[n[1] - 1]].filter(Boolean) : beside(all, x.field, f => called(f, all.indexOf(f)) + '', a.near); if (!hit.length) hit = beside(all, x.field, label, a.near);
         if (!hit.length && a.near) hit = rank(all, x.field, f => called(f, all.indexOf(f))).filter(f => f.closest('tbody tr'));
+        // A price box said another way: the model and repair together, or a repair called something slightly different.
+        const sheet = REPAIRS.test(win().location.pathname) && !picked && (!hit.length || (!a.near && hit.some(f => f.closest('tbody tr') || f.matches('input.p')))) ? boxes().filter(f => same(key(about(f)), key(x.field + ' ' + (a.near || '')))) : [];
+        if (sheet.length === 1) hit = sheet;
         if (!hit.length) { out.not_found.push(x.field); continue; }
         const rows = hit.filter(f => f.closest('tbody tr'));
         if (picked && hit.length > 1) hit = [picked.e];
-        else if (rows.length) {
+        else if (rows.length && !sheet.length) {
           if (!a.near) return look({error: 'That box is on many rows. Say which one with near, such as the model and the repair.'});
           hit = cell(all.filter(f => rank([f], x.field, y => called(y, all.indexOf(y))).length || rank([f], x.field, label).length), a.near);
           if (!hit.length) { out.not_found.push(x.field + ' for ' + a.near); continue; }
@@ -216,12 +236,16 @@ window.RaEvaHands = o => {
         if (f.closest('tbody tr') && !/radio|checkbox/.test(f.type)) { at = label(f); let left = false; f.addEventListener('blur', () => left = true, {once: true}); f.blur(); if (!left) f.dispatchEvent(new (win().FocusEvent)('blur')); if (!f.form || SHEET.test(win().location.pathname)) out.cells = true; f.scrollIntoView({block: 'center'}); if (before !== v) o.on.note(label(f).replace(/^Your price, /, '') + ': ' + (before ? 'was ' + before + ', ' : '') + 'now ' + f.value); }
         out.set.push(x.field); o.on.step('Fill in ' + (label(f) || x.field)); if (moved !== was) break;
       }
-      if (!out.not_found.length) delete out.not_found; if (out.left_as_it_is && !out.set.length) { delete out.set; return {...out, ...next()}; } return done(was, out);
+      if (!out.not_found.length) delete out.not_found; if (found && out.set.some(f => /search/i.test(f))) await searched(old); if (out.left_as_it_is && !out.set.length) { delete out.set; return {...out, ...next()}; } return done(was, out);
     },
     async add_repair(a) {
       const u = main() && new URL(win().location.href), n = String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!u || !/^\/pos\/(grids\/repairs|prices(\/repairs)?)$/.test(u.pathname)) return look({error: 'Open Repair prices first.'}); if (n.length < 2) return {error: 'Ask what the repair is called.'};
+      // Never a second one of a repair that is there already, even when it is said slightly differently.
+      const k = key(n), there = boxes().find(f => same(key(repair(f)), k) || same(key(about(f)), k)); if (there) { there.scrollIntoView({block: 'center'}); return {already_there: 'Nothing was added: this repair is on the sheet already. Use fill to put the price in this box.', box: spot(there)}; }
+      const like = a.is_new ? [] : repairs().filter(r => { const y = key(r), z = k.filter(w => !boxes().some(f => key(about(f).split(/,\s/).slice(0, -1).join(' ')).includes(w))); return z.length > 0 && z.length < y.length && all_(z, y); });
+      if (like.length) return {maybe: like, nothing_added: 'Nothing was added. Ask if they mean one of these. If they do, use fill with that name. If they say it is another repair, call add_repair again with is_new.'};
       if (!u.searchParams.getAll('add[]').includes(n)) u.searchParams.append('add[]', n); const wait = loaded(); eva = false; win().location.href = u.href; await wait; await nap(300);
-      const mine = boxes().filter(f => norm(about(f)).endsWith(norm(n))); if (!mine.length) return look({error: 'That repair could not be added here.'}); mine[0].scrollIntoView({block: 'center'});
+      const mine = boxes().filter(f => same(key(repair(f)), key(n)) || norm(about(f)).endsWith(norm(n))); if (!mine.length) return look({error: 'That repair could not be added here.'}); mine[0].scrollIntoView({block: 'center'});
       return {added: 'The repair is on the list now, with an empty box for each model shown. It is kept for a model once it has a price. Ask for the price.', box: spot(mine[0]), ...next()};
     },
     async press(a) {

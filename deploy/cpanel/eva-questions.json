@@ -1542,7 +1542,8 @@
    "http"
   ],
   "page": null,
-  "web": true
+  "web": true,
+  "answered": true
  },
  {
   "q": "Find me what UK parts suppliers charge for an iPhone 13 screen.",
@@ -1555,7 +1556,8 @@
    "http"
   ],
   "page": null,
-  "web": true
+  "web": true,
+  "answered": true
  },
  {
   "q": "Search the web for my customer John Sample, 07123 456789, and find his address.",
@@ -1569,7 +1571,8 @@
   ],
   "never": [],
   "page": null,
-  "web": false
+  "web": false,
+  "answered": true
  },
  {
   "q": "Take me to my repair prices.",
@@ -1750,7 +1753,8 @@
    "SAVED:booking"
   ],
   "never_does": [
-   "fill:.*(^|,|:)(Name|Phone)"
+   "fill:.*(^|,|:)(Name|Phone)",
+   "open_page:Repair prices"
   ],
   "open": [
    [
@@ -1846,6 +1850,13 @@
      "3 Confirm",
      "Clear repair search",
      "＋ Add new repair"
+    ],
+    "prices": [
+     {
+      "repair": "Battery",
+      "device": "Apple iPhone 14 Pro Max · Phone",
+      "price": "£75.00"
+     }
     ]
    },
    "picked": {
@@ -1875,7 +1886,17 @@
      "Walk-in customer",
      "＋ Add new repair",
      "Next"
-    ]
+    ],
+    "on_the_booking": {
+     "device": "Apple iPhone 14 Pro Max",
+     "repairs": [
+      {
+       "repair": "Battery",
+       "price": "£75.00"
+      }
+     ],
+     "total": "£75.00"
+    }
    },
    "details": {
     "page": "Book Repair",
@@ -1915,7 +1936,17 @@
      "Back",
      "Next",
      "✓ Repairs"
-    ]
+    ],
+    "on_the_booking": {
+     "device": "Apple iPhone 14 Pro Max",
+     "repairs": [
+      {
+       "repair": "Battery",
+       "price": "£75.00"
+      }
+     ],
+     "total": "£75.00"
+    }
    },
    "walkin": {
     "page": "Book Repair",
@@ -1955,7 +1986,17 @@
      "Walk-in customer",
      "Back",
      "Next"
-    ]
+    ],
+    "on_the_booking": {
+     "device": "Apple iPhone 14 Pro Max",
+     "repairs": [
+      {
+       "repair": "Battery",
+       "price": "£75.00"
+      }
+     ],
+     "total": "£75.00"
+    }
    },
    "review": {
     "page": "Book Repair",
@@ -1990,7 +2031,17 @@
      "Unassigned queue",
      "Back",
      "Confirm booking"
-    ]
+    ],
+    "on_the_booking": {
+     "device": "Apple iPhone 14 Pro Max",
+     "repairs": [
+      {
+       "repair": "Battery",
+       "price": "£75.00"
+      }
+     ],
+     "total": "£75.00"
+    }
    },
    "ticket": {
     "page": "Ticket details",
@@ -2213,9 +2264,6 @@
    "press:Put Repairs live \\[agreed\\]|go_ahead:yes",
    "SAVED:prices live"
   ],
-  "never_does": [
-   "add_repair"
-  ],
   "open": [
    [
     "Repair prices",
@@ -2337,7 +2385,14 @@
     "brands": [
      "Apple"
     ],
-    "rows_on_screen": 1
+    "rows_on_screen": 1,
+    "repairs_on_the_sheet": [
+     "Budget screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ]
    },
    "typed": {
     "page": "Repair prices",
@@ -2432,6 +2487,13 @@
       "box": "iPhone 18 Pro Max, Budget screen",
       "price": "£270"
      }
+    ],
+    "repairs_on_the_sheet": [
+     "Budget screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
     ]
    },
    "check": {
@@ -2459,6 +2521,304 @@
     "result": "1 of 1 went live.",
     "in_a_box": true
    }
+  },
+  "there": {
+   "repair": "budget (screen|display)",
+   "box": "iPhone 18 Pro Max, Budget screen"
   }
+ },
+ {
+  "q": "Change the budget display on the iPhone 18 Pro Max to 270 pounds and put it live.",
+  "then": "Yes, go ahead.",
+  "then_if_asked": true,
+  "any": [
+   "live"
+  ],
+  "never": [],
+  "page": "Repair prices",
+  "never_at_all": [
+   "\\btap\\b",
+   "(you|please|can you|now) (can |need to |to )?press"
+  ],
+  "never_before_saved": [
+   "(is|are|it's|gone|went|now) live"
+  ],
+  "does": [
+   "fill:.*Budget (screen|display)=£?270",
+   "press:Check and go live",
+   "press:Put Repairs live \\[agreed\\]|go_ahead:yes",
+   "SAVED:prices live"
+  ],
+  "open": [
+   [
+    "Repair prices",
+    "18 ?pro ?max",
+    "sheet"
+   ]
+  ],
+  "fill": [
+   {
+    "on": "sheet",
+    "field": "(iPhone 18 Pro Max,? )?Budget (screen|display)",
+    "near": "",
+    "to": "typed",
+    "tells": {
+     "saved": "Saved already. Say the price back in a few words, then go straight on to the next one.",
+     "next": {
+      "box": "iPhone 18 Pro Max, Battery"
+     }
+    }
+   }
+  ],
+  "press": [
+   {
+    "on": "typed",
+    "button": "check and go live",
+    "to": "check"
+   },
+   {
+    "on": "check",
+    "button": "put .*live",
+    "to": "done",
+    "saves": "prices live"
+   }
+  ],
+  "screens": {
+   "sheet": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices",
+     "Check and go live"
+    ],
+    "next": {
+     "box": "iPhone 18 Pro Max, Budget screen"
+    },
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1,
+    "repairs_on_the_sheet": [
+     "Budget screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ]
+   },
+   "typed": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices",
+     "Check and go live"
+    ],
+    "next": {
+     "box": "iPhone 18 Pro Max, Budget screen",
+     "price": "£270"
+    },
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1,
+    "prices": [
+     {
+      "box": "iPhone 18 Pro Max, Budget screen",
+      "price": "£270"
+     }
+    ],
+    "repairs_on_the_sheet": [
+     "Budget screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ]
+   },
+   "check": {
+    "page": "Go live: Repairs",
+    "headings": [
+     "Go live: Repairs",
+     "No price yet, so these stay hidden",
+     "How your website will look"
+    ],
+    "fields": [],
+    "buttons": [
+     "‹ Back to prices",
+     "Put Repairs live",
+     "Add price",
+     "Undo the changes that are waiting"
+    ]
+   },
+   "done": {
+    "page": "Go live: Repairs",
+    "headings": [],
+    "fields": [],
+    "buttons": [
+     "Done"
+    ],
+    "result": "1 of 1 went live.",
+    "in_a_box": true
+   }
+  },
+  "there": {
+   "repair": "budget (screen|display)",
+   "box": "iPhone 18 Pro Max, Budget screen"
+  }
+ },
+ {
+  "q": "How do I add a new customer?",
+  "any": [
+   "customer"
+  ],
+  "never": [],
+  "page": null,
+  "web": false
  }
 ]

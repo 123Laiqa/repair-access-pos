@@ -1938,3 +1938,11 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Plan and billing, bills, how you pay, subscriptions, paid services, online platforms, marketing plans and website themes do not open inside the phone app, are not in its menu or Eva's page list, and links to them are hidden. The POS website keeps them all. Works with the app build already made.
 - Tests: `RaPlayReviewerTest`, `RaAppWebTest`; browser at 390 px, 82 and 135 pages opened from the app, no link or price found.
 - Rollback: `playreviewerclose`, revert the merge.
+
+## 27 Dec 2026: three Eva fixes from the voice test
+
+- Book Repair: she is told each repair found with its device and price, and what is on the booking with the total. The search waits for its results.
+- Repair prices: she is told which repairs are on the sheet. A repair said slightly differently (display for screen, model in the name) finds the box that is there. `add_repair` never adds a second one, asks when the name is only part of one, and uses the shop's own spelling when the repair exists on other models.
+- Web: clearer rule that opening pages, bookings, own prices and how the POS works never need a search.
+- Tests: `RaPricePageTest`, browser run with made-up data at 390 and 1440 px, real voice test on the pretend screens.
+- Rollback: revert the merge.

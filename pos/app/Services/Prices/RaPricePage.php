@@ -130,6 +130,26 @@ final class RaPricePage
         return $names;
     }
 
+    /** The words that matter in a repair's name, so "budget display" and "Budget screens" are the same repair. The browser has the same list (ra-eva-hands.js). */
+    private static function words(string $name): array
+    {
+        $w = array_diff(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($name), -1, PREG_SPLIT_NO_EMPTY), ['price', 'prices', 'the', 'a', 'an', 'for', 'of', 'on', 'my', 'our', 'your', 'repair', 'repairs', 'replacement', 'replace', 'pound', 'pounds']);
+        $w = array_unique(array_map(fn ($x) => ['display' => 'screen', 'lcd' => 'screen', 'rear' => 'back', 'charger' => 'charging', 'charge' => 'charging'][$x] ?? (mb_strlen($x) > 4 ? preg_replace('/([^s])s$/u', '$1', $x) : $x), $w));
+        sort($w);
+        return $w;
+    }
+
+    /** The name this shop already uses for a repair said slightly differently, or the name as it was said. */
+    public static function knownRepair(int $shop, string $said): string
+    {
+        $want = self::words($said); if (!$want) return $said;
+        $names = DB::table('ra_repair_services')->where('ra_shop_id', $shop)->distinct()->orderBy('repair_name')->pluck('repair_name')
+            ->merge(DB::table('ra_price_columns')->where('ra_shop_id', $shop)->pluck('name'));
+        foreach (DB::table('ra_price_changes')->where('ra_shop_id', $shop)->where('tab', 'repairs')->pluck('cell') as $c) $names[] = (string) (json_decode($c, true)['r'] ?? '');
+        $names = $names->filter()->unique()->values();
+        return $names->first(fn ($n) => Identity::key($n) === Identity::key($said)) ?? $names->first(fn ($n) => self::words($n) === $want) ?? $said;
+    }
+
     // ---------------------------------------------------------------- trade prices: for the shop's own eyes only
 
     /**

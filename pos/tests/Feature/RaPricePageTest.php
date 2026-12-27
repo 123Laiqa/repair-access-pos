@@ -80,6 +80,16 @@ class RaPricePageTest extends TestCase
         $this->assertSame([0, 5950], [Page::waiting($s->id)['repairs'], (int) DB::table('ra_repair_services')->where('id', $r[$m['iPhone 13'].'Battery']->id)->value('price_pence')]);
     }
 
+    public function test_a_repair_said_slightly_differently_keeps_the_shops_own_name(): void
+    {
+        [$s, $m] = $this->shop('Sample Names Shop'); [$o] = $this->shop('Other Names Shop');
+        $this->cell($s->owner, 'repairs', ['d' => $m['iPhone 13'], 'r' => 'Budget screen', 'price' => '95']); // still a draft
+        $this->cell($o->owner, 'repairs', ['d' => $o->m['iPhone 13'], 'r' => 'Rear lens', 'price' => '20']);
+        foreach (['budget display' => 'Budget screen', 'the Budget Screens repair' => 'Budget screen', 'Screen budget' => 'Budget screen', 'Original screen' => 'Original screen', 'Budget' => 'Budget', 'back lens' => 'back lens', 'price' => 'price'] as $said => $name) $this->assertSame($name, Page::knownRepair($s->id, $said));
+        $n = fn ($add) => array_column($this->actingAs($s->owner)->getJson('/pos/prices/repairs?model='.$m['iPhone 14'].'&add[]='.urlencode($add))->assertOk()->json('columns'), 'n');
+        $this->assertContains('Budget screen', $n('budget display')); $this->assertNotContains('budget display', $n('budget display')); $this->assertContains('Water damage', $n('Water damage'));
+    }
+
     public function test_only_owners_and_managers_of_a_chosen_shop_and_never_another_shops_models(): void
     {
         [$s, $m] = $this->shop('Sample Guard Shop');
