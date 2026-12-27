@@ -28,12 +28,12 @@ You can keep using SumUp or any other card machine for your normal sales.</p>
 @endif
 </div>
 
-<div class="card">
+@unless(\App\Services\RaAppWeb::inside())<div class="card">
 <h2>Subscriptions</h2>
 <form method="POST" action="{{ route('ra.wallet.subscriptions') }}">@csrf
 <label style="display:flex;gap:8px;align-items:center"><input type="hidden" name="use_for_subscriptions" value="0"><input type="checkbox" name="use_for_subscriptions" value="1" @checked($account->use_for_subscriptions)> Use my wallet credit for Repair Access subscriptions first, then my card</label>
 <button class="btn light small" type="submit" style="margin-top:8px">Save</button></form>
-</div>
+</div>@endunless
 
 <div class="card">
 <h2>History</h2>

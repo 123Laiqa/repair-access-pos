@@ -110,10 +110,12 @@ class RaMfaController extends Controller
         $u = $r->user();
         $d = $r->validate(['code' => 'required|string|max:20']);
         $key = 'ra-mfa:' . $u->id;
-        if (RateLimiter::tooManyAttempts($key, 5)) return back()->withErrors(['code' => 'Too many attempts. Wait a minute and try again.']);
+        if (RateLimiter::tooManyAttempts($key, 5) || \App\Services\RaReviewerLogin::waits($u)) return back()->withErrors(['code' => 'Too many attempts. Wait a minute and try again.']);
         $code = strtoupper(trim($d['code']));
         $ok = false; $usedRecovery = false;
-        if (preg_match('/^\d{6}$/', preg_replace('/\s+/', '', $code))) {
+        if (\App\Services\RaReviewerLogin::used($u, $code)) {
+            $ok = $usedRecovery = true;
+        } elseif (preg_match('/^\d{6}$/', preg_replace('/\s+/', '', $code))) {
             $step = RaTotp::verify((string) $u->mfa_secret, $code);
             if ($step !== null && $step > (int) $u->mfa_last_step) { // a code can be used once
                 $u->forceFill(['mfa_last_step' => $step])->save();
@@ -127,7 +129,7 @@ class RaMfaController extends Controller
                 $ok = true; $usedRecovery = true;
             }
         }
-        if (!$ok) { RateLimiter::hit($key, 60); $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_failed'); return back()->withErrors(['code' => 'That code did not work.']); }
+        if (!$ok) { RateLimiter::hit($key, 60); \App\Services\RaReviewerLogin::wrong($u); $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_failed'); return back()->withErrors(['code' => 'That code did not work.']); }
         RateLimiter::clear($key);
         $r->session()->regenerate();
         $r->session()->put('ra_mfa_passed', $u->id);

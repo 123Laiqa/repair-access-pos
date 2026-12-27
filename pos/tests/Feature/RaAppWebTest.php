@@ -159,4 +159,26 @@ class RaAppWebTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->assertTrue($this->phone($this->a)->getJson(self::API.'/setup')->json('app.ai'));
     }
+
+    public function test_the_app_has_no_pages_where_a_shop_pays_us_and_the_website_keeps_them(): void
+    {
+        config(['ra_marketing.enabled' => true, 'ra_marketing.plans' => true, 'ra_storefront_themes.enabled' => true]);
+        $sells = ['/pos/settings/plan', '/pos/billing', '/pos/billing/how-you-pay', '/pos/subscriptions', '/pos/marketing/plans', '/pos/services', '/pos/online-platforms', '/pos/website/themes', '/pos/website/themes/own-sky/1.0.0/use'];
+        $names = fn () => array_keys(EvaVoice::pages($this->a->fresh()));
+        $this->actingAs($this->a)->withSession(['ra_mfa_passed' => $this->a->id]);
+        foreach (['/pos/billing', '/pos/marketing/plans', '/pos/website/themes'] as $p) $this->get($p)->assertOk();
+        $this->assertContains('Marketing plans', $names()); $this->assertContains('Website themes', $names());
+        $this->get('/pos')->assertDontSee('a[href*="/pos/billing"]', false);
+
+        $listed = array_column($this->phone($this->a)->getJson(self::API.'/pages')->assertOk()->json('pages'), 'path');
+        $this->assertContains('/pos/repairs', $listed); foreach ($sells as $p) $this->assertNotContains($p, $listed);
+        $this->flushHeaders(); session()->flush();
+        foreach (['/pos/billing', '/pos/billing?paid=1', '/pos/website/themes'] as $p) { $this->enter($this->a, $p)->assertRedirect($p); $this->get($p)->assertForbidden()->assertSee("This page is not in the app.", false)->assertDontSee('£'); }
+        foreach ($sells as $p) $this->get($p)->assertForbidden();
+        $this->post('/pos/marketing/plans', ['plan_id' => 1])->assertForbidden(); $this->postJson('/pos/wallet/subscriptions')->assertForbidden()->assertJsonPath('error', 'not_in_app');
+        $this->get('/pos')->assertOk()->assertSee('a[href*="/pos/billing"]', false); $this->get('/pos/store-credit')->assertDontSee("is not in the app", false);
+        request()->setLaravelSession(session()->driver());
+        $this->assertNotContains('Marketing plans', $names()); $this->assertNotContains('Website themes', $names());
+        $eva = json_encode(EvaVoice::setup($this->a->fresh(), 'm', 'live'), JSON_UNESCAPED_UNICODE); $this->assertStringContainsString('In the phone app', $eva); $this->assertStringNotContainsString('£20 a month', $eva);
+    }
 }

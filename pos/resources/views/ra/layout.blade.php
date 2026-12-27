@@ -326,7 +326,7 @@
                 @include('ra.marketing.screens._box')
                 @endif
                 @include('ra.live-support._banner')
-                @include('ra.website-renewal._banner')
+                @unless(\App\Services\RaAppWeb::inside())@include('ra.website-renewal._banner')@endunless
                 @include('ra.mfa._window_banner')
                 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
                 @if($errors->any())
@@ -612,7 +612,7 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
     });
 })();
 </script>
-@auth @if(request()->headers->get('Sec-Fetch-Dest') === 'iframe' || \App\Services\RaAppWeb::inside()) <style>.sidebar,.topbar{display:none!important}</style> @elseif(\App\Services\AgentChat\RaAgentChat::for(auth()->user())) @include('ra.agent._chat', ['size' => 'corner', 'open' => null, 'chats' => []]) @else @include('ra.support_chat._widget') @endif @endauth
+@auth @if(request()->headers->get('Sec-Fetch-Dest') === 'iframe' || \App\Services\RaAppWeb::inside()) <style>.sidebar,.topbar{display:none!important}@if(\App\Services\RaAppWeb::inside()) {!! \App\Services\RaAppWeb::css() !!}@endif </style> @elseif(\App\Services\AgentChat\RaAgentChat::for(auth()->user())) @include('ra.agent._chat', ['size' => 'corner', 'open' => null, 'chats' => []]) @else @include('ra.support_chat._widget') @endif @endauth
 @if(\App\Services\Till\RaTillCare::canLock(auth()->user()))@include('ra.till-care._lock')@endif
 @if(config('ra_camera_scan.enabled'))
 <script src="{{ asset('js/ra-camera-scan.js') }}?v=1" data-zxing="{{ asset('js/vendor/zxing/zxing-0.21.3.min.js') }}" defer></script>
