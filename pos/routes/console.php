@@ -451,9 +451,9 @@ if (config('ra_social_screens.watch_admin') || !in_array(trim((string) config('r
     $this->info(\App\Services\AgentPro\EvaReminders::run($this->option('count') || now()->minute % 5 === 0).' alert(s).');
 })->purpose('Tell people about due reminders and what is waiting');
 \Illuminate\Support\Facades\Artisan::command('ra:eva-folders', function () {
-    $this->info(\App\Services\AgentPro\EvaShopNotes::copy().' folder(s) saved.');
+    $this->info(\App\Services\AgentPro\EvaShopNotes::copy().' folder(s) saved. '.\App\Services\AgentPro\EvaChats::copy().' chat file(s) saved.');
 })->purpose("Copy what Eva learned in each shop to that shop's own hosting");
-if (!in_array(trim((string) config('ra_eva_shop_notes.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-folders')->everyTenMinutes()->withoutOverlapping(30);
+if (array_diff([trim((string) config('ra_eva_shop_notes.shops')), trim((string) config('ra_eva_shop_notes.chats'))], ['', '0'])) \Illuminate\Support\Facades\Schedule::command('ra:eva-folders')->everyTenMinutes()->withoutOverlapping(30);
 \Illuminate\Support\Facades\Artisan::command('ra:website-speed', function () {
     $this->info(\App\Services\RaWebsiteChecks::measure().' website(s) checked.');
 })->purpose('Run the website speed checks shops asked for');

@@ -231,6 +231,12 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
         }
     }
 
+    public function privateDir(string $user, string $dir): void
+    {
+        $user = self::safeUser($user);
+        $this->api2($user, 'Fileman', 'fileop', ['op' => 'chmod', 'metadata' => '0700', 'sourcefiles' => $this->home($user).'/'.self::safeRelative($dir), 'doubledecode' => 0]);
+    }
+
     public function listFiles(string $user, string $dir): ?array
     {
         try {

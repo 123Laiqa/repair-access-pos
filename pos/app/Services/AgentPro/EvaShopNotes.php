@@ -115,7 +115,7 @@ final class EvaShopNotes
     }
 
     /** The one hosting account that holds this shop's own web address, and never ours. */
-    private static function account(RaCpanelProvisioner $cp, int $shop): ?string
+    public static function account(RaCpanelProvisioner $cp, int $shop): ?string
     {
         $ours = (array) config('ra_hosting_setup.own_cpanel_users', []); $users = [];
         foreach (DB::table(RaFrontendSites::TABLE)->where('ra_shop_id', $shop)->where('status', '!=', 'released')->orderBy('id')->pluck('host') as $host) {

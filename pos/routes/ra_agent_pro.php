@@ -27,6 +27,7 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaEvaController::cla
     Route::get('/', 'show')->middleware('throttle:60,1,ra-eva')->name('ra.eva');
     Route::post('/start', 'start')->middleware('throttle:6,1,ra-eva-start')->name('ra.eva.start');
     Route::post('/labels', 'labels')->middleware('throttle:240,1,ra-eva-labels')->name('ra.eva.labels');
+    Route::post('/words', 'words')->middleware('throttle:120,1,ra-eva-words')->name('ra.eva.words');
     Route::post('/end', 'end')->middleware('throttle:30,1,ra-eva-end')->name('ra.eva.end');
 });
 // Reminders and alerts (RA_EVA_REMINDERS_SHOPS, off by default).

@@ -14,5 +14,6 @@
 <p class="tiny" style="margin:0">Eva's voice runs on Google, so these words go to Google during calls. Leave out names, phone numbers, passwords and prices.</p>
 <div><button class="btn">Save</button></div></form></section>
 <p class="tiny">@if($folder->saved_at)A copy is in your own website hosting, in a private folder. Last saved {{ \Carbon\Carbon::parse($folder->saved_at, 'UTC')->tz('Europe/London')->format('j F, g:i A') }}.@elseif($folder->problem === 'not_connected')Kept in the POS. A copy goes to your own website hosting once it is connected.@else Kept in the POS. A copy in your own website hosting follows within a few minutes.@endif</p>
+@if($chats)<p class="tiny">Your shop's chats with Eva, spoken and typed, are kept there too, in the folder called chats. @if($chats->saved_at)Last saved {{ \Carbon\Carbon::parse($chats->saved_at, 'UTC')->tz('Europe/London')->format('j F, g:i A') }}.@elseif($chats->problem === 'not_connected')They go there once your website hosting is connected.@else The first ones follow after your next chat.@endif</p>@endif
 </div>
 @endsection

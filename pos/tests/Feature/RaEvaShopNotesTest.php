@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\{RaShop, User};
-use App\Services\AgentPro\{EvaHands, EvaShopNotes, EvaVoice};
+use App\Services\AgentPro\{EvaChats, EvaHands, EvaShopNotes, EvaVoice};
 use App\Services\Hosting\RaHostingDriver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{DB, Http};
@@ -108,5 +108,69 @@ class RaEvaShopNotesTest extends TestCase
         $this->site($this->b, 'one.example.test'); $this->site($this->b, 'two.example.test');
         $this->assertSame(0, EvaShopNotes::copy($this->cp)); $this->assertSame([], $this->cp->writes);
         $this->assertSame(2, DB::table('ra_eva_shop_folders')->where('problem', 'not_connected')->count());
+    }
+
+    private function lines(User $u, string $call, array $lines)
+    {
+        return $this->actingAs($u)->postJson('/pos/eva/words', ['call' => $call, 'lines' => array_map(fn ($l) => ['n' => $l[0], 'who' => $l[1], 'text' => $l[2]], $lines)]);
+    }
+
+    public function test_calls_go_to_the_shops_own_folder_and_leave_the_pos(): void
+    {
+        $this->assertSame('0', (string) (require base_path('config/ra_eva_shop_notes.php'))['chats']);
+        $call = '11111111-2222-4333-8444-555555555555';
+        $this->assertNull(EvaChats::open($this->a, $call, 60)); $this->lines($this->a, $call, [[0, 'me', 'Hello']])->assertNotFound();
+        config(['ra_eva_shop_notes.chats' => (string) $this->a->ra_shop_id]);
+        $this->assertNull(EvaChats::open($this->b, $call, 60)); $this->assertSame('/pos/eva/words', EvaChats::open($this->a, $call, 60));
+        $this->travelTo('2027-07-01 09:30:00');
+        $this->assertSame('/pos/eva/words', EvaChats::open($this->a, $call, 60));
+        $mate = $this->person('mate', 'manager', (int) $this->a->ra_shop_id);
+        foreach ([$mate, $this->b] as $no) $this->lines($no, $call, [[0, 'me', 'Not mine']])->assertNotFound();
+        $this->lines($this->a, $call, [[1, 'eva', 'It is £45.'], [0, 'me', 'How much is a battery? سلام']])->assertOk();
+        $this->lines($this->a, $call, [[1, 'eva', 'It is £45.'], [2, 'me', 'Card 4242 4242 4242 4242, the passcode is 9931, IMEI 490154203237518']])->assertOk(); // sent again: kept once
+        $this->assertDatabaseCount('ra_eva_words', 3);
+        $this->site($this->a, 'pos.alpha.example.test'); $this->cp->account('alpha', '', ['alpha.example.test' => 'main']);
+        $this->assertSame(0, EvaChats::copy($this->cp)); // still talking
+        $this->travel(6)->minutes(); $this->assertSame(1, EvaChats::copy($this->cp));
+        $dir = '/home/alpha/repair-agent-eva/notes-alpha/chats/2027-07'; $file = $this->cp->files[$dir]['2027-07-01-1030-call-11111111.txt'];
+        $this->assertStringContainsString("Thursday 1 July 2027, 10:30 AM\n\nSample alpha: How much is a battery? سلام\n\nEva: It is £45.", $file);
+        $this->assertStringContainsString('Card [card number left out], the passcode is [left out] IMEI 490154203237518', $file);
+        $this->assertTrue($this->cp->private['/home/alpha/repair-agent-eva']);
+        $this->assertDatabaseCount('ra_eva_words', 0); $this->assertSame(0, EvaChats::copy($this->cp));
+        $this->lines($this->a, $call, [[3, 'me', 'Bye']])->assertOk(); $this->travel(6)->minutes(); $this->assertSame(1, EvaChats::copy($this->cp));
+        $this->assertSame($file, $this->cp->files[$dir]['2027-07-01-1030-call-11111111.txt']); $this->assertCount(2, $this->cp->files[$dir]); // late words never replace the call
+        foreach ($this->cp->writes as $w) $this->assertStringStartsWith('/home/alpha/repair-agent-eva/', $w);
+        $this->actingAs($this->a)->get('/pos/eva/remembers')->assertSee('folder called chats');
+        $this->actingAs($this->b)->get('/pos/eva/remembers')->assertDontSee('folder called chats');
+    }
+
+    public function test_typed_chats_are_copied_whole_for_that_shop_only_and_words_wait_when_the_hosting_fails(): void
+    {
+        config(['ra_eva_shop_notes.chats' => (string) $this->a->ra_shop_id]);
+        $this->travelTo('2027-07-01 23:30:00'); // 12:30 AM on the 2nd in the UK
+        $say = function (User $u, string $sender, string $body) {
+            $t = DB::table('ra_support_chat_threads')->where('ra_shop_id', $u->ra_shop_id)->value('id') ?? DB::table('ra_support_chat_threads')->insertGetId(['ra_shop_id' => $u->ra_shop_id, 'user_id' => $u->id, 'status' => 'open', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('ra_support_chat_messages')->insert(['thread_id' => $t, 'sender' => $sender, 'user_id' => $sender === 'shop' ? $u->id : null, 'body' => $body, 'created_at' => now()]);
+            return $t;
+        };
+        $t = $say($this->a, 'shop', 'Show me iPhone prices'); $say($this->a, 'system', 'Here they are.'); $say($this->b, 'shop', 'Other shop');
+        $this->assertSame(0, EvaChats::copy($this->cp)); $this->assertSame('not_connected', EvaChats::state((int) $this->a->ra_shop_id)->problem);
+        $this->site($this->a, 'pos.alpha.example.test'); $this->cp->account('alpha', '', ['alpha.example.test' => 'main']); $this->travel(1)->minutes(); DB::table('ra_eva_chat_copies')->update(['tried_at' => now()->subDays(2)]);
+        $this->assertSame(1, EvaChats::copy($this->cp)); $f = fn () => $this->cp->files['/home/alpha/repair-agent-eva/notes-alpha/chats/2027-07']["2027-07-02-typed-chat-$t.txt"];
+        $this->assertStringContainsString("12:30 AM Sample alpha: Show me iPhone prices\n\n12:30 AM Repair Agent: Here they are.", $f()); $this->assertStringNotContainsString('Other shop', $f());
+        $this->assertSame(0, EvaChats::copy($this->cp)); $say($this->a, 'shop', 'Thanks'); $this->assertSame(1, EvaChats::copy($this->cp));
+        $this->assertStringContainsString('Show me', $f()); $this->assertStringContainsString('Thanks', $f()); $this->assertDatabaseCount('ra_support_chat_messages', 4);
+        $call = '11111111-2222-4333-8444-666666666666'; EvaChats::open($this->a, $call, 60); $this->lines($this->a, $call, [[0, 'me', 'Keep me']])->assertOk(); $this->travel(6)->minutes();
+        $bad = $this->createMock(\App\Services\Hosting\RaCpanelProvisioner::class); $bad->method('findDomain')->willThrowException(new \RuntimeException('down'));
+        $this->assertSame(0, EvaChats::copy($bad)); $this->assertDatabaseCount('ra_eva_words', 1); $this->assertSame(1, EvaChats::copy($this->cp));
+    }
+
+    public function test_the_screen_says_what_is_kept(): void
+    {
+        $old = 'The words are not saved.';
+        config(['ra_eva_shop_notes.chats' => (string) $this->a->ra_shop_id]);
+        $this->actingAs($this->b)->get('/pos/agent')->assertOk()->assertSee($old);
+        $this->actingAs($this->a)->get('/pos/agent')->assertOk()->assertDontSee($old)->assertSee("own hosting. ");
+        $this->actingAs($this->a)->get('/pos/eva?window=1')->assertRedirect(route('ra.agent'));
     }
 }
