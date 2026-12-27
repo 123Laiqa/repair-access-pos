@@ -1843,3 +1843,12 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Follow-up: "Report something Eva said" under the chat (AI view and the corner chat) sends a report to our support inbox. Google Play asks for this where people chat with an AI. Rollback: revert its merge.
 - Before a public release: Google's Gemini terms allow only the paid plan for apps offered to people in the UK. Eva is on the free plan, for testing.
 - Phone app: the first call no longer ends by itself when the phone asks about the microphone (Android puts the app in the background for a moment). The build check now looks for this.
+
+## 27 Dec 2026: repair market prices for every shop (suggestions only)
+
+- The 26 December list (3,492 repairs, 958 models) replaced the earlier 920 as suggested prices, on the owner's answer to load all of them, the odd ones included. The list stays on the server.
+- 1,311 repairs show, in 11 of 27 shops. 1,585 are for models no shop has; 596 are repairs no shop has as its own row. 15 shops have no models yet.
+- `marketpreview` is rolled back. `marketload` keeps a copy of the earlier suggestions first and stops if a shop's own price would change (none did). A second load changes nothing.
+- A Redmi never takes the Xiaomi of the same number. 5G names match only where the phone was sold only as 5G or the name says both.
+- Where a shop has several rows for one repair (three kinds of screen), only an exact name gets a suggestion, as before.
+- Rollback: `marketundo`.
