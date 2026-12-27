@@ -23,12 +23,46 @@ final class RaSalesSite
             $new = self::apply($was, RaFreeLicences::freeMode(), (int) RaCommercialSettings::get('website_price_pence'), $n);
             if ($n === 0) { $out[$f] = 'not recognised'; continue; }
             if ($new === $was) { $out[$f] = 'same'; continue; }
-            // Written next to it and swapped in one step, so a visitor never gets half a page.
-            $tmp = $path.'.new';
-            if (@file_put_contents($tmp, $new) !== strlen($new) || !@chmod($tmp, fileperms($path) & 0777) || !@rename($tmp, $path)) { @unlink($tmp); $out[$f] = 'not writable'; continue; }
-            $out[$f] = 'updated';
+            $out[$f] = self::put($path, $new) ? 'updated' : 'not writable';
+        }
+        return self::closeLinks($dir) + $out;
+    }
+
+    /**
+     * "Close or reopen my POS" under Company at the foot of every page. Shown only once Shutdown is on for every shop,
+     * and taken away again when it is not.
+     *
+     * @return array<string, string> only the pages that changed or could not be changed
+     */
+    private static function closeLinks(string $dir): array
+    {
+        $host = \App\Support\RaPortalHosts::host(\App\Support\RaPortalHosts::STAFF);
+        $on = $host && trim((string) config('ra_privacy_lock.shutdown_shops')) === 'all' && RaShutdown::anywhere();
+        $out = [];
+        foreach (glob($dir.'/*.html') ?: [] as $path) {
+            $was = (string) file_get_contents($path);
+            $new = self::closeLink($was, $on ? 'https://'.$host.'/close-or-reopen' : null);
+            if ($new !== $was) $out[basename($path).' close link'] = self::put($path, $new) ? 'updated' : 'not writable';
         }
         return $out;
+    }
+
+    public static function closeLink(string $html, ?string $url): string
+    {
+        $html = preg_replace('~<a data-close-pos href="[^"]*">[^<]*</a>~', '', $html) ?? $html;
+        $foot = strrpos($html, '<footer');
+        $after = '<a href="/contact.html">Contact</a>';
+        if (!$url || $foot === false || ($at = strpos($html, $after, $foot)) === false) return $html;
+        return substr_replace($html, '<a data-close-pos href="'.e($url).'">Close or reopen my POS</a>', $at + strlen($after), 0);
+    }
+
+    /** Written next to it and swapped in one step, so a visitor never gets half a page. */
+    private static function put(string $path, string $new): bool
+    {
+        $tmp = $path.'.new';
+        if (@file_put_contents($tmp, $new) === strlen($new) && @chmod($tmp, fileperms($path) & 0777) && @rename($tmp, $path)) return true;
+        @unlink($tmp);
+        return false;
     }
 
     /** Swaps the known price phrases, whichever way they are now. $n: how many were found. */

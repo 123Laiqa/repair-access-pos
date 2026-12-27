@@ -27,6 +27,12 @@ class RaShutdownController extends Controller
 
     public function show(Request $r)
     {
+        // People arrive here from the public website, so say why instead of a bare "not allowed".
+        if (!RaShutdown::for($r->user())) {
+            $u = $r->user();
+
+            return response()->view('ra.shutdown.not_here', ['owner' => $u->ra_role === 'owner' && !$u->ra_support_grant_id], 403)->header('Cache-Control', 'no-store');
+        }
         $u = $this->owner($r);
         $shop = (int) $u->ra_shop_id;
 
@@ -76,7 +82,15 @@ class RaShutdownController extends Controller
         return redirect()->to(route('ra.shutdown').'#passcode');
     }
 
-    // ---------- Public: reopen ----------
+    // ---------- Public: close or reopen ----------
+
+    /** The way in from our public website. Close goes through the normal sign-in to the Shut down page. */
+    public function choose()
+    {
+        abort_unless(RaShutdown::anywhere(), 404);
+
+        return response()->view('ra.shutdown.choose')->header('Cache-Control', 'no-store');
+    }
 
     public function reopenForm()
     {
