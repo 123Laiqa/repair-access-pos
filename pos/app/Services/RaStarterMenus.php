@@ -31,7 +31,7 @@ class RaStarterMenus
         'trade' => ['title' => 'Trade Orders', 'intro' => 'Orders and jobs from the businesses you trade with.',
             'paths' => ['/pos/trade', '/pos/invited-shops', '/pos/trade-buying', '/pos/trade-supplier', '/pos/trade-website', '/pos/supplier-alerts', '/pos/wholesale']],
         'marketing' => ['title' => 'Marketing', 'intro' => 'Promotions, reviews and ways to reach customers.',
-            'paths' => ['/pos/marketing', '/pos/discounts', '/pos/aftercare/reviews', '/pos/daily-tips', '/pos/growth', '/pos/newsletter', '/pos/seo', '/pos/gbp']],
+            'paths' => ['/pos/marketing', '/pos/discounts', '/pos/aftercare/reviews', '/pos/daily-tips', '/pos/academy', '/pos/trade-signups', '/pos/growth', '/pos/newsletter', '/pos/seo', '/pos/gbp']],
         // Owner, 19 Dec call: Catalogue management lives inside Stock (buttons at the top of the Stock page), not in the
         // sidebar or Settings. It has no sidebar item or section page of its own; its back link goes to Stock.
         'catalogue' => ['title' => 'Catalogue management', 'intro' => 'Device types, brands, models, repair services and buy/sell prices.',

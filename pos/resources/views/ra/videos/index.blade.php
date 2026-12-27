@@ -36,7 +36,7 @@ dialog{border:0;border-radius:24px;padding:26px;width:min(400px,calc(100vw - 32p
 
 <section data-step="5" class="s5" hidden><div class="two"><div class="screen"><video id="final" playsinline controls></video></div>
 <div><h1 tabindex="-1" id="h5">Where should it go?</h1><p class="about" id="how"></p><div class="rows" id="total"><p><span>Total</span><span>Free</span></p></div>
-<div class="acts"><button type="button" class="main" id="share">Share it</button><button type="button" class="main" id="save">Save to this computer</button><button type="button" class="link" id="keep">Just save it</button><button type="button" class="link" id="del" style="color:#a11a1a" hidden>Delete this video</button></div></div></div></section>
+<div class="acts"><button type="button" class="main" id="share">Share it</button><button type="button" class="main" id="save">Save to this computer</button><button type="button" class="link" id="keep">Just save it</button>@if($store !== null)<button type="button" class="link" id="offer" hidden>Share with other shops</button><p id="offered" role="status" hidden>Thank you. It goes in the store when our team has checked it.</p>@endif<button type="button" class="link" id="del" style="color:#a11a1a" hidden>Delete this video</button></div></div></div></section>
 
 <section data-step="6" hidden><div class="mid" style="padding-top:8vh"><h1 tabindex="-1">Saved in My videos</h1><p class="about">How was it to make?</p><div class="stars" id="stars">@for($i = 1; $i <= 5; $i++)<button type="button" aria-label="{{ $i }} {{ $i === 1 ? 'star' : 'stars' }}">&#9733;</button>@endfor</div><button type="button" class="main" id="more">Make another</button></div></section>
 <p class="err mid" id="err" role="alert" style="margin-top:18px" hidden></p>
@@ -45,11 +45,12 @@ dialog{border:0;border-radius:24px;padding:26px;width:min(400px,calc(100vw - 32p
 <dialog id="dfilter" aria-labelledby="df"><form method="dialog"><h2 id="df">Show first</h2>@foreach(['made' => 'Most used', 'stars' => 'Best rated', 'name' => 'A to Z'] as $k => $n)<label class="pick"><input type="radio" name="sort" value="{{ $k }}" @checked($k === 'made')>{{ $n }}</label>@endforeach<button class="main">Done</button></form></dialog>
 <dialog id="dchange" aria-labelledby="dc"><form method="dialog"><h2 id="dc">Change something</h2><label>First words<input name="start" maxlength="40" required></label><label>Line at the bottom<input name="line" maxlength="34" required></label><label>Phone number<input name="phone" maxlength="20" inputmode="tel"></label><button class="main">Done</button><button type="button" class="link" id="refilm">Film it again</button></form></dialog>
 
+@if($store !== null)<dialog id="doffer" aria-labelledby="dof"><form><h2 id="dof">Share it with other shops</h2><p>They get the clip without your name, logo or phone number, and put their own on it. Our team checks it first.</p><label>What is it?<input name="title" maxlength="80" required></label><label class="pick"><input type="checkbox" name="agreed" value="1" required style="width:20px;flex:none">Everyone in this video has agreed that other shops can use it</label><button class="main">Share it</button><button type="button" class="link" onclick="this.closest('dialog').close()">Not now</button></form></dialog>@endif
 <script src="{{ asset('js/qrcode.js') }}"></script>
 <script src="{{ asset('js/ra-videos.js') }}?v={{ @filemtime(public_path('js/ra-videos.js')) }}"></script>
 @php
     $data = ['templates' => $templates, 'shop' => $shop, 'csrf' => csrf_token(), 'url' => route('ra.videos'), 'seconds' => (int) config('ra_videos.clip_seconds'),
-        'mine' => $mine->map(fn ($m) => ['id' => $m->id, 'name' => config("ra_videos.templates.{$m->template}.name", 'Video'), 'on' => \Illuminate\Support\Carbon::parse($m->created_at)->format('j M')])->values()];
+        'store' => $store, 'mine' => $mine->map(fn ($m) => ['id' => $m->id, 'name' => config("ra_videos.templates.{$m->template}.name", 'Video'), 'on' => \Illuminate\Support\Carbon::parse($m->created_at)->format('j M')])->values()];
 @endphp
 <script>
 (() => {
@@ -77,15 +78,25 @@ dialog{border:0;border-radius:24px;padding:26px;width:min(400px,calc(100vw - 32p
 
   // 1. Choose
   function list() {
-    const tabs = [['trending', 'Trending'], ['customers', 'Customers'], ['repairs', 'Repairs'], ['tips', 'Tips']]; if (D.mine.length) tabs.push(['mine', 'My videos']); if (tab === 'mine' && !D.mine.length) tab = 'trending';
+    const tabs = [['trending', 'Trending'], ['customers', 'Customers'], ['repairs', 'Repairs'], ['tips', 'Tips']]; if (D.store) tabs.push(['store', 'From other shops']); if (D.mine.length) tabs.push(['mine', 'My videos']); if (tab === 'mine' && !D.mine.length) tab = 'trending';
     $('tabs').replaceChildren(...tabs.map(([k, n]) => { const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.textContent = n; b.setAttribute('aria-selected', k === tab); b.onclick = () => { tab = k; list(); }; return b; }));
-    $('filter').style.visibility = tab === 'mine' ? 'hidden' : '';
+    $('filter').style.visibility = tab === 'mine' || tab === 'store' ? 'hidden' : '';
     const card = (name, pic, low, price, pick) => { const b = document.createElement('button'), h = document.createElement('b'), s = document.createElement('span'); b.type = 'button'; b.className = 'card'; h.textContent = name; if (low) s.append(...low); if (price) { const p = document.createElement('strong'); p.textContent = price; s.append(p); } b.append(pic, h, s); pick ? b.onclick = pick : b.disabled = true; return b; };
     if (tab === 'mine') return $('cards').replaceChildren(...D.mine.map(m => { const v = document.createElement('video'); v.src = D.url + '/' + m.id + '/final#t=4'; v.preload = 'metadata'; v.muted = true; v.playsInline = true; return card(m.name, v, [m.on], '', () => mine(m)); }));
+    if (tab === 'store') return D.store.length ? $('cards').replaceChildren(...D.store.map(s => { const v = document.createElement('video'); v.src = D.url + '/store/' + s.id + '#t=1'; v.preload = 'metadata'; v.muted = true; v.playsInline = true; return card(s.title, v, [s.mine ? (s.waiting ? 'Yours, waiting to be checked' : 'Yours') : (s.uses ? 'Used ' + s.uses + (s.uses === 1 ? ' time' : ' times') : 'New')], s.mine ? '' : 'Free for now', () => s.mine ? takeDown(s) : borrow(s)); }))
+      : $('cards').replaceChildren(Object.assign(document.createElement('p'), {textContent: 'No shared videos yet. Make one, then press Share with other shops.', style: 'grid-column:1/-1'}));
     const by = {made: (a, b) => b.made - a.made, stars: (a, b) => (b.stars || 0) - (a.stars || 0), name: (a, b) => a.name.localeCompare(b.name)}[sort];
     $('cards').replaceChildren(...D.templates.filter(x => tab === 'trending' || x.group === tab).sort((a, b) => a.soon - b.soon || by(a, b)).map(x => { const i = new Image(); i.src = x.image; i.alt = ''; const st = document.createElement('i'); st.className = 'star'; st.style.fontStyle = 'normal'; st.textContent = '★'; return card(x.name, i, x.stars ? [Object.assign(document.createElement('em'), {style: 'font-style:normal'}), ...[st, x.stars.toFixed(1)]].slice(1) : null, x.soon ? 'Coming soon' : 'Free', x.soon ? null : () => { t = x; old = false; reset(); go(2); }); }));
   }
-  function reset() { media && media.close(); media = clip = made = id = null; text = {start: t.start, line: t.line, phone: D.shop.phone}; }
+  // One click: another shop's clip opens with this shop's own logo, name and phone number on it.
+  let from = 0;
+  async function borrow(s) {
+    if (busy) return; busy = true; fail('');
+    try { const x = D.templates.find(x => x.key === s.template && !x.soon); if (!x) throw {}; const r = await fetch(D.url + '/store/' + s.id, {credentials: 'same-origin'}); if (!r.ok) throw {}; const b = await r.blob(); t = x; old = false; reset(); from = s.id; const m = await RaVideo.open(b); clip = b; media = m; busy = false; go(4); }
+    catch (e) { busy = false; from = 0; fail(e.say || 'That video did not open. Try another one.'); }
+  }
+  async function takeDown(s) { if (!confirm('Take this out of the store? Shops that already made a copy keep it.')) return; fail(''); try { await api('/store/' + s.id, 'DELETE'); } catch (e) { return fail(e.say); } D.store = D.store.filter(x => x.id !== s.id); list(); }
+  function reset() { from = 0; media && media.close(); media = clip = made = id = null; text = {start: t.start, line: t.line, phone: D.shop.phone}; }
   $('filter').onclick = () => $('dfilter').showModal();
   $('dfilter').addEventListener('close', () => { sort = $('dfilter').querySelector(':checked').value; list(); });
 
@@ -129,17 +140,25 @@ dialog{border:0;border-radius:24px;padding:26px;width:min(400px,calc(100vw - 32p
       const file = await p.promise; player = null; if (!file) throw {say: 'It stopped before it was finished. Try again.'};
       if (!id) id = (await api('', 'POST', {template: t.key})).id;
       await RaVideo.send(D.url + '/' + id + '/final', D.csrf, file, x => { b.textContent = 'Saving it… ' + Math.round(90 + x * 10) + '%'; });
-      made = file; D.mine = D.mine.filter(m => m.id !== id); D.mine.unshift({id, name: t.name, on: 'Today'}); busy = false; go(5);
+      made = file; D.mine = D.mine.filter(m => m.id !== id); D.mine.unshift({id, name: t.name, on: 'Today'}); busy = false; if (from) { const s = D.store.find(x => x.id === from); api('/store/' + from + '/used', 'POST', {video: id}).then(() => { if (s) s.uses++; }).catch(() => {}); } go(5);
     } catch (e) { fail(e.say || 'The video could not be made. Try again.'); RaVideo.still($('c4'), media, D.shop, text, logo); }
     player = null; busy = false; b.disabled = false; b.textContent = 'Looks good'; $('change').hidden = $('play4').hidden = false;
   };
 
   // 5. Post: the phone's own share sheet reaches TikTok, Instagram and Facebook without connecting any account here.
-  let link = null;
+  let link = null; const offered = {};
+  if ($('offer')) {
+    $('offer').onclick = () => { const f = $('doffer').querySelector('form'); f.reset(); f.title.value = t ? t.name : ''; $('doffer').showModal(); };
+    $('doffer').querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const f = e.target, b = f.querySelector('.main'); if (busy) return; busy = true; b.disabled = true; fail('');
+      try { await RaVideo.send(D.url + '/' + id + '/offer', D.csrf, clip, x => { b.textContent = 'Sending… ' + Math.round(x * 100) + '%'; }, {title: f.title.value.trim(), agreed: 1}); offered[id] = 1; $('offer').hidden = true; $('offered').hidden = false; } catch (x) { fail(x.say || 'It could not be sent. Try again.'); }
+      busy = false; b.disabled = false; b.textContent = 'Share it'; $('doffer').close();
+    };
+  }
   const file = () => new File([made], ((t && t.key) || 'video') + '.' + (made.type.includes('webm') ? 'webm' : 'mp4'), {type: made.type});
   function post() {
     link && URL.revokeObjectURL(link); $('final').src = link = URL.createObjectURL(made); const can = !!(navigator.canShare && navigator.canShare({files: [file()]})) && matchMedia('(pointer:coarse)').matches;
-    $('share').hidden = !can; $('save').hidden = can; $('del').hidden = !old; $('keep').hidden = old; $('total').hidden = old;
+    $('share').hidden = !can; $('save').hidden = can; $('del').hidden = !old; if ($('offer')) $('offer').hidden = old || !!from || !clip || !id || !!offered[id]; if ($('offered')) $('offered').hidden = !offered[id]; $('keep').hidden = old; $('total').hidden = old;
     $('how').textContent = can ? 'Press Share it, then choose TikTok, Instagram or Facebook.' : 'Save it, then add it to TikTok, Instagram or Facebook. Or open My videos on your phone and share it from there.';
   }
   const done = () => old || (id && show(6));

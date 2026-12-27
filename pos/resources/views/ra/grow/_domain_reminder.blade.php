@@ -1,0 +1,3 @@
+{{-- Once in each sign-in, for an owner whose shop has no website address of its own. Not now hides it until the next sign-in. --}}
+<div class="notice" role="region" aria-label="Your website address" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><span><b>Choose your own website address.</b> A name like yourshop.co.uk helps customers find you.</span>
+<span style="display:flex;gap:8px;align-items:center"><a class="btn small" href="{{ route('ra.domain') }}">Choose a name</a><form method="POST" action="{{ route('ra.domain.later') }}" style="margin:0">@csrf<button class="btn light small">Not now</button></form></span></div>

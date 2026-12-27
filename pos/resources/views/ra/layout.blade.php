@@ -328,6 +328,7 @@
                 @include('ra.live-support._banner')
                 @unless(\App\Services\RaAppWeb::inside())@include('ra.website-renewal._banner')@endunless
                 @include('ra.mfa._window_banner')
+                @includeWhen(!\App\Services\RaAppWeb::inside() && \App\Services\Grow\OwnDomain::remind(auth()->user()), 'ra.grow._domain_reminder')
                 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
                 @if($errors->any())
                     <div class="notice error" role="alert"><b>Please check your details.</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>

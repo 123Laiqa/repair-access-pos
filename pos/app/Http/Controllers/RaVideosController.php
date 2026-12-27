@@ -33,7 +33,7 @@ class RaVideosController extends Controller
     {
         $shop = (int) $this->staff($r)->ra_shop_id;
         $mine = DB::table('ra_videos')->where('ra_shop_id', $shop)->whereNotNull('final_mime')->orderByDesc('id')->get(['id', 'template', 'final_mime', 'created_at']);
-        return response()->view('ra.videos.index', ['templates' => V::templates(), 'shop' => V::shop($shop), 'mine' => $mine])->header('Cache-Control', 'no-store, private');
+        return response()->view('ra.videos.index', ['templates' => V::templates(), 'shop' => V::shop($shop), 'mine' => $mine, 'store' => \App\Services\Grow\VideoStore::for($r->user()) ? \App\Services\Grow\VideoStore::list($shop) : null])->header('Cache-Control', 'no-store, private');
     }
 
     public function begin(Request $r)

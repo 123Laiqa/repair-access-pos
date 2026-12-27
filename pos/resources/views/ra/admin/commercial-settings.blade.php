@@ -14,6 +14,7 @@
 @foreach($items as $key => $d)
 <tr><td style="width:55%"><label for="cs-{{ $key }}"><b>{{ $d['label'] }}</b></label>@if($d['help'])<div class="tiny">{{ $d['help'] }}</div>@endif</td>
 <td>@if($d['type'] === 'bool')<input type="hidden" name="{{ $key }}" value="0"><input id="cs-{{ $key }}" type="checkbox" name="{{ $key }}" value="1" @checked($C::get($key))>
+@elseif($d['type'] === 'date')<input id="cs-{{ $key }}" type="date" name="{{ $key }}" value="{{ old($key, $C::input($key)) }}">
 @else<span style="white-space:nowrap">{{ $d['type'] === 'pence' ? '£' : '' }}<input id="cs-{{ $key }}" name="{{ $key }}" value="{{ old($key, $C::input($key)) }}" {{ $d['type'] === 'text' ? 'maxlength=500 style=width:100%' : 'inputmode=decimal style=width:110px' }} placeholder="{{ $d['type'] === 'text' ? '' : 'Not decided' }}">{{ $d['type'] === 'bps' ? '%' : ($d['type'] === 'int' ? '' : '') }}</span>@endif</td>
 <td class="tiny">Now: {{ $C::show($key) }}</td></tr>
 @endforeach

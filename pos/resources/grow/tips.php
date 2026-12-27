@@ -1,0 +1,33 @@
+<?php
+
+// Our own daily tips, one a day in this order, then round again. Plain advice with no made-up figures.
+return [
+    ['Ask for a review today', 'When a customer smiles at their fixed phone, ask them for a Google review there and then. Show them the square code on your counter. Ask everyone, not only happy customers, and never offer anything for it.'],
+    ['Take one photo of your shop front', 'Stand across the road in daylight and take a clear photo of your sign. Add it to your Google profile. It helps people find the right door.'],
+    ['Answer every review', 'Reply to your newest reviews, good and bad, in two friendly lines. Thank the person and say what you fixed. Never argue and never share their details.'],
+    ['Check your opening hours', 'Look at your hours on Google, your website and your door. They should all say the same. Wrong hours lose customers and bring bad reviews.'],
+    ['Film one repair', 'Film the broken screen, then the fixed one. Fifteen seconds is enough. Open Make a video in your POS and it adds your logo and phone number.'],
+    ['Put one price in your window', 'Choose your most asked-for repair and print its price in big letters. A clear price brings people in to ask about the rest.'],
+    ['Offer a screen protector with every screen repair', 'Say it at the counter: "Shall I put a protector on it while it is here?" It takes a minute and saves the customer another break.'],
+    ['Say hello to three shops near you', 'Leave a few cards with a barber, a cafe and an estate agent. Offer to look after their staff phones. Neighbours send neighbours.'],
+    ['Post what came back to life', 'Write one short Google post about a repair you finished this week: the model, the fault and how long it took. Leave out names and numbers.'],
+    ['Look at your slow stock', 'Pick one item that has sat for two months. Move it next to the till and give it a fair price. Space is money.'],
+    ['Tell people how long it takes', 'Customers worry about being without a phone. Say "about an hour" on your website and on the phone, if it is true for you.'],
+    ['Check your website on your own phone', 'Open your website, find a repair and go as far as the last step. If anything is confusing to you, it is confusing to customers.'],
+    ['Offer a free battery check', 'Many people think they need a new phone when they need a battery. A quick check is free for you and brings in honest work.'],
+    ['Ask how they found you', 'Ask every new customer today: "How did you hear about us?" Save the answer with the customer. In a month you will know what works.'],
+    ['Buy phones as well as fix them', 'Put a small sign on the counter: "We buy phones, working or not." Many people have one in a drawer.'],
+    ['Tidy the counter', 'Clear everything that is not for sale or in use. A clean counter tells people their phone is in safe hands.'],
+    ['Write down your warranty', 'Put your repair warranty in one sentence on the website and the receipt. People choose the shop that says it clearly.'],
+    ['Chase the finished repairs', 'Open your repairs and look for ones ready to collect. A friendly call today brings in money you have already earned.'],
+    ['Name your town', 'Your website and Google profile should say your town and the places around it that you serve. People search for "phone repair" and a town.'],
+    ['Show the team', 'Add a photo of the people who do the repairs, if they are happy to be shown. People like to know who has their phone.'],
+    ['Check three competitors', 'Look up one repair in three nearby shops. You do not have to be the cheapest, but know why a customer should pick you.'],
+    ['Sell the cable with the charger', 'When someone buys a plug, ask "Do you need the cable too?" One small question, many small sales.'],
+    ['Answer the phone in the same way', 'Say the shop name, your name and "How can I help?" every time. It costs nothing and sounds like a bigger business.'],
+    ['Add your bank holiday hours', 'Set the next bank holiday on your Google profile now, open or closed. Google shows a warning to customers when it is missing.'],
+    ['Give schools and offices a number', 'Write to one local school or office and offer one contact for all their broken tablets and laptops.'],
+    ['Reply the same day', 'Go through your website messages before you close. The first shop to answer often gets the job.'],
+    ['Explain original and other parts', 'Tell customers which screens you fit and what the difference is. Honest choices win trust, and many pick the better part.'],
+    ['Keep your best photo first', 'Look at your Google photos. If the first one is dark or old, add a better one. It is the first thing people see.'],
+];

@@ -28,8 +28,10 @@ final class AgentPro
     {
         $month = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', '>=', now()->startOfMonth()->toDateString());
         $today = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->first();
-        $voice = (int) (clone $month)->sum('voice_seconds');
-        $ptt = (int) (clone $month)->sum('ptt_seconds');
+        // What was used in a gift week that is over does not count towards the plan's month.
+        $own = empty($tier['gift']) ? (clone $month)->whereNotIn('day', FirstYearGifts::daysPast($shop)) : (clone $month);
+        $voice = (int) (clone $own)->sum('voice_seconds');
+        $ptt = (int) (clone $own)->sum('ptt_seconds');
         // While Eva is being tested, her daily limit replaces the plan's minutes, in the phone app as well.
         $test = EvaVoice::testing() ? fn (string $mode, string $col) => max(0, EvaVoice::dayMinutes($shop, $mode) * 60 - (int) ($today->$col ?? 0)) : null;
         $most = fn (int $minutes) => (int) floor($minutes * 60 * (int) AgentProSettings::all()['voice_day_percent'] / 100);

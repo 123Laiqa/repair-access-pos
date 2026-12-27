@@ -20,4 +20,5 @@
 </section>
 @endforeach
 </div>
+@include('ra.grow._gifts')
 @endsection

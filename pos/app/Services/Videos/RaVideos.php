@@ -120,6 +120,7 @@ final class RaVideos
         }
         File::move($disk->path($part), $disk->path(self::path($v, $kind)));
         $mime = 'video/'.['mp4' => 'mp4', 'mov' => 'quicktime', 'webm' => 'webm'][self::TYPES[$mime]];
+        if ($kind === 'share') return; // the video store writes its own record
         $set = $kind === 'clip' ? ['clip_mime' => $mime] : ['final_mime' => $mime, 'final_bytes' => $bytes, 'clip_mime' => null, 'film_hash' => null, 'film_until' => null];
         DB::table('ra_videos')->where('id', $v->id)->update($set + ['updated_at' => now()]);
         if ($kind === 'final') $disk->delete([self::path($v, 'clip'), self::path($v, 'clip').'.part']);
@@ -128,7 +129,8 @@ final class RaVideos
     public static function delete(int $shop, int $id): bool
     {
         if (!$v = self::find($shop, $id)) return false;
-        Storage::disk('local')->delete([self::path($v, 'clip'), self::path($v, 'clip').'.part', self::path($v, 'final'), self::path($v, 'final').'.part']);
+        Storage::disk('local')->delete([self::path($v, 'clip'), self::path($v, 'clip').'.part', self::path($v, 'final'), self::path($v, 'final').'.part', self::path($v, 'share'), self::path($v, 'share').'.part']);
+        if (Schema::hasTable('ra_video_shares')) DB::table('ra_video_shares')->where('ra_video_id', $id)->update(['status' => 'down', 'updated_at' => now()]);
         return DB::table('ra_videos')->where('id', $id)->delete() > 0;
     }
 
