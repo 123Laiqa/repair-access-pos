@@ -69,6 +69,14 @@ class RaLegalPagesTest extends TestCase
                 ->assertSee('mailto:hello@example.test', false)->assertSee('tel:01234567890', false)->assertDontSee('To be added');
         }
 
+        // No ICO number or phone yet: those rows go, and no placeholder is left on either page.
+        $this->post('/admin/company-details', ['legal_name' => 'Example Repairs Ltd', 'registered_address' => '1 Sample Street', 'company_number' => '01234567', 'contact_email' => 'hello@example.test'])->assertRedirect();
+        config(['ra_mobile_staff.privacy_section' => true]);
+        foreach (['/terms', '/privacy'] as $path) $this->get($path)->assertOk()->assertDontSee('To be added')->assertDontSee('ICO registration')->assertDontSee('<dt>Phone</dt>', false)->assertSee('Last updated 27 December 2026');
+        $this->get('/privacy')->assertSee('Repair Access is provided by Example Repairs Ltd.')->assertSee('website, username and email address of a sign-in')->assertSee('Google, when you talk to Eva');
+        config(['ra_mobile_staff.privacy_section' => false]);
+        $this->get('/privacy')->assertDontSee('Talking to Eva')->assertSee('Pictures of sellers and their ID: two years')->assertSee('typed chats have no set end date')->assertDontSee('up to 12 months');
+
         // Saving again with empty fields clears them, back to the placeholder.
         $this->post('/admin/company-details', ['legal_name' => 'Example Repairs Ltd'])->assertRedirect();
         $this->get('/terms')->assertSee('Example Repairs Ltd')->assertSee('To be added');
