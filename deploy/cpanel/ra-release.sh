@@ -644,6 +644,16 @@ evalessonsadd)
   "$PHP" "$ROOT/deploy/cpanel/eva-lessons-add.php" "$L" "$H/ra-release-control/phone-lessons.json" 2>&1 | tail -20
   ;;
 
+shutdowncheck)
+  # Read-only: who can use the Shut down button, and how Eva's kept chats are doing. No codes, names or chat words.
+  "$PHP" "$ROOT/deploy/cpanel/shutdown-check.php" "$L" 2>&1 | tail -60
+  ;;
+
+chatsnow)
+  # Writes Eva's kept chats and the public website links now, instead of waiting for the next scheduled run.
+  (cd "$L" && "$PHP" artisan ra:eva-folders --no-ansi && "$PHP" artisan ra:sales-site --no-ansi) 2>&1 | tail -40
+  ;;
+
 evatest)
   # Asks the real voice service sample questions with Eva's training. Sample questions only; no shop records; never prints the key.
   timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
