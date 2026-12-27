@@ -1875,3 +1875,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Owner's yes. `RA_SHUTDOWN_SHOPS=all`: 27 shops, 26 with an owner who can use it. No shop is shut and none has a backup code yet; the owner makes one on the Shut down page first. Nothing was emailed.
 - The close or reopen link shows on the public sales pages. Rollback: `RA_SHUTDOWN_SHOPS=24`, then `ra:sales-site`.
 - Release script now stops if the server did not take the new code; before, it could read an older result.
+- Owner, 27 Dec 05:09 UTC: SPT's Eva chats are kept for good. No automatic deleting is to be built.
+
+## 27 Dec 2026: Eva voice test for the three jobs that failed on 26 Dec (test tool only)
+
+- `eva-questions.json`: say a price, book for a walk-in, and put one price live, all spoken, on a pretend POS whose screens were recorded from the real pages with sample data. Questions 3 and 38 now expect the price.
+- `eva-test.php`: at most 10 real calls in a run, web look-ups last, the recorded jobs without the web search (as every shop but the test shop has it). Checked with a scripted voice: right behaviour passes 3 of 3, the 26 Dec mistakes fail 3 of 3.
+- Found while recording: Book Repair tells Eva its boxes and buttons but not the repair's price. Real run planned for 27 Dec 08:20 UTC.
