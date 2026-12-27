@@ -18,6 +18,16 @@ Route::middleware('auth')->controller(RaPriceListController::class)->group(funct
     Route::post('/pos/customers/{customer}/price-list', 'assign')->whereNumber('customer')->name('ra.price-lists.assign');
 });
 
+// Trade prices, for traders (27 Dec 2026): their own price levels side by side.
+Route::middleware('auth')->controller(\App\Http\Controllers\RaTradePricesController::class)->group(function () {
+    Route::get('/pos/price-lists/trade', 'index')->name('ra.price-lists.trade');
+    Route::post('/pos/price-lists/trade/cell', 'cell')->middleware('throttle:240,1')->name('ra.price-lists.trade.cell');
+    Route::post('/pos/price-lists/trade/name', 'rename')->middleware('throttle:60,1')->name('ra.price-lists.trade.name');
+    Route::post('/pos/price-lists/trade/add', 'add')->middleware('throttle:60,1')->name('ra.price-lists.trade.add');
+    Route::post('/pos/price-lists/trade/level', 'level')->middleware('throttle:30,1')->name('ra.price-lists.trade.level');
+    Route::post('/pos/price-lists/trade/pick', 'pick')->middleware('throttle:60,1')->name('ra.price-lists.trade.pick');
+});
+
 // Trade POS Bulk Stock Add (owner and manager; under Stock so the Stock switch applies).
 Route::middleware('auth')->controller(\App\Http\Controllers\RaBulkStockController::class)->group(function () {
     Route::get('/pos/inventory/bulk-add', 'index')->name('ra.stock.bulk-add');
