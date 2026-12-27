@@ -52,6 +52,17 @@ Route::middleware('auth')->controller(\App\Http\Controllers\RaMyEmailController:
     Route::post('/{id}/send', 'send')->whereNumber('id')->middleware('throttle:20,1,ra-my-email-send')->name('ra.my_email.send');
 });
 
+// The five set jobs (RA_SHOP_JOBS_SHOPS, off by default).
+Route::middleware('auth')->controller(\App\Http\Controllers\RaShopJobsController::class)->group(function () {
+    Route::get('/pos/shop-jobs', 'index')->name('ra.shop_jobs');
+    Route::post('/pos/shop-jobs/words/{job}', 'words')->where('job', '[a-z]+')->middleware('throttle:20,1,ra-shop-job-words')->name('ra.shop_jobs.words');
+    Route::get('/pos/shop-jobs/late', 'late')->name('ra.shop_jobs.late');
+    Route::post('/pos/shop-jobs/late/{id}', 'answer')->whereNumber('id')->middleware('throttle:60,1,ra-shop-job-late')->name('ra.shop_jobs.answer');
+    Route::get('/pos/shop-jobs/{id}', 'show')->whereNumber('id')->name('ra.shop_jobs.show');
+    Route::post('/pos/shop-jobs/{job}', 'save')->where('job', '[a-z]+')->middleware('throttle:60,1,ra-shop-jobs')->name('ra.shop_jobs.save');
+    Route::match(['get', 'post'], '/admin/shop-jobs', 'plans')->name('ra.admin.shop_jobs');
+});
+
 Route::middleware('auth')->controller(Admin::class)->prefix('admin/agent-pro')->group(function () {
     Route::get('/', 'index')->name('ra.admin.agent-pro');
     Route::post('/', 'save')->name('ra.admin.agent-pro.save');

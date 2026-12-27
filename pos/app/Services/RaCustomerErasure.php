@@ -120,6 +120,7 @@ final class RaCustomerErasure
             if (Schema::hasTable('ra_sms_outbox')) DB::table('ra_sms_outbox')->where('ra_customer_id', $customerId)
                 ->update(['to_e164' => null, 'body' => null, 'status' => DB::raw("CASE WHEN status = 'pending' THEN 'cancelled' ELSE status END")]);
             $null('ra_customer_record_events', ['contact_value' => null]);
+            ShopJobs\ShopJobs::erase($customerId);
             RaRepairAftercare::wipeForCustomer($customerId, 'customer_erased');
             RaRepairPhotos::wipeForCustomer($shop, $customerId, $userId);
             RaSellerIds::wipeForCustomer($shop, $customerId, $userId);

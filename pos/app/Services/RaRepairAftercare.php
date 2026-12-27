@@ -16,9 +16,13 @@ class RaRepairAftercare
 
     public static function passcodesOn(): bool { return (bool) config('ra_aftercare.passcodes_enabled') && Schema::hasTable('ra_repair_device_access'); }
     public static function waiversOn(): bool { return (bool) config('ra_aftercare.waivers_enabled') && Schema::hasTable('ra_repair_waivers'); }
-    public static function reviewsOn(): bool { return (bool) config('ra_aftercare.reviews_enabled') && Schema::hasTable('ra_review_requests'); }
+    /** On for every shop with RA_REVIEW_REQUESTS, or for a shop whose Repair Agent plan includes the review job. No shop given: on for anyone. */
+    public static function reviewsOn(?int $shop = null): bool
+    {
+        return Schema::hasTable('ra_review_requests') && (config('ra_aftercare.reviews_enabled') || ($shop === null ? ShopJobs\ShopJobs::live() : ShopJobs\ShopJobs::allows($shop, 'reviews')));
+    }
     public static function trustpilotOn(): bool { return self::reviewsOn() && (bool) config('ra_aftercare.trustpilot_enabled') && Schema::hasColumn('ra_review_settings', 'trustpilot_bcc'); }
-    public static function anyOn(): bool { return self::passcodesOn() || self::waiversOn() || self::reviewsOn(); }
+    public static function anyOn(?int $shop = null): bool { return self::passcodesOn() || self::waiversOn() || self::reviewsOn($shop); }
 
     private static function audit(int $shop, ?int $user, string $action, array $details): void
     {
@@ -173,7 +177,7 @@ class RaRepairAftercare
 
     public static function saveReviewSettings(int $shop, array $d, int $userId): void
     {
-        abort_unless(self::reviewsOn(), 403);
+        abort_unless(self::reviewsOn($shop), 403);
         $url = trim((string) ($d['review_url'] ?? '')) ?: null;
         if ($url && !preg_match('#^https://[^\s/]+\.[^\s]+$#i', $url)) throw ValidationException::withMessages(['review_url' => 'Use a full https:// link.']);
         $on = (bool) ($d['enabled'] ?? false);
@@ -235,6 +239,7 @@ class RaRepairAftercare
         $since = now()->subDays((int) config('ra_aftercare.review_window_days', 14));
         $n = 0;
         foreach (DB::table('ra_review_settings')->where('enabled', true)->whereNotNull('enabled_at')->get() as $s) {
+            if (!self::reviewsOn((int) $s->ra_shop_id)) continue;
             $on = \Carbon\Carbon::parse($s->enabled_at);
             $from = $on->greaterThan($since) ? $on : $since;
             $rows = DB::table('ra_repairs as r')
@@ -255,7 +260,7 @@ class RaRepairAftercare
     {
         $counts = ['sent' => 0, 'skipped' => 0, 'failed' => 0];
         if (!self::reviewsOn()) return $counts;
-        $ids = DB::table('ra_review_requests')->where('status', 'queued')->where('send_after', '<=', now())->orderBy('id')->limit($limit)->pluck('id');
+        $ids = DB::table('ra_review_requests')->where('status', 'queued')->where('send_after', '<=', now())->whereNotIn('ra_shop_id', RaPrivacyLock::lockedShops())->orderBy('id')->limit($limit)->pluck('id');
         foreach ($ids as $id) {
             // Claim the row first so two runs can never send the same request.
             if (!DB::table('ra_review_requests')->where('id', $id)->where('status', 'queued')->update(['status' => 'sending', 'updated_at' => now()])) continue;
@@ -267,7 +272,7 @@ class RaRepairAftercare
             $customer = DB::table('ra_customers')->where('id', $q->ra_customer_id)->where('ra_shop_id', $q->ra_shop_id)->first();
             $url = self::reviewUrl((int) $q->ra_shop_id, (int) $q->ra_branch_id);
             $why = match (true) {
-                !$settings->enabled || !$shop => 'turned_off',
+                !$settings->enabled || !$shop || !self::reviewsOn((int) $q->ra_shop_id) => 'turned_off',
                 !$repair || $repair->status !== 'collected' => 'repair_not_collected',
                 !$customer || $customer->erased_at => 'customer_erased',
                 !self::wantsReviews((int) $q->ra_shop_id, (int) $q->ra_customer_id) => 'customer_opted_out',
@@ -291,10 +296,16 @@ class RaRepairAftercare
             }
             if (!$customer->email || !filter_var($customer->email, FILTER_VALIDATE_EMAIL)) { $skip('no_email'); $counts['skipped']++; continue; }
             $text = "Hi {$first},\n\nThanks for choosing {$shop->name} for your {$device} repair. If you were happy with it, would you leave us a quick Google review? It takes a minute and helps other people find us.\n\n{$url}\n\nThank you,\n{$shop->name}\n\nYou can stop review requests from us here: ".self::optOutUrl((int) $customer->id);
+            $subject = "How was your repair at {$shop->name}?";
+            // Shops with the Repair Agent job use their own email template. The links always go underneath.
+            if (ShopJobs\ShopJobs::allows((int) $shop->id, 'reviews')) {
+                $own = ShopJobs\ShopJobs::letter((int) $shop->id, 'reviews', $repair, $customer); $subject = $own['subject'];
+                $text = $own['text']."\n\nLeave a review: {$url}\n\nStop review requests from us: ".self::optOutUrl((int) $customer->id);
+            }
             try {
                 $bcc = self::trustpilotOn() ? ($settings->trustpilot_bcc ?? null) : null;
-                Mail::raw($text, function ($m) use ($customer, $shop, $bcc, $repair) {
-                    $m->to($customer->email)->subject("How was your repair at {$shop->name}?");
+                Mail::raw($text, function ($m) use ($customer, $shop, $bcc, $repair, $subject) {
+                    $m->to($customer->email)->subject($subject)->from((string) config('mail.from.address'), $shop->name);
                     // Trustpilot reads the customer and the reference from the copy and sends its own invitation.
                     if ($bcc) { $m->bcc($bcc); $m->getHeaders()->addTextHeader('X-Ra-Reference', 'RA-R'.$repair->id); }
                 });

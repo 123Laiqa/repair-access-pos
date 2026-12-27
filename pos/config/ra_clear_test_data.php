@@ -34,7 +34,7 @@ return [
         'ra_repair_loaner_checkouts' => null, 'ra_repair_notification_reads' => null, 'ra_repair_parts' => null, 'ra_repair_pay_links' => null, 'ra_repair_photos' => null, 'ra_repair_pickup_codes' => null, 'ra_repair_qc_approvals' => null, 'ra_repair_qc_checks' => null,
         'ra_repair_quote_decision_evidence' => null, 'ra_repair_quote_email_dispatches' => null, 'ra_repair_quote_issue_requests' => null, 'ra_repair_quote_versions' => null, 'ra_repair_receipt_reversal_evidence' => null,
         'ra_repair_receipt_reviews' => null, 'ra_repair_sale_links' => null, 'ra_repair_storage_movements' => null, 'ra_repair_storage_positions' => null, 'ra_repair_supplied' => null, 'ra_repair_times' => null, 'ra_repair_waivers' => null,
-        'ra_repair_warranty_claims' => null, 'ra_diagnostic_imports' => null, 'ra_signature_requests' => null, 'ra_review_requests' => null, 'ra_sms_outbox' => null,
+        'ra_repair_warranty_claims' => null, 'ra_diagnostic_imports' => null, 'ra_signature_requests' => null, 'ra_review_requests' => null, 'ra_shop_job_runs' => null, 'ra_sms_outbox' => null,
     ],
     'chats' => [
         'ra_live_chat_threads' => null, 'ra_live_chat_messages' => null, 'ra_live_chat_ai_jobs' => null, 'ra_live_chat_audit' => null, 'ra_support_chat_threads' => null, 'ra_support_chat_messages' => ['thread_id', 'ra_support_chat_threads'],

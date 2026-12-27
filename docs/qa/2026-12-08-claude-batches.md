@@ -1910,3 +1910,16 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - POS terms: at least 35 days' notice of a price rise, covering subscription, marketing and commission prices. A shop's own notice to cancel stays 30 days. Super Admin does not hold a rise back for 35 days: rates can start straight away. Not changed, reported.
 - Top Mobile Repair's empty website (look only, action `siteemptycheck`): the POS itself holds no models, repairs, products or branch phone; the connection works. Nothing changed.
 - Tests: `RaWebsiteSettingsHelpTest`; browser at 390 and 1280 px. Rollback: revert the merge; no migration.
+
+## 27 Dec 2026: five set jobs in the Repair Agent plans (switched off)
+
+- Owner: "Add the jobs". Switch `RA_SHOP_JOBS_SHOPS`, default 0. Nothing live until the owner says so.
+- Jobs: collection reminders (day 1, 7, 30), low stock alerts, daily summary, late repair messages, review requests.
+- Shop page `/pos/shop-jobs` (owners and managers), late messages `/pos/shop-jobs/late`, Super Admin `/admin/shop-jobs` for which plan includes which job.
+- Figures come from the POS. AI only suggests wording, with placeholders; no customer details are sent. A late message needs a person's tap. Low stock never orders.
+- Text messages are not offered while Keep it free is on or no provider is set.
+- Migration `2026_12_27_070000_create_ra_shop_jobs` adds three tables only.
+- Tests: `RaShopJobsTest` (8, SQLite and MariaDB). Browser at 390 and 1280 px with made-up data.
+- Not done: no real email sent, no real AI wording call.
+- Rollback: `RA_SHOP_JOBS_SHOPS=0`; the tables can stay.
+- Also: the opening hours table on the New branch page now fits a phone.
