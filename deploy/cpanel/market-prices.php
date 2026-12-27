@@ -50,12 +50,15 @@ $maker = fn (string $b) => preg_match('/^(xiaomi|redmi|poco)\b/i', $b) ? 'xiaomi
 // The same model whoever writes it: "Moto G35" and "G35", with a maker's code or "4G" added. 5G stays: it is another phone, with other parts.
 $same = function (string $b, string $model) use ($maker): ?string {
     if (in_array($k = $maker($b), ['apple', 'iphone'], true)) return null;
+    $model = preg_replace('/\(?\s*(4g\s*&\s*5g|\/\s*5g)\s*\)?/i', ' ', $model); // the name itself says it is both
     $m = ' '.Refs::normalise(preg_replace('/\b(xt|cph|lna|crt|phz|phy|le|h|g|d|x|dub|tb)-?\d{3,4}(-\w+)?\b/i', ' ', $model)).' ';
     if ($k === 'amazon' && preg_match('/ 20\d\d /', $m)) $m = preg_replace('/ \d+(st|nd|rd|th) gen(?= )/', '', $m);
     if (preg_match('/^(redmi|poco)$/i', $b, $x) && !str_contains($m, ' '.strtolower($x[1]).' ')) $m = ' '.strtolower($x[1]).$m;
     $m = str_replace(' ', '', preg_replace('/ (4g|lte|galaxy|moto|samsung|google|huawei|oneplus|honor|sony|lenovo|motorola|amazon|oppo|xiaomi|tcl|infinix)(?= )/', '', $m));
     // Read from pages that cover the 4G and the 5G phone together.
     if ($k === 'xiaomi' && $m === 'redminote145g') $m = 'redminote14';
+    // Sold only as 5G, so the name with and without it is one phone.
+    if (in_array($k.' '.$m, ['samsung a735g', 'samsung a375g', 'google pixel5a5g', 'motorola g855g', 'motorola g755g', 'oneplus nord25g', 'oppo reno105g', 'xiaomi pocox7pro5g'], true)) $m = substr($m, 0, -2);
     return $m === '' ? null : $k."\0".$m;
 };
 // "Redmi 12" and "Xiaomi 12" are different phones, so a Redmi or POCO name keeps that word.
