@@ -19,5 +19,9 @@ node -e "const w=new WebSocket(process.env.PAGE_WS);w.onopen=()=>w.send(JSON.str
 if ($LASTEXITCODE -ne 0) { throw 'the first screen is not the set-up screen' }
 Stop-Process -Name 'Repair Access Till' -Force
 $un = Get-ChildItem $app.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
-Start-Process $un.FullName -ArgumentList '/S' -Wait; Start-Sleep 8
-"removed again: $(-not (Test-Path $app.FullName))"
+"uninstaller $($un.Name) $($un.Length) bytes"
+$u = Start-Process $un.FullName -ArgumentList '/S' -Wait -PassThru
+"uninstaller finished with code $($u.ExitCode)"
+foreach ($i in 1..30) { if (-not (Test-Path $app.FullName)) { break }; Start-Sleep 2 }
+if (Test-Path $app.FullName) { Get-ChildItem $app.DirectoryName | Select-Object -First 8 -ExpandProperty Name; throw 'uninstalling did not remove the app' }
+"removed again: True, after about $($i * 2) seconds"
