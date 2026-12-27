@@ -107,8 +107,10 @@ final class RaAiFeatureChatController extends Controller
     {
         $this->worker($request);
         $data = $request->validate([
-            'run_id' => 'required|uuid', 'intent' => ['required', Rule::in(['inspect', 'change', 'clarify', 'unsupported', 'offline'])],
-            'features' => 'present|array|max:10',
+            'run_id' => 'required|uuid', 'intent' => ['required', Rule::in(['inspect', 'change', 'clarify', 'unsupported', 'offline', 'answer'])],
+            // A how-to answer is plain words. It can never carry feature changes with it.
+            'text' => 'required_if:intent,answer|nullable|string|max:2000',
+            'features' => ['present', 'array', $request->input('intent') === 'answer' ? 'max:0' : 'max:10'],
             'features.*.key' => ['required', 'distinct', Rule::in(array_keys(RaShopFeatures::DEFINITIONS))],
             'features.*.enabled' => 'present|nullable|boolean',
         ]);
@@ -123,7 +125,7 @@ final class RaAiFeatureChatController extends Controller
                 && $row->lease_until > now()->toDateTimeString(), 409);
 
             $status = $data['intent'];
-            $result = [];
+            $result = $status === 'answer' ? ['text' => $data['text']] : [];
             if (in_array($status, ['inspect', 'change'], true)) {
                 $states = RaShopFeatures::states((int) $row->ra_shop_id);
                 $selected = array_column($data['features'], 'enabled', 'key');
