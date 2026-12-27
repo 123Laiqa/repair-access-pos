@@ -60,6 +60,10 @@ on:
         description: Only open a file that an earlier run built (its run number in the address), build nothing
         type: string
         default: ''
+      check_windows_link:
+        description: Only download the Windows till shops get, from a ten-minute link, and try it on a Windows computer
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -469,6 +473,31 @@ jobs:
           path: desktop/dist/*.zip
           retention-days: 14
 
+  # The very file shops download: same link, same bytes as pos/config/ra_desktop_till.php names, installed and opened.
+  windows-live:
+    if: ${{ inputs.check_windows_link != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - shell: pwsh
+        run: |
+          $link = (Get-Content $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).inputs.check_windows_link
+          "::add-mask::$link"
+          $till = Get-Content pos/config/ra_desktop_till.php -Raw
+          $want = [regex]::Match($till, "'sha256' => '([0-9a-f]{64})'").Groups[1].Value
+          Invoke-WebRequest $link -OutFile till.exe -UserAgent 'node'
+          $got = (Get-FileHash till.exe -Algorithm SHA256).Hash.ToLower()
+          "downloaded $((Get-Item till.exe).Length) bytes, the checked file: $($got -eq $want)"
+          if ($got -ne $want) { throw 'not the checked file' }
+          ./tools/app-check/windows.ps1 -Installer till.exe
+          # The app's own way of asking the POS: 401 means it was reached and wants an approved till.
+          $env:POS_AT = ([uri]$link).GetLeftPart('Authority')
+          node -e "fetch(process.env.POS_AT+'/api/v1/desktop/session',{headers:{Accept:'application/json'}}).then(r=>{console.log('the POS answers the app from Windows: '+r.status);process.exit(r.status===401?0:1)})"
+
   windows:
     if: ${{ inputs.windows }}
     runs-on: windows-latest
@@ -492,27 +521,7 @@ jobs:
       # A real Windows computer installs it, opens it and reads the first screen. No POS address is entered.
       - name: Install it and open it on Windows
         shell: pwsh
-        run: |
-          $setup = Get-ChildItem dist/*.exe | Select-Object -First 1
-          "installer $($setup.Name) $($setup.Length) bytes, signature: $((Get-AuthenticodeSignature $setup.FullName).Status)"
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
-          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Repair Access Till.exe' | Select-Object -First 1
-          if (-not $app) { throw 'the app was not installed' }
-          "installed in $($app.DirectoryName)"
-          Get-CimInstance Win32_OperatingSystem | ForEach-Object { "$($_.Caption) $($_.Version)" }
-          $p = Start-Process $app.FullName -ArgumentList '--remote-debugging-port=9333' -PassThru
-          $page = $null
-          foreach ($i in 1..30) { Start-Sleep 2; try { $page = (Invoke-RestMethod http://127.0.0.1:9333/json/list) | Where-Object { $_.type -eq 'page' } | Select-Object -First 1; if ($page) { break } } catch {} }
-          if (-not $page) { throw 'the app did not open a window' }
-          Start-Sleep 3
-          "window: $($page.title) | $($page.url)"
-          $env:PAGE_WS = $page.webSocketDebuggerUrl
-          node -e "const w=new WebSocket(process.env.PAGE_WS);w.onopen=()=>w.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'document.querySelector(\'#setup\').hidden+\' | \'+document.querySelector(\'#setup\').innerText',returnByValue:true}}));w.onmessage=m=>{const t=String(JSON.parse(m.data).result.result.value);console.log('first screen (hidden, words): '+t.replace(/\s+/g,' '));process.exit(t.startsWith('false')&&/Set up this till/.test(t)?0:1)}"
-          if ($LASTEXITCODE -ne 0) { throw 'the first screen is not the set-up screen' }
-          Stop-Process -Name 'Repair Access Till' -Force
-          $un = Get-ChildItem $app.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
-          Start-Process $un.FullName -ArgumentList '/S' -Wait; Start-Sleep 8
-          "removed again: $(-not (Test-Path $app.FullName))"
+        run: ../tools/app-check/windows.ps1 -Installer dist/*.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-desktop-till
