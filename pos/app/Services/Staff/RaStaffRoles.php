@@ -28,7 +28,7 @@ final class RaStaffRoles
         'stock' => ['Products and stock', 'Products, prices, stock levels, stocktake and refurbishment', ['manager', 'cashier', 'technician'], ['products', 'product-photos', 'inventory', 'stock', 'stock-', 'stocktake', 'damaged-stock', 'refurb', 'labels', 'catalog', 'catalogue', 'catalog-manager', 'master-catalogue', 'published-catalogue', 'price-grid', 'grids', 'pricing', 'device-pricing', 'record-spreadsheets']],
         'buying' => ['Buying and suppliers', 'Purchase orders, suppliers and trade buying', ['manager'], ['purchase-orders', 'procurement-operations', 'supplier-', 'trade-buying', 'marketplace', 'buying', 'invited-shops']],
         'messages' => ['Mailbox, chat and WhatsApp', 'Shop email, website chat and WhatsApp', ['manager', 'cashier'], ['email', 'live-chat', 'whatsapp', 'sms']],
-        'marketing' => ['Marketing', 'Offers, reviews, newsletters and search listings', ['manager'], ['marketing', 'whatsapp-offers', 'seo', 'daily-tips', 'reviews', 'ai-feature-chat', 'mailchimp', 'klaviyo', 'google']],
+        'marketing' => ['Marketing', 'Offers, reviews, newsletters and search listings', ['manager'], ['marketing', 'whatsapp-offers', 'seo', 'daily-tips', 'academy', 'trade-signups', 'reviews', 'ai-feature-chat', 'mailchimp', 'klaviyo', 'google']],
         'website' => ['Website', 'Website pages, orders and requests', ['manager'], ['website', 'website-', 'storefront']],
     ];
     /** Staff phone app addresses (api/v1/staff/...) and home tiles. */

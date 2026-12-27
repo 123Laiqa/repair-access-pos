@@ -83,6 +83,10 @@ final class RaDedicatedStorefrontController extends Controller
             $at = strripos($html, '</body>');
             $html = $at === false ? $html.$tag : substr_replace($html, $tag, $at, 0);
         }
+        if ($tag = \App\Services\Grow\TradeJoin::script($shop, $nonce)) {
+            $at = strripos($html, '</body>');
+            $html = $at === false ? $html.$tag : substr_replace($html, $tag, $at, 0);
+        }
         return response($html)
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')

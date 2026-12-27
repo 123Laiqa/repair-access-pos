@@ -1,0 +1,16 @@
+@extends('ra.layout')
+@section('title', 'Shop growth')
+@section('topbar', 'Shop growth')
+@section('content')
+<div class="pagehead"><div><h1>Shop growth</h1><p class="sub">Website addresses, shared videos and SEO work. Nothing here charges a shop or sends a message.</p></div><div class="actions"><a class="btn light" href="{{ route('ra.admin.academy') }}">Academy lessons</a></div></div>
+<div class="card"><h2>Videos for the store</h2><p class="sub">Watch each one before other shops can use it. Check that nobody's private details show.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px">@forelse($videos as $v)<div><video src="{{ route('ra.admin.grow.clip', $v->id) }}" controls preload="metadata" playsinline style="width:100%;aspect-ratio:9/16;background:#0b1622;border-radius:10px"></video><p style="margin:8px 0"><b>{{ $v->title }}</b><br>{{ $v->shop }}<br>{{ $v->status === 'waiting' ? 'Waiting for you' : 'In the store, used '.$v->uses.($v->uses === 1 ? ' time' : ' times') }}</p>
+<form method="POST" action="{{ route('ra.admin.grow.video', $v->id) }}" style="display:flex;flex-wrap:wrap;gap:8px">@csrf @if($v->status === 'waiting')<button class="btn small" name="do" value="live">Put in the store</button>@endif<button class="btn light small" name="do" value="down" onclick="return confirm('Take this clip out and delete it?')">{{ $v->status === 'waiting' ? 'Say no' : 'Take out' }}</button></form></div>
+@empty<p>No videos yet.</p>@endforelse</div></div>
+<div class="card"><h2>Website addresses shops asked for</h2><div class="table-wrap"><table><thead><tr><th>Shop</th><th>Name</th><th>Owns it</th><th>Answer</th></tr></thead><tbody>
+@forelse($domains as $d)<tr><td>{{ $d->shop }}</td><td>{{ $d->domain }}</td><td>{{ $d->owned ? 'Yes' : 'No' }}</td><td><form method="POST" action="{{ route('ra.admin.grow.domain', $d->id) }}" style="display:flex;gap:8px">@csrf<select name="status" aria-label="Answer for {{ $d->shop }}">@foreach(\App\Services\Grow\OwnDomain::STATUS as $k => $n)<option value="{{ $k }}" @selected($d->status === $k)>{{ $n }}</option>@endforeach</select><button class="btn light">Save</button></form></td></tr>
+@empty<tr><td colspan="4">No shop has asked yet.</td></tr>@endforelse</tbody></table></div></div>
+<div class="card"><h2>SEO work each night</h2><p class="sub">Choosing a level here is free for the shop. Selling the plans is still off.</p><div class="table-wrap"><table><thead><tr><th>Shop</th><th>Level</th><th>Last run</th></tr></thead><tbody>
+@foreach($shops as $s)<tr><td>{{ $s->name }}</td><td><form method="POST" action="{{ route('ra.admin.grow.seo') }}" style="display:flex;gap:8px">@csrf<input type="hidden" name="shop" value="{{ $s->id }}"><select name="level" aria-label="SEO work for {{ $s->name }}"><option value="">Off</option>@foreach(\App\Services\Grow\SeoWork::LEVELS as $k => $n)<option value="{{ $k }}" @selected($s->level === $k)>{{ $n }}</option>@endforeach</select><button class="btn light">Save</button></form></td><td>{{ $s->ran_at ? \Illuminate\Support\Carbon::parse($s->ran_at)->timezone('Europe/London')->format('j M, H:i') : 'Not yet' }}</td></tr>@endforeach
+</tbody></table></div></div>
+@endsection

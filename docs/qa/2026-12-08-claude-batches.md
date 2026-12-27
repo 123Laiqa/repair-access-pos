@@ -1972,3 +1972,18 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Three additive migrations: `2026_12_27_120000`, `130000`, `140000`.
 - Tests: `RaAccessorySuggestTest`, `RaTradePricesTest` and the price, trade, catalogue and Eva groups on SQLite; the price and trade groups on MariaDB; browser at 1440 and 390 px against the pictures with made-up data; Eva's pricing run on the changed page. A test helper that cut the last zero off a shop number was corrected.
 - Rollback: revert the merge. The new columns and tables can stay.
+
+## 27 Dec 2026: six ideas from the owner's call
+
+- Owner's yes: build, test and put live. Staying off: anything that charges shops or spends money (selling the SEO plans, video charges, buying domains), live Google profile figures until Google approves, and any message or email to shops or customers.
+- Each has its own switch in `config/ra_grow.php`, 0 by default, test shop first: `RA_DOMAIN_ASK_SHOPS`, `RA_TRADE_JOIN_SHOPS`, `RA_TIPS_SHOPS`, `RA_ACADEMY_SHOPS`, `RA_SEO_WORK_SHOPS`, `RA_VIDEO_STORE_SHOPS`.
+- Own domain: a reminder at sign-in for an owner whose shop has no address of its own, with Not now. The choice is saved for Super Admin to answer. Nothing is bought.
+- Trade: a "Trade customers" link on the shop's website, off until the shop ticks it, to a sign-up and requirements form or to the shop's separate trade website. Sign-ups go to that shop's POS with a bell notice; nothing is sent to the person.
+- Tips: our own tip each day, one day a week about our services (published prices and discounts set in Super Admin only), and a monthly Google profile summary for each branch.
+- Academy: one central training (changed in Super Admin) plus each shop's own lessons, seen only by that shop. Eva is told the lesson titles.
+- SEO work: each night for shops given a level in Super Admin, free. Shortens titles and descriptions that are too long, never the shop's own words, with Undo; checks the website opens; lists what needs the person. Plus also drafts one Google post a week, which waits for approval.
+- Video store: a shop can offer a clip without its name or logo after confirming everyone in it agreed; Super Admin checks it; other shops use it with their own logo. No charge exists in the code path.
+- First-year gifts: weeks on the next plan or with double usage, worked out from a launch date in Super Admin. No launch date, no gifts.
+- One additive migration: `2026_12_27_160000_create_ra_grow`.
+- Tests: `RaGrowTest`, `RaGrowWebsiteTest` on SQLite and MariaDB (tenant, role, off by default, nothing sent); browser at 1440 and 390 px, including a clip shared by one shop and used by another.
+- Rollback: set the six switches to 0, or revert the merge. The new tables can stay.

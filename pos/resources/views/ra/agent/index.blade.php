@@ -26,7 +26,7 @@
 @if($chat)<div class="ap-strip" id="ap-strip" hidden></div>
 @include('ra.agent._chat', ['size' => 'full'])
 @else
-@include('ra.agent._usage')
+@include('ra.agent._usage')@include('ra.grow._gifts')
 @endif
 </main>
 @if(!$chat)<script>document.querySelectorAll('.rc-chats time').forEach(t => { const d = new Date(t.dateTime), n = new Date(); t.textContent = d.toDateString() === n.toDateString() ? d.toLocaleTimeString('en-GB', {hour: 'numeric', minute: '2-digit'}) : n - d < 6 * 864e5 ? d.toLocaleDateString('en-GB', {weekday: 'short'}) : d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}); });</script>@endif

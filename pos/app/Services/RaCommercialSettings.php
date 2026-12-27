@@ -72,6 +72,13 @@ final class RaCommercialSettings
         'dd_monthly_discount_pence' => ['Direct Debit', 'Direct Debit perk: monthly discount', 'pence', null, 'Not decided yet (discount or extra trial week).'],
         'dd_extra_trial_days' => ['Direct Debit', 'Direct Debit perk: extra trial days', 'int', null, 'Not decided yet (discount or extra trial week).'],
         'white_label_free_after_shops' => ['Trade', 'White label free once a trader has this many invited shops', 'int', null, 'Not decided yet.'],
+
+        'gifts_launch_on' => ['First-year gifts', 'Launch date', 'date', null, 'Shops with a Repair Agent plan get their free gift weeks from this date. Until it is set, no gift starts.'],
+        'gifts_early_months' => ['First-year gifts', 'Early shops: joined within this many months of launch', 'int', 6, 'Shops here before launch count as early.'],
+        'gifts_early_upgrade_every' => ['First-year gifts', 'Early shops: a week on the next plan up every (months)', 'int', 2, 'In the first year. 0 means none.'],
+        'gifts_early_double_weeks' => ['First-year gifts', 'Early shops: double usage weeks in the first year', 'int', 3, ''],
+        'gifts_late_upgrade_every' => ['First-year gifts', 'Later shops: a week on the next plan up every (months)', 'int', 3, 'In the first year. 0 means none.'],
+        'gifts_late_double_weeks' => ['First-year gifts', 'Later shops: double usage weeks in the first year', 'int', 2, ''],
     ];
 
     public static function installed(): bool
@@ -87,7 +94,7 @@ final class RaCommercialSettings
         if (!array_key_exists($key, $all)) return $default;
         $v = $all[$key];
         if ($v === null) return null;
-        return match ($type) { 'bool' => $v === '1', 'text' => $v, default => (int) $v };
+        return match ($type) { 'bool' => $v === '1', 'text', 'date' => $v, default => (int) $v };
     }
 
     /** Formats a value for people: £, %, yes/no, or "Not decided yet". */
@@ -97,7 +104,7 @@ final class RaCommercialSettings
         if ($v === null) return 'Not decided yet';
         return match (self::DEFINITIONS[$key][2]) {
             'pence' => '£' . number_format($v / 100, 2), 'bps' => rtrim(rtrim(number_format($v / 100, 2), '0'), '.') . '%',
-            'bool' => $v ? 'Yes' : 'No', default => (string) $v,
+            'bool' => $v ? 'Yes' : 'No', 'date' => date('j F Y', strtotime((string) $v)), default => (string) $v,
         };
     }
 
@@ -134,6 +141,11 @@ final class RaCommercialSettings
                 case 'int':
                     if (!preg_match('/^\d{1,4}$/', $raw)) { $errors[$key] = "$label: enter a whole number."; break; }
                     $new[$key] = (string) (int) $raw;
+                    break;
+                case 'date':
+                    $day = \DateTime::createFromFormat('!Y-m-d', $raw);
+                    if (!$day || $day->format('Y-m-d') !== $raw) { $errors[$key] = "$label: choose a date."; break; }
+                    $new[$key] = $raw;
                     break;
                 default:
                     $new[$key] = mb_substr(strip_tags($raw), 0, 500);

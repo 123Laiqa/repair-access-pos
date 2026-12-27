@@ -477,3 +477,7 @@ if (!in_array(trim((string) config('ra_shop_jobs.shops')), ['', '0'], true)) \Il
 // Super Admin's Clear test data: the copies kept for putting things back go when their time is over.
 \Illuminate\Support\Facades\Artisan::command('ra:cleared-test-data-tidy', fn () => $this->info(\App\Services\RaTestDataClear::tidy().' old copies removed.'))->purpose('Removes copies of cleared test data after their time');
 \Illuminate\Support\Facades\Schedule::command('ra:cleared-test-data-tidy')->dailyAt('03:41')->withoutOverlapping(30);
+
+// Automatic SEO work (RA_SEO_WORK_SHOPS, off by default), only for shops Super Admin gave a level to.
+\Illuminate\Support\Facades\Artisan::command('ra:seo-work', fn () => $this->info(\App\Services\Grow\SeoWork::run().' shop(s) worked on.'))->purpose('Titles, website checks, profile reminders and draft Google posts');
+if (!in_array(trim((string) config('ra_grow.seo')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:seo-work')->dailyAt('03:23')->withoutOverlapping(120);

@@ -10,6 +10,7 @@ return [
     'film_minutes' => 15,          // how long the phone's filming link works
     'clip_max_mb' => 80,
     'final_max_mb' => 60,
+    'share_max_mb' => 80,          // a clip offered in the video store
     'keep_videos' => 30,           // finished videos a shop can keep
     'ratings_needed' => 3,         // fewer real ratings than this show no stars
     'templates' => [

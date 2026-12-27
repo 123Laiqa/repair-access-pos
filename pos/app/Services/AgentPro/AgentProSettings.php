@@ -60,7 +60,7 @@ final class AgentProSettings
         $t = DB::table('ra_agent_pro_shops')->where('ra_shop_id', $shop)->value('tier');
         if (!isset(self::TIERS[$t])) return null;
         $s = self::all();
-        return ['key' => $t, 'name' => self::TIERS[$t], 'messages' => (int) $s["{$t}_messages"], 'voice' => (int) $s["{$t}_voice"], 'ptt' => (int) $s["{$t}_ptt"], 'strong' => (bool) $s["{$t}_strong"]];
+        return FirstYearGifts::apply($shop, ['key' => $t, 'name' => self::TIERS[$t], 'messages' => (int) $s["{$t}_messages"], 'voice' => (int) $s["{$t}_voice"], 'ptt' => (int) $s["{$t}_ptt"], 'strong' => (bool) $s["{$t}_strong"]], $s);
     }
 
     /** @return string[] switches the agent may offer to change */

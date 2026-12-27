@@ -134,7 +134,8 @@ class RaHubController extends Controller
             return response()->json(['ok' => $res['ok'], 'filters' => $active, 'options' => \App\Support\RaTipFilters::options($all),
                 'tips' => $shown->values(), 'total' => $all->count()]);
         }
-        return view('ra.hubs.tips', ['res' => $res, 'tips' => $shown, 'allCount' => $all->count(), 'filters' => $active,
+        $own = \App\Services\Grow\Grow::for('tips', $u);
+        return view('ra.hubs.tips', ['ours' => $own ? \App\Services\Grow\Tips::daily() : null, 'google' => $own ? \App\Services\Grow\Tips::google($u) : [], 'res' => $res, 'tips' => $shown, 'allCount' => $all->count(), 'filters' => $active,
             'options' => \App\Support\RaTipFilters::options($all), 'branches' => $branches]);
     }
 

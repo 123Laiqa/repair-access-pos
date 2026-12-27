@@ -147,6 +147,15 @@
                 @endif
                 @if(\Illuminate\Support\Facades\Route::has('ra.hub.tips') && in_array(auth()->user()->ra_role, ['owner','manager'], true))
                 <a href="{{ route('ra.hub.tips') }}" class="nav-link {{ request()->routeIs('ra.hub.tips') ? 'active' : '' }}"><span class="nav-icon">✦</span> Free Daily Marketing Tips</a>
+                @if(\App\Services\Grow\Grow::for('academy', auth()->user()))
+                <a href="{{ route('ra.academy') }}" class="nav-link {{ request()->routeIs('ra.academy*') ? 'active' : '' }}"><span class="nav-icon">✎</span> Academy</a>
+                @endif
+                @if(\App\Services\Grow\Grow::for('trade', auth()->user()))
+                <a href="{{ route('ra.trade-signups') }}" class="nav-link {{ request()->routeIs('ra.trade-signups*') ? 'active' : '' }}"><span class="nav-icon">⇄</span> Trade sign-ups</a>
+                @endif
+                @if(\App\Services\Grow\Grow::for('domain', auth()->user()))
+                <a href="{{ route('ra.domain') }}" class="nav-link {{ request()->routeIs('ra.domain*') ? 'active' : '' }}"><span class="nav-icon">⌂</span> Your website address</a>
+                @endif
                 @endif
     <div class="nav-label">Wholesale Marketplace</div>
     <a href="{{ route('ra.wholesale.application') }}" class="nav-link {{ request()->routeIs('ra.wholesale.application*') ? 'active' : '' }}"><span class="nav-icon">▤</span> Wholesale Supplier Application</a>

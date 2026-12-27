@@ -7,11 +7,11 @@ window.RaVideo = (() => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   /** Sends a file in 1 MB pieces. A lost piece is tried again; the server says where to carry on from. */
-  async function send(url, csrf, blob, onPart = () => {}) {
+  async function send(url, csrf, blob, onPart = () => {}, more = {}) {
     const SIZE = 1048576; let at = 0, bad = 0;
     while (at < blob.size) {
       const end = Math.min(at + SIZE, blob.size), f = new FormData();
-      f.append('piece', blob.slice(at, end), 'piece'); f.append('at', at); f.append('last', end === blob.size ? 1 : 0);
+      f.append('piece', blob.slice(at, end), 'piece'); f.append('at', at); f.append('last', end === blob.size ? 1 : 0); Object.entries(more).forEach(([k, v]) => f.append(k, v));
       let r = null, j = {};
       try { r = await fetch(url, {method: 'POST', body: f, credentials: 'same-origin', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf}}); j = await r.json().catch(() => ({})); } catch (e) {}
       if (r && r.ok && Number.isInteger(j.have) && j.have !== at) { at = j.have; bad = 0; onPart(at / blob.size); continue; }
