@@ -110,7 +110,7 @@ class RaTradePricesTest extends TestCase
         $this->get(self::U)->assertDontSee('App prices');
         $this->postJson(self::U.'/level', ['name' => 'App Gold', 'app' => true])->assertOk(); DB::table('ra_products')->where('id', $t->p)->update(['app_price_pence' => 5100]);
         $col = fn (bool $app) => array_column(T::page($t->id, 'parts', $app ? ['prices' => 'app'] : [])['columns'], 'n');
-        $this->assertSame([['Bulk level', 'Gold', 'VIP', 'Website'], ['App Gold', 'App']], [$col(false), $col(true)]);
+        $this->assertSame([['Bulk level', 'VIP', 'Gold', 'Website'], ['App Gold', 'App']], [$col(false), $col(true)]);
         $this->get(self::U.'?prices=app')->assertOk()->assertSee('App prices')->assertSee('value="£51"', false);
     }
 

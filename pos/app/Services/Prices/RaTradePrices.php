@@ -49,7 +49,7 @@ final class RaTradePrices
         $on = self::shops($shop)->countBy('level');
         $people = DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNotNull('price_list_id')->groupBy('price_list_id')->selectRaw('price_list_id, COUNT(*) as n')->pluck('n', 'price_list_id');
         $say = fn (int $n, string $one) => $n.' '.$one.($n === 1 ? '' : 's');
-        $out = RaPriceLists::lists($shop)->filter(fn ($l) => !$both || ($l->basis === 'app') === $app)
+        $out = RaPriceLists::lists($shop)->sortBy('id')->filter(fn ($l) => !$both || ($l->basis === 'app') === $app)
             ->map(fn ($l) => ['k' => 'l'.$l->id, 'n' => $l->name, 'by' => ($n = (int) ($on[$l->id] ?? 0)) || !($p = (int) ($people[$l->id] ?? 0)) ? $say($n, 'shop') : $say($p, 'customer'), 'web' => false])->values()->all();
         return array_merge($out, [['k' => $app ? 'app' : 'web', 'n' => $app ? 'App' : 'Website', 'by' => 'Your own customers', 'web' => true]]);
     }

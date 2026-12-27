@@ -27,7 +27,7 @@ class RaPriceAccessoriesTest extends TestCase
         $brand = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $shop, 'device_type_id' => $type, 'name' => 'Apple'] + $now);
         $m = [];
         foreach (['iPhone 15', 'iPhone 16', 'iPhone 17'] as $x) $m[$x] = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $shop, 'device_type_id' => $type, 'device_brand_id' => $brand, 'device_type' => 'Phone', 'brand' => 'Apple', 'model' => $x, 'active' => 1] + $now);
-        config(['ra_price_page.shops' => trim(config('ra_price_page.shops').','.$shop, '0,')]);
+        config(['ra_price_page.shops' => preg_replace('/^0?,/', '', config('ra_price_page.shops').','.$shop)]);
         return (object) ['id' => $shop, 'owner' => $u('owner'), 'cashier' => $u('cashier'), 'm' => $m, 'branch' => $branch];
     }
 

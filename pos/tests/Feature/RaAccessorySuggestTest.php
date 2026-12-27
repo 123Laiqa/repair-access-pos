@@ -135,6 +135,9 @@ class RaAccessorySuggestTest extends TestCase
         $list = $this->page($s, 'Power banks'); $this->assertSame('Power bank 10,000 mAh', collect($list['items'])->first()['r']);
         $this->postJson(self::U.'/find', ['on' => [$k], 'off' => []] + $m)->assertOk()->assertJson(['shown' => 1]);
         $this->assertSame([], collect($this->page($s, 'Cases and covers')['rows'])->pluck('off', 'k')[$s->m['iPhone 17']]);
+        // Only the plug that fits the chosen phone is offered.
+        $this->assertSame(['USB-C', 'Lightning', 'USB-C', 'USB-C', 'Lightning', null], array_map(fn ($m) => Find::plugOf((object) ['model' => $m]), ['iPhone 17', 'iPhone 14 Pro', 'iPhone Air', 'iPhone 16e', 'iPhone SE (2022)', 'Galaxy S24']));
+        $this->assertStringNotContainsString('Lightning', $on()->keys()->implode(' '));
         $this->postJson(self::U.'/find', ['on' => ['Made up|thing|'], 'off' => []])->assertStatus(422);
         $this->actingAs($o->owner)->postJson(self::U.'/find', ['on' => [$k], 'off' => []] + $m)->assertStatus(422);
         $this->actingAs($s->cashier)->get(self::U.'/find')->assertNotFound();

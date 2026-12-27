@@ -24,10 +24,11 @@
     document.querySelectorAll('.pf-save').forEach(b => b.disabled = !changed().length);
     document.querySelectorAll('.pa-pl').forEach(p => p.classList.toggle('on', !!p.querySelector('select').value));
   }
+  const every = n => small.matches ? n : 'All'; // a phone has no room for the label beside it
   const opt = (some, first, on) => `<option value="">${first}</option>` + some.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(on) ? ' selected' : ''}>${esc(t)}</option>`).join('');
-  const subs = () => { const c = D.cats.find(c => c.n === $('pfCat').value); $('pfSub').innerHTML = opt((c ? c.subs : [...new Set(D.cats.flatMap(c => c.subs))]).map(s => [s, s]), 'All', D.sub); D.sub = ''; };
-  $('pfCat').innerHTML = opt(D.cats.map(c => [c.n, c.n]), 'All', D.cat); subs();
-  $('pfBrand').innerHTML = opt(D.brands.map(b => [b.id, b.n]), 'All', D.brand); $('pfModel').innerHTML = opt(D.models.map(m => [m.id, m.n]), 'All', D.model); $('pfModel').disabled = !D.brand;
+  const subs = () => { const c = D.cats.find(c => c.n === $('pfCat').value); $('pfSub').innerHTML = opt((c ? c.subs : [...new Set(D.cats.flatMap(c => c.subs))]).map(s => [s, s]), every('Subcategory'), D.sub); D.sub = ''; };
+  $('pfCat').innerHTML = opt(D.cats.map(c => [c.n, c.n]), every('Category'), D.cat); subs();
+  $('pfBrand').innerHTML = opt(D.brands.map(b => [b.id, b.n]), every('Brand'), D.brand); $('pfModel').innerHTML = opt(D.models.map(m => [m.id, m.n]), every('Model'), D.model); $('pfModel').disabled = !D.brand;
   let leaving = false; const leave = () => leaving || !changed().length || confirm('Leave without saving your ticks?');
   const go = p => { if (!leave()) { $('pfBrand').value = D.brand || ''; $('pfModel').value = D.model || ''; return; } leaving = true; const u = new URL(boot.base, location.href); for (const [k, v] of Object.entries({cat: $('pfCat').value, sub: $('pfSub').value, ...p})) if (v) u.searchParams.set(k, v); location.href = u; };
   $('pfCat').onchange = () => { subs(); draw(); }; $('pfSub').onchange = draw; $('pfQ').oninput = draw;

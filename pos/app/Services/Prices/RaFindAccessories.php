@@ -114,7 +114,10 @@ final class RaFindAccessories
         $have = [];
         foreach (A::items($shop) + A::drafts($shop) as $x) if ($x['c']) $have[$x['c']][self::rowKey('any', $x['n'] ?? $x['r'])] = true;
         $one = count($ids) === 1 ? $models->first() : null; $lines = []; $out = [];
+        $plug = $one ? self::plugOf($one) : null;
         foreach (self::catalogue() as $k => $e) {
+            $needs = $e['goes'] === 'plug' ? $e['row'] : ($e['goes'] === 'model' ? null : collect(array_keys(A::PLUGS))->first(fn ($p) => str_contains($e['n'], $p)));
+            if ($one && $needs && ($plug ? $needs !== $plug : $needs === 'Lightning' && !preg_match('/apple|iphone|ipad/i', $one->brand.' '.$one->maker))) continue; // a charger that does not fit the chosen phone
             if ($e['goes'] !== 'model') $lines[$k] = Suggest::line($e['goes'], $e['goes'] === 'plug' ? $e['sub'] : $e['n'], $e['row']);
             elseif ($one) $lines[$k] = Suggest::line('model', $e['sub'], (string) $one->id);
             [$c, $goes] = self::place($cats, $e);
@@ -123,6 +126,13 @@ final class RaFindAccessories
         $m = Suggest::market($lines, $models);
         foreach ($m as $k => $p) $out[$k]['m'] = $p;
         return array_values($out);
+    }
+
+    /** The plug of a phone, or null when its name does not settle it. Only Apple used Lightning; iPhones have had USB-C since the 15. */
+    public static function plugOf(object $m): ?string
+    {
+        if (preg_match('/^iphone (\d{1,2})(?!\d)/i', $m->model, $n)) return (int) $n[1] >= 15 || preg_match('/^iphone 16e/i', $m->model) ? 'USB-C' : 'Lightning';
+        return preg_match('/^iphone (se|x|air)/i', $m->model, $n) ? (strtolower($n[1]) === 'air' ? 'USB-C' : 'Lightning') : null;
     }
 
     /** @param array<string, bool> $ticks what changed: entry => ticked. @param list<int> $models the models it is for, empty for every model */

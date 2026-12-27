@@ -1960,3 +1960,15 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Owner's yes for one shop: its models, repairs, prices, phone and email. Main website, settings, hours, other shops and stock not touched.
 - `deploy/cpanel/old-site-load.php` with `oldsitepreview`, `oldsiteload`, `oldsiteundo`. The list is private, on the server. It names the shop, adds only, links models to the Super Admin catalogue, and saves repairs the same way as Go live on the Prices page.
 - Tested on a throwaway database: preview saves nothing, a second load adds nothing, undo takes out only what was added.
+
+## 27 Dec 2026: Prices page, the 13 pictures of 27 December
+
+- Owner's yes to build, test and put live on every POS. Not covered: loading accessory or any other prices, changing a shop's own prices, pressing Go live for a shop, Eva's timed price checks for real shops.
+- Repairs: each screen type has its own line with only its own suggested, trade and shop price. A type with no price says "No suggested price yet".
+- Accessories: suggested and trade prices, filling empty boxes, Find accessories (tick what the shop sells; unticking hides at Go live and deletes nothing), common accessories first (list in Super Admin), only the plug that fits the chosen phone.
+- My own price search: built, off for every shop (`RA_OWN_PRICE_SEARCH_SHOPS=0`). It reads only websites whose rules allow it, and new prices wait for Go live.
+- Trade prices (`/pos/price-lists/trade`): a trader sees their levels side by side and picks a level for each connected shop, also when inviting. No level keeps today's price. Prices here save straight away. A shop sees only its own level's prices.
+- Trade prices stay in the POS: never on a website, in the customer app, in emails or on receipts.
+- Three additive migrations: `2026_12_27_120000`, `130000`, `140000`.
+- Tests: `RaAccessorySuggestTest`, `RaTradePricesTest` and the price, trade, catalogue and Eva groups on SQLite; the price and trade groups on MariaDB; browser at 1440 and 390 px against the pictures with made-up data; Eva's pricing run on the changed page. A test helper that cut the last zero off a shop number was corrected.
+- Rollback: revert the merge. The new columns and tables can stay.

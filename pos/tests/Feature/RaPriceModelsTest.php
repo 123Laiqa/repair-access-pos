@@ -32,7 +32,7 @@ class RaPriceModelsTest extends TestCase
             $m[$x] = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $shop, 'device_type_id' => $type, 'device_brand_id' => $brand, 'device_type' => 'Phone', 'brand' => 'Apple', 'model' => $x, 'active' => 1] + $n);
             DB::table('ra_repair_services')->insert(['ra_shop_id' => $shop, 'device_id' => $m[$x], 'device_brand' => 'Apple', 'device_model' => $x, 'repair_name' => 'Battery', 'model_key' => str($x)->slug(), 'repair_key' => 'battery', 'price_pence' => 5000, 'is_active' => 1, 'publish_website' => 1] + $n);
         }
-        if ($on) config(['ra_price_page.shops' => trim(config('ra_price_page.shops').','.$shop, '0,')]);
+        if ($on) config(['ra_price_page.shops' => preg_replace('/^0?,/', '', config('ra_price_page.shops').','.$shop)]);
         $u = fn ($role) => User::query()->forceCreate(['name' => $role, 'email' => "$role-$shop@fix.test", 'password' => bcrypt('x-long-password-1'), 'ra_role' => $role, 'ra_status' => 'active', 'ra_shop_id' => $shop]);
         return (object) ['id' => $shop, 'branch' => $branch, 'type' => $type, 'brand' => $brand, 'm' => $m, 'owner' => $u('owner'), 'cashier' => $u('cashier')];
     }
