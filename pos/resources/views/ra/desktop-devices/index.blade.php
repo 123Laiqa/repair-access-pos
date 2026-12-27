@@ -5,7 +5,8 @@
 <div class="pagehead"><div><div class="eyebrow">Shop admin</div><h1>Desktop tills</h1><p class="sub">Approve a new till, see when each one last connected, and remove a till you no longer trust.</p></div></div>
 @if(session('message'))<div class="notice" role="status">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error" role="alert">{{ $errors->first() }}</div>@endif
-<div class="grid" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start">
+@includeWhen($windows, 'ra.desktop-devices._windows', ['b' => $windows])
+<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;align-items:start">
 <section class="card" aria-labelledby="pair-heading"><h2 id="pair-heading">Approve a new till</h2>
 <p>Open the desktop app on the new computer. It shows an 8-character code. Enter it here within 15 minutes.</p>
 <form method="post" action="{{ route('ra.devices.approve') }}">@csrf
