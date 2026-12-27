@@ -639,6 +639,11 @@ twostepcheck)
   "$PHP" "$ROOT/deploy/cpanel/two-step-check.php" "$L" 2>&1 | tail -80
   ;;
 
+evalessonsadd)
+  # Owner's yes, 27 Dec: the phone call lessons for Eva, on trial (practice calls only), from ~/ra-release-control/phone-lessons.json.
+  "$PHP" "$ROOT/deploy/cpanel/eva-lessons-add.php" "$L" "$H/ra-release-control/phone-lessons.json" 2>&1 | tail -20
+  ;;
+
 evatest)
   # Asks the real voice service sample questions with Eva's training. Sample questions only; no shop records; never prints the key.
   timeout 560 "$PHP" "$ROOT/deploy/cpanel/eva-test.php" "$L" 2>&1 | tail -150
