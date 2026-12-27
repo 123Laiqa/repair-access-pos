@@ -1868,3 +1868,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - The chat and "What Eva remembers" say what is kept. A person can only add words to their own call. No automatic deletion yet: the owner chooses how long.
 - Tested on SQLite and MariaDB, and with a pretend call in the browser at phone and computer size, including a failed first try.
 - Rollback: `RA_EVA_KEEP_CHATS_SHOPS=0`; files stay.
+- Live 27 Dec 2026, 04:57 UTC: `RA_EVA_KEEP_CHATS_SHOPS=23`; earlier typed chats were copied and read back. Not yet tried with a real call.
+
+## 27 Dec 2026: Shut down button on for every shop
+
+- Owner's yes. `RA_SHUTDOWN_SHOPS=all`: 27 shops, 26 with an owner who can use it. No shop is shut and none has a backup code yet; the owner makes one on the Shut down page first. Nothing was emailed.
+- The close or reopen link shows on the public sales pages. Rollback: `RA_SHUTDOWN_SHOPS=24`, then `ra:sales-site`.
+- Release script now stops if the server did not take the new code; before, it could read an older result.
