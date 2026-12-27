@@ -61,7 +61,7 @@ $same = function (string $b, string $model) use ($maker): ?string {
 // "Redmi 12" and "Xiaomi 12" are different phones, so a Redmi or POCO name keeps that word.
 $spell = fn (string $b, string $model) => $maker($b)."\0".(preg_match('/^(redmi|poco)\b/i', $b, $x) ? Spelling::key('Xiaomi', $x[1].' '.Sheet::modelKey($b, $model)) : Spelling::key($b, $model));
 $live = $loose = $mine = [];
-$learn = function (string $b, string $model, bool $shop) use (&$live, &$loose, &$mine, $maker, $same) {
+$learn = function (string $b, string $model, bool $shop) use (&$live, &$loose, &$mine, $spell, $same) {
     $to = [mb_strtolower($b), Sheet::modelKey($b, $model)];
     $live[$spell($b, $model)][implode("\0", $to)] = $to;
     if ($k = $same($b, $model)) $loose[$k][implode("\0", $to)] = $to;
