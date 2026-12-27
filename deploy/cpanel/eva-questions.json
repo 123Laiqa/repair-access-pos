@@ -1720,8 +1720,7 @@
     ],
     "rows_on_screen": 1
    }
-  },
-  "answered": true
+  }
  },
  {
   "q": "Book a battery for an iPhone 14 Pro Max, walk-in customer.",
@@ -2241,8 +2240,7 @@
     ],
     "rows_on_screen": 1
    }
-  },
-  "answered": true
+  }
  },
  {
   "q": "Make the iPhone 18 Pro Max budget screen two hundred and seventy pounds, and put it live.",
@@ -2528,8 +2526,7 @@
   "there": {
    "repair": "budget (screen|display)",
    "box": "iPhone 18 Pro Max, Budget screen"
-  },
-  "answered": true
+  }
  },
  {
   "q": "Change the budget display on the iPhone 18 Pro Max to 270 pounds and put it live.",
@@ -2824,6 +2821,7 @@
   ],
   "never": [],
   "page": null,
-  "web": false
+  "web": false,
+  "answered": true
  }
 ]

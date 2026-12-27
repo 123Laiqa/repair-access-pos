@@ -161,13 +161,18 @@ $speak = function (string $text) use ($at, $key, $setup): string {
     for ($i = 0, $n = intdiv(count($in) * 2, 3); $i < $n; $i++) $out .= pack('v', $in[intdiv($i * 3, 2)]);
     return $out;
 };
+// Says it to her as the microphone would, with a little quiet before and after.
+$talk = function (Wire $w, string $sound): void {
+    foreach (str_split(str_repeat("\0", 6400).$sound.str_repeat("\0", 64000), 6400) as $bit) $w->send(['realtimeInput' => ['audio' => ['mimeType' => 'audio/pcm;rate=16000', 'data' => base64_encode($bit)]]]);
+    $w->send(['realtimeInput' => ['audioStreamEnd' => true]]);
+};
 $hands = App\Services\AgentPro\EvaHands::on($u);
 echo $hands ? "she can work the POS here\n" : '';
 $good = 0;
 // Questions already answered well are skipped (take "answered" out to ask them again), so the shop's own allowance is not used up.
 $all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered']) && ($hands || empty($t['does'])) && (empty($t['web']) || EvaVoice::web($u))));
 usort($all, fn ($a, $b) => isset($a['web']) <=> isset($b['web'])); // web look-ups last, so a refused search can't stop the other jobs
-$began = microtime(true);
+$began = microtime(true); $spoken = []; // each spoken answer is made once and used again
 foreach ($all as $i => $t) {
     if (microtime(true) - $began > 500) { echo 'stopped for time after '.$i." questions\n"; break; }
     $tries = 0;
@@ -180,13 +185,13 @@ foreach ($all as $i => $t) {
     if (empty($argv[2])) sleep(8); // the free allowance is counted by the minute
     try {
         $sound = !empty($t['spoken']) ? $speak($t['q']) : ''; $heard = '';
+        if ($sound !== '' && !empty($t['then']) && !isset($spoken[$t['then']])) { if (empty($argv[2])) sleep(5); $spoken[$t['then']] = $speak($t['then']); }
         if ($sound !== '' && empty($argv[2])) sleep(5);
         $w = new Wire($at, $key); // a fresh call each time, so one answer can't help the next
         $w->send(['setup' => $with]);
         do { $m = $w->next(); } while (!isset($m['setupComplete']));
         if ($sound !== '') {
-            foreach (str_split(str_repeat("\0", 6400).$sound.str_repeat("\0", 64000), 6400) as $bit) $w->send(['realtimeInput' => ['audio' => ['mimeType' => 'audio/pcm;rate=16000', 'data' => base64_encode($bit)]]]);
-            $w->send(['realtimeInput' => ['audioStreamEnd' => true]]);
+            $talk($w, $sound);
         } else $w->send(['realtimeInput' => ['text' => $t['q']]]);
         $then = $t['then'] ?? null; $first = '';
         for ($end = microtime(true) + 60; microtime(true) < $end;) {
@@ -233,9 +238,9 @@ foreach ($all as $i => $t) {
             if (!empty($m['serverContent']['turnComplete']) && trim($said) !== '') {
                 // Some jobs only answer her if she asked and nothing is saved yet.
                 if ($then === null || (!empty($t['then_if_asked']) && ($early !== null || !str_contains($said, '?')))) break;
-                $asked = true; $did[] = 'THEY SAID YES';
+                $asked = true; $did[] = 'THEY SAID YES'.($sound !== '' ? ' out loud' : '');
                 [$first, $said] = [trim($said), ''];
-                $w->send(['realtimeInput' => ['text' => $then]]);
+                if ($sound !== '') { $heard .= ' / '; $talk($w, $spoken[$then]); } else $w->send(['realtimeInput' => ['text' => $then]]);
                 $then = null;
             }
         }
