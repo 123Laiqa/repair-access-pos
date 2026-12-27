@@ -1900,3 +1900,4 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - App builds input `check_windows_link` downloads the exact live file on a Windows computer, installs, opens and uninstalls it, and asks the POS as the app does.
 - Not tried: Windows 10 or 11 home computers, the warning screens themselves, or a full till approval by a real shop.
 - Rollback: action `windowsappoff`, or revert the merge.
+- Live 27 Dec 2026, 05:43 UTC, all 27 shops (one POS). The exact live file was downloaded, installed, opened and uninstalled on Windows Server 2025, and the POS answered the app (run 52064427060). No till was approved on live.
