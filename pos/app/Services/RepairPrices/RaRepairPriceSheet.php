@@ -30,7 +30,7 @@ final class RaRepairPriceSheet
             (bool) preg_match('/ (front camera|selfie camera|camera (glass|lens)|lens) /', $n) => null,
             (bool) preg_match('/ (camera|cameras) /', $n) => 'camera',
             (bool) preg_match('/ (battery|batteries) /', $n) => 'battery',
-            (bool) preg_match('/ (screen|screens|lcd|oled|display|displays|digitizer) /', $n) => 'screen',
+            (bool) preg_match('/ (screen|screens|lcd|oled|display|displays|digitizer) /', $n) || RaScreenTypes::hint($name) => 'screen',
             default => null,
         };
     }
@@ -94,8 +94,9 @@ final class RaRepairPriceSheet
     /**
      * The sheet's rows for these models: [model id => [['repair', 'kind', 'price' (pence or null), 'quote', 'market' => [low, medium, high]], ...]].
      * A repair the shop switched off or put in Junk is left out, and not offered again as an empty row.
+     * A screen has its type too ('type'); $sold adds an empty line for each type a connected trader sells: [model id => [type, ...]].
      */
-    public static function rows(int $shop, Collection $models): array
+    public static function rows(int $shop, Collection $models, array $sold = []): array
     {
         $ids = $models->pluck('id')->all();
         if (!$ids) return [];
@@ -111,24 +112,46 @@ final class RaRepairPriceSheet
                     'quote' => $quote && $s->ask_quote, 'web' => (bool) $s->publish_website, 'off' => !$s->is_active || isset($junk[$s->id])];
         }
         $market = self::market($models);
+        $as = self::renamed($shop);
         $order = array_flip(array_keys(self::KINDS));
         $out = [];
         foreach ($models as $m) {
-            $rows = []; $kinds = [];
+            $rows = []; $kinds = []; $types = [];
             foreach ($found[$m->id] ?? [] as $r) {
                 $k = self::kind($r['repair']);
                 if ($k) $kinds[$k] = ($kinds[$k] ?? 0) + 1;
-                if (!$r['off']) $rows[] = $r + ['kind' => $k];
+                $r += ['kind' => $k, 'type' => $k === 'screen' ? $as[$m->brand_id][Identity::key($r['repair'])][0] ?? RaScreenTypes::key($r['repair']) : null];
+                if ($k === 'screen') $types[$r['type']] = true;
+                if (!$r['off']) $rows[] = $r;
             }
+            $names = array_column($as[$m->brand_id] ?? [], 1, 0);
+            foreach ($sold[$m->id] ?? [] as $t) if (!isset($types[$t])) { $kinds['screen'] = ($kinds['screen'] ?? 0) + 1; $rows[] = ['repair' => $names[$t] ?? RaScreenTypes::name($t), 'price' => null, 'quote' => false, 'kind' => 'screen', 'type' => $t]; }
             $usual = in_array($m->type, ['phone', 'tablet'], true) ? self::KINDS : ($found[$m->id] ?? [] ? [] : array_slice(self::KINDS, 0, 2));
-            foreach ($usual as $k => $name) if (!isset($kinds[$k])) $rows[] = ['repair' => $name, 'price' => null, 'quote' => false, 'kind' => $k];
+            foreach ($usual as $k => $name) if (!isset($kinds[$k])) $rows[] = ['repair' => $name, 'price' => null, 'quote' => false, 'kind' => $k, 'type' => $k === 'screen' ? '' : null];
             usort($rows, fn ($a, $b) => [$order[$a['kind']] ?? 9, mb_strtolower($a['repair'])] <=> [$order[$b['kind']] ?? 9, mb_strtolower($b['repair'])]);
             $prices = $market[mb_strtolower($m->brand)."\0".self::modelKey($m->brand, $m->model)] ?? [];
-            $out[$m->id] = array_map(fn ($r) => ['repair' => $r['repair'], 'kind' => $r['kind'], 'price' => $r['price'], 'quote' => $r['quote'], 'web' => $r['web'] ?? false,
-                // Two kinds of screen for one model: a price for "screen" can't say which, so only an exact name gets one.
-                'market' => $prices[Identity::key($r['repair'])] ?? ($r['kind'] && ($kinds[$r['kind']] ?? 0) <= 1 ? $prices[$r['kind']] ?? null : null)], $rows);
+            $byType = [];
+            foreach ($prices as $name => $p) if (self::kind((string) $name) === 'screen') $byType[RaScreenTypes::key((string) $name)] ??= $p;
+            $out[$m->id] = array_map(fn ($r) => ['repair' => $r['repair'], 'kind' => $r['kind'], 'type' => $r['type'], 'price' => $r['price'], 'quote' => $r['quote'], 'web' => $r['web'] ?? false,
+                // A screen's price is only for its own type; a plain "screen" price is never copied to an OLED or an LCD line.
+                'market' => $prices[Identity::key($r['repair'])] ?? ($r['kind'] === 'screen' ? (RaScreenTypes::own($r['repair']) === '' || $r['type'] !== '' ? $byType[$r['type']] ?? null : null)
+                    : ($r['kind'] && ($kinds[$r['kind']] ?? 0) <= 1 ? $prices[$r['kind']] ?? null : null))], $rows);
         }
         return $out;
+    }
+
+    /** Screen types the shop gave its own name: [brand id => [name => [type, name]]]. Trade prices keep finding them. */
+    private static function renamed(int $shop): array
+    {
+        $out = [];
+        if (Schema::hasColumn('ra_price_columns', 'screen_type')) foreach (DB::table('ra_price_columns')->where('ra_shop_id', $shop)->whereNotNull('screen_type')->get(['device_brand_id', 'name', 'screen_type']) as $x)
+            $out[(int) $x->device_brand_id][Identity::key($x->name)] = [$x->screen_type, $x->name];
+        return $out;
+    }
+
+    public static function screenType(int $shop, int $brand, string $name): string
+    {
+        return self::renamed($shop)[$brand][Identity::key($name)][0] ?? RaScreenTypes::key($name);
     }
 
     /** "Apple iPhone 13" and "iPhone 13" are the same phone; so are "Samsung Galaxy S24" and "Galaxy S24". */

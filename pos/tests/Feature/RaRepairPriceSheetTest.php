@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\{RaBranch, RaShop, User};
-use App\Services\RepairPrices\{RaPartSellers, RaRepairPriceSheet as Sheet};
+use App\Services\RepairPrices\{RaPartSellers, RaRepairPriceSheet as Sheet, RaScreenTypes as Types};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -188,7 +188,7 @@ class RaRepairPriceSheetTest extends TestCase
         $see = fn () => $this->actingAs($this->owner)->getJson('/pos/prices/repairs?view=suggested&brand='.$brand)->assertOk();
         $all = $see()->json('trade');
         $this->assertEqualsCanonicalizing(['Sample Trade Parts', 'Example Spares'], array_column($all['sellers'], 'n'));
-        $this->assertSame([7000, true], $all['prices'][$this->m['iPhone 17 Pro Max']]['screen']['t'.$this->trader]);
+        $this->assertSame([7000, true], $all['prices'][$this->m['iPhone 17 Pro Max']]['screen:oled']['t'.$this->trader]);
         // A customer page, or the table view, never carries them.
         $this->assertSame([], $this->actingAs($this->owner)->getJson('/pos/prices/repairs?view=table&brand='.$brand)->json('trade.sellers'));
         DB::table('ra_trade_shop_links')->where('trader_shop_id', $this->trader)->update(['kind' => 'invited']);
@@ -196,5 +196,69 @@ class RaRepairPriceSheetTest extends TestCase
         $this->assertSame([['Sample Trade Parts'], true], [array_column($r->json('trade.sellers'), 'n'), $r->json('trade.one')]);
         $this->assertStringNotContainsString('Example Spares', $r->getContent());
         $this->assertStringNotContainsString('6600', $r->getContent());
+    }
+
+    private function part(string $name, int $price, int $qty = 2): void
+    {
+        $id = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->trader, 'sku' => 'T-'.Str::random(8), 'name' => $name, 'category' => 'Parts', 'price_pence' => 9999, 'trade_price_pence' => $price, 'cost_pence' => 0, 'vat_bps' => 2000, 'is_active' => 1] + $this->now());
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->trader, 'ra_branch_id' => DB::table('ra_branches')->where('ra_shop_id', $this->trader)->value('id'), 'ra_product_id' => $id, 'quantity' => $qty] + $this->now());
+    }
+
+    public function test_a_screens_type_is_read_from_its_name_and_never_guessed(): void
+    {
+        foreach (['iPhone 13 Soft OLED Screen' => 'Soft OLED', 'iPhone 13 LCD OLED with Frame' => 'OLED with frame', 'In-Cell display' => 'Incell', 'HD+ screen' => 'HD Plus', 'FHD screen' => 'FHD', 'LCD Screen (black)' => 'LCD', 'Original Pulled OLED' => 'Original pulled',
+            'Genuine screen' => 'Original', 'Service Pack' => 'Service pack', 'Service Pack OLED without frame' => 'Service pack', 'OEM screen' => 'OEM', 'Fold 5 inner OLED screen' => 'Inner OLED', 'Fold 5 Outer Service Pack' => 'Outer Service pack', 'FHD Incell' => 'FHD Incell'] as $n => $is) {
+            $this->assertSame('screen', Sheet::kind($n), $n);
+            $this->assertSame($is, Types::label(Types::key($n)), $n);
+            $this->assertSame(Types::key($n), Types::key(Types::name(Types::key($n))), $n);
+        }
+        foreach (['Screen replacement', 'iPhone 13 screen'] as $n) $this->assertSame('', Types::key($n));
+        $this->assertSame('lcd', Types::key('Switch OLED LCD screen', 'Switch OLED'));
+        $this->assertSame(['Budget', 'Type not given'], [Types::label('', 'Budget screen'), Types::label('', 'Screen repair')]);
+        // Other parts are also sold as service packs.
+        foreach (['Sim tray service pack', 'Loudspeaker flex pulled', 'Service pack fingerprint sensor'] as $n) $this->assertNull(Sheet::kind($n), $n);
+        $this->assertSame(['back glass', 'battery', 'charging port'], array_map(Sheet::kind(...), ['Back cover service pack', 'Battery service pack', 'Charging port service pack']));
+    }
+
+    public function test_every_screen_type_has_its_own_line_and_only_its_own_prices(): void
+    {
+        config(['ra_price_page.shops' => (string) $this->shop, 'ra_price_grids.enabled' => true]);
+        $m = $this->m['iPhone 17 Pro']; $t = 't'.$this->trader;
+        $this->part('iPhone 17 Pro Soft OLED Screen', 5200); $this->part('iPhone 17 Pro Soft OLED Screen black', 5000); $this->part('iPhone 17 Pro Incell', 1400, 0); $this->part('iPhone 17 Pro Service Pack', 9600); $this->part('iPhone 17 Pro display assembly', 3100);
+        $this->market('iphone 17 pro', 'oled screen', 20000, 22900, 27000); $this->market('iphone 17 pro', 'screen', 100, 200, 300);
+        $see = fn (string $more = '') => $this->actingAs($this->owner)->getJson("/pos/prices/repairs?view=suggested&model=$m$more")->assertOk();
+        $j = $see()->json(); $cells = $j['rows'][0]['rows'][0]['cells'];
+        $this->assertSame(['Soft OLED', 'OLED', 'Incell', 'Service pack', 'Type not given'], array_column(array_filter($j['columns'], fn ($c) => isset($c['tl'])), 'tl'));
+        $this->assertSame([[5000, true], [6400, true], [1400, false], [9600, true], [3100, true]], array_map(fn ($k) => $j['trade']['prices'][$m]["screen:$k"][$t], ['soft', 'oled', 'incell', 'service', '']));
+        $this->assertArrayNotHasKey('screen', $j['trade']['prices'][$m]);
+        // The OLED price stays on the OLED line, and the plain one on the line without a type.
+        $this->assertSame([null, [20000, 22900, 27000], null, [100, 200, 300]], [$cells['soft oled screen']['m'], $cells['oled screen']['m'], $cells['service pack screen']['m'], $cells['screen']['m']]);
+        // Filling with Medium uses only those two.
+        $this->postJson('/pos/prices/repairs/fill', ['level' => 'medium', 'go' => true, 'model' => $m])->assertOk()->assertJson(['count' => 2]);
+        $this->assertSame(['22900' => 'OLED screen', '200' => 'Screen'], DB::table('ra_price_changes')->pluck('cell', 'price_pence')->map(fn ($c) => json_decode($c, true)['r'])->all());
+        // A type can be renamed: it keeps its prices. And added.
+        $brand = DB::table('ra_catalog_devices')->where('id', $m)->value('device_brand_id');
+        $this->postJson('/pos/prices/repairs/column', ['key' => 'Service pack screen', 'name' => 'Premium screen', 'brand' => $brand])->assertOk();
+        $this->postJson('/pos/prices/repairs/column', ['name' => 'HD Plus', 'screen' => true, 'brand' => $brand])->assertOk();
+        $j = $see()->json(); $cells = $j['rows'][0]['rows'][0]['cells'];
+        $this->assertSame(['service', 'Premium'], [$cells['premium screen']['t'], $cells['premium screen']['tl']]);
+        $this->assertArrayNotHasKey('service pack screen', $cells);
+        $this->assertContains('HD Plus screen', array_column($j['columns'], 'n'));
+        // The table shows the lines without a trade price in it; another shop has none of this.
+        $table = $this->getJson("/pos/prices/repairs?view=table&model=$m"); $this->assertContains('Soft OLED', array_column($table->json('columns'), 'tl')); $this->assertSame([], $table->json('trade.sellers')); $this->assertStringNotContainsString('9600', $table->getContent());
+        $far = $this->makeShop('Far Shop'); config(['ra_price_page.shops' => 'all', 'ra_repair_prices.shops' => 'all']); $x = $this->device($far, 'Apple', 'iPhone 17 Pro');
+        $this->assertSame(['Screen'], array_column(array_filter($this->actingAs($this->person('owner', $far))->getJson("/pos/prices/repairs?view=suggested&model=$x")->json('columns'), fn ($c) => isset($c['tl'])), 'n'));
+    }
+
+    public function test_prices_already_on_the_oled_and_lcd_lines_stay(): void
+    {
+        config(['ra_price_page.shops' => (string) $this->shop, 'ra_price_grids.enabled' => true]);
+        $m = $this->m['iPhone 16'];
+        foreach (['OLED screen' => '149', 'LCD screen' => '79'] as $r => $p) $this->actingAs($this->owner)->postJson('/pos/prices/repairs/cell', ['d' => $m, 'r' => $r, 'price' => $p])->assertOk();
+        for ($after = 0, $i = 0; $i < 3; $i++) $after = $this->postJson('/pos/prices/repairs/live', ['after' => $after, 'start' => !$i])->assertOk()->json('after');
+        $c = $this->getJson("/pos/prices/repairs?view=table&model=$m")->json('rows.0.rows.0.cells');
+        $this->assertSame([14900, 'OLED', 7900, 'LCD'], [$c['oled screen']['p'], $c['oled screen']['tl'], $c['lcd screen']['p'], $c['lcd screen']['tl']]);
+        $this->assertArrayNotHasKey('screen', $c);
+        $this->assertSame(['LCD screen', 'Screen'], [\App\Services\Prices\RaPricePage::knownRepair($this->shop, 'LCD'), \App\Services\Prices\RaPricePage::knownRepair($this->shop, 'Screen')]);
     }
 }

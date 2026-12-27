@@ -60,10 +60,10 @@ class RaPricePageController extends Controller
         $empty = $view === 'suggested' && $r->boolean('empty');
         $open = fn (array $c) => !$c['p'] && !$c['q'];
         $models = $p['some'];
-        $rows = null;
+        $rows = null; $trade = ['sellers' => [], 'prices' => [], 'one' => false];
         if ($empty) {
             $rows = [];
-            foreach (Page::rows($shop, $tab, $models) as $d => $some) {
+            foreach (Page::rows($shop, $tab, $models, true, null, null, $tab === 'repairs' ? Page::sold(Page::trade($shop, $tab, $models, $all)) : []) as $d => $some) {
                 foreach ($some as $i => $x) { $some[$i]['cells'] = array_filter($x['cells'], $open); if (!$some[$i]['cells']) unset($some[$i]); }
                 if ($some) $rows[$d] = array_values($some);
             }
@@ -72,19 +72,31 @@ class RaPricePageController extends Controller
         $per = max(1, (int) config("ra_price_page.per_page.$tab"));
         $n = max(1, min((int) $r->query('page', 1), (int) ceil($models->count() / $per) ?: 1));
         $shown = $models->forPage($n, $per)->values();
-        $rows ??= Page::rows($shop, $tab, $shown);
+        if ($tab === 'repairs' || $view === 'suggested') $trade = Page::trade($shop, $tab, $shown, $all);
+        $rows ??= Page::rows($shop, $tab, $shown, true, null, null, Page::sold($trade));
         $columns = $tab === 'repairs' ? array_map(fn ($k, $x) => ['k' => (string) $k, 'n' => $x, 'l' => $x], array_keys($c = Page::repairColumns($shop, array_intersect_key($rows, $shown->pluck('id', 'id')->all()), $shown)), $c)
             : array_map(fn ($k, $x) => ['k' => $k, 'n' => $x['label'], 'l' => $x['label']], array_keys($c = Page::columns($shop, $tab)), $c);
         // ?add[]=Name puts a repair on the page before it has a price (Eva, and the link from a booking).
+        $asked = [];
         if ($tab === 'repairs') foreach (array_slice(array_filter((array) $r->query('add'), 'is_string'), 0, 10) as $x) {
             $x = mb_substr(trim(preg_replace('/\s+/u', ' ', $x) ?? ''), 0, 80);
             $x = Page::knownRepair($shop, $x); // the shop's own name for it, not a second one
+            if (mb_strlen($x) > 1) $asked[] = \App\Support\RaRepairServiceIdentity::key($x);
             if (mb_strlen($x) > 1 && !in_array($k = \App\Support\RaRepairServiceIdentity::key($x), array_column($columns, 'k'), true)) $columns[] = ['k' => $k, 'n' => $x, 'l' => $x];
+        }
+        // Screens stand together under one name. 't' is the type, 'tl' what its line is called, 'own' a repair the shop put on the page for every model.
+        if ($tab === 'repairs') {
+            $own = DB::table('ra_price_columns')->where('ra_shop_id', $shop)->whereIn('device_brand_id', $shown->pluck('brand_id')->unique()->all())->when(\Illuminate\Support\Facades\Schema::hasColumn('ra_price_columns', 'screen_type'), fn ($q) => $q->whereNull('screen_type'))->pluck('name')->mapWithKeys(fn ($x) => [\App\Support\RaRepairServiceIdentity::key($x) => 1])->all();
+            $columns = array_map(function ($c) use ($shop, $shown, $own, $asked) {
+                $screen = Models::kind($c['n']) === 'screen';
+                $t = $screen ? Models::screenType($shop, (int) ($shown[0]->brand_id ?? 0), $c['n']) : '';
+                return $c + ['kd' => Models::kind($c['n']), 'own' => isset($own[$c['k']]) || in_array($c['k'], $asked, true)] + ($screen ? ['t' => $t, 'tl' => \App\Services\RepairPrices\RaScreenTypes::label($t, $c['n'])] : []);
+            }, $columns);
         }
         $data = ['tab' => $tab, 'view' => $view, 'q' => $p['q'], 'type' => $p['type'], 'brand' => $p['brand'], 'model' => $p['one']->id ?? 0, 'types' => $p['types'], 'brands' => $p['brands'],
             'models' => $all->where('brand_id', $p['brand'])->map(fn ($m) => ['id' => $m->id, 'n' => $m->model])->values(),
             'rows' => $shown->map(fn ($m) => ['id' => $m->id, 'n' => $m->model, 'rows' => array_map(fn ($x) => ['g' => $x['g'], 'gl' => Devices::size($x['g']), 'cells' => (object) $x['cells']], $rows[$m->id] ?? [])])->values(),
-            'columns' => $columns, 'trade' => $view === 'suggested' ? Page::trade($shop, $tab, $shown, $all) : ['sellers' => [], 'prices' => [], 'one' => false],
+            'columns' => $columns, 'trade' => $view === 'suggested' ? $trade : ['sellers' => [], 'prices' => [], 'one' => false],
             'page' => $n, 'pages' => (int) ceil($models->count() / $per), 'empty' => $empty, 'waiting' => Page::waiting($shop)[$tab], 'fresh' => Page::fresh($shop, $tab), 'checked' => Page::checkedOn($tab),
             'missing' => $tab === 'buy' ? Devices::others($shop) : 0];
         if ($r->expectsJson()) return response()->json($data)->header('Cache-Control', 'no-store')->withCookie(cookie('ra_prices_view', $view, 60 * 24 * 365));
@@ -126,9 +138,9 @@ class RaPricePageController extends Controller
     public function column(Request $r, string $tab)
     {
         $shop = $this->shop($r, $tab !== 'repairs');
-        $d = $r->validate(['key' => 'nullable|string|max:160', 'name' => 'required|string|max:80', 'brand' => 'nullable|integer|min:1']);
+        $d = $r->validate(['key' => 'nullable|string|max:160', 'name' => 'required|string|max:80', 'brand' => 'nullable|integer|min:1', 'screen' => 'nullable|boolean']);
         $u = (int) $r->user()->id;
-        if ($tab === 'repairs') isset($d['key']) ? Page::renameRepair($shop, $u, (int) ($d['brand'] ?? 0), $d['key'], $d['name']) : Page::addRepair($shop, $u, (int) ($d['brand'] ?? 0), $d['name']);
+        if ($tab === 'repairs') isset($d['key']) ? Page::renameRepair($shop, $u, (int) ($d['brand'] ?? 0), $d['key'], $d['name']) : Page::addRepair($shop, $u, (int) ($d['brand'] ?? 0), $d['name'], (bool) ($d['screen'] ?? false));
         else isset($d['key']) ? Grades::rename($shop, $u, $d['key'], Grades::plain($d['name'])) : Grades::add($shop, $u, $tab, Grades::plain($d['name']));
         return response()->json(['ok' => true]);
     }

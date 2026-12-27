@@ -5,7 +5,7 @@
   const money = p => p == null ? '' : '£' + (p / 100).toLocaleString('en-GB', {minimumFractionDigits: p % 100 ? 2 : 0, maximumFractionDigits: 2});
   const repairs = D.tab === 'repairs', buy = D.tab === 'buy', side = buy ? 'Buy' : 'Sell', small = matchMedia('(max-width:800px)');
   const svg = (d, w = 16) => `<svg width="${w}" height="${w}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const I = {pen: svg('<path d="M2.500 13.500 3 10.700 10.800 3l2.200 2.200L5.300 13Z"/>', 14), down: svg('<path d="m4.500 6.500 3.500 3.500 3.500-3.500"/>', 14), plus: svg('<path d="M8 3v10M3 8h10"/>'), x: svg('<path d="m4 4 8 8M12 4l-8 8"/>'), next: svg('<path d="m6 3.500 4.500 4.500L6 12.500"/>', 14), back: svg('<path d="M10 3.500 5.500 8l4.500 4.500"/>', 14),
+  const I = {pen: svg('<path d="M2.500 13.500 3 10.700 10.800 3l2.200 2.200L5.300 13Z"/>', 14), down: svg('<path d="m4.500 6.500 3.500 3.500 3.500-3.500"/>', 14), plus: svg('<path d="M8 3v10M3 8h10"/>'), x: svg('<path d="m4 4 8 8M12 4l-8 8"/>'), up: svg('<path d="m4.500 9.500 3.500-3.500 3.500 3.500"/>', 14), next: svg('<path d="m6 3.500 4.500 4.500L6 12.500"/>', 14), back: svg('<path d="M10 3.500 5.500 8l4.500 4.500"/>', 14),
     eye: svg('<path d="M2 2l12 12M6.500 4A6.600 6.600 0 0 1 14.500 8a9 9 0 0 1-1.700 2.300M4 5.200A8.500 8.500 0 0 0 1.500 8a6.800 6.800 0 0 0 8.800 3.700M6.700 6.700a1.900 1.900 0 0 0 2.600 2.600"/>', 15), quote: svg('<path d="M2.500 3h11v8H7l-2.800 2.500V11H2.500ZM5.500 6h5M5.500 8.300h3"/>', 17), dots: svg('<circle cx="8" cy="5" r="2.500"/><circle cx="5" cy="10" r="2.500"/><circle cx="11" cy="10" r="2.500"/>', 17)};
   const open = new Set(); let slide = 0, waiting = D.waiting, pop = null;
 
@@ -23,6 +23,14 @@
 
   // ---- drawing the page
   const pen = k => repairs && !D.brand || !repairs && !boot.owner ? '' : `<button type="button" class="pp-pen" data-act="rename" data-k="${esc(k)}" aria-label="Change the name ${esc(col(k).l)}">${I.pen}</button>`;
+  // Screens stand together: one "Screen" line with "n types", which opens to a line for each type.
+  const screens = D.columns.filter(c => c.tl != null), together = screens.length > 1, typesOf = r => screens.filter(c => r.cells[c.k] || (c.own && !D.empty));
+  const low = r => { if (D.empty) return ''; const x = screens.map(c => r.cells[c.k]).filter(Boolean), p = x.filter(c => c.p && !c.q).map(c => c.p); return p.length ? 'From ' + money(Math.min(...p)) : x.some(c => c.q) ? 'Quote' : ''; };
+  let wide = true; try { wide = localStorage.ppTypes !== 'shut'; } catch (e) {}
+  const opened = new Map(), isOpen = m => opened.has(m.id) ? opened.get(m.id) : D.view === 'table' ? wide : m === D.rows.find(x => x.rows.some(r => typesOf(r).length > 1));
+  const typesBtn = (n, on, id) => `<button type="button" class="pp-types" data-act="types" data-id="${id}" aria-expanded="${on}">${n} ${n === 1 ? 'type' : 'types'} ${on ? I.up : I.down}</button>`;
+  const addType = () => D.brand && !D.empty ? `<button type="button" class="pp-text" data-act="type">${I.plus}Add a type</button>` : '';
+  const lineOf = k => { const c = col(k); return together && c.tl != null ? c.tl : c.l; };
   const thing = repairs ? 'repair' : buy ? 'grade' : 'condition', addCol = (text) => (repairs || boot.owner) && !D.q ? `<button type="button" class="${text ? 'pp-text' : 'pp-plus'}" data-act="column" aria-label="Add a ${thing}">${I.plus}${text ? `Add a ${thing}` : ''}</button>` : '';
   const addRow = () => D.q ? '' : `<button type="button" class="pp-text" data-act="row"><span class="pp-plus" style="width:28px;height:28px">${I.plus}</span>Add row</button>`;
   const link = m => D.model ? esc(m.n) : `<a href="${esc(boot.base)}?model=${m.id}">${esc(m.n)}</a>`;
@@ -33,35 +41,43 @@
   const nothing = () => `<p style="padding:30px 24px;margin:0" class="pp-none">${D.empty ? 'Every price here is filled in.' : D.q ? `No model called “${esc(D.q)}”.` : 'No models here yet.'} ${D.empty || D.q ? '' : '<button type="button" class="pp-text" data-act="model">Add a model</button>'}</p>`;
 
   function table() {
-    if (small.matches) return D.rows.map(m => m.rows.map(r => `<h2>${nm(m)}${r.g ? ', ' + esc(r.gl) : ''}</h2>` + D.columns.map(c => `<div class="r"><span>${esc(c.l)} ${pen(c.k)}</span>${box(m.id, r.g, c.k)}</div>`).join('')).join('')).join('') + `<div class="pp-foot">${addCol(true)}${addRow()}</div>`;
-    const head = `<tr><th scope="col">Model</th>${repairs ? '' : '<th scope="col">Memory</th>'}${D.columns.map(c => `<th scope="col" class="w" data-col="${esc(c.k)}"><span>${esc(c.l)}</span>${pen(c.k)}</th>`).join('')}<th scope="col" id="ppNew">${addCol(false)}</th></tr>`;
-    return `<div class="pp-roll"><table class="pp-t"><thead>${head}</thead><tbody>` + D.rows.map(m => m.rows.map((r, i) => `<tr class="${i ? '' : 'go'}"><th scope="row" class="${i ? 'dim' : ''}">${i ? esc(m.n) : nm(m)}</th>${repairs ? '' : `<td>${esc(r.gl)}</td>`}${D.columns.map(c => `<td>${box(m.id, r.g, c.k)}</td>`).join('')}<td></td></tr>`).join('')).join('') + `</tbody></table></div><div class="pp-foot">${addRow()}</div>`;
+    if (small.matches) return D.rows.map(m => m.rows.map(r => {
+      const ty = typesOf(r), many = ty.length > 1, on = many && isOpen(m), row = (c, t) => `<div class="r${t ? ' ty' : ''}"><span>${esc(t ? c.tl : c.l)} ${pen(c.k)}</span>${box(m.id, r.g, c.k)}</div>`;
+      return `<h2>${nm(m)}${r.g ? ', ' + esc(r.gl) : ''}</h2>` + (many ? `<div class="r"><span><b>Screen</b> ${typesBtn(ty.length, on, m.id)}</span><b class="pp-from" data-from="${m.id}">${low(r)}</b></div>` + (on ? ty.map(c => row(c, true)).join('') + `<div class="r ty">${addType()}</div>` : '') : '') + D.columns.filter(c => c.tl == null || (!many && ty.includes(c))).map(c => row(c)).join('');
+    }).join('')).join('') + `<div class="pp-foot">${addCol(true)}${addRow()}</div>`;
+    // The screen types are columns side by side; "n types" folds them into one.
+    const cols = together ? D.columns.filter(c => c.tl == null || wide) : D.columns, last = screens[screens.length - 1];
+    const head = `<tr><th scope="col">Model</th>${repairs ? '' : '<th scope="col">Memory</th>'}${together ? `<th scope="col" class="w"><span>Screen</span><br>${typesBtn(screens.length, wide, 0)}</th>` : ''}${cols.map(c => `<th scope="col" class="w${together && c.tl != null ? ' ty' : ''}" data-col="${esc(c.k)}"><span>${esc(together && c.tl != null ? c.tl : c.l)}</span>${pen(c.k)}${together && c === last ? `<button type="button" class="pp-pen" data-act="type" title="Add a type" aria-label="Add a screen type">${I.plus}</button>` : ''}</th>`).join('')}<th scope="col" id="ppNew">${addCol(false)}</th></tr>`;
+    return `<div class="pp-roll"><table class="pp-t"><thead>${head}</thead><tbody>` + D.rows.map(m => m.rows.map((r, i) => `<tr class="${i ? '' : 'go'}"><th scope="row" class="${i ? 'dim' : ''}">${i ? esc(m.n) : nm(m)}</th>${repairs ? '' : `<td>${esc(r.gl)}</td>`}${together ? `<td class="pp-from" data-from="${m.id}">${low(r)}</td>` : ''}${cols.map(c => `<td>${box(m.id, r.g, c.k)}</td>`).join('')}<td></td></tr>`).join('')).join('') + `</tbody></table></div><div class="pp-foot">${addRow()}</div>`;
   }
 
   const levels = ['Low', 'Medium', 'High'];
   const suggested = (x, d, g, k) => levels.map((l, i) => { const p = x.m && x.m[i]; return p ? `<button type="button" class="pp-lv${p === x.p && !x.q ? ' on' : ''}" data-act="level" data-i="${i}" data-d="${d}" data-g="${g}" data-k="${esc(k)}" aria-label="${l} ${money(p)}, use it for ${esc(about(d, g, k))}">${money(p)}</button>` : '–'; });
   const has = x => x.m && x.m.some(Boolean);
-  const kindOf = (x, k) => { const w = /oled/i.test(x.n || '') ? 'oled' : /\blcd\b/i.test(x.n || '') ? 'lcd' : ''; return x.k === 'screen' && w ? 'screen:' + w : x.k; };
+  const kindOf = (x, k) => { const c = col(k); return c.tl != null ? 'screen:' + (x.t ?? c.t ?? '') : x.k ?? c.kd; };
   const trade = (d, g, k, x) => (D.trade.prices[d] || {})[repairs ? kindOf(x, k) : g + ':' + k] || {};
   const cost = t => t ? `<span class="${t[1] ? '' : 'pp-out'}"${t[1] ? '' : ' title="Out of stock"'}>${money(t[0])}</span>` : '<span class="pp-out">–</span>';
-  const keys = r => D.columns.filter(c => r.cells[c.k] || (!D.empty && (repairs || true))).map(c => c.k).filter(k => !D.empty || r.cells[k]);
+  const keys = r => D.columns.filter(c => c.tl != null ? r.cells[c.k] || (c.own && !D.empty) : !D.empty || r.cells[c.k]).map(c => c.k);
   const dots = {black: '#22262b', midnight: '#1d2733', graphite: '#51545a', grey: '#8d9196', gray: '#8d9196', silver: '#d9dcdf', white: '#fafafa', starlight: '#f3ecdf', gold: '#e6c99a', pink: '#f3c1cb', red: '#bf1e2e', blue: '#3d78b8', green: '#4c7d5f', purple: '#a797c7', lavender: '#c6bce0', yellow: '#f4dc6b', orange: '#e0793a'};
   const dot = c => { const w = c.toLowerCase().split(/[\s-]+/).find(x => dots[x]); return `<i class="pp-dot"${w ? ` style="background:${dots[w]}"` : ''}></i>`; };
 
   function lines() {
     const q = `<button type="button" class="pp-q" data-act="why" aria-label="Where do the suggested prices come from?">?</button>`;
-    if (small.matches) return `<div class="s hd"><span style="text-align:left">${q}</span><span>Low</span><span>Medium</span><span>High</span><span style="color:#1162c0">Your price</span></div>` + D.rows.map(m => m.rows.map(r => `<h2>${D.model || r.g ? esc(m.n) + (r.g ? ', ' + esc(r.gl) : '') : `<a href="${esc(boot.base)}?model=${m.id}">${esc(m.n)} ${I.next}</a>`}</h2>` + keys(r).map(k => { const x = r.cells[k] || NONE; return `<div class="s"><span>${esc(col(k).l)}</span>${has(x) ? suggested(x, m.id, r.g, k).join('') : '<span class="pp-none">No suggested price</span>'}${box(m.id, r.g, k)}</div>`; }).join('')).join('')).join('')
+    if (small.matches) return `<div class="s hd"><span style="text-align:left">${q}</span><span>Low</span><span>Medium</span><span>High</span><span style="color:#1162c0">Your price</span></div>` + D.rows.map(m => m.rows.map(r => `<h2>${D.model || r.g ? esc(m.n) + (r.g ? ', ' + esc(r.gl) : '') : `<a href="${esc(boot.base)}?model=${m.id}">${esc(m.n)} ${I.next}</a>`}</h2>` + (typesOf(r).length > 1 ? `<div class="s gp"><span><b>Screen</b> ${typesBtn(typesOf(r).length, isOpen(m), m.id)}</span><b class="pp-from" data-from="${m.id}">${low(r)}</b></div>` : '') + keys(r).map(k => { const x = r.cells[k] || NONE, t = col(k).tl != null && typesOf(r).length > 1; return t && !isOpen(m) ? '' : `<div class="s${t ? ' ty' : ''}"><span>${esc(t ? col(k).tl : col(k).l)}</span>${has(x) ? suggested(x, m.id, r.g, k).join('') : '<span class="pp-none">No suggested price yet</span>'}${box(m.id, r.g, k)}</div>`; }).join('')).join('')).join('')
       + `<div class="pp-foot">${addCol(true)}${addRow()}${D.trade.sellers.length ? `<button type="button" class="pp-text r" data-act="trade">See trade prices ${I.next}</button>` : ''}</div>`;
     const all = D.trade.sellers, some = all.slice(slide, slide + 6), n = some.length;
     const to = `<span style="color:var(--m)">Trade prices, only you see these</span>${all.length > 6 ? ` <b style="color:#1162c0;margin-left:8px">${slide + 1} to ${slide + n} of ${all.length}</b>${slide ? `<button type="button" class="pp-pen" data-act="slide" data-n="-6" aria-label="Earlier traders">${I.back}</button>` : ''}${slide + 6 < all.length ? `<button type="button" class="pp-pen" data-act="slide" data-n="6" aria-label="More traders">${I.next}</button>` : ''}` : ''}`;
     const head = `<tr class="g"><th></th>${repairs ? '' : '<th></th>'}<th></th><th class="c" colspan="3">Suggested prices ${q}</th>${buy ? '<th></th>' : ''}${n ? `<th class="tr" colspan="${n}">${D.trade.one ? 'Only you see this' : to}</th>` : ''}<th class="yp"></th></tr><tr><th scope="col">Model</th>${repairs ? '' : '<th scope="col">Memory</th>'}<th scope="col">${repairs ? 'Repair' : buy ? 'Grade' : 'Condition'}</th>${levels.map(l => `<th scope="col" class="c">${l}</th>`).join('')}${buy ? '<th scope="col">Colour</th>' : ''}${some.map(s => `<th scope="col" class="tr" title="${esc(s.n)}">${D.trade.one ? 'Your trader’s price' : esc(s.n.length > 14 ? s.n.slice(0, 13) + '…' : s.n)}</th>`).join('')}<th scope="col" class="yp">Your price</th></tr>`;
     let out = '';
-    for (const m of D.rows) m.rows.forEach((r, ri) => keys(r).forEach((k, ki) => {
-      const x = r.cells[k] || NONE, t = trade(m.id, r.g, k, x), id = [m.id, r.g, k].join('|'), names = Object.keys(x.col || {}), first = !ri && !ki;
-      out += `<tr class="${ki ? '' : 'go'}"><th scope="row" class="${first ? '' : 'dim'}">${first ? link(m) : esc(m.n)}</th>${repairs ? '' : `<td class="${ki ? 'dim' : ''}">${esc(r.gl)}</td>`}<td>${esc(col(k).l)} ${repairs ? pen(k) : ''}</td>${has(x) ? suggested(x, m.id, r.g, k).map(b => `<td class="c">${b}</td>`).join('') : '<td class="c pp-none" colspan="3">No suggested price yet</td>'}`
+    for (const m of D.rows) m.rows.forEach((r, ri) => { const ty = typesOf(r), many = ty.length > 1, on = many && isOpen(m); keys(r).forEach((k, ki) => {
+      const x = r.cells[k] || NONE, t = trade(m.id, r.g, k, x), id = [m.id, r.g, k].join('|'), names = Object.keys(x.col || {}), typed = many && col(k).tl != null, first = !ri && !ki;
+      if (typed && col(k) === ty[0]) out += `<tr class="go"><th scope="row" class="${first ? '' : 'dim'}">${first ? link(m) : esc(m.n)}</th><td><b>Screen</b> ${typesBtn(ty.length, on, m.id)}</td><td colspan="3"></td>${n ? `<td class="tr" colspan="${n}"></td>` : ''}<td class="yp pp-from" data-from="${m.id}">${low(r)}</td></tr>`;
+      if (typed && !on) return;
+      out += `<tr class="${ki || typed ? '' : 'go'}"><th scope="row" class="${first && !typed ? '' : 'dim'}">${typed ? `<span class="pp-sr">${esc(m.n)}</span>` : first ? link(m) : esc(m.n)}</th>${repairs ? '' : `<td class="${ki ? 'dim' : ''}">${esc(r.gl)}</td>`}<td class="${typed ? 'ty' : ''}">${esc(typed ? col(k).tl : col(k).l)} ${repairs ? pen(k) : ''}</td>${has(x) ? suggested(x, m.id, r.g, k).map(b => `<td class="c">${b}</td>`).join('') : '<td class="c pp-none" colspan="3">No suggested price yet</td>'}`
         + (buy ? `<td>${x.p ? `<button type="button" class="pp-text" style="font-weight:500;min-height:36px" data-act="colours" data-id="${esc(id)}" aria-expanded="${open.has(id)}">All colours ${I.down}</button>` : ''}</td>` : '') + some.map(s => `<td class="tr">${cost(t[s.k])}</td>`).join('') + `<td class="yp">${box(m.id, r.g, k)}</td></tr>`;
+      if (typed && col(k) === ty[ty.length - 1] && addType()) out += `<tr><th></th><td class="ty">${addType()}</td><td colspan="3"></td>${n ? `<td class="tr" colspan="${n}"></td>` : ''}<td class="yp"></td></tr>`;
       if (buy && x.p && open.has(id)) out += names.map(c => `<tr><th></th><td></td><td></td><td colspan="3"></td><td>${dot(c)}${esc(c)}</td>${n ? `<td class="tr" colspan="${n}"></td>` : ''}<td class="yp">${box(m.id, r.g, k, c)}</td></tr>`).join('') + `<tr><th></th><td></td><td></td><td colspan="3"></td><td><button type="button" class="pp-text" data-act="colour" data-id="${esc(id)}">${I.plus}Add a colour</button></td>${n ? `<td class="tr" colspan="${n}"></td>` : ''}<td class="yp"></td></tr>`;
-    }));
+    }); });
     return fill() + `<div class="pp-roll"><table class="pp-t pp-s"><thead>${head}</thead><tbody>${out}</tbody></table></div><div class="pp-foot">${addRow()}${n ? '<span class="r">Grey price: out of stock</span>' : ''}</div>`;
   }
   function fill() {
@@ -96,7 +112,7 @@
   const where = a => ({d: a.d, ...(repairs ? {r: (find(a.d, 0, a.k).n) || col(a.k).n} : {g: a.g, key: a.k}), ...(a.c != null ? {c: a.c} : {})});
   async function save(a, what) {
     const j = await send('/cell', {...where(a), ...what}), r = D.rows.find(x => x.id === a.d).rows.find(x => x.g === a.g), was = r.cells[a.k] || {};
-    r.cells[a.k] = {n: was.n || col(a.k).n, k: was.k, mf: was.mf, ...j.cell, m: j.cell.m || was.m || null}; waiting = j.waiting; pill(); fresh(a); return r.cells[a.k];
+    r.cells[a.k] = {n: was.n || col(a.k).n, k: was.k, t: was.t, mf: was.mf, ...j.cell, m: j.cell.m || was.m || null}; waiting = j.waiting; pill(); fresh(a); if (col(a.k).tl != null) document.querySelectorAll(`[data-from="${a.d}"]`).forEach(e => e.textContent = low(r)); return r.cells[a.k];
   }
   /** Draws only the boxes of one price again, so typing in the next one is never lost. */
   function fresh(a) {
@@ -144,9 +160,9 @@
   const go = (params) => { const u = new URL(boot.base, location.href); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v); location.href = u; };
   const reload = () => location.reload();
 
-  function columnDialog(k) {
+  function columnDialog(k, type) {
     const c = k && col(k), b = (D.brands.find(x => x.id === D.brand) || {}).n;
-    dialog(`<h2>${c ? 'Change the name' : 'Add a ' + thing}</h2><form data-form="column" data-k="${esc(k || '')}"><label for="ppName">Name</label><input class="in" id="ppName" maxlength="${repairs ? 80 : 40}" value="${esc(c ? c.l : '')}" required autocomplete="off" placeholder="${repairs ? 'Rear camera' : buy ? 'Grade D' : 'Very good'}"><p class="pp-none">${repairs ? `For every ${esc(b)} model here.${c ? ' Past bookings and invoices keep the old name.' : ''}` : c ? 'The new name shows everywhere, on your website too.' : 'For every device type and brand.'}</p><button class="pp-go">${c ? 'Save' : 'Add'}</button></form>`);
+    dialog(`<h2>${c ? 'Change the name' : type ? 'Add a screen type' : 'Add a ' + thing}</h2><form data-form="column" data-k="${esc(k || '')}"${type ? ' data-type="1"' : ''}><label for="ppName">Name</label><input class="in" id="ppName" maxlength="${repairs ? 80 : 40}" value="${esc(c ? c.l : '')}" required autocomplete="off" placeholder="${type ? 'Soft OLED' : repairs ? 'Rear camera' : buy ? 'Grade D' : 'Very good'}"><p class="pp-none">${repairs ? `For every ${esc(b)} model here.${c ? ' Past bookings and invoices keep the old name.' : ''}` : c ? 'The new name shows everywhere, on your website too.' : 'For every device type and brand.'}</p><button class="pp-go">${c ? 'Save' : 'Add'}</button></form>`);
     $('ppName').focus();
   }
   const modelForm = () => { dialog(`<h2>New model</h2><form data-form="model"><label for="ppName">${esc((D.brands.find(x => x.id === D.brand) || {}).n || '')} model</label><input class="in" id="ppName" maxlength="150" required autocomplete="off"><button class="pp-go">Add</button></form>`); $('ppName').focus(); };
@@ -177,7 +193,8 @@
   }
 
   const act = {
-    more, close: () => dlg.close(), row: rowDialog, model: modelForm, column: () => columnDialog(), rename: b => columnDialog(b.dataset.k), trade: tradeDialog,
+    more, close: () => dlg.close(), row: rowDialog, model: modelForm, column: () => columnDialog(), type: () => columnDialog(null, true),
+    types: b => { const id = +b.dataset.id, on = b.getAttribute('aria-expanded') !== 'true'; if (id) opened.set(id, on); else { wide = on; try { localStorage.ppTypes = on ? 'open' : 'shut'; } catch (e) {} } draw(); const n = document.querySelector(`[data-act="types"][data-id="${id}"]`); if (n) n.focus(); }, rename: b => columnDialog(b.dataset.k), trade: tradeDialog,
     slide: b => { slide += +b.dataset.n; draw(); },
     colours: b => { const i = b.dataset.id; open.has(i) ? open.delete(i) : open.add(i); draw(); },
     colour: b => { const [d, g, k] = b.dataset.id.split('|'); colourDialog({d: +d, g: +g, k}); $('ppName').focus(); },
@@ -214,7 +231,7 @@
     const f = e.target; if (!f.dataset.form) return; e.preventDefault(); const b = f.querySelector('.pp-go'); b.disabled = true;
     try {
       const n = $('ppName') ? $('ppName').value.trim() : '';
-      if (f.dataset.form === 'column') { await send('/column', {name: n, brand: D.brand || null, ...(f.dataset.k ? {key: repairs ? col(f.dataset.k).n : f.dataset.k} : {})}); return reload(); }
+      if (f.dataset.form === 'column') { await send('/column', {name: n, brand: D.brand || null, ...(f.dataset.type ? {screen: true} : {}), ...(f.dataset.k ? {key: repairs ? col(f.dataset.k).n : f.dataset.k} : {})}); return reload(); }
       if (f.dataset.form === 'words') { await send('/words', {type: W.type, brand: W.brand, remove: W.remove, rows: W.rows}); return reload(); }
       if (f.dataset.form === 'size') {
         const m = /^(\d+(?:\.\d+)?)\s*(tb|gb)?$/i.exec($('ppSize').value.trim()); if (!m) throw Error('Write a size like 512 GB or 1 TB.');
@@ -245,6 +262,8 @@
   }
   $('ppType').onchange = e => go({type: e.target.value}); $('ppBrand').onchange = e => go({brand: e.target.value}); $('ppModel').onchange = e => +e.target.value ? go({model: e.target.value}) : go({brand: D.brand});
   if ($('ppEdit')) $('ppEdit').onclick = () => words(D.type, D.brand);
+  // Eva works with the boxes she can see, so she asks for the closed ones to open.
+  addEventListener('ra-open-types', () => { if (!body.querySelector('[data-act=types][aria-expanded=false]')) return; wide = true; D.rows.forEach(m => opened.set(m.id, true)); draw(); });
   small.addEventListener('change', () => { shut(); draw(); });
   draw(); pages();
 })();
