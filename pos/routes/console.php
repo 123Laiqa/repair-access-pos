@@ -160,6 +160,8 @@ Artisan::command('ra:test-data {--shops=3,1 : Shop IDs} {--remove : Delete the t
 \Illuminate\Support\Facades\Schedule::command('ra:process-support-replies')->everyMinute()->withoutOverlapping(5);
 \Illuminate\Support\Facades\Schedule::command('ra:process-storefront-financial-notices')->everyMinute()->withoutOverlapping(5);
 \Illuminate\Support\Facades\Schedule::command('ra:process-issued-repair-quotes')->everyMinute()->withoutOverlapping(5);
+// A shop's own price search (27 Dec 2026): does nothing until RA_OWN_PRICE_SEARCH_SHOPS names a shop.
+\Illuminate\Support\Facades\Schedule::command('ra:own-price-search')->everyTenMinutes()->withoutOverlapping(30);
 
 // Q-STK-3: record expired stock-request holds (they already stop counting at expiry).
 Artisan::command('ra:stock-holds:expire', function () {

@@ -97,7 +97,7 @@ class RaPricePageController extends Controller
             'models' => $all->where('brand_id', $p['brand'])->map(fn ($m) => ['id' => $m->id, 'n' => $m->model])->values(),
             'rows' => $shown->map(fn ($m) => ['id' => $m->id, 'n' => $m->model, 'rows' => array_map(fn ($x) => ['g' => $x['g'], 'gl' => Devices::size($x['g']), 'cells' => (object) $x['cells']], $rows[$m->id] ?? [])])->values(),
             'columns' => $columns, 'trade' => $view === 'suggested' ? $trade : ['sellers' => [], 'prices' => [], 'one' => false],
-            'page' => $n, 'pages' => (int) ceil($models->count() / $per), 'empty' => $empty, 'waiting' => Page::waiting($shop)[$tab], 'fresh' => Page::fresh($shop, $tab), 'checked' => Page::checkedOn($tab),
+            'page' => $n, 'pages' => (int) ceil($models->count() / $per), 'empty' => $empty, 'waiting' => Page::waiting($shop)[$tab], 'fresh' => Page::fresh($shop, $tab), 'checked' => Page::checkedOn($tab), 'search' => \App\Services\Prices\RaPriceSearch::state($shop, $tab),
             'missing' => $tab === 'buy' ? Devices::others($shop) : 0];
         if ($r->expectsJson()) return response()->json($data)->header('Cache-Control', 'no-store')->withCookie(cookie('ra_prices_view', $view, 60 * 24 * 365));
         return response()->view('ra.prices.page', ['data' => $data, 'tab' => $tab, 'q' => $p['q'], 'owner' => $r->user()->ra_role === 'owner', 'drive' => RaRepairPriceSheetController::drive($r->user()),

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Prices\RaPriceAccessories as A;
+use App\Services\Prices\{RaAccessorySuggest as Suggest, RaFindAccessories as Find, RaPriceAccessories as A};
 use App\Services\RepairPrices\RaRepairPriceSheet as Models;
 use App\Support\RaBrandOrder;
 use Illuminate\Http\Request;
@@ -22,6 +22,9 @@ class RaPriceAccessoriesController extends Controller
     {
         $shop = $this->shop($r);
         $q = RaRepairPriceSheetController::text($r, 'q');
+        $view = in_array($r->query('view'), ['table', 'suggested'], true) ? $r->query('view') : ($r->cookie('ra_prices_view') === 'suggested' ? 'suggested' : 'table');
+        $empty = $view === 'suggested' && $r->boolean('empty');
+        $picks = Find::picks($shop);
         $cats = A::categories($shop);
         $items = A::items($shop); $drafts = A::drafts($shop);
         $known = []; foreach ($cats as $c) { $known[$c['id']] = 1; $known += $c['subs']; }
@@ -29,7 +32,7 @@ class RaPriceAccessoriesController extends Controller
         $all = Models::models($shop);
         $cat = $cats[(int) $r->query('cat')] ?? null;
         $isLoose = $r->query('cat') === 'none' && $loose;
-        if (!$cat && !$isLoose) $cat = $cats ? $cats[array_key_first($cats)] : null;
+        if (!$cat && !$isLoose) $cat = collect($cats)->sortBy(fn ($c) => !$c['common'])->first();
         $sub = $cat && isset($cat['subs'][(int) $r->query('sub')]) ? (int) $r->query('sub') : 0;
         $brands = $all->unique('brand_id')->map(fn ($m) => ['id' => (int) $m->brand_id, 'type' => (int) $m->type_id, 'n' => $m->maker])->sortBy(fn ($b) => [RaBrandOrder::rank($b['n']), mb_strtolower($b['n'])])->values();
         $kinds = array_flip(array_keys(Models::TYPES));
@@ -45,11 +48,20 @@ class RaPriceAccessoriesController extends Controller
             $models = null;
             if ($mode === 'model') {
                 $models = $all->where('brand_id', $brand)->values();
+                $one = $models->firstWhere('id', (int) $r->query('model'));
+                if ($one) $models = collect([$one]);
+                if ($empty) {
+                    [$c0, $r0] = A::table($cat, $items, $drafts, $models, $sub); [$c0, $r0] = Find::trim($picks, $c0, $r0, $items + $drafts);
+                    $left = array_flip(array_map(fn ($x) => (int) $x['k'], array_filter($r0, fn ($x) => (bool) array_filter($c0, fn ($c) => !in_array($c['id'], $x['off'] ?? [], true) && !array_filter($x['cells'][$c['id']] ?? [], fn ($k) => ($items[$k] ?? $drafts[$k])['p'])))));
+                    $models = $models->filter(fn ($m) => isset($left[$m->id]))->values();
+                }
                 $per = max(1, (int) config('ra_price_page.per_page.accessories', 25));
                 $pages = max(1, (int) ceil($models->count() / $per)); $n = max(1, min((int) $r->query('page', 1), $pages));
                 $models = $models->forPage($n, $per)->values();
             }
             [$columns, $rows] = A::table($cat, $items, $drafts, $models, $sub);
+            [$columns, $rows] = Find::trim($picks, $columns, $rows, $items + $drafts);
+            $lines = A::lines($mode, $cats, $columns, $rows, []);
             foreach ($rows as $i => $x) { foreach ($x['cells'] as $k) array_push($keys, ...$k); $rows[$i]['cells'] = (object) $x['cells']; }
             // A case that fits no model would never be found: shown under the table until it has one.
             if ($mode === 'model') { $lost = array_filter($items, fn ($x) => !$x['models'] && ($x['c'] === $cat['id'] || isset($cat['subs'][$x['c'] ?? 0]))); array_push($keys, ...array_keys($lost)); }
@@ -58,21 +70,69 @@ class RaPriceAccessoriesController extends Controller
                 $order = array_flip([$cat['id'], ...array_keys($cat['subs'])]);
                 $in = fn ($c) => isset($order[$c]) && (!$sub || $c === $sub);
                 $some = array_filter($items, fn ($x) => $in($x['c'] ?? 0)) + array_filter($drafts, fn ($d) => $in($d['c']));
-                uasort($some, fn ($a, $b) => [$order[$a['c']], mb_strtolower($a['n'] ?? $a['r'])] <=> [$order[$b['c']], mb_strtolower($b['n'] ?? $b['r'])]);
+                $some = Find::list($shop, $picks, array_keys(array_filter($order, fn ($o, $c) => $in($c), ARRAY_FILTER_USE_BOTH)), $some);
+                if ($empty) $some = array_filter($some, fn ($x) => !$x['p']);
+                $drafts += array_filter($some, fn ($x) => isset($x['draft']));
+                $common = array_map(fn ($c) => Suggest::common($cat['subs'][$c] ?? $cat['n'], $cat['n']), array_combine(array_keys($order), array_keys($order)));
+                uasort($some, fn ($a, $b) => [!$common[$a['c']], $order[$a['c']], mb_strtolower($a['n'] ?? $a['r'])] <=> [!$common[$b['c']], $order[$b['c']], mb_strtolower($b['n'] ?? $b['r'])]);
             } elseif ($mode === 'search') {
                 $words = preg_split('/\s+/', mb_strtolower($q), -1, PREG_SPLIT_NO_EMPTY);
                 $some = array_filter($items, function ($x) use ($words) { foreach ($words as $w) if (!str_contains(mb_strtolower($x['n']), $w)) return false; return true; });
             } else $some = $loose;
             $pages = max(1, (int) ceil(count($some) / 60)); $n = max(1, min((int) $r->query('page', 1), $pages));
             $keys = array_keys(array_slice($some, ($n - 1) * 60, 60, true));
+            $lines = $mode === 'start' ? [] : A::lines('any', $cats, [], [], array_intersect_key($some, array_flip($keys)));
         }
+        $trade = $view === 'suggested' ? Suggest::trade($shop, $lines ?? [], $all) : ['sellers' => [], 'prices' => [], 'one' => false];
         $keep = array_flip(array_map('strval', $keys));
         $data = ['mode' => $mode, 'q' => $q, 'cat' => $cat['id'] ?? 0, 'sub' => $sub, 'cats' => array_map(fn ($c) => ['subs' => array_map(fn ($i, $s) => ['id' => $i, 'n' => $s], array_keys($c['subs']), $c['subs'])] + $c, array_values($cats)), 'type' => $type, 'brand' => $brand, 'types' => $types, 'brands' => $brands,
             'columns' => $columns, 'rows' => $rows, 'list' => $rows ? [] : $keys, 'lost' => array_keys($lost ?? []), 'items' => (object) array_intersect_key($items + $drafts, $keep), 'loose' => count($loose), 'page' => $n, 'pages' => $pages,
-            'waiting' => A::waiting($shop), 'fresh' => A::fresh($shop) && array_filter($items, fn ($x) => $x['new'])];
-        if ($r->expectsJson()) return response()->json($data)->header('Cache-Control', 'no-store');
+            'view' => $view, 'empty' => $empty, 'm' => (object) A::suggested($shop, $lines ?? [], $all), 'trade' => ['prices' => (object) $trade['prices']] + $trade, 'checked' => Suggest::checkedOn(), 'search' => \App\Services\Prices\RaPriceSearch::state($shop, A::TAB),
+            'model' => (int) ($one->id ?? 0), 'models' => $mode === 'model' ? $all->where('brand_id', $brand)->map(fn ($m) => ['id' => $m->id, 'n' => $m->model])->values() : [],
+            'common' => (object) array_filter($common ?? []), 'waiting' => A::waiting($shop), 'fresh' => A::fresh($shop) && array_filter($items, fn ($x) => $x['new'])];
+        $keepView = cookie('ra_prices_view', $view, 60 * 24 * 365);
+        if ($r->expectsJson()) return response()->json($data)->header('Cache-Control', 'no-store')->withCookie($keepView);
         return response()->view('ra.prices.accessories', ['data' => $data, 'q' => $q, 'drive' => RaRepairPriceSheetController::drive($r->user()), 'models' => $all->map(fn ($m) => ['id' => $m->id, 'n' => $m->model, 'b' => $m->maker])->values(),
-            'stock' => RaPriceStockController::on($r->user()) ? route('ra.price-stock', ['tab' => 'accessories']) : (Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory'))]);
+            'stock' => RaPriceStockController::on($r->user()) ? route('ra.price-stock', ['tab' => 'accessories']) : (Route::has('ra.stock-wizard') ? route('ra.stock-wizard') : route('ra.inventory'))])->withCookie($keepView);
+    }
+
+    /** Our catalogue, with a tick for what this shop sells. */
+    public function find(Request $r)
+    {
+        $shop = $this->shop($r); abort_unless(Find::ready(), 404);
+        $all = Models::models($shop);
+        $brands = $all->groupBy('maker')->map(fn ($g, $n) => ['id' => (int) $g[0]->brand_id, 'n' => $n])->sortBy(fn ($b) => [RaBrandOrder::rank($b['n']), mb_strtolower($b['n'])])->values();
+        [$brand, $some] = $this->who($r, $all);
+        return view('ra.prices.find', ['data' => ['rows' => Find::page($shop, $some), 'brands' => $brands, 'brand' => $brand, 'model' => $some->count() === 1 && (int) $r->query('model') ? $some[0]->id : 0,
+            'models' => $all->where('maker', $brands->firstWhere('id', $brand)['n'] ?? null)->map(fn ($m) => ['id' => $m->id, 'n' => $m->model])->values(), 'cats' => array_map(fn ($c) => ['n' => $c[0], 'subs' => $c[2]], config('ra_price_page.accessories')),
+            'cat' => RaRepairPriceSheetController::text($r, 'cat'), 'sub' => RaRepairPriceSheetController::text($r, 'sub'), 'checked' => Suggest::checkedOn(), 'search' => \App\Services\Prices\RaPriceSearch::state($shop, A::TAB)], 'back' => route('ra.prices.accessories', array_filter(['brand' => $brand]))]);
+    }
+
+    /** The brand and models asked for: no models means every model. */
+    private function who(Request $r, $all): array
+    {
+        $one = $all->firstWhere('id', (int) $r->input('model'));
+        $of = $one ?? $all->firstWhere('brand_id', (int) $r->input('brand'));
+        return [$of ? (int) $all->firstWhere('maker', $of->maker)->brand_id : 0, $one ? collect([$one]) : ($of ? $all->where('maker', $of->maker)->values() : collect())];
+    }
+
+    public function saveFind(Request $r)
+    {
+        $shop = $this->shop($r); abort_unless(Find::ready(), 404);
+        $d = $r->validate(['on' => 'present|array|max:300', 'on.*' => 'string|max:200', 'off' => 'present|array|max:300', 'off.*' => 'string|max:200', 'brand' => 'nullable|integer', 'model' => 'nullable|integer']);
+        [, $some] = $this->who($r, Models::models($shop));
+        if ((!empty($d['model']) || !empty($d['brand'])) && $some->isEmpty()) throw \Illuminate\Validation\ValidationException::withMessages(['model' => 'That model is not in your catalogue any more. Refresh the page.']);
+        return response()->json(Find::save($shop, (int) $r->user()->id, array_fill_keys($d['off'], false) + array_fill_keys($d['on'], true), $some->pluck('id')->map(fn ($i) => (int) $i)->all()));
+    }
+
+    public function fill(Request $r)
+    {
+        $shop = $this->shop($r);
+        $d = $r->validate(['level' => 'required|in:low,medium,high', 'go' => 'required|boolean', 'cat' => 'required|integer', 'sub' => 'nullable|integer', 'brand' => 'nullable|integer', 'model' => 'nullable|integer']);
+        $cat = A::categories($shop)[(int) $d['cat']] ?? throw \Illuminate\Validation\ValidationException::withMessages(['cat' => 'That category is not on the page any more. Refresh the page.']);
+        $all = Models::models($shop);
+        $some = !empty($d['model']) ? $all->where('id', (int) $d['model'])->values() : $all->where('brand_id', (int) ($d['brand'] ?? 0))->values();
+        return response()->json(['count' => A::fill($shop, (int) $r->user()->id, [$cat], (int) ($d['sub'] ?? 0), $some, $d['level'], (bool) $d['go'])]);
     }
 
     public function cell(Request $r)

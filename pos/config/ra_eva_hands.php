@@ -9,7 +9,7 @@ return [
     'routine' => [
         '/pos/eva/(alerts|reminders|remembers)', // the person's own reminders and alert switches, and what she remembers for the shop
         '/pos/checkout/(amount-due|imei-check|drafts)',
-        '/pos/.*/(preview|columns)', '/pos/stock/add/check', '/pos/parcel2go/quote', '/pos/price-lists/quote',
+        '/pos/.*/(preview|columns)', '/pos/prices/search/[a-z]+/ask', '/pos/stock/add/check', '/pos/parcel2go/quote', '/pos/price-lists/quote',
         '/pos/repair-calculator', '/pos/repair-tools/[0-9]+/(timer|comments)',
         // One price at a time in the price sheets: she says it back and it saves (owner, 25 Dec 2026). Filling many at once still needs the tap.
         '/pos/grids/repairs/cell', '/pos/grids/devices/(price|cell)', '/pos/grids/accessories/price', '/pos/price-grid/cell', '/pos/prices/[a-z0-9]+/cell',
@@ -20,7 +20,7 @@ return [
     // Prices and products: she says what will be saved, and the person's spoken go-ahead is enough (owner, 26 Dec 2026). One go-ahead covers the
     // whole job. Deleting never counts. An old dashboard App price tells every app user, so she always asks once before it (owner, 26 Dec 2026, for SPT).
     'spoken' => [
-        '/pos/prices/[a-z0-9]+/(live|fill|column)', '/pos/prices/accessories/item/[0-9]+',
+        '/pos/prices/[a-z0-9]+/(live|fill|column)', '/pos/prices/accessories/(item/[0-9]+|find)',
         '/pos/grids/(repairs|devices)/fill', '/pos/price-grid/(fill|product)', '/pos/repair-prices', '/pos/price-lists/[0-9]+/items',
         '/pos/products(/[0-9]+)?', '/pos/catalog/products(/[0-9]+)?', '/pos/catalog-manager/(buy|sell)(/[0-9]+)?', '/pos/catalog-manager/accessories/manage(/[0-9]+)?',
         '/pos/app-management/spt/do/(product-edit|prices-set)/[^/]+',

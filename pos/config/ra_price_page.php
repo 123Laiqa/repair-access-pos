@@ -48,6 +48,20 @@ return [
         'Magnetic case' => 'magnetic (?:case|cover)|magsafe (?:case|cover)',
     ],
 
+    // What Find accessories offers for the categories that fit any phone. The others come from their subcategories, for each model or plug.
+    'accessory_items' => [
+        'Headphones' => ['Wired' => ['Wired earphones USB-C', 'Wired earphones Lightning', 'Wired earphones 3.5mm'], 'Wireless earbuds' => ['Wireless earbuds'], 'Over-ear' => ['Headphones wired', 'Headphones wireless']],
+        'Car holders' => ['' => ['Car holder', 'Magnetic car holder']],
+        'Speakers' => ['' => ['Bluetooth speaker 5W', 'Bluetooth speaker 10W', 'Bluetooth speaker 20W']],
+        'Power banks' => ['' => ['Power bank 5,000 mAh', 'Power bank 10,000 mAh', 'Power bank 20,000 mAh']],
+    ],
+
+    /*
+     * A shop's own price search. The screen, and reading a website's rules when somebody asks, work on every shop. Reading the prices, now
+     * and on time, happens only for the shops named here: "24", or "all". 0 keeps it off until the cost is agreed.
+     */
+    'own_search' => ['shops' => env('RA_OWN_PRICE_SEARCH_SHOPS', '0'), 'seconds_per_site' => 90],
+
     // A price this many times above or below the middle of its own column is shown first in the check before going live.
     'odd_times' => 2.5,
 ];

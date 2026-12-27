@@ -61,7 +61,7 @@ final class RaPriceAccessories
             $ids = [$c->id, ...$subs->pluck('id')];
             $sum = fn (string $k) => array_sum(array_map(fn ($i) => (int) ($use[$i]->$k ?? 0), $ids));
             if (!$c->goes_with && !$sum('a')) continue;
-            $out[(int) $c->id] = ['id' => (int) $c->id, 'n' => $c->name, 'goes' => isset(self::GOES[$c->goes_with]) ? $c->goes_with : self::guess($c->name), 'set' => (bool) $c->goes_with, 'shared' => $sum('b') > 0,
+            $out[(int) $c->id] = ['id' => (int) $c->id, 'n' => $c->name, 'goes' => isset(self::GOES[$c->goes_with]) ? $c->goes_with : self::guess($c->name), 'set' => (bool) $c->goes_with, 'common' => RaAccessorySuggest::common($c->name, ...$subs->pluck('name')), 'shared' => $sum('b') > 0,
                 'subs' => $subs->mapWithKeys(fn ($s) => [(int) $s->id => $s->name])->all()];
         }
         return $out;
@@ -96,6 +96,19 @@ final class RaPriceAccessories
     {
         $id = self::live($shop)->where('parent_id', $parent)->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->value('id');
         return (int) ($id ?? DB::table('ra_catalog_categories')->insertGetId(['ra_shop_id' => $shop, 'parent_id' => $parent, 'name' => $name, 'channel' => 'accessories', 'active' => 1, 'created_at' => now(), 'updated_at' => now()]));
+    }
+
+    /** The column for this kind of accessory, made when the shop has none: [column id, what its category goes with]. */
+    public static function ensureColumn(int $shop, string $name, string $goes, string $sub): array
+    {
+        $cats = self::categories($shop); $root = null;
+        foreach ($cats as $c) if (RaPriceGrades::fold($c['n']) === RaPriceGrades::fold($name)) $root = $c;
+        if (!$root) {
+            $id = self::ensure($shop, null, $name);
+            DB::table('ra_catalog_categories')->where('id', $id)->update(['goes_with' => $goes, 'page_sort' => 1 + (int) self::live($shop)->whereNull('parent_id')->max('page_sort')]);
+            $root = ['id' => $id, 'goes' => $goes];
+        }
+        return [$sub === '' ? $root['id'] : self::ensure($shop, $root['id'], $sub), $root['goes']];
     }
 
     /** Puts accessories without a category where their name says, and links cases to the models they name. Only fills in what is empty. */
@@ -178,10 +191,12 @@ final class RaPriceAccessories
     /** One place up in the list. */
     public static function up(int $shop, int $user, int $id): void
     {
-        $ids = array_keys(self::categories($shop));
+        $cats = self::categories($shop); $ids = array_keys($cats);
         $at = array_search($id, $ids, true);
         if ($at === false) self::no('That category is not on the page any more. Refresh the page.');
-        if ($at > 0) [$ids[$at - 1], $ids[$at]] = [$ids[$at], $ids[$at - 1]];
+        // Common and More are two lists: it moves past the one above it in its own list.
+        for ($to = $at - 1; $to >= 0 && $cats[$ids[$to]]['common'] !== $cats[$id]['common'];) $to--;
+        if ($to >= 0) { array_splice($ids, $at, 1); array_splice($ids, $to, 0, [$id]); }
         self::keepOrder($shop, $ids);
         RaPriceGrades::audit($shop, $user, 'price_page.accessory_order', ['ids' => $ids]);
     }
@@ -288,6 +303,62 @@ final class RaPriceAccessories
         foreach ($in as $x) if (isset($cols[$x['c']])) foreach ($cat['goes'] === 'model' ? $x['models'] : [$x['plug']] as $r) if (isset($rows[$r])) $rows[$r]['cells'][$x['c']][] = $x['id'];
         foreach ($drafts as $k => $d) if (isset($cols[$d['c']], $rows[$d['r']])) $rows[$d['r']]['cells'][$d['c']] ??= [$k];
         return [array_map(fn ($id, $n) => ['id' => $id, 'n' => $n], array_keys($cols), $cols), array_values($rows)];
+    }
+
+    // ---------------------------------------------------------------- suggested and trade prices
+
+    /** What each box is matched by: "c{column}|{row}" for a table, the item's own key for a list. */
+    public static function lines(string $mode, array $cats, array $columns, array $rows, array $list): array
+    {
+        $out = [];
+        foreach ($rows as $r) foreach ($columns as $c) if ($r['k'] !== '' && !in_array($c['id'], $r['off'] ?? [], true)) $out["c{$c['id']}|{$r['k']}"] = RaAccessorySuggest::line($mode, $c['n'], (string) $r['k']);
+        $roots = self::roots($cats);
+        foreach ($list as $k => $x) {
+            $root = $cats[$roots[$x['c'] ?? 0] ?? 0] ?? null; $sub = $root ? $root['subs'][$x['c']] ?? $root['n'] : '';
+            // An item for several models has no one price to compare with.
+            if ($root && $root['goes'] === 'model') { if (count($x['models'] ?? []) === 1) $out[$k] = RaAccessorySuggest::line('model', $sub, (string) $x['models'][0]); }
+            elseif ($root && $root['goes'] === 'plug') { if (($x['plug'] ?? $x['r'] ?? '') !== '') $out[$k] = RaAccessorySuggest::line('plug', $sub, $x['plug'] ?? $x['r']); }
+            elseif ($root) $out[$k] = RaAccessorySuggest::line('any', $x['n'] ?? $x['r']);
+        }
+        return $out;
+    }
+
+    /** Low, medium and high for these lines: from the shop's own websites when it has its own price search, or else ours. */
+    public static function suggested(int $shop, array $lines, Collection $models): array
+    {
+        $own = RaPriceSearch::prices($shop, self::TAB);
+        if ($own === null) return RaAccessorySuggest::market($lines, $models);
+        return array_filter(array_map(fn ($l) => $own[RaPriceSearch::lineKey($l)] ?? null, $lines));
+    }
+
+    /** Empty boxes with the suggested price. They wait for Go live like any other. @param array<int, array> $cats the categories to fill */
+    public static function fill(int $shop, int $user, array $cats, int $sub, Collection $models, string $level, bool $go): int
+    {
+        $at = ['low' => 0, 'medium' => 1, 'high' => 2][$level]; $new = [];
+        $items = self::items($shop); $drafts = self::drafts($shop); $picks = RaFindAccessories::picks($shop); $all = self::categories($shop);
+        foreach ($cats as $cat) {
+            if ($cat['goes'] === 'any') {
+                $in = $sub && isset($cat['subs'][$sub]) ? [$sub] : [$cat['id'], ...array_keys($cat['subs'])];
+                $list = RaFindAccessories::list($shop, $picks, $in, array_filter($items + $drafts, fn ($x) => in_array($x['c'], $in, true)));
+                foreach (self::suggested($shop, self::lines('any', $all, [], [], $list), $models) as $k => $m) if (!$list[$k]['p'] && $m[$at]) $new[$k] = [isset($list[$k]['draft']) ? ['c' => $list[$k]['c'], 'r' => $list[$k]['r'], 'g' => 'any'] : ['i' => (int) $k], $m[$at]];
+                continue;
+            }
+            [$columns, $rows] = self::table($cat, $items, $drafts, $cat['goes'] === 'model' ? $models : null, $sub);
+            [$columns, $rows] = RaFindAccessories::trim($picks, $columns, $rows, $items + $drafts);
+            $m = self::suggested($shop, self::lines($cat['goes'], $all, $columns, $rows, []), $models);
+            foreach ($rows as $r) foreach ($columns as $c) {
+                $price = $m["c{$c['id']}|{$r['k']}"][$at] ?? null; $has = $r['cells'][$c['id']] ?? [];
+                if (!$price || array_filter($has, fn ($k) => ($items[$k] ?? $drafts[$k])['p'])) continue;
+                if ($has) foreach ($has as $k) $new[$k] ??= [['i' => (int) $k], $price];
+                else $new["c{$c['id']}|{$r['k']}"] = [['c' => (int) $c['id'], 'r' => (string) $r['k'], 'g' => $cat['goes']], $price];
+            }
+        }
+        if ($go && $new) {
+            foreach (array_chunk($new, 300) as $part) DB::table('ra_price_changes')->insertOrIgnore(array_map(fn ($x) => ['ra_shop_id' => $shop, 'tab' => self::TAB, 'cell_key' => self::key($x[0]), 'cell' => json_encode($x[0]), 'price_pence' => $x[1],
+                'ask_quote' => 0, 'hidden' => 0, 'checked' => 0, 'user_id' => $user, 'created_at' => now(), 'updated_at' => now()], $part));
+            RaPriceGrades::audit($shop, $user, 'price_page.filled', ['tab' => self::TAB, 'level' => $level, 'count' => count($new)]);
+        }
+        return count($new);
     }
 
     // ---------------------------------------------------------------- changing prices, not live yet

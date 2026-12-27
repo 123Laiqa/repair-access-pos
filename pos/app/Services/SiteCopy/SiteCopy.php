@@ -19,8 +19,8 @@ final class SiteCopy
     private const NOISE = ['repair', 'repairs', 'replacement', 'replacements', 'replacment', 'replace', 'or', 'service', 'fix', 'fixing', 'for', 'the', 'and', 'with', 'your', 'our', 'mobile', 'phone', 'a', 'of', 'my', 'cost', 'price',
         'apple', 'samsung', 'galaxy', 'google', 'huawei', 'oneplus', 'honor', 'sony', 'lenovo', 'motorola', 'oppo', 'xiaomi', 'nokia'];
     private const SAME = ['display' => 'screen', 'lcd' => 'screen', 'batt' => 'battery', 'charging' => 'charge', 'charger' => 'charger', 'cam' => 'camera', 'doc' => 'port', 'dock' => 'port', 'mic' => 'microphone', 'generation' => 'gen', 'screens' => 'screen', 'batteries' => 'battery'];
-    private const REPAIR = '/\b(repair|replacement|fix)\b/i';
-    private const SELL = '/\b(sell (your|my|us)|we buy|trade[ -]?in|buy ?back|cash for)\b/i';
+    public const REPAIR = '/\b(repair|replacement|fix)\b/i';
+    public const SELL = '/\b(sell (your|my|us)|we buy|trade[ -]?in|buy ?back|cash for)\b/i';
 
     public static function on(int $shop): bool
     {
@@ -129,13 +129,13 @@ final class SiteCopy
         return $out;
     }
 
-    private static function models(int $shop): array
+    public static function models(int $shop): array
     {
         return DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->where('active', 1)->get(['id', 'brand', 'model'])->map(fn ($m) => (object) ['id' => (int) $m->id, 'brand' => mb_strtolower((string) $m->brand), 'words' => explode(' ', self::key($m->model))])->filter(fn ($m) => $m->words[0] !== '')->values()->all();
     }
 
     /** The one model named here and the words left over, or null. "14 Pro" is never read as "14": a leftover number or model word means no match. */
-    private static function modelIn(string $key, array $models): ?array
+    public static function modelIn(string $key, array $models): ?array
     {
         $w = explode(' ', $key); $best = []; $n = 0;
         foreach ($models as $m) if (!array_diff($m->words, $w)) { $c = count($m->words); if ($c > $n) { $best = [$m]; $n = $c; } elseif ($c === $n) $best[] = $m; }

@@ -41,7 +41,8 @@
 <dialog id="ppDlg" aria-label="Prices"></dialog>
 <noscript><p class="pp-hint">This page needs JavaScript to show your prices.</p></noscript>
 </div>
-@php $boot = ['data' => $data, 'owner' => $owner, 'csrf' => csrf_token(), 'base' => route('ra.prices', ['tab' => $tab]), 'post' => url('/pos/prices/'.$tab), 'addModel' => route('ra.catalog2.model.save'), 'manage' => \App\Services\Prices\RaPriceModels::ready() ? url('/pos/prices/manage') : '']; @endphp
+@php $boot = ['data' => $data, 'owner' => $owner, 'csrf' => csrf_token(), 'base' => route('ra.prices', ['tab' => $tab]), 'post' => url('/pos/prices/'.$tab), 'search' => url('/pos/prices/search/'.$tab), 'addModel' => route('ra.catalog2.model.save'), 'manage' => \App\Services\Prices\RaPriceModels::ready() ? url('/pos/prices/manage') : '']; @endphp
 <script type="application/json" id="ppData">{!! json_encode($boot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR) !!}</script>
+<script src="{{ asset('js/ra-price-search.js') }}?v={{ @filemtime(public_path('js/ra-price-search.js')) }}" defer></script>
 <script src="{{ asset('js/ra-prices.js') }}?v={{ @filemtime(public_path('js/ra-prices.js')) }}" defer></script>
 @endsection

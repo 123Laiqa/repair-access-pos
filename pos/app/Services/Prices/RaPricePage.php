@@ -33,7 +33,7 @@ final class RaPricePage
 
     // ---------------------------------------------------------------- reading
 
-    private static function cellKey(array $c): string
+    public static function cellKey(array $c): string
     {
         return hash('sha256', isset($c['r']) ? $c['d']."\0".Identity::key($c['r']) : implode("\0", [$c['d'], $c['g'], $c['key'], Devices::fold($c['c'] ?? '')]));
     }
@@ -77,6 +77,7 @@ final class RaPricePage
     {
         $changes ??= self::changes($shop, $tab);
         $fresh ??= self::fresh($shop, $tab);
+        $own = $market ? RaPriceSearch::prices($shop, $tab) : null; // a shop that has its own price search sees those prices, never ours
         $ids = array_flip($models->pluck('id')->all());
         $mine = []; $sizes = [];
         foreach ($changes as $x) if (isset($ids[$x->cell['d']])) { $mine[$x->cell['d']][] = $x; if (isset($x->cell['g'])) $sizes[$x->cell['d']][(int) $x->cell['g']] = true; }
@@ -94,6 +95,7 @@ final class RaPricePage
                 // An empty "Screen" line has no place beside the types, unless a trader sells one that doesn't say its type.
                 $typed = array_filter($cells, fn ($c) => ($c['t'] ?? '') !== '');
                 if ($typed && !in_array('', $sold[$d] ?? [], true)) $cells = array_filter($cells, fn ($c) => ($c['t'] ?? null) !== '' || $c['p'] || $c['q'] || $c['ch'] || $c['n'] !== Repairs::KINDS['screen']);
+                if ($own !== null) foreach ($cells as $k => $c) $cells[$k]['m'] = $own[self::cellKey(['d' => $d, 'r' => $c['n']])] ?? null;
                 $out[$d] = [['g' => 0, 'cells' => $cells]];
             }
             return $out;
@@ -117,6 +119,7 @@ final class RaPricePage
                 $by[$g][$key] ??= self::state(null, false, false, $fresh, $changes[self::cellKey(['d' => $d, 'g' => $g, 'key' => $key])] ?? null) + ['m' => null, 'mf' => false, 'lp' => null] + ($tab === 'buy' ? ['col' => []] : []);
             foreach ($mine[$d] ?? [] as $x) if (($x->cell['c'] ?? '') !== '' && isset($by[$x->cell['g']][$x->cell['key']])) $by[$x->cell['g']][$x->cell['key']]['col'][$x->cell['c']] ??= ['p' => $x->price_pence, 'ch' => true];
             ksort($by);
+            if ($own !== null) foreach ($by as $g => $some) foreach ($some as $k => $c) { $by[$g][$k]['m'] = $own[self::cellKey(['d' => $d, 'g' => $g, 'key' => $k])] ?? null; $by[$g][$k]['mf'] = true; }
             $out[$d] = array_map(fn ($g) => ['g' => $g, 'cells' => $by[$g]], array_keys($by));
         }
         return $out;

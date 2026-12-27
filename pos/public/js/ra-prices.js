@@ -201,7 +201,7 @@
     bycolour: b => colourDialog((b.closest('.pp-pop') || dlg).at),
     async level(b) { const h = b.closest('.mn') && (b.closest('.pp-pop') || dlg), a = h ? h.at : attrs(b), x = find(a.d, a.g, a.k); await save(a, {price: String(x.m[b.dataset.i] / 100)}); if (h) again(h); },
     quote: b => flip(b, 'quote', 'q'), hide: b => flip(b, 'hidden', 'h'),
-    why(b) { const t = document.querySelector('.pp-tip'); if (t) return t.remove(); const e = document.createElement('div'); e.className = 'pp-tip'; e.setAttribute('role', 'status'); e.innerHTML = `Suggested prices from Repair Access, based on our own UK market research.${D.checked ? `<br><b>Last checked ${esc(D.checked)}.</b>` : ''}`; (dlg.open ? dlg : $('pp')).append(e); const r = b.getBoundingClientRect(); e.style.left = Math.max(10, Math.min(r.left - 120, innerWidth - 300)) + 'px'; e.style.top = Math.max(10, r.top - e.offsetHeight - 10) + 'px'; },
+    why(b) { window.RaPriceSearch.why(b, {search: D.search, checked: D.checked, tab: {repairs: 'Repairs', buy: 'Buy', sell: 'Sell'}[D.tab], post: boot.search, csrf: boot.csrf}); },
     async fill(b) {
       const q = {level: b.dataset.l, type: D.type, brand: D.brand, model: D.model, q: D.q}, {count} = await send('/fill', {...q, go: false});
       if (!count) return say('No empty price here has a suggestion.');
