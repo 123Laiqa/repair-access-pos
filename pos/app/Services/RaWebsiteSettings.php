@@ -41,6 +41,27 @@ class RaWebsiteSettings
         return $url;
     }
 
+    /** The WhatsApp link for a typed number: UK numbers as people write them, others with + and the country code. */
+    public static function whatsappLink(?string $number): ?string
+    {
+        $number = trim((string) $number);
+        if ($number === '') return null;
+        $d = preg_replace('/\D/', '', $number);
+        if (str_starts_with($d, '00')) $d = substr($d, 2);
+        elseif ($number[0] !== '+' && str_starts_with($d, '0')) $d = '44'.substr($d, 1);
+        if (str_starts_with($d, '440')) $d = '44'.substr($d, 3); // +44 (0)7700...
+        if (!preg_match('/^[0-9 +().\-]{6,40}$/', $number) || !preg_match('/^[1-9]\d{8,14}$/', $d)) {
+            throw ValidationException::withMessages(['whatsapp_number' => 'Enter the whole WhatsApp number, like 07700 900123.']);
+        }
+        return 'https://wa.me/'.$d;
+    }
+
+    /** The number inside a saved link, or '' for no link or a special one without a number. */
+    public static function whatsappNumber(?string $url): string
+    {
+        return preg_match('~^https://(?:wa\.me/|(?:api|web)\.whatsapp\.com/send/?\?phone=)\+?(\d{8,15})/?$~', (string) $url, $m) ? '+'.$m[1] : '';
+    }
+
     /** Allows only an iframe src on Google Maps; pasted <iframe> markup is reduced to its src. */
     public static function mapEmbedSrc(?string $value): ?string
     {
