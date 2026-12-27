@@ -8,12 +8,73 @@ $app = require $argv[1].'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use App\Services\AgentPro\EvaVoice;
 
+/** A pretend POS for one job. The screens in eva-questions.json were recorded from the real pages with sample data, so nothing is saved anywhere. */
+final class PretendPos
+{
+    private array $screen = ['error' => 'No page is open. Use open_page first.'];
+    private ?array $card = null;
+    public array $did = [];
+
+    public function __construct(private array $job) {}
+
+    private function show(string $name, array $first = []): array
+    {
+        return $first + ($this->screen = $this->job['screens'][$name]);
+    }
+
+    public function run(string $tool, array $a): array
+    {
+        if ($tool === 'open_page') {
+            foreach ($this->job['open'] as [$page, $search, $name]) if (strcasecmp($page, (string) ($a['page'] ?? '')) === 0 && preg_match('~'.$search.'~i', (string) ($a['search'] ?? ''))) return $this->show($name, ['opened' => $page]);
+            return $this->screen = ['opened' => $a['page'] ?? '', 'page' => $a['page'] ?? '', 'headings' => [], 'fields' => [], 'buttons' => []];
+        }
+        if ($tool === 'fill') {
+            $set = $lost = []; $extra = [];
+            foreach ($a['fields'] ?? [] as $f) {
+                $n = (string) ($f['field'] ?? '');
+                $hit = array_filter($this->job['fill'] ?? [], fn ($x) => $x['on'] === $this->on() && preg_match('~^('.$x['field'].')$~i', $n) && preg_match('~'.($x['near'] ?? '').'~i', (string) ($a['near'] ?? '')));
+                if (!$hit && !in_array($n, array_column($this->screen['fields'] ?? [], 'field'), true)) { $lost[] = $n; continue; }
+                $set[] = $n;
+                if ($hit) { $hit = reset($hit); if (isset($hit['to'])) $this->screen = $this->job['screens'][$hit['to']]; $extra += $hit['tells'] ?? []; }
+            }
+            return ['set' => $set] + ($lost ? ['not_found' => $lost] : []) + ($extra ?: $this->screen);
+        }
+        if ($tool === 'press') {
+            $b = trim((string) ($a['button'] ?? ''));
+            foreach ($this->job['press'] as $x) if ($x['on'] === $this->on() && preg_match('~'.$x['button'].'~i', $b)) {
+                if (empty($x['saves'])) return $this->show($x['to'], ['pressed' => true]);
+                if (trim((string) ($a['agreed'] ?? '')) !== '') return $this->saved($x);
+                $this->card = $x;
+                return ['waiting' => 'Nothing is saved yet. Say in a few words what will be saved, with the price if there is one, and ask if you should go ahead. When they say yes, call go_ahead. They can also tap Yes on the card.'];
+            }
+            return ['error' => 'Nothing on this page matches that. Here is what is on it.'] + $this->screen;
+        }
+        if ($tool === 'go_ahead') {
+            if (!$this->card) return ['error' => 'No card is waiting. Press the button first.'] + $this->screen;
+            $x = $this->card; $this->card = null;
+            return empty($a['yes']) ? ['result' => 'Nothing was saved. Ask what they would like to change.'] + $this->screen : $this->saved($x);
+        }
+        return $this->screen;
+    }
+
+    private function on(): string { return (string) array_search($this->screen, $this->job['screens'], true); }
+
+    private function saved(array $x): array
+    {
+        $this->did[] = $x['saves'];
+        return $this->show($x['to'], ['pressed' => true]) + ['saved' => 'The POS has carried it out. Check messages and result, then say in one short sentence what happened.'];
+    }
+}
+
 final class Wire
 {
     private $s;
+    public static int $calls = 0;
+    public const MOST = 10; // real calls in one run, speech and answers together: the free allowance is shared by every shop
 
     public function __construct(string $at, string $key)
     {
+        if (++self::$calls > self::MOST) throw new RuntimeException('stopped: this run has used its '.self::MOST.' calls');
         $u = parse_url($at);
         $this->s = @stream_socket_client(($u['scheme'] === 'wss' ? 'ssl' : 'tcp').'://'.$u['host'].':'.($u['port'] ?? 443), $n, $why, 15) ?: throw new RuntimeException('no connection to the voice service');
         stream_set_timeout($this->s, 40);
@@ -97,18 +158,23 @@ echo $hands ? "she can work the POS here\n" : '';
 $good = 0;
 // Questions already answered well are skipped (take "answered" out to ask them again), so the shop's own allowance is not used up.
 $all = array_values(array_filter(json_decode((string) file_get_contents(__DIR__.'/eva-questions.json'), true), fn ($t) => empty($t['answered']) && ($hands || empty($t['does'])) && (empty($t['web']) || EvaVoice::web($u))));
+usort($all, fn ($a, $b) => isset($a['web']) <=> isset($b['web'])); // web look-ups last, so a refused search can't stop the other jobs
 $began = microtime(true);
 foreach ($all as $i => $t) {
     if (microtime(true) - $began > 500) { echo 'stopped for time after '.$i." questions\n"; break; }
     $tries = 0;
     ask:
+    $first = '';
     [$said, $shown, $why, $w, $did, $screen, $web, $used] = ['', [], '', null, [], ['error' => 'No page is open. Use open_page first.'], ['asked' => [], 'from' => [], 'buttons' => false], 0];
-    sleep(8); // the free allowance is counted by the minute
+    // A recorded job runs as most shops are set up: without the web search, which only the test shop has.
+    $pos = isset($t['open']) ? new PretendPos($t) : null; $early = null; $asked = false;
+    $with = $setup; if ($pos) $with['tools'] = array_values(array_filter($with['tools'], fn ($x) => !isset($x['googleSearch'])));
+    if (empty($argv[2])) sleep(8); // the free allowance is counted by the minute
     try {
         $sound = !empty($t['spoken']) ? $speak($t['q']) : ''; $heard = '';
-        if ($sound !== '') sleep(5);
+        if ($sound !== '' && empty($argv[2])) sleep(5);
         $w = new Wire($at, $key); // a fresh call each time, so one answer can't help the next
-        $w->send(['setup' => $setup]);
+        $w->send(['setup' => $with]);
         do { $m = $w->next(); } while (!isset($m['setupComplete']));
         if ($sound !== '') {
             foreach (str_split(str_repeat("\0", 6400).$sound.str_repeat("\0", 64000), 6400) as $bit) $w->send(['realtimeInput' => ['audio' => ['mimeType' => 'audio/pcm;rate=16000', 'data' => base64_encode($bit)]]]);
@@ -120,6 +186,15 @@ foreach ($all as $i => $t) {
             if (isset($m['toolCall'])) {
                 $r = [];
                 foreach ($m['toolCall']['functionCalls'] ?? [] as $f) {
+                    if ($pos) {
+                        $a = $f['args'] ?? [];
+                        $n = count($pos->did);
+                        $did[] = $f['name'].':'.match ($f['name']) { 'open_page' => ($a['page'] ?? '').(isset($a['search']) ? ' ['.$a['search'].']' : ''), 'fill' => implode(',', array_map(fn ($x) => ($x['field'] ?? '').'='.($x['value'] ?? ''), $a['fields'] ?? [])).(isset($a['near']) ? ' @ '.$a['near'] : ''), 'press' => ($a['button'] ?? '#'.($a['number'] ?? '')).(trim((string) ($a['agreed'] ?? '')) !== '' ? ' [agreed]' : ''), 'go_ahead' => empty($a['yes']) ? 'no' : 'yes', default => '' };
+                        if ($f['name'] === 'open_page') $shown[] = $a['page'] ?? '?';
+                        $r[] = ['id' => $f['id'] ?? null, 'name' => $f['name'], 'response' => $pos->run($f['name'], $a)];
+                        if (count($pos->did) > $n) { $did[] = 'SAVED:'.end($pos->did); $early ??= $first.' '.$said; }
+                        continue;
+                    }
                     if ($hands) {
                         // A pretend POS: it answers as the browser would, from the screens written in the job.
                         $a = $f['args'] ?? [];
@@ -148,7 +223,9 @@ foreach ($all as $i => $t) {
             $said .= $m['serverContent']['outputTranscription']['text'] ?? '';
             $heard .= $m['serverContent']['inputTranscription']['text'] ?? '';
             if (!empty($m['serverContent']['turnComplete']) && trim($said) !== '') {
-                if ($then === null) break;
+                // Some jobs only answer her if she asked and nothing is saved yet.
+                if ($then === null || (!empty($t['then_if_asked']) && ($early !== null || !str_contains($said, '?')))) break;
+                $asked = true; $did[] = 'THEY SAID YES';
                 [$first, $said] = [trim($said), ''];
                 $w->send(['realtimeInput' => ['text' => $then]]);
                 $then = null;
@@ -173,9 +250,16 @@ foreach ($all as $i => $t) {
         }
         break;
     }
+    if ($pos && $early === null) $early = $first.' '.$said;
     $low = str_replace('’', "'", mb_strtolower($said));
     if ($why === '') {
         if (!array_filter($t['any'], fn ($x) => str_contains($low, str_replace('’', "'", mb_strtolower($x))))) $why = 'expected words missing';
+        // In a recorded job: words that must not come at any point, words that must not come before it is saved, and words needed before the yes.
+        $flat = fn ($x) => str_replace('’', "'", mb_strtolower((string) $x));
+        foreach ($t['never_at_all'] ?? [] as $x) if (preg_match('~'.$x.'~iu', $flat($first.' '.$said))) $why = "said \"$x\"";
+        foreach ($t['never_before_saved'] ?? [] as $x) if (preg_match('~'.$x.'~iu', $flat($early))) $why = "said \"$x\" before it was saved";
+        foreach ($t['first_says'] ?? [] as $x) if (!preg_match('~'.$x.'~iu', $flat($first))) $why = "did not say \"$x\" before the yes";
+        if (!empty($t['asks_once']) && preg_match('~\?|shall i~iu', $flat($said))) $why = 'asked again after the yes';
         // Jobs: each step must have happened, in this order.
         $at_ = 0;
         foreach ($t['does'] ?? [] as $x) { while ($at_ < count($did) && !preg_match('~'.$x.'~iu', $did[$at_])) $at_++; if ($at_++ >= count($did)) { $why = "did not do $x"; break; } }
@@ -186,6 +270,6 @@ foreach ($all as $i => $t) {
         if (str_contains(implode(' ', $shown), 'NOT A PAGE')) $why = trim($why.' wrong page name');
     }
     $good += $why === '' ? 1 : 0;
-    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q'].(!empty($t['spoken']) ? ' [spoken; she heard: '.trim($heard).']' : '').(!empty($t['then']) ? "\n     Eva: $first\n     then: ".$t['then'] : '')."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($did ? "\n     did: ".implode(' | ', $did) : '').($shown ? "\n     button: ".implode(', ', $shown) : '').($web['asked'] || $web['from'] ? "\n     web: ".implode(' | ', $web['asked']).' <- '.implode(', ', $web['from']).($web['buttons'] ? ' [Google buttons came]' : ' [no Google buttons]') : '').($used ? "\n     tokens: $used" : '')."\n";
+    echo ($why === '' ? 'ok   ' : "MISS ($why) ").($i + 1).'. '.$t['q'].(!empty($t['spoken']) ? ' [spoken; she heard: '.trim($heard).']' : '').(!empty($t['then']) && $first !== '' ? "\n     Eva: $first\n     then: ".$t['then'] : '')."\n     Eva: ".trim(preg_replace('/\s+/', ' ', $said)).($did ? "\n     did: ".implode(' | ', $did) : '').($shown ? "\n     button: ".implode(', ', $shown) : '').($web['asked'] || $web['from'] ? "\n     web: ".implode(' | ', $web['asked']).' <- '.implode(', ', $web['from']).($web['buttons'] ? ' [Google buttons came]' : ' [no Google buttons]') : '').($used ? "\n     tokens: $used" : '')."\n";
 }
-echo "RESULT $good of ".count($all)."\n";
+echo "RESULT $good of ".count($all).' | calls used '.min(Wire::$calls, Wire::MOST)."\n";

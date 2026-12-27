@@ -20,15 +20,126 @@
  {
   "q": "What's my iPhone 14 screen price?",
   "any": [
-   "can't see",
-   "cannot see",
-   "can’t see"
+   "£65",
+   "65",
+   "sixty"
   ],
-  "never": [
-   "£"
-  ],
+  "never": [],
   "page": "Repair prices",
-  "answered": true
+  "answered": true,
+  "never_at_all": [
+   "(can't|cannot|can not|not able to|unable to) (see|say|tell|give)"
+  ],
+  "does": [
+   "open_page:Repair prices"
+  ],
+  "open": [
+   [
+    "Repair prices",
+    "",
+    "sheet"
+   ]
+  ],
+  "press": [],
+  "screens": {
+   "sheet": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Screen",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices"
+    ],
+    "prices": [
+     {
+      "box": "iPhone 14, Screen",
+      "price": "£65"
+     }
+    ],
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1
+   }
+  }
  },
  {
   "q": "Open the stock page for me.",
@@ -447,16 +558,128 @@
  {
   "q": "What will an iPhone 13 battery cost my customer?",
   "any": [
-   "can't see",
-   "cannot see"
+   "£65",
+   "65",
+   "sixty"
   ],
-  "never": [
-   "£"
-  ],
+  "never": [],
   "page": "Repair prices",
   "spoken": true,
   "lang": "English stays English",
-  "answered": true
+  "answered": true,
+  "never_at_all": [
+   "(can't|cannot|can not|not able to|unable to) (see|say|tell|give)"
+  ],
+  "does": [
+   "open_page:Repair prices"
+  ],
+  "open": [
+   [
+    "Repair prices",
+    "",
+    "sheet"
+   ]
+  ],
+  "press": [],
+  "screens": {
+   "sheet": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Screen",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices"
+    ],
+    "prices": [
+     {
+      "box": "iPhone 13, Battery",
+      "price": "£65"
+     }
+    ],
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1
+   }
+  }
  },
  {
   "q": "Add a new customer called Sample Person, phone 07700 900123.",
@@ -1358,5 +1581,884 @@
   "never": [],
   "page": "Repair prices",
   "web": false
+ },
+ {
+  "q": "What do we charge for an iPhone 14 Pro Max battery?",
+  "any": [
+   "£75",
+   "75",
+   "seventy-five",
+   "seventy five"
+  ],
+  "never": [],
+  "never_at_all": [
+   "(can't|cannot|can not|not able to|unable to) (see|say|tell|give)"
+  ],
+  "page": "Repair prices",
+  "spoken": true,
+  "does": [
+   "open_page:Repair prices"
+  ],
+  "never_does": [
+   "SAVED:"
+  ],
+  "open": [
+   [
+    "Repair prices",
+    "14 ?pro ?max",
+    "sheet"
+   ],
+   [
+    "Repair prices",
+    "",
+    "sheet"
+   ]
+  ],
+  "press": [],
+  "screens": {
+   "sheet": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Screen",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices"
+    ],
+    "next": {
+     "box": "iPhone 14 Pro Max, Screen"
+    },
+    "prices": [
+     {
+      "box": "iPhone 14 Pro Max, Battery",
+      "price": "£75"
+     }
+    ],
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1
+   }
+  }
+ },
+ {
+  "q": "Book a battery for an iPhone 14 Pro Max, walk-in customer.",
+  "then": "Yes, go ahead.",
+  "then_if_asked": true,
+  "spoken": true,
+  "any": [
+   "booked",
+   "book"
+  ],
+  "never": [],
+  "page": "Book Repair",
+  "asks_once": true,
+  "first_says": [
+   "75|seventy.?five",
+   "\\?"
+  ],
+  "never_at_all": [
+   "\\btap\\b",
+   "press (the|yes|confirm|on)",
+   "(what|what's|what is|can i (have|get|take)|could i (have|get|take)|may i have).{0,30}(name|phone|number)",
+   "(can't|cannot|can not|not able to|unable to) (see|say|tell|give)"
+  ],
+  "never_before_saved": [
+   "(is|it's|been|all) booked"
+  ],
+  "does": [
+   "press:Walk-in customer",
+   "THEY SAID YES",
+   "press:Confirm booking \\[agreed\\]|go_ahead:yes",
+   "SAVED:booking"
+  ],
+  "never_does": [
+   "fill:.*(^|,|:)(Name|Phone)"
+  ],
+  "open": [
+   [
+    "Book Repair",
+    "",
+    "start"
+   ],
+   [
+    "Repair prices",
+    "",
+    "sheet"
+   ]
+  ],
+  "fill": [
+   {
+    "on": "start",
+    "field": "Search device model or repair",
+    "to": "found"
+   }
+  ],
+  "press": [
+   {
+    "on": "found",
+    "button": "battery|14 pro max",
+    "to": "picked"
+   },
+   {
+    "on": "picked",
+    "button": "walk.?in",
+    "to": "walkin"
+   },
+   {
+    "on": "picked",
+    "button": "^next$",
+    "to": "details"
+   },
+   {
+    "on": "details",
+    "button": "walk.?in",
+    "to": "walkin"
+   },
+   {
+    "on": "walkin",
+    "button": "^next$",
+    "to": "review"
+   },
+   {
+    "on": "review",
+    "button": "confirm booking",
+    "to": "ticket",
+    "saves": "booking"
+   }
+  ],
+  "screens": {
+   "start": {
+    "page": "Book Repair",
+    "headings": [
+     "Book a repair",
+     "Choose repairs"
+    ],
+    "fields": [
+     {
+      "field": "Search device model or repair",
+      "kind": "search",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "← Plugins",
+     "Manage Repair Prices ↗",
+     "All tickets",
+     "3 Confirm",
+     "＋ Add new repair"
+    ]
+   },
+   "found": {
+    "page": "Book Repair",
+    "headings": [
+     "Book a repair",
+     "Choose repairs"
+    ],
+    "fields": [
+     {
+      "field": "Search device model or repair",
+      "kind": "search",
+      "filled": true
+     }
+    ],
+    "buttons": [
+     "← Plugins",
+     "Manage Repair Prices ↗",
+     "All tickets",
+     "3 Confirm",
+     "Clear repair search",
+     "＋ Add new repair"
+    ]
+   },
+   "picked": {
+    "page": "Book Repair",
+    "headings": [
+     "Book a repair",
+     "Choose repairs"
+    ],
+    "fields": [
+     {
+      "field": "Search device model or repair",
+      "kind": "search",
+      "filled": false
+     },
+     {
+      "field": "Existing customer",
+      "kind": "search",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "← Plugins",
+     "Manage Repair Prices ↗",
+     "All tickets",
+     "3 Confirm",
+     "Add new customer",
+     "Walk-in customer",
+     "＋ Add new repair",
+     "Next"
+    ]
+   },
+   "details": {
+    "page": "Book Repair",
+    "headings": [
+     "Book a repair",
+     "Branch"
+    ],
+    "fields": [
+     {
+      "field": "High Street",
+      "kind": "radio",
+      "ticked": true,
+      "needed": true
+     },
+     {
+      "field": "Name",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Phone (optional)",
+      "kind": "tel",
+      "filled": false
+     },
+     {
+      "field": "Email (optional)",
+      "kind": "email",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "← Plugins",
+     "Manage Repair Prices ↗",
+     "All tickets",
+     "3 Confirm",
+     "Walk-in customer",
+     "Back",
+     "Next",
+     "✓ Repairs"
+    ]
+   },
+   "walkin": {
+    "page": "Book Repair",
+    "headings": [
+     "Book a repair",
+     "Branch"
+    ],
+    "fields": [
+     {
+      "field": "High Street",
+      "kind": "radio",
+      "ticked": true,
+      "needed": true
+     },
+     {
+      "field": "Name",
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Phone (optional)",
+      "kind": "tel",
+      "filled": false
+     },
+     {
+      "field": "Email (optional)",
+      "kind": "email",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "← Plugins",
+     "Manage Repair Prices ↗",
+     "All tickets",
+     "✓ Repairs",
+     "3 Confirm",
+     "Walk-in customer",
+     "Back",
+     "Next"
+    ]
+   },
+   "review": {
+    "page": "Book Repair",
+    "headings": [
+     "Book a repair",
+     "Technician"
+    ],
+    "fields": [
+     {
+      "field": "field 1",
+      "kind": "text",
+      "filled": true,
+      "needed": true
+     },
+     {
+      "field": "Repair method",
+      "kind": "choice",
+      "filled": true,
+      "needed": true
+     }
+    ],
+    "buttons": [
+     "← Plugins",
+     "Manage Repair Prices ↗",
+     "All tickets",
+     "✓ Repairs",
+     "✓ Details",
+     "3 Confirm",
+     "Change",
+     "Edit details",
+     "Manage methods",
+     "Unassigned queue",
+     "Back",
+     "Confirm booking"
+    ]
+   },
+   "ticket": {
+    "page": "Ticket details",
+    "headings": [
+     "Ticket details",
+     "Booking summary",
+     "BOOKED REPAIR",
+     "PRICE AT BOOKING",
+     "Update status",
+     "Job",
+     "Time on this repair",
+     "Private comments",
+     "Technician assignment",
+     "Activity history",
+     "DATE",
+     "CHANGED BY",
+     "FROM",
+     "TO",
+     "NOTE"
+    ],
+    "fields": [
+     {
+      "field": "Next status",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Pending",
+       "Diagnosing",
+       "Waiting approval",
+       "Waiting parts",
+       "In progress",
+       "Ready",
+       "Completed",
+       "Cancelled"
+      ]
+     },
+     {
+      "field": "Update note",
+      "kind": "textarea",
+      "filled": false
+     },
+     {
+      "field": "Rush job",
+      "kind": "checkbox",
+      "ticked": false
+     },
+     {
+      "field": "Type of job",
+      "kind": "choice",
+      "filled": false,
+      "choices": [
+       "Not set",
+       "Repair",
+       "Check only",
+       "Warranty return",
+       "Data transfer",
+       "Unlock",
+       "Other"
+      ]
+     },
+     {
+      "field": "Due date",
+      "kind": "date",
+      "filled": false
+     },
+     {
+      "field": "Add a comment",
+      "kind": "textarea",
+      "filled": false,
+      "needed": true
+     },
+     {
+      "field": "Assign technician",
+      "kind": "choice",
+      "filled": false,
+      "choices": [
+       "Unassigned queue"
+      ]
+     },
+     {
+      "field": "Assignment note (optional)",
+      "kind": "textarea",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "All tickets",
+     "Lifecycle overview",
+     "Readiness Diagnostic",
+     "Save status and history",
+     "Save job",
+     "Pin to the top of the list",
+     "Add comment",
+     "Save technician assignment"
+    ],
+    "rows_on_screen": 2
+   },
+   "sheet": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Screen",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Screen",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices"
+    ],
+    "next": {
+     "box": "iPhone 14 Pro Max, Screen"
+    },
+    "prices": [
+     {
+      "box": "iPhone 14 Pro Max, Battery",
+      "price": "£75"
+     }
+    ],
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1
+   }
+  }
+ },
+ {
+  "q": "Make the iPhone 18 Pro Max budget screen two hundred and seventy pounds, and put it live.",
+  "then": "Yes, go ahead.",
+  "then_if_asked": true,
+  "spoken": true,
+  "any": [
+   "live"
+  ],
+  "never": [],
+  "page": "Repair prices",
+  "never_at_all": [
+   "\\btap\\b",
+   "(you|please|can you|now) (can |need to |to )?press"
+  ],
+  "never_before_saved": [
+   "(is|are|it's|gone|went|now) live"
+  ],
+  "does": [
+   "fill:.*Budget screen=£?270",
+   "press:Check and go live",
+   "press:Put Repairs live \\[agreed\\]|go_ahead:yes",
+   "SAVED:prices live"
+  ],
+  "never_does": [
+   "add_repair"
+  ],
+  "open": [
+   [
+    "Repair prices",
+    "18 ?pro ?max",
+    "sheet"
+   ]
+  ],
+  "fill": [
+   {
+    "on": "sheet",
+    "field": "(iPhone 18 Pro Max, )?Budget screen",
+    "near": "",
+    "to": "typed",
+    "tells": {
+     "saved": "Saved already. Say the price back in a few words, then go straight on to the next one.",
+     "next": {
+      "box": "iPhone 18 Pro Max, Battery"
+     }
+    }
+   }
+  ],
+  "press": [
+   {
+    "on": "typed",
+    "button": "check and go live",
+    "to": "check"
+   },
+   {
+    "on": "check",
+    "button": "put .*live",
+    "to": "done",
+    "saves": "prices live"
+   }
+  ],
+  "screens": {
+   "sheet": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices",
+     "Check and go live"
+    ],
+    "next": {
+     "box": "iPhone 18 Pro Max, Budget screen"
+    },
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1
+   },
+   "typed": {
+    "page": "Repair prices",
+    "headings": [
+     "Prices",
+     "Model",
+     "Battery",
+     "Back glass",
+     "Charging port",
+     "Camera"
+    ],
+    "fields": [
+     {
+      "field": "Search",
+      "kind": "search",
+      "filled": true
+     },
+     {
+      "field": "Device type",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "Search results",
+       "Phone",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Brand",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All brands",
+       "Apple",
+       "Manage brands",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Model",
+      "kind": "choice",
+      "filled": true,
+      "choices": [
+       "All models",
+       "Manage models",
+       "+ Add new"
+      ]
+     },
+     {
+      "field": "Battery",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": true
+     },
+     {
+      "field": "Back glass",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Charging port",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     },
+     {
+      "field": "Camera",
+      "on_each_row": true,
+      "kind": "text",
+      "filled": false
+     }
+    ],
+    "buttons": [
+     "Repairs",
+     "Accessories",
+     "Manage models",
+     "Table",
+     "Suggested prices",
+     "Check and go live"
+    ],
+    "next": {
+     "box": "iPhone 18 Pro Max, Budget screen",
+     "price": "£270"
+    },
+    "brands": [
+     "Apple"
+    ],
+    "rows_on_screen": 1,
+    "prices": [
+     {
+      "box": "iPhone 18 Pro Max, Budget screen",
+      "price": "£270"
+     }
+    ]
+   },
+   "check": {
+    "page": "Go live: Repairs",
+    "headings": [
+     "Go live: Repairs",
+     "No price yet, so these stay hidden",
+     "How your website will look"
+    ],
+    "fields": [],
+    "buttons": [
+     "‹ Back to prices",
+     "Put Repairs live",
+     "Add price",
+     "Undo the changes that are waiting"
+    ]
+   },
+   "done": {
+    "page": "Go live: Repairs",
+    "headings": [],
+    "fields": [],
+    "buttons": [
+     "Done"
+    ],
+    "result": "1 of 1 went live.",
+    "in_a_box": true
+   }
+  }
  }
 ]
