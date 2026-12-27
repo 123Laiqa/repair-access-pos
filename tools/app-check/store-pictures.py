@@ -38,8 +38,10 @@ def code():
     k = base64.b32decode(SECRET); h = hmac.new(k, struct.pack('>Q', int(time.time()) // 30), hashlib.sha1).digest(); o = h[19] & 15
     return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 10**6)
 def picture(name):
-    d = os.environ.get('PICTURES', '/tmp/pictures'); os.makedirs(d, exist_ok=True); time.sleep(3)
-    open(os.path.join(d, name + '.png'), 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout); print('picture', name, flush=True)
+    # In pieces, because one very long line in a log may be cut.
+    time.sleep(3); x = base64.b64encode(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout).decode()
+    for i in range(0, len(x), 16000): print('PIECE', name, i // 16000, x[i:i + 16000])
+    print('picture', name, flush=True)
 def open_address():
     # A tap while the opening picture is still fading away is lost, so look whether it worked.
     for i in range(4):
@@ -61,12 +63,16 @@ D = '/system/etc/security/cacerts'
 print(adb('shell', f'mkdir -p /data/local/tmp/c && cp {D}/* /data/local/tmp/c/ && mount -t tmpfs tmpfs {D} && mv /data/local/tmp/c/* {D}/ && mv /data/local/tmp/{h}.0 {D}/ && chown root:root {D}/* && chmod 644 {D}/* && chcon u:object_r:system_file:s0 {D}/* && ls {D} | wc -l'))
 
 
-# 9 by 16, the shape the store asks for, and a tidy bar at the top: a fixed time, full battery, no alerts.
-adb('shell', 'wm', 'size', '1080x1920'); adb('shell', 'wm', 'density', '400'); adb('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1'); time.sleep(3)
+# A tidy bar at the top: a fixed time, full battery, no alerts.
+adb('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1'); time.sleep(3)
 for x in ['enter', 'clock -e hhmm 0941', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4 -e fully true', 'network -e mobile hide', 'notifications -e visible false']:
     adb('shell', 'am broadcast -a com.android.systemui.demo -e command ' + x)
-sign_in('owner@shop.example.test')
-ok('home', find('Hello, Alex') is not None and find('Book a repair', 30) is not None); tap('Sales today', wait=5); picture('1-home')
+sign_in('owner@shop.example.test'); ok('signed in', find('Hello, Alex') is not None)
+if bad: picture('0-stopped'); sys.exit(1)
+# The shape only changes now: the sign-in needs the taller screen while the keyboard is open.
+adb('shell', 'wm', 'size', '1080x1920'); time.sleep(4)
+if find('Hello, Alex', 15) is None: adb('shell', 'am', 'start', '-n', PKG + '/.MainActivity')
+ok('home', find('Hello, Alex', 60) is not None and find('Book a repair', 30) is not None); tap('Sales today', wait=5); picture('1-home')
 ok('repairs', tap('^ ?Repairs *(Repairs)?$', wait=10, last=True) and find('iPhone 15', 30) is not None); picture('2-repairs')
 ok('one repair', tap('iPhone 15', wait=10) and find('Cracked screen', 20) is not None); picture('3-repair'); adb('shell', 'input', 'keyevent', '4'); time.sleep(2)
 ok('stock', tap('^ ?Stock *(Stock)?$', wait=10, last=True)); time.sleep(2); fill(0, 'iPhone'); find('Clear case', 15); picture('4-stock')

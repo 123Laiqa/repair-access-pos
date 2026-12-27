@@ -274,14 +274,7 @@ jobs:
           SIGN_IN_POS: https://10.0.2.2:8443
           SIGN_IN_CA: ${{ runner.temp }}/practice/ca.pem
           SIGN_IN_SCRIPT: store-pictures.py
-          PICTURES: ${{ runner.temp }}/pictures
         run: bash tools/app-check/opens.sh play/*.aab 33 "Sign in"
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: store-pictures
-          path: ${{ runner.temp }}/pictures/*.png
-          retention-days: 7
 
   send:
     needs: [android, opens, signs-in]
