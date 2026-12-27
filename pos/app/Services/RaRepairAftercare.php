@@ -282,7 +282,8 @@ class RaRepairAftercare
             if ($why) { $skip($why); $counts['skipped']++; continue; }
             $first = trim(explode(' ', trim($customer->name))[0] ?? '') ?: 'there';
             $device = trim($repair->device_brand.' '.$repair->device_model) ?: 'device';
-            if ($q->channel === 'sms') {
+            $own = ShopJobs\ShopJobs::allows((int) $shop->id, 'reviews') ? ShopJobs\ShopJobs::ownAddress((int) $shop->id) : null; // a shop trying it out never writes to a customer
+            if ($q->channel === 'sms' && $own === null) {
                 $pref = Schema::hasTable('ra_sms_preferences') ? DB::table('ra_sms_preferences')->where('ra_repair_id', $repair->id)->where('enabled', true)->first() : null;
                 $to = RaSms::e164($customer->phone);
                 if (!RaSms::available() || !$pref || !$to || $pref->phone_e164 !== $to) { $skip('no_sms_consent'); $counts['skipped']++; continue; }
@@ -294,18 +295,20 @@ class RaRepairAftercare
                 $counts['sent']++;
                 continue;
             }
-            if (!$customer->email || !filter_var($customer->email, FILTER_VALIDATE_EMAIL)) { $skip('no_email'); $counts['skipped']++; continue; }
+            $to = $own ?? (string) $customer->email;
+            if (!filter_var($to, FILTER_VALIDATE_EMAIL)) { $skip('no_email'); $counts['skipped']++; continue; }
             $text = "Hi {$first},\n\nThanks for choosing {$shop->name} for your {$device} repair. If you were happy with it, would you leave us a quick Google review? It takes a minute and helps other people find us.\n\n{$url}\n\nThank you,\n{$shop->name}\n\nYou can stop review requests from us here: ".self::optOutUrl((int) $customer->id);
             $subject = "How was your repair at {$shop->name}?";
             // Shops with the Repair Agent job use their own email template. The links always go underneath.
             if (ShopJobs\ShopJobs::allows((int) $shop->id, 'reviews')) {
-                $own = ShopJobs\ShopJobs::letter((int) $shop->id, 'reviews', $repair, $customer); $subject = $own['subject'];
-                $text = $own['text']."\n\nLeave a review: {$url}\n\nStop review requests from us: ".self::optOutUrl((int) $customer->id);
+                $words = ShopJobs\ShopJobs::letter((int) $shop->id, 'reviews', $repair, $customer); $subject = $words['subject'];
+                $text = $words['text']."\n\nLeave a review: {$url}\n\nStop review requests from us: ".self::optOutUrl((int) $customer->id);
             }
+            if ($own !== null) { $subject = 'Test: '.$subject; $text = ShopJobs\ShopJobs::TRYING."\n\n".$text; }
             try {
-                $bcc = self::trustpilotOn() ? ($settings->trustpilot_bcc ?? null) : null;
-                Mail::raw($text, function ($m) use ($customer, $shop, $bcc, $repair, $subject) {
-                    $m->to($customer->email)->subject($subject)->from((string) config('mail.from.address'), $shop->name);
+                $bcc = $own === null && self::trustpilotOn() ? ($settings->trustpilot_bcc ?? null) : null;
+                Mail::raw($text, function ($m) use ($to, $shop, $bcc, $repair, $subject) {
+                    $m->to($to)->subject($subject)->from((string) config('mail.from.address'), $shop->name);
                     // Trustpilot reads the customer and the reference from the copy and sends its own invitation.
                     if ($bcc) { $m->bcc($bcc); $m->getHeaders()->addTextHeader('X-Ra-Reference', 'RA-R'.$repair->id); }
                 });

@@ -209,4 +209,24 @@ class RaShopJobsTest extends TestCase
         $say = 'A lovely busy day.'; $this->assertSame($say, JobWords::summary($shop, ['Sales: £80.00'])); $say = 'You took £81 today.'; $this->assertNull(JobWords::summary($shop, ['Sales: £80.00']));
         $say = 'Hi {{customer_name}}, about {{device}}. {{signature}}'; $this->actingAs($this->a)->post('/pos/shop-jobs/words/late')->assertRedirect(); $this->get('/pos/shop-jobs')->assertSee($say, false); $this->assertDatabaseCount('ra_email_templates', 0);
     }
+
+    public function test_a_shop_that_is_trying_them_out_never_writes_to_a_customer(): void
+    {
+        $this->assertSame('24', (require config_path('ra_shop_jobs.php'))['own_address_shops']);
+        config(['ra_shop_jobs.own_address_shops' => (string) $this->a->ra_shop_id]);
+        $this->on($this->a, 'collect', ['days' => [1]]); $this->on($this->a, 'late'); $this->on($this->a, 'stock', ['level' => 2]); $this->on($this->a, 'reviews', ['link' => 'https://www.google.com/maps', 'hours' => 0]);
+        $this->on($this->b, 'collect', ['days' => [1]]);
+        foreach ([$this->a, $this->b] as $o) $this->move($this->repair($o), 'ready');
+        $this->move($this->repair($this->a, [], null), 'collected'); $this->repair($this->a, ['due_date' => '2027-01-18']);
+        $p = DB::table('ra_products')->insertGetId(['ra_shop_id' => $this->a->ra_shop_id, 'name' => 'Case', 'sku' => 'C1', 'is_active' => 1, 'price_pence' => 100, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_stocks')->insert(['ra_shop_id' => $this->a->ra_shop_id, 'ra_product_id' => $p, 'ra_branch_id' => DB::table('ra_branches')->where('ra_shop_id', $this->a->ra_shop_id)->value('id'), 'quantity' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        Carbon::setTestNow(now()->addDay()->addMinute()); $this->artisan('ra:shop-jobs')->assertSuccessful();
+        $this->actingAs($this->a)->get('/pos/shop-jobs/late')->assertOk()->assertSee('Message to a@example.test')->assertSee('never to a customer')->assertDontSee('sam@example.test');
+        $this->post('/pos/shop-jobs/late/'.DB::table('ra_shop_job_runs')->where('job', 'late')->value('id'), ['do' => 'send', 'text' => 'Sorry it is late.'])->assertRedirect();
+        $mine = $this->to('a@example.test'); $this->assertCount(4, $mine); $this->assertCount(3, $mine->filter(fn ($m) => str_starts_with($m->getSubject(), 'Test: ')));
+        $this->assertCount(1, $this->to('sam@example.test')); $this->assertCount(5, $this->mails()); // the other shop's customer only
+        $this->actingAs($this->b)->get('/pos/shop-jobs')->assertOk()->assertDontSee('never to a customer');
+        // No address of its own: nothing goes out at all.
+        DB::table('ra_shops')->where('id', $this->a->ra_shop_id)->update(['contact_email' => 'none']); $this->move($this->repair($this->a), 'collected'); $this->artisan('ra:shop-jobs'); $this->assertCount(5, $this->mails());
+    }
 }

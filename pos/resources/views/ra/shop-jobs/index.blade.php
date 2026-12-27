@@ -5,6 +5,7 @@
 @include('ra.shop-jobs._style')
 <div class="sj">
 <div><h1>Repair Agent jobs</h1><p>Five jobs your POS does for you. Each one is off until you switch it on.</p></div>
+@if(($own = \App\Services\ShopJobs\ShopJobs::ownAddress((int) auth()->user()->ra_shop_id)) !== null)<div class="notice" role="note">You are trying these out. Every message goes to {{ $own ?: 'nobody, because this shop has no email address' }}, never to a customer.</div>@endif
 @foreach($jobs as $k => $j)
 <section class="card" id="{{ $k }}">
 <form method="POST" action="{{ route('ra.shop_jobs.save', $k) }}" id="f-{{ $k }}" style="display:grid;gap:14px">@csrf

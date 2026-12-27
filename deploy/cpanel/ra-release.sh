@@ -605,6 +605,11 @@ testshopcheck|testshopon|testshopoff)
   "$PHP" "$ROOT/deploy/cpanel/test-shop-switches.php" "$L" $OPT 2>&1 | tail -20
   ;;
 
+shopjobscheck|shopjobson|shopjobsoff)
+  # The five set jobs for the one test shop, which the script itself names. shopjobscheck saves nothing.
+  "$PHP" "$ROOT/deploy/cpanel/shop-jobs.php" "$L" "$(case "$ACTION" in shopjobson) echo apply;; shopjobsoff) echo undo;; esac)" 2>&1 | tail -45
+  ;;
+
 capacitycheck)
   # Read-only: sizes and limits for our own two domains, before any move.
   "$PHP" "$ROOT/deploy/cpanel/capacity-check.php" "$L" 2>&1 | tail -30
