@@ -7,12 +7,16 @@ use Illuminate\Support\Facades\Route;
 // Desktop POS devices (Q-DSK-2/3). Both groups answer 404 unless RA_DESKTOP_DEVICES_ENABLED is on.
 Route::middleware(['auth', 'throttle:60,1'])->prefix('pos/devices')->name('ra.devices.')->group(function () {
     Route::get('/', [C::class, 'index'])->name('index');
+    Route::get('/windows-app', [C::class, 'windows'])->middleware('throttle:10,1,ra-windows-app')->name('windows');
     Route::post('/approve', [C::class, 'approve'])->middleware('throttle:10,1')->name('approve');
     Route::post('/settings', [C::class, 'settings'])->name('settings');
     Route::post('/{id}/revoke', [C::class, 'revoke'])->whereNumber('id')->name('revoke');
     Route::post('/outbox/{id}/review', [C::class, 'review'])->whereNumber('id')->name('review');
     Route::post('/pins/{user}/clear', [\App\Http\Controllers\RaTillPinController::class, 'clear'])->whereNumber('user')->name('pin_clear');
 });
+
+// The file behind that link: no sign-in on this address, the signature lasts ten minutes.
+Route::get('/pos/devices/windows-app/file', [C::class, 'windowsFile'])->middleware(['signed:relative', 'throttle:20,1'])->name('ra.devices.windows_file');
 
 // Q-DSK-4: every member of staff sets their own offline till PIN while online.
 Route::middleware(['auth', 'throttle:20,1'])->group(function () {

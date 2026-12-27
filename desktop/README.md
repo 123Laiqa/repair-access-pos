@@ -1,7 +1,7 @@
 # Repair Access Till (desktop): internal test build
 
-**Unsigned. For internal testing only. Not for public distribution.**
-No code-signing certificate has been bought (Q-DSK-1), and nothing has been published.
+**Unsigned. An early version.** No code-signing certificate has been bought (Q-DSK-1).
+Since 27 Dec 2026 shop owners and managers can download the Windows installer from **POS › Desktop tills**, where the Windows warning is explained. The Mac build is still for internal testing only.
 
 ## What it does
 - **Online:** shows the POS web app. Staff sign in as usual.

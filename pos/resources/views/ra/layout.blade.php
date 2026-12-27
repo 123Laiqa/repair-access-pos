@@ -266,6 +266,7 @@
                                 <li data-os="{{ $b['os'] }}">
                                     <span>{{ $b['label'] }}</span>
                                     @if($b['available'])<a class="btn small" href="{{ route('ra.desktop.download', $b['os']) }}">Download {{ $b['version'] }}</a>
+                                    @elseif($b['os'] === 'windows' && in_array(auth()->user()->ra_role, ['owner','manager'], true) && auth()->user()->ra_shop_id && \App\Support\RaWindowsTill::build())<a class="btn small" href="{{ route('ra.devices.index') }}#windows-app">Early version</a>
                                     @else<span class="ra-desktop-soon">Coming soon</span>@endif
                                 </li>
                                 @endforeach

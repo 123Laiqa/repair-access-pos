@@ -649,6 +649,12 @@ shutdowncheck)
   "$PHP" "$ROOT/deploy/cpanel/shutdown-check.php" "$L" 2>&1 | tail -60
   ;;
 
+windowsapp|windowsapplink|windowsappoff)
+  # Puts the checked Windows till app on offer (or prints a ten-minute test link, or takes it off). Never touches shop data.
+  W=put; [ "$ACTION" = windowsapplink ] && W=link; [ "$ACTION" = windowsappoff ] && W=off
+  "$PHP" "$ROOT/deploy/cpanel/windows-app.php" "$L" /home/phonelabs/ra-release-control $W 2>&1 | tail -60
+  ;;
+
 chatsnow)
   # Writes Eva's kept chats and the public website links now, instead of waiting for the next scheduled run.
   (cd "$L" && "$PHP" artisan ra:eva-folders --no-ansi && "$PHP" artisan ra:sales-site --no-ansi) 2>&1 | tail -40

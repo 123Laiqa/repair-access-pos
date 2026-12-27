@@ -1888,3 +1888,13 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - `bridgecheck` read all 47 registered shop site addresses: none has the old `ra-bridge.php` line. They use the newer package, whose `.htaccess` passes every path except its own assets, certificate checks and `cgi-bin` to the POS.
 - On 8 connected test websites `/shop-paid.php` reached the POS return page (GET allowed) and a made-up path gave 404. Three more could not be opened from here; the rest are not connected. No real payment was made and the "paid" wording was not seen live.
 - No file was changed. `bridgepaid` stays for an old-style site only.
+
+## 27 Dec 2026: Windows app download on Desktop tills, every shop (owner's yes, 27 Dec 05:00 UTC)
+
+- `config/ra_desktop_till.php` names the one checked installer (version, size, SHA-256). The file is not in git; it sits in `storage/app/private/desktop` and is offered only while it is there at that size, and only with `RA_DESKTOP_DEVICES_ENABLED` on.
+- Owners and managers only. The button records the download and gives a signed link that lasts ten minutes on the main POS address, because a shop's own address passes pages on and holds the whole file in memory.
+- The page says early version, no certificate, the Windows warning, that some Windows 11 PCs block it completely, and not to switch Windows security off. It shows the main POS address to type: shop addresses do not carry the till connection.
+- Installer built from `desktop/` here; its code compared equal with the repository. App builds now also installs, opens and removes the app on a Windows computer: passed on Windows Server 2025 (run 52061679151, GitHub's own build of the same code).
+- Tests: `RaWindowsTillTest`. Browser: page, copy button and whole download checked by SHA-256 at 390 and 1280 px.
+- Not tried: Windows 10 or 11 home computers, the warning screens themselves, or a full till approval by a real shop.
+- Rollback: action `windowsappoff`, or revert the merge.
