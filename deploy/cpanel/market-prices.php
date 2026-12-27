@@ -58,10 +58,12 @@ $same = function (string $b, string $model) use ($maker): ?string {
     if ($k === 'xiaomi' && $m === 'redminote145g') $m = 'redminote14';
     return $m === '' ? null : $k."\0".$m;
 };
+// "Redmi 12" and "Xiaomi 12" are different phones, so a Redmi or POCO name keeps that word.
+$spell = fn (string $b, string $model) => $maker($b)."\0".(preg_match('/^(redmi|poco)\b/i', $b, $x) ? Spelling::key('Xiaomi', $x[1].' '.Sheet::modelKey($b, $model)) : Spelling::key($b, $model));
 $live = $loose = $mine = [];
 $learn = function (string $b, string $model, bool $shop) use (&$live, &$loose, &$mine, $maker, $same) {
     $to = [mb_strtolower($b), Sheet::modelKey($b, $model)];
-    $live[$maker($b)."\0".Spelling::key($b, $model)][implode("\0", $to)] = $to;
+    $live[$spell($b, $model)][implode("\0", $to)] = $to;
     if ($k = $same($b, $model)) $loose[$k][implode("\0", $to)] = $to;
     if ($shop) $mine[implode("\0", $to)] = true;
 };
@@ -81,7 +83,7 @@ $put = []; $miss = []; $from = []; $also = []; $clash = [];
 foreach ($list as $i => $r) {
     $b = Sheet::brand($r['brand'], $r['model']); $name = $r['brand'].'|'.$r['model'];
     $own = [mb_strtolower($b), Sheet::modelKey($b, $r['model'])];
-    $hits = $live[$maker($b)."\0".Spelling::key($b, $r['model'])] ?? [];
+    $hits = $live[$spell($b, $r['model'])] ?? [];
     // Two names on the list for one such model: which line is right can't be told, so only the closer match counts for those.
     if (($k = $same($b, $r['model'])) && count($written[$k]) === 1) $hits += $loose[$k] ?? [];
     // A model with its own line on the list never takes another line's price.
@@ -142,6 +144,11 @@ foreach ($list as $i => $r) if (!isset($seen[$i]) && !isset($miss[$r['brand'].' 
 arsort($rest);
 echo 'model matched, but no shop has that repair as its own row: '.array_sum($rest)."\n  ".implode('; ', array_map(fn ($k, $n) => "$k ($n)", array_keys($rest), $rest))."\n";
 if (!$apply) {
+    // Names that differ only by 5G. They may be other phones with other parts, so they are shown here and never matched.
+    $near = [];
+    foreach ($list as $r) if (isset($miss[$n = $r['brand'].' '.$r['model']]) && ($k = $same(Sheet::brand($r['brand'], $r['model']), $r['model'])))
+        foreach ([$k.'5g', preg_replace('/5g$/', '', $k)] as $k2) if ($k2 !== $k && ($x = array_intersect_key($loose[$k2] ?? [], $mine))) $near[$n] = implode(' + ', array_column($x, 1));
+    echo 'not matched, but a shop has the name with or without 5G ('.count($near).'): '.implode('; ', array_map(fn ($k, $v) => "$k ~ $v", array_keys($near), $near))."\n";
     $names = [];
     foreach (SHOPS as $shop) foreach (Sheet::rows($shop, $models[$shop]) as $id => $rows) foreach ($rows as $x) { $n = &$names[$x['repair'].' ['.($x['kind'] ?? '-').']']; $n[0] = ($n[0] ?? 0) + 1; unset($n); }
     arsort($names);
