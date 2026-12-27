@@ -59,6 +59,8 @@ final class FakeCpanel implements RaHostingDriver, RaCpanelProvisioner
         $this->added[] = $label.'.'.$rootDomain;
     }
     public function ensureDir(string $user, string $dir): void { $this->files[$this->abs($user, $dir)] ??= []; }
+    public array $private = [];
+    public function privateDir(string $user, string $dir): void { $this->private[$this->abs($user, $dir)] = true; }
     public function listFiles(string $user, string $dir): ?array
     {
         $abs = $this->abs($user, $dir);

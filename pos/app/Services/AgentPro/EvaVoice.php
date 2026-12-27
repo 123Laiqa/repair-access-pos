@@ -119,7 +119,7 @@ final class EvaVoice
             self::finish($u, $call, null, false);
             self::noPass($status);
         }
-        return ['pages' => self::pages($u), 'hands' => EvaHands::on($u) ? EvaHands::browser() : null, 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open, 'hello' => EvaHands::on($u) && EvaReminders::on($u) ? EvaReminders::hello($u) : null,
+        return ['keep' => EvaChats::open($u, $call, $open), 'pages' => self::pages($u), 'hands' => EvaHands::on($u) ? EvaHands::browser() : null, 'call' => $call, 'model' => "models/$model", 'seconds' => $seconds, 'open' => $open, 'hello' => EvaHands::on($u) && EvaReminders::on($u) ? EvaReminders::hello($u) : null,
             'url' => self::URL.rawurlencode($pass)];
     }
 

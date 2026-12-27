@@ -1859,3 +1859,12 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Someone who may not close gets a plain reason (still a 403), not a bare error.
 - The link at the foot of the public sales pages and on the sign-in page appears only when `RA_SHUTDOWN_SHOPS=all`; the hourly `ra:sales-site` adds or removes it. The switch stays on the test shop only.
 - Rollback: revert the merge; `ra:sales-site` before reverting if the links are showing.
+
+## 27 Dec 2026: a shop's chats with Eva kept in its own hosting
+
+- For shops in `RA_EVA_KEEP_CHATS_SHOPS` (off by default), calls as text and typed chats go to `repair-agent-eva/<shop>/chats/<month>/`, every ten minutes, outside every website folder. The folder is set so only the hosting account can open it.
+- Words of a call wait in `ra_eva_words` only until the file is written and read back; they stay if the hosting fails. Typed chats also stay in the POS, where people read them.
+- Card numbers, passwords and codes are left out. Answers Eva looked up on the web are replaced by a short note, because Google's terms limit keeping them.
+- The chat and "What Eva remembers" say what is kept. A person can only add words to their own call. No automatic deletion yet: the owner chooses how long.
+- Tested on SQLite and MariaDB, and with a pretend call in the browser at phone and computer size, including a failed first try.
+- Rollback: `RA_EVA_KEEP_CHATS_SHOPS=0`; files stay.

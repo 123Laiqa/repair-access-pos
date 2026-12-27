@@ -25,6 +25,9 @@ interface RaCpanelProvisioner
     /** Creates $dir (relative to home) and its parents when missing. */
     public function ensureDir(string $user, string $dir): void;
 
+    /** Lets only the account itself open $dir (relative to home). For folders this application made. */
+    public function privateDir(string $user, string $dir): void;
+
     /** Names in $dir (relative to home), or null when the folder does not exist. */
     public function listFiles(string $user, string $dir): ?array;
 

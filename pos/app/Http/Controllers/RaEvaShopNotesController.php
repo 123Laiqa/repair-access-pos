@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\AgentPro\EvaShopNotes;
+use App\Services\AgentPro\{EvaChats, EvaShopNotes};
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -18,7 +18,7 @@ class RaEvaShopNotesController extends Controller
     public function index(Request $r)
     {
         $shop = (int) $this->person($r)->ra_shop_id;
-        return response()->view('ra.eva.notes', ['notes' => EvaShopNotes::all($shop), 'folder' => EvaShopNotes::folder($shop)])->header('Cache-Control', 'no-store, private');
+        return response()->view('ra.eva.notes', ['notes' => EvaShopNotes::all($shop), 'folder' => EvaShopNotes::folder($shop), 'chats' => EvaChats::on($shop) ? EvaChats::state($shop) : null])->header('Cache-Control', 'no-store, private');
     }
 
     public function change(Request $r)

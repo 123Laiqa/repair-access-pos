@@ -1,5 +1,5 @@
 /* Voice for the Repair Agent chat: a live call or push to talk with Google, from the browser. The server gives a one-use pass,
-   counts the minutes per person and shop, and lists the pages Eva may offer. Words are shown, never saved. */
+   counts the minutes per person and shop, and lists the pages Eva may offer. Words are shown, and saved only in a shop that keeps its chats. */
 (() => {
 const WORKLET = `registerProcessor('eva-mic', class extends AudioWorkletProcessor {
  constructor(){super();this.step=sampleRate/16000;this.at=0;this.sum=0;this.n=0;this.out=new Int16Array(1600);this.i=0}
@@ -32,6 +32,15 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
     const t = ' ' + plain(r.told) + ' '; if (r.hands || r.offered || !(/button on your screen/.test(t) || /[\u0590-\u0dff]/.test(r.told))) return; // the second: Urdu, Hindi, Punjabi, Arabic and the like
     const name = Object.keys(r.pages || {}).filter(k => t.includes(' ' + plain(k) + ' ')).sort((a, b) => b.length - a.length)[0]; if (name) offer(r, {page: name});
   }
+  // Only where the server says so (r.keep): the words, a line at a time, for the shop's own folder. Sent again if the first try fails.
+  function note(r, who, t) { if (!r.keep || !t) return; if (r.line && r.line.who !== who) cut(r); r.line = r.line || {who, text: ''}; r.line.text += t; }
+  function cut(r) { const l = r.line; r.line = null; if (l && l.text.trim()) r.said.push({n: r.n++, who: l.who, text: l.web ? 'Looked this up on the web.' : l.text.trim().slice(0, 4000)}); } // Google's web answers are not ours to keep
+  async function flush(r, last) {
+    if (!r.said.length || (r.sending && !last)) return; const lines = r.said.slice(0, 40); r.sending = true; let ok = false;
+    try { const a = await post(r.keep, {call: r.call, lines}, last); ok = a.ok || a.status === 404 || a.status === 422; } catch (e) {}
+    r.sending = false; if (ok) r.said = r.said.filter(l => !lines.includes(l));
+    if (r.over && r.said.length && (ok || r.again++ < 2)) setTimeout(() => flush(r, true), ok ? 0 : 3000);
+  }
   function play(r, data) {
     const raw = atob(data), n = raw.length >> 1; if (!n) return;
     const buf = r.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
@@ -44,6 +53,7 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
   async function stop(r, kind = '', why = '') {
     if (r.over) return; r.hands && r.hands.end(); if (r.held) r.talked += (performance.now() - r.held) / 1000; r.held = 0; r.over = true; if (run === r) run = null;
     clearInterval(r.clock); quiet(r); r.mic && r.mic.getTracks().forEach(t => t.stop()); r.node && (r.node.port.onmessage = null); r.ws && r.ws.readyState < 2 && r.ws.close(1000); r.ctx && r.ctx.close().catch(() => {});
+    cut(r); flush(r, true);
     on.ended({kind, why, mode: r.ptt ? 'ptt' : 'live'});
     if (r.call) try { const j = await (await post(END, {call: r.call, talked: r.ptt ? Math.ceil(r.talked) : null}, true)).json(); j.left && on.left(j.left); } catch (e) {}
   }
@@ -59,7 +69,7 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
     r.tail = setTimeout(() => { if (r.over || r.held !== from) return; r.talked += (performance.now() - from) / 1000; r.held = 0; r.busy = performance.now(); send(r, {activityEnd: {}}); if (!r.playing.size) on.state('Eva is thinking'); }, 250);
   }
   async function start(mode) {
-    const r = run = {ptt: mode === 'ptt', playing: new Set(), wait: [], next: 0, held: 0, talked: 0, told: '', busy: performance.now()}; on.state('Allow the microphone if asked');
+    const r = run = {ptt: mode === 'ptt', playing: new Set(), wait: [], next: 0, held: 0, talked: 0, told: '', said: [], n: 0, again: 0, busy: performance.now()}; on.state('Allow the microphone if asked');
     try {
       if (!navigator.mediaDevices || !window.AudioWorkletNode) throw {kind: 'say', say: "This browser can't make voice calls. Try the latest Chrome, Edge or Safari."};
       r.ctx = new (window.AudioContext || window.webkitAudioContext)(); r.ctx.resume();
@@ -75,7 +85,7 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
       if (r.ptt) speak(r); else on.state('Connecting');
       const res = await post(START, {mode}), j = await res.json().catch(() => ({}));
       if (!res.ok) throw res.status === 419 ? {kind: 'say', say: 'This page is out of date. Refresh it and try again.'} : {kind: res.status === 429 && !/Google|Too Many/i.test(j.message || '') ? 'used' : res.status === 403 ? 'off' : 'away'};
-      r.call = j.call; r.pages = j.pages; r.hands = j.hands && on.hands ? on.hands(j.hands, j.pages, t => tell(r, t)) : null; if (r.over) { post(END, {call: r.call, talked: r.ptt ? 0 : null}, true); return; }
+      r.call = j.call; r.keep = j.keep; r.pages = j.pages; r.hands = j.hands && on.hands ? on.hands(j.hands, j.pages, t => tell(r, t)) : null; if (r.over) { post(END, {call: r.call, talked: r.ptt ? 0 : null}, true); return; }
       const ws = r.ws = new WebSocket(j.url); ws.binaryType = 'arraybuffer'; // read at once, so words and sound stay in order
       ws.onopen = () => ws.send(JSON.stringify({setup: {model: j.model}}));
       ws.onmessage = ev => {
@@ -95,12 +105,13 @@ window.RaEva = ({start: START, end: END, press: PRESS, csrf, on}) => {
         if (m.toolCall) { r.offered = true; Promise.all((m.toolCall.functionCalls || []).map(async f => ({id: f.id, name: f.name, response: await use(r, f)}))).then(a => r.over || ws.readyState !== 1 || ws.send(JSON.stringify({toolResponse: {functionResponses: a}}))); }
         const c = m.serverContent; if (!c) return;
         if (c.interrupted) { quiet(r); r.answering = r.skip = false; if (!r.held) on.state(waiting(r)); }
-        if (c.inputTranscription) on.words('me', c.inputTranscription.text);
+        if (c.inputTranscription) { on.words('me', c.inputTranscription.text); note(r, 'me', c.inputTranscription.text); }
         // After a new press, the rest of the old answer is dropped.
-        if (!r.skip) { if (c.outputTranscription) { r.told += c.outputTranscription.text || ''; on.words('agent', c.outputTranscription.text); } ((c.modelTurn || {}).parts || []).forEach(p => p.inlineData && play(r, p.inlineData.data)); }
+        if (!r.skip) { if (c.outputTranscription) { r.told += c.outputTranscription.text || ''; on.words('agent', c.outputTranscription.text); note(r, 'eva', c.outputTranscription.text); } ((c.modelTurn || {}).parts || []).forEach(p => p.inlineData && play(r, p.inlineData.data)); }
+        if (c.groundingMetadata && r.line && r.line.who === 'eva') r.line.web = true;
         if (c.groundingMetadata && !r.skip && on.web) on.web(c.groundingMetadata);
         if (c.modelTurn) r.answering = true;
-        if (c.turnComplete) { promised(r); r.told = ''; r.offered = false; r.answering = r.skip = false; on.turn(); r.busy = performance.now(); if (r.ptt && !r.held && !r.playing.size) on.state(waiting(r)); }
+        if (c.turnComplete) { cut(r); flush(r); promised(r); r.told = ''; r.offered = false; r.answering = r.skip = false; on.turn(); r.busy = performance.now(); if (r.ptt && !r.held && !r.playing.size) on.state(waiting(r)); }
       };
       ws.onclose = e => { if (!r.over) stop(r, e.code === 1000 ? '' : 'away'); };
     } catch (e) { stop(r, e.kind || 'away', e.say); }

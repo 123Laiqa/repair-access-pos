@@ -120,7 +120,7 @@ class RaAppWebTest extends TestCase
         $this->flushHeaders();
         $this->get('/pos/agent')->assertOk();
         $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
-        $may = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.end', 'ra.agent.send', 'ra.agent.task', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout'];
+        $may = ['ra.eva.start', 'ra.eva.labels', 'ra.eva.words', 'ra.eva.end', 'ra.agent.send', 'ra.agent.task', 'ra.agent.view', 'ra.mfa.verify', 'ra.lock.on', 'ra.lock.open', 'ra.logout'];
         $before = DB::table('ra_audit_logs')->count(); $tried = 0;
         foreach (app('router')->getRoutes() as $route) {
             if (in_array('GET', $route->methods(), true) || !preg_match('#^(pos|account)(/|$)#', $route->uri()) || in_array($route->getName(), $may, true)) continue;
