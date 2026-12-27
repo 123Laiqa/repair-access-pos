@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 // POS Shutdown (RA_SHUTDOWN_SHOPS, off by default).
 Route::controller(RaShutdownController::class)->group(function () {
+    Route::get('/close-or-reopen', 'choose')->name('ra.close_or_reopen');
     Route::get('/reopen', 'reopenForm')->name('ra.reopen');
     Route::post('/reopen', 'reopen')->middleware('throttle:20,1,ra-reopen')->name('ra.reopen.submit');
     Route::middleware('auth')->group(function () {

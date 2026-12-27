@@ -334,6 +334,12 @@ class RaShutdownTest extends TestCase
         $this->get(route('ra.shutdown'))->assertRedirect();
         $this->post(route('ra.login.submit'), ['email' => $this->owner->email, 'password' => self::PW])->assertRedirect(route('ra.shutdown'));
         $this->guest()->get(route('login'))->assertDontSee('Reopen it');
+        // The way in from our website: both choices, then the normal sign-in; nothing where the button is off.
+        $this->get('/close-or-reopen')->assertOk()->assertSee('Shut down my POS')->assertSee(route('ra.shutdown'))->assertSee(route('ra.reopen'));
+        $this->actingAs($this->otherOwner)->get(route('ra.shutdown'))->assertForbidden()->assertSee('not switched on for your shop yet');
+        $this->actingAs($this->user('manager', $this->shop->id))->get(route('ra.shutdown'))->assertForbidden()->assertSee('Only the shop');
+        config(['ra_privacy_lock.shutdown_shops' => '0']);
+        $this->guest()->get('/close-or-reopen')->assertNotFound();
         config(['ra_privacy_lock.shutdown_shops' => 'all']);
         $this->get(route('login'))->assertSee('Reopen it');
     }

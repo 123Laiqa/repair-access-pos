@@ -1852,3 +1852,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - A Redmi never takes the Xiaomi of the same number. 5G names match only where the phone was sold only as 5G or the name says both.
 - Where a shop has several rows for one repair (three kinds of screen), only an exact name gets a suggestion, as before.
 - Rollback: `marketundo`.
+
+## 27 Dec 2026: Close or reopen my POS, from our website
+
+- `/close-or-reopen` on the POS address offers both. Close leads to the normal owner sign-in, then the existing Shut down page with every check unchanged. Reopen is unchanged.
+- Someone who may not close gets a plain reason (still a 403), not a bare error.
+- The link at the foot of the public sales pages and on the sign-in page appears only when `RA_SHUTDOWN_SHOPS=all`; the hourly `ra:sales-site` adds or removes it. The switch stays on the test shop only.
+- Rollback: revert the merge; `ra:sales-site` before reverting if the links are showing.

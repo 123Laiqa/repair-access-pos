@@ -54,6 +54,25 @@ final class RaSalesSiteTest extends TestCase
         $this->assertStringContainsString('Shop website: £799.50 one-off', $page('websites.html'));
     }
 
+    public function test_the_close_or_reopen_link_shows_only_once_shutdown_is_on_for_every_shop(): void
+    {
+        copy(base_path('../website/home-design-20261218/live/index.html'), "$this->dir/index.html");
+        $page = fn ($f) => file_get_contents("$this->dir/$f");
+        $before = [$page('index.html'), $page('pricing.html')];
+        config(['ra_portals.staff_host' => 'staff.example.test', 'ra_privacy_lock.shutdown_shops' => '24']);
+        RaSalesSite::sync();
+        $this->assertSame($before, [$page('index.html'), $page('pricing.html')]);
+        config(['ra_privacy_lock.shutdown_shops' => 'all']);
+        foreach ([1, 2] as $again) RaSalesSite::sync();
+        foreach (['index.html', 'pricing.html'] as $f) {
+            $this->assertSame(1, substr_count($page($f), 'href="https://staff.example.test/close-or-reopen">Close or reopen my POS</a>'), $f);
+            $this->assertGreaterThan(strrpos($page($f), '<footer'), strpos($page($f), 'close-or-reopen'));
+        }
+        config(['ra_privacy_lock.shutdown_shops' => '24']);
+        RaSalesSite::sync();
+        $this->assertSame($before, [$page('index.html'), $page('pricing.html')]);
+    }
+
     public function test_switched_off_or_a_redesigned_page_is_left_alone(): void
     {
         config(['ra_trial.sales_site_price' => false]);
