@@ -1954,3 +1954,9 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Server actions `shopjobscheck` (read only), `shopjobson`, `shopjobsoff`. The script names the one shop by number and name.
 - Tests: RaShopJobsTest and the aftercare tests, 19 OK.
 - Rollback: `shopjobsoff`, then `RA_SHOP_JOBS_SHOPS=0`.
+
+## 27 Dec 2026: one empty POS filled from the shop's own old website
+
+- Owner's yes for one shop: its models, repairs, prices, phone and email. Main website, settings, hours, other shops and stock not touched.
+- `deploy/cpanel/old-site-load.php` with `oldsitepreview`, `oldsiteload`, `oldsiteundo`. The list is private, on the server. It names the shop, adds only, links models to the Super Admin catalogue, and saves repairs the same way as Go live on the Prices page.
+- Tested on a throwaway database: preview saves nothing, a second load adds nothing, undo takes out only what was added.
