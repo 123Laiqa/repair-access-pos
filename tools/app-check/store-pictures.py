@@ -76,7 +76,7 @@ if find('Hello, Alex', 15) is None: adb('shell', 'am', 'start', '-n', PKG + '/.M
 ok('home', find('Hello, Alex', 60) is not None and find('Book a repair', 30) is not None); tap('Sales today', wait=5); picture('1-home')
 ok('repairs', tap('^ ?Repairs *(Repairs)?$', wait=10, last=True) and find('iPhone 15', 30) is not None); picture('2-repairs')
 ok('one repair', tap('iPhone 15', wait=10) and find('Cracked screen', 20) is not None); picture('3-repair')
-ok('stock', tap('^ ?Stock *(Stock)?$', wait=10, last=True)); time.sleep(2); fill(0, 'iPhone'); find('Clear case', 15); picture('4-stock')
+ok('stock', tap('^ ?Stock *(Stock)?$', wait=10, last=True)); time.sleep(2); fill(0, 'iPhone'); ok('stock search', tap('^ ?Search$', wait=10) and find('Clear case', 20) is not None); picture('4-stock')
 ok('buy and sell', tap('Buy and sell *(Buy and sell)?$', wait=10, last=True)); picture('5-buy-sell')
 tap('^ ?Home *(Home)?$', wait=10, last=True); find('Hello, Alex', 20); swipe(); ok('book a repair', tap('^ ?Book a repair', wait=20)); find('Customer|Device|Brand', 45); time.sleep(4); picture('6-book'); adb('shell', 'input', 'keyevent', '4')
 time.sleep(3); swipe(); ok('reports', tap('^ ?Reports', wait=20)); time.sleep(12); picture('7-reports'); adb('shell', 'input', 'keyevent', '4')
