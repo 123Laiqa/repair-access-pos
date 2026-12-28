@@ -1987,3 +1987,8 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - One additive migration: `2026_12_27_160000_create_ra_grow`.
 - Tests: `RaGrowTest`, `RaGrowWebsiteTest` on SQLite and MariaDB (tenant, role, off by default, nothing sent); browser at 1440 and 390 px, including a clip shared by one shop and used by another.
 - Rollback: set the six switches to 0, or revert the merge. The new tables can stay.
+
+### Old website load, result (28 Dec 2026)
+
+- 232 models (215 linked to the catalogue), 834 repairs, each with one price, phone and email. No price left out: none had two prices, and booking totals for five brands and types matched the listed price with no VAT added. 51 models have no repairs on the old website and were added without any.
+- `siteemptycheck` after the load: the test website is given the repairs. Other shops unchanged. Undo: `oldsiteundo`.
