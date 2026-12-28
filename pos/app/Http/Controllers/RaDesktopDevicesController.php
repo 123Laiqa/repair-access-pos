@@ -45,23 +45,23 @@ class RaDesktopDevicesController extends Controller
             ->orderByDesc('o.id')->limit(20)->get(['o.*', 'd.name as device_name']);
         $hours = $this->devices->offlineHours((int) $u->ra_shop_id);
         $pins = $this->devices->pinStatus((int) $u->ra_shop_id, $branchIds, $u->ra_role === 'owner');
-        return view('ra.desktop-devices.index', compact('branches', 'devices', 'review', 'recent', 'hours', 'pins') + ['windows' => \App\Support\RaWindowsTill::build()]);
+        return view('ra.desktop-devices.index', compact('branches', 'devices', 'review', 'recent', 'hours', 'pins') + ['windows' => \App\Support\RaWindowsTill::build((int) $u->ra_shop_id), 'helper' => \App\Services\Computers\Computers::on((int) $u->ra_shop_id)]);
     }
 
     /** The Windows app, for the owner or a manager. */
     public function windows(Request $r)
     {
         $u = $this->user($r);
-        if (!$b = \App\Support\RaWindowsTill::build()) return redirect()->route('ra.devices.index')->withErrors(['app' => 'The Windows app is not available just now.']);
+        if (!$b = \App\Support\RaWindowsTill::build((int) $u->ra_shop_id)) return redirect()->route('ra.devices.index')->withErrors(['app' => 'The Windows app is not available just now.']);
         DB::table('ra_audit_logs')->insert(['actor_id' => $u->id, 'ra_shop_id' => $u->ra_shop_id, 'action' => 'windows_app_downloaded', 'details' => json_encode(['version' => $b['version']]), 'created_at' => now(), 'updated_at' => now()]);
-        return redirect()->away(\App\Support\RaWindowsTill::link((int) $u->id));
+        return redirect()->away(\App\Support\RaWindowsTill::link((int) $u->id, (int) $u->ra_shop_id));
     }
 
     /** The file itself. The signed link is the key: only windows() above gives one out. */
-    public function windowsFile()
+    public function windowsFile(Request $r)
     {
-        abort_unless($b = \App\Support\RaWindowsTill::build(), 404);
-        return response()->download(\App\Support\RaWindowsTill::path(), $b['file'], ['Content-Type' => 'application/octet-stream', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        abort_unless($b = \App\Support\RaWindowsTill::build((int) $r->query('s')), 404);
+        return response()->download(\App\Support\RaWindowsTill::path($b), $b['file'], ['Content-Type' => 'application/octet-stream', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function approve(Request $r)

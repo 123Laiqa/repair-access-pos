@@ -2095,3 +2095,18 @@ Test shop only, behind `RA_PHONE_TRADE_SHOPS`.
 - "Ask about sales" still needs its questions in English, and Excel headings stay English so that files load.
 - Tests: `RaPhoneWordsTest` (3) and a browser crawl of 40 pages with Spanish on, at 1440 px, with three at 390 px.
 - Rollback: `RA_PHONE_TRADE_SHOPS=0`, or revert the PR. `down()` drops the table and column.
+
+## Desktop app, step 1: make the app ready (28 Dec 2026)
+
+Switch `RA_COMPUTER_SHOPS` (default 0). Test shop only. Both parts, Eva working on the computer and staff seeing or controlling the screen, are off and cannot be turned on: `config/ra_computer.php` marks them as not ready.
+
+- **Engine**: Electron 33.2.1 to 45.8.2, a supported version. Run-as-Node and debugger start options are switched off in the built app, and pages get only the permissions the POS uses.
+- **This computer** (`/pos/this-computer/{id}`, from Desktop tills or the app's Till menu): Eva's switch (not ready), websites, hours, longest job, most each day, Stop, support, what she never does, and the app's version. Only the owner changes it; owner and manager read the record; anybody at the branch can press Stop.
+- **Websites**: https names only. Banks, payment sites, gov.uk and the systems whose terms refuse automated tools are turned down. The page asks the owner to check a site's terms.
+- **Stop**: in the app without the internet, on the POS or a phone, and one stop for every shop in Super Admin (`/admin/computers`). The Shut down button and removing the till stop it too.
+- **The record**: 90 days, shown by day, saved as a file. No pictures, nothing typed.
+- **Updating itself**: Windows only. See `desktop/README.md`.
+- Also fixed: the Español button in the phone menu was dark on dark after part 8.
+- Tests: `RaComputersTest` (7, SQLite and MariaDB), 20 app tests, the real app driven against a made-up POS on Linux, and App builds on Windows Server.
+- Not covered: Windows 10 or 11 at home, a certificate, Mac updates.
+- Rollback: `RA_COMPUTER_SHOPS=0` (also stops updates being offered), or revert the PR. `down()` drops three tables.

@@ -310,6 +310,7 @@ require __DIR__ . '/ra_sounds.php';
 require __DIR__ . '/ra_diagnostics.php';
 require __DIR__ . '/ra_display_signatures.php';
 require __DIR__ . '/ra_desktop.php';
+require __DIR__ . '/ra_computers.php';
 require __DIR__ . '/ra_accounting.php';
 require __DIR__ . '/ra_privacy_lock.php';
 require __DIR__ . '/ra_shutdown.php';

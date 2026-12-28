@@ -61,6 +61,17 @@ Unzip anywhere and run **Repair Access Till.exe**. SmartScreen warns about an un
 | macOS | Apple Developer Program membership (organisation), a **Developer ID Application** certificate and notarisation with an app-specific password or API key. | Removes the Gatekeeper block. Notarisation needs a Mac or a macOS CI runner. |
 | Both | A build machine or CI runner per OS. | The Windows NSIS installer and macOS signing cannot be produced in the Linux sandbox used for these test builds. |
 
+## This computer: Eva and screen help (0.2.0, both off)
+- `src/computer.js` decides whether either part may run. It asks the POS, and no answer means no: a running job ends 20 seconds after the POS goes quiet.
+- **Stop** works on this computer without the internet (Till menu, Ctrl+Shift+S, or the page). A Stop on the phone or in Super Admin arrives within a few seconds while a job runs.
+- Nothing can start a job yet: `config/ra_computer.php` marks both parts as not ready, and no code here opens an outside website or shares a screen.
+
+## Updating itself (Windows, 0.2.0 and later)
+- `src/updater.js` asks its own POS on opening and every six hours, fetches a newer installer from that same POS, and runs it only when size and SHA-256 match, checked again just before it runs.
+- It goes in when the app closes, or straight away on **Restart and update**. Never while Windows is shutting down, and never an older version.
+- Without a certificate the app trusts the POS it belongs to and nothing else. Check the publisher too once there is one.
+- App builds tests this on a real Windows computer: `tools/app-check/windows-update.ps1`.
+
 ## Server side
 - `pos/app/Services/RaDesktopDevices.php` with the `api/v1/desktop/*` routes, and the till PIN screens.
 - Everything answers 404 unless `RA_DESKTOP_DEVICES_ENABLED=true`.

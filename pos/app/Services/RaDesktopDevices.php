@@ -144,6 +144,7 @@ class RaDesktopDevices
             // Sales already taken offline still sync, so no record is lost.
             'offline_scope' => RaTradeInvites::posPaused((int) $device->ra_shop_id) ? ['repair_intake'] : ['cash_sale', 'repair_intake'],
             'counter_sales_paused' => RaTradeInvites::posPaused((int) $device->ra_shop_id),
+            'computer' => \App\Services\Computers\Computers::forApp($device),
             'staff' => $this->pinRoster($device),
             'pending_review' => DB::table('ra_device_outbox')->where('ra_device_id', $device->id)->where('status', 'needs_review')->count()];
     }

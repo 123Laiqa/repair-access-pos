@@ -30,5 +30,9 @@ Route::prefix('api/v1/desktop')->name('ra.desktop-device.')->group(function () {
     Route::post('/enrol/claim', [Api::class, 'claim'])->middleware('throttle:30,1')->name('claim');
     Route::get('/session', [Api::class, 'session'])->middleware('throttle:120,1')->name('session');
     Route::get('/catalogue', [Api::class, 'catalogue'])->middleware('throttle:30,1')->name('catalogue');
+    // Eva and screen help on this computer (404 unless RA_COMPUTER_SHOPS names the shop), and the app updating itself.
+    Route::get('/computer', [Api::class, 'computer'])->middleware('throttle:240,1,ra-app-computer')->name('computer');
+    Route::post('/computer/log', [Api::class, 'computerLog'])->middleware('throttle:60,1,ra-app-log')->name('computer.log');
+    Route::get('/update', [Api::class, 'update'])->middleware('throttle:30,1,ra-app-update')->name('update');
     Route::post('/sync', [Api::class, 'sync'])->middleware('throttle:60,1')->name('sync');
 });

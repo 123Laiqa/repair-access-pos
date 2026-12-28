@@ -10,11 +10,14 @@ if (location.protocol === 'file:') {
     testPrint: call('testPrint'), testDrawer: call('testDrawer'),
   });
 } else {
-  // POS pages from the till's own POS address get two narrow calls: tell the till a sale finished (it then prints
-  // and opens the drawer as set on this computer) and print the label sheet on screen. The main process checks the
+  // POS pages from the till's own POS address get a few narrow calls: tell the till a sale finished (it then prints
+  // and opens the drawer as set on this computer) print the label sheet on screen,
+  // press Stop, and (on the This computer page only) see and update the app's version. The main process checks the
   // page's address again; nothing else of the computer is reachable.
   contextBridge.exposeInMainWorld('raTill', {
     saleCompleted: sale => ipcRenderer.invoke('device:saleCompleted', sale),
     printLabels: () => ipcRenderer.invoke('device:printLabels'),
+    computer: () => ipcRenderer.invoke('computer:now'), stop: () => ipcRenderer.invoke('computer:stop'),
+    checkUpdate: () => ipcRenderer.invoke('computer:check'), installUpdate: () => ipcRenderer.invoke('computer:install'),
   });
 }
