@@ -13,7 +13,7 @@ final class RaRetailFeatureMap
         'retail-buyback' => ['/pos/catalog/buy-intakes', '/pos/buyback'],
         'retail-checkout' => ['/pos/checkout', '/pos/sales', '/pos/invoices', '/pos/price-lists'],
         'retail-repairs' => ['/pos/repairs', '/pos/repair-', '/pos/repair-board', '/pos/technician'],
-        'retail-stock' => ['/pos/inventory', '/pos/stock-controls', '/pos/stock-', '/pos/stocks'],
+        'retail-stock' => ['/pos/inventory', '/pos/phones', '/pos/stock-controls', '/pos/stock-', '/pos/stocks'],
         'retail-catalogue' => ['/pos/catalog', '/pos/catalog-manager', '/pos/master-catalogue', '/pos/catalogue', '/pos/categories'],
         'retail-customers' => ['/pos/customers', '/pos/customer-devices'],
         'retail-support' => ['/pos/customer-support', '/support'],

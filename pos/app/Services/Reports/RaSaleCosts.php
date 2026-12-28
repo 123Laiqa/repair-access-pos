@@ -38,7 +38,7 @@ final class RaSaleCosts
     }
 
     /** What this exact device cost: refurbishment total, else what the shop paid a customer for it, else its purchase order. */
-    private static function serialCosts(array $units): array
+    private static function serialCosts(array $units, bool $extras = true): array
     {
         if (!$units) return [];
         $out = [];
@@ -48,6 +48,20 @@ final class RaSaleCosts
         if (Schema::hasTable('ra_refurb_jobs')) $rows = $rows->concat(DB::table('ra_refurb_jobs')->whereIn('ra_serial_unit_id', $units)->whereNotNull('closed_at')->orderBy('id')
             ->selectRaw('ra_serial_unit_id as id, acquisition_pence + parts_pence + labour_pence as p')->get());
         foreach ($rows as $r) $out[(int) $r->id] = (int) $r->p; // later sources win
+        // Phones by IMEI: the purchase price typed for this phone, plus its own extra costs (screen, battery, postage).
+        if (Schema::hasTable('ra_unit_costs')) {
+            foreach (DB::table('ra_unit_details')->whereIn('ra_serial_unit_id', $units)->whereNotNull('purchase_pence')->get(['ra_serial_unit_id as id', 'purchase_pence as p']) as $r) $out[(int) $r->id] = (int) $r->p;
+            if ($extras) foreach (DB::table('ra_unit_costs')->whereIn('ra_serial_unit_id', $units)->whereNull('removed_at')->where('past', false)->groupBy('ra_serial_unit_id')->selectRaw('ra_serial_unit_id as id, SUM(pence) as p')->get() as $r)
+                if (isset($out[(int) $r->id])) $out[(int) $r->id] += (int) $r->p;
+        }
+        return $out;
+    }
+
+    /** What the shop paid for each of these units, before extra costs. */
+    public static function bought(array $units): array
+    {
+        $out = [];
+        foreach (array_chunk($units, 500) as $some) $out += self::serialCosts($some, false);
         return $out;
     }
 }

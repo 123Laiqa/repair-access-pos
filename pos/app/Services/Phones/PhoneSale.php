@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Services\Phones;
+
+use App\Http\Controllers\RaOperationsController;
+use App\Services\{RaPriceLists, RaTradeCredit};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * A bulk sale with a typed price on every line. This class works out each line's price, discount and VAT choice; the sale itself is
+ * recorded by the same code as the till, so stock, IMEIs, money, receipts, returns and reports stay in one place.
+ */
+final class PhoneSale
+{
+    /** VAT types offered on a sale: none for a shop that isn't VAT registered. */
+    public static function taxes(int $shop, int $branch): array
+    {
+        $s = DB::table('ra_tax_settings')->where('ra_shop_id', $shop)->first();
+        $b = DB::table('ra_branch_tax_settings')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->first();
+        if (!$s || !$b || $s->vat_registration_status !== 'registered' || $b->vat_registration_status !== 'registered') return [];
+        return array_diff_key(PhoneTrade::TAXES, $s->margin_scheme_enabled && $b->tax_treatment === 'margin_preparation' ? [] : ['margin' => 1]);
+    }
+
+    /**
+     * What was scanned or typed: IMEIs, or a name after ";" for things without one.
+     * @return array{rows: list<array>, bad: list<string>, pick: bool}
+     */
+    public static function find(int $shop, int $branch, string $q, ?int $customer): array
+    {
+        $list = RaPriceLists::available() ? RaPriceLists::resolve($shop, $customer)['list'] : null;
+        if (str_starts_with(ltrim($q), ';')) {
+            $q = PhoneTrade::clean(substr(ltrim($q), 1), 80);
+            if (mb_strlen($q) < 2) return ['rows' => [], 'bad' => ['Type at least 2 letters after the ; sign.'], 'pick' => true];
+            $rows = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $branch))->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 0)->where('s.quantity', '>', 0);
+            foreach (preg_split('/\s+/', $q) as $w) $rows->where(fn ($x) => $x->where('p.name', 'like', '%'.addcslashes($w, '%_\\').'%')->orWhere('p.sku', $w)->orWhere('p.barcode', $w));
+            $rows = $rows->orderBy('p.name')->limit(20)->get(['p.*', 's.quantity']);
+            $price = RaPriceLists::prices($shop, $list, $rows);
+            return ['rows' => $rows->map(fn ($p) => ['i' => (int) $p->id, 'name' => $p->name, 'detail' => '', 'max' => (int) $p->quantity, 'p' => $price[$p->id] ?? (int) $p->price_pence, 'cost' => $p->cost_pence === null ? null : (int) $p->cost_pence, 'tax' => 'standard', 'info' => ''])->values()->all(), 'bad' => [], 'pick' => true];
+        }
+        $serials = PhoneStock::serials($q);
+        if (count($serials) > ($max = (int) config('ra_phone_trade.max_sell'))) return ['rows' => [], 'bad' => ["Add up to $max IMEIs at a time."], 'pick' => false];
+        $units = PhoneStock::dress($shop, PhoneStock::query($shop, [$branch])->addSelect(['p.is_active', 'p.trade_price_pence', 'p.category'])->whereIn('u.serial', $serials)->get())->keyBy(fn ($u) => strtoupper($u->serial));
+        $products = $units->map(fn ($u) => (object) ['id' => (int) $u->ra_product_id, 'price_pence' => $u->price_pence, 'trade_price_pence' => $u->trade_price_pence, 'category' => $u->category]);
+        $price = $list ? RaPriceLists::prices($shop, $list, $products) : [];
+        $web = DB::table('ra_stripe_stock_reservations')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->where('status', 'reserved')->whereIn('serial', $serials)->pluck('serial')->flip();
+        $margin = DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->whereNull('ra_sale_line_id')->whereIn('serial', $serials)->where('eligibility_status', 'tax_approved')->pluck('serial')->flip();
+        $taxes = self::taxes($shop, $branch);
+        $rows = $bad = [];
+        foreach ($serials as $s) {
+            $u = $units->get($s);
+            if (!$u) { $bad[] = "$s is not in stock at this branch."; continue; }
+            if ($u->status !== 'in_stock') { $bad[] = "$s is ".($u->status === 'sold' ? 'already sold' : 'not for sale: '.str_replace('_', ' ', $u->status)).'.'; continue; }
+            if (!$u->is_active) { $bad[] = "$s: $u->name is switched off in your products."; continue; }
+            if (isset($web[$u->serial])) { $bad[] = "$s is reserved for an online order."; continue; }
+            $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => $u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence),
+                'cost' => $u->cost, 'info' => (string) $u->extra_info, 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
+        }
+        return ['rows' => $rows, 'bad' => $bad, 'pick' => false];
+    }
+
+    /** Takes $off from the lines in proportion, to the penny. @param list<int> $totals @return list<int> */
+    public static function spread(array $totals, int $off): array
+    {
+        $sum = array_sum($totals);
+        $out = []; $left = $off; $rest = [];
+        foreach ($totals as $n => $t) { $cut = intdiv($t * $off, max(1, $sum)); $out[$n] = $t - $cut; $left -= $cut; $rest[$n] = ($t * $off) % max(1, $sum); }
+        arsort($rest);
+        foreach (array_keys($rest) as $n) { if ($left < 1) break; if ($out[$n] > 0) { $out[$n]--; $left--; } }
+        return $out;
+    }
+
+    /** Records the sale. Returns its number. Sending the same form twice gives the same sale. */
+    public static function save(object $user, int $shop, int $branch, array $d): int
+    {
+        $lines = $d['lines'];
+        if (!$lines) PhoneTrade::no('Scan at least one phone.', 'lines');
+        $max = (int) config('ra_phone_trade.max_sell');
+        if (count($lines) > $max) PhoneTrade::no("One sale can hold up to $max lines.", 'lines');
+        $serials = array_values(array_filter(array_map(fn ($l) => (string) ($l['s'] ?? ''), $lines), 'strlen'));
+        $units = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->whereIn('serial', $serials)->pluck('ra_product_id', 'serial');
+        $taxes = self::taxes($shop, $branch);
+        $rows = [];
+        foreach ($lines as $l) {
+            $s = trim((string) ($l['s'] ?? ''));
+            $price = PhoneTrade::pence((string) ($l['p'] ?? ''), 'the price', 'lines');
+            if ($price === null) PhoneTrade::no('Type a price for '.($s ?: 'every line').'.', 'lines');
+            $id = $s !== '' ? (int) ($units[$s] ?? PhoneTrade::no("$s is not in stock at this branch.", 'lines')) : (int) ($l['i'] ?? 0);
+            $tax = $taxes ? ($l['t'] ?? 'standard') : null;
+            if ($tax !== null && !isset($taxes[$tax])) PhoneTrade::no('Choose the VAT type for every line.', 'lines');
+            $rows[] = ['id' => $id, 's' => $s, 'q' => $s !== '' ? 1 : max(1, min(10000, (int) ($l['q'] ?? 1))), 'u' => $price, 'tax' => $tax];
+        }
+        $goods = array_sum(array_map(fn ($r) => $r['q'] * $r['u'], $rows));
+        $off = $bps = 0;
+        if (($d['discount'] ?? '') !== '' && ($d['discount'] ?? null) !== null) {
+            if (($d['discount_type'] ?? 'pounds') === 'percent') {
+                if (!preg_match('/^\d{1,2}(\.\d{1,2})?$/D', trim((string) $d['discount']))) PhoneTrade::no('Type a discount from 0 to 99.99%.', 'discount');
+                $bps = (int) round((float) $d['discount'] * 100);
+                $off = intdiv($goods * $bps + 5000, 10000);
+            } else $off = (int) PhoneTrade::pence((string) $d['discount'], 'the discount', 'discount');
+        }
+        if ($off && $off >= $goods) PhoneTrade::no('The discount must be less than the total.', 'discount');
+        $items = $own = [];
+        $reverse = 0; $reversed = [];
+        foreach ($off ? self::spread(array_map(fn ($r) => $r['q'] * $r['u'], $rows), $off) : array_map(fn ($r) => $r['q'] * $r['u'], $rows) as $n => $total) {
+            $r = $rows[$n];
+            // Pennies that don't share out equally go on a second row, so every unit price is a whole penny.
+            $odd = $total % $r['q'];
+            foreach ([[$r['q'] - $odd, intdiv($total, $r['q'])], [$odd, intdiv($total, $r['q']) + 1]] as [$q, $u]) if ($q > 0) {
+                $items[] = ['product_id' => $r['id'], 'quantity' => $q, 'serial' => $r['s']];
+                $own[] = ['p' => $u, 'tax' => $r['tax']];
+            }
+            if ($r['tax'] === 'reverse') { $reverse += $total; $reversed[] = $r['s'] ?: (string) $r['id']; }
+        }
+        $charge = (int) PhoneTrade::pence((string) ($d['charge'] ?? ''), 'the extra charge', 'charge');
+        $chargeName = $charge ? (PhoneTrade::clean($d['charge_name'] ?? '', 100) ?: 'Extra charge') : null;
+        $vatNo = strtoupper(preg_replace('/\s+/', '', (string) ($d['customer_vat'] ?? '')));
+        if ($reverse) {
+            if (!($d['customer_id'] ?? null) || !preg_match('/^(GB|XI)?(\d{9}|\d{12})$/D', $vatNo)) PhoneTrade::no('Reverse charge needs the customer and their UK VAT number.', 'customer_vat');
+            if ($reverse < (int) config('ra_phone_trade.reverse_from_pence')) PhoneTrade::no('Reverse charge is for £5,000 or more of phones before VAT on one invoice. Choose Standard for these lines.', 'lines');
+        }
+        $total = $goods - $off + $charge;
+        if (isset($d['expect']) && (int) $d['expect'] !== $total) PhoneTrade::no('The total is now '.PhoneTrade::money($total).'. Check it and press the button again.', 'expect');
+        $customer = (int) ($d['customer_id'] ?? 0) ?: null;
+        $pay = self::payment($shop, $customer, $total, $d);
+        $internal = Request::create('/internal/phone-sale', 'POST', ['branch_id' => $branch, 'customer_id' => $customer, 'checkout_token' => $d['token'], 'items' => $items] + $pay);
+        $internal->setUserResolver(fn () => $user);
+        app(RaOperationsController::class)->completePhoneSale($internal, ['lines' => $own, 'charge' => $charge, 'charge_name' => $chargeName, 'extras' => [
+            'sale_type' => PhoneTrade::clean($d['sale_type'] ?? '', 40) ?: null, 'note' => trim(mb_substr((string) ($d['note'] ?? ''), 0, 1000)) ?: null, 'discount_pence' => $off, 'discount_bps' => $bps ?: null, 'charge_pence' => $charge, 'charge_name' => $chargeName,
+            'customer_vat_number' => $reverse ? $vatNo : null, 'reverse_vat_pence' => intdiv($reverse * 20 + 50, 100), 'reverse_serials' => $reversed ? json_encode($reversed) : null]]);
+        return (int) DB::table('ra_checkout_requests')->where('ra_shop_id', $shop)->where('token', $d['token'])->value('ra_sale_id');
+    }
+
+    /** One way of paying, several, or the rest left on the customer's account. */
+    private static function payment(int $shop, ?int $customer, int $total, array $d): array
+    {
+        $how = $d['pay'] ?? '';
+        $one = ['cash' => 'cash', 'card' => 'card_recorded', 'bank' => 'bank_transfer_recorded'];
+        if (isset($one[$how])) {
+            $got = $how === 'cash' ? PhoneTrade::pence((string) ($d['cash'] ?? ''), 'the cash received', 'cash') : null;
+            return ['payment_method' => $one[$how], 'tendered' => $how === 'cash' ? self::plain($got ?? $total) : null];
+        }
+        $some = $paid = [];
+        if ($how === 'split') { foreach ($one as $k => $m) if ($p = PhoneTrade::pence((string) ($d[$k] ?? ''), 'the amount', $k)) { $some[] = ['method' => $m, 'amount' => self::plain($p), 'reference' => null]; $paid[] = $p; } }
+        elseif ($how !== 'account') PhoneTrade::no('Choose how it is paid.', 'pay');
+        if ($how === 'split' && !$some) PhoneTrade::no('Type at least one amount.', 'cash');
+        $left = $total - array_sum($paid);
+        if ($left > 0 && !$customer) PhoneTrade::no('Choose the customer first. '.PhoneTrade::money($left).' would be left to pay.', 'customer_id');
+        $credit = app(RaTradeCredit::class);
+        if (!$some && $credit->enabled($shop) && ($a = $credit->account($shop, $customer)) && $a->enabled) return ['payment_method' => 'on_account'];
+        return ['payment_method' => 'split_recorded', 'tenders' => $some, 'allow_balance_due' => $left > 0];
+    }
+
+    private static function plain(int $p): string
+    {
+        return intdiv($p, 100).'.'.str_pad((string) ($p % 100), 2, '0', STR_PAD_LEFT);
+    }
+
+    public static function forSale(int $sale): ?object
+    {
+        return \Illuminate\Support\Facades\Schema::hasTable('ra_sale_extras') ? DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->first() : null;
+    }
+}

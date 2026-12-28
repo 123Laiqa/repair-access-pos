@@ -461,8 +461,14 @@ class RaOperationsController extends Controller
         return $this->recordSale($request, $quotedPrices, null, $postageId);
     }
 
+    /** A bulk phone sale. The prices, VAT choice and extra charge in $own come from PhoneSale, never straight from the browser. */
+    public function completePhoneSale(Request $request, array $own)
+    {
+        return $this->recordSale($request, null, null, null, $own);
+    }
+
     /** Shared saved-price/tax calculation; callers must hold the product locks. */
-    public function priceStripeCart(int $shopId, int $branchId, array $items, \Illuminate\Support\Collection $products): array
+    public function priceStripeCart(int $shopId, int $branchId, array $items, \Illuminate\Support\Collection $products, array $own = []): array
     {
         if (DB::transactionLevel() < 1) throw new \LogicException('Sale pricing requires a transaction.');
         // P16: branch + legal entity eligibility is evaluated inside the sale transaction.
@@ -486,14 +492,18 @@ class RaOperationsController extends Controller
                 throw ValidationException::withMessages(['items'=>'Branch VAT configuration conflicts with the registered legal entity. Sale blocked until reviewed.']);
         }
         $lines=[];$total=0;$vat=0;
-        foreach($items as $item){
+        foreach($items as $n=>$item){
             $p=$products->get((int)$item['product_id']);
+            $ownTax=null;
+            if(isset($own[$n])) { $p=clone $p; $p->price_pence=(int)$own[$n]['p']; $ownTax=$own[$n]['tax']; }
             $qty=(int)$item['quantity'];
             if($p->serialized && $qty!==1) throw ValidationException::withMessages(['items'=>'Serialized devices must be sold one unit per product row.']);
             $line=$qty*(int)$p->price_pence;
             if($line>999999999999) throw ValidationException::withMessages(['items'=>'Cart amount is too large.']);
             // UK VAT-inclusive line price, integer arithmetic, rounded to nearest penny.
             $rate=$taxMode==='unregistered'?0:(int)$p->vat_bps;
+            if($ownTax==='standard') $rate=2000;
+            if($ownTax==='reverse') $rate=0; // the price is before VAT and the customer accounts for it
             $lineVat=intdiv($line*$rate + intdiv(10000+$rate,2), 10000+$rate);
             $serialValue=trim((string)($item['serial']??''));
             $marginEvidence=null;$marginPence=0;
@@ -526,6 +536,8 @@ class RaOperationsController extends Controller
                     ]);
                 }
             }
+            if($ownTax==='margin' && !$marginEvidence) throw ValidationException::withMessages(['items'=>$serialValue.' has no confirmed margin VAT record. Confirm it on its delivery first, or choose Standard.']);
+            if($marginEvidence && in_array($ownTax,['standard','reverse'],true)) throw ValidationException::withMessages(['items'=>$serialValue.' is recorded for margin VAT. Choose Margin for it.']);
             $total+=$line; $vat+=$lineVat;
             $lines[]=['product'=>$p,'qty'=>$qty,'line'=>$line,'vat'=>$lineVat,
                 'rate'=>$rate,'margin_evidence'=>$marginEvidence,'margin_pence'=>$marginPence,
@@ -556,7 +568,7 @@ class RaOperationsController extends Controller
         return $this->recordSale($internal, null, $attempt);
     }
 
-    private function recordSale(Request $request, ?array $quotedPrices = null, ?object $stripeAttempt = null, ?int $postageId = null)
+    private function recordSale(Request $request, ?array $quotedPrices = null, ?object $stripeAttempt = null, ?int $postageId = null, ?array $own = null)
     {
         $shopId=$this->member($request,['owner','manager','cashier']);
         $data=$request->validate([
@@ -574,10 +586,10 @@ class RaOperationsController extends Controller
             'tenders'=>'sometimes|array|max:10','allow_balance_due'=>'sometimes|boolean',
             'tendered'=>'nullable|regex:/^\d{1,8}(\.\d{1,2})?$/',
             // 0104 bulk sales: a counter cart can hold up to 50 rows (one per tracked device).
-            'items'=>'required|array|min:1|max:'.($quotedPrices===null ? ($stripeAttempt===null ? 50 : 20) : 30),
+            'items'=>'required|array|min:1|max:'.($own!==null ? 2*(int)config('ra_phone_trade.max_sell') : ($quotedPrices===null ? ($stripeAttempt===null ? 50 : 20) : 30)),
             'draft_id'=>'nullable|integer|min:1',
             'items.*.product_id'=>'required|integer',
-            'items.*.quantity'=>'required|integer|min:1|max:100',
+            'items.*.quantity'=>'required|integer|min:1|max:'.($own!==null ? 10000 : 100),
             'items.*.serial'=>'nullable|string|max:120',
             'price_list_id'=>'nullable|integer|min:1','save_price_list'=>'sometimes|boolean',
             // Competitor gaps batch 4: promo code or manual discount on a new counter sale (RA_TILL_DISCOUNTS).
@@ -652,7 +664,7 @@ class RaOperationsController extends Controller
         $serialSeen=[];
         foreach($items as $item){
             $serial=trim((string)($item['serial']??''));
-            if(in_array((int)$item['product_id'],$repeatedIds,true) && ($serial==='' || (int)$item['quantity']!==1)){
+            if($own===null && in_array((int)$item['product_id'],$repeatedIds,true) && ($serial==='' || (int)$item['quantity']!==1)){
                 throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart, unless each row is a tracked device with its own IMEI/serial.']);
             }
             if($serial==='') continue;
@@ -665,7 +677,7 @@ class RaOperationsController extends Controller
         // (or saving it to the customer) is for an owner or manager.
         $priceListOverride=isset($data['price_list_id']) ? (int)$data['price_list_id'] : null;
         $savePriceList=$request->boolean('save_price_list');
-        $usePriceLists=$counterOnly && $originalReturnId===null && \App\Services\RaPriceLists::available();
+        $usePriceLists=$counterOnly && $own===null && $originalReturnId===null && \App\Services\RaPriceLists::available();
         if(($priceListOverride!==null || $savePriceList) && (!$usePriceLists || !in_array($request->user()->ra_role,\App\Services\RaPriceLists::MANAGERS,true))){
             throw ValidationException::withMessages(['price_list_id'=>'Only an owner or manager can choose a price list for a new counter sale.']);
         }
@@ -719,8 +731,9 @@ class RaOperationsController extends Controller
                 'discount_reason'=>trim((string)($data['discount_reason']??''))];
             $checkoutPayload['discount']=$discountInput;
         }
+        if ($own!==null) $checkoutPayload['own']=$own;
         $checkoutHash=hash('sha256',json_encode($checkoutPayload,JSON_UNESCAPED_SLASHES));
-        $saleResult=DB::transaction(function()use($request,$ownMethod,$storeCredit,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput,$onAccount,$tradeCredit,$extraIds,$stockItems){
+        $saleResult=DB::transaction(function()use($request,$ownMethod,$storeCredit,$shopId,$branch,$data,$items,$ids,$customerId,$checkoutHash,$quotedPrices,$postageId,$originalReturnId,$stripeAttempt,$split,$allowBalanceDue,$normalizedTenders,$tenderService,$giftCard,$giftCards,$restMethod,$loyaltyPay,$loyalty,$soldBy,$repeatedIds,$draftId,$usePriceLists,$priceListOverride,$savePriceList,$discountInput,$onAccount,$tradeCredit,$extraIds,$stockItems,$own){
             // The unique shop/token key serializes concurrent duplicate requests.
             // Both idempotency reservation and sale commit occur in this transaction.
             $token=$data['checkout_token'];
@@ -757,7 +770,7 @@ class RaOperationsController extends Controller
                 ->where('is_active',true)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             if($products->count()!==count(array_unique($ids))) throw ValidationException::withMessages(['items'=>'One or more products are not available.']);
             foreach($repeatedIds as $repeatedId){
-                if(!$products[$repeatedId]->serialized) throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart. Set the quantity on one row for '.$products[$repeatedId]->name.'.']);
+                if($own===null && !$products[$repeatedId]->serialized) throw ValidationException::withMessages(['items'=>'Each product must appear once in the cart. Set the quantity on one row for '.$products[$repeatedId]->name.'.']);
             }
             // Trade POS: a new counter sale respects the owner's Parts / Accessories / Device sales switches.
             // Website collections, verified card payments and linked replacements finish as they started.
@@ -781,7 +794,7 @@ class RaOperationsController extends Controller
                 }
             }
             // Batch 6: live multibuy offers apply by themselves to new counter sales, after any price list.
-            $multibuy=($quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$products,$stockItems) : [];
+            $multibuy=($own===null && $quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$products,$stockItems) : [];
             if ($multibuy && $discountInput && $discountInput['promo_code']!=='' && ($blockedOffer=\App\Services\RaMultibuy::blocksCodes($multibuy))!==null) {
                 throw ValidationException::withMessages(['promo_code'=>'Promo codes can\'t be used with the '.$blockedOffer.' offer.']);
             }
@@ -791,6 +804,12 @@ class RaOperationsController extends Controller
             $extras=\App\Services\Till\RaTillExtras::forSale($shopId,(int)$branch->id,$extraIds,$items);
             $extrasPence=0;
             foreach($items as $i) if($extras->has((int)$i['product_id'])) $extrasPence+=$extras[(int)$i['product_id']]->price_pence*(int)$i['quantity'];
+            if($own!==null && $own['charge']>0) {
+                $row=\App\Services\Till\RaTillExtras::add($shopId,(int)$branch->id,(int)$request->user()->id,'quick',$own['charge_name'],(int)$own['charge'],0,\App\Services\Phones\PhoneTrade::vat($shopId) ? 2000 : 0);
+                $extras=$extras->put(-(int)$row->id,\App\Services\Till\RaTillExtras::asProduct($row));
+                $items[]=['product_id'=>-(int)$row->id,'quantity'=>1,'serial'=>''];
+                $extrasPence=(int)$own['charge'];
+            }
             if($extras->isNotEmpty()) $products=$products->union($extras);
             if ($quotedPrices !== null) {
                 foreach ($products as $id => $product) {
@@ -802,7 +821,7 @@ class RaOperationsController extends Controller
                 }
             }
             $priced = $stripeAttempt === null
-                ? $this->priceStripeCart($shopId, (int) $branch->id, $items, $products)
+                ? $this->priceStripeCart($shopId, (int) $branch->id, $items, $products, $own['lines'] ?? [])
                 : app(\App\Services\RaStripeCartSnapshot::class)->postingLines($stripeAttempt, $products);
             $lines = $priced['lines']; $total = $priced['total']; $vat = $priced['vat'];
             if($total<=0) throw ValidationException::withMessages(['items'=>'A sale must have a positive total.']);
@@ -903,6 +922,7 @@ class RaOperationsController extends Controller
                 'payment_method'=>$data['payment_method'],'status'=>'completed',
                 'created_at'=>now(),'updated_at'=>now()
             ]+($priceList['list'] ? ['price_list_id'=>(int)$priceList['list']->id,'price_list_name'=>(string)$priceList['list']->name,'price_list_source'=>$priceList['source']] : []));
+            if ($own!==null) DB::table('ra_sale_extras')->insert(['ra_sale_id'=>$saleId,'ra_shop_id'=>$shopId,'created_at'=>now(),'updated_at'=>now()]+$own['extras']);
             if ($discount) \App\Services\RaTillDiscounts::record($shopId,(int)$branch->id,$saleId,$discount,$total-$extrasPence);
             if ($multibuy) \App\Services\RaMultibuy::record($shopId,$saleId,$multibuy,(int)$request->user()->id);
             if ($savePriceList && $priceList['list']) {
