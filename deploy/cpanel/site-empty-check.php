@@ -27,6 +27,7 @@ foreach (array_slice($argv, 2) as $id) {
         echo '  website is given: '.($items->countBy('channel')->toJson()).', ask for quote '.count(StorefrontCatalogue::$quotes)."\n";
         $c = App\Services\RaStorefrontPublicContact::profile($id, StorefrontTenant::publicProfile());
         $yes = fn ($v) => is_array($v) ? count($v) : (trim((string) $v) !== '' ? 'yes' : 'NO');
+        $c = ($c['publicContact'] ?? []) + $c; // the website reads the contact details from here
         echo '  contact given: '; foreach (['name', 'phone', 'email', 'address', 'opening_hours', 'branches'] as $k) echo $k.'='.$yes($c[$k] ?? '').' '; echo "\n";
         foreach ((array) ($c['branches'] ?? []) as $b) { $b = (array) $b; echo '   shown branch: '; foreach (['name', 'phone', 'email', 'address', 'opening_hours'] as $k) echo $k.'='.$yes($b[$k] ?? '').' '; echo "\n"; }
         foreach (DB::table('ra_audit_logs')->where('ra_shop_id', $id)->where(fn ($q) => $q->where('action', 'like', '%price%')->orWhere('action', 'like', '%publish%')->orWhere('action', 'like', '%import%')->orWhere('action', 'like', 'website.%'))->orderByDesc('id')->limit(12)->get(['action', 'created_at']) as $l) echo "   $l->created_at $l->action\n";
