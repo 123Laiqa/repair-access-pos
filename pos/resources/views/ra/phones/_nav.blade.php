@@ -23,6 +23,7 @@ $rest = $money ? ['ra.accounts.import' => ['Import', ['ra.accounts.import.check'
 $tabs = array_map(fn ($list) => collect($list)->filter(fn ($t) => ($new || empty($t[3])) && (empty($t[2]) || $may($t[2])))->map(fn ($t, $n) => [$t[0], request()->routeIs($n, ...($t[1] ?? []))]), [$first, $rest]);
 $deep = $tabs[1]->contains(fn ($t) => $t[1]);
 @endphp
+@if(!\App\Services\Phones\PhoneMenu::on($me))<div class="ph-hide" style="display:flex;justify-content:flex-end;margin-bottom:8px">@include('ra.phones._language', ['class' => 'btn soft'])</div>@endif
 @if(request()->query('print'))<script>addEventListener('load',function(){print()})</script>@endif
 <nav class="ph-tabs" aria-label="{{ $money ? 'Accounts' : 'Phones' }}">@foreach($tabs[0] as $n => $t)<a href="{{ route($n) }}" @class(['on' => $t[1]]) @if($t[1]) aria-current="page" @endif>{{ $t[0] }}</a>@endforeach
 <button type="button" class="ph-more" aria-expanded="{{ $deep ? 'true' : 'false' }}" aria-controls="ph-rest" onclick="var r=document.getElementById('ph-rest');r.hidden=!r.hidden;this.setAttribute('aria-expanded',!r.hidden)">More</button>

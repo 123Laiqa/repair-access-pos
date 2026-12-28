@@ -318,6 +318,7 @@ final class Accounts
         if (PhoneRules::on()) {
             $g = trim((string) ($d['whatsapp_group'] ?? ''));
             if ($g !== '' && !preg_match('#^https://chat\.whatsapp\.com/(invite/)?[A-Za-z0-9]{10,40}(\?[\w=&-]*)?$#D', $g)) PhoneTrade::no('Paste the group\'s invite link. It starts with https://chat.whatsapp.com/', 'whatsapp_group');
+            if (Words::on() && array_key_exists('language', $d)) $row['language'] = isset(Words::LIST[$d['language']]) ? $d['language'] : null;
             $row += (Currency::on() && array_key_exists('currency', $d) ? ['currency' => $d['currency'] ?: null] : []) + ['whatsapp_group' => $g ?: null, 'visit_days' => ($d['visit_days'] ?? '') === '' ? null : (int) $d['visit_days']];
         }
         $who = ['name' => $name, 'phone' => PhoneTrade::clean($d['phone'] ?? '', 60) ?: null, 'email' => trim((string) ($d['email'] ?? '')) ?: null];

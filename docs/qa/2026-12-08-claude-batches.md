@@ -2083,3 +2083,15 @@ Test shop only, behind `RA_PHONE_TRADE_SHOPS`. Owners and managers.
 - Tests: `RaPhoneRepairsTest` (4) on SQLite and MariaDB; browser walk at 1440 and 390 px.
 - Rollback: `RA_PHONE_TRADE_SHOPS=0`, or revert the PR. Tickets, receipts and links stay valid. The old one-repair-a-receipt key is not put back by `down()`.
 
+
+## Phone pages and customer papers in Spanish, part 8 (28 Dec 2026)
+
+Test shop only, behind `RA_PHONE_TRADE_SHOPS`.
+
+- **Screens**: "Español" at the bottom of the phone menu switches the phone, account and phone-repair pages for that person only (`ra_screen_languages`). The till, inventory, repair tickets and the other older pages stay English; only the phone menu is Spanish there.
+- **Customer papers**: "Paperwork in" on a customer's account (`ra_trade_accounts.language`) puts their PDF invoice, draft, order, repair booking paper, receipt, email subject and starting message, and WhatsApp line in Spanish. "Print in Spanish" prints their statement.
+- **How**: one word list, `resources/words/es.txt` (`English = Español`, `#` a number, `{}` anything), used by `App\Services\Phones\Words` for papers and `public/js/ra-words.js` for screens. Text not in the list stays English. Nothing saved, and no value sent by a form, is changed.
+- The VAT wording for the reverse charge and the margin scheme keeps the English next to the Spanish. The Spanish was written by Claude and needs reading by a Spanish speaker; an accountant should check the VAT wording.
+- "Ask about sales" still needs its questions in English, and Excel headings stay English so that files load.
+- Tests: `RaPhoneWordsTest` (3) and a browser crawl of 40 pages with Spanish on, at 1440 px, with three at 390 px.
+- Rollback: `RA_PHONE_TRADE_SHOPS=0`, or revert the PR. `down()` drops the table and column.

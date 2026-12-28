@@ -10,7 +10,8 @@ final class PhonePdf
     private string $p = '';
     public float $y = 800;
 
-    public function __construct(private string $foot = '')
+    /** $lang: write the known words in this language. Null is English. */
+    public function __construct(private string $foot = '', private ?string $lang = null)
     {
     }
 
@@ -31,6 +32,7 @@ final class PhonePdf
     public function text(float $x, float $y, string $s, float $size = 9, bool $bold = false, string $align = 'l', float $grey = 0.1): void
     {
         if ($s === '') return;
+        if ($this->lang) $s = Words::say($this->lang, $s);
         if ($align === 'r') $x -= self::width($s, $size, $bold);
         $this->p .= sprintf("BT /F%d %.2F Tf %.2F g %.2F %.2F Td (%s) Tj ET\n", $bold ? 2 : 1, $size, $grey, $x, $y, addcslashes(self::raw($s), '\\()'));
     }
@@ -79,6 +81,7 @@ final class PhonePdf
     /** Text that wraps and moves down the page. */
     public function para(string $s, float $size = 9, bool $bold = false, float $x = 40, float $max = 515): void
     {
+        if ($this->lang) $s = implode("\n", array_map(fn ($l) => Words::say($this->lang, $l), explode("\n", $s)));
         foreach (self::wrap($s, $max, $size, $bold) as $l) { $this->room($size + 4); $this->text($x, $this->y, $l, $size, $bold); $this->y -= $size + 4; }
     }
 
@@ -93,7 +96,7 @@ final class PhonePdf
         };
         $this->room(60); $head();
         foreach ($rows as $row) {
-            $cells = array_map(fn ($v, $c) => self::wrap((string) $v, $c[1] - 6, $size), $row, $cols);
+            $cells = array_map(fn ($v, $c) => self::wrap($this->lang ? implode("\n", array_map(fn ($l) => Words::say($this->lang, $l), explode("\n", (string) $v))) : (string) $v, $c[1] - 6, $size), $row, $cols);
             $h = max(array_map('count', $cells)) * ($size + 2.5) + 5;
             if ($this->room($h)) $head();
             $x = 40;
