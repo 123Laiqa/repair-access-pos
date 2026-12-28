@@ -82,6 +82,22 @@ Route::middleware('auth')->prefix('pos/phones/orders')->controller(App\Http\Cont
     Route::get('/{id}/print', 'print')->whereNumber('id')->name('ra.phones.order.print');
 });
 
+// Repairs, many at a time.
+Route::middleware('auth')->prefix('pos/phones/repairs')->controller(App\Http\Controllers\RaPhoneRepairsController::class)->group(function () {
+    Route::get('/', 'index')->name('ra.phones.repairs');
+    Route::get('/new', 'create')->name('ra.phones.repairs.new');
+    Route::post('/new', 'store')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.repairs.store');
+    Route::get('/customers', 'bookings')->name('ra.phones.repairs.customers');
+    Route::get('/booking/{id}', 'booking')->whereNumber('id')->name('ra.phones.repairs.booking');
+    Route::get('/booking/{id}/print', 'paper')->whereNumber('id')->name('ra.phones.repairs.paper');
+    Route::post('/labels', 'labels')->middleware('throttle:60,1,ra-phones-labels')->name('ra.phones.repairs.labels');
+    Route::get('/scan', 'scan')->name('ra.phones.repairs.scan');
+    Route::get('/handover', 'handover')->name('ra.phones.repairs.handover');
+    Route::post('/handover/find', 'handoverFind')->middleware('throttle:600,1,ra-phones-scan')->name('ra.phones.repairs.find');
+    Route::post('/handover', 'handoverSave')->middleware('throttle:60,1,ra-phones-sale')->name('ra.phones.repairs.save');
+    Route::get('/report/{kind}', 'report')->whereIn('kind', ['handed', 'days', 'customers'])->name('ra.phones.repairs.report');
+});
+
 Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers\RaPhoneDeskController::class)->group(function () {
     Route::get('/dashboard', 'home')->name('ra.phones.home');
     Route::get('/prices', 'rates')->name('ra.phones.rates');

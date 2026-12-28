@@ -52,18 +52,18 @@ final class RaTillExtras
     }
 
     /** Lines for this sale, locked. Call inside the sale transaction. */
-    public static function forSale(int $shop, int $branch, array $negativeIds, array $items): Collection
+    public static function forSale(int $shop, int $branch, array $negativeIds, array $items, bool $many = false): Collection
     {
         if (!$negativeIds) return collect();
         if (DB::transactionLevel() < 1) throw new \LogicException('Till extras need the sale transaction.');
-        $rows = self::enabled($shop) ? self::products($shop, [$branch], $negativeIds, true) : collect();
+        $rows = $many || self::enabled($shop) ? self::products($shop, [$branch], $negativeIds, true) : collect();
         if ($rows->count() !== count(array_unique($negativeIds))) throw ValidationException::withMessages(['items' => 'A quick item, bill, unlock or repair in this basket was already sold or removed. Take it out and add it again.']);
         foreach ($items as $i) {
             $p = $rows->get((int) $i['product_id']);
             if ($p && (int) $i['quantity'] > $p->max_qty) throw ValidationException::withMessages(['items' => $p->name.' can only be sold once per line.']);
         }
-        // One link per receipt keeps the ticket's invoice and handover checks right.
-        if ($rows->where('extra.kind', 'repair')->count() > 1) throw ValidationException::withMessages(['items' => 'Take one repair per receipt. Finish this sale with one of them, then start another.']);
+        // At the till, one repair a receipt. The handover page can take several.
+        if (!$many && $rows->where('extra.kind', 'repair')->count() > 1) throw ValidationException::withMessages(['items' => 'Take one repair per receipt. Finish this sale with one of them, then start another.']);
         foreach ($rows as $p) {
             if ($p->extra->kind !== 'repair') continue;
             $repair = DB::table('ra_repairs')->where('id', $p->extra->ra_repair_id)->where('ra_shop_id', $shop)->lockForUpdate()->first();

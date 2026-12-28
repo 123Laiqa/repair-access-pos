@@ -801,7 +801,7 @@ class RaOperationsController extends Controller
             // Batch 4: a discount lowers the in-memory unit prices after any price list, before VAT is worked out.
             $discount=$discountInput ? \App\Services\RaTillDiscounts::apply($shopId,$request->user(),$products,$stockItems,$discountInput) : null;
             // Added after offers and discounts, so a customer's bill or repair is never discounted with the products.
-            $extras=\App\Services\Till\RaTillExtras::forSale($shopId,(int)$branch->id,$extraIds,$items);
+            $extras=\App\Services\Till\RaTillExtras::forSale($shopId,(int)$branch->id,$extraIds,$items,!empty($own['repairs']));
             $extrasPence=0;
             foreach($items as $i) if($extras->has((int)$i['product_id'])) $extrasPence+=$extras[(int)$i['product_id']]->price_pence*(int)$i['quantity'];
             if($own!==null && $own['charge']>0) {
