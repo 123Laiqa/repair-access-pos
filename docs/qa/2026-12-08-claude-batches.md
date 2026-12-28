@@ -2057,3 +2057,14 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Migration (additive): `2026_12_30_010000_add_bank_to_ra_sale_extras`.
 - Tests: `RaPhoneLayoutTest` (6), with the four earlier phone tests; SQLite and MariaDB. Browser at 1440 and 390 with made-up records.
 - Rollback: Phone settings > Menu > Usual menu, `RA_PHONE_TRADE_SHOPS=0`, or revert the commit. The two columns can stay.
+
+## Phone trader customer orders and other currencies, part 6 (28 Dec 2026)
+
+Same switch as parts 1 to 5 (`RA_PHONE_TRADE_SHOPS`, test shop only).
+
+- **Customer orders** (`/pos/phones/orders`): lines by search, new model or Excel; discount; note; A4 print; To send and Finished lists. An order holds no stock back. "Pick the phones" opens the bulk sale with the customer, the order's prices and a count of what is left. The sale ticks the lines off in its own transaction; the order finishes by itself, or can be closed early, taken off or opened again. A line with no grade or colour takes any.
+- **Currencies**: US dollars, euros, Indian rupees, UAE dirhams, with a typed rate ("How many for £1", last rate offered next time). On the bulk sale, orders, deliveries (purchase price) and payments. Every price is turned into pounds line by line before saving, so accounts, VAT and reports stay in pounds; the agreed amount and rate are kept and printed. No rates are fetched.
+- Tables: `ra_phone_orders`, `ra_phone_order_lines`, `ra_phone_order_sales`, `ra_trade_rates`; currency columns on `ra_sale_extras`, `ra_phone_batches`, `ra_trade_accounts`. All additive.
+- Tests: `RaPhoneOrdersTest`. Browser click-through at 1440 and 390 px.
+- Limits: exchange gains and losses are not worked out; a later return does not reopen an order.
+- Rollback: `RA_PHONE_TRADE_SHOPS=0`, or revert the PR (the new tables and columns can stay).

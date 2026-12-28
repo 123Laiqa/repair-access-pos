@@ -56,6 +56,7 @@ final class Invoices
         elseif (!$d['has_margin']) { $sum('Total before VAT', $m((int) $d['totals']['customer_net_pence'])); $sum('VAT', $m((int) $d['totals']['customer_vat_pence'])); }
         elseif ($d['totals']['customer_vat_pence'] > 0) $sum('VAT on other items', $m((int) $d['totals']['customer_vat_pence']));
         $sum('Total', $m((int) $d['totals']['gross_pence']), true);
+        if ($w = Currency::words($x)) { $p->room(16); $p->text(551, $p->y, 'Agreed as '.$w, 9, false, 'r'); $p->y -= 15; }
         $sum('Paid', $m((int) $d['payment']['paid_pence']));
         if (($due = (int) $d['totals']['gross_pence'] - (int) $d['payment']['paid_pence']) > 0) $sum('Left to pay', $m($due), true);
         if ($u['balance']) { $p->y -= 4; $sum('Previous balance', $m($u['balance'][0])); $sum('New balance', $m($u['balance'][1]), true); }

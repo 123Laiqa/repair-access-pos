@@ -36,8 +36,8 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         $paid = DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at')->groupBy('account_id')->selectRaw('account_id as c, MAX(paid_on) as d')->pluck('d', 'c');
         $rows = $all->filter(fn ($a) => match ($show) { '' => true, 'owe_us' => $a->balance > 0 && $a->kind !== 'bank', 'we_owe' => $a->balance < 0 && $a->kind !== 'bank', 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show })
             ->sortBy($show === 'owe_us' ? fn ($a) => -$a->balance : ($show === 'we_owe' ? 'balance' : fn ($a) => mb_strtolower($a->name)))->values();
-        $cols = ['name' => ['Name'], 'created' => ['Added', 'day'], 'contact' => ['Contact'], 'number' => ['Company number'], 'visit' => ['Buys within', 'num'], 'last' => ['Last used', 'day'], 'vat' => ['VAT number'], 'phone' => ['Phone'], 'email' => ['Email'], 'type' => ['Type'], 'balance' => ['Balance', 'money']];
-        $list = PhoneList::show($r, 'accounts', $cols, $rows->map(fn ($a) => ['name' => $a->name, 'created' => $a->created_at, 'contact' => $a->contact, 'number' => $a->company_number, 'visit' => ($a->visit_days ?? null) ? $a->visit_days.' days' : '', 'last' => max(substr((string) ($sold[$a->ra_customer_id] ?? ''), 0, 10), substr((string) ($paid[$a->id] ?? ''), 0, 10)), 'vat' => $a->vat_number, 'phone' => $a->phone, 'email' => $a->email, 'type' => Accounts::kind($a), 'balance' => $a->balance,
+        $cols = ['name' => ['Name'], 'created' => ['Added', 'day'], 'contact' => ['Contact'], 'number' => ['Company number'], 'visit' => ['Buys within', 'num'], 'last' => ['Last used', 'day'], 'vat' => ['VAT number'], 'phone' => ['Phone'], 'email' => ['Email'], 'type' => ['Type'], 'currency' => ['Currency'], 'balance' => ['Balance', 'money']];
+        $list = PhoneList::show($r, 'accounts', $cols, $rows->map(fn ($a) => ['name' => $a->name, 'created' => $a->created_at, 'contact' => $a->contact, 'number' => $a->company_number, 'visit' => ($a->visit_days ?? null) ? $a->visit_days.' days' : '', 'last' => max(substr((string) ($sold[$a->ra_customer_id] ?? ''), 0, 10), substr((string) ($paid[$a->id] ?? ''), 0, 10)), 'vat' => $a->vat_number, 'phone' => $a->phone, 'email' => $a->email, 'type' => Accounts::kind($a), 'currency' => ($a->currency ?? null) ?: 'GBP', 'balance' => $a->balance,
             '_small' => ['balance' => !$a->balance ? '' : ($a->kind === 'bank' ? ($a->balance < 0 ? 'overdrawn' : '') : ($a->balance > 0 ? 'owes you' : 'you owe'))], '_to' => ['name' => $u = route('ra.accounts.show', $a->id)],
             '_do' => array_values(array_filter([['Statement', $u, 'sheet', []], $a->kind === 'bank' ? null : ['Receive or make a payment', route('ra.accounts.pay', ['way' => $a->ra_po_supplier_id && !$a->ra_customer_id ? 'out' : 'in', 'account' => $a->id]), 'cost', []], ['Edit', $u.'#details', 'pen', []], $a->ra_customer_id ? ['Invoices sent to them', route('ra.accounts.sent', ['f' => ['customer' => $a->name]]), 'chat', []] : null]))]),
             ['choices' => ['show' => ['Show', ['' => 'Everyone', 'owe_us' => 'They owe you', 'we_owe' => 'You owe them'] + array_map(fn ($k) => $k === 'Staff' || $k === 'Other' ? $k : $k.'s', Accounts::KINDS), $show]], 'empty' => 'No accounts yet.']);
@@ -52,12 +52,12 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         abort_if(($d['way'] ?? '') === 'journal' && $r->user()->ra_role !== 'owner', 403, 'Only the owner can do this.');
         $bal = Accounts::balances($shop);
         $all = Accounts::query($shop)->where('a.active', 1)->orderBy('name')->limit(5000)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
-        return view('ra.accounts.pay', ['way' => $d['way'] ?? 'in', 'one' => $all->firstWhere('id', (int) ($d['account'] ?? 0)), 'accounts' => $all, 'banks' => Accounts::banks($shop), 'branches' => $branches]);
+        return view('ra.accounts.pay', ['rates' => \App\Services\Phones\Currency::rates($shop), 'way' => $d['way'] ?? 'in', 'one' => $all->firstWhere('id', (int) ($d['account'] ?? 0)), 'accounts' => $all, 'banks' => Accounts::banks($shop), 'branches' => $branches]);
     }
 
     private function fields(Request $r, bool $new): array
     {
-        return $r->validate(['name' => 'required|string|max:160', 'contact' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'company_number' => 'nullable|string|max:20',
+        return $r->validate(['currency' => 'nullable|in:USD,EUR,INR,AED', 'name' => 'required|string|max:160', 'contact' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'company_number' => 'nullable|string|max:20',
             'vat_number' => 'nullable|string|max:24', 'terms_days' => 'nullable|integer|min:0|max:365', 'note' => 'nullable|string|max:500', 'whatsapp_group' => 'nullable|string|max:200', 'visit_days' => 'nullable|integer|min:1|max:365'] + ($new ? ['kind' => 'required|in:both,'.implode(',', array_keys(Accounts::KINDS))] : []));
     }
 
@@ -109,7 +109,7 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     public function money(Request $r, int $id)
     {
         [$shop, $branches] = $this->who($r);
-        $d = $r->validate(['direction' => 'required|in:in,out', 'amount' => 'required|string|max:16', 'method' => 'required|string|max:8', 'bank_account_id' => 'nullable|integer', 'paid_on' => $this->day(), 'note' => 'nullable|string|max:300', 'request_key' => 'required|uuid', 'branch_id' => 'required|integer']);
+        $d = $r->validate(\App\Services\Phones\Currency::FIELDS + ['direction' => 'required|in:in,out', 'amount' => 'required|string|max:16', 'method' => 'required|string|max:8', 'bank_account_id' => 'nullable|integer', 'paid_on' => $this->day(), 'note' => 'nullable|string|max:300', 'request_key' => 'required|uuid', 'branch_id' => 'required|integer']);
         $mine = Accounts::money($r->user(), $shop, $this->at($r, $branches), $id, $d['direction'], $d);
         $m = DB::table('ra_account_money')->where('id', $mine)->first();
         $used = (int) $m->pence - (int) $m->left_pence;

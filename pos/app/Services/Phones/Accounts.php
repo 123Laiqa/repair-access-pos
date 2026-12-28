@@ -192,6 +192,12 @@ final class Accounts
         $method = isset(self::METHODS[$d['method'] ?? '']) ? $d['method'] : PhoneTrade::no('Choose cash, card or bank transfer.', 'method');
         $bank = self::bank($shop, $method, $d['bank_account_id'] ?? null);
         $note = PhoneTrade::clean($d['note'] ?? '', 300) ?: null;
+        // Typed in another currency: saved in pounds, with what was typed kept in the note.
+        if ($cur = Currency::chosen($shop, $d)) {
+            $typed = $pence;
+            if (!$pence = Currency::pence($typed, $cur)) PhoneTrade::no('That is less than a penny.', 'amount');
+            $note = mb_substr(Currency::money($typed, $cur[0]).' at '.Currency::rate($cur[1]).' to £1'.($note ? ', '.$note : ''), 0, 300);
+        }
         $hash = hash('sha256', json_encode([$id, $branch, $direction, $pence, $method, $bank, $d['paid_on'], $note]));
         return DB::transaction(function () use ($user, $shop, $branch, $id, $direction, $d, $pence, $method, $bank, $note, $hash) {
             app(RaRetailTenderService::class)->authorizeActor($shop, $branch, (int) $user->id);
@@ -312,7 +318,7 @@ final class Accounts
         if (PhoneRules::on()) {
             $g = trim((string) ($d['whatsapp_group'] ?? ''));
             if ($g !== '' && !preg_match('#^https://chat\.whatsapp\.com/(invite/)?[A-Za-z0-9]{10,40}(\?[\w=&-]*)?$#D', $g)) PhoneTrade::no('Paste the group\'s invite link. It starts with https://chat.whatsapp.com/', 'whatsapp_group');
-            $row += ['whatsapp_group' => $g ?: null, 'visit_days' => ($d['visit_days'] ?? '') === '' ? null : (int) $d['visit_days']];
+            $row += (Currency::on() && array_key_exists('currency', $d) ? ['currency' => $d['currency'] ?: null] : []) + ['whatsapp_group' => $g ?: null, 'visit_days' => ($d['visit_days'] ?? '') === '' ? null : (int) $d['visit_days']];
         }
         $who = ['name' => $name, 'phone' => PhoneTrade::clean($d['phone'] ?? '', 60) ?: null, 'email' => trim((string) ($d['email'] ?? '')) ?: null];
         $address = trim(mb_substr((string) ($d['address'] ?? ''), 0, 500)) ?: null;

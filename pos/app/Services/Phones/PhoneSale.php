@@ -76,7 +76,7 @@ final class PhoneSale
     public static function save(object $user, int $shop, int $branch, array $d): int
     {
         $done = DB::table('ra_checkout_requests as c')->join('ra_sales as s', 's.id', '=', 'c.ra_sale_id')->where('c.ra_shop_id', $shop)->where('c.token', $d['token'])->where('s.user_id', $user->id)->where('s.ra_branch_id', $branch)->value('s.id');
-        return $done ? (int) $done : DB::transaction(fn () => self::record($user, $shop, $branch, $d));
+        return $done ? (int) $done : DB::transaction(fn () => self::record($user, $shop, $branch, ...Currency::sale($shop, $d)));
     }
 
     /** An earlier day chosen for the sale, kept at the present time of day. Cash and split sales are always today's, because the till counts them now. */
@@ -91,7 +91,7 @@ final class PhoneSale
         return $t->utc()->format('Y-m-d H:i:s');
     }
 
-    private static function record(object $user, int $shop, int $branch, array $d): int
+    private static function record(object $user, int $shop, int $branch, array $d, ?array $cur = null): int
     {
         $lines = $d['lines'];
         if (!$lines) PhoneTrade::no('Scan at least one phone.', 'lines');
@@ -166,6 +166,8 @@ final class PhoneSale
         $sale = (int) DB::table('ra_checkout_requests')->where('ra_shop_id', $shop)->where('token', $d['token'])->value('ra_sale_id');
         if ($credit) self::credit($user, $shop, $branch, $account, $sale, $credit, $d['token']);
         if ($banked) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update(['bank_account_id' => $bank, 'bank_pence' => $banked]);
+        if ($cur) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update($cur);
+        if (!empty($d['order_id']) && PhoneOrders::on()) PhoneOrders::sold($shop, $branch, (int) $user->id, (int) $d['order_id'], $sale);
         if ($soldAt) PhoneTrade::audit($shop, (int) $user->id, 'phones.sale_dated', ['sale' => $sale, 'date' => $d['sold_on']]);
         if (!empty($d['draft_id']) && PhoneRules::on()) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('id', $d['draft_id'])->delete();
         // Both balances are kept as they were at the sale, so the invoice never changes later.

@@ -11,11 +11,12 @@ final class PhoneDrafts
 
     public static function save(int $shop, int $branch, int $user, ?int $id, ?int $customer, array $data): ?int
     {
-        $data = array_intersect_key($data, array_flip(['sale_type', 'note', 'sold_on', 'lines', 'discount', 'discount_type', 'charge', 'charge_name']));
+        $data = array_intersect_key($data, array_flip(['sale_type', 'note', 'sold_on', 'lines', 'discount', 'discount_type', 'charge', 'charge_name', 'currency', 'rate', 'order_id']));
+        $cur = ($data['currency'] ?? '') && preg_match('/^\d{1,5}(\.\d{1,6})?$/D', (string) ($data['rate'] ?? '')) && (float) $data['rate'] > 0 ? [$data['currency'], (int) round((float) $data['rate'] * 1000000)] : null;
         $data['lines'] = array_map(fn ($l) => ['s' => (string) ($l['s'] ?? ''), 'i' => (int) ($l['i'] ?? 0), 'n' => PhoneTrade::clean($l['n'] ?? '', 180), 'q' => max(1, (int) ($l['q'] ?? 1)), 'p' => (string) ($l['p'] ?? ''), 't' => $l['t'] ?? null], array_values($data['lines'] ?? []));
         if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $customer)->exists()) $customer = null;
         $row = ['ra_branch_id' => $branch, 'ra_customer_id' => $customer, 'user_id' => $user, 'data' => json_encode($data), 'items' => array_sum(array_column($data['lines'], 'q')),
-            'pence' => array_sum(array_map(fn ($l) => preg_match('/^\d{1,7}(\.\d{1,2})?$/D', $l['p']) ? (int) round((float) $l['p'] * 100) * $l['q'] : 0, $data['lines'])), 'updated_at' => now()];
+            'pence' => array_sum(array_map(fn ($l) => preg_match('/^\d{1,7}(\.\d{1,2})?$/D', $l['p']) ? Currency::pence((int) round((float) $l['p'] * 100), $cur) * $l['q'] : 0, $data['lines'])), 'updated_at' => now()];
         DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('updated_at', '<', now()->subDays(self::KEEP))->delete();
         $mine = $id ? DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('id', $id) : null;
         if ($mine && $mine->exists()) {
