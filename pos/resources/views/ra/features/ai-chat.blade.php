@@ -10,7 +10,7 @@
     <div id="ai-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
     <form id="ai-message-form">
         @csrf
-        <label for="ai-message">Ask about features or request a change</label>
+        <label for="ai-message">Ask how to do something, ask about features or request a change</label>
         <textarea id="ai-message" rows="3" maxlength="600" required placeholder="For example, turn off retail repairs and turn on device sales."></textarea>
         <button class="btn" type="submit">Send</button>
     </form>
@@ -57,6 +57,10 @@
                     : feature.paused_by.length ? 'Paused by ' + feature.paused_by.join(', ') : label(feature.enabled);
                 line(list, feature.name + ' · ' + state + '. ' + feature.description, 'li');
             }
+            return;
+        }
+        if (data.status === 'answer') {
+            line(result, data.text).style.whiteSpace = 'pre-line';
             return;
         }
         if (data.status !== 'review') {
