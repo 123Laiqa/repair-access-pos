@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 final class PhoneReports
 {
     public const LEVELS = ['make' => 'Make', 'model' => 'Model', 'capacity' => 'Capacity', 'grade' => 'Grade', 'colour' => 'Colour'];
-    public const FORMS = ['imeis' => 'IMEIs sold', 'sales' => 'Sales', 'models' => 'Sold and bought by model', 'days' => 'Day by day', 'bought' => 'Phones bought', 'returns' => 'Returns', 'types' => 'By sale type'];
+    public const FORMS = ['imeis' => 'IMEIs sold', 'sales' => 'Sales', 'models' => 'Sold and bought by model', 'days' => 'Day by day', 'bought' => 'Phones bought', 'returns' => 'Returns', 'types' => 'By sale type', 'customers' => 'Best customers'];
 
     // ---------------------------------------------------------------- stock list
 
@@ -78,6 +78,8 @@ final class PhoneReports
             'imeis' => self::out(['Date', 'Sale', 'Customer', 'Type', 'IMEI', 'Item', 'Price', 'Cost', 'Profit'], $lines()->whereNotNull('serial')->map(fn ($l) => [$day($l->at), '#'.$l->sale, (string) $l->customer, (string) $l->type, $l->serial, $l->name, $l->gross, $l->cost, $l->profit]), [6, 7, 8], 'Profit is after VAT and before returns.'),
             'sales' => self::out(['Date', 'Sale', 'Customer', 'Type', 'Items', 'Total', 'VAT', 'Cost', 'Profit'], $lines()->groupBy('sale')->map(fn ($g) => [$day($g[0]->at), '#'.$g[0]->sale, (string) $g[0]->customer, (string) $g[0]->type, (string) $g->sum('qty'), $g->sum('gross'), $g->sum('vat'), $g->sum('cost'), $g->sum('profit')])->values(), [4, 5, 6, 7, 8], 'Profit is after VAT and before returns.'),
             'types' => self::out(['Sale type', 'Sales', 'Items', 'Total', 'Cost', 'Profit'], $lines()->groupBy(fn ($l) => $l->type ?: 'Till sale')->map(fn ($g, $t) => [(string) $t, (string) $g->pluck('sale')->unique()->count(), (string) $g->sum('qty'), $g->sum('gross'), $g->sum('cost'), $g->sum('profit')])->sortByDesc(fn ($r) => $r[3])->values(), [1, 2, 3, 4, 5], 'Till sale means a sale made at the normal till. Profit is after VAT and before returns.'),
+            'customers' => self::out(['Customer', 'Sales', 'Items kept', 'Total after returns', 'Cost', 'Profit', 'Last sale'], self::facts($shop, $branches, $from, $to)->whereNotNull('customer_id')->groupBy('customer_id')
+                ->map(fn ($g) => [(string) $g[0]->customer, (string) $g->where('qty', '>', 0)->pluck('sale')->unique()->count(), (string) $g->sum('qty'), $g->sum('gross'), $g->sum('cost'), $g->sum('profit'), $g->max('on')->format('d M Y')])->sortByDesc(fn ($r) => $r[5])->values(), [1, 2, 3, 4, 5], 'Profit is after VAT, discounts and returns. Sales with no customer name are left out.'),
             'models' => (function () use ($shop, $lines, $bought) {
                 $t = [];
                 foreach ($lines() as $l) { $r = &$t[$l->name]; $r ??= [$l->name, 0, 0, 0, 0]; $r[1] += $l->qty; $r[2] += $l->gross; unset($r); }
@@ -113,6 +115,28 @@ final class PhoneReports
             ->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('s.status', 'completed')->where('s.created_at', '>=', $a)->where('s.created_at', '<', $b)->orderBy('s.id')->orderBy('l.id')->limit(50000)
             ->get(['s.id as sale', 's.created_at as at', 'c.name as customer', 'e.sale_type as type', 'u.serial', 'l.product_name as name', 'l.quantity as qty', 'l.line_pence', 'l.vat_pence', 'k.unit_cost_pence'])
             ->map(function ($l) { $l->qty = (int) $l->qty; $l->gross = (int) $l->line_pence; $l->vat = (int) $l->vat_pence; $l->cost = (int) $l->unit_cost_pence * $l->qty; $l->profit = $l->gross - $l->vat - $l->cost; return $l; });
+    }
+
+    /** Sale lines, and returned lines as minus ones, each with everything a question can be about. */
+    public static function facts(int $shop, array $branches, string $from, string $to): Collection
+    {
+        [$a, $b] = [PhoneMoves::day($from), PhoneMoves::day($to, 1)];
+        RaSaleCosts::stamp($shop);
+        $q = fn () => DB::table('ra_sale_lines as l')->join('ra_sales as s', 's.id', '=', 'l.ra_sale_id')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->leftJoin('ra_sale_extras as e', 'e.ra_sale_id', '=', 's.id')->leftJoin('ra_sale_line_costs as k', 'k.ra_sale_line_id', '=', 'l.id')
+            ->leftJoin('users as w', 'w.id', '=', 's.user_id')->leftJoin('ra_phone_products as p', 'p.ra_product_id', '=', 'l.ra_product_id')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('s.status', 'completed')->limit(100000);
+        $cols = ['s.id as sale', 's.ra_customer_id as customer_id', 'c.name as customer', 'e.sale_type as type', 'w.name as staff', 'l.product_name', 'p.make', 'p.model', 'p.capacity', 'p.grade', 'p.colour', 'k.unit_cost_pence'];
+        $in = $q()->where('s.created_at', '>=', $a)->where('s.created_at', '<', $b)->get([...$cols, 's.created_at as at', 'l.quantity as qty', 'l.line_pence as gross', 'l.vat_pence as vat'])->each(function ($f) { $f->back = true; });
+        $out = $q()->join('ra_sale_return_lines as r', 'r.ra_sale_line_id', '=', 'l.id')->join('ra_sale_returns as t', 't.id', '=', 'r.ra_sale_return_id')->leftJoin('ra_phone_return_units as x', fn ($j) => $j->on('x.ra_sale_return_id', '=', 't.id')->on('x.ra_serial_unit_id', '=', 'l.ra_serial_unit_id'))
+            ->whereIn('t.status', ['approved', 'completed'])->where('t.approved_at', '>=', $a)->where('t.approved_at', '<', $b)->get([...$cols, 't.approved_at as at', DB::raw('-r.quantity as qty'), DB::raw('-r.amount_pence as gross'), DB::raw('-r.vat_pence as vat'), 'r.restock', 'x.id as kept'])
+            ->each(function ($f) { $f->back = $f->restock || $f->kept; });
+        return $in->concat($out)->map(function ($f) {
+            foreach (['qty', 'gross', 'vat'] as $k) $f->$k = (int) $f->$k;
+            $f->on = CarbonImmutable::parse($f->at, 'UTC')->setTimezone('Europe/London');
+            $f->model = $f->model !== null ? trim($f->make.' '.$f->model) : $f->product_name;
+            $f->cost = $f->back ? (int) $f->unit_cost_pence * $f->qty : 0; // a phone that came back broken still cost its money
+            $f->profit = $f->gross - $f->vat - $f->cost;
+            return $f;
+        });
     }
 
     private static function backLines(int $shop, array $branches, string $a, string $b): Collection

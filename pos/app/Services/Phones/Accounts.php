@@ -275,6 +275,9 @@ final class Accounts
         return DB::transaction(function () use ($user, $shop, $id) {
             $e = DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('id', $id)->whereNull('removed_at')->lockForUpdate()->first();
             abort_unless($e, 404);
+            // A usual monthly cost also made an expense; both go together.
+            if (DB::getSchemaBuilder()->hasTable('ra_monthly_cost_posts') && DB::table('ra_monthly_cost_posts')->where('ra_shop_id', $shop)->where('group_key', $e->group_key)->delete())
+                DB::table('ra_expenses')->where('ra_shop_id', $shop)->where('request_key', $e->group_key)->whereNull('removed_at')->update(['removed_at' => now(), 'removed_by' => $user, 'updated_at' => now()]);
             DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('group_key', $e->group_key)->update(['removed_at' => now(), 'removed_by' => $user, 'updated_at' => now()]);
             PhoneTrade::audit($shop, $user, 'accounts.entry_removed', ['entry_id' => $id, 'pence' => (int) $e->pence]);
             return (int) $e->account_id;
@@ -292,6 +295,11 @@ final class Accounts
         if ($no !== '' && !preg_match('/^[A-Z0-9]{6,12}$/D', $no)) PhoneTrade::no('A company number looks like 12345678 or SC123456.', 'company_number');
         if ($vat !== '' && !preg_match('/^[A-Z]{0,2}[A-Z0-9]{7,12}$/D', $vat)) PhoneTrade::no('A UK VAT number has 9 digits, like GB 123 456 789.', 'vat_number');
         $row = ['contact' => PhoneTrade::clean($d['contact'] ?? '', 120) ?: null, 'company_number' => $no ?: null, 'vat_number' => $vat ?: null, 'terms_days' => ($d['terms_days'] ?? '') === '' ? null : (int) $d['terms_days'], 'note' => PhoneTrade::clean($d['note'] ?? '', 500) ?: null, 'updated_at' => now()];
+        if (PhoneRules::on()) {
+            $g = trim((string) ($d['whatsapp_group'] ?? ''));
+            if ($g !== '' && !preg_match('#^https://chat\.whatsapp\.com/(invite/)?[A-Za-z0-9]{10,40}(\?[\w=&-]*)?$#D', $g)) PhoneTrade::no('Paste the group\'s invite link. It starts with https://chat.whatsapp.com/', 'whatsapp_group');
+            $row += ['whatsapp_group' => $g ?: null, 'visit_days' => ($d['visit_days'] ?? '') === '' ? null : (int) $d['visit_days']];
+        }
         $who = ['name' => $name, 'phone' => PhoneTrade::clean($d['phone'] ?? '', 60) ?: null, 'email' => trim((string) ($d['email'] ?? '')) ?: null];
         $address = trim(mb_substr((string) ($d['address'] ?? ''), 0, 500)) ?: null;
         return DB::transaction(function () use ($user, $shop, $id, $d, $row, $who, $address) {

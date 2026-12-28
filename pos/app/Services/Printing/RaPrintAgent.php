@@ -34,6 +34,8 @@ final class RaPrintAgent
     {
         $n = DB::table('ra_print_agents')->where('ra_shop_id', $shopId)->where('id', $agentId)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
         if ($n) {
+            // Pages waiting for a printer that is gone can come out of any other one at the branch.
+            if (self::named()) DB::table('ra_print_jobs')->where('for_agent_id', $agentId)->whereIn('status', ['queued', 'claimed'])->update(['for_agent_id' => null, 'updated_at' => now()]);
             DB::table('ra_print_jobs')->where('ra_print_agent_id', $agentId)->where('status', 'claimed')->update(['status' => 'queued', 'ra_print_agent_id' => null, 'claimed_at' => null, 'updated_at' => now()]);
             self::audit($shopId, $actor, 'print_agent.revoked', ['agent_id' => $agentId]);
         }
@@ -53,13 +55,26 @@ final class RaPrintAgent
         return self::available() && DB::table('ra_print_agents')->where('ra_shop_id', $shopId)->where('ra_branch_id', $branchId)->whereNull('revoked_at')->exists();
     }
 
-    public static function queue(int $shopId, int $branchId, string $kind, string $body, ?int $actor, ?string $ref = null): int
+    /** Printers at this branch, by the name each shop computer was given. */
+    public static function printers(int $shopId, int $branchId)
     {
+        return self::available() ? DB::table('ra_print_agents')->where('ra_shop_id', $shopId)->where('ra_branch_id', $branchId)->whereNull('revoked_at')->orderBy('name')->get(['id', 'name']) : collect();
+    }
+
+    private static function named(): bool
+    {
+        static $has;
+        return $has ??= Schema::hasColumn('ra_print_jobs', 'for_agent_id');
+    }
+
+    public static function queue(int $shopId, int $branchId, string $kind, string $body, ?int $actor, ?string $ref = null, ?int $printer = null): int
+    {
+        abort_if($printer && !self::printers($shopId, $branchId)->contains('id', $printer), 422, 'Choose a printer at this branch.');
         abort_unless(isset(self::KINDS[$kind]), 422);
         abort_unless(self::hasAgent($shopId, $branchId), 422, 'This branch has no print agent yet.');
         abort_if(strlen($body) > (int) config('ra_print_agent.max_bytes', 20000), 422);
         return DB::table('ra_print_jobs')->insertGetId(['ra_shop_id' => $shopId, 'ra_branch_id' => $branchId, 'kind' => $kind, 'source_ref' => $ref,
-            'body' => $body, 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()]);
+            'body' => $body, 'created_by' => $actor, 'created_at' => now(), 'updated_at' => now()] + ($printer && self::named() ? ['for_agent_id' => $printer] : []));
     }
 
     /** Give the agent up to a few waiting jobs for its own branch. Stale claims go back in the queue first. */
@@ -76,7 +91,7 @@ final class RaPrintAgent
 
         $jobs = [];
         $ids = DB::table('ra_print_jobs')->where('ra_shop_id', $agent->ra_shop_id)->where('ra_branch_id', $agent->ra_branch_id)->where('status', 'queued')
-            ->orderBy('id')->limit((int) config('ra_print_agent.claim_batch', 5))->pluck('id');
+            ->when(self::named(), fn ($q) => $q->where(fn ($w) => $w->whereNull('for_agent_id')->orWhere('for_agent_id', $agent->id)))->orderBy('id')->limit((int) config('ra_print_agent.claim_batch', 5))->pluck('id');
         foreach ($ids as $id) {
             // Only one agent can win each job, even when two computers ask at the same moment.
             $won = DB::table('ra_print_jobs')->where('id', $id)->where('status', 'queued')

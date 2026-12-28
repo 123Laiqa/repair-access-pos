@@ -3,7 +3,7 @@
 @section('topbar','Purchase order')
 @section('content')
 @php($money = fn($pence) => number_format(intdiv((int)$pence,100),0).'.'.str_pad((string)((int)$pence%100),2,'0',STR_PAD_LEFT))
-<div class="pagehead"><div><div class="eyebrow">Purchasing</div><h1>{{ $o->reference }}</h1><p class="sub">{{ $supplier->name }} · {{ $branch->name }}</p></div><a class="btn soft" href="{{ route('ra.po.index') }}">All purchase orders</a></div>
+<div class="pagehead"><div><div class="eyebrow">Purchasing</div><h1>{{ $o->reference }}</h1><p class="sub">{{ $supplier->name }} · {{ $branch->name }}</p></div><div class="actions">@if(\App\Services\Phones\PhoneTrade::for(auth()->user()) && \App\Services\Phones\PhoneRules::on())<a class="btn soft" href="{{ route('ra.phones.order.pdf', $o->id) }}" target="_blank" rel="noopener">PDF for the supplier</a> @endif<a class="btn soft" href="{{ route('ra.po.index') }}">All purchase orders</a></div></div>
 @if(session('message'))<div class="notice">{{ session('message') }}</div>@endif
 @if($errors->any())<div class="notice error">{{ $errors->first() }}</div>@endif
 <div class="card" style="margin-bottom:18px"><div class="quick"><strong>Order: {{ ucfirst($o->status) }}</strong><span>Deliveries: {{ $fulfilment['label'] }}</span></div>

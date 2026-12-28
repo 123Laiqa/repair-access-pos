@@ -63,9 +63,10 @@ class RaPrintAgentController extends Controller
     public function testPage(Request $r)
     {
         $u = $this->shopUser($r, ['owner', 'manager']);
-        $branch = (int) $r->validate(['branch_id' => 'required|integer'])['branch_id'];
+        $d = $r->validate(['branch_id' => 'required|integer', 'printer' => 'nullable|integer']);
+        $branch = (int) $d['branch_id'];
         abort_unless($this->mayUseBranch($u, $branch), 403);
-        Agent::queue((int) $u->ra_shop_id, $branch, 'test', Agent::testText((int) $u->ra_shop_id, $branch), (int) $u->id, 'test');
+        Agent::queue((int) $u->ra_shop_id, $branch, 'test', Agent::testText((int) $u->ra_shop_id, $branch), (int) $u->id, 'test', (int) ($d['printer'] ?? 0) ?: null);
         return redirect()->route('ra.print-agent')->with('status', 'Test page sent to the printer queue.');
     }
 
@@ -74,7 +75,7 @@ class RaPrintAgentController extends Controller
         $u = $this->shopUser($r, ['owner', 'manager', 'cashier']);
         [$branch, $text] = Agent::receiptText((int) $u->ra_shop_id, $sale);
         abort_unless($this->mayUseBranch($u, $branch), 403);
-        Agent::queue((int) $u->ra_shop_id, $branch, 'receipt', $text, (int) $u->id, 'sale:'.$sale);
+        Agent::queue((int) $u->ra_shop_id, $branch, 'receipt', $text, (int) $u->id, 'sale:'.$sale, (int) $r->input('printer') ?: null);
         return back()->with('status', 'Receipt sent to the shop printer.');
     }
 

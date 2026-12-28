@@ -112,6 +112,15 @@ final class Invoices
     }
 
     /** The address that opens WhatsApp with the message ready. The person presses send there. */
+    /** The words and link to paste in the customer's WhatsApp group. WhatsApp has no way to fill in a group message, so the person pastes it. */
+    public static function group(object $user, int $shop, int $sale, string $key): array
+    {
+        [$d, , $a] = self::sale($shop, $sale);
+        if (!$a || !($a->whatsapp_group ?? '')) PhoneTrade::no('Add the group\'s invite link on this customer\'s account first.', 'group');
+        DB::table('ra_sale_sends')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_sale_id' => $sale, 'how' => 'group', 'sent_to' => 'WhatsApp group', 'files' => 'link', 'status' => 'opened', 'request_key' => $key, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
+        return ['words' => 'Invoice '.$d['document_number'].' from '.$d['seller']['name'].'. Total '.PhoneTrade::money((int) $d['totals']['gross_pence']).".\n".self::link($sale), 'open' => $a->whatsapp_group];
+    }
+
     public static function whatsapp(object $user, int $shop, int $sale, string $phone, string $key): string
     {
         [$d] = self::sale($shop, $sale);

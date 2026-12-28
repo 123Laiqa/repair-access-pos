@@ -131,7 +131,7 @@ class RaPhonePlacesController extends RaPhoneTradeController
     public function returnForm(Request $r, string $kind)
     {
         [$shop] = $this->who($r);
-        return $this->returnPage($shop, $kind, ['imeis' => implode("\n", array_slice(PhoneStock::serials((string) $r->query('imeis')), 0, 200))]);
+        return $this->returnPage($shop, $kind, ['place' => \App\Services\Phones\PhoneRules::shop($shop)['return_place'], 'imeis' => implode("\n", array_slice(PhoneStock::serials((string) $r->query('imeis')), 0, 200))]);
     }
 
     private function returnPage(int $shop, string $kind, array $d, ?array $check = null)

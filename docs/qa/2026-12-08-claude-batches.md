@@ -2029,3 +2029,18 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Quick links (New sale, Take returns, Buy a phone, New repair, Take payment) show on every page for owners and managers of a shop with the switch on.
 - Not included: holding a whole model with one tick (select its phones instead).
 - Tests: `RaPhonePlacesTest`. Rollback: switch to 0 after moving phones back to Stock; the migration only adds tables and columns.
+
+## Everyday extras, part 4 (28 Dec 2026)
+
+- Same switch, `RA_PHONE_TRADE_SHOPS` (test shop 24 only). New pages: Trade-in, Draft sales, Ask, Stock checks, Phone settings (owner), Monthly costs, Customers to visit, Invoices sent.
+- Draft sales: a bulk sale is kept on the server as it is typed, checked again when opened, printed as a draft PDF, and removed when the sale is made or after 90 days unopened. A draft holds no stock back.
+- Correct a sale: finished invoices are never rewritten. The phones come back through the normal return, and a draft opens with the same phones, prices and customer. Accessories and extra charges stay on the first sale.
+- A sale can be dated up to a year back for card, bank or on account; never for cash or split. It is written in the audit log.
+- Trade-in: up to 50 devices from one customer in one go. What is owed comes off the next sale; a payment out and the same payment in settle it, so no till or bank total moves.
+- An unknown IMEI can be added to stock from the sale page. Laptops keep processor, memory, screen and year. Orders to a supplier can come from an Excel file and go out as a PDF.
+- Ask reads a question with word rules inside the POS. No AI and no outside service.
+- Stock checks only ever change the count of IMEI phones, after showing it, and refuse if the list changed since.
+- Owner ticks for each manager are enforced by route name in one place (`PhoneRules::gate`). The owner can always do everything.
+- Receipt printers: a print job can name one of the branch's print agents (any shop with the print agent on).
+- WhatsApp has no way to fill in a group message, so the POS copies the message and opens the group.
+- Tests: `RaPhoneExtrasTest` (8), on SQLite and MariaDB; browser at 1440 and 390 px. Rollback: switch to 0; the migration only adds tables and empty columns.

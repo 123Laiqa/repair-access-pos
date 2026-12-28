@@ -63,7 +63,7 @@ final class PhoneMoves
         if (!$k && $d = DB::table('ra_catalog_product_details as d')->join('ra_catalog_devices as v', 'v.id', '=', 'd.device_id')->where('d.product_id', $u->ra_product_id)->first(['v.brand as make', 'v.model', 'd.storage_gb', 'd.condition as grade', 'd.colour']))
             $k = (object) ['type' => 'Phone', 'make' => (string) $d->make, 'model' => $d->model, 'capacity' => $d->storage_gb ? ($d->storage_gb % 1024 ? $d->storage_gb.'GB' : ($d->storage_gb / 1024).'TB') : '', 'grade' => $d->grade, 'colour' => $d->colour];
         if (!$k) PhoneTrade::no("$u->serial has no make and model, so its grade or colour can't be changed here. Edit its product instead.", 'grade');
-        return array_map('strval', array_intersect_key((array) $k, array_flip(['type', 'make', 'model', 'capacity', 'grade', 'colour'])));
+        return array_map('strval', array_intersect_key((array) $k, array_flip(['type', 'make', 'model', 'capacity', 'grade', 'colour', 'specs'])));
     }
 
     /**

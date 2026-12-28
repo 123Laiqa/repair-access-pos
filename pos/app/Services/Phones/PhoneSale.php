@@ -46,9 +46,11 @@ final class PhoneSale
         $web = DB::table('ra_stripe_stock_reservations')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->where('status', 'reserved')->whereIn('serial', $serials)->pluck('serial')->flip();
         $margin = DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->whereNull('ra_sale_line_id')->whereIn('serial', $serials)->where('eligibility_status', 'tax_approved')->pluck('serial')->flip();
         $taxes = self::taxes($shop, $branch);
-        $rows = $bad = [];
+        $rows = $bad = $unknown = [];
+        $known = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', $serials)->pluck('serial')->map('strtoupper')->flip();
         foreach ($serials as $s) {
             $u = $units->get($s);
+            if (!$u && !isset($known[$s]) && preg_match('/^\d{15}$/D', $s)) $unknown[] = $s;
             if (!$u) { $bad[] = "$s is not in stock at this branch."; continue; }
             if ($u->status !== 'in_stock') { $bad[] = "$s is ".($u->status === 'sold' ? 'already sold' : 'not for sale: '.PhoneMoves::name($u->status).($u->hold_note ? ' ('.$u->hold_note.')' : '')).'.'; continue; }
             if (!$u->is_active) { $bad[] = "$s: $u->name is switched off in your products."; continue; }
@@ -56,7 +58,7 @@ final class PhoneSale
             $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => $u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence),
                 'cost' => $u->cost, 'info' => (string) $u->extra_info, 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
         }
-        return ['rows' => $rows, 'bad' => $bad, 'pick' => false];
+        return ['rows' => $rows, 'bad' => $bad, 'pick' => false, 'unknown' => $unknown];
     }
 
     /** Takes $off from the lines in proportion, to the penny. @param list<int> $totals @return list<int> */
@@ -72,6 +74,24 @@ final class PhoneSale
 
     /** Records the sale. Returns its number. Sending the same form twice gives the same sale. */
     public static function save(object $user, int $shop, int $branch, array $d): int
+    {
+        $done = DB::table('ra_checkout_requests as c')->join('ra_sales as s', 's.id', '=', 'c.ra_sale_id')->where('c.ra_shop_id', $shop)->where('c.token', $d['token'])->where('s.user_id', $user->id)->where('s.ra_branch_id', $branch)->value('s.id');
+        return $done ? (int) $done : DB::transaction(fn () => self::record($user, $shop, $branch, $d));
+    }
+
+    /** An earlier day chosen for the sale, kept at the present time of day. Cash and split sales are always today's, because the till counts them now. */
+    private static function day(object $user, array $d): ?string
+    {
+        $on = (string) ($d['sold_on'] ?? '');
+        if ($on === '' || $on === now('Europe/London')->format('Y-m-d')) return null;
+        if (!PhoneRules::may($user, 'correct')) PhoneTrade::no('Only someone the owner has allowed can date a sale earlier.', 'sold_on');
+        if (in_array($d['pay'] ?? '', ['cash', 'split'], true) || !empty($d['use_credit'])) PhoneTrade::no('An earlier date works with card, bank or on account. Money taken now belongs to today.', 'sold_on');
+        $t = \Carbon\CarbonImmutable::createFromFormat('Y-m-d H:i:s', $on.' '.now('Europe/London')->format('H:i:s'), 'Europe/London');
+        if ($t->isFuture() || $t->lt(now()->subYear())) PhoneTrade::no('Choose a date in the last year.', 'sold_on');
+        return $t->utc()->format('Y-m-d H:i:s');
+    }
+
+    private static function record(object $user, int $shop, int $branch, array $d): int
     {
         $lines = $d['lines'];
         if (!$lines) PhoneTrade::no('Scan at least one phone.', 'lines');
@@ -91,6 +111,8 @@ final class PhoneSale
             $rows[] = ['id' => $id, 's' => $s, 'q' => $s !== '' ? 1 : max(1, min(10000, (int) ($l['q'] ?? 1))), 'u' => $price, 'tax' => $tax];
         }
         $goods = array_sum(array_map(fn ($r) => $r['q'] * $r['u'], $rows));
+        $rules = PhoneRules::shop($shop);
+        if ($rules['note'] === 'yes' && trim((string) ($d['note'] ?? '')) === '') PhoneTrade::no('This shop needs a note on every bulk sale.', 'note');
         $off = $bps = 0;
         if (($d['discount'] ?? '') !== '' && ($d['discount'] ?? null) !== null) {
             if (($d['discount_type'] ?? 'pounds') === 'percent') {
@@ -112,6 +134,10 @@ final class PhoneSale
             }
             if ($r['tax'] === 'reverse') { $reverse += $total; $reversed[] = $r['s'] ?: (string) $r['id']; }
         }
+        if ($rules['below_cost'] === 'no' && $user->ra_role !== 'owner') {
+            $cost = $serials ? PhoneStock::dress($shop, PhoneStock::query($shop, [$branch])->whereIn('u.serial', $serials)->get())->pluck('cost', 'serial') : [];
+            foreach ($items as $n => $i) if ($i['serial'] !== '' && ($cost[$i['serial']] ?? 0) > $own[$n]['p']) PhoneTrade::no($i['serial'].' would sell below its cost. The owner can do that.', 'lines');
+        }
         $charge = (int) PhoneTrade::pence((string) ($d['charge'] ?? ''), 'the extra charge', 'charge');
         $chargeName = $charge ? (PhoneTrade::clean($d['charge_name'] ?? '', 100) ?: 'Extra charge') : null;
         $vatNo = strtoupper(preg_replace('/\s+/', '', (string) ($d['customer_vat'] ?? '')));
@@ -122,25 +148,38 @@ final class PhoneSale
         $total = $goods - $off + $charge;
         if (isset($d['expect']) && (int) $d['expect'] !== $total) PhoneTrade::no('The total is now '.PhoneTrade::money($total).'. Check it and press the button again.', 'expect');
         $customer = (int) ($d['customer_id'] ?? 0) ?: null;
-        $pay = self::payment($shop, $customer, $total, $d);
+        $soldAt = self::day($user, $d);
         $account = Accounts::forCustomer($shop, $customer);
         $before = $account ? Accounts::balance($shop, $account) : null;
+        // What the shop owes them, from phones they brought in or money paid in advance, can go towards this sale.
+        $credit = !empty($d['use_credit']) && $before < 0 ? min($total, -$before) : 0;
+        if (isset($d['expect_credit']) && (int) $d['expect_credit'] !== $credit) PhoneTrade::no('What you owe them changed to '.PhoneTrade::money($credit).'. Reload the page and check it again.', 'expect');
+        $pay = self::payment($shop, $customer, $total, $d, $credit);
         $internal = Request::create('/internal/phone-sale', 'POST', ['branch_id' => $branch, 'customer_id' => $customer, 'checkout_token' => $d['token'], 'items' => $items] + $pay);
         $internal->setUserResolver(fn () => $user);
-        app(RaOperationsController::class)->completePhoneSale($internal, ['lines' => $own, 'charge' => $charge, 'charge_name' => $chargeName, 'extras' => [
+        app(RaOperationsController::class)->completePhoneSale($internal, ['lines' => $own, 'sold_at' => $soldAt, 'charge' => $charge, 'charge_name' => $chargeName, 'extras' => [
             'sale_type' => PhoneTrade::clean($d['sale_type'] ?? '', 40) ?: null, 'note' => trim(mb_substr((string) ($d['note'] ?? ''), 0, 1000)) ?: null, 'discount_pence' => $off, 'discount_bps' => $bps ?: null, 'charge_pence' => $charge, 'charge_name' => $chargeName,
             'customer_vat_number' => $reverse ? $vatNo : null, 'reverse_vat_pence' => intdiv($reverse * 20 + 50, 100), 'reverse_serials' => $reversed ? json_encode($reversed) : null]]);
         $sale = (int) DB::table('ra_checkout_requests')->where('ra_shop_id', $shop)->where('token', $d['token'])->value('ra_sale_id');
+        if ($credit) self::credit($user, $shop, $branch, $account, $sale, $credit, $d['token']);
+        if ($soldAt) PhoneTrade::audit($shop, (int) $user->id, 'phones.sale_dated', ['sale' => $sale, 'date' => $d['sold_on']]);
+        if (!empty($d['draft_id']) && PhoneRules::on()) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('id', $d['draft_id'])->delete();
         // Both balances are kept as they were at the sale, so the invoice never changes later.
         if ($account) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->whereNull('balance_after_pence')->update(['balance_before_pence' => $before, 'balance_after_pence' => Accounts::balance($shop, $account)]);
         return $sale;
     }
 
     /** One way of paying, several, or the rest left on the customer's account. */
-    private static function payment(int $shop, ?int $customer, int $total, array $d): array
+    private static function payment(int $shop, ?int $customer, int $total, array $d, int $credit = 0): array
     {
         $how = $d['pay'] ?? '';
         $one = ['cash' => 'cash', 'card' => 'card_recorded', 'bank' => 'bank_transfer_recorded'];
+        if ($credit && isset($one[$how])) {
+            // The rest is paid now, and what they are owed covers the part left open.
+            $now = $total - $credit;
+            if ($how === 'cash' && ($got = PhoneTrade::pence((string) ($d['cash'] ?? ''), 'the cash', 'cash')) !== null) $now = min($now, $got);
+            return ['payment_method' => 'split_recorded', 'tenders' => $now ? [['method' => $one[$how], 'amount' => self::plain($now), 'reference' => null]] : [], 'allow_balance_due' => true];
+        }
         if (isset($one[$how])) {
             $got = $how === 'cash' ? PhoneTrade::pence((string) ($d['cash'] ?? ''), 'the cash received', 'cash') : null;
             return ['payment_method' => $one[$how], 'tendered' => $how === 'cash' ? self::plain($got ?? $total) : null];
@@ -151,9 +190,24 @@ final class PhoneSale
         if ($how === 'split' && !$some) PhoneTrade::no('Type at least one amount.', 'cash');
         $left = $total - array_sum($paid);
         if ($left > 0 && !$customer) PhoneTrade::no('Choose the customer first. '.PhoneTrade::money($left).' would be left to pay.', 'customer_id');
-        $credit = app(RaTradeCredit::class);
-        if (!$some && $credit->enabled($shop) && ($a = $credit->account($shop, $customer)) && $a->enabled) return ['payment_method' => 'on_account'];
+        $trade = app(RaTradeCredit::class);
+        if (!$some && empty($d['use_credit']) && $trade->enabled($shop) && ($a = $trade->account($shop, $customer)) && $a->enabled) return ['payment_method' => 'on_account'];
         return ['payment_method' => 'split_recorded', 'tenders' => $some, 'allow_balance_due' => $left > 0];
+    }
+
+    /**
+     * Sets what the shop owes this customer against the sale. Money paid in advance is used first. Phones bought from them are settled by a
+     * payment out and the same payment in, so no till or bank total moves.
+     */
+    private static function credit(object $user, int $shop, int $branch, object $a, int $sale, int $credit, string $token): void
+    {
+        $left = $credit - min($credit, Accounts::use($user, $shop, (int) $a->id));
+        if ($left < 1) return;
+        foreach (['out', 'in'] as $way) {
+            $h = hash('sha256', "$token|$way");
+            Accounts::money($user, $shop, $branch, (int) $a->id, $way, ['amount' => self::plain($left), 'method' => 'bank', 'paid_on' => now('Europe/London')->format('Y-m-d'), 'note' => 'Part exchange, sale #'.$sale,
+                'request_key' => substr($h, 0, 8).'-'.substr($h, 8, 4).'-4'.substr($h, 13, 3).'-a'.substr($h, 17, 3).'-'.substr($h, 20, 12)]);
+        }
     }
 
     private static function plain(int $p): string
