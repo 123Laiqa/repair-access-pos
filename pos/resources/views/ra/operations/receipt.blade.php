@@ -45,6 +45,9 @@
 @foreach(\App\Services\RaMultibuy::forSale((int) $sale->id) as $raOffer)<p>Offer {{ $raOffer->name }}: <b>£{{ number_format($raOffer->discount_pence/100,2) }} off</b></p>@endforeach
 @php $raDiscount = \App\Services\RaTillDiscounts::forSale((int) $sale->id); @endphp
 @if($raDiscount && $raDiscount->discount_pence > 0)<p>Includes {{ $raDiscount->kind === 'promo' ? 'promo code '.$raDiscount->code : 'a '.$raDiscount->percent.'% discount' }}: <b>£{{ number_format($raDiscount->discount_pence/100,2) }} off</b></p>@endif
+@php $raMore = \App\Services\Phones\PhoneSale::forSale((int) $sale->id); @endphp
+@if($raMore && $raMore->discount_pence > 0)<p>Includes a discount: <b>£{{ number_format($raMore->discount_pence/100,2) }} off{{ $raMore->discount_bps ? ' ('.rtrim(rtrim(number_format($raMore->discount_bps/100,2),'0'),'.').'%)' : '' }}</b></p>@endif
+@if($raMore && $raMore->reverse_vat_pence > 0)<p>Reverse charge: VAT Act 1994 section 55A applies. Customer to account to HMRC for VAT of <b>£{{ number_format($raMore->reverse_vat_pence/100,2) }}</b>@if($raMore->customer_vat_number)<br>Customer VAT number: {{ $raMore->customer_vat_number }}@endif<br><span class="tiny">For: {{ implode(', ', json_decode((string) $raMore->reverse_serials, true) ?: []) }}</span></p>@endif
 @if(($document['payment']['version'] ?? null)===2)
 <p>Paid at issue: <b>£{{ number_format($document['payment']['paid_pence']/100,2) }}</b></p>
 <p>Balance due at issue: <b>£{{ number_format($document['payment']['balance_due_pence']/100,2) }}</b></p>
@@ -64,6 +67,7 @@
 @endif
 @endif
 </div>
+@if($raMore && $raMore->note)<p style="white-space:pre-line"><b>Note:</b> {{ $raMore->note }}</p>@endif
 @if($document['has_margin'])<p class="tiny">Margin scheme - second hand goods. VAT on margin items is not shown separately.</p>@endif
 </div>
 @if(config('ra_desktop_devices.printing') && str_starts_with((string) session('message'), 'Sale completed'))

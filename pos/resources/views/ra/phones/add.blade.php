@@ -1,0 +1,42 @@
+@extends('ra.layout')
+@section('title', 'Stock in')
+@section('topbar', 'Stock in')
+@section('content')
+@php $v = fn ($k, $else = '') => old($k, $d[$k] ?? $else); $F = \App\Services\Phones\PhoneStock::FIELDS; @endphp
+<div class="pagehead"><div><h1>Stock in</h1><p class="sub">Add phones with their cost and supplier. You see every row before anything is saved.</p></div></div>
+@include('ra.phones._nav')
+@if($check)
+<div class="card"><h2>{{ $check['ready'] }} ready{{ $check['problems'] ? ', '.$check['problems'].' to fix' : '' }}</h2>
+<p>Total cost {{ \App\Services\Phones\PhoneTrade::money($check['cost']) }}. Nothing is saved yet.</p>
+<div class="table-wrap" style="max-height:60vh;overflow:auto"><table class="ph-list"><thead><tr><th>Row</th><th>IMEI</th><th>Make</th><th>Model</th><th>Capacity</th><th>Grade</th><th>Colour</th><th class="ph-num">Purchase</th><th class="ph-num">Sale</th>@if($vat)<th>Tax</th>@endif<th>Extra info</th><th>Check</th></tr></thead><tbody>
+@foreach($check['rows'] as $x)<tr @if($x['why']) style="background:#fdecec" @endif><td>{{ $x['line'] }}</td><td>{{ $x['imei'] }}</td><td>{{ $x['make'] }}</td><td>{{ $x['model'] }}</td><td>{{ $x['capacity'] }}</td><td>{{ $x['grade'] }}</td><td>{{ $x['colour'] }}</td><td class="ph-num">{{ \App\Services\Phones\PhoneTrade::money($x['purchase']) }}</td><td class="ph-num">{{ \App\Services\Phones\PhoneTrade::money($x['sale']) }}</td>@if($vat)<td>{{ \App\Services\Phones\PhoneTrade::TAXES[$x['tax'] ?? ''] ?? '' }}</td>@endif<td>{{ $x['info'] }}</td><td>{{ $x['why'] ?: ($x['again'] ? 'Ready. You sold this one before; it comes back in.' : 'Ready') }}</td></tr>@endforeach
+</tbody></table></div>
+@if($check['ready'])<form method="post" action="{{ route('ra.phones.save') }}" style="margin-top:14px" onsubmit="this.querySelector('button').disabled=true">@csrf<input type="hidden" name="key" value="{{ $key }}">@foreach($d as $k => $x)<input type="hidden" name="{{ $k }}" value="{{ $x }}">@endforeach
+@if($check['problems'])<input type="hidden" name="leave_out" value="1">@endif
+<button class="btn" type="submit">{{ $check['problems'] ? 'Leave out the red rows and save '.$check['ready'] : 'Save '.$check['ready'].' in stock' }}</button></form>@endif
+<p class="tiny">To change something, edit the form below and check again.</p></div>
+@endif
+<form method="post" action="{{ route('ra.phones.check') }}" enctype="multipart/form-data">@csrf
+<div class="card"><h2>Delivery</h2><div class="ph-grid">
+@if($branches->count() > 1)<div class="field"><label for="a-b">Branch</label><select id="a-b" name="branch_id">@foreach($branches as $b)<option value="{{ $b->id }}" @selected((int) $v('branch_id') === (int) $b->id)>{{ $b->name }}</option>@endforeach</select></div>@else<input type="hidden" name="branch_id" value="{{ $branches->first()->id ?? '' }}">@endif
+<div class="field"><label for="a-d">Date</label><input id="a-d" type="date" name="received_on" value="{{ $v('received_on', now('Europe/London')->format('Y-m-d')) }}" max="{{ now('Europe/London')->format('Y-m-d') }}" required></div>
+<div class="field"><label for="a-s">Supplier</label><select id="a-s" name="supplier_id"><option value="">None, or a new one</option>@foreach($suppliers as $s)<option value="{{ $s->id }}" @selected((int) $v('supplier_id') === (int) $s->id)>{{ $s->name }}</option>@endforeach</select></div>
+<div class="field"><label for="a-n">New supplier</label><input id="a-n" name="new_supplier" maxlength="180" value="{{ $v('new_supplier') }}"></div>
+<div class="field"><label for="a-r">Their invoice number</label><input id="a-r" name="reference" maxlength="100" value="{{ $v('reference') }}"></div>
+<div class="field"><label for="a-o">Note</label><input id="a-o" name="note" maxlength="500" value="{{ $v('note') }}"></div>
+@if($vat)<div class="field"><label for="a-t">Who sold them (margin phones)</label><select id="a-t" name="supplier_type"><option value="">Not margin</option>@foreach(\App\Services\Phones\PhoneStock::SUPPLIER_TYPES as $k => $n)<option value="{{ $k }}" @selected($v('supplier_type') === $k)>{{ $n }}</option>@endforeach</select></div>@endif
+</div></div>
+<div class="ph-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))">
+<section class="card" style="margin:0"><h2>Scan or type</h2><p class="muted">One kind of phone at a time, any number of IMEIs.</p><div class="ph-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))">
+@foreach(['type', 'make', 'model', 'capacity', 'grade', 'colour', 'purchase', 'sale', 'info'] as $k)<div class="field"><label for="a-{{ $k }}x">{{ $F[$k][0] }}</label><input id="a-{{ $k }}x" name="same[{{ $k }}]" maxlength="{{ $k === 'info' ? 300 : 120 }}" value="{{ old("same.$k", request()->input("same.$k", $k === 'type' ? 'Phone' : '')) }}" @isset($lists[$k]) list="l-{{ $k }}" autocomplete="off" @endisset @if(in_array($k, ['purchase', 'sale'])) inputmode="decimal" placeholder="£ each" @endif></div>@endforeach
+@if($vat)<div class="field"><label for="a-tax">Tax</label><select id="a-tax" name="same[tax]"><option value="standard">Standard</option><option value="margin" @selected(request()->input('same.tax') === 'margin')>Margin</option></select></div>@endif
+</div>@foreach($lists as $k => $l)<datalist id="l-{{ $k }}">@foreach($l as $x)<option value="{{ $x }}">@endforeach</datalist>@endforeach
+<div class="field" style="margin-top:12px"><label for="a-i">IMEIs, one per line (<span id="a-c">0</span>)</label><textarea id="a-i" name="imeis" rows="8" maxlength="20000" spellcheck="false">{{ old('imeis', request()->input('imeis')) }}</textarea></div>
+<button class="btn" name="how" value="type" type="submit">Check these</button></section>
+<section class="card" style="margin:0"><h2>From Excel</h2><p class="muted">One row for each phone, up to {{ config('ra_phone_trade.max_in') }}. Make, Model and IMEI are needed; the rest is up to you.</p>
+<p><a class="btn soft" href="{{ route('ra.phones.example') }}">Download the example</a></p>
+<div class="field"><label for="a-f">Excel or CSV file</label><input id="a-f" type="file" name="file" accept=".xlsx,.xls,.csv"></div>
+<button class="btn" name="how" value="file" type="submit">Check the file</button></section>
+</div></form>
+<script>(function(){var i=document.getElementById('a-i'),c=document.getElementById('a-c');function n(){c.textContent=i.value.split(/[\n,;\t]+/).filter(function(x){return x.trim()}).length}i.addEventListener('input',n);n()})()</script>
+@endsection

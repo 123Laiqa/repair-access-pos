@@ -1999,3 +1999,12 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - The worker may return `intent: answer` with up to 2,000 letters of plain text and no features. No database or `.env` change. The chat worker is not started. Switching features on or off is unchanged.
 - Tests: `RaAiFeatureChatAnswerTest` (4). Page checked in a browser at 390 and 1280 px: HTML shows as words, line breaks kept, no Apply button on an answer.
 - Release the POS before the new worker: the POS that is live now refuses `answer`. Rollback: stop the new worker, then revert the merge.
+
+## Phones by IMEI and bulk sale, part 1 (28 Dec 2026)
+
+- Switch `RA_PHONE_TRADE_SHOPS` (test shop 24 only). Owners and managers. New menu items under Stock: Phones by IMEI, Bulk sale.
+- Stock in by scan or Excel (up to 500, every row checked first, all or none), supplier, invoice number, cost, own sale price, extra info; extra costs on 1 to 200 phones; stock list with search under each column, 25 to 1,000 rows, Excel and print; IMEI history; IMEI labels with or without price.
+- Bulk sale: up to 500 lines, a typed price per model or per phone, cost shown, sale type, note on the receipt, discount in pounds or %, one extra charge, cash, card, bank, on account or split. Recorded through the same `recordSale` as the till.
+- VAT per line only for VAT registered shops: Standard, Margin (only with a confirmed margin record; the owner can confirm a whole delivery), Reverse charge (customer VAT number and £5,000 before VAT). HMRC's own page could not be opened from here, so the reverse charge wording and limit need the accountant's check before a real shop uses it.
+- A phone's own sale price is used on the bulk sale. The ordinary till still charges the product price.
+- Tests: `RaPhoneTradeTest`. Rollback: switch to 0; the migration only adds tables.
