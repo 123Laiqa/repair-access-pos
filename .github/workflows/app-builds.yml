@@ -488,11 +488,11 @@ jobs:
           $link = (Get-Content $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).inputs.check_windows_link
           "::add-mask::$link"
           $till = Get-Content pos/config/ra_desktop_till.php -Raw
-          $want = [regex]::Match($till, "'sha256' => '([0-9a-f]{64})'").Groups[1].Value
+          $named = [regex]::Matches($till, "'sha256' => '([0-9a-f]{64})'") | ForEach-Object { $_.Groups[1].Value }
           Invoke-WebRequest $link -OutFile till.exe -UserAgent 'node'
           $got = (Get-FileHash till.exe -Algorithm SHA256).Hash.ToLower()
-          "downloaded $((Get-Item till.exe).Length) bytes, the checked file: $($got -eq $want)"
-          if ($got -ne $want) { throw 'not the checked file' }
+          "downloaded $((Get-Item till.exe).Length) bytes, a file the code names: $($named -contains $got), number $([array]::IndexOf(@($named), $got) + 1)"
+          if ($named -notcontains $got) { throw 'not the checked file' }
           ./tools/app-check/windows.ps1 -Installer till.exe
           # The app's own way of asking the POS: 401 means it was reached and wants an approved till.
           $env:POS_AT = ([uri]$link).GetLeftPart('Authority')

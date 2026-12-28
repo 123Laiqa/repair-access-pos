@@ -665,9 +665,9 @@ shutdowncheck)
   "$PHP" "$ROOT/deploy/cpanel/shutdown-check.php" "$L" 2>&1 | tail -60
   ;;
 
-windowsapp|windowsappnext|windowsapplink|windowsappoff)
+windowsapp|windowsappnext|windowsappnextlink|windowsapplink|windowsappoff)
   # Puts the checked Windows till app on offer (or prints a ten-minute test link, or takes it off). Never touches shop data.
-  W=put; [ "$ACTION" = windowsapplink ] && W=link; [ "$ACTION" = windowsappoff ] && W=off; [ "$ACTION" = windowsappnext ] && W=next
+  W=put; [ "$ACTION" = windowsapplink ] && W=link; [ "$ACTION" = windowsappoff ] && W=off; [ "$ACTION" = windowsappnext ] && W=next; [ "$ACTION" = windowsappnextlink ] && W=nextlink
   "$PHP" "$ROOT/deploy/cpanel/windows-app.php" "$L" /home/phonelabs/ra-release-control $W 2>&1 | tail -60
   ;;
 
