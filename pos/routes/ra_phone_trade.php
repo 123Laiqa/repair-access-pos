@@ -3,6 +3,7 @@
 use App\Http\Controllers\RaPhoneAccountsController as A;
 use App\Http\Controllers\RaPhoneTradeController as C;
 use App\Http\Controllers\RaPhonePlacesController as P;
+use App\Http\Controllers\RaPhoneExtrasController as X;
 use Illuminate\Support\Facades\Route;
 
 // Phones by IMEI for bulk traders. Every address answers 404 for a shop that config/ra_phone_trade.php does not name.
@@ -24,6 +25,7 @@ Route::middleware('auth')->prefix('pos/phones')->controller(C::class)->group(fun
     Route::post('/labels', 'labels')->middleware('throttle:60,1,ra-phones-labels')->name('ra.phones.labels');
     Route::get('/sale', 'sale')->name('ra.phones.sale');
     Route::post('/sale/find', 'saleFind')->middleware('throttle:600,1,ra-phones-scan')->name('ra.phones.sale.find');
+    Route::get('/sale/owed', 'saleOwed')->middleware('throttle:240,1,ra-phones-owed')->name('ra.phones.sale.owed');
     Route::post('/sale', 'saleSave')->middleware('throttle:60,1,ra-phones-sale')->name('ra.phones.sale.save');
 });
 
@@ -43,6 +45,36 @@ Route::middleware('auth')->prefix('pos/phones')->controller(P::class)->group(fun
     Route::get('/reorder', 'reorder')->name('ra.phones.reorder');
     Route::post('/reorder', 'reorderSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.reorder.save');
     Route::get('/activity', 'activity')->name('ra.phones.activity');
+});
+
+Route::middleware('auth')->prefix('pos/phones')->controller(X::class)->group(function () {
+    Route::get('/settings', 'settings')->name('ra.phones.settings');
+    Route::post('/settings', 'settingsSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.settings.save');
+    Route::post('/draft', 'draftSave')->middleware('throttle:240,1,ra-phones-draft')->name('ra.phones.draft.save');
+    Route::get('/drafts', 'drafts')->name('ra.phones.drafts');
+    Route::get('/drafts/{id}/print', 'draftPrint')->whereNumber('id')->name('ra.phones.draft');
+    Route::delete('/drafts/{id}', 'draftDelete')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.draft.delete');
+    Route::post('/sale/add-phone', 'addPhone')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.sale.add');
+    Route::get('/correct/{id}', 'correct')->whereNumber('id')->name('ra.phones.correct');
+    Route::post('/correct/{id}', 'correctSave')->whereNumber('id')->middleware('throttle:30,1,ra-phones-return')->name('ra.phones.correct.save');
+    Route::get('/trade-in', 'tradeIn')->name('ra.phones.tradein');
+    Route::post('/trade-in', 'tradeInSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.tradein.save');
+    Route::get('/order/example', 'orderExample')->name('ra.phones.order.example');
+    Route::post('/order', 'orderSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.order');
+    Route::get('/order/{id}/pdf', 'orderPdf')->whereNumber('id')->name('ra.phones.order.pdf');
+    Route::get('/ask', 'ask')->middleware('throttle:60,1,ra-phones-ask')->name('ra.phones.ask');
+    Route::get('/checks', 'checks')->name('ra.phones.checks');
+    Route::post('/checks', 'checksFix')->middleware('throttle:20,1,ra-phones-save')->name('ra.phones.checks.fix');
+});
+
+Route::middleware('auth')->prefix('pos/accounts')->controller(X::class)->group(function () {
+    Route::get('/monthly', 'monthly')->name('ra.accounts.monthly');
+    Route::post('/monthly', 'monthlySave')->middleware('throttle:60,1,ra-accounts')->name('ra.accounts.monthly.save');
+    Route::post('/monthly/enter', 'monthlyPost')->middleware('throttle:30,1,ra-accounts')->name('ra.accounts.monthly.enter');
+    Route::delete('/monthly/{id}', 'monthlyStop')->whereNumber('id')->middleware('throttle:30,1,ra-accounts')->name('ra.accounts.monthly.stop');
+    Route::get('/visits', 'visits')->name('ra.accounts.visits');
+    Route::get('/sent', 'sent')->name('ra.accounts.sent');
+    Route::post('/sales/{id}/group', 'group')->whereNumber('id')->middleware('throttle:60,1,ra-invoice-wa')->name('ra.accounts.group');
 });
 
 Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(function () {

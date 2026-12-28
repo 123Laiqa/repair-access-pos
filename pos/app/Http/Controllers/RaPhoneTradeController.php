@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{PhoneMoves, PhoneSale, PhoneSheet, PhoneStock, PhoneTrade as T};
+use App\Services\Phones\{Accounts, PhoneDrafts, PhoneRules, PhoneMoves, PhoneSale, PhoneSheet, PhoneStock, PhoneTrade as T};
 use App\Services\RaLabels;
 use App\Services\Switching\RaSwitchImport;
 use App\Support\RaCode128;
@@ -26,6 +26,7 @@ class RaPhoneTradeController extends RaOperationsController
     {
         $shop = $this->member($r, T::ROLES);
         abort_unless(T::shop($shop), 404);
+        PhoneRules::gate($r->user(), $r->route()?->getName());
         return [$shop, $this->branches($r, T::ROLES)];
     }
 
@@ -102,6 +103,7 @@ class RaPhoneTradeController extends RaOperationsController
     {
         $known = DB::table('ra_phone_products')->where('ra_shop_id', $shop);
         $pick = fn (string $c, array $also = []) => (clone $known)->whereNotNull($c)->distinct()->orderBy($c)->limit(400)->pluck($c)->merge($also)->unique(fn ($v) => mb_strtolower($v))->values();
+        if ($more === [] || !isset($more['d'])) $more['d'] = ['place' => PhoneRules::shop($shop)['place']];
         return view('ra.phones.add', $more + ['into' => null, 'branches' => $branches, 'suppliers' => DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']), 'vat' => T::vat($shop), 'check' => null, 'd' => [],
             'lists' => ['make' => $pick('make', DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->whereNotNull('brand')->distinct()->orderBy('brand')->limit(100)->pluck('brand')->all()),
                 'model' => $pick('model', DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->distinct()->orderBy('model')->limit(600)->pluck('model')->all()), 'grade' => $pick('grade'), 'colour' => $pick('colour'), 'capacity' => $pick('capacity', ['64GB', '128GB', '256GB', '512GB', '1TB'])]]);
@@ -152,7 +154,7 @@ class RaPhoneTradeController extends RaOperationsController
     {
         [$shop] = $this->who($r);
         $heads = array_column(array_diff_key(PhoneStock::FIELDS, T::vat($shop) ? [] : ['tax' => 1]), 0);
-        $one = ['Phone', 'Apple', 'iPhone 13', '128GB', 'A', 'Midnight', '356938035643809', 18000, 24900, 'New battery', 'Standard'];
+        $one = ['Phone', 'Apple', 'iPhone 13', '128GB', '', '', '', '', 'A', 'Midnight', '356938035643809', 18000, 24900, 'New battery', 'Standard'];
         return PhoneSheet::download('phones-to-add', $heads, [array_slice($one, 0, count($heads))]);
     }
 
@@ -265,9 +267,14 @@ class RaPhoneTradeController extends RaOperationsController
         abort_if($branches->isEmpty(), 403, 'Add a branch first.');
         $branch = (int) $r->query('branch') ?: (int) $branches->first()->id;
         abort_unless($branches->contains('id', $branch), 403);
+        $draft = $r->query('draft') && PhoneRules::on() ? PhoneDrafts::open($shop, $branches->pluck('id')->all(), (int) $r->query('draft')) : null;
+        if ($draft) $branch = $draft['branch'];
         $people = DB::table('ra_customers')->where('ra_shop_id', $shop)->when(\Illuminate\Support\Facades\Schema::hasColumn('ra_customers', 'merged_into_id'), fn ($q) => $q->whereNull('merged_into_id'))->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']);
         $was = DB::table('ra_sale_extras as e')->join('ra_sales as s', 's.id', '=', 'e.ra_sale_id')->where('e.ra_shop_id', $shop)->whereNotNull('e.customer_vat_number')->orderBy('e.ra_sale_id')->pluck('e.customer_vat_number', 's.ra_customer_id');
-        return view('ra.phones.sale', ['branches' => $branches, 'branch' => $branch, 'people' => $people, 'vatNumbers' => $was, 'taxes' => PhoneSale::taxes($shop, $branch), 'types' => T::SALE_TYPES, 'token' => (string) Str::uuid(), 'max' => (int) config('ra_phone_trade.max_sell')]);
+        $rules = PhoneRules::shop($shop);
+        $more = PhoneRules::on() && Accounts::on($shop);
+        return view('ra.phones.sale', ['draft' => $draft, 'rules' => $rules, 'more' => $more, 'drafts' => $more ? DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches->pluck('id'))->count() : 0, 'dates' => $more && PhoneRules::may($r->user(), 'correct'),
+            'suppliers' => DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']), 'branches' => $branches, 'branch' => $branch, 'people' => $people, 'vatNumbers' => $was, 'taxes' => PhoneSale::taxes($shop, $branch), 'types' => T::SALE_TYPES, 'token' => (string) Str::uuid(), 'max' => (int) config('ra_phone_trade.max_sell')]);
     }
 
     public function saleFind(Request $r)
@@ -277,12 +284,21 @@ class RaPhoneTradeController extends RaOperationsController
         return response()->json(PhoneSale::find($shop, $this->at($r, $branches), $d['q'], (int) ($d['customer_id'] ?? 0) ?: null));
     }
 
+    /** What the shop owes this customer, for the payment box. */
+    public function saleOwed(Request $r)
+    {
+        [$shop] = $this->who($r);
+        $a = Accounts::on($shop) ? Accounts::forCustomer($shop, (int) $r->validate(['customer_id' => 'required|integer'])['customer_id']) : null;
+        return response()->json(['owed' => $a ? max(0, -Accounts::balance($shop, $a)) : 0]);
+    }
+
     public function saleSave(Request $r)
     {
         [$shop, $branches] = $this->who($r);
         $d = $r->validate(['token' => 'required|uuid', 'branch_id' => 'required|integer', 'customer_id' => 'nullable|integer', 'sale_type' => 'nullable|in:'.implode(',', T::SALE_TYPES), 'note' => 'nullable|string|max:1000', 'lines' => 'required|array|min:1|max:'.config('ra_phone_trade.max_sell'),
             'lines.*.s' => 'nullable|string|max:120', 'lines.*.i' => 'nullable|integer|min:1', 'lines.*.q' => 'nullable|integer|min:1|max:10000', 'lines.*.p' => 'nullable|string|max:20', 'lines.*.t' => 'nullable|string|max:12', 'discount' => 'nullable|string|max:20', 'discount_type' => 'nullable|in:pounds,percent',
-            'charge' => 'nullable|string|max:20', 'charge_name' => 'nullable|string|max:100', 'customer_vat' => 'nullable|string|max:20', 'pay' => 'required|in:cash,card,bank,account,split', 'cash' => 'nullable|string|max:20', 'card' => 'nullable|string|max:20', 'bank' => 'nullable|string|max:20', 'expect' => 'required|integer|min:0'],
+            'charge' => 'nullable|string|max:20', 'charge_name' => 'nullable|string|max:100', 'customer_vat' => 'nullable|string|max:20', 'pay' => 'required|in:cash,card,bank,account,split', 'cash' => 'nullable|string|max:20', 'card' => 'nullable|string|max:20', 'bank' => 'nullable|string|max:20', 'expect' => 'required|integer|min:0',
+            'use_credit' => 'nullable|boolean', 'expect_credit' => 'nullable|integer|min:0', 'sold_on' => 'nullable|date_format:Y-m-d', 'draft_id' => 'nullable|integer'],
             ['lines.required' => 'Scan at least one phone.', 'lines.max' => 'One sale can hold up to '.config('ra_phone_trade.max_sell').' lines.']);
         $sale = PhoneSale::save($r->user(), $shop, $this->at($r, $branches), $d);
         return response()->json(['url' => route('ra.sales.show', $sale)]);

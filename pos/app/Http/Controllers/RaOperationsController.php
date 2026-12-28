@@ -914,13 +914,14 @@ class RaOperationsController extends Controller
                     if(!$unit) throw ValidationException::withMessages(['items'=>'IMEI/serial not available for '.$p->name.'.']);
                 }
             }
+            $soldAt=isset($own['sold_at']) ? \Carbon\Carbon::parse($own['sold_at'],'UTC') : now();
             $saleId=DB::table('ra_sales')->insertGetId([
                 'ra_shop_id'=>$shopId,'ra_branch_id'=>$branch->id,'ra_customer_id'=>$customerId,
                 'user_id'=>$request->user()->id,'subtotal_pence'=>$total-$vat,
                 'vat_pence'=>$vat,'total_pence'=>$total,'paid_pence'=>$paid,
                 'tendered_pence'=>$tendered,'change_pence'=>$change,
                 'payment_method'=>$data['payment_method'],'status'=>'completed',
-                'created_at'=>now(),'updated_at'=>now()
+                'created_at'=>$soldAt,'updated_at'=>now()
             ]+($priceList['list'] ? ['price_list_id'=>(int)$priceList['list']->id,'price_list_name'=>(string)$priceList['list']->name,'price_list_source'=>$priceList['source']] : []));
             if ($own!==null) DB::table('ra_sale_extras')->insert(['ra_sale_id'=>$saleId,'ra_shop_id'=>$shopId,'created_at'=>now(),'updated_at'=>now()]+$own['extras']);
             if ($discount) \App\Services\RaTillDiscounts::record($shopId,(int)$branch->id,$saleId,$discount,$total-$extrasPence);
@@ -946,7 +947,7 @@ class RaOperationsController extends Controller
                     'amount_pence'=>$rest,'created_at'=>now(),'updated_at'=>now()]);
             } elseif (!$split) {
                 $paymentId=DB::table('ra_payments')->insertGetId(['ra_sale_id'=>$saleId,'method'=>$data['payment_method'],
-                    'amount_pence'=>$total,'created_at'=>now(),'updated_at'=>now()]);
+                    'amount_pence'=>$total,'created_at'=>$soldAt,'updated_at'=>now()]);
                 if ($ownMethod) \App\Services\Customers\RaPayMethods::label($shopId,$paymentId,$ownMethod->name,(int)$ownMethod->id);
             }
             // Card taken on a connected terminal (SumUp / Worldpay): the approved terminal payment must match this sale.

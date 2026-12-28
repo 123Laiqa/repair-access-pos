@@ -96,7 +96,8 @@ final class RaCustomerErasure
             };
             $null('ra_customer_devices', ['imei_serial' => null, 'notes' => null]);
             $gone = ['name' => 'Erased customer', 'phone' => null, 'email' => null];
-            $null('ra_trade_accounts', $gone + ['contact' => null, 'address' => null, 'company_number' => null, 'vat_number' => null, 'note' => null, 'active' => false]);
+            $null('ra_trade_accounts', $gone + ['contact' => null, 'address' => null, 'company_number' => null, 'vat_number' => null, 'note' => null, 'active' => false] + (Schema::hasColumn('ra_trade_accounts', 'whatsapp_group') ? ['whatsapp_group' => null] : []));
+            if (Schema::hasTable('ra_phone_drafts')) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->delete();
             $null('ra_phone_returns', ['reason' => null, 'reference' => null]);
             if (Schema::hasTable('ra_sale_sends')) DB::table('ra_sale_sends')->whereIn('ra_sale_id', DB::table('ra_sales')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->select('id'))->update(['sent_to' => null]);
             $null('ra_estimates', $gone + ['imei' => null, 'notes' => null]);

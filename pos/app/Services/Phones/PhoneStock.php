@@ -22,6 +22,10 @@ final class PhoneStock
         'make' => ['Make', ['manufacturer', 'brand']],
         'model' => ['Model', ['model name', 'item', 'product', 'description']],
         'capacity' => ['Capacity', ['storage', 'size', 'gb', 'memory']],
+        'cpu' => ['Processor', ['cpu', 'chip']],
+        'ram' => ['Memory', ['ram']],
+        'screen' => ['Screen', ['screen size', 'display']],
+        'year' => ['Year', ['release year', 'model year']],
         'grade' => ['Grade', ['condition', 'grading']],
         'colour' => ['Colour', ['color']],
         'imei' => ['IMEI', ['imei/serial', 'imei or serial', 'imei 1', 'imei1', 'serial', 'serial number', 'serial no', 'imei number']],
@@ -67,6 +71,15 @@ final class PhoneStock
         return $s === '' ? null : (str_contains($s, 'margin') ? 'margin' : (str_contains($s, 'reverse') ? 'reverse' : (preg_match('/standard|^20|^vat/', $s) ? 'standard' : '?')));
     }
 
+    /** "Core i5, 8GB memory, 13.3 inch, 2019", for laptops and other computers. */
+    private static function specs(array $r): string
+    {
+        $v = array_map(fn ($k) => PhoneTrade::clean($r[$k], 60), ['cpu' => 'cpu', 'ram' => 'ram', 'screen' => 'screen', 'year' => 'year']);
+        if ($v['ram'] !== '') $v['ram'] = (preg_match('/^\d+$/', $v['ram']) ? $v['ram'].'GB' : $v['ram']).' memory';
+        if (preg_match('/^\d+(\.\d+)?$/', $v['screen'])) $v['screen'] .= ' inch';
+        return mb_substr(implode(', ', array_filter($v, 'strlen')), 0, 150);
+    }
+
     private static function kind(string $type): string
     {
         return preg_match('/laptop|computer|tablet|ipad|watch|console|macbook|desktop/i', $type) ? 'other' : 'phone';
@@ -88,7 +101,7 @@ final class PhoneStock
         foreach ($rows as $n => $r) {
             $r += array_fill_keys(array_keys(self::FIELDS), '');
             $x = ['line' => $n + 1, 'type' => PhoneTrade::clean($r['type'], 40), 'make' => PhoneTrade::clean($r['make'], 80), 'model' => PhoneTrade::clean($r['model'], 120), 'capacity' => self::capacity(PhoneTrade::clean($r['capacity'], 30)),
-                'grade' => PhoneTrade::clean($r['grade'], 80), 'colour' => PhoneTrade::clean($r['colour'], 80), 'imei' => PhoneTrade::clean($r['imei'], 120), 'info' => PhoneTrade::clean($r['info'], 300), 'purchase' => null, 'sale' => null, 'tax' => self::tax($r['tax']), 'again' => false];
+                'grade' => PhoneTrade::clean($r['grade'], 80), 'colour' => PhoneTrade::clean($r['colour'], 80), 'imei' => PhoneTrade::clean($r['imei'], 120), 'info' => PhoneTrade::clean($r['info'], 300), 'purchase' => null, 'sale' => null, 'tax' => self::tax($r['tax']), 'again' => false, 'specs' => self::specs($r)];
             $why = [];
             // A model typed as "Apple iPhone 14" with Make Apple is the same phone as "iPhone 14".
             if ($x['make'] !== '' && stripos($x['model'], $x['make'].' ') === 0) $x['model'] = trim(substr($x['model'], strlen($x['make'])));
@@ -127,13 +140,13 @@ final class PhoneStock
 
     public static function key(array $x): string
     {
-        return hash('sha256', implode('|', array_map(fn ($f) => Devices::fold($x[$f] ?? ''), ['make', 'model', 'capacity', 'grade', 'colour'])));
+        return hash('sha256', implode('|', array_map(fn ($f) => Devices::fold($x[$f] ?? ''), ['make', 'model', 'capacity', 'grade', 'colour'])).(($x['specs'] ?? '') !== '' ? '|'.Devices::fold($x['specs']) : ''));
     }
 
     public static function name(array|object $x): string
     {
         $x = (array) $x;
-        return mb_substr(implode(' ', array_filter([$x['make'] ?? '', $x['model'] ?? '', $x['capacity'] ?? '', $x['colour'] ?? '', $x['grade'] ?? ''], fn ($v) => (string) $v !== '')), 0, 180);
+        return mb_substr(implode(' ', array_filter([$x['make'] ?? '', $x['model'] ?? '', $x['capacity'] ?? '', $x['specs'] ?? '', $x['colour'] ?? '', $x['grade'] ?? ''], fn ($v) => (string) $v !== '')), 0, 180);
     }
 
     /** The product for these words: ours, the one on the Prices page, or a new one that is not on the website. */
@@ -148,7 +161,7 @@ final class PhoneStock
         $gb = $m ? (int) $m[1] * ($m[2] === 'TB' ? 1024 : 1) : 0;
         $names = array_unique([Devices::fold($x['model']), Devices::fold($x['make'].' '.$x['model'])]);
         $device = DB::table('ra_catalog_devices')->where('ra_shop_id', $shop)->whereIn(DB::raw('LOWER(model)'), $names)->whereRaw('LOWER(brand) = ?', [Devices::fold($x['make'])])->orderBy('id')->first(['id']);
-        $found = $device ? DB::table('ra_products as p')->join('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 1)->where('d.channel', 'buy')->where('d.device_id', $device->id)
+        $found = $device && ($x['specs'] ?? '') === '' ? DB::table('ra_products as p')->join('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.serialized', 1)->where('d.channel', 'buy')->where('d.device_id', $device->id)
             ->whereNotIn('p.id', DB::table('ra_phone_products')->where('ra_shop_id', $shop)->select('ra_product_id'))->orderBy('p.id')->get(['p.id', 'd.storage_gb', 'd.condition', 'd.colour'])
             ->first(fn ($p) => (int) $p->storage_gb === $gb && Devices::fold($p->condition) === Devices::fold($x['grade']) && Devices::fold($p->colour) === Devices::fold($x['colour'])) : null;
         $id = (int) ($found->id ?? 0);
@@ -161,7 +174,7 @@ final class PhoneStock
             DB::table('ra_catalog_product_details')->insert(['ra_shop_id' => $shop, 'product_id' => $id, 'channel' => 'buy', 'category_id' => null, 'device_id' => $device->id ?? null, 'brand' => $x['make'],
                 'condition' => $x['grade'] ?: null, 'colour' => $x['colour'] ?: null, 'storage_gb' => $gb ?: null, 'created_at' => now(), 'updated_at' => now()]);
         }
-        DB::table('ra_phone_products')->insert(['ra_product_id' => $id, 'ra_shop_id' => $shop, 'name_key' => $key, 'type' => $x['type'] ?: null, 'make' => $x['make'], 'model' => $x['model'], 'capacity' => $x['capacity'] ?: null,
+        DB::table('ra_phone_products')->insert(['ra_product_id' => $id, 'ra_shop_id' => $shop, 'name_key' => $key, 'type' => $x['type'] ?: null, 'make' => $x['make'], 'model' => $x['model'], 'capacity' => $x['capacity'] ?: null, 'specs' => ($x['specs'] ?? '') ?: null,
             'grade' => $x['grade'] ?: null, 'colour' => $x['colour'] ?: null, 'created_at' => now(), 'updated_at' => now()]);
         return $id;
     }
@@ -250,7 +263,7 @@ final class PhoneStock
             ->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->leftJoin('ra_po_suppliers as s', 's.id', '=', 'i.ra_po_supplier_id')->leftJoin('ra_branches as b', 'b.id', '=', 'u.ra_branch_id')
             ->leftJoinSub($extra, 'x', 'x.unit', '=', 'u.id')->where('u.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches)
             ->select(['u.id', 'u.serial', 'u.status', 'u.ra_branch_id', 'u.ra_product_id', 'u.ra_sale_id', 'u.box_number', 'u.row_number', 'u.created_at as added', 'p.name', 'p.sku', 'p.price_pence', 'p.cost_pence', 'b.name as branch', 's.name as supplier', 'i.ra_phone_batch_id as batch',
-                'i.received_on', 'i.purchase_pence', 'i.sale_pence', 'i.tax', 'i.extra_info', 'i.placed_at', 'i.technician_id', 'i.hold_note', 'x.extra', 'x.extras', 'k.type', 'k.make as kmake', 'k.model as kmodel', 'k.capacity as kcapacity', 'k.grade as kgrade', 'k.colour as kcolour', 'd.brand', 'd.condition', 'd.colour as dcolour', 'd.storage_gb']);
+                'i.received_on', 'i.purchase_pence', 'i.sale_pence', 'i.tax', 'i.extra_info', 'i.placed_at', 'i.technician_id', 'i.hold_note', 'x.extra', 'x.extras', 'k.type', 'k.make as kmake', 'k.model as kmodel', 'k.capacity as kcapacity', 'k.specs', 'k.grade as kgrade', 'k.colour as kcolour', 'd.brand', 'd.condition', 'd.colour as dcolour', 'd.storage_gb']);
     }
 
     /** Fills in cost for phones that came from a purchase order or a customer, and one set of names for the columns. */
@@ -268,7 +281,8 @@ final class PhoneStock
             $u->capacity = $u->kcapacity ?? ($u->kmodel === null && $u->storage_gb ? str_replace(' ', '', Devices::size((int) $u->storage_gb)) : '');
             $u->grade = $u->kgrade ?? (string) $u->condition;
             $u->colour = $u->kcolour ?? (string) $u->dcolour;
-            $u->group = $u->kmodel === null ? $u->name : self::name(['make' => $u->make, 'model' => $u->model, 'capacity' => $u->capacity, 'grade' => $u->grade]);
+            $u->group = $u->kmodel === null ? $u->name : self::name(['make' => $u->make, 'model' => $u->model, 'capacity' => $u->capacity, 'specs' => (string) $u->specs, 'grade' => $u->grade]);
+            if ($u->specs) $u->model .= ' ('.$u->specs.')';
             $u->since = substr((string) ($u->received_on ?? $u->added), 0, 10);
             $u->here = substr((string) ($u->placed_at ?? $u->since), 0, 10); // when it came to this place
             $u->place = PhoneMoves::name($u->status);
