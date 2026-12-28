@@ -1992,3 +1992,10 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 
 - 232 models (215 linked to the catalogue), 834 repairs, each with one price, phone and email. No price left out: none had two prices, and booking totals for five brands and types matched the listed price with no VAT added. 51 models have no repairs on the old website and were added without any.
 - `siteemptycheck` after the load: the test website is given the repairs. Other shops unchanged. Undo: `oldsiteundo`.
+
+## 27 Dec 2026: POS AI chat shows plain how-to answers (HELD, not released)
+
+- Branch `claude/pos-ai-chat-answers`, on its own so no other release carries it live. Waits for the owner's go.
+- The worker may return `intent: answer` with up to 2,000 letters of plain text and no features. No database or `.env` change. The chat worker is not started. Switching features on or off is unchanged.
+- Tests: `RaAiFeatureChatAnswerTest` (4). Page checked in a browser at 390 and 1280 px: HTML shows as words, line breaks kept, no Apply button on an answer.
+- Release the POS before the new worker: the POS that is live now refuses `answer`. Rollback: stop the new worker, then revert the merge.
