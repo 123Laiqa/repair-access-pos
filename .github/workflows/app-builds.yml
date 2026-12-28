@@ -522,6 +522,15 @@ jobs:
       - name: Install it and open it on Windows
         shell: pwsh
         run: ../tools/app-check/windows.ps1 -Installer dist/*.exe
+      # The same code again as a later version: the installed app must fetch it from a pretend POS, put it in and open again.
+      - name: Let it update itself on Windows
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npx electron-builder --win nsis --x64 --publish never "-c.extraMetadata.version=9.9.9" "-c.directories.output=dist-next"
+          if ($LASTEXITCODE -ne 0) { throw 'the later version was not built' }
+          ../tools/app-check/windows-update.ps1 -Old (Get-ChildItem dist/*.exe)[0].FullName -New (Get-ChildItem dist-next/*.exe)[0].FullName -NewVersion 9.9.9
       - uses: actions/upload-artifact@v4
         with:
           name: windows-desktop-till

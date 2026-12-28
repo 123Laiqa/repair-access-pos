@@ -481,3 +481,7 @@ if (!in_array(trim((string) config('ra_shop_jobs.shops')), ['', '0'], true)) \Il
 // Automatic SEO work (RA_SEO_WORK_SHOPS, off by default), only for shops Super Admin gave a level to.
 \Illuminate\Support\Facades\Artisan::command('ra:seo-work', fn () => $this->info(\App\Services\Grow\SeoWork::run().' shop(s) worked on.'))->purpose('Titles, website checks, profile reminders and draft Google posts');
 if (!in_array(trim((string) config('ra_grow.seo')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:seo-work')->dailyAt('03:23')->withoutOverlapping(120);
+
+// What happened on shops' computers (Eva and screen help) is kept for the days in config/ra_computer.php.
+\Illuminate\Support\Facades\Artisan::command('ra:computer-record-tidy', fn () => $this->info(\App\Services\Computers\Computers::tidy().' old line(s) removed.'))->purpose("Removes old lines from the record of shops' computers");
+\Illuminate\Support\Facades\Schedule::command('ra:computer-record-tidy')->dailyAt('03:47')->withoutOverlapping(30);

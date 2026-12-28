@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Computers\Computers;
 use App\Services\RaDesktopDevices;
+use App\Support\RaWindowsTill;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /** The desktop till itself: no session, bearer device credential, JSON only. */
 class RaDesktopDeviceApiController extends Controller
@@ -44,6 +47,39 @@ class RaDesktopDeviceApiController extends Controller
     {
         [$device, $error] = $this->device($r);
         return $error ?? $this->json($this->devices->checkIn($device));
+    }
+
+    /** What Eva and screen help may do on this computer now. */
+    public function computer(Request $r)
+    {
+        [$device, $error] = $this->device($r);
+        if ($error) return $error;
+        $c = Computers::forApp($device); abort_unless($c, 404);
+        return $this->json($c);
+    }
+
+    public function computerLog(Request $r)
+    {
+        [$device, $error] = $this->device($r);
+        if ($error) return $error;
+        abort_unless(Computers::on((int) $device->ra_shop_id), 404);
+        $d = $r->validate(['lines' => 'required|array|min:1|max:50', 'lines.*.id' => 'required|uuid', 'lines.*.part' => ['required', Rule::in(array_keys(Computers::PARTS))],
+            'lines.*.words' => 'required|string|max:300', 'lines.*.site' => 'nullable|string|max:120', 'lines.*.at' => 'required|date']);
+        return $this->json(['kept' => Computers::fromApp($device, $d['lines'])]);
+    }
+
+    /** A newer Windows app for this shop, with a link that lasts ten minutes. The app checks the size and SHA-256 before it runs it. */
+    public function update(Request $r)
+    {
+        [$device, $error] = $this->device($r);
+        if ($error) return $error;
+        $v = $r->validate(['version' => ['required', 'regex:/^\d{1,3}\.\d{1,3}\.\d{1,4}$/D'], 'platform' => 'required|in:win32,darwin,linux']);
+        $shop = (int) $device->ra_shop_id;
+        if (!Computers::on($shop)) return $this->json(['newer' => false]);
+        Computers::write($device, ['app_version' => $v['version']]);
+        $b = $v['platform'] === 'win32' ? RaWindowsTill::build($shop) : null;
+        if (!$b || !version_compare($b['version'], $v['version'], '>')) return $this->json(['newer' => false]);
+        return $this->json(['newer' => true, 'version' => $b['version'], 'bytes' => (int) $b['bytes'], 'sha256' => $b['sha256'], 'url' => RaWindowsTill::link(0, $shop)]);
     }
 
     public function catalogue(Request $r)
