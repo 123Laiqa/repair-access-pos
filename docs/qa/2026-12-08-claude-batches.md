@@ -2068,3 +2068,18 @@ Same switch as parts 1 to 5 (`RA_PHONE_TRADE_SHOPS`, test shop only).
 - Tests: `RaPhoneOrdersTest`. Browser click-through at 1440 and 390 px.
 - Limits: exchange gains and losses are not worked out; a later return does not reopen an order.
 - Rollback: `RA_PHONE_TRADE_SHOPS=0`, or revert the PR (the new tables and columns can stay).
+
+## Phone trader repairs, many at a time, part 7 (28 Dec 2026)
+
+Test shop only, behind `RA_PHONE_TRADE_SHOPS`. Owners and managers.
+
+- **Book in** (`/pos/phones/repairs/new`): one customer, up to 50 devices, each with its own fault, IMEI, PIN, charge, ready day and warranty. Every device is an ordinary `ra_repairs` ticket, tied together by `ra_phone_repair_bookings`. Labels carry `RA-R<number>` as a barcode. PINs are stored encrypted by the existing passcode code, only where that is switched on, and never printed.
+- **Open a repair**: one scan box (label, number or IMEI).
+- **Hand over**: scan many repairs of one customer, choose Repaired or Not repaired, change or drop a charge, add postage, and take one payment (cash, card, bank, split, on account). One receipt can now pay for several repairs: the unique key on `ra_repair_sale_links.ra_sale_id` became a plain index. The till itself still takes one repair a receipt.
+- **Charge taken off after paying**: the earlier till payment is refunded in full through the returns code and the new charge goes on the new receipt. Needs `ra_financial.actions_enabled` and the refunds tick.
+- Refused here: a repair with its own invoice, a failed last quality check (unless Not repaired), a shop that uses pickup codes, another customer or branch, already handed over or cancelled. Those use the ticket's own page.
+- **Lists and reports**: pending, all, by customer; handed over, day by day, customers (by day booked in, repaired or handed over).
+- This handover is lighter than the ticket's own Quality check and handover page: it records who collected and that staff checked them, not reviewed quality or identity evidence.
+- Tests: `RaPhoneRepairsTest` (4) on SQLite and MariaDB; browser walk at 1440 and 390 px.
+- Rollback: `RA_PHONE_TRADE_SHOPS=0`, or revert the PR. Tickets, receipts and links stay valid. The old one-repair-a-receipt key is not put back by `down()`.
+

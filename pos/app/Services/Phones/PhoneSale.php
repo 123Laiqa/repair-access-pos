@@ -176,7 +176,7 @@ final class PhoneSale
     }
 
     /** One way of paying, several, or the rest left on the customer's account. */
-    private static function payment(int $shop, ?int $customer, int $total, array $d, int $credit = 0): array
+    public static function payment(int $shop, ?int $customer, int $total, array $d, int $credit = 0): array
     {
         $how = $d['pay'] ?? '';
         $one = ['cash' => 'cash', 'card' => 'card_recorded', 'bank' => 'bank_transfer_recorded'];
