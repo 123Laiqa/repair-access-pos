@@ -124,3 +124,4 @@
 2026_12_28_180000_create_ra_trade_accounts
 2026_12_28_230000_create_ra_phone_places
 2026_12_29_010000_create_ra_phone_drafts
+2026_12_30_010000_add_bank_to_ra_sale_extras

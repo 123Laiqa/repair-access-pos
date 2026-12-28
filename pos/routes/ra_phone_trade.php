@@ -67,6 +67,13 @@ Route::middleware('auth')->prefix('pos/phones')->controller(X::class)->group(fun
     Route::post('/checks', 'checksFix')->middleware('throttle:20,1,ra-phones-save')->name('ra.phones.checks.fix');
 });
 
+Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers\RaPhoneDeskController::class)->group(function () {
+    Route::get('/dashboard', 'home')->name('ra.phones.home');
+    Route::get('/prices', 'rates')->name('ra.phones.rates');
+    Route::post('/prices', 'ratesSave')->middleware('throttle:120,1,ra-phones-edit')->name('ra.phones.rates.save');
+    Route::get('/names', 'names')->name('ra.phones.names');
+});
+
 Route::middleware('auth')->prefix('pos/accounts')->controller(X::class)->group(function () {
     Route::get('/monthly', 'monthly')->name('ra.accounts.monthly');
     Route::post('/monthly', 'monthlySave')->middleware('throttle:60,1,ra-accounts')->name('ra.accounts.monthly.save');
@@ -79,6 +86,7 @@ Route::middleware('auth')->prefix('pos/accounts')->controller(X::class)->group(f
 
 Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(function () {
     Route::get('/', 'accounts')->name('ra.accounts');
+    Route::get('/pay', 'pay')->name('ra.accounts.pay');
     Route::get('/new', 'create')->name('ra.accounts.new');
     Route::post('/new', 'store')->middleware('throttle:60,1,ra-accounts')->name('ra.accounts.store');
     Route::get('/import', 'import')->name('ra.accounts.import');

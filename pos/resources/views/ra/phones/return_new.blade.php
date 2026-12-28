@@ -14,8 +14,7 @@
 <form method="post" action="{{ route('ra.phones.return.save', $kind) }}" onsubmit="this.querySelector('button').disabled=true">@csrf<input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}"><input type="hidden" name="expect" value="{{ $check['pence'] }}"><input type="hidden" name="imeis" value="{{ implode(' ', array_map(fn ($u) => $u->serial, $check['rows'])) }}">
 @foreach($d as $k => $x)@if($k !== 'imeis')<input type="hidden" name="{{ $k }}" value="{{ $x }}">@endif @endforeach
 <button class="btn" style="margin-top:12px">Return {{ count($check['rows']) }} {{ count($check['rows']) === 1 ? 'phone' : 'phones' }}</button></form>@endif</div>@endif
-<form method="post" action="{{ route('ra.phones.return.check', $kind) }}">@csrf<div class="card"><div class="ph-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))">
-<div class="field"><label for="r-i">IMEIs, one per line</label><textarea id="r-i" name="imeis" rows="9" maxlength="20000" spellcheck="false" required>{{ $v('imeis') }}</textarea></div><div>
+<form method="post" action="{{ route('ra.phones.return.check', $kind) }}">@csrf<div class="card"><div class="ph-grid" style="margin-bottom:16px">
 @if($sup)<div class="field"><label for="r-s">Supplier</label><select id="r-s" name="supplier_id" required><option value="">Choose</option>@foreach($suppliers as $s)<option value="{{ $s->id }}" @selected((int) $v('supplier_id') === (int) $s->id)>{{ $s->name }}</option>@endforeach</select></div>
 <div class="field"><label for="r-d">Date</label><input id="r-d" type="date" name="returned_on" value="{{ $v('returned_on', now('Europe/London')->format('Y-m-d')) }}" required></div>
 <div class="field"><label for="r-e">Credit for each phone</label><input id="r-e" name="each" inputmode="decimal" placeholder="Leave empty for what you paid" value="{{ $v('each') }}"></div>
@@ -24,5 +23,8 @@
 <div class="field"><label for="r-m">Money</label><select id="r-m" name="money">@foreach(\App\Services\Phones\PhoneReturns::MONEY as $k => $n)<option value="{{ $k }}" @selected($v('money') === $k)>{{ $n }}</option>@endforeach</select></div>
 <div class="field"><label for="r-c">Reason</label><select id="r-c" name="category">@foreach(['faulty' => 'Faulty', 'damaged' => 'Damaged', 'unwanted' => 'Not wanted', 'wrong_item' => 'Wrong item', 'other' => 'Other'] as $k => $n)<option value="{{ $k }}" @selected($v('category') === $k)>{{ $n }}</option>@endforeach</select></div>
 <div class="field"><label for="r-w">What happened</label><input id="r-w" name="reason" maxlength="300" value="{{ $v('reason') }}" required></div>@endif
-</div></div><button class="btn {{ $check ? 'soft' : '' }}" style="margin-top:14px">Check these</button></div></form>
+</div>
+<div class="field"><label for="r-i">IMEIs, one per line</label><textarea id="r-i" name="imeis" rows="9" maxlength="20000" spellcheck="false" required>{{ $v('imeis') }}</textarea></div>
+<button class="btn {{ $check ? 'soft' : '' }}" style="margin-top:14px">Check these</button></div></form>
+@include('ra.phones._scan', ['box' => 'r-i'])
 @endsection

@@ -4,7 +4,14 @@
 .ph-list th input{min-width:70px;padding:6px 7px;font-size:12px;font-weight:400;text-transform:none;letter-spacing:0}.ph-list td,.ph-list th{padding:8px 9px;vertical-align:middle}.ph-list tfoot td{font-weight:800}.ph-check{display:flex;gap:9px;align-items:center;font-weight:600}.ph-check input{width:20px;height:20px;flex:none}
 .ph-edit{border:1px solid transparent;background:transparent;padding:5px 6px;min-width:76px}.ph-edit:hover,.ph-edit:focus{border-color:#cfdfed;background:#fff}.ph-edit.ok{background:#e8f8ee}.ph-edit.no{background:#fdecec;border-color:#d64545}
 @media(max-width:700px){.ph-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.ph-tabs a{white-space:nowrap}.ph-tabs a.go{margin-left:0;order:-1}}
-@media print{.sidebar,.topbar,.ph-tabs,.ph-hide,.pagehead .actions,nav{display:none!important}.card{box-shadow:none;border:0;padding:0}.page{padding:0}table{min-width:0!important;font-size:10px}}
+.pl-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}.pl-bar select,.pl-bar input:not([type=hidden]){width:auto;min-height:44px;margin:0}.pl-pick{display:inline-flex;align-items:center;gap:7px}.pl-pick label{margin:0;font-weight:600;white-space:nowrap}
+.pl-card{padding:0;overflow:hidden}.pl-w{max-height:calc(100vh - 210px);overflow:auto;margin:0;border:0;border-radius:0}.pl-t thead th{position:sticky;top:0;z-index:2;background:#f3f8fd}.pl-t tfoot td{background:#f8fbfe}.pl-t .pl-s td{position:sticky;bottom:0;z-index:2;background:#f3f8fd;padding:7px;border-top:1px solid var(--stroke)}.pl-t .pl-s input{min-width:74px;width:100%;padding:7px 8px;min-height:36px;font-size:12.5px;font-weight:400}.pl-one{white-space:nowrap}
+.pl-t .pl-end{position:sticky;right:0;background:#fff;box-shadow:-8px 0 8px -8px rgba(18,44,73,.25)}.pl-t thead .pl-end,.pl-t .pl-s .pl-end{background:#f3f8fd;z-index:3}
+.pl-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--stroke)}.pl-foot nav{display:flex;align-items:center;gap:10px}.pl-foot [aria-disabled]{opacity:.45;cursor:default}
+.pl-do{display:flex;gap:5px}.pl-do form{margin:0}.pl-do :is(a,button){display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid var(--stroke);border-radius:9px;background:#fff;color:#1d5f9f;cursor:pointer;padding:0}.pl-do :is(a,button):hover{background:#eaf4ff;border-color:var(--brand)}.pl-do svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+@media(min-width:701px){.pl-do.many{gap:3px}.pl-do.many :is(a,button){width:30px;height:32px;border-radius:7px}.pl-do.many svg{width:16px;height:16px}}
+@media(max-width:700px){.pl-w{max-height:none}.pl-t .pl-end{position:static;box-shadow:none}.pl-do :is(a,button){width:44px;height:44px}}
+@media print{.pl-w{max-height:none;overflow:visible}.pl-t :is(th,td){position:static!important}.pt-help{display:none}.sidebar,.topbar,.ph-tabs,.ph-hide,.pagehead .actions,nav{display:none!important}.card{box-shadow:none;border:0;padding:0}.page{padding:0}table{min-width:0!important;font-size:10px}}
 </style>
 @php
 $money = request()->routeIs('ra.accounts*'); $me = auth()->user(); $PR = \App\Services\Phones\PhoneRules::class; $new = $PR::on(); $boss = $me->ra_role === 'owner'; $may = fn ($t) => $PR::may($me, $t);
@@ -16,6 +23,7 @@ $rest = $money ? ['ra.accounts.import' => ['Import', ['ra.accounts.import.check'
 $tabs = array_map(fn ($list) => collect($list)->filter(fn ($t) => ($new || empty($t[3])) && (empty($t[2]) || $may($t[2])))->map(fn ($t, $n) => [$t[0], request()->routeIs($n, ...($t[1] ?? []))]), [$first, $rest]);
 $deep = $tabs[1]->contains(fn ($t) => $t[1]);
 @endphp
+@if(request()->query('print'))<script>addEventListener('load',function(){print()})</script>@endif
 <nav class="ph-tabs" aria-label="{{ $money ? 'Accounts' : 'Phones' }}">@foreach($tabs[0] as $n => $t)<a href="{{ route($n) }}" @class(['on' => $t[1]]) @if($t[1]) aria-current="page" @endif>{{ $t[0] }}</a>@endforeach
 <button type="button" class="ph-more" aria-expanded="{{ $deep ? 'true' : 'false' }}" aria-controls="ph-rest" onclick="var r=document.getElementById('ph-rest');r.hidden=!r.hidden;this.setAttribute('aria-expanded',!r.hidden)">More</button>
 <a class="go {{ request()->routeIs('ra.phones.sale') ? 'on' : '' }}" href="{{ route('ra.phones.sale') }}">Bulk sale</a></nav>

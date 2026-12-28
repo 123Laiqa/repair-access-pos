@@ -302,7 +302,7 @@ class RaPhoneExtrasTest extends TestCase
         $this->actingAs($m)->get('/pos/phones/activity')->assertOk();
         $this->get('/pos/phones/settings')->assertForbidden();
         $all = array_fill_keys(array_keys(PhoneRules::TICKS), '1');
-        $d = ['note' => 'yes', 'place' => 'qc', 'return_place' => 'qc', 'pay' => 'bank', 'below_cost' => 'no', 'sale_type' => 'Back Market', 'visit_days' => 14];
+        $d = ['note' => 'yes', 'place' => 'qc', 'return_place' => 'qc', 'pay' => 'bank', 'below_cost' => 'no', 'sale_type' => 'Back Market', 'visit_days' => 14, 'menu' => 'usual'];
         $this->post('/pos/phones/settings', $d)->assertForbidden();
         $this->actingAs($this->owner)->post('/pos/phones/settings', $d + ['may' => [$m->id => array_diff_key($all, ['reports' => 1, 'accounts' => 1, 'correct' => 1, 'prices' => 1])]])->assertSessionHasNoErrors();
         $this->get('/pos/phones/settings')->assertOk()->assertSee('Person mia');

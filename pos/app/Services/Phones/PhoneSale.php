@@ -155,6 +155,9 @@ final class PhoneSale
         $credit = !empty($d['use_credit']) && $before < 0 ? min($total, -$before) : 0;
         if (isset($d['expect_credit']) && (int) $d['expect_credit'] !== $credit) PhoneTrade::no('What you owe them changed to '.PhoneTrade::money($credit).'. Reload the page and check it again.', 'expect');
         $pay = self::payment($shop, $customer, $total, $d, $credit);
+        // The bank account the transfer goes into, when one was chosen.
+        $bank = ($d['pay'] ?? '') === 'bank' || (($d['pay'] ?? '') === 'split' && trim((string) ($d['bank'] ?? '')) !== '') ? Accounts::on($shop) ? Accounts::bank($shop, 'bank', $d['bank_account_id'] ?? null) : null : null;
+        $banked = !$bank ? 0 : (isset($pay['tenders']) ? array_sum(array_map(fn ($t) => $t['method'] === 'bank_transfer_recorded' ? (int) PhoneTrade::pence($t['amount']) : 0, $pay['tenders'])) : $total);
         $internal = Request::create('/internal/phone-sale', 'POST', ['branch_id' => $branch, 'customer_id' => $customer, 'checkout_token' => $d['token'], 'items' => $items] + $pay);
         $internal->setUserResolver(fn () => $user);
         app(RaOperationsController::class)->completePhoneSale($internal, ['lines' => $own, 'sold_at' => $soldAt, 'charge' => $charge, 'charge_name' => $chargeName, 'extras' => [
@@ -162,6 +165,7 @@ final class PhoneSale
             'customer_vat_number' => $reverse ? $vatNo : null, 'reverse_vat_pence' => intdiv($reverse * 20 + 50, 100), 'reverse_serials' => $reversed ? json_encode($reversed) : null]]);
         $sale = (int) DB::table('ra_checkout_requests')->where('ra_shop_id', $shop)->where('token', $d['token'])->value('ra_sale_id');
         if ($credit) self::credit($user, $shop, $branch, $account, $sale, $credit, $d['token']);
+        if ($banked) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->update(['bank_account_id' => $bank, 'bank_pence' => $banked]);
         if ($soldAt) PhoneTrade::audit($shop, (int) $user->id, 'phones.sale_dated', ['sale' => $sale, 'date' => $d['sold_on']]);
         if (!empty($d['draft_id']) && PhoneRules::on()) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('id', $d['draft_id'])->delete();
         // Both balances are kept as they were at the sale, so the invoice never changes later.

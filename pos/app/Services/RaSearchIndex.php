@@ -136,6 +136,10 @@ final class RaSearchIndex
         'ra.phones.find' => ['IMEI history', 'Stock', 'imei search where phone came from sold supplier moves', self::OM],
         'ra.phones.deliveries' => ['Phone deliveries', 'Stock', 'supplier delivery imei list', self::OM],
         'ra.phones.move' => ['Move phones', 'Stock', 'qc technician hold reserve unprocessed grade colour place imei', self::OM],
+        'ra.phones.home' => ['Phone dashboard', 'Stock', 'sales chart top selling phones by place today repairs', self::OM],
+        'ra.phones.rates' => ['Phone prices', 'Stock', 'set one price kind of phone rate list', self::OM],
+        'ra.phones.names' => ['Makes, models and grades', 'Stock', 'names manufacturers gradings', self::OM],
+        'ra.accounts.pay' => ['Receive or make a payment', 'Money', 'journal customer supplier bank paid', self::OM],
         'ra.phones.moves' => ['Phone move log', 'Stock', 'who moved phones history qc technician', self::OM],
         'ra.phones.returns' => ['Phone returns', 'Stock', 'bulk return customer supplier credit imei', self::OM],
         'ra.phones.tree' => ['Phone stock list', 'Stock', 'stock tree model grade colour capacity ready to sell price list excel buyers wholesale', self::OM],
@@ -349,9 +353,9 @@ final class RaSearchIndex
             'ra.grid.repairs.find' => !Prices\RaPriceGrades::on((int) $u->ra_shop_id) && RepairPrices\RaRepairPriceSheet::on((int) $u->ra_shop_id) && \App\Http\Controllers\RaDevicePriceGridController::allowed($u),
             'ra.seller-id.settings' => RaSellerIds::on((int) $u->ra_shop_id) && \App\Support\RaShopFeatures::allows((int) $u->ra_shop_id, 'retail-buyback'),
             'ra.videos' => Videos\RaVideos::on((int) $u->ra_shop_id),
-            'ra.phones', 'ra.phones.sale', 'ra.phones.add', 'ra.phones.costs', 'ra.phones.find', 'ra.phones.deliveries', 'ra.phones.move', 'ra.phones.moves', 'ra.phones.returns', 'ra.phones.tree', 'ra.phones.reorder', 'ra.phones.activity' => Phones\PhoneTrade::for($u),
+            'ra.phones', 'ra.phones.sale', 'ra.phones.add', 'ra.phones.costs', 'ra.phones.find', 'ra.phones.deliveries', 'ra.phones.move', 'ra.phones.moves', 'ra.phones.returns', 'ra.phones.tree', 'ra.phones.home', 'ra.phones.rates', 'ra.phones.names', 'ra.phones.reorder', 'ra.phones.activity' => Phones\PhoneTrade::for($u),
             'ra.phones.tradein', 'ra.phones.drafts', 'ra.phones.ask', 'ra.phones.checks', 'ra.phones.settings', 'ra.accounts.monthly', 'ra.accounts.visits', 'ra.accounts.sent' => Phones\PhoneTrade::for($u) && Phones\PhoneRules::on() && Phones\Accounts::on((int) $u->ra_shop_id),
-            'ra.accounts', 'ra.accounts.sales', 'ra.accounts.trial', 'ra.accounts.wording' => Phones\PhoneTrade::for($u) && Phones\Accounts::on((int) $u->ra_shop_id),
+            'ra.accounts', 'ra.accounts.pay', 'ra.accounts.sales', 'ra.accounts.trial', 'ra.accounts.wording' => Phones\PhoneTrade::for($u) && Phones\Accounts::on((int) $u->ra_shop_id),
             'ra.academy' => Grow\Grow::for('academy', $u),
             'ra.domain' => Grow\Grow::for('domain', $u),
             'ra.trade-signups' => Grow\Grow::for('trade', $u),
@@ -508,6 +512,14 @@ final class RaSearchIndex
             $out[] = self::item($label, route($name), 'Super Admin', $words);
         }
         return $out;
+    }
+
+    /** This person's shop has the page switched on and they may open it. */
+    public static function may(string $name, $user, array $features): bool
+    {
+        if (!Route::has($name) || (isset(self::PAGES[$name]) && !in_array($user->ra_role, self::PAGES[$name][3], true))) return false;
+        $feature = self::NEEDS[$name] ?? RaRetailFeatureMap::key(route($name, [], false));
+        return ($feature === null || ($features[$feature]['enabled'] ?? true)) && (!isset(self::PAGES[$name]) || self::open($name, $user));
     }
 
     private static function shop($user): array

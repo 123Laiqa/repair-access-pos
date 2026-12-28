@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, Invoices, PhoneRules, PhoneSheet, PhoneTrade as T};
+use App\Services\Phones\{Accounts, Invoices, PhoneList, PhoneRules, PhoneSheet, PhoneTrade as T};
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache, DB, URL};
@@ -27,20 +27,32 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     public function accounts(Request $r)
     {
         [$shop] = $this->who($r);
-        $d = $r->validate(['q' => 'nullable|string|max:80', 'show' => 'nullable|in:owe_us,we_owe,'.implode(',', array_keys(Accounts::KINDS)), 'format' => 'nullable|in:xlsx,csv', 'rows' => 'nullable|integer|in:50,100,500,1000', 'page' => 'nullable|integer|min:1']);
+        $show = $r->validate(['show' => 'nullable|in:owe_us,we_owe,'.implode(',', array_keys(Accounts::KINDS))])['show'] ?? '';
         $bal = Accounts::balances($shop);
         $all = Accounts::query($shop)->where('a.active', 1)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
         $owed = (int) $all->where('kind', '!=', 'bank')->where('balance', '>', 0)->sum('balance');
         $owe = -(int) $all->where('kind', '!=', 'bank')->where('balance', '<', 0)->sum('balance');
-        $show = $d['show'] ?? '';
-        $q = mb_strtolower(trim((string) ($d['q'] ?? '')));
-        $list = $all->filter(fn ($a) => match ($show) { '' => true, 'owe_us' => $a->balance > 0 && $a->kind !== 'bank', 'we_owe' => $a->balance < 0 && $a->kind !== 'bank', 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show }
-            && ($q === '' || str_contains(mb_strtolower(implode(' ', [$a->name, $a->contact, $a->phone, $a->email, $a->company_number, $a->vat_number])), $q)))
+        $sold = DB::table('ra_sales')->where('ra_shop_id', $shop)->whereNotNull('ra_customer_id')->groupBy('ra_customer_id')->selectRaw('ra_customer_id as c, MAX(created_at) as d')->pluck('d', 'c');
+        $paid = DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at')->groupBy('account_id')->selectRaw('account_id as c, MAX(paid_on) as d')->pluck('d', 'c');
+        $rows = $all->filter(fn ($a) => match ($show) { '' => true, 'owe_us' => $a->balance > 0 && $a->kind !== 'bank', 'we_owe' => $a->balance < 0 && $a->kind !== 'bank', 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show })
             ->sortBy($show === 'owe_us' ? fn ($a) => -$a->balance : ($show === 'we_owe' ? 'balance' : fn ($a) => mb_strtolower($a->name)))->values();
-        if (!empty($d['format'])) return PhoneSheet::download('accounts', ['Name', 'Type', 'Contact', 'Phone', 'Email', 'Address', 'Company number', 'VAT number', 'Balance'], $list->map(fn ($a) => [$a->name, Accounts::kind($a), $a->contact, $a->phone, $a->email, $a->address, $a->company_number, $a->vat_number, $a->balance]), $d['format']);
-        $n = (int) ($d['rows'] ?? 100);
-        $page = new \Illuminate\Pagination\LengthAwarePaginator($list->forPage((int) ($d['page'] ?? 1), $n)->values(), $list->count(), $n, (int) ($d['page'] ?? 1), ['path' => $r->url(), 'query' => $r->except('page')]);
-        return view('ra.accounts.list', ['page' => $page, 'show' => $show, 'q' => $d['q'] ?? '', 'rows' => $n, 'owed' => $owed, 'owe' => $owe, 'banks' => $all->where('kind', 'bank')]);
+        $cols = ['name' => ['Name'], 'created' => ['Added', 'day'], 'contact' => ['Contact'], 'number' => ['Company number'], 'visit' => ['Buys within', 'num'], 'last' => ['Last used', 'day'], 'vat' => ['VAT number'], 'phone' => ['Phone'], 'email' => ['Email'], 'type' => ['Type'], 'balance' => ['Balance', 'money']];
+        $list = PhoneList::show($r, 'accounts', $cols, $rows->map(fn ($a) => ['name' => $a->name, 'created' => $a->created_at, 'contact' => $a->contact, 'number' => $a->company_number, 'visit' => ($a->visit_days ?? null) ? $a->visit_days.' days' : '', 'last' => max(substr((string) ($sold[$a->ra_customer_id] ?? ''), 0, 10), substr((string) ($paid[$a->id] ?? ''), 0, 10)), 'vat' => $a->vat_number, 'phone' => $a->phone, 'email' => $a->email, 'type' => Accounts::kind($a), 'balance' => $a->balance,
+            '_small' => ['balance' => !$a->balance ? '' : ($a->kind === 'bank' ? ($a->balance < 0 ? 'overdrawn' : '') : ($a->balance > 0 ? 'owes you' : 'you owe'))], '_to' => ['name' => $u = route('ra.accounts.show', $a->id)],
+            '_do' => array_values(array_filter([['Statement', $u, 'sheet', []], $a->kind === 'bank' ? null : ['Receive or make a payment', route('ra.accounts.pay', ['way' => $a->ra_po_supplier_id && !$a->ra_customer_id ? 'out' : 'in', 'account' => $a->id]), 'cost', []], ['Edit', $u.'#details', 'pen', []], $a->ra_customer_id ? ['Invoices sent to them', route('ra.accounts.sent', ['f' => ['customer' => $a->name]]), 'chat', []] : null]))]),
+            ['choices' => ['show' => ['Show', ['' => 'Everyone', 'owe_us' => 'They owe you', 'we_owe' => 'You owe them'] + array_map(fn ($k) => $k === 'Staff' || $k === 'Other' ? $k : $k.'s', Accounts::KINDS), $show]], 'empty' => 'No accounts yet.']);
+        return is_array($list) ? view('ra.accounts.list', $list + ['show' => $show, 'owed' => $owed, 'owe' => $owe, 'banks' => $all->where('kind', 'bank')]) : $list;
+    }
+
+    /** One form for money in, money out and a journal, for any account. It saves through the account's own page. */
+    public function pay(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        $d = $r->validate(['way' => 'nullable|in:in,out,journal', 'account' => 'nullable|integer']);
+        abort_if(($d['way'] ?? '') === 'journal' && $r->user()->ra_role !== 'owner', 403, 'Only the owner can do this.');
+        $bal = Accounts::balances($shop);
+        $all = Accounts::query($shop)->where('a.active', 1)->orderBy('name')->limit(5000)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
+        return view('ra.accounts.pay', ['way' => $d['way'] ?? 'in', 'one' => $all->firstWhere('id', (int) ($d['account'] ?? 0)), 'accounts' => $all, 'banks' => Accounts::banks($shop), 'branches' => $branches]);
     }
 
     private function fields(Request $r, bool $new): array
@@ -59,6 +71,7 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     {
         [$shop] = $this->who($r);
         $id = Accounts::save((int) $r->user()->id, $shop, null, $this->fields($r, true));
+        if ($r->expectsJson()) { $a = Accounts::find($shop, $id); return response()->json(['customer' => (int) $a->ra_customer_id, 'name' => $a->name, 'phone' => (string) $a->phone]); }
         return redirect()->route('ra.accounts.show', $id)->with('message', 'Account added.');
     }
 

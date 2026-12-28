@@ -1,0 +1,3 @@
+{{-- How many on the left, Previous and Next on the right. Needs $list, a page of results. --}}
+<div class="pl-foot ph-hide"><span>{{ $list->total() ? 'Showing '.number_format($list->firstItem()).' to '.number_format($list->lastItem()).' of '.number_format($list->total()) : 'Nothing to show' }}</span>
+<nav aria-label="Pages">@if($list->onFirstPage())<span class="btn soft" aria-disabled="true">Previous</span>@else<a class="btn soft" rel="prev" href="{{ $list->previousPageUrl() }}">Previous</a>@endif <b>{{ $list->currentPage() }} of {{ max(1, $list->lastPage()) }}</b> @if($list->hasMorePages())<a class="btn soft" rel="next" href="{{ $list->nextPageUrl() }}">Next</a>@else<span class="btn soft" aria-disabled="true">Next</span>@endif</nav></div>

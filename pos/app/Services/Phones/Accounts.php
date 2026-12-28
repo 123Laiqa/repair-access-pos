@@ -52,6 +52,7 @@ final class Accounts
         foreach (DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('account_id', $from->id)->pluck('group_key', 'id') as $id => $g)
             if (DB::table('ra_account_entries')->where('account_id', $to->id)->where('group_key', $g)->exists()) PhoneTrade::no('These two accounts share a journal entry. Take that entry off first.', 'into');
         DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('account_id', $from->id)->update(['account_id' => $to->id, 'updated_at' => now()]);
+        if (self::saleBank()) DB::table('ra_sale_extras')->where('ra_shop_id', $shop)->where('bank_account_id', $from->id)->update(['bank_account_id' => $to->id]);
         foreach (['account_id', 'bank_account_id'] as $c) DB::table('ra_account_money')->where('ra_shop_id', $shop)->where($c, $from->id)->update([$c => $to->id, 'updated_at' => now()]);
         DB::table('ra_trade_accounts')->where('id', $from->id)->update(['ra_customer_id' => null, 'ra_po_supplier_id' => null, 'merged_into' => $to->id, 'active' => false, 'updated_at' => now()]);
         DB::table('ra_trade_accounts')->where('id', $to->id)->update($keep + ['updated_at' => now()]);
@@ -114,8 +115,20 @@ final class Accounts
         $money = fn () => DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at');
         $add($only($money())->groupBy('account_id')->select('account_id', DB::raw("SUM(CASE WHEN direction = 'in' THEN -left_pence ELSE pence END) as n"))->pluck('n', 'account_id'));
         $add($only($money()->whereNotNull('bank_account_id'), 'bank_account_id')->groupBy('bank_account_id')->select('bank_account_id', DB::raw("SUM(CASE WHEN direction = 'in' THEN pence ELSE -pence END) as n"))->pluck('n', 'bank_account_id'));
+        if (self::saleBank()) $add($only(self::intoBank($shop), 'e.bank_account_id')->groupBy('e.bank_account_id')->select('e.bank_account_id', DB::raw('SUM(e.bank_pence) as n'))->pluck('n', 'bank_account_id'));
         $add($only(DB::table('ra_account_entries')->where('ra_shop_id', $shop)->whereNull('removed_at'))->groupBy('account_id')->select('account_id', DB::raw('SUM(pence) as n'))->pluck('n', 'account_id'));
         return $out;
+    }
+
+    private static function saleBank(): bool
+    {
+        return Schema::hasColumn('ra_sale_extras', 'bank_account_id');
+    }
+
+    /** Bulk sales paid straight into a chosen bank account. */
+    private static function intoBank(int $shop)
+    {
+        return DB::table('ra_sale_extras as e')->join('ra_sales as x', 'x.id', '=', 'e.ra_sale_id')->where('e.ra_shop_id', $shop)->where('x.status', 'completed')->whereNotNull('e.bank_account_id');
     }
 
     public static function balance(int $shop, object $a): int
@@ -137,6 +150,7 @@ final class Accounts
                 $out[] = [$m->paid_on.' '.substr($m->created_at, 11), $in ? 'Payment received' : 'Payment made', trim(self::METHODS[$m->method].($m->bank ? ', '.$m->bank : '').($m->note ? ', '.$m->note : '')), $in ? 0 : (int) $m->pence, $in ? (int) $m->pence : 0, null, ['money' => (int) $m->id, 'fixed' => $m->allocations !== '[]']];
             } else $out[] = [$m->paid_on.' '.substr($m->created_at, 11), $in ? 'Money in' : 'Money out', trim($m->other.($m->note ? ', '.$m->note : '')), $in ? (int) $m->pence : 0, $in ? 0 : (int) $m->pence, null, null];
         }
+        if ($a->kind === 'bank' && self::saleBank()) foreach (self::intoBank($shop)->where('e.bank_account_id', $a->id)->get(['x.id', 'x.created_at', 'e.bank_pence']) as $x) $out[] = [$x->created_at, 'Sale', '#'.$x->id, (int) $x->bank_pence, 0, (int) $x->id, null];
         if ($a->ra_customer_id) {
             $sales = DB::table('ra_retail_payment_accounts as p')->join('ra_sales as x', 'x.id', '=', 'p.ra_sale_id')->where('p.ra_shop_id', $shop)->where('x.status', 'completed')->where('x.ra_customer_id', $a->ra_customer_id)->get(['x.id', 'x.created_at', 'x.total_pence']);
             foreach ($sales as $x) $out[] = [$x->created_at, 'Sale', '#'.$x->id, (int) $x->total_pence, 0, (int) $x->id, null];
@@ -162,7 +176,7 @@ final class Accounts
     // ---------------------------------------------------------------- money in and out
 
     /** The bank account a transfer went into or came from. */
-    private static function bank(int $shop, string $method, mixed $id): ?int
+    public static function bank(int $shop, string $method, mixed $id): ?int
     {
         if ($method === 'cash' || !$id) return null;
         $b = DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('kind', 'bank')->whereNull('merged_into')->where('id', (int) $id)->value('id');
@@ -428,6 +442,7 @@ final class Accounts
             if ($m->direction === 'in') { $put('Money', $way($m->method), -((int) $m->n - (int) $m->l)); if (!$m->named) $put('Money', $way($m->method), (int) $m->n); }
             elseif (!$m->named) $put('Money', $way($m->method), -(int) $m->n);
         }
+        if (self::saleBank()) $put('Money', $way('bank'), -(int) self::intoBank($shop)->sum('e.bank_pence'));
         $in = DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->selectRaw('COALESCE(SUM(cost_pence),0) as n, COALESCE(SUM(CASE WHEN ra_po_supplier_id IS NULL THEN cost_pence ELSE 0 END),0) as none')->first();
         $put('Costs', 'Phones bought', (int) $in->n); $put('Accounts', 'Deliveries with no supplier', -(int) $in->none);
         $put('Costs', 'Phones returned to suppliers', -(int) DB::table('ra_phone_returns')->where('ra_shop_id', $shop)->where('kind', 'supplier')->sum('pence'));
