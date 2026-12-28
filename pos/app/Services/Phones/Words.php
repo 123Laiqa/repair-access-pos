@@ -39,7 +39,7 @@ final class Words
     /** The language of this customer's papers, or null for English. */
     public static function paper(int $shop, mixed $customer): ?string
     {
-        if (!$customer || !self::on()) return null;
+        if (!$customer || !PhoneTrade::shop($shop) || !self::on()) return null;
         $l = DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('ra_customer_id', $customer)->whereNull('merged_into')->value('language');
         return isset(self::LIST[$l]) ? $l : null;
     }
