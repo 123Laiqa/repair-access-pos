@@ -68,6 +68,12 @@
 @endif
 </div>
 @if($raMore && $raMore->note)<p style="white-space:pre-line"><b>Note:</b> {{ $raMore->note }}</p>@endif
+@if(\App\Services\Phones\Accounts::on((int) $sale->ra_shop_id))
+@php $raUnder = \App\Services\Phones\Invoices::under((int) $sale->ra_shop_id, (int) $sale->id); @endphp
+@if($raUnder['balance'])<p>Previous balance: <b>{{ \App\Services\Phones\PhoneTrade::money($raUnder['balance'][0]) }}</b><br>Balance after this sale: <b>{{ \App\Services\Phones\PhoneTrade::money($raUnder['balance'][1]) }}</b></p>@endif
+@if($raMore && ($raUnder['bank'] || $raUnder['payment_note']))<p style="white-space:pre-line"><b>How to pay</b><br>{{ trim($raUnder['bank']."\n".$raUnder['payment_note']) }}</p>@endif
+@if($raUnder['receipt_terms'])<p class="tiny" style="white-space:pre-line">{{ $raUnder['receipt_terms'] }}</p>@endif
+@endif
 @if($document['has_margin'])<p class="tiny">Margin scheme - second hand goods. VAT on margin items is not shown separately.</p>@endif
 </div>
 @if(config('ra_desktop_devices.printing') && str_starts_with((string) session('message'), 'Sale completed'))

@@ -1,0 +1,289 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Phones\{Accounts, Invoices, PhoneSheet, PhoneTrade as T};
+use App\Services\Switching\RaSwitchImport;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Cache, DB, URL};
+use Illuminate\Support\Str;
+
+/** One account list, money in and out, statements, the trial balance, and invoices sent from the sales list. */
+class RaPhoneAccountsController extends RaPhoneTradeController
+{
+    protected function who(Request $r): array
+    {
+        [$shop, $branches] = parent::who($r);
+        abort_unless(Accounts::on($shop), 404);
+        Accounts::sync($shop);
+        return [$shop, $branches];
+    }
+
+    private function like(string $v): string
+    {
+        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $v).'%';
+    }
+
+    public function accounts(Request $r)
+    {
+        [$shop] = $this->who($r);
+        $d = $r->validate(['q' => 'nullable|string|max:80', 'show' => 'nullable|in:owe_us,we_owe,'.implode(',', array_keys(Accounts::KINDS)), 'format' => 'nullable|in:xlsx,csv', 'rows' => 'nullable|integer|in:50,100,500,1000', 'page' => 'nullable|integer|min:1']);
+        $bal = Accounts::balances($shop);
+        $all = Accounts::query($shop)->where('a.active', 1)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
+        $owed = (int) $all->where('kind', '!=', 'bank')->where('balance', '>', 0)->sum('balance');
+        $owe = -(int) $all->where('kind', '!=', 'bank')->where('balance', '<', 0)->sum('balance');
+        $show = $d['show'] ?? '';
+        $q = mb_strtolower(trim((string) ($d['q'] ?? '')));
+        $list = $all->filter(fn ($a) => match ($show) { '' => true, 'owe_us' => $a->balance > 0 && $a->kind !== 'bank', 'we_owe' => $a->balance < 0 && $a->kind !== 'bank', 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show }
+            && ($q === '' || str_contains(mb_strtolower(implode(' ', [$a->name, $a->contact, $a->phone, $a->email, $a->company_number, $a->vat_number])), $q)))
+            ->sortBy($show === 'owe_us' ? fn ($a) => -$a->balance : ($show === 'we_owe' ? 'balance' : fn ($a) => mb_strtolower($a->name)))->values();
+        if (!empty($d['format'])) return PhoneSheet::download('accounts', ['Name', 'Type', 'Contact', 'Phone', 'Email', 'Address', 'Company number', 'VAT number', 'Balance'], $list->map(fn ($a) => [$a->name, Accounts::kind($a), $a->contact, $a->phone, $a->email, $a->address, $a->company_number, $a->vat_number, $a->balance]), $d['format']);
+        $n = (int) ($d['rows'] ?? 100);
+        $page = new \Illuminate\Pagination\LengthAwarePaginator($list->forPage((int) ($d['page'] ?? 1), $n)->values(), $list->count(), $n, (int) ($d['page'] ?? 1), ['path' => $r->url(), 'query' => $r->except('page')]);
+        return view('ra.accounts.list', ['page' => $page, 'show' => $show, 'q' => $d['q'] ?? '', 'rows' => $n, 'owed' => $owed, 'owe' => $owe, 'banks' => $all->where('kind', 'bank')]);
+    }
+
+    private function fields(Request $r, bool $new): array
+    {
+        return $r->validate(['name' => 'required|string|max:160', 'contact' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'company_number' => 'nullable|string|max:20',
+            'vat_number' => 'nullable|string|max:24', 'terms_days' => 'nullable|integer|min:0|max:365', 'note' => 'nullable|string|max:500'] + ($new ? ['kind' => 'required|in:both,'.implode(',', array_keys(Accounts::KINDS))] : []));
+    }
+
+    public function create(Request $r)
+    {
+        $this->who($r);
+        return view('ra.accounts.new', ['kind' => (string) $r->query('kind', 'customer')]);
+    }
+
+    public function store(Request $r)
+    {
+        [$shop] = $this->who($r);
+        $id = Accounts::save((int) $r->user()->id, $shop, null, $this->fields($r, true));
+        return redirect()->route('ra.accounts.show', $id)->with('message', 'Account added.');
+    }
+
+    public function update(Request $r, int $id)
+    {
+        [$shop] = $this->who($r);
+        Accounts::save((int) $r->user()->id, $shop, $id, $this->fields($r, false));
+        return back()->with('message', 'Saved.');
+    }
+
+    public function show(Request $r, int $id)
+    {
+        [$shop, $branches] = $this->who($r);
+        $d = $r->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d', 'format' => 'nullable|in:xlsx,csv']);
+        $a = Accounts::find($shop, $id);
+        $lines = Accounts::lines($shop, $a);
+        $balance = $lines ? end($lines)[7] : 0;
+        $before = 0;
+        $lines = array_values(array_filter($lines, function ($l) use ($d, &$before) {
+            if (!empty($d['from']) && substr((string) $l[0], 0, 10) < $d['from']) { $before = $l[7]; return false; }
+            return empty($d['to']) || substr((string) $l[0], 0, 10) <= $d['to'];
+        }));
+        if (!empty($d['format'])) return PhoneSheet::download('statement-'.Str::slug($a->name), ['Date', 'What', 'Details', 'Plus', 'Minus', 'Balance'], array_merge(!empty($d['from']) ? [[$d['from'], 'Balance before', '', null, null, $before]] : [],
+            array_map(fn ($l) => [substr((string) $l[0], 0, 10), $l[1], $l[2], $l[3] ?: null, $l[4] ?: null, $l[7]], $lines)), $d['format']);
+        $advance = (int) DB::table('ra_account_money')->where('ra_shop_id', $shop)->where('account_id', $id)->where('direction', 'in')->whereNull('removed_at')->sum('left_pence');
+        $others = Accounts::query($shop)->where('a.active', 1)->where('a.id', '!=', $id)->orderBy('name')->limit(3000)->get()->map(fn ($o) => (object) ['id' => $o->id, 'name' => $o->name, 'kind' => $o->kind]);
+        return view('ra.accounts.show', ['a' => $a, 'lines' => $lines, 'balance' => $balance, 'before' => $before, 'from' => $d['from'] ?? '', 'to' => $d['to'] ?? '', 'advance' => $advance, 'open' => $a->ra_customer_id && $advance ? max(0, $balance + $advance) : 0, 'banks' => Accounts::banks($shop), 'branches' => $branches, 'others' => $others, 'shop' => DB::table('ra_shops')->where('id', $shop)->first()]);
+    }
+
+    private function day(): string
+    {
+        return 'required|date_format:Y-m-d|after:2010-01-01|before_or_equal:'.now('Europe/London')->format('Y-m-d');
+    }
+
+    public function money(Request $r, int $id)
+    {
+        [$shop, $branches] = $this->who($r);
+        $d = $r->validate(['direction' => 'required|in:in,out', 'amount' => 'required|string|max:16', 'method' => 'required|string|max:8', 'bank_account_id' => 'nullable|integer', 'paid_on' => $this->day(), 'note' => 'nullable|string|max:300', 'request_key' => 'required|uuid', 'branch_id' => 'required|integer']);
+        $mine = Accounts::money($r->user(), $shop, $this->at($r, $branches), $id, $d['direction'], $d);
+        $m = DB::table('ra_account_money')->where('id', $mine)->first();
+        $used = (int) $m->pence - (int) $m->left_pence;
+        return redirect()->route('ra.accounts.show', $id)->with('message', T::money((int) $m->pence).($m->direction === 'in' ? ' received.' : ' paid.').($used && $m->left_pence ? ' '.T::money($used).' went on open sales and '.T::money((int) $m->left_pence).' is kept as paid in advance.' : ($m->direction === 'in' && !$used ? ' It is kept as paid in advance.' : '')));
+    }
+
+    public function useAdvance(Request $r, int $id)
+    {
+        [$shop] = $this->who($r);
+        $n = Accounts::use($r->user(), $shop, $id);
+        return back()->with('message', $n ? T::money($n).' used on open sales.' : 'There is nothing to use it on yet.');
+    }
+
+    public function moneyRemove(Request $r, int $id)
+    {
+        [$shop, $branches] = $this->who($r);
+        return redirect()->route('ra.accounts.show', Accounts::removeMoney($r->user(), $shop, $branches->pluck('id')->all(), $id))->with('message', 'Payment taken off.');
+    }
+
+    public function entry(Request $r, int $id)
+    {
+        [$shop] = $this->who($r);
+        $d = $r->validate(['kind' => 'required|in:opening,journal,bill,credit', 'way' => 'nullable|in:owe_us,we_owe', 'amount' => 'required|string|max:16', 'entry_on' => $this->day(), 'reference' => 'nullable|string|max:100', 'note' => 'nullable|string|max:300', 'other_id' => 'nullable|integer', 'request_key' => 'required|uuid']);
+        // Opening figures and journals change what everyone owes, so they stay with the owner.
+        abort_if(in_array($d['kind'], ['opening', 'journal'], true) && $r->user()->ra_role !== 'owner', 403, 'Only the owner can do this.');
+        $p = (int) T::pence($d['amount'], 'the amount', 'amount');
+        Accounts::entry((int) $r->user()->id, $shop, $id, $d['kind'], $d['kind'] === 'bill' || ($d['way'] ?? '') === 'we_owe' ? -$p : $p, $d);
+        return redirect()->route('ra.accounts.show', $id)->with('message', 'Saved.');
+    }
+
+    public function entryRemove(Request $r, int $id)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403, 'Only the owner can do this.');
+        return redirect()->route('ra.accounts.show', Accounts::removeEntry((int) $r->user()->id, $shop, $id))->with('message', 'Taken off.');
+    }
+
+    public function merge(Request $r, int $id)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403, 'Only the owner can do this.');
+        $d = $r->validate(['into' => 'required|integer', 'sure' => 'accepted'], ['sure.accepted' => 'Tick the box to merge them.']);
+        Accounts::merge((int) $r->user()->id, $shop, $id, (int) $d['into']);
+        return redirect()->route('ra.accounts.show', $d['into'])->with('message', 'Merged. Everything is on this account now.');
+    }
+
+    public function trial(Request $r)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403);
+        $rows = Accounts::trial($shop);
+        if (in_array($r->query('format'), ['xlsx', 'csv'], true)) return PhoneSheet::download('trial-balance', ['Group', 'Name', 'Debit', 'Credit'], array_map(fn ($x) => [$x[0], $x[1], $x[2] > 0 ? $x[2] : null, $x[2] < 0 ? -$x[2] : null], $rows), $r->query('format'));
+        return view('ra.accounts.trial', ['rows' => $rows]);
+    }
+
+    public function wording(Request $r)
+    {
+        [$shop] = $this->who($r);
+        return view('ra.accounts.wording', ['s' => Invoices::settings($shop)]);
+    }
+
+    public function wordingSave(Request $r)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403, 'Only the owner can change this.');
+        $d = $r->validate(['bank_details' => 'nullable|string|max:600', 'payment_note' => 'nullable|string|max:600', 'invoice_terms' => 'nullable|string|max:4000', 'receipt_terms' => 'nullable|string|max:1500', 'show_balance' => 'nullable|boolean']);
+        DB::table('ra_trade_settings')->updateOrInsert(['ra_shop_id' => $shop], array_map(fn ($v) => trim((string) $v) ?: null, array_intersect_key($d, array_flip(['bank_details', 'payment_note', 'invoice_terms', 'receipt_terms']))) + ['show_balance' => $r->boolean('show_balance'), 'updated_by' => $r->user()->id, 'updated_at' => now()]);
+        T::audit($shop, (int) $r->user()->id, 'accounts.wording', []); // bank details changed: who and when, never the details
+        return back()->with('message', 'Saved. New invoices use this straight away.');
+    }
+
+    // ---------------------------------------------------------------- accounts from Excel
+
+    public function import(Request $r)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403);
+        return view('ra.accounts.import', ['rows' => null]);
+    }
+
+    public function example(Request $r)
+    {
+        $this->who($r);
+        return PhoneSheet::download('accounts-example', ['Name', 'Type', 'Contact', 'Phone', 'Email', 'Address', 'Company number', 'VAT number', 'Balance'], [['Example Phones Ltd', 'Customer', 'Sam', '0161 000 0000', 'sales@example.test', '1 High Street, Manchester', '12345678', 'GB123456789', 12050], ['Example Supplies', 'Supplier', '', '', '', '', '', '', -50000]]);
+    }
+
+    public function importCheck(Request $r, RaSwitchImport $files)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403);
+        $r->validate(['file' => 'required|file|max:5120', 'entry_on' => $this->day()]);
+        $t = $files->read($r->file('file'));
+        if (count($t['rows']) > 2000) T::no('One file can hold up to 2,000 accounts.', 'file');
+        $rows = Accounts::fromFile($shop, $t['headings'], $t['rows']);
+        if (!$rows) T::no('There are no rows in this file.', 'file');
+        $key = (string) Str::uuid();
+        Cache::put("ra-accounts-in:$shop:{$r->user()->id}:$key", ['rows' => $rows, 'on' => $r->input('entry_on')], 3600);
+        return view('ra.accounts.import', ['rows' => $rows, 'key' => $key, 'on' => $r->input('entry_on')]);
+    }
+
+    public function importSave(Request $r)
+    {
+        [$shop] = $this->who($r);
+        abort_unless($r->user()->ra_role === 'owner', 403);
+        $r->validate(['key' => 'required|uuid']);
+        $x = Cache::pull("ra-accounts-in:$shop:{$r->user()->id}:".$r->input('key'));
+        if (!$x) return redirect()->route('ra.accounts.import')->withErrors(['file' => 'This list was already saved, or it is over an hour old. Choose the file again.']);
+        $n = Accounts::import((int) $r->user()->id, $shop, $x['rows'], $x['on']);
+        return redirect()->route('ra.accounts')->with('message', $n === 1 ? '1 account added.' : "$n accounts added.");
+    }
+
+    // ---------------------------------------------------------------- the sales list
+
+    private const SALES = ['id' => ['Sale', 'x.id'], 'created_at' => ['Date', 'x.created_at'], 'company' => ['Customer', 'c.name'], 'phone' => ['Phone', 'c.phone'], 'items' => ['Quantity', null], 'amount' => ['Amount', null], 'discount' => ['Discount', null], 'total' => ['Grand total', null], 'due' => ['Left to pay', null],
+        'note' => ['Note', 'e.note'], 'type' => ['Type', 'e.sale_type'], 'person' => ['User', 'u.name'], 'pay' => ['Payment', 'x.payment_method']];
+
+    public function sales(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        $d = $r->validate(['f' => 'nullable|array', 'f.*' => 'nullable|string|max:80', 'imei' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d', 'rows' => 'nullable|integer|in:25,50,100,200,500,1000', 'format' => 'nullable|in:xlsx,csv']);
+        $q = DB::table('ra_sales as x')->leftJoin('ra_customers as c', 'c.id', '=', 'x.ra_customer_id')->leftJoin('ra_sale_extras as e', 'e.ra_sale_id', '=', 'x.id')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->leftJoin('ra_retail_payment_accounts as p', 'p.ra_sale_id', '=', 'x.id')
+            ->where('x.ra_shop_id', $shop)->whereIn('x.ra_branch_id', $branches->pluck('id'))
+            ->when($d['from'] ?? null, fn ($w, $v) => $w->where('x.created_at', '>=', $v))->when($d['to'] ?? null, fn ($w, $v) => $w->where('x.created_at', '<', \Carbon\Carbon::parse($v)->addDay()->toDateString()))
+            ->when(trim((string) ($d['imei'] ?? '')), fn ($w, $v) => $w->whereExists(fn ($s) => $s->selectRaw('1')->from('ra_sale_lines as l')->join('ra_serial_units as n', 'n.id', '=', 'l.ra_serial_unit_id')->whereColumn('l.ra_sale_id', 'x.id')->whereRaw("n.serial LIKE ? ESCAPE '!'", [$this->like($v)])))
+            ->select('x.id', 'x.created_at', 'x.total_pence as total', 'x.payment_method', 'x.status', 'c.name as company', 'c.phone', 'c.email', 'e.note', 'e.sale_type as type', 'e.discount_pence as discount', 'u.name as person', 'p.id as acct',
+                DB::raw('(SELECT SUM(l.quantity) FROM ra_sale_lines l WHERE l.ra_sale_id = x.id) as items'), DB::raw("(SELECT SUM(v.applied_pence) FROM ra_retail_payment_events v WHERE v.ra_sale_id = x.id AND v.status = 'recorded') as paid"),
+                DB::raw("(SELECT SUM(k.total_pence) FROM ra_retail_account_credits k WHERE k.ra_sale_id = x.id AND k.status = 'issued') as credited"));
+        foreach ($d['f'] ?? [] as $k => $v) if (($v = trim((string) $v)) !== '' && (self::SALES[$k][1] ?? null)) $k === 'id' ? $q->where('x.id', (int) preg_replace('/\D/', '', $v)) : $q->whereRaw(self::SALES[$k][1]." LIKE ? ESCAPE '!'", [$this->like($k === 'pay' ? str_replace(' ', '_', $v) : $v)]);
+        $q->orderByDesc('x.id');
+        $dress = function ($s) {
+            $s->amount = (int) $s->total + (int) $s->discount;
+            $s->due = $s->acct && $s->status === 'completed' ? max(0, (int) $s->total - (int) $s->paid - (int) $s->credited) : 0;
+            $s->pay = $s->acct ? ($s->due ? ($s->paid ? 'Part paid' : 'On account') : 'Paid') : ['cash' => 'Cash', 'card_recorded' => 'Card', 'bank_transfer_recorded' => 'Bank transfer'][$s->payment_method] ?? ucfirst(str_replace('_', ' ', $s->payment_method));
+            return $s;
+        };
+        if (!empty($d['format'])) return PhoneSheet::download('sales', array_column(self::SALES, 0), (clone $q)->limit(20000)->get()->map($dress)->map(fn ($s) => [(string) $s->id, substr($s->created_at, 0, 16), $s->company ?? 'Walk-in', $s->phone, (string) $s->items, $s->amount, (int) $s->discount ?: null, (int) $s->total, $s->due ?: null, $s->note, $s->type, $s->person, $s->pay]), $d['format']);
+        $page = $q->paginate((int) ($d['rows'] ?? 50))->withQueryString();
+        $page->getCollection()->transform($dress);
+        $sent = DB::table('ra_sale_sends')->where('ra_shop_id', $shop)->whereIn('ra_sale_id', $page->pluck('id'))->whereIn('status', ['sent', 'opened'])->orderBy('id')->get()->groupBy('ra_sale_id');
+        return view('ra.accounts.sales', ['page' => $page, 'columns' => self::SALES, 'f' => $d['f'] ?? [], 'imei' => $d['imei'] ?? '', 'from' => $d['from'] ?? '', 'to' => $d['to'] ?? '', 'rows' => (int) ($d['rows'] ?? 50), 'sent' => $sent]);
+    }
+
+    /** A sale this person may see. */
+    private function mine(Request $r, int $id): int
+    {
+        [$shop, $branches] = $this->who($r);
+        abort_unless(DB::table('ra_sales')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches->pluck('id'))->where('id', $id)->exists(), 404);
+        return $shop;
+    }
+
+    private function file(string $pdf, int $id)
+    {
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => "inline; filename=\"invoice-$id.pdf\"", 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex']);
+    }
+
+    public function pdf(Request $r, int $id)
+    {
+        return $this->file(Invoices::pdf($this->mine($r, $id), $id), $id);
+    }
+
+    public function excel(Request $r, int $id)
+    {
+        [$heads, $rows] = Invoices::rows($this->mine($r, $id), $id);
+        return PhoneSheet::download("invoice-$id", $heads, $rows);
+    }
+
+    public function email(Request $r, int $id)
+    {
+        $shop = $this->mine($r, $id);
+        $d = $r->validate(['to' => 'required|email|max:190', 'words' => 'required|string|max:2000', 'files' => 'required|in:pdf,excel,both', 'request_key' => 'required|uuid']);
+        $s = Invoices::email($r->user(), $shop, $id, $d['to'], $d['words'], $d['files'], $d['request_key']);
+        return $s === 'failed' ? back()->withErrors(['to' => 'The email could not be sent. Check the address and try again.']) : back()->with('message', 'Invoice emailed to '.$d['to'].'.');
+    }
+
+    public function whatsapp(Request $r, int $id)
+    {
+        $shop = $this->mine($r, $id);
+        $d = $r->validate(['phone' => 'required|string|max:30', 'request_key' => 'required|uuid']);
+        return redirect()->away(Invoices::whatsapp($r->user(), $shop, $id, $d['phone'], $d['request_key']));
+    }
+
+    /** The link in a WhatsApp message. Signed, so only someone who was sent it can open it, for 60 days. */
+    public function link(Request $r, int $sale)
+    {
+        abort_unless(URL::hasValidSignature($r), 404);
+        $s = DB::table('ra_sales')->where('id', $sale)->first();
+        abort_unless($s && Accounts::on((int) $s->ra_shop_id), 404);
+        return $this->file(Invoices::pdf((int) $s->ra_shop_id, $sale), $sale);
+    }
+}

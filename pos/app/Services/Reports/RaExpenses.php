@@ -99,7 +99,7 @@ final class RaExpenses
     public static function cashOuts(int $shop, array $branches): Collection
     {
         return DB::table('ra_cash_entries as x')->join('ra_branches as b', 'b.id', '=', 'x.ra_branch_id')->leftJoin('ra_expenses as e', 'e.ra_cash_entry_id', '=', 'x.id')
-            ->where('x.ra_shop_id', $shop)->where('x.type', 'cash_out')->whereIn('x.ra_branch_id', $branches)->whereNull('e.id')->where('x.created_at', '>=', now()->subDays(60))
+            ->where('x.ra_shop_id', $shop)->where('x.type', 'cash_out')->whereIn('x.ra_branch_id', $branches)->whereNull('e.id')->where(fn ($q) => $q->whereNull('x.reference')->orWhere('x.reference', 'not like', 'Account payment #%'))->where('x.created_at', '>=', now()->subDays(60))
             ->orderByDesc('x.id')->limit(20)->get(['x.id', 'x.amount_pence', 'x.reason', 'x.created_at', 'b.name as branch']);
     }
 

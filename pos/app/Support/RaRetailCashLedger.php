@@ -225,6 +225,16 @@ final class RaRetailCashLedger
             'Cash sale (rest after gift card)', 'RA-'.str_pad((string) $saleId, 6, '0', STR_PAD_LEFT));
     }
 
+    /** Cash in or out for an account payment. Call inside its transaction. Minus means out. */
+    public static function accountCash(int $shopId, int $branchId, int $pence, int $actorId, string $reason, string $reference): void
+    {
+        self::requireTransaction();
+        self::lockBranch($shopId, $branchId);
+        $session = DB::table('ra_cash_sessions')->where('ra_shop_id', $shopId)->where('ra_branch_id', $branchId)->where('status', 'open')->orderBy('id')->lockForUpdate()->first();
+        DB::table('ra_cash_entries')->insert(['ra_shop_id' => $shopId, 'ra_branch_id' => $branchId, 'cash_session_id' => $session?->id, 'type' => $pence > 0 ? 'cash_in' : 'cash_out', 'amount_pence' => $pence,
+            'actor_id' => $actorId, 'reason' => mb_substr($reason, 0, 500), 'reference' => mb_substr($reference, 0, 160), 'created_at' => now(), 'updated_at' => now()]);
+    }
+
     private static function recordSource(int $shopId, int $branchId, string $type, int $sourceId,
         int $amount, ?int $actorId, string $reason, string $reference, ?string $receivedAt = null): int
     {

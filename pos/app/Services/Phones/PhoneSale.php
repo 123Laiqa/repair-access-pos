@@ -123,12 +123,17 @@ final class PhoneSale
         if (isset($d['expect']) && (int) $d['expect'] !== $total) PhoneTrade::no('The total is now '.PhoneTrade::money($total).'. Check it and press the button again.', 'expect');
         $customer = (int) ($d['customer_id'] ?? 0) ?: null;
         $pay = self::payment($shop, $customer, $total, $d);
+        $account = Accounts::forCustomer($shop, $customer);
+        $before = $account ? Accounts::balance($shop, $account) : null;
         $internal = Request::create('/internal/phone-sale', 'POST', ['branch_id' => $branch, 'customer_id' => $customer, 'checkout_token' => $d['token'], 'items' => $items] + $pay);
         $internal->setUserResolver(fn () => $user);
         app(RaOperationsController::class)->completePhoneSale($internal, ['lines' => $own, 'charge' => $charge, 'charge_name' => $chargeName, 'extras' => [
             'sale_type' => PhoneTrade::clean($d['sale_type'] ?? '', 40) ?: null, 'note' => trim(mb_substr((string) ($d['note'] ?? ''), 0, 1000)) ?: null, 'discount_pence' => $off, 'discount_bps' => $bps ?: null, 'charge_pence' => $charge, 'charge_name' => $chargeName,
             'customer_vat_number' => $reverse ? $vatNo : null, 'reverse_vat_pence' => intdiv($reverse * 20 + 50, 100), 'reverse_serials' => $reversed ? json_encode($reversed) : null]]);
-        return (int) DB::table('ra_checkout_requests')->where('ra_shop_id', $shop)->where('token', $d['token'])->value('ra_sale_id');
+        $sale = (int) DB::table('ra_checkout_requests')->where('ra_shop_id', $shop)->where('token', $d['token'])->value('ra_sale_id');
+        // Both balances are kept as they were at the sale, so the invoice never changes later.
+        if ($account) DB::table('ra_sale_extras')->where('ra_sale_id', $sale)->whereNull('balance_after_pence')->update(['balance_before_pence' => $before, 'balance_after_pence' => Accounts::balance($shop, $account)]);
+        return $sale;
     }
 
     /** One way of paying, several, or the rest left on the customer's account. */

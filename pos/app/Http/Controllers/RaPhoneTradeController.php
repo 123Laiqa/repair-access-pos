@@ -22,14 +22,14 @@ class RaPhoneTradeController extends RaOperationsController
     ];
 
     /** @return array{0: int, 1: \Illuminate\Support\Collection} the shop and the branches this person works at */
-    private function who(Request $r): array
+    protected function who(Request $r): array
     {
         $shop = $this->member($r, T::ROLES);
         abort_unless(T::shop($shop), 404);
         return [$shop, $this->branches($r, T::ROLES)];
     }
 
-    private function at(Request $r, $branches): int
+    protected function at(Request $r, $branches): int
     {
         $id = (int) $r->input('branch_id');
         abort_unless($id && $branches->contains('id', $id), 403, 'Choose one of your branches.');
