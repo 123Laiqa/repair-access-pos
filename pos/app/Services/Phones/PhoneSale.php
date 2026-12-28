@@ -50,7 +50,7 @@ final class PhoneSale
         foreach ($serials as $s) {
             $u = $units->get($s);
             if (!$u) { $bad[] = "$s is not in stock at this branch."; continue; }
-            if ($u->status !== 'in_stock') { $bad[] = "$s is ".($u->status === 'sold' ? 'already sold' : 'not for sale: '.str_replace('_', ' ', $u->status)).'.'; continue; }
+            if ($u->status !== 'in_stock') { $bad[] = "$s is ".($u->status === 'sold' ? 'already sold' : 'not for sale: '.PhoneMoves::name($u->status).($u->hold_note ? ' ('.$u->hold_note.')' : '')).'.'; continue; }
             if (!$u->is_active) { $bad[] = "$s: $u->name is switched off in your products."; continue; }
             if (isset($web[$u->serial])) { $bad[] = "$s is reserved for an online order."; continue; }
             $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => $u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence),

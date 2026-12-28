@@ -122,3 +122,4 @@
 2026_12_27_160000_create_ra_grow
 2026_12_28_100000_create_ra_phone_trade
 2026_12_28_180000_create_ra_trade_accounts
+2026_12_28_230000_create_ra_phone_places

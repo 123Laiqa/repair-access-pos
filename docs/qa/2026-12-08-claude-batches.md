@@ -2018,3 +2018,14 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Invoices: PDF (own small writer, no new package), Excel with IMEIs, email with either attached, and WhatsApp with a signed link that works for 60 days. Every send is logged. Bulk sale invoices keep the balance before and after as it was that day.
 - Not included yet: repair terms, statements by email.
 - Tests: `RaPhoneAccountsTest`. Rollback: switch to 0; the migration adds tables and two empty columns.
+
+## Places, returns and buying, part 3 (28 Dec 2026)
+
+- Same switch, `RA_PHONE_TRADE_SHOPS` (test shop 24 only). New: Move and Move log, Returns (from customers and to suppliers, many at once), Stock list, Reorder, Activity report; deliveries can stay open, change supplier or date, and share one cost.
+- Places: Stock, QC, Technician, Unprocessed, On hold. Only Stock counts in the till's own stock number, so a phone in any other place can't be sold anywhere. One scan can also change grade or colour, add a cost and note a test result.
+- Customer returns use the normal returns and refunds code, one return for each sale. Money kept on the account is recorded as a refund and a payment in advance of the same amount, so the till and the bank don't move.
+- A supplier return lowers what the shop owes. A delivery with confirmed margin VAT records keeps its supplier and date.
+- Excel for buyers holds only phones ready to sell and the chosen price, never a cost.
+- Quick links (New sale, Take returns, Buy a phone, New repair, Take payment) show on every page for owners and managers of a shop with the switch on.
+- Not included: holding a whole model with one tick (select its phones instead).
+- Tests: `RaPhonePlacesTest`. Rollback: switch to 0 after moving phones back to Stock; the migration only adds tables and columns.

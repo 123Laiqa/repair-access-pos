@@ -109,6 +109,8 @@ final class Accounts
         }
         $add(DB::table('ra_phone_batches as b')->join('ra_trade_accounts as a', fn ($j) => $j->on('a.ra_po_supplier_id', '=', 'b.ra_po_supplier_id')->on('a.ra_shop_id', '=', 'b.ra_shop_id'))->where('b.ra_shop_id', $shop)
             ->when($one, fn ($w) => $w->where('a.id', $one->id))->groupBy('a.id')->select('a.id', DB::raw('-SUM(b.cost_pence) as n'))->pluck('n', 'id'));
+        $add(DB::table('ra_phone_returns as b')->join('ra_trade_accounts as a', fn ($j) => $j->on('a.ra_po_supplier_id', '=', 'b.ra_po_supplier_id')->on('a.ra_shop_id', '=', 'b.ra_shop_id'))->where('b.ra_shop_id', $shop)->where('b.kind', 'supplier')
+            ->when($one, fn ($w) => $w->where('a.id', $one->id))->groupBy('a.id')->select('a.id', DB::raw('SUM(b.pence) as n'))->pluck('n', 'id'));
         $money = fn () => DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at');
         $add($only($money())->groupBy('account_id')->select('account_id', DB::raw("SUM(CASE WHEN direction = 'in' THEN -left_pence ELSE pence END) as n"))->pluck('n', 'account_id'));
         $add($only($money()->whereNotNull('bank_account_id'), 'bank_account_id')->groupBy('bank_account_id')->select('bank_account_id', DB::raw("SUM(CASE WHEN direction = 'in' THEN pence ELSE -pence END) as n"))->pluck('n', 'bank_account_id'));
@@ -146,6 +148,8 @@ final class Accounts
         }
         if ($a->ra_po_supplier_id) foreach (DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('ra_po_supplier_id', $a->ra_po_supplier_id)->get() as $b)
             $out[] = [$b->received_on.' '.substr($b->created_at, 11), 'Delivery', "$b->id".($b->reference ? ', '.$b->reference : '').", $b->unit_count phones", 0, (int) $b->cost_pence, null, ['delivery' => (int) $b->id]];
+        if ($a->ra_po_supplier_id) foreach (DB::table('ra_phone_returns')->where('ra_shop_id', $shop)->where('kind', 'supplier')->where('ra_po_supplier_id', $a->ra_po_supplier_id)->get() as $b)
+            $out[] = [$b->returned_on.' '.substr($b->created_at, 11), 'Returned to them', "$b->id".($b->reference ? ', '.$b->reference : '').", $b->unit_count ".($b->unit_count === 1 ? 'phone' : 'phones'), (int) $b->pence, 0, null, null];
         $words = ['opening' => 'Opening balance', 'journal' => 'Journal', 'bill' => 'Supplier bill', 'credit' => 'Credit'];
         foreach (DB::table('ra_account_entries')->where('ra_shop_id', $shop)->where('account_id', $a->id)->whereNull('removed_at')->orderBy('id')->get() as $e)
             $out[] = [$e->entry_on.($e->kind === 'opening' ? ' 00:00:00' : ' '.substr($e->created_at, 11)), $words[$e->kind], implode(', ', array_filter([$e->reference, $e->note])), max(0, (int) $e->pence), max(0, -(int) $e->pence), null, ['entry' => (int) $e->id]];
@@ -418,6 +422,7 @@ final class Accounts
         }
         $in = DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->selectRaw('COALESCE(SUM(cost_pence),0) as n, COALESCE(SUM(CASE WHEN ra_po_supplier_id IS NULL THEN cost_pence ELSE 0 END),0) as none')->first();
         $put('Costs', 'Phones bought', (int) $in->n); $put('Accounts', 'Deliveries with no supplier', -(int) $in->none);
+        $put('Costs', 'Phones returned to suppliers', -(int) DB::table('ra_phone_returns')->where('ra_shop_id', $shop)->where('kind', 'supplier')->sum('pence'));
         if (Schema::hasTable('ra_expenses')) foreach (DB::table('ra_expenses as e')->join('ra_expense_categories as c', 'c.id', '=', 'e.ra_expense_category_id')->where('e.ra_shop_id', $shop)->whereNull('e.removed_at')->groupBy('c.name', 'e.method')->select('c.name', 'e.method', DB::raw('SUM(e.total_pence) as n'), DB::raw('SUM(e.vat_pence) as v'))->get() as $e) {
             $put('Costs', $e->name, (int) $e->n - (int) $e->v); $put('VAT', 'VAT on expenses', (int) $e->v); $put('Money', $way($e->method), -(int) $e->n);
         }

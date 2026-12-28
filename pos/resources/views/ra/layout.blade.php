@@ -322,6 +322,9 @@
             <div class="l2-try" role="status"><span>You are trying {{ $raPlaces['name'] }}. Only you see it until you use it for the shop.{{ \App\Services\RaShopLayouts::arranged((int) auth()->user()->ra_shop_id) ? ' It replaces your own button order, which is kept so you can go back.' : '' }}</span><span><form method="POST" action="{{ route('ra.layouts.try') }}">@csrf<button>Stop trying</button></form> <form method="POST" action="{{ route('ra.layouts.choose') }}">@csrf<input type="hidden" name="layout" value="{{ $raPlaces['key'] }}"><button class="yes">Use it for the shop</button></form></span></div>
             @endif
             <main class="page">
+                @if(\App\Services\Phones\PhoneTrade::for(auth()->user()) && !\App\Services\RaAppWeb::inside() && request()->headers->get('Sec-Fetch-Dest') !== 'iframe')
+                @include('ra.phones._quick')
+                @endif
                 @if(\App\Services\Marketing\Screens\Screens::on((int) auth()->user()?->ra_shop_id))
                 @include('ra.marketing.screens._box')
                 @endif

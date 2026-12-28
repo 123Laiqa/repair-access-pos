@@ -104,8 +104,8 @@ final class PhoneStock
             if ($k !== '' && isset($seen[$k])) $why[] = 'This IMEI is on the list twice.';
             $seen[$k] = true;
             if ($u = $have->get($k)) {
-                if ($u->status === 'sold') $x['again'] = true;
-                else $why[] = $u->status === 'in_stock' ? 'This IMEI is already in your stock.' : 'This IMEI is already on record ('.str_replace('_', ' ', $u->status).').';
+                if (in_array($u->status, ['sold', 'returned_to_supplier'], true)) $x['again'] = true;
+                else $why[] = in_array($u->status, PhoneMoves::owned(), true) ? 'This IMEI is already in your stock.' : 'This IMEI is already on record ('.str_replace('_', ' ', $u->status).').';
             }
             $x['why'] = implode(' ', array_unique($why));
             $bad += $why ? 1 : 0; $cost += (int) $x['purchase'];
@@ -168,7 +168,7 @@ final class PhoneStock
 
     /**
      * Saves a checked list, all or none. Sending the same request twice returns the first batch.
-     * $d: supplier_id, new_supplier, reference, received_on, note, supplier_type, request_key
+     * $d: supplier_id, new_supplier, reference, received_on, note, supplier_type, expected, place, delivery_id (to add to one already saved), request_key
      */
     public static function save(int $shop, int $branch, int $user, array $rows, array $d): object
     {
@@ -179,13 +179,29 @@ final class PhoneStock
                 if (!hash_equals($was->request_hash, $hash)) abort(409, 'This form was already used for a different list. Start again.');
                 return $was;
             }
+            if ($was = DB::table('ra_phone_batch_adds')->where('ra_shop_id', $shop)->where('request_key', $d['request_key'])->first()) {
+                if (!hash_equals($was->request_hash, $hash)) abort(409, 'This form was already used for a different list. Start again.');
+                return DB::table('ra_phone_batches')->where('id', $was->ra_phone_batch_id)->first();
+            }
+            $into = null;
+            if (!empty($d['delivery_id'])) {
+                $into = DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->where('id', $d['delivery_id'])->lockForUpdate()->first() ?? PhoneTrade::no('That delivery was not found at this branch.');
+                if ($into->finished) PhoneTrade::no("Delivery $into->id is finished. Open it again first, then add the late phones.");
+                $d = ['supplier_id' => $into->ra_po_supplier_id, 'new_supplier' => null, 'reference' => $into->reference, 'received_on' => $into->received_on] + $d;
+            }
             $check = self::check($shop, $rows);
             if ($check['problems']) PhoneTrade::no('Fix or remove the '.$check['problems'].' row(s) marked in red. Nothing was added.');
             $supplier = self::supplier($shop, (int) ($d['supplier_id'] ?? 0) ?: null, $d['new_supplier'] ?? null);
             $ref = PhoneTrade::clean($d['reference'] ?? '', 100);
             $margin = in_array('margin', array_column($check['rows'], 'tax'), true);
             if ($margin && (!$supplier || $ref === '' || !isset(self::SUPPLIER_TYPES[$d['supplier_type'] ?? '']))) PhoneTrade::no('Margin phones need the supplier, their invoice number and who sold them to you.', 'reference');
-            $batch = DB::table('ra_phone_batches')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_po_supplier_id' => $supplier, 'reference' => $ref ?: null, 'received_on' => $d['received_on'], 'note' => PhoneTrade::clean($d['note'] ?? '', 500) ?: null,
+            $n = count($check['rows']);
+            $expected = (int) ($d['expected'] ?? 0) ?: null;
+            if ($into) {
+                $batch = (int) $into->id;
+                DB::table('ra_phone_batch_adds')->insert(['ra_shop_id' => $shop, 'ra_phone_batch_id' => $batch, 'unit_count' => $n, 'cost_pence' => $check['cost'], 'request_key' => $d['request_key'], 'request_hash' => $hash, 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
+                DB::table('ra_phone_batches')->where('id', $batch)->update(['unit_count' => $into->unit_count + $n, 'cost_pence' => $into->cost_pence + $check['cost'], 'finished' => $into->expected_count && $into->unit_count + $n >= $into->expected_count, 'updated_at' => now()]);
+            } else $batch = DB::table('ra_phone_batches')->insertGetId(['expected_count' => $expected, 'finished' => !$expected || $n >= $expected, 'ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_po_supplier_id' => $supplier, 'reference' => $ref ?: null, 'received_on' => $d['received_on'], 'note' => PhoneTrade::clean($d['note'] ?? '', 500) ?: null,
                 'unit_count' => count($check['rows']), 'cost_pence' => $check['cost'], 'request_key' => $d['request_key'], 'request_hash' => $hash, 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
             if (in_array(true, array_column($check['rows'], 'again'), true)) RaSaleCosts::stamp($shop); // the earlier sale keeps the earlier cost
             $product = [];
@@ -197,11 +213,12 @@ final class PhoneStock
                     $unit = (int) DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $x['imei'])->value('id');
                 }
                 DB::table('ra_unit_details')->updateOrInsert(['ra_serial_unit_id' => $unit], ['ra_shop_id' => $shop, 'ra_phone_batch_id' => $batch, 'ra_po_supplier_id' => $supplier, 'received_on' => $d['received_on'],
-                    'purchase_pence' => $x['purchase'], 'sale_pence' => $x['sale'], 'tax' => $x['tax'], 'extra_info' => $x['info'] ?: null, 'created_at' => now(), 'updated_at' => now()]);
+                    'purchase_pence' => $x['purchase'], 'sale_pence' => $x['sale'], 'tax' => $x['tax'], 'extra_info' => $x['info'] ?: null, 'placed_at' => now(), 'technician_id' => null, 'hold_note' => null, 'created_at' => now(), 'updated_at' => now()]);
                 PhoneTrade::event($shop, $unit, $user, 'stock-in', null, PhoneTrade::money($x['purchase']) ?: null, "Delivery $batch".($ref ? ", invoice $ref" : ''));
                 // The owner still confirms margin on the VAT page or on the delivery; nothing here decides tax.
                 if ($x['tax'] === 'margin') DB::table('ra_margin_evidence')->insert(['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $id, 'serial' => $x['imei'], 'supplier_type' => $d['supplier_type'], 'purchase_reference' => $ref,
                     'purchase_date' => $d['received_on'], 'purchase_pence' => $x['purchase'], 'eligibility_status' => 'pending_review', 'notes' => "Delivery $batch", 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
+                if (($d['place'] ?? 'in_stock') !== 'in_stock' && isset(PhoneMoves::PLACES[$d['place']])) PhoneMoves::put(DB::table('ra_serial_units')->where('id', $unit)->first(), $d['place'], $user, null, "Delivery $batch");
             }
             PhoneTrade::audit($shop, $user, 'phones.stock_in', ['batch' => $batch, 'branch_id' => $branch, 'phones' => count($check['rows']), 'cost_pence' => $check['cost'], 'supplier_id' => $supplier]);
             return DB::table('ra_phone_batches')->where('id', $batch)->first();
@@ -213,7 +230,7 @@ final class PhoneStock
     {
         DB::table('ra_products')->where('id', $product)->lockForUpdate()->first(['id']);
         $u = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $imei)->lockForUpdate()->first();
-        if (!$u || $u->status !== 'sold') PhoneTrade::no("$imei changed while you were working. Check the list again.");
+        if (!$u || !in_array($u->status, ['sold', 'returned_to_supplier'], true)) PhoneTrade::no("$imei changed while you were working. Check the list again.");
         DB::table('ra_serial_units')->where('id', $u->id)->update(['ra_branch_id' => $branch, 'ra_product_id' => $product, 'status' => 'in_stock', 'ra_sale_id' => null, 'box_number' => null, 'row_number' => null, 'updated_at' => now()]);
         $at = ['ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_product_id' => $product];
         DB::table('ra_stocks')->insertOrIgnore($at + ['quantity' => 0, 'created_at' => now(), 'updated_at' => now()]);
@@ -233,7 +250,7 @@ final class PhoneStock
             ->leftJoin('ra_catalog_product_details as d', 'd.product_id', '=', 'p.id')->leftJoin('ra_po_suppliers as s', 's.id', '=', 'i.ra_po_supplier_id')->leftJoin('ra_branches as b', 'b.id', '=', 'u.ra_branch_id')
             ->leftJoinSub($extra, 'x', 'x.unit', '=', 'u.id')->where('u.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches)
             ->select(['u.id', 'u.serial', 'u.status', 'u.ra_branch_id', 'u.ra_product_id', 'u.ra_sale_id', 'u.box_number', 'u.row_number', 'u.created_at as added', 'p.name', 'p.sku', 'p.price_pence', 'p.cost_pence', 'b.name as branch', 's.name as supplier', 'i.ra_phone_batch_id as batch',
-                'i.received_on', 'i.purchase_pence', 'i.sale_pence', 'i.tax', 'i.extra_info', 'x.extra', 'x.extras', 'k.type', 'k.make as kmake', 'k.model as kmodel', 'k.capacity as kcapacity', 'k.grade as kgrade', 'k.colour as kcolour', 'd.brand', 'd.condition', 'd.colour as dcolour', 'd.storage_gb']);
+                'i.received_on', 'i.purchase_pence', 'i.sale_pence', 'i.tax', 'i.extra_info', 'i.placed_at', 'i.technician_id', 'i.hold_note', 'x.extra', 'x.extras', 'k.type', 'k.make as kmake', 'k.model as kmodel', 'k.capacity as kcapacity', 'k.grade as kgrade', 'k.colour as kcolour', 'd.brand', 'd.condition', 'd.colour as dcolour', 'd.storage_gb']);
     }
 
     /** Fills in cost for phones that came from a purchase order or a customer, and one set of names for the columns. */
@@ -253,6 +270,8 @@ final class PhoneStock
             $u->colour = $u->kcolour ?? (string) $u->dcolour;
             $u->group = $u->kmodel === null ? $u->name : self::name(['make' => $u->make, 'model' => $u->model, 'capacity' => $u->capacity, 'grade' => $u->grade]);
             $u->since = substr((string) ($u->received_on ?? $u->added), 0, 10);
+            $u->here = substr((string) ($u->placed_at ?? $u->since), 0, 10); // when it came to this place
+            $u->place = PhoneMoves::name($u->status);
             return $u;
         });
     }
@@ -266,12 +285,12 @@ final class PhoneStock
     }
 
     /** In-stock phones for these IMEIs at the branches this person works at; anything else stops the whole list. */
-    private static function units(int $shop, array $branches, array $serials, bool $any = false): Collection
+    public static function units(int $shop, array $branches, array $serials, bool $any = false): Collection
     {
         if (!$serials) PhoneTrade::no('Scan or type at least one IMEI.', 'imeis');
         if (count($serials) > ($max = (int) config('ra_phone_trade.max_costs'))) PhoneTrade::no("Do up to $max phones at a time. This list has ".count($serials).'.', 'imeis');
-        $rows = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->whereIn('serial', $serials)->lockForUpdate()->get(['id', 'serial', 'status'])->keyBy('serial');
-        $bad = array_values(array_filter($serials, fn ($s) => !isset($rows[$s]) || (!$any && $rows[$s]->status !== 'in_stock')));
+        $rows = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->whereIn('serial', $serials)->orderBy('id')->lockForUpdate()->get()->keyBy('serial');
+        $bad = array_values(array_filter($serials, fn ($s) => !isset($rows[$s]) || (!$any && !in_array($rows[$s]->status, PhoneMoves::owned(), true))));
         if ($bad) PhoneTrade::no('Not in your stock: '.implode(', ', array_slice($bad, 0, 10)).(count($bad) > 10 ? ' and '.(count($bad) - 10).' more' : '').'. Nothing was changed.', 'imeis');
         return $rows->values();
     }
@@ -285,10 +304,7 @@ final class PhoneStock
             $units = self::units($shop, $branches, $serials);
             foreach ($units as $u) {
                 self::detail($shop, (int) $u->id);
-                if ($pence) {
-                    DB::table('ra_unit_costs')->insert(['ra_shop_id' => $shop, 'ra_serial_unit_id' => $u->id, 'what' => $what, 'pence' => $pence, 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
-                    PhoneTrade::event($shop, (int) $u->id, $user, 'cost', null, PhoneTrade::money($pence), $what);
-                }
+                if ($pence) self::cost($shop, (int) $u->id, $user, $pence, $what);
                 if ($info !== null) self::set($shop, (int) $u->id, $user, 'info', $info ?: null);
             }
             PhoneTrade::audit($shop, $user, 'phones.extra_cost', ['phones' => $units->count(), 'pence' => $pence, 'what' => $what, 'info' => $info !== null]);
@@ -296,24 +312,31 @@ final class PhoneStock
         }, 3);
     }
 
+    public static function cost(int $shop, int $unit, int $user, int $pence, string $what): void
+    {
+        self::detail($shop, $unit);
+        DB::table('ra_unit_costs')->insert(['ra_shop_id' => $shop, 'ra_serial_unit_id' => $unit, 'what' => $what, 'pence' => $pence, 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
+        PhoneTrade::event($shop, $unit, $user, 'cost', null, PhoneTrade::money($pence), $what);
+    }
+
     public static function removeCost(int $shop, array $branches, int $user, int $id): void
     {
         DB::transaction(function () use ($shop, $branches, $user, $id) {
             $c = DB::table('ra_unit_costs as c')->join('ra_serial_units as u', 'u.id', '=', 'c.ra_serial_unit_id')->where('c.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches)->where('c.id', $id)->whereNull('c.removed_at')->lockForUpdate()->first(['c.*', 'u.status']);
             abort_unless($c, 404);
-            if ($c->status !== 'in_stock' || $c->past) PhoneTrade::no('This phone was sold, so its cost stays as it was.', 'cost');
+            if (!in_array($c->status, PhoneMoves::owned(), true) || $c->past) PhoneTrade::no('This phone was sold, so its cost stays as it was.', 'cost');
             DB::table('ra_unit_costs')->where('id', $id)->update(['removed_at' => now(), 'removed_by' => $user, 'updated_at' => now()]);
             PhoneTrade::event($shop, (int) $c->ra_serial_unit_id, $user, 'cost-off', PhoneTrade::money((int) $c->pence), null, $c->what);
         }, 3);
     }
 
-    private static function detail(int $shop, int $unit): object
+    public static function detail(int $shop, int $unit): object
     {
         DB::table('ra_unit_details')->insertOrIgnore(['ra_serial_unit_id' => $unit, 'ra_shop_id' => $shop, 'created_at' => now(), 'updated_at' => now()]);
         return DB::table('ra_unit_details')->where('ra_serial_unit_id', $unit)->where('ra_shop_id', $shop)->lockForUpdate()->first();
     }
 
-    private static function set(int $shop, int $unit, int $user, string $what, int|string|null $to): void
+    public static function set(int $shop, int $unit, int $user, string $what, int|string|null $to): void
     {
         [$col, $money] = ['info' => ['extra_info', false], 'sale' => ['sale_pence', true], 'purchase' => ['purchase_pence', true]][$what];
         $was = self::detail($shop, $unit)->$col;
@@ -330,7 +353,7 @@ final class PhoneStock
         DB::transaction(function () use ($shop, $branches, $user, $id, $what, $value) {
             $u = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->where('id', $id)->lockForUpdate()->first();
             abort_unless($u, 404);
-            if ($u->status !== 'in_stock') PhoneTrade::no('This phone is not in stock any more. Refresh the page.', 'value');
+            if (!in_array($u->status, PhoneMoves::owned(), true)) PhoneTrade::no('This phone is not in stock any more. Refresh the page.', 'value');
             if ($what === 'purchase' && DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->where('serial', $u->serial)->whereNull('ra_sale_line_id')->where('eligibility_status', '!=', 'rejected')->exists())
                 PhoneTrade::no('This phone has a margin VAT record with its purchase price. Change that record first.', 'value');
             self::set($shop, $id, $user, $what, $what === 'info' ? (PhoneTrade::clean($value, 300) ?: null) : PhoneTrade::pence($value, 'the price', 'value'));
@@ -348,7 +371,7 @@ final class PhoneStock
         $who = fn ($id) => (int) $id;
         foreach (DB::table('ra_stock_movements as m')->leftJoin('ra_branches as b', 'b.id', '=', 'm.ra_branch_id')->where('m.ra_shop_id', $shop)->where('m.serial', $u->serial)->orderBy('m.id')->get(['m.*', 'b.name as branch']) as $m)
             $line[] = [$m->created_at, $m->quantity_change > 0 ? 'In' : 'Out', ucfirst(str_replace('_', ' ', $m->reason)), $m->branch, $m->ra_sale_id, $who($m->user_id)];
-        $words = ['stock-in' => 'Stock in', 'cost' => 'Extra cost added', 'cost-off' => 'Extra cost taken off', 'info' => 'Extra info changed', 'sale' => 'Sale price changed', 'purchase' => 'Purchase price changed'];
+        $words = ['stock-in' => 'Stock in', 'cost' => 'Extra cost added', 'cost-off' => 'Extra cost taken off', 'info' => 'Extra info changed', 'sale' => 'Sale price changed', 'purchase' => 'Purchase price changed', 'move' => 'Moved', 'grade' => 'Grade or colour changed'];
         foreach (DB::table('ra_unit_events')->where('ra_shop_id', $shop)->where('ra_serial_unit_id', $u->id)->orderBy('id')->get() as $e)
             $line[] = [$e->created_at, $words[$e->kind] ?? ucfirst(str_replace('-', ' ', $e->kind)), trim(($e->was !== null && $e->now !== null ? "$e->was to $e->now" : ($e->now ?? $e->was ?? '')).($e->note ? ($e->was !== null || $e->now !== null ? ', ' : '').$e->note : '')), null, null, $who($e->user_id)];
         usort($line, fn ($a, $b) => strcmp((string) $b[0], (string) $a[0]));
