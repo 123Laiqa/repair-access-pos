@@ -19,6 +19,33 @@ if (Schema::hasTable('ra_ai_feature_requests')) foreach (DB::table('ra_ai_featur
     echo "  request shop {$j->ra_shop_id} {$j->status} collected by worker: ".$yn($j->run_id)." asked {$j->created_at} last change {$j->updated_at}\n";
 }
 echo 'website chat AI allowed: '.$yn(config('ra_live_chat.ai_available')).'; worker key set: '.$yn(strlen((string) config('ra_live_chat.ai_worker_token')) >= 32)."\n";
+if (($argv[2] ?? '') === 'answer') {
+    // A made-up how-to answer for the ZZ test shop, through the live code. Everything is rolled back; the real chat worker's key is not used or read.
+    $u = App\Models\User::query()->where('ra_shop_id', 24)->where('ra_role', 'owner')->where('ra_status', 'active')->first();
+    if (!$u || !str_starts_with((string) DB::table('ra_shops')->where('id', 24)->value('name'), 'ZZ')) { echo "FAIL: shop 24 is not the ZZ test shop\n"; exit(1); }
+    $C = App\Http\Controllers\RaAiFeatureChatController::class; $c = app($C); $prefs = app(App\Services\RaFeaturePreferences::class);
+    $on = DB::table('ra_shops')->where('status', 'approved')->pluck('id'); echo 'shops that have this chat: '.$on->filter(fn ($i) => $C::isEnrolled((int) $i))->count().' of '.$on->count()."\n";
+    $was = [DB::table('ra_ai_feature_requests')->count(), json_encode(App\Support\RaShopFeatures::states(24))];
+    config(['ra_ai_feature_chat.shops' => '24', 'ra_ai_feature_chat.worker_verifier' => hash('sha256', $key = bin2hex(random_bytes(16)))]);
+    $bad = 0; $say = function (string $what, bool $ok) use (&$bad) { echo ($ok ? 'ok   ' : 'FAIL ').$what."\n"; $bad += $ok ? 0 : 1; };
+    $req = function (array $d) use ($u, $key) { $r = Illuminate\Http\Request::create('/', 'POST', $d); $r->headers->set('Accept', 'application/json'); $r->headers->set('Authorization', 'Bearer '.$key); $r->setUserResolver(fn () => $u); return $r; };
+    $no = function (callable $f) { try { $f(); return 0; } catch (Illuminate\Validation\ValidationException $e) { return 422; } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { return $e->getStatusCode(); } };
+    DB::beginTransaction();
+    try {
+        auth()->setUser($u); $run = (string) Illuminate\Support\Str::uuid(); $text = "Open Book Repair.\nPick the <b>model</b>.";
+        $id = $c->submit($req(['message' => 'How do I book a repair?']))->getData(true)['id'];
+        $say('a question is taken and handed over', ($c->claim($req(['run_id' => $run]))->getData(true)['id'] ?? '') === $id);
+        $say('an answer that carries a feature change is refused', $no(fn () => $c->finish($req(['run_id' => $run, 'intent' => 'answer', 'text' => 'x', 'features' => [['key' => array_key_first(App\Support\RaShopFeatures::DEFINITIONS), 'enabled' => true]]]), $id, $prefs)) === 422);
+        $say('an answer with no words is refused', $no(fn () => $c->finish($req(['run_id' => $run, 'intent' => 'answer', 'features' => []]), $id, $prefs)) === 422);
+        $c->finish($req(['run_id' => $run, 'intent' => 'answer', 'text' => $text, 'features' => []]), $id, $prefs);
+        $say('the owner gets the answer in plain words', $c->status($req([]), $id)->getData(true) === ['status' => 'answer', 'text' => $text]);
+        $say('an answer can not be applied', $no(fn () => $c->apply($req([]), $id, $prefs)) === 409);
+        $page = (string) file_get_contents(resource_path('views/ra/features/ai-chat.blade.php'));
+        $say('the live page shows answers and the new label', str_contains($page, "data.status === 'answer'") && str_contains($page, 'Ask how to do something'));
+    } finally { DB::rollBack(); }
+    $say('nothing left behind, features unchanged', $was === [DB::table('ra_ai_feature_requests')->count(), json_encode(App\Support\RaShopFeatures::states(24))]);
+    echo $bad ? "NOT ALL OK\n" : "ALL OK\n"; exit($bad ? 1 : 0);
+}
 if (($argv[2] ?? '') !== 'test') { echo "Nothing was changed.\n"; exit; }
 
 $u = App\Models\User::query()->where('ra_shop_id', 24)->where('ra_role', 'owner')->where('ra_status', 'active')->first();

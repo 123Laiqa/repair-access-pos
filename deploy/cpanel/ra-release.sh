@@ -36,6 +36,7 @@
 #   crmmobilecheck / crmmobile  read-only check, then add the CRM staff phone app's server part; backs up first, undoes itself on failure
 #   chatcheck  read-only: who answers the Repair Agent chat and has the VPS worker collected anything (counts only)
 #   chattest   as chatcheck, then two messages as the ZZ test shop only
+#   chatanswercheck  a made-up how-to answer for the ZZ test shop through the live code; everything undone
 #   freelicences / freelicencesapply  preview, then give, the free website licence to shops already on the hosting
 #   testwebtheme / testwebthemeapply / testwebthemeundo  show the chosen theme on the listed testweb addresses; undo puts the old files back
 #   testwebordercheck / testweborders  try a sample booking (undone) on the listed testweb addresses; let them take requests, or not
@@ -884,8 +885,8 @@ crmaskaikey)
   FP=$FP "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm" key
   ;;
 
-chatcheck|chattest)
-  "$PHP" "$ROOT/deploy/cpanel/chat-check.php" "$L" $([ "$ACTION" = chattest ] && echo test) 2>&1 | tail -60
+chatcheck|chattest|chatanswercheck)
+  "$PHP" "$ROOT/deploy/cpanel/chat-check.php" "$L" $(case "$ACTION" in chattest) echo test;; chatanswercheck) echo answer;; esac) 2>&1 | tail -60
   ;;
 
 *) echo "unknown action: $ACTION";;
