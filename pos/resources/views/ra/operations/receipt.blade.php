@@ -80,4 +80,5 @@
 {{-- Desktop till only: prints this receipt and opens the cash drawer as set on that computer. Browsers ignore it. --}}
 <script>if (window.raTill) window.raTill.saleCompleted({receipt_path: '/pos/sales/{{ (int) $sale->id }}', cash: {{ ($document['payment']['method'] ?? null) === 'cash' ? 'true' : 'false' }}}).catch(function () {});</script>
 @endif
+@if(request()->query('print'))<script>addEventListener('load', function () { print(); });</script>@endif
 @endsection

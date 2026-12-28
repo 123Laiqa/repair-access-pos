@@ -1,0 +1,9 @@
+{{-- A list made by PhoneList. --}}
+@php $num = ['num', 'money']; $acts = $list->contains(fn ($x) => !empty($x['_do'])); @endphp
+@include('ra.phones._bar')
+<div class="card pl-card"><div class="table-wrap pl-w"><table class="ph-list pl-t"><thead><tr>@foreach($cols as $c)<th @class(['ph-num' => in_array($c[1] ?? '', $num, true)])>{{ $c[0] }}</th>@endforeach @if($acts)<th class="ph-hide pl-end">Actions</th>@endif</tr></thead><tbody>
+@forelse($list as $x)<tr>@foreach($cols as $k => $c)@php $w = \App\Services\Phones\PhoneList::words($x[$k] ?? '', $c[1] ?? 'text'); @endphp<td @class(['ph-num' => in_array($c[1] ?? '', $num, true), 'pl-one' => in_array($c[1] ?? '', ['day', 'time'], true)])>@if(isset($x['_to'][$k]) && $w !== '')<a href="{{ $x['_to'][$k] }}">{{ $w }}</a>@else{{ $w }}@endif @if(!empty($x['_small'][$k]))<div class="tiny">{{ $x['_small'][$k] }}</div>@endif</td>@endforeach @if($acts)<td class="ph-hide pl-end">@include('ra.phones._do', ['do' => $x['_do'] ?? []])</td>@endif</tr>
+@empty<tr><td colspan="{{ count($cols) + 1 }}">{{ $f || $q !== '' ? 'Nothing matches. Clear the boxes below to see everything.' : $empty }}</td></tr>@endforelse</tbody>
+<tfoot>@if($sum && $list->isNotEmpty())<tr>@foreach($cols as $k => $c)<td @class(['ph-num' => in_array($c[1] ?? '', $num, true)])>{{ isset($sum[$k]) ? \App\Services\Phones\PhoneList::words($sum[$k], $c[1] ?? 'text') : ($loop->first ? 'All' : '') }}</td>@endforeach @if($acts)<td class="ph-hide"></td>@endif</tr>@endif
+<tr class="pl-s ph-hide">@foreach($cols as $k => $c)<td>@if(($c[1] ?? '') !== 'none')<input form="pl-f" name="f[{{ $k }}]" value="{{ $f[$k] ?? '' }}" maxlength="80" placeholder="Search" aria-label="Search {{ $c[0] }}">@endif</td>@endforeach @if($acts)<td class="pl-end"></td>@endif</tr></tfoot></table></div>
+@include('ra.phones._foot')</div>

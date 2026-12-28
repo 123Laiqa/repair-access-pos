@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhonePdf, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T};
+use App\Services\Phones\{Accounts, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhonePdf, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T, PhoneList};
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -362,7 +362,10 @@ class RaPhoneExtrasController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $rows = DB::table('ra_sale_sends as x')->join('ra_sales as s', 's.id', '=', 'x.ra_sale_id')->leftJoin('ra_customers as c', 'c.id', '=', 's.ra_customer_id')->leftJoin('users as u', 'u.id', '=', 'x.user_id')->where('x.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $this->ids($branches))
-            ->orderByDesc('x.id')->select('x.*', 'c.name as customer', 'u.name as person')->paginate(100);
-        return view('ra.accounts.sent', ['page' => $rows]);
+            ->orderByDesc('x.id')->limit(PhoneList::MAX)->get(['x.*', 'c.name as customer', 'u.name as person']);
+        $how = fn ($x) => ['email' => ['sent' => 'Emailed', 'failed' => 'Email failed'][$x->status] ?? 'Email started', 'whatsapp' => 'WhatsApp opened', 'group' => 'WhatsApp group opened'][$x->how] ?? $x->how;
+        $list = PhoneList::show($r, 'invoices-sent', ['at' => ['When', 'time'], 'sale' => ['Sale'], 'customer' => ['Customer'], 'how' => ['How'], 'to' => ['To'], 'person' => ['By']],
+            $rows->map(fn ($x) => ['at' => $x->created_at, 'sale' => '#'.$x->ra_sale_id, 'customer' => $x->customer ?? 'Walk-in', 'how' => $how($x), 'to' => $x->sent_to, 'person' => $x->person, '_to' => ['sale' => route('ra.sales.show', $x->ra_sale_id)]]), ['empty' => 'Nothing sent yet.']);
+        return is_array($list) ? view('ra.accounts.sent', $list) : $list;
     }
 }

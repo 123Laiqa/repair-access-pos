@@ -129,17 +129,18 @@
 @php $raPlaces = \App\Services\RaShopLayouts::for(auth()->user()); @endphp
 @if($raPlaces['two'])@include('ra.layouts2.style')@includeWhen(in_array($raPlaces['key'], config('ra_layouts2.gated'), true), 'ra.layouts2.fresh')@elseif($raPlaces['nav'] !== 'side' || $raPlaces['summary'] === 'left')@include('ra.partials.layout_places')@endif
 </head>
-@php $raBody = $raPlaces['two'] ? 'l2 ra-nav-home l2b-'.$raPlaces['bar'].' l2f-'.$raPlaces['find'].' l2s-'.$raPlaces['job'].' l2k-'.$raPlaces['key'] : trim(($raPlaces['nav'] !== 'side' ? 'ra-nav-'.$raPlaces['nav'] : (request()->routeIs('ra.spt*') ? 'ra-rail' : '')).($raPlaces['summary'] === 'left' ? ' ra-sum-left' : '')); @endphp
+@php $raBody = $raPlaces['two'] ? 'l2 ra-nav-home l2b-'.$raPlaces['bar'].' l2f-'.$raPlaces['find'].' l2s-'.$raPlaces['job'].' l2k-'.$raPlaces['key'] : trim(($raPlaces['nav'] !== 'side' ? 'ra-nav-'.$raPlaces['nav'] : (request()->routeIs('ra.spt*') ? 'ra-rail' : '')).($raPlaces['summary'] === 'left' ? ' ra-sum-left' : '')); $ptMenu = \App\Services\Phones\PhoneMenu::on(auth()->user()); if ($ptMenu) $raBody = 'pt-menu'.(request()->routeIs('ra.phones*', 'ra.accounts*') ? ' pt-in' : ''); @endphp
 <body @if($raBody) class="{{ $raBody }}" @endif>
+@if($ptMenu)@include('ra.phones._menu_style')@endif
 {{-- Owner, 19 Dec call (again): the menu is a slide-out bar. It starts folded to icons on every page (no flash of the full
      menu after clicking a feature), opens while the pointer is on it, and folds as soon as the pointer leaves. --}}
-<script>(function(){if(/ra-nav-/.test(document.body.className))return;try{if(localStorage.getItem('repair-access.menu-pinned')!=='1'&&window.matchMedia('(min-width: 801px)').matches)document.body.classList.add('ra-rail');}catch(e){document.body.classList.add('ra-rail');}})();</script>
+<script>(function(){if(/ra-nav-|pt-menu/.test(document.body.className))return;try{if(localStorage.getItem('repair-access.menu-pinned')!=='1'&&window.matchMedia('(min-width: 801px)').matches)document.body.classList.add('ra-rail');}catch(e){document.body.classList.add('ra-rail');}})();</script>
 @auth
     <div class="app">
         @if($raPlaces['two'])@include('ra.layouts2.bar')@endif
         <aside class="sidebar" id="ra-sidebar" tabindex="-1">
           <div id="ra-navigation">
-            <a class="brand" href="{{ route('ra.home') }}"><span class="brand-mark">R</span> Repair Access</a>
+            <a class="brand" href="{{ route('ra.home') }}"><span class="brand-mark">R</span> {{ $ptMenu ? (\Illuminate\Support\Facades\DB::table('ra_shops')->where('id', auth()->user()->ra_shop_id)->value('name') ?: 'Repair Access') : 'Repair Access' }}</a>
             <div class="ra-nav-search" hidden>
                 <label for="ra-find-page">Find a page</label>
                 <input id="ra-find-page" type="search" placeholder="e.g. Google, VAT" autocomplete="off" maxlength="80"
@@ -148,6 +149,7 @@
             </div>
             <label class="ra-pin"><input type="checkbox" id="raPinMenu"> Keep menu open</label>
             <nav id="ra-workspace-pages" aria-label="Workspace pages">
+            @if($ptMenu)@include('ra.phones._menu')<details class="pt-g pt-rest"><summary>All other pages</summary>@endif
             @if(\App\Services\RaStarterMenus::active(auth()->user()))
             @include('ra.partials.starter_nav')
             @else
@@ -169,6 +171,7 @@
             @endphp
             {{-- RA_W64_ROLE_SIDEBAR_END --}}
             @endif
+            @if($ptMenu)</details>@endif
             </nav>
             @include('ra.partials.invite_nudge', ['where' => 'nav'])
           </div>
@@ -322,7 +325,8 @@
             <div class="l2-try" role="status"><span>You are trying {{ $raPlaces['name'] }}. Only you see it until you use it for the shop.{{ \App\Services\RaShopLayouts::arranged((int) auth()->user()->ra_shop_id) ? ' It replaces your own button order, which is kept so you can go back.' : '' }}</span><span><form method="POST" action="{{ route('ra.layouts.try') }}">@csrf<button>Stop trying</button></form> <form method="POST" action="{{ route('ra.layouts.choose') }}">@csrf<input type="hidden" name="layout" value="{{ $raPlaces['key'] }}"><button class="yes">Use it for the shop</button></form></span></div>
             @endif
             <main class="page">
-                @if(\App\Services\Phones\PhoneTrade::for(auth()->user()) && !\App\Services\RaAppWeb::inside() && request()->headers->get('Sec-Fetch-Dest') !== 'iframe')
+                @if($ptMenu && !\App\Services\RaAppWeb::inside() && request()->headers->get('Sec-Fetch-Dest') !== 'iframe')<a class="pt-help" href="{{ route(\App\Services\RaHelpGuides::available() ? 'ra.help' : 'ra.support') }}" aria-label="Help" title="Help">?</a>@endif
+                @if(!$ptMenu && \App\Services\Phones\PhoneTrade::for(auth()->user()) && !\App\Services\RaAppWeb::inside() && request()->headers->get('Sec-Fetch-Dest') !== 'iframe')
                 @include('ra.phones._quick')
                 @endif
                 @if(\App\Services\Marketing\Screens\Screens::on((int) auth()->user()?->ra_shop_id))
@@ -348,7 +352,7 @@
       let pinned = false; try { pinned = localStorage.getItem('repair-access.menu-pinned') === '1'; } catch (e) {}
       const spt = document.body.classList.contains('ra-rail');
       if (pin) { pin.checked = pinned && !spt; pin.addEventListener('change', function () { try { localStorage.setItem('repair-access.menu-pinned', pin.checked ? '1' : '0'); } catch (e) {} document.body.classList.toggle('ra-rail', !pin.checked); }); }
-      const fold = function () { if (!/ra-nav-/.test(document.body.className) && !(pin && pin.checked) && window.matchMedia('(min-width: 801px)').matches) document.body.classList.add('ra-rail'); };
+      const fold = function () { if (!/ra-nav-|pt-menu/.test(document.body.className) && !(pin && pin.checked) && window.matchMedia('(min-width: 801px)').matches) document.body.classList.add('ra-rail'); };
       if (page && !spt) page.addEventListener('mouseenter', fold);
       const bar = document.getElementById('ra-sidebar');
       if (bar) bar.addEventListener('mouseleave', function () {

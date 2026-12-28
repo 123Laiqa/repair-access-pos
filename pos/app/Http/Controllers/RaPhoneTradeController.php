@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, PhoneDrafts, PhoneRules, PhoneMoves, PhoneSale, PhoneSheet, PhoneStock, PhoneTrade as T};
+use App\Services\Phones\{Accounts, PhoneDrafts, PhoneList, PhoneRules, PhoneMoves, PhoneSale, PhoneSheet, PhoneStock, PhoneTrade as T};
 use App\Services\RaLabels;
 use App\Services\Switching\RaSwitchImport;
 use App\Support\RaCode128;
@@ -161,9 +161,14 @@ class RaPhoneTradeController extends RaOperationsController
     public function deliveries(Request $r)
     {
         [$shop, $branches] = $this->who($r);
-        $page = DB::table('ra_phone_batches as b')->leftJoin('ra_po_suppliers as s', 's.id', '=', 'b.ra_po_supplier_id')->leftJoin('users as u', 'u.id', '=', 'b.created_by')->leftJoin('ra_branches as r', 'r.id', '=', 'b.ra_branch_id')->where('b.ra_shop_id', $shop)->whereIn('b.ra_branch_id', $branches->pluck('id'))
-            ->when($q = T::clean($r->query('q'), 80), fn ($w) => $w->where(fn ($x) => $x->where('s.name', 'like', "%$q%")->orWhere('b.reference', 'like', "%$q%")->orWhere('b.id', $q)))->orderByDesc('b.id')->paginate(50, ['b.*', 's.name as supplier', 'u.name as person', 'r.name as branch'])->withQueryString();
-        return view('ra.phones.deliveries', ['page' => $page, 'q' => $q, 'many' => $branches->count() > 1]);
+        $state = $r->validate(['state' => 'nullable|in:open,finished'])['state'] ?? '';
+        $rows = DB::table('ra_phone_batches as b')->leftJoin('ra_po_suppliers as s', 's.id', '=', 'b.ra_po_supplier_id')->leftJoin('users as u', 'u.id', '=', 'b.created_by')->leftJoin('ra_branches as r', 'r.id', '=', 'b.ra_branch_id')->where('b.ra_shop_id', $shop)->whereIn('b.ra_branch_id', $branches->pluck('id'))
+            ->when($state, fn ($w) => $w->where('b.finished', $state === 'finished'))->orderByDesc('b.id')->limit(PhoneList::MAX)->get(['b.*', 's.name as supplier', 's.email as supplier_email', 's.phone as supplier_phone', 'u.name as person', 'r.name as branch']);
+        $cols = ['id' => ['Number'], 'on' => ['Date', 'day'], 'supplier' => ['Supplier'], 'contact' => ['Contact'], 'branch' => ['Branch'], 'expected' => ['Expected', 'num'], 'entered' => ['Entered', 'num'], 'cost' => ['Cost', 'money'], 'reference' => ['Invoice'], 'note' => ['Note'], 'person' => ['User'], 'state' => ['State']];
+        $list = PhoneList::show($r, 'deliveries', $cols, $rows->map(fn ($b) => ['id' => $b->id, 'on' => $b->received_on, 'supplier' => $b->supplier, 'contact' => $b->supplier_phone ?: $b->supplier_email, 'branch' => $b->branch, 'expected' => $b->expected_count, 'entered' => $b->unit_count, 'cost' => (int) $b->cost_pence, 'reference' => $b->reference, 'note' => $b->note, 'person' => $b->person, 'state' => $b->finished ? 'Finished' : 'Open',
+            '_to' => ['id' => $u = route('ra.phones.delivery', $b->id)], '_do' => [['Print on A4', $u.'?print=1', 'page', ['new' => 1]], ['View or edit', $u, 'pen', []], ['Print labels', $u.'#labels', 'label', []], $b->finished ? ['Open again for late phones', route('ra.phones.delivery.state', $b->id), 'open', ['post' => ['finished' => 0]]] : ['Mark as finished', route('ra.phones.delivery.state', $b->id), 'shut', ['post' => ['finished' => 1]]]]]),
+            ['keep' => ['state' => $state], 'sum' => ['expected', 'entered', 'cost'], 'empty' => 'No deliveries yet.']);
+        return is_array($list) ? view('ra.phones.deliveries', $list + ['state' => $state]) : $list;
     }
 
     protected function batch(Request $r, int $shop, $branches, int $id): object
@@ -209,12 +214,14 @@ class RaPhoneTradeController extends RaOperationsController
     public function costs(Request $r)
     {
         [$shop, $branches] = $this->who($r);
-        $q = T::clean($r->query('q'), 80);
-        $rows = DB::table('ra_unit_costs as c')->join('ra_serial_units as u', 'u.id', '=', 'c.ra_serial_unit_id')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('users as w', 'w.id', '=', 'c.created_by')->where('c.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches->pluck('id'))->whereNull('c.removed_at')
-            ->when($q, fn ($x) => $x->where(fn ($y) => $y->where('u.serial', 'like', "%$q%")->orWhere('c.what', 'like', "%$q%")->orWhere('p.name', 'like', "%$q%")))->orderByDesc('c.id');
-        $cols = ['c.id', 'c.created_at', 'c.what', 'c.pence', 'c.past', 'u.serial', 'u.status', 'p.name', 'w.name as person'];
-        if ($r->query('format') === 'xlsx') return PhoneSheet::download('extra-costs', ['Date', 'IMEI', 'Item', 'What for', 'Cost', 'Added by'], (clone $rows)->limit(20000)->get($cols)->map(fn ($c) => [substr($c->created_at, 0, 10), $c->serial, $c->name, $c->what, (int) $c->pence, (string) $c->person]));
-        return view('ra.phones.costs', ['page' => (clone $rows)->paginate(50, $cols)->withQueryString(), 'q' => $q, 'total' => (int) (clone $rows)->sum('c.pence'), 'imeis' => implode("\n", array_slice(PhoneStock::serials((string) $r->query('imeis')), 0, 200))]);
+        $only = $r->boolean('list');
+        $rows = DB::table('ra_unit_costs as c')->join('ra_serial_units as u', 'u.id', '=', 'c.ra_serial_unit_id')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->leftJoin('ra_phone_products as k', 'k.ra_product_id', '=', 'p.id')->leftJoin('users as w', 'w.id', '=', 'c.created_by')->where('c.ra_shop_id', $shop)->whereIn('u.ra_branch_id', $branches->pluck('id'))->whereNull('c.removed_at')
+            ->orderByDesc('c.id')->limit(PhoneList::MAX)->get(['c.id', 'c.created_at', 'c.what', 'c.pence', 'c.past', 'u.serial', 'u.status', 'p.name', 'k.grade', 'w.name as person']);
+        $list = PhoneList::show($r, 'extra-costs', ['at' => ['Added', 'time'], 'serial' => ['IMEI'], 'name' => ['Item'], 'grade' => ['Grade'], 'place' => ['Place'], 'what' => ['What for'], 'pence' => ['Cost', 'money'], 'person' => ['Added by']],
+            $rows->map(fn ($c) => ['at' => $c->created_at, 'serial' => $c->serial, 'name' => $c->name, 'grade' => $c->grade, 'place' => PhoneMoves::PLACES[$c->status] ?? ucfirst(str_replace('_', ' ', $c->status)), 'what' => $c->what, 'pence' => (int) $c->pence, 'person' => $c->person, '_to' => ['serial' => $u = route('ra.phones.find', ['q' => $c->serial])],
+                '_do' => array_values(array_filter([['Open this phone', $u, 'eye', []], $c->status === 'in_stock' && !$c->past ? ['Take this cost off', route('ra.phones.costs.delete', $c->id), 'bin', ['post' => ['_method' => 'DELETE'], 'sure' => 'Take this cost off the phone?']] : null]))]),
+            ['keep' => ['list' => $only ? 1 : ''], 'sum' => ['pence'], 'empty' => 'No extra costs yet.']);
+        return is_array($list) ? view('ra.phones.costs', $list + ['only' => $only, 'imeis' => implode("\n", array_slice(PhoneStock::serials((string) $r->query('imeis')), 0, 200))]) : $list;
     }
 
     public function addCosts(Request $r)
@@ -273,7 +280,8 @@ class RaPhoneTradeController extends RaOperationsController
         $was = DB::table('ra_sale_extras as e')->join('ra_sales as s', 's.id', '=', 'e.ra_sale_id')->where('e.ra_shop_id', $shop)->whereNotNull('e.customer_vat_number')->orderBy('e.ra_sale_id')->pluck('e.customer_vat_number', 's.ra_customer_id');
         $rules = PhoneRules::shop($shop);
         $more = PhoneRules::on() && Accounts::on($shop);
-        return view('ra.phones.sale', ['draft' => $draft, 'rules' => $rules, 'more' => $more, 'drafts' => $more ? DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches->pluck('id'))->count() : 0, 'dates' => $more && PhoneRules::may($r->user(), 'correct'),
+        $words = Accounts::on($shop) ? \App\Services\Phones\Invoices::settings($shop) : null;
+        return view('ra.phones.sale', ['banks' => Accounts::on($shop) ? Accounts::banks($shop) : collect(), 'words' => ['bank_details' => $words->bank_details ?? '', 'invoice_terms' => $words->invoice_terms ?? ''], 'draft' => $draft, 'rules' => $rules, 'more' => $more, 'drafts' => $more ? DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches->pluck('id'))->count() : 0, 'dates' => $more && PhoneRules::may($r->user(), 'correct'),
             'suppliers' => DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']), 'branches' => $branches, 'branch' => $branch, 'people' => $people, 'vatNumbers' => $was, 'taxes' => PhoneSale::taxes($shop, $branch), 'types' => T::SALE_TYPES, 'token' => (string) Str::uuid(), 'max' => (int) config('ra_phone_trade.max_sell')]);
     }
 
@@ -298,7 +306,7 @@ class RaPhoneTradeController extends RaOperationsController
         $d = $r->validate(['token' => 'required|uuid', 'branch_id' => 'required|integer', 'customer_id' => 'nullable|integer', 'sale_type' => 'nullable|in:'.implode(',', T::SALE_TYPES), 'note' => 'nullable|string|max:1000', 'lines' => 'required|array|min:1|max:'.config('ra_phone_trade.max_sell'),
             'lines.*.s' => 'nullable|string|max:120', 'lines.*.i' => 'nullable|integer|min:1', 'lines.*.q' => 'nullable|integer|min:1|max:10000', 'lines.*.p' => 'nullable|string|max:20', 'lines.*.t' => 'nullable|string|max:12', 'discount' => 'nullable|string|max:20', 'discount_type' => 'nullable|in:pounds,percent',
             'charge' => 'nullable|string|max:20', 'charge_name' => 'nullable|string|max:100', 'customer_vat' => 'nullable|string|max:20', 'pay' => 'required|in:cash,card,bank,account,split', 'cash' => 'nullable|string|max:20', 'card' => 'nullable|string|max:20', 'bank' => 'nullable|string|max:20', 'expect' => 'required|integer|min:0',
-            'use_credit' => 'nullable|boolean', 'expect_credit' => 'nullable|integer|min:0', 'sold_on' => 'nullable|date_format:Y-m-d', 'draft_id' => 'nullable|integer'],
+            'use_credit' => 'nullable|boolean', 'expect_credit' => 'nullable|integer|min:0', 'sold_on' => 'nullable|date_format:Y-m-d', 'draft_id' => 'nullable|integer', 'bank_account_id' => 'nullable|integer'],
             ['lines.required' => 'Scan at least one phone.', 'lines.max' => 'One sale can hold up to '.config('ra_phone_trade.max_sell').' lines.']);
         $sale = PhoneSale::save($r->user(), $shop, $this->at($r, $branches), $d);
         return response()->json(['url' => route('ra.sales.show', $sale)]);

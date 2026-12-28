@@ -7,12 +7,13 @@ use Illuminate\Support\Facades\{DB, Schema};
 /** How this shop works with phones, and what each manager may do. The owner may always do everything. */
 final class PhoneRules
 {
-    public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30];
+    public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30, 'menu' => 'trade'];
     public const CHOICES = [
         'note' => ['Note on a bulk sale', ['no' => 'Up to the person selling', 'yes' => 'Always needed']],
         'place' => ['New stock goes to', ['in_stock' => 'Stock', 'qc' => 'QC', 'unprocessed' => 'Unprocessed']],
         'return_place' => ['Customer returns go to', ['in_stock' => 'Stock', 'qc' => 'QC']],
         'pay' => ['Payment shown first', ['cash' => 'Cash', 'card' => 'Card', 'bank' => 'Bank', 'account' => 'On account']],
+        'menu' => ['Menu for owners and managers', ['trade' => 'Phone trader menu', 'usual' => 'Usual menu']],
         'below_cost' => ['Selling below cost', ['yes' => 'Allowed', 'no' => 'Only the owner']],
     ];
     public const TICKS = [
@@ -22,7 +23,7 @@ final class PhoneRules
     /** route name => tick. A name ending with a dot covers everything under it. */
     private const ROUTES = [
         'ra.phones.costs.delete' => 'delete', 'ra.accounts.money.delete' => 'delete', 'ra.accounts.entry.delete' => 'delete',
-        'ra.phones.edit' => 'prices', 'ra.phones.costs.save' => 'prices', 'ra.phones.delivery.cost' => 'prices', 'ra.phones.delivery.save' => 'prices',
+        'ra.phones.rates' => 'prices', 'ra.phones.rates.save' => 'prices', 'ra.phones.edit' => 'prices', 'ra.phones.costs.save' => 'prices', 'ra.phones.delivery.cost' => 'prices', 'ra.phones.delivery.save' => 'prices',
         'ra.phones.correct' => 'correct', 'ra.phones.correct.save' => 'correct',
         'ra.phones.return' => 'returns', 'ra.phones.return.check' => 'returns', 'ra.phones.return.save' => 'returns',
         'ra.phones.activity' => 'reports', 'ra.phones.ask' => 'reports', 'ra.phones.checks' => 'checks', 'ra.phones.checks.fix' => 'checks',

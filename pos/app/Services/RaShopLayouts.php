@@ -172,6 +172,7 @@ final class RaShopLayouts
     /** The layout this person's shop works in; the standard one for anyone without a shop or with layouts switched off. */
     public static function for(?User $u): array
     {
+        if (Phones\PhoneMenu::on($u)) return self::def('standard');
         return $u && $u->ra_shop_id && RaStarterMenus::active($u) ? self::current((int) $u->ra_shop_id) : self::def('standard');
     }
 

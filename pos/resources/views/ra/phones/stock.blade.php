@@ -4,16 +4,11 @@
 @section('content')
 @php $money = ['purchase', 'extra', 'price']; $here = $all ? 'ra.phones.items' : 'ra.phones'; $list = $page->getCollection(); @endphp
 <div class="pagehead"><div><h1>{{ $all ? 'All IMEIs' : 'Phones in stock' }}</h1><p class="sub">{{ number_format($page->total()) }} {{ $page->total() === 1 ? 'IMEI' : 'IMEIs' }}. {{ $all ? 'Everything you have ever had, sold ones too.' : 'Tap a sale price, purchase price or extra info to change it.' }}</p></div>
-<div class="actions"><a class="btn soft" href="{{ request()->fullUrlWithQuery(['format' => 'xlsx', 'page' => null]) }}">Export</a><button class="btn soft" type="button" onclick="print()">Print</button><a class="btn soft" href="{{ route($here) }}">Reset</a><a class="btn" href="{{ route('ra.phones.add') }}">Add phones</a></div></div>
+<div class="actions"><a class="btn" href="{{ route('ra.phones.add') }}">Add phones</a></div></div>
 @include('ra.phones._nav')
 @if($places)<div class="ph-row ph-hide" style="margin:0 0 14px"><a @class(['btn', 'soft' => $place !== '']) href="{{ route('ra.phones') }}">All {{ array_sum($places) }}</a>@foreach(\App\Services\Phones\PhoneMoves::PLACES as $k => $n)@if($places[$k] ?? 0) <a @class(['btn', 'soft' => $place !== $k]) href="{{ route('ra.phones', ['place' => $k]) }}">{{ $n }} {{ $places[$k] }}</a>@endif @endforeach</div>@endif
-<div class="card">
-<form method="get" action="{{ route($here) }}" id="ph-f"><div class="ph-row ph-hide" style="margin-bottom:12px">
-@if($branches->count() > 1)<div class="field"><label for="ph-b">Branch</label><select id="ph-b" name="branch" onchange="this.form.submit()"><option value="">All my branches</option>@foreach($branches as $b)<option value="{{ $b->id }}" @selected($branch === (int) $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
-@if($place)<input type="hidden" name="place" value="{{ $place }}">@endif <div class="field"><label for="ph-n">Rows</label><select id="ph-n" name="rows" onchange="this.form.submit()">@foreach([25, 50, 100, 200, 500, 1000] as $n)<option @selected($rows === $n)>{{ $n }}</option>@endforeach</select></div>
-<button class="btn soft" type="submit">Search</button></div></form>
-<div class="table-wrap"><table class="ph-list"><thead><tr><th class="ph-hide"><input type="checkbox" id="ph-all" aria-label="Choose every row" style="width:20px;min-width:20px"></th>@foreach($columns as $k => $c)<th @class(['ph-num' => in_array($k, $money)])>{{ $c[0] }}</th>@endforeach</tr>
-<tr class="ph-hide"><th></th>@foreach($columns as $k => $c)<th>@if($c[1])<input form="ph-f" name="f[{{ $k }}]" value="{{ $f[$k] ?? '' }}" maxlength="80" aria-label="Search {{ $c[0] }}">@endif</th>@endforeach</tr></thead><tbody>
+@include('ra.phones._bar', ['n' => $rows, 'keep' => array_filter(['place' => $place]), 'choices' => $branches->count() > 1 ? ['branch' => ['Branch', ['' => 'All my branches'] + $branches->pluck('name', 'id')->all(), $branch ?: '']] : []])
+<div class="card pl-card"><div class="table-wrap pl-w"><table class="ph-list pl-t"><thead><tr><th class="ph-hide"><input type="checkbox" id="ph-all" aria-label="Choose every row" style="width:20px;min-width:20px"></th>@foreach($columns as $k => $c)<th @class(['ph-num' => in_array($k, $money)])>{{ $c[0] }}</th>@endforeach</tr></thead><tbody>
 @forelse($list as $u)<tr data-u="{{ $u->id }}"><td class="ph-hide"><input type="checkbox" class="ph-one" value="{{ $u->id }}" data-s="{{ $u->serial }}" aria-label="Choose {{ $u->serial }}" style="width:20px"></td>
 @foreach($columns as $k => $c)
 @if($k === 'serial')<td><a href="{{ route('ra.phones.find', ['q' => $u->serial]) }}">{{ $u->serial }}</a></td>
@@ -29,10 +24,9 @@
 @endforeach</tr>
 @empty<tr><td colspan="{{ count($columns) + 1 }}">No phones match. @if(!$f)<a href="{{ route('ra.phones.add') }}">Add your first phones</a>@endif</td></tr>
 @endforelse</tbody>
-@if($list->isNotEmpty())<tfoot><tr><td class="ph-hide"></td>@foreach($columns as $k => $c)<td class="ph-num">@if($k === 'serial'){{ $list->count() }} on this page @elseif(in_array($k, $money)){{ \App\Services\Phones\PhoneTrade::money((int) $list->sum($k)) }}@endif</td>@endforeach</tr></tfoot>@endif
-</table></div>
-<div class="ph-hide" style="margin-top:12px">{{ $page->links() }}</div>
-</div>
+<tfoot>@if($list->isNotEmpty())<tr><td class="ph-hide"></td>@foreach($columns as $k => $c)<td class="ph-num">@if($k === 'serial'){{ $list->count() }} on this page @elseif(in_array($k, $money)){{ \App\Services\Phones\PhoneTrade::money((int) $list->sum($k)) }}@endif</td>@endforeach</tr>@endif
+<tr class="pl-s ph-hide"><td></td>@foreach($columns as $k => $c)<td>@if($c[1])<input form="pl-f" name="f[{{ $k }}]" value="{{ $f[$k] ?? '' }}" maxlength="80" placeholder="Search" aria-label="Search {{ $c[0] }}">@endif</td>@endforeach</tr></tfoot></table></div>
+@include('ra.phones._foot', ['list' => $page])</div>
 <div class="card ph-hide" id="ph-chosen" hidden><h2><span id="ph-c">0</span> chosen</h2>
 @include('ra.phones._labels', ['units' => ''])
 <div class="ph-row" style="margin-top:12px">@if(!$all)<a class="btn soft" id="ph-cost" href="{{ route('ra.phones.costs') }}">Add an extra cost or info</a> <a class="btn soft" id="ph-move" href="{{ route('ra.phones.move') }}">Move or hold</a> <a class="btn soft" id="ph-back" href="{{ route('ra.phones.return', 'supplier') }}">Return to supplier</a> <button class="btn soft" type="button" id="ph-sell">Sell these</button>@endif</div></div>

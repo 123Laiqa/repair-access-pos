@@ -2044,3 +2044,16 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - Receipt printers: a print job can name one of the branch's print agents (any shop with the print agent on).
 - WhatsApp has no way to fill in a group message, so the POS copies the message and opens the group.
 - Tests: `RaPhoneExtrasTest` (8), on SQLite and MariaDB; browser at 1440 and 390 px. Rollback: switch to 0; the migration only adds tables and empty columns.
+
+## Phone trader menu and screens, part 5 (28 Dec 2026)
+
+- Same switch, `RA_PHONE_TRADE_SHOPS` (test shop 24 only). Owners and managers get a phone trader menu; the shop's usual menu is folded under it as "All other pages". The owner can put the usual menu back in Phone settings.
+- One kind of list on every phone and accounts page: rows, Export, Print, Reset, Reload; a search box at the foot of each column; totals; pages. Row buttons are pictures with words for a mouse and a screen reader. Export gives what is being shown.
+- New pages: Dashboard, Phone prices (one price for every phone of a kind in stock), Makes, Models and Grades, and one page to receive, pay or journal.
+- Bulk sale: date, customer and new account on the first row; grand total in the last row; bank details and terms at the foot. A bank payment can name the bank account it goes into, and shows on that account and the trial balance.
+- Move, extra costs and returns scan into a list with Remove and Clear list. Without scripts the plain box still works.
+- A finished sale has no delete button: invoices can't be changed. "Correct" and "Take it back" do that job.
+- Phone prices only change phones in stock now, never the website or phones added later.
+- Migration (additive): `2026_12_30_010000_add_bank_to_ra_sale_extras`.
+- Tests: `RaPhoneLayoutTest` (6), with the four earlier phone tests; SQLite and MariaDB. Browser at 1440 and 390 with made-up records.
+- Rollback: Phone settings > Menu > Usual menu, `RA_PHONE_TRADE_SHOPS=0`, or revert the commit. The two columns can stay.
