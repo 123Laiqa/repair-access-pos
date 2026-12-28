@@ -8,7 +8,7 @@ final class RaRetailFeatureMap
         'damaged-stock' => ['/pos/damaged-stock'],
         // Most specific matches first. Prefix matching always checks segment boundaries.
         'retail-returns' => ['/pos/returns', '/pos/refunds', '/pos/return-', '/pos/exchanges'],
-        'retail-till' => ['/pos/financial', '/pos/cash', '/pos/finance', '/pos/payment-accounts', '/pos/reports'],
+        'retail-till' => ['/pos/financial', '/pos/cash', '/pos/finance', '/pos/accounts', '/pos/payment-accounts', '/pos/reports'],
         'retail-procurement' => ['/pos/purchase-orders', '/pos/suppliers', '/pos/goods-received'],
         'retail-buyback' => ['/pos/catalog/buy-intakes', '/pos/buyback'],
         'retail-checkout' => ['/pos/checkout', '/pos/sales', '/pos/invoices', '/pos/price-lists'],

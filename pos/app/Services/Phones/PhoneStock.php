@@ -319,6 +319,8 @@ final class PhoneStock
         $was = self::detail($shop, $unit)->$col;
         if ((string) $was === (string) $to) return;
         DB::table('ra_unit_details')->where('ra_serial_unit_id', $unit)->update([$col => $to, 'updated_at' => now()]);
+        // The delivery it came in on, and so what the supplier is owed, follows the new price.
+        if ($what === 'purchase' && ($batch = DB::table('ra_unit_details')->where('ra_serial_unit_id', $unit)->value('ra_phone_batch_id'))) DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('id', $batch)->increment('cost_pence', (int) $to - (int) $was);
         PhoneTrade::event($shop, $unit, $user, $what, $money ? (PhoneTrade::money($was === null ? null : (int) $was) ?: null) : $was, $money ? (PhoneTrade::money($to) ?: null) : $to);
     }
 

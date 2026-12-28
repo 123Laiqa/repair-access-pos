@@ -1,0 +1,6 @@
+@php $v = fn ($k) => old($k, $a->$k ?? ''); @endphp
+<div class="ph-grid"><div class="field"><label for="f-n">Name</label><input id="f-n" name="name" required maxlength="160" value="{{ $v('name') }}"></div><div class="field"><label for="f-c">Contact</label><input id="f-c" name="contact" maxlength="120" value="{{ $v('contact') }}"></div>
+<div class="field"><label for="f-p">Phone</label><input id="f-p" name="phone" maxlength="60" inputmode="tel" value="{{ $v('phone') }}"></div><div class="field"><label for="f-e">Email</label><input id="f-e" name="email" type="email" maxlength="190" value="{{ $v('email') }}"></div>
+<div class="field"><label for="f-a">Address</label><input id="f-a" name="address" maxlength="500" value="{{ $v('address') }}"></div><div class="field"><label for="f-cn">Company number</label><input id="f-cn" name="company_number" maxlength="20" value="{{ $v('company_number') }}"></div>
+<div class="field"><label for="f-v">VAT number</label><input id="f-v" name="vat_number" maxlength="24" value="{{ $v('vat_number') }}"></div><div class="field"><label for="f-t">Days to pay</label><input id="f-t" name="terms_days" type="number" min="0" max="365" value="{{ $v('terms_days') }}"></div>
+<div class="field"><label for="f-no">Note</label><input id="f-no" name="note" maxlength="500" value="{{ $v('note') }}"></div></div>

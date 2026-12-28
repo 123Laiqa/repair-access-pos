@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\RaPhoneAccountsController as A;
 use App\Http\Controllers\RaPhoneTradeController as C;
 use Illuminate\Support\Facades\Route;
 
@@ -24,3 +25,31 @@ Route::middleware('auth')->prefix('pos/phones')->controller(C::class)->group(fun
     Route::post('/sale/find', 'saleFind')->middleware('throttle:600,1,ra-phones-scan')->name('ra.phones.sale.find');
     Route::post('/sale', 'saleSave')->middleware('throttle:60,1,ra-phones-sale')->name('ra.phones.sale.save');
 });
+
+Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(function () {
+    Route::get('/', 'accounts')->name('ra.accounts');
+    Route::get('/new', 'create')->name('ra.accounts.new');
+    Route::post('/new', 'store')->middleware('throttle:60,1,ra-accounts')->name('ra.accounts.store');
+    Route::get('/import', 'import')->name('ra.accounts.import');
+    Route::get('/import/example', 'example')->name('ra.accounts.import.example');
+    Route::post('/import/check', 'importCheck')->middleware('throttle:30,1,ra-accounts-in')->name('ra.accounts.import.check');
+    Route::post('/import', 'importSave')->middleware('throttle:30,1,ra-accounts-in')->name('ra.accounts.import.save');
+    Route::get('/trial-balance', 'trial')->name('ra.accounts.trial');
+    Route::get('/wording', 'wording')->name('ra.accounts.wording');
+    Route::post('/wording', 'wordingSave')->middleware('throttle:30,1,ra-accounts')->name('ra.accounts.wording.save');
+    Route::get('/sales', 'sales')->name('ra.accounts.sales');
+    Route::get('/sales/{id}/pdf', 'pdf')->whereNumber('id')->name('ra.accounts.pdf');
+    Route::get('/sales/{id}/excel', 'excel')->whereNumber('id')->name('ra.accounts.excel');
+    Route::post('/sales/{id}/email', 'email')->whereNumber('id')->middleware('throttle:30,1,ra-invoice-email')->name('ra.accounts.email');
+    Route::post('/sales/{id}/whatsapp', 'whatsapp')->whereNumber('id')->middleware('throttle:60,1,ra-invoice-wa')->name('ra.accounts.whatsapp');
+    Route::get('/{id}', 'show')->whereNumber('id')->name('ra.accounts.show');
+    Route::post('/{id}', 'update')->whereNumber('id')->middleware('throttle:60,1,ra-accounts')->name('ra.accounts.update');
+    Route::post('/{id}/money', 'money')->whereNumber('id')->middleware('throttle:60,1,ra-accounts-money')->name('ra.accounts.money');
+    Route::post('/{id}/use', 'useAdvance')->whereNumber('id')->middleware('throttle:60,1,ra-accounts-money')->name('ra.accounts.use');
+    Route::post('/{id}/entry', 'entry')->whereNumber('id')->middleware('throttle:60,1,ra-accounts-money')->name('ra.accounts.entry');
+    Route::post('/{id}/merge', 'merge')->whereNumber('id')->middleware('throttle:20,1,ra-accounts')->name('ra.accounts.merge');
+    Route::delete('/money/{id}', 'moneyRemove')->whereNumber('id')->middleware('throttle:60,1,ra-accounts-money')->name('ra.accounts.money.delete');
+    Route::delete('/entry/{id}', 'entryRemove')->whereNumber('id')->middleware('throttle:60,1,ra-accounts-money')->name('ra.accounts.entry.delete');
+});
+// Signed link to one invoice, sent to the customer by staff.
+Route::get('/pos/invoice-link/{sale}', [A::class, 'link'])->whereNumber('sale')->middleware('throttle:60,1,ra-invoice-link')->name('ra.invoice-link');

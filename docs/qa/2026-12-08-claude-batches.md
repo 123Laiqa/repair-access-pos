@@ -2008,3 +2008,13 @@ Loaded on live 26 Dec 2026, 14:51 UTC: 471 entries added (models 9,250 to 9,697)
 - VAT per line only for VAT registered shops: Standard, Margin (only with a confirmed margin record; the owner can confirm a whole delivery), Reverse charge (customer VAT number and £5,000 before VAT). HMRC's own page could not be opened from here, so the reverse charge wording and limit need the accountant's check before a real shop uses it.
 - A phone's own sale price is used on the bulk sale. The ordinary till still charges the product price.
 - Tests: `RaPhoneTradeTest`. Rollback: switch to 0; the migration only adds tables.
+
+## Accounts and invoices, part 2 (28 Dec 2026)
+
+- Same switch, `RA_PHONE_TRADE_SHOPS` (test shop 24 only). New: Accounts, Sales list, Import, Trial balance (owner), Invoice wording.
+- One list for customers, suppliers, banks, staff and expenses with a running balance. Customer balances are read from the till's own payment records; supplier balances from phone deliveries and bills. Nothing is recorded twice.
+- Money in goes on the oldest open sales first and the rest is kept as paid in advance; money out to suppliers; a chosen bank account for each. Cash is counted in the till once. A payment already on an invoice can't be taken off.
+- Opening balances and journals, merging and importing are owner only. The trial balance always comes to equal totals (checked after every step in the tests). It leaves out repairs, phones bought from the public and stock value, and says so.
+- Invoices: PDF (own small writer, no new package), Excel with IMEIs, email with either attached, and WhatsApp with a signed link that works for 60 days. Every send is logged. Bulk sale invoices keep the balance before and after as it was that day.
+- Not included yet: repair terms, statements by email.
+- Tests: `RaPhoneAccountsTest`. Rollback: switch to 0; the migration adds tables and two empty columns.

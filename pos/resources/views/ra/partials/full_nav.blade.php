@@ -350,7 +350,9 @@
                     <a href="{{ route('ra.stock.index') }}" class="nav-link {{ request()->routeIs('ra.stock.*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Stock Controls</a>
                     @endif
                     @if(\App\Services\Phones\PhoneTrade::for(auth()->user()))<a href="{{ route('ra.phones') }}" class="nav-link {{ request()->routeIs('ra.phones*') && !request()->routeIs('ra.phones.sale') ? 'active' : '' }}"><span class="nav-icon">▯</span> Phones by IMEI</a>
-                    <a href="{{ route('ra.phones.sale') }}" class="nav-link {{ request()->routeIs('ra.phones.sale') ? 'active' : '' }}"><span class="nav-icon">▤</span> Bulk sale</a>@endif
+                    <a href="{{ route('ra.phones.sale') }}" class="nav-link {{ request()->routeIs('ra.phones.sale') ? 'active' : '' }}"><span class="nav-icon">▤</span> Bulk sale</a>
+                    <a href="{{ route('ra.accounts') }}" class="nav-link {{ request()->routeIs('ra.accounts*') && !request()->routeIs('ra.accounts.sales') ? 'active' : '' }}"><span class="nav-icon">£</span> Accounts</a>
+                    <a href="{{ route('ra.accounts.sales') }}" class="nav-link {{ request()->routeIs('ra.accounts.sales') ? 'active' : '' }}"><span class="nav-icon">≡</span> Sales list</a>@endif
                     <a href="{{ route('ra.inventory') }}" class="nav-link {{ request()->routeIs('ra.inventory*') ? 'active' : '' }}"><span class="nav-icon">▣</span> Inventory</a>
                     @if(\App\Services\Stock\RaStockTools::enabled((int) auth()->user()->ra_shop_id))<a href="{{ route('ra.stock-tools.adjust') }}" class="nav-link {{ request()->routeIs('ra.stock-tools.*') ? 'active' : '' }}"><span class="nav-icon">±</span> Stock Tools</a>@endif
                 @endif

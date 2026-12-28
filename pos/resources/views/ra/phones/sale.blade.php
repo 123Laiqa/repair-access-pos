@@ -11,10 +11,10 @@ dialog.bs{border:0;border-radius:16px;padding:22px;width:min(560px,94vw);color:v
 </style>
 <div class="card"><div class="ph-grid">
 @if($branches->count() > 1)<div class="field"><label for="s-b">Branch</label><select id="s-b">@foreach($branches as $b)<option value="{{ $b->id }}" @selected($branch === (int) $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
-<div class="field"><label for="s-c">Customer</label><input id="s-c" list="s-cl" autocomplete="off" placeholder="Search by name, or leave empty"><datalist id="s-cl">@foreach($people as $p)<option value="{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }} · #{{ $p->id }}">@endforeach</datalist></div>
+<div class="field"><label for="s-c">Customer</label><input id="s-c" list="s-cl" autocomplete="off" placeholder="Search by name, or leave empty" value="{{ ($one = $people->firstWhere('id', (int) request()->query('customer'))) ? $one->name.($one->phone ? ' · '.$one->phone : '').' · #'.$one->id : '' }}"><datalist id="s-cl">@foreach($people as $p)<option value="{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }} · #{{ $p->id }}">@endforeach</datalist></div>
 <div class="field"><label for="s-t">Sale type</label><select id="s-t">@foreach($types as $t)<option @selected($t === 'Wholesale')>{{ $t }}</option>@endforeach</select></div>
 <div class="field"><label for="s-n">Note on the receipt</label><input id="s-n" maxlength="1000"></div>
-</div><p class="tiny" style="margin:10px 0 0">New customer? <a href="{{ route('ra.customers') }}" target="_blank">Add them</a>, then reload this page.</p></div>
+</div><p class="tiny" style="margin:10px 0 0">New customer? <a href="{{ route('ra.accounts.new') }}" target="_blank">Add them</a>, then reload this page.</p></div>
 <div class="card"><div class="bs-scan"><input id="s-q" autocomplete="off" spellcheck="false" aria-label="Scan an IMEI" placeholder="Scan an IMEI, or type ; and a name for accessories"><button class="btn" type="button" id="s-add">Add</button></div>
 <details style="margin-top:10px"><summary>Paste many IMEIs</summary><textarea id="s-many" rows="5" spellcheck="false" aria-label="IMEIs" style="margin:8px 0"></textarea><button class="btn soft" type="button" id="s-manyb">Add them all</button></details>
 <div id="s-pick" hidden style="margin-top:10px"></div><div id="s-bad" class="bs-bad" role="alert" hidden></div>
