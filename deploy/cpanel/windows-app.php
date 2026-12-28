@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 $next = (array) config('ra_desktop_till.next'); $now = (array) config('ra_desktop_till');
 if ($what === 'next' && !$next) { echo "no newer version is named in the code\n"; exit; }
 $c = $what === 'next' ? $next : $now; $to = RaWindowsTill::path($c); $sha = (string) $c['sha256'];
+if ($what === 'nextlink') { echo $next && RaWindowsTill::build((int) config('ra_computer.shops')) ? RaWindowsTill::link(0, (int) config('ra_computer.shops'))."\n" : "no newer file on offer\n"; exit; }
 if ($what === 'link') { echo RaWindowsTill::build() ? RaWindowsTill::link(0)."\n" : "no file on offer\n"; exit; }
 if ($what === 'off') { echo is_file($to) && rename($to, $to.'.off') ? "taken off every shop's page\n" : "nothing on offer\n"; exit; }
 $from = $upload.'/'.basename($to);
