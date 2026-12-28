@@ -128,7 +128,7 @@ class RaPhoneOrdersController extends RaPhoneExtrasController
     {
         [$shop, $branches] = $this->who($r);
         $o = PhoneOrders::get($shop, $this->ids($branches), $id);
-        $p = new PhonePdf('Order '.$id.'. Not an invoice.');
+        $p = new PhonePdf('Order '.$id.'. Not an invoice.', \App\Services\Phones\Words::paper($shop, $o->ra_customer_id));
         $p->text(40, 790, 'Order '.$id, 22, true);
         $p->text(555, 794, (string) DB::table('ra_shops')->where('id', $shop)->value('name'), 12, true, 'r');
         $p->text(555, 778, \Carbon\Carbon::parse($o->ordered_on)->format('d M Y'), 9, false, 'r');

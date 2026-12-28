@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, Currency, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhonePdf, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T, PhoneList};
+use App\Services\Phones\{Accounts, Currency, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhonePdf, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T, PhoneList, Words};
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +10,15 @@ use Illuminate\Support\Facades\DB;
 /** Saved sales, trade-ins, corrections, orders from a file, monthly costs, visits, questions, checks and the owner's settings. */
 class RaPhoneExtrasController extends RaPhoneTradeController
 {
+    /** English or Spanish, for the person signed in only. */
+    public function language(Request $r)
+    {
+        $this->who($r);
+        abort_unless(Words::on(), 404);
+        Words::choose((int) $r->user()->id, $r->validate(['language' => 'required|in:en,es'])['language']);
+        return back();
+    }
+
     protected function who(Request $r): array
     {
         [$shop, $branches] = parent::who($r);
@@ -68,7 +77,7 @@ class RaPhoneExtrasController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $d = PhoneDrafts::open($shop, $this->ids($branches), $id);
-        $p = new PhonePdf('Draft. Not an invoice.');
+        $p = new PhonePdf('Draft. Not an invoice.', Words::paper($shop, $d['customer']));
         $p->text(40, 790, 'DRAFT', 26, true);
         $p->text(555, 794, (string) DB::table('ra_shops')->where('id', $shop)->value('name'), 12, true, 'r');
         $p->text(555, 778, now('Europe/London')->format('d M Y'), 9, false, 'r');

@@ -6,6 +6,7 @@
 @else <details class="pt-g" name="pt-menu" @if($g['open']) open @endif><summary><span class="nav-icon">{!! $ptSvg($g['icon']) !!}</span> {{ $g['title'] }}</summary>
 @foreach($g['items'] as $i)@if(isset($i['head']))<div class="pt-h">{{ $i['head'] }}</div>@else<a class="nav-link {{ $i['on'] ? 'active' : '' }}" href="{{ $i['url'] }}" @if($i['on']) aria-current="page" @endif>{{ $i['words'] }}</a>@endif @endforeach</details>@endif
 @endforeach
+@include('ra.phones._language', ['class' => 'nav-link pt-one'])
 {{-- A whole IMEI in the top search opens that phone's history straight away. --}}
 <script>document.addEventListener('submit',function(e){if(e.target.id!=='ra-lookup-form')return;var v=document.getElementById('ra-lookup-q').value.replace(/[\s-]/g,'');if(/^\d{14,16}$/.test(v)){e.preventDefault();e.stopImmediatePropagation();location={{ Js::from(route('ra.phones.find')) }}+'?q='+v}},true)</script>
 {{-- When the page is in this menu, the usual menu below stays shut. --}}

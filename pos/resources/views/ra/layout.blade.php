@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f9ff">
     <title>@yield('title', 'Overview') · Repair Access</title>
+    @if(auth()->check() && ($raWords = \App\Services\Phones\Words::page(auth()->user())))@include('ra.phones._words')@endif
     <style>
         :root{--brand:#2583eb;--dark:#122c49;--ink:#213c59;--muted:#71839b;--sky:#eaf4ff;--sky2:#f6faff;--stroke:#dce8f4;--paper:#fff;--shadow:0 8px 32px rgba(30,68,118,.055);--radius:16px}
         *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f4f8fd;color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif}

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, Invoices, PhoneList, PhoneRules, PhoneSheet, PhoneTrade as T};
+use App\Services\Phones\{Accounts, Invoices, PhoneList, PhoneRules, PhoneSheet, PhoneTrade as T, Words};
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache, DB, URL};
@@ -57,7 +57,7 @@ class RaPhoneAccountsController extends RaPhoneTradeController
 
     private function fields(Request $r, bool $new): array
     {
-        return $r->validate(['currency' => 'nullable|in:USD,EUR,INR,AED', 'name' => 'required|string|max:160', 'contact' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'company_number' => 'nullable|string|max:20',
+        return $r->validate(['currency' => 'nullable|in:USD,EUR,INR,AED', 'language' => 'nullable|in:es', 'name' => 'required|string|max:160', 'contact' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'company_number' => 'nullable|string|max:20',
             'vat_number' => 'nullable|string|max:24', 'terms_days' => 'nullable|integer|min:0|max:365', 'note' => 'nullable|string|max:500', 'whatsapp_group' => 'nullable|string|max:200', 'visit_days' => 'nullable|integer|min:1|max:365'] + ($new ? ['kind' => 'required|in:both,'.implode(',', array_keys(Accounts::KINDS))] : []));
     }
 
@@ -234,7 +234,7 @@ class RaPhoneAccountsController extends RaPhoneTradeController
             ->where('x.ra_shop_id', $shop)->whereIn('x.ra_branch_id', $branches->pluck('id'))
             ->when($d['from'] ?? null, fn ($w, $v) => $w->where('x.created_at', '>=', $v))->when($d['to'] ?? null, fn ($w, $v) => $w->where('x.created_at', '<', \Carbon\Carbon::parse($v)->addDay()->toDateString()))
             ->when(trim((string) ($d['imei'] ?? '')), fn ($w, $v) => $w->whereExists(fn ($s) => $s->selectRaw('1')->from('ra_sale_lines as l')->join('ra_serial_units as n', 'n.id', '=', 'l.ra_serial_unit_id')->whereColumn('l.ra_sale_id', 'x.id')->whereRaw("n.serial LIKE ? ESCAPE '!'", [$this->like($v)])))
-            ->when(PhoneRules::on(), fn ($w) => $w->addSelect(DB::raw('(SELECT MAX(t.whatsapp_group) FROM ra_trade_accounts t WHERE t.ra_customer_id = x.ra_customer_id AND t.ra_shop_id = x.ra_shop_id) as grp'), DB::raw("(SELECT COUNT(*) FROM ra_serial_units z WHERE z.ra_sale_id = x.id AND z.status = 'sold') as phones")))
+            ->when(PhoneRules::on(), fn ($w) => $w->addSelect(DB::raw('(SELECT MAX(t.whatsapp_group) FROM ra_trade_accounts t WHERE t.ra_customer_id = x.ra_customer_id AND t.ra_shop_id = x.ra_shop_id) as grp'), Words::on() ? DB::raw('(SELECT MAX(l.language) FROM ra_trade_accounts l WHERE l.ra_customer_id = x.ra_customer_id AND l.ra_shop_id = x.ra_shop_id AND l.merged_into IS NULL) as language') : DB::raw('NULL as language'), DB::raw("(SELECT COUNT(*) FROM ra_serial_units z WHERE z.ra_sale_id = x.id AND z.status = 'sold') as phones")))
             ->addSelect('x.id', 'x.created_at', 'x.total_pence as total', 'x.payment_method', 'x.status', 'c.name as company', 'c.phone', 'c.email', 'e.note', 'e.sale_type as type', 'e.discount_pence as discount', 'u.name as person', 'p.id as acct',
                 DB::raw('(SELECT SUM(l.quantity) FROM ra_sale_lines l WHERE l.ra_sale_id = x.id) as items'), DB::raw("(SELECT SUM(v.applied_pence) FROM ra_retail_payment_events v WHERE v.ra_sale_id = x.id AND v.status = 'recorded') as paid"),
                 DB::raw("(SELECT SUM(k.total_pence) FROM ra_retail_account_credits k WHERE k.ra_sale_id = x.id AND k.status = 'issued') as credited"));

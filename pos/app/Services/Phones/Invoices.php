@@ -22,6 +22,17 @@ final class Invoices
         return [app(RaRetailDocuments::class)->saleForDisplay($shop, $sale), PhoneSale::forSale($sale), Accounts::forCustomer($shop, $s->ra_customer_id)];
     }
 
+    /** The language of this sale's papers. */
+    private static function lang(int $shop, int $sale): ?string
+    {
+        return Words::paper($shop, DB::table('ra_sales')->where('ra_shop_id', $shop)->where('id', $sale)->value('ra_customer_id'));
+    }
+
+    private static function line(int $shop, int $sale, array $d): string
+    {
+        return Words::say(self::lang($shop, $sale), 'Invoice '.$d['document_number'].' from '.$d['seller']['name'].'. Total '.PhoneTrade::money((int) $d['totals']['gross_pence']).'.')."\n".self::link($sale);
+    }
+
     /** Extra lines under an invoice's totals: balances, bank details, notes and terms. */
     public static function under(int $shop, int $sale): array
     {
@@ -35,7 +46,7 @@ final class Invoices
         [$d, $x, $a] = self::sale($shop, $sale);
         $m = fn (int $p) => PhoneTrade::money($p);
         $u = self::under($shop, $sale);
-        $p = new PhonePdf(trim($d['seller']['name'].'  Invoice '.$d['document_number']));
+        $p = new PhonePdf(trim($d['seller']['name'].'  Invoice '.$d['document_number']), Words::paper($shop, $a?->ra_customer_id));
         $p->text(40, 800, (string) $d['seller']['name'], 17, true);
         $p->text(555, 802, $d['has_margin'] ? 'Margin scheme invoice' : 'Invoice', 13, true, 'r');
         $p->text(555, 785, (string) $d['document_number'], 10, false, 'r');
@@ -96,8 +107,9 @@ final class Invoices
         if ($files !== 'pdf') $attach[] = [PhoneSheet::bytes(...self::rows($shop, $sale)), "invoice-$no.xlsx", PhoneSheet::XLSX];
         $me = DB::table('ra_shops')->where('id', $shop)->first();
         try {
-            $sent = Mail::raw($words, function ($m) use ($to, $d, $attach, $me) {
-                $m->to($to)->subject('Invoice '.$d['document_number'].' from '.$me->name);
+            $subject = Words::say(self::lang($shop, $sale), 'Invoice '.$d['document_number'].' from '.$me->name);
+            $sent = Mail::raw($words, function ($m) use ($to, $subject, $attach, $me) {
+                $m->to($to)->subject($subject);
                 $m->from((string) config('mail.from.address'), mb_substr((string) $me->name, 0, 100));
                 if (filter_var($me->contact_email, FILTER_VALIDATE_EMAIL)) $m->replyTo($me->contact_email, (string) $me->name);
                 foreach ($attach as [$b, $n, $t]) $m->attachData($b, $n, ['mime' => $t]);
@@ -119,7 +131,7 @@ final class Invoices
         [$d, , $a] = self::sale($shop, $sale);
         if (!$a || !($a->whatsapp_group ?? '')) PhoneTrade::no('Add the group\'s invite link on this customer\'s account first.', 'group');
         DB::table('ra_sale_sends')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_sale_id' => $sale, 'how' => 'group', 'sent_to' => 'WhatsApp group', 'files' => 'link', 'status' => 'opened', 'request_key' => $key, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
-        return ['words' => 'Invoice '.$d['document_number'].' from '.$d['seller']['name'].'. Total '.PhoneTrade::money((int) $d['totals']['gross_pence']).".\n".self::link($sale), 'open' => $a->whatsapp_group];
+        return ['words' => self::line($shop, $sale, $d), 'open' => $a->whatsapp_group];
     }
 
     public static function whatsapp(object $user, int $shop, int $sale, string $phone, string $key): string
@@ -130,7 +142,7 @@ final class Invoices
         if (str_starts_with($n, '0')) $n = '44'.substr($n, 1);
         if (!preg_match('/^\d{10,15}$/D', $n)) PhoneTrade::no('Type the customer\'s WhatsApp number.', 'phone');
         DB::table('ra_sale_sends')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_sale_id' => $sale, 'how' => 'whatsapp', 'sent_to' => $n, 'files' => 'link', 'status' => 'opened', 'request_key' => $key, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
-        $words = 'Invoice '.$d['document_number'].' from '.$d['seller']['name'].'. Total '.PhoneTrade::money((int) $d['totals']['gross_pence']).".\n".self::link($sale);
+        $words = self::line($shop, $sale, $d);
         return "https://wa.me/$n?text=".rawurlencode($words);
     }
 }

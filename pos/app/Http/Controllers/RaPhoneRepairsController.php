@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, PhoneList, PhonePdf, PhoneRepairs, PhoneRules, PhoneTrade as T};
+use App\Services\Phones\{Accounts, PhoneList, PhonePdf, PhoneRepairs, PhoneRules, PhoneTrade as T, Words};
 use App\Services\{RaLabels, RaRepairAftercare};
 use App\Support\RaCode128;
 use Carbon\CarbonImmutable;
@@ -68,7 +68,7 @@ class RaPhoneRepairsController extends RaPhoneExtrasController
     public function paper(Request $r, int $id)
     {
         [$shop, $b, $rows, $who] = $this->bookingRow($r, $id);
-        $p = new PhonePdf('Repair booking '.$id);
+        $p = new PhonePdf('Repair booking '.$id, Words::paper($shop, $b->ra_customer_id));
         $p->text(40, 790, 'Repair booking '.$id, 20, true);
         $p->text(555, 794, (string) DB::table('ra_shops')->where('id', $shop)->value('name'), 12, true, 'r');
         $p->text(555, 778, CarbonImmutable::parse($b->created_at, 'UTC')->setTimezone('Europe/London')->format('d M Y, H:i'), 9, false, 'r');

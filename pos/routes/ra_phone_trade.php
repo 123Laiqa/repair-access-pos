@@ -49,6 +49,7 @@ Route::middleware('auth')->prefix('pos/phones')->controller(P::class)->group(fun
 
 Route::middleware('auth')->prefix('pos/phones')->controller(X::class)->group(function () {
     Route::get('/settings', 'settings')->name('ra.phones.settings');
+    Route::post('/language', 'language')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.language');
     Route::post('/settings', 'settingsSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.settings.save');
     Route::post('/draft', 'draftSave')->middleware('throttle:240,1,ra-phones-draft')->name('ra.phones.draft.save');
     Route::get('/drafts', 'drafts')->name('ra.phones.drafts');
