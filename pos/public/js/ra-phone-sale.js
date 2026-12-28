@@ -17,23 +17,31 @@
       return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error((j.errors && Object.values(j.errors)[0][0]) || j.message || 'That did not work. Check the connection and try again.'); return j; });
     });
   }
-  function goods() { return lines.reduce(function (t, l) { return t + (l.p || 0) * l.q; }, 0); }
+  // Prices are typed in the chosen currency; what is saved and paid is in pounds, line by line, the same way the server does it.
+  var turn = false, cur = raCurrency('s', function (code) {
+    turn = turn || code; if (!cur.ok()) { draw(); return; } // the pound prices wait until a rate is typed
+    lines.forEach(function (l) { if (!l.own && l.b !== undefined && l.b !== null) l.p = cur.own(l.b); else if (turn && l.p !== null) l.p = cur.own(l.g); }); turn = false; note(); draw();
+  });
+  function note() { if (!turn && cur.ok()) lines.forEach(function (l) { l.g = cur.gbp(l.p); }); }
+  function goods() { return lines.reduce(function (t, l) { return t + (cur.gbp(l.p) || 0) * l.q; }, 0); }
+  function mine() { return lines.reduce(function (t, l) { return t + (l.p || 0) * l.q; }, 0); }
+  function duein() { var g = mine(), d = $('d-disc').value.trim(), off = !d ? 0 : $('d-kind').value === 'percent' ? Math.floor((g * Math.round(Number(d) * 100) + 5000) / 10000) : pence(d); return g - off + (pence($('d-ch').value) || 0); }
   function due() {
     var g = goods(), d = $('d-disc').value.trim(), off = 0;
-    if (d) { if ($('d-kind').value === 'percent') { off = /^\d{1,2}(\.\d{1,2})?$/.test(d) ? Math.floor((g * Math.round(Number(d) * 100) + 5000) / 10000) : NaN; } else off = pence(d); }
-    var c = pence($('d-ch').value); return g - off + (c || 0) + (c !== c ? NaN : 0);
+    if (d) { if ($('d-kind').value === 'percent') { off = /^\d{1,2}(\.\d{1,2})?$/.test(d) ? Math.floor((g * Math.round(Number(d) * 100) + 5000) / 10000) : NaN; } else off = cur.gbp(pence(d)); }
+    var c = cur.gbp(pence($('d-ch').value)); return g - off + (c || 0) + (c !== c ? NaN : 0);
   }
   // The list is kept on the server a moment after each change, so a closed tab or a flat battery loses nothing.
   function keep() { if (!set.draftUrl || finished) return; $('s-kept').textContent = ''; clearTimeout(timer); timer = setTimeout(store, 900); }
   function store() {
     if (finished) return; if (saving) { again = true; return; } saving = true;
-    post(set.draftUrl, { branch_id: set.branch, id: draft, customer_id: customer(), sale_type: $('s-t').value, note: $('s-n').value, sold_on: day(), lines: lines.map(function (l) { return { s: l.s || '', i: l.i, n: l.name, q: l.q, p: l.p === null ? '' : plain(l.p), t: hasTax ? l.tax : null }; }), discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value })
+    post(set.draftUrl, { branch_id: set.branch, id: draft, customer_id: customer(), sale_type: $('s-t').value, note: $('s-n').value, sold_on: day(), lines: lines.map(function (l) { return { s: l.s || '', i: l.i, n: l.name, q: l.q, p: l.p === null ? '' : plain(l.p), t: hasTax ? l.tax : null }; }), discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value, currency: cur.code() || null, rate: cur.rate() || null, order_id: set.order ? set.order.id : null })
       .then(function (j) { if (finished) return; draft = j.id; $('s-kept').textContent = draft ? 'Draft kept' : ''; history.replaceState(null, '', set.page + (draft ? '?draft=' + draft : '?branch=' + set.branch)); })
       .catch(function (e) { $('s-kept').textContent = 'Draft not kept: ' + e.message; }).finally(function () { saving = false; if (again) { again = false; store(); } });
   }
   function day() { return $('s-on') ? $('s-on').value || null : null; }
   function use() { return owed > 0 && !!$('d-use') && $('d-use').checked; }
-  function foot() { $('s-gt').textContent = money(goods()); $('s-total').textContent = money(goods()); var n = lines.reduce(function (t, l) { return t + l.q; }, 0); $('s-count').textContent = n + (n === 1 ? ' item' : ' items'); $('s-go').disabled = !lines.length; if (ready) keep(); }
+  function foot() { note(); $('s-gt').textContent = cur.money(mine()); $('s-total').textContent = !cur.ok() ? 'Type the rate' : cur.money(mine()) + (cur.code() ? ' (' + money(goods()) + ')' : ''); tick(); var n = lines.reduce(function (t, l) { return t + l.q; }, 0); $('s-count').textContent = n + (n === 1 ? ' item' : ' items'); $('s-go').disabled = !lines.length; if (ready) keep(); }
   function price(value, label, save) {
     var i = el('input', { className: 'bs-in', inputMode: 'decimal', value: value === null ? '' : plain(value) }); i.setAttribute('aria-label', label);
     i.addEventListener('change', function () { var p = pence(i.value); if (p !== p || p === null) { i.style.borderColor = '#d64545'; save(null); } else save(p); });
@@ -44,9 +52,9 @@
     lines.forEach(function (l) { (groups[l.name] = groups[l.name] || []).push(l); });
     Object.keys(groups).forEach(function (name, n) {
       var g = groups[name], same = g.every(function (l) { return l.p === g[0].p; }), q = g.reduce(function (t, l) { return t + l.q; }, 0), sum = g.reduce(function (t, l) { return t + (l.p || 0) * l.q; }, 0);
-      var box = price(same ? g[0].p : null, 'Price for every ' + name, function (p) { if (p !== null) { g.forEach(function (l) { l.p = p; l.typed = true; }); draw(); } });
+      var box = price(same ? g[0].p : null, 'Price for every ' + name, function (p) { if (p !== null) { g.forEach(function (l) { l.p = p; l.typed = l.own = true; }); draw(); } });
       if (!same) box.placeholder = 'Mixed';
-      body.append(el('tr', {}, [el('td', { textContent: n + 1 }), el('td', { className: 'bs-model', textContent: name }), el('td', { className: 'ph-num', textContent: q }), el('td', { className: 'ph-num' }, [box]), el('td', { className: 'ph-num', textContent: money(sum) })]));
+      body.append(el('tr', {}, [el('td', { textContent: n + 1 }), el('td', { className: 'bs-model', textContent: name }), el('td', { className: 'ph-num', textContent: q }), el('td', { className: 'ph-num' }, [box]), el('td', { className: 'ph-num', textContent: cur.money(sum) })]));
     });
     lines.slice().reverse().forEach(function (l) {
       var qty = l.s ? '1' : el('input', { className: 'bs-in', type: 'number', min: 1, max: l.max, value: l.q, style: 'width:80px' });
@@ -55,7 +63,7 @@
       if (hasTax) { tax = el('select', { style: 'width:130px' }, Object.keys(set.taxes).map(function (k) { return el('option', { value: k, textContent: set.taxes[k], selected: k === l.tax }); })); tax.setAttribute('aria-label', 'VAT for ' + (l.s || l.name)); tax.addEventListener('change', function () { l.tax = tax.value; }); }
       var off = el('button', { type: 'button', className: 'btn soft', textContent: 'Remove' }); off.setAttribute('aria-label', 'Remove ' + (l.s || l.name)); off.addEventListener('click', function () { lines.splice(lines.indexOf(l), 1); draw(); });
       var detail = l.s ? l.name + (l.detail ? ' · ' + l.detail : '') : l.name;
-      list.append(el('tr', {}, [el('td', { textContent: l.s || '' }), el('td', {}, [detail, l.wait ? el('div', { className: 'tiny', textContent: 'Margin VAT not confirmed yet' }) : null]), el('td', { textContent: l.info }), el('td', { className: 'ph-num bs-cost', textContent: l.cost === null ? 'Not known' : money(l.cost) }), hasTax ? el('td', {}, [tax]) : null, el('td', { className: 'ph-num' }, [qty]), el('td', { className: 'ph-num' }, [price(l.p, 'Price of ' + (l.s || l.name), function (p) { l.p = p; draw(); })]), el('td', {}, [off])]));
+      list.append(el('tr', {}, [el('td', { textContent: l.s || '' }), el('td', {}, [detail, l.wait ? el('div', { className: 'tiny', textContent: 'Margin VAT not confirmed yet' }) : null]), el('td', { textContent: l.info }), el('td', { className: 'ph-num bs-cost', textContent: l.cost === null ? 'Not known' : money(l.cost) }), hasTax ? el('td', {}, [tax]) : null, el('td', { className: 'ph-num' }, [qty]), el('td', { className: 'ph-num' }, [price(l.p, 'Price of ' + (l.s || l.name), function (p) { l.p = p; l.own = true; draw(); })]), el('td', {}, [off])]));
     });
     if (!lines.length) { body.append(el('tr', {}, [el('td', { colSpan: 5, textContent: 'Nothing scanned yet.' })])); list.append(el('tr', {}, [el('td', { colSpan: 8, textContent: 'Your list shows here.' })])); }
     foot();
@@ -66,8 +74,16 @@
     if (lines.length >= set.max) return 'One sale can hold up to ' + set.max + ' lines.';
     // The price already typed for this model is used for the next one too.
     var same = lines.filter(function (l) { return l.name === r.name && l.typed; })[0];
-    lines.push({ s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, p: same ? same.p : r.p, q: 1, cost: r.cost, tax: r.tax, max: r.max || 1, wait: r.wait }); return '';
+    var o = asked(r.i);
+    lines.push({ s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, b: r.p, own: !!(same || o), p: o ? (cur.code() === (set.order.currency || '') ? o.p : cur.own(o.g)) : same ? same.p : cur.own(r.p), q: 1, cost: r.cost, tax: o && o.tax && r.tax !== 'margin' ? o.tax : r.tax, max: r.max || 1, wait: r.wait }); return '';
   }
+  // The order being picked: its price for this phone, and how much of each line is on the sale so far.
+  function count() {
+    if (!set.order) return []; var left = {}; lines.forEach(function (l) { left[l.i] = (left[l.i] || 0) + l.q; });
+    var got = []; set.order.lines.map(function (o, n) { return [o, n]; }).sort(function (a, b) { return a[0].ids.length - b[0].ids.length; }).forEach(function (x) { var n = 0; x[0].ids.forEach(function (i) { var t = Math.min(x[0].left - n, left[i] || 0); n += t; left[i] = (left[i] || 0) - t; }); got[x[1]] = n; }); return got;
+  }
+  function asked(i) { var got = count(), all = set.order ? set.order.lines.filter(function (o) { return o.ids.indexOf(i) >= 0; }) : []; return all.sort(function (a, b) { return a.ids.length - b.ids.length; }).find(function (o) { return got[set.order.lines.indexOf(o)] < o.left; }) || null; }
+  function tick() { if (!$('s-order')) return; var got = count(); $('s-order').textContent = ''; set.order.lines.forEach(function (o, n) { $('s-order').append(el('tr', {}, [el('td', { textContent: o.name }), el('td', { className: 'ph-num', textContent: o.left }), el('td', { className: 'ph-num', textContent: got[n] + (o.left && got[n] >= o.left ? ' ✓' : '') })])); }); }
   function next() {
     if (busy || !queue.length) return; busy = true; var q = queue.shift();
     post(set.find, { q: q, branch_id: set.branch, customer_id: customer() }).then(function (j) {
@@ -108,7 +124,7 @@
   window.addEventListener('beforeunload', function (e) { if (lines.length && !finished && $('s-kept').textContent !== 'Draft kept') e.preventDefault(); });
   function how() { return document.querySelector('[name=pay]:checked').value; }
   function sums() {
-    var all = due(), off = use() ? Math.min(owed, all || 0) : 0, t = all - off, h = how(); if ($('d-owed')) { $('d-owed').hidden = !owed; $('d-owedn').textContent = money(Math.min(owed, all || 0)); $('d-rest').textContent = money(t || 0); } $('d-goods').textContent = money(goods()); $('d-due').textContent = all === all ? money(all) : 'Check the amounts';
+    var all = due(), off = use() ? Math.min(owed, all || 0) : 0, t = all - off, h = how(); if ($('d-owed')) { $('d-owed').hidden = !owed; $('d-owedn').textContent = money(Math.min(owed, all || 0)); $('d-rest').textContent = money(t || 0); } $('d-goods').textContent = money(goods()); $('d-fx').textContent = cur.code() ? cur.money(duein()) + ' at ' + cur.rate() : ''; $('d-due').textContent = all === all ? money(all) : 'Check the amounts';
     document.querySelectorAll('[data-pay]').forEach(function (f) { f.hidden = !(h === 'split' || (h === 'cash' && f.dataset.pay === 'cash')); });
     if ($('d-bw')) $('d-bw').hidden = h !== 'bank' && h !== 'split';
     var got = 0; if (h === 'split') ['cash', 'card', 'bank'].forEach(function (k) { got += pence($('d-' + k).value) || 0; }); else if (h === 'cash') got = pence($('d-cash').value) || t; else got = h === 'account' ? 0 : t;
@@ -116,6 +132,7 @@
   }
   $('s-go').addEventListener('click', function () {
     if (lines.some(function (l) { return l.p === null; })) { bad($('s-bad'), 'Type a price for every item.'); return; }
+    if (!cur.ok()) { bad($('s-bad'), 'Type the rate first.'); $('s-rate').focus(); return; }
     var c = customer(); if ($('s-c').value.trim() && !c) { bad($('s-bad'), 'Pick the customer from the list, or clear the box.'); $('s-c').focus(); return; }
     if (set.note && !$('s-n').value.trim()) { bad($('s-bad'), 'Type a note for this sale.'); $('s-n').focus(); return; }
     owed = 0; if (c && set.owedUrl) fetch(set.owedUrl + '?customer_id=' + c, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : { owed: 0 }; }).then(function (j) { owed = j.owed; sums(); }).catch(function () {});
@@ -127,15 +144,21 @@
     var t = due(), b = $('d-save'); if (t !== t) { bad($('d-bad'), 'Type amounts like 12 or 12.50.'); return; }
     b.disabled = true; bad($('d-bad'), '');
     post(set.save, { token: set.token, branch_id: set.branch, customer_id: customer(), sale_type: $('s-t').value, note: $('s-n').value, lines: lines.map(function (l) { return { s: l.s, i: l.i, q: l.q, p: plain(l.p), t: hasTax ? l.tax : null }; }),
-      discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value, customer_vat: $('d-vat').value, pay: how(), cash: $('d-cash').value, card: $('d-card').value, bank: $('d-bank').value, expect: t, use_credit: use(), expect_credit: use() ? Math.min(owed, t) : 0, sold_on: day(), draft_id: draft, bank_account_id: $('d-ba') ? $('d-ba').value || null : null })
+      discount: $('d-disc').value, discount_type: $('d-kind').value, charge: $('d-ch').value, charge_name: $('d-chn').value, customer_vat: $('d-vat').value, pay: how(), cash: $('d-cash').value, card: $('d-card').value, bank: $('d-bank').value, expect: t, use_credit: use(), expect_credit: use() ? Math.min(owed, t) : 0, sold_on: day(), draft_id: draft, currency: cur.code() || null, rate: cur.rate() || null, order_id: set.order ? set.order.id : null, bank_account_id: $('d-ba') ? $('d-ba').value || null : null })
       .then(function (j) { finished = true; clearTimeout(timer); lines = []; location = j.url; }).catch(function (e) { bad($('d-bad'), e.message); b.disabled = false; });
   });
+  $('s-c').addEventListener('change', function () { var c = customer(); if (c && !lines.length && set.uses[c]) cur.set(set.uses[c]); });
   ['s-c', 's-t', 's-n', 's-on', 'd-disc', 'd-kind', 'd-ch', 'd-chn'].forEach(function (i) { if ($(i)) $(i).addEventListener('change', function () { if (lines.length) keep(); }); });
   if (set.draft) {
-    lines = set.draft.lines.map(function (r) { return { s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max || 1, wait: r.wait, typed: true }; });
+    lines = set.draft.lines.map(function (r) { return { s: r.s || null, i: r.i, name: r.name, detail: r.detail, info: r.info, p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max || 1, wait: r.wait, typed: true, own: true }; });
     $('d-disc').value = set.draft.discount || ''; $('d-kind').value = set.draft.discount_type || 'pounds'; $('d-ch').value = set.draft.charge || ''; $('d-chn').value = set.draft.charge_name || '';
     bad($('s-bad'), set.draft.bad.length ? 'Not on the list any more:\n' + set.draft.bad.join('\n') : ''); $('s-kept').textContent = 'Draft kept';
   }
-  draw(); ready = true; if (innerWidth > 800) $('s-q').focus();
+  if (set.order && !set.draft) {
+    lines = set.order.ready.map(function (r) { return { s: null, i: r.i, name: r.name, detail: '', info: '', p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max, typed: true, own: true }; });
+    $('d-disc').value = set.order.discount || ''; $('d-kind').value = set.order.discount_type || 'pounds';
+  }
+  if (!set.draft && !set.order && customer() && set.uses[customer()]) cur.set(set.uses[customer()]);
+  note(); draw(); ready = true; if (innerWidth > 800) $('s-q').focus();
   var from = sessionStorage.getItem('ra-phones-sell'); if (from) { sessionStorage.removeItem('ra-phones-sell'); add(from); }
 })();

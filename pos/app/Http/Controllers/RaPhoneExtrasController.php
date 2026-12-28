@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\Phones\{Accounts, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhonePdf, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T, PhoneList};
+use App\Services\Phones\{Accounts, Currency, Invoices, MonthlyCosts, PhoneAsk, PhoneChecks, PhoneDrafts, PhonePdf, PhoneReports, PhoneReturns, PhoneRules, PhoneSheet, PhoneStock, PhoneTrade as T, PhoneList};
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +54,7 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         $max = (int) config('ra_phone_trade.max_sell');
         $d = $r->validate(['branch_id' => 'required|integer', 'id' => 'nullable|integer', 'customer_id' => 'nullable|integer', 'sale_type' => 'nullable|in:'.implode(',', T::SALE_TYPES), 'note' => 'nullable|string|max:1000', 'sold_on' => 'nullable|date_format:Y-m-d', 'lines' => 'present|array|max:'.$max,
             'lines.*.s' => 'nullable|string|max:120', 'lines.*.i' => 'nullable|integer|min:1', 'lines.*.n' => 'nullable|string|max:250', 'lines.*.q' => 'nullable|integer|min:1|max:10000', 'lines.*.p' => 'nullable|string|max:20', 'lines.*.t' => 'nullable|string|max:12',
-            'discount' => 'nullable|string|max:20', 'discount_type' => 'nullable|in:pounds,percent', 'charge' => 'nullable|string|max:20', 'charge_name' => 'nullable|string|max:100']);
+            'discount' => 'nullable|string|max:20', 'discount_type' => 'nullable|in:pounds,percent', 'charge' => 'nullable|string|max:20', 'charge_name' => 'nullable|string|max:100', 'order_id' => 'nullable|integer'] + Currency::FIELDS);
         return response()->json(['id' => PhoneDrafts::save($shop, $this->at($r, $branches), (int) $r->user()->id, (int) ($d['id'] ?? 0) ?: null, (int) ($d['customer_id'] ?? 0) ?: null, $d)]);
     }
 
@@ -77,10 +77,11 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         $p->para('This is not an invoice and not a receipt. Prices and stock can change until the sale is finished.', 9);
         $p->y -= 8;
         $sum = 0;
-        $p->table([['Item', 285], ['IMEI', 110], ['Quantity', 50, 'r'], ['Price', 70, 'r']], array_map(function ($l) use (&$sum) { $sum += (int) $l['p'] * $l['q']; return [trim($l['name'].' '.($l['detail'] ?? '')), (string) ($l['s'] ?? ''), (string) $l['q'], $l['p'] === null ? '' : T::money((int) $l['p'])]; }, $d['lines']));
+        $code = ($d['currency'] ?? '') ?: null;
+        $p->table([['Item', 285], ['IMEI', 110], ['Quantity', 50, 'r'], ['Price', 70, 'r']], array_map(function ($l) use (&$sum, $code) { $sum += (int) $l['p'] * $l['q']; return [trim($l['name'].' '.($l['detail'] ?? '')), (string) ($l['s'] ?? ''), (string) $l['q'], $l['p'] === null ? '' : Currency::money((int) $l['p'], $code)]; }, $d['lines']));
         $p->y -= 6;
         $p->room(30);
-        $p->text(555, $p->y, 'Total before discount or charges: '.T::money($sum), 11, true, 'r');
+        $p->text(555, $p->y, 'Total before discount or charges: '.Currency::money($sum, $code), 11, true, 'r');
         return response($p->out(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="draft-'.$id.'.pdf"', 'Cache-Control' => 'private, no-store']);
     }
 
@@ -193,30 +194,8 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         [$shop, $branches] = $this->who($r);
         $branch = $this->at($r, $branches);
         $d = $r->validate(['file' => 'required|file|max:5120', 'supplier_id' => 'nullable|integer', 'new_supplier' => 'nullable|string|max:180']);
-        $in = $files->read($r->file('file'));
-        $norm = fn ($s) => trim(preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower((string) $s)));
-        $at = [];
-        foreach (['name' => ['item', 'name', 'product', 'description'], 'sku' => ['sku', 'code'], 'type' => ['type'], 'make' => ['make', 'brand', 'manufacturer'], 'model' => ['model'], 'capacity' => ['capacity', 'storage', 'size'], 'grade' => ['grade', 'condition'], 'colour' => ['colour', 'color'], 'qty' => ['quantity', 'qty'], 'price' => ['price', 'unit cost', 'cost', 'purchase price', 'rate']] as $f => $want)
-            foreach ($in['headings'] as $i => $h) if (in_array($norm($h), $want, true)) { $at[$f] = $i; break; }
-        if (!isset($at['qty']) || !(isset($at['name']) || isset($at['sku']) || (isset($at['make'], $at['model'])))) T::no('The file needs Quantity, and either Item or both Make and Model. Download our example to see the headings.', 'file');
-        if (count($in['rows']) > 50) T::no('One order can hold up to 50 lines. This file has '.count($in['rows']).'.', 'file');
-        $id = DB::transaction(function () use ($r, $shop, $branch, $d, $in, $at, $orders) {
-            $lines = [];
-            foreach ($in['rows'] as $n => $row) {
-                $v = fn ($f, $max = 180) => isset($at[$f]) ? T::clean((string) ($row[$at[$f]] ?? ''), $max) : '';
-                $line = 'Row '.($n + 2).': ';
-                if (!preg_match('/^[1-9]\d{0,4}$/D', $v('qty'))) T::no($line.'type a whole number in Quantity. Nothing was ordered.', 'file');
-                $all = DB::table('ra_products')->where('ra_shop_id', $shop)->where('is_active', 1);
-                $p = $v('sku') !== '' ? (clone $all)->where('sku', $v('sku'))->value('id') : null;
-                if (!$p && $v('name') !== '') $p = (clone $all)->whereRaw('LOWER(name) = ?', [mb_strtolower($v('name'))])->value('id');
-                if (!$p && $v('make') !== '' && $v('model') !== '') {
-                    $x = PhoneStock::check($shop, [['type' => $v('type'), 'make' => $v('make'), 'model' => $v('model'), 'capacity' => $v('capacity'), 'grade' => $v('grade'), 'colour' => $v('colour'), 'imei' => '356938035643809']])['rows'][0];
-                    $p = PhoneStock::product($shop, ['sale' => 0] + $x);
-                }
-                if (!$p) T::no($line.'we don\'t know this item. Use its name or SKU from your stock, or give Make and Model. Nothing was ordered.', 'file');
-                $lines[] = ['product_id' => (int) $p, 'quantity' => (int) $v('qty'), 'unit_cost' => number_format((T::pence($v('price'), $line.'the price', 'file') ?? 0) / 100, 2, '.', '')];
-            }
-            if (!$lines) T::no('This file has no lines.', 'file');
+        $id = DB::transaction(function () use ($r, $shop, $branch, $d, $files, $orders) {
+            $lines = array_map(fn ($l) => ['product_id' => $l['id'], 'quantity' => $l['quantity'], 'unit_cost' => number_format(($l['pence'] ?? 0) / 100, 2, '.', '')], self::fromFile($shop, $files->read($r->file('file')), 50));
             $supplier = PhoneStock::supplier($shop, (int) ($d['supplier_id'] ?? 0) ?: null, $d['new_supplier'] ?? null) ?? T::no('Choose the supplier.', 'supplier_id');
             $in = Request::create('/internal/order', 'POST', ['ra_branch_id' => $branch, 'supplier_id' => $supplier, 'lines' => $lines]);
             $in->setUserResolver(fn () => $r->user());
@@ -224,6 +203,34 @@ class RaPhoneExtrasController extends RaPhoneTradeController
             return (int) DB::table('ra_purchase_orders')->where('ra_shop_id', $shop)->where('created_by', $r->user()->id)->max('id');
         }, 3);
         return redirect()->route('ra.po.show', $id)->with('message', 'Draft purchase order made from your file. Check it, then submit it.');
+    }
+
+    /** Lines of an order from Excel or CSV. A phone we don't have yet is made as a product. @return list<array{id: int, quantity: int, pence: ?int, tax: ?string}> */
+    protected static function fromFile(int $shop, array $in, int $max): array
+    {
+        $norm = fn ($s) => trim(preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower((string) $s)));
+        $at = [];
+        foreach (['name' => ['item', 'name', 'product', 'description'], 'sku' => ['sku', 'code'], 'type' => ['type'], 'make' => ['make', 'brand', 'manufacturer'], 'model' => ['model'], 'capacity' => ['capacity', 'storage', 'size'], 'grade' => ['grade', 'condition'], 'colour' => ['colour', 'color'], 'qty' => ['quantity', 'qty'], 'tax' => ['tax', 'vat', 'tax category', 'tax type'], 'price' => ['price', 'unit cost', 'cost', 'purchase price', 'rate']] as $f => $want)
+            foreach ($in['headings'] as $i => $h) if (in_array($norm($h), $want, true)) { $at[$f] = $i; break; }
+        if (!isset($at['qty']) || !(isset($at['name']) || isset($at['sku']) || (isset($at['make'], $at['model'])))) T::no('The file needs Quantity, and either Item or both Make and Model. Download our example to see the headings.', 'file');
+        if (count($in['rows']) > $max) T::no("One order can hold up to $max lines. This file has ".count($in['rows']).'.', 'file');
+        $lines = [];
+        foreach ($in['rows'] as $n => $row) {
+            $v = fn ($f, $max = 180) => isset($at[$f]) ? T::clean((string) ($row[$at[$f]] ?? ''), $max) : '';
+            $line = 'Row '.($n + 2).': ';
+            if (!preg_match('/^[1-9]\d{0,4}$/D', $v('qty'))) T::no($line.'type a whole number in Quantity. Nothing was ordered.', 'file');
+            $all = DB::table('ra_products')->where('ra_shop_id', $shop)->where('is_active', 1);
+            $p = $v('sku') !== '' ? (clone $all)->where('sku', $v('sku'))->value('id') : null;
+            if (!$p && $v('name') !== '') $p = (clone $all)->whereRaw('LOWER(name) = ?', [mb_strtolower($v('name'))])->value('id');
+            if (!$p && $v('make') !== '' && $v('model') !== '') {
+                $x = PhoneStock::check($shop, [['type' => $v('type'), 'make' => $v('make'), 'model' => $v('model'), 'capacity' => $v('capacity'), 'grade' => $v('grade'), 'colour' => $v('colour'), 'imei' => '356938035643809']])['rows'][0];
+                $p = PhoneStock::product($shop, ['sale' => 0] + $x);
+            }
+            if (!$p) T::no($line.'we don\'t know this item. Use its name or SKU from your stock, or give Make and Model. Nothing was ordered.', 'file');
+            $lines[] = ['id' => (int) $p, 'quantity' => (int) $v('qty'), 'pence' => T::pence($v('price'), $line.'the price', 'file'), 'tax' => preg_match('/margin|reverse|standard/i', $v('tax'), $m) ? strtolower($m[0]) : null];
+        }
+        if (!$lines) T::no('This file has no lines.', 'file');
+        return $lines;
     }
 
     public function orderPdf(Request $r, int $id)

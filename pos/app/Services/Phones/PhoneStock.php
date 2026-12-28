@@ -101,7 +101,7 @@ final class PhoneStock
         foreach ($rows as $n => $r) {
             $r += array_fill_keys(array_keys(self::FIELDS), '');
             $x = ['line' => $n + 1, 'type' => PhoneTrade::clean($r['type'], 40), 'make' => PhoneTrade::clean($r['make'], 80), 'model' => PhoneTrade::clean($r['model'], 120), 'capacity' => self::capacity(PhoneTrade::clean($r['capacity'], 30)),
-                'grade' => PhoneTrade::clean($r['grade'], 80), 'colour' => PhoneTrade::clean($r['colour'], 80), 'imei' => PhoneTrade::clean($r['imei'], 120), 'info' => PhoneTrade::clean($r['info'], 300), 'purchase' => null, 'sale' => null, 'tax' => self::tax($r['tax']), 'again' => false, 'specs' => self::specs($r)];
+                'grade' => PhoneTrade::clean($r['grade'], 80), 'colour' => PhoneTrade::clean($r['colour'], 80), 'imei' => PhoneTrade::clean($r['imei'], 120), 'info' => PhoneTrade::clean($r['info'], 300), 'purchase' => null, 'sale' => null, 'tax' => self::tax($r['tax']), 'again' => false, 'specs' => self::specs($r), 'foreign' => $r['foreign'] ?? null];
             $why = [];
             // A model typed as "Apple iPhone 14" with Make Apple is the same phone as "iPhone 14".
             if ($x['make'] !== '' && stripos($x['model'], $x['make'].' ') === 0) $x['model'] = trim(substr($x['model'], strlen($x['make'])));
@@ -216,6 +216,7 @@ final class PhoneStock
                 DB::table('ra_phone_batches')->where('id', $batch)->update(['unit_count' => $into->unit_count + $n, 'cost_pence' => $into->cost_pence + $check['cost'], 'finished' => $into->expected_count && $into->unit_count + $n >= $into->expected_count, 'updated_at' => now()]);
             } else $batch = DB::table('ra_phone_batches')->insertGetId(['expected_count' => $expected, 'finished' => !$expected || $n >= $expected, 'ra_shop_id' => $shop, 'ra_branch_id' => $branch, 'ra_po_supplier_id' => $supplier, 'reference' => $ref ?: null, 'received_on' => $d['received_on'], 'note' => PhoneTrade::clean($d['note'] ?? '', 500) ?: null,
                 'unit_count' => count($check['rows']), 'cost_pence' => $check['cost'], 'request_key' => $d['request_key'], 'request_hash' => $hash, 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
+            self::money($batch, $into, $rows, $d['currency'] ?? null, $d['rate'] ?? null);
             if (in_array(true, array_column($check['rows'], 'again'), true)) RaSaleCosts::stamp($shop); // the earlier sale keeps the earlier cost
             $product = [];
             foreach ($check['rows'] as $x) {
@@ -236,6 +237,22 @@ final class PhoneStock
             PhoneTrade::audit($shop, $user, 'phones.stock_in', ['batch' => $batch, 'branch_id' => $branch, 'phones' => count($check['rows']), 'cost_pence' => $check['cost'], 'supplier_id' => $supplier]);
             return DB::table('ra_phone_batches')->where('id', $batch)->first();
         }, 3);
+    }
+
+    /** What the delivery cost in the supplier's own currency. A delivery with costs in two currencies shows pounds only. */
+    private static function money(int $batch, ?object $into, array $rows, ?string $code, ?string $rate): void
+    {
+        if (!Currency::on() || (!$code && !($into->currency ?? null))) return;
+        $n = array_sum(array_map(fn ($r) => (int) ($r['foreign'] ?? 0), $rows));
+        if ($into && $into->unit_count && ($into->currency ?? null) !== $code) $code = null;
+        DB::table('ra_phone_batches')->where('id', $batch)->update($code ? ['currency' => $code, 'rate_micro' => (int) round((float) $rate * 1000000), 'currency_minor' => $n + (int) ($into->currency_minor ?? 0)] : ['currency' => null, 'rate_micro' => null, 'currency_minor' => null]);
+    }
+
+    /** Purchase prices typed in another currency, as pounds. */
+    public static function convert(array $rows, ?array $cur): array
+    {
+        if ($cur) foreach ($rows as &$r) if (($m = Currency::minor((string) ($r['purchase'] ?? ''))) !== null) $r = ['purchase' => Currency::typed((string) $r['purchase'], $cur), 'foreign' => $m] + $r;
+        return $rows;
     }
 
     /** A phone the shop sold before and has bought again: the same IMEI record comes back into stock. */

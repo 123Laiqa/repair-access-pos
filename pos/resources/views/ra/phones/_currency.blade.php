@@ -1,0 +1,4 @@
+{{-- Currency and rate. $id is the start of both field names in the page; $rates the last rates typed; $now and $rate what is chosen. --}}
+<div class="field"><label for="{{ $id }}-cur">Currency</label><select id="{{ $id }}-cur" name="currency" data-rates="{{ json_encode((object) $rates) }}"><option value="">Pounds</option>@foreach(\App\Services\Phones\Currency::LIST as $k => [$n, $s])<option value="{{ $k }}" data-sign="{{ $s }}" @selected($k === ($now ?? ''))>{{ $n }}</option>@endforeach</select></div>
+<div class="field" id="{{ $id }}-ratew" @if(empty($now)) hidden @endif><label for="{{ $id }}-rate">How many for £1</label><input id="{{ $id }}-rate" name="rate" inputmode="decimal" maxlength="14" placeholder="1.27" value="{{ $rate ?? '' }}"></div>
+@once<script src="{{ asset('js/ra-phone-currency.js') }}?v={{ @filemtime(public_path('js/ra-phone-currency.js')) }}"></script>@endonce

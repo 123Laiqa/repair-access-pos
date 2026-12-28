@@ -67,6 +67,21 @@ Route::middleware('auth')->prefix('pos/phones')->controller(X::class)->group(fun
     Route::post('/checks', 'checksFix')->middleware('throttle:20,1,ra-phones-save')->name('ra.phones.checks.fix');
 });
 
+// Orders from customers. "order" above is an order to a supplier.
+Route::middleware('auth')->prefix('pos/phones/orders')->controller(App\Http\Controllers\RaPhoneOrdersController::class)->group(function () {
+    Route::get('/', 'index')->name('ra.phones.orders');
+    Route::get('/new', 'create')->name('ra.phones.order.new');
+    Route::post('/new', 'store')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.order.store');
+    Route::get('/example', 'sample')->name('ra.phones.order.sample');
+    Route::post('/find', 'find')->middleware('throttle:240,1,ra-phones-order-find')->name('ra.phones.order.find');
+    Route::post('/item', 'item')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.order.item');
+    Route::post('/file', 'file')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.order.file');
+    Route::get('/{id}', 'show')->whereNumber('id')->name('ra.phones.order.show');
+    Route::post('/{id}', 'store')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.order.update');
+    Route::post('/{id}/state', 'state')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.order.state');
+    Route::get('/{id}/print', 'print')->whereNumber('id')->name('ra.phones.order.print');
+});
+
 Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers\RaPhoneDeskController::class)->group(function () {
     Route::get('/dashboard', 'home')->name('ra.phones.home');
     Route::get('/prices', 'rates')->name('ra.phones.rates');
