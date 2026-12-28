@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\RaPhoneAccountsController as A;
 use App\Http\Controllers\RaPhoneTradeController as C;
+use App\Http\Controllers\RaPhonePlacesController as P;
 use Illuminate\Support\Facades\Route;
 
 // Phones by IMEI for bulk traders. Every address answers 404 for a shop that config/ra_phone_trade.php does not name.
@@ -24,6 +25,24 @@ Route::middleware('auth')->prefix('pos/phones')->controller(C::class)->group(fun
     Route::get('/sale', 'sale')->name('ra.phones.sale');
     Route::post('/sale/find', 'saleFind')->middleware('throttle:600,1,ra-phones-scan')->name('ra.phones.sale.find');
     Route::post('/sale', 'saleSave')->middleware('throttle:60,1,ra-phones-sale')->name('ra.phones.sale.save');
+});
+
+Route::middleware('auth')->prefix('pos/phones')->controller(P::class)->group(function () {
+    Route::get('/move', 'moveForm')->name('ra.phones.move');
+    Route::post('/move', 'move')->middleware('throttle:120,1,ra-phones-move')->name('ra.phones.move.save');
+    Route::get('/moves', 'moves')->name('ra.phones.moves');
+    Route::post('/deliveries/{id}', 'deliverySave')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.delivery.save');
+    Route::post('/deliveries/{id}/state', 'deliveryState')->whereNumber('id')->middleware('throttle:60,1,ra-phones-save')->name('ra.phones.delivery.state');
+    Route::post('/deliveries/{id}/cost', 'deliveryCost')->whereNumber('id')->middleware('throttle:60,1,ra-phones-cost')->name('ra.phones.delivery.cost');
+    Route::get('/returns', 'returns')->name('ra.phones.returns');
+    Route::get('/returns/{id}', 'returned')->whereNumber('id')->name('ra.phones.returned');
+    Route::get('/returns/new/{kind}', 'returnForm')->whereIn('kind', ['customer', 'supplier'])->name('ra.phones.return');
+    Route::post('/returns/new/{kind}/check', 'returnCheck')->whereIn('kind', ['customer', 'supplier'])->middleware('throttle:60,1,ra-phones-return')->name('ra.phones.return.check');
+    Route::post('/returns/new/{kind}', 'returnSave')->whereIn('kind', ['customer', 'supplier'])->middleware('throttle:30,1,ra-phones-return')->name('ra.phones.return.save');
+    Route::get('/list', 'tree')->name('ra.phones.tree');
+    Route::get('/reorder', 'reorder')->name('ra.phones.reorder');
+    Route::post('/reorder', 'reorderSave')->middleware('throttle:30,1,ra-phones-save')->name('ra.phones.reorder.save');
+    Route::get('/activity', 'activity')->name('ra.phones.activity');
 });
 
 Route::middleware('auth')->prefix('pos/accounts')->controller(A::class)->group(function () {

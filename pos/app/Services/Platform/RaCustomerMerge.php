@@ -19,6 +19,7 @@ final class RaCustomerMerge
         'ra_repair_waivers', 'ra_repairs', 'ra_retail_payment_accounts', 'ra_review_requests', 'ra_sales', 'ra_sms_outbox', 'ra_sms_preferences',
         'ra_switch_invoices', 'ra_credit_invoices', 'ra_credit_receipts', 'ra_whatsapp_messages', 'ra_repeat_bills', 'ra_shop_job_runs',
         'ra_trade_accounts', // two lines for one customer are joined the next time the account list opens
+        'ra_phone_returns',
     ];
     /** Tables handled separately (one row per customer) or never touched by a merge. */
     public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers', 'ra_customer_notify_prefs', 'ra_credit_accounts',
@@ -30,7 +31,7 @@ final class RaCustomerMerge
         'ra_repairs' => 'Repairs', 'ra_estimates' => 'Estimates', 'ra_leads' => 'Leads', 'ra_sales' => 'Sales', 'ra_customer_devices' => 'Saved devices', 'ra_repair_issued_invoices' => 'Issued invoices',
         'ra_gift_cards' => 'Gift cards', 'ra_loyalty_entries' => 'Loyalty history', 'ra_sms_outbox' => 'Text messages',
         'ra_customer_record_events' => 'Contact and consent history', 'ra_catalog_buy_intakes' => 'Devices bought from them',
-        'ra_switch_invoices' => 'Past invoices brought over', 'ra_credit_invoices' => 'Sales on account', 'ra_whatsapp_messages' => 'WhatsApp messages', 'ra_repeat_bills' => 'Repeat bills', 'ra_trade_accounts' => 'Account balance', 'ra_customer_groups' => 'Groups they pay for',
+        'ra_switch_invoices' => 'Past invoices brought over', 'ra_credit_invoices' => 'Sales on account', 'ra_whatsapp_messages' => 'WhatsApp messages', 'ra_repeat_bills' => 'Repeat bills', 'ra_trade_accounts' => 'Account balance', 'ra_phone_returns' => 'Phone returns', 'ra_customer_groups' => 'Groups they pay for',
     ];
 
     public static function available(): bool

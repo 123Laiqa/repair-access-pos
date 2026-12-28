@@ -12,7 +12,7 @@ return [
     'orders' => [
         // Till sales, payments, refunds and their papers
         'ra_sales' => null, 'ra_sale_lines' => ['ra_sale_id', 'ra_sales'], 'ra_payments' => ['ra_sale_id', 'ra_sales'], 'ra_payment_labels' => null, 'ra_sale_line_costs' => ['ra_sale_line_id', 'ra_sale_lines'],
-        'ra_sale_discounts' => null, 'ra_sale_extras' => null, 'ra_sale_sends' => null, 'ra_account_money' => null, 'ra_account_entries' => null, 'ra_sale_multibuys' => null, 'ra_sale_refunds' => null, 'ra_sale_returns' => null, 'ra_sale_return_lines' => ['ra_sale_return_id', 'ra_sale_returns'], 'ra_sale_voids' => null,
+        'ra_sale_discounts' => null, 'ra_sale_extras' => null, 'ra_sale_sends' => null, 'ra_phone_returns' => null, 'ra_phone_return_units' => ['ra_phone_return_id', 'ra_phone_returns'], 'ra_account_money' => null, 'ra_account_entries' => null, 'ra_sale_multibuys' => null, 'ra_sale_refunds' => null, 'ra_sale_returns' => null, 'ra_sale_return_lines' => ['ra_sale_return_id', 'ra_sale_returns'], 'ra_sale_voids' => null,
         'ra_return_condition_checks' => null, 'ra_return_inspections' => null, 'ra_restocking_fees' => null,
         'ra_refund_line_allocations' => null, 'ra_retail_account_credits' => null, 'ra_retail_credit_documents' => null, 'ra_retail_exchanges' => null, 'ra_retail_payment_accounts' => null, 'ra_retail_payment_events' => null,
         'ra_retail_payment_event_lines' => ['ra_retail_payment_event_id', 'ra_retail_payment_events'], 'ra_retail_account_refunds' => ['ra_retail_payment_account_id', 'ra_retail_payment_accounts'], 'ra_retail_sale_documents' => null,
@@ -44,7 +44,7 @@ return [
     'stock' => [
         // Stock items, counts and history
         'ra_products' => null, 'ra_catalog_product_details' => null, 'ra_product_images' => null, 'ra_product_changes' => null, 'ra_accessory_model_links' => null, 'ra_accessory_junk' => null, 'ra_retail_junk' => null,
-        'ra_stocks' => null, 'ra_serial_units' => null, 'ra_unit_details' => null, 'ra_unit_costs' => null, 'ra_unit_events' => null, 'ra_phone_batches' => null, 'ra_phone_products' => null, 'ra_stock_movements' => null, 'ra_stock_adjustments' => null, 'ra_stock_counts' => null, 'ra_stock_transfers' => null, 'ra_stock_requests' => null, 'ra_stock_request_holds' => null,
+        'ra_stocks' => null, 'ra_serial_units' => null, 'ra_unit_details' => null, 'ra_unit_costs' => null, 'ra_unit_events' => null, 'ra_phone_batches' => null, 'ra_phone_batch_adds' => null, 'ra_phone_products' => null, 'ra_stock_movements' => null, 'ra_stock_adjustments' => null, 'ra_stock_counts' => null, 'ra_stock_transfers' => null, 'ra_stock_requests' => null, 'ra_stock_request_holds' => null,
         'ra_stock_request_lines' => ['ra_stock_request_id', 'ra_stock_requests'], 'ra_stocktakes' => null, 'ra_stocktake_lines' => ['ra_stocktake_id', 'ra_stocktakes'], 'ra_stocktake_serials' => ['ra_stocktake_id', 'ra_stocktakes'],
         'ra_stock_thresholds' => null, 'ra_stock_file_batches' => null, 'ra_bulk_stock_batches' => null, 'ra_damaged_stock' => null, 'ra_stock_draft_applications' => null,
         'ra_purchase_orders' => null, 'ra_purchase_order_lines' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_purchase_order_extras' => ['ra_purchase_order_id', 'ra_purchase_orders'], 'ra_purchase_order_dispatches' => null,
