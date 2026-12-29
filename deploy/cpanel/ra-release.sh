@@ -749,6 +749,11 @@ shopdomainlook)
   "$PHP" "$ROOT/deploy/cpanel/shop-domain-look.php" "$L" "$CTL/shop-domain" 2>&1 | tail -90
   ;;
 
+shopmoveadd|shopmoveoff)
+  # Owner asked 29 Dec 2026: one shop moves to another web address. off refuses until the new addresses open. Deletes nothing.
+  "$PHP" "$ROOT/deploy/cpanel/shop-move.php" "$L" "$CTL/shop-move" "${ACTION#shopmove}" 2>&1 | tail -40
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
