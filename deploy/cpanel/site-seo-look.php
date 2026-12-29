@@ -12,7 +12,7 @@ foreach ($in ?: ['.'] as $p) {
     if ($p === '@cron') { $a2 = new ReflectionMethod($cp, 'api2'); foreach ((array) ($a2->invoke($cp, $u, 'Cron', 'listcron')['data'] ?? []) as $x) if (!empty($x['command'])) echo 'cron: '.preg_replace('/(token|key|pass)\w*=\S+/i', '$1=…', $x['command'])."\n"; echo "cron read\n"; continue; }
     if (str_contains($p, '..')) continue; $full = str_starts_with($p, '~') ? ltrim(substr($p, 1), '/') : ($p === '.' ? $root : "$root/$p");
     try {
-        if (preg_match('/(\.blade\.php|\.html|\.xml|\.txt|\.htaccess|routes\/[\w-]+\.php|Controller\.php|Middleware\/\w+\.php|Kernel\.php|Livewire\/[\w\/]+\.php|config\/app\.php)$/', $full)) { echo "=== $full\n".$cp->readFile($u, dirname($full), basename($full))."\n"; continue; }
+        if (preg_match('/(\.blade\.php|\.html|\.xml|\.txt|\.htaccess|routes\/[\w-]+\.php|Controller\.php|Middleware\/\w+\.php|Kernel\.php|Livewire\/[\w\/]+\.php|config\/app\.php|config\/auth\.php|Models\/(?:User|Order)\.php|Requests\/[\w\/]+\.php|RouteServiceProvider\.php|AppServiceProvider\.php|laravel-version)$/', $full)) { echo "=== $full\n".$cp->readFile($u, dirname($full), basename($full))."\n"; continue; }
         echo "--- $full\n"; foreach ((array) $uapi->invoke($cp, $u, 'Fileman', 'list_files', ['dir' => $full, 'show_hidden' => 1, 'include_mime' => 0]) as $x) echo '  '.$x['file'].($x['type'] === 'dir' ? '/' : ' '.(int) $x['size']).' '.gmdate('Y-m-d', (int) $x['mtime'])."\n";
     } catch (Throwable $e) { echo "$full: ".mb_substr($e->getMessage(), 0, 120)."\n"; }
 }
