@@ -81,6 +81,7 @@ final class StorefrontRequests
         $collectTime = $repairMode==='collect' && RaLocalPostcodeLookup::enabledFor(self::shop());
         $collectionPayment = $repairMode === 'collect' && RaCollectionOnlinePay::required(self::shop());
         $versionedWindows = $collectionPayment && RaCollectionWindows::enabled(self::shop());
+        $listed = $collectionPayment && (($input['address']['listed']??null)===true);
         if ($collectionPayment && !app(RaCollectionOnlinePay::class)->available(self::shop())) self::reject('Online payment is not available for collection right now. Please choose a store visit or postal repair.');
         $d = Validator::make($input, [
             'key'=>'required|uuid','type'=>['required',Rule::in(['buy','repair','sell'])],
@@ -101,13 +102,18 @@ final class StorefrontRequests
             'condition_id'=>'sometimes|integer|min:1','offer_version'=>'sometimes|regex:/^[a-f0-9]{64}$/D',
             'payout'=>['required_if:type,sell',Rule::in(['cash','bank','credit'])],
             'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post' && !$repairMode),Rule::prohibitedIf(fn()=>($input['method']??'')==='post' || ($repairMode!==null && !$collectTime)),'string','max:20'],
-            'address'=>'required_if:method,delivery,post,postal,collect,home|array:house,street,town,postcode,extra',
-            'address.house'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.street'=>'required_if:method,delivery,post,postal,collect,home|string|max:160',
-            'address.town'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.postcode'=>'required_if:method,delivery,post,postal,collect,home|string|max:12',
+            'address'=>'required_if:method,delivery,post,postal,collect,home|array:house,street,town,postcode,extra,listed',
+            'address.listed'=>$collectionPayment ? 'sometimes|boolean' : 'prohibited',
+            'address.house'=>$listed?'nullable|string|max:100':'required_if:method,delivery,post,postal,collect,home|string|max:100','address.street'=>$listed?'required|string|max:300':'required_if:method,delivery,post,postal,collect,home|string|max:160',
+            'address.town'=>$listed?'nullable|string|max:200':'required_if:method,delivery,post,postal,collect,home|string|max:100','address.postcode'=>'required_if:method,delivery,post,postal,collect,home|string|max:12',
             'address.extra'=>'nullable|string|max:160','branch'=>'sometimes|nullable|integer|min:1',
             // Accessories theme website promo codes (RA_ACCESSORIES_THEME_ENABLED). Not read at all while the flag is off.
             ...(\App\Services\RaAccessoriesTheme::promosReady() ? ['promo_code'=>'sometimes|nullable|prohibited_unless:type,buy|string|max:30'] : []),
         ])->validate();
+        if ($listed) {
+            $d['address']['house'] = (string)($d['address']['house']??'');
+            $d['address']['town'] = (string)($d['address']['town']??'');
+        }
         $delivery=$d['method']==='delivery';
         $post=$d['method']==='post';
         if ($delivery && ($d['type']!=='buy' || isset($d['branch']))) self::reject('Choose UK delivery without a collection branch.');
@@ -286,6 +292,12 @@ final class StorefrontRequests
                         $internal=self::REPAIR_MODES[$repairMode];
                         $q=self::repairModeQuote($shop,$internal,$d['address']['postcode'],$d['address']['town'],$branch);
                         $address=$d['address']; $address['postcode']=$q['postcode'];
+                        if ($collectionPayment && ($address['listed']??false)===true) {
+                            $known=app(RaLocalPostcodeLookup::class)->address($address['postcode'],$shop);
+                            $same=$known['postcode_verified'] && $address['house']==='' && collect($known['addresses'])->contains(
+                                fn($a)=>trim($a['line1'])===$address['street'] && trim($a['town'])===$address['town']);
+                            if (!$same) self::reject('Choose a listed collection address again, or enter your address manually.');
+                        }
                         $total+=$q['customer_fee'];
                         if ($total!=$d['total']) self::reject($q['customer_fee']>0 ? 'The charge for this repair option at your address is £'.number_format($q['customer_fee']/100,2).'. Please review the total and confirm again.' : 'There is no charge for this repair option at your address. Please review the total and confirm again.');
                         $details['repair_fulfilment']=['mode'=>self::REPAIR_FULFILMENT[$repairMode],'service_method'=>$internal,'service_key'=>$repairMode==='postal'?'standard':null,

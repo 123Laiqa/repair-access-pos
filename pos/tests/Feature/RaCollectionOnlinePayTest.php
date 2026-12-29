@@ -33,7 +33,7 @@ class RaCollectionOnlinePayTest extends TestCase
         Mail::fake();
         Http::preventStrayRequests();
         Http::fake(['lookup.xyzmart.shop/*' => fn ($r) => Http::response(['status' => 'ok', 'source' => 'local_index', 'postcode' => 'BB11 1AA', 'manual_entry' => true,
-            'addresses' => [['line1' => '4 Sample Street', 'town' => 'Sampleton', 'postcode' => 'BB11 1AA', 'label' => 'x']],
+            'addresses' => [['line1' => '4 Sample Street', 'town' => 'Sampleton', 'postcode' => 'BB11 1AA', 'label' => 'x'], ['line1'=>'Sample House','town'=>'','postcode'=>'BB11 1AA','label'=>'Sample House, BB11 1AA']],
             'postcode_location' => ['latitude' => 53.8458, 'longitude' => -2.24332, 'source' => 'ONSPD_NOV_2026_GB', 'approximate' => true]])]);
         config(['ra_website_home.enabled' => true, 'ra_website_home.repair_modes_enabled' => true]);
         $this->travelTo(now('Europe/London')->next('Monday')->setTime(8, 0)->utc());
@@ -106,6 +106,22 @@ class RaCollectionOnlinePayTest extends TestCase
             'amount_total'=>$amount,'client_reference_id'=>'collection-'.$row->id,'payment_intent'=>'pi_sample','status'=>$status,'payment_status'=>$payment,
             'metadata'=>['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$row->reference,'ra_collection_payment'=>'1','choice'=>$choice],
             'url'=>'https://checkout.stripe.com/c/pay/cs_test_pickup1'],$over));
+    }
+
+    public function test_listed_collection_accepts_named_building_without_street_or_town_and_rejects_tampering(): void
+    {
+        $day=now('Europe/London')->addDay()->format('Y-m-d');
+        $data=['visit'=>$day,'collection_window'=>'morning','collection_payment'=>'deposit'];
+        $addr=['house'=>'','street'=>'Sample House','town'=>'','postcode'=>'BB11 1AA','listed'=>true];
+        $wrong=array_replace($addr,['street'=>'Fictitious House']);
+        $this->refused(fn()=>$this->book('collect','pilot',$data+['address'=>$wrong]),'Choose a listed');
+        $r=$this->book('collect','pilot',$data+['address'=>$addr]);
+        $this->assertSame('awaiting_payment',$r['status']);
+        $saved=json_decode($this->saved($r['ref'])->details,true)['repair_fulfilment']['address'];
+        $this->assertSame('Sample House',$saved['street']);
+        $this->assertSame('',$saved['house']);
+        $this->assertSame('',$saved['town']);
+        Mail::assertNothingSent();
     }
 
     public function test_mandatory_collection_rejects_missing_payment_and_unavailable_provider(): void
