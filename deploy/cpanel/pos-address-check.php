@@ -28,7 +28,7 @@ function visit(string $url, ?string $ip = null): string
     preg_match('/<title>(.*?)<\/title>/si', (string) $b, $t);
     return $b === false ? 'no: '.mb_substr($e, 0, 160) : "$code, titled \"".trim($t[1] ?? '').'", at '.strtok($to, '?');
 }
-$cp = app(App\Services\Hosting\RaHostingAutoSetup::class)->driver(); $T = App\Services\RaFrontendSites::TABLE;
+$cp = app(App\Services\RaHostingAutoSetup::class)->driver(); $T = App\Services\RaFrontendSites::TABLE;
 foreach (array_filter(array_map('trim', file($argv[2]))) as $d) {
     if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) continue;
     echo "== $d\n";
