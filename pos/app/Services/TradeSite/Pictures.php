@@ -6,7 +6,7 @@ namespace App\Services\TradeSite;
 final class Pictures
 {
     private const TYPES = ['webp' => 'image/webp', 'png' => 'image/png', 'jpg' => 'image/jpeg'];
-    private const OURS = ['trade.js' => 'application/javascript', 'design-1.js' => 'application/javascript', 'design-2.js' => 'application/javascript', 'footer.js' => 'application/javascript', 'trade.css' => 'text/css', 'design-1.css' => 'text/css', 'design-2.css' => 'text/css'];
+    private const OURS = ['trade.js' => 'application/javascript', 'design-1.js' => 'application/javascript', 'design-2.js' => 'application/javascript', 'footer.js' => 'application/javascript', 'banners.js' => 'application/javascript', 'banners.css' => 'text/css', 'trade.css' => 'text/css', 'design-1.css' => 'text/css', 'design-2.css' => 'text/css'];
 
     /** @return list<array{m:string,c:string,f:string}> */
     public static function all(object $site): array
