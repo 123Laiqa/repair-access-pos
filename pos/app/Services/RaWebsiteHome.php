@@ -286,6 +286,7 @@ final class RaWebsiteHome
             if ($key === 'collectReturn' && RaCollectionOnlinePay::required($shop)) {
                 $o['paymentRequired'] = true;
                 $o['onlinePaymentAvailable'] = app(RaCollectionOnlinePay::class)->available($shop);
+                if (app(RaInlineRepairCheckout::class)->canOffer($shop)) $o['inlineElements'] = true;
             }
             $out[$key] = $o;
         }
