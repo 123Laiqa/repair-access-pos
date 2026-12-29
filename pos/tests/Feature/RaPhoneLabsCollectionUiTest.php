@@ -11,10 +11,11 @@ use Tests\TestCase;
 
 class RaPhoneLabsCollectionUiTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, \Tests\Support\BindsSignedCollectionScope;
 
     protected function tearDown(): void
     {
+        $this->collectionScope(null);
         StorefrontTenant::reset();
         parent::tearDown();
     }
@@ -43,6 +44,8 @@ class RaPhoneLabsCollectionUiTest extends TestCase
         StorefrontTenant::reset();
         $this->assertSame($unchangedLocal, RaLocalBookingPage::apply($page, 3));
 
+        \Illuminate\Support\Facades\DB::table('ra_frontend_sites')->insert(['host'=>'testweb.phonelabs.co.uk','slug'=>'synthetic-pilot','ra_shop_id'=>3,'default_branch_id'=>$branch->id,'secret'=>'synthetic-only','status'=>'active','storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
+        $this->collectionScope('testweb.phonelabs.co.uk');
         StorefrontTenant::use(3, $branch->id, 'testweb.phonelabs.co.uk');
         $pilot = RaLocalBookingPage::apply($page, 3);
         $this->assertStringContainsString('function raCollectionPopup()', $pilot);

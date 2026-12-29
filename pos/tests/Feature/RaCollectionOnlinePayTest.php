@@ -19,7 +19,7 @@ use Tests\TestCase;
 // Address list and collection time on the website of a shop using the local postcode service; every other shop unchanged.
 class RaCollectionOnlinePayTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, \Tests\Support\BindsSignedCollectionScope;
 
     private array $shops = [];
     private array $created=[];
@@ -78,9 +78,9 @@ class RaCollectionOnlinePayTest extends TestCase
         $this->bind('pilot');
     }
 
-    protected function tearDown(): void { StorefrontTenant::reset(); parent::tearDown(); }
+    protected function tearDown(): void { $this->collectionScope(null); StorefrontTenant::reset(); parent::tearDown(); }
 
-    private function bind(string $name): void { StorefrontTenant::reset(); StorefrontTenant::use($this->shops[$name][0], $this->shops[$name][1], $name==='pilot'?self::HOST:null); }
+    private function bind(string $name): void { $this->collectionScope($name==='pilot'?self::HOST:null); StorefrontTenant::reset(); StorefrontTenant::use($this->shops[$name][0], $this->shops[$name][1], $name==='pilot'?self::HOST:null); }
 
     private function book(string $method, string $shop = 'pilot', array $over = []): array
     {
@@ -258,7 +258,7 @@ class RaCollectionOnlinePayTest extends TestCase
         $input=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Sample Person','email'=>'signed@example.test','phone'=>'07700900012','terms'=>true,
             'method'=>'collect','model'=>'repair-'.$this->shops['pilot'][2],'service'=>'Screen','total'=>9000,'fulfilment'=>['mode'=>'collect_return'],
             'address'=>['house'=>'4','street'=>'Sample Street','town'=>'Sampleton','postcode'=>'BB11 1AA'],'visit'=>"$day",'collection_window'=>'morning','collection_payment'=>'deposit'];
-        StorefrontTenant::reset();
+        $this->collectionScope(null); StorefrontTenant::reset();
         \App\Support\RaFrontendSites::forgetInstalled();
         $res=$this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
         $res->assertOk()->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_test_pickup1')->assertJsonPath('status','awaiting_payment');

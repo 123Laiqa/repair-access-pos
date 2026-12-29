@@ -137,6 +137,15 @@ final class StorefrontRequests
             $r=self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->lockForUpdate()->first();
             if (!$r || (int)$r->ra_branch_id !== $branch || !hash_equals($r->fingerprint,$fingerprint)) self::reject('Start a new request for these changed details.');
             if (!$new) return $r;
+            if ($d['type']==='repair' && $d['method']==='store' && RaWebsiteHome::repairModesEnabled()) {
+                $methods=DB::table('ra_workflow_service_methods')->where('ra_shop_id',$shop)->where('workflow','repair');
+                // No legacy configuration keeps existing store visits. Once configured, an explicit
+                // disabled (or omitted) store method must not be turned back on by the website.
+                if ((clone $methods)->exists() && !$methods->where('method','in_store')->where('enabled',true)->exists()) {
+                    self::reject('This repair option is not available. Please choose another or contact the shop.');
+                }
+            }
+
             // An identical committed booking was returned above, even after its appointment time.
             // A new visit must be a free time in this branch's own opening hours (same service as the picker).
             $slot=null;

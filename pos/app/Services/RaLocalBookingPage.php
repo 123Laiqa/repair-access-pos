@@ -45,7 +45,7 @@ final class RaLocalBookingPage
             $new = str_replace($find, $replace, $new);
         }
         $script = (string) file_get_contents(resource_path('views/ra/website/local-booking.js'));
-        if ($shop === 3 && \App\Support\StorefrontTenant::domain() === 'testweb.phonelabs.co.uk') {
+        if (RaCollectionRollout::eligible($shop)) {
             $pilot = $new;
             foreach (self::PHONELABS_EDITS as $find => $replace) {
                 if (substr_count($pilot, $find) !== 1) {
