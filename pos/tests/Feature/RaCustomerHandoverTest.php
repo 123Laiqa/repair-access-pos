@@ -51,6 +51,7 @@ final class RaCustomerHandoverTest extends TestCase
     public function test_real_login_requires_password_then_exactly_three_skips_and_fourth_enrolment(): void
     {
         $temporary=$this->claim();
+        $deadline=H::row($this->owner)->expires_at;
         $this->assertFalse(Hash::check($temporary,$this->owner->fresh()->password));
         $this->assertTrue(Hash::check($this->replacement,$this->owner->fresh()->password));
         // Three unique password-authenticated sessions, repeat post is idempotent.
@@ -59,6 +60,7 @@ final class RaCustomerHandoverTest extends TestCase
             $this->post(route('ra.customer_handover.later'))->assertRedirect(route('ra.home'));
             $this->post(route('ra.customer_handover.later'))->assertRedirect(route('ra.home'));
             $this->assertSame($i,(int)H::row($this->owner)->skips_used);
+            $this->assertSame($deadline,H::row($this->owner)->expires_at);
             $this->get('/pos')->assertOk();
             $this->postJson(route('ra.staff.create'),['name'=>'Blocked'])->assertForbidden();
             $this->out(); $this->login($this->replacement);

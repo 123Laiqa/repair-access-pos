@@ -45,7 +45,7 @@ if ($mode==='credential-check') {
 if ($mode==='state') {
     $alias=$argv[2]??'prepared';$u=$find($alias);$h=H::row($u);
     echo json_encode(['state'=>$h->state??null,'skips'=>(int)($h->skips_used??0),'tokens'=>DB::table('ra_password_resets')->where('user_id',$u->id)->count(),
-        'pins'=>DB::table('ra_till_pins')->where('user_id',$u->id)->count(),'records'=>DB::table(H::TABLE)->count(),'id'=>$u->id,'has_mfa'=>$u->hasMfa()]);
+        'pins'=>DB::table('ra_till_pins')->where('user_id',$u->id)->count(),'records'=>DB::table(H::TABLE)->count(),'id'=>$u->id,'has_mfa'=>$u->hasMfa(),'deadline'=>$h->expires_at??null]);
     exit;
 }
 if ($mode==='arm' || $mode==='pin') {

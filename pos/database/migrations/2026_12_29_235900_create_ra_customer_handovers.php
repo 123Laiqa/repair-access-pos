@@ -15,7 +15,9 @@ return new class extends Migration {
             $t->unsignedBigInteger('auth_epoch')->default(0);
             $t->string('login_hash', 64)->nullable();
             $t->string('admitted_hash', 64)->nullable();
-            $t->timestamp('expires_at');
+            // MySQL/MariaDB with explicit_defaults_for_timestamp=0 may silently attach ON UPDATE to the first TIMESTAMP.
+            // This deadline must be immutable across login, revocation and skip writes.
+            $t->dateTime('expires_at');
             $t->timestamp('claimed_at')->nullable();
             $t->timestamp('completed_at')->nullable();
             $t->timestamps();

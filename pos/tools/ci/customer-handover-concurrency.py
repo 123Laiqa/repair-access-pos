@@ -62,6 +62,7 @@ def new_login_pair(pwd):
     return clients
 credential=json.loads(subprocess.check_output([PHP,'tools/ci/customer-handover-fixture.php','credential-check'],input=TMP,text=True))
 assert credential['password_valid'] and credential['eligible_identity'] and credential['provider_valid'] and credential['input_valid'] and not credential['expired'],credential
+deadline=fixture('state')['deadline']
 a,b=new_login_pair(TMP)
 res=parallel(lambda:a.call('/account/customer-handover/password')[:2],lambda:b.call('/account/customer-handover/password')[:2])
 assert sorted(x[0] for x in res)==[200,403],res
@@ -82,6 +83,7 @@ for target in range(1,4):
     res=parallel(lambda:current.call('/account/customer-handover/later',{},token)[:2],lambda:duplicated.call('/account/customer-handover/later',{},token)[:2])
     assert res==[(302,'/'),(302,'/')],res
     assert row()==('claimed',target),row()
+    assert fixture('state')['deadline']==deadline,'The fixed setup deadline changed after a skip.'
     assert current.call('/pos')[0]==200
     print(f'Concurrent duplicate skip {target}: one server-side increment.')
 a,b=new_login_pair(REPLACEMENT)
@@ -93,6 +95,7 @@ dupe=current.clone()
 res=parallel(lambda:current.call('/account/customer-handover/later',{},token)[:2],lambda:dupe.call('/account/customer-handover/later',{},token)[:2])
 assert res==[(302,'/account/two-step/setup'),(302,'/account/two-step/setup')],res
 assert row()==('claimed',3),row()
+assert fixture('state')['deadline']==deadline,'The fixed setup deadline changed after denied skip.'
 assert current.call('/pos')[:2]==(302,'/account/two-step/setup')
 print('Concurrent fourth skips refused, count stays 3.')
 # Enroll authenticator using the actual setup page, then race a key change against real operator reset.
