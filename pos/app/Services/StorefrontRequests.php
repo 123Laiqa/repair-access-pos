@@ -79,6 +79,8 @@ final class StorefrontRequests
         if ($repairMode !== null && !\App\Services\RaWebsiteHome::repairModesEnabled()) self::reject('This repair option is not available. Choose a store visit.');
         // Shops on the local postcode service ask for a collection time, from the branch's own free times.
         $collectTime = $repairMode==='collect' && RaLocalPostcodeLookup::enabledFor(self::shop());
+        $collectionPayment = $repairMode === 'collect' && RaCollectionOnlinePay::required(self::shop());
+        if ($collectionPayment && !app(RaCollectionOnlinePay::class)->available(self::shop())) self::reject('Online payment is not available for collection right now. Please choose a store visit or postal repair.');
         $d = Validator::make($input, [
             'key'=>'required|uuid','type'=>['required',Rule::in(['buy','repair','sell'])],
             'name'=>'required|string|min:2|max:160','email'=>'required|email:rfc|max:200',
@@ -92,6 +94,8 @@ final class StorefrontRequests
             'model'=>'required_unless:type,buy|string|max:32','service'=>'required_if:type,repair|string|max:160',
             'addons'=>'sometimes|prohibited_unless:type,repair|array|max:2',
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
+            'collection_payment' => $collectionPayment ? ['required', Rule::in(['deposit','full'])] : 'prohibited',
+            'collection_window' => $collectionPayment ? ['required', Rule::in(['morning','afternoon','evening'])] : 'prohibited',
             'condition_id'=>'sometimes|integer|min:1','offer_version'=>'sometimes|regex:/^[a-f0-9]{64}$/D',
             'payout'=>['required_if:type,sell',Rule::in(['cash','bank','credit'])],
             'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post' && !$repairMode),Rule::prohibitedIf(fn()=>($input['method']??'')==='post' || ($repairMode!==null && !$collectTime)),'string','max:20'],
@@ -124,7 +128,7 @@ final class StorefrontRequests
         unset($d['branch']);
         $d['email']=strtolower(trim($d['email']));
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
-        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime) {
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
@@ -139,7 +143,12 @@ final class StorefrontRequests
             if ($collectTime && in_array($d['visit']??'',['','walk-in'],true)) self::reject('Choose a collection time.');
             if ($d['type']!=='buy' && !$post && (!$repairMode || $collectTime) && ($d['visit']??'')!=='walk-in') {
                 DB::table('ra_shops')->where('id',$shop)->lockForUpdate()->first(['id']);
-                $slot=app(RaWebsiteSettings::class)->claimVisit($shop,$branch,(string)$d['visit']);
+                if ($collectionPayment) {
+                    $window = $d['collection_window'];
+                    $date = (string)$d['visit'];
+                    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) self::reject('Choose a valid collection date.');
+                    $slot = app(RaWebsiteSettings::class)->claimCollectionWindow($shop,$branch,$date,$window);
+                } else $slot=app(RaWebsiteSettings::class)->claimVisit($shop,$branch,(string)$d['visit']);
             }
             $recipientKey='storefront-receipts:'.hash('sha256',$d['email']);
             $recipientLimit=self::receiptLimit($shop,$d['type']);
@@ -271,15 +280,24 @@ final class StorefrontRequests
                             'payment_state'=>$q['customer_fee']>0 ? 'due' : null],fn($v)=>$v!==null);
                         $extra=array_intersect_key($extra,array_flip(array_filter(array_keys($extra),fn($c)=>\Illuminate\Support\Facades\Schema::hasColumn('ra_public_repair_requests',$c))));
                         $where=\App\Services\RaWebsiteHome::METHOD_LABELS[$internal].': '.implode(', ',array_filter([$address['house'],$address['street'],$address['town'],$address['postcode']]));
+                        if ($collectionPayment) {
+                            $due = RaCollectionOnlinePay::amount($total, $d['collection_payment']);
+                            if ($due < 30) self::reject('This amount is below the online payment minimum. Please choose full payment or contact the shop.');
+                            $details['collection_payment'] = ['choice'=>$d['collection_payment'],'amount_pence'=>$due,'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
+                            $details['repair_fulfilment']['payment_status'] = 'awaiting_payment';
+                            $extra['payment_state'] = 'awaiting';
+                        }
                         if ($slot) {
-                            $details['repair_fulfilment']['requested_time']=$d['visit'];
-                            $where.=' | Collection time asked for, not confirmed: '.$d['visit'];
+                            $requested = $d['visit'].($collectionPayment?' '.ucfirst($d['collection_window']):'');
+                            $details['repair_fulfilment']['requested_time']=$requested;
+                            if ($collectionPayment) $details['visit']=$requested;
+                            $where.=' | Collection time asked for, not confirmed: '.$requested;
                         }
                     }
                     DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                         'reference'=>$reference,'customer_name'=>$r->customer_name,'customer_phone'=>$r->customer_phone,'customer_email'=>$r->customer_email,
                         'device_brand'=>$p['brand'],'device_model'=>$p['name'],'issue'=>$service[0].($addonText!==''?' | '.$addonText:'').' | '.$where.' | '.($details['notes']),
-                        'status'=>'pending','created_at'=>now(),'updated_at'=>now()]+$extra
+                        'status'=>$collectionPayment?'awaiting_payment':'pending','created_at'=>now(),'updated_at'=>now()]+$extra
                         +($slot ? ['service_method'=>'in_store','appointment_at'=>$slot->format('Y-m-d H:i:s')] : []));
                 } else {
                     if ((isset($d['condition_id']) && (int)$d['condition_id']!==$p['conditionId'])
@@ -297,10 +315,21 @@ final class StorefrontRequests
             }
             if ($d['type']==='buy' && $total===0) self::reject('This basket has no payable total. Please contact the shop about collecting these items.');
             if ($total!=$d['total']) self::reject('The total has changed. Please review the current price.');
-            self::table()->where('id',$r->id)->update(['details'=>json_encode($details,JSON_THROW_ON_ERROR),'total_pence'=>$total]);
+            self::table()->where('id',$r->id)->update(['details'=>json_encode($details,JSON_THROW_ON_ERROR),'total_pence'=>$total]+($collectionPayment?['status'=>'awaiting_payment']:[]));
             RateLimiter::hit($recipientKey,3600);
             return self::table()->find($r->id);
         },3);
+        // A mandatory collection remains a capacity hold, not a confirmed request, until Stripe verifies payment.
+        $paidDetails = json_decode($record->details,true);
+        if (!isset($paidDetails['collection_payment'])) self::notifyAccepted($record);
+        $record=self::table()->find($record->id);
+        return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
+    }
+
+    public static function notifyAccepted(object $record): void
+    {
+        $p=json_decode($record->details,true)['collection_payment']??null;
+        if ($p && ($p['status']??null)!=='paid') return;
         self::email($record);
         try {
             app(\App\Services\RaBookingCopies::class)->send((int)$record->ra_shop_id,(int)$record->ra_branch_id,'storefront',(int)$record->id,
@@ -308,8 +337,6 @@ final class StorefrontRequests
                 ['Customer'=>(string)$record->customer_name,'Phone'=>(string)$record->customer_phone,'Email'=>(string)$record->customer_email,
                  'Total'=>'£'.number_format(((int)$record->total_pence)/100,2)]);
         } catch (\Throwable $e) { report($e); }
-        $record=self::table()->find($record->id);
-        return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
     }
     /**
      * One email may send 8 requests an hour across every shop. For shops on the local postcode
@@ -330,6 +357,8 @@ final class StorefrontRequests
      */
     public static function email(object $r,bool $retry=false,bool $paidNotice=false): void
     {
+        $cp=json_decode($r->details,true)['collection_payment']??null;
+        if ($cp && ($cp['status']??null)!=='paid') return;
         if (!$paidNotice && !self::table()->where('id',$r->id)->where('email_state',$retry?'failed':'pending')->update(['email_state'=>'sending'])) return;
         try {
             $preferences = WebsiteReceiptPreferences::forDelivery((int) $r->ra_shop_id, $r->kind);
@@ -376,8 +405,16 @@ final class StorefrontRequests
                     $kind = 'Repair booking request';
                     $summary['Repair service'] = $details['service'];
                     foreach ($details['repair_addons'] ?? [] as $addon) $summary[$addon['name']] = '£'.number_format($addon['price_pence']/100,2);
-                    $summary['Payable in store'] = $amount;
-                    $next = 'The shop will confirm your visit. This email acknowledges your request.';
+                    if (isset($details['collection_payment'])) {
+                        $cp = $details['collection_payment'];
+                        $summary['Total repair and collection'] = $amount;
+                        $summary['Paid online'] = '£'.number_format($cp['paid_pence']/100,2);
+                        $summary['Remaining balance'] = '£'.number_format(($r->total_pence-$cp['paid_pence'])/100,2);
+                        $next = 'Payment received. The shop will contact you to confirm your requested collection time. No driver has been dispatched.';
+                    } else {
+                        $summary['Payable in store'] = $amount;
+                        $next = 'The shop will confirm your visit. This email acknowledges your request.';
+                    }
                     break;
                 case 'sell':
                     $kind = 'Trade-in request';
@@ -394,7 +431,7 @@ final class StorefrontRequests
             }
             if ($r->kind !== 'buy') {
                 $summary = ['Device' => trim($details['brand'].' '.$details['model'])] + $summary;
-                if ($details['visit'] !== null) $summary['Preferred visit (UK local time)'] = $details['visit'] === 'walk-in' ? 'Walk-in' : $details['visit'];
+                if ($details['visit'] !== null) $summary[isset($details['collection_payment'])?'Requested collection (UK local time)':'Preferred visit (UK local time)'] = $details['visit'] === 'walk-in' ? 'Walk-in' : $details['visit'];
             }
             $shopName = trim(preg_replace('/[[:cntrl:]]+/u', ' ', $shop->shop_name));
             if ((int) $r->ra_shop_id === StorefrontTenant::shop()) {
@@ -415,8 +452,9 @@ final class StorefrontRequests
                 if (($details['visit'] ?? '') === 'walk-in') {
                     $visitText = 'Walk-in at the '.$branchName.' branch';
                 } else {
+                    if (isset($details['collection_payment'])) $visitText=$details['visit'].' (collection requested, not confirmed)';
                     $when = \DateTimeImmutable::createFromFormat('Y-m-d H:i', (string) ($details['visit'] ?? ''), new \DateTimeZone('Europe/London'));
-                    $visitText = $when ? $when->format('l, jS F \a\t G:i').', at the '.$branchName.' branch' : null;
+                    if (!isset($details['collection_payment'])) $visitText = $when ? $when->format('l, jS F \a\t G:i').(isset($details['collection_payment'])?' (collection requested, not confirmed)':', at the '.$branchName.' branch') : null;
                 }
             }
             $location = array_filter([$shop->branch_name, $shop->address, $shop->city, $shop->postcode], fn($part) => trim((string) $part) !== '');
