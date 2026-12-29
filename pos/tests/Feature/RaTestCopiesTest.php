@@ -173,7 +173,53 @@ class RaTestCopiesTest extends TestCase
         $this->assertSame(['old.html' => 'keep'], $cp->files['/home/traders/testpos2.demo-traders.test']);
         $this->assertNotContains('/home/traders/testpos2.demo-traders.test/index.php', $cp->writes);
         $writes = $cp->writes; $added = $cp->added;
+        Http::fake(['*' => Http::response('<title>Old page</title>')]);
         $this->artisan('ra:test-copies', ['step' => 'look', '--from' => $this->real->id])->expectsOutputToContain('1 files: old.html')->assertSuccessful();
         $this->assertSame([$writes, $added], [$cp->writes, $cp->added]);
+    }
+
+    /** Made-up records in the shape of the old POS's file: two phones sold, one of them returned and sold again, one never sold. */
+    private function old(): array
+    {
+        $imei = ['490154203237518', '356938035643809', '35693803564380901'];
+        $phone = fn (int $i, string $status, string $in) => ['Old item ID' => $i + 1, 'IMEI' => $imei[$i], 'Status' => $status, 'Make' => 'MAKER', 'Model' => 'M'.$i, 'Capacity' => '128GB', 'Colour' => 'BLUE', 'Grade' => 'A', 'Category' => 'Phone', 'Supplier' => 'Supply Co', 'Delivery' => 1,
+            'Purchase cost' => 100.0, 'Extra costs' => $i ? 0.0 : 12.5, 'Total cost' => $i ? 100.0 : 112.5, 'Asking price' => 200.0, 'Tax' => 'Margin', 'Label note' => 'boxed', 'Date in' => $in, 'SKU' => 'epo-'.$i];
+        $sale = fn (int $n, string $at, string $pay, float $total, array $m = []) => $m + ['Old ID' => $n, 'Date' => $at, 'Customer' => 'Buyer Co', 'Sale type' => 'SHOP', 'Payment' => $pay, 'Quantity' => 1, 'Grand total' => $total, 'Cash' => 0.0, 'Card' => 0.0, 'Bank' => 0.0, 'On credit' => 0.0, 'Terms' => 'Made-up terms'];
+        $line = fn (int $n, string $at, int $i, float $p, string $back = 'No') => ['Sale' => $n, 'Date' => $at, 'Customer' => 'Buyer Co', 'IMEI' => $imei[$i], 'Sold for' => $p, 'Cost with extras' => $i ? 100.0 : 112.5, 'Later returned' => $back];
+        $who = fn (string $name, string $type, float $b) => ['Old ID' => 1, 'Company' => $name, 'Contact' => 'Sam', 'Type' => $type, 'Balance (plus = owes the shop)' => $b, 'Created' => '2026-11-10 09:00:00', 'Phone' => '', 'Mobile' => '', 'Email' => '', 'Company no' => '', 'Vat no' => ''];
+        return ['Customers and suppliers' => [$who('Buyer Co', 'Customer', 145.0), $who('Supply Co', 'Supplier', -300.0)],
+            'All phones' => [$phone(0, 'Sold', '2026-11-16 10:00:00'), $phone(1, 'In stock', '2026-11-16 10:05:00'), $phone(2, 'Sold', '2026-11-16 21:00:00')],
+            'Extra costs' => [['Old ID' => 1, 'Date' => '2026-11-17 09:00:00', 'IMEI' => $imei[0], 'Description' => 'Screen', 'Amount' => 12.5]],
+            'Deliveries' => [['Old ID' => 1, 'Date' => '2026-11-16 00:00:00', 'Supplier' => 'Supply Co', 'Quantity expected' => 4, 'Quantity entered' => 3, 'Total cost' => 300.0, 'Note' => null]],
+            // Sale 1 is timed before its phone came in, as the old POS had one.
+            'Sales' => [$sale(1, '2026-11-16 00:20:00', 'Cash', 120.0, ['Cash' => 120.0]), $sale(2, '2026-11-18 12:00:00', 'Credit', 150.0, ['On credit' => 150.0]), $sale(3, '2026-11-21 12:00:00', 'Split', 155.0, ['Card' => 10.0, 'On credit' => 145.0])],
+            'Sale lines' => [$line(1, '2026-11-16 00:20:00', 2, 120.0), $line(2, '2026-11-18 12:00:00', 0, 150.0, 'Yes'), $line(3, '2026-11-21 12:00:00', 0, 155.0)],
+            'Returns' => [['Old ID' => 1, 'Date' => '2026-11-20 12:00:00', 'Customer' => 'Buyer Co', 'IMEI' => $imei[0], 'Refund amount' => 150.0]]];
+    }
+
+    public function test_old_records_load_once_into_the_copies_only_and_a_difference_keeps_nothing(): void
+    {
+        config(['ra_financial.actions_enabled' => true]);
+        [$two] = $this->made();
+        $go = function (string $step, array $d) { file_put_contents($this->file.'.json', json_encode($d)); $r = Artisan::call('ra:test-copies', ['step' => $step, '--from' => $this->real->id, '--data' => $this->file.'.json']); unlink($this->file.'.json'); return [$r, Artisan::output()]; };
+        $tables = ['ra_customers', 'ra_po_suppliers', 'ra_products', 'ra_serial_units', 'ra_sales', 'ra_phone_batches', 'ra_trade_accounts', 'ra_account_money', 'ra_phone_returns'];
+        $empty = fn () => array_sum(array_map(fn ($t) => DB::table($t)->count(), $tables)) === 0;
+        [$r, $said] = $go('loadcheck', $this->old());
+        $this->assertSame(0, $r, $said); $this->assertStringContainsString('CHECK=ok', $said); $this->assertTrue($empty());
+        $wrong = $this->old(); $wrong['Customers and suppliers'][0]['Balance (plus = owes the shop)'] = 99.0;
+        [$r, $said] = $go('load', $wrong);
+        $this->assertSame(1, $r); $this->assertStringContainsString('DIFFERENT', $said); $this->assertTrue($empty());
+        [$r, $said] = $go('load', $this->old());
+        $this->assertSame(0, $r, $said); $this->assertStringContainsString('LOADED=ok (3)', $said);
+        foreach (['Buyer Co', 'Supply Co', '4901542', '3569380'] as $private) $this->assertStringNotContainsString($private, $said);
+        $this->assertSame(['35693803564380901'], DB::table('ra_serial_units')->where('ra_shop_id', $two->ra_shop_id)->whereRaw('LENGTH(serial) = 17')->pluck('serial')->all());
+        $this->assertSame('2026-11-18 12:00:00', (string) DB::table('ra_sales')->where('ra_shop_id', $two->ra_shop_id)->orderBy('id')->skip(1)->value('created_at'));
+        $this->assertFalse(DB::table('ra_sales')->where('ra_shop_id', $this->real->id)->exists());
+        $this->assertSame(0, $this->sent()); $this->assertGuest();
+        $count = DB::table('ra_sales')->count();
+        [, $said] = $go('load', $this->old());
+        $this->assertStringContainsString('already loaded', $said); $this->assertSame($count, DB::table('ra_sales')->count());
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        \App\Services\Phones\OldRecords::load($this->real->id, $this->old(), true);
     }
 }

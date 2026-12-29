@@ -847,11 +847,11 @@ playreviewer|playreviewerrenew|playreviewerclose)
   (cd "$L" && "$PHP" artisan ra:play-reviewer --file="$D/reviewer-login.txt" --apply --no-ansi 2>&1 | tail -4)
   ls -l "$D" | awk 'NR>1{print $1,$5,$9}'
   ;;
-testcopiesshow|testcopieslook|testcopiesmake|testcopiesaddresses|testcopiesrenew|testcopiesoff)
+testcopiesshow|testcopieslook|testcopiesmake|testcopiesaddresses|testcopiesloadcheck|testcopiesload|testcopiesrenew|testcopiesoff)
   # Test copies of shop 19's POS on its own domain (owner, 29 Dec 2026). They can't message anyone or take a card. The logins go to a private file, never printed.
-  D=$H/ra-test-copies; STEP=${ACTION#testcopies}; umask 077; mkdir -p "$D"
+  D=$H/ra-test-copies; STEP=${ACTION#testcopies}; umask 077; mkdir -p "$D"; [ -e "$D/old-records.json" ] && chmod 600 "$D/old-records.json"
   F=$D/logins.txt; [ "$STEP" = make ] && [ -e "$F" ] && F=$D/logins-pos.txt; [ "$STEP" = renew ] && { F=$D/new.txt; rm -f "$F"; }
-  (cd "$L" && "$PHP" artisan ra:test-copies "$STEP" --from=19 --file="$F" --no-ansi 2>&1 | tail -12)
+  (cd "$L" && "$PHP" artisan ra:test-copies "$STEP" --from=19 --file="$F" --data="$D/old-records.json" --no-ansi 2>&1 | tail -75)
   [ "$STEP" = renew ] && [ -s "$F" ] && mv -f "$F" "$D/logins.txt" && rm -f "$D/logins-pos.txt"
   ls -l "$D" | awk 'NR>1{print $1,$5,$9}'
   ;;

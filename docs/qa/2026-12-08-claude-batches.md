@@ -2133,6 +2133,7 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 
 - `ra:test-copies` makes two shops from shop 19 (name, first branch, tax settings only), marked `ra_shops.test_copy`, with testpos2 and testpos3 on the shop's own domain. Logins go to a private file on the hosting, never printed.
 - 29 Dec, later: a third locked copy, `pos`, on the same domain (owner). `testcopieslook` lists what each address holds first; an address with other files or another shop is left alone.
+- 29 Dec: `testcopiesloadcheck` and `testcopiesload` play an old POS's records (private file on the server, never in this repository) into empty copies through the normal code, compare 20 figures with the old POS, and keep nothing if one differs. A shop that is not a test copy is refused. Tests: `RaTestCopiesTest` (9), made-up records only.
 - A test copy never sends: email (signed in, and on timers), texts, WhatsApp, business email; takes no card payment; orders from no trade supplier; a signed-in person's POS reaches only Eva's answers and the postcode lookup. Every timed job that skips a shut shop skips a test copy too. WhatsApp, phone and email links are stopped on the page.
 - The phone trade pages are on for a test copy without the switch, and `/pos` opens the phone dashboard. The real shop is unchanged.
 - Tests: `RaTestCopiesTest` (6).
