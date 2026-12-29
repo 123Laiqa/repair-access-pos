@@ -2225,8 +2225,6 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - The existing phone app is left out: it loads parts as a list for each phone model, and its real traffic could not be read, so no number could be shown to be right.
 - Tests: `RaSptPartViewsTest` on SQLite and MariaDB; the counter tried on a saved copy of the website, desktop and phone. Rollback: switch off, take the script line out (the original `index.html` is backed up).
 
-## 29 Dec 2026: the typed chat starts a repair booking
+## 29 Dec 2026: typed chat booking built, released and taken off again
 
-- "Can you book iPhone 17 screen repair for a walk in customer" (small typing mistakes included) opens Book Repair with the model, the repair at the shop's own price and Walk-in customer filled in (`RaAgentBooking`). The chat never saves the booking: it only builds the page's address.
-- Several models or repairs fit: the person picks. No price for that repair yet: the box to add it opens with the model and repair chosen, and the person types the price. Never shown: the price of a longer model name (17 Pro for 17), or another shop's repairs.
-- Tests: `RaAgentBookingTest`; browser on computer and phone. No migration, no switch. Check: `chatbookingcheck` (read-only). Rollback: revert the pull request.
+- The typed chat could start a repair booking for about an hour on 29 December. The product owner had cancelled it before the release (jobs are for Eva's voice calls only; the typed chat stays for the Ollama model), and the message was read too late. All of it was reverted; do not build it again without a new yes. No booking, switch or price was changed by it.

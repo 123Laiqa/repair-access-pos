@@ -202,8 +202,6 @@ final class RaAgentChat
         if (preg_match('/ (classic|normal|old) view /', $low) && !$how) { self::setView($u, 'classic'); return ['Opening Classic view. You can come back with the switch at the top of any page.', null, route('ra.pos', [], false)]; }
         if (preg_match('/ ai view /', $low) && !$how) { self::setView($u, 'ai'); return ['You are in AI view. I will open here next time you sign in.', null, route('ra.agent', [], false)]; }
         if (preg_match('/ (all|every|show me|list|find any) (the |my |your |of the )*(pages?|buttons|menu) /', $low)) return ['Tap a page to open it.', self::pages($u)];
-        // "Book iPhone 17 screen for a walk-in": opens Book Repair filled in. The person saves it.
-        if ($book = RaAgentBooking::ask($u, $body)) return $book;
         // "Take me to ...": by the page's own name, before anything that only looks for a word in the message.
         if ($to = RaPosGuide::open($u, $body)) return [$to[0], null, $to[1]];
         if (preg_match('/ (my|our|the) usage | usage today | how (much|many) .*(have|did|has) (i|we|eva) used? | (minutes|messages) (are |do we have |do i have |have i got )?left /', $low)) return ['Here is what has been used.', ['type' => 'usage']];
