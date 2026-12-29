@@ -2168,3 +2168,15 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - **Go live:** adds a `trade` folder to the main website only if it is empty or missing, checks it from outside, and takes its own files away if the check fails. Tried with stand-ins only; never pressed on a real website.
 - **Tests:** `RaTradeSiteTest` (12). Browser run of the buyer and owner journeys at desktop and phone width with made-up shops.
 - **Rollback:** `RA_TRADE_SITE=false` hides everything; revert the PR; the migration only adds tables.
+- **29 Dec, after release:** switched on and set up on one shop's test address only (website shop 19, stock from its test copy). Seen there in a browser as a visitor: no prices in the page or the answer. Styles and scripts now travel inside the page, because a refused request could leave a design without its script.
+- **Hosting file reads:** `readFile` now asks cPanel for the exact file. Without `update_html_document_encoding=0` it left the charset line out of web pages, so a "put back" was not byte for byte.
+
+## 29 Dec 2026: one older shop website, search and sign-in tidy-up (owner's yes 29 Dec)
+
+- 18 files changed and 5 added on a shop's own older website: page titles, descriptions, share picture, canonical links, sitemap, newer script libraries, a broken link, and sign-in rules for staff pages. Exact backup kept outside its public folder; `sitechangeundo` puts it back.
+- Checked after: 16 pages answer, staff pages go to the sign-in page, front page looks the same at desktop and phone width.
+- First tries stopped safely and put everything back (a missing folder, a picture sent as text, a size limit that was too strict for robots.txt). The tool now covers all three.
+
+## 29 Dec 2026: footer on the three marketplace previews (owner's yes 29 Dec)
+
+- `flow.js` on all three and one colour on the second. Old files copied first. Checked live at 1366 and 390 wide on four pages each: legal links beside the copyright line, page ends there, the phone buy bar does not cover them. Still hidden from search.

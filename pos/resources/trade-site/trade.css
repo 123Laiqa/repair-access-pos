@@ -1,6 +1,6 @@
 /* Shared look of both trade designs. Each design file sets the variables and its own page parts. */
-@font-face{font-family:Manrope;src:url(manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
-@font-face{font-family:Oswald;src:url(oswald.woff2) format("woff2");font-weight:200 700;font-display:swap}
+@font-face{font-family:Manrope;src:url(/trade/assets/manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:Oswald;src:url(/trade/assets/oswald.woff2) format("woff2");font-weight:200 700;font-display:swap}
 :root{color-scheme:light;--gold:#ffc83d;--acc:#0b7b7f;--deep:#062a2e;--sel:#e0f4f3;--bright:#3fd0cd;--ink:#0d2229;--mut:#50666a;--head:Manrope,Arial,sans-serif;--hw:800;--ht:none}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
