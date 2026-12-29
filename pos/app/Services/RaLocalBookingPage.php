@@ -24,12 +24,12 @@ final class RaLocalBookingPage
         "if(way&&!await quoteRepairWay())return;" =>
             "if(way==='collect'&&(!raCollectionAddressReady()||!raCollectionAppointmentReady())){toast('Check your address and preferred collection time.');return go(wizardPath(raCollectionAddressReady()?5:4))}\n  if(way&&!await quoteRepairWay())return;",
         " submitting=true;\n const buttons=" =>
-            "  const requiresCollectionPayment=type==='repair'&&way==='collect'&&raCollectionPaymentRequired();\n  if(requiresCollectionPayment){if(!raCollectionPaymentReady())return toast('Choose an available secure payment option.');d.collection_payment=S.collectionPaymentChoice;d.collection_window=S.collectionWindow;d.visit=dates()[S.dateIndex].iso;}\n  submitting=true;\n  const buttons=",
+            "  const requiresCollectionPayment=type==='repair'&&way==='collect'&&raCollectionPaymentRequired();\n  if(requiresCollectionPayment){if(!raCollectionPaymentReady())return toast('Choose an available secure payment option.');d.collection_payment=S.collectionPaymentChoice;d.collection_window=S.collectionWindow;if(raCollectionWindowVersion())d.collection_window_version=raCollectionWindowVersion();d.visit=dates()[S.dateIndex].iso;}\n  submitting=true;\n  const buttons=",
         "  S.records.push(r);S.flow=type;" =>
             "   if(requiresCollectionPayment){if(r.paid===true&&/^REP-[A-F0-9]{12}$/.test(r.ref)){location.assign('/shop-paid.php?ref='+encodeURIComponent(r.ref));return;}let pay;try{pay=new URL(r.payUrl)}catch{}if(!pay||pay.protocol!=='https:'||pay.hostname!=='checkout.stripe.com'||pay.username||pay.password||(pay.port&&pay.port!=='443'))throw Error('The secure payment link is not available. Retry with the same details.');location.assign(pay.href);return;}\n   S.records.push(r);S.flow=type;",
         "if(way)S.wayQuote=null;toast(e.message||'Please retry with the same details.');" =>
             "if(way&&(!requiresCollectionPayment||/charge|coverage|postcode|total has changed|outside our service area/i.test(e.message||'')))S.wayQuote=null;toast(e.message||'Please retry with the same details.');",
-        "/time slot|visit time/i.test(e.message||'')" => "/time slot|visit time|collection time/i.test(e.message||'')",
+        "/time slot|visit time/i.test(e.message||'')" => "/time slot|visit time|collection time|collection window/i.test(e.message||'')",
         "{visitTimes.clear();S.visitTime='';go(wizardPath(5))}" => "{if(way==='collect')raCollectionResetVisit();else{visitTimes.clear();S.visitTime=''}go(wizardPath(5))}",
     ];
 
