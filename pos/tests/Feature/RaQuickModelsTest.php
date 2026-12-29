@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\RaBranch;
+use App\Models\RaShop;
+use App\Services\RaQuickModels;
+use App\Support\RaFrontendSites;
+use App\Support\StorefrontTenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+final class RaQuickModelsTest extends TestCase
+{
+    use RefreshDatabase, \Tests\Support\BindsSignedCollectionScope;
+
+    public function test_exact_unique_triples_only(): void
+    {
+        $valid = 'testweb.mobileboothsheffield.co.uk=27:31';
+        $this->assertSame(['testweb.mobileboothsheffield.co.uk'=>[27,31]],RaQuickModels::targets($valid));
+        foreach (['','*','other.example=27:31','testweb.mobileboothsheffield.co.uk:443=27:31','TESTWEB.other.example=27:31',
+            'testweb.mobileboothsheffield.co.uk=27','testweb.mobileboothsheffield.co.uk=0:93','testweb.mobileboothsheffield.co.uk=27:0',
+            'testweb.mobileboothsheffield.co.uk=27:31,'.$valid,$valid.',testweb.mobileboothsheffield.co.uk=28:93',
+            'testweb.phonelabsburnley.co.uk=27:31','testweb.phonelabs.co.uk=99:4','testweb.alias.co.uk=3:4'] as $bad) {
+            $this->assertSame([],RaQuickModels::targets($bad));
+        }
+    }
+
+    public function test_marks_require_workflow_eligibility_and_explicit_website_options(): void
+    {
+        $wallets = (object)['google_pay'=>1, 'apple_pay'=>0];
+        $all = ['card','klarna','apple_pay','google_pay','pay_at_store'];
+        $this->assertSame([], RaQuickModels::marks([], $wallets, true));
+        $this->assertSame(['visa','mastercard'], RaQuickModels::marks($all, null, false));
+        $this->assertSame(['visa','mastercard','klarna','google_pay'], RaQuickModels::marks($all,$wallets,true));
+        $this->assertSame([], RaQuickModels::marks(['apple_pay'],$wallets,true));
+        $this->assertSame(['apple_pay'], RaQuickModels::marks(['apple_pay'],(object)['apple_pay'=>1],false));
+    }
+
+    public function test_signed_page_scope(): void
+    {
+        Http::preventStrayRequests();
+        $host = 'testweb.phonelabs.co.uk';
+        $other = 'testweb.mobileboothsheffield.co.uk';
+        $main = 'phonelabs.co.uk';
+        $alias = 'testweb.alias.example';
+        $secret = 'fixture-only';
+        foreach (RaQuickModels::VERIFIED as [$id,$branchId]) {
+            RaShop::query()->forceCreate(['id'=>$id,'name'=>'Fixture '.$id,'slug'=>'fixture-'.$id,
+                'contact_email'=>'shop'.$id.'@example.test','status'=>'approved']);
+            $branch[$id] = RaBranch::query()->forceCreate(['id'=>$branchId,'ra_shop_id'=>$id,'name'=>'Main','is_active'=>true])->id;
+        }
+        $targets = [];
+        $sites = [$alias=>3,$main=>3];
+        foreach (RaQuickModels::VERIFIED as $name=>[$id,$bid]) {
+            $sites[$name]=$id;
+            $targets[]=$name.'='.$id.':'.$bid;
+        }
+        foreach ($sites as $name=>$id) {
+            DB::table('ra_frontend_sites')->insert(['host'=>$name,'slug'=>str_replace('.','-',$name),
+                'ra_shop_id'=>$id,'default_branch_id'=>in_array($id,[19,21],true)?null:$branch[$id],'secret'=>Crypt::encryptString($secret),
+                'status'=>'active','storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
+        }
+        config(['ra_quick_models.phonelabs'=>false,'ra_quick_models.targets'=>'', 'ra_postcode.collection_payment_shop'=>3,
+            'ra_postcode.collection_payment_host'=>$host,'ra_postcode.collection_rollout_pairs'=>$other.'=27,'.$alias.'=3']);
+        RaFrontendSites::forgetInstalled();
+        $get = function (string $name, bool $valid=true) use ($secret) {
+            StorefrontTenant::reset();
+            $this->flushHeaders();
+            $ts = (string)time();
+            $sig = hash_hmac('sha256', RaFrontendSites::signatureBase($ts,$name,'GET','/','203.0.113.9'),$secret);
+            return $this->withHeaders(['X-RA-Site'=>$name,'X-RA-Ts'=>$ts,'X-RA-Sig'=>$valid?$sig:'invalid',
+                'X-RA-Client-IP'=>'203.0.113.9'])->get('https://pos-origin.phonelabsburnley.co.uk/');
+        };
+        $get($host)->assertOk()->assertDontSee('raq-picker',false);
+        config(['ra_quick_models.phonelabs'=>true]);
+        $get($host)->assertOk()->assertSee('raq-picker',false)->assertDontSee('__RA_MARKS__',false);
+        foreach ([$other,$main,$alias] as $name) $get($name)->assertOk()->assertDontSee('raq-picker',false);
+        config(['ra_postcode.collection_rollout_pairs'=>'','ra_quick_models.full_name'=>true,
+            'ra_quick_models.targets'=>$other.'=27:'.$branch[3]]);
+        $get($other)->assertOk()->assertDontSee('raq-picker',false);
+        config(['ra_quick_models.targets'=>$other.'=28:'.$branch[27]]);
+        $get($other)->assertOk()->assertDontSee('raq-picker',false);
+        config(['ra_quick_models.targets'=>$other.'=27:'.$branch[27]]);
+        $get($other)->assertOk()->assertSee('raq-picker',false)->assertSee('Full name',false)
+            ->assertDontSee('First name *',false)->assertDontSee('function raCollectionPopup()',false);
+        $get($other,false)->assertDontSee('raq-picker',false);
+        $get($main)->assertOk()->assertDontSee('raq-picker',false);
+        config(['ra_quick_models.phonelabs'=>false,'ra_quick_models.targets'=>implode(',',$targets)]);
+        foreach (RaQuickModels::VERIFIED as $name=>[$id,$bid]) {
+            $get($name)->assertOk()->assertSee('raq-picker',false)->assertSee('Full name',false);
+        }
+        DB::table('ra_frontend_sites')->where('host',$other)->update(['default_branch_id'=>null]);
+        $get($other)->assertOk()->assertDontSee('raq-picker',false);
+        DB::table('ra_frontend_sites')->where('host',$other)->update(['default_branch_id'=>$branch[27]]);
+        RaBranch::query()->forceCreate(['id'=>2,'ra_shop_id'=>19,'name'=>'New first','is_active'=>true]);
+        $get('testweb.5gconnect.co.uk')->assertOk()->assertDontSee('raq-picker',false);
+        $get($host,false)->assertDontSee('raq-picker',false);
+        DB::table('ra_frontend_sites')->where('host',$host)->update(['preview_only'=>true]);
+        $get($host)->assertOk()->assertDontSee('raq-picker',false);
+        StorefrontTenant::use(27,$branch[27],$other);
+        $this->collectionScope($other);
+        config(['ra_storefront_themes.own_look_enabled'=>true,'ra_storefront_themes.spt_designs_enabled'=>true,
+            'ra_storefront_themes.layout_designs_enabled'=>true,'ra_accessories_theme.enabled'=>true]);
+        $native=0;
+        $legacy=[];
+        foreach (\App\Services\RaStorefrontThemes::all() as $theme) {
+            if ($theme['status']!=='ready') continue;
+            $html=\App\Services\RaStorefrontThemes::template($theme);
+            $got=RaQuickModels::page($html,27,'synthetic');
+            $this->assertStringContainsString('Full name',$got,$theme['slug']);
+            if ($theme['template']==='core:dedicated-shop') {
+                ++$native;
+                if ($dir = getenv('RA_QUICK_MODELS_FIXTURES')) {
+                    $fields=['profile'=>['name'=>'Fixture','mainBranchId'=>31,
+                        'branches'=>[['id'=>31,'name'=>'Fixture','address'=>'Sample Road']]],
+                        'headline'=>'Repairs','intro'=>'Choose a device','canQuote'=>true];
+                    $rendered=\App\Http\Controllers\RaDedicatedStorefrontController::fill($got,$fields,'synthetic','fixture-token');
+                    file_put_contents($dir.'/'.basename($theme['slug']).'.html',$rendered);
+                }
+                $this->assertStringContainsString('raq-picker',$got,$theme['slug']);
+                $this->assertStringNotContainsString('First name *',$got,$theme['slug']);
+                $this->assertStringNotContainsString('__RA_MARKS__',$got,$theme['slug']);
+            } else {
+                $legacy[]=$theme['slug'];
+                $this->assertSame($html,$got,$theme['slug']);
+            }
+        }
+        $this->assertSame(72,$native);
+        $this->assertEqualsCanonicalizing(['accessories','phonelabs-v3'],$legacy);
+        $this->collectionScope(null);
+        StorefrontTenant::reset();
+    }
+}
