@@ -29,7 +29,7 @@ function scenario(f={}) {
  compactPostcode:v=>String(v||'').trim().toUpperCase().replace(/\s/g,''),money:n=>'£'+Number(n).toFixed(2),
  esc:v=>String(v??'').replace(/</g,'&lt;'),toast:m=>calls.toasts.push(m),rerender:()=>calls.renders++,
  repairWayKey:()=>String(S.method),repairWayFee:()=>0,repairTotal:()=>80+(ctx.repairWayFee()||0)/100,
- validAddress:()=>['postcode','house','street','town'].every(k=>S.form[k]?.trim()),validateContact:()=>['first','last','email','phone'].every(k=>S.form[k]?.trim()),
+ validAddress:()=>['postcode','house','street','town'].every(k=>S.form[k]?.trim()),validateContact:()=>['fullName','email','phone'].every(k=>S.form[k]?.trim()),
  go:p=>{calls.routes.push(p);S.step=Number(p.split('/').at(-1))||S.step},wizardPath:step=>'#/repair/booking/'+step,
  action:(...a)=>calls.base.push(a),wizard:()=>'<shared wizard>',chooseMethod:v=>{S.method=v;S.wayQuote=null;S.branch=0;S.visitTime=''},
  nextStep:()=>{S.step++},prevStep:()=>{S.step--},quoteRepairWay:async()=>true,lookupPostcode:async()=>{},pickAddress:()=>{},
@@ -63,7 +63,7 @@ async function popup(q,pc){
 async function addressFlow(q,d,manual=false){
  const {ctx,S,calls}=q;await d.querySelector('[data-ra-continue]').fire('click');await new Promise(setImmediate);
  assert.equal(S.step,4);assert.equal(ctx.raCollectionQuoteReady(),true);assert.equal(calls.slots.length,0);
- assert.match(ctx.wizard(),/Collection address/);assert.doesNotMatch(ctx.wizard(),/data-field="first"/);
+ assert.match(ctx.wizard(),/Collection address/);assert.doesNotMatch(ctx.wizard(),/data-field="fullName"/);
  assert.ok(ctx.wizard().indexOf('Select your address')<ctx.wizard().indexOf('My address is not listed'));assert.doesNotMatch(ctx.wizard(),/data-field="house"/);ctx.action('ra-collection-address-next','',new El());assert.equal(S.step,4);assert.equal(calls.slots.length,0);
  if(manual){ctx.pickAddress('manual');assert.match(ctx.wizard(),/data-field="house"/);Object.assign(S.form,{house:'9',street:'Manual Road',town:'Burnley'})}
  else{assert.equal(S.addressLookup.rows.length,1,'cross-postcode row filtered');ctx.pickAddress('0');assert.equal(S.form.house,'');assert.equal(S.form.street,S.addressLookup.rows[0].line1);assert.doesNotMatch(ctx.wizard(),/data-field="house"/);assert.ok(ctx.wizard().includes(S.addressLookup.rows[0].label))}
@@ -72,8 +72,8 @@ async function addressFlow(q,d,manual=false){
  if(q.noSlots)return;
  S.dateIndex=1;assert.match(ctx.appointment(),/10:00 – 11:59/);assert.match(ctx.appointment(),/Early pickup/);assert.match(ctx.appointment(),/late-pickup" aria-pressed="false" disabled/);ctx.action('ra-collection-window','early-pickup',new El());assert.equal(S.collectionWindowVersion,'a'.repeat(64));assert.ok(ctx.raCollectionSlotReady());S.collectionWindowVersion='b'.repeat(64);assert.equal(ctx.raCollectionSlotReady(),false);S.collectionWindowVersion='a'.repeat(64);
  ctx.action('next','',new El());assert.equal(S.step,6);assert.ok(ctx.raCollectionAppointmentReady());
- assert.match(ctx.wizard(),/Your contact details/);assert.doesNotMatch(ctx.wizard(),/data-field="house"|data-field="last"/);
- Object.assign(S.form,{first:'Synthetic Tester',email:'synthetic@example.test',phone:'07700900012'});
+ assert.match(ctx.wizard(),/Your contact details/);assert.doesNotMatch(ctx.wizard(),/data-field="house"|data-field="first"|data-field="last"/);
+ Object.assign(S.form,{fullName:'Synthetic Tester',email:'synthetic@example.test',phone:'07700900012'});
  ctx.action('details-next','',new El());assert.equal(S.step,7);
 }
 (async()=>{

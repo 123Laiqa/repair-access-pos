@@ -126,6 +126,9 @@ final class RaCollectionRolloutTest extends TestCase
             if ($t['status']!=='ready') { $packaging++; continue; }
             $html=RaStorefrontThemes::template($t);
             $this->assertNotNull($html,$t['slug']);
+            $this->assertStringContainsString('Full name',$html,$t['slug']);
+            $this->assertStringNotContainsString('First name',$html,$t['slug']);
+            $this->assertStringNotContainsString('Last name',$html,$t['slug']);
             $got=RaLocalBookingPage::apply($html,301);
             if ($t['template']==='core:dedicated-shop') {
                 $native++;
@@ -134,6 +137,8 @@ final class RaCollectionRolloutTest extends TestCase
                 $this->assertStringNotContainsString('__RA_LOCAL_BOOKING__',$got,$t['slug']);
                 // Test every rendered text/skin/layout, without overriding the theme's only_shop access check.
                 $this->assertStringContainsString('function header()',$got,$t['slug']);
+                $this->assertStringContainsString('name:String(S.form.fullName',$got,$t['slug']);
+                $this->assertStringNotContainsString('S.form.last',$got,$t['slug']);
             } else {
                 $legacy[]=$t['slug'];
                 $this->assertSame($html,$got,$t['slug']);
