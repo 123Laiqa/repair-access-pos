@@ -57,7 +57,7 @@ return [
     // Tables that point at a cleared one and stay as they are, with why.
     'kept' => [
         'ra_trade_orders' => 'also belongs to the other shop', 'ra_trade_order_lines' => 'also belongs to the other shop', 'ra_trade_jobs' => 'also belongs to the other shop',
-        'ra_supplier_catalogue_items' => 'the supplier\'s own list', 'ra_marketing_contacts' => 'people, not orders', 'ra_sms_preferences' => 'the customer\'s own choice', 'ra_spt_sync_state' => 'the other system\'s record of the copy',
+        'ra_supplier_catalogue_items' => 'the supplier\'s own list', 'ra_marketing_contacts' => 'people, not orders', 'ra_sms_preferences' => 'the customer\'s own choice', 'ra_spt_part_views' => 'numbers of views on the other system\'s website, not orders', 'ra_spt_sync_state' => 'the other system\'s record of the copy',
         'ra_stripe_webhook_events' => 'the payment company\'s own log', 'ra_website_fulfilment' => 'a delivery setting', 'ra_customers' => 'customers are kept',
         'ra_expenses' => 'the shop\'s own expenses', 'ra_sms_credit_ledger' => 'text messages paid for',
         'ra_wholesale_buyer_reviews' => 'wholesale market, not this shop\'s stock', 'ra_wholesale_cart_items' => 'wholesale market', 'ra_wholesale_grn_links' => 'also belongs to the other shop', 'ra_wholesale_intake_drafts' => 'also belongs to the other shop',

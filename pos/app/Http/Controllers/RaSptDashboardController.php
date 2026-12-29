@@ -115,6 +115,16 @@ class RaSptDashboardController extends Controller
             $c['checked'], $c['to_spt'], $c['to_pos'], $c['prices_to_spt'], $c['prices_to_pos'], $c['failed'] ? ', '.$c['failed'].' to retry' : ''));
     }
 
+    /** How often each part was opened on SPT's own website. */
+    public function partViews(Request $r)
+    {
+        $this->guard($r);
+        abort_unless(\App\Services\Spt\RaSptPartViews::available(), 404);
+        $in = array_map(fn ($v) => is_string($v) ? mb_substr($v, 0, 100) : '', $r->only(['q', 'category', 'brand', 'from', 'to', 'sort', 'page']));
+        return view('ra.spt.part_views', ['menu' => $this->menu(), 'page' => 'part-views', 'configured' => true, 'in' => $in,
+            'v' => app(\App\Services\Spt\RaSptPartViews::class)->page((int) $r->user()->ra_shop_id, $in)]);
+    }
+
     /** Website designs: section switches and "Use this design" (one clear warning; the owner confirms). */
     public function website(Request $r)
     {
