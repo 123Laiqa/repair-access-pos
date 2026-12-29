@@ -749,9 +749,19 @@ shopdomainlook)
   "$PHP" "$ROOT/deploy/cpanel/shop-domain-look.php" "$L" "$CTL/shop-domain" 2>&1 | tail -90
   ;;
 
-shopmoveadd|shopmoveoff)
+shopmoveadd|shopmoveoff|shopmoveoffnow)
   # Owner asked 29 Dec 2026: one shop moves to another web address. off refuses until the new addresses open. Deletes nothing.
   "$PHP" "$ROOT/deploy/cpanel/shop-move.php" "$L" "$CTL/shop-move" "${ACTION#shopmove}" 2>&1 | tail -40
+  ;;
+
+oldposlook)
+  # Read-only: what sits at one address that is not ours.
+  "$PHP" "$ROOT/deploy/cpanel/old-pos-look.php" "$L" "$CTL/old-pos" 2>&1 | tail -90
+  ;;
+
+oldposbackup|oldposstate|oldposmove|oldposback)
+  # Owner's yes 29 Dec 2026: back up the older pages at one address, then move them aside for ours. Deletes nothing.
+  "$PHP" "$ROOT/deploy/cpanel/old-pos-swap.php" "$L" "$CTL/old-pos" "${ACTION#oldpos}" 2>&1 | tail -40
   ;;
 
 testwebcheck)
