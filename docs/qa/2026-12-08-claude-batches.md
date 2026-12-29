@@ -2227,7 +2227,7 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 
 ## 29 Dec 2026: typed chat booking built, released and taken off again
 
-- The typed chat could start a repair booking for about an hour on 29 December. The product owner had cancelled it before the release (jobs are for Eva's voice calls only; the typed chat stays for the Ollama model), and the message was read too late. All of it was reverted; do not build it again without a new yes. No booking, switch or price was changed by it.
+- The typed chat could start a repair booking for under half an hour on 29 December. The product owner had cancelled it before the release (jobs are for Eva's voice calls only; the typed chat stays for the Ollama model), and the message was read too late. All of it was reverted; do not build it again without a new yes. No booking, switch or price was changed by it.
 
 ## 29 Dec 2026: the shop's trade website says B2B; headings and policy links fixed
 
