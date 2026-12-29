@@ -3,7 +3,7 @@
 namespace App\Services\AgentChat;
 
 use App\Models\User;
-use App\Services\{RaMarketing, RaMenuPrefs, RaSearchIndex, RaSimplerOverview, RaStarterMenus, RaSupportAnswers, RaSupportChat};
+use App\Services\{RaMarketing, RaMenuPrefs, RaPosGuide, RaSearchIndex, RaSimplerOverview, RaStarterMenus, RaSupportAnswers, RaSupportChat};
 use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaVoice};
 use App\Services\Marketing\Screens\{Screens, StaffReminders};
 use App\Services\Staff\RaStaffRoles;
@@ -192,6 +192,8 @@ final class RaAgentChat
         if (preg_match('/ (classic|normal|old) view /', $low) && !$how) { self::setView($u, 'classic'); return ['Opening Classic view. You can come back with the switch at the top of any page.', null, route('ra.pos', [], false)]; }
         if (preg_match('/ ai view /', $low) && !$how) { self::setView($u, 'ai'); return ['You are in AI view. I will open here next time you sign in.', null, route('ra.agent', [], false)]; }
         if (preg_match('/ (all|every|show me|list|find any) (the |my |your |of the )*(pages?|buttons|menu) /', $low)) return ['Tap a page to open it.', self::pages($u)];
+        // "Take me to ...": by the page's own name, before anything that only looks for a word in the message.
+        if ($to = RaPosGuide::open($u, $body)) return [$to[0], null, $to[1]];
         if (preg_match('/ (my|our|the) usage | usage today | how (much|many) .*(have|did|has) (i|we|eva) used? | (minutes|messages) (are |do we have |do i have |have i got )?left /', $low)) return ['Here is what has been used.', ['type' => 'usage']];
         if ($u->ra_role === 'owner' && !$how && Screens::on((int) $u->ra_shop_id) && preg_match('/ stop remind(ing|ers?) | (don t|do not|never) remind (me|us)? /', $low)) {
             if (StaffReminders::rules((int) $u->ra_shop_id)->is_on) return ['Staff reminders are on. You can switch them off on this page.', null, route('ra.marketing.reminders', [], false)];

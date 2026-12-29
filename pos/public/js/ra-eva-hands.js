@@ -202,10 +202,13 @@ window.RaEvaHands = o => {
     return look({...extra, ...(s === 'refused' ? {problem: 'The POS did not accept it. See the message on the screen.'} : sent && wrote && wrote.every(Boolean) ? {saved: 'The POS has carried it out. Check messages and result, then say in one short sentence what happened.'} : {})});
   }
 
+  /* The page names most like the one she asked for. */
+  const nearest = x => { const w = v => norm(v).split(' ').map(t => t.replace(/s$/, '')), q = w(x || ''); return Object.keys(o.pages).map(k => { const n = w(k); return [k, 2 * n.filter(t => q.includes(t)).length / (n.length + q.length)]; }).filter(e => e[1] >= .4).sort((a, b) => b[1] - a[1]).slice(0, 4).map(e => e[0]); };
+
   /* ---- Her tools ---- */
   const tools = {
     async open_page(a) {
-      const n = Object.keys(o.pages).find(k => norm(k) === norm(a.page)), p = n && o.pages[n]; if (!p) return {error: 'There is no page with that name in the page list. Use an exact name, or say it is not switched on for them.'};
+      const n = Object.keys(o.pages).find(k => norm(k) === norm(a.page)), p = n && o.pages[n]; if (!p) return {error: 'There is no page with that name in the page list. Use an exact name, or say it is not switched on for them. Never open a different page instead without asking.', closest_names: nearest(a.page)};
       o.on.show(true); name = n; if (a.search) at = null; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); o.on.step('Open ' + n); return look({opened: n});
     },
     look: () => look(),

@@ -178,7 +178,7 @@ final class AgentPro
     {
         $shop = DB::table('ra_shops')->where('id', $u->ra_shop_id)->value('name');
         $on = array_filter(RaShopFeatures::states((int) $u->ra_shop_id), fn ($f) => $f['enabled']);
-        $pages = implode(', ', array_map(fn ($p) => $p[1], RaSupportAnswers::pages($u)));
+        $pages = implode(', ', array_unique(array_column(\App\Services\RaPosGuide::pages($u), 'label')));
         $notes = implode("\n", array_map(fn ($n) => '- '.self::hide($n['text']), array_slice($this->notes($u), 0, 20)));
         return "You are Repair Agent Pro, the personal assistant of the owner of \"$shop\", a UK phone repair shop using Repair Access POS. Help with the shop, their other businesses and daily life. "
             ."Write short, plain British English with no markdown. Today is ".now()->timezone('Europe/London')->format('l j F Y').".\n"
@@ -272,6 +272,7 @@ final class AgentPro
     {
         if (!preg_match('/ (turn|switch|put|enable|disable|pause|activate) /', $low) || preg_match('/ how (do|can|to) /', $low)) return null;
         $off = (bool) preg_match('/ (off|disable|pause) /', $low);
+        if ($r = \App\Services\RaPosGuide::setting($u, $low)) return [$r, null]; // "turn on collect and return" is a website setting, not a Plugins switch
         if (!$off && !preg_match('/ (on|enable|activate) /', $low)) return null;
         $best = null; $score = 0; $tie = false;
         foreach (RaShopFeatures::DEFINITIONS as $k => $f) {

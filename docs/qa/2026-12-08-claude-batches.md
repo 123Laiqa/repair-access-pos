@@ -2180,3 +2180,13 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 ## 29 Dec 2026: footer on the three marketplace previews (owner's yes 29 Dec)
 
 - `flow.js` on all three and one colour on the second. Old files copied first. Checked live at 1366 and 390 wide on four pages each: legal links beside the copyright line, page ends there, the phone buy bar does not cover them. Still hidden from search.
+
+## 29 Dec 2026: Eva opens the page that was asked for, and knows the settings and connections
+
+- **Was:** the typed chat matched single words against a short list, so "take me to the repair booking offers page" opened Repairs. **Now:** `RaPosGuide` finds a page by its own name in the full page list (`RaSearchIndex`), allows a small typing slip, and opens it. A page that is not open to the person is explained ("only for the shop owner", "not switched on"); nothing else is opened in its place.
+- `config/ra_pos_guide.php`: one plain line for each settings and connection page. The typed chat answers from it and Eva's calls get the same lines, only for pages that person can open. No shop records, keys or prices in it. Connections that are not ready are said to be coming soon.
+- Eva's voice: a name that is not in her list now gets the closest names back instead of a dead end.
+- For every POS; no switch and no migration. Payments, refunds, deletes and customer messages keep their tap.
+- Tests: `RaPosGuideTest` (4), chat and Eva tests. Browser: owner and cashier, desktop and phone. Not tried: a real voice call.
+- Trade website: a picture the host refused once is asked for again, up to three times.
+- Rollback: revert the pull request.

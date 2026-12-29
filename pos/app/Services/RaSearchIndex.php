@@ -522,6 +522,12 @@ final class RaSearchIndex
         return $out;
     }
 
+    /** Every page by name with who may open it, whether or not it is on: route => [name, roles]. */
+    public static function named(): array
+    {
+        return array_map(fn ($p) => [$p[0], $p[3]], self::PAGES);
+    }
+
     /** This person's shop has the page switched on and they may open it. */
     public static function may(string $name, $user, array $features): bool
     {

@@ -106,9 +106,9 @@ class RaSupportChatTest extends TestCase
     {
         config(['ra_support_chat.enabled' => true, 'ra_help_guides.enabled' => true, 'ra_pos_tools.stock_wizard' => true, 'ra_website_widget.labels_enabled' => true]);
         $this->assertStringContainsString('What do you need help with?', $this->answer($this->owner, 'hi'));
-        $this->assertStringContainsString('Repairs: /pos/repairs', $this->answer($this->owner, 'How do I book a repair?'));
+        $this->assertStringContainsString('Book Repair: /pos/repairs/fast/new', $this->answer($this->owner, 'How do I book a repair?'));
         $this->assertStringContainsString('Add stock: /pos/stock/add', $this->answer($this->owner, 'How do I add stock?'));
-        $this->assertStringContainsString('Labels: /pos/labels', $this->answer($this->owner, 'where can I print labels'));
+        $this->assertStringContainsString('labels: /pos/labels', $this->answer($this->owner, 'where can I print labels'));
         $this->assertStringNotContainsString('/pos/', $this->answer($this->owner, 'Why is the sky blue?'));
         $this->assertStringContainsString('A person will reply', $this->answer($this->owner, 'I want to speak to a person'));
         // Only approved guides are used, and a cashier isn't sent to pages for managers.
