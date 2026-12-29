@@ -141,13 +141,13 @@ class RaPhonePlacesController extends RaPhoneTradeController
 
     private function returnPage(int $shop, string $kind, array $d, ?array $check = null)
     {
-        return view('ra.phones.return_new', ['kind' => $kind, 'd' => $d, 'check' => $check, 'suppliers' => $kind === 'supplier' ? DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']) : collect()]);
+        return view('ra.phones.return_new', ['kind' => $kind, 'd' => $d, 'check' => $check, 'people' => $kind === 'supplier' ? collect() : DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']), 'suppliers' => $kind === 'supplier' ? DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->orderBy('name')->get(['id', 'name']) : collect()]);
     }
 
     private function returnInput(Request $r, string $kind): array
     {
         $d = $r->validate(['imeis' => 'required|string|max:20000'] + ($kind === 'customer'
-            ? ['place' => 'required|in:in_stock,qc', 'money' => 'required|in:'.implode(',', array_keys(PhoneReturns::MONEY)), 'category' => 'required|in:faulty,damaged,unwanted,wrong_item,other', 'reason' => 'required|string|min:5|max:300']
+            ? ['place' => 'required|in:in_stock,qc', 'money' => 'required|in:'.implode(',', array_keys(PhoneReturns::MONEY)), 'category' => 'required|in:faulty,damaged,unwanted,wrong_item,other', 'reason' => 'required|string|min:5|max:300', 'customer' => 'nullable|string|max:300']
             : ['supplier_id' => 'required|integer', 'each' => 'nullable|string|max:20', 'reference' => 'nullable|string|max:100', 'reason' => 'nullable|string|max:300', 'returned_on' => 'required|date_format:Y-m-d|before_or_equal:'.now('Europe/London')->format('Y-m-d').'|after:2010-01-01']),
             ['imeis.required' => 'Scan or type at least one IMEI.', 'reason.min' => 'Write a few words about why.', 'supplier_id.required' => 'Choose the supplier.']);
         return $d;
@@ -159,6 +159,13 @@ class RaPhonePlacesController extends RaPhoneTradeController
         $d = $this->returnInput($r, $kind);
         $s = PhoneStock::serials($d['imeis']);
         $check = $kind === 'customer' ? PhoneReturns::fromCustomer($shop, $this->ids($branches), $s) : PhoneReturns::forSupplier($shop, $this->ids($branches), (int) $d['supplier_id'], $s, T::pence($d['each'] ?? '', 'the credit', 'each'));
+        // Chosen a customer: anything sold to somebody else is pointed out, not returned.
+        if ($kind === 'customer' && trim((string) ($d['customer'] ?? '')) !== '') {
+            if (!preg_match('/#(\d+)$/', trim($d['customer']), $m)) T::no('Pick the customer from the list, or leave it empty.', 'customer');
+            [$mine, $not] = collect($check['rows'])->partition(fn ($u) => (int) $u->ra_customer_id === (int) $m[1]);
+            foreach ($not as $u) $check['bad'][$u->serial] = "It was sold to somebody else, on sale #$u->sale.";
+            $check['rows'] = $mine->values()->all(); $check['pence'] = $mine->sum(fn ($u) => (int) $u->line_pence);
+        }
         return $this->returnPage($shop, $kind, $d, $check);
     }
 
@@ -234,10 +241,11 @@ class RaPhonePlacesController extends RaPhoneTradeController
     public function activity(Request $r)
     {
         [$shop, $branches] = $this->who($r);
+        $show = $r->hasAny(['form', 'from', 'to', 'format']); // opened from the menu it asks what to show first
         $form = $r->validate(['form' => 'nullable|in:'.implode(',', array_keys(PhoneReports::FORMS)), 'format' => 'nullable|in:xlsx,csv'])['form'] ?? 'imeis';
         [$from, $to] = $form === 'days' && !$r->filled('from') && !$r->filled('to') ? [now('Europe/London')->startOfMonth()->format('Y-m-d'), now('Europe/London')->format('Y-m-d')] : $this->dates($r, 0);
-        $x = PhoneReports::activity($shop, $this->ids($branches), $form, $from, $to);
+        $x = $show ? PhoneReports::activity($shop, $this->ids($branches), $form, $from, $to) : ['heads' => [], 'rows' => collect(), 'sum' => [], 'note' => ''];
         if ($f = $r->query('format')) return PhoneSheet::download('activity-'.$form, $x['heads'], $x['rows'], $f);
-        return view('ra.phones.activity', $x + ['form' => $form, 'from' => $from, 'to' => $to]);
+        return view('ra.phones.activity', $x + ['chosen' => $show, 'form' => $form, 'from' => $from, 'to' => $to]);
     }
 }

@@ -14,6 +14,9 @@ final class PhoneReports
     public const LEVELS = ['make' => 'Make', 'model' => 'Model', 'capacity' => 'Capacity', 'grade' => 'Grade', 'colour' => 'Colour'];
     public const FORMS = ['imeis' => 'IMEIs sold', 'sales' => 'Sales', 'models' => 'Sold and bought by model', 'days' => 'Day by day', 'bought' => 'Phones bought', 'returns' => 'Returns', 'types' => 'By sale type', 'customers' => 'Best customers'];
 
+    public const ABOUT = ['imeis' => 'Every phone sold, with its price, cost and profit.', 'sales' => 'One line for each sale.', 'models' => 'How many of each model came in and went out.', 'days' => 'Sales and profit for each day.',
+        'bought' => 'Every phone that came in, with its supplier and cost.', 'returns' => 'Phones that customers brought back.', 'types' => 'Sales added up by sale type.', 'customers' => 'Who bought the most.'];
+
     // ---------------------------------------------------------------- stock list
 
     /** One row for each kind of phone in stock. $price: '' none, 'own' sale price, or a price list number. */

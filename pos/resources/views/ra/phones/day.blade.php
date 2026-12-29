@@ -1,0 +1,43 @@
+@extends('ra.layout')
+@section('title', 'End of day')
+@section('topbar', 'End of day')
+@section('content')
+@php $T = \App\Services\Phones\PhoneTrade::class; $H = \App\Services\RaStaffHours::class; $cash = \App\Services\Till\RaTillCare::CASH; $sum = fn ($i) => array_sum(array_column($rows, $i)); $time = fn ($v) => $v ? $H::local($v)->format('H:i') : ''; $edit = \Illuminate\Support\Facades\Route::has('ra.hours.shift.new') && in_array(auth()->user()->ra_role, ['owner', 'manager'], true); @endphp
+@include('ra.phones._nav')
+<style>
+.dy-head{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:16px}.dy-head h1{margin:0;flex:1 1 240px}.dy-head .field{margin:0}.dy-2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-bottom:16px}.dy-2>.card{margin:0}.dy-c{display:grid;grid-template-columns:1fr 1fr;gap:8px 28px}.dy-c label{display:grid;grid-template-columns:44px minmax(0,1fr) 80px;gap:10px;align-items:center;margin:0}.dy-c output{text-align:right;font-variant-numeric:tabular-nums}.dy-l{display:flex;justify-content:space-between;gap:12px;padding:8px 0}.dy-l b{font-size:18px}.dy-roll{display:none}
+@media(max-width:900px){.dy-2{grid-template-columns:1fr}}@media(max-width:420px){.dy-c{grid-template-columns:1fr}}
+@media print{.dy-head .field,.dy-head .btn,.dy-no{display:none!important}body.roll .dy-page{display:none!important}body.roll .dy-roll{display:block;width:72mm;font:12px/1.5 monospace;color:#000}.dy-roll div{display:flex;justify-content:space-between}}
+</style>
+<div class="dy-page">
+<form class="dy-head" method="get"><h1>End of day</h1>
+@if($branches->count() > 1)<div class="field"><label for="y-b">Branch</label><select id="y-b" name="branch" onchange="this.form.submit()">@foreach($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
+<div class="field"><label for="y-d">Day</label><input id="y-d" type="date" name="day" value="{{ $day }}" max="{{ $today }}" onchange="this.value&&this.form.submit()"></div>
+<button class="btn soft" type="button" onclick="print()">Print the day</button><button class="btn soft" type="button" onclick="document.body.classList.add('roll');print();document.body.classList.remove('roll')">Print on till roll</button></form>
+
+<div class="card"><h2>What the shop took</h2><div class="table-wrap"><table class="ph-list"><thead><tr><th></th><th class="ph-num">Sales</th><th class="ph-num">Account payments</th><th class="ph-num">Refunds</th><th class="ph-num">Paid out</th><th class="ph-num">Total</th></tr></thead><tbody>
+@foreach($rows as $n => $x)<tr><td>{{ $n }}</td>@foreach($x as $p)<td class="ph-num">{{ $T::money($p) }}</td>@endforeach<td class="ph-num">{{ $T::money($x[0] + $x[1] - $x[2] - $x[3]) }}</td></tr>@endforeach</tbody>
+<tfoot><tr><td>Total</td>@foreach([0, 1, 2, 3] as $i)<td class="ph-num">{{ $T::money($sum($i)) }}</td>@endforeach<td class="ph-num">{{ $T::money($sum(0) + $sum(1) - $sum(2) - $sum(3)) }}</td></tr></tfoot></table></div>
+<p class="tiny">{{ $sold->n }} {{ (int) $sold->n === 1 ? 'sale' : 'sales' }} worth {{ $T::money((int) $sold->p) }}. Anything not paid yet is on the customer's account.</p></div>
+
+@if($open && $can)<form method="post" action="{{ route('ra.phones.day.close') }}" id="y-f">@csrf<input type="hidden" name="till" value="{{ $open->id }}"><div class="dy-2">
+<section class="card"><h2>Count the drawer</h2><div class="dy-c"><div class="ph-stack">@foreach($cash as $p => $n)@if($p <= 200)<label><span>{{ $n }}</span><input type="number" min="0" max="100000" step="1" inputmode="numeric" name="counts[{{ $p }}]" data-p="{{ $p }}" value="{{ old('counts.'.$p) }}"><output>£0.00</output></label>@endif @endforeach</div>
+<div class="ph-stack">@foreach($cash as $p => $n)@if($p > 200)<label><span>{{ $n }}</span><input type="number" min="0" max="100000" step="1" inputmode="numeric" name="counts[{{ $p }}]" data-p="{{ $p }}" value="{{ old('counts.'.$p) }}"><output>£0.00</output></label>@endif @endforeach</div></div>
+<div class="field" style="margin-top:16px;max-width:220px"><label for="y-n">Total in the drawer</label><input id="y-n" name="counted" required inputmode="decimal" value="{{ old('counted') }}"></div></section>
+<section class="card"><h2>Cash up</h2><div class="pw"><div class="field" style="--w:12"><label for="y-e">Envelope</label><input id="y-e" name="envelope" inputmode="decimal" value="{{ old('envelope') }}"></div><div class="field" style="--w:12"><label for="y-l">Float left</label><input id="y-l" readonly tabindex="-1"></div></div>
+<div class="field" style="margin-top:14px"><label for="y-t">Note</label><input id="y-t" name="note" maxlength="600" value="{{ old('note') }}"></div>
+<div class="dy-l" style="margin-top:14px"><span>Should be in the drawer</span><span>{{ $T::money($expected) }}</span></div><div class="dy-l"><span>Difference</span><b id="y-x" data-e="{{ $expected }}"></b></div></section></div></form>
+@else<div class="card"><h2>Cash up</h2>@forelse($closed as $s)<div class="dy-l"><span>Till {{ $s->id }}, closed {{ $time($s->closed_at) }}. Counted {{ $T::money((int) $s->counted_pence) }}, should be {{ $T::money((int) $s->expected_pence) }}{{ $s->closing_notes ? '. '.$s->closing_notes : '' }}</span><a class="dy-no" href="{{ route('ra.financial.cash.report', $s->id) }}">Report</a></div>@empty<p class="muted" style="margin:0">{{ $day === $today ? 'No till is open.' : 'No till was closed on this day.' }}</p>@if($day === $today)<a class="btn soft dy-no" style="margin-top:12px" href="{{ route('ra.financial') }}">Open a till</a>@endif @endforelse</div>@endif
+
+@if($shifts !== null)<div class="card"><h2>Who worked</h2><div class="table-wrap"><table class="ph-list"><thead><tr><th>Name</th><th>Started</th><th>Finished</th><th>On the clock</th><th>Break</th><th class="ph-num">Hours</th>@if($edit)<th class="dy-no"></th>@endif</tr></thead><tbody>
+@forelse($shifts as $s)@php $all = intdiv((int) \Carbon\CarbonImmutable::parse($s->started_at, 'UTC')->diffInSeconds(\Carbon\CarbonImmutable::parse($s->ended_at ?? now(), 'UTC')), 60); @endphp<tr><td>{{ $s->person }}</td><td>{{ $time($s->started_at) }}</td><td>{{ $s->ended_at ? $time($s->ended_at) : 'Still working' }}</td><td>{{ $H::hm($all) }}</td><td>{{ $H::hm(max(0, $all - $s->minutes)) }}</td><td class="ph-num">{{ $H::hm($s->minutes) }}</td>@if($edit)<td class="dy-no"><a href="{{ route('ra.hours.shift', $s->id) }}">Change</a></td>@endif</tr>@empty<tr><td colspan="7" class="muted">Nobody clocked in.</td></tr>@endforelse</tbody></table></div>
+@if($edit)<div class="ph-row dy-no" style="margin-top:12px"><a class="btn soft" href="{{ route('ra.hours.shift.new') }}">Add somebody</a><a class="btn soft" href="{{ route('ra.staff') }}">New staff member</a></div>@endif</div>@endif
+@if($open && $can)<button class="btn dy-no" form="y-f" id="y-go">Save and close the till</button>@endif
+</div>
+<div class="dy-roll"><b>{{ $shopName }}</b><br>{{ $branch->name }}<br>{{ \Carbon\Carbon::parse($day)->format('D d M Y') }}<hr>@foreach($rows as $n => $x)<div><span>{{ $n }}</span><span>{{ $T::money($x[0] + $x[1] - $x[2] - $x[3]) }}</span></div>@endforeach<hr><div><span>Total</span><span>{{ $T::money($sum(0) + $sum(1) - $sum(2) - $sum(3)) }}</span></div><div><span>Sales</span><span>{{ $sold->n }}</span></div>@foreach($closed as $s)<hr><div><span>Till {{ $s->id }} counted</span><span>{{ $T::money((int) $s->counted_pence) }}</span></div><div><span>Difference</span><span>{{ $T::money((int) $s->variance_pence) }}</span></div>@endforeach</div>
+@if($open && $can)<script>(function(){var f=document.getElementById('y-f'),n=document.getElementById('y-n'),e=document.getElementById('y-e'),l=document.getElementById('y-l'),x=document.getElementById('y-x'),c=[].slice.call(f.querySelectorAll('[data-p]'));
+function m(p){return(p<0?'-':'')+'£'+(Math.abs(p)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})}function p(s){s=s.replace(/[£,\s]/g,'');return/^\d{1,7}(\.\d{1,2})?$/.test(s)?Math.round(Number(s)*100):null}
+function tot(){var t=0,any=false;c.forEach(function(i){var v=Number(i.dataset.p)*Math.max(0,Math.floor(Number(i.value)||0));if(i.value!=='')any=true;t+=v;i.nextElementSibling.textContent=m(v)});return any?t:null}
+function draw(){var a=p(n.value),b=p(e.value)||0;l.value=a===null?'':m(a-b);x.textContent=a===null?'':m(a-Number(x.dataset.e))}
+f.addEventListener('input',function(ev){if(ev.target.dataset.p){var t=tot();n.value=t===null?'':(t/100).toFixed(2)}draw()});f.addEventListener('submit',function(ev){if(!confirm('Close the till with '+m(p(n.value)||0)+' counted?')){ev.preventDefault();return}document.getElementById('y-go').disabled=true});tot();draw()})();</script>@endif
+@endsection
