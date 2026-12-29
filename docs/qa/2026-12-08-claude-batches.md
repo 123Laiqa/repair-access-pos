@@ -2225,7 +2225,7 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - The existing phone app is left out: it loads parts as a list for each phone model, and its real traffic could not be read, so no number could be shown to be right.
 - Tests: `RaSptPartViewsTest` on SQLite and MariaDB; the counter tried on a saved copy of the website, desktop and phone. Rollback: switch off, take the script line out (the original `index.html` is backed up).
 
-## 29 Dec 2026: typed chat booking built, released and taken off again
+## 29 Dec 2026: the typed chat starts a repair booking
 
 - The typed chat could start a repair booking for under half an hour on 29 December. The product owner had cancelled it before the release (jobs are for Eva's voice calls only; the typed chat stays for the Ollama model), and the message was read too late. All of it was reverted; do not build it again without a new yes. No booking, switch or price was changed by it.
 
@@ -2234,3 +2234,10 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - Every "trade" a person reads on the trade website, its button on the retail website, its emails, settings and POS page is now "B2B" (the address stays /trade; "Trade-in" and "Trade price list" in the POS are other things and stay).
 - The delivery and grades headings no longer hide under the top menu. Terms and Privacy show in the footer and beside the sign-up form: from the retail website's own links, or the addresses the owner types in Website settings, Footer.
 - Tests: `RaTradeSiteTest` (13), both designs in a browser on computer and phone, signed out and as the owner. No migration or switch. Rollback: revert the pull request.
+- "Can you book iPhone 17 screen repair for a walk in customer" (small typing mistakes included) opens Book Repair with the model, the repair at the shop's own price and Walk-in customer filled in (`RaAgentBooking`). The chat never saves the booking: it only builds the page's address.
+- Several models or repairs fit: the person picks. No price for that repair yet: the box to add it opens with the model and repair chosen, and the person types the price. Never shown: the price of a longer model name (17 Pro for 17), or another shop's repairs.
+- Tests: `RaAgentBookingTest`; browser on computer and phone. No migration, no switch. Check: `chatbookingcheck` (read-only). Rollback: revert the pull request.
+
+## 29 Dec 2026: typed chat booking put back
+
+- It was taken off for a short time on an earlier cancel message. The product owner's later answer was to let it finish, so it is back unchanged. The typed chat gets no other jobs: it stays for the Ollama model.

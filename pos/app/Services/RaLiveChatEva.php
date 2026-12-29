@@ -177,7 +177,7 @@ final class RaLiveChatEva
     }
 
     /** The website models named in the message, and the ones it could mean ("iphone 17"). @return array{0: list<array>, 1: list<array>} */
-    private static function models(string $text, array $items, array $asked): array
+    public static function models(string $text, array $items, array $asked): array
     {
         $brands = self::brands($text);
         $hits = $family = [];

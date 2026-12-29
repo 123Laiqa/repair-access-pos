@@ -19,6 +19,7 @@
     const repairTypes = @json($repairTypes);
     const technicians = @json($bookingTechnicians);
     const restoredServices = @json($restoredServices ?? []);
+    const prefill = @json($prefill ?? null);
     const initialErrors = @json($errors->messages());
     const initialMode = @json($bookingInitialMode);
     const initialTechnician = @json($bookingInitialTechnician);
@@ -748,7 +749,7 @@
         fillOptions($('add-type'), deviceTypes, 'Choose type');
         fillOptions($('add-repair-type'), repairTypes, 'Choose repair');
         const chosen = state.selected[0];
-        const hint = chosen ? {id:chosen.device_id, name:chosen.device_model, brand:chosen.device_brand} : state.matchedModel;
+        const hint = chosen ? {id:chosen.device_id, name:chosen.device_model, brand:chosen.device_brand} : state.matchedModel || (prefill?.model ? {id:prefill.model} : null);
         const match = hint ? deviceModels.find(item => hint.id ? Number(item.id) === Number(hint.id) : String(item.model).toLowerCase() === String(hint.name).toLowerCase() && String(item.brand).toLowerCase() === String(hint.brand).toLowerCase()) : null;
         if (match) {
             $('add-type').value = String(match.device_type_id);
@@ -757,9 +758,11 @@
             fillModels();
             $('add-model').value = String(match.id);
         } else fillBrands();
+        const typeKnown = match && prefill?.repair && Number(match.id) === Number(prefill.model);
+        if (typeKnown) $('add-repair-type').value = String(prefill.repair);
         $('add-price').value = '';
         $('add-repair-dialog').showModal();
-        (match ? $('add-repair-type') : $('add-type')).focus();
+        (typeKnown ? $('add-price') : match ? $('add-repair-type') : $('add-type')).focus();
     }
     function closeAdd() {
         if (state.savingRepair) return;
@@ -860,7 +863,10 @@
     showSearchPrompt();
     setStep(1, false);
     const find = @json($find ?? '');
-    if (find && !state.selected.length) { search.value = find; queueSearch(true); }
+    if (prefill?.walkIn) { setWalkIn(true); if (!sheet && state.selected.length && !find) goToStep(2); }
+    if (find && !Object.keys(initialErrors || {}).length) { search.value = find; queueSearch(true); }
+    // Asked for in the chat, but this shop has no price for it yet: the box to add it opens with the model and repair chosen.
+    if (prefill?.model && document.getElementById('open-add') && !Object.keys(initialErrors || {}).length && deviceModels.some(item => Number(item.id) === Number(prefill.model))) prepareAdd();
     if (Object.keys(initialErrors || {}).length) showErrors(initialErrors);
 })();
 </script>

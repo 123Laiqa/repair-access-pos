@@ -388,9 +388,19 @@ class RaFastRepairController extends Controller
             $price=is_scalar($line['repair_price']??null) ? mb_substr((string)$line['repair_price'],0,48) : number_format($service->price_pence/100,2,'.','');
             $restoredServices[]=array_merge((array)$service,['repair_price'=>$price]);
         }
+        // Filled in from the Repair Agent chat: this shop's own repairs at its own prices. Nothing is saved until the person books it.
+        $asked=is_string($request->query('add')) ? array_slice(array_filter(array_map('intval',explode(',',$request->query('add')))),0,20) : [];
+        if ($asked && !$oldLines) {
+            $rows=$this->labelModels($shop,DB::table('ra_repair_services')->where('ra_shop_id',$shop)->where('is_active',true)->whereIn('id',$asked)
+                ->orderBy('id')->get(['id','device_id','device_brand','device_model','repair_name','price_pence']));
+            foreach ($rows as $row) if ($row->device_identity===$rows->first()->device_identity) $restoredServices[]=(array)$row+['repair_price'=>number_format($row->price_pence/100,2,'.','')];
+        }
+        $kind=is_string($request->query('repair')) ? $request->query('repair') : '';
+        $prefill=['walkIn'=>!$oldLines && $request->boolean('walk_in'),'model'=>(int)$request->integer('model'),
+            'repair'=>$kind==='' ? null : $repairTypes->first(fn($t)=>\App\Services\RaLiveChatEva::kinds(\App\Services\RaLiveChatEva::norm($t->name),true)===[$kind])?->id];
         // Words to search for straight away: from the first page's box, or one of its quick buttons.
         $find=is_string($request->query('q')) ? mb_substr(trim($request->query('q')),0,120) : '';
-        return compact('restoredServices','receiptDefault','branches','technicians','modes','preferences','deviceTypes','deviceBrands','deviceModels','repairTypes','find')+['names'=>self::NAMES];
+        return compact('restoredServices','receiptDefault','branches','technicians','modes','preferences','deviceTypes','deviceBrands','deviceModels','repairTypes','find','prefill')+['names'=>self::NAMES];
     }
 
     public function quickCreate(Request $request)
