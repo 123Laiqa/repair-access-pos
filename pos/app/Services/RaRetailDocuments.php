@@ -292,12 +292,13 @@ class RaRetailDocuments
         return $missing;
     }
 
-    public function recordSale(int $shopId, int $saleId): void
+    public function recordSale(int $shopId, int $saleId, ?array $exchange = null): void
     {
         if ($this->read('ra_retail_sale_documents', 'ra_sale_id', $shopId, $saleId)) {
             return;
         }
         $snapshot = $this->saleData($shopId, $saleId, true);
+        if ($exchange !== null) $snapshot['payment']['exchange'] = $exchange;
         if ($snapshot['has_margin'] && ($missing = $this->missingInvoiceDetails($snapshot))) {
             throw ValidationException::withMessages([
                 'customer_id' => 'A margin sale needs '.implode(', ', $missing)

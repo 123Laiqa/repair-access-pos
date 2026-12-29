@@ -76,6 +76,7 @@ final class RaDedicatedStorefrontController extends Controller
             ?? file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
         abort_if($template === false, 503);
         $template = \App\Services\RaLocalBookingPage::apply($template, $shop);
+        $template = \App\Services\RaPilotExchange::page($template, $shop);
         $nonce = base64_encode(random_bytes(24));
         $html = self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token());
         $stripeScripts = '';
@@ -313,6 +314,12 @@ final class RaDedicatedStorefrontController extends Controller
             return response()->json(['status'=>$status, 'ref'=>$row->reference]);
         }
         try {
+            if (in_array($data['action'] ?? null,['exchange_pay','exchange_status'],true)) {
+                return response()->json(app(\App\Services\RaExchangeCheckout::class)->customer($data))->header('Cache-Control','private, no-store');
+            }
+            if (($data['type'] ?? null) === 'exchange') {
+                return response()->json(\App\Services\RaPilotExchange::submit($data))->header('Cache-Control', 'private, no-store');
+            }
             // Accessories theme trade-only mode: the website shows no retail prices, so it takes no retail orders either.
             if (($data['type'] ?? null) === 'buy') \App\Services\RaAccessoriesTheme::assertRetailOrdersOpen(StorefrontTenant::shop(), $request->getHost());
             $result = StorefrontRequests::submit($data);

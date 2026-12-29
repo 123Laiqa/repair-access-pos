@@ -77,10 +77,39 @@ class StorefrontInboxController extends Controller
         return view('ra.storefront-inbox',compact('rows','serialized','alertsReady','onlyUnread','unreadIds'));
     }
     public function update(Request $request,int $id) {
-        $action=$request->validate(['decision'=>['required',Rule::in(['cancelled','at_counter','retry_email','complete_collection'])]])['decision'];
+        $action=$request->validate(['decision'=>['required',Rule::in(['cancelled','at_counter','retry_email','complete_collection','confirm_inspection','settle_exchange','verify_exchange'])]])['decision'];
         $r=$this->scope($request)->where('id',$id)->first();abort_unless($r,404);
         if ($action==='complete_collection') return $this->collect($request,$id);
         abort_if($request->user()->ra_role==='cashier',403);
+        $exchangeActions = ['confirm_inspection','settle_exchange','verify_exchange'];
+        abort_if(in_array($action,$exchangeActions,true) && $r->kind !== 'exchange',422);
+        if ($r->kind === 'exchange') {
+            abort_unless(in_array($request->user()->ra_role,['owner','manager'],true) && (int)$r->ra_shop_id === 3,403);
+            abort_unless(in_array($action,[...$exchangeActions,'cancelled'],true),422);
+            if ($action === 'verify_exchange') {
+                app(\App\Services\RaExchangeCheckout::class)->reconcile((int)$r->ra_shop_id,$r->reference);
+                return back()->with('status','Exchange payment status checked. Review the current state before handover.');
+            }
+            // Never call Stripe under a transaction lock. Require a fresh check before handing over a paid order.
+            $rechecked = $action === 'settle_exchange' && $r->status === 'payment_verified';
+            if ($rechecked) app(\App\Services\RaExchangeCheckout::class)->reconcile((int)$r->ra_shop_id,$r->reference,true);
+            $sale = DB::transaction(function () use ($request,$id,$action,$rechecked,$r) {
+                $locked = $this->scope($request)->where('id',$id)->where('kind','exchange')->lockForUpdate()->first();
+                abort_unless($locked,404);
+                if ($action === 'settle_exchange' && $locked->status === 'payment_verified') {
+                    abort_unless($rechecked && $locked->details === $r->details,409);
+                }
+                if ($action === 'settle_exchange') return \App\Services\RaExchangePosting::post($request,$locked);
+                if ($action === 'confirm_inspection') {
+                    $input = $request->validate(['serial'=>'required|string|max:120','id_checked'=>'accepted']);
+                    \App\Services\RaPilotExchange::inspect($locked,$request->user()->id,$input['serial']);
+                } else {
+                    \App\Services\RaPilotExchange::cancel($locked,$request->user()->id);
+                }
+                return null;
+            },3);
+            return $sale ? redirect()->route('ra.sales.show',$sale) : back()->with('status','Exchange reviewed.');
+        }
         if($action==='retry_email') Store::email($r,true);
         else DB::transaction(function()use($request,$id,$action){
             $r=$this->scope($request)->where('id',$id)->lockForUpdate()->first();abort_unless($r,404);
