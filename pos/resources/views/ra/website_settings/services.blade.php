@@ -7,6 +7,7 @@
 @include('ra.website_settings._style')
 <form class="card" method="post" action="{{ route('ra.website.settings.services.save') }}">@csrf
 <h2>Service options</h2>
+<p class="muted">Your website shows customers the Repair options ticked here, with the charges below. Keep In store ticked if they can also bring the device to you.</p>
 <div class="table-wrap"><table><thead><tr><th>Service</th>@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<th>{{ $ml }}</th>@endforeach</tr></thead><tbody>
 @foreach(\App\Services\RaServiceQuote::WORKFLOWS as $w=>$wl)
 <tr><td>{{ $wl }}</td>@foreach(\App\Services\RaServiceQuote::METHODS as $m=>$ml)<td>

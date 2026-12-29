@@ -285,6 +285,29 @@ class RaWebsiteHomeTest extends TestCase
         $this->rejects(fn () => StorefrontRequests::repairQuote(['method' => 'store']), 'not available');
     }
 
+    /** Owner, 29 Dec 2026: the website shows whichever ways a shop switches on, with the shop's own charges. */
+    public function test_shop_website_reads_the_ways_and_charges_from_the_pos(): void
+    {
+        $page = file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
+        $older = file_get_contents(resource_path('storefront-themes/phonelabs-v3/1.0.0/index.html'));
+        foreach ([$page, $older] as $html) {
+            $this->assertStringContainsString("websiteFulfilment?.repair", $html);
+            $this->assertStringContainsString("action:'repair_quote'", $html);
+        }
+        foreach (['7.99:', '14.99', '24.99'] as $sample) $this->assertStringNotContainsString($sample, $page);
+        $this->assertStringNotContainsString("repairMethods.filter(m=>m[0]==='store')", $page);
+
+        // A shop that never saved this page starts with In store ticked, so its first save does not take store visits away.
+        $this->actingAs($this->owner);
+        $svc = app(\App\Services\RaServiceQuote::class);
+        $this->assertTrue($svc->methods($this->shop->id)['repair']['in_store']['enabled']);
+        $this->assertFalse($svc->methods($this->shop->id)['repair']['postal']['enabled']);
+        $svc->saveMethods($this->shop->id, ['repair' => ['collection' => ['enabled' => 1]]]);
+        $this->assertFalse($svc->methods($this->shop->id)['repair']['in_store']['enabled']);
+        $r = $this->profile()['websiteFulfilment']['repair'];
+        $this->assertSame([false, false, true, false], [$r['store']['enabled'], $r['postal']['enabled'], $r['collectReturn']['enabled'], $r['atHome']['enabled']]);
+    }
+
     // ------------------------------------------------------------ staging preview
 
     public function test_preview_requires_flag_and_valid_token_and_checks_origin(): void
