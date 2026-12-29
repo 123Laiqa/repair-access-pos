@@ -759,6 +759,11 @@ oldposlook)
   "$PHP" "$ROOT/deploy/cpanel/old-pos-look.php" "$L" "$CTL/old-pos" 2>&1 | tail -90
   ;;
 
+oldposbackup|oldposstate|oldposmove|oldposback)
+  # Owner's yes 29 Dec 2026: back up the older pages at one address, then move them aside for ours. Deletes nothing.
+  "$PHP" "$ROOT/deploy/cpanel/old-pos-swap.php" "$L" "$CTL/old-pos" "${ACTION#oldpos}" 2>&1 | tail -40
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
