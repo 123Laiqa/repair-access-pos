@@ -31,7 +31,7 @@ final class RaInlineRepairCheckoutContractTest extends TestCase
         $this->assertSame('https://testweb.example.test/shop-paid.php?ref=REP-ABCDE1234567&session_id={CHECKOUT_SESSION_ID}',$params['return_url']);
         $this->assertArrayNotHasKey('success_url',$params);
         $this->assertArrayNotHasKey('cancel_url',$params);
-        $this->assertSame('pmc_fixture',$params['payment_method_configuration']);
+        $this->assertArrayNotHasKey('payment_method_configuration',$params);
         $this->assertSame('3',$params['metadata']['ra_shop_id']);
     }
 

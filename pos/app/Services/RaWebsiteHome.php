@@ -275,7 +275,11 @@ final class RaWebsiteHome
 
         $out = ['store' => $base('in_store')];
         $paymentOptions=app(RaCollectionOnlinePay::class)->normalOptions($shop);
-        if ($paymentOptions!==null) $out['paymentOptions']=$paymentOptions;
+        if ($paymentOptions!==null) {
+            $out['paymentOptions']=$paymentOptions;
+            $out['retailPayment']=app(RaCollectionOnlinePay::class)->retailOptions($shop);
+            $out['inlineRepair']=app(RaInlineRepairCheckout::class)->canOffer($shop);
+        }
         $postal = $base('postal');
         $postal['standard'] = ['enabled' => $postal['enabled']] + $fee('postal') + ($postal['publicEta'] ?? null ? ['eta' => $postal['publicEta']] : []);
         $postal['instant'] = ['enabled' => false]; // no courier provider approved

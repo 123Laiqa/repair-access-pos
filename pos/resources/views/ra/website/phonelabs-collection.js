@@ -43,10 +43,11 @@ function raEligibleMethodList(value){
 // Null = legacy contract; explicit empty list = no available online method.
 function raCollectionPaymentMethods(){
  const f=repairFulfilmentFor('collect');
+ if(f?.inlineElements===true)return null;
  return f&&Object.prototype.hasOwnProperty.call(f,'paymentMethods')?raEligibleMethodList(f.paymentMethods):null;
 }
 function raNormalPaymentContract(){
- if(S.flow!=='repair'||!['store','postal'].includes(S.method)||typeof SHOP==='undefined')return null;
+ if(S.flow!=='repair'||!['store','postal','home'].includes(S.method)||typeof SHOP==='undefined')return null;
  const options=SHOP.repairWays?.paymentOptions;if(!options||!Object.prototype.hasOwnProperty.call(options,S.method))return null;
  const f=options[S.method];
  return {deferred:S.method==='store'?f?.payAtStore===true:f?.payLater===true,deferredChoice:S.method==='store'?'pay_at_store':'pay_later',online:f?.online===true,methods:raEligibleMethodList(f?.methods)};
@@ -58,7 +59,7 @@ function raCollectionPaymentReady(){
 }
 function raNormalPaymentReady(){
  const f=raNormalPaymentContract();if(!f)return true;
- return f.deferred&&S.repairPaymentChoice===f.deferredChoice||f.online&&S.repairPaymentChoice==='online'&&raCollectionTotalPence()>=30&&f.methods.includes(S.repairPaymentMethod);
+ return f.deferred&&S.repairPaymentChoice===f.deferredChoice||f.online&&S.repairPaymentChoice==='online'&&raCollectionTotalPence()>=30&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
 }
 function raNormalClearPayment(){S.repairPaymentChoice='';S.repairPaymentMethod='';S.terms=false}
 
@@ -279,18 +280,19 @@ function raOnlineMethodCards(methods){
 }
 function raNormalPaymentPanel(){
  const f=raNormalPaymentContract(),pence=raCollectionTotalPence(),online=f.online&&pence>=30&&f.methods.length>0;
- const deferredSelected=f.deferred&&S.repairPaymentChoice===f.deferredChoice,onlineSelected=online&&S.repairPaymentChoice==='online'&&f.methods.includes(S.repairPaymentMethod);
+ const deferredSelected=f.deferred&&S.repairPaymentChoice===f.deferredChoice,onlineSelected=online&&S.repairPaymentChoice==='online'&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
  const title=S.method==='store'?'Pay at Store':'Arrange payment with the shop',desc=S.method==='store'?'Pay when you visit the selected branch.':'The shop will confirm how to pay.';
  if(!f.deferred&&!online)return '<div class="card stack" role="alert"><h2>Payment unavailable</h2><p>Contact the shop or choose another repair method.</p></div>';
  return '<div class="card stack" style="gap:10px"><h2>Payment method</h2>'+
  (f.deferred?raPaymentChoice(title,desc,'store',deferredSelected,'ra-repair-deferred-payment',f.deferredChoice):'')+
- (online?raOnlineMethodCards(f.methods)+'<small>Choose a preferred method. Stripe confirms availability on secure checkout.</small>':'')+
+ (online?(SHOP.repairWays.inlineRepair?raOnlineChoice(S.repairPaymentChoice):raOnlineMethodCards(f.methods)+'<small>Choose a preferred method. Stripe confirms availability on secure checkout.</small>'):'')+
  (deferredSelected?'<div class="listline"><b>Pay today</b><b>£0.00</b></div><div class="listline"><span>Estimated balance</span><b>'+money(pence/100)+'</b></div>':onlineSelected?'<div class="listline"><b>Estimated payment total</b><b>'+money(pence/100)+'</b></div>':'')+'</div>';
 }
 function raCollectionPaymentPanel(){
  const total=raCollectionTotalPence();
  if(!raCollectionPaymentRequired())return '<div class="card stack"><h2>Payment</h2><p>Nothing is taken online. The shop will tell you how to pay.</p><div class="listline"><b>Pay today</b><b>£0.00</b></div><div class="listline"><span>Estimated total to pay the shop</span><b>'+money(total/100)+'</b></div></div>';
  if(!raCollectionOnlineAvailable()||total<30)return '<div class="card stack" role="alert"><h2>Online payment setup is not ready</h2><p>Collection requires payment. Choose another repair method or contact the shop.</p><div class="listline"><span>10% deposit when available</span><b>'+money(raCollectionDue('deposit',total)/100)+'</b></div><div class="listline"><span>Full payment when available</span><b>'+money(total/100)+'</b></div></div>';
+ if(repairFulfilmentFor('collect')?.inlineElements===true)return raAmountTabs(total);
  const deposit=raCollectionDue('deposit',total),selected=S.collectionPaymentChoice,due=raCollectionDue(selected,total),methods=raCollectionPaymentMethods();
  return '<div class="card stack" style="gap:10px"><h2>Payment amount</h2>'+
   (deposit>=30?raPaymentChoice('10% deposit','Remaining balance '+money((total-deposit)/100)+' later.','card',selected==='deposit','ra-collection-payment','deposit',money(deposit/100)):'')+
@@ -321,6 +323,7 @@ flowSummary=function(){
 };
 action=function(a,v,el){
  if(S.flow==='repair'&&S.step===7){
+  if(a==='ra-online'&&raNormalPaymentContract()?.online){S.repairPaymentChoice='online';S.repairPaymentMethod='card';S.terms=false;return rerender()}
   if(a==='ra-repair-payment-method'){
    const methods=raCurrentRepairPaymentMethods();if(!methods?.includes(v)||(!raCollectionActive()&&(!raNormalPaymentContract()?.online||raCollectionTotalPence()<30)))return;
    if(raCollectionActive()&&!raCollectionOnlineAvailable())return;

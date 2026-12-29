@@ -1,5 +1,6 @@
 // No provider network or actual card input: run `node qa/collection-v2/inline-elements-contract.cjs`.
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+global.action=()=>{};global.payForOrder=()=>{};global.SHOP={repairWays:{inlineRepair:true}};global.raCollectionTotalPence=()=>11000;
 vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../pos/resources/views/ra/website/collection-inline-elements.js'),'utf8'));
 
 const assert=require('node:assert/strict');
@@ -18,7 +19,7 @@ global.document={body:new El('body'),querySelector(k){return k==='#ra-inline-pay
 global.MutationObserver=class{observe(){} disconnect(){}};
 global.location={assign(url){redirected=url}};
 let session={currency:'gbp',total:{total:{minorUnitsAmount:1100,amount:'£11.00'}},canConfirm:true};
-const payment={mount(){mounted++},destroy(){}},express={mount(){mounted++},destroy(){},on(e,f){this[e]=f}};
+const payment={on(){},mount(){mounted++},destroy(){}},express={mount(){mounted++},destroy(){},on(e,f){this[e]=f}};
 const actions={getSession(){return session},async confirm(){paid++;return {type:'success'}}};
 const checkout={async loadActions(){return {type:'success',actions}},on(){},createPaymentElement(o){lastOptions=o;return payment},
 createExpressCheckoutElement(o){expressOptions=o;return express}};
@@ -26,11 +27,11 @@ global.window={Stripe(key){assert.equal(key,'pk_test_fixture');return{initChecko
 global.S={collectionPaymentChoice:'deposit'};
 global.raCollectionActive=()=>true;global.repairFulfilmentFor=()=>({inlineElements:true});global.raCollectionDue=()=>1100;
 (async()=>{
- assert.equal(raInlineElementsRequested(),true);
- await raInlineElementsMount({publishableKey:'pk_test_fixture',clientSecret:'cs_test_fixture_secret_fixture',sessionId:'cs_test_fixture',ref:'REP-ABCDE1234567',duePence:1100,wallets:{applePay:true,googlePay:false}});
- assert.equal(mounted,2);assert.equal(paid,0);assert.equal(lastOptions.layout.type,'accordion');assert.deepEqual(lastOptions.paymentMethodOrder,['card','klarna']);
- assert.equal(lastOptions.wallets.link,'never');assert.equal(expressOptions.paymentMethods.applePay,'always');assert.equal(expressOptions.paymentMethods.googlePay,'never');
- assert.equal(expressOptions.paymentMethods.link,'never');assert.equal(panel.children[2].textContent,'Pay today: £11.00');
+ assert.equal(raUsesElements('repair'),true);
+ await raInlineElementsMount({publishableKey:'pk_test_fixture',clientSecret:'cs_test_fixture_secret_fixture',sessionId:'cs_test_fixture',ref:'REP-ABCDE1234567',duePence:1100,wallets:{applePay:true,googlePay:false}},'repair',11000);
+ assert.equal(mounted,1);assert.equal(paid,0);assert.equal(lastOptions.layout.type,'accordion');assert.deepEqual(lastOptions.paymentMethodOrder,['card','apple_pay','google_pay','klarna']);
+ assert.equal(lastOptions.wallets.link,'never');assert.equal(lastOptions.wallets.applePay,'auto');assert.equal(lastOptions.wallets.googlePay,'never');
+ assert.equal(lastOptions.layout.defaultCollapsed,true);assert.equal(panel.children[2].textContent,'Pay today: £11.00');
  const btn=panel.children.find(e=>e.textContent==='Pay securely');
  session.total.total.minorUnitsAmount=100;
  await btn.events.click();await Promise.resolve();assert.equal(paid,0);

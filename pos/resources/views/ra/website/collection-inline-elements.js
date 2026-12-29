@@ -1,33 +1,60 @@
 /* Staging-only Stripe Elements: provider iframe, no raw card fields, no client secret storage.
    Loaded into the approved native collection runtime only. */
-function raInlineElementsRequested(){
- return raCollectionActive()&&repairFulfilmentFor('collect')?.inlineElements===true&&typeof window.Stripe==='function';
+function raUsesElements(type){
+ return type==='buy'?SHOP.repairWays?.retailPayment?.online===true:SHOP.repairWays?.inlineRepair===true;
 }
-
-async function raInlineElementsMount(p){
+function raAmountTabs(total){
+ const deposit=raCollectionDue('deposit',total);
+ const tab=(id,title,pence)=>'<button type="button" class="btn '+(S.collectionPaymentChoice===id?'':'outline')+'" aria-pressed="'+(S.collectionPaymentChoice===id)+'" data-action="ra-collection-payment" data-value="'+id+'" '+(pence<30?'disabled':'')+'>'+title+' · '+money(pence/100)+'</button>';
+ const due=raCollectionDue(S.collectionPaymentChoice,total);
+ return '<div class="card stack"><h2>Payment amount</h2><div role="group" aria-label="Payment amount" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+tab('deposit','10% deposit',deposit)+tab('full','Pay in full',total)+'</div>'+
+ (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+'</div>';
+}
+function raOnlineChoice(selected){
+ return raPaymentChoice('Pay online','Card or other available methods through Stripe','card',selected==='online','ra-online','online');
+}
+function raRetailReady(){
+ const f=SHOP.repairWays?.retailPayment;
+ return !!f&&(S.retailPayment==='online'&&f.online&&Math.round(cartTotal()*100)>=30||S.retailPayment==='pay_at_store'&&f.payAtStore&&S.fulfilment==='Click & collect');
+}
+payForOrder=function(){
+ const f=SHOP.repairWays?.retailPayment;
+ const store=f?.payAtStore&&S.fulfilment==='Click & collect', online=f?.online&&Math.round(cartTotal()*100)>=30;
+ return '<div class="card stack"><h2>Payment method</h2>'+
+ (store?raPaymentChoice('Pay at Store','Pay when you collect your order.','store',S.retailPayment==='pay_at_store','ra-retail-store','pay_at_store'):'')+
+ (online?raOnlineChoice(S.retailPayment):'')+(!store&&!online?'<p role="alert">No payment method available. Please contact the shop.</p>':'')+'</div>';
+};
+const raPaymentAction=action;
+action=function(a,v,el){
+ if((a==='ra-retail-store'||a==='ra-online')&&S.flow!=='repair'){
+  S.retailPayment=a==='ra-online'?'online':'pay_at_store';S.terms=false;return rerender();
+ }
+ return raPaymentAction(a,v,el);
+};
+async function raInlineElementsMount(p,type,total){
+ const retail=type==='buy',expected=retail?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
  if(!p||!/^pk_test_[A-Za-z0-9_]+$/.test(p.publishableKey)||!/^cs_test_[A-Za-z0-9]+$/.test(p.sessionId)||
-   typeof p.clientSecret!=='string'||!p.clientSecret.startsWith(p.sessionId+'_secret_')||!/^REP-[A-F0-9]{12}$/.test(p.ref)||
-   !Number.isSafeInteger(p.duePence)||p.duePence!==raCollectionDue(S.collectionPaymentChoice)||!raInlineElementsRequested())
+   typeof p.clientSecret!=='string'||!p.clientSecret.startsWith(p.sessionId+'_secret_')||!(retail?/^ORD-[A-F0-9]{12}$/:/^REP-[A-F0-9]{12}$/).test(p.ref)||
+   !Number.isSafeInteger(p.duePence)||p.duePence!==expected||!raUsesElements(type)||Number(total)!==(retail?expected:raCollectionTotalPence()))
   throw Error('Secure card details could not be opened. Retry with exactly the same details.');
- const submit=document.querySelector('[data-action="submitrepair"]');
+ const submit=document.querySelector(retail?'[data-action="submitbuy"]':'[data-action="submitrepair"]');
  if(!submit||!submit.parentNode)throw Error('Secure payment is unavailable here. Retry with the same details.');
  if(document.querySelector('#ra-inline-payment'))return;
  const panel=document.createElement('section');panel.id='ra-inline-payment';panel.className='card stack';
  panel.setAttribute('aria-label','Secure Stripe payment');
  const title=document.createElement('h2');title.textContent='Choose your payment method';
- const note=document.createElement('p');note.textContent='Enter card details securely below or use an available payment method. Your collection request is not confirmed yet.';
+ const note=document.createElement('p');note.textContent='Enter card details securely below or use an available payment method. Your payment is not confirmed yet.';
  const amount=document.createElement('b');amount.textContent='Checking payment amount…';
  const payment=document.createElement('div');payment.id='ra-stripe-payment-element';
- const express=document.createElement('div');express.id='ra-stripe-express-element';express.hidden=true;
  const status=document.createElement('p');status.setAttribute('role','alert');status.textContent='';
  const button=document.createElement('button');button.type='button';button.className='btn full';button.disabled=true;button.textContent='Pay securely';
  const retry=document.createElement('button');retry.type='button';retry.className='btn outline full';retry.hidden=true;retry.textContent='Retry secure payment';
- panel.append(title,note,amount,payment,express,button,status,retry);
+ panel.append(title,note,amount,payment,button,status,retry);
  submit.parentNode.insertBefore(panel,submit);submit.hidden=true;
- let paymentElement=null,expressElement=null,confirming=false,observer=null;
+ let paymentElement=null,confirming=false,observer=null;
  const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);
  function retrySame(){
-  observer?.disconnect();try{paymentElement?.destroy();expressElement?.destroy()}catch{}
+  observer?.disconnect();try{paymentElement?.destroy();}catch{}
   panel.remove();submit.hidden=false;submit.disabled=false; // same idempotency key on next click
  }
  retry.addEventListener('click',retrySame);
@@ -50,40 +77,31 @@ async function raInlineElementsMount(p){
   if(!valid(actions.getSession()))throw Error();
   checkout.on('change',valid);
   paymentElement=checkout.createPaymentElement({
-   layout:{type:'accordion',defaultCollapsed:false,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
-   paymentMethodOrder:['card','klarna'],
-   wallets:{applePay:'never',googlePay:'never',link:'never'}
+   layout:{type:'accordion',defaultCollapsed:true,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
+   paymentMethodOrder:['card','apple_pay','google_pay','klarna'],
+   wallets:{applePay:p.wallets?.applePay===true?'auto':'never',googlePay:p.wallets?.googlePay===true?'auto':'never',link:'never'}
   });
+  paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});
   paymentElement.mount(payment);
-  async function confirm(event){
+  async function confirm(){
    if(confirming||!valid(actions.getSession()))return;
-   if(!event&&!actions.getSession().canConfirm)return;
+   if(!actions.getSession().canConfirm)return;
    confirming=true;button.disabled=true;status.textContent='Confirming securely with Stripe…';
    try{
-    const result=await actions.confirm(event?{expressCheckoutConfirmEvent:event}:{});
+    const result=await actions.confirm();
     if(result?.type==='success'){location.assign(back);return;}
     // Stripe may handle a redirect or error. Never confirm a booking locally.
     status.textContent='Payment has not been confirmed. Check your details and try again.';
    }catch{status.textContent='Payment status is not confirmed. Retry this same payment, or contact the shop.';}
    finally{confirming=false;valid(actions.getSession());}
   }
-  button.addEventListener('click',()=>void confirm(null));
-  if(p.wallets?.applePay===true||p.wallets?.googlePay===true){
-   express.hidden=false;
-   expressElement=checkout.createExpressCheckoutElement({
-    paymentMethods:{applePay:p.wallets.applePay===true?'always':'never',googlePay:p.wallets.googlePay===true?'always':'never',
-     link:'never',klarna:'never',paypal:'never',amazonPay:'never'},
-    paymentMethodOrder:['applePay','googlePay'],layout:{maxColumns:1,overflow:'never'}
-   });
-   expressElement.on('confirm',event=>void confirm(event));
-   expressElement.mount(express);
-  }
+  button.addEventListener('click',()=>void confirm());
   // Re-render/edit/back must tear down the old iframe, never make a new provider session for the same request.
-  observer=new MutationObserver(()=>{if(!panel.isConnected){observer.disconnect();try{paymentElement?.destroy();expressElement?.destroy()}catch{}}});
+  observer=new MutationObserver(()=>{if(!panel.isConnected){observer.disconnect();try{paymentElement?.destroy();}catch{}}});
   observer.observe(document.body,{childList:true,subtree:true});
   panel.scrollIntoView({behavior:'smooth',block:'nearest'});
  }catch{
-  try{paymentElement?.destroy();expressElement?.destroy()}catch{}
+  try{paymentElement?.destroy();}catch{}
   button.disabled=true;retry.hidden=false;
   status.textContent='The secure payment form could not load. No payment is confirmed. Retry the same payment; do not make a new booking.';
  }

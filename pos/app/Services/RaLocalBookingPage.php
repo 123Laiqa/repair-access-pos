@@ -61,17 +61,36 @@ final class RaLocalBookingPage
             $overlay = file_get_contents(resource_path('views/ra/website/phonelabs-collection.js'));
             if ($overlay === false || $overlay === '') return $html;
             $script .= "\n".$overlay;
-            if (app(RaInlineRepairCheckout::class)->canOffer($shop)) {
-                $inline = file_get_contents(resource_path('views/ra/website/collection-inline-elements.js'));
-                $submit = 'const r=await submitShopRequest({...d,key});';
-                $redirect = 'if(requiresHostedRepairPayment){if(r.paid===true';
-                if (is_string($inline) && $inline!=='' && substr_count($pilot,$submit)===1 && substr_count($pilot,$redirect)===1) {
-                    // The browser's SDK preference is not part of the request-key fingerprint;
-                    // the provider checkout style is pinned at the existing server hold.
-                    $pilot = str_replace($submit,'const r=await submitShopRequest({...d,key,...(requiresCollectionPayment&&raInlineElementsRequested()?{inline_elements:true}:{})});',$pilot);
-                    $pilot = str_replace($redirect,'if(requiresHostedRepairPayment){if(requiresCollectionPayment&&r.payElements){await raInlineElementsMount(r.payElements);return;}if(r.paid===true',$pilot);
-                    $script .= "\n".$inline;
-                }
+            if ($shop===(int)config('ra_postcode.collection_payment_shop') && \App\Support\StorefrontTenant::domain()==='testweb.phonelabs.co.uk') {
+                $pilot=str_replace([
+                    '<div class="formgrid twocol">'."\${field('First name *','first','First name')}\${field('Last name *','last','Last name')}</div>",
+                    'S.form.first?.trim()&&S.form.last?.trim()',
+                    "[S.form.first,S.form.last].filter(Boolean).join(' ')",
+                    "raCollectionActive()?String(S.form.first||'').trim():[S.form.first,S.form.last].map(v=>v.trim()).join(' ')",
+                ],[
+                    "\${field('Full name *','first','Full name')}",
+                    'S.form.first?.trim()',
+                    "String(S.form.first||'').trim()",
+                    "String(S.form.first||'').trim()",
+                ],$pilot);
+            }
+            if (RaCollectionOnlinePay::normalEnabled($shop)) {
+                $inline=file_get_contents(resource_path('views/ra/website/collection-inline-elements.js'));
+                if (!$inline) return $html;
+                $script.="\n".$inline;
+                $pilot=str_replace([
+                    'const requiresHostedRepairPayment=',
+                    'const r=await submitShopRequest({...d,key});',
+                    'if(requiresHostedRepairPayment){if(r.paid===true&&/^REP-',
+                    "if(S.pay!=='store' && !(a==='submitrepair'",
+                    "S.fulfilment==='Home delivery'?'Request delivery':'Confirm collection'",
+                ],[
+                    "if(type==='buy'){if(!raRetailReady())return toast('Choose an available payment method.');d.retail_payment=S.retailPayment;}\n  const requiresHostedRepairPayment=d.retail_payment==='online'||",
+                    "if(requiresHostedRepairPayment&&raUsesElements(type)&&typeof window.Stripe!=='function')throw Error('Stripe could not load. Please refresh and try again.');\n  const r=await submitShopRequest({...d,key,...(requiresHostedRepairPayment&&raUsesElements(type)?{inline_elements:true}:{})});",
+                    'if(requiresHostedRepairPayment){if(r.payElements){await raInlineElementsMount(r.payElements,type,r.total);return;}if(r.paid===true&&/^(?:REP|ORD)-',
+                    "if(!raRetailReady()&&!raNormalPaymentContract()&&S.pay!=='store' && !(a==='submitrepair'",
+                    "S.retailPayment==='pay_at_store'?'Confirm collection':'Continue to secure payment'",
+                ],$pilot);
             }
             $new = $pilot;
         }

@@ -103,7 +103,7 @@ async function addressFlow(q,d,manual=false){
  const p=scenario();p.ctx.action('method','postal',new El());assert.equal(p.doc.dialog,undefined);assert.equal(p.calls.base.length,1);
  assert.equal(p.ctx.wizard(),'<shared wizard>');p.ctx.action('method','store',new El());assert.equal(p.calls.base.length,2);
  assert.match(raw,/d\.collection_payment=S\.collectionPaymentChoice/);assert.match(raw,/d\.collection_window_version=raCollectionWindowVersion\(\)/);
- const paymentGuard=raw.indexOf('if(requiresCollectionPayment){if(r.paid===true');assert.ok(paymentGuard>0&&paymentGuard<raw.indexOf('S.records.push(r);S.flow=type;'));
+ const paymentGuard=raw.indexOf('if(requiresHostedRepairPayment){if(r.payElements)');assert.ok(paymentGuard>0&&paymentGuard<raw.indexOf('S.records.push(r);S.flow=type;'));
  assert.match(raw,/pay\.hostname!=='checkout\.stripe\.com'/);assert.match(raw,/shop-paid\.php\?ref=/);
  console.log('PASS shared store/postal delegation and exact injection payment redirect guard before receipt');
  const low=scenario();low.ctx.action('method','collect',new El());low.ctx.repairTotal=()=>2.9;low.S.collectionPaymentChoice='deposit';assert.equal(low.ctx.raCollectionDue('deposit'),29);assert.equal(low.ctx.raCollectionPaymentReady(),false);assert.doesNotMatch(low.ctx.raCollectionPaymentPanel(),/10% deposit/);

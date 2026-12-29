@@ -80,7 +80,8 @@ final class StorefrontRequests
         // Shops on the local postcode service ask for a collection time, from the branch's own free times.
         $collectTime = $repairMode==='collect' && RaLocalPostcodeLookup::enabledFor(self::shop());
         $collectionPayment = $repairMode === 'collect' && RaCollectionOnlinePay::required(self::shop());
-        $normalRepair = ($input['type']??null)==='repair' && in_array($input['method']??null,['store','postal'],true);
+        $retailPilot=($input['type']??null)==='buy' && RaCollectionOnlinePay::normalEnabled(self::shop());
+        $normalRepair = ($input['type']??null)==='repair' && in_array($input['method']??null,['store','postal','home'],true);
         $normalPaymentEnabled = $normalRepair && RaCollectionOnlinePay::normalEnabled(self::shop());
         $versionedWindows = $collectionPayment && RaCollectionWindows::enabled(self::shop());
         $listed = $collectionPayment && (($input['address']['listed']??null)===true);
@@ -98,6 +99,7 @@ final class StorefrontRequests
             'model'=>'required_unless:type,buy|string|max:32','service'=>'required_if:type,repair|string|max:160',
             'addons'=>'sometimes|prohibited_unless:type,repair|array|max:2',
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
+            'retail_payment'=>$retailPilot?['sometimes','required',Rule::in(['online','pay_at_store'])]:'prohibited',
             'repair_payment' => $normalRepair ? ['sometimes','required',Rule::in(['online','pay_at_store','pay_later'])] : 'prohibited',
             'repair_payment_method' => ($normalRepair || $collectionPayment) ? ['sometimes','required',Rule::in(['card','klarna','apple_pay','google_pay'])] : 'prohibited',
             'collection_payment' => $collectionPayment ? ['required', Rule::in(['deposit','full'])] : 'prohibited',
@@ -141,8 +143,8 @@ final class StorefrontRequests
         $d['email']=strtolower(trim($d['email']));
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
         $normalOnline=$normalPaymentEnabled && ($d['repair_payment']??null)==='online';
-        $paymentHold=$collectionPayment || $normalOnline;
-        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment,$versionedWindows,$normalPaymentEnabled,$normalOnline,$paymentHold) {
+        $paymentHold=$collectionPayment || $normalOnline || ($retailPilot && ($d['retail_payment']??'')==='online');
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment,$versionedWindows,$normalPaymentEnabled,$normalOnline,$paymentHold,$retailPilot) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
@@ -151,6 +153,12 @@ final class StorefrontRequests
             $r=self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->lockForUpdate()->first();
             if (!$r || (int)$r->ra_branch_id !== $branch || !hash_equals($r->fingerprint,$fingerprint)) self::reject('Start a new request for these changed details.');
             if (!$new) return $r;
+            if ($retailPilot) {
+                $choice=$d['retail_payment']??null;
+                $options=app(RaCollectionOnlinePay::class)->retailOptions($shop);
+                if (!(($choice==='pay_at_store' && !$delivery && $d['method']==='store' && $options['payAtStore'])
+                    || ($choice==='online' && $options['online']))) self::reject('Choose an available payment method for this basket.');
+            }
             if ($d['type']==='repair' && $d['method']==='store' && RaWebsiteHome::repairModesEnabled()) {
                 $methods=DB::table('ra_workflow_service_methods')->where('ra_shop_id',$shop)->where('workflow','repair');
                 // No legacy configuration keeps existing store visits. Once configured, an explicit
@@ -376,6 +384,17 @@ final class StorefrontRequests
                 $total=\App\Services\RaAccessoriesTheme::applyPromoToOrder($shop,(string)$d['promo_code'],$details,$postageId,$total);
             }
             if ($d['type']==='buy' && $total===0) self::reject('This basket has no payable total. Please contact the shop about collecting these items.');
+            if ($retailPilot || $normalPaymentEnabled || ($collectionPayment && RaCollectionOnlinePay::normalEnabled($shop))) {
+                $details['single_booking_copy']=true;
+            }
+            if ($retailPilot) {
+                $details['retail_payment']=$d['retail_payment'];
+                if ($paymentHold) {
+                    if ($total<30) self::reject('The basket is below the online payment minimum.');
+                    $details['online_payment']=['pilot'=>true,'choice'=>'full','method'=>$d['method'],'amount_pence'=>$total,
+                        'status'=>'awaiting_payment','mode'=>'test','host'=>StorefrontTenant::domain()];
+                }
+            }
             if ($total!=$d['total']) self::reject('The total has changed. Please review the current price.');
             self::table()->where('id',$r->id)->update(['details'=>json_encode($details,JSON_THROW_ON_ERROR),'total_pence'=>$total]+($paymentHold?['status'=>'awaiting_payment']:[]));
             RateLimiter::hit($recipientKey,3600);
@@ -383,7 +402,7 @@ final class StorefrontRequests
         },3);
         // A mandatory collection remains a capacity hold, not a confirmed request, until Stripe verifies payment.
         $paidDetails = json_decode($record->details,true);
-        if (!isset($paidDetails['collection_payment']) && !isset($paidDetails['repair_payment'])) self::notifyAccepted($record);
+        if (!isset($paidDetails['collection_payment']) && !isset($paidDetails['repair_payment']) && empty($paidDetails['online_payment']['pilot'])) self::notifyAccepted($record);
         $record=self::table()->find($record->id);
         return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
     }
@@ -397,7 +416,8 @@ final class StorefrontRequests
             app(\App\Services\RaBookingCopies::class)->send((int)$record->ra_shop_id,(int)$record->ra_branch_id,'storefront',(int)$record->id,
                 (string)$record->reference,(string)$record->kind,$record->customer_email,
                 ['Customer'=>(string)$record->customer_name,'Phone'=>(string)$record->customer_phone,'Email'=>(string)$record->customer_email,
-                 'Total'=>'£'.number_format(((int)$record->total_pence)/100,2)]);
+                 'Total'=>'£'.number_format(((int)$record->total_pence)/100,2)],
+                !empty(json_decode($record->details,true)['single_booking_copy']));
         } catch (\Throwable $e) { report($e); }
     }
     /**
@@ -450,7 +470,7 @@ final class StorefrontRequests
                     // Retail website checkout (21 Dec 2026): say how the order is paid. An order paid online never
                     // reads "pay at the store"; an order sent to the payment page is told both ways to pay.
                     $paidOnline = ($details['online_payment']['status'] ?? null) === 'paid';
-                    $payOnline = !$paidOnline && app(\App\Services\RaStorefrontOnlinePay::class)->available((int) $r->ra_shop_id);
+                    $payOnline = !$paidOnline && !isset($details['retail_payment']) && app(\App\Services\RaStorefrontOnlinePay::class)->available((int) $r->ra_shop_id);
                     $summary[$paidOnline ? 'Paid online' : ($payOnline ? 'Total to pay' : 'Balance to pay at the store')] = $amount;
                     $next = 'Please wait for the shop to confirm your order is ready before collecting it.';
                     if ($paidOnline) $next = 'Your payment has been received. '.$next;
@@ -585,15 +605,21 @@ final class StorefrontRequests
                 self::reject('Use Complete collection to take payment and record the sale.');
             }
             if ($request->kind === 'buy') {
-                $details=json_decode($request->details,true,512,JSON_THROW_ON_ERROR);
-                foreach ($details['items'] as $line) {
-                    if ((int)($details['postage_product_id']??0)===(int)$line['product_id']) continue;
-                    if (self::stock($line['product_id'],(int)$request->ra_shop_id,(int)$request->ra_branch_id)->increment('quantity',$line['qty'],['updated_at'=>now()]) !== 1) {
-                        throw new \RuntimeException('Stock record missing');
-                    }
-                }
+                self::releaseRetailStock($request);
             }
             self::table()->where('id',$request->id)->update(['status'=>$decision,'reviewed_by'=>$user,'updated_at'=>now()]);
         }, 3);
+    }
+
+    /** Caller holds the order row lock and transitions it to cancelled in this transaction. */
+    public static function releaseRetailStock(object $request): void
+    {
+        $details=json_decode($request->details,true,512,JSON_THROW_ON_ERROR);
+        foreach ($details['items'] as $line) {
+            if ((int)($details['postage_product_id']??0)===(int)$line['product_id']) continue;
+            if (self::stock($line['product_id'],(int)$request->ra_shop_id,(int)$request->ra_branch_id)->increment('quantity',$line['qty'],['updated_at'=>now()]) !== 1) {
+                throw new \RuntimeException('Stock record missing');
+            }
+        }
     }
 }

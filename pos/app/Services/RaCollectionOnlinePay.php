@@ -42,7 +42,11 @@ final class RaCollectionOnlinePay
 
     public static function normalEnabled(int $shop): bool
     {
-        return (bool)config('ra_postcode.repair_website_payment_enabled') && self::required($shop);
+        return (bool)config('ra_postcode.repair_website_payment_enabled')
+            && $shop === (int) config('ra_postcode.collection_payment_shop')
+            && StorefrontTenant::domain() === 'testweb.phonelabs.co.uk'
+            && self::required($shop) && RaLocalPostcodeLookup::enabledFor($shop)
+            && config('ra_stripe.mode') === 'test' && app()->environment(['local','testing','staging']);
     }
 
     public function normalAvailable(int $shop): bool
@@ -55,7 +59,15 @@ final class RaCollectionOnlinePay
     /** Preferences offered by POS; Stripe's hosted page makes final eligibility decisions. */
     public function preferredMethods(int $shop): array
     {
-        return array_values(array_intersect(['card','klarna','apple_pay','google_pay'],$this->methods->eligible($shop,'repair')));
+        return array_values(array_intersect(['card','apple_pay','google_pay','klarna'],$this->methods->eligible($shop,'repair')));
+    }
+
+    public function retailOptions(int $shop): array
+    {
+        return [
+            'payAtStore'=>in_array('pay_at_store',$this->methods->eligible($shop,'buy'),true),
+            'online'=>app(RaInlineRepairCheckout::class)->canOffer($shop,'buy'),
+        ];
     }
 
     public function normalOptions(int $shop): ?array
@@ -65,7 +77,8 @@ final class RaCollectionOnlinePay
         $methods=$online?$this->preferredMethods($shop):[];
         return [
             'store'=>['payAtStore'=>in_array('pay_at_store',$this->methods->eligible($shop,'repair'),true),'online'=>$online,'methods'=>$methods],
-            'postal'=>['payLater'=>true,'online'=>$online,'methods'=>$methods],
+            'home'=>['payLater'=>false,'online'=>$online,'methods'=>$methods],
+            'postal'=>['payLater'=>false,'online'=>$online,'methods'=>$methods],
         ];
     }
 
@@ -94,18 +107,22 @@ final class RaCollectionOnlinePay
 
     private function row(int $shop,string $ref,bool $lock=false): ?object
     {
-        $q=StorefrontRequests::table()->where('ra_shop_id',$shop)->where('reference',$ref)->where('kind','repair');
+        $q=StorefrontRequests::table()->where('ra_shop_id',$shop)->where('reference',$ref)->whereIn('kind',['repair','buy']);
         return $lock ? $q->lockForUpdate()->first() : $q->first();
     }
 
     private static function details(object $row): array { return json_decode($row->details,true,512,JSON_THROW_ON_ERROR); }
 
-    private static function paymentKey(object $row): ?string
+    public static function paymentKey(object $row): ?string
     {
+        if ($row->kind==='buy') {
+            $op=self::details($row)['online_payment']??[];
+            return ($op['pilot']??false)===true && ($op['choice']??'')==='full' ? 'online_payment' : null;
+        }
         if ($row->kind!=='repair') return null;
         $d=self::details($row);
         if (($d['method']??null)==='collect' && isset($d['collection_payment']['amount_pence'])) return 'collection_payment';
-        if (in_array($d['method']??null,['store','postal'],true) && isset($d['repair_payment']['amount_pence'])
+        if (in_array($d['method']??null,['store','postal','home'],true) && isset($d['repair_payment']['amount_pence'])
             && ($d['repair_payment']['choice']??null)==='full' && ($d['repair_payment']['method']??null)===$d['method']) return 'repair_payment';
         return null;
     }
@@ -130,6 +147,7 @@ final class RaCollectionOnlinePay
         if (!$row || $row->status!=='awaiting_payment' || !self::owns($row)) return null;
         $paymentKey=self::paymentKey($row);
         $collection=$paymentKey==='collection_payment';
+        if ($row->kind==='buy') return null; // Retail pilot uses Elements exclusively.
         if ($collection ? !$this->available($shop) : !$this->normalAvailable($shop)) return null;
         $op=self::details($row)[$paymentKey];
         $mode=(string)($op['mode']??'');
@@ -222,12 +240,15 @@ final class RaCollectionOnlinePay
     /** Re-read provider state on the shop's saved mode. Called by signed webhook or existing return route. */
     public function confirm(int $shop,string $sessionId,string $ref,?string $eventMode=null): string
     {
-        if (!preg_match('/^cs_(test|live)_[A-Za-z0-9]+$/D',$sessionId) || !preg_match('/^REP-[A-F0-9]{12}$/D',$ref)) return 'unknown';
+        if (!preg_match('/^cs_(test|live)_[A-Za-z0-9]+$/D',$sessionId) || !preg_match('/^(?:REP|ORD)-[A-F0-9]{12}$/D',$ref)) return 'unknown';
         $row=$this->row($shop,$ref);
         if (!$row || !self::owns($row)) return 'unknown';
         $paymentKey=self::paymentKey($row);
         $collection=$paymentKey==='collection_payment';
         $op=self::details($row)[$paymentKey];
+        $retail=$row->kind==='buy';
+        if ($retail && empty($op['session_id'])) return 'unknown';
+        if ((int)$op['amount_pence']!==self::amount((int)$row->total_pence,$op['choice'])) return 'unknown';
         $mode=(string)$op['mode'];
         if ($eventMode!==null && $eventMode!==$mode) return 'unknown';
         if (!in_array($mode,['test','live'],true) || !str_starts_with($sessionId,'cs_'.$mode.'_') ||
@@ -239,9 +260,9 @@ final class RaCollectionOnlinePay
         $meta=$s->metadata;
         $matches=$s->id===$sessionId && $s->mode==='payment' && $s->livemode===($mode==='live') &&
             $s->currency==='gbp' && $s->amount_total===(int)$op['amount_pence'] &&
-            $s->client_reference_id===($collection?'collection-':'repair-').$row->id && ($meta->ra_shop_id??null)===(string)$shop &&
+            $s->client_reference_id===($retail?'storefront-':($collection?'collection-':'repair-')).$row->id && ($meta->ra_shop_id??null)===(string)$shop &&
             ($meta->ra_storefront_request_id??null)===(string)$row->id && ($meta->ra_reference??null)===$ref &&
-            ($collection?($meta->ra_collection_payment??null):($meta->ra_repair_payment??null))==='1' && ($meta->choice??null)===$op['choice'];
+            ($meta->{'ra_'.$paymentKey}??null)==='1' && ($meta->choice??null)===$op['choice'];
         if (!$matches) return 'unknown';
         $paid=$s->status==='complete' && $s->payment_status==='paid';
         $expired=$s->status==='expired' && $s->payment_status==='unpaid';
@@ -253,6 +274,21 @@ final class RaCollectionOnlinePay
             if (!$r || $r->status!=='awaiting_payment') return false;
             $d=self::details($r);$p=$d[$paymentKey];
             if ($p['status']!=='awaiting_payment' || (isset($p['session_id'])&&$p['session_id']!==$sessionId)) return false;
+            if ($r->kind==='buy') {
+                $p['status']=$paid?'paid':'expired';
+                if ($paid) {
+                    $p['paid_pence']=$p['amount_pence'];
+                    $p['payment_intent']=$intent;
+                    $p['paid_at']=now()->toIso8601String();
+                } else StorefrontRequests::releaseRetailStock($r);
+                $d[$paymentKey]=$p;
+                StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),
+                    'status'=>$paid?'pending':'cancelled','updated_at'=>now()]);
+                DB::table('ra_audit_logs')->insert(['actor_id'=>null,'ra_shop_id'=>$shop,
+                    'action'=>$paid?'storefront.paid_online':'storefront.payment_expired',
+                    'details'=>json_encode(['reference'=>$ref,'amount_pence'=>$p['amount_pence']]),'created_at'=>now(),'updated_at'=>now()]);
+                return true;
+            }
             $request=DB::table('ra_public_repair_requests')->where('ra_shop_id',$shop)->where('ra_branch_id',$r->ra_branch_id)->where('reference',$ref)->lockForUpdate()->first();
             if (!$request || $request->status!=='awaiting_payment') return false;
             $p['session_id']=$sessionId; $p['status']=$paid?'paid':'expired';
@@ -285,7 +321,7 @@ final class RaCollectionOnlinePay
      */
     public function reconcileExpired(): array
     {
-        $rows=StorefrontRequests::table()->where('kind','repair')
+        $rows=StorefrontRequests::table()->whereIn('kind',['repair','buy'])
             ->where('status','awaiting_payment')->orderBy('id')->cursor();
         $counts=['paid'=>0,'expired'=>0,'unknown'=>0];
         foreach ($rows as $row) {
@@ -309,6 +345,12 @@ final class RaCollectionOnlinePay
                 $d=self::details($r);$p=$d[$paymentKey];
                 if (!empty($p['session_id']) || $p['status']!=='awaiting_payment' ||
                     (int)($p['expires_at']??0)>now()->subMinutes(5)->timestamp) return false;
+                if ($r->kind==='buy') {
+                    StorefrontRequests::releaseRetailStock($r);
+                    $d[$paymentKey]['status']='expired';
+                    StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'status'=>'cancelled','updated_at'=>now()]);
+                    return true;
+                }
                 $request=DB::table('ra_public_repair_requests')->where('ra_shop_id',$shop)
                     ->where('ra_branch_id',$r->ra_branch_id)->where('reference',$r->reference)
                     ->where('status','awaiting_payment')->lockForUpdate()->first();

@@ -21,7 +21,7 @@ final class RaInlineRepairCheckout
     public function __construct(private RaStripePaymentService $stripe, private RaPaymentMethods $methods) {}
 
     /** Exact per-shop host opt-in, separate from hosted-payment rollout. No live mode or unbound origin. */
-    public function canOffer(int $shop): bool
+    public function canOffer(int $shop,string $workflow='repair'): bool
     {
         $host=(string) StorefrontTenant::domain();
         $site=RaStaffPortalOrigin::site();
@@ -34,10 +34,10 @@ final class RaInlineRepairCheckout
             || !request()->isSecure() || request()->getHost()!==$host
             || request()->attributes->get(RaDedicatedStorefront::ORIGIN)!==true
             || request()->attributes->get(RaDedicatedStorefront::CUSTOMER)!==true
-            || !RaCollectionOnlinePay::required($shop)) return false;
+            || !RaCollectionOnlinePay::normalEnabled($shop) || !config('ra_stripe.website_checkout')) return false;
         try {
             return $this->merchant($shop)!==null && $this->stripe->creationAvailable($shop)
-                && in_array('card',$this->methods->eligible($shop,'repair'),true);
+                && in_array('card',$this->methods->eligible($shop,$workflow),true);
         } catch (\Throwable) { return false; }
     }
 
@@ -52,7 +52,7 @@ final class RaInlineRepairCheckout
 
     private function row(int $shop,string $ref,bool $lock=false): ?object
     {
-        $q=StorefrontRequests::table()->where('ra_shop_id',$shop)->where('kind','repair')->where('reference',$ref);
+        $q=StorefrontRequests::table()->where('ra_shop_id',$shop)->whereIn('kind',['repair','buy'])->where('reference',$ref);
         return $lock ? $q->lockForUpdate()->first() : $q->first();
     }
 
@@ -73,15 +73,27 @@ final class RaInlineRepairCheckout
      */
     public static function parameters(object $row,array $p,string $ref): array
     {
+        $key=self::key($row,$p);
         $meta=['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$ref,
-            'ra_collection_payment'=>'1','choice'=>$p['choice']];
+            'ra_'.$key=>'1','choice'=>$p['choice']];
         $back='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($ref).'&session_id={CHECKOUT_SESSION_ID}';
         return ['mode'=>'payment','ui_mode'=>'elements','allowed_payment_method_types'=>$p['payment_types'],
             'adaptive_pricing'=>['enabled'=>false],'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>'gbp','unit_amount'=>(int)$p['amount_pence'],
-                'product_data'=>['name'=>($p['choice']==='deposit'?'Collection repair deposit ':'Collection repair ').$ref]]]],
-            'client_reference_id'=>'collection-'.$row->id,'customer_email'=>$row->customer_email,
-            'metadata'=>$meta,'payment_intent_data'=>['metadata'=>$meta],'return_url'=>$back,'expires_at'=>(int)$p['expires_at']]
-            + (!empty($p['payment_config'])?['payment_method_configuration'=>$p['payment_config']]:[]);
+                'product_data'=>['name'=>($key==='online_payment'?'Order ':($p['choice']==='deposit'?'Repair deposit ':'Repair ')).$ref]]]],
+            'client_reference_id'=>self::prefix($row,$p).$row->id,'customer_email'=>$row->customer_email,
+            'metadata'=>$meta,'payment_intent_data'=>['metadata'=>$meta],'return_url'=>$back,'expires_at'=>(int)$p['expires_at']];
+    }
+
+    private static function key(object $row,array $p): string
+    {
+        return ($row->kind??'repair')==='buy'?'online_payment':(isset($p['method'])?'repair_payment':'collection_payment');
+    }
+
+    private static function prefix(object $row,array $p): string
+    {
+        return match(self::key($row,$p)) {
+            'online_payment'=>'storefront-', 'repair_payment'=>'repair-', default=>'collection-',
+        };
     }
 
     public static function browserEnvelope(object $s,object $row,array $p,string $pk): ?array
@@ -92,10 +104,10 @@ final class RaInlineRepairCheckout
             || ($s->ui_mode??null)!=='elements'||($s->status??null)!=='open'||($s->payment_status??null)!=='unpaid'
             || ($s->livemode??null)!==false || ($s->mode??null)!=='payment'||($s->currency??null)!=='gbp'
             || (int)($s->amount_total??-1)!==(int)$p['amount_pence']
-            || ($s->client_reference_id??null)!=='collection-'.$row->id
+            || ($s->client_reference_id??null)!==self::prefix($row,$p).$row->id
             || ($meta->ra_shop_id??null)!==(string)$row->ra_shop_id
             || ($meta->ra_storefront_request_id??null)!==(string)$row->id
-            || ($meta->ra_reference??null)!==$row->reference || ($meta->ra_collection_payment??null)!=='1'
+            || ($meta->ra_reference??null)!==$row->reference || ($meta->{'ra_'.self::key($row,$p)}??null)!=='1'
             || ($meta->choice??null)!==$p['choice']
             || !preg_match('/^pk_test_[A-Za-z0-9_]+$/D',$pk)) return null;
         return ['publishableKey'=>$pk,'clientSecret'=>$s->client_secret,'sessionId'=>$s->id,
@@ -111,18 +123,20 @@ final class RaInlineRepairCheckout
         try {
             $row=$this->row($shop,$ref);
             if (!$row || $row->status!=='awaiting_payment' || !RaCollectionOnlinePay::owns($row)) return $blocked;
-            $p=json_decode($row->details,true,512,JSON_THROW_ON_ERROR)['collection_payment'];
+            $workflow=$row->kind;
+            $key=RaCollectionOnlinePay::paymentKey($row);
+            $p=json_decode($row->details,true,512,JSON_THROW_ON_ERROR)[$key];
             if (isset($p['expires_at']) && ($p['checkout_style']??null)!==self::STYLE) return $hosted;
             $pinned=($p['checkout_style']??null)===self::STYLE;
-            if (!$preferred || !$this->canOffer($shop) || !request()->hasSession()
-                || !app(RaCollectionOnlinePay::class)->available($shop)) return $pinned?$blocked:$hosted;
+            if (!$preferred || !$this->canOffer($shop,$workflow) || !request()->hasSession()
+                || ($key==='collection_payment' && !app(RaCollectionOnlinePay::class)->available($shop))) return $pinned?$blocked:$hosted;
             if (($p['host']??'')!==StorefrontTenant::domain() || ($p['mode']??'')!=='test' || ($p['status']??'')!=='awaiting_payment'
                 || (int)$p['amount_pence']!==RaCollectionOnlinePay::amount((int)$row->total_pence,$p['choice']) || $p['amount_pence']<30) return $blocked;
             $merchant=$this->merchant($shop);
             if (!$merchant) return $pinned?$blocked:$hosted;
             $sessionHash=hash_hmac('sha256',request()->session()->getId(),(string)config('app.key'));
             $client=$this->stripe->clientForShop($shop,'test');
-            $eligible=$this->methods->eligible($shop,'repair');
+            $eligible=$this->methods->eligible($shop,$workflow);
             $types=array_values(array_intersect(['card','klarna'],$eligible));
             if (!in_array('card',$types,true)) return $pinned?$blocked:$hosted;
             $wallets=['applePay'=>false,'googlePay'=>false];
@@ -133,19 +147,18 @@ final class RaInlineRepairCheckout
                     $wallets=self::activeWallets($domains->data??[],$p['host'],$eligible);
                 } catch (\Throwable) { /* card/Klarna remain available */ }
             }
-            $p=DB::transaction(function()use($shop,$ref,$merchant,$sessionHash,$types,$wallets){
+            $p=DB::transaction(function()use($shop,$ref,$key,$merchant,$sessionHash,$types,$wallets){
                 $r=$this->row($shop,$ref,true);
                 if (!$r || $r->status!=='awaiting_payment') return null;
-                $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR); $p=$d['collection_payment'];
+                $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR); $p=$d[$key];
                 if (!isset($p['expires_at'])) {
                     $p['checkout_style']=self::STYLE;
                     $p['expires_at']=now()->addMinutes(45)->timestamp;
                     $p['payment_types']=$types;
-                    $p['payment_config']=app(RaWebsiteWallets::class)->configFor($shop);
                     $p['wallets']=$wallets;
                     $p['merchant_fingerprint']=$merchant['fingerprint'];
                     $p['guest_fingerprint']=$sessionHash;
-                    $d['collection_payment']=$p;
+                    $d[$key]=$p;
                     StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR)]);
                 }
                 return $p;
@@ -167,17 +180,17 @@ final class RaInlineRepairCheckout
                 if ((int)$p['expires_at']<=now()->addMinutes(30)->timestamp) return $blocked;
                 // One key/style/account/parameter snapshot. ANY provider failure after pinning is a retry of this same attempt.
                 $s=$client->checkout->sessions->create(self::parameters($row,$p,$ref),
-                    ['stripe_version'=>self::API,'idempotency_key'=>'ra-collect-test-'.$shop.'-'.$row->id.'-elements-endive']);
+                    ['stripe_version'=>self::API,'idempotency_key'=>'ra-'.$key.'-test-'.$shop.'-'.$row->id.'-elements-endive']);
             }
             $envelope=self::browserEnvelope($s,$row,$p,$merchant['pk']);
             if (!$envelope) return $blocked;
-            $saved=DB::transaction(function()use($shop,$ref,$s,$sessionHash){
+            $saved=DB::transaction(function()use($shop,$ref,$key,$s,$sessionHash){
                 $r=$this->row($shop,$ref,true);
                 if (!$r || $r->status!=='awaiting_payment') return false;
-                $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR);$p=$d['collection_payment'];
+                $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR);$p=$d[$key];
                 if (($p['checkout_style']??null)!==self::STYLE || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)
                     || (isset($p['session_id']) && $p['session_id']!==$s->id)) return false;
-                $p['session_id']=$s->id; $d['collection_payment']=$p;
+                $p['session_id']=$s->id; $d[$key]=$p;
                 StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
                 return true;
             },3);
