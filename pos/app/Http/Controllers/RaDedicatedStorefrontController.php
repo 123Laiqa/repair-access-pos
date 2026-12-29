@@ -78,6 +78,15 @@ final class RaDedicatedStorefrontController extends Controller
         $template = \App\Services\RaLocalBookingPage::apply($template, $shop);
         $nonce = base64_encode(random_bytes(24));
         $html = self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token());
+        $stripeScripts = '';
+        if (str_contains($html,'function raInlineElementsMount(') && app(\App\Services\RaInlineRepairCheckout::class)->canOffer($shop)) {
+            $tag = '<script nonce="'.$nonce.'" src="'.\App\Services\RaInlineRepairCheckout::SDK.'"></script>';
+            $at = stripos($html,'</head>');
+            if ($at !== false) {
+                $html = substr_replace($html,$tag,$at,0);
+                $stripeScripts = ' https://js.stripe.com https://*.js.stripe.com';
+            }
+        }
         if (\App\Services\RaLiveChat::liveFor($shop)) {
             // Website live chat: one script from this domain, only when the switch and the shop's own setting are both on.
             $tag = '<script nonce="'.$nonce.'" src="/storefront/account/chat/widget.js" defer></script>';
@@ -96,7 +105,7 @@ final class RaDedicatedStorefrontController extends Controller
           ->header('Content-Type','text/html; charset=UTF-8')
           ->header('X-Content-Type-Options','nosniff')
           ->header('Referrer-Policy','strict-origin-when-cross-origin')
-          ->header('Content-Security-Policy',"script-src 'nonce-{$nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+          ->header('Content-Security-Policy',"script-src 'nonce-{$nonce}'{$stripeScripts}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
     }
 
     /** Everything a storefront theme receives about the shop. Needs the storefront tenant to be bound. */
@@ -208,13 +217,13 @@ final class RaDedicatedStorefrontController extends Controller
         abort_unless($row, 404);
         if ($row->kind === 'repair') {
             abort_unless(\App\Services\RaCollectionOnlinePay::owns($row), 404);
-            $d=json_decode($row->details,true)['collection_payment'];
+            $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
             abort_unless(($d['host']??'')===\App\Support\StorefrontTenant::domain(),404);
             $state=$session!=='' ? app(\App\Services\RaCollectionOnlinePay::class)->confirm($shop,$session,$ref) : 'pending';
             $row=StorefrontRequests::table()->where('id',$row->id)->first();
-            $d=json_decode($row->details,true)['collection_payment'];
+            $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
             if (in_array($d['status'],['paid','expired'],true)) $state=$d['status'];
-            return response()->view('ra.website.collection-paid',['state'=>$state,'ref'=>$ref,'mode'=>$d['mode'],'paid'=>(int)($d['paid_pence']??0),'total'=>(int)$row->total_pence])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+            return response()->view('ra.website.collection-paid',['state'=>$state,'ref'=>$ref,'mode'=>$d['mode'],'paid'=>(int)($d['paid_pence']??0),'total'=>(int)$row->total_pence,'collection'=>($d['method']??'collect')==='collect','method'=>$d['method']??'collect'])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
         }
         $state = 'cancelled';
         if ($session !== '') $state = app(\App\Services\RaStorefrontOnlinePay::class)->confirm($shop, $session);
@@ -292,13 +301,19 @@ final class RaDedicatedStorefrontController extends Controller
                 $url = app(\App\Services\RaStorefrontOnlinePay::class)->start(StorefrontTenant::shop(), (string) $result['ref']);
                 if ($url) $result['payUrl'] = $url;
             }
-            if (($result['type']??null)==='repair' && ($result['method']??null)==='collect') {
+            if (($result['type']??null)==='repair') {
                 $row=StorefrontRequests::table()->where('ra_shop_id',StorefrontTenant::shop())->where('reference',$result['ref'])->first();
                 if ($row && \App\Services\RaCollectionOnlinePay::owns($row)) {
-                    $d=json_decode($row->details,true)['collection_payment'];
+                    $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
                     if ($d['status']==='paid') return response()->json($result+['paid'=>true]);
+                    $inline=($result['method']??null)==='collect'
+                        ? app(\App\Services\RaInlineRepairCheckout::class)->attempt(StorefrontTenant::shop(),(string)$result['ref'],($data['inline_elements']??false)===true)
+                        : ['kind'=>'hosted'];
+                    if ($inline['kind']==='elements') return response()->json($result+['payElements'=>$inline['payment'],'paymentRequired'=>true])
+                        ->header('Cache-Control','private, no-store');
+                    if ($inline['kind']!=='hosted') return response()->json(['error'=>'Secure payment is not confirmed. Retry with the same details or contact the shop.'],503);
                     $url=app(\App\Services\RaCollectionOnlinePay::class)->start(StorefrontTenant::shop(),(string)$result['ref']);
-                    if (!$url) return response()->json(['error'=>'Online payment could not be opened. No collection is confirmed. Retry with the same details or contact the shop.'],503);
+                    if (!$url) return response()->json(['error'=>($result['method']??null)==='collect'?'Online payment could not be opened. No collection is confirmed. Retry with the same details or contact the shop.':'Online payment could not be opened. No repair is confirmed. Retry with the same details or contact the shop.'],503);
                     return response()->json($result+['payUrl'=>$url,'paymentRequired'=>true]);
                 }
             }

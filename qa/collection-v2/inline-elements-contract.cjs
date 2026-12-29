@@ -1,0 +1,42 @@
+// No provider network or actual card input: run `node qa/collection-v2/inline-elements-contract.cjs`.
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../pos/resources/views/ra/website/collection-inline-elements.js'),'utf8'));
+
+const assert=require('node:assert/strict');
+class El{
+ constructor(tag){this.tag=tag;this.children=[];this.events={};this.connected=true;}
+ setAttribute(k,v){this[k]=v}
+ append(...kids){this.children.push(...kids)}
+ addEventListener(k,f){this.events[k]=f}
+ scrollIntoView(){}
+ remove(){this.connected=false}
+ get isConnected(){return this.connected}
+}
+let panel,redirected='',lastOptions,expressOptions,paid=0,mounted=0;
+const submit=new El('button');submit.parentNode={insertBefore(el){panel=el}};
+global.document={body:new El('body'),querySelector(k){return k==='#ra-inline-payment'?panel||null:submit},createElement(tag){return new El(tag)}};
+global.MutationObserver=class{observe(){} disconnect(){}};
+global.location={assign(url){redirected=url}};
+let session={currency:'gbp',total:{total:{minorUnitsAmount:1100,amount:'£11.00'}},canConfirm:true};
+const payment={mount(){mounted++},destroy(){}},express={mount(){mounted++},destroy(){},on(e,f){this[e]=f}};
+const actions={getSession(){return session},async confirm(){paid++;return {type:'success'}}};
+const checkout={async loadActions(){return {type:'success',actions}},on(){},createPaymentElement(o){lastOptions=o;return payment},
+createExpressCheckoutElement(o){expressOptions=o;return express}};
+global.window={Stripe(key){assert.equal(key,'pk_test_fixture');return{initCheckoutElementsSdk(o){assert.equal(o.clientSecret,'cs_test_fixture_secret_fixture');return checkout}}}};
+global.S={collectionPaymentChoice:'deposit'};
+global.raCollectionActive=()=>true;global.repairFulfilmentFor=()=>({inlineElements:true});global.raCollectionDue=()=>1100;
+(async()=>{
+ assert.equal(raInlineElementsRequested(),true);
+ await raInlineElementsMount({publishableKey:'pk_test_fixture',clientSecret:'cs_test_fixture_secret_fixture',sessionId:'cs_test_fixture',ref:'REP-ABCDE1234567',duePence:1100,wallets:{applePay:true,googlePay:false}});
+ assert.equal(mounted,2);assert.equal(paid,0);assert.equal(lastOptions.layout.type,'accordion');assert.deepEqual(lastOptions.paymentMethodOrder,['card','klarna']);
+ assert.equal(lastOptions.wallets.link,'never');assert.equal(expressOptions.paymentMethods.applePay,'always');assert.equal(expressOptions.paymentMethods.googlePay,'never');
+ assert.equal(expressOptions.paymentMethods.link,'never');assert.equal(panel.children[2].textContent,'Pay today: £11.00');
+ const btn=panel.children.find(e=>e.textContent==='Pay securely');
+ session.total.total.minorUnitsAmount=100;
+ await btn.events.click();await Promise.resolve();assert.equal(paid,0);
+ session.total.total.minorUnitsAmount=1100;
+ await btn.events.click();await Promise.resolve();await Promise.resolve();
+ assert.equal(paid,1);assert.equal(redirected,'/shop-paid.php?ref=REP-ABCDE1234567&session_id=cs_test_fixture');
+ assert.equal(redirected.includes('secret'),false);
+ console.log('Mock Stripe UI: 14 checks passed, no actual provider network or card input.');
+})().catch(e=>{console.error(e);process.exit(1)});

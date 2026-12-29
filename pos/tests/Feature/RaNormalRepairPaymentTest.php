@@ -1,0 +1,260 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\RaBranch;
+use App\Models\RaShop;
+use App\Services\RaLocalBookingPage;
+use App\Services\RaServiceQuote;
+use App\Services\StorefrontRequests;
+use App\Support\StorefrontTenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+// Address list and collection time on the website of a shop using the local postcode service; every other shop unchanged.
+class RaNormalRepairPaymentTest extends TestCase
+{
+    use RefreshDatabase, \Tests\Support\BindsSignedCollectionScope;
+
+    private array $shops = [];
+    private array $created=[];
+    private bool $rejectExplicit=false;
+    private ?\Stripe\Checkout\Session $retrieved=null;
+    private const HOST='testweb.collection-pilot.example';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Mail::fake();
+        Http::preventStrayRequests();
+        Http::fake(['lookup.xyzmart.shop/*' => fn ($r) => Http::response(['status' => 'ok', 'source' => 'local_index', 'postcode' => 'BB11 1AA', 'manual_entry' => true,
+            'addresses' => [['line1' => '4 Sample Street', 'town' => 'Sampleton', 'postcode' => 'BB11 1AA', 'label' => 'x']],
+            'postcode_location' => ['latitude' => 53.8458, 'longitude' => -2.24332, 'source' => 'ONSPD_NOV_2026_GB', 'approximate' => true]])]);
+        config(['ra_website_home.enabled' => true, 'ra_website_home.repair_modes_enabled' => true]);
+        $this->travelTo(now('Europe/London')->next('Monday')->setTime(8, 0)->utc());
+        foreach (['pilot', 'other'] as $name) {
+            $shop = RaShop::create(['name' => ucfirst($name), 'slug' => $name, 'contact_email' => "$name@example.test", 'status' => 'approved']);
+            $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main', 'is_active' => true]);
+            DB::table('ra_branches')->where('id', $branch->id)->update(['latitude' => 53.7891, 'longitude' => -2.24332, 'hours_structured' => true, 'slot_minutes' => 60, 'slot_capacity' => 1]);
+            for ($d = 1; $d <= 7; $d++) DB::table('ra_branch_hours')->insert(['ra_branch_id' => $branch->id, 'weekday' => $d, 'opens' => '09:00', 'closes' => '12:00', 'closed' => false]);
+            $now = ['created_at' => now(), 'updated_at' => now()];
+            $type = DB::table('ra_device_types')->insertGetId(['ra_shop_id' => $shop->id, 'name' => 'Phones'] + $now);
+            $brand = DB::table('ra_device_brands')->insertGetId(['ra_shop_id' => $shop->id, 'device_type_id' => $type, 'name' => 'Sample'] + $now);
+            $device = DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $shop->id, 'brand' => 'Sample', 'model' => 'Sample Phone', 'active' => 1, 'device_type_id' => $type, 'device_brand_id' => $brand] + $now);
+            DB::table('ra_repair_services')->insert(['ra_shop_id' => $shop->id, 'device_brand' => 'Sample', 'device_model' => 'Sample Phone', 'repair_name' => 'Screen', 'model_key' => 'sample-phone',
+                'repair_key' => 'screen', 'price_pence' => 8000, 'is_active' => 1, 'publish_website' => true, 'device_id' => $device] + $now);
+            $q = app(RaServiceQuote::class);
+            $q->saveMethods($shop->id, ['repair' => ['in_store' => ['enabled' => 1], 'postal' => ['enabled' => 1, 'charge_enabled' => 1], 'collection' => ['enabled' => 1, 'charge_enabled' => 1]]]);
+            $q->saveCharges($shop->id, ['postal_repair' => ['price' => '10', 'active' => 1]]);
+            $q->saveBands($shop->id, 'collect_my_device', [['min' => 0, 'max' => 3, 'price' => '0'], ['min' => 3, 'max' => 5, 'price' => '10']]);
+            $this->shops[$name] = [$shop->id, $branch->id, $device];
+        }
+        config(['ra_postcode.local_enabled' => true, 'ra_postcode.local_shops' => (string) $this->shops['pilot'][0]]);
+        $pilot=$this->shops['pilot'][0]; $branch=$this->shops['pilot'][1];
+        DB::table('ra_frontend_sites')->insert(['host'=>self::HOST,'slug'=>'collection-test','ra_shop_id'=>$pilot,'default_branch_id'=>$branch,'secret'=>\Illuminate\Support\Facades\Crypt::encryptString('synthetic-only'),'status'=>'active','storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id'=>$pilot,'domain'=>self::HOST,'default_branch_id'=>$branch,'created_at'=>now(),'updated_at'=>now()]);
+        config(['app.url'=>'https://pos.example.test','ra_stripe.mode'=>'test','ra_stripe.checkout_enabled'=>true,'ra_financial.actions_enabled'=>true,'ra_stripe.website_checkout'=>true,
+            'ra_postcode.collection_payment_enabled'=>true,'ra_postcode.collection_payment_shop'=>$pilot,'ra_postcode.collection_payment_host'=>self::HOST,
+            'mail.default'=>'smtp','mail.mailers.smtp.transport'=>'smtp']);
+        DB::table('ra_stripe_settings')->insert(['ra_shop_id'=>$pilot,'mode'=>'test','publishable_key'=>'pk_test_sample123','secret_key_encrypted'=>\Illuminate\Support\Facades\Crypt::encryptString('sk_test_sample123'),'webhook_secret_encrypted'=>null,'enabled'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        foreach(['card','klarna','pay_at_store'] as $m){
+            DB::table('ra_payment_method_settings')->insert(['ra_shop_id'=>$pilot,'mode'=>'test','method'=>$m,'enabled'=>1,'created_at'=>now(),'updated_at'=>now()]);
+            DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>$pilot,'workflow'=>'repair','method'=>$m,'allowed'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        }
+        $sessions=\Mockery::mock();
+        $sessions->shouldReceive('create')->andReturnUsing(function(array $params,array $opts){
+            $this->created[]=[$params,$opts];
+            if($this->rejectExplicit && isset($params['payment_method_types'])) throw \Stripe\Exception\InvalidRequestException::factory('Unsupported payment methods',400,null,null,null,null,'payment_method_types');
+            return \Stripe\Checkout\Session::constructFrom(['id'=>'cs_test_pickup'.count($this->created),'object'=>'checkout.session','status'=>'open','payment_status'=>'unpaid','url'=>'https://checkout.stripe.com/c/pay/cs_test_pickup'.count($this->created)]);
+        });
+        $sessions->shouldReceive('retrieve')->andReturnUsing(fn()=>$this->retrieved);
+        $client=\Mockery::mock(\Stripe\StripeClient::class);$client->checkout=(object)['sessions'=>$sessions];
+        $this->partialMock(\App\Services\RaStripePaymentService::class,fn($m)=>$m->shouldReceive('clientForShop')->andReturn($client));
+        $this->bind('pilot');
+    }
+
+    protected function tearDown(): void { $this->collectionScope(null); StorefrontTenant::reset(); parent::tearDown(); }
+
+    private function bind(string $name): void { StorefrontTenant::reset(); StorefrontTenant::use($this->shops[$name][0], $this->shops[$name][1], $name==='pilot'?self::HOST:null); $this->collectionScope($name==='pilot'?self::HOST:null); }
+
+    private function book(string $method, string $shop = 'pilot', array $over = []): array
+    {
+        return StorefrontRequests::submit(array_filter(array_replace(['key' => (string) Str::uuid(), 'type' => 'repair', 'name' => 'Sample Person', 'email' => Str::random(6).'@example.test', 'phone' => '07700900012',
+            'terms' => true, 'method' => $method, 'model' => 'repair-'.$this->shops[$shop][2], 'service' => 'Screen', 'total' => 9000,
+            'fulfilment' => ['mode' => $method === 'collect' ? 'collect_return' : 'postal'] + ($method === 'postal' ? ['serviceKey' => 'standard'] : []),
+            'address' => ['house' => '4', 'street' => 'Sample Street', 'town' => 'Sampleton', 'postcode' => 'BB11 1AA']], $over), fn ($v) => $v !== null));
+    }
+
+    private function refused(callable $do, string $words): void
+    {
+        try { $do(); $this->fail('Expected a refusal: '.$words); }
+        catch (ValidationException $e) { $this->assertStringContainsString($words, implode(' ', collect($e->errors())->flatten()->all())); }
+    }
+
+
+    private function service(): \App\Services\RaCollectionOnlinePay { return app(\App\Services\RaCollectionOnlinePay::class); }
+    private function saved(string $ref): object {return DB::table('ra_storefront_requests')->where('reference',$ref)->first();}
+    private function publicRequest(string $ref): object {return DB::table('ra_public_repair_requests')->where('reference',$ref)->first();}
+    private function providerSession(object $row,string $choice,int $amount=900,string $status='complete',string $payment='paid',array $over=[]): \Stripe\Checkout\Session
+    {
+        return \Stripe\Checkout\Session::constructFrom(array_replace(['id'=>'cs_test_pickup1','object'=>'checkout.session','mode'=>'payment','livemode'=>false,'currency'=>'gbp',
+            'amount_total'=>$amount,'client_reference_id'=>'collection-'.$row->id,'payment_intent'=>'pi_sample','status'=>$status,'payment_status'=>$payment,
+            'metadata'=>['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$row->reference,'ra_collection_payment'=>'1','choice'=>$choice],
+            'url'=>'https://checkout.stripe.com/c/pay/cs_test_pickup1'],$over));
+    }
+
+
+    private function enableNormal(): void { config(['ra_postcode.repair_website_payment_enabled'=>true]); }
+    private function normal(string $method,array $over=[],string $shop='pilot'): array
+    {
+        $base=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Sample Person','email'=>Str::random(6).'@example.test','phone'=>'07700900012','terms'=>true,
+            'method'=>$method,'model'=>'repair-'.$this->shops[$shop][2],'service'=>'Screen','total'=>$method==='store'?8000:9000];
+        if($method==='store') $base['visit']=now('Europe/London')->addDay()->format('Y-m-d').' 09:00';
+        else $base+=['fulfilment'=>['mode'=>'postal','serviceKey'=>'standard'],'address'=>['house'=>'4','street'=>'Sample Street','town'=>'Sampleton','postcode'=>'BB11 1AA']];
+        return StorefrontRequests::submit(array_filter(array_replace($base,$over),fn($v)=>$v!==null));
+    }
+    private function normalProvider(object $row,string $method,int $amount,array $over=[]): \Stripe\Checkout\Session
+    {
+        return $this->providerSession($row,'full',$amount,'complete','paid',array_replace([
+            'client_reference_id'=>'repair-'.$row->id,
+            'metadata'=>['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$row->reference,'ra_repair_payment'=>'1','choice'=>'full'],
+        ],$over));
+    }
+    public function test_default_off_and_other_shop_are_unchanged(): void
+    {
+        $this->assertNull($this->service()->normalOptions($this->shops['pilot'][0]));
+        $this->refused(fn()=>$this->normal('store',['repair_payment'=>'online','repair_payment_method'=>'card']),'Choose an available');
+        $r=$this->normal('store');$this->assertSame('pending',$r['status']);$this->assertFalse(\App\Services\RaCollectionOnlinePay::owns($this->saved($r['ref'])));
+        $this->enableNormal();$this->bind('other');
+        $this->assertNull($this->service()->normalOptions($this->shops['other'][0]));
+        $this->refused(fn()=>$this->normal('store',['repair_payment'=>'online','repair_payment_method'=>'card'],'other'),'Choose an available');
+        $r=$this->normal('store',[],'other');$this->assertSame('pending',$r['status']);
+        $this->assertSame([],$this->created);
+    }
+    public function test_merchant_options_and_full_store_payment_verified_idempotently(): void
+    {
+        $this->enableNormal();$shop=$this->shops['pilot'][0];
+        foreach(['apple_pay','google_pay'] as $m){
+            DB::table('ra_payment_method_settings')->insert(['ra_shop_id'=>$shop,'mode'=>'test','method'=>$m,'enabled'=>1,'created_at'=>now(),'updated_at'=>now()]);
+            DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>$shop,'workflow'=>'repair','method'=>$m,'allowed'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        }
+        $o=app(\App\Services\RaWebsiteHome::class)->publicRepair($shop);
+        $this->assertSame(['payAtStore'=>true,'online'=>true,'methods'=>['card','klarna','apple_pay','google_pay']],$o['paymentOptions']['store']);
+        $this->assertSame(['payLater'=>true,'online'=>true,'methods'=>['card','klarna','apple_pay','google_pay']],$o['paymentOptions']['postal']);
+        $this->assertSame(['card','klarna','apple_pay','google_pay'],$o['collectReturn']['paymentMethods']);
+        $data=['key'=>(string)Str::uuid(),'email'=>'normal@example.test','repair_payment'=>'online','repair_payment_method'=>'apple_pay'];
+        $r=$this->normal('store',$data);$row=$this->saved($r['ref']);
+        $this->assertSame('awaiting_payment',$r['status']);$this->assertSame('awaiting_payment',$this->publicRequest($r['ref'])->status);
+        $p=\App\Services\RaCollectionOnlinePay::snapshot($row);$this->assertSame(8000,$p['amount_pence']);$this->assertSame('apple_pay',$p['preferred_method']);
+        Mail::assertNothingSent();
+        $url=$this->service()->start($shop,$r['ref']);$this->assertSame('https://checkout.stripe.com/c/pay/cs_test_pickup1',$url);
+        $params=$this->created[0][0];$opts=$this->created[0][1];$this->assertSame(8000,$params['line_items'][0]['price_data']['unit_amount']);
+        $this->assertArrayNotHasKey('payment_method_types',$params);$this->assertStringStartsWith('ra-repair-test-',$opts['idempotency_key']);
+        $this->assertSame('1',$params['metadata']['ra_repair_payment']);$this->assertArrayNotHasKey('ra_collection_payment',$params['metadata']);
+        $this->assertSame($r['ref'],$this->normal('store',$data)['ref']);
+        $this->retrieved=$this->normalProvider($row,'store',8001);
+        $this->assertSame('unknown',$this->service()->confirm($shop,'cs_test_pickup1',$r['ref'],'test'));
+        $this->assertSame('awaiting_payment',$this->publicRequest($r['ref'])->status);
+        $this->retrieved=$this->normalProvider($row,'store',8000,['payment_status'=>'unpaid']);
+        $this->assertSame('pending',$this->service()->confirm($shop,'cs_test_pickup1',$r['ref'],'test'));
+        $this->retrieved=$this->normalProvider($row,'store',8000);
+        $this->assertSame('unknown',$this->service()->confirm($this->shops['other'][0],'cs_test_pickup1',$r['ref'],'test'));
+        $this->assertSame('paid',$this->service()->confirm($shop,'cs_test_pickup1',$r['ref'],'test'));
+        $this->assertSame('paid',$this->publicRequest($r['ref'])->payment_state);
+        $this->assertSame('pending',$this->publicRequest($r['ref'])->status);
+        $this->assertSame('paid',$this->service()->confirm($shop,'cs_test_pickup1',$r['ref'],'test'));
+        $this->assertSame(1,DB::table('ra_audit_logs')->where('ra_shop_id',$shop)->where('action','repair.payment_verified')->count());
+        $this->assertSame(1,DB::table('ra_public_repair_requests')->count());
+        $this->assertCount(1,$this->created);
+    }
+    public function test_postal_online_and_deferred_are_not_pay_at_store(): void
+    {
+        $this->enableNormal();$shop=$this->shops['pilot'][0];
+        $this->refused(fn()=>$this->normal('postal',['repair_payment'=>'pay_at_store']),'Choose an available');
+        $this->refused(fn()=>$this->normal('store',['repair_payment'=>'pay_later']),'Choose an available');
+        $this->refused(fn()=>$this->normal('postal',['repair_payment'=>'online','repair_payment_method'=>'google_pay']),'Choose an available');
+        $this->refused(fn()=>$this->normal('postal',['repair_payment'=>'online','repair_payment_method'=>'card','total'=>100]),'charge');
+        $r=$this->normal('postal',['repair_payment'=>'online','repair_payment_method'=>'klarna']);$row=$this->saved($r['ref']);
+        $this->assertSame('awaiting_payment',$r['status']);$this->assertSame(9000,\App\Services\RaCollectionOnlinePay::snapshot($row)['amount_pence']);
+        $this->assertNull($this->publicRequest($r['ref'])->appointment_at);Mail::assertNothingSent();
+        $this->assertNotNull($this->service()->start($shop,$r['ref']));
+        $this->retrieved=$this->normalProvider($row,'postal',9000,['status'=>'expired','payment_status'=>'unpaid']);
+        $this->assertSame('expired',$this->service()->confirm($shop,'cs_test_pickup1',$r['ref'],'test'));
+        $this->assertSame('cancelled',$this->publicRequest($r['ref'])->status);Mail::assertNothingSent();
+        $r=$this->normal('postal',['repair_payment'=>'pay_later']);$row=$this->saved($r['ref']);
+        $this->assertSame('pending',$r['status']);$this->assertSame('due',$this->publicRequest($r['ref'])->payment_state);
+        $this->assertFalse(\App\Services\RaCollectionOnlinePay::owns($row));
+        $this->assertSame('pay_later',json_decode($row->details,true)['repair_payment_choice']);
+        $this->assertStringContainsString('Payment to be arranged with shop',$this->publicRequest($r['ref'])->issue);
+        $this->assertNull($this->service()->start($shop,$r['ref']));
+    }
+    public function test_unavailable_online_and_disabled_pay_at_store_fail_closed(): void
+    {
+        $this->enableNormal();$shop=$this->shops['pilot'][0];
+        config(['ra_stripe.website_checkout'=>false]);
+        $this->assertSame(['payAtStore'=>true,'online'=>false,'methods'=>[]],$this->service()->normalOptions($shop)['store']);
+        $this->refused(fn()=>$this->normal('store',['repair_payment'=>'online','repair_payment_method'=>'card']),'Choose an available');
+        $this->refused(fn()=>$this->normal('store'),'Choose an available');
+        DB::table('ra_workflow_payment_methods')->where(['ra_shop_id'=>$shop,'workflow'=>'repair','method'=>'pay_at_store'])->update(['allowed'=>false]);
+        $this->refused(fn()=>$this->normal('store',['repair_payment'=>'pay_at_store']),'Choose an available');
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());$this->assertSame([],$this->created);Mail::assertNothingSent();
+        $r=$this->normal('postal',['repair_payment'=>'pay_later']);$this->assertSame('pending',$r['status']);
+    }
+    public function test_collection_preference_is_distinct_from_deposit_and_cannot_choose_deferred(): void
+    {
+        $this->enableNormal();$day=now('Europe/London')->addDay()->format('Y-m-d');
+        $data=['visit'=>$day,'collection_window'=>'morning','collection_payment'=>'deposit','repair_payment_method'=>'klarna'];
+        $this->refused(fn()=>$this->book('collect','pilot',$data+['repair_payment'=>'pay_at_store']),'repair payment');
+        $r=$this->book('collect','pilot',$data);$row=$this->saved($r['ref']);$p=\App\Services\RaCollectionOnlinePay::snapshot($row);
+        $this->assertSame('deposit',$p['choice']);$this->assertSame('klarna',$p['preferred_method']);$this->assertSame(900,$p['amount_pence']);
+        $this->assertSame('awaiting_payment',$r['status']);Mail::assertNothingSent();
+        $this->assertNotNull($this->service()->start($row->ra_shop_id,$r['ref']));
+        $this->assertSame('1',$this->created[0][0]['metadata']['ra_collection_payment']);$this->assertArrayNotHasKey('payment_method_types',$this->created[0][0]);
+    }
+
+    private function signed(string $method,string $uri): array
+    {
+        $ts=(string)time();
+        $sig=hash_hmac('sha256',\App\Support\RaFrontendSites::signatureBase($ts,self::HOST,$method,$uri,'203.0.113.9'),'synthetic-only');
+        return ['X-RA-Site'=>self::HOST,'X-RA-Ts'=>$ts,'X-RA-Sig'=>$sig,'X-RA-Client-IP'=>'203.0.113.9','Origin'=>'https://'.self::HOST];
+    }
+    public function test_signed_normal_store_checkout_return_and_replay_after_switch_off(): void
+    {
+        $this->enableNormal();
+        $day=now('Europe/London')->addDay()->format('Y-m-d');
+        $input=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Sample Person','email'=>'signednormal@example.test','phone'=>'07700900012','terms'=>true,
+            'method'=>'store','model'=>'repair-'.$this->shops['pilot'][2],'service'=>'Screen','total'=>8000,'visit'=>$day.' 09:00','repair_payment'=>'online','repair_payment_method'=>'card'];
+        StorefrontTenant::reset();\App\Support\RaFrontendSites::forgetInstalled();
+        $res=$this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
+        $res->assertOk()->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_test_pickup1')->assertJsonPath('status','awaiting_payment');
+        $row=$this->saved($res->json('ref'));
+        $this->retrieved=$this->normalProvider($row,'store',8000);
+        config(['ra_postcode.repair_website_payment_enabled'=>false]);
+        $uri='/shop-paid.php?ref='.$row->reference.'&session_id=cs_test_pickup1';
+        $this->flushHeaders();
+        $ret=$this->withHeaders($this->signed('GET',$uri))->get('https://pos-origin.phonelabsburnley.co.uk'.$uri);
+        $ret->assertOk()->assertSee('Payment received')->assertSee('£80.00')->assertSee('£0.00')->assertSee('preferred visit')->assertDontSee('confirm your requested collection');
+        $this->assertSame('pending',$this->publicRequest($row->reference)->status);
+        $this->flushHeaders();
+        $again=$this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
+        $again->assertOk()->assertJsonPath('paid',true)->assertJsonPath('ref',$row->reference)->assertJsonMissingPath('payUrl');
+        $this->assertCount(1,$this->created);
+    }
+    public function test_unstarted_normal_payment_reconciliation_expires_without_email(): void
+    {
+        $this->enableNormal();
+        $r=$this->normal('store',['repair_payment'=>'online','repair_payment_method'=>'card']);
+        $row=$this->saved($r['ref']);
+        DB::table('ra_storefront_requests')->where('id',$row->id)->update(['created_at'=>now()->subMinutes(60)]);
+        $this->assertSame(['paid'=>0,'expired'=>1,'unknown'=>0],$this->service()->reconcileExpired());
+        $this->assertSame('cancelled',$this->publicRequest($r['ref'])->status);
+        $this->assertSame('expired',$this->publicRequest($r['ref'])->payment_state);
+        $this->assertSame('expired',\App\Services\RaCollectionOnlinePay::snapshot($this->saved($r['ref']))['status']);
+        $this->assertSame([],$this->created);Mail::assertNothingSent();
+    }
+}

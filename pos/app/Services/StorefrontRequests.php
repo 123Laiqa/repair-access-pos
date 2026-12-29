@@ -80,6 +80,8 @@ final class StorefrontRequests
         // Shops on the local postcode service ask for a collection time, from the branch's own free times.
         $collectTime = $repairMode==='collect' && RaLocalPostcodeLookup::enabledFor(self::shop());
         $collectionPayment = $repairMode === 'collect' && RaCollectionOnlinePay::required(self::shop());
+        $normalRepair = ($input['type']??null)==='repair' && in_array($input['method']??null,['store','postal'],true);
+        $normalPaymentEnabled = $normalRepair && RaCollectionOnlinePay::normalEnabled(self::shop());
         $versionedWindows = $collectionPayment && RaCollectionWindows::enabled(self::shop());
         $listed = $collectionPayment && (($input['address']['listed']??null)===true);
         if ($collectionPayment && !app(RaCollectionOnlinePay::class)->available(self::shop())) self::reject('Online payment is not available for collection right now. Please choose a store visit or postal repair.');
@@ -96,6 +98,8 @@ final class StorefrontRequests
             'model'=>'required_unless:type,buy|string|max:32','service'=>'required_if:type,repair|string|max:160',
             'addons'=>'sometimes|prohibited_unless:type,repair|array|max:2',
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
+            'repair_payment' => $normalRepair ? ['sometimes','required',Rule::in(['online','pay_at_store','pay_later'])] : 'prohibited',
+            'repair_payment_method' => ($normalRepair || $collectionPayment) ? ['sometimes','required',Rule::in(['card','klarna','apple_pay','google_pay'])] : 'prohibited',
             'collection_payment' => $collectionPayment ? ['required', Rule::in(['deposit','full'])] : 'prohibited',
             'collection_window' => $collectionPayment ? ['required', 'string', 'regex:/^[a-z][a-z0-9-]{0,39}$/D'] : 'prohibited',
             'collection_window_version' => $collectionPayment ? ['sometimes','required','regex:/^[a-f0-9]{64}$/D'] : 'prohibited',
@@ -136,7 +140,9 @@ final class StorefrontRequests
         unset($d['branch']);
         $d['email']=strtolower(trim($d['email']));
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
-        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment,$versionedWindows) {
+        $normalOnline=$normalPaymentEnabled && ($d['repair_payment']??null)==='online';
+        $paymentHold=$collectionPayment || $normalOnline;
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment,$versionedWindows,$normalPaymentEnabled,$normalOnline,$paymentHold) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
@@ -154,6 +160,15 @@ final class StorefrontRequests
                 }
             }
 
+            // Apply current payment policy only to a NEW request. Old committed receipts retain their snapshot and key.
+            if ($normalPaymentEnabled) {
+                app(RaCollectionOnlinePay::class)->assertNormalChoice($shop,$d['method'],$d['repair_payment']??null,$d['repair_payment_method']??null);
+            } elseif (isset($d['repair_payment'])) self::reject('Choose an available payment option for this repair.');
+            if (isset($d['repair_payment_method']) && !$normalPaymentEnabled) {
+                if (!$collectionPayment || !RaCollectionOnlinePay::normalEnabled($shop)
+                    || !in_array($d['repair_payment_method'],app(RaCollectionOnlinePay::class)->preferredMethods($shop),true))
+                    self::reject('Choose an available payment option for this repair.');
+            }
             // An identical committed booking was returned above, even after its appointment time.
             // A new visit must be a free time in this branch's own opening hours (same service as the picker).
             $slot=null; $windowSnapshot=null;
@@ -313,6 +328,7 @@ final class StorefrontRequests
                             $due = RaCollectionOnlinePay::amount($total, $d['collection_payment']);
                             if ($due < 30) self::reject('This amount is below the online payment minimum. Please choose full payment or contact the shop.');
                             $details['collection_payment'] = ['choice'=>$d['collection_payment'],'amount_pence'=>$due,'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
+                            if (isset($d['repair_payment_method'])) $details['collection_payment']['preferred_method']=$d['repair_payment_method'];
                             $details['repair_fulfilment']['payment_status'] = 'awaiting_payment';
                             $extra['payment_state'] = 'awaiting';
                         }
@@ -327,10 +343,23 @@ final class StorefrontRequests
                             $where.=' | Collection time asked for, not confirmed: '.$requested;
                         }
                     }
+                    if ($normalPaymentEnabled) {
+                        $details['repair_payment_choice']=$d['repair_payment'];
+                        if ($normalOnline) {
+                            if ($total<30) self::reject('This amount is below the online payment minimum. Choose a different payment option or contact the shop.');
+                            $details['repair_payment']=['choice'=>'full','method'=>$d['method'],'preferred_method'=>$d['repair_payment_method'],
+                                'amount_pence'=>$total,'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
+                            if (isset($details['repair_fulfilment'])) $details['repair_fulfilment']['payment_status']='awaiting_payment';
+                            $extra['payment_state']='awaiting';
+                        } else {
+                            $extra['payment_state']='due';
+                            if ($d['method']==='postal') $where.=' | Payment to be arranged with shop.';
+                        }
+                    }
                     DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                         'reference'=>$reference,'customer_name'=>$r->customer_name,'customer_phone'=>$r->customer_phone,'customer_email'=>$r->customer_email,
                         'device_brand'=>$p['brand'],'device_model'=>$p['name'],'issue'=>$service[0].($addonText!==''?' | '.$addonText:'').' | '.$where.' | '.($details['notes']),
-                        'status'=>$collectionPayment?'awaiting_payment':'pending','created_at'=>now(),'updated_at'=>now()]+$extra
+                        'status'=>$paymentHold?'awaiting_payment':'pending','created_at'=>now(),'updated_at'=>now()]+$extra
                         +($slot ? ['service_method'=>'in_store','appointment_at'=>$slot->format('Y-m-d H:i:s')] : []));
                 } else {
                     if ((isset($d['condition_id']) && (int)$d['condition_id']!==$p['conditionId'])
@@ -348,20 +377,20 @@ final class StorefrontRequests
             }
             if ($d['type']==='buy' && $total===0) self::reject('This basket has no payable total. Please contact the shop about collecting these items.');
             if ($total!=$d['total']) self::reject('The total has changed. Please review the current price.');
-            self::table()->where('id',$r->id)->update(['details'=>json_encode($details,JSON_THROW_ON_ERROR),'total_pence'=>$total]+($collectionPayment?['status'=>'awaiting_payment']:[]));
+            self::table()->where('id',$r->id)->update(['details'=>json_encode($details,JSON_THROW_ON_ERROR),'total_pence'=>$total]+($paymentHold?['status'=>'awaiting_payment']:[]));
             RateLimiter::hit($recipientKey,3600);
             return self::table()->find($r->id);
         },3);
         // A mandatory collection remains a capacity hold, not a confirmed request, until Stripe verifies payment.
         $paidDetails = json_decode($record->details,true);
-        if (!isset($paidDetails['collection_payment'])) self::notifyAccepted($record);
+        if (!isset($paidDetails['collection_payment']) && !isset($paidDetails['repair_payment'])) self::notifyAccepted($record);
         $record=self::table()->find($record->id);
         return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
     }
 
     public static function notifyAccepted(object $record): void
     {
-        $p=json_decode($record->details,true)['collection_payment']??null;
+        $p=RaCollectionOnlinePay::snapshot($record);
         if ($p && ($p['status']??null)!=='paid') return;
         self::email($record);
         try {
@@ -390,7 +419,7 @@ final class StorefrontRequests
      */
     public static function email(object $r,bool $retry=false,bool $paidNotice=false): void
     {
-        $cp=json_decode($r->details,true)['collection_payment']??null;
+        $cp=RaCollectionOnlinePay::snapshot($r);
         if ($cp && ($cp['status']??null)!=='paid') return;
         if (!$paidNotice && !self::table()->where('id',$r->id)->where('email_state',$retry?'failed':'pending')->update(['email_state'=>'sending'])) return;
         try {
@@ -444,6 +473,15 @@ final class StorefrontRequests
                         $summary['Paid online'] = '£'.number_format($cp['paid_pence']/100,2);
                         $summary['Remaining balance'] = '£'.number_format(($r->total_pence-$cp['paid_pence'])/100,2);
                         $next = 'Payment received. The shop will contact you to confirm your requested collection time. No driver has been dispatched.';
+                    } elseif (isset($details['repair_payment'])) {
+                        $summary['Total repair'] = $amount;
+                        $summary['Paid online'] = '£'.number_format($details['repair_payment']['paid_pence']/100,2);
+                        $next = ($details['method']??'store')==='postal'
+                            ? 'Payment received. Please wait for the shop to send posting instructions.'
+                            : 'Payment received. The shop will confirm your visit. This email acknowledges your request.';
+                    } elseif (($details['repair_payment_choice']??null)==='pay_later') {
+                        $summary['Total to arrange with the shop'] = $amount;
+                        $next = 'The shop will provide posting and payment instructions. Do not send your device until the shop confirms the arrangements.';
                     } else {
                         $summary['Payable in store'] = $amount;
                         $next = 'The shop will confirm your visit. This email acknowledges your request.';

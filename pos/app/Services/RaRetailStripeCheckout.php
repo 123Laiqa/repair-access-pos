@@ -264,7 +264,7 @@ class RaRetailStripeCheckout
                 || ($object->metadata->ra_shop_id ?? null) !== (string) $shopId) return ['received' => true, 'ignored' => true];
             // Retail website order: the session is re-read from Stripe, never taken from the event body.
             if (isset($object->metadata->ra_storefront_request_id) && is_string($object->id)) {
-                if (($object->metadata->ra_collection_payment ?? null)==='1') {
+                if (($object->metadata->ra_collection_payment ?? null)==='1' || ($object->metadata->ra_repair_payment ?? null)==='1') {
                     return ['received'=>true,'status'=>app(RaCollectionOnlinePay::class)->confirm($shopId,$object->id,(string)($object->metadata->ra_reference??''),$mode)];
                 }
                 return ['received' => true, 'status' => app(RaStorefrontOnlinePay::class)->confirm($shopId, $object->id)];

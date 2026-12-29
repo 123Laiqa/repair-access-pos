@@ -28,11 +28,11 @@ final class RaLocalBookingPage
         "if(delivery||way)d.address={house:S.form.house.trim(),street:S.form.street.trim(),town:S.form.town.trim(),postcode:S.form.postcode.trim()};" =>
             "if(delivery||way)d.address={house:S.form.house.trim(),street:S.form.street.trim(),town:S.form.town.trim(),postcode:S.form.postcode.trim()};\n  if(way==='collect'&&raCollectionListedAddress())d.address.listed=true;",
         " submitting=true;\n const buttons=" =>
-            "  const requiresCollectionPayment=type==='repair'&&way==='collect'&&raCollectionPaymentRequired();\n  if(requiresCollectionPayment){if(!raCollectionPaymentReady())return toast('Choose an available secure payment option.');d.collection_payment=S.collectionPaymentChoice;d.collection_window=S.collectionWindow;if(raCollectionWindowVersion())d.collection_window_version=raCollectionWindowVersion();d.visit=dates()[S.dateIndex].iso;}\n  submitting=true;\n  const buttons=",
+            "  const requiresCollectionPayment=type==='repair'&&way==='collect'&&raCollectionPaymentRequired();\n  const normalPayment=type==='repair'&&!requiresCollectionPayment?raNormalPaymentContract():null;\n  if(requiresCollectionPayment){if(!raCollectionPaymentReady())return toast('Choose an available secure payment option.');d.collection_payment=S.collectionPaymentChoice;d.collection_window=S.collectionWindow;if(raCollectionWindowVersion())d.collection_window_version=raCollectionWindowVersion();if(raCollectionPaymentMethods()!==null)d.repair_payment_method=S.repairPaymentMethod;d.visit=dates()[S.dateIndex].iso;}\n  if(normalPayment){if(!raNormalPaymentReady())return toast('Choose an available payment method.');d.repair_payment=S.repairPaymentChoice;if(S.repairPaymentChoice==='online')d.repair_payment_method=S.repairPaymentMethod;}\n  const requiresHostedRepairPayment=requiresCollectionPayment||(!!normalPayment&&S.repairPaymentChoice==='online');\n  submitting=true;\n  const buttons=",
         "  S.records.push(r);S.flow=type;" =>
-            "   if(requiresCollectionPayment){if(r.paid===true&&/^REP-[A-F0-9]{12}$/.test(r.ref)){location.assign('/shop-paid.php?ref='+encodeURIComponent(r.ref));return;}let pay;try{pay=new URL(r.payUrl)}catch{}if(!pay||pay.protocol!=='https:'||pay.hostname!=='checkout.stripe.com'||pay.username||pay.password||(pay.port&&pay.port!=='443'))throw Error('The secure payment link is not available. Retry with the same details.');location.assign(pay.href);return;}\n   S.records.push(r);S.flow=type;",
+            "   if(requiresHostedRepairPayment){if(r.paid===true&&/^REP-[A-F0-9]{12}$/.test(r.ref)){location.assign('/shop-paid.php?ref='+encodeURIComponent(r.ref));return;}let pay;try{pay=new URL(r.payUrl)}catch{}if(!pay||pay.protocol!=='https:'||pay.hostname!=='checkout.stripe.com'||pay.username||pay.password||(pay.port&&pay.port!=='443'))throw Error('The secure payment link is not available. Retry with the same details.');location.assign(pay.href);return;}\n   S.records.push(r);S.flow=type;",
         "if(way)S.wayQuote=null;toast(e.message||'Please retry with the same details.');" =>
-            "if(way&&(!requiresCollectionPayment||/charge|coverage|postcode|total has changed|outside our service area/i.test(e.message||'')))S.wayQuote=null;toast(e.message||'Please retry with the same details.');",
+            "if(way&&(!requiresHostedRepairPayment||/charge|coverage|postcode|total has changed|outside our service area/i.test(e.message||'')))S.wayQuote=null;toast(e.message||'Please retry with the same details.');",
         "/time slot|visit time/i.test(e.message||'')" => "/time slot|visit time|collection time|collection window/i.test(e.message||'')",
         "{visitTimes.clear();S.visitTime='';go(wizardPath(5))}" => "{if(way==='collect')raCollectionResetVisit();else{visitTimes.clear();S.visitTime=''}go(wizardPath(5))}",
     ];
@@ -61,6 +61,18 @@ final class RaLocalBookingPage
             $overlay = file_get_contents(resource_path('views/ra/website/phonelabs-collection.js'));
             if ($overlay === false || $overlay === '') return $html;
             $script .= "\n".$overlay;
+            if (app(RaInlineRepairCheckout::class)->canOffer($shop)) {
+                $inline = file_get_contents(resource_path('views/ra/website/collection-inline-elements.js'));
+                $submit = 'const r=await submitShopRequest({...d,key});';
+                $redirect = 'if(requiresHostedRepairPayment){if(r.paid===true';
+                if (is_string($inline) && $inline!=='' && substr_count($pilot,$submit)===1 && substr_count($pilot,$redirect)===1) {
+                    // The browser's SDK preference is not part of the request-key fingerprint;
+                    // the provider checkout style is pinned at the existing server hold.
+                    $pilot = str_replace($submit,'const r=await submitShopRequest({...d,key,...(requiresCollectionPayment&&raInlineElementsRequested()?{inline_elements:true}:{})});',$pilot);
+                    $pilot = str_replace($redirect,'if(requiresHostedRepairPayment){if(requiresCollectionPayment&&r.payElements){await raInlineElementsMount(r.payElements);return;}if(r.paid===true',$pilot);
+                    $script .= "\n".$inline;
+                }
+            }
             $new = $pilot;
         }
         return str_replace('__RA_LOCAL_BOOKING__', $script, $new);

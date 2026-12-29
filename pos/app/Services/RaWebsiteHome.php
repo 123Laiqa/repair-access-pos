@@ -274,6 +274,8 @@ final class RaWebsiteHome
             || DB::table('ra_distance_bands')->where('ra_shop_id', $shop)->where('booking_type', $type)->exists();
 
         $out = ['store' => $base('in_store')];
+        $paymentOptions=app(RaCollectionOnlinePay::class)->normalOptions($shop);
+        if ($paymentOptions!==null) $out['paymentOptions']=$paymentOptions;
         $postal = $base('postal');
         $postal['standard'] = ['enabled' => $postal['enabled']] + $fee('postal') + ($postal['publicEta'] ?? null ? ['eta' => $postal['publicEta']] : []);
         $postal['instant'] = ['enabled' => false]; // no courier provider approved
@@ -286,6 +288,8 @@ final class RaWebsiteHome
             if ($key === 'collectReturn' && RaCollectionOnlinePay::required($shop)) {
                 $o['paymentRequired'] = true;
                 $o['onlinePaymentAvailable'] = app(RaCollectionOnlinePay::class)->available($shop);
+                if ($paymentOptions!==null) $o['paymentMethods']=$o['onlinePaymentAvailable']?app(RaCollectionOnlinePay::class)->preferredMethods($shop):[];
+                if (app(RaInlineRepairCheckout::class)->canOffer($shop)) $o['inlineElements'] = true;
             }
             $out[$key] = $o;
         }
