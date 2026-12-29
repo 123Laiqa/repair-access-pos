@@ -754,6 +754,11 @@ shopmoveadd|shopmoveoff|shopmoveoffnow)
   "$PHP" "$ROOT/deploy/cpanel/shop-move.php" "$L" "$CTL/shop-move" "${ACTION#shopmove}" 2>&1 | tail -40
   ;;
 
+oldposlook)
+  # Read-only: what sits at one address that is not ours.
+  "$PHP" "$ROOT/deploy/cpanel/old-pos-look.php" "$L" "$CTL/old-pos" 2>&1 | tail -90
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
