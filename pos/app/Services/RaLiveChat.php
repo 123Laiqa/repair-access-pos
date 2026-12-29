@@ -62,6 +62,10 @@ final class RaLiveChat
         $shop = (int) $owner->ra_shop_id;
         $branches = DB::table('ra_branches')->where('ra_shop_id', $shop)->where('is_active', 1)->whereNull('deleted_at')->pluck('id')->map(fn ($i) => (int) $i)->all();
         $before = self::settings($shop);
+        $eva = RaLiveChatEva::settings($shop);
+        $evaMode = in_array($in['eva_mode'] ?? null, RaLiveChatEva::MODES, true) ? $in['eva_mode'] : $eva->mode;
+        $evaTopics = isset($in['eva_mode']) ? array_values(array_intersect(array_keys(RaLiveChatEva::TOPICS), (array) ($in['eva_topics'] ?? []))) : $eva->topics;
+        if ($evaMode === 'auto' && !$evaTopics) throw ValidationException::withMessages(['eva_topics' => 'Tick at least one thing Eva may answer by herself, or choose "Ask me first".']);
         $wantAi = (bool) ($in['ai_replies_enabled'] ?? false);
         if ($wantAi && !self::aiAvailable()) {
             throw ValidationException::withMessages(['ai_replies_enabled' => 'AI Chat Replies are not available yet.']);
@@ -74,19 +78,21 @@ final class RaLiveChat
             if (!$branchIds) throw ValidationException::withMessages(['ai_branch_ids' => 'Choose a branch from your shop.']);
         }
         $clean = fn ($v) => ($v = trim(self::clean((string) $v, 500))) === '' ? null : $v;
-        DB::transaction(function () use ($shop, $owner, $in, $wantAi, $channels, $branchIds, $clean, $before) {
+        DB::transaction(function () use ($shop, $owner, $in, $wantAi, $channels, $branchIds, $clean, $before, $evaMode, $evaTopics) {
             DB::table('ra_live_chat_settings')->updateOrInsert(['ra_shop_id' => $shop], [
                 'enabled' => (bool) ($in['enabled'] ?? false), 'ai_replies_enabled' => $wantAi,
                 'ai_channels' => json_encode($channels ?: self::CHANNELS), 'ai_branch_ids' => $branchIds === null ? null : json_encode($branchIds),
                 'welcome_message' => $clean($in['welcome_message'] ?? ''), 'offline_message' => $clean($in['offline_message'] ?? ''),
+                'eva_mode' => $evaMode, 'eva_topics' => json_encode($evaTopics),
                 'updated_by' => $owner->id, 'updated_at' => now(), 'created_at' => now()]);
+            if ($evaMode === 'off') DB::table('ra_live_chat_threads')->where('ra_shop_id', $shop)->whereNotNull('eva_draft')->update(['eva_draft' => null]);
             // Anything no longer in scope goes back to staff, and queued or in-flight model replies are dropped.
             $threads = DB::table('ra_live_chat_threads')->where('ra_shop_id', $shop)->where('mode', 'ai')->lockForUpdate()->get();
             foreach ($threads as $t) {
                 if (!self::aiEligible($shop, (int) $t->ra_branch_id, $t->channel)) $this->toHuman($t, 'ai_switched_off', null, false);
             }
             self::audit($shop, null, (int) $owner->id, 'settings_saved', ['enabled' => (bool) ($in['enabled'] ?? false), 'ai_replies' => $wantAi,
-                'ai_was' => $before->ai_replies_enabled, 'channels' => $channels, 'branches' => $branchIds]);
+                'ai_was' => $before->ai_replies_enabled, 'eva' => $evaMode, 'eva_topics' => $evaTopics, 'channels' => $channels, 'branches' => $branchIds]);
         });
     }
 
@@ -230,7 +236,7 @@ final class RaLiveChat
         $who = match ($m->sender) {
             'visitor' => $viewer === 'visitor' ? 'You' : 'Customer',
             'staff' => ($m->sender_label ?: 'Team member').' (team)',
-            'ai' => 'Automated assistant',
+            'ai' => $m->sender_label ? $m->sender_label.' (automated)' : 'Automated assistant',
             default => 'Update',
         };
         return ['id' => (int) $m->id, 'sender' => $m->sender, 'label' => $who, 'body' => $m->body, 'at' => \Illuminate\Support\Carbon::parse($m->created_at)->toIso8601String()];
@@ -284,6 +290,11 @@ final class RaLiveChat
             DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['ai_disclosed' => true]);
             return;
         }
+        if (RaLiveChatEva::mayReply($t)) {
+            $this->system($t, 'Eva, our automated assistant, can answer repair prices and opening hours. Our team answers everything else, and you can ask for a person at any time.');
+            DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['ai_disclosed' => true]);
+            return;
+        }
         $this->system($t, self::staffOnline((int) $t->ra_shop_id, (int) $t->ra_branch_id)
             ? ($s->welcome_message ?: 'Thanks for your message. A member of the team will reply here shortly.')
             : ($s->offline_message ?: "We're offline right now. Leave your message and the team will reply here when they're back."));
@@ -332,8 +343,57 @@ final class RaLiveChat
                 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
         } elseif ($t->mode === 'ai') {
             $this->toHuman(DB::table('ra_live_chat_threads')->find($t->id), 'ai_switched_off', null);
+        } elseif (RaLiveChatEva::on((int) $t->ra_shop_id, (int) $t->ra_branch_id, $t->channel)) {
+            $this->evaLooks(DB::table('ra_live_chat_threads')->find($t->id), $body, (int) $m->id);
         }
         return self::present($m);
+    }
+
+    /** Eva answers by herself where the owner allows it; otherwise her answer waits for a tap. Anything she can't answer stays with the team. */
+    private function evaLooks(object $t, string $body, int $message): void
+    {
+        try { $a = app(RaLiveChatEva::class)->answer($t, $body); } catch (\Throwable $e) { report($e); $a = null; }
+        $may = RaLiveChatEva::mayReply($t);
+        $s = RaLiveChatEva::settings((int) $t->ra_shop_id);
+        if ($a && $may && !array_diff($a['topics'], $s->topics)) {
+            $this->evaSays($t, $a['text'], 'eva-'.$message);
+            DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['eva_state' => json_encode($a['state']), 'eva_draft' => null, 'waiting' => false, 'staff_unread' => DB::raw('CASE WHEN staff_unread > 0 THEN staff_unread - 1 ELSE 0 END')]);
+            return;
+        }
+        DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['eva_draft' => $a['text'] ?? null] + ($a ? ['eva_state' => json_encode($a['state'])] : []));
+        // Tell the customer once that this one is for the team, so nobody is left waiting for Eva.
+        if ($may && ($state = json_decode((string) $t->eva_state, true) ?: []) !== null && empty($state['told'])) {
+            $this->system($t, self::staffOnline((int) $t->ra_shop_id, (int) $t->ra_branch_id) ? "I've passed this to our team. A member of staff will reply here shortly."
+                : "I've passed this to our team. We're offline right now, so a member of staff will reply here when they're back.");
+            DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['eva_state' => json_encode(['told' => true] + (($a['state'] ?? null) ?: $state))]);
+        }
+    }
+
+    private function evaSays(object $t, string $body, string $token): array
+    {
+        if (!$t->ai_disclosed) {
+            $this->system($t, 'Eva is our automated assistant. You can ask for a person at any time.');
+            DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['ai_disclosed' => true]);
+        }
+        [$m, $new] = $this->insertMessage($t, 'ai', $body, $token, null, RaLiveChatEva::NAME);
+        if ($new) {
+            DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['visitor_unread' => DB::raw('visitor_unread + 1'), 'last_message_at' => now(), 'updated_at' => now()]);
+            self::audit((int) $t->ra_shop_id, (int) $t->id, null, 'eva_replied', []);
+        }
+        return self::present($m, 'staff');
+    }
+
+    /** Staff tapped "Send this": Eva's waiting reply goes to the customer as Eva's. */
+    public function sendDraft($u, int $id, string $seen): array
+    {
+        return DB::transaction(function () use ($u, $id, $seen) {
+            $t = $this->staffThread($u, $id, true);
+            abort_unless($t->eva_draft && $t->status === 'open' && hash_equals(md5($t->eva_draft), $seen), 409, 'This suggestion has changed. Look at the chat again.');
+            $m = $this->evaSays($t, $t->eva_draft, 'eva-ok-'.md5($t->eva_draft.$t->last_visitor_message_at));
+            DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['eva_draft' => null, 'waiting' => false, 'staff_unread' => 0]);
+            self::audit((int) $t->ra_shop_id, (int) $t->id, (int) $u->id, 'eva_reply_allowed', []);
+            return $m;
+        });
     }
 
     public function visitorRead(object $t): void
@@ -346,7 +406,8 @@ final class RaLiveChat
     {
         $s = self::settings($shop);
         $online = self::staffOnline($shop, $branch);
-        $automated = self::aiEligible($shop, $branch, $channel);
+        $eva = RaLiveChatEva::on($shop, $branch, $channel) && RaLiveChatEva::settings($shop)->mode === 'auto';
+        $automated = $eva || self::aiEligible($shop, $branch, $channel);
         // Short messages the chat icon shows one at a time on each visit (plain text; the widget writes them with textContent).
         $tips = [$s->welcome_message ?: 'Hi, I\'m '.self::AGENT_NAME.'. How can we help?',
             $automated ? 'Ask me for a repair price, for example a screen or battery.' : 'Ask about repairs, prices or your order.',
@@ -374,7 +435,7 @@ final class RaLiveChat
             if ($t->mode === 'ai') $t = $this->toHuman($t, 'staff_takeover', (int) $u->id, false);
             [$m, $created] = $this->insertMessage($t, 'staff', $body, $token, (int) $u->id, self::firstName((string) $u->name));
             if ($created) {
-                DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['status' => 'open', 'waiting' => false, 'staff_unread' => 0,
+                DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['status' => 'open', 'waiting' => false, 'staff_unread' => 0, 'eva_draft' => null,
                     'visitor_unread' => DB::raw('visitor_unread + 1'), 'assigned_user_id' => $t->assigned_user_id ?: $u->id,
                     'last_message_at' => now(), 'last_staff_message_at' => now(), 'updated_at' => now()]);
                 self::audit((int) $t->ra_shop_id, (int) $t->id, (int) $u->id, 'staff_replied', []);
@@ -411,7 +472,7 @@ final class RaLiveChat
             $t = $this->staffThread($u, $id, true);
             if ($status === 'closed') {
                 $this->dropJobs($t, 'closed');
-                DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['status' => 'closed', 'mode' => 'human', 'waiting' => false, 'staff_unread' => 0, 'updated_at' => now()]);
+                DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['status' => 'closed', 'mode' => 'human', 'waiting' => false, 'staff_unread' => 0, 'eva_draft' => null, 'updated_at' => now()]);
             } else {
                 DB::table('ra_live_chat_threads')->where('id', $t->id)->update(['status' => 'open', 'updated_at' => now()]);
             }
@@ -479,7 +540,8 @@ final class RaLiveChat
     {
         DB::transaction(function () use ($t) {
             $t = DB::table('ra_live_chat_threads')->where('id', $t->id)->lockForUpdate()->first();
-            if ($t->mode === 'ai' || !$t->waiting) $this->toHuman($t, 'customer_request', null, $t->mode === 'ai');
+            $eva = RaLiveChatEva::mayReply($t);
+            if ($t->mode === 'ai' || $eva || !$t->waiting) $this->toHuman($t, 'customer_request', null, $t->mode === 'ai' || $eva);
         });
     }
 

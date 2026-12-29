@@ -7,13 +7,12 @@
 <div class="actions"><a class="btn light" href="{{ route('ra.live_chat.index') }}">Inbox</a></div></div>
 <form method="post" action="{{ route('ra.live_chat.settings.save') }}">@csrf
 <div class="card"><h2>Website chat</h2>
-<input type="hidden" name="enabled" value="0">
-<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="enabled" value="1" @checked($s->enabled) style="width:auto;min-height:0"> Show the chat button on my websites</label>
+@include('ra.live_chat._switch')
 <label for="welcome_message">Message when a team member is online</label>
 <input id="welcome_message" name="welcome_message" maxlength="500" value="{{ $s->welcome_message }}" placeholder="Thanks for your message. A member of the team will reply here shortly.">
 <label for="offline_message">Message when nobody is online</label>
 <input id="offline_message" name="offline_message" maxlength="500" value="{{ $s->offline_message }}" placeholder="We're offline right now. Leave your message and the team will reply here when they're back.">
-<p class="tiny">Customers see whether someone is online from staff who have the Live Chat Inbox open.</p></div>
+<p class="tiny">Customers see whether someone is online from staff who have the Live Chat Inbox or the Repair Agent chat open.</p></div>
 
 <div class="card"><h2>AI Chat Replies</h2>
 <input type="hidden" name="ai_replies_enabled" value="0">

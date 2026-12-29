@@ -134,7 +134,7 @@ function took(j) {
   if (j.chat && j.chat !== chat) open(j.chat);
   const at = photo; let fresh = 0;
   j.messages.forEach(m => { if (m.data && m.data.type === 'banner' && at && !seen.has(m.id)) { photos.set(m.id, at); photo = null; } fresh += put(m); });
-  if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); state(); if (fresh) bottom();
+  if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); web(j.web); state(); if (fresh) bottom();
 }
 const state = () => { const none = !log.children.length; root.classList.toggle('rc-empty', none); document.body.classList.toggle('rc-quiet', none); };
 let titles = B.chats; const name = () => { const h = document.querySelector('.ap-top h1'), c = titles.find(x => x.id === chat); if (h) h.textContent = c ? c.title : (work && work.name()) || 'New chat'; };
@@ -142,10 +142,15 @@ function open(id) {
   chat = id; last = 0; seen.clear(); log.replaceChildren(); spoken = null; fail(''); try { id ? sessionStorage.setItem(KEY, id) : sessionStorage.removeItem(KEY); } catch (e) {}
   if (full) history.replaceState(null, '', B.url + (id ? '?chat=' + id : '')); document.querySelectorAll('.rc-chats [aria-current]').forEach(b => b.removeAttribute('aria-current')); state(); name();
 }
-async function refresh() { if (!chat || busy) return; const was = chat; try { const j = await api('/state?read=1&chat=' + chat); if (was === chat) took(j); } catch (e) { if (e.status === 404) open(null); } }
+async function refresh() { if (busy) return; if (!chat) { if (full) try { web((await api('/state')).web); } catch (e) {} return; } const was = chat; try { const j = await api('/state?read=1&chat=' + chat); if (was === chat) took(j); } catch (e) { if (e.status === 404) open(null); } }
 function chats(list) {
-  titles = list; name(); const nav = document.querySelector('.rc-chats'); if (!nav) return; document.getElementById('ap-chats').hidden = !list.length;
+  titles = list; name(); const nav = document.querySelector('.rc-mine'); if (!nav) return; document.getElementById('ap-chats').hidden = !list.length;
   nav.replaceChildren(...list.map(c => { const now = c.id === chat, b = el('button', [el('time', now ? 'Now' : c.at ? day(c.at) : ''), el('span', c.title), c.unread && !now ? el('i', String(c.unread)) : null], {onclick() { open(c.id); refresh(); work && work.fold(true); document.body.classList.remove('ap-open'); }}); if (now) b.setAttribute('aria-current', 'true'); return b; }));
+}
+/* Chats from the shop's own website. Each opens beside this chat, like any other POS page. */
+function web(list) {
+  const nav = document.querySelector('.rc-web'); if (!nav || !list) return; document.getElementById('ap-web').hidden = !list.length;
+  nav.replaceChildren(...list.map(c => el('button', [el('time', c.at ? day(c.at) : ''), el('span', c.title), c.eva || c.new ? el('i', c.eva ? 'Eva' : 'New') : null], {onclick() { beside(c.url); }})));
 }
 async function send(text, file, branch) {
   text = (text || '').trim(); if (busy || (!text && !file && !photo)) return;
@@ -304,14 +309,16 @@ if (full) {
   document.querySelector('.ap-pages').onclick = everyPage;
   document.querySelectorAll('.rc-new').forEach(b => b.onclick = () => { work && work.show(false); open(null); document.body.classList.remove('ap-open'); box.focus(); });
   const at = new URLSearchParams(location.search).get('page'); if (at && isPage(at)) beside(at); if (/[?&]all=1/.test(location.search)) everyPage();
-  const c = B.open; chats(B.chats); if (c) { open(c); chats(B.chats); refresh(); } setInterval(() => document.hidden || refresh(), 8000);
+  const c = B.open; chats(B.chats); web(B.web); if (c) { open(c); chats(B.chats); refresh(); } setInterval(() => document.hidden || refresh(), 8000);
 } else {
   try { sessionStorage.setItem('ra-classic', location.pathname + location.search); } catch (e) {}
   const btn = document.querySelector('.rc-round'), n = btn.querySelector('i'); let timer = 0;
   const show = on => { root.hidden = !on; btn.setAttribute('aria-expanded', on); clearInterval(timer); if (on) { n.hidden = true; if (!chat && kept()) open(kept()); refresh(); timer = setInterval(() => document.hidden || refresh(), 8000); bottom(); size(); box.focus(); } else { eva && eva.stop(); btn.focus(); } };
   btn.onclick = () => show(root.hidden); $('.rc-x').onclick = () => { work && work.show(false); show(false); }; root.addEventListener('keydown', e => e.key === 'Escape' && show(false));
   $('.rc-expand').onclick = () => { location.href = B.url + (chat ? '?chat=' + chat : ''); };
-  const look = async () => { if (document.hidden || !root.hidden) return; try { const j = await api('/state'), c = j.chats.find(x => x.unread); n.hidden = !c; if (c) { n.textContent = c.unread; open(c.id); } } catch (e) {} };
+  const look = async () => { if (document.hidden || !root.hidden) return; try { const j = await api('/state'), c = j.chats.find(x => x.unread); const w = (j.web || []).filter(x => x.new).length; n.hidden = !c && !w; n.textContent = (c ? c.unread : 0) + w; if (c) open(c.id); visitors(w); } catch (e) {} };
+  // Customers waiting on the website: one line at the top of the corner chat, opening the list.
+  const visitors = w => { let a = $('.rc-visitors'); if (!w) return void (a && a.remove()); if (!a) { a = el('a.rc-visitors'); a.href = '/pos/live-chat'; $('.rc-scroll').before(a); } a.textContent = w === 1 ? '1 website chat is waiting' : w + ' website chats are waiting'; };
   setTimeout(look, 3000); setInterval(look, 60000);
 }
 })();

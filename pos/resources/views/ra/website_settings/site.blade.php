@@ -7,6 +7,7 @@
 @include('ra.website_settings._style')
 <form class="card" method="post" action="{{ route('ra.website.settings.site.save') }}" enctype="multipart/form-data">@csrf
 <p class="muted"><span class="ws-must">*</span> means you have to fill it in. Point at or tap a blue ? for help.</p>
+@if(\App\Services\RaLiveChat::enabled())<p><a href="#live-chat">Website chat: switch it on or off</a></p>@endif
 <h2>Identity</h2>
 <div class="grid">
 <div>@include('ra.website_settings._label', ['for' => 'name', 'label' => 'Business name', 'help' => 'The name customers know you by. It shows on your website.', 'must' => true])<input type="text" id="name" name="name" required maxlength="150" value="{{ old('name',$shop->name) }}"></div>
@@ -52,5 +53,13 @@
 <textarea id="recipients" name="recipients" rows="3" data-email-chips="10">{{ old('recipients',$recipients->join("\n")) }}</textarea>
 <p class="muted">A branch can override this list on its own settings page. The customer’s own address is never added here.</p>
 <button class="btn" type="submit">Save site settings</button>
-</form></div>
+</form>
+@if(\App\Services\RaLiveChat::enabled() && \App\Services\RaLiveChat::staff(auth()->user()))
+<form class="card" id="live-chat" method="post" action="{{ route('ra.live_chat.settings.save') }}" style="margin-top:16px">@csrf<input type="hidden" name="short" value="1">
+<h2>Website chat</h2>
+@include('ra.live_chat._switch', ['s' => \App\Services\RaLiveChat::settings((int) auth()->user()->ra_shop_id), 'eva' => \App\Services\RaLiveChatEva::settings((int) auth()->user()->ra_shop_id)])
+<div class="actions"><button class="btn" type="submit">Save website chat</button><a class="btn light" href="{{ route('ra.live_chat.index') }}">See website chats</a></div>
+</form>
+@endif
+</div>
 @endsection

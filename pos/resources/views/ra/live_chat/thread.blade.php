@@ -13,6 +13,9 @@
 <div class="tiny"><b>{{ $m['label'] }}</b> · <time datetime="{{ $m['at'] }}">{{ \Illuminate\Support\Carbon::parse($m['at'])->format('H:i') }}</time></div>
 <div style="white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 12px;border-radius:12px;background:{{ $m['sender']==='visitor'?'#f1f5f9':($m['sender']==='system'?'transparent':'#e0f2fe') }}">{{ $m['body'] }}</div></li>@endforeach
 </ol>
+<section id="lc-eva" class="notice" aria-label="Eva's suggested reply" @if(!$t->eva_draft || $t->status !== 'open') hidden @endif style="margin-top:14px"><b>Eva suggests</b>
+<p id="lc-draft" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 10px">{{ $t->eva_draft }}</p>
+<form method="post" action="{{ route('ra.live_chat.eva', $t->id) }}" class="actions">@csrf<input type="hidden" name="seen" value="{{ $t->eva_draft ? md5($t->eva_draft) : '' }}"><button class="btn small" type="submit">Send this</button><button class="btn light small" type="button" id="lc-edit">Change it first</button></form></section>
 <form id="lc-reply" method="post" action="{{ route('ra.live_chat.reply',$t->id) }}" style="margin-top:14px">@csrf
 <input type="hidden" name="client_token" value="{{ $token }}">
 <label for="lc-body">Reply to {{ $t->visitor_name }}</label>
@@ -50,9 +53,10 @@
   list.scrollTop = list.scrollHeight;
   function poll() {
     fetch(pollUrl + '?after=' + last(), {headers: {Accept: 'application/json'}, credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d) d.messages.forEach(add); }).catch(function () {});
+      .then(function (d) { if (!d) return; d.messages.forEach(add); var e = document.getElementById('lc-eva'); e.hidden = !d.draft || d.status !== 'open'; document.getElementById('lc-draft').textContent = d.draft || ''; e.querySelector('[name=seen]').value = d.seen || ''; }).catch(function () {});
   }
   setInterval(function () { if (!document.hidden) poll(); }, 5000);
+  document.getElementById('lc-edit').onclick = function () { box.value = document.getElementById('lc-draft').textContent; box.focus(); };
   box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
   form.addEventListener('submit', function (e) {
     if (!window.fetch) return; e.preventDefault();
@@ -60,7 +64,7 @@
     fetch(form.action, {method: 'POST', credentials: 'same-origin', headers: {Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf},
       body: JSON.stringify({body: box.value, client_token: tokenInput.value})}).then(function (r) { return r.json().then(function (d) { return [r.ok, d]; }); })
       .then(function (x) { if (!x[0]) { alert((x[1] && x[1].message) || 'The reply was not sent. Try again.'); return; }
-        add(x[1].message); box.value = ''; tokenInput.value = Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2); box.focus(); })
+        add(x[1].message); document.getElementById('lc-eva').hidden = true; box.value = ''; tokenInput.value = Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2); box.focus(); })
       .catch(function () { alert('The reply was not sent. Check your connection and try again.'); });
   });
 })();

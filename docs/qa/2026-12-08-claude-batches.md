@@ -2199,3 +2199,14 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - A shop that has never saved Services & charges sees In store already ticked, so its first save keeps store visits. No shop's switches were changed. Live check (`repairwayscheck`): two shops had ever saved the page.
 - Tests: `RaWebsiteHomeTest`. Browser: real bookings by post, collection and home visit on a made-up shop, desktop and phone, with a bad postcode, an outside area, one way only and all off. No customer email was sent on a real address.
 - Rollback: revert the pull request.
+
+## 29 Dec 2026: website chats in the POS chat, and Eva's replies with the owner's permission
+
+- **Where:** website chats are listed as "Website chats" in the AI view, above the person's own chats, and open beside the chat. In the corner chat, one line says how many are waiting. Staff still see only their own branches.
+- **Switch:** the same per-shop setting shows in Live Chat settings and in Website management > Site settings ("Website chat"). "Can Eva reply?": no (default), ask me first (her reply waits for a tap), or by herself for the ticked things: prices on the website, the page to book that repair, opening hours and address.
+- **How:** `RaLiveChatEva` has no AI model, no cost and sends nothing outside. It reads the prices the website already shows. A model it is unsure of is asked about; a longer model name is never priced as the shorter one. Orders, refunds, warranty, selling and anything else go to the team. She stops once a person replies or is asked for. Customers are told she is automated.
+- Separate from the AI Chat Builder and its worker (`ai_available`), which stays off and has first say if it is ever on.
+- Booking links may carry `?service=`, which opens the booking with that repair chosen.
+- **No shop's switch was changed**: every shop's Eva choice starts at "no".
+- Migration `2026_12_30_170000_add_eva_to_ra_live_chat` (four added columns). Tests: `RaLiveChatTest`. Browser: customer on desktop and phone, owner's setting, AI view, corner chat.
+- Rollback: revert the pull request; the columns can stay.

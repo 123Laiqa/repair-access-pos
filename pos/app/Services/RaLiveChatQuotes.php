@@ -111,6 +111,34 @@ final class RaLiveChatQuotes
             'branch' => (string) DB::table('ra_branches')->where('id', $branch)->value('name'), 'message' => 'Price shown on our website for this branch. Final price is confirmed when the device is checked.'];
     }
 
+    /** Every repair the shop's website shows a price for at this branch, in pence. The same source as lookup(). */
+    public static function items(int $shop, int $branch): array
+    {
+        $prior = StorefrontTenant::bound() ? [StorefrontTenant::shop(), StorefrontTenant::branch(), StorefrontTenant::domain()] : null;
+        try {
+            StorefrontTenant::use($shop, $branch);
+            StorefrontCatalogue::$channel = 'web';
+            $items = array_filter(StorefrontCatalogue::items(false, $branch), fn ($i) => ($i['channel'] ?? '') === 'repair');
+        } catch (\Throwable) {
+            return [];
+        } finally {
+            StorefrontTenant::reset();
+            if ($prior) StorefrontTenant::use(...$prior);
+        }
+        $out = [];
+        foreach ($items as $i) {
+            $prices = [];
+            foreach ($i['services'] as [$name]) {
+                $by = (array) ($i['branchRepairPrices']->{$name} ?? []);
+                $p = (int) ($by[$branch] ?? $by[(string) $branch] ?? 0);
+                if ($p > 0) $prices[$name] = $p;
+            }
+            $out[] = ['deviceId' => (int) substr((string) $i['id'], 7), 'brand' => (string) $i['brand'], 'name' => (string) $i['name'],
+                'label' => ShopRepairQuotations::modelLabel((string) $i['brand'], (string) $i['name']), 'prices' => $prices];
+        }
+        return $out;
+    }
+
     /** A published "ask for a quote" service for this device (hidden models are never matched). */
     private function quoteOnly(int $shop, string $device, string $repair, ?int $deviceId = null): ?array
     {

@@ -103,7 +103,7 @@
 # Website (owner)
 - Website Management, "Set up your website" goes step by step. Themes: pick one, "Preview with my shop", then publish. The page itself shows if anything is still missing before going live.
 - Online payments work only after the payment provider is connected and ready.
-- The website's own chat has no AI replies yet; staff answer it.
+- Website chat: the owner switches it on in Website management, Site settings, "Website chat" (the same switch is in Live Chat, Chat settings). Chats arrive in Live Chat and in the AI view under "Website chats". "Can Eva reply?" has three choices: No, Ask me first (a suggested reply waits for a tap), or by herself for prices, the booking page and opening hours that are already on the website. Everything else goes to the team. It costs nothing.
 - The booking widget: "Make widget", then paste the code into another website.
 
 # Marketing

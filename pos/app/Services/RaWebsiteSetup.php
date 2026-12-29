@@ -117,6 +117,8 @@ final class RaWebsiteSetup
                     RaWebsiteHome::installed() && (RaWebsiteHome::homeEnabled() || RaWebsiteHome::repairModesEnabled()))]],
             ['emails', 'Customer emails', 'The confirmation emails customers receive.', true,
                 [$link('Open customer emails', 'ra.website.customer-emails')]],
+            ['chat', 'Website chat', 'Let customers message you from your website. You can let Eva answer prices and opening hours.', true,
+                [RaLiveChat::enabled() && ($l = $link('Open website chat', 'ra.website.settings.site')) ? ['url' => $l['url'].'#live-chat'] + $l : null]],
             ['extras', 'Extras', 'Optional: newsletter sign-ups, offers and giveaways, repair booking offers and a booking widget for another website.', true,
                 [$link('Newsletter subscribers', 'ra.newsletter.index'), $link('Offers & Giveaways', 'ra.giveaways', RaGiveaways::available()),
                  $link('Repair booking offers', 'ra.website.repair-offers'),

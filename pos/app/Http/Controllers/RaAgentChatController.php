@@ -28,7 +28,7 @@ class RaAgentChatController extends Controller
 
     private function now(User $u, object $t, int $after, ?string $go = null): JsonResponse
     {
-        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'go' => $go]);
+        return $this->json(['chat' => (int) $t->id, 'messages' => Chat::messages($u, $t, $after), 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'go' => $go]);
     }
 
     public function show(Request $r)
@@ -43,7 +43,7 @@ class RaAgentChatController extends Controller
         $u = $this->person($r);
         $t = $r->integer('chat') ? Chat::chat($u, $r->integer('chat')) : null;
         if ($t && $r->boolean('read')) app(RaSupportChat::class)->shopRead($t);
-        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u)]);
+        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u)]);
     }
 
     public function send(Request $r): JsonResponse
