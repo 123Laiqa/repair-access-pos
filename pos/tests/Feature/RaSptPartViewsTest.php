@@ -42,6 +42,8 @@ class RaSptPartViewsTest extends TestCase
     {
         $r = $this->look('DIS-1');
         $this->assertSame([], $r->headers->getCookies());
+        $this->assertSame('https://sptmanchester.co.uk', $r->headers->get('Access-Control-Allow-Origin'));
+        $this->assertSame('https://sptmanchester.co.uk', $this->look('DIS-1', 'https://elsewhere.example')->headers->get('Access-Control-Allow-Origin'));
         $this->look(' dis-1 '); $this->look('DIS-2');
         $this->travelTo('2026-12-29 23:59:00'); $this->look('DIS-1');
         $this->travelTo('2026-12-30 00:01:00'); $this->look('DIS-1');
