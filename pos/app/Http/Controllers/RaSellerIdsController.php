@@ -25,19 +25,37 @@ class RaSellerIdsController extends Controller
         return $shop;
     }
 
+    /** A trade-in of phones: same page and same rules, opened from the phones pages. */
+    private function phones(Request $r, int $id): object
+    {
+        $u = $r->user();
+        $shop = (int) ($u->ra_shop_id ?? 0);
+        abort_unless($u && S::on($shop) && \App\Services\Phones\PhoneTrade::shop($shop), 404);
+        abort_unless($u->ra_status === 'active' && !$u->trashed() && in_array($u->ra_role, ['owner', 'manager'], true), 403);
+        $b = DB::table('ra_phone_batches as b')->join('ra_trade_accounts as a', fn ($j) => $j->on('a.ra_po_supplier_id', '=', 'b.ra_po_supplier_id')->where('a.ra_shop_id', $shop)->whereNotNull('a.ra_customer_id'))
+            ->where('b.ra_shop_id', $shop)->where('b.id', $id)->first(['b.id', 'b.ra_shop_id', 'b.ra_branch_id', 'b.created_at', 'b.unit_count', 'a.name as seller']);
+        abort_unless($b && ($u->ra_role === 'owner' || RaBranch::availableTo($u)->whereKey($b->ra_branch_id)->exists()), 404);
+        $b->product = 'Trade-in, '.$b->unit_count.($b->unit_count == 1 ? ' device' : ' devices');
+        $b->of = S::PHONES; $b->to = 'ra.seller-phones';
+        $b->done = (string) $r->session()->get("seller_next.$id", route('ra.phones.delivery', $id));
+        return $b;
+    }
+
     private function purchase(Request $r, int $id): object
     {
+        if ($r->routeIs('ra.seller-phones', 'ra.seller-phones.*')) return $this->phones($r, $id);
         $b = DB::table('ra_catalog_buy_intakes as b')->join('ra_products as p', 'p.id', '=', 'b.product_id')->leftJoin('ra_customers as c', 'c.id', '=', 'b.customer_id')
             ->where('b.ra_shop_id', $this->shop($r))->where('b.id', $id)->first(['b.id', 'b.ra_shop_id', 'b.ra_branch_id', 'b.created_at', 'b.imei_serial', 'p.name as product', 'c.name as seller']);
         abort_unless($b, 404);
         abort_unless($r->user()->ra_role === 'owner' || RaBranch::availableTo($r->user())->whereKey($b->ra_branch_id)->exists(), 404);
+        $b->of = S::DEVICE; $b->to = 'ra.seller-id'; $b->done = route('ra.catalog.index', ['tab' => 'intakes']);
         return $b;
     }
 
     public function page(Request $r, int $intake)
     {
         $b = $this->purchase($r, $intake);
-        $row = S::row((int) $b->ra_shop_id, $intake);
+        $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
         $months = S::months((int) $b->ra_shop_id);
         return response()->view('ra.seller-id.page', ['b' => $b, 'row' => $row, 'months' => $months, 'notice' => S::notice((string) DB::table('ra_shops')->where('id', $b->ra_shop_id)->value('name'), $months),
             'openings' => $row ? S::openings($row) : collect(), 'owner' => $r->user()->ra_role === 'owner'])->withHeaders(self::PRIVATE);
@@ -46,8 +64,8 @@ class RaSellerIdsController extends Controller
     public function state(Request $r, int $intake): JsonResponse
     {
         $b = $this->purchase($r, $intake);
-        $row = S::row((int) $b->ra_shop_id, $intake);
-        return response()->json(['told' => (bool) ($row->notice_at ?? null), 'id' => $row->id_at ?? null, 'person' => $row->person_at ?? null, 'opened' => (bool) ($row->link_seen_at ?? null),
+        $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
+        return response()->json(['told' => (bool) ($row->notice_at ?? null), 'id' => $row->id_at ?? null, 'back' => $row->back_at ?? null, 'person' => $row->person_at ?? null, 'opened' => (bool) ($row->link_seen_at ?? null),
             'expired' => !$row || !$row->link_until || now()->gte($row->link_until)])->withHeaders(self::PRIVATE);
     }
 
@@ -73,25 +91,25 @@ class RaSellerIdsController extends Controller
     public function told(Request $r, int $intake): JsonResponse
     {
         $b = $this->purchase($r, $intake);
-        return $this->saveTold($r, S::for((int) $b->ra_shop_id, $intake), (int) $r->user()->id);
+        return $this->saveTold($r, S::for((int) $b->ra_shop_id, $intake, $b->of), (int) $r->user()->id);
     }
 
     public function put(Request $r, int $intake, string $kind): JsonResponse
     {
         $b = $this->purchase($r, $intake);
-        return $this->savePicture($r, S::for((int) $b->ra_shop_id, $intake), $kind, (int) $r->user()->id);
+        return $this->savePicture($r, S::for((int) $b->ra_shop_id, $intake, $b->of), $kind, (int) $r->user()->id);
     }
 
     public function link(Request $r, int $intake): JsonResponse
     {
         $b = $this->purchase($r, $intake);
-        return response()->json(['url' => route('ra.seller-phone', S::link(S::for((int) $b->ra_shop_id, $intake), (int) $r->user()->id))])->withHeaders(self::PRIVATE);
+        return response()->json(['url' => route('ra.seller-phone', S::link(S::for((int) $b->ra_shop_id, $intake, $b->of), (int) $r->user()->id))])->withHeaders(self::PRIVATE);
     }
 
     public function open(Request $r, int $intake, string $kind)
     {
         $b = $this->purchase($r, $intake);
-        $row = S::row((int) $b->ra_shop_id, $intake);
+        $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
         $bytes = $row ? S::open($row, $kind, (int) $r->user()->id) : null;
         abort_unless($bytes !== null, 404);
         return response($bytes)->withHeaders(self::PRIVATE + ['Content-Type' => $kind === 'signature' ? 'image/png' : 'image/jpeg', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; sandbox"]);
@@ -100,10 +118,10 @@ class RaSellerIdsController extends Controller
     public function delete(Request $r, int $intake)
     {
         $b = $this->purchase($r, $intake);
-        $row = S::row((int) $b->ra_shop_id, $intake);
+        $row = S::row((int) $b->ra_shop_id, $intake, $b->of);
         abort_unless($row && $row->notice_at, 404);
         S::wipe($row, 'Deleted by '.$r->user()->ra_role, (int) $r->user()->id);
-        return redirect()->route('ra.seller-id', $intake)->with('message', 'The ID, photo and signature are deleted.');
+        return redirect()->route($b->to, $intake)->with('message', 'The ID, photo and signature are deleted.');
     }
 
     public function settings(Request $r)

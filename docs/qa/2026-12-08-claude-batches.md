@@ -2146,5 +2146,14 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - Customer return: choosing a customer points out phones sold to somebody else.
 - New page `ra.phones.day` (End of day): money taken by type, drawer count, envelope and float, who worked. It closes the till through the existing close action; money used from an account payment is counted once.
 - Tests: `RaPhoneExtrasTest` (trade-in, end of day, activity), other `RaPhone*` tests unchanged and passing. Browser: 14 pages on computer and phone, trade-in to sale journey, no errors, made-up records.
-- Not included: pictures of the seller's ID on the trade-in page; accessories bought in on a trade-in.
-- Rollback: revert the pull request.
+- Seller's ID on a trade-in (front, back, photo): the existing private, encrypted seller record, now also for a delivery. Migration `2026_12_30_150000` adds `ra_phone_batch_id`, `back_file`, `back_at` and lets the purchase id be empty. Owners and managers only, same notice, phone square, automatic deletion and customer erasure. Checked on SQLite and MariaDB and in a browser with a made-up picture. A real phone camera is not tried.
+- `ra:test-copies look` asks the domain's own name servers what they know about each address, and `addresses` no longer leaves a row for an address whose folder holds somebody else's files.
+- Not included: accessories bought in on a trade-in.
+- Rollback: revert the pull requests; the new columns can stay.
+
+## New shop addresses that don't open (29 Dec 2026)
+
+- Cause: since 28 Dec the hosting no longer passes name changes to its name servers. The hosting's own copy has every new `pos.`/`testweb.` record; ns1 to ns4 still answer from older copies, so the names don't exist for the public. Two shops and the two test copies are affected.
+- Checked read-only first (`posaddresscheck`, `posaddresszone`): the only differences are additions. Saving the same record again (`posaddressfix`) did not reach the name servers, so the hosting company has to repair the link or resend the domains.
+- One of the addresses had an empty folder and no record of ours: connected to its existing shop.
+- Rollback: delete that one site row and its package files; the re-saved record only has another keep-time.

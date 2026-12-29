@@ -206,6 +206,49 @@ class RaPhoneExtrasTest extends TestCase
         $this->assertSame(1, DB::table('ra_phone_drafts')->count());
     }
 
+    public function test_the_sellers_id_is_kept_privately_with_a_trade_in(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        config(['ra_seller_id.shops' => (string) $this->shop]);
+        $pic = fn () => \Illuminate\Http\UploadedFile::fake()->image('id.jpg', 900, 600);
+        $files = fn () => count(\Illuminate\Support\Facades\Storage::disk('local')->allFiles('ra_seller_ids'));
+        $this->actingAs($this->owner)->get('/pos/phones/trade-in')->assertOk()->assertSee('Keep pictures of their ID');
+        $send = fn ($n, $more = []) => $this->post('/pos/phones/trade-in', $more + ['request_key' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'customer' => 'Nina New', 'declared' => '1', 'then' => 'account', 'id_next' => '1',
+            'rows' => [['type' => 'Phone', 'make' => 'Samsung', 'model' => 'Galaxy S21', 'capacity' => '128', 'grade' => 'B', 'colour' => 'Grey', 'imei' => $this->imei($n), 'purchase' => '40']]])->assertSessionHasNoErrors();
+        $this->stock(3, 1); // a supplier's delivery, which has no seller to ask
+        $to = $send(41)->headers->get('Location'); $this->assertStringContainsString('/pos/phones/trade-ins/', $to); $id = (int) DB::table('ra_phone_batches')->max('id'); $at = "/pos/phones/trade-ins/$id/seller";
+        $this->get($at)->assertOk()->assertSee('Nina New')->assertSee('Front of the ID')->assertSee('Back of the ID');
+        $this->get("/pos/phones/deliveries/$id")->assertOk()->assertSee($at, false);
+        $this->postJson("$at/back", ['picture' => $pic()])->assertUnprocessable();
+        $this->postJson("$at/told", ['ok' => true])->assertOk();
+        foreach (['id', 'back', 'person'] as $k) $this->postJson("$at/$k", ['picture' => $pic()])->assertOk();
+        $this->assertSame(3, $files());
+        $this->assertSame('image/jpeg', $this->get("$at/back")->assertOk()->headers->get('Content-Type'));
+        $this->get($at)->assertOk()->assertSee('See the back');
+        $row = \App\Services\RaSellerIds::row($this->shop, $id, \App\Services\RaSellerIds::PHONES);
+        $this->assertCount(1, \App\Services\RaSellerIds::openings($row));
+
+        // The phone's page asks for the back too.
+        $link = $this->postJson("$at/link")->assertOk()->json('url');
+        $this->get($link)->assertOk()->assertSee('Back of the ID');
+
+        // Other shops, other deliveries and shops without the feature see nothing.
+        $this->get('/pos/bought-devices/'.$id.'/seller')->assertNotFound();
+        $this->get('/pos/phones/trade-ins/'.DB::table('ra_phone_batches')->min('id').'/seller')->assertNotFound();
+        $shop = (int) \App\Models\RaShop::create(['name' => 'Else', 'slug' => 'else', 'contact_email' => 'e@example.test', 'status' => 'approved'])->id;
+        $them = \App\Models\User::forceCreate(['name' => 'E', 'email' => 'e@example.test', 'password' => bcrypt('x'), 'ra_role' => 'owner', 'ra_status' => 'active', 'ra_shop_id' => $shop]);
+        config(['ra_seller_id.shops' => 'all', 'ra_phone_trade.shops' => 'all']);
+        $this->actingAs($them)->get($at)->assertNotFound();
+        $this->postJson("$at/link")->assertNotFound();
+
+        // Rubbing out the customer takes the pictures away.
+        $c = (int) DB::table('ra_customers')->where('name', 'Nina New')->value('id');
+        \App\Services\RaSellerIds::wipeForCustomer($this->shop, $c, $this->owner->id);
+        $this->assertSame(0, $files());
+        config(['ra_seller_id.shops' => '0']);
+        $this->actingAs($this->owner)->get('/pos/phones/trade-in')->assertOk()->assertDontSee('Keep pictures of their ID');
+    }
+
     public function test_end_of_day_shows_what_was_taken_and_closes_the_till(): void
     {
         $till = (int) DB::table('ra_cash_sessions')->insertGetId(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'opened_by' => $this->owner->id, 'status' => 'open', 'ledger_version' => 2, 'opening_pence' => 5000, 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);

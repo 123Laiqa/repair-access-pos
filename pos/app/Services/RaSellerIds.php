@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  */
 class RaSellerIds
 {
-    public const KINDS = ['id' => 'ID', 'person' => 'Seller'];
+    public const KINDS = ['id' => 'ID', 'back' => 'Back of the ID', 'person' => 'Seller'];
 
     public static function on(int $shop): bool
     {
@@ -44,16 +44,19 @@ class RaSellerIds
             .'They are deleted after '.self::period($months).'. You can ask us for a copy, or to delete them sooner.';
     }
 
-    public static function row(int $shop, int $intake): ?object
+    /** What the record belongs to: a bought device, or a trade-in of phones. */
+    public const DEVICE = 'ra_catalog_buy_intake_id', PHONES = 'ra_phone_batch_id';
+
+    public static function row(int $shop, int $id, string $of = self::DEVICE): ?object
     {
-        return DB::table('ra_seller_ids')->where('ra_shop_id', $shop)->where('ra_catalog_buy_intake_id', $intake)->first();
+        return DB::table('ra_seller_ids')->where('ra_shop_id', $shop)->where($of, $id)->first();
     }
 
     /** The record for one purchase, made when it is first needed. */
-    public static function for(int $shop, int $intake): object
+    public static function for(int $shop, int $id, string $of = self::DEVICE): object
     {
-        DB::table('ra_seller_ids')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_catalog_buy_intake_id' => $intake, 'created_at' => now(), 'updated_at' => now()]);
-        return self::row($shop, $intake);
+        DB::table('ra_seller_ids')->insertOrIgnore(['ra_shop_id' => $shop, $of => $id, 'created_at' => now(), 'updated_at' => now()]);
+        return self::row($shop, $id, $of);
     }
 
     /** The seller has been told. The words, the time and the signature are kept as proof; the period starts now. */
@@ -101,8 +104,8 @@ class RaSellerIds
     public static function wipe(object $row, string $why, ?int $actor = null): void
     {
         // Files first: if this stops half way, the next run finds the row still listed and finishes the job.
-        foreach (['id', 'person', 'signature'] as $k) self::unlink($row, $row->{$k.'_file'});
-        DB::table('ra_seller_ids')->where('id', $row->id)->update(['id_file' => null, 'person_file' => null, 'signature_file' => null, 'id_at' => null, 'person_at' => null, 'notice_text' => null,
+        foreach (['id', 'back', 'person', 'signature'] as $k) self::unlink($row, $row->{$k.'_file'});
+        DB::table('ra_seller_ids')->where('id', $row->id)->update(['id_file' => null, 'back_file' => null, 'back_at' => null, 'person_file' => null, 'signature_file' => null, 'id_at' => null, 'person_at' => null, 'notice_text' => null,
             'notice_how' => null, 'notice_at' => null, 'keep_until' => null, 'link_hash' => null, 'link_until' => null, 'deleted_at' => now(), 'deleted_why' => mb_substr($why, 0, 120), 'updated_at' => now()]);
         self::log($row, $actor, 'seller_id.deleted', ['why' => mb_substr($why, 0, 120)]);
     }
@@ -119,7 +122,7 @@ class RaSellerIds
         foreach (Storage::disk('local')->allFiles('ra_seller_ids') as $f) {
             if (Storage::disk('local')->lastModified($f) > time() - 86400) continue;
             $name = basename($f);
-            if (!DB::table('ra_seller_ids')->where('id_file', $name)->orWhere('person_file', $name)->orWhere('signature_file', $name)->exists()) Storage::disk('local')->delete($f);
+            if (!DB::table('ra_seller_ids')->where('id_file', $name)->orWhere('back_file', $name)->orWhere('person_file', $name)->orWhere('signature_file', $name)->exists()) Storage::disk('local')->delete($f);
         }
         return $n;
     }
@@ -128,7 +131,8 @@ class RaSellerIds
     {
         if (!Schema::hasTable('ra_seller_ids')) return 0;
         $rows = DB::table('ra_seller_ids')->where('ra_shop_id', $shop)->whereNull('deleted_at')
-            ->whereIn('ra_catalog_buy_intake_id', DB::table('ra_catalog_buy_intakes')->where('ra_shop_id', $shop)->where('customer_id', $customer)->select('id'))->get();
+            ->where(fn ($q) => $q->whereIn('ra_catalog_buy_intake_id', DB::table('ra_catalog_buy_intakes')->where('ra_shop_id', $shop)->where('customer_id', $customer)->select('id'))
+                ->orWhereIn('ra_phone_batch_id', DB::table('ra_phone_batches as b')->join('ra_trade_accounts as a', 'a.ra_po_supplier_id', '=', 'b.ra_po_supplier_id')->where('b.ra_shop_id', $shop)->where('a.ra_shop_id', $shop)->where('a.ra_customer_id', $customer)->select('b.id')))->get();
         foreach ($rows as $row) self::wipe($row, 'Customer data erased', $actor);
         return $rows->count();
     }
@@ -208,16 +212,21 @@ class RaSellerIds
         return (string) ob_get_clean();
     }
 
+    private static function name(object $row): array
+    {
+        return $row->ra_phone_batch_id ? ['delivery' => (int) $row->ra_phone_batch_id] : ['purchase' => (int) $row->ra_catalog_buy_intake_id];
+    }
+
     private static function log(object $row, ?int $actor, string $action, array $more = []): void
     {
         DB::table('ra_audit_logs')->insert(['actor_id' => $actor, 'ra_shop_id' => $row->ra_shop_id, 'action' => $action,
-            'details' => json_encode(['purchase' => (int) $row->ra_catalog_buy_intake_id] + $more), 'created_at' => now(), 'updated_at' => now()]);
+            'details' => json_encode(self::name($row) + $more), 'created_at' => now(), 'updated_at' => now()]);
     }
 
     /** Who opened a picture of this purchase, newest first. */
     public static function openings(object $row, int $max = 5)
     {
         return DB::table('ra_audit_logs as a')->leftJoin('users as u', 'u.id', '=', 'a.actor_id')->where('a.ra_shop_id', $row->ra_shop_id)->where('a.action', 'seller_id.opened')
-            ->where('a.details', 'like', '{"purchase":'.(int) $row->ra_catalog_buy_intake_id.',%')->orderByDesc('a.id')->limit($max)->get(['u.name', 'a.details', 'a.created_at']);
+            ->where('a.details', 'like', rtrim(json_encode(self::name($row)), '}').',%')->orderByDesc('a.id')->limit($max)->get(['u.name', 'a.details', 'a.created_at']);
     }
 }

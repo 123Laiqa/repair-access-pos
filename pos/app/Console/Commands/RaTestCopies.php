@@ -73,19 +73,36 @@ class RaTestCopies extends Command
         if (count($found) !== 1) { $this->error('One hosting account of ours must hold this domain; found '.count($found).'.'); return self::FAILURE; }
         $user = $found[0]['user']; $home = rtrim((string) config('ra_hosting_setup.whm.home_base', '/home'), '/')."/$user/"; $subs = $cp->subdomains($user);
         $this->line('Account '.$found[0]['type'].' domain, suspended '.($found[0]['suspended'] ? 'yes' : 'no').', addresses: '.implode(', ', array_map(fn ($h) => Str::before($h, ".$root"), array_filter(array_keys($subs), fn ($h) => str_ends_with($h, ".$root")))));
-        try { $this->line('Names for this domain are kept at: '.(implode(', ', array_column(@dns_get_record($root, DNS_NS) ?: [], 'target')) ?: 'not known')); } catch (\Throwable) {}
+        try { $ns = array_column(@dns_get_record($root, DNS_NS) ?: [], 'target'); } catch (\Throwable) { $ns = []; }
+        $this->line('Names for this domain are kept at: '.(implode(', ', $ns) ?: 'not known'));
         foreach ([...self::LABELS, 'pos1'] as $label) {
             $dir = (string) ($subs["$label.$root"] ?? '');
             $files = $dir !== '' && str_starts_with($dir, $home) ? $cp->listFiles($user, substr($dir, strlen($home))) : null;
             $site = DB::table(RaFrontendSites::TABLE)->where('host', "$label.$root")->first();
             $this->line("$label: ".($dir === '' ? 'no such address' : "folder $dir, ".($files === null ? 'not readable' : count($files).' files: '.implode(' ', array_slice($files, 0, 25))))
                 .'; in our POS: '.($site ? "shop {$site->ra_shop_id}, {$site->status}, last used ".($site->last_seen_at ?? 'never') : 'no').'; points at '.(implode(', ', $this->probe()->a("$label.$root")) ?: 'nothing'));
+            foreach (array_slice($ns, 0, 4) as $n) $this->line("  $n says: ".self::nameAt("$label.$root", $n));
             if ($site || !$files) continue;
             // Something that isn't ours: say what a visitor sees there.
             try { $r = Http::timeout(15)->get("https://$label.$root/"); preg_match('/<title>(.*?)<\/title>/si', $r->body(), $m); $this->line("$label: a visitor gets ".$r->status().', titled "'.trim($m[1] ?? '').'", at '.($r->effectiveUri() ?? '')); }
             catch (\Throwable $e) { $this->line("$label: a visitor gets no answer."); }
         }
         return self::SUCCESS;
+    }
+
+    /** Asks one name server itself, so an old answer kept by our own server can't mislead. */
+    private static function nameAt(string $host, string $server): string
+    {
+        if (app()->runningUnitTests()) return 'not asked';
+        $s = @fsockopen('udp://'.$server, 53, $e, $m, 5);
+        if (!$s) return 'no answer';
+        stream_set_timeout($s, 5);
+        $id = random_bytes(2);
+        fwrite($s, $id."\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00".implode('', array_map(fn ($p) => chr(strlen($p)).$p, explode('.', $host)))."\x00\x00\x01\x00\x01");
+        $r = (string) fread($s, 1500); fclose($s);
+        if (strlen($r) < 12 || !str_starts_with($r, $id)) return 'no answer';
+        $code = ord($r[3]) & 15; $n = unpack('n', substr($r, 6, 2))[1];
+        return $code ? ([2 => 'server error', 3 => 'no such name', 5 => 'refused'][$code] ?? "error $code") : ($n ? $n.' answer, address '.implode('.', unpack('C4', substr($r, -4))) : 'name known, no address');
     }
 
     private function probe(): RaNetProbe
@@ -194,18 +211,18 @@ class RaTestCopies extends Command
             if (!$s) { $this->error("$label: make the copy first."); $ok = false; continue; }
             $site = DB::table(RaFrontendSites::TABLE)->where('host', $host)->first();
             if ($site && (int) $site->ra_shop_id !== $s->id) { $this->error("$label: this address belongs to shop {$site->ra_shop_id}. Nothing was changed there."); $ok = false; continue; }
-            if (!$site) {
-                DB::table(RaFrontendSites::TABLE)->insert(['host' => $host, 'slug' => RaFrontendSites::slug($host), 'ra_shop_id' => $s->id, 'default_branch_id' => $s->main_branch_id,
-                    'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => false, 'notes' => 'Test copy', 'created_at' => now(), 'updated_at' => now()]);
-                RaFrontendSites::forgetInstalled();
-                $site = DB::table(RaFrontendSites::TABLE)->where('host', $host)->first();
-            }
             if (!isset($cp->subdomains($user)[$host])) { $cp->addSubdomain($user, $label, $root, $host); $this->line("$label: address added."); }
             $dir = rtrim((string) ($cp->subdomains($user)[$host] ?? ''), '/');
             if (!str_starts_with($dir, $home) || str_contains($dir, '..') || $dir === rtrim((string) $found[0]['docroot'], '/')) { $this->error("$label: its folder is not a separate one. Nothing was written."); return self::FAILURE; }
             $dir = substr($dir, strlen($home));
             $have = $cp->listFiles($user, $dir) ?? [];
             if (!in_array('ra-config.php', $have, true) && array_diff($have, ['.well-known', 'cgi-bin', '.htaccess'])) { $this->error("$label: its folder already has other files. Nothing was written there."); $ok = false; continue; }
+            if (!$site) {
+                DB::table(RaFrontendSites::TABLE)->insert(['host' => $host, 'slug' => RaFrontendSites::slug($host), 'ra_shop_id' => $s->id, 'default_branch_id' => $s->main_branch_id,
+                    'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => false, 'notes' => 'Test copy', 'created_at' => now(), 'updated_at' => now()]);
+                RaFrontendSites::forgetInstalled();
+                $site = DB::table(RaFrontendSites::TABLE)->where('host', $host)->first();
+            }
             $n = 0;
             foreach (RaFrontendSites::packageFiles($site) as $name => $body) {
                 $sub = str_contains($name, '/') ? $dir.'/'.dirname($name) : $dir;

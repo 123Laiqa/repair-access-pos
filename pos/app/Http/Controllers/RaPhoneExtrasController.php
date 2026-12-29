@@ -158,7 +158,7 @@ class RaPhoneExtrasController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $branch = $this->at($r, $branches);
-        $d = $r->validate(['request_key' => 'required|uuid', 'customer' => 'required|string|max:300', 'rows' => 'required|array|min:1|max:50', 'rows.*.*' => 'nullable|string|max:120', 'tax' => 'nullable|in:margin,standard', 'reference' => 'nullable|string|max:100', 'then' => 'required|in:sale,pay,account', 'declared' => 'accepted',
+        $d = $r->validate(['request_key' => 'required|uuid', 'customer' => 'required|string|max:300', 'rows' => 'required|array|min:1|max:50', 'rows.*.*' => 'nullable|string|max:120', 'tax' => 'nullable|in:margin,standard', 'reference' => 'nullable|string|max:100', 'then' => 'required|in:sale,pay,account', 'declared' => 'accepted', 'id_next' => 'nullable|boolean',
             'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'received_on' => 'nullable|date_format:Y-m-d|after:2010-01-01|before_or_equal:'.now('Europe/London')->format('Y-m-d'),
             'sell' => 'nullable|array|max:'.(int) config('ra_phone_trade.max_sell'), 'sell.*.s' => 'nullable|string|max:120', 'sell.*.i' => 'nullable|integer', 'sell.*.n' => 'nullable|string|max:250', 'sell.*.q' => 'nullable|integer|min:1|max:10000', 'sell.*.p' => 'nullable|string|max:20',
             'method' => 'nullable|in:'.implode(',', array_keys(Accounts::METHODS)), 'bank_account_id' => 'nullable|integer'], ['customer.required' => 'Type the seller\'s name.', 'declared.accepted' => 'Tick that you checked the seller\'s ID.']);
@@ -207,8 +207,10 @@ class RaPhoneExtrasController extends RaPhoneTradeController
             return [$batch, $total, $a->id, $customer, $draft];
         }, 3);
         $n = $batch->unit_count.($batch->unit_count === 1 ? ' device is' : ' devices are').' in stock.';
-        if ($d['then'] === 'sale') return redirect()->route('ra.phones.sale', $draft ? ['draft' => $draft] : ['branch' => $branch, 'customer' => $customer])->with('message', $n.' You owe them '.T::money($total).', and it comes off this sale when you take payment.');
-        return $d['then'] === 'account' ? redirect()->route('ra.accounts.show', $pay)->with('message', $n.' '.T::money($total).' is on their account.') : redirect()->route('ra.phones.delivery', $batch->id)->with('message', $n.' '.T::money($total).' written down as paid to them.');
+        // The ID page first, then on to where this would have gone.
+        $go = fn ($to) => $r->boolean('id_next') && in_array($r->user()->ra_role, ['owner', 'manager'], true) && \App\Services\RaSellerIds::on($shop) ? tap(redirect()->route('ra.seller-phones', $batch->id), fn () => $r->session()->put("seller_next.$batch->id", $to->getTargetUrl())) : $to;
+        if ($d['then'] === 'sale') return $go(redirect()->route('ra.phones.sale', $draft ? ['draft' => $draft] : ['branch' => $branch, 'customer' => $customer])->with('message', $n.' You owe them '.T::money($total).', and it comes off this sale when you take payment.'));
+        return $go($d['then'] === 'account' ? redirect()->route('ra.accounts.show', $pay)->with('message', $n.' '.T::money($total).' is on their account.') : redirect()->route('ra.phones.delivery', $batch->id)->with('message', $n.' '.T::money($total).' written down as paid to them.'));
     }
 
     // ---------------------------------------------------------------- an order to a supplier, from a file
