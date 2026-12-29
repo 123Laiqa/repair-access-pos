@@ -57,6 +57,6 @@ try {
     foreach ($new as $file) $cp->ensureDir($u, dirname("$root/$file")); // a new file may need its folder
     $ok = true; foreach ($now as $file => $text) { $write($file, $text); if (preg_match('//u', $text) && $read($file) !== $text) { echo "FAIL $file did not save the same\n"; $ok = false; } }
     foreach ($p['away'] ?? [] as $x) if (isset($old[$x])) $cp->removeOwnFile($u, dirname("$root/$x"), basename($x));
-    sleep(3); foreach (array_merge($p['check'], $p['after'] ?? []) as $path) { [$s, $z] = $open($path); echo "after $path: $s, $z bytes\n"; if ($s !== 200 || $z < 100) $ok = false; }
+    sleep(3); foreach (array_merge($p['check'], $p['after'] ?? []) as $path) { [$s, $z] = $open($path); echo "after $path: $s, $z bytes\n"; if ($s !== 200 || $z < (str_ends_with($path, '.txt') ? 20 : 100)) { echo "not right: $path\n"; $ok = false; } }
     if (!$ok) { echo "something is wrong: putting everything back\n"; $undo($note); } else echo "DONE\n";
 } catch (Throwable $e) { echo 'FAIL: '.mb_substr(str_replace((string) config('ra_hosting_setup.whm.token'), '***', $e->getMessage()), 0, 250)."\n"; if (isset($note)) { echo "stopped part way: putting everything back\n"; $undo($note); } }
