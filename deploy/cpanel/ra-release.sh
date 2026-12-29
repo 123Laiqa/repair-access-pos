@@ -832,9 +832,9 @@ chatbookingcheck)
   "$PHP" "$ROOT/deploy/cpanel/chat-booking-check.php" "$L" 2>&1 | tail -90
   ;;
 
-localbookinglook|localbookingset|localbookingundo)
+localbookinglook|localbookingset|localbookingundo|localbookingtry)
   # One shop's postcode booking: look is read-only; set saves the ways and charges in the private control file after
-  # keeping what was there; undo puts that copy back. Other shops are never touched.
+  # keeping what was there; undo puts that copy back; try makes sample bookings that are always undone, with email off. Other shops are never touched.
   "$PHP" "$ROOT/deploy/cpanel/local-booking.php" "$L" "${ACTION#localbooking}" "$CTL/local-booking.json" 2>&1 | tail -70
   ;;
 
