@@ -774,7 +774,7 @@ siteopencheck)
   "$PHP" "$ROOT/deploy/cpanel/site-open-check.php" "$CTL/site-open" --images 2>&1 | tail -90
   ;;
 
-sitechangelook|sitechangeapply|sitechangeundo)
+sitechangelook|sitechangeapply|sitechangeundo|sitechangeexact)
   # Named files of one shop's own website, from a private plan; backs up first and puts everything back if a page stops opening.
   "$PHP" "$ROOT/deploy/cpanel/site-file-change.php" "$L" "${ACTION#sitechange}" "$CTL/site-change-plan.json" "$CTL/site-change-undo.json" 2>&1 | tail -90
   ;;
