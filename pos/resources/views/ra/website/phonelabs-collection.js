@@ -36,8 +36,34 @@ function raCollectionPaymentRequired(){return raCollectionActive()}
 function raCollectionOnlineAvailable(){const f=repairFulfilmentFor('collect');return f?.paymentRequired===true&&f.onlinePaymentAvailable===true}
 function raCollectionTotalPence(){return Math.round(repairTotal()*100)}
 function raCollectionDue(choice,total=raCollectionTotalPence()){return choice==='deposit'?Math.round(total/10):choice==='full'?total:0}
-function raCollectionPaymentReady(){return !raCollectionPaymentRequired()||(raCollectionOnlineAvailable()&&['deposit','full'].includes(S.collectionPaymentChoice)&&raCollectionDue(S.collectionPaymentChoice)>=30)}
-function raCollectionClearPayment(){S.collectionPaymentChoice='';S.terms=false}
+const raOnlinePaymentLabels={card:['Credit / debit card','Visa or Mastercard','card'],klarna:['Klarna','Subject to eligibility and approval','calendar'],apple_pay:['Apple Pay','Compatible Apple device and wallet','card'],google_pay:['Google Pay','Compatible device and wallet','card']};
+function raEligibleMethodList(value){
+ return Array.isArray(value)?Object.keys(raOnlinePaymentLabels).filter(id=>value.includes(id)):[];
+}
+// Null = legacy contract; explicit empty list = no available online method.
+function raCollectionPaymentMethods(){
+ const f=repairFulfilmentFor('collect');
+ if(f?.inlineElements===true)return null;
+ return f&&Object.prototype.hasOwnProperty.call(f,'paymentMethods')?raEligibleMethodList(f.paymentMethods):null;
+}
+function raNormalPaymentContract(){
+ if(S.flow!=='repair'||!['store','postal','home'].includes(S.method)||typeof SHOP==='undefined')return null;
+ const options=SHOP.repairWays?.paymentOptions;if(!options||!Object.prototype.hasOwnProperty.call(options,S.method))return null;
+ const f=options[S.method];
+ return {deferred:S.method==='store'?f?.payAtStore===true:f?.payLater===true,deferredChoice:S.method==='store'?'pay_at_store':'pay_later',online:f?.online===true,methods:raEligibleMethodList(f?.methods)};
+}
+function raCurrentRepairPaymentMethods(){return raCollectionActive()?raCollectionPaymentMethods():raNormalPaymentContract()?.methods||null}
+function raCollectionPaymentReady(){
+ const methods=raCollectionPaymentMethods();
+ return !raCollectionPaymentRequired()||(raCollectionOnlineAvailable()&&['deposit','full'].includes(S.collectionPaymentChoice)&&raCollectionDue(S.collectionPaymentChoice)>=30&&(methods===null||methods.includes(S.repairPaymentMethod)));
+}
+function raNormalPaymentReady(){
+ const f=raNormalPaymentContract();if(!f)return true;
+ return f.deferred&&S.repairPaymentChoice===f.deferredChoice||f.online&&S.repairPaymentChoice==='online'&&raCollectionTotalPence()>=30&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
+}
+function raNormalClearPayment(){S.repairPaymentChoice='';S.repairPaymentMethod='';S.terms=false}
+
+function raCollectionClearPayment(){S.collectionPaymentChoice='';raNormalClearPayment()}
 function raCollectionResetVisit(){S.collectionAppointmentKey='';resetVisit();raCollectionClearPayment()}
 function raCollectionClearAddress(keepPostcode=false){
  for(const k of ['house','street','address2','town','county','lat','lng'])delete S.form[k];
@@ -52,7 +78,7 @@ resetVisit=function(){
 };
 initializeBooking=function(...args){raCollectOld.initializeBooking(...args);S.collectionQuote=null;S.addressLookup=null;S.collectionAddressKey='';raCollectionClearPayment();raCollectQuoteEpoch++;raCollectAddressEpoch++};
 chooseMethod=function(v){
- if(S.flow==='repair'&&S.method!==v&&(S.method==='collect'||v==='collect'))raCollectionClear();
+ if(S.flow==='repair'&&S.method!==v){raNormalClearPayment();if(S.method==='collect'||v==='collect')raCollectionClear()}
  return raCollectOld.chooseMethod(v);
 };
 repairMethodList=function(){return raCollectOld.repairMethodList().map(m=>m[0]==='collect'?[m[0],'Collect My Device',m[2],m[3]]:m)};
@@ -239,34 +265,73 @@ appointment=function(){
  const note=S.visitError?'Could not load collection times.':!data?'Checking availability…':!data.windows.some(w=>w.available)?'No collection times available on this date.':'';
  return '<div class="card stack" style="gap:12px"><div class="row between"><button class="arrow" aria-label="Previous dates" data-action="date-arrow" data-value="-1" '+(S.dateStart===0?'disabled':'')+'>‹</button>'+d.slice(S.dateStart,S.dateStart+3).map((x,i)=>'<button class="datebtn '+(S.dateIndex===S.dateStart+i?'active':'')+'" data-action="date-select" data-value="'+(S.dateStart+i)+'"><span>'+esc(x.day)+'</span><b>'+esc(x.num)+'</b></button>').join('')+'<button class="arrow" aria-label="Next dates" data-action="date-arrow" data-value="1" '+(S.dateStart>=57?'disabled':'')+'>›</button></div><b>'+esc(d[S.dateIndex].full)+'</b>'+choices+(note?'<p role="status">'+note+'</p>':'')+'<small>Your preferred window is subject to shop confirmation.</small>'+(S.visitError?btn('Try again','visit-retry','outline'):'')+(raCollectionSlotReady()?btn('Continue to contact details','next','full'):'')+'</div>';
 };
+function raPaymentChoice(title,desc,icon,selected,action,value,price='',badge=''){
+ return choice(title,desc,icon,selected,action,value,price,badge).replace(/^<button /,'<button aria-pressed="'+(selected?'true':'false')+'" ');
+}
+function raPaymentBadge(id){
+ const labels={card:'VISA · MC',klarna:'Klarna',apple_pay:'Apple Pay',google_pay:'G Pay'},colour=id==='klarna'?'#ffc3d8':'#f6f8f4';
+ return '<span aria-hidden="true" style="display:grid;place-items:center;flex:none;min-width:60px;height:44px;padding:4px 6px;background:'+colour+';border:1px solid #dce3d8;border-radius:9px;color:#161b17;font-size:12px;font-weight:850;line-height:1.15;text-align:center">'+labels[id]+'</span>';
+}
+function raOnlineMethodCards(methods){
+ return methods.map(id=>{const [title,desc,icon]=raOnlinePaymentLabels[id],selected=S.repairPaymentMethod===id&&(raCollectionActive()||S.repairPaymentChoice==='online');
+  const help=id==='card'?'Enter card details securely on Stripe checkout.':id==='klarna'?'Review Klarna terms and eligibility on secure checkout.':'Use this wallet if Stripe confirms it is available on your device.';
+  return raPaymentChoice(title,desc,icon,selected,'ra-repair-payment-method',id,'',raPaymentBadge(id))+(selected?'<div role="status" data-ra-payment-method-info style="padding:4px 12px;color:var(--muted);font-size:13px">'+esc(help)+'</div>':'');
+ }).join('');
+}
+function raNormalPaymentPanel(){
+ const f=raNormalPaymentContract(),pence=raCollectionTotalPence(),online=f.online&&pence>=30&&f.methods.length>0;
+ const deferredSelected=f.deferred&&S.repairPaymentChoice===f.deferredChoice,onlineSelected=online&&S.repairPaymentChoice==='online'&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
+ const title=S.method==='store'?'Pay at Store':'Arrange payment with the shop',desc=S.method==='store'?'Pay when you visit the selected branch.':'The shop will confirm how to pay.';
+ if(!f.deferred&&!online)return '<div class="card stack" role="alert"><h2>Payment unavailable</h2><p>Contact the shop or choose another repair method.</p></div>';
+ return '<div class="card stack" style="gap:10px"><h2>Payment method</h2>'+
+ (f.deferred?raPaymentChoice(title,desc,'store',deferredSelected,'ra-repair-deferred-payment',f.deferredChoice):'')+
+ (online?(SHOP.repairWays.inlineRepair?raOnlineChoice(S.repairPaymentChoice):raOnlineMethodCards(f.methods)+'<small>Choose a preferred method. Stripe confirms availability on secure checkout.</small>'):'')+
+ (deferredSelected?'<div class="listline"><b>Pay today</b><b>£0.00</b></div><div class="listline"><span>Estimated balance</span><b>'+money(pence/100)+'</b></div>':onlineSelected?'<div class="listline"><b>Estimated payment total</b><b>'+money(pence/100)+'</b></div>':'')+'</div>';
+}
 function raCollectionPaymentPanel(){
  const total=raCollectionTotalPence();
  if(!raCollectionPaymentRequired())return '<div class="card stack"><h2>Payment</h2><p>Nothing is taken online. The shop will tell you how to pay.</p><div class="listline"><b>Pay today</b><b>£0.00</b></div><div class="listline"><span>Estimated total to pay the shop</span><b>'+money(total/100)+'</b></div></div>';
  if(!raCollectionOnlineAvailable()||total<30)return '<div class="card stack" role="alert"><h2>Online payment setup is not ready</h2><p>Collection requires payment. Choose another repair method or contact the shop.</p><div class="listline"><span>10% deposit when available</span><b>'+money(raCollectionDue('deposit',total)/100)+'</b></div><div class="listline"><span>Full payment when available</span><b>'+money(total/100)+'</b></div></div>';
- const deposit=raCollectionDue('deposit',total),selected=S.collectionPaymentChoice,due=raCollectionDue(selected,total);
- return '<div class="card stack"><h2>Choose payment</h2><small>Secure payment via Stripe. Eligible payment methods appear at checkout.</small>'+
-  (deposit>=30?choice('10% deposit','Remaining balance '+money((total-deposit)/100)+' later.','card',selected==='deposit','ra-collection-payment','deposit',money(deposit/100)):'')+
-  choice('Pay in full','Full estimated repair and collection total.','card',selected==='full','ra-collection-payment','full',money(total/100))+
-  (due>=30?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<p role="status">Choose an available payment option to continue (minimum £0.30).</p>')+'</div>';
+ if(repairFulfilmentFor('collect')?.inlineElements===true)return raAmountTabs(total);
+ const deposit=raCollectionDue('deposit',total),selected=S.collectionPaymentChoice,due=raCollectionDue(selected,total),methods=raCollectionPaymentMethods();
+ return '<div class="card stack" style="gap:10px"><h2>Payment amount</h2>'+
+  (deposit>=30?raPaymentChoice('10% deposit','Remaining balance '+money((total-deposit)/100)+' later.','card',selected==='deposit','ra-collection-payment','deposit',money(deposit/100)):'')+
+  raPaymentChoice('Pay in full','Full estimated repair and collection total.','card',selected==='full','ra-collection-payment','full',money(total/100))+
+  (due>=30?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small role="status">Select an amount (minimum £0.30).</small>')+'</div>'+(methods===null?'<div class="card"><small>Eligible payment methods are confirmed on the secure Stripe checkout page.</small></div>':methods.length?'<div class="card stack" style="gap:10px"><h2>Payment method</h2>'+raOnlineMethodCards(methods)+'<small>Choose a preferred method. Stripe confirms availability on secure checkout.</small></div>':'<div class="card" role="alert"><b>No online payment method is available.</b><p>Contact the shop or choose another repair method.</p></div>');
 }
 repairWayPanel=function(total){
  if(!raCollectionActive())return raCollectOld.repairWayPanel(total);
  return '<div class="card stack" style="gap:10px"><div class="row between"><h2>Collection details</h2>'+link('Edit method','edit-method')+'</div><div class="row between"><b>Address</b>'+link('Edit address','ra-collection-edit-address')+'</div><p style="overflow-wrap:anywhere">'+esc(raCollectionAddressLine())+'</p><div class="row between" data-requested-time><b>Preferred collection time</b>'+link('Edit time','edit-appointment')+'</div><p>'+esc(appointmentLabel())+'</p><small>The shop will contact you to confirm the time.</small></div>'+raCollectionPaymentPanel();
 };
 repairCheckout=function(){
- if(!raCollectionActive())return raCollectOld.repairCheckout();
+ if(!raCollectionActive()){
+  const f=raNormalPaymentContract();if(!f)return raCollectOld.repairCheckout();
+  const online=S.repairPaymentChoice==='online',ready=validateContact()&&raNormalPaymentReady();
+  const address=S.method!=='store'?'<div class="card stack"><div class="row between"><h2>'+(S.method==='home'?'At-home repair':'Postal repair')+'</h2>'+link('Edit address','editdetails')+'</div><p>'+esc(raCollectionAddressLine())+'</p><small>'+esc(repairWayNext())+'</small></div>':'';
+  return contactSummary()+voucherPanel()+address+raNormalPaymentPanel()+termsBox()+'<button type="button" class="btn full" data-action="submitrepair" '+(ready?'':'disabled')+'>'+(online?'Continue to secure payment':'Send repair request')+'</button>';
+ }
  const ready=raCollectionQuoteReady()&&raCollectionAddressReady()&&raCollectionAppointmentReady()&&validateContact()&&raCollectionPaymentReady();
  return contactSummary()+voucherPanel()+repairWayPanel(repairTotal())+termsBox()+
   '<button type="button" class="btn full" data-action="submitrepair" '+(ready?'':'disabled')+'>'+(raCollectionPaymentRequired()?'Continue to secure payment':'Send repair request')+'</button>';
 };
 flowSummary=function(){
  let html=raCollectOld.flowSummary();
- if(!raCollectionActive())return html;
+ if(!raCollectionActive())return raNormalPaymentContract()?html.replace(' No payment is taken online.',' Choose how to pay at checkout.'):html;
  if(!raCollectionQuoteReady())html=html.replace('Estimated total','Repair estimate (collection charge not checked)');
  if(raCollectionPaymentRequired())html=html.replace(' No payment is taken online.',' Pay a deposit or the full amount online to request collection.');
  return html;
 };
 action=function(a,v,el){
+ if(S.flow==='repair'&&S.step===7){
+  if(a==='ra-online'&&raNormalPaymentContract()?.online){S.repairPaymentChoice='online';S.repairPaymentMethod='';S.terms=false;return rerender()}
+  if(a==='ra-repair-payment-method'){
+   const methods=raCurrentRepairPaymentMethods();if(!methods?.includes(v)||(!raCollectionActive()&&(!raNormalPaymentContract()?.online||raCollectionTotalPence()<30)))return;
+   if(raCollectionActive()&&!raCollectionOnlineAvailable())return;
+   S.repairPaymentMethod=v;S.repairPaymentChoice='online';S.terms=false;return rerender();
+  }
+  if(a==='ra-repair-deferred-payment'){const f=raNormalPaymentContract();if(!f?.deferred||v!==f.deferredChoice)return;S.repairPaymentChoice=v;S.repairPaymentMethod='';S.terms=false;return rerender()}
+  if(a==='submitrepair'&&!raCollectionActive()&&raNormalPaymentContract()&&!raNormalPaymentReady())return toast('Choose an available payment method.');
+ }
  if(S.flow==='repair'&&a==='method'&&v==='collect'&&S.step===3){
   if(S.method!=='collect')chooseMethod('collect');rerender();return raCollectionPopup();
  }

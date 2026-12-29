@@ -1,7 +1,8 @@
 <?php
-namespace App\Services { final class RaLocalPostcodeLookup {public static bool $enabled=true;public static function enabledFor(int $shop):bool{return self::$enabled;}} final class RaCollectionRollout{public static function eligible(int $shop):bool{return $shop===3 && \App\Support\StorefrontTenant::$host==='testweb.phonelabs.co.uk';}} }
+namespace App\Services { final class RaCollectionOnlinePay {public static function normalEnabled(int $shop):bool{return true;}} final class RaLocalPostcodeLookup {public static bool $enabled=true;public static function enabledFor(int $shop):bool{return self::$enabled;}} final class RaCollectionRollout{public static function eligible(int $shop):bool{return $shop===3 && \App\Support\StorefrontTenant::$host==='testweb.phonelabs.co.uk';}} }
 namespace App\Support { final class StorefrontTenant {public static ?string $host='testweb.phonelabs.co.uk';public static function domain():?string{return self::$host;}} }
 namespace {
+function config($k){return 3;}
 function resource_path(string $p): string {
  return __DIR__.'/../../pos/resources/'.$p;
 }

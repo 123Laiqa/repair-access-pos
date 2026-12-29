@@ -15,7 +15,7 @@ function plusDate(iso,days){const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.ge
 async function setup(browser,opts={}){
  const context=await browser.newContext({viewport:opts.mobile?{width:390,height:844}:{width:1280,height:850},deviceScaleFactor:1});
  const page=await context.newPage(),state={quotes:[],slots:[],lookups:[],submits:[],errors:[],paymentAttempts:0};
- page.on('pageerror',e=>state.errors.push(e.message));
+ page.setDefaultTimeout(4000);page.on('pageerror',e=>{console.error(e.message);state.errors.push(e.message)});
  await page.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    if(u.hostname==='checkout.stripe.com'){state.redirect=u.href;return route.fulfill({contentType:'text/html',body:'<h1>Synthetic payment destination (no live payment)</h1>'})}
@@ -27,6 +27,11 @@ async function setup(browser,opts={}){
        return j(route,{hours:true,days});
      }
      const data=structuredClone(fixture);
+     if(opts.retail){
+       data.items.push({id:'stock-3',channel:opts.retail,name:'Example',cat:'Mobile Phones',brand:'Sample',stock:5,price:12,branchStock:{4:5}});
+       data.shop.websiteFulfilment.repair.retailPayment={online:true,payAtStore:true};
+     }
+     if(opts.inline)Object.assign(data.shop.websiteFulfilment.repair,{inlineRepair:true,collectReturn:{...data.shop.websiteFulfilment.repair.collectReturn,inlineElements:true}});
      if(opts.paymentOff)delete data.shop.websiteFulfilment.repair.collectReturn.paymentRequired;
      if(opts.paymentUnavailable)data.shop.websiteFulfilment.repair.collectReturn.onlinePaymentAvailable=false;
      return j(route,data);
@@ -69,21 +74,48 @@ async function addressTimeContact(page,state,pc,manual=false){
  assert.equal(await page.locator('#ra-address-postcode').inputValue(),pc);
  assert.equal(state.slots.length,0,'no capacity request before address confirmation');
  if(manual){
+   await page.locator('#address-pick').selectOption('manual');
    await page.locator('[data-field="house"]').fill('9');await page.locator('[data-field="street"]').fill('Manual Road');await page.locator('[data-field="town"]').fill('Burnley');
  }else{
    await page.locator('#address-pick').waitFor();await page.locator('#address-pick').selectOption('0');
-   assert.equal(await page.locator('[data-field="house"]').inputValue(),'4');assert.equal(await page.locator('[data-field="street"]').inputValue(),'Sample Street');
+   assert.equal(await page.locator('[data-field="house"]').count(),0);
  }
  await page.locator('[data-action="ra-collection-address-next"]').click();await page.waitForURL('**/booking/5');
  await page.locator('[data-action="ra-collection-window"][data-value="morning"]:enabled').waitFor({state:'visible'}); await page.locator('[data-action="ra-collection-window"][data-value="morning"]').click(); assert.ok(state.slots.length);assert.equal(state.slots[0].branch,'4');
  await page.locator('[data-action="next"]').click();await page.waitForURL('**/booking/6');assert.equal(await page.locator('[data-field="house"]').count(),0,'contact screen has no address inputs');
- for(const [k,v] of Object.entries({first:'Synthetic',last:'Customer',email:'synthetic@example.test',phone:'07700900012'}))await page.locator('[data-field="'+k+'"]').fill(v);
+ for(const [k,v] of Object.entries({first:'Synthetic Customer',email:'synthetic@example.test',phone:'07700900012'}))await page.locator('[data-field="'+k+'"]').fill(v);
  await page.locator('[data-action="details-next"]').click();await page.waitForURL('**/booking/7');
- assert.ok(await page.locator('[data-requested-time]').isVisible());assert.match(await page.locator('body').innerText(),/This is a request. The shop will contact you to confirm it/);
+ assert.ok(await page.locator('[data-requested-time]').isVisible());assert.match(await page.locator('body').innerText(),/The shop will contact you to confirm the time/);
 }
 (async()=>{
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
+  for(const channel of ['buy','accessories']){
+   const {page,state,context}=await setup(browser,{retail:channel});
+   // Add a catalogue fixture, then navigate through the native checkout route.
+   await page.evaluate(()=>{addItem(find('stock-3'),12);go('#/checkout/4')});
+   await page.waitForURL('**/checkout/4');
+   for(const [k,v] of Object.entries({first:'Synthetic Customer',email:'synthetic@example.test',phone:'07700900012'}))await page.locator('[data-field="'+k+'"]').fill(v);
+   assert.equal(await page.locator('[data-field="last"]').count(),0);
+   await page.locator('[data-action="details-next"]').click();await page.waitForURL('**/checkout/5');
+   const methods=await page.locator('[data-action="ra-retail-store"],[data-action="ra-online"]').allTextContents();
+   assert.match(methods[0],/Pay at Store/);assert.match(methods[1],/Pay online/);
+   await page.locator('[data-action="ra-online"]').click();
+   await page.locator('[data-check="terms"]').check();await page.locator('[data-action="submitbuy"]').click();
+   await page.getByText(/Stripe could not load/).waitFor();
+   assert.equal(state.submits.length,0);assert.deepEqual(state.errors,[]);await context.close();console.log('PASS '+channel+' pickup, single name, store first, missing SDK blocked');
+  }
+  const inline=await setup(browser,{inline:true,mobile:true});
+  await checkPopup(inline.page,'BB11 2AA',1000);
+  await addressTimeContact(inline.page,inline.state,'BB11 2AA');
+  for(const [id,due] of [['deposit','£9.00'],['full','£90.00']]){
+    await inline.page.locator('[data-action="ra-collection-payment"][data-value="'+id+'"]').click();
+    assert.equal(await inline.page.locator('[aria-label="Payment amount"] + .listline').innerText().then(t=>t.includes(due)),true);
+  }
+  await inline.page.locator('[data-check="terms"]').check();await inline.page.locator('[data-action="submitrepair"]').click();
+  await inline.page.getByText(/Stripe could not load/).waitFor();
+  assert.equal(inline.state.submits.length,0);
+  assert.deepEqual(inline.state.errors,[]);await inline.context.close();console.log('PASS mobile amount tabs and missing Stripe SDK fail closed');
   // Immediate popup, invalid/outside checks, three separate screens, secure deposit, retry idempotence.
   const a=await setup(browser,{submitRetry:true});
   await a.page.locator('[data-action="method"][data-value="collect"]').click();
@@ -91,7 +123,7 @@ async function addressTimeContact(page,state,pc,manual=false){
   await a.page.locator('[data-ra-pc]').fill('bad');await a.page.locator('[data-ra-check]').click();
   assert.match(await a.page.locator('[data-ra-result]').textContent(),/valid full UK postcode/);assert.equal(a.state.quotes.length,0);
   await a.page.locator('[data-ra-pc]').fill('M1 1AA');await a.page.locator('[data-ra-check]').click();
-  await a.page.locator('[data-ra-alts]').waitFor();assert.match(await a.page.locator('[data-ra-result]').textContent(),/outside our collection area/);
+  await a.page.locator('[data-ra-alts]').waitFor();assert.match(await a.page.locator('[data-ra-result]').textContent(),/outside our collection area/i);
   assert.ok(await a.page.locator('[data-ra-alt="store"]').isVisible());assert.ok(await a.page.locator('[data-ra-alt="postal"]').isVisible());
   assert.equal(await a.page.locator('[data-ra-continue]').isVisible(),false);assert.equal(a.state.slots.length,0);
   await a.page.locator('[data-ra-pc]').fill('BB11 3AA');await a.page.locator('[data-ra-check]').click();await a.page.locator('[data-ra-continue]').waitFor();
