@@ -101,7 +101,7 @@ final class RaCollectionOnlinePay
                 }
                 return $p;
             },3);
-            if (!$op || empty($op['payment_types'])) return null;
+            if (!$op || empty($op['payment_types']) || ($op['checkout_style']??null)===RaInlineRepairCheckout::STYLE) return null;
             $client=$this->stripe->clientForShop($shop,$mode);
             if (!empty($op['session_id'])) {
                 $old=$client->checkout->sessions->retrieve($op['session_id']);
