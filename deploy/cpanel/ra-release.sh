@@ -769,6 +769,11 @@ siteseolook)
   "$PHP" "$ROOT/deploy/cpanel/site-seo-look.php" "$L" "$CTL/site-seo" > "$CTL/site-seo-answer.txt" 2>&1; chmod 600 "$CTL/site-seo-answer.txt"; wc "$CTL/site-seo-answer.txt"
   ;;
 
+siteopencheck)
+  # Read-only: what a stranger gets at some pages of one site (status and head tags only).
+  "$PHP" "$ROOT/deploy/cpanel/site-open-check.php" "$CTL/site-open" --images 2>&1 | tail -90
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
