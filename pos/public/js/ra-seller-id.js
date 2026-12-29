@@ -49,7 +49,7 @@ window.RaSellerId = o => {
     document.querySelectorAll('.sid-take').forEach(t => t.onclick = async () => {
       kind = t.closest('[data-kind]').dataset.kind; says('');
       try { stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}); } catch (e) { return says(e && e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it in the browser, use a phone, or choose a picture.' : 'No camera was found on this computer. Use a phone, or choose a picture.', true); }
-      cam.querySelector('h2').textContent = kind === 'id' ? 'Hold the ID close to the camera' : 'Photo of the seller'; v.srcObject = stream; live(true); cam.showModal(); v.play().catch(() => {});
+      cam.querySelector('h2').textContent = kind !== 'person' ? 'Hold the ID close to the camera' : 'Photo of the seller'; v.srcObject = stream; live(true); cam.showModal(); v.play().catch(() => {});
     });
     b('take').onclick = () => { if (!v.videoWidth) return; shot.width = v.videoWidth; shot.height = v.videoHeight; shot.getContext('2d').drawImage(v, 0, 0); live(false); };
     b('again').onclick = () => live(true);
