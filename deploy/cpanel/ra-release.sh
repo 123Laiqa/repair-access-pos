@@ -113,6 +113,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
 declare -A SWITCH_ALLOW=([RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false'
+  [RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT]='acct_[A-Za-z0-9]+|off'
   [RA_STRIPE_CHECKOUT_ENABLED]='true|false' [RA_STRIPE_MODE]='test|live' [RA_STRIPE_LIVE_PAYMENTS_ENABLED]='true|false' [RA_STRIPE_WEBSITE_CHECKOUT]='true|false' [RA_STRIPE_WEBSITE_WALLETS]='true|false' [RA_SALES_SITE_PRICE]='true|false'
   [RA_SUPPORT_CHAT_ENABLED]='true|false' [RA_THEME_PAGES_ON_PORTAL_HOSTS]='true|false' [RA_BUSINESS_EMAIL_ENABLED]='true|false'
   [RA_EMAIL_MANAGEMENT_ENABLED]='true|false' [RA_CLEAR_TEST_DATA]='true|false' [RA_MOBILE_FULL_APP]='true|false' [RA_MOBILE_FULL_APP_PRACTICE_ONLY]='true|false' [RA_SPT_DASHBOARD_ENABLED]='true|false' [RA_SPT_WRITES_ENABLED]='true|false'
@@ -366,11 +367,23 @@ starteron|starteroff)
 switches)
   # Owner-approved on/off switches only. Every line is checked against SWITCH_ALLOW before anything changes; a dated copy of
   # the .env is kept and restored if the smoke test fails. Prints only the switch names and their new values.
-  REQ=$(tr -dc 'A-Za-z0-9_=|,\n' < "$CTL/switches" 2>/dev/null); rm -f "$CTL/switches"
+  REQ=$(tr -dc 'A-Za-z0-9_=|,\n' < "$CTL/switches" 2>/dev/null)
+  # Require the PhoneLabs pin alone, byte-for-byte, so tr cannot silently rewrite an account ID.
+  if [[ "$REQ" == *RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT* ]]; then
+    if [[ "$REQ" != RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT=* || "$REQ" == *$'\n'* ]] ||
+       ! { cmp -s "$CTL/switches" <(printf '%s\n' "$REQ") || cmp -s "$CTL/switches" <(printf '%s' "$REQ"); }; then
+      rm -f "$CTL/switches"
+      echo "FAIL: expected a single PhoneLabs account switch; nothing changed"; exit 1
+    fi
+  fi
+  rm -f "$CTL/switches"
   [ -n "$REQ" ] || { echo "FAIL: no switches requested; nothing changed"; exit 1; }
   while IFS='=' read -r N V; do
     [ -z "$N" ] && continue
     A=${SWITCH_ALLOW[$N]:-}
+    if [ "$N" = RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT ]; then
+      printf '%s\n' "$REQ" | LC_ALL=C grep -qxE "$N=($A)" || { echo "FAIL: invalid PhoneLabs account; nothing changed"; exit 1; }
+    fi
     [ -n "$A" ] && echo "$V" | grep -qxE "$A" || { echo "FAIL: $N=$V is not an allowed switch value; nothing changed"; exit 1; }
   done <<< "$REQ"
   cp -p "$L/.env" "$H/backups/env-$TS" && chmod 600 "$H/backups/env-$TS" || { echo "FAIL: could not copy .env; nothing changed"; exit 1; }
