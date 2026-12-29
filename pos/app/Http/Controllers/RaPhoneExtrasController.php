@@ -144,24 +144,39 @@ class RaPhoneExtrasController extends RaPhoneTradeController
     {
         [$shop, $branches] = $this->who($r);
         $people = DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']);
-        return view('ra.phones.trade_in', ['branches' => $branches, 'people' => $people, 'vat' => T::vat($shop), 'banks' => Accounts::banks($shop)]);
+        $known = [];
+        foreach (['make', 'model', 'grade', 'capacity', 'colour'] as $c) $known[$c] = DB::table('ra_phone_products')->where('ra_shop_id', $shop)->whereNotNull($c)->distinct()->orderBy($c)->limit(400)->pluck($c);
+        // What was typed comes back after a mistake.
+        $text = fn ($x) => array_map(fn ($v) => is_scalar($v) ? (string) $v : '', (array) $x);
+        $rows = array_values(array_filter(array_map(fn ($x) => $text($x) + ['imei' => '', 'type' => 'Phone', 'purchase' => ''], (array) old('rows', [])), fn ($x) => $x['imei'] !== ''));
+        $sell = array_map(fn ($x) => ['s' => $x['s'] ?? '', 'i' => (int) ($x['i'] ?? 0), 'name' => $x['n'] ?? '', 'q' => max(1, (int) ($x['q'] ?? 1)), 'max' => max(1, (int) ($x['max'] ?? 1)), 'p' => $x['p'] ?? '0'], array_map($text, array_values((array) old('sell', []))));
+        return view('ra.phones.trade_in', ['branches' => $branches, 'people' => $people, 'vat' => T::vat($shop), 'banks' => Accounts::banks($shop), 'known' => $known,
+            'set' => ['rows' => $rows, 'sell' => $sell, 'find' => route('ra.phones.sale.find'), 'csrf' => csrf_token()]]);
     }
 
     public function tradeInSave(Request $r)
     {
         [$shop, $branches] = $this->who($r);
         $branch = $this->at($r, $branches);
-        $d = $r->validate(['request_key' => 'required|uuid', 'customer' => 'required|string|max:300', 'rows' => 'required|array|min:1|max:50', 'rows.*.*' => 'nullable|string|max:120', 'tax' => 'nullable|in:margin,standard', 'reference' => 'nullable|string|max:100', 'then' => 'required|in:sale,pay,account',
-            'method' => 'nullable|in:'.implode(',', array_keys(Accounts::METHODS)), 'bank_account_id' => 'nullable|integer'], ['customer.required' => 'Choose the customer.']);
+        $d = $r->validate(['request_key' => 'required|uuid', 'customer' => 'required|string|max:300', 'rows' => 'required|array|min:1|max:50', 'rows.*.*' => 'nullable|string|max:120', 'tax' => 'nullable|in:margin,standard', 'reference' => 'nullable|string|max:100', 'then' => 'required|in:sale,pay,account', 'declared' => 'accepted',
+            'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'received_on' => 'nullable|date_format:Y-m-d|after:2010-01-01|before_or_equal:'.now('Europe/London')->format('Y-m-d'),
+            'sell' => 'nullable|array|max:'.(int) config('ra_phone_trade.max_sell'), 'sell.*.s' => 'nullable|string|max:120', 'sell.*.i' => 'nullable|integer', 'sell.*.n' => 'nullable|string|max:250', 'sell.*.q' => 'nullable|integer|min:1|max:10000', 'sell.*.p' => 'nullable|string|max:20',
+            'method' => 'nullable|in:'.implode(',', array_keys(Accounts::METHODS)), 'bank_account_id' => 'nullable|integer'], ['customer.required' => 'Type the seller\'s name.', 'declared.accepted' => 'Tick that you checked the seller\'s ID.']);
+        // A name picked from the list ends in its number. Anything else is somebody new.
         $customer = preg_match('/#(\d+)$/', trim($d['customer']), $m) ? (int) $m[1] : 0;
-        if (!DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->where('id', $customer)->exists()) T::no('Pick the customer from the list.', 'customer');
-        $rows = [];
+        if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->where('id', $customer)->exists()) T::no('Pick the customer from the list.', 'customer');
+        $rows = $qc = [];
         foreach ($d['rows'] as $x) {
+            $place = $x['place'] ?? '';
             $x = array_map(fn ($v) => trim((string) $v), array_intersect_key($x, PhoneStock::FIELDS));
-            if (implode('', array_diff_key($x, ['type' => 1])) !== '') $rows[] = $x + ['tax' => $d['tax'] ?? 'standard'];
+            if (implode('', array_diff_key($x, ['type' => 1])) !== '') { $rows[] = $x + ['tax' => $d['tax'] ?? 'standard']; if (($place ?? '') === 'qc') $qc[] = strtoupper($x['imei'] ?? ''); }
         }
         if (!$rows) T::no('Add at least one device.', 'rows');
-        [$batch, $total, $pay] = DB::transaction(function () use ($r, $shop, $branch, $d, $customer, $rows) {
+        [$batch, $total, $pay, $customer, $draft] = DB::transaction(function () use ($r, $shop, $branch, $d, $customer, $rows, $qc) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
+            $was = DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $d['request_key'])->first();
+            if (!$customer && $was) $customer = (int) DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('ra_po_supplier_id', $was->ra_po_supplier_id)->value('ra_customer_id');
+            if (!$customer) $customer = (int) DB::table('ra_trade_accounts')->where('id', Accounts::save((int) $r->user()->id, $shop, null, ['kind' => 'customer', 'name' => $d['customer']] + array_intersect_key($d, ['phone' => 1, 'email' => 1, 'address' => 1])))->value('ra_customer_id');
             $a = Accounts::forCustomer($shop, $customer) ?? abort(404);
             $a = DB::table('ra_trade_accounts')->where('id', $a->id)->lockForUpdate()->first();
             if (!$supplier = $a->ra_po_supplier_id) {
@@ -169,24 +184,30 @@ class RaPhoneExtrasController extends RaPhoneTradeController
                 $supplier = DB::table('ra_po_suppliers')->insertGetId(['ra_shop_id' => $shop, 'name' => "$name (customer $customer)", 'created_at' => now(), 'updated_at' => now()]);
                 DB::table('ra_trade_accounts')->where('id', $a->id)->update(['ra_po_supplier_id' => $supplier, 'updated_at' => now()]);
             }
-            if (!DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $d['request_key'])->exists()) {
+            if (!$was) {
                 $check = PhoneStock::check($shop, $rows);
                 foreach ($check['rows'] as $n => $x) {
                     if ($x['why'] !== '') T::no('Device '.($n + 1).': '.$x['why'].' Nothing was saved.', 'rows');
                     if ($x['purchase'] === null) T::no('Device '.($n + 1).': Type what you give for it. Nothing was saved.', 'rows');
                 }
             }
-            $batch = PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, ['supplier_id' => $supplier, 'reference' => T::clean($d['reference'] ?? '', 100) ?: 'Trade-in '.now('Europe/London')->format('d M Y'), 'supplier_type' => 'private_individual', 'received_on' => now('Europe/London')->format('Y-m-d'), 'note' => 'Trade-in', 'request_key' => $d['request_key']]);
+            $batch = PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, ['supplier_id' => $supplier, 'reference' => T::clean($d['reference'] ?? '', 100) ?: 'Trade-in '.now('Europe/London')->format('d M Y'), 'supplier_type' => 'private_individual', 'received_on' => $d['received_on'] ?? $was->received_on ?? now('Europe/London')->format('Y-m-d'), 'note' => 'Trade-in', 'request_key' => $d['request_key']]);
             $total = (int) $batch->cost_pence;
             if ($d['then'] === 'pay' && $total) {
                 $h = hash('sha256', $d['request_key'].'|pay');
                 Accounts::money($r->user(), $shop, $branch, (int) $a->id, 'out', ['amount' => sprintf('%d.%02d', intdiv($total, 100), $total % 100), 'method' => $d['method'] ?? 'cash', 'bank_account_id' => $d['bank_account_id'] ?? null, 'paid_on' => now('Europe/London')->format('Y-m-d'), 'note' => 'Trade-in, delivery '.$batch->id,
                     'request_key' => substr($h, 0, 8).'-'.substr($h, 8, 4).'-4'.substr($h, 13, 3).'-a'.substr($h, 17, 3).'-'.substr($h, 20, 12)]);
             }
-            return [$batch, $total, $a->id];
+            $draft = null;
+            if (!$was) {
+                if ($qc) foreach (PhoneStock::units($shop, [$branch], PhoneStock::serials(implode(' ', $qc))) as $u) \App\Services\Phones\PhoneMoves::put($u, 'qc', (int) $r->user()->id, null, "Delivery $batch->id");
+                T::audit($shop, (int) $r->user()->id, 'phones.trade_in', ['batch' => $batch->id, 'id_checked_and_theirs_to_sell' => true]);
+                if ($d['then'] === 'sale' && !empty($d['sell'])) $draft = \App\Services\Phones\PhoneDrafts::save($shop, $branch, (int) $r->user()->id, null, $customer, ['lines' => $d['sell']]);
+            }
+            return [$batch, $total, $a->id, $customer, $draft];
         }, 3);
         $n = $batch->unit_count.($batch->unit_count === 1 ? ' device is' : ' devices are').' in stock.';
-        if ($d['then'] === 'sale') return redirect()->route('ra.phones.sale', ['branch' => $branch, 'customer' => $customer])->with('message', $n.' You owe them '.T::money($total).', and it comes off this sale when you take payment.');
+        if ($d['then'] === 'sale') return redirect()->route('ra.phones.sale', $draft ? ['draft' => $draft] : ['branch' => $branch, 'customer' => $customer])->with('message', $n.' You owe them '.T::money($total).', and it comes off this sale when you take payment.');
         return $d['then'] === 'account' ? redirect()->route('ra.accounts.show', $pay)->with('message', $n.' '.T::money($total).' is on their account.') : redirect()->route('ra.phones.delivery', $batch->id)->with('message', $n.' '.T::money($total).' written down as paid to them.');
     }
 

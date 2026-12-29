@@ -2138,3 +2138,13 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - The phone trade pages are on for a test copy without the switch, and `/pos` opens the phone dashboard. The real shop is unchanged.
 - Tests: `RaTestCopiesTest` (6).
 - Rollback: `testcopiesoff` closes both addresses and keeps the records; or revert the PR. The column is additive.
+
+## Form placements in the phones module (29 Dec 2026)
+
+- Trade-in, move, extra costs, returns, customer orders, stock in, payments, journal, new account, activity, reorder and shop repairs: fields and buttons re-placed to the agreed plan, own wording and icons. No migration.
+- Trade-in: a new seller can be typed in, some devices can go straight to QC, and items sold back open as a draft on the sale page. A tick that the seller's ID was checked is now needed and is kept in the audit log. Same form sent twice saves once.
+- Customer return: choosing a customer points out phones sold to somebody else.
+- New page `ra.phones.day` (End of day): money taken by type, drawer count, envelope and float, who worked. It closes the till through the existing close action; money used from an account payment is counted once.
+- Tests: `RaPhoneExtrasTest` (trade-in, end of day, activity), other `RaPhone*` tests unchanged and passing. Browser: 14 pages on computer and phone, trade-in to sale journey, no errors, made-up records.
+- Not included: pictures of the seller's ID on the trade-in page; accessories bought in on a trade-in.
+- Rollback: revert the pull request.

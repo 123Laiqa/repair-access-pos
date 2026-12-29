@@ -101,6 +101,8 @@ Route::middleware('auth')->prefix('pos/phones/repairs')->controller(App\Http\Con
 
 Route::middleware('auth')->prefix('pos/phones')->controller(App\Http\Controllers\RaPhoneDeskController::class)->group(function () {
     Route::get('/dashboard', 'home')->name('ra.phones.home');
+    Route::get('/end-of-day', 'day')->name('ra.phones.day');
+    Route::post('/end-of-day', 'dayClose')->middleware('throttle:20,1,ra-phones-day')->name('ra.phones.day.close');
     Route::get('/prices', 'rates')->name('ra.phones.rates');
     Route::post('/prices', 'ratesSave')->middleware('throttle:120,1,ra-phones-edit')->name('ra.phones.rates.save');
     Route::get('/names', 'names')->name('ra.phones.names');

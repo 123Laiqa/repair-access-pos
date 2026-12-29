@@ -171,7 +171,7 @@ class RaPhoneExtrasTest extends TestCase
         $this->stock(1, 1);
         $c = $this->add('Sam Swap');
         $row = fn ($n, $p) => ['type' => 'Phone', 'make' => 'Samsung', 'model' => 'Galaxy S21', 'capacity' => '128', 'grade' => 'B', 'colour' => 'Grey', 'imei' => $this->imei($n), 'purchase' => $p];
-        $d = ['request_key' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'customer' => 'Sam Swap · #'.$c->ra_customer_id, 'rows' => [$row(21, '60'), $row(22, '50'), ['type' => 'Phone']], 'then' => 'sale'];
+        $d = ['request_key' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'customer' => 'Sam Swap · #'.$c->ra_customer_id, 'rows' => [$row(21, '60'), $row(22, '50'), ['type' => 'Phone']], 'then' => 'sale', 'declared' => '1'];
         $this->get('/pos/phones/trade-in')->assertOk()->assertSee('Sam Swap');
         $this->from('/pos/phones/trade-in')->post('/pos/phones/trade-in', ['rows' => [$row(21, '60'), $row(22, '')]] + $d)->assertSessionHasErrors('rows');
         $this->assertSame(1, DB::table('ra_phone_batches')->count());
@@ -192,6 +192,48 @@ class RaPhoneExtrasTest extends TestCase
 
         $this->post('/pos/phones/trade-in', ['request_key' => (string) Str::uuid(), 'rows' => [$row(23, '70')], 'then' => 'pay', 'method' => 'bank'] + $d)->assertSessionHasNoErrors();
         $this->assertSame(0, $this->bal($c));
+
+        // Somebody new, one phone to QC, and one sold back: the sale page opens with it. Sent twice, it is still one of each.
+        $this->stock(2, 1);
+        $k = ['request_key' => (string) Str::uuid(), 'customer' => 'Nina New', 'phone' => '07700900123', 'rows' => [$row(31, '40') + ['place' => 'qc'], $row(32, '30')], 'sell' => [['s' => $this->imei(2), 'n' => 'Phone', 'q' => 1, 'p' => '150']]] + $d;
+        $this->post('/pos/phones/trade-in', array_diff_key($k, ['declared' => 1]))->assertSessionHasErrors('declared');
+        $go = $this->post('/pos/phones/trade-in', $k)->assertSessionHasNoErrors()->headers->get('Location');
+        $this->assertStringContainsString('draft=', $go);
+        $this->get($go)->assertOk()->assertSee('Nina New')->assertSee($this->imei(2));
+        $this->post('/pos/phones/trade-in', $k)->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('ra_customers')->where('name', 'Nina New')->count());
+        $this->assertSame(['qc', 'in_stock'], DB::table('ra_serial_units')->whereIn('serial', [$this->imei(31), $this->imei(32)])->orderBy('id')->pluck('status')->all());
+        $this->assertSame(1, DB::table('ra_phone_drafts')->count());
+    }
+
+    public function test_end_of_day_shows_what_was_taken_and_closes_the_till(): void
+    {
+        $till = (int) DB::table('ra_cash_sessions')->insertGetId(['ra_shop_id' => $this->shop, 'ra_branch_id' => $this->branch->id, 'opened_by' => $this->owner->id, 'status' => 'open', 'ledger_version' => 2, 'opening_pence' => 5000, 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->stock(1, 3);
+        $this->sell(1, 0, ['pay' => 'cash']);
+        // £150 paid on account settles this sale. It is counted once, as an account payment.
+        $a = $this->add('Buyer');
+        $this->sell(2, (int) $a->ra_customer_id);
+        $this->pay($a, '150', 'in', ['method' => 'card', 'paid_on' => now('Europe/London')->toDateString()])->assertSessionHasNoErrors();
+        $page = $this->get('/pos/phones/end-of-day')->assertOk()->assertSee('Count the drawer');
+fwrite(STDERR, json_encode([DB::table('ra_cash_sessions')->get(), $page->viewData('open'), $page->viewData('can'), $page->viewData('expected')]));
+        $rows = $page->viewData('rows');
+        $this->assertSame([15000, 0, 0, 0], $rows['Cash']);
+        $this->assertSame([0, 15000, 0, 0], $rows['Card']);
+        $this->assertSame(20000, $page->viewData('expected'));
+
+        $d = ['till' => $till, 'counted' => '199', 'envelope' => '150', 'note' => 'Quiet day', 'counts' => [2000 => 9, 1000 => 1, 500 => 1, 200 => 2]];
+        $this->post('/pos/phones/end-of-day', ['envelope' => '200'] + $d)->assertSessionHasErrors('envelope');
+        $this->post('/pos/phones/end-of-day', ['counted' => ''] + $d)->assertSessionHasErrors('counted');
+        $this->actingAs($this->other)->post('/pos/phones/end-of-day', $d)->assertNotFound();
+        $this->actingAs($this->owner)->post('/pos/phones/end-of-day', $d)->assertSessionHasNoErrors()->assertRedirect(route('ra.phones.day', ['branch' => $this->branch->id]));
+        $s = DB::table('ra_cash_sessions')->first();
+        $this->assertSame(['closed', 19900, -100], [$s->status, (int) $s->counted_pence, (int) $s->variance_pence]);
+        $this->assertSame('Envelope £150.00, float left £49.00. Quiet day', $s->closing_notes);
+        $this->post('/pos/phones/end-of-day', $d)->assertStatus(409);
+        $this->get('/pos/phones/end-of-day')->assertOk()->assertSee('Quiet day')->assertDontSee('Count the drawer');
+        $this->get('/pos/phones/end-of-day?day='.now('Europe/London')->subDay()->toDateString())->assertOk()->assertSee('No till was closed on this day.');
+        $this->get('/pos/phones/activity')->assertOk()->assertSee('Show activity')->assertDontSee('Nothing in these dates');
     }
 
     public function test_laptop_details_order_from_a_file_and_named_printers(): void

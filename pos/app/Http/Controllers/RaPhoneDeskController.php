@@ -102,4 +102,54 @@ class RaPhoneDeskController extends RaPhoneTradeController
             ['keep' => ['of' => $of], 'sum' => $of === 'model' ? [] : ['now', 'ever'], 'empty' => 'None yet. They come from the phones you add.']);
         return is_array($list) ? view('ra.phones.names', $list + ['of' => $of, 'word' => $word]) : $list;
     }
+
+    // ---------------------------------------------------------------- end of day
+
+    /** What one branch took on one day, the drawer count, and who worked. */
+    public function day(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        abort_if($branches->isEmpty(), 403, 'Add a branch first.');
+        $today = CarbonImmutable::now('Europe/London')->format('Y-m-d');
+        $d = $r->validate(['day' => 'nullable|date_format:Y-m-d|after:2010-01-01|before_or_equal:'.$today, 'branch' => 'nullable|integer']);
+        $day = $d['day'] ?? $today;
+        $branch = $branches->firstWhere('id', (int) ($d['branch'] ?? 0) ?: (int) $branches->first()->id) ?? abort(404);
+        $a = CarbonImmutable::parse($day, 'Europe/London')->startOfDay();
+        $in = fn ($q, string $c) => $q->where($c, '>=', $a->utc()->format('Y-m-d H:i:s'))->where($c, '<', $a->addDay()->utc()->format('Y-m-d H:i:s'));
+
+        $rows = array_fill_keys(['Cash', 'Card', 'Bank transfer', 'Other'], [0, 0, 0, 0]);
+        $way = fn (string $m) => ['cash' => 'Cash', 'card' => 'Card', 'card_recorded' => 'Card', 'bank' => 'Bank transfer', 'bank_transfer_recorded' => 'Bank transfer'][$m] ?? 'Other';
+        $sales = fn () => DB::table('ra_sales as s')->where('s.ra_shop_id', $shop)->where('s.ra_branch_id', $branch->id)->where('s.status', 'completed');
+        // Money already counted when the customer paid it on account is not counted again when it is used on a sale.
+        foreach ($in($sales()->join('ra_payments as p', 'p.ra_sale_id', '=', 's.id'), 'p.created_at')->whereNotIn('p.method', ['on_account', 'store_credit', 'loyalty_points', 'gift_card'])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('ra_retail_payment_event_lines as v')->whereColumn('v.ra_payment_id', 'p.id')->where('v.reference', 'like', 'Account payment #%'))->groupBy('p.method')->selectRaw('p.method, SUM(p.amount_pence) as n')->pluck('n', 'method') as $m => $n) $rows[$way($m)][0] += (int) $n;
+        foreach ($in($sales()->join('ra_sale_refunds as f', 'f.ra_sale_id', '=', 's.id')->where('f.status', 'completed'), 'f.completed_at')->groupBy('f.method')->selectRaw('f.method, SUM(f.amount_pence) as n')->pluck('n', 'method') as $m => $n) $rows[$way($m)][2] += (int) $n;
+        if (\App\Services\Phones\Accounts::on($shop)) foreach (DB::table('ra_account_money')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch->id)->whereNull('removed_at')->where('paid_on', $day)->groupBy('direction', 'method')->selectRaw('direction, method, SUM(pence) as n')->get() as $m) $rows[$way($m->method)][$m->direction === 'in' ? 1 : 3] += (int) $m->n;
+        if (!array_filter($rows['Other'])) unset($rows['Other']);
+        $sold = $in($sales(), 's.created_at')->selectRaw('COUNT(*) as n, COALESCE(SUM(s.total_pence), 0) as p')->first();
+
+        $till = $r->user()->ra_role === 'owner' || $r->user()->ra_role === 'manager' ? DB::table('ra_cash_sessions')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch->id) : null;
+        $open = $till && $day === $today ? (clone $till)->where('status', 'open')->orderByDesc('id')->first() : null;
+        $closed = $till ? $in((clone $till)->where('status', 'closed'), 'closed_at')->orderBy('id')->get() : collect();
+
+        $H = \App\Services\RaStaffHours::class;
+        $shifts = $H::enabled($shop) ? app($H)->shifts($shop, $day, $day, null, [(int) $branch->id]) : null;
+        return view('ra.phones.day', compact('branches', 'branch', 'day', 'today', 'rows', 'sold', 'open', 'closed', 'shifts') + ['expected' => $open ? (int) \App\Support\RaRetailCashLedger::summary($open)['expected_pence'] : null,
+            'can' => (bool) config('ra_financial.actions_enabled', false), 'shopName' => (string) DB::table('ra_shops')->where('id', $shop)->value('name')]);
+    }
+
+    /** Closes the open till with what was counted. The envelope and the float are kept in its closing note. */
+    public function dayClose(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        abort_unless(config('ra_financial.actions_enabled', false), 403, 'Till actions are locked.');
+        $d = $r->validate(['till' => 'required|integer', 'counted' => 'required|string|max:20', 'envelope' => 'nullable|string|max:20', 'note' => 'nullable|string|max:600', 'counts' => 'nullable|array', 'counts.*' => 'nullable|integer|min:0|max:100000']);
+        $s = DB::table('ra_cash_sessions')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches->pluck('id'))->where('id', $d['till'])->first() ?? abort(404);
+        $n = T::pence($d['counted'], 'the drawer total', 'counted') ?? T::no('Count the drawer first.', 'counted');
+        $out = T::pence($d['envelope'] ?? '', 'the envelope', 'envelope') ?? 0;
+        if ($out > $n) T::no('The envelope can\'t hold more than was counted.', 'envelope');
+        $r->merge(['counted_amount' => sprintf('%d.%02d', intdiv($n, 100), $n % 100), 'notes' => trim('Envelope '.T::money($out).', float left '.T::money($n - $out).'. '.T::clean($d['note'] ?? '', 600))]);
+        app(RaFinancialController::class)->closeCash($r, (int) $s->id);
+        return redirect()->route('ra.phones.day', ['branch' => $s->ra_branch_id])->with('message', 'Till closed.');
+    }
 }
