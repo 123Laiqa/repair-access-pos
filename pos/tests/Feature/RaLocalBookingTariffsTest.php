@@ -15,8 +15,8 @@ final class RaLocalBookingTariffsTest extends TestCase
 
     public function test_verified_legacy_tariffs_and_boundary_parity_without_real_requests(): void
     {
-        $a=RaShop::create(['name'=>'Synthetic tariff pilot','slug'=>'synthetic-tariff-a','contact_email'=>'a@example.test','status'=>'approved']);
-        $b=RaShop::create(['name'=>'Synthetic neighbouring shop','slug'=>'synthetic-tariff-b','contact_email'=>'b@example.test','status'=>'approved']);
+        $a=RaShop::query()->forceCreate(['id'=>3,'name'=>'Synthetic tariff pilot','slug'=>'synthetic-tariff-a','contact_email'=>'a@example.test','status'=>'approved']);
+        $b=RaShop::query()->forceCreate(['id'=>4,'name'=>'Synthetic neighbouring shop','slug'=>'synthetic-tariff-b','contact_email'=>'b@example.test','status'=>'approved']);
         $branch=RaBranch::create(['ra_shop_id'=>$a->id,'name'=>'Synthetic branch pin','is_active'=>true]);
         $lat=53.80000000; $lng=-2.25000000;
         DB::table('ra_branches')->where('id',$branch->id)->update(['postcode'=>'BB11 1ZZ','latitude'=>$lat,'longitude'=>$lng]);

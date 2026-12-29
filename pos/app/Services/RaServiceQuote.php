@@ -357,6 +357,7 @@ class RaServiceQuote
             }
             if ($strictLocal) {
                 $address = app(RaLocalPostcodeLookup::class)->address($postcode, $shopId);
+                if ($address['kind']==='unavailable') return $no('We could not check your postcode just now. Please try again in a moment or call the shop.');
                 if (!$address['postcode_verified']) return $no('We could not verify your postcode. Please contact the shop to confirm coverage.');
                 $loc = $address['geo'] ?: [];
                 $providerDown = false;

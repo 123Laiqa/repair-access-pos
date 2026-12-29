@@ -88,8 +88,11 @@ function raCollectionAlternatives(){
  const methods=repairMethodList();
  return ['store','postal'].filter(m=>methods.some(x=>x[0]===m));
 }
-function raCollectionUnavailableMessage(error){
+function raCollectionUnavailableMessage(error,code){
  const reason=String(error||'');
+ if(code==='outside_service_area')return {kind:'outside',text:'Outside our collection area'};
+ if(code==='postcode_unverified')return {kind:'unknown',text:'Postcode not verified. Check it or contact the shop.'};
+ if(code==='coverage_unavailable')return {kind:'unknown',text:'Collection cannot be checked right now. Try again or contact the shop.'};
  if(/outside (?:our |the )?(?:collection|service) area|out of (?:our |the )?(?:range|area)|not covered/i.test(reason))return {kind:'outside',text:'Outside our collection area'};
  if(/could not verify|postcode not found|invalid postcode/i.test(reason))return {kind:'unknown',text:'Postcode not verified. Check it or contact the shop.'};
  return {kind:'unknown',text:'Collection cannot be checked right now. Try again or contact the shop.'};
@@ -139,12 +142,15 @@ function raCollectionPopup(){
   try{
    const q=await postShop({action:'repair_quote',method:'collect',address:{postcode:pc,town:''}},controller.signal);
    if(raCollectDialog!==d||ticket!==raCollectQuoteEpoch||!raCollectionActive()||raCollectionContext()!==context||compactPostcode(input.value)!==compactPostcode(pc))return;
-   if(q?.available!==true||q.method!=='collect'||!Number.isSafeInteger(q.feePence)||q.feePence<0)throw Error(q?.reason||q?.error||'Collection unavailable');
+   if(q?.available!==true||q.method!=='collect'||!Number.isSafeInteger(q.feePence)||q.feePence<0){
+    const failure=Error(q?.reason||q?.error||'Collection unavailable');
+    failure.raQuoteCode=q?.reason_code;throw failure;
+   }
    accepted={pc,context,pence:q.feePence,miles:typeof q.miles==='number'&&Number.isFinite(q.miles)&&q.miles>=0?q.miles:null};
    raCollectionSuccess(result,accepted);raCollectionVisible(check,false);check.disabled=true;raCollectionVisible(next,true);next.focus();
   }catch(e){
    if(raCollectDialog!==d||ticket!==raCollectQuoteEpoch)return;
-   const notice=raCollectionUnavailableMessage(e?.message);raCollectionVisible(result,true);raCollectionResult(result,notice.kind,notice.text);raCollectionVisible(alts,true);
+   const notice=raCollectionUnavailableMessage(e?.message,e?.raQuoteCode);raCollectionVisible(result,true);raCollectionResult(result,notice.kind,notice.text);raCollectionVisible(alts,true);
   }finally{clearTimeout(timer);if(raCollectDialog===d&&ticket===raCollectQuoteEpoch){pendingPostcode='';check.disabled=!!accepted}}
  });
  next.addEventListener('click',()=>{

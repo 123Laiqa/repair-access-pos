@@ -39,7 +39,7 @@ class RaCollectionWindowsTest extends TestCase
         config(['ra_website_home.enabled' => true, 'ra_website_home.repair_modes_enabled' => true]);
         $this->travelTo(now('Europe/London')->next('Monday')->setTime(8, 0)->utc());
         foreach (['pilot', 'other'] as $name) {
-            $shop = RaShop::create(['name' => ucfirst($name), 'slug' => $name, 'contact_email' => "$name@example.test", 'status' => 'approved']);
+            $shop = RaShop::query()->forceCreate(['id'=>$name==='pilot'?3:4,'name' => ucfirst($name), 'slug' => $name, 'contact_email' => "$name@example.test", 'status' => 'approved']);
             $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main', 'is_active' => true]);
             DB::table('ra_branches')->where('id', $branch->id)->update(['latitude' => 53.7891, 'longitude' => -2.24332, 'hours_structured' => true, 'slot_minutes' => 60, 'slot_capacity' => 1]);
             for ($d = 1; $d <= 7; $d++) DB::table('ra_branch_hours')->insert(['ra_branch_id' => $branch->id, 'weekday' => $d, 'opens' => '09:00', 'closes' => '12:00', 'closed' => false]);

@@ -2,6 +2,11 @@
 
 namespace App\Services;
 
+use App\Support\RaDedicatedStorefront;
+use App\Support\RaStaffPortalOrigin;
+use App\Support\StorefrontTenant;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -12,12 +17,68 @@ final class RaLocalPostcodeLookup
     private const BASE = 'https://lookup.xyzmart.shop/';
     private const SOURCES = ['local_index', 'local_index+existing_cache'];
 
+    /** Exact approved testweb batch; shop/branch IDs cannot be provided by a browser. */
+    public const TESTWEB_BATCH = '3,19,20,21,22,26,27,31,39,42,43';
+    private const TESTWEB_PAIRS = [
+        3 => ['testweb.phonelabs.co.uk',4],
+        19 => ['testweb.5gconnect.co.uk',23],
+        20 => ['testweb.hexhalifax.co.uk',24],
+        21 => ['testweb.ifixrepairs.co.uk',25],
+        22 => ['testweb.mobilewhiz.co.uk',26],
+        26 => ['testweb.topmobilerepair.co.uk',30],
+        27 => ['testweb.mobileboothsheffield.co.uk',31],
+        31 => ['testweb.fonehutoldham.com',35],
+        39 => ['testweb.icanfix.co.uk',44],
+        42 => ['testweb.ifixscreens.uk',47],
+        43 => ['testweb.werepairanyphone.co.uk',48],
+    ];
+
+    private const NULL_DEFAULTS=['testweb.5gconnect.co.uk','testweb.ifixrepairs.co.uk'];
+
+    /** Ordered, verified prefixes only. Selecting a wider profile does not change any shop's service settings. */
+    public static function testwebProfile(string $raw): ?array
+    {
+        $expected=array_map('strval',array_keys(self::TESTWEB_PAIRS));
+        $requested=explode(',',$raw);
+        if (count($requested)<2 || count($requested)>count($expected)
+            || $requested!==array_slice($expected,0,count($requested))) return null;
+        return array_map('intval',$requested);
+    }
+
+    private static function approvedTestweb(int $shop): bool
+    {
+        $pair=self::TESTWEB_PAIRS[$shop]??null;
+        if (!$pair || !StorefrontTenant::bound() || StorefrontTenant::shop()!==$shop
+            || StorefrontTenant::domain()!==$pair[0]) return false;
+        [$host,$branch]=$pair;
+        $site=RaStaffPortalOrigin::site();
+        $default=in_array($host,self::NULL_DEFAULTS,true)?null:$branch;
+        $matches=static fn($v)=>($v===null?null:(int)$v)===$default;
+        if (!$site || (string)$site->host!==$host || (int)$site->ra_shop_id!==$shop
+            || !$matches($site->default_branch_id) || StorefrontTenant::branch()!==$branch
+            || !request()->isSecure() || request()->getHost()!==$host
+            || request()->attributes->get(RaDedicatedStorefront::ORIGIN)!==true
+            || request()->attributes->get(RaDedicatedStorefront::CUSTOMER)!==true) return false;
+        if (!Schema::hasTable('ra_frontend_sites') || !Schema::hasColumn('ra_frontend_sites','preview_only')) return false;
+        $rows=DB::table('ra_frontend_sites')->where('host',$host)->get(['id','ra_shop_id','default_branch_id','status','preview_only','storefront_enabled']);
+        $row=$rows->first();
+        return $rows->count()===1 && (int)$row->id===(int)$site->id && (int)$row->ra_shop_id===$shop
+            && $matches($row->default_branch_id) && $row->status==='active' && (bool)$row->storefront_enabled && !(bool)$row->preview_only
+            && !DB::table('ra_storefront_domains')->where('domain',$host)->where('ra_shop_id','<>',$shop)->exists()
+            && DB::table('ra_shops')->where('id',$shop)->where('status','approved')->exists()
+            && \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('id',$branch)
+                ->where('ra_shop_id',$shop)->where('is_active',true)->whereNull('deleted_at'))->exists();
+    }
+
     public static function enabledFor(?int $shopId): bool
     {
         if (!$shopId || !config('ra_postcode.local_enabled', false)) return false;
-        $ids = array_filter(array_map('trim', explode(',', (string) config('ra_postcode.local_shops', ''))),
-            fn ($id) => ctype_digit($id) && (int) $id > 0);
-        return in_array((string) $shopId, $ids, true);
+        $raw=(string)config('ra_postcode.local_shops','');
+        // The only previously released profile was exact '3'. Expanded prefixes
+        // must pass the signed scope; malformed, reordered or unapproved lists are off.
+        if ($raw==='3') return $shopId===3;
+        $profile=self::testwebProfile($raw);
+        return $profile!==null && in_array($shopId,$profile,true) && self::approvedTestweb($shopId);
     }
 
     public static function format(?string $raw): ?string

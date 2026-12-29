@@ -19,7 +19,7 @@ class RaLocalPostcodeLookupTest extends TestCase
 
     private function shop(string $slug): RaShop
     {
-        return RaShop::create(['name' => 'Synthetic '.$slug, 'slug' => $slug, 'contact_email' => "$slug@example.test", 'status' => 'approved']);
+        return RaShop::query()->forceCreate(['id'=>$slug==='pilot-b'?4:3,'name' => 'Synthetic '.$slug, 'slug' => $slug, 'contact_email' => "$slug@example.test", 'status' => 'approved']);
     }
 
     private function body(string $postcode, array $addresses, ?array $point, bool $unverified = false): array
@@ -66,8 +66,9 @@ class RaLocalPostcodeLookupTest extends TestCase
         $this->assertSame('Sampleton', $local->address('BB11 1ZZ', $a->id)['addresses'][0]['town']);
         $this->assertCount(2, Http::recorded());
         config(['ra_postcode.local_shops' => $a->id.','.$b->id]);
-        $this->assertTrue($local->address('BB11 1ZZ', $b->id)['postcode_verified']);
-        $this->assertCount(3, Http::recorded()); // shop B has its own local cache
+        $this->assertFalse($local->address('BB11 1ZZ', $b->id)['postcode_verified']);
+        $this->assertFalse(RaLocalPostcodeLookup::enabledFor($a->id));
+        $this->assertCount(2, Http::recorded()); // malformed/unapproved cohort cannot activate either shop; signed multi-tenant cache separately tested.
         config(['ra_postcode.local_shops' => (string) $a->id]);
         $resp = RaWebsitePublicApiController::postcodeResponse($lookup, 'BB11', $a->id, true);
         $this->assertSame(['BB11 1ZZ', 'BB11 1AA'], $resp->getData(true)['postcodes']);

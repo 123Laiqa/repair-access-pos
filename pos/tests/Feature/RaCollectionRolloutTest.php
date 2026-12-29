@@ -19,28 +19,28 @@ final class RaCollectionRolloutTest extends TestCase
 {
     use RefreshDatabase, \Tests\Support\BindsSignedCollectionScope;
 
-    private const A='testweb.rollout-alpha.example';
-    private const B='testweb.rollout-beta.example';
-    private const MAIN='rollout-alpha.example';
+    private const A='testweb.5gconnect.co.uk';
+    private const B='testweb.hexhalifax.co.uk';
+    private const MAIN='5gconnect.co.uk';
     private const SECRET='fixture-only-secret';
     private array $branches=[];
 
     protected function setUp(): void
     {
         parent::setUp();
-        foreach ([301=>'alpha',302=>'beta'] as $id=>$name) {
+        foreach ([19=>'alpha',20=>'beta'] as $id=>$name) {
             RaShop::query()->forceCreate(['id'=>$id,'name'=>$name,'slug'=>$name,'contact_email'=>$name.'@example.test','status'=>'approved']);
-            $b=RaBranch::create(['ra_shop_id'=>$id,'name'=>'Main','is_active'=>true]);
+            $b=RaBranch::query()->forceCreate(['id'=>$id===19?23:24,'ra_shop_id'=>$id,'name'=>'Main','is_active'=>true]);
             $this->branches[$id]=(int)$b->id;
         }
-        foreach ([self::A=>301,self::B=>302,self::MAIN=>301] as $host=>$id) {
+        foreach ([self::A=>19,self::B=>20,self::MAIN=>19] as $host=>$id) {
             DB::table('ra_frontend_sites')->insert(['host'=>$host,'slug'=>str_replace('.','-',$host),'ra_shop_id'=>$id,
-                'default_branch_id'=>$this->branches[$id],'secret'=>Crypt::encryptString(self::SECRET),'status'=>'active',
+                'default_branch_id'=>$host===self::A?null:$this->branches[$id],'secret'=>Crypt::encryptString(self::SECRET),'status'=>'active',
                 'storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
         }
         config(['ra_postcode.collection_payment_shop'=>0,'ra_postcode.collection_payment_host'=>'',
-            'ra_postcode.local_enabled'=>true,'ra_postcode.local_shops'=>'301,302',
-            'ra_postcode.collection_rollout_pairs'=>self::A.'=301,'.self::B.'=302',
+            'ra_postcode.local_enabled'=>true,'ra_postcode.local_shops'=>'3,19,20',
+            'ra_postcode.collection_rollout_pairs'=>self::A.'=19,'.self::B.'=20',
             'ra_postcode.collection_payment_enabled'=>false,'ra_website_home.enabled'=>true,'ra_website_home.repair_modes_enabled'=>true]);
     }
 
@@ -59,42 +59,42 @@ final class RaCollectionRolloutTest extends TestCase
 
     public function test_exact_pair_and_authenticated_bound_context_are_required(): void
     {
-        $this->bind(301,self::A);
-        $this->assertTrue(RaCollectionRollout::eligible(301));
-        $this->assertFalse(RaCollectionRollout::eligible(302));
-        $this->bind(302,self::B);
-        $this->assertTrue(RaCollectionRollout::eligible(302));
-        $this->bind(301,self::B); // mismatched signed site's tenant not trusted
-        $this->assertFalse(RaCollectionRollout::eligible(301));
-        $this->bind(301,self::A);
+        $this->bind(19,self::A);
+        $this->assertTrue(RaCollectionRollout::eligible(19));
+        $this->assertFalse(RaCollectionRollout::eligible(20));
+        $this->bind(20,self::B);
+        $this->assertTrue(RaCollectionRollout::eligible(20));
+        $this->bind(19,self::B); // mismatched signed site's tenant not trusted
+        $this->assertFalse(RaCollectionRollout::eligible(19));
+        $this->bind(19,self::A);
         request()->attributes->remove(\App\Support\RaDedicatedStorefront::ORIGIN);
-        $this->assertFalse(RaCollectionRollout::eligible(301));
+        $this->assertFalse(RaCollectionRollout::eligible(19));
         $this->collectionScope(null);
-        $this->assertFalse(RaCollectionRollout::eligible(301));
-        $this->bind(301,self::MAIN);
-        $this->assertFalse(RaCollectionRollout::eligible(301));
-        $this->bind(301,self::A);
+        $this->assertFalse(RaCollectionRollout::eligible(19));
+        $this->bind(19,self::MAIN);
+        $this->assertFalse(RaCollectionRollout::eligible(19));
+        $this->bind(19,self::A);
         DB::table('ra_frontend_sites')->where('host',self::A)->update(['preview_only'=>true]);
-        $this->assertFalse(RaCollectionRollout::eligible(301));
+        $this->assertFalse(RaCollectionRollout::eligible(19));
         DB::table('ra_frontend_sites')->where('host',self::A)->update(['preview_only'=>false,'storefront_enabled'=>false]);
-        $this->assertFalse(RaCollectionRollout::eligible(301));
+        $this->assertFalse(RaCollectionRollout::eligible(19));
         DB::table('ra_frontend_sites')->where('host',self::A)->update(['storefront_enabled'=>true,'status'=>'disabled']);
-        $this->assertFalse(RaCollectionRollout::eligible(301));
+        $this->assertFalse(RaCollectionRollout::eligible(19));
         // Existing holds can still be reconciled even if release is rolled back.
         config(['ra_postcode.collection_rollout_pairs'=>'']);
         $this->assertSame([],RaCollectionRollout::pairs());
-        $this->assertTrue(RaCollectionRollout::recordedHost(301,self::A));
-        $this->assertFalse(RaCollectionRollout::recordedHost(302,self::A));
-        $this->assertFalse(RaCollectionRollout::recordedHost(301,self::MAIN));
+        $this->assertTrue(RaCollectionRollout::recordedHost(19,self::A));
+        $this->assertFalse(RaCollectionRollout::recordedHost(20,self::A));
+        $this->assertFalse(RaCollectionRollout::recordedHost(19,self::MAIN));
     }
 
     public function test_invalid_entries_and_conflicting_tenants_cannot_enrol(): void
     {
         config(['ra_postcode.collection_rollout_pairs'=>implode(',',[
-            self::A.'=301',self::A.'=302',self::MAIN.'=301','www.'.self::B.'=302',self::B.':443=302',
-            'https://'.self::B.'=302','testweb.example.com=all','testweb.example.net=0',self::B.'=302'
+            self::A.'=19',self::A.'=20',self::MAIN.'=19','www.'.self::B.'=20',self::B.':443=20',
+            'https://'.self::B.'=20','testweb.example.com=all','testweb.example.net=0',self::B.'=20'
         ])]);
-        $this->assertSame([self::B=>302],RaCollectionRollout::pairs());
+        $this->assertSame([self::B=>20],RaCollectionRollout::pairs());
     }
 
     public function test_signed_http_get_enrolment_for_two_shops_and_excludes_main_or_preview(): void
@@ -112,7 +112,7 @@ final class RaCollectionRolloutTest extends TestCase
         $go(self::MAIN)->assertOk()->assertDontSee('function raCollectionPopup()',false);
         DB::table('ra_frontend_sites')->where('host',self::B)->update(['preview_only'=>true]);
         $go(self::B)->assertOk()->assertDontSee('function raCollectionPopup()',false);
-        config(['ra_postcode.collection_rollout_pairs'=>self::B.'=302']);
+        config(['ra_postcode.collection_rollout_pairs'=>self::B.'=20']);
         $go(self::A)->assertOk()->assertDontSee('function raCollectionPopup()',false);
     }
 
@@ -120,13 +120,13 @@ final class RaCollectionRolloutTest extends TestCase
     {
         config(['ra_storefront_themes.own_look_enabled'=>true,'ra_storefront_themes.spt_designs_enabled'=>true,
             'ra_storefront_themes.layout_designs_enabled'=>true,'ra_accessories_theme.enabled'=>true]);
-        $this->bind(301,self::A);
+        $this->bind(19,self::A);
         $native=0; $legacy=[]; $packaging=0;
         foreach (RaStorefrontThemes::all() as $t) {
             if ($t['status']!=='ready') { $packaging++; continue; }
             $html=RaStorefrontThemes::template($t);
             $this->assertNotNull($html,$t['slug']);
-            $got=RaLocalBookingPage::apply($html,301);
+            $got=RaLocalBookingPage::apply($html,19);
             if ($t['template']==='core:dedicated-shop') {
                 $native++;
                 $this->assertSame(1,substr_count($got,'function raCollectionPopup()'),$t['slug']);
@@ -147,12 +147,12 @@ final class RaCollectionRolloutTest extends TestCase
 
     public function test_explicit_disabled_store_cannot_create_new_request(): void
     {
-        $this->bind(301,self::A);
-        app(\App\Services\RaServiceQuote::class)->saveMethods(301,['repair'=>['in_store'=>['enabled'=>0],'postal'=>['enabled'=>0],
+        $this->bind(19,self::A);
+        app(\App\Services\RaServiceQuote::class)->saveMethods(19,['repair'=>['in_store'=>['enabled'=>0],'postal'=>['enabled'=>0],
             'collection'=>['enabled'=>0],'on_site'=>['enabled'=>0]]]);
         try {
             StorefrontRequests::submit(['key'=>(string)\Illuminate\Support\Str::uuid(),'type'=>'repair','name'=>'Fixture Only',
-                'email'=>'nothing@example.test','phone'=>'07700900123','terms'=>true,'method'=>'store','branch'=>$this->branches[301],
+                'email'=>'nothing@example.test','phone'=>'07700900123','terms'=>true,'method'=>'store','branch'=>$this->branches[19],
                 'model'=>'repair-1','service'=>'Screen','total'=>9000,'visit'=>'walk-in']);
             $this->fail('A disabled store visit must not create a booking');
         } catch (\Illuminate\Validation\ValidationException $e) {
