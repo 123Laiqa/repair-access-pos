@@ -2112,3 +2112,10 @@ Switch `RA_COMPUTER_SHOPS` (default 0). Test shop only. Both parts, Eva working 
 - Rollback: `RA_COMPUTER_SHOPS=0` (also stops updates being offered), or revert the PR. `down()` drops three tables.
 - Windows Server 2025 (App builds run 52300577795): installed, opened, fetched a later version from a pretend POS, put it in, opened again and uninstalled cleanly.
 - The first file, 0.2.0, is named under `next` in `config/ra_desktop_till.php`: only the shops in `RA_COMPUTER_SHOPS` are offered it. The 0.1.0 app cannot update itself, so a computer that has it needs 0.2.0 put in by hand once. Other shops still get 0.1.0 with the old engine until the owner says yes.
+
+## "Your website look" for shop 44 (29 Dec 2026, owner's request)
+
+- New design `own-orange-slant`, visible to shop 44 only: slanted navy and orange capitals, soft grid banner with a phone, cards with an orange to blue edge, navy footer. Standard menu kept.
+- The phone in the banner holds the shop's own section links (`side: phone` in `_own-look.js`, available to later designs). Their customer video, customer quote, customer count and enquiry form are left out, as on the other designs.
+- Tests: `RaOwnLookThemesTest`, `RaThemeDesignsTest`, `RaWebsiteLiveTest` (23). Browser at 1440 and 390 with a full and an empty catalogue: links, search, basket, menu, tracking, no sideways scrolling.
+- Not covered: their product photos are not copied. No migration. Rollback: revert the PR; the shop goes back to the standard design.

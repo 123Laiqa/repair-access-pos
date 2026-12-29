@@ -35,9 +35,9 @@ class RaOwnLookThemesTest extends TestCase
     public function test_there_is_one_complete_design_per_shop_and_none_while_the_switch_is_off(): void
     {
         $looks = $this->looks();
-        $this->assertCount(22, $looks);
+        $this->assertCount(23, $looks);
         $shops = array_merge(...array_column($looks, 'only_shops'));
-        $this->assertCount(22, array_unique($shops));
+        $this->assertCount(23, array_unique($shops));
         $kit = file_get_contents(resource_path('storefront-themes/_own-look.js'));
         foreach (['http://', 'https://', 'fetch(', 'localStorage', 'eval('] as $no) $this->assertStringNotContainsString($no, $kit);
         foreach (['RK.must()', 'RK.help()', 'RK.legal()', 'newsletterSection()'] as $need) $this->assertStringContainsString($need, $kit);
