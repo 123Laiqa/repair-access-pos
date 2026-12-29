@@ -784,6 +784,11 @@ testwebcheck)
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
   ;;
 
+tradesitelook)
+  # Read-only: facts for a shop's trade website. Counts only.
+  "$PHP" "$ROOT/deploy/cpanel/trade-site-look.php" "$L" "$CTL/trade-site" 2>&1 | tail -70
+  ;;
+
 testwebtheme|testwebthemeapply|testwebthemeundo)
   # The chosen theme on the testweb addresses in the control file. Preview unless "apply"; "undo" puts the old testweb files back.
   case "$ACTION" in *apply) OPT=apply;; *undo) OPT=undo;; *) OPT=;; esac
