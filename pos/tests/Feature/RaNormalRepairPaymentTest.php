@@ -29,6 +29,9 @@ class RaNormalRepairPaymentTest extends TestCase
     private ?\Stripe\Checkout\Session $retrieved=null;
     private const HOST='testweb.phonelabs.co.uk';
 
+    private string $host=self::HOST;
+    private const CANDIDATES=[20=>['testweb.hexhalifax.co.uk',24],26=>['testweb.topmobilerepair.co.uk',30],39=>['testweb.icanfix.co.uk',44]];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,9 +44,11 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->travelTo(now('Europe/London')->next('Monday')->setTime(8, 0)->utc());
         // Fixture IDs match the isolated production allowlist. No provider connection is made.
         foreach ([1,2] as $id) RaShop::create(['name'=>'Reserved'.$id,'slug'=>'reserved'.$id,'contact_email'=>'reserved'.$id.'@example.test','status'=>'approved']);
+        $target=$this->providedData()['merchant']??3;
+        if ($target!==3) [$this->host,$targetBranch]=self::CANDIDATES[$target];
         foreach (['pilot', 'other'] as $name) {
-            $shop = RaShop::create(['name' => ucfirst($name), 'slug' => $name, 'contact_email' => "$name@example.test", 'status' => 'approved']);
-            $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main', 'is_active' => true]);
+            $shop = RaShop::forceCreate(($name==='pilot' && $target!==3?['id'=>$target]:[])+['name' => ucfirst($name), 'slug' => $name, 'contact_email' => "$name@example.test", 'status' => 'approved']);
+            $branch = RaBranch::forceCreate(($name==='pilot' && $target!==3?['id'=>$targetBranch]:[])+['ra_shop_id' => $shop->id, 'name' => 'Main', 'is_active' => true]);
             DB::table('ra_branches')->where('id', $branch->id)->update(['latitude' => 53.7891, 'longitude' => -2.24332, 'hours_structured' => true, 'slot_minutes' => 60, 'slot_capacity' => 1]);
             for ($d = 1; $d <= 7; $d++) DB::table('ra_branch_hours')->insert(['ra_branch_id' => $branch->id, 'weekday' => $d, 'opens' => '09:00', 'closes' => '12:00', 'closed' => false]);
             $now = ['created_at' => now(), 'updated_at' => now()];
@@ -60,10 +65,10 @@ class RaNormalRepairPaymentTest extends TestCase
         }
         config(['ra_postcode.local_enabled' => true, 'ra_postcode.local_shops' => (string) $this->shops['pilot'][0]]);
         $pilot=$this->shops['pilot'][0]; $branch=$this->shops['pilot'][1];
-        DB::table('ra_frontend_sites')->insert(['host'=>self::HOST,'slug'=>'collection-test','ra_shop_id'=>$pilot,'default_branch_id'=>$branch,'secret'=>\Illuminate\Support\Facades\Crypt::encryptString('synthetic-only'),'status'=>'active','storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
-        DB::table('ra_storefront_domains')->insert(['ra_shop_id'=>$pilot,'domain'=>self::HOST,'default_branch_id'=>$branch,'created_at'=>now(),'updated_at'=>now()]);
+        DB::table('ra_frontend_sites')->insert(['host'=>$this->host,'slug'=>'collection-test','ra_shop_id'=>$pilot,'default_branch_id'=>$branch,'secret'=>\Illuminate\Support\Facades\Crypt::encryptString('synthetic-only'),'status'=>'active','storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
+        DB::table('ra_storefront_domains')->insert(['ra_shop_id'=>$pilot,'domain'=>$this->host,'default_branch_id'=>$branch,'created_at'=>now(),'updated_at'=>now()]);
         config(['app.url'=>'https://pos.example.test','ra_stripe.mode'=>'test','ra_stripe.checkout_enabled'=>true,'ra_financial.actions_enabled'=>true,'ra_stripe.website_checkout'=>true,
-            'ra_postcode.collection_payment_enabled'=>true,'ra_postcode.collection_payment_shop'=>$pilot,'ra_postcode.collection_payment_host'=>self::HOST,
+            'ra_postcode.collection_payment_enabled'=>true,'ra_postcode.collection_payment_shop'=>$pilot,'ra_postcode.collection_payment_host'=>$this->host,
             'mail.default'=>'smtp','mail.mailers.smtp.transport'=>'smtp']);
         DB::table('ra_stripe_settings')->insert(['ra_shop_id'=>$pilot,'mode'=>'test','publishable_key'=>'pk_test_sample123','secret_key_encrypted'=>\Illuminate\Support\Facades\Crypt::encryptString('sk_test_sample123'),'webhook_secret_encrypted'=>null,'enabled'=>1,'created_at'=>now(),'updated_at'=>now()]);
         foreach(['card','klarna','pay_at_store'] as $m){
@@ -81,7 +86,7 @@ class RaNormalRepairPaymentTest extends TestCase
                 return $this->retrieved=\Stripe\Checkout\Session::constructFrom([
                     'id'=>'cs_live_fixture','object'=>'checkout.session','ui_mode'=>$inline?'elements':'hosted_page','status'=>'open',
                     'client_secret'=>$inline?'cs_live_fixture_secret_fixture':null,'payment_status'=>'unpaid','currency'=>'gbp','livemode'=>true,
-                    'url'=>$inline?null:'https://checkout.stripe.com/c/pay/cs_live_fixture',
+                    'payment_method_types'=>$params['allowed_payment_method_types']??['card'],'url'=>$inline?null:'https://checkout.stripe.com/c/pay/cs_live_fixture',
                     'mode'=>'payment','amount_total'=>$params['line_items'][0]['price_data']['unit_amount'],
                     'client_reference_id'=>$params['client_reference_id'],'metadata'=>$params['metadata'],
                 ]);
@@ -100,15 +105,26 @@ class RaNormalRepairPaymentTest extends TestCase
         $sessions->shouldReceive('retrieve')->andReturnUsing(fn()=>$this->retrieved);
         $client=\Mockery::mock(\Stripe\StripeClient::class);$client->checkout=(object)['sessions'=>$sessions];
         $accounts=\Mockery::mock();
-        $accounts->shouldReceive('retrieve')->andReturnUsing(fn()=>(object)['id'=>$this->account]);
+        $accounts->shouldReceive('retrieve')->andReturnUsing(fn()=>(object)['id'=>$this->account,'business_profile'=>(object)['name'=>'Synthetic merchant'],'country'=>'GB','charges_enabled'=>true,'capabilities'=>(object)['card_payments'=>'active']]);
         $client->accounts=$accounts;
         $this->partialMock(\App\Services\RaStripePaymentService::class,fn($m)=>$m->shouldReceive('clientForShop')->andReturn($client));
+        if ($target!==3) {
+            $this->account='acct_merchant'.$target;
+            config(['ra_stripe.mode'=>'live','ra_stripe.live_enabled'=>true,'ra_postcode.phonelabs_live_elements_account'=>'acct_merchant3',
+                'ra_postcode.local_shops'=>\App\Services\RaLocalPostcodeLookup::TESTWEB_BATCH,
+                'ra_postcode.collection_payment_host'=>self::HOST,'ra_postcode.collection_payment_shop'=>3,
+                'ra_postcode.collection_rollout_pairs'=>$this->host.'='.$target,
+                'ra_postcode.reviewed_merchants'=>[$target=>['account'=>$this->account,'pk_sha256'=>hash('sha256','pk_live_fixture'),'business_sha256'=>hash('sha256','Synthetic merchant')]]]);
+            DB::table('ra_stripe_settings')->where('ra_shop_id',$target)->update(['mode'=>'live','publishable_key'=>'pk_live_fixture',
+                'secret_key_encrypted'=>\Illuminate\Support\Facades\Crypt::encryptString('sk_live_fixture')]);
+            DB::table('ra_payment_method_settings')->where('ra_shop_id',$target)->update(['mode'=>'live']);
+        }
         $this->bind('pilot');
     }
 
     protected function tearDown(): void { $this->collectionScope(null); StorefrontTenant::reset(); parent::tearDown(); }
 
-    private function bind(string $name): void { StorefrontTenant::reset(); StorefrontTenant::use($this->shops[$name][0], $this->shops[$name][1], $name==='pilot'?self::HOST:null); $this->collectionScope($name==='pilot'?self::HOST:null); }
+    private function bind(string $name): void { StorefrontTenant::reset(); StorefrontTenant::use($this->shops[$name][0], $this->shops[$name][1], $name==='pilot'?$this->host:null); $this->collectionScope($name==='pilot'?$this->host:null); }
 
     private function book(string $method, string $shop = 'pilot', array $over = []): array
     {
@@ -278,8 +294,8 @@ class RaNormalRepairPaymentTest extends TestCase
     private function signed(string $method,string $uri): array
     {
         $ts=(string)time();
-        $sig=hash_hmac('sha256',\App\Support\RaFrontendSites::signatureBase($ts,self::HOST,$method,$uri,'203.0.113.9'),'synthetic-only');
-        return ['X-RA-Site'=>self::HOST,'X-RA-Ts'=>$ts,'X-RA-Sig'=>$sig,'X-RA-Client-IP'=>'203.0.113.9','Origin'=>'https://'.self::HOST];
+        $sig=hash_hmac('sha256',\App\Support\RaFrontendSites::signatureBase($ts,$this->host,$method,$uri,'203.0.113.9'),'synthetic-only');
+        return ['X-RA-Site'=>$this->host,'X-RA-Ts'=>$ts,'X-RA-Sig'=>$sig,'X-RA-Client-IP'=>'203.0.113.9','Origin'=>'https://'.$this->host];
     }
     public function test_signed_normal_store_checkout_return_and_replay_after_switch_off(): void
     {
@@ -318,12 +334,14 @@ class RaNormalRepairPaymentTest extends TestCase
 
     public static function inlineRepairs(): array
     {
-        return [['collect','deposit',900],['collect','full',9000],['store','full',8000],['postal','full',9000],['home','full',8000]];
+        $rows=[['collect','deposit',900],['collect','full',9000],['store','full',8000],['postal','full',9000],['home','full',8000]];
+        return array_merge($rows,array_map(fn($r)=>$r+['merchant'=>20],$rows));
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('inlineRepairs')]
-    public function test_signed_elements_repair(string $method,string $choice,int $due): void
+    public function test_signed_elements_repair(string $method,string $choice,int $due,int $merchant=3): void
     {
+        $session=$merchant===3?'cs_test_inline1':'cs_live_fixture';
         $this->enableNormal();
         [$shop,$branch,$device]=$this->shops['pilot'];
         config(['ra_postcode.inline_elements_enabled'=>true,'ra_postcode.inline_elements_pairs'=>self::HOST.'='.$shop]);
@@ -343,21 +361,37 @@ class RaNormalRepairPaymentTest extends TestCase
         $res=$this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
         $this->assertSame(200,$res->status(),(string)$res->json("error"));
         $res->assertOk()->assertJsonPath('payElements.duePence',$due)->assertJsonPath('status','awaiting_payment')->assertJsonMissingPath('payUrl');
+        if ($merchant!==3) {
+            $res->assertJsonPath('payElements.host',$this->host);
+            $params=$this->created[0][0];
+            $this->assertSame(['card'],$params['allowed_payment_method_types']);
+            $this->assertSame('gbp',$params['line_items'][0]['price_data']['currency']);
+            $this->assertSame((string)$branch,$params['metadata']['ra_branch_id']);
+            $this->assertSame($this->account,$params['metadata']['ra_account']);
+            config(['ra_postcode.reviewed_merchants'=>[]]);
+            $this->assertFalse($this->service()->available($shop));
+            $this->assertFalse(app(\App\Services\RaInlineRepairCheckout::class)->canOffer($shop));
+            config(['ra_postcode.collection_rollout_pairs'=>'']);
+        }
         $row=$this->saved($res->json('ref'));
         $this->assertSame('awaiting_payment',$this->publicRequest($row->reference)->status);
-        $this->assertSame('unknown',$this->service()->confirm($shop+1,'cs_test_inline1',$row->reference));
-        $this->assertSame('pending',$this->service()->confirm($shop,'cs_test_inline1',$row->reference));
+        $this->assertSame('unknown',$this->service()->confirm($shop+1,$session,$row->reference));
+        $this->assertSame('pending',$this->service()->confirm($shop,$session,$row->reference));
         Mail::assertNothingSent();
         $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_test';
-        $uri='/shop-paid.php?ref='.$row->reference.'&session_id=cs_test_inline1';
+        $uri='/shop-paid.php?ref='.$row->reference.'&session_id='.$session;
         $this->flushHeaders();
         $this->withHeaders($this->signed('GET',$uri))->get('https://pos-origin.phonelabsburnley.co.uk'.$uri)->assertOk()->assertSee('Payment received');
         $this->assertSame('pending',$this->publicRequest($row->reference)->status);
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
     }
 
-    public function test_signed_accessory_elements_verified_by_schedule_with_one_customer_and_one_admin_message(): void
+    public static function retailMerchants(): array { return [['merchant'=>3],['merchant'=>26],['merchant'=>39]]; }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('retailMerchants')]
+    public function test_signed_accessory_elements_verified_by_schedule_with_one_customer_and_one_admin_message(int $merchant): void
     {
+        $session=$merchant===3?'cs_test_inline1':'cs_live_fixture';
         $this->enableNormal();
         [$shop,$branch]=$this->shops['pilot'];
         $now=['created_at'=>now(),'updated_at'=>now()];
@@ -383,16 +417,40 @@ class RaNormalRepairPaymentTest extends TestCase
         StorefrontTenant::reset();\App\Support\RaFrontendSites::forgetInstalled();
         $res=$this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
         $res->assertOk()->assertJsonPath('payElements.duePence',2400)->assertJsonPath('status','awaiting_payment')->assertJsonMissingPath('payUrl');
+        if ($merchant!==3) {
+            $res->assertJsonPath('payElements.host',$this->host);
+            $params=$this->created[0][0];
+            $this->assertSame(['card'],$params['allowed_payment_method_types']);
+            $this->assertSame('gbp',$params['line_items'][0]['price_data']['currency']);
+            $this->assertSame((string)$branch,$params['metadata']['ra_branch_id']);
+            $this->assertSame($this->account,$params['metadata']['ra_account']);
+            config(['ra_postcode.reviewed_merchants'=>[]]);
+            $this->assertFalse($this->service()->available($shop));
+            $this->assertFalse(app(\App\Services\RaInlineRepairCheckout::class)->canOffer($shop));
+            config(['ra_postcode.collection_rollout_pairs'=>'']);
+        }
         $row=$this->saved($res->json('ref'));
         $this->assertStringNotContainsString('_secret_fixture',$row->details);
-        $this->assertSame('pending',$this->service()->confirm($shop,'cs_test_inline1',$row->reference));
+        $this->assertSame('pending',$this->service()->confirm($shop,$session,$row->reference));
         $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_test';
         $this->retrieved->amount_total=2401;
-        $this->assertSame('unknown',$this->service()->confirm($shop,'cs_test_inline1',$row->reference));
+        $this->assertSame('unknown',$this->service()->confirm($shop,$session,$row->reference));
         $this->assertCount(0,$sent);
         $this->retrieved->amount_total=2400;
+        if ($merchant!==3) {
+            $this->retrieved->metadata->ra_branch_id='4';
+            $this->assertSame('unknown',$this->service()->confirm($shop,$session,$row->reference));
+            $this->retrieved->metadata->ra_branch_id=(string)$branch;
+            $this->retrieved->payment_method_types=['card','klarna'];
+            $this->assertSame('unknown',$this->service()->confirm($shop,$session,$row->reference));
+            $this->retrieved->payment_method_types=['card'];
+            $this->account='acct_wrong';
+            $this->assertSame(1,$this->service()->reconcileExpired()['unknown']);
+            $this->account='acct_merchant'.$merchant;
+            $this->assertCount(0,$sent);
+        }
         $this->assertSame(1,$this->service()->reconcileExpired()['paid']);
-        $this->assertSame('paid',$this->service()->confirm($shop,'cs_test_inline1',$row->reference));
+        $this->assertSame('paid',$this->service()->confirm($shop,$session,$row->reference));
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
         $this->assertSame(['customer@example.test','admin@example.test'],(array)$sent);
         $this->assertSame(18,(int)StorefrontRequests::stock($product,$shop,$branch)->value('quantity'));
@@ -490,5 +548,67 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertStringContainsString('-live-3-',$opts['idempotency_key']);
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
         Mail::assertNothingSent();
+    }
+
+    public static function blockedMerchants(): array
+    {
+        return array_map(fn($case)=>['case'=>$case,'merchant'=>26],['merchant','wrong_host','rejected','timeout','klarna','missing_elements','wrong_total']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('blockedMerchants')]
+    public function test_additional_merchant_never_downgrades(string $case,int $merchant): void
+    {
+        if ($case==='merchant') $this->account='acct_merchant3';
+        if ($case==='wrong_host') $this->host=self::CANDIDATES[39][0];
+        $this->failure=$case;
+        $input=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Sample Person','email'=>'sample@example.test',
+            'phone'=>'07700900012','terms'=>true,'method'=>'store','model'=>'repair-'.$this->shops['pilot'][2],
+            'service'=>'Screen','total'=>8000,'inline_elements'=>true,'repair_payment'=>'online',
+            'visit'=>now('Europe/London')->addDay()->format('Y-m-d').' 09:00'];
+        if ($case==='missing_elements') unset($input['inline_elements']);
+        if ($case==='wrong_total') $input['total']=30;
+        if ($case==='klarna') $input['repair_payment_method']='klarna';
+        $res=$this->signedPost($input);
+        $this->assertGreaterThanOrEqual(400,$res->status());
+        $this->assertCount(in_array($case,['rejected','timeout'],true)?1:0,$this->created);
+        $res->assertJsonMissingPath('payUrl')->assertJsonMissingPath('payElements');
+        Mail::assertNothingSent();
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('additionalSites')]
+    public function test_additional_signed_page_and_method_claims(int $merchant): void
+    {
+        $branch=self::CANDIDATES[$merchant][1];
+        config(['ra_quick_models.targets'=>$this->host.'='.$merchant.':'.$branch]);
+        $shop=app(\App\Services\RaWebsiteHome::class);
+        $repair=$shop->publicRepair($merchant);
+        $this->assertSame(['card'],$repair['collectReturn']['paymentMethods']);
+        $this->assertTrue($repair['inlineRepair']);
+        $this->assertFalse($repair['retailPayment']['online']);
+        $this->assertFalse($shop->publicPayments($merchant)['repair']['klarna']['enabled']);
+        StorefrontTenant::reset();
+        \App\Support\RaFrontendSites::forgetInstalled();
+        $html=$this->withHeaders($this->signed('GET','/'))->get('https://pos-origin.phonelabsburnley.co.uk/')
+            ->assertOk()->assertSee('function raInlineElementsMount(',false)
+            ->assertSee(\App\Services\RaInlineRepairCheckout::SDK,false)->getContent();
+        $this->assertSame(1,preg_match('/const marks = (.*);/',$html,$match));
+        $marks=json_decode($match[1],true,512,JSON_THROW_ON_ERROR);
+        $this->assertSame(['visa','mastercard'],array_keys($marks));
+        $this->assertSame(['repair'],$marks['visa']['channels']);
+        // Generic buy is enabled, but this signed site has no approved merchant.
+        DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>$merchant,'workflow'=>'buy','method'=>'card','allowed'=>1]);
+        config(['ra_postcode.reviewed_merchants'=>[],'ra_postcode.collection_rollout_pairs'=>'']);
+        $this->assertTrue(app(\App\Services\RaStorefrontOnlinePay::class)->available($merchant));
+        StorefrontTenant::reset();
+        \App\Support\RaFrontendSites::forgetInstalled();
+        $this->flushHeaders();
+        $this->withHeaders($this->signed('GET','/'))->get('https://pos-origin.phonelabsburnley.co.uk/')
+            ->assertOk()->assertSee('const marks = [];',false)->assertDontSee(\App\Services\RaInlineRepairCheckout::SDK,false);
+        $this->assertSame([],$this->created);
+    }
+
+    public static function additionalSites(): array
+    {
+        return [['merchant'=>20],['merchant'=>26],['merchant'=>39]];
     }
 }

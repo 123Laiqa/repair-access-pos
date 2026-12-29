@@ -225,6 +225,7 @@
     if (!Object.keys(marks).length) return;
     const strip = make('div','','raq-marks');
     for (const [key,mark] of Object.entries(marks)) {
+      if (mark.channels && !products.some(p => mark.channels.includes(p.channel) && navTabs.includes(p.channel) && offered(p))) continue;
       const badge = make('span','','raq-'+key);
       badge.setAttribute('role','img');
       badge.setAttribute('aria-label',mark.label);
@@ -233,6 +234,7 @@
       badge.innerHTML = '<svg aria-hidden="true" viewBox="0 0 '+mark.w+' '+mark.h+'"><path fill="'+mark.ink+'" d="'+mark.path+'"/></svg>';
       strip.append(badge);
     }
+    if (!strip.childElementCount) return;
     strip.append(make('small','Payment options depend on your order and device at checkout.'));
     (footer.querySelector('.wrap') || footer).append(strip);
   }
