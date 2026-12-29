@@ -71,21 +71,27 @@ final class RaSupportAnswers
         }
         if (preg_match('/^(thanks|thank you|thank you very much|cheers|ok|okay|great|perfect)$/u', $text)) return 'You\'re welcome.';
 
-        $words = self::words($body);
         $wait = $told ? '' : ' Your message has also gone to the Repair Access support team, who will reply here.';
         if (preg_match('/\b(person|human|someone|agent|call me|speak to|talk to)\b/', $text)) return 'I\'ve passed this to the Repair Access support team. A person will reply here.';
 
-        $found = self::matches($user, $words);
-        if (!$found) return $told ? 'I don\'t have an answer for that. The support team will reply here.' : 'I don\'t have an answer for that, so I\'ve passed it to the Repair Access support team. They will reply here.';
-        $show = self::best($found);
-        return (count($show) > 1 ? 'These pages should help:' : 'This page should help:')."\n".implode("\n", $show).($wait ? "\n".trim($wait) : '');
+        $show = self::found($user, $body);
+        if (!$show) return $told ? 'I don\'t have an answer for that. The support team will reply here.' : 'I don\'t have an answer for that, so I\'ve passed it to the Repair Access support team. They will reply here.';
+        return $show.($wait ? "\n".trim($wait) : '');
     }
 
     /** Help guides and pages for Repair Agent Pro, or null when nothing fits. */
     public static function pagesFor($user, string $body): ?string
     {
-        $show = self::best(self::matches($user, self::words($body)));
-        return $show ? (count($show) > 1 ? 'These pages should help:' : 'This page should help:')."\n".implode("\n", $show) : null;
+        return self::found($user, $body);
+    }
+
+    /** The pages, settings and connections that fit, and any approved help guide about it. */
+    private static function found($user, string $body): ?string
+    {
+        $guides = array_slice(self::best(self::matches($user, self::words($body))), 0, 2);
+        $pages = RaPosGuide::answer($user, $body);
+        if (!$guides) return $pages;
+        return $pages ? "$pages\n".implode("\n", $guides) : (count($guides) > 1 ? 'These pages should help:' : 'This page should help:')."\n".implode("\n", $guides);
     }
 
     private static function matches($user, array $words): array
@@ -96,10 +102,6 @@ final class RaSupportAnswers
                 $hits = count(array_intersect($words, self::words($g->title)));
                 if ($hits) $found[] = [$hits * 3 + count(array_intersect($words, self::words((string) $g->customer_body))), 'Help guide: '.$g->title, route('ra.help.show', $g->slug, false)];
             }
-        }
-        foreach (self::pages($user) as [$name, $label, $use]) {
-            $hits = count(array_intersect($words, self::words($use)));
-            if ($hits) $found[] = [$hits * 2 + count(array_intersect($words, self::words($label))), $label, route($name, [], false)];
         }
         return $found;
     }

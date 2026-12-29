@@ -12,7 +12,7 @@
 <form method="post" action="{{ route('ra.website.repair-offers.update',$model->id) }}">
 @csrf
 @foreach($names as $key=>$name)
-<div><label><input type="checkbox" name="{{ $key }}_enabled" value="1" @checked($model->{$key.'_enabled'})> Offer {{ strtolower($name) }}</label>
+<div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="{{ $key }}_enabled" value="1" @checked($model- style="width:auto;min-height:0">{$key.'_enabled'})> Offer {{ strtolower($name) }}</label>
 <label>Regular price (£) <input type="number" min="0.01" max="99999.99" step="0.01" name="{{ $key }}" value="{{ isset($model->{$key.'_pence'}) ? number_format($model->{$key.'_pence'}/100,2,'.','') : '' }}"></label>
 @if($model->{$key.'_enabled'})<small>With repair £{{ number_format(intdiv($model->{$key.'_pence'}+1,2)/100,2) }}</small>@endif</div>
 @endforeach
