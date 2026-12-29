@@ -26,7 +26,7 @@ payForOrder=function(){
 };
 const raPaymentAction=action;
 action=function(a,v,el){
- if((a==='ra-retail-store'||a==='ra-online')&&S.flow!=='repair'){
+ if((a==='ra-retail-store'||a==='ra-online')&&S.view==='checkout'){
   S.retailPayment=a==='ra-online'?'online':'pay_at_store';S.terms=false;return rerender();
  }
  return raPaymentAction(a,v,el);
@@ -52,6 +52,9 @@ async function raInlineElementsMount(p,type,total){
  panel.append(title,note,amount,payment,button,status,retry);
  submit.parentNode.insertBefore(panel,submit);submit.hidden=true;
  let paymentElement=null,confirming=false,observer=null;
+ // Once the server has reserved stock or a time, keep the amount and tender fixed.
+ const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
+ choices.forEach(el=>el.disabled=true);
  const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);
  function retrySame(){
   observer?.disconnect();try{paymentElement?.destroy();}catch{}
@@ -74,7 +77,7 @@ async function raInlineElementsMount(p,type,total){
    button.disabled=confirming||!session.canConfirm;
    return true;
   }
-  if(!valid(actions.getSession()))throw Error();
+  if(!panel.isConnected||!valid(actions.getSession()))throw Error();
   checkout.on('change',valid);
   paymentElement=checkout.createPaymentElement({
    layout:{type:'accordion',defaultCollapsed:true,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
@@ -84,7 +87,7 @@ async function raInlineElementsMount(p,type,total){
   paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});
   paymentElement.mount(payment);
   async function confirm(){
-   if(confirming||!valid(actions.getSession()))return;
+   if(confirming||!panel.isConnected||!valid(actions.getSession()))return;
    if(!actions.getSession().canConfirm)return;
    confirming=true;button.disabled=true;status.textContent='Confirming securely with Stripe…';
    try{

@@ -307,7 +307,7 @@ repairCheckout=function(){
  if(!raCollectionActive()){
   const f=raNormalPaymentContract();if(!f)return raCollectOld.repairCheckout();
   const online=S.repairPaymentChoice==='online',ready=validateContact()&&raNormalPaymentReady();
-  const address=S.method==='postal'?'<div class="card stack"><div class="row between"><h2>Postal repair</h2>'+link('Edit address','editdetails')+'</div><p>'+esc(raCollectionAddressLine())+'</p><small>'+esc(repairWayNext())+'</small></div>':'';
+  const address=S.method!=='store'?'<div class="card stack"><div class="row between"><h2>'+(S.method==='home'?'At-home repair':'Postal repair')+'</h2>'+link('Edit address','editdetails')+'</div><p>'+esc(raCollectionAddressLine())+'</p><small>'+esc(repairWayNext())+'</small></div>':'';
   return contactSummary()+voucherPanel()+address+raNormalPaymentPanel()+termsBox()+'<button type="button" class="btn full" data-action="submitrepair" '+(ready?'':'disabled')+'>'+(online?'Continue to secure payment':'Send repair request')+'</button>';
  }
  const ready=raCollectionQuoteReady()&&raCollectionAddressReady()&&raCollectionAppointmentReady()&&validateContact()&&raCollectionPaymentReady();

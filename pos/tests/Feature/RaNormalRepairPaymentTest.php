@@ -262,6 +262,46 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertSame([],$this->created);Mail::assertNothingSent();
     }
 
+    public static function inlineRepairs(): array
+    {
+        return [['collect','deposit',900],['collect','full',9000],['store','full',8000],['postal','full',9000],['home','full',8000]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('inlineRepairs')]
+    public function test_signed_elements_repair(string $method,string $choice,int $due): void
+    {
+        $this->enableNormal();
+        [$shop,$branch,$device]=$this->shops['pilot'];
+        config(['ra_postcode.inline_elements_enabled'=>true,'ra_postcode.inline_elements_pairs'=>self::HOST.'='.$shop]);
+        $date=now('Europe/London')->addDay()->format('Y-m-d');
+        $input=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Test Customer','email'=>'example@example.test','phone'=>'07700900012','terms'=>true,
+            'method'=>$method,'model'=>'repair-'.$device,'service'=>'Screen','total'=>in_array($method,['store','home'])?8000:9000,'inline_elements'=>true];
+        if ($method==='home') {
+            app(RaServiceQuote::class)->saveMethods($shop,['repair'=>['on_site'=>['enabled'=>1]]]);
+            app(RaServiceQuote::class)->saveBands($shop,'fix_at_my_address',[['min'=>0,'max'=>5,'price'=>'0']]);
+        }
+        if ($method==='store') $input['visit']=$date.' 09:00';
+        else $input+=['fulfilment'=>['mode'=>['collect'=>'collect_return','postal'=>'postal','home'=>'at_home'][$method]]+($method==='postal'?['serviceKey'=>'standard']:[]),
+            'address'=>['house'=>'4','street'=>'Sample Street','town'=>'Sampleton','postcode'=>'BB11 1AA']];
+        if ($method==='collect') $input+=['visit'=>$date,'collection_window'=>'morning','collection_payment'=>$choice];
+        else $input+=['repair_payment'=>'online','repair_payment_method'=>'card'];
+        StorefrontTenant::reset();\App\Support\RaFrontendSites::forgetInstalled();
+        $res=$this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
+        $this->assertSame(200,$res->status(),(string)$res->json("error"));
+        $res->assertOk()->assertJsonPath('payElements.duePence',$due)->assertJsonPath('status','awaiting_payment')->assertJsonMissingPath('payUrl');
+        $row=$this->saved($res->json('ref'));
+        $this->assertSame('awaiting_payment',$this->publicRequest($row->reference)->status);
+        $this->assertSame('unknown',$this->service()->confirm($shop+1,'cs_test_inline1',$row->reference));
+        $this->assertSame('pending',$this->service()->confirm($shop,'cs_test_inline1',$row->reference));
+        Mail::assertNothingSent();
+        $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_test';
+        $uri='/shop-paid.php?ref='.$row->reference.'&session_id=cs_test_inline1';
+        $this->flushHeaders();
+        $this->withHeaders($this->signed('GET',$uri))->get('https://pos-origin.phonelabsburnley.co.uk'.$uri)->assertOk()->assertSee('Payment received');
+        $this->assertSame('pending',$this->publicRequest($row->reference)->status);
+        $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
+    }
+
     public function test_signed_accessory_elements_verified_by_schedule_with_one_customer_and_one_admin_message(): void
     {
         $this->enableNormal();

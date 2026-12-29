@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Test-mode Elements pilot only. Existing hosted and inline styles are immutable once
  * selected, including a provider timeout. Never sends or receives raw payment details.
- * Settlement remains RaCollectionOnlinePay::confirm / existing webhook/reconciler.
+ * Settlement uses RaCollectionOnlinePay::confirm via signed return or scheduled reconciliation.
  */
 final class RaInlineRepairCheckout
 {
@@ -128,17 +128,18 @@ final class RaInlineRepairCheckout
             $p=json_decode($row->details,true,512,JSON_THROW_ON_ERROR)[$key];
             if (isset($p['expires_at']) && ($p['checkout_style']??null)!==self::STYLE) return $hosted;
             $pinned=($p['checkout_style']??null)===self::STYLE;
-            if (!$preferred || !$this->canOffer($shop,$workflow) || !request()->hasSession()
+            if ($preferred && !$this->canOffer($shop,$workflow)) return $blocked;
+            if (!$preferred || !request()->hasSession()
                 || ($key==='collection_payment' && !app(RaCollectionOnlinePay::class)->available($shop))) return $pinned?$blocked:$hosted;
             if (($p['host']??'')!==StorefrontTenant::domain() || ($p['mode']??'')!=='test' || ($p['status']??'')!=='awaiting_payment'
                 || (int)$p['amount_pence']!==RaCollectionOnlinePay::amount((int)$row->total_pence,$p['choice']) || $p['amount_pence']<30) return $blocked;
             $merchant=$this->merchant($shop);
-            if (!$merchant) return $pinned?$blocked:$hosted;
+            if (!$merchant) return $blocked;
             $sessionHash=hash_hmac('sha256',request()->session()->getId(),(string)config('app.key'));
             $client=$this->stripe->clientForShop($shop,'test');
             $eligible=$this->methods->eligible($shop,$workflow);
             $types=array_values(array_intersect(['card','klarna'],$eligible));
-            if (!in_array('card',$types,true)) return $pinned?$blocked:$hosted;
+            if (!in_array('card',$types,true)) return $blocked;
             $wallets=['applePay'=>false,'googlePay'=>false];
             // A failed domain lookup never prevents a verified card payment or advertises an unregistered wallet.
             if (!$pinned && array_intersect(['apple_pay','google_pay'],$eligible)) {
