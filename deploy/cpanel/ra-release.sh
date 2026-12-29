@@ -734,6 +734,11 @@ posaddresscheck)
   "$PHP" "$ROOT/deploy/cpanel/pos-address-check.php" "$L" "$CTL/pos-address-domains" 2>&1 | tail -150
   ;;
 
+posaddresszone)
+  # Read-only: whether the hosting's own copy of a domain's names has the address, next to what the name servers say.
+  "$PHP" "$ROOT/deploy/cpanel/pos-address-zone.php" "$L" "$CTL/pos-address-domains" 2>&1 | tail -80
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
