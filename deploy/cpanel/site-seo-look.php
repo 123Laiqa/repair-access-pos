@@ -8,7 +8,7 @@ $in = array_values(array_filter(array_map('trim', file($argv[2])))); $d = array_
 $cp = app(App\Services\RaHostingAutoSetup::class)->driver(); $uapi = new ReflectionMethod($cp, 'uapi'); $f = $cp->findDomain($d); if (count($f) !== 1) exit(count($f)." accounts\n");
 $u = $f[0]['user']; $root = ltrim(substr($f[0]['docroot'], strlen("/home/$u")), '/'); echo "account $u, {$f[0]['type']}, folder $root\n";
 foreach ($in ?: ['.'] as $p) {
-    if ($p === '@home') { $c = curl_init("https://$d/"); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_USERAGENT => 'Mozilla/5.0 (site owner check)', CURLOPT_RESOLVE => ["$d:443:68.66.200.207"]]); echo "=== home page\n".curl_exec($c)."\n"; continue; }
+    if (str_starts_with($p, '@home')) { $c = curl_init("https://$d/".ltrim(substr($p, 5), '/')); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_USERAGENT => 'Mozilla/5.0 (site owner check)', CURLOPT_RESOLVE => ["$d:443:68.66.200.207"]]); echo "=== home page $p\n".curl_exec($c)."\n"; continue; }
     if ($p === '@cron') { $a2 = new ReflectionMethod($cp, 'api2'); foreach ((array) ($a2->invoke($cp, $u, 'Cron', 'listcron')['data'] ?? []) as $x) if (!empty($x['command'])) echo 'cron: '.preg_replace('/(token|key|pass)\w*=\S+/i', '$1=…', $x['command'])."\n"; echo "cron read\n"; continue; }
     if (str_contains($p, '..')) continue; $full = str_starts_with($p, '~') ? ltrim(substr($p, 1), '/') : ($p === '.' ? $root : "$root/$p");
     try {
