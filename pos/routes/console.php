@@ -485,3 +485,7 @@ if (!in_array(trim((string) config('ra_grow.seo')), ['', '0'], true)) \Illuminat
 // What happened on shops' computers (Eva and screen help) is kept for the days in config/ra_computer.php.
 \Illuminate\Support\Facades\Artisan::command('ra:computer-record-tidy', fn () => $this->info(\App\Services\Computers\Computers::tidy().' old line(s) removed.'))->purpose("Removes old lines from the record of shops' computers");
 \Illuminate\Support\Facades\Schedule::command('ra:computer-record-tidy')->dailyAt('03:47')->withoutOverlapping(30);
+
+// Part views: the list of parts on the shop's own parts website, so a view is counted without waiting for that website's server.
+\Illuminate\Support\Facades\Artisan::command('ra:part-views-list', fn () => $this->info(app(\App\Services\Spt\RaSptPartViews::class)->refresh().' parts.'))->purpose('Fetches the parts website\'s list for counting views');
+if (config('ra_spt.part_views')) \Illuminate\Support\Facades\Schedule::command('ra:part-views-list')->everyThirtyMinutes()->withoutOverlapping(10);

@@ -821,6 +821,12 @@ themecheck)
   "$PHP" "$ROOT/deploy/cpanel/theme-check.php" "$L" 2>&1 | cut -c1-400 | tail -120
   ;;
 
+partviewscheck|partviewsclean|partviewsfetch)
+  # Part views on the parts website: totals. "clean" takes our own test views of today off (control file part-views-clean, SKU=n lines).
+  F=""; [ "$ACTION" = partviewsclean ] && F="$CTL/part-views-clean"
+  "$PHP" "$ROOT/deploy/cpanel/part-views-check.php" "$L" "$F" "$([ "$ACTION" = partviewsfetch ] && echo fetch)" 2>&1 | tail -40
+  ;;
+
 repairwayscheck)
   # Read-only: repair booking ways and website chat each shop has on.
   "$PHP" "$ROOT/deploy/cpanel/repair-ways-check.php" "$L" 2>&1 | tail -70

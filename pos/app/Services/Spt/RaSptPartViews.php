@@ -3,10 +3,10 @@
 namespace App\Services\Spt;
 
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Part views (owner, 29 Dec 2026): how often each part's details were opened on SPT's own website. The website sends only
@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Schema;
 class RaSptPartViews
 {
     public const SORTS = ['most' => 'Most viewed first', 'least' => 'Least viewed first', 'name' => 'Name'];
+    private const LIST = 'spt/website-parts.json';
     private const ORIGINS = ['https://sptmanchester.co.uk', 'https://www.sptmanchester.co.uk'];
 
     public static function available(): bool
@@ -36,17 +37,20 @@ class RaSptPartViews
         return true;
     }
 
-    /** SPT's public website list, by SKU. When SPT does not answer, the last good list is used, so no view is lost. */
+    /** The parts SPT sells, by SKU, as last fetched. Counting a view never waits for SPT's own server. */
     private function parts(): array
     {
-        $now = Cache::get('ra_spt:view-parts');
-        if (is_array($now)) return $now;
-        $old = Cache::get('ra_spt:view-parts-last') ?: [];
+        return (array) json_decode((string) Storage::disk('local')->get(self::LIST), true);
+    }
+
+    /** Fetches SPT's public website list again (every half hour). When SPT does not answer, the last good list stays. */
+    public function refresh(): int
+    {
+        if (!self::available() || !RaSptDashboard::enabled() || !RaSptWebsite::shop()) return 0;
+        $got = [];
         try {
-            $r = Http::baseUrl(rtrim((string) config('ra_spt.base_url'), '/'))->acceptJson()->timeout(max(2, (int) config('ra_spt.timeout', 8)))->withOptions(['allow_redirects' => false]);
-            $got = [];
             foreach (['products', 'accessories'] as $list) {
-                foreach ((array) $r->get("/website/catalog/$list")->throw()->json('data') as $x) {
+                foreach ((array) Http::acceptJson()->timeout(60)->withOptions(['allow_redirects' => false])->get(rtrim((string) config('ra_spt.base_url'), '/')."/website/catalog/$list")->throw()->json('data') as $x) {
                     $id = (string) ($x['_id'] ?? ''); $sku = trim((string) ($x['sku'] ?? ''));
                     if (!preg_match('/^[a-f0-9]{24}$/', $id) || $sku === '') continue;
                     $n = fn ($v, int $max) => mb_substr(trim((string) (is_array($v) ? ($v['name'] ?? '') : $v)), 0, $max);
@@ -54,11 +58,12 @@ class RaSptPartViews
                         'category' => $list === 'accessories' ? 'Accessories' : $n($x['category'] ?? '', 60), 'brand' => $n($x['brand'] ?? '', 80)];
                 }
             }
-        } catch (\Throwable) { $got = []; }
-        if (!$got) { Cache::put('ra_spt:view-parts', $old, 60); return $old; }
-        Cache::put('ra_spt:view-parts', $got, 600);
-        Cache::forever('ra_spt:view-parts-last', $got);
-        return $got;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('SPT part list not fetched', ['reason' => class_basename($e)]);
+            return 0;
+        }
+        if ($got) Storage::disk('local')->put(self::LIST, json_encode($got, JSON_INVALID_UTF8_SUBSTITUTE));
+        return count($got);
     }
 
     public static function today(): string

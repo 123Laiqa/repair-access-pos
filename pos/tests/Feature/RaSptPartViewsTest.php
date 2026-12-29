@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -25,6 +24,8 @@ class RaSptPartViewsTest extends TestCase
         $p = fn ($n, $name, $model, $cat, $brand) => ['_id' => str_pad((string) $n, 24, 'a', STR_PAD_LEFT), 'sku' => "DIS-$n", 'name' => $name, 'category' => $cat, 'model' => ['name' => $model], 'brand' => ['name' => $brand], 'prices' => ['x' => 99]];
         Http::fake(fn ($r) => $this->down ? Http::response('', 502) : Http::response(['data' => str_ends_with($r->url(), '/products')
             ? [$p(1, 'OLED With Frame', 'Sample A33', 'Display', 'Samsung'), $p(2, 'Sample 15 Battery', 'Sample 15', 'Parts', 'Apple'), $p(3, '<b>HD</b>', 'Sample 13', 'Display', 'Apple')] : []]));
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->assertSame(3, app(\App\Services\Spt\RaSptPartViews::class)->refresh());
     }
 
     private function user(string $role, ?int $shop = null): User
@@ -61,9 +62,13 @@ class RaSptPartViewsTest extends TestCase
 
     public function test_views_still_count_while_spt_does_not_answer(): void
     {
-        $this->look('DIS-1'); $this->down = true; Cache::forget('ra_spt:view-parts');
+        $this->down = true;
+        $this->assertSame(0, app(\App\Services\Spt\RaSptPartViews::class)->refresh());
+        $sent = count(Http::recorded());
+        $this->look('DIS-1');
         $this->look('DIS-1'); $this->look('DIS-2');
         $this->assertSame(3, (int) DB::table('ra_spt_part_views')->sum('views'));
+        $this->assertCount($sent, Http::recorded(), 'A view must not wait for SPT.');
     }
 
     public function test_the_page_lists_the_most_viewed_first_with_search_filters_dates_and_order(): void
