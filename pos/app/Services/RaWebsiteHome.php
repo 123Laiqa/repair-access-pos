@@ -283,6 +283,10 @@ final class RaWebsiteHome
             // Area charges depend on the address: the customer amount comes from the repair_quote action.
             if ($o['feePayer'] === 'customer' && $areaPriced($type)) $o['feeVaries'] = true;
             $o['coverage'] = ['areas' => $this->publicCoverage($shop, $type)];
+            if ($key === 'collectReturn' && RaCollectionOnlinePay::required($shop)) {
+                $o['paymentRequired'] = true;
+                $o['onlinePaymentAvailable'] = app(RaCollectionOnlinePay::class)->available($shop);
+            }
             $out[$key] = $o;
         }
         return $out;

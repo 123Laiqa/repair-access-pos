@@ -197,10 +197,20 @@ final class RaDedicatedStorefrontController extends Controller
         $this->customer($request);
         $ref = strtoupper(trim((string) $request->query('ref', '')));
         $session = (string) $request->query('session_id', '');
-        abort_unless(preg_match('/^ORD-[A-F0-9]{12}$/D', $ref) === 1, 404);
+        abort_unless(preg_match('/^(ORD|REP)-[A-F0-9]{12}$/D', $ref) === 1, 404);
         $shop = StorefrontTenant::shop();
-        $row = StorefrontRequests::table()->where('ra_shop_id', $shop)->where('reference', $ref)->where('kind', 'buy')->first();
+        $row = StorefrontRequests::table()->where('ra_shop_id', $shop)->where('reference', $ref)->whereIn('kind', ['buy','repair'])->first();
         abort_unless($row, 404);
+        if ($row->kind === 'repair') {
+            abort_unless(\App\Services\RaCollectionOnlinePay::owns($row), 404);
+            $d=json_decode($row->details,true)['collection_payment'];
+            abort_unless(($d['host']??'')===\App\Support\StorefrontTenant::domain(),404);
+            $state=$session!=='' ? app(\App\Services\RaCollectionOnlinePay::class)->confirm($shop,$session,$ref) : 'pending';
+            $row=StorefrontRequests::table()->where('id',$row->id)->first();
+            $d=json_decode($row->details,true)['collection_payment'];
+            if (in_array($d['status'],['paid','expired'],true)) $state=$d['status'];
+            return response()->view('ra.website.collection-paid',['state'=>$state,'ref'=>$ref,'mode'=>$d['mode'],'paid'=>(int)($d['paid_pence']??0),'total'=>(int)$row->total_pence])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+        }
         $state = 'cancelled';
         if ($session !== '') $state = app(\App\Services\RaStorefrontOnlinePay::class)->confirm($shop, $session);
         if (\App\Services\RaStorefrontOnlinePay::paidOnline(StorefrontRequests::table()->where('id', $row->id)->first())) $state = 'paid';
@@ -276,6 +286,16 @@ final class RaDedicatedStorefrontController extends Controller
             if (($result['type'] ?? null) === 'buy' && ($result['status'] ?? null) === 'pending') {
                 $url = app(\App\Services\RaStorefrontOnlinePay::class)->start(StorefrontTenant::shop(), (string) $result['ref']);
                 if ($url) $result['payUrl'] = $url;
+            }
+            if (($result['type']??null)==='repair' && ($result['method']??null)==='collect') {
+                $row=StorefrontRequests::table()->where('ra_shop_id',StorefrontTenant::shop())->where('reference',$result['ref'])->first();
+                if ($row && \App\Services\RaCollectionOnlinePay::owns($row)) {
+                    $d=json_decode($row->details,true)['collection_payment'];
+                    if ($d['status']==='paid') return response()->json($result+['paid'=>true]);
+                    $url=app(\App\Services\RaCollectionOnlinePay::class)->start(StorefrontTenant::shop(),(string)$result['ref']);
+                    if (!$url) return response()->json(['error'=>'Online payment could not be opened. No collection is confirmed. Retry with the same details or contact the shop.'],503);
+                    return response()->json($result+['payUrl'=>$url,'paymentRequired'=>true]);
+                }
             }
             return response()->json($result);
         } catch (ValidationException $e) {

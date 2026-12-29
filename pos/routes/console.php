@@ -489,3 +489,10 @@ if (!in_array(trim((string) config('ra_grow.seo')), ['', '0'], true)) \Illuminat
 // Part views: the list of parts on the shop's own parts website, so a view is counted without waiting for that website's server.
 \Illuminate\Support\Facades\Artisan::command('ra:part-views-list', fn () => $this->info(app(\App\Services\Spt\RaSptPartViews::class)->refresh().' parts.'))->purpose('Fetches the parts website\'s list for counting views');
 if (config('ra_spt.part_views')) \Illuminate\Support\Facades\Schedule::command('ra:part-views-list')->everyThirtyMinutes()->withoutOverlapping(10);
+
+// Reconcile only already-created collection payment holds for the configured pilot.
+Artisan::command('ra:collection-payment-reconcile', function () {
+    $summary=app(\App\Services\RaCollectionOnlinePay::class)->reconcileExpired();
+    $this->line(json_encode($summary));
+})->purpose('Reconcile expired collection checkout holds without initiating payment');
+if (config('ra_postcode.collection_payment_shop')) \Illuminate\Support\Facades\Schedule::command('ra:collection-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(10);

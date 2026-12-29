@@ -17,6 +17,22 @@ final class RaLocalBookingPage
         "\nloadCatalogue();\n</script>" => "\n__RA_LOCAL_BOOKING__\nloadCatalogue();\n</script>",
     ];
 
+    /** Corrected collection flow only on the bound PhoneLabs testweb host; keep other local pages unchanged. */
+    private const PHONELABS_EDITS = [
+        "if(flow==='repair'&&S.method!=='store'&&(step===4||(step===5&&S.method!=='collect'))){go(wizardPath(3));return}\n  if(flow==='repair'&&step>5&&step<8&&S.method==='collect'&&!visitTime()){go(wizardPath(5));return}" =>
+            "if(flow==='repair'&&S.method!=='store'&&S.method!=='collect'&&(step===4||step===5)){go(wizardPath(3));return}\n  if(flow==='repair'&&S.method==='collect'&&!raCollectionRouteAllowed(step))return;",
+        "if(way&&!await quoteRepairWay())return;" =>
+            "if(way==='collect'&&(!raCollectionAddressReady()||!raCollectionAppointmentReady())){toast('Check your address and preferred collection time.');return go(wizardPath(raCollectionAddressReady()?5:4))}\n  if(way&&!await quoteRepairWay())return;",
+        " submitting=true;\n const buttons=" =>
+            "  const requiresCollectionPayment=type==='repair'&&way==='collect'&&raCollectionPaymentRequired();\n  if(requiresCollectionPayment){if(!raCollectionPaymentReady())return toast('Choose an available secure payment option.');d.collection_payment=S.collectionPaymentChoice;d.collection_window=S.collectionWindow;d.visit=dates()[S.dateIndex].iso;}\n  submitting=true;\n  const buttons=",
+        "  S.records.push(r);S.flow=type;" =>
+            "   if(requiresCollectionPayment){if(r.paid===true&&/^REP-[A-F0-9]{12}$/.test(r.ref)){location.assign('/shop-paid.php?ref='+encodeURIComponent(r.ref));return;}let pay;try{pay=new URL(r.payUrl)}catch{}if(!pay||pay.protocol!=='https:'||pay.hostname!=='checkout.stripe.com'||pay.username||pay.password||(pay.port&&pay.port!=='443'))throw Error('The secure payment link is not available. Retry with the same details.');location.assign(pay.href);return;}\n   S.records.push(r);S.flow=type;",
+        "if(way)S.wayQuote=null;toast(e.message||'Please retry with the same details.');" =>
+            "if(way&&(!requiresCollectionPayment||/charge|coverage|postcode|total has changed|outside our service area/i.test(e.message||'')))S.wayQuote=null;toast(e.message||'Please retry with the same details.');",
+        "/time slot|visit time/i.test(e.message||'')" => "/time slot|visit time|collection time/i.test(e.message||'')",
+        "{visitTimes.clear();S.visitTime='';go(wizardPath(5))}" => "{if(way==='collect')raCollectionResetVisit();else{visitTimes.clear();S.visitTime=''}go(wizardPath(5))}",
+    ];
+
     public static function apply(string $html, int $shop): string
     {
         if (!RaLocalPostcodeLookup::enabledFor($shop)) return $html;
@@ -28,6 +44,21 @@ final class RaLocalBookingPage
             }
             $new = str_replace($find, $replace, $new);
         }
-        return str_replace('__RA_LOCAL_BOOKING__', (string) file_get_contents(resource_path('views/ra/website/local-booking.js')), $new);
+        $script = (string) file_get_contents(resource_path('views/ra/website/local-booking.js'));
+        if ($shop === 3 && \App\Support\StorefrontTenant::domain() === 'testweb.phonelabs.co.uk') {
+            $pilot = $new;
+            foreach (self::PHONELABS_EDITS as $find => $replace) {
+                if (substr_count($pilot, $find) !== 1) {
+                    report(new \RuntimeException('PhoneLabs collection step not added: the storefront page has changed.'));
+                    return $html; // Never inject a partial required-payment flow.
+                }
+                $pilot = str_replace($find, $replace, $pilot);
+            }
+            $overlay = file_get_contents(resource_path('views/ra/website/phonelabs-collection.js'));
+            if ($overlay === false || $overlay === '') return $html;
+            $script .= "\n".$overlay;
+            $new = $pilot;
+        }
+        return str_replace('__RA_LOCAL_BOOKING__', $script, $new);
     }
 }
