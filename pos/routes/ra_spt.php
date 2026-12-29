@@ -12,6 +12,7 @@ Route::middleware(['auth', 'throttle:120,1'])->prefix('pos/app-management/spt')-
     Route::post('/sync/{step}', [S::class, 'syncStep'])->where('step', 'now|decide')->middleware('throttle:30,1')->name('ra.spt.sync.step');
     Route::get('/website', [S::class, 'website'])->name('ra.spt.website');
     Route::post('/website/{step}', [S::class, 'websiteStep'])->where('step', 'sections|switch|undo')->middleware('throttle:20,1')->name('ra.spt.website.step');
+    Route::get('/part-views', [S::class, 'partViews'])->name('ra.spt.part-views');
     Route::get('/{section}', [S::class, 'show'])->where('section', '[a-z-]+')->name('ra.spt.page');
     Route::post('/do/{action}/{id?}', [S::class, 'change'])->where(['action' => '[a-z-]+', 'id' => '[a-f0-9]{24}'])->middleware('throttle:30,1')->name('ra.spt.do');
 });
@@ -21,3 +22,9 @@ Route::get('/pos/spt-site/settings.json', function () {
     abort_unless(\App\Services\Spt\RaSptWebsite::available() && \App\Services\Spt\RaSptWebsite::shop(), 404);
     return response()->json(\App\Services\Spt\RaSptWebsite::publicSettings())->header('Cache-Control', 'no-store')->header('X-Robots-Tag', 'noindex');
 })->middleware('throttle:120,1')->name('ra.spt.site-settings');
+
+// SPT's own website says which part was opened: the body is its SKU and nothing else. No session, no cookie, and the answer never says whether it counted.
+Route::post('/pos/spt-site/part-view', function (\Illuminate\Http\Request $r) {
+    app(\App\Services\Spt\RaSptPartViews::class)->record(mb_substr(mb_scrub($r->getContent()), 0, 80), $r->headers->get('Origin'));
+    return response()->noContent()->header('Cache-Control', 'no-store');
+})->withoutMiddleware('web')->middleware('throttle:300,1')->name('ra.spt.part-view');

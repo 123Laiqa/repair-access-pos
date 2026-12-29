@@ -32,6 +32,8 @@ return [
     // SPT website designs (POS > Old dashboard > Website designs). The section switches are always saveable.
     // Putting a design on sptmanchester.co.uk (and undo) also needs this switch. The site's spt-apply.php carries out a confirmed request.
     'site_switch_enabled' => (bool) env('RA_SPT_SITE_SWITCH_ENABLED', false),
+    // How often each part is opened on SPT's own website: a number for each part and day, nothing about who looked.
+    'part_views' => (bool) env('RA_SPT_PART_VIEWS_ENABLED', false),
     'site_url' => 'https://sptmanchester.co.uk',
     'site_applier_url' => 'https://testweb1.sptmanchester.co.uk/spt-apply.php',
     'timeout' => (int) env('RA_SPT_API_TIMEOUT', 8),

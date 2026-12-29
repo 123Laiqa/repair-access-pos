@@ -115,11 +115,12 @@ $sptIcon = function (string $k) {
         'megaphone' => 'M3 11l18-5v12L3 14v-3zm8.6 5.8a3 3 0 1 1-5.8-1.6',
         'chat' => 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
         'sync' => 'M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15',
+        'eye' => 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12zm11 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
         'copy' => 'M9 9h13v13H9zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
     ][$k] ?? 'M12 12h.01';
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'.$d.'"/></svg>';
 };
-$sptPageIcons = ['dashboard' => 'dashboard', 'roles' => 'check', 'users' => 'users', 'brands' => 'tag', 'devices' => 'phone', 'models' => 'phone', 'products' => 'box',
+$sptPageIcons = ['dashboard' => 'dashboard', 'part-views' => 'eye', 'roles' => 'check', 'users' => 'users', 'brands' => 'tag', 'devices' => 'phone', 'models' => 'phone', 'products' => 'box',
     'accessory-categories' => 'grid', 'accessory-products' => 'box', 'price-lists' => 'list', 'product-pricing' => 'pound', 'website-pricing' => 'globe',
     'app-content' => 'list', 'push-notifications' => 'bell', 'business-verification' => 'check', 'device-logins' => 'phone', 'app-customers' => 'users',
     'referrals' => 'gift', 'orders' => 'cart', 'delivery-types' => 'truck', 'ads' => 'megaphone', 'support-tickets' => 'chat'];
@@ -137,11 +138,12 @@ foreach ($menu as [$group, $pages]) {
         $sptTree[] = ['name' => $group, 'icon' => $sptGroupIcons[$group] ?? 'list', 'children' => $pages];
     }
 }
+if (\App\Services\Spt\RaSptPartViews::available()) array_splice($sptTree, 1, 0, [['key' => 'part-views', 'label' => 'Part views']]);
 $sptInGroup = function (array $node) use (&$sptInGroup, $page): bool {
     foreach ($node['children'] ?? [] as $c) { if (isset($c['children']) ? $sptInGroup($c) : ($c['key'] ?? null) === $page) return true; }
     return false;
 };
-$sptLink = fn (array $p) => ($p['key'] === 'dashboard' ? route('ra.spt') : route('ra.spt.page', $p['key']));
+$sptLink = fn (array $p) => ($p['key'] === 'dashboard' ? route('ra.spt') : ($p['key'] === 'part-views' ? route('ra.spt.part-views') : route('ra.spt.page', $p['key'])));
 @endphp
 <div class="spt">
 <nav class="spt-menu" aria-label="Old dashboard menu">

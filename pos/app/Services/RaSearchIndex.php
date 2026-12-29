@@ -295,6 +295,7 @@ final class RaSearchIndex
         'ra.website.page-copy' => ['Website page wording', 'Website', 'about text copy', self::O],
         'ra.website.public-contact' => ['Website contact details', 'Website', 'phone email address', self::O],
         'ra.website.customer-emails' => ['Website confirmation emails', 'Website', 'order receipt', self::O],
+        'ra.spt.part-views' => ['Part views (SPT)', 'Website', 'how many times viewed most looked at parts website', self::OM],
         'ra.spt.website' => ['Website designs (SPT)', 'Website', 'testweb designs sections', self::OM],
 
         'ra.features.shop' => ['Plugins', 'Settings', 'manage features settings switches modules turn on off connect apps', self::O],
@@ -414,6 +415,7 @@ final class RaSearchIndex
             'ra.website.page-copy', 'ra.website.public-contact' => $site(),
             'ra.website.home-content' => RaWebsiteHome::installed() && (RaWebsiteHome::homeEnabled() || RaWebsiteHome::repairModesEnabled()),
             'ra.website.sections' => RaWebsiteSections::enabled(),
+            'ra.spt.part-views' => Spt\RaSptPartViews::available() && Spt\RaSptDashboard::enabled() && $spt(),
             'ra.spt.website' => Spt\RaSptDashboard::enabled() && $spt(),
             'ra.layouts' => RaShopLayouts::canChoose($u),
             'ra.shutdown' => RaShutdown::for($u),
