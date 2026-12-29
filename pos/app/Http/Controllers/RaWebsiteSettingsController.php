@@ -190,7 +190,8 @@ class RaWebsiteSettingsController extends Controller
         $mainName = DB::table('ra_branches')->where('id', $this->site->mainBranchId($shopId))->value('name');
         return $this->page('ra.website_settings.services', ['methods' => $this->svc->methods($shopId), 'charges' => $this->svc->charges($shopId), 'bands' => $bands, 'tariffs' => $tariffs, 'towns' => $towns, 'feeMode' => $feeMode, 'pin' => $pin, 'mainName' => $mainName,
             'branchList' => DB::table('ra_branches')->where('ra_shop_id', $shopId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']),
-            'branchCharges' => $this->svc->branchCharges($shopId), 'returnPayer' => $this->svc->returnPayer($shopId)]);
+            'branchCharges' => $this->svc->branchCharges($shopId), 'returnPayer' => $this->svc->returnPayer($shopId),
+            'collectionWindows' => \App\Services\RaCollectionWindows::settingsEnabled($shopId) ? app(\App\Services\RaCollectionWindows::class)->configured($shopId) : null]);
     }
 
     public function saveServices(Request $request)
@@ -198,6 +199,10 @@ class RaWebsiteSettingsController extends Controller
         $shopId = $this->owner($request);
         $actor = $request->user()->id;
         DB::transaction(function () use ($request, $shopId, $actor) {
+            if ($request->has('collection_windows')) {
+                if (!is_array($request->input('collection_windows'))) throw ValidationException::withMessages(['collection_windows'=>'Enter valid collection windows.']);
+                app(\App\Services\RaCollectionWindows::class)->save($shopId,$request->input('collection_windows'),$actor);
+            }
             $this->svc->saveMethods($shopId, (array) $request->input('methods', []), $actor);
             $this->svc->saveCharges($shopId, (array) $request->input('charges', []), $actor);
             foreach (array_keys(RaServiceQuote::BOOKING_TYPES) as $t) {

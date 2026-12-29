@@ -11,10 +11,11 @@ use Tests\TestCase;
 
 class RaPhoneLabsCollectionUiTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, \Tests\Support\BindsSignedCollectionScope;
 
     protected function tearDown(): void
     {
+        $this->collectionScope(null);
         StorefrontTenant::reset();
         parent::tearDown();
     }
@@ -43,13 +44,18 @@ class RaPhoneLabsCollectionUiTest extends TestCase
         StorefrontTenant::reset();
         $this->assertSame($unchangedLocal, RaLocalBookingPage::apply($page, 3));
 
+        \Illuminate\Support\Facades\DB::table('ra_frontend_sites')->insert(['host'=>'testweb.phonelabs.co.uk','slug'=>'synthetic-pilot','ra_shop_id'=>3,'default_branch_id'=>$branch->id,'secret'=>'synthetic-only','status'=>'active','storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
+        $this->collectionScope('testweb.phonelabs.co.uk');
         StorefrontTenant::use(3, $branch->id, 'testweb.phonelabs.co.uk');
         $pilot = RaLocalBookingPage::apply($page, 3);
         $this->assertStringContainsString('function raCollectionPopup()', $pilot);
         $this->assertStringContainsString('function raCollectionRouteAllowed(step)', $pilot);
         $this->assertStringContainsString('Continue to collection time', $pilot);
-        $this->assertStringContainsString('Continue to review and payment', $pilot);
+        $this->assertStringContainsString('Continue to payment', $pilot);
         $this->assertStringContainsString('d.collection_payment=S.collectionPaymentChoice', $pilot);
+        $this->assertStringContainsString('d.collection_window_version=raCollectionWindowVersion()', $pilot);
+        $this->assertStringContainsString('Select your address', $pilot);
+        $this->assertStringContainsString('My address is not listed', $pilot);
         $this->assertStringContainsString("f?.paymentRequired===true&&f.onlinePaymentAvailable===true", $pilot);
         $this->assertStringContainsString('Online payment setup is not ready', $pilot);
         $this->assertStringContainsString('raCollectionDue(S.collectionPaymentChoice)>=30', $pilot);

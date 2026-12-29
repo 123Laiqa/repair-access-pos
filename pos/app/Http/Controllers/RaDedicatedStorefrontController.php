@@ -169,7 +169,12 @@ final class RaDedicatedStorefrontController extends Controller
         $known = $branch > 0 && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $from) === 1
             && \App\Support\RaPublicBranches::only(DB::table('ra_branches')->where('ra_shop_id', $shop)->where('id', $branch)->where('is_active', 1)->whereNull('deleted_at'))->exists();
         if (!$known) return response()->json(['error' => 'Choose a branch and date.'], 422);
-        return response()->json(app(\App\Services\RaWebsiteSettings::class)->visitTimes($shop, $branch, $from))->header('Cache-Control', 'private, no-store');
+        $times=app(\App\Services\RaWebsiteSettings::class)->visitTimes($shop,$branch,$from);
+        if (\App\Services\RaCollectionWindows::enabled($shop)) {
+            $main=app(\App\Services\RaWebsiteSettings::class)->mainBranchId($shop) ?? StorefrontTenant::branch();
+            if ((int)$main === $branch) $times['collection_windows']=app(\App\Services\RaCollectionWindows::class)->publicDays($shop,$branch,$from);
+        }
+        return response()->json($times)->header('Cache-Control','private, no-store');
     }
 
     /** Same-origin postcode check for the storefront address form (postcodes.io via the server). */

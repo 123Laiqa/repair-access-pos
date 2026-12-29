@@ -18,11 +18,7 @@ final class RaCollectionOnlinePay
 
     public static function required(int $shop): bool
     {
-        $host = (string) StorefrontTenant::domain();
-        if ($shop !== (int) config('ra_postcode.collection_payment_shop') ||
-            $host === '' || $host !== (string) config('ra_postcode.collection_payment_host')) return false;
-        return DB::table('ra_frontend_sites')->where('host',$host)->where('ra_shop_id',$shop)
-            ->where('status','active')->where('storefront_enabled',true)->where('preview_only',false)->exists();
+        return RaCollectionRollout::eligible($shop);
     }
 
     public static function amount(int $total, string $choice): int
@@ -232,15 +228,14 @@ final class RaCollectionOnlinePay
      */
     public function reconcileExpired(): array
     {
-        $shop=(int) config('ra_postcode.collection_payment_shop');
-        if ($shop<1) return ['paid'=>0,'expired'=>0,'unknown'=>0];
-        $rows=StorefrontRequests::table()->where('ra_shop_id',$shop)->where('kind','repair')
+        $rows=StorefrontRequests::table()->where('kind','repair')
             ->where('status','awaiting_payment')->orderBy('id')->cursor();
         $counts=['paid'=>0,'expired'=>0,'unknown'=>0];
         foreach ($rows as $row) {
             if (!self::owns($row)) continue;
             $p=self::details($row)['collection_payment'];
-            if (($p['host']??'')!==config('ra_postcode.collection_payment_host')) continue;
+            $shop=(int) $row->ra_shop_id;
+            if ($shop < 1 || !RaCollectionRollout::recordedHost($shop, (string) ($p['host']??''))) continue;
             if (!empty($p['session_id'])) {
                 $state=$this->confirm($shop,$p['session_id'],$row->reference);
                 if (isset($counts[$state])) $counts[$state]++;
