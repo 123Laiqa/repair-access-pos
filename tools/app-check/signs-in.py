@@ -43,6 +43,6 @@ for role in ['cashier', 'technician']:
     sign_in(role + '@fix.example.test'); ok(role + ': their own app opens', find('^ ?Repairs', 30) is not None); time.sleep(2); picture(role + '-home')
     for tab in ['Repairs', 'Stock', 'Account']:
         ok(f'{role}: {tab} opens', tap(rf'^ ?{tab} *({tab})?$', wait=15, last=True) and not tap('Try again', wait=1) and bool(adb('shell', 'pidof', PKG).strip())); time.sleep(2); picture(f'{role}-{tab.lower()}')
-        if tab == 'Stock': ok(f'{role}: stock shows the phone', find('Sample Phone X', 15) is not None)
+        if tab == 'Stock': fill(0, 'Sample'); tap('^ ?Search *(Search)?$'); ok(f'{role}: stock shows the phone', find('Sample Phone X', 15) is not None)
     ok(role + ': can sign out', find('Sign out', 15) is not None)
 finish(PKG)
