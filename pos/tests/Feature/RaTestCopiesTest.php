@@ -135,6 +135,28 @@ class RaTestCopiesTest extends TestCase
         $this->assertSame(['active' => 1, 'disabled' => 2], DB::table('ra_frontend_sites')->selectRaw('status, count(*) n')->groupBy('status')->orderBy('status')->pluck('n', 'status')->all());
     }
 
+    public function test_a_trade_message_waiting_from_a_copy_is_never_emailed(): void
+    {
+        [$two] = $this->made();
+        foreach ([$two->ra_shop_id, $this->real->id] as $s) {
+            $o = DB::table('ra_trade_orders')->insertGetId(['trader_shop_id' => $s, 'buyer_shop_id' => $this->real->id, 'placed_by' => $two->id, 'request_key' => "k$s", 'status' => 'requested', 'lines_count' => 1, 'total_pence' => 100, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('ra_trade_order_mail_outbox')->insert(['trade_order_id' => $o, 'recipient_email' => "stranger$s@example.test", 'subject' => 'S', 'body' => 'B', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        config(['mail.default' => 'real', 'mail.mailers.real' => ['transport' => 'array'], 'ra_trade_tracking.mail_auto_send' => true]);
+        Artisan::call('ra:trade-send-mail', ['--auto' => true]);
+        $this->assertSame(['failed', 'sent'], DB::table('ra_trade_order_mail_outbox')->orderBy('id')->pluck('status')->all());
+        $this->assertSame(1, $this->sent());
+    }
+
+    public function test_the_address_step_works_with_the_apps_own_checker(): void
+    {
+        $cp = new FakeCpanel(); $cp->account('traders', 'shop@example.test', ['demo-traders.test' => 'main']);
+        $this->app->instance(RaHostingDriver::class, $cp);
+        Http::fake(['*' => Http::response('Email Password')]);
+        $this->made();
+        $this->artisan('ra:test-copies', ['step' => 'addresses', '--from' => $this->real->id])->expectsOutputToContain('ADDRESSES=ok')->assertSuccessful();
+    }
+
     public function test_an_address_that_already_has_someones_files_is_left_alone(): void
     {
         $cp = new FakeCpanel(); $cp->account('traders', 'shop@example.test', ['demo-traders.test' => 'main']);
