@@ -104,6 +104,11 @@ jobs:
           PK=$(curl -sSf "$JS" | grep -oE 'pk_live_[A-Za-z0-9]{20,}' | sort -u)
           [ "$(echo "$PK" | wc -w)" = 1 ] || { echo "::error::Could not read one Stripe public key from sptmanchester.co.uk"; exit 1; }
           jq --arg k "$PK" '.expo.extra.stripeKey = $k' app.json > app.tmp && mv app.tmp app.json
+      - name: Let the SPT test copy sit beside the SPT app already on the phone
+        if: ${{ inputs.app == 'spt-trade' && inputs.android }}
+        run: |
+          # Its own name and id, so nobody has to remove the real app to try it. A file for Google Play is built without "android".
+          jq '.expo.android.package = "com.spt.app.test" | .expo.name = "SPT Test" | .expo.scheme = "spttest"' app.json > app.tmp && mv app.tmp app.json
       - name: Generate the Android project
         run: |
           # Google Play wants a higher number for every upload: the run number only goes up.
@@ -168,10 +173,10 @@ jobs:
           KEY_PASS: ${{ inputs.app == 'spt-trade' && (secrets.SPT_ANDROID_KEY_PASSWORD || secrets.SPT_ANDROID_KEYSTORE_PASSWORD) || inputs.app != 'spt-trade' && (secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD) || '' }}
         run: |
           # x86_64 is for the emulated phones that open the file below. Google Play sends each phone only its own part.
-          ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=${{ inputs.app == 'staff' && 'armeabi-v7a,arm64-v8a,x86_64' || 'armeabi-v7a,arm64-v8a' }} -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+          ./gradlew --no-daemon bundleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
           mkdir -p "$GITHUB_WORKSPACE/play"
           V=$(jq -r .expo.version ../app.json); OUT="$GITHUB_WORKSPACE/play/${{ inputs.app }}-$V-$GITHUB_RUN_NUMBER"
-          [ "$UPLOAD_SIGNED" = 1 ] && OUT="$OUT.aab" || OUT="$OUT-NOT-FOR-PLAY.aab"
+          [ "$UPLOAD_SIGNED" = 1 ] && [ "${{ inputs.app == 'spt-trade' && inputs.android }}" != true ] && OUT="$OUT.aab" || OUT="$OUT-NOT-FOR-PLAY.aab"
           cp app/build/outputs/bundle/release/app-release.aab "$OUT"
           # Google Play refuses a permission that is asked for twice with different limits. Found here, it is named before the upload.
           TWICE=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | grep -E 'merged_manifest/|bundle_manifest/' | head -1 | xargs cat | tr '\n' ' ' | grep -oP '<uses-permission(-sdk-23)?\s[^>]*?android:name="\K[^"]+' | sort | uniq -d)
@@ -219,7 +224,7 @@ jobs:
   # on emulated phones first, and nothing is sent unless it reaches the sign-in screen and stays there.
   opens:
     needs: android
-    if: ${{ !cancelled() && inputs.app == 'staff' && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
+    if: ${{ !cancelled() && contains(fromJSON('["staff","admin","spt-trade"]'), inputs.app) && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -242,12 +247,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Open the Google Play file and wait for the sign-in screen
-        run: bash tools/app-check/opens.sh play/*.aab ${{ matrix.api }} "Sign in"
+        run: bash tools/app-check/opens.sh play/*.aab ${{ matrix.api }} "${{ inputs.app == 'spt-trade' && 'Search your phone model' || 'Sign in' }}"
 
   # The same file again, this time signing in for real: a practice copy of the POS with two made-up shops runs next to the emulated phone.
   signs-in:
     needs: android
-    if: ${{ !cancelled() && inputs.app == 'staff' && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
+    if: ${{ !cancelled() && contains(fromJSON('["staff","admin","spt-trade"]'), inputs.app) && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -265,19 +270,20 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: command -v convert >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq imagemagick; } >/dev/null
       - name: Start a practice POS with made-up shops
+        if: ${{ inputs.app != 'spt-trade' }}
         run: |
-          command -v convert >/dev/null || { sudo apt-get update -q; sudo apt-get install -yq imagemagick; } >/dev/null
           bash tools/app-check/practice-pos.sh "$RUNNER_TEMP/practice"
       - name: Sign in on the emulated phone and open each tab
         env:
           SIGN_IN_POS: https://10.0.2.2:8443
           SIGN_IN_CA: ${{ runner.temp }}/practice/ca.pem
-        run: bash tools/app-check/opens.sh play/*.aab 33 "Sign in"
+        run: bash tools/app-check/opens.sh play/*.aab 33 "${{ inputs.app == 'spt-trade' && 'Search your phone model' || 'Sign in' }}"
 
   send:
     needs: [android, opens, signs-in]
-    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && ((needs.opens.result == 'success' && needs.signs-in.result == 'success') || (needs.opens.result == 'skipped' && inputs.app != 'staff')) }}
+    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && ((needs.opens.result == 'success' && needs.signs-in.result == 'success') || (needs.opens.result == 'skipped' && !contains(fromJSON('["staff","admin","spt-trade"]'), inputs.app))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
