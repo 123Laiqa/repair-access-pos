@@ -109,6 +109,8 @@ class SendRaTradeJobMail extends Command
 
             $row = DB::table($table)->where('id', $id)->first();
             try {
+                $from = isset($row->job_id) ? DB::table('ra_trade_jobs')->where('id', $row->job_id)->first() : DB::table('ra_trade_orders')->where('id', $row->trade_order_id ?? 0)->first();
+                if (\App\Support\TestCopy::is($from->sender_shop_id ?? $from->trader_shop_id ?? null)) throw new \RuntimeException(\App\Support\TestCopy::NO);
                 if (!$row || !filter_var($row->recipient_email, FILTER_VALIDATE_EMAIL)) {
                     throw new \RuntimeException('Missing or invalid recipient email.');
                 }

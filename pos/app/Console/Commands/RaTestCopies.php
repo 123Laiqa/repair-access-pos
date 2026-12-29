@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\{RaBranch, RaShop, User};
-use App\Services\Hosting\{RaCpanelProvisioner, RaNetProbe};
+use App\Services\Hosting\{PublicNetProbe, RaCpanelProvisioner, RaNetProbe};
 use App\Services\RaHostingAutoSetup;
 use App\Support\{RaFrontendSites, TestCopy};
 use Illuminate\Console\Command;
@@ -130,7 +130,7 @@ class RaTestCopies extends Command
         $found = $cp->findDomain($root);
         if (count($found) !== 1 || $found[0]['suspended']) { $this->error('One active hosting account of ours must hold this domain; found '.count($found).'. Nothing was changed.'); return self::FAILURE; }
         $user = $found[0]['user']; $home = rtrim((string) config('ra_hosting_setup.whm.home_base', '/home'), '/')."/$user/";
-        $probe = app(RaNetProbe::class); $ask = false; $ok = true;
+        $probe = app()->bound(RaNetProbe::class) ? app(RaNetProbe::class) : new PublicNetProbe(); $ask = false; $ok = true;
         foreach (self::LABELS as $label) {
             $host = "$label.$root"; $s = RaShop::where('slug', self::slug($real, $label))->where('test_copy', true)->first();
             if (!$s) { $this->error("$label: make the copy first."); return self::FAILURE; }

@@ -81,7 +81,7 @@ class RaTradeJobsController extends Controller
   $methods=DB::table('ra_trade_provider_methods')->where('application_id',$providerId)->whereIn('method',self::METHODS)->where('enabled',1)->get();
   return view('ra.trade.book_job',compact('provider','services','methods'));
  }
- public function store(Request $r,int $providerId){$u=$this->user($r);$shop=$this->senderShop($u);$provider=$this->bookableProvider($shop,$providerId);
+ public function store(Request $r,int $providerId){$u=$this->user($r);$shop=$this->senderShop($u);\App\Support\TestCopy::stop($shop,'service_id');$provider=$this->bookableProvider($shop,$providerId);
   abort_if($provider->ra_shop_id && (int)$provider->ra_shop_id===$shop,422,'Cannot send a trade job to your own shop.');
   $d=$r->validate(['service_id'=>'required|integer','method'=>['required',Rule::in(self::METHODS)],'customer_reference'=>'nullable|string|max:120','device_issue'=>'nullable|string|max:2000','notes'=>'nullable|string|max:2000']);
   $id=DB::transaction(function()use($u,$d,$providerId,$shop){
