@@ -2157,3 +2157,4 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - Checked read-only first (`posaddresscheck`, `posaddresszone`): the only differences are additions. Saving the same record again (`posaddressfix`) did not reach the name servers, so the hosting company has to repair the link or resend the domains.
 - One of the addresses had an empty folder and no record of ours: connected to its existing shop.
 - Rollback: delete that one site row and its package files; the re-saved record only has another keep-time.
+- One shop moved to another domain on the owner's request (`shopmoveadd`): new POS and test website addresses on the same shop, website and privacy links changed, nothing deleted. `shopmoveoff` switches the old addresses off and refuses until the new ones open. Undo: put the two links back from the audit entry `shop.address_moved` and switch the old addresses on.
