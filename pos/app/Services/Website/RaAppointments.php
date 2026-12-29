@@ -109,7 +109,7 @@ final class RaAppointments
         if (!self::available()) return $counts;
         $now = ($now ?? now())->copy()->utc();
         $shops = DB::table('ra_appointment_settings as s')->join('ra_shops as sh', 'sh.id', '=', 's.ra_shop_id')
-            ->where('s.reminders_enabled', true)->where('sh.status', 'approved')->get(['s.*', 'sh.name as shop_name']);
+            ->where('s.reminders_enabled', true)->where('sh.status', 'approved')->whereNotIn('sh.id', \App\Support\TestCopy::ids())->get(['s.*', 'sh.name as shop_name']);
         foreach ($shops as $s) {
             $rows = DB::table('ra_public_repair_requests')->where('ra_shop_id', $s->ra_shop_id)->whereIn('status', self::OPEN)
                 ->whereNotNull('customer_email')->whereNotNull('appointment_at')

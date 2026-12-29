@@ -129,6 +129,7 @@ class RaStripePaymentService
     public function clientForShop(int $shopId, string $mode = 'test'): StripeClient
     {
         $this->assertMode($mode);
+        \App\Support\TestCopy::stop($shopId, 'payment');
         $settings = DB::table('ra_stripe_settings')->where('ra_shop_id', $shopId)->where('mode', $mode)->first();
         $this->ensure($settings && !empty($settings->secret_key_encrypted), 'Stripe credentials are not configured for this shop and mode.');
         try { $secret = Crypt::decryptString($settings->secret_key_encrypted); }

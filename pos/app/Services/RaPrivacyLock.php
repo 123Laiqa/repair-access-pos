@@ -58,8 +58,9 @@ class RaPrivacyLock
     /** Shops shut down right now. Scheduled sends and AI work leave these alone until they reopen. @return array<int, int> */
     public static function lockedShops(): array
     {
-        return Schema::hasTable('ra_shop_locks')
-            ? DB::table('ra_shop_locks')->whereNotNull('active_shop_id')->pluck('active_shop_id')->map(fn ($id) => (int) $id)->all() : [];
+        // Every timed job skips these shops, so a test copy is one of them.
+        return array_merge(\App\Support\TestCopy::ids(), Schema::hasTable('ra_shop_locks')
+            ? DB::table('ra_shop_locks')->whereNotNull('active_shop_id')->pluck('active_shop_id')->map(fn ($id) => (int) $id)->all() : []);
     }
 
     /** What the owner sees before confirming. Counts only; no names or customer data. */

@@ -203,6 +203,7 @@
                         <div id="ra-lookup-list"></div>
                     </section>
                 </div>
+                @if(\App\Support\TestCopy::here())<span class="ra-test-copy" title="{{ \App\Support\TestCopy::NO }}">Test copy</span>@endif
                 @php($raBranches = \App\Support\RaActiveBranch::allowed(auth()->user()))
                 @php($raActive = \App\Support\RaActiveBranch::id(auth()->user()))
                 @if($raBranches->isNotEmpty())
@@ -628,6 +629,12 @@ document.addEventListener('click',e=>{if(!box.hidden&&!document.getElementById('
 @endif
 @if(auth()->check() && \App\Services\AgentPro\EvaReminders::on(auth()->user()))
 <script src="{{ asset('js/ra-eva-alerts.js') }}?v={{ filemtime(public_path('js/ra-eva-alerts.js')) }}" data-feed="{{ route('ra.eva.alerts.fresh', [], false) }}" data-change="{{ route('ra.eva.reminders', [], false) }}" data-csrf="{{ csrf_token() }}" data-who="{{ auth()->id() }}" data-poll="{{ config('ra_eva_reminders.poll_seconds') }}"></script>
+@endif
+@if(\App\Support\TestCopy::here())
+<style>.ra-test-copy{padding:5px 10px;border-radius:999px;background:#fff3d6;color:#7a4b00;font-weight:700;font-size:13px;white-space:nowrap}</style>
+<script>(()=>{const no=@json(\App\Support\TestCopy::NO),out=u=>/^(mailto:|sms:|tel:|whatsapp:|https?:\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com|chat\.whatsapp\.com))/i.test(String(u||''));
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(a&&out(a.href)){e.preventDefault();e.stopPropagation();alert(no)}},true);
+const open=window.open;window.open=function(u,...r){if(out(u)){alert(no);return null}return open.call(window,u,...r)}})()</script>
 @endif
 </body>
 </html>

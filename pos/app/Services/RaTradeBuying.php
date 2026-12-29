@@ -119,6 +119,7 @@ final class RaTradeBuying
             if (!RaTradeInvites::isTrader((int) $link->trader_shop_id)) {
                 throw ValidationException::withMessages(['qty' => 'Your supplier is not taking trade orders at the moment. No order was sent.']);
             }
+            \App\Support\TestCopy::stop($buyer, 'qty');
             RaTradeCommission::assertOpen((int) $link->trader_shop_id);
             if ((RaPrivacyLock::active((int) $link->trader_shop_id)?->trade_mode ?? null) === 'pause') {
                 throw ValidationException::withMessages(['qty' => RaShutdown::TRADER_PAUSED.' No order was sent.']);

@@ -129,7 +129,7 @@ final class RaSms
                 $customer = DB::table('ra_customers')->where('id', $row->ra_customer_id)->where('ra_shop_id', $row->ra_shop_id)->first();
                 $pref = DB::table('ra_sms_preferences')->where('ra_repair_id', $row->ra_repair_id)->where('ra_shop_id', $row->ra_shop_id)->first();
                 $settings = self::settings((int) $row->ra_shop_id);
-                if (!$customer || $customer->erased_at || !$pref || !$pref->enabled || !$settings->enabled
+                if (\App\Support\TestCopy::is($row->ra_shop_id) || !$customer || $customer->erased_at || !$pref || !$pref->enabled || !$settings->enabled
                     || self::e164($customer->phone) !== $row->to_e164
                     || !RaCustomerNotifyPrefs::allows((int) $row->ra_shop_id, (int) $customer->id, $row->channel ?? 'sms')) {
                     DB::table('ra_sms_outbox')->where('id', $id)->update(['status' => 'cancelled', 'updated_at' => now()]);

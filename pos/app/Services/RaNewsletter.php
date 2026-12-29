@@ -100,6 +100,7 @@ final class RaNewsletter
         $c = DB::table('ra_newsletter_campaigns')->where('id', $campaignId)->where('ra_shop_id', $shop)->first();
         abort_unless($c, 404);
         if (!self::sendEnabled()) throw ValidationException::withMessages(['subject' => 'Sending marketing emails is not switched on for this POS.']);
+        \App\Support\TestCopy::stop($shop, 'subject');
         $shopRow = DB::table('ra_shops')->where('id', $shop)->first(['name', 'contact_email']);
         $limit = (int) config('ra_newsletter.max_recipients_per_run', 500);
         $mailbox = RaBusinessEmail::marketingMailbox($shop);

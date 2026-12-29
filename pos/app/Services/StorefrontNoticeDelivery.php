@@ -13,7 +13,7 @@ final class StorefrontNoticeDelivery
         $notice = DB::transaction(function () use ($entry, $isEligible) {
             $record = (clone $entry)->lockForUpdate()->first();
             if (!$record || $record->status !== 'pending') return null;
-            $eligible = $isEligible($record);
+            $eligible = !\App\Support\TestCopy::is($record->ra_shop_id ?? null) && $isEligible($record);
             (clone $entry)->update(['status'=>$eligible ? 'sending' : 'suppressed', 'updated_at'=>now()]);
             return $eligible ? $record : null;
         }, 3);

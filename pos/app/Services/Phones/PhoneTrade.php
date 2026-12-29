@@ -15,7 +15,7 @@ final class PhoneTrade
 
     public static function shop(int $shop): bool
     {
-        return $shop > 0 && EvaVoice::named((string) config('ra_phone_trade.shops'), $shop) && Schema::hasTable('ra_sale_extras');
+        return $shop > 0 && (EvaVoice::named((string) config('ra_phone_trade.shops'), $shop) || \App\Support\TestCopy::is($shop)) && Schema::hasTable('ra_sale_extras');
     }
 
     public static function for(?object $u): bool
