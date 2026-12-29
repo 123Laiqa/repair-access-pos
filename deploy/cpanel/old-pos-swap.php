@@ -15,7 +15,7 @@ $tars = fn () => array_values(array_filter($ls(''), fn ($x) => preg_match('/^bac
 $keep = "$dir-old-20261229"; $stay = ['.well-known', 'cgi-bin'];
 $mv = function (string $from, string $to) use ($cp, $u, $ls, $api2, $stay) {
     $cp->ensureDir($u, $to);
-    foreach ($ls($from) as $x) if (!in_array($x['file'], $stay, true)) $api2->invoke($cp, $u, 'Fileman', 'fileop', ['op' => 'move', 'sourcefiles' => "$from/{$x['file']}", 'destfiles' => $to, 'doubledecode' => 0]);
+    foreach ($ls($from) as $x) if (!in_array($x['file'], $stay, true)) $api2->invoke($cp, $u, 'Fileman', 'fileop', ['op' => 'move', 'sourcefiles' => "/home/$u/$from/{$x['file']}", 'destfiles' => "/home/$u/$to", 'doubledecode' => 0]);
 };
 $show = function (string $d) use ($ls) { $l = $ls($d); echo "$d: ".count($l).' items, '.array_sum(array_map(fn ($x) => $x['type'] === 'file' ? (int) $x['size'] : 0, $l)).' bytes at the top: '.implode(' ', array_map(fn ($x) => $x['file'], $l))."\n"; };
 try {
