@@ -9,9 +9,9 @@ use Illuminate\Support\Facades\DB;
 
 function names(string $host, string $server, int $type = 1): string
 {
-    $s = @fsockopen('udp://'.$server, 53, $e, $m, 5);
+    $s = @fsockopen('udp://'.$server, 53, $e, $m, 3);
     if (!$s) return 'no answer';
-    stream_set_timeout($s, 5);
+    stream_set_timeout($s, 3);
     $id = random_bytes(2);
     fwrite($s, $id."\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00".implode('', array_map(fn ($p) => chr(strlen($p)).$p, explode('.', $host)))."\x00".pack('nn', $type, 1));
     $r = (string) fread($s, 1500); fclose($s);
@@ -23,12 +23,12 @@ function names(string $host, string $server, int $type = 1): string
 function visit(string $url, ?string $ip = null): string
 {
     $c = curl_init($url); $h = parse_url($url, PHP_URL_HOST);
-    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4] + ($ip ? [CURLOPT_RESOLVE => ["$h:443:$ip", "$h:80:$ip"]] : []));
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4] + ($ip ? [CURLOPT_RESOLVE => ["$h:443:$ip", "$h:80:$ip"]] : []));
     $b = curl_exec($c); $e = curl_error($c); $code = curl_getinfo($c, CURLINFO_RESPONSE_CODE); $to = curl_getinfo($c, CURLINFO_EFFECTIVE_URL); curl_close($c);
     preg_match('/<title>(.*?)<\/title>/si', (string) $b, $t);
     return $b === false ? 'no: '.mb_substr($e, 0, 160) : "$code, titled \"".trim($t[1] ?? '').'", at '.strtok($to, '?');
 }
-$cp = app(App\Services\RaHostingAutoSetup::class)->driver(); $T = App\Services\RaFrontendSites::TABLE;
+$cp = app(App\Services\RaHostingAutoSetup::class)->driver(); $T = App\Support\RaFrontendSites::TABLE;
 foreach (array_filter(array_map('trim', file($argv[2]))) as $d) {
     if (!preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)+$/', $d)) continue;
     echo "== $d\n";
