@@ -94,6 +94,8 @@ final class RaCollectionOnlinePay
                 if (!isset($p['expires_at'])) {
                     $p['expires_at']=now()->addMinutes(45)->timestamp;
                     $p['payment_types']=$this->types($shop);
+                    $p['checkout_style']='dynamic';
+                    $p['payment_config']=app(RaWebsiteWallets::class)->configFor($shop);
                     $d['collection_payment']=$p;
                     StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR)]);
                 }
@@ -112,14 +114,42 @@ final class RaCollectionOnlinePay
             if ($op['expires_at']<=now()->addMinutes(30)->timestamp) return null;
             $meta=['ra_shop_id'=>(string)$shop,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$ref,'ra_collection_payment'=>'1','choice'=>$op['choice']];
             $back='https://'.$op['host'].'/shop-paid.php?ref='.rawurlencode($ref);
-            $params=['mode'=>'payment','payment_method_types'=>$op['payment_types'],
+            $params=['mode'=>'payment',
                 'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>'gbp','unit_amount'=>(int)$op['amount_pence'],
                     'product_data'=>['name'=>($op['choice']==='deposit'?'Collection repair deposit ':'Collection repair ').$ref]]]],
                 'client_reference_id'=>'collection-'.$row->id,'customer_email'=>$row->customer_email,
                 'metadata'=>$meta,'payment_intent_data'=>['metadata'=>$meta],
                 'success_url'=>$back.'&session_id={CHECKOUT_SESSION_ID}','cancel_url'=>$back.'&cancelled=1',
                 'expires_at'=>(int)$op['expires_at']];
-            $s=$client->checkout->sessions->create($params,['idempotency_key'=>'ra-collect-'.$mode.'-'.$shop.'-'.$row->id]);
+            $key='ra-collect-'.$mode.'-'.$shop.'-'.$row->id;
+            $dynamic=($op['checkout_style']??null)==='dynamic';
+            $dynamicParams=fn(array $p)=>$params+(!empty($p['payment_config'])?['payment_method_configuration'=>$p['payment_config']]:[]);
+            try {
+                $s=$client->checkout->sessions->create(
+                    $dynamic?$dynamicParams($op):$params+['payment_method_types'=>$op['payment_types']],
+                    ['idempotency_key'=>$key.($dynamic?'-dynamic':'')]
+                );
+            } catch (\Stripe\Exception\InvalidRequestException $e) {
+                // Older pending requests were created before dynamic checkout. Only a definitive
+                // provider rejection of the old payment_method_types allows a new parameter set/key.
+                // Never change the key after a timeout or unknown result.
+                if ($dynamic || $e->getStripeParam()!=='payment_method_types') throw $e;
+                $op=DB::transaction(function() use($shop,$ref){
+                    $r=$this->row($shop,$ref,true);
+                    if (!$r || $r->status!=='awaiting_payment') return null;
+                    $d=self::details($r);$p=$d['collection_payment'];
+                    if (!empty($p['session_id'])) return null;
+                    if (($p['checkout_style']??null)!=='dynamic') {
+                        $p['checkout_style']='dynamic';
+                        $p['payment_config']=app(RaWebsiteWallets::class)->configFor($shop);
+                        $d['collection_payment']=$p;
+                        StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR)]);
+                    }
+                    return $p;
+                },3);
+                if (!$op) return null;
+                $s=$client->checkout->sessions->create($dynamicParams($op),['idempotency_key'=>$key.'-dynamic']);
+            }
             if (!$this->trustedUrl($s->url) || !is_string($s->id) || !preg_match('/^cs_(test|live)_[A-Za-z0-9]+$/D',$s->id)) return null;
             $saved=DB::transaction(function()use($shop,$ref,$s){
                 $r=$this->row($shop,$ref,true);
@@ -131,8 +161,9 @@ final class RaCollectionOnlinePay
                 return true;
             },3);
             return $saved?$s->url:null;
-        } catch (\Throwable) {
-            // Never log provider response/body or keys. Keep the same request-ID for reconciliation.
+        } catch (\Throwable $e) {
+            // Sanitized operational diagnostic, never provider messages, credentials or customer details.
+            \Illuminate\Support\Facades\Log::warning('Collection checkout could not open', ['shop'=>$shop,'error_type'=>get_class($e)]);
             return null;
         }
     }
