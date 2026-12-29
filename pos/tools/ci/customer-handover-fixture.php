@@ -34,10 +34,18 @@ if ($mode==='seed') {
     $temp=app(H::class)->arm($operator,$o->id,$o->ra_shop_id,$o->email);
     echo json_encode(['temporary'=>$temp,'allowlist'=>implode(',',$allowlist),'original'=>$original]);exit;
 }
+if ($mode==='credential-check') {
+    $u=$find('prepared');$row=H::row($u);$password=trim(stream_get_contents(STDIN));
+    echo json_encode(['user_found'=>(bool)$u,'password_valid'=>\Illuminate\Support\Facades\Hash::check($password,$u->password),
+        'eligible_identity'=>H::validOwner($u,$row),'expired'=>now()->gte(\Illuminate\Support\Carbon::parse($row->expires_at)),
+        'provider_valid'=>\Illuminate\Support\Facades\Auth::validate(['email'=>$u->email,'password'=>$password]),
+        'input_valid'=>\Illuminate\Support\Facades\Validator::make(['email'=>$u->email,'password'=>$password],['email'=>'required|email','password'=>'required|string'])->passes(),
+        'database'=>DB::connection()->getDatabaseName(),'driver'=>config('database.default')]);exit;
+}
 if ($mode==='state') {
     $alias=$argv[2]??'prepared';$u=$find($alias);$h=H::row($u);
     echo json_encode(['state'=>$h->state??null,'skips'=>(int)($h->skips_used??0),'tokens'=>DB::table('ra_password_resets')->where('user_id',$u->id)->count(),
-        'pins'=>DB::table('ra_till_pins')->where('user_id',$u->id)->count(),'records'=>DB::table(H::TABLE)->count()]);
+        'pins'=>DB::table('ra_till_pins')->where('user_id',$u->id)->count(),'records'=>DB::table(H::TABLE)->count(),'id'=>$u->id,'has_mfa'=>$u->hasMfa()]);
     exit;
 }
 if ($mode==='arm' || $mode==='pin') {

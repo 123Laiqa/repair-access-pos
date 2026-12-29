@@ -184,10 +184,23 @@ class RaMfaController extends Controller
         $allowed = ($by->ra_role === 'super_admin' && $target->id !== $by->id)
             || ($by->ra_role === 'owner' && $target->ra_shop_id === $by->ra_shop_id && $target->id !== $by->id && $target->ra_role !== 'owner');
         abort_unless($allowed, 403);
-        $target->forceFill(['mfa_secret' => null, 'mfa_enabled_at' => null, 'mfa_recovery_codes' => null, 'mfa_last_step' => null])->save();
-        // Existing sessions, "Keep me signed in" cookies and trusted devices must all re-verify.
-        app(\App\Services\RaSignInMemory::class)->forgetEverywhere($target, 'mfa_reset');
-        $this->audit($by->id, $target->ra_shop_id, 'auth.mfa_reset', ['user_id' => $target->id]);
+        $reset=function(User $actor,User $owner) {
+            $owner->forceFill(['mfa_secret'=>null,'mfa_enabled_at'=>null,'mfa_recovery_codes'=>null,'mfa_last_step'=>null])->save();
+            // Existing sessions, cookies, trusted devices and durable handover admission are revoked.
+            app(\App\Services\RaSignInMemory::class)->forgetEverywhere($owner,'mfa_reset');
+            $this->audit($actor->id,$owner->ra_shop_id,'auth.mfa_reset',['user_id'=>$owner->id]);
+        };
+        if (\App\Services\RaCustomerHandover::row($target)) {
+            DB::transaction(function() use($by,$target,$reset) {
+                $actor=User::whereKey($by->id)->lockForUpdate()->firstOrFail();
+                $owner=User::whereKey($target->id)->lockForUpdate()->firstOrFail();
+                $row=\App\Services\RaCustomerHandover::row($owner,true);
+                abort_unless($row && $actor->ra_role==='super_admin' && $actor->ra_status==='active' && !$actor->ra_support_grant_id
+                    && $actor->id!==$owner->id,403);
+                // No interval in which the previous session can re-enroll against a cleared secret.
+                $reset($actor,$owner);
+            },3);
+        } else $reset($by,$target);
         return back()->with('message', $target->name . ' will set up a new authenticator at next sign-in.');
     }
 }

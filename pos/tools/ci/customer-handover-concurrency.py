@@ -5,7 +5,7 @@ from urllib.parse import urlencode, urlsplit
 from http.cookiejar import CookieJar
 from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
-import json, os, re, subprocess, sys
+import base64, hashlib, hmac, json, os, re, struct, subprocess, sys, time
 BASE=os.environ['APP_URL']
 FIXTURE=json.load(open(sys.argv[1]))
 PHP=os.environ.get('PHP_BIN','php')
@@ -28,7 +28,7 @@ class Client:
             data=dict(data)
             if token: data['_token']=token
             data=urlencode(data).encode()
-        req=Request(BASE+path,data=data,headers={'Accept':'text/html'})
+        req=Request(BASE+path,data=data,headers={'Accept':'text/html','Referer':BASE+path})
         try: resp=self.opener.open(req,timeout=30)
         except HTTPError as e: resp=e
         target=urlsplit(resp.headers.get('Location','')).path or ('/' if resp.status==302 else '')
@@ -55,9 +55,13 @@ def new_login_pair(pwd):
     if any(x!=(302,expected) for x in result):
         diagnostics=[]
         for c,response in zip(clients,result):
-            diagnostics.append((response,[(k.name,k.domain,k.secure,k.path) for k in c.jar]))
+            login_status,login_target,body=c.call('/login')
+            known_errors=[msg for msg in ['Invalid credentials.','Account is disabled.','This temporary sign-in is no longer available.','The email field must be a valid email address.','The password field is required.','Too many attempts.'] if msg in body]
+            diagnostics.append((response,login_status,login_target,known_errors,[(k.name,k.domain,k.secure,k.path) for k in c.jar]))
         raise AssertionError(('Unexpected login redirect (no cookie values logged)',diagnostics,fixture('state')))
     return clients
+credential=json.loads(subprocess.check_output([PHP,'tools/ci/customer-handover-fixture.php','credential-check'],input=TMP,text=True))
+assert credential['password_valid'] and credential['eligible_identity'] and credential['provider_valid'] and credential['input_valid'] and not credential['expired'],credential
 a,b=new_login_pair(TMP)
 res=parallel(lambda:a.call('/account/customer-handover/password')[:2],lambda:b.call('/account/customer-handover/password')[:2])
 assert sorted(x[0] for x in res)==[200,403],res
@@ -91,6 +95,35 @@ assert res==[(302,'/account/two-step/setup'),(302,'/account/two-step/setup')],re
 assert row()==('claimed',3),row()
 assert current.call('/pos')[:2]==(302,'/account/two-step/setup')
 print('Concurrent fourth skips refused, count stays 3.')
+# Enroll authenticator using the actual setup page, then race a key change against real operator reset.
+def setup_material(client,path):
+    status,_,body=client.call(path)
+    assert status==200,(path,status)
+    token=re.search(r'name="_token" value="([^"]+)"',body)
+    secret=re.search(r'data-key="([A-Z2-7]+)"',body)
+    assert token and secret,'Missing synthetic setup form'
+    key=base64.b32decode(secret.group(1)+'='*((8-len(secret.group(1))%8)%8))
+    digest=hmac.new(key,struct.pack('>Q',int(time.time())//30),hashlib.sha1).digest()
+    offset=digest[-1]&15
+    code=str((int.from_bytes(digest[offset:offset+4],'big')&0x7fffffff)%1000000).zfill(6)
+    return token.group(1),code
+csrf,code=setup_material(current,'/account/two-step/setup')
+assert current.call('/account/two-step/setup',{'password':REPLACEMENT,'code':code},csrf)[:2]==(302,'/account/two-step/codes')
+assert current.call('/account/two-step/codes')[0]==200
+assert fixture('state')['has_mfa'] is True
+csrf,code=setup_material(current,'/account/two-step/setup?change=1')
+op=Client()
+assert op.login(ORIGINAL,'operator@example.test')[0]==302
+op_token=op.token('/admin')
+uid=fixture('state')['id']
+res=parallel(lambda:current.call('/account/two-step/setup',{'password':REPLACEMENT,'code':code},csrf)[:2],
+             lambda:op.call(f'/pos/staff/{uid}/reset-two-step',{},op_token)[:2])
+assert res[1][0]==302 and res[0] in [(302,'/account/two-step/codes'),(403,'')],res
+state=fixture('state')
+assert state['state']=='enrolled' and state['has_mfa'] is False and state['skips']==3,state
+assert current.call('/account/two-step/setup')[0]==403
+print('Concurrent authenticator change vs operator reset: reset wins, stale interactive session refused.')
+
 other=Client()
 assert other.login(ORIGINAL,'unrelated@example.test')[0]==302
 assert other.call('/pos')[0]==200
