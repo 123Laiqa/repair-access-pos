@@ -33,6 +33,12 @@ final class Pictures
     }
 
     /** Changes when any of our own files do, so browsers fetch the new ones. */
+    /** One of our own style or script files, to go inside the page. */
+    public static function own(string $name): string
+    {
+        return isset(self::OURS[$name]) ? (string) file_get_contents(resource_path('trade-site/'.$name)) : '';
+    }
+
     public static function version(): string
     {
         return substr(md5(implode('|', array_map(fn ($n) => (string) @filemtime(resource_path('trade-site/'.$n)), array_keys(self::OURS)))), 0, 10);

@@ -251,10 +251,12 @@ final class WhmHostingDriver implements RaHostingDriver, RaCpanelProvisioner
         return $names;
     }
 
+    /** The file exactly as it is: without update_html_document_encoding=0 cPanel leaves the charset line out of a web page. */
     public function readFile(string $user, string $dir, string $file): ?string
     {
         try {
-            $data = $this->uapi(self::safeUser($user), 'Fileman', 'get_file_content', ['dir' => $this->home($user).'/'.self::safeRelative($dir), 'file' => self::safeRelative($file)]);
+            $data = $this->uapi(self::safeUser($user), 'Fileman', 'get_file_content', ['dir' => $this->home($user).'/'.self::safeRelative($dir), 'file' => self::safeRelative($file),
+                'update_html_document_encoding' => 0]);
         } catch (RuntimeException $e) {
             if (preg_match('/(not exist|no such file|cannot find|not found)/i', $e->getMessage())) return null;
             throw $e;

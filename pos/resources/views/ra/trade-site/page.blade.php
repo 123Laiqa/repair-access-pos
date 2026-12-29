@@ -8,16 +8,17 @@
 @if($state['test'])<meta name="robots" content="noindex, nofollow">@endif
 {!! \App\Services\TradeSite\GoLive::mark($design) !!}
 @if($state['shop']['logo'])<link rel="icon" href="{{ $state['shop']['logo'] }}">@endif
-<link rel="stylesheet" href="/trade/assets/trade.css?v={{ $v }}">
-<link rel="stylesheet" href="/trade/assets/design-1.css?v={{ $v }}" data-css="1"@if($design !== 1) media="not all"@endif>
-<link rel="stylesheet" href="/trade/assets/design-2.css?v={{ $v }}" data-css="2"@if($design !== 2) media="not all"@endif>
+{{-- Styles and scripts are in the page: it is one request, so no design can arrive half dressed. --}}
+@foreach(['trade' => null, 'design-1' => 1, 'design-2' => 2] as $f => $n)
+<style nonce="{{ $nonce }}"@if($n) data-css="{{ $n }}"@if($design !== $n) media="not all"@endif @endif>{!! \App\Services\TradeSite\Pictures::own($f.'.css') !!}</style>
+@endforeach
 </head>
 <body>
 <div id="site"></div>
 <noscript><p style="padding:40px;text-align:center">Please switch JavaScript on to use this website.</p></noscript>
 <script type="application/json" id="boot" nonce="{{ $nonce }}">{!! json_encode(['state' => $state, 'design' => $design, 'csrf' => $csrf], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
 @foreach(['footer', 'trade', 'design-1', 'design-2'] as $f)
-<script nonce="{{ $nonce }}" src="/trade/assets/{{ $f }}.js?v={{ $v }}"></script>
+<script nonce="{{ $nonce }}">{!! \App\Services\TradeSite\Pictures::own($f.'.js') !!}</script>
 @endforeach
 <script nonce="{{ $nonce }}">T.init()</script>
 </body>
