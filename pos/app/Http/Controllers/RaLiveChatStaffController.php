@@ -58,7 +58,7 @@ final class RaLiveChatStaffController extends Controller
         $this->chat->expireClaims();
         $t = $this->chat->staffThread($u, $id);
         $this->chat->staffRead($u, $t);
-        return response()->json(['mode' => $t->mode, 'status' => $t->status, 'waiting' => (bool) $t->waiting,
+        return response()->json(['mode' => $t->mode, 'status' => $t->status, 'waiting' => (bool) $t->waiting, 'draft' => $t->eva_draft, 'seen' => $t->eva_draft ? md5($t->eva_draft) : null,
             'messages' => $this->chat->messages($t, max(0, (int) $r->query('after', 0)), 'staff')])->header('Cache-Control', 'no-store');
     }
 
@@ -73,6 +73,13 @@ final class RaLiveChatStaffController extends Controller
     {
         $u = $this->staff($r);
         $m = $this->chat->staffReply($u, $id, $r->only(['body', 'client_token']));
+        return $r->expectsJson() ? response()->json(['message' => $m], 201) : redirect()->route('ra.live_chat.show', $id);
+    }
+
+    /** One tap sends the reply Eva has ready. */
+    public function sendDraft(Request $r, int $id)
+    {
+        $m = $this->chat->sendDraft($this->staff($r), $id, (string) $r->input('seen'));
         return $r->expectsJson() ? response()->json(['message' => $m], 201) : redirect()->route('ra.live_chat.show', $id);
     }
 
@@ -108,7 +115,7 @@ final class RaLiveChatStaffController extends Controller
     {
         $u = $this->staff($r);
         abort_unless($u->ra_role === 'owner', 403);
-        return view('ra.live_chat.settings', ['s' => RaLiveChat::settings((int) $u->ra_shop_id), 'aiAvailable' => RaLiveChat::aiAvailable(),
+        return view('ra.live_chat.settings', ['s' => RaLiveChat::settings((int) $u->ra_shop_id), 'aiAvailable' => RaLiveChat::aiAvailable(), 'eva' => \App\Services\RaLiveChatEva::settings((int) $u->ra_shop_id),
             'branches' => DB::table('ra_branches')->where('ra_shop_id', $u->ra_shop_id)->where('is_active', 1)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name'])]);
     }
 
@@ -129,7 +136,10 @@ final class RaLiveChatStaffController extends Controller
         abort_unless($u->ra_role === 'owner', 403);
         $d = $r->validate(['enabled' => 'nullable|boolean', 'ai_replies_enabled' => 'nullable|boolean', 'ai_channels' => 'nullable|array',
             'ai_channels.*' => 'string', 'ai_branch_ids' => 'nullable|array', 'ai_branch_ids.*' => 'integer',
-            'welcome_message' => 'nullable|string|max:500', 'offline_message' => 'nullable|string|max:500']);
+            'welcome_message' => 'nullable|string|max:500', 'offline_message' => 'nullable|string|max:500',
+            'eva_mode' => 'nullable|in:off,ask,auto', 'eva_topics' => 'nullable|array', 'eva_topics.*' => 'in:price,link,hours']);
+        // The short form in Website settings sends only the switch and Eva's part: everything else stays as it is.
+        if ($r->boolean('short')) $d += (array) RaLiveChat::settings((int) $u->ra_shop_id);
         $this->chat->saveSettings($u, $d);
         return back()->with('message', 'Live chat settings saved.');
     }

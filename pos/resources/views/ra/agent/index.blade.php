@@ -14,8 +14,9 @@
 <nav class="ap-tiles" aria-label="POS menu">@foreach($first as $i)<a href="{{ $in($i['url']) }}">@include('ra.agent._icon', ['n' => $i['icon']])<span>{{ $i['label'] }}</span></a>@endforeach
 @if($chat)<button type="button" class="ap-pages">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></button>@else<a href="{{ route('ra.agent', ['all' => 1]) }}">@include('ra.agent._icon', ['n' => 'grid'])<span>All pages</span></a>@endif</nav>
 @if($chat && \App\Services\Marketing\Screens\Screens::for($me))<div id="ap-mk" hidden><h2>Marketing</h2><nav class="ap-mk" aria-label="Marketing">@foreach(\App\Services\Marketing\Screens\Screens::menu($me) as $m)<a href="{{ $m['url'] }}">@include('ra.marketing.screens._ic', ['n' => $m['icon']])<span>{{ $m['label'] }}</span>@if($m['off'])<small>Off</small>@elseif($m['n'] ?? 0)<em>{{ $m['n'] }}</em>@endif</a>@endforeach</nav></div>@endif
+@if($chat)<h2 id="ap-web" hidden>Website chats</h2><div class="rc-chats rc-web" role="group" aria-label="Website chats"></div>@endif
 <h2 id="ap-chats" @if(!$chats) hidden @endif>Your chats</h2>
-<div class="rc-chats" role="group" aria-label="Your chats">@if(!$chat) @foreach($chats as $c)<button type="button" onclick="location.href='{{ route('ra.agent', ['chat' => $c['id']]) }}'"><time datetime="{{ $c['at'] }}"></time><span>{{ $c['title'] }}</span></button>@endforeach @endif</div>
+<div class="rc-chats rc-mine" role="group" aria-label="Your chats">@if(!$chat) @foreach($chats as $c)<button type="button" onclick="location.href='{{ route('ra.agent', ['chat' => $c['id']]) }}'"><time datetime="{{ $c['at'] }}"></time><span>{{ $c['title'] }}</span></button>@endforeach @endif</div>
 <div class="ap-foot">
 @if($chat)<div class="ap-use" id="ap-use" hidden></div>@endif
 @if($me->ra_role === 'owner')<nav class="ap-who" aria-label="Repair Agent settings"><a href="{{ route('ra.agent.usage') }}" @if(!$chat) aria-current="page" @endif>@include('ra.agent._icon', ['n' => 'gear'])Who can use what</a></nav>@endif

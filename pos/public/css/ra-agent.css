@@ -88,3 +88,4 @@ body.ap.rc-fold .rc-work{flex:none;margin-bottom:6px}body.ap.rc-fold .rc-work if
 @media(max-width:800px){body:has(#repair-booking) .rc-round{bottom:96px;width:48px;height:48px;right:14px}}
 
 .rc-web .rc-chip{background:#fff;text-decoration:underline}.rc-web>*+*{margin-top:10px}
+.rc-chats.rc-web{min-height:0;max-height:200px;flex:none}.rc-visitors{display:block;margin:10px 14px 0;padding:12px 14px;border-radius:10px;background:#fff3d6;color:#4a3200;font-weight:600;text-decoration:none}

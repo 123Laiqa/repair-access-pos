@@ -362,4 +362,149 @@ class RaLiveChatTest extends TestCase
         $this->assertSame(['retail', 'trade'], $s->ai_channels);
         $this->assertTrue($this->getJson($this->host.'/storefront/account/chat/status')->json('automated'));
     }
+
+    // ---- Eva on the website chat (29 Dec 2026) ----
+
+    private function eva(string $mode, array $topics = ['price', 'link', 'hours']): void
+    {
+        $this->actingAs($this->owner)->post('/pos/live-chat/settings', ['short' => 1, 'enabled' => 1, 'eva_mode' => $mode, 'eva_topics' => $topics])->assertSessionHasNoErrors();
+        auth()->logout();
+    }
+
+    private function say(string $id, string $key, string $body): void
+    {
+        $this->postJson($this->host."/storefront/account/chat/threads/$id/messages", ['body' => $body, 'client_token' => 'tok-say-'.str_repeat('b', 8).(++$this->n)], ['X-Chat-Key' => $key])->assertCreated();
+    }
+
+    private function last(string $id): object { return DB::table('ra_live_chat_messages')->where('thread_id', $this->thread($id)->id)->orderByDesc('id')->first(); }
+
+    public function test_eva_is_off_until_the_owner_allows_her(): void
+    {
+        // A shop that never opened the chat settings can still open both pages.
+        DB::table('ra_live_chat_settings')->delete();
+        $this->actingAs($this->owner)->get('/pos/website/settings/site')->assertOk()->assertSee('id="live-chat"', false);
+        $this->actingAs($this->owner)->get('/pos/live-chat/settings')->assertOk();
+        auth()->logout();
+        $this->settings(['enabled' => 1]);
+        $this->catalogue();
+        [$id] = $this->start('How much is an iPhone 17 Pro Max screen?');
+        $this->assertSame(0, DB::table('ra_live_chat_messages')->where('sender', 'ai')->count());
+        $this->assertNull($this->thread($id)->eva_draft);
+        $this->actingAs($this->manager)->post('/pos/live-chat/settings', ['short' => 1, 'enabled' => 1, 'eva_mode' => 'auto', 'eva_topics' => ['price']])->assertForbidden();
+        // The short form in Website settings keeps the messages set in Live Chat settings.
+        $this->settings(['offline_message' => 'Back at nine.']);
+        $this->eva('ask');
+        $this->assertSame('Back at nine.', RaLiveChat::settings($this->shop->id)->offline_message);
+        $this->actingAs($this->owner)->post('/pos/live-chat/settings', ['short' => 1, 'enabled' => 1, 'eva_mode' => 'auto'])->assertSessionHasErrors('eva_topics');
+        $this->actingAs($this->owner)->get('/pos/website/settings/site')->assertOk()->assertSee('id="live-chat"', false)->assertSee('Can Eva reply?');
+        $this->actingAs($this->owner)->get('/pos/live-chat/settings')->assertOk()->assertSee('Can Eva reply?');
+    }
+
+    public function test_eva_answers_a_website_price_with_the_booking_page(): void
+    {
+        $ids = $this->catalogue();
+        $this->eva('auto');
+        [$id, $key, $r] = $this->start('Hi, how much is an iphone17 pro max screen please?');
+        $r->assertJson(['eva' => true, 'mode' => 'human']);
+        $m = $this->last($id);
+        $this->assertSame(['ai', 'Eva'], [$m->sender, $m->sender_label]);
+        $this->assertStringContainsString('Apple iPhone 17 Pro Max, Screen Replacement: £329.', $m->body);
+        $this->assertStringContainsString('https://chat-a.example.test/#/repair/product/repair-'.$ids['iPhone 17 Pro Max'].'?service=Screen%20Replacement', $m->body);
+        $t = $this->thread($id);
+        $this->assertFalse((bool) $t->waiting); $this->assertSame(0, (int) $t->staff_unread); $this->assertTrue((bool) $t->ai_disclosed);
+        // The same phone is remembered, then a different one.
+        $this->say($id, $key, 'and the battery?');
+        $this->assertStringContainsString('£89.', $this->last($id)->body);
+        $this->say($id, $key, 'what about the iPad 6 screen');
+        $this->assertStringContainsString('iPad 6, Screen Replacement: £89.', $this->last($id)->body);
+        // Never the shorter model's price, a hidden price, or a repair with no price: those go to the team, once told.
+        $this->say($id, $key, 'price for iPhone 9 Hidden screen');
+        $this->assertStringContainsString("passed this to our team", $this->last($id)->body);
+        $this->assertTrue((bool) $this->thread($id)->waiting);
+        $this->say($id, $key, 'iPhone 17 Pro Max camera price?');
+        $this->assertSame('visitor', $this->last($id)->sender);
+        $this->assertStringNotContainsString('£50', DB::table('ra_live_chat_messages')->pluck('body')->join(' '));
+    }
+
+    public function test_eva_asks_which_model_and_leaves_other_things_to_people(): void
+    {
+        $this->catalogue();
+        $this->eva('auto');
+        [$id, $key] = $this->start('cracked screen on my iPhone 17, how much?');
+        $m = $this->last($id)->body;
+        $this->assertStringContainsString('Which model is it?', $m); $this->assertStringContainsString('iPhone 17 Pro Max', $m); $this->assertStringNotContainsString('£', $m);
+        $this->say($id, $key, 'its the 17 pro');
+        $this->assertStringContainsString('iPhone 17 Pro, Screen Replacement: £299.', $this->last($id)->body);
+        $this->travel(11)->minutes();
+        [$id] = $this->start('iPhone 17 Air screen price');
+        $this->assertStringNotContainsString('£', $this->last($id)->body);
+        foreach (['Is my iPhone 17 Pro ready?', 'I want a refund for my iPhone 17 Pro Max screen', 'Do you sell iPhone 17 Pro Max?', 'Can I speak to a person', 'My dog ate it'] as $q) {
+            $this->travel(11)->minutes();
+            [$id] = $this->start($q);
+            $this->assertSame(0, DB::table('ra_live_chat_messages')->where('thread_id', $this->thread($id)->id)->where('sender', 'ai')->count(), $q);
+            $this->assertTrue((bool) $this->thread($id)->waiting, $q);
+        }
+    }
+
+    public function test_eva_stops_when_a_person_joins_or_is_asked_for(): void
+    {
+        $this->catalogue();
+        $this->eva('auto');
+        [$id, $key] = $this->start('iPad 6 screen price?');
+        $this->actingAs($this->cashier)->postJson('/pos/live-chat/'.$this->thread($id)->id.'/reply', ['body' => 'Hello, Sam', 'client_token' => 'tok-staff-abcdefgh1'])->assertCreated();
+        auth()->logout();
+        $this->say($id, $key, 'iPhone 17 Pro screen price?');
+        $this->assertSame('visitor', $this->last($id)->sender);
+        $this->assertStringContainsString('£299', $this->thread($id)->eva_draft);
+        [$id, $key] = $this->start('iPad 6 screen price?');
+        $this->postJson($this->host."/storefront/account/chat/threads/$id/person", [], ['X-Chat-Key' => $key])->assertOk();
+        $this->assertSame('customer_request', $this->thread($id)->handoff_reason);
+        $this->say($id, $key, 'iPhone 17 Pro screen price?');
+        $this->assertSame('visitor', $this->last($id)->sender);
+    }
+
+    public function test_ask_me_first_waits_for_a_tap(): void
+    {
+        $this->catalogue();
+        $this->eva('ask');
+        [$id, $key] = $this->start('iPad 6 screen price?');
+        $t = $this->thread($id);
+        $this->assertSame(0, DB::table('ra_live_chat_messages')->where('sender', 'ai')->count());
+        $this->assertStringContainsString('£89', $t->eva_draft);
+        $this->actingAs($this->secondCashier)->post("/pos/live-chat/$t->id/eva", ['seen' => md5($t->eva_draft)])->assertNotFound();
+        $this->actingAs($this->cashier)->get("/pos/live-chat/$t->id")->assertOk()->assertSee('Eva suggests');
+        $this->actingAs($this->cashier)->get('/pos/live-chat')->assertSee('Eva has a reply ready');
+        $this->actingAs($this->cashier)->postJson("/pos/live-chat/$t->id/eva", ['seen' => 'old'])->assertStatus(409);
+        $this->actingAs($this->cashier)->postJson("/pos/live-chat/$t->id/eva", ['seen' => md5($t->eva_draft)])->assertCreated()->assertJsonPath('message.label', 'Eva (automated)');
+        $this->assertNull($this->thread($id)->eva_draft);
+        $this->assertFalse((bool) $this->thread($id)->waiting);
+        // A topic that is not ticked is only suggested, also when she replies by herself.
+        $this->eva('auto', ['hours']);
+        [$id] = $this->start('iPad 6 screen price?');
+        $this->assertStringContainsString('£89', $this->thread($id)->eva_draft);
+        // Switching her off clears what is waiting.
+        $this->eva('off');
+        $this->assertNull($this->thread($id)->eva_draft);
+    }
+
+    public function test_eva_gives_opening_hours_only_when_the_shop_filled_them_in(): void
+    {
+        $this->eva('auto');
+        [$id] = $this->start('What time are you open on Saturday?');
+        $this->assertSame(0, DB::table('ra_live_chat_messages')->where('sender', 'ai')->count());
+        DB::table('ra_branches')->where('id', $this->main->id)->update(['address' => '1 Sample Street', 'postcode' => 'M1 1AA', 'hours_structured' => 1]);
+        for ($d = 1; $d <= 7; $d++) DB::table('ra_branch_hours')->insert(['ra_branch_id' => $this->main->id, 'weekday' => $d, 'closed' => $d === 7, 'opens' => $d === 7 ? null : '09:00', 'closes' => $d === 7 ? null : '17:30']);
+        [$id] = $this->start('What time are you open on Saturday?');
+        $this->assertStringContainsString('Saturday: 09:00 to 17:30', $this->last($id)->body);
+        $this->assertStringContainsString('Sunday: closed', $this->last($id)->body);
+    }
+
+    public function test_website_chats_are_listed_in_the_ai_view_for_the_right_branch(): void
+    {
+        [$id] = $this->start('Hello there, can you help');
+        $w = \App\Services\AgentChat\RaAgentChat::web($this->cashier);
+        $this->assertSame(['Sam Sample', true, '/pos/live-chat/'.$this->thread($id)->id], [$w[0]['title'], $w[0]['new'], $w[0]['url']]);
+        $this->assertSame([], \App\Services\AgentChat\RaAgentChat::web($this->secondCashier));
+        $this->assertTrue(RaLiveChat::staffOnline($this->shop->id, $this->main->id));
+    }
 }

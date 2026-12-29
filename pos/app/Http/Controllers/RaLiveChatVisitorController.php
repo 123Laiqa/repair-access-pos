@@ -72,7 +72,7 @@ final class RaLiveChatVisitorController
         $shop = $this->shop();
         [$t, $key] = $this->chat->start($shop, StorefrontRequests::branch(), $this->channel($r), $r->only(['name', 'email', 'message', 'client_token']),
             $this->account($r), StorefrontTenant::domain());
-        return $this->json(['thread' => $t->public_id, 'key' => $key, 'mode' => $t->mode, 'messages' => $this->chat->messages($t)], 201);
+        return $this->json(['thread' => $t->public_id, 'key' => $key, 'mode' => $t->mode, 'eva' => \App\Services\RaLiveChatEva::mayReply($t), 'messages' => $this->chat->messages($t)], 201);
     }
 
     public function show(Request $r, string $id): JsonResponse
@@ -80,7 +80,7 @@ final class RaLiveChatVisitorController
         $t = $this->thread($r, $id);
         $this->chat->visitorRead($t);
         $online = RaLiveChat::staffOnline((int) $t->ra_shop_id, (int) $t->ra_branch_id);
-        return $this->json(['status' => $t->status, 'mode' => $t->mode, 'online' => $online,
+        return $this->json(['status' => $t->status, 'mode' => $t->mode, 'eva' => \App\Services\RaLiveChatEva::mayReply($t), 'online' => $online,
             'waiting' => $t->mode === 'human' && (bool) $t->waiting,
             'messages' => $this->chat->messages($t, max(0, (int) $r->query('after', 0)))]);
     }

@@ -24,7 +24,7 @@
 <td>{{ $t->channel === 'trade' ? 'Trade website' : 'Retail website' }}</td>
 <td>@if($t->status==='closed')<span class="pill disabled">Closed</span>
 @elseif($t->mode==='ai')<span class="pill active">Automated assistant</span>
-@elseif($t->waiting)<span class="pill pending">Waiting for a person</span>@if($t->handoff_reason)<div class="table-sub">Handed over: {{ str_replace('_',' ',$t->handoff_reason) }}</div>@endif
+@elseif($t->waiting)<span class="pill pending">{{ $t->eva_draft ? 'Eva has a reply ready' : 'Waiting for a person' }}</span>@if($t->handoff_reason)<div class="table-sub">Handed over: {{ str_replace('_',' ',$t->handoff_reason) }}</div>@endif
 @else<span class="pill active">Answered</span>@endif</td>
 <td>{{ $t->assigned_name ?? 'Unassigned' }}</td>
 <td>{{ $t->last_message_at ? \Illuminate\Support\Carbon::parse($t->last_message_at)->diffForHumans() : '' }}</td></tr>

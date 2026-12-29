@@ -58,7 +58,7 @@ return [
     'ra.shipstation' => ['tracking number api key', 'Save the ShipStation keys, so tracking numbers come onto web orders.'],
 
     // Messages and email
-    'ra.live_chat.settings' => ['switch on live chat button website visitor chat reply automatic', 'Tick "Show the chat button on my websites", set the welcome messages, and save.', ['live chat settings', 'chat settings', 'live chat switch', 'website live chat']],
+    'ra.live_chat.settings' => ['switch on live chat button website visitor chat reply automatic', 'Tick "Show the chat button on my websites". Under "Can Eva reply?" choose No, Ask me first, or by herself, then save. The same switch is in Website management, Site settings.', ['eva reply website chat', 'eva website chats', 'live chat settings', 'chat settings', 'live chat switch', 'website live chat']],
     'ra.sms' => ['text message credit fallback', 'Choose text or WhatsApp for updates, and see the credits left.'],
     'ra.whatsapp' => ['connect whatsapp business number', 'Press "Connect WhatsApp" and follow Meta\'s steps yourself.'],
     'ra.email.index' => ['read email inbox', 'Read and answer the shop\'s emails.'],

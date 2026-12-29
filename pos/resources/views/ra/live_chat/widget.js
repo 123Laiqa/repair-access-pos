@@ -30,10 +30,12 @@
     '.rac-log{flex:1;overflow:auto;padding:12px 14px;margin:0;list-style:none;display:flex;flex-direction:column;gap:8px}.rac-log li{max-width:85%}' +
     '.rac-log .me{align-self:flex-end}.rac-log .sys{align-self:center;max-width:100%;text-align:center;font-size:13px;color:#4b5563}' +
     '.rac-who{font-size:12px;color:#6b7280}.rac-body{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 12px;border-radius:12px;background:#f3f4f6}.me .rac-body{background:#dbeafe}.sys .rac-body{background:transparent;padding:0}' +
+    '.rac-go{display:inline-block;margin-top:4px;padding:9px 12px;border-radius:8px;background:#111827;color:#fff;font-weight:600;text-decoration:none}' +
     '.rac-form{display:flex;flex-direction:column;gap:6px;padding:10px 14px;border-top:1px solid #e5e7eb}.rac-form label{font-size:13px;font-weight:600}' +
     '.rac-form input,.rac-form textarea{font:inherit;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;width:100%;box-sizing:border-box}' +
     '.rac-row{display:flex;gap:8px;justify-content:space-between;align-items:center}.rac-send{border:0;border-radius:8px;padding:9px 14px;background:#111827;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}' +
     '.rac-link{border:0;background:none;color:#1d4ed8;text-decoration:underline;font:13px system-ui,sans-serif;cursor:pointer;padding:0}.rac-err{color:#b91c1c;font-size:13px;min-height:1em}' +
+    '@media (max-width:760px){.rac-btn{right:14px;bottom:88px}.rac-name{display:none}.rac-tip{right:82px;bottom:94px}}' + // clear of the website's own bottom menu
     '@media (max-width:520px){.rac-panel{right:0;bottom:0;width:100vw;max-width:100vw;height:100%;max-height:100%;border-radius:0}}' +
     '@media (prefers-reduced-motion:no-preference){.rac-panel{transition:opacity .15s}}';
 
@@ -79,8 +81,8 @@
       msgF = field('rac-msg', 'Message', 'textarea', {rows: '3', maxlength: '2000', required: ''});
       var row = el('div', {'class': 'rac-row'});
       var person = el('button', {type: 'button', 'class': 'rac-link'}, 'Talk to a person');
-      person.hidden = !(state && state.mode === 'ai');
-      person.addEventListener('click', function () { api('POST', '/threads/' + state.id + '/person').then(function () { state.mode = 'human'; save(); person.hidden = true; poll(); }); });
+      person.hidden = !(state && (state.mode === 'ai' || state.eva));
+      person.addEventListener('click', function () { api('POST', '/threads/' + state.id + '/person').then(function () { state.mode = 'human'; state.eva = false; save(); person.hidden = true; poll(); }); });
       row.appendChild(person); row.appendChild(el('button', {type: 'submit', 'class': 'rac-send'}, 'Send'));
       form.appendChild(row); form.appendChild(err);
       msgF.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', {cancelable: true})); } });
@@ -90,7 +92,14 @@
       var cls = m.sender === 'visitor' ? 'me' : (m.sender === 'system' ? 'sys' : '');
       var li = el('li', cls ? {'class': cls} : {});
       if (m.sender !== 'system') li.appendChild(el('div', {'class': 'rac-who'}, m.label));
-      li.appendChild(el('div', {'class': 'rac-body'}, m.body));
+      var bodyEl = el('div', {'class': 'rac-body'}); li.appendChild(bodyEl);
+      // A link to a page of this same website, sent by the shop's assistant or team, can be tapped.
+      m.body.split(/(https?:\/\/[^\s]+)/).forEach(function (part) {
+        if (m.sender !== 'visitor' && part.indexOf(location.origin + '/') === 0) {
+          var a = el('a', {href: part, 'class': 'rac-go'}, 'Open the booking page');
+          a.addEventListener('click', function () { if (window.innerWidth <= 520) setOpen(false); }); bodyEl.appendChild(a);
+        } else if (part) bodyEl.appendChild(document.createTextNode(part));
+      });
       log.appendChild(li); log.scrollTop = log.scrollHeight;
     }
     function poll() {
@@ -99,8 +108,9 @@
         if (r.status === 404) { state = null; save(); lastId = 0; log.textContent = ''; buildForm(); return; }
         if (!r.ok) return;
         (r.data.messages || []).forEach(add);
-        if (r.data.mode && r.data.mode !== state.mode) { state.mode = r.data.mode; save(); buildForm(); }
+        if (r.data.mode && (r.data.mode !== state.mode || !!r.data.eva !== !!state.eva)) { state.mode = r.data.mode; state.eva = !!r.data.eva; save(); var typed = msgF.value; buildForm(); msgF.value = typed; }
         note.textContent = r.data.mode === 'ai' ? 'You\u2019re chatting with an automated assistant. You can ask for a person at any time.'
+          : r.data.eva ? 'Eva, our automated assistant, is here. You can ask for a person at any time.'
           : (r.data.online ? 'A member of the team is online.' : 'The team is offline right now. They\u2019ll reply here when they\u2019re back.');
         dot.className = 'rac-dot' + (r.data.online ? ' on' : '');
       }).catch(function () {});
@@ -117,8 +127,9 @@
         if (r.status === 419) { err.textContent = 'Your session expired. Please reload the page.'; return; }
         if (!r.ok) { err.textContent = firstError(r.data); return; }
         form.removeAttribute('data-token');
-        if (!state) { state = {id: r.data.thread, key: r.data.key, mode: r.data.mode}; save(); (r.data.messages || []).forEach(add); buildForm(); }
+        if (!state) { state = {id: r.data.thread, key: r.data.key, mode: r.data.mode, eva: !!r.data.eva}; save(); (r.data.messages || []).forEach(add); buildForm(); }
         else add(r.data.message);
+        if (state.eva) setTimeout(poll, 300);
         msgF.value = ''; msgF.focus();
       }).catch(function () { sending = false; err.textContent = 'Not sent. Check your connection and try again.'; });
     });

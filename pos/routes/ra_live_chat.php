@@ -30,6 +30,7 @@ Route::middleware('auth')->prefix('pos/live-chat')->name('ra.live_chat.')->contr
     Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     Route::get('/{id}/poll', 'poll')->whereNumber('id')->middleware('throttle:120,1')->name('poll');
     Route::post('/{id}/reply', 'reply')->whereNumber('id')->middleware('throttle:60,1')->name('reply');
+    Route::post('/{id}/eva', 'sendDraft')->whereNumber('id')->middleware('throttle:60,1')->name('eva');
     Route::post('/{id}/assign', 'assign')->whereNumber('id')->name('assign');
     Route::post('/{id}/status', 'status')->whereNumber('id')->name('status');
     Route::post('/{id}/take-over', 'takeOver')->whereNumber('id')->name('take_over');
