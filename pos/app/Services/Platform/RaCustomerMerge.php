@@ -19,7 +19,7 @@ final class RaCustomerMerge
         'ra_repair_waivers', 'ra_repairs', 'ra_retail_payment_accounts', 'ra_review_requests', 'ra_sales', 'ra_sms_outbox', 'ra_sms_preferences',
         'ra_switch_invoices', 'ra_credit_invoices', 'ra_credit_receipts', 'ra_whatsapp_messages', 'ra_repeat_bills', 'ra_shop_job_runs',
         'ra_trade_accounts', // two lines for one customer are joined the next time the account list opens
-        'ra_phone_returns', 'ra_phone_drafts', 'ra_phone_orders', 'ra_phone_repair_bookings', 'ra_phone_handovers',
+        'ra_phone_returns', 'ra_phone_drafts', 'ra_phone_orders', 'ra_phone_repair_bookings', 'ra_phone_handovers', 'ra_trade_site_buyers',
     ];
     /** Tables handled separately (one row per customer) or never touched by a merge. */
     public const SPECIAL = ['ra_loyalty_balances', 'ra_customer_contact_prefs', 'ra_customer_erasures', 'ra_counter_walk_in_customers', 'ra_customer_notify_prefs', 'ra_credit_accounts',

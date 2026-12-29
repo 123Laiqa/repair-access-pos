@@ -157,6 +157,7 @@
   if (set.order && !set.draft) {
     lines = set.order.ready.map(function (r) { return { s: null, i: r.i, name: r.name, detail: '', info: '', p: r.p, q: r.q, cost: r.cost, tax: r.tax, max: r.max, typed: true, own: true }; });
     $('d-disc').value = set.order.discount || ''; $('d-kind').value = set.order.discount_type || 'pounds';
+    if (set.order.charge) { $('d-ch').value = set.order.charge; $('d-chn').value = set.order.charge_name; }
   }
   if (!set.draft && !set.order && customer() && set.uses[customer()]) cur.set(set.uses[customer()]);
   note(); draw(); ready = true; if (innerWidth > 800) $('s-q').focus();

@@ -53,6 +53,8 @@ final class RaDedicatedStorefront
     private static function previewAllows(Request $request): bool
     {
         if (in_array($request->getMethod(), ['GET', 'HEAD', 'OPTIONS'], true)) return true;
+        // The trade website is tried out on the test address, sign-ups and orders included; its POS sends nothing to anyone.
+        if (\App\Services\TradeSite\TradeSite::serves($request->path())) return true;
         if (ltrim($request->getPathInfo(), '/') !== 'shop-request.php') return false;
         $body = json_decode((string) $request->getContent(), true);
         return is_array($body) && ($body['action'] ?? null) === 'status';
@@ -130,6 +132,7 @@ final class RaDedicatedStorefront
         if ($request->is('robots.txt', 'sitemap.xml', 'repairs', 'repairs/*', 'branches', 'branches/*', 'shop/*')) {
             return true;
         }
+        if ($request->is('trade', 'trade/*') && !$request->is('trade/workshop/apply')) return true; // 404 unless this address has a trade website
         return preg_match('~^(?:(repair|buy|sell|accessories)(?:/index\.html)?|[a-f0-9]{32}\.txt)$~D', $request->path()) === 1;
     }
 
@@ -165,7 +168,8 @@ final class RaDedicatedStorefront
             if (self::testAddress()) $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
             // The customer app reads its own session token. Leave the staff browser's XSRF cookie alone.
             $response->headers->removeCookie('XSRF-TOKEN','/',null);
-            $response->headers->set('Cache-Control', 'private, no-store');
+            // Our own scripts, styles and pictures carry a version in their address, so a browser may keep them.
+            if (!$request->is('trade/assets/*') || $response->getStatusCode() !== 200) $response->headers->set('Cache-Control', 'private, no-store');
             return $response;
         } finally {
             StorefrontTenant::reset();

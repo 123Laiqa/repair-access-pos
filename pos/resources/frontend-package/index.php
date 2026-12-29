@@ -33,6 +33,8 @@ if (!is_array($cfg) || empty($cfg['host']) || empty($cfg['origin']) || empty($cf
 }
 
 $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+// A trade website sits in a real folder, so the web server adds a slash to its address. The POS knows it without one.
+$uri = (string) preg_replace('~^/trade/(?=\?|$)~D', '/trade', $uri);
 if ($uri === '' || $uri[0] !== '/') {
     $uri = '/'.$uri;
 }
