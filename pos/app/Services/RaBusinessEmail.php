@@ -145,6 +145,7 @@ final class RaBusinessEmail
 
     public function connect($owner, array $in): int
     {
+        \App\Support\TestCopy::stop($owner->ra_shop_id, 'email');
         abort_unless(self::isOwner($owner), 403);
         $d = self::server($in);
         $password = (string) ($in['password'] ?? '');
@@ -344,6 +345,7 @@ final class RaBusinessEmail
      */
     public function send($u, int $id, array $d, array $files = []): object
     {
+        \App\Support\TestCopy::stop($u->ra_shop_id, 'to');
         $mb = $this->access($u, $id, true);
         $mode = in_array($d['mode'] ?? 'new', ['new', 'reply', 'replyall', 'forward'], true) ? ($d['mode'] ?? 'new') : 'new';
         $to = self::recipients($d['to'] ?? '', 'to');
@@ -495,6 +497,7 @@ final class RaBusinessEmail
     /** Send a prepared message through a mailbox (used by the newsletter); the From address is set here. */
     public function sendPrepared(object $mb, Email $email): void
     {
+        \App\Support\TestCopy::stop($mb->ra_shop_id, 'to');
         $email->from(new Address($mb->email, (string) $mb->display_name));
         $this->connector->send($this->cfg($mb), $email);
     }

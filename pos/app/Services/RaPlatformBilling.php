@@ -117,6 +117,7 @@ final class RaPlatformBilling
 
     public function client(): object
     {
+        if (\App\Support\TestCopy::here()) \App\Support\TestCopy::stop(auth()->user()->ra_shop_id, 'stripe');
         if (RaPlatformStore::$stripeFactory) return (RaPlatformStore::$stripeFactory)();
         $secret = $this->secret();
         if (!$secret) throw ValidationException::withMessages(['stripe' => 'Add the platform Stripe secret key first.']);

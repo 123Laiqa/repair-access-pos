@@ -50,6 +50,7 @@ class SendRaRepairStatusEmail extends Command {
    $pref=DB::table('ra_repair_email_preferences')->where('ra_repair_id',$row->ra_repair_id)
      ->where('ra_shop_id',$row->ra_shop_id)->where('ra_branch_id',$row->ra_branch_id)
      ->where('enabled',1)->where('recipient_email',$row->recipient_email)->exists();
+   if(\App\Support\TestCopy::is($row->ra_shop_id)){DB::table('ra_repair_email_outbox')->where('id',$id)->update(['status'=>'cancelled','last_error'=>\App\Support\TestCopy::NO,'updated_at'=>now()]);continue;}
    $booking=($row->booking_customer_id ?? null) !== null;
    $customerId=(int) DB::table('ra_repairs')->where('id',$row->ra_repair_id)->where('ra_shop_id',$row->ra_shop_id)->value('ra_customer_id');
    if(!\App\Services\RaCustomerNotifyPrefs::allows((int) $row->ra_shop_id, $customerId ?: null, 'email')){DB::table('ra_repair_email_outbox')->where('id',$id)->update(['status'=>'cancelled','last_error'=>'Customer turned off email repair updates.','updated_at'=>now()]);continue;}

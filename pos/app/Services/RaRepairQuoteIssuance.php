@@ -91,7 +91,7 @@ final class RaRepairQuoteIssuance
                 && (!$quote->valid_until || $quote->valid_until >= now('Europe/London')->toDateString())
                 && DB::table('ra_shops')->where('id',$shop)->where('status','approved')->exists()
                 && RaBranch::availableTo($owner)->whereKey($repair->ra_branch_id)->exists()
-                && self::enabled($shop, true);
+                && self::enabled($shop, true) && !\App\Support\TestCopy::is($shop);
             if ($current) {
                 $fresh = RaRepairQuoteMail::snapshot(compact('shop','repair','customer','quote'), true);
                 $current = $fresh['to'] === $entry->recipient_email

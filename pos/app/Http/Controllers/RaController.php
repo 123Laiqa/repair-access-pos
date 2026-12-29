@@ -274,6 +274,7 @@ class RaController extends Controller
     {
         $this->member($request);
         if (\App\Services\AgentChat\RaAgentChat::startsHere($request->user())) return redirect()->route('ra.agent');
+        if (\App\Support\TestCopy::here() && \App\Services\Phones\PhoneTrade::for($request->user())) return redirect()->route('ra.phones.home');
         $shop = $this->shop($request);
         $branchCount = $shop->branches()->where('is_active', true)->count();
         $staffCount = $shop->staff()->where('ra_status', 'active')->count();

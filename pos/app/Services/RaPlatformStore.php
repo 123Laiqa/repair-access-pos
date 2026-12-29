@@ -17,6 +17,7 @@ final class RaPlatformStore
 
     private function stripe(): object
     {
+        if (\App\Support\TestCopy::here()) \App\Support\TestCopy::stop(auth()->user()->ra_shop_id, 'stripe');
         if (self::$stripeFactory) return (self::$stripeFactory)();
         $secret = app(RaPlatformBilling::class)->secret();
         if (!$secret) throw ValidationException::withMessages(['store' => 'Online payments for the store are not set up yet. Please contact Repair Access.']);

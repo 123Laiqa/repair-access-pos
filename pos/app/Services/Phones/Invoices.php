@@ -98,6 +98,7 @@ final class Invoices
     /** Sends the invoice by email. The same press never sends twice. */
     public static function email(object $user, int $shop, int $sale, string $to, string $words, string $files, string $key): string
     {
+        \App\Support\TestCopy::stop($shop, 'phones');
         [$d] = self::sale($shop, $sale);
         $row = ['ra_shop_id' => $shop, 'ra_sale_id' => $sale, 'how' => 'email', 'sent_to' => $to, 'files' => $files, 'status' => 'sending', 'request_key' => $key, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()];
         if (!DB::table('ra_sale_sends')->insertOrIgnore($row)) return (string) DB::table('ra_sale_sends')->where('ra_shop_id', $shop)->where('request_key', $key)->value('status');
@@ -128,6 +129,7 @@ final class Invoices
     /** The words and link to paste in the customer's WhatsApp group. WhatsApp has no way to fill in a group message, so the person pastes it. */
     public static function group(object $user, int $shop, int $sale, string $key): array
     {
+        \App\Support\TestCopy::stop($shop, 'phones');
         [$d, , $a] = self::sale($shop, $sale);
         if (!$a || !($a->whatsapp_group ?? '')) PhoneTrade::no('Add the group\'s invite link on this customer\'s account first.', 'group');
         DB::table('ra_sale_sends')->insertOrIgnore(['ra_shop_id' => $shop, 'ra_sale_id' => $sale, 'how' => 'group', 'sent_to' => 'WhatsApp group', 'files' => 'link', 'status' => 'opened', 'request_key' => $key, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
@@ -136,6 +138,7 @@ final class Invoices
 
     public static function whatsapp(object $user, int $shop, int $sale, string $phone, string $key): string
     {
+        \App\Support\TestCopy::stop($shop, 'phones');
         [$d] = self::sale($shop, $sale);
         $n = preg_replace('/\D/', '', $phone);
         if (str_starts_with($n, '00')) $n = substr($n, 2);

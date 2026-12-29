@@ -34,6 +34,7 @@ final class RaBookingCopies
         $text[] = 'Internal copy for shop staff. Open the POS to review this booking.';
         $body = implode("\n", $text);
 
+        if (\App\Support\TestCopy::is($shopId)) return 0;
         $sent = 0;
         foreach ($recipients as $to) {
             $claimed = DB::table('ra_booking_copy_deliveries')->insertOrIgnore([
