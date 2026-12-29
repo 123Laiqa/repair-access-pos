@@ -1,4 +1,4 @@
-/* Staging-only Stripe Elements: provider iframe, no raw card fields, no client secret storage.
+/* Signed PhoneLabs Stripe Elements: provider iframe, no raw card fields, no client secret storage.
    Loaded into the approved native collection runtime only. */
 function raUsesElements(type){
  return type==='buy'?SHOP.repairWays?.retailPayment?.online===true:SHOP.repairWays?.inlineRepair===true;
@@ -33,7 +33,10 @@ action=function(a,v,el){
 };
 async function raInlineElementsMount(p,type,total){
  const retail=type==='buy',expected=retail?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
- if(!p||!/^pk_test_[A-Za-z0-9_]+$/.test(p.publishableKey)||!/^cs_test_[A-Za-z0-9]+$/.test(p.sessionId)||
+ const mode=SHOP.repairWays?.paymentMode;
+ if(!p||!['test','live'].includes(mode)||p.mode!==mode||
+   (mode==='live'&&location.origin!=='https://testweb.phonelabs.co.uk')||
+   !new RegExp('^pk_'+mode+'_[A-Za-z0-9_]+$').test(p.publishableKey)||!new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(p.sessionId)||
    typeof p.clientSecret!=='string'||!p.clientSecret.startsWith(p.sessionId+'_secret_')||!(retail?/^ORD-[A-F0-9]{12}$/:/^REP-[A-F0-9]{12}$/).test(p.ref)||
    !Number.isSafeInteger(p.duePence)||p.duePence!==expected||!raUsesElements(type)||Number(total)!==(retail?expected:raCollectionTotalPence()))
   throw Error('Secure card details could not be opened. Retry with exactly the same details.');
@@ -70,11 +73,11 @@ async function raInlineElementsMount(p,type,total){
   const actions=loaded.actions;
   function valid(session){
    const total=session?.total?.total;
-   const same=String(session?.currency||'').toLowerCase()==='gbp'&&total?.minorUnitsAmount===p.duePence;
+   const same=session?.id===p.sessionId&&session.livemode===(mode==='live')&&session.status?.type==='open'&&String(session?.currency||'').toLowerCase()==='gbp'&&total?.minorUnitsAmount===p.duePence;
    if(!same){amount.textContent='Payment total could not be verified.';button.disabled=true;return false;}
    // Stripe requires us to display the SDK-provided current total for Checkout confirmation.
    amount.textContent='Pay today: '+String(total.amount);
-   button.disabled=confirming||!session.canConfirm;
+   button.disabled=confirming||!retry.hidden||!session.canConfirm;
    return true;
   }
   if(!panel.isConnected||!valid(actions.getSession()))throw Error();
@@ -87,7 +90,7 @@ async function raInlineElementsMount(p,type,total){
   paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});
   paymentElement.mount(payment);
   async function confirm(){
-   if(confirming||!panel.isConnected||!valid(actions.getSession()))return;
+   if(confirming||!retry.hidden||!panel.isConnected||!valid(actions.getSession()))return;
    if(!actions.getSession().canConfirm)return;
    confirming=true;button.disabled=true;status.textContent='Confirming securely with Stripe…';
    try{

@@ -42,16 +42,24 @@ final class RaCollectionOnlinePay
 
     public static function normalEnabled(int $shop): bool
     {
-        return (bool)config('ra_postcode.repair_website_payment_enabled')
-            && $shop === (int) config('ra_postcode.collection_payment_shop')
+        $live=config('ra_stripe.mode')==='live';
+        if ($live) {
+            if ($shop!==3 || !config('ra_stripe.live_enabled') || !config('ra_stripe.website_checkout')
+                || !config('ra_postcode.collection_payment_enabled')
+                || config('ra_postcode.collection_payment_host')!=='testweb.phonelabs.co.uk'
+                || !preg_match('/^acct_[A-Za-z0-9]+$/D',(string)config('ra_postcode.phonelabs_live_elements_account'))
+                || \App\Support\TestCopy::is($shop)) return false;
+        } elseif (config('ra_stripe.mode')!=='test' || !app()->environment(['local','testing','staging'])
+            || !config('ra_postcode.repair_website_payment_enabled')) return false;
+        return $shop === (int) config('ra_postcode.collection_payment_shop')
             && StorefrontTenant::domain() === 'testweb.phonelabs.co.uk'
-            && self::required($shop) && RaLocalPostcodeLookup::enabledFor($shop)
-            && config('ra_stripe.mode') === 'test' && app()->environment(['local','testing','staging']);
+            && self::required($shop) && RaLocalPostcodeLookup::enabledFor($shop);
     }
 
     public function normalAvailable(int $shop): bool
     {
         if (!self::normalEnabled($shop) || !config('ra_stripe.website_checkout')) return false;
+        if (config('ra_stripe.mode')==='live') return app(RaInlineRepairCheckout::class)->canOffer($shop);
         try { return $this->stripe->creationAvailable($shop) && $this->preferredMethods($shop)!==[]; }
         catch (\Throwable) { return false; }
     }
@@ -87,7 +95,8 @@ final class RaCollectionOnlinePay
     {
         $methodOptions=$this->normalOptions($shop)[$method]??null;
         $allowed=$methodOptions && match($choice) {
-            'online'=>$methodOptions['online'] && in_array($preference,$methodOptions['methods'],true),
+            'online'=>$methodOptions['online'] && (in_array($preference,$methodOptions['methods'],true)
+                || ($preference===null && app(RaInlineRepairCheckout::class)->canOffer($shop))),
             'pay_at_store'=>$method==='store' && $methodOptions['payAtStore'] && $preference===null,
             'pay_later'=>$method==='postal' && $methodOptions['payLater'] && $preference===null,
             default=>false,
@@ -170,7 +179,7 @@ final class RaCollectionOnlinePay
                 }
                 return $p;
             },3);
-            if (!$op || empty($op['payment_types']) || ($op['checkout_style']??null)===RaInlineRepairCheckout::STYLE) return null;
+            if (!$op || empty($op['payment_types']) || RaInlineRepairCheckout::pinned($op)) return null;
             $client=$this->stripe->clientForShop($shop,$mode);
             if (!empty($op['session_id'])) {
                 $old=$client->checkout->sessions->retrieve($op['session_id']);
@@ -255,7 +264,14 @@ final class RaCollectionOnlinePay
             (isset($op['session_id']) && $op['session_id']!==$sessionId)) return 'unknown';
         if ($op['status']==='paid') return 'paid';
         if ($op['status']==='expired') return 'expired';
-        try { $s=$this->stripe->clientForShop($shop,$mode)->checkout->sessions->retrieve($sessionId); }
+        try {
+            $client=$this->stripe->clientForShop($shop,$mode);
+            if (isset($op['stripe_account'])) {
+                if ($shop!==3 || $mode!=='live' || $op['host']!=='testweb.phonelabs.co.uk'
+                    || ($op['session_id']??null)!==$sessionId || $client->accounts->retrieve()->id!==$op['stripe_account']) return 'unknown';
+            }
+            $s=$client->checkout->sessions->retrieve($sessionId);
+        }
         catch (\Throwable) { return 'unknown'; }
         $meta=$s->metadata;
         $matches=$s->id===$sessionId && $s->mode==='payment' && $s->livemode===($mode==='live') &&
@@ -263,11 +279,11 @@ final class RaCollectionOnlinePay
             $s->client_reference_id===($retail?'storefront-':($collection?'collection-':'repair-')).$row->id && ($meta->ra_shop_id??null)===(string)$shop &&
             ($meta->ra_storefront_request_id??null)===(string)$row->id && ($meta->ra_reference??null)===$ref &&
             ($meta->{'ra_'.$paymentKey}??null)==='1' && ($meta->choice??null)===$op['choice'];
-        if (!$matches) return 'unknown';
+        if (!$matches || (isset($op['stripe_account']) && ($meta->ra_account??null)!==$op['stripe_account'])) return 'unknown';
         $paid=$s->status==='complete' && $s->payment_status==='paid';
         $expired=$s->status==='expired' && $s->payment_status==='unpaid';
         if (!$paid && !$expired) return 'pending';
-        $intent=is_string($s->payment_intent)?$s->payment_intent:($s->payment_intent->id??null);
+        $intent=is_string($s->payment_intent??null)?$s->payment_intent:($s->payment_intent->id??null);
         if ($paid && (!is_string($intent)||!str_starts_with($intent,'pi_'))) return 'unknown';
         $changed=DB::transaction(function()use($shop,$ref,$sessionId,$paid,$intent,$paymentKey,$collection){
             $r=$this->row($shop,$ref,true);

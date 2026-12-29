@@ -24,6 +24,8 @@ class RaNormalRepairPaymentTest extends TestCase
     private array $shops = [];
     private array $created=[];
     private bool $rejectExplicit=false;
+    private string $account='acct_merchant3';
+    private string $failure='';
     private ?\Stripe\Checkout\Session $retrieved=null;
     private const HOST='testweb.phonelabs.co.uk';
 
@@ -37,6 +39,8 @@ class RaNormalRepairPaymentTest extends TestCase
             'postcode_location' => ['latitude' => 53.8458, 'longitude' => -2.24332, 'source' => 'ONSPD_NOV_2026_GB', 'approximate' => true]])]);
         config(['ra_website_home.enabled' => true, 'ra_website_home.repair_modes_enabled' => true]);
         $this->travelTo(now('Europe/London')->next('Monday')->setTime(8, 0)->utc());
+        // Fixture IDs match the isolated production allowlist. No provider connection is made.
+        foreach ([1,2] as $id) RaShop::create(['name'=>'Reserved'.$id,'slug'=>'reserved'.$id,'contact_email'=>'reserved'.$id.'@example.test','status'=>'approved']);
         foreach (['pilot', 'other'] as $name) {
             $shop = RaShop::create(['name' => ucfirst($name), 'slug' => $name, 'contact_email' => "$name@example.test", 'status' => 'approved']);
             $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main', 'is_active' => true]);
@@ -69,6 +73,19 @@ class RaNormalRepairPaymentTest extends TestCase
         $sessions=\Mockery::mock();
         $sessions->shouldReceive('create')->andReturnUsing(function(array $params,array $opts){
             $this->created[]=[$params,$opts];
+            if (config('ra_stripe.mode')==='live') {
+                $inline=isset($params['ui_mode']);
+                if ($inline && $this->failure==='timeout') throw new \RuntimeException('Synthetic provider timeout');
+                if ($inline && $this->failure==='rejected') throw \Stripe\Exception\InvalidRequestException::factory(
+                    'Synthetic unsupported parameter',400,null,null,['Request-Id'=>'req_fixture'],'parameter_unknown','allowed_payment_method_types');
+                return $this->retrieved=\Stripe\Checkout\Session::constructFrom([
+                    'id'=>'cs_live_fixture','object'=>'checkout.session','ui_mode'=>$inline?'elements':'hosted_page','status'=>'open',
+                    'client_secret'=>$inline?'cs_live_fixture_secret_fixture':null,'payment_status'=>'unpaid','currency'=>'gbp','livemode'=>true,
+                    'url'=>$inline?null:'https://checkout.stripe.com/c/pay/cs_live_fixture',
+                    'mode'=>'payment','amount_total'=>$params['line_items'][0]['price_data']['unit_amount'],
+                    'client_reference_id'=>$params['client_reference_id'],'metadata'=>$params['metadata'],
+                ]);
+            }
             if (($params['ui_mode']??'')==='elements') {
                 return $this->retrieved=\Stripe\Checkout\Session::constructFrom([
                     'id'=>'cs_test_inline1','object'=>'checkout.session','ui_mode'=>'elements','status'=>'open',
@@ -82,6 +99,9 @@ class RaNormalRepairPaymentTest extends TestCase
         });
         $sessions->shouldReceive('retrieve')->andReturnUsing(fn()=>$this->retrieved);
         $client=\Mockery::mock(\Stripe\StripeClient::class);$client->checkout=(object)['sessions'=>$sessions];
+        $accounts=\Mockery::mock();
+        $accounts->shouldReceive('retrieve')->andReturnUsing(fn()=>(object)['id'=>$this->account]);
+        $client->accounts=$accounts;
         $this->partialMock(\App\Services\RaStripePaymentService::class,fn($m)=>$m->shouldReceive('clientForShop')->andReturn($client));
         $this->bind('pilot');
     }
@@ -284,7 +304,7 @@ class RaNormalRepairPaymentTest extends TestCase
         else $input+=['fulfilment'=>['mode'=>['collect'=>'collect_return','postal'=>'postal','home'=>'at_home'][$method]]+($method==='postal'?['serviceKey'=>'standard']:[]),
             'address'=>['house'=>'4','street'=>'Sample Street','town'=>'Sampleton','postcode'=>'BB11 1AA']];
         if ($method==='collect') $input+=['visit'=>$date,'collection_window'=>'morning','collection_payment'=>$choice];
-        else $input+=['repair_payment'=>'online','repair_payment_method'=>'card'];
+        else $input+=['repair_payment'=>'online'];
         StorefrontTenant::reset();\App\Support\RaFrontendSites::forgetInstalled();
         $res=$this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
         $this->assertSame(200,$res->status(),(string)$res->json("error"));
@@ -342,5 +362,99 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
         $this->assertSame(['customer@example.test','admin@example.test'],(array)$sent);
         $this->assertSame(18,(int)StorefrontRequests::stock($product,$shop,$branch)->value('quantity'));
+    }
+
+    private function liveFixture(): array
+    {
+        $this->assertSame(3,$this->shops['pilot'][0]);
+        config(['ra_stripe.mode'=>'live','ra_stripe.live_enabled'=>true,'ra_postcode.phonelabs_live_elements_account'=>'acct_merchant3']);
+        DB::table('ra_stripe_settings')->where('ra_shop_id',3)->update(['mode'=>'live','publishable_key'=>'pk_live_fixture',
+            'secret_key_encrypted'=>\Illuminate\Support\Facades\Crypt::encryptString('sk_live_fixture')]);
+        DB::table('ra_payment_method_settings')->where('ra_shop_id',3)->update(['mode'=>'live']);
+        return ['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Fixture Only','email'=>'fixture@example.test','phone'=>'07700900012',
+            'method'=>'collect','visit'=>now('Europe/London')->addDay()->format('Y-m-d'),'collection_window'=>'morning','collection_payment'=>'deposit',
+            'model'=>'repair-'.$this->shops['pilot'][2],'service'=>'Screen','total'=>9000,'inline_elements'=>true,'terms'=>true,
+            'fulfilment'=>['mode'=>'collect_return'],'address'=>['house'=>'4','street'=>'Sample Street','town'=>'Sampleton','postcode'=>'BB11 1AA']];
+    }
+
+    private function signedPost(array $input)
+    {
+        StorefrontTenant::reset();\App\Support\RaFrontendSites::forgetInstalled();$this->flushHeaders();
+        return $this->withHeaders($this->signed('POST','/shop-request.php'))->postJson('https://pos-origin.phonelabsburnley.co.uk/shop-request.php',$input);
+    }
+
+    public function test_live_signed_account_pin_and_unpaid_reconciliation(): void
+    {
+        $input=$this->liveFixture();
+        $this->assertTrue($this->service()::normalEnabled(3));
+        $this->assertFalse($this->service()::normalEnabled(4));
+        config(['ra_postcode.phonelabs_live_elements_account'=>'']);
+        $this->assertFalse($this->service()::normalEnabled(3));
+        config(['ra_postcode.phonelabs_live_elements_account'=>'acct_merchant3']);
+        $r=$this->signedPost($input)->assertOk()->assertJsonPath('payElements.mode','live')->assertJsonPath('payElements.duePence',900)
+            ->assertJsonPath('status','awaiting_payment')->assertJsonMissingPath('payUrl');
+        $this->assertStringNotContainsString('sk_live_', $r->getContent());
+        $ref=$r->json('ref');
+        $this->assertStringNotContainsString('_secret_fixture',$this->saved($ref)->details);
+        $this->assertSame('pending',$this->service()->confirm(3,'cs_live_fixture',$ref));
+        $this->assertSame('unknown',$this->service()->confirm(3,'cs_test_fixture',$ref));
+        $this->assertSame('awaiting_payment',$this->publicRequest($ref)->status);
+        config(['ra_postcode.phonelabs_live_elements_account'=>'']);
+        $this->account='acct_wrong';
+        $this->assertSame(1,$this->service()->reconcileExpired()['unknown']);
+        $this->account='acct_merchant3';
+        $this->retrieved->status='expired';
+        $this->assertSame(1,$this->service()->reconcileExpired()['expired']);
+        $this->assertSame('cancelled',$this->publicRequest($ref)->status);
+        Mail::assertNothingSent();
+    }
+
+    public function test_account_mismatch_cannot_create_a_session(): void
+    {
+        $input=$this->liveFixture();
+        $this->account='acct_wrong';
+        $this->signedPost($input)->assertStatus(503);
+        $this->assertCount(0,$this->created);Mail::assertNothingSent();
+    }
+
+    public function test_only_definitive_rejection_allows_hosted_full_fallback(): void
+    {
+        $input=$this->liveFixture();$input['collection_payment']='full';
+        $this->failure='rejected';
+        $r=$this->signedPost($input)->assertOk()->assertJsonMissingPath('payElements')
+            ->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixture');
+        $this->assertCount(2,$this->created);
+        $this->assertSame(9000,$this->created[1][0]['line_items'][0]['price_data']['unit_amount']);
+        $this->assertArrayNotHasKey('return_url',$this->created[1][0]);
+        $this->assertArrayNotHasKey('payment_method_types',$this->created[1][0]);
+        $this->assertSame('pending',$this->service()->confirm(3,'cs_live_fixture',$r->json('ref')));
+        Mail::assertNothingSent();
+    }
+
+    public function test_timeout_cannot_downgrade_to_hosted(): void
+    {
+        $input=$this->liveFixture();
+        $this->failure='timeout';
+        $this->signedPost($input)->assertStatus(503)->assertJsonMissingPath('payUrl');
+        $this->assertCount(1,$this->created);
+        $this->assertSame('elements',$this->created[0][0]['ui_mode']);
+        $this->assertSame('awaiting_payment',StorefrontRequests::table()->first()->status);
+        Mail::assertNothingSent();
+    }
+
+    public function test_live_full_elements_uses_signed_host_and_exact_amount(): void
+    {
+        $input=$this->liveFixture();$input['collection_payment']='full';
+        $res=$this->signedPost($input)->assertOk()->assertJsonPath('payElements.duePence',9000)->assertJsonPath('payElements.mode','live');
+        [$params,$opts]=$this->created[0];
+        $this->assertSame('acct_merchant3',$params['metadata']['ra_account']);
+        $this->assertSame('gbp',$params['line_items'][0]['price_data']['currency']);
+        $this->assertSame('https://testweb.phonelabs.co.uk/shop-paid.php?ref='.$res->json('ref').'&session_id={CHECKOUT_SESSION_ID}',$params['return_url']);
+        $this->assertSame(['card','klarna'],$params['allowed_payment_method_types']);
+        $this->assertArrayNotHasKey('payment_method_configuration',$params);
+        $this->assertArrayNotHasKey('success_url',$params);
+        $this->assertStringContainsString('-live-3-',$opts['idempotency_key']);
+        $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
+        Mail::assertNothingSent();
     }
 }

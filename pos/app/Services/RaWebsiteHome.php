@@ -276,6 +276,7 @@ final class RaWebsiteHome
         $out = ['store' => $base('in_store')];
         $paymentOptions=app(RaCollectionOnlinePay::class)->normalOptions($shop);
         if ($paymentOptions!==null) {
+            $out['paymentMode']=config('ra_stripe.mode');
             $out['paymentOptions']=$paymentOptions;
             $out['retailPayment']=app(RaCollectionOnlinePay::class)->retailOptions($shop);
             $out['inlineRepair']=app(RaInlineRepairCheckout::class)->canOffer($shop);

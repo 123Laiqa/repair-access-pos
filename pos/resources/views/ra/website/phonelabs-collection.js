@@ -323,7 +323,7 @@ flowSummary=function(){
 };
 action=function(a,v,el){
  if(S.flow==='repair'&&S.step===7){
-  if(a==='ra-online'&&raNormalPaymentContract()?.online){S.repairPaymentChoice='online';S.repairPaymentMethod='card';S.terms=false;return rerender()}
+  if(a==='ra-online'&&raNormalPaymentContract()?.online){S.repairPaymentChoice='online';S.repairPaymentMethod='';S.terms=false;return rerender()}
   if(a==='ra-repair-payment-method'){
    const methods=raCurrentRepairPaymentMethods();if(!methods?.includes(v)||(!raCollectionActive()&&(!raNormalPaymentContract()?.online||raCollectionTotalPence()<30)))return;
    if(raCollectionActive()&&!raCollectionOnlineAvailable())return;

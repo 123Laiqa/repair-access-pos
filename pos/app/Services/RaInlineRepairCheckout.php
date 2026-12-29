@@ -2,51 +2,47 @@
 
 namespace App\Services;
 
-use App\Support\RaDedicatedStorefront;
-use App\Support\RaStaffPortalOrigin;
 use App\Support\StorefrontTenant;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Test-mode Elements pilot only. Existing hosted and inline styles are immutable once
- * selected, including a provider timeout. Never sends or receives raw payment details.
+ * Signed PhoneLabs checkout. A timeout never switches payment style or idempotency key.
  * Settlement uses RaCollectionOnlinePay::confirm via signed return or scheduled reconciliation.
  */
 final class RaInlineRepairCheckout
 {
     public const STYLE = 'elements-endive';
+    private const FALLBACK = 'elements-rejected-hosted';
+
+    public static function pinned(array $p): bool
+    {
+        return in_array($p['checkout_style']??null,[self::STYLE,self::FALLBACK],true);
+    }
+
     public const API = '2026-12-16.endive';
     public const SDK = 'https://js.stripe.com/endive/stripe.js';
 
     public function __construct(private RaStripePaymentService $stripe, private RaPaymentMethods $methods) {}
 
-    /** Exact per-shop host opt-in, separate from hosted-payment rollout. No live mode or unbound origin. */
+    /** The live account pin and sandbox switches are mutually exclusive. */
     public function canOffer(int $shop,string $workflow='repair'): bool
     {
-        $host=(string) StorefrontTenant::domain();
-        $site=RaStaffPortalOrigin::site();
-        if (!config('ra_postcode.inline_elements_enabled', false)
-            || config('ra_stripe.mode')!=='test' || !app()->environment(['testing','local','staging'])
-            || !StorefrontTenant::bound() || StorefrontTenant::shop()!==$shop
-            || !preg_match('/^testweb\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/D',$host)
-            || !in_array($host.'='.$shop,array_map('trim',explode(',',(string) config('ra_postcode.inline_elements_pairs',''))),true)
-            || !$site || (string)$site->host!==$host || (int)$site->ra_shop_id!==$shop
-            || !request()->isSecure() || request()->getHost()!==$host
-            || request()->attributes->get(RaDedicatedStorefront::ORIGIN)!==true
-            || request()->attributes->get(RaDedicatedStorefront::CUSTOMER)!==true
-            || !RaCollectionOnlinePay::normalEnabled($shop) || !config('ra_stripe.website_checkout')) return false;
+        if (!RaCollectionOnlinePay::normalEnabled($shop) || !config('ra_stripe.website_checkout')) return false;
+        if (config('ra_stripe.mode')==='test' && (!config('ra_postcode.inline_elements_enabled')
+            || !in_array(StorefrontTenant::domain().'='.$shop,array_map('trim',explode(',',(string)config('ra_postcode.inline_elements_pairs'))),true))) return false;
         try {
             return $this->merchant($shop)!==null && $this->stripe->creationAvailable($shop)
                 && in_array('card',$this->methods->eligible($shop,$workflow),true);
         } catch (\Throwable) { return false; }
     }
 
-    /** Publishable key must be from this merchant's own test-mode row. Persist only account fingerprint. */
+    /** Publishable key must be from this merchant's own enabled row for this mode. Persist only account fingerprint. */
     private function merchant(int $shop): ?array
     {
-        $r=DB::table('ra_stripe_settings')->where('ra_shop_id',$shop)->where('mode','test')->where('enabled',true)
+        $mode=config('ra_stripe.mode');
+        $r=DB::table('ra_stripe_settings')->where('ra_shop_id',$shop)->where('mode',$mode)->where('enabled',true)
             ->first(['publishable_key','secret_key_encrypted']);
-        if (!$r || !$r->secret_key_encrypted || $this->stripe->apiKeyMode((string)$r->publishable_key,'pk')!=='test') return null;
+        if (!$r || !$r->secret_key_encrypted || $this->stripe->apiKeyMode((string)$r->publishable_key,'pk')!==$mode) return null;
         return ['pk'=>(string)$r->publishable_key,'fingerprint'=>hash_hmac('sha256',(string)$r->publishable_key."\0".(string)$r->secret_key_encrypted,(string)config('app.key'))];
     }
 
@@ -56,12 +52,12 @@ final class RaInlineRepairCheckout
         return $lock ? $q->lockForUpdate()->first() : $q->first();
     }
 
-    /** Only eligible wallet settings verified for precisely this merchant, test mode, signed public domain. */
-    public static function activeWallets(iterable $domains,string $host,array $eligible): array
+    /** Only eligible wallet settings verified for precisely this merchant, session mode, signed public domain. */
+    public static function activeWallets(iterable $domains,string $host,array $eligible,bool $live=false): array
     {
         $wallets=['applePay'=>false,'googlePay'=>false];
         foreach ($domains as $d) {
-            if (($d->domain_name??'')!==$host || ($d->enabled??false)!==true || ($d->livemode??null)!==false) continue;
+            if (($d->domain_name??'')!==$host || ($d->enabled??false)!==true || ($d->livemode??null)!==$live) continue;
             $wallets['applePay']=in_array('apple_pay',$eligible,true)&&($d->apple_pay->status??null)==='active';
             $wallets['googlePay']=in_array('google_pay',$eligible,true)&&($d->google_pay->status??null)==='active';
         }
@@ -76,6 +72,7 @@ final class RaInlineRepairCheckout
         $key=self::key($row,$p);
         $meta=['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$ref,
             'ra_'.$key=>'1','choice'=>$p['choice']];
+        if (isset($p['stripe_account'])) $meta['ra_account']=$p['stripe_account'];
         $back='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($ref).'&session_id={CHECKOUT_SESSION_ID}';
         return ['mode'=>'payment','ui_mode'=>'elements','allowed_payment_method_types'=>$p['payment_types'],
             'adaptive_pricing'=>['enabled'=>false],'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>'gbp','unit_amount'=>(int)$p['amount_pence'],
@@ -96,22 +93,69 @@ final class RaInlineRepairCheckout
         };
     }
 
+    private static function verifiedOpen(object $s,object $row,array $p): bool
+    {
+        $mode=$p['mode']??'test';
+        $meta=$s->metadata??null;
+        return in_array($mode,['test','live'],true)
+            && is_string($s->id??null) && preg_match('/^cs_'.$mode.'_[A-Za-z0-9]+$/D',$s->id)
+            && (!isset($p['session_id']) || $s->id===$p['session_id'])
+            && ($s->status??null)==='open' && ($s->payment_status??null)==='unpaid'
+            && ($s->livemode??null)===($mode==='live') && ($s->mode??null)==='payment' && ($s->currency??null)==='gbp'
+            && ($s->amount_total??null)===(int)$p['amount_pence']
+            && ($s->client_reference_id??null)===self::prefix($row,$p).$row->id
+            && ($meta->ra_shop_id??null)===(string)$row->ra_shop_id
+            && ($meta->ra_storefront_request_id??null)===(string)$row->id
+            && ($meta->ra_reference??null)===$row->reference && ($meta->{'ra_'.self::key($row,$p)}??null)==='1'
+            && ($meta->choice??null)===$p['choice']
+            && ($mode!=='live' || ((int)$row->ra_shop_id===3 && $p['host']==='testweb.phonelabs.co.uk'
+                && !empty($p['stripe_account']) && ($meta->ra_account??null)===$p['stripe_account']));
+    }
+
     public static function browserEnvelope(object $s,object $row,array $p,string $pk): ?array
     {
-        $meta=$s->metadata??null;
-        if (!is_string($s->id??null)||!preg_match('/^cs_test_[A-Za-z0-9]+$/D',$s->id)
-            || !is_string($s->client_secret??null)||!str_starts_with($s->client_secret,$s->id.'_secret_')
-            || ($s->ui_mode??null)!=='elements'||($s->status??null)!=='open'||($s->payment_status??null)!=='unpaid'
-            || ($s->livemode??null)!==false || ($s->mode??null)!=='payment'||($s->currency??null)!=='gbp'
-            || (int)($s->amount_total??-1)!==(int)$p['amount_pence']
-            || ($s->client_reference_id??null)!==self::prefix($row,$p).$row->id
-            || ($meta->ra_shop_id??null)!==(string)$row->ra_shop_id
-            || ($meta->ra_storefront_request_id??null)!==(string)$row->id
-            || ($meta->ra_reference??null)!==$row->reference || ($meta->{'ra_'.self::key($row,$p)}??null)!=='1'
-            || ($meta->choice??null)!==$p['choice']
-            || !preg_match('/^pk_test_[A-Za-z0-9_]+$/D',$pk)) return null;
-        return ['publishableKey'=>$pk,'clientSecret'=>$s->client_secret,'sessionId'=>$s->id,
+        $mode=$p['mode']??'test';
+        if (!self::verifiedOpen($s,$row,$p) || ($s->ui_mode??null)!=='elements'
+            || !is_string($s->client_secret??null) || !str_starts_with($s->client_secret,$s->id.'_secret_')
+            || !preg_match('/^pk_'.$mode.'_[A-Za-z0-9_]+$/D',$pk)) return null;
+        return ['mode'=>$mode,'publishableKey'=>$pk,'clientSecret'=>$s->client_secret,'sessionId'=>$s->id,
             'ref'=>$row->reference,'duePence'=>(int)$p['amount_pence'],'wallets'=>$p['wallets']];
+    }
+
+    /** Only an authenticated first-attempt parameter rejection can move this hold to hosted checkout. */
+    private function fallback(object $row,string $key,array $p,\Stripe\Exception\InvalidRequestException $e): ?array
+    {
+        if ($e->getHttpStatus()!==400 || !$e->getRequestId()
+            || !in_array($e->getStripeCode(),['parameter_unknown','parameter_invalid_enum'],true)
+            || !in_array($e->getStripeParam(),['ui_mode','allowed_payment_method_types','adaptive_pricing','return_url'],true)) return null;
+        return DB::transaction(function()use($row,$key,$p){
+            $r=$this->row((int)$row->ra_shop_id,$row->reference,true);
+            if (!$r || $r->status!=='awaiting_payment') return null;
+            $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR);
+            $op=$d[$key];
+            if (($op['checkout_style']??null)!==self::STYLE || !empty($op['session_id'])
+                || ($op['create_count']??0)!==1 || $op['guest_fingerprint']!==$p['guest_fingerprint']
+                || $op['merchant_fingerprint']!==$p['merchant_fingerprint']) return null;
+            $op['checkout_style']=self::FALLBACK;
+            $op['payment_config']=app(RaWebsiteWallets::class)->configFor((int)$row->ra_shop_id);
+            $d[$key]=$op;
+            StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR)]);
+            return $op;
+        },3);
+    }
+
+    private function create(object $client,object $row,array $p,string $key): object
+    {
+        $params=self::parameters($row,$p,$row->reference);
+        $id='ra-'.$key.'-'.$p['mode'].'-'.$row->ra_shop_id.'-'.$row->id;
+        if ($p['checkout_style']===self::FALLBACK) {
+            $params['success_url']=$params['return_url'];
+            $params['cancel_url']='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($row->reference).'&cancelled=1';
+            unset($params['ui_mode'],$params['return_url'],$params['allowed_payment_method_types'],$params['adaptive_pricing']);
+            if (!empty($p['payment_config'])) $params['payment_method_configuration']=$p['payment_config'];
+            return $client->checkout->sessions->create($params,['idempotency_key'=>$id.'-hosted-after-rejection']);
+        }
+        return $client->checkout->sessions->create($params,['stripe_version'=>self::API,'idempotency_key'=>$id.'-elements-endive']);
     }
 
     /** Return status hosted only BEFORE choosing an inline style or when already on original hosted style.
@@ -126,17 +170,25 @@ final class RaInlineRepairCheckout
             $workflow=$row->kind;
             $key=RaCollectionOnlinePay::paymentKey($row);
             $p=json_decode($row->details,true,512,JSON_THROW_ON_ERROR)[$key];
-            if (isset($p['expires_at']) && ($p['checkout_style']??null)!==self::STYLE) return $hosted;
-            $pinned=($p['checkout_style']??null)===self::STYLE;
+            $pinned=self::pinned($p);
+            if (isset($p['expires_at']) && !$pinned) return $hosted;
+            $mode=config('ra_stripe.mode');
+            if (!$preferred && $mode==='live' && RaCollectionOnlinePay::normalEnabled($shop)) return $blocked;
             if ($preferred && !$this->canOffer($shop,$workflow)) return $blocked;
-            if (!$preferred || !request()->hasSession()
-                || ($key==='collection_payment' && !app(RaCollectionOnlinePay::class)->available($shop))) return $pinned?$blocked:$hosted;
-            if (($p['host']??'')!==StorefrontTenant::domain() || ($p['mode']??'')!=='test' || ($p['status']??'')!=='awaiting_payment'
+            if (!$preferred) return $pinned?$blocked:$hosted;
+            if (!request()->hasSession() || ($key==='collection_payment' && !app(RaCollectionOnlinePay::class)->available($shop))) return $blocked;
+            if (($p['host']??'')!==StorefrontTenant::domain() || ($p['mode']??'')!==$mode || ($p['status']??'')!=='awaiting_payment'
                 || (int)$p['amount_pence']!==RaCollectionOnlinePay::amount((int)$row->total_pence,$p['choice']) || $p['amount_pence']<30) return $blocked;
             $merchant=$this->merchant($shop);
             if (!$merchant) return $blocked;
             $sessionHash=hash_hmac('sha256',request()->session()->getId(),(string)config('app.key'));
-            $client=$this->stripe->clientForShop($shop,'test');
+            $client=$this->stripe->clientForShop($shop,$mode);
+            $account=null;
+            if ($mode==='live') {
+                $account=$client->accounts->retrieve()->id??null;
+                if (!$account || $account!==config('ra_postcode.phonelabs_live_elements_account')
+                    || ($pinned && ($p['stripe_account']??null)!==$account)) return $blocked;
+            }
             $eligible=$this->methods->eligible($shop,$workflow);
             $types=array_values(array_intersect(['card','klarna'],$eligible));
             if (!in_array('card',$types,true)) return $blocked;
@@ -145,27 +197,33 @@ final class RaInlineRepairCheckout
             if (!$pinned && array_intersect(['apple_pay','google_pay'],$eligible)) {
                 try {
                     $domains=$client->paymentMethodDomains->all(['domain_name'=>$p['host'],'enabled'=>true,'limit'=>10],['stripe_version'=>self::API]);
-                    $wallets=self::activeWallets($domains->data??[],$p['host'],$eligible);
+                    $wallets=self::activeWallets($domains->data??[],$p['host'],$eligible,$mode==='live');
                 } catch (\Throwable) { /* card/Klarna remain available */ }
             }
-            $p=DB::transaction(function()use($shop,$ref,$key,$merchant,$sessionHash,$types,$wallets){
+            $p=DB::transaction(function()use($shop,$ref,$key,$merchant,$sessionHash,$types,$wallets,$account){
                 $r=$this->row($shop,$ref,true);
                 if (!$r || $r->status!=='awaiting_payment') return null;
                 $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR); $p=$d[$key];
                 if (!isset($p['expires_at'])) {
                     $p['checkout_style']=self::STYLE;
+                    if ($account) $p['stripe_account']=$account;
+                    $p['create_count']=0;
                     $p['expires_at']=now()->addMinutes(45)->timestamp;
                     $p['payment_types']=$types;
                     $p['wallets']=$wallets;
                     $p['merchant_fingerprint']=$merchant['fingerprint'];
                     $p['guest_fingerprint']=$sessionHash;
+                }
+                if (($p['checkout_style']??null)===self::STYLE && empty($p['session_id']) && isset($p['create_count'])
+                    && $p['guest_fingerprint']===$sessionHash && $p['merchant_fingerprint']===$merchant['fingerprint']) {
+                    $p['create_count']++;
                     $d[$key]=$p;
                     StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR)]);
                 }
                 return $p;
             },3);
             if (!$p) return $blocked;
-            if (($p['checkout_style']??null)!==self::STYLE) return $hosted;
+            if (!self::pinned($p)) return $hosted;
             if (!hash_equals((string)($p['merchant_fingerprint']??''),$merchant['fingerprint'])
                 || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)
                 || ($p['host']??'')!==StorefrontTenant::domain()) return $blocked;
@@ -174,29 +232,41 @@ final class RaInlineRepairCheckout
             if (!empty($p['session_id'])) {
                 $s=$client->checkout->sessions->retrieve($p['session_id'],[],['stripe_version'=>self::API]);
                 if ($s->payment_status==='paid' || $s->status==='expired') {
-                    app(RaCollectionOnlinePay::class)->confirm($shop,$s->id,$ref,'test');
+                    app(RaCollectionOnlinePay::class)->confirm($shop,$s->id,$ref,$mode);
                     return $blocked;
                 }
             } else {
                 if ((int)$p['expires_at']<=now()->addMinutes(30)->timestamp) return $blocked;
-                // One key/style/account/parameter snapshot. ANY provider failure after pinning is a retry of this same attempt.
-                $s=$client->checkout->sessions->create(self::parameters($row,$p,$ref),
-                    ['stripe_version'=>self::API,'idempotency_key'=>'ra-'.$key.'-test-'.$shop.'-'.$row->id.'-elements-endive']);
+                try {
+                    $s=$this->create($client,$row,$p,$key);
+                } catch (\Stripe\Exception\InvalidRequestException $e) {
+                    $p=$this->fallback($row,$key,$p,$e);
+                    if (!$p) throw $e;
+                    $s=$this->create($client,$row,$p,$key);
+                }
             }
-            $envelope=self::browserEnvelope($s,$row,$p,$merchant['pk']);
-            if (!$envelope) return $blocked;
-            $saved=DB::transaction(function()use($shop,$ref,$key,$s,$sessionHash){
+            $style=$p['checkout_style'];
+            if ($style===self::FALLBACK) {
+                if (!self::verifiedOpen($s,$row,$p) || !is_string($s->url??null)
+                    || !str_starts_with($s->url,'https://checkout.stripe.com/')) return $blocked;
+                $result=['kind'=>'fallback','url'=>$s->url];
+            } else {
+                $envelope=self::browserEnvelope($s,$row,$p,$merchant['pk']);
+                if (!$envelope) return $blocked;
+                $result=['kind'=>'elements','payment'=>$envelope];
+            }
+            $saved=DB::transaction(function()use($shop,$ref,$key,$s,$sessionHash,$style){
                 $r=$this->row($shop,$ref,true);
                 if (!$r || $r->status!=='awaiting_payment') return false;
                 $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR);$p=$d[$key];
-                if (($p['checkout_style']??null)!==self::STYLE || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)
+                if (($p['checkout_style']??null)!==$style || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)
                     || (isset($p['session_id']) && $p['session_id']!==$s->id)) return false;
                 $p['session_id']=$s->id; $d[$key]=$p;
                 StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
                 return true;
             },3);
             // The client secret is returned only to the original guest, after durable session ID persistence. Never in the DB.
-            return $saved?['kind'=>'elements','payment'=>$envelope]:$blocked;
+            return $saved?$result:$blocked;
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Inline repair checkout could not open',['shop'=>$shop,'error_type'=>get_class($e)]);
             return $blocked; // never downgrade on unknown provider outcome

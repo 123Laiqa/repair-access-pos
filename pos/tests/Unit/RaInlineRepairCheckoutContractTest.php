@@ -42,7 +42,9 @@ final class RaInlineRepairCheckoutContractTest extends TestCase
             'apple_pay'=>(object)['status'=>'active'],'google_pay'=>(object)['status'=>'active']];
         $this->assertSame(['applePay'=>true,'googlePay'=>false],Checkout::activeWallets([$domain],$p['host'],['apple_pay']));
         $this->assertSame(['applePay'=>false,'googlePay'=>false],Checkout::activeWallets([$domain],'testweb.other.test',['apple_pay','google_pay']));
+        $this->assertSame(['applePay'=>false,'googlePay'=>false],Checkout::activeWallets([$domain],$p['host'],['apple_pay','google_pay'],true));
         $domain->livemode=true;
+        $this->assertSame(['applePay'=>true,'googlePay'=>true],Checkout::activeWallets([$domain],$p['host'],['apple_pay','google_pay'],true));
         $this->assertSame(['applePay'=>false,'googlePay'=>false],Checkout::activeWallets([$domain],$p['host'],['apple_pay','google_pay']));
     }
 

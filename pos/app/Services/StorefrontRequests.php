@@ -355,7 +355,7 @@ final class StorefrontRequests
                         $details['repair_payment_choice']=$d['repair_payment'];
                         if ($normalOnline) {
                             if ($total<30) self::reject('This amount is below the online payment minimum. Choose a different payment option or contact the shop.');
-                            $details['repair_payment']=['choice'=>'full','method'=>$d['method'],'preferred_method'=>$d['repair_payment_method'],
+                            $details['repair_payment']=['choice'=>'full','method'=>$d['method'],'preferred_method'=>$d['repair_payment_method']??null,
                                 'amount_pence'=>$total,'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
                             if (isset($details['repair_fulfilment'])) $details['repair_fulfilment']['payment_status']='awaiting_payment';
                             $extra['payment_state']='awaiting';
@@ -392,7 +392,7 @@ final class StorefrontRequests
                 if ($paymentHold) {
                     if ($total<30) self::reject('The basket is below the online payment minimum.');
                     $details['online_payment']=['pilot'=>true,'choice'=>'full','method'=>$d['method'],'amount_pence'=>$total,
-                        'status'=>'awaiting_payment','mode'=>'test','host'=>StorefrontTenant::domain()];
+                        'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
                 }
             }
             if ($total!=$d['total']) self::reject('The total has changed. Please review the current price.');

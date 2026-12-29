@@ -15,7 +15,9 @@ return [
     'collection_payment_host' => (string) env('RA_COLLECTION_PAYMENT_HOST', 'testweb.phonelabs.co.uk'),
     // Optional exact host=shop-id pairs. Empty by default: no new shop is enrolled.
     'collection_rollout_pairs' => (string) env('RA_COLLECTION_ROLLOUT_PAIRS', ''),
-    // Stripe Checkout Elements: staging/test mode only, separate exact host=shop opt-in.
+    // Empty disables new live Elements sessions. Only the verified PhoneLabs account ID, never a key.
+    'phonelabs_live_elements_account' => (string) env('RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT', ''),
+    // Separate sandbox-only flags.
     'inline_elements_enabled' => (bool) env('RA_COLLECTION_ELEMENTS_ENABLED', false),
     'inline_elements_pairs' => (string) env('RA_COLLECTION_ELEMENTS_PAIRS', ''),
 ];
