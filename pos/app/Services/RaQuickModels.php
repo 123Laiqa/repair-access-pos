@@ -84,7 +84,11 @@ final class RaQuickModels
             $css = file_get_contents($dir.'picker.css');
             $js = file_get_contents($dir.'picker.js');
             $icons = json_decode(file_get_contents($dir.'marks.json'), true, 16, JSON_THROW_ON_ERROR);
-            $marks = array_intersect_key($icons, array_flip(self::methods($shop)));
+            $channels = [];
+            $marks = array_intersect_key($icons, array_flip(self::methods($shop, $channels)));
+            foreach ($channels as $id=>$allowed) {
+                if (isset($marks[$id])) $marks[$id]['channels'] = $allowed;
+            }
             $js = str_replace('__RA_MARKS__', json_encode($marks, JSON_HEX_TAG | JSON_THROW_ON_ERROR), $js);
             $tag = '<style nonce="'.$nonce.'">'.$css.'</style><script nonce="'.$nonce.'">'.$js.'</script>';
             return substr_replace($candidate, $tag, $at, 0);
@@ -111,12 +115,16 @@ final class RaQuickModels
         return strtr($html,$edits);
     }
 
-    private static function methods(int $shop): array
+    private static function methods(int $shop, array &$channels): array
     {
         try {
+            // Only called after the signed testweb registry check. A generic retail
+            // setting alone cannot establish that the merchant can take online payments.
+            if ($shop !== 3 && !RaTestwebPaymentReview::scoped($shop)) return [];
             $sections = RaWebsiteSections::publicSections($shop) ?? ['repair','buy','accessories'];
             $pay = app(RaPaymentMethods::class);
             $repair = app(RaWebsiteHome::class)->publicRepair($shop) ?? [];
+            $review = $shop === 3 ? null : app(RaTestwebPaymentReview::class);
             $options = $repair['paymentOptions'] ?? [];
             $methods = [];
             $online = false;
@@ -126,17 +134,28 @@ final class RaQuickModels
                 foreach (['store'=>'store', 'postal'=>'postal', 'atHome'=>'home'] as $way=>$key) {
                     if (($repair[$way]['enabled'] ?? false) && ($options[$key]['online'] ?? false)) $online = true;
                 }
-                if ($online) $methods = $pay->eligible($shop, 'repair');
+                if ($online) $methods = $review?->methods($shop,'repair') ?? $pay->eligible($shop, 'repair');
             }
             // Match the online repair checkout before folding in retail permissions.
             // publicPayments() gates instalment copy, not Stripe's payment method.
+            $repairMethods = $methods;
+            $retailMethods = [];
             $klarna = in_array('klarna', $methods, true);
             if (array_intersect(['buy','accessories'], $sections)
                 && ($repair['retailPayment']['online'] ?? app(RaStorefrontOnlinePay::class)->available($shop))) {
-                $methods = array_merge($methods, $pay->eligible($shop, 'buy'));
+                if (!$review || ($repair['retailPayment']['online'] ?? false)) {
+                    $retailMethods = $review?->methods($shop,'buy') ?? $pay->eligible($shop, 'buy');
+                    $methods = array_merge($methods, $retailMethods);
+                }
             }
             $wallets = app(RaWebsiteWallets::class);
             $row = $wallets->configFor($shop) ? $wallets->row($shop) : null;
+            if ($review) {
+                foreach (self::marks($repairMethods, $row, false) as $id) $channels[$id] = ['repair'];
+                foreach (self::marks($retailMethods, $row, false) as $id) {
+                    $channels[$id] = array_merge($channels[$id] ?? [], array_intersect(['buy','accessories'], $sections));
+                }
+            }
             return self::marks($methods, $row, $klarna);
         } catch (\Throwable $e) {
             report($e);

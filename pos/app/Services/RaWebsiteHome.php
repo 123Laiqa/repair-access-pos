@@ -344,7 +344,7 @@ final class RaWebsiteHome
 
     public function publicPayments(int $shop): array
     {
-        if ($this->klarnaBlocker($shop) !== null) return ['repair' => ['klarna' => ['enabled' => false]]];
+        if (RaTestwebPaymentReview::scoped($shop) || $this->klarnaBlocker($shop) !== null) return ['repair' => ['klarna' => ['enabled' => false]]];
         $t = $this->paymentTerms($shop);
         $three = $t['plan'] === 'pay_in_3';
         return ['repair' => ['klarna' => ['enabled' => true, 'plan' => $t['plan'], 'installments' => $three ? 3 : null,

@@ -34,6 +34,10 @@ final class RaCollectionOnlinePay
     {
         if (!config('ra_postcode.collection_payment_enabled') || !self::required($shop) || !RaLocalPostcodeLookup::enabledFor($shop) || !config('ra_stripe.website_checkout')) return false;
         try {
+            // A remaining rollout pair alone must never reopen dynamic hosted collection on rollback.
+            if (config('ra_stripe.mode')==='live' && RaTestwebPaymentReview::candidate($shop)) {
+                return RaTestwebPaymentReview::scoped($shop) && $this->preferredMethods($shop)!==[];
+            }
             if (!$this->stripe->creationAvailable($shop)) return false;
             // The signed return and five-minute scheduled provider reconciliation verify payment independently of webhooks.
             return in_array('card',$this->types($shop),true);
@@ -43,6 +47,7 @@ final class RaCollectionOnlinePay
     public static function normalEnabled(int $shop): bool
     {
         $live=config('ra_stripe.mode')==='live';
+        if ($live && RaTestwebPaymentReview::candidate($shop)) return RaTestwebPaymentReview::scoped($shop);
         if ($live) {
             if ($shop!==3 || !config('ra_stripe.live_enabled') || !config('ra_stripe.website_checkout')
                 || !config('ra_postcode.collection_payment_enabled')
@@ -67,6 +72,7 @@ final class RaCollectionOnlinePay
     /** Preferences offered by POS; Stripe's hosted page makes final eligibility decisions. */
     public function preferredMethods(int $shop): array
     {
+        if (RaTestwebPaymentReview::scoped($shop)) return app(RaTestwebPaymentReview::class)->methods($shop,'repair');
         return array_values(array_intersect(['card','apple_pay','google_pay','klarna'],$this->methods->eligible($shop,'repair')));
     }
 
@@ -156,6 +162,7 @@ final class RaCollectionOnlinePay
         if (!$row || $row->status!=='awaiting_payment' || !self::owns($row)) return null;
         $paymentKey=self::paymentKey($row);
         $collection=$paymentKey==='collection_payment';
+        if (RaTestwebPaymentReview::scoped($shop)) return null;
         if ($row->kind==='buy') return null; // Retail pilot uses Elements exclusively.
         if ($collection ? !$this->available($shop) : !$this->normalAvailable($shop)) return null;
         $op=self::details($row)[$paymentKey];
@@ -267,7 +274,7 @@ final class RaCollectionOnlinePay
         try {
             $client=$this->stripe->clientForShop($shop,$mode);
             if (isset($op['stripe_account'])) {
-                if ($shop!==3 || $mode!=='live' || $op['host']!=='testweb.phonelabs.co.uk'
+                if ($mode!=='live' || !RaTestwebPaymentReview::recorded($row,$op)
                     || ($op['session_id']??null)!==$sessionId || $client->accounts->retrieve()->id!==$op['stripe_account']) return 'unknown';
             }
             $s=$client->checkout->sessions->retrieve($sessionId);
@@ -280,6 +287,8 @@ final class RaCollectionOnlinePay
             ($meta->ra_storefront_request_id??null)===(string)$row->id && ($meta->ra_reference??null)===$ref &&
             ($meta->{'ra_'.$paymentKey}??null)==='1' && ($meta->choice??null)===$op['choice'];
         if (!$matches || (isset($op['stripe_account']) && ($meta->ra_account??null)!==$op['stripe_account'])) return 'unknown';
+        if (isset($op['signed_branch']) && (($meta->ra_branch_id??null)!==(string)$row->ra_branch_id
+            || !isset($op['stripe_account']) || ($s->payment_method_types??null)!==['card'])) return 'unknown';
         $paid=$s->status==='complete' && $s->payment_status==='paid';
         $expired=$s->status==='expired' && $s->payment_status==='unpaid';
         if (!$paid && !$expired) return 'pending';

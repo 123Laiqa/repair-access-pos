@@ -193,8 +193,8 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
         $this->bind(20,$host);
         $pk='pk_live_synthetic20';
         $secret='sk_live_synthetic20';
-        $pin=['account'=>'acct_Synthetic20','pk_sha256'=>hash('sha256',$pk)];
-        $account=(object)['id'=>$pin['account'],'country'=>'GB','charges_enabled'=>true,'capabilities'=>(object)['card_payments'=>'active']];
+        $pin=['account'=>'acct_Synthetic20','pk_sha256'=>hash('sha256',$pk),'business_sha256'=>hash('sha256','Synthetic merchant')];
+        $account=(object)['id'=>$pin['account'],'business_profile'=>(object)['name'=>'Synthetic merchant'],'country'=>'GB','charges_enabled'=>true,'capabilities'=>(object)['card_payments'=>'active']];
         $domain=(object)['domain_name'=>$host,'enabled'=>true,'livemode'=>true,'apple_pay'=>(object)['status'=>'active'],'google_pay'=>(object)['status'=>'active']];
         $client=\Mockery::mock(\Stripe\StripeClient::class);
         $client->accounts=\Mockery::mock();
@@ -222,13 +222,16 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
         config(['ra_postcode.reviewed_merchants'=>[20=>$pin]]);
         $this->assertSame(['card'],$check());
         $this->assertSame([],app(\App\Services\RaTestwebPaymentReview::class)->methods(20,'buy'));
-        $this->assertFalse(\App\Services\RaCollectionOnlinePay::normalEnabled(20));
+        $this->assertTrue(\App\Services\RaCollectionOnlinePay::normalEnabled(20));
         config(['ra_stripe.website_wallets'=>true]);
         DB::table('ra_website_wallets')->insert(['ra_shop_id'=>20,'mode'=>'live','config_id'=>'pmc_synthetic',
             'key_print'=>hash_hmac('sha256',$secret,config('app.key')),'apple_pay'=>true,'google_pay'=>false,'synced_at'=>now()]);
         $this->assertSame(['card','apple_pay'],$check());
         $domain->domain_name=self::PAIRS[3][0];
         $this->assertSame(['card'],$check());
+        $account->business_profile->name='Unapproved merchant';
+        $this->assertSame([],$check());
+        $account->business_profile->name='Synthetic merchant';
         $account->charges_enabled=false;
         $this->assertSame([],$check());
         $account->charges_enabled=true;

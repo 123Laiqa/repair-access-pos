@@ -6,7 +6,7 @@ use App\Support\StorefrontTenant;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Signed PhoneLabs checkout. A timeout never switches payment style or idempotency key.
+ * Signed testweb checkout. A timeout never switches payment style or idempotency key.
  * Settlement uses RaCollectionOnlinePay::confirm via signed return or scheduled reconciliation.
  */
 final class RaInlineRepairCheckout
@@ -28,6 +28,7 @@ final class RaInlineRepairCheckout
     public function canOffer(int $shop,string $workflow='repair'): bool
     {
         if (!RaCollectionOnlinePay::normalEnabled($shop) || !config('ra_stripe.website_checkout')) return false;
+        if (RaTestwebPaymentReview::candidate($shop)) return app(RaTestwebPaymentReview::class)->methods($shop,$workflow)!==[];
         if (config('ra_stripe.mode')==='test' && (!config('ra_postcode.inline_elements_enabled')
             || !in_array(StorefrontTenant::domain().'='.$shop,array_map('trim',explode(',',(string)config('ra_postcode.inline_elements_pairs'))),true))) return false;
         try {
@@ -73,6 +74,7 @@ final class RaInlineRepairCheckout
         $meta=['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$ref,
             'ra_'.$key=>'1','choice'=>$p['choice']];
         if (isset($p['stripe_account'])) $meta['ra_account']=$p['stripe_account'];
+        if (isset($p['signed_branch'])) $meta['ra_branch_id']=(string)$p['signed_branch'];
         $back='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($ref).'&session_id={CHECKOUT_SESSION_ID}';
         return ['mode'=>'payment','ui_mode'=>'elements','allowed_payment_method_types'=>$p['payment_types'],
             'adaptive_pricing'=>['enabled'=>false],'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>'gbp','unit_amount'=>(int)$p['amount_pence'],
@@ -108,7 +110,9 @@ final class RaInlineRepairCheckout
             && ($meta->ra_storefront_request_id??null)===(string)$row->id
             && ($meta->ra_reference??null)===$row->reference && ($meta->{'ra_'.self::key($row,$p)}??null)==='1'
             && ($meta->choice??null)===$p['choice']
-            && ($mode!=='live' || ((int)$row->ra_shop_id===3 && $p['host']==='testweb.phonelabs.co.uk'
+            && ($mode!=='live' || (RaTestwebPaymentReview::recorded($row,$p)
+                && ((int)$row->ra_shop_id===3 || (($s->payment_method_types??null)===['card']
+                    && ($meta->ra_branch_id??null)===(string)$row->ra_branch_id))
                 && !empty($p['stripe_account']) && ($meta->ra_account??null)===$p['stripe_account']));
     }
 
@@ -118,7 +122,7 @@ final class RaInlineRepairCheckout
         if (!self::verifiedOpen($s,$row,$p) || ($s->ui_mode??null)!=='elements'
             || !is_string($s->client_secret??null) || !str_starts_with($s->client_secret,$s->id.'_secret_')
             || !preg_match('/^pk_'.$mode.'_[A-Za-z0-9_]+$/D',$pk)) return null;
-        return ['mode'=>$mode,'publishableKey'=>$pk,'clientSecret'=>$s->client_secret,'sessionId'=>$s->id,
+        return ['host'=>$p['host'],'mode'=>$mode,'publishableKey'=>$pk,'clientSecret'=>$s->client_secret,'sessionId'=>$s->id,
             'ref'=>$row->reference,'duePence'=>(int)$p['amount_pence'],'wallets'=>$p['wallets']];
     }
 
@@ -170,6 +174,10 @@ final class RaInlineRepairCheckout
             $workflow=$row->kind;
             $key=RaCollectionOnlinePay::paymentKey($row);
             $p=json_decode($row->details,true,512,JSON_THROW_ON_ERROR)[$key];
+            $extra=isset($p['signed_branch']);
+            if ($extra && (!RaTestwebPaymentReview::scoped($shop) || !$preferred
+                || $p['signed_branch']!==StorefrontTenant::branch() || (int)$row->ra_branch_id!==$p['signed_branch'])) return $blocked;
+            if (!$extra && RaTestwebPaymentReview::scoped($shop) && !isset($p['expires_at'])) return $blocked;
             $pinned=self::pinned($p);
             if (isset($p['expires_at']) && !$pinned) return $hosted;
             $mode=config('ra_stripe.mode');
@@ -184,17 +192,25 @@ final class RaInlineRepairCheckout
             $sessionHash=hash_hmac('sha256',request()->session()->getId(),(string)config('app.key'));
             $client=$this->stripe->clientForShop($shop,$mode);
             $account=null;
-            if ($mode==='live') {
+            if ($extra) {
+                $eligible=app(RaTestwebPaymentReview::class)->methods($shop,$workflow,$client);
+                if (!in_array('card',$eligible,true)) return $blocked;
+                $pin=config('ra_postcode.reviewed_merchants')[$shop];
+                if (!hash_equals($pin['pk_sha256'],hash('sha256',$merchant['pk']))) return $blocked;
+                $account=$pin['account'];
+            } elseif ($mode==='live') {
                 $account=$client->accounts->retrieve()->id??null;
                 if (!$account || $account!==config('ra_postcode.phonelabs_live_elements_account')
                     || ($pinned && ($p['stripe_account']??null)!==$account)) return $blocked;
             }
-            $eligible=$this->methods->eligible($shop,$workflow);
+            if (!$extra) $eligible=$this->methods->eligible($shop,$workflow);
             $types=array_values(array_intersect(['card','klarna'],$eligible));
             if (!in_array('card',$types,true)) return $blocked;
             $wallets=['applePay'=>false,'googlePay'=>false];
             // A failed domain lookup never prevents a verified card payment or advertises an unregistered wallet.
-            if (!$pinned && array_intersect(['apple_pay','google_pay'],$eligible)) {
+            if ($extra) {
+                $wallets=['applePay'=>in_array('apple_pay',$eligible,true),'googlePay'=>in_array('google_pay',$eligible,true)];
+            } elseif (!$pinned && array_intersect(['apple_pay','google_pay'],$eligible)) {
                 try {
                     $domains=$client->paymentMethodDomains->all(['domain_name'=>$p['host'],'enabled'=>true,'limit'=>10],['stripe_version'=>self::API]);
                     $wallets=self::activeWallets($domains->data??[],$p['host'],$eligible,$mode==='live');
@@ -223,6 +239,7 @@ final class RaInlineRepairCheckout
                 return $p;
             },3);
             if (!$p) return $blocked;
+            if ($extra && (!RaTestwebPaymentReview::recorded($row,$p) || ($p['stripe_account']??null)!==$account)) return $blocked;
             if (!self::pinned($p)) return $hosted;
             if (!hash_equals((string)($p['merchant_fingerprint']??''),$merchant['fingerprint'])
                 || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)
@@ -240,6 +257,7 @@ final class RaInlineRepairCheckout
                 try {
                     $s=$this->create($client,$row,$p,$key);
                 } catch (\Stripe\Exception\InvalidRequestException $e) {
+                    if ($extra) return $blocked;
                     $p=$this->fallback($row,$key,$p,$e);
                     if (!$p) throw $e;
                     $s=$this->create($client,$row,$p,$key);
@@ -251,6 +269,9 @@ final class RaInlineRepairCheckout
                     || !str_starts_with($s->url,'https://checkout.stripe.com/')) return $blocked;
                 $result=['kind'=>'fallback','url'=>$s->url];
             } else {
+                if ($extra) {
+                    foreach ($wallets as $name=>$enabled) $p['wallets'][$name]=$enabled && !empty($p['wallets'][$name]);
+                }
                 $envelope=self::browserEnvelope($s,$row,$p,$merchant['pk']);
                 if (!$envelope) return $blocked;
                 $result=['kind'=>'elements','payment'=>$envelope];

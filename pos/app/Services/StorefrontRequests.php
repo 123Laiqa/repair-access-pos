@@ -144,6 +144,12 @@ final class StorefrontRequests
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
         $normalOnline=$normalPaymentEnabled && ($d['repair_payment']??null)==='online';
         $paymentHold=$collectionPayment || $normalOnline || ($retailPilot && ($d['retail_payment']??'')==='online');
+        // Reject a missing Elements request before reserving capacity. Resolve provider identity outside row locks.
+        if ($paymentHold && RaTestwebPaymentReview::scoped($shop)
+            && (($input['inline_elements']??false)!==true || $branch!==StorefrontTenant::branch()
+                || !app(RaInlineRepairCheckout::class)->canOffer($shop,$d['type']))) {
+            self::reject('Secure checkout is unavailable for this selection.');
+        }
         $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment,$versionedWindows,$normalPaymentEnabled,$normalOnline,$paymentHold,$retailPilot) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
@@ -394,6 +400,10 @@ final class StorefrontRequests
                     $details['online_payment']=['pilot'=>true,'choice'=>'full','method'=>$d['method'],'amount_pence'=>$total,
                         'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
                 }
+            }
+            if ($paymentHold && RaTestwebPaymentReview::scoped($shop)) {
+                $paymentKey=$retailPilot?'online_payment':($collectionPayment?'collection_payment':'repair_payment');
+                $details[$paymentKey]['signed_branch']=$branch;
             }
             if ($total!=$d['total']) self::reject('The total has changed. Please review the current price.');
             self::table()->where('id',$r->id)->update(['details'=>json_encode($details,JSON_THROW_ON_ERROR),'total_pence'=>$total]+($paymentHold?['status'=>'awaiting_payment']:[]));

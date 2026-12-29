@@ -1,4 +1,4 @@
-/* Signed PhoneLabs Stripe Elements: provider iframe, no raw card fields, no client secret storage.
+/* Signed testweb Stripe Elements: provider iframe, no raw card fields, no client secret storage.
    Loaded into the approved native collection runtime only. */
 function raUsesElements(type){
  return type==='buy'?SHOP.repairWays?.retailPayment?.online===true:SHOP.repairWays?.inlineRepair===true;
@@ -35,7 +35,7 @@ async function raInlineElementsMount(p,type,total){
  const retail=type==='buy',expected=retail?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
  const mode=SHOP.repairWays?.paymentMode;
  if(!p||!['test','live'].includes(mode)||p.mode!==mode||
-   (mode==='live'&&location.origin!=='https://testweb.phonelabs.co.uk')||
+   (mode==='live'&&(!['testweb.phonelabs.co.uk','testweb.hexhalifax.co.uk','testweb.topmobilerepair.co.uk','testweb.icanfix.co.uk'].includes(p.host)||location.origin!=='https://'+p.host))||
    !new RegExp('^pk_'+mode+'_[A-Za-z0-9_]+$').test(p.publishableKey)||!new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(p.sessionId)||
    typeof p.clientSecret!=='string'||!p.clientSecret.startsWith(p.sessionId+'_secret_')||!(retail?/^ORD-[A-F0-9]{12}$/:/^REP-[A-F0-9]{12}$/).test(p.ref)||
    !Number.isSafeInteger(p.duePence)||p.duePence!==expected||!raUsesElements(type)||Number(total)!==(retail?expected:raCollectionTotalPence()))
@@ -84,7 +84,9 @@ async function raInlineElementsMount(p,type,total){
   checkout.on('change',valid);
   paymentElement=checkout.createPaymentElement({
    layout:{type:'accordion',defaultCollapsed:true,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
-   paymentMethodOrder:['card','apple_pay','google_pay','klarna'],
+   paymentMethodOrder:mode==='live'&&p.host!=='testweb.phonelabs.co.uk'
+    ?['card',...(p.wallets?.applePay?['apple_pay']:[]),...(p.wallets?.googlePay?['google_pay']:[])]
+    :['card','apple_pay','google_pay','klarna'],
    wallets:{applePay:p.wallets?.applePay===true?'auto':'never',googlePay:p.wallets?.googlePay===true?'auto':'never',link:'never'}
   });
   paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});

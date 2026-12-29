@@ -15,7 +15,7 @@ class El{
 }
 let panel,redirected='',lastOptions,expressOptions,paid=0,mounted=0;
 const submit=new El('button');submit.parentNode={insertBefore(el){panel=el}};
-global.document={body:new El('body'),querySelector(k){return k==='#ra-inline-payment'?panel||null:submit},createElement(tag){return new El(tag)}};
+global.document={body:new El('body'),querySelector(k){return k==='#ra-inline-payment'?panel||null:submit},createElement(tag){assert.ok(!['input','textarea','form'].includes(tag));return new El(tag)}};
 global.MutationObserver=class{observe(){} disconnect(){}};
 global.location={assign(url){redirected=url}};
 let session={id:'cs_test_fixture',livemode:false,status:{type:'open'},currency:'gbp',total:{total:{minorUnitsAmount:1100,amount:'£11.00'}},canConfirm:true};
@@ -41,5 +41,19 @@ global.raCollectionActive=()=>true;global.repairFulfilmentFor=()=>({inlineElemen
  await btn.events.click();await Promise.resolve();await Promise.resolve();
  assert.equal(paid,1);assert.equal(redirected,'/shop-paid.php?ref=REP-ABCDE1234567&session_id=cs_test_fixture');
  assert.equal(redirected.includes('secret'),false);
+ panel=null;
+ SHOP.repairWays.paymentMode='live';
+ location.origin='https://testweb.hexhalifax.co.uk';
+ const live={mode:'live',host:'testweb.hexhalifax.co.uk',publishableKey:'pk_live_fixture',clientSecret:'cs_live_fixture_secret_fixture',
+  sessionId:'cs_live_fixture',ref:'REP-ABCDE1234567',duePence:1100,wallets:{applePay:false,googlePay:true}};
+ session.id=live.sessionId;session.livemode=true;
+ window.Stripe=key=>{assert.equal(key,live.publishableKey);return{initCheckoutElementsSdk:()=>checkout}};
+ await assert.rejects(raInlineElementsMount({...live,host:'testweb.icanfix.co.uk'},'repair',11000));
+ await assert.rejects(raInlineElementsMount({...live,duePence:1},'repair',11000));
+ assert.equal(mounted,1);
+ await raInlineElementsMount(live,'repair',11000);
+ assert.equal(mounted,2);assert.deepEqual(lastOptions.paymentMethodOrder,['card','google_pay']);
+ assert.deepEqual(lastOptions.wallets,{applePay:'never',googlePay:'auto',link:'never'});
+ assert.equal(paid,1);
  console.log('Mock Stripe UI: contract checks passed, no actual provider network or card input.');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -45,6 +45,11 @@ final class RaLocalPostcodeLookup
         return array_map('intval',$requested);
     }
 
+    public static function matchesPair(int $shop, string $host, int $branch): bool
+    {
+        return (self::TESTWEB_PAIRS[$shop] ?? null) === [$host, $branch];
+    }
+
     private static function approvedTestweb(int $shop): bool
     {
         $pair=self::TESTWEB_PAIRS[$shop]??null;
