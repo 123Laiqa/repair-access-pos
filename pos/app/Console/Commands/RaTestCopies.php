@@ -2,12 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Phones\OldRecords;
 use App\Models\{RaBranch, RaShop, User};
 use App\Services\Hosting\{PublicNetProbe, RaCpanelProvisioner, RaNetProbe};
 use App\Services\RaHostingAutoSetup;
 use App\Support\{RaFrontendSites, TestCopy};
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\{Crypt, DB, Hash};
+use Illuminate\Support\Facades\{Crypt, DB, Hash, Http};
 use Illuminate\Support\Str;
 
 /**
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
  */
 class RaTestCopies extends Command
 {
-    protected $signature = 'ra:test-copies {step : show, look, make, addresses, renew or off} {--from= : The real shop\'s number} {--file= : Where to write the logins (must not exist)}';
+    protected $signature = 'ra:test-copies {step : show, look, make, addresses, loadcheck, load, renew or off} {--from= : The real shop\'s number} {--data= : Private file with the old POS records} {--file= : Where to write the logins (must not exist)}';
 
     protected $description = 'Test copies of a shop\'s POS on its own domain';
 
@@ -34,6 +35,7 @@ class RaTestCopies extends Command
         return match ($this->argument('step')) {
             'show' => $this->show($real, $root),
             'look' => $this->look($root),
+            'loadcheck', 'load' => $this->load($real, $this->argument('step') === 'load'),
             'make' => $this->make($real, $root),
             'renew' => $this->renew($real, $root),
             'addresses' => $this->addresses($real, $root),
@@ -71,12 +73,17 @@ class RaTestCopies extends Command
         if (count($found) !== 1) { $this->error('One hosting account of ours must hold this domain; found '.count($found).'.'); return self::FAILURE; }
         $user = $found[0]['user']; $home = rtrim((string) config('ra_hosting_setup.whm.home_base', '/home'), '/')."/$user/"; $subs = $cp->subdomains($user);
         $this->line('Account '.$found[0]['type'].' domain, suspended '.($found[0]['suspended'] ? 'yes' : 'no').', addresses: '.implode(', ', array_map(fn ($h) => Str::before($h, ".$root"), array_filter(array_keys($subs), fn ($h) => str_ends_with($h, ".$root")))));
+        try { $this->line('Names for this domain are kept at: '.(implode(', ', array_column(@dns_get_record($root, DNS_NS) ?: [], 'target')) ?: 'not known')); } catch (\Throwable) {}
         foreach ([...self::LABELS, 'pos1'] as $label) {
             $dir = (string) ($subs["$label.$root"] ?? '');
             $files = $dir !== '' && str_starts_with($dir, $home) ? $cp->listFiles($user, substr($dir, strlen($home))) : null;
             $site = DB::table(RaFrontendSites::TABLE)->where('host', "$label.$root")->first();
             $this->line("$label: ".($dir === '' ? 'no such address' : "folder $dir, ".($files === null ? 'not readable' : count($files).' files: '.implode(' ', array_slice($files, 0, 25))))
                 .'; in our POS: '.($site ? "shop {$site->ra_shop_id}, {$site->status}, last used ".($site->last_seen_at ?? 'never') : 'no').'; points at '.(implode(', ', $this->probe()->a("$label.$root")) ?: 'nothing'));
+            if ($site || !$files) continue;
+            // Something that isn't ours: say what a visitor sees there.
+            try { $r = Http::timeout(15)->get("https://$label.$root/"); preg_match('/<title>(.*?)<\/title>/si', $r->body(), $m); $this->line("$label: a visitor gets ".$r->status().', titled "'.trim($m[1] ?? '').'", at '.($r->effectiveUri() ?? '')); }
+            catch (\Throwable $e) { $this->line("$label: a visitor gets no answer."); }
         }
         return self::SUCCESS;
     }
@@ -84,6 +91,25 @@ class RaTestCopies extends Command
     private function probe(): RaNetProbe
     {
         return app()->bound(RaNetProbe::class) ? app(RaNetProbe::class) : new PublicNetProbe();
+    }
+
+    /** The old POS's records into every copy that is still empty. loadcheck does it all and keeps nothing. Prints counts only. */
+    private function load(RaShop $real, bool $keep): int
+    {
+        $d = json_decode((string) @file_get_contents((string) $this->option('data')), true);
+        if (!is_array($d)) { $this->error('Give --data: the private records file.'); return self::FAILURE; }
+        $ok = true; $done = 0;
+        foreach (self::LABELS as $label) {
+            $s = RaShop::where('slug', self::slug($real, $label))->where('test_copy', true)->first();
+            if (!$s) { $this->line("$label: not made."); continue; }
+            if (DB::table('ra_audit_logs')->where('ra_shop_id', $s->id)->where('action', 'test_copy.old_records')->exists()) { $this->line("$label: already loaded."); continue; }
+            try { $out = OldRecords::load($s->id, $d, $keep); }
+            catch (\Illuminate\Validation\ValidationException $e) { $this->error("$label: ".preg_replace('/\b[\w-]*\d{5,}[\w-]*\b/', '(number)', $e->getMessage())); $ok = false; continue; }
+            $this->line("$label:"); $done++;
+            foreach ($out as $what => [$old, $ours]) if ($what !== 'Kept') { $this->line("  $what: old $old, ours $ours".((string) $old === (string) $ours ? '' : '  DIFFERENT')); $ok = $ok && (string) $old === (string) $ours; }
+        }
+        $this->line($keep ? ($ok ? "LOADED=ok ($done)" : 'LOADED=no, a copy with a difference kept nothing') : ($ok ? 'CHECK=ok, nothing kept' : 'CHECK=no'));
+        return $ok ? self::SUCCESS : self::FAILURE;
     }
 
     /** Writes the logins first, privately, so a made shop always has a way in. */
