@@ -80,6 +80,7 @@ final class StorefrontRequests
         // Shops on the local postcode service ask for a collection time, from the branch's own free times.
         $collectTime = $repairMode==='collect' && RaLocalPostcodeLookup::enabledFor(self::shop());
         $collectionPayment = $repairMode === 'collect' && RaCollectionOnlinePay::required(self::shop());
+        $versionedWindows = $collectionPayment && RaCollectionWindows::enabled(self::shop());
         if ($collectionPayment && !app(RaCollectionOnlinePay::class)->available(self::shop())) self::reject('Online payment is not available for collection right now. Please choose a store visit or postal repair.');
         $d = Validator::make($input, [
             'key'=>'required|uuid','type'=>['required',Rule::in(['buy','repair','sell'])],
@@ -95,7 +96,8 @@ final class StorefrontRequests
             'addons'=>'sometimes|prohibited_unless:type,repair|array|max:2',
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
             'collection_payment' => $collectionPayment ? ['required', Rule::in(['deposit','full'])] : 'prohibited',
-            'collection_window' => $collectionPayment ? ['required', Rule::in(['morning','afternoon','evening'])] : 'prohibited',
+            'collection_window' => $collectionPayment ? ['required', 'string', 'regex:/^[a-z][a-z0-9-]{0,39}$/D'] : 'prohibited',
+            'collection_window_version' => $collectionPayment ? ['sometimes','required','regex:/^[a-f0-9]{64}$/D'] : 'prohibited',
             'condition_id'=>'sometimes|integer|min:1','offer_version'=>'sometimes|regex:/^[a-f0-9]{64}$/D',
             'payout'=>['required_if:type,sell',Rule::in(['cash','bank','credit'])],
             'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post' && !$repairMode),Rule::prohibitedIf(fn()=>($input['method']??'')==='post' || ($repairMode!==null && !$collectTime)),'string','max:20'],
@@ -128,7 +130,7 @@ final class StorefrontRequests
         unset($d['branch']);
         $d['email']=strtolower(trim($d['email']));
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
-        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment) {
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment,$versionedWindows) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
@@ -137,9 +139,18 @@ final class StorefrontRequests
             $r=self::table()->where('ra_shop_id',$shop)->where('request_key',$d['key'])->lockForUpdate()->first();
             if (!$r || (int)$r->ra_branch_id !== $branch || !hash_equals($r->fingerprint,$fingerprint)) self::reject('Start a new request for these changed details.');
             if (!$new) return $r;
+            if ($d['type']==='repair' && $d['method']==='store' && RaWebsiteHome::repairModesEnabled()) {
+                $methods=DB::table('ra_workflow_service_methods')->where('ra_shop_id',$shop)->where('workflow','repair');
+                // No legacy configuration keeps existing store visits. Once configured, an explicit
+                // disabled (or omitted) store method must not be turned back on by the website.
+                if ((clone $methods)->exists() && !$methods->where('method','in_store')->where('enabled',true)->exists()) {
+                    self::reject('This repair option is not available. Please choose another or contact the shop.');
+                }
+            }
+
             // An identical committed booking was returned above, even after its appointment time.
             // A new visit must be a free time in this branch's own opening hours (same service as the picker).
-            $slot=null;
+            $slot=null; $windowSnapshot=null;
             if ($collectTime && in_array($d['visit']??'',['','walk-in'],true)) self::reject('Choose a collection time.');
             if ($d['type']!=='buy' && !$post && (!$repairMode || $collectTime) && ($d['visit']??'')!=='walk-in') {
                 DB::table('ra_shops')->where('id',$shop)->lockForUpdate()->first(['id']);
@@ -147,7 +158,13 @@ final class StorefrontRequests
                     $window = $d['collection_window'];
                     $date = (string)$d['visit'];
                     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) self::reject('Choose a valid collection date.');
-                    $slot = app(RaWebsiteSettings::class)->claimCollectionWindow($shop,$branch,$date,$window);
+                    if ($versionedWindows) {
+                        $claim=app(RaCollectionWindows::class)->claim($shop,$branch,$date,$window,$d['collection_window_version']??null);
+                        $slot=$claim['slot']; $windowSnapshot=$claim['snapshot'];
+                    } else {
+                        if (isset($d['collection_window_version']) || !in_array($window,['morning','afternoon','evening'],true)) self::reject('Choose a valid collection time window.');
+                        $slot=app(RaWebsiteSettings::class)->claimCollectionWindow($shop,$branch,$date,$window);
+                    }
                 } else $slot=app(RaWebsiteSettings::class)->claimVisit($shop,$branch,(string)$d['visit']);
             }
             $recipientKey='storefront-receipts:'.hash('sha256',$d['email']);
@@ -289,6 +306,10 @@ final class StorefrontRequests
                         }
                         if ($slot) {
                             $requested = $d['visit'].($collectionPayment?' '.ucfirst($d['collection_window']):'');
+                            if ($windowSnapshot) {
+                                $requested=$windowSnapshot['date'].' '.$windowSnapshot['label'].' ('.$windowSnapshot['start'].'–'.$windowSnapshot['end'].' UK time)';
+                                $details['repair_fulfilment']['collection_window']=$windowSnapshot;
+                            }
                             $details['repair_fulfilment']['requested_time']=$requested;
                             if ($collectionPayment) $details['visit']=$requested;
                             $where.=' | Collection time asked for, not confirmed: '.$requested;
