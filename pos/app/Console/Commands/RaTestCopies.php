@@ -193,7 +193,11 @@ class RaTestCopies extends Command
             if (!$good) { DB::table(RaFrontendSites::TABLE)->where('id', $site->id)->update(['status' => 'disabled', 'updated_at' => now()]); $ok = false; $ask = $ask || !$r['ok']; }
             $this->line("$label: $n files written, points at ".(implode(', ', $probe->a($host)) ?: 'nothing yet').', '.($good ? 'opens the sign-in page over https' : 'not ready yet (https '.($r['ok'] ? 'answers '.$r['status'] : 'has no certificate yet').'), kept off'));
         }
-        if ($ask) { $cp->requestCertificates($user); $this->line('Certificates asked for. Run this again in a few minutes.'); }
+        if ($ask) {
+            // Our hosting login may not be allowed to ask; the hosting then does it by itself on its next daily check.
+            try { $cp->requestCertificates($user); $this->line('Certificates asked for. Run this again in a few minutes.'); }
+            catch (\RuntimeException) { $this->line('We are not allowed to ask for certificates. The hosting adds them itself on its next check. Run this again later.'); }
+        }
         $this->line($ok ? 'ADDRESSES=ok' : 'ADDRESSES=waiting');
         return self::SUCCESS;
     }
