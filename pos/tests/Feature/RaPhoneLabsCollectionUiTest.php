@@ -51,13 +51,15 @@ class RaPhoneLabsCollectionUiTest extends TestCase
         $this->assertStringContainsString('Continue to payment', $pilot);
         $this->assertStringContainsString('d.collection_payment=S.collectionPaymentChoice', $pilot);
         $this->assertStringContainsString('d.collection_window_version=raCollectionWindowVersion()', $pilot);
+        $this->assertStringContainsString('d.repair_payment_method=S.repairPaymentMethod', $pilot);
+        $this->assertStringContainsString('raNormalPaymentContract()', $pilot);
         $this->assertStringContainsString('Select your address', $pilot);
         $this->assertStringContainsString('My address is not listed', $pilot);
         $this->assertStringContainsString("f?.paymentRequired===true&&f.onlinePaymentAvailable===true", $pilot);
         $this->assertStringContainsString('Online payment setup is not ready', $pilot);
         $this->assertStringContainsString('raCollectionDue(S.collectionPaymentChoice)>=30', $pilot);
         $this->assertStringContainsString("location.assign('/shop-paid.php?ref='+encodeURIComponent(r.ref))", $pilot);
-        $this->assertLessThan(strpos($pilot, 'S.records.push(r);S.flow=type;'), strpos($pilot, 'if(requiresCollectionPayment){if(r.paid===true'));
+        $this->assertLessThan(strpos($pilot, 'S.records.push(r);S.flow=type;'), strpos($pilot, 'if(requiresHostedRepairPayment){if(r.paid===true'));
         $this->assertStringContainsString("pay.hostname!=='checkout.stripe.com'", $pilot);
         $this->assertStringNotContainsString('__RA_LOCAL_BOOKING__', $pilot);
 
