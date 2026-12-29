@@ -48,7 +48,7 @@ function scenario(f={}) {
  fetch:async url=>{
    if(url.startsWith('/shop-postcode')){
      calls.addresses.push(url);if(f.lookupOutage)return {ok:false,json:async()=>({})};const pc=new URL(url,'https://synthetic.invalid').searchParams.get('postcode');
-     return{ok:true,json:async()=>({data:{postcode:pc,town:'Burnley',addresses:f.noAddress?[]:[{line1:'4 Sample Street',town:'Burnley',postcode:pc,label:'4 Sample Street, Burnley'}, {line1:'Wrong Street',town:'Elsewhere',postcode:'M1 1AA',label:'Wrong'}]}})}
+     return{ok:true,json:async()=>({data:{postcode:pc,town:'Burnley',addresses:f.noAddress?[]:[{line1:f.named?'Sample House':'4 Sample Street',town:f.named?'':'Burnley',postcode:pc,label:f.named?'Sample House, '+pc:'4 Sample Street, Burnley'}, {line1:'Wrong Street',town:'Elsewhere',postcode:'M1 1AA',label:'Wrong'}]}})}
    }
    calls.slots.push(url);
    const days={'2026-12-30':[],'2026-12-31':f.noSlots?[]:['10:00','11:00'],'2027-01-01':[]};const windowDays={'2026-12-30':[],'2026-12-31':[{id:'early-pickup',label:'Early pickup',start:'10:00',end:'11:59',available:!f.noSlots},{id:'late-pickup',label:'Late pickup',start:'13:00',end:'16:59',available:false}],'2027-01-01':[]};return {ok:true,json:async()=>({hours:true,days,...(!f.legacy?{collection_windows:{version:'a'.repeat(64),days:windowDays}}:{})})}
@@ -66,14 +66,14 @@ async function addressFlow(q,d,manual=false){
  assert.match(ctx.wizard(),/Collection address/);assert.doesNotMatch(ctx.wizard(),/data-field="first"/);
  assert.ok(ctx.wizard().indexOf('Select your address')<ctx.wizard().indexOf('My address is not listed'));assert.doesNotMatch(ctx.wizard(),/data-field="house"/);ctx.action('ra-collection-address-next','',new El());assert.equal(S.step,4);assert.equal(calls.slots.length,0);
  if(manual){ctx.pickAddress('manual');assert.match(ctx.wizard(),/data-field="house"/);Object.assign(S.form,{house:'9',street:'Manual Road',town:'Burnley'})}
- else{assert.equal(S.addressLookup.rows.length,1,'cross-postcode row filtered');ctx.pickAddress('0');assert.equal(S.form.house,'4');assert.equal(S.form.street,'Sample Street');assert.doesNotMatch(ctx.wizard(),/data-field="house"/);assert.match(ctx.wizard(),/4 Sample Street, Burnley/)}
+ else{assert.equal(S.addressLookup.rows.length,1,'cross-postcode row filtered');ctx.pickAddress('0');assert.equal(S.form.house,'');assert.equal(S.form.street,S.addressLookup.rows[0].line1);assert.doesNotMatch(ctx.wizard(),/data-field="house"/);assert.ok(ctx.wizard().includes(S.addressLookup.rows[0].label))}
  ctx.action('ra-collection-address-next','',new El());assert.equal(S.step,5);assert.ok(ctx.raCollectionAddressReady());
  await ctx.loadVisitTimes();assert.equal(calls.slots.length,1);assert.match(calls.slots[0],/branch=4/);
  if(q.noSlots)return;
  S.dateIndex=1;assert.match(ctx.appointment(),/10:00 – 11:59/);assert.match(ctx.appointment(),/Early pickup/);assert.match(ctx.appointment(),/late-pickup" aria-pressed="false" disabled/);ctx.action('ra-collection-window','early-pickup',new El());assert.equal(S.collectionWindowVersion,'a'.repeat(64));assert.ok(ctx.raCollectionSlotReady());S.collectionWindowVersion='b'.repeat(64);assert.equal(ctx.raCollectionSlotReady(),false);S.collectionWindowVersion='a'.repeat(64);
  ctx.action('next','',new El());assert.equal(S.step,6);assert.ok(ctx.raCollectionAppointmentReady());
- assert.match(ctx.wizard(),/Your contact details/);assert.doesNotMatch(ctx.wizard(),/data-field="house"/);
- Object.assign(S.form,{first:'Synthetic',last:'Tester',email:'synthetic@example.test',phone:'07700900012'});
+ assert.match(ctx.wizard(),/Your contact details/);assert.doesNotMatch(ctx.wizard(),/data-field="house"|data-field="last"/);
+ Object.assign(S.form,{first:'Synthetic Tester',email:'synthetic@example.test',phone:'07700900012'});
  ctx.action('details-next','',new El());assert.equal(S.step,7);
 }
 (async()=>{
@@ -92,6 +92,7 @@ async function addressFlow(q,d,manual=false){
  for(const f of a.doc.listeners.input||[])f(event);a.S.form.street='Changed Road';assert.equal(a.ctx.raCollectionAddressReady(),false);assert.equal(a.S.collectionPaymentChoice,'');assert.equal(a.S.visitTime,'');
  a.ctx.action('ra-collection-change-postcode','',new El());const d2=a.doc.dialog;d2.querySelector('[data-ra-pc]').value='BB11 4AA';await d2.querySelector('form').fire('submit');await d2.querySelector('[data-ra-continue]').fire('click');await new Promise(setImmediate);assert.equal(a.S.form.postcode,'BB11 4AA');assert.equal(a.S.form.house,undefined);assert.equal(a.ctx.raCollectionTotalPence(),10000);
  console.log('PASS deterministic UI: immediate popup, invalid/outside, quote, cross-postcode filtering, address/time/contact sequence, deposit/full, address/quote dependencies');
+ const named=scenario({named:true});const namedPopup=await popup(named,'BB11 1NH');await addressFlow(named,namedPopup);assert.equal(named.S.form.street,'Sample House');assert.equal(named.S.form.town,'');assert.equal(named.ctx.raCollectionAddressReady(),true);console.log('PASS named building and town-less listed address requires no manual inputs; one full name');
  const b=scenario({paymentRequired:false,noAddress:true});const bPopup=await popup(b,'BB11 1NH');await addressFlow(b,bPopup,true);
  assert.equal(b.ctx.raCollectionTotalPence(),8000);assert.equal(b.ctx.raCollectionPaymentReady(),false);assert.match(b.ctx.repairCheckout(),/Online payment setup is not ready/);assert.match(b.ctx.repairCheckout(),/data-action="submitrepair" disabled/);
  console.log('PASS zero fee, manual address, payment flag absent blocks submit');

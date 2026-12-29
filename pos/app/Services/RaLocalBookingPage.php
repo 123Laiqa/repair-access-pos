@@ -23,6 +23,10 @@ final class RaLocalBookingPage
             "if(flow==='repair'&&S.method!=='store'&&S.method!=='collect'&&(step===4||step===5)){go(wizardPath(3));return}\n  if(flow==='repair'&&S.method==='collect'&&!raCollectionRouteAllowed(step))return;",
         "if(way&&!await quoteRepairWay())return;" =>
             "if(way==='collect'&&(!raCollectionAddressReady()||!raCollectionAppointmentReady())){toast('Check your address and preferred collection time.');return go(wizardPath(raCollectionAddressReady()?5:4))}\n  if(way&&!await quoteRepairWay())return;",
+        "name:[S.form.first,S.form.last].map(v=>v.trim()).join(' ')" =>
+            "name:raCollectionActive()?String(S.form.first||'').trim():[S.form.first,S.form.last].map(v=>v.trim()).join(' ')",
+        "if(delivery||way)d.address={house:S.form.house.trim(),street:S.form.street.trim(),town:S.form.town.trim(),postcode:S.form.postcode.trim()};" =>
+            "if(delivery||way)d.address={house:S.form.house.trim(),street:S.form.street.trim(),town:S.form.town.trim(),postcode:S.form.postcode.trim()};\n  if(way==='collect'&&raCollectionListedAddress())d.address.listed=true;",
         " submitting=true;\n const buttons=" =>
             "  const requiresCollectionPayment=type==='repair'&&way==='collect'&&raCollectionPaymentRequired();\n  if(requiresCollectionPayment){if(!raCollectionPaymentReady())return toast('Choose an available secure payment option.');d.collection_payment=S.collectionPaymentChoice;d.collection_window=S.collectionWindow;if(raCollectionWindowVersion())d.collection_window_version=raCollectionWindowVersion();d.visit=dates()[S.dateIndex].iso;}\n  submitting=true;\n  const buttons=",
         "  S.records.push(r);S.flow=type;" =>

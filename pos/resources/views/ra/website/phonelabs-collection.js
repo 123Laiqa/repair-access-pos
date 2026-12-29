@@ -1,7 +1,7 @@
 // PhoneLabs signed testweb only. Loaded after the shared local-booking extension.
 // The postcode/fee/slot/payment decisions remain on the server. No live request is sent by the postcode popup.
 const raCollectOld = {action, wizard, chooseMethod, nextStep, prevStep, repairWayKey, repairWayFee, repairMethodList,
- quoteRepairWay, lookupPostcode, pickAddress, repairWayPanel, repairCheckout, flowSummary, initializeBooking, resetVisit, loadVisitTimes, appointment, appointmentLabel};
+ quoteRepairWay, lookupPostcode, pickAddress, repairWayPanel, repairCheckout, flowSummary, initializeBooking, resetVisit, loadVisitTimes, appointment, appointmentLabel, validAddress, validateContact};
 let raCollectDialog=null,raCollectQuoteEpoch=0,raCollectAddressEpoch=0,raCollectVisitEpoch=0,raCollectVisitPending=null;
 const raCollectFetchedDays=new Set(),raCollectWindows=new Map();
 let raCollectWindowVersionSeen=null;
@@ -16,7 +16,10 @@ function raCollectionQuoteReady(){
   S.wayQuote?.key===repairWayKey()&&S.wayQuote.pence===q.pence);
 }
 function raCollectionAddressKey(){return ['postcode','house','street','address2','town','county'].map(k=>k==='postcode'?compactPostcode(S.form[k]):String(S.form[k]||'').trim()).join('|')}
-function raCollectionAddressChosen(){return !!(S.addressLookup?.postcode===compactPostcode(S.form.postcode)&&(S.addressLookup.selected!==null||S.addressLookup.manual===true))}
+function raCollectionListedAddress(){const f=S.addressLookup;return f?.postcode===compactPostcode(S.form.postcode)&&!f.manual&&f.selected!==null?f.rows[f.selected]||null:null}
+function raCollectionAddressChosen(){return !!(raCollectionListedAddress()||(S.addressLookup?.postcode===compactPostcode(S.form.postcode)&&S.addressLookup.manual===true))}
+validAddress=function(){if(!raCollectionActive())return raCollectOld.validAddress();const a=raCollectionListedAddress();return a?String(S.form.street||'').trim()===a.line1.trim()&&String(S.form.town||'').trim()===a.town.trim():raCollectOld.validAddress()}
+validateContact=function(){if(!raCollectionActive())return raCollectOld.validateContact();return !!(S.form.first?.trim()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S.form.email||'')&&S.form.phone?.trim())};
 function raCollectionAddressReady(){return raCollectionQuoteReady()&&raCollectionAddressChosen()&&validAddress()&&S.collectionAddressKey===raCollectionAddressKey()}
 function raLegacyWindow(t){const h=Number(t.slice(0,2));return h<12?'morning':h<17?'afternoon':'evening'}
 function raLegacyWindowLabel(w){return ({morning:'Morning',afternoon:'Afternoon',evening:'Evening'})[w]||''}
@@ -156,7 +159,7 @@ lookupPostcode=async function(){
   if(!r.ok||compactPostcode(j.data?.postcode)!==asked)throw Error();
   const rows=(Array.isArray(j.data.addresses)?j.data.addresses:[]).filter(a=>a&&typeof a.line1==='string'&&a.line1.trim()&&typeof a.town==='string'&&typeof a.label==='string'&&compactPostcode(a.postcode)===asked).slice(0,250);
   const oldRow=state.selected!==null?state.rows[state.selected]:null,selected=oldRow?rows.findIndex(a=>a.line1===oldRow.line1&&a.town===oldRow.town):-1;
-  S.addressLookup={postcode:asked,rows,selected:selected>=0?selected:null,manual:state.manual||(!!oldRow&&selected<0),town:typeof j.data.town==='string'?j.data.town:'',status:'ready'};
+  S.addressLookup={postcode:asked,rows,selected:selected>=0?selected:null,manual:state.manual,town:typeof j.data.town==='string'?j.data.town:'',status:'ready'};
   if(S.view==='wizard'&&S.step===4)rerender();
  }catch{if(ticket===raCollectAddressEpoch&&raCollectionActive()&&compactPostcode(S.form.postcode)===asked){state.status='unavailable';if(S.view==='wizard'&&S.step===4)rerender()}}
 };
@@ -164,25 +167,25 @@ pickAddress=function(value){
  if(!raCollectionActive())return raCollectOld.pickAddress(value);
  const f=S.addressLookup;if(!f||f.postcode!==compactPostcode(S.form.postcode)||!raCollectionQuoteReady()||value==='')return;
  const manual=value==='manual',index=/^\d+$/.test(String(value))?Number(value):-1,a=manual?null:f.rows[index];if(!manual&&!a)return;
- if(a){const line=a.line1.trim(),split=line.match(/^(\d+[A-Za-z]?(?:[-–]\d+[A-Za-z]?)?),?\s+(.+)$/);
-  S.form.house=split?split[1]:line;S.form.street=split?split[2]:'';S.form.address2='';S.form.town=a.town||'';S.form.county='';f.selected=index;f.manual=false;S.form.addressPicked=true;
+ if(a){
+  S.form.house='';S.form.street=a.line1.trim();S.form.address2='';S.form.town=a.town.trim();S.form.county='';f.selected=index;f.manual=false;S.form.addressPicked=true;
  }else{if(f.selected!==null||!f.manual)Object.assign(S.form,{house:'',street:'',address2:'',town:f.town||'',county:''});f.selected=null;f.manual=true;S.form.addressPicked=false}
  S.collectionAddressKey='';raCollectionResetVisit();rerender();
 };
 function raCollectionAddressLine(){return [[S.form.house,S.form.street].map(v=>String(v||'').trim()).filter(Boolean).join(' '),S.form.address2,S.form.town,S.form.postcode].map(v=>String(v||'').trim()).filter(Boolean).join(', ')}
 function raCollectionAddressOptions(){
- const f=S.addressLookup||{postcode:compactPostcode(S.form.postcode),rows:[],selected:null,manual:false,status:'loading'},selected=f.selected!==null?f.rows[f.selected]:null,showFields=f.manual||(!!selected&&!validAddress());
+ const f=S.addressLookup||{postcode:compactPostcode(S.form.postcode),rows:[],selected:null,manual:false,status:'loading'},selected=f.selected!==null?f.rows[f.selected]:null,showFields=f.manual===true;
  return '<div class="field" id="address-choices"><label for="address-pick">Address</label><select id="address-pick" class="fieldinput" data-address-pick><option value="" disabled '+(!f.manual&&!selected?'selected':'')+'>Select your address</option>'+f.rows.map((a,i)=>'<option value="'+i+'" '+(f.selected===i?'selected':'')+'>'+esc(a.label)+'</option>').join('')+'<option value="manual" '+(f.manual?'selected':'')+'>My address is not listed</option></select></div>'+
  (f.status==='loading'?'<small role="status">Loading addresses…</small>':f.status==='unavailable'?'<div class="row between"><small role="status">Could not load addresses.</small>'+link('Try again','addresslookup')+'</div>':!f.rows.length?'<small role="status">No addresses listed for this postcode.</small>':'')+
- (selected&&!showFields?'<p data-ra-selected-address style="font-weight:650;line-height:1.4;overflow-wrap:anywhere">'+esc(raCollectionAddressLine())+'</p>':'')+
- (showFields?'<div class="stack" data-ra-manual-address style="gap:10px">'+(!f.manual?'<small>Complete the missing address details.</small>':'')+field('House number or building name *','house','House or flat number')+field('Street address *','street','Street name')+field('Address line 2 (optional)','address2','Apartment or area')+'<div class="formgrid">'+field('Town / city *','town','Town or city')+field('County (optional)','county','County')+'</div></div>':'');
+ (showFields?'<div class="stack" data-ra-manual-address style="gap:10px">'+field('House number or building name *','house','House or flat number')+field('Street address *','street','Street name')+field('Address line 2 (optional)','address2','Apartment or area')+'<div class="formgrid">'+field('Town / city *','town','Town or city')+field('County (optional)','county','County')+'</div></div>':'');
 }
 function raCollectionAddressPage(){
  const q=S.collectionQuote;
  return '<div class="card stack" style="gap:12px"><div class="row between"><span><label for="ra-address-postcode"><small>Postcode</small></label><br><input id="ra-address-postcode" readonly aria-readonly="true" style="border:0;background:transparent;font:inherit;font-weight:750;width:9ch;padding:0" value="'+esc(S.form.postcode||'')+'"></span>'+link('Change postcode','ra-collection-change-postcode')+'</div><div class="listline"><span>Collection fee</span><b>'+esc(q?.pence===0?'Free':money(q.pence/100))+'</b></div>'+raCollectionAddressOptions()+btn('Continue to collection time','ra-collection-address-next','full')+'</div>';
 }
 function raCollectionContactPage(){
- return '<div class="card stack" style="gap:10px"><div class="formgrid twocol">'+field('First name *','first','First name')+field('Last name *','last','Last name')+'</div>'+field('Email *','email','you@example.co.uk','email')+field('Mobile number *','phone','07XXX XXXXXX','tel')+'<div class="field"><label for="ra-collection-notes">Notes (optional)</label><textarea id="ra-collection-notes" data-field="notes" placeholder="Notes for the shop">'+esc(S.form.notes||'')+'</textarea></div></div>'+btn('Continue to payment','details-next','full');
+ if(S.form.last?.trim()){S.form.first=[S.form.first,S.form.last].filter(Boolean).join(' ');S.form.last=''}
+ return '<div class="card stack" style="gap:10px">'+field('Full name *','first','Full name')+field('Email *','email','you@example.co.uk','email')+field('Mobile number *','phone','07XXX XXXXXX','tel')+'<div class="field"><label for="ra-collection-notes">Notes (optional)</label><textarea id="ra-collection-notes" data-field="notes" placeholder="Notes for the shop">'+esc(S.form.notes||'')+'</textarea></div></div>'+btn('Continue to payment','details-next','full');
 }
 wizard=function(){
  if(!raCollectionActive()||![4,5,6,7].includes(S.step))return raCollectOld.wizard();
