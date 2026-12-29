@@ -2132,6 +2132,7 @@ Switch `RA_COMPUTER_SHOPS` (default 0). Test shop only. Both parts, Eva working 
 Owner's words, 29 Dec: two copies on the shop's own domain, one to try user journeys on and one for the customer.
 
 - `ra:test-copies` makes two shops from shop 19 (name, first branch, tax settings only), marked `ra_shops.test_copy`, with testpos2 and testpos3 on the shop's own domain. Logins go to a private file on the hosting, never printed.
+- 29 Dec, later: a third locked copy, `pos`, on the same domain (owner). `testcopieslook` lists what each address holds first; an address with other files or another shop is left alone.
 - A test copy never sends: email (signed in, and on timers), texts, WhatsApp, business email; takes no card payment; orders from no trade supplier; a signed-in person's POS reaches only Eva's answers and the postcode lookup. Every timed job that skips a shut shop skips a test copy too. WhatsApp, phone and email links are stopped on the page.
 - The phone trade pages are on for a test copy without the switch, and `/pos` opens the phone dashboard. The real shop is unchanged.
 - Tests: `RaTestCopiesTest` (6).
