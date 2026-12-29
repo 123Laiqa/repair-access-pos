@@ -100,6 +100,8 @@ final class RaCustomerErasure
             if (Schema::hasTable('ra_phone_drafts')) DB::table('ra_phone_drafts')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->delete();
             if (Schema::hasTable('ra_phone_handovers')) { DB::table('ra_phone_handovers')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->update(['receiver' => 'Erased customer', 'note' => null, 'updated_at' => now()]); DB::table('ra_phone_repair_bookings')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->update(['note' => null, 'updated_at' => now()]); }
             if (Schema::hasTable('ra_phone_orders')) DB::table('ra_phone_orders')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->update(['note' => null, 'updated_at' => now()]);
+            if (Schema::hasTable('ra_trade_site_buyers')) DB::table('ra_trade_site_buyers')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->get(['id'])->each(fn ($b) => DB::table('ra_trade_site_buyers')->where('id', $b->id)
+                ->update(['business' => 'Erased customer', 'contact' => 'Erased', 'phone' => '', 'address' => '', 'email' => 'erased-'.$b->id.'@erased.invalid', 'password' => '!', 'company_number' => null, 'vat_number' => null, 'note' => null, 'status' => 'declined', 'reset_hash' => null, 'updated_at' => $now]));
             $null('ra_phone_returns', ['reason' => null, 'reference' => null]);
             if (Schema::hasTable('ra_sale_sends')) DB::table('ra_sale_sends')->whereIn('ra_sale_id', DB::table('ra_sales')->where('ra_shop_id', $shop)->where('ra_customer_id', $customerId)->select('id'))->update(['sent_to' => null]);
             $null('ra_estimates', $gone + ['imei' => null, 'notes' => null]);

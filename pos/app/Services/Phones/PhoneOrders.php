@@ -112,7 +112,7 @@ final class PhoneOrders
         $ids = self::answers($shop, $o->lines);
         $first = !$o->lines->sum('picked');
         $other = DB::table('ra_products as p')->join('ra_stocks as s', fn ($j) => $j->on('s.ra_product_id', '=', 'p.id')->where('s.ra_branch_id', $o->ra_branch_id))->where('p.ra_shop_id', $shop)->where('p.serialized', 0)->where('s.quantity', '>', 0)->whereIn('p.id', $o->lines->pluck('ra_product_id'))->get(['p.id', 'p.cost_pence', 's.quantity'])->keyBy('id');
-        return ['id' => (int) $o->id, 'branch' => (int) $o->ra_branch_id, 'customer' => $o->ra_customer_id, 'note' => $o->note, 'sale_type' => $o->sale_type, 'currency' => $o->currency, 'rate' => Currency::rate((int) $o->rate_micro),
+        return (\App\Services\TradeSite\Orders::forSale($shop, $id) ?? []) + ['id' => (int) $o->id, 'branch' => (int) $o->ra_branch_id, 'customer' => $o->ra_customer_id, 'note' => $o->note, 'sale_type' => $o->sale_type, 'currency' => $o->currency, 'rate' => Currency::rate((int) $o->rate_micro),
             'discount' => $first || $o->discount_type === 'percent' ? $o->discount : null, 'discount_type' => $o->discount_type,
             'lines' => $o->lines->map(fn ($l) => ['name' => $l->name, 'left' => max(0, $l->quantity - $l->picked), 'p' => (int) $l->price_minor, 'g' => Currency::pence((int) $l->price_minor, $o->cur), 'tax' => $l->tax, 'ids' => $ids[$l->id]])->all(),
             // Things without an IMEI go straight on the sale, as many as there are.

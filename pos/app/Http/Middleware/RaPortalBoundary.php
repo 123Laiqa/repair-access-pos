@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\TradeSite\TradeSite;
 use App\Support\RaPortalHosts;
 use App\Support\RaStaffPortalOrigin;
 use App\Support\RaDedicatedStorefront;
@@ -18,7 +19,7 @@ final class RaPortalBoundary
         if (RaStaffPortalOrigin::matches($request)) {
             return RaStaffPortalOrigin::serve($request, function (Request $canonical) use ($next) {
                 if ($file = $this->publicFile($canonical)) return $file;
-                if (RaDedicatedStorefront::published() && RaDedicatedStorefront::isCustomerPath($canonical)) {
+                if ((RaDedicatedStorefront::published() && RaDedicatedStorefront::isCustomerPath($canonical)) || TradeSite::serves($canonical->path())) {
                     return RaDedicatedStorefront::customer($canonical, $next);
                 }
                 if (RaDedicatedStorefront::bound()) {

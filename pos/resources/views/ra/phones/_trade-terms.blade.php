@@ -1,0 +1,3 @@
+<div class="ph-grid"><div class="field"><label for="mi{{ $b->id }}">Smallest order, £</label><input id="mi{{ $b->id }}" name="min" inputmode="decimal" value="{{ $b->min_order_pence ? number_format($b->min_order_pence / 100, 2, '.', '') : '' }}" placeholder="None"></div>
+<div class="field"><label for="li{{ $b->id }}">Credit limit, £</label><input id="li{{ $b->id }}" name="limit" inputmode="decimal" value="{{ $b->credit_limit_pence ? number_format($b->credit_limit_pence / 100, 2, '.', '') : '' }}" placeholder="None"></div>
+<label class="ph-check"><input type="checkbox" name="on_account" value="1" @checked($b->on_account)>May pay on account</label></div>

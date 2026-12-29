@@ -482,7 +482,7 @@ RewriteRule ^ https://{$site->host}%{REQUEST_URI} [L,R=302]
                 $left[] = $name;
             }
         }
-        if (!$left) DB::table(RaFrontendSites::TABLE)->where('id', $rec->frontend_site_id)->update(['status' => 'disabled', 'updated_at' => now()]);
+        if (!$left && !TradeSite\GoLive::keep((int) $rec->frontend_site_id)) DB::table(RaFrontendSites::TABLE)->where('id', $rec->frontend_site_id)->update(['status' => 'disabled', 'updated_at' => now()]);
         return $left;
     }
 

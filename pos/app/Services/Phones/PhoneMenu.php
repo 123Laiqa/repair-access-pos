@@ -22,7 +22,7 @@ final class PhoneMenu
         'places' => ['Branches', 'M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', [['Branches', 'ra.branches']]],
         'items' => ['Items', 'M7 3h10v18H7zM11 18h2', [['All IMEIs', 'ra.phones.items'], ['Other items', 'ra.products'], 'Names', ['Makes', 'ra.phones.names', ['of' => 'make']], ['Models', 'ra.phones.names', ['of' => 'model']], ['Grades', 'ra.phones.names', ['of' => 'grade']]]],
         'buying' => ['Buying', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4', ['Orders to suppliers', ['Orders', 'ra.po.index'], ['Reorder', 'ra.phones.reorder'], 'Deliveries', ['Add a delivery', 'ra.phones.add'], ['Open deliveries', 'ra.phones.deliveries', ['state' => 'open']], ['Finished deliveries', 'ra.phones.deliveries', ['state' => 'finished']], 'Returns', ['Return to supplier', 'ra.phones.return', ['kind' => 'supplier'], 'returns'], ['Returns sent', 'ra.phones.returns', ['kind' => 'supplier']]]],
-        'sales' => ['Sales', 'M4 5h2l2 10h9l2-7H7M9 20h.01M16 20h.01', [['Till', 'ra.checkout'], ['Bulk sale', 'ra.phones.sale'], ['Draft sales', 'ra.phones.drafts'], ['Sales list', 'ra.accounts.sales'], 'Customer orders', ['New order', 'ra.phones.order.new'], ['To send', 'ra.phones.orders', ['state' => 'open']], ['Finished', 'ra.phones.orders', ['state' => 'done']], 'Customer returns', ['Take returns', 'ra.phones.return', ['kind' => 'customer'], 'returns'], ['Returns taken', 'ra.phones.returns', ['kind' => 'customer']], 'Trade-ins', ['New trade-in', 'ra.phones.tradein'], ['Buy from a person', 'ra.sell.index']]],
+        'sales' => ['Sales', 'M4 5h2l2 10h9l2-7H7M9 20h.01M16 20h.01', [['Till', 'ra.checkout'], ['Bulk sale', 'ra.phones.sale'], ['Draft sales', 'ra.phones.drafts'], ['Sales list', 'ra.accounts.sales'], 'Customer orders', ['New order', 'ra.phones.order.new'], ['To send', 'ra.phones.orders', ['state' => 'open']], ['Finished', 'ra.phones.orders', ['state' => 'done']], ['Trade website', 'ra.phones.trade-website'], 'Customer returns', ['Take returns', 'ra.phones.return', ['kind' => 'customer'], 'returns'], ['Returns taken', 'ra.phones.returns', ['kind' => 'customer']], 'Trade-ins', ['New trade-in', 'ra.phones.tradein'], ['Buy from a person', 'ra.sell.index']]],
         'repairs' => ['Shop repairs', 'M14 6a4 4 0 0 0 4 5l-8 8-3-3 8-8a4 4 0 0 1-1-2z', [['Book in', 'ra.phones.repairs.new'], ['Book from price list', 'ra.fast_repair'], ['Repairs pending', 'ra.phones.repairs', ['show' => 'pending']], ['All repairs', 'ra.phones.repairs', ['show' => 'all']], ['By customer', 'ra.phones.repairs.customers'], ['Repair board', 'ra.repair_board'], 'Scan', ['Open a repair', 'ra.phones.repairs.scan'], ['Hand over', 'ra.phones.repairs.handover'], 'Reports', ['Handed over', 'ra.phones.repairs.report', ['kind' => 'handed'], 'reports'], ['Day by day', 'ra.phones.repairs.report', ['kind' => 'days'], 'reports'], ['Customers', 'ra.phones.repairs.report', ['kind' => 'customers'], 'reports']]],
         'moves' => ['Move phones', 'M4 8h13l-3-3M20 16H7l3 3', [['Move, with cost or info', 'ra.phones.move'], ['Move log', 'ra.phones.moves'], ['IMEI history', 'ra.phones.find']]],
         'people' => ['Staff', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 7M18 14a7 7 0 0 1 4 7', [['Staff', 'ra.staff'], ['Staff activity', 'ra.hours.activity'], ['Invoices sent', 'ra.accounts.sent']]],
@@ -37,6 +37,7 @@ final class PhoneMenu
     private static function open(string $route, object $u): bool
     {
         return match ($route) {
+            'ra.phones.trade-website' => \App\Services\TradeSite\TradeSite::forStock((int) $u->ra_shop_id) !== null,
             'ra.price-grid' => \App\Http\Controllers\RaPriceGridController::allowed($u),
             'ra.help' => RaHelpGuides::available() && RaHelpGuides::canRead($u),
             default => true,
@@ -64,7 +65,7 @@ final class PhoneMenu
             foreach ($items as $i) {
                 if (is_string($i)) { $in[] = ['head' => $i]; continue; }
                 [$words, $route, $params, $tick, $owner] = $i + [2 => [], 3 => null, 4 => 0];
-                if (!Route::has($route) || (!preg_match('/^ra\.(phones|accounts)/', $route) && (!RaSearchIndex::may($route, $u, $features) || !self::open($route, $u))) || ($owner && $u->ra_role !== 'owner') || ($tick && !PhoneRules::may($u, $tick))) continue;
+                if (!Route::has($route) || !self::open($route, $u) || (!preg_match('/^ra\.(phones|accounts)/', $route) && !RaSearchIndex::may($route, $u, $features)) || ($owner && $u->ra_role !== 'owner') || ($tick && !PhoneRules::may($u, $tick))) continue;
                 $in[] = ['words' => $words, 'url' => route($route, $params), 'on' => false];
                 if ($r->routeIs($route) && !array_diff_assoc(array_map('strval', $params), array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $now)) && (!$best || count($params) > $best[2])) $best = [$key, count($in) - 1, count($params)];
             }

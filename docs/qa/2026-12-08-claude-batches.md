@@ -2159,3 +2159,12 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - Rollback: delete that one site row and its package files; the re-saved record only has another keep-time.
 - One shop moved to another domain on the owner's request (`shopmoveadd`): new POS and test website addresses on the same shop, website and privacy links changed, nothing deleted. `shopmoveoff` switches the old addresses off and refuses until the new ones open. Undo: put the two links back from the audit entry `shop.address_moved` and switch the old addresses on.
 - Third test copy: with the owner's yes, older pages of another program at that address were moved to a dated folder in the same hosting account after a full account backup (files and databases) was written. That program's private folder and databases were not touched. Our sign-in page opens there over https. Undo: `oldposback`.
+
+## 29 Dec 2026: a shop's own trade website (two designs) and Go live buttons
+
+- **What:** `/trade` on a shop's website address: phones live from the POS (`ra_trade_sites` joins a website shop to a stock shop), two designs, sign-up, approval in the POS, checkout, orders into Customer orders, buyer dashboard with invoice and IMEI file, owner settings, second confirmation before Go live. The retail test website gets a "Trade website" button and, for its signed-in owner only, a Go live bar.
+- **Who sees prices:** left out of the server's answer unless the visitor is the owner or a shop approved in the POS. Checked by `RaTradeSiteTest`.
+- **Off:** card payments, urgent courier, emails (`RA_TRADE_SITE_EMAILS`), and the whole module by default (`RA_TRADE_SITE`). Shows only for a shop with a row in `ra_trade_sites`.
+- **Go live:** adds a `trade` folder to the main website only if it is empty or missing, checks it from outside, and takes its own files away if the check fails. Tried with stand-ins only; never pressed on a real website.
+- **Tests:** `RaTradeSiteTest` (12). Browser run of the buyer and owner journeys at desktop and phone width with made-up shops.
+- **Rollback:** `RA_TRADE_SITE=false` hides everything; revert the PR; the migration only adds tables.
