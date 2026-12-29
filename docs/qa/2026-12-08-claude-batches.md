@@ -2224,3 +2224,9 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - The POS counts only calls from the trader's own website, for parts it sells. The part list is fetched every half hour (`ra:part-views-list`), because it can take longer than 8 seconds to arrive.
 - The existing phone app is left out: it loads parts as a list for each phone model, and its real traffic could not be read, so no number could be shown to be right.
 - Tests: `RaSptPartViewsTest` on SQLite and MariaDB; the counter tried on a saved copy of the website, desktop and phone. Rollback: switch off, take the script line out (the original `index.html` is backed up).
+
+## 29 Dec 2026: the typed chat starts a repair booking
+
+- "Can you book iPhone 17 screen repair for a walk in customer" (small typing mistakes included) opens Book Repair with the model, the repair at the shop's own price and Walk-in customer filled in (`RaAgentBooking`). The chat never saves the booking: it only builds the page's address.
+- Several models or repairs fit: the person picks. No price for that repair yet: the box to add it opens with the model and repair chosen, and the person types the price. Never shown: the price of a longer model name (17 Pro for 17), or another shop's repairs.
+- Tests: `RaAgentBookingTest`; browser on computer and phone. No migration, no switch. Check: `chatbookingcheck` (read-only). Rollback: revert the pull request.
