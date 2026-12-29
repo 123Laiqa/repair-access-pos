@@ -739,6 +739,11 @@ posaddresszone)
   "$PHP" "$ROOT/deploy/cpanel/pos-address-zone.php" "$L" "$CTL/pos-address-domains" 2>&1 | grep -vE "(testweb|testpos[23])\." | tail -110
   ;;
 
+posaddressfix)
+  # Owner asked 29 Dec 2026: connect the named POS addresses and send their record to the name servers again.
+  "$PHP" "$ROOT/deploy/cpanel/pos-address-fix.php" "$L" "$CTL/pos-address-fix" 2>&1 | tail -40
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
