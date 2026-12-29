@@ -2190,3 +2190,12 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - Tests: `RaPosGuideTest` (4), chat and Eva tests. Browser: owner and cashier, desktop and phone. Not tried: a real voice call.
 - Trade website: a picture the host refused once is asked for again, up to three times.
 - Rollback: revert the pull request.
+
+## 29 Dec 2026: shop websites show the repair booking ways a shop switches on
+
+- **Was:** the server already accepted post, collect and return, and home visits, but the website's page only offered "Visit our store" and carried sample charges. **Now:** the standard page (all shop designs built on it) and the older `phonelabs-v3` design list the ways ticked in Website management > Services & charges, with the shop's own names, times and charges.
+- The charge comes from the server (`repair_quote`) once the address is known; outside the shop's area the customer is told. The total sent must match or the booking is refused. Nothing is paid online.
+- With nothing set, or everything off, the page is as before: store visit only. The home page "ways" and "can't get to us" parts show only what is on.
+- A shop that has never saved Services & charges sees In store already ticked, so its first save keeps store visits. No shop's switches were changed. Live check (`repairwayscheck`): two shops had ever saved the page.
+- Tests: `RaWebsiteHomeTest`. Browser: real bookings by post, collection and home visit on a made-up shop, desktop and phone, with a bad postcode, an outside area, one way only and all off. No customer email was sent on a real address.
+- Rollback: revert the pull request.

@@ -62,7 +62,8 @@ class RaServiceQuote
         $out = [];
         foreach (self::ALLOWED as $w => $ms) foreach ($ms as $m) {
             $r = $rows["$w.$m"] ?? null;
-            $out[$w][$m] = ['enabled' => (bool) ($r->enabled ?? false), 'charge_enabled' => (bool) ($r->charge_enabled ?? true)];
+            // Never saved: customers can already come to the shop, so In store starts ticked and is not lost by the first save.
+            $out[$w][$m] = ['enabled' => (bool) ($r->enabled ?? ($rows->isEmpty() && $m === 'in_store')), 'charge_enabled' => (bool) ($r->charge_enabled ?? true)];
         }
         return $out;
     }
