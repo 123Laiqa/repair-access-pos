@@ -48,8 +48,11 @@ class RaPhoneLabsCollectionUiTest extends TestCase
         $this->assertStringContainsString('function raCollectionPopup()', $pilot);
         $this->assertStringContainsString('function raCollectionRouteAllowed(step)', $pilot);
         $this->assertStringContainsString('Continue to collection time', $pilot);
-        $this->assertStringContainsString('Continue to review and payment', $pilot);
+        $this->assertStringContainsString('Continue to payment', $pilot);
         $this->assertStringContainsString('d.collection_payment=S.collectionPaymentChoice', $pilot);
+        $this->assertStringContainsString('d.collection_window_version=raCollectionWindowVersion()', $pilot);
+        $this->assertStringContainsString('Select your address', $pilot);
+        $this->assertStringContainsString('My address is not listed', $pilot);
         $this->assertStringContainsString("f?.paymentRequired===true&&f.onlinePaymentAvailable===true", $pilot);
         $this->assertStringContainsString('Online payment setup is not ready', $pilot);
         $this->assertStringContainsString('raCollectionDue(S.collectionPaymentChoice)>=30', $pilot);
