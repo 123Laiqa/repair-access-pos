@@ -19,7 +19,7 @@ $open = function (string $path) use ($p) {
 };
 $undo = function (array $n) use ($write, $read, $cp, $u, $root) {
     foreach ($n['old'] as $file => $b64) { $write($file, base64_decode($b64)); echo $read($file) === base64_decode($b64) ? "put back $file\n" : "CHECK $file\n"; }
-    foreach ($n['new'] as $file) { $cp->removeOwnFile($u, dirname("$root/$file"), basename($file)); echo "taken away $file\n"; }
+    foreach ($n['new'] as $file) { try { $cp->removeOwnFile($u, dirname("$root/$file"), basename($file)); echo "taken away $file\n"; } catch (Throwable) { echo "was not there: $file\n"; } }
 };
 try {
     if ($do === 'undo') { $undo(json_decode((string) file_get_contents($noteFile), true)); exit; }
@@ -38,8 +38,9 @@ try {
     file_put_contents($noteFile, json_encode($note = ['at' => gmdate('c'), 'dir' => $dir, 'old' => array_map('base64_encode', $old), 'new' => $new])); chmod($noteFile, 0600); echo 'backed up '.count($old)." files in $dir\n";
     // New files first, so nothing ever points at a file that is not there yet.
     uksort($now, fn ($a, $b) => in_array($b, $new) <=> in_array($a, $new));
+    foreach ($new as $file) $cp->ensureDir($u, dirname("$root/$file")); // a new file may need its folder
     $ok = true; foreach ($now as $file => $text) { $write($file, $text); if (preg_match('//u', $text) && $read($file) !== $text) { echo "FAIL $file did not save the same\n"; $ok = false; } }
     foreach ($p['away'] ?? [] as $x) if (isset($old[$x])) $cp->removeOwnFile($u, dirname("$root/$x"), basename($x));
     sleep(3); foreach (array_merge($p['check'], $p['after'] ?? []) as $path) { [$s, $z] = $open($path); echo "after $path: $s, $z bytes\n"; if ($s !== 200 || $z < 100) $ok = false; }
     if (!$ok) { echo "something is wrong: putting everything back\n"; $undo($note); } else echo "DONE\n";
-} catch (Throwable $e) { echo 'FAIL: '.mb_substr(str_replace((string) config('ra_hosting_setup.whm.token'), '***', $e->getMessage()), 0, 250)."\n"; }
+} catch (Throwable $e) { echo 'FAIL: '.mb_substr(str_replace((string) config('ra_hosting_setup.whm.token'), '***', $e->getMessage()), 0, 250)."\n"; if (isset($note)) { echo "stopped part way: putting everything back\n"; $undo($note); } }
