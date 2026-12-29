@@ -729,6 +729,11 @@ goliveprobe)
   "$PHP" "$ROOT/deploy/cpanel/golive-probe.php" "$L" "$(id -un)" 2>&1 | tail -20
   ;;
 
+posaddresscheck)
+  # Read-only: why a shop's own POS address does or doesn't open (names, hosting account, our record).
+  "$PHP" "$ROOT/deploy/cpanel/pos-address-check.php" "$L" "$CTL/pos-address-domains" 2>&1 | tail -150
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
