@@ -46,7 +46,8 @@ final class StorefrontRequests
         $town = mb_substr(trim((string) ($input['address']['town'] ?? $input['town'] ?? '')), 0, 100);
         $shop = self::shop();
         $q = self::repairModeQuote($shop, self::REPAIR_MODES[$method], $postcode, $town, self::repairBranch($shop));
-        return ['available' => true, 'method' => $method, 'feePence' => $q['customer_fee'], 'feePayer' => $q['payer']];
+        $miles = RaLocalPostcodeLookup::enabledFor($shop) ? collect($q['snapshot']['parts'] ?? [])->firstWhere('type', 'distance_band')['miles'] ?? null : null;
+        return ['available' => true, 'method' => $method, 'feePence' => $q['customer_fee'], 'feePayer' => $q['payer']] + ($miles === null ? [] : ['miles' => $miles]);
     }
 
     /** The shop's main branch handles postal / collect / at-home repairs; the storefront's own branch when none is set. */
@@ -76,6 +77,8 @@ final class StorefrontRequests
         }
         $repairMode = ($input['type'] ?? null) === 'repair' && isset(self::REPAIR_MODES[$input['method'] ?? '']) ? (string) $input['method'] : null;
         if ($repairMode !== null && !\App\Services\RaWebsiteHome::repairModesEnabled()) self::reject('This repair option is not available. Choose a store visit.');
+        // Shops on the local postcode service ask for a collection time, from the branch's own free times.
+        $collectTime = $repairMode==='collect' && RaLocalPostcodeLookup::enabledFor(self::shop());
         $d = Validator::make($input, [
             'key'=>'required|uuid','type'=>['required',Rule::in(['buy','repair','sell'])],
             'name'=>'required|string|min:2|max:160','email'=>'required|email:rfc|max:200',
@@ -91,7 +94,7 @@ final class StorefrontRequests
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
             'condition_id'=>'sometimes|integer|min:1','offer_version'=>'sometimes|regex:/^[a-f0-9]{64}$/D',
             'payout'=>['required_if:type,sell',Rule::in(['cash','bank','credit'])],
-            'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post' && !$repairMode),Rule::prohibitedIf(fn()=>($input['method']??'')==='post' || $repairMode!==null),'string','max:20'],
+            'visit'=>[Rule::requiredIf(fn()=>($input['type']??'')!=='buy' && ($input['method']??'')!=='post' && !$repairMode),Rule::prohibitedIf(fn()=>($input['method']??'')==='post' || ($repairMode!==null && !$collectTime)),'string','max:20'],
             'address'=>'required_if:method,delivery,post,postal,collect,home|array:house,street,town,postcode,extra',
             'address.house'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.street'=>'required_if:method,delivery,post,postal,collect,home|string|max:160',
             'address.town'=>'required_if:method,delivery,post,postal,collect,home|string|max:100','address.postcode'=>'required_if:method,delivery,post,postal,collect,home|string|max:12',
@@ -121,7 +124,7 @@ final class StorefrontRequests
         unset($d['branch']);
         $d['email']=strtolower(trim($d['email']));
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
-        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode) {
+        $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                 'request_key'=>$d['key'],'fingerprint'=>$fingerprint,'reference'=>$reference,'kind'=>$d['type'],
@@ -133,12 +136,21 @@ final class StorefrontRequests
             // An identical committed booking was returned above, even after its appointment time.
             // A new visit must be a free time in this branch's own opening hours (same service as the picker).
             $slot=null;
-            if ($d['type']!=='buy' && !$post && !$repairMode && ($d['visit']??'')!=='walk-in') {
+            if ($collectTime && in_array($d['visit']??'',['','walk-in'],true)) self::reject('Choose a collection time.');
+            if ($d['type']!=='buy' && !$post && (!$repairMode || $collectTime) && ($d['visit']??'')!=='walk-in') {
                 DB::table('ra_shops')->where('id',$shop)->lockForUpdate()->first(['id']);
                 $slot=app(RaWebsiteSettings::class)->claimVisit($shop,$branch,(string)$d['visit']);
             }
             $recipientKey='storefront-receipts:'.hash('sha256',$d['email']);
-            if (RateLimiter::tooManyAttempts($recipientKey,8)) self::reject('Too many requests for this email. Please contact the shop.');
+            $recipientLimit=self::receiptLimit($shop,$d['type']);
+            if ($recipientLimit>8) {
+                // Serialize same-shop checks, including walk-ins, under the existing shop row lock.
+                DB::table('ra_shops')->where('id',$shop)->lockForUpdate()->first(['id']);
+                $shopRequests=self::table()->where('ra_shop_id',$shop)->where('customer_email',$d['email'])
+                    ->where('created_at','>=',now()->subHour())->where('id','<>',$r->id)->count();
+                if ($shopRequests>=8) self::reject('Too many requests for this email at this shop. Please try again later.');
+            }
+            if (RateLimiter::tooManyAttempts($recipientKey,$recipientLimit)) self::reject('Too many requests for this email. Please contact the shop.');
             if ($d['type']!=='buy' || $delivery) {
                 DB::table('ra_shops')->where('id',$shop)->lockForUpdate()->first();
             }
@@ -259,6 +271,10 @@ final class StorefrontRequests
                             'payment_state'=>$q['customer_fee']>0 ? 'due' : null],fn($v)=>$v!==null);
                         $extra=array_intersect_key($extra,array_flip(array_filter(array_keys($extra),fn($c)=>\Illuminate\Support\Facades\Schema::hasColumn('ra_public_repair_requests',$c))));
                         $where=\App\Services\RaWebsiteHome::METHOD_LABELS[$internal].': '.implode(', ',array_filter([$address['house'],$address['street'],$address['town'],$address['postcode']]));
+                        if ($slot) {
+                            $details['repair_fulfilment']['requested_time']=$d['visit'];
+                            $where.=' | Collection time asked for, not confirmed: '.$d['visit'];
+                        }
                     }
                     DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
                         'reference'=>$reference,'customer_name'=>$r->customer_name,'customer_phone'=>$r->customer_phone,'customer_email'=>$r->customer_email,
@@ -294,6 +310,17 @@ final class StorefrontRequests
         } catch (\Throwable $e) { report($e); }
         $record=self::table()->find($record->id);
         return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
+    }
+    /**
+     * One email may send 8 requests an hour across every shop. For shops on the local postcode
+     * service, on their own registered website, 8 counts that shop's requests, with 16 across every shop.
+     */
+    private static function receiptLimit(int $shop,string $type): int
+    {
+        $host=(string)StorefrontTenant::domain();
+        if ($type!=='repair' || $host==='' || !RaLocalPostcodeLookup::enabledFor($shop)) return 8;
+        return DB::table('ra_frontend_sites')->where('host',$host)->where('ra_shop_id',$shop)
+            ->where('status','active')->where('storefront_enabled',true)->where('preview_only',false)->exists() ? 16 : 8;
     }
     public static function stock(int $id, ?int $shop = null, ?int $branch = null) { return DB::table('ra_stocks')->where('ra_shop_id',$shop ?? self::shop())->where('ra_branch_id',$branch ?? self::branch())->where('ra_product_id',$id); }
     private static function reject(string $text): never { throw ValidationException::withMessages(['request'=>$text]); }

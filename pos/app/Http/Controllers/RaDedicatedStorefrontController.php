@@ -75,6 +75,7 @@ final class RaDedicatedStorefrontController extends Controller
             ?? \App\Services\RaWebsiteLive::liveTemplate($shop)
             ?? file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
         abort_if($template === false, 503);
+        $template = \App\Services\RaLocalBookingPage::apply($template, $shop);
         $nonce = base64_encode(random_bytes(24));
         $html = self::fill($template, $this->homeFields($shop), $nonce, $request->session()->token());
         if (\App\Services\RaLiveChat::liveFor($shop)) {
@@ -175,9 +176,11 @@ final class RaDedicatedStorefrontController extends Controller
     public function postcode(Request $request)
     {
         $this->customer($request);
-        $pc = (string) $request->query('postcode', '');
+        $shop = StorefrontTenant::shop();
+        $prefix = \App\Services\RaLocalPostcodeLookup::enabledFor($shop) && $request->has('prefix');
+        $pc = (string) $request->query($prefix ? 'prefix' : 'postcode', '');
         if (!preg_match('/^[A-Za-z0-9 ]{2,10}$/', $pc)) return response()->json(['error' => 'Enter a valid UK postcode.'], 422);
-        return \App\Http\Controllers\RaWebsitePublicApiController::postcodeResponse(app(\App\Services\RaPostcodeLookup::class), $pc);
+        return \App\Http\Controllers\RaWebsitePublicApiController::postcodeResponse(app(\App\Services\RaPostcodeLookup::class), $pc, $shop, $prefix);
     }
 
     public function submit(Request $request)

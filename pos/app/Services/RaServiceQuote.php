@@ -285,7 +285,7 @@ class RaServiceQuote
         $b = DB::table('ra_branches')->where('ra_shop_id', $shopId)->where('id', $branchId)->whereNull('deleted_at')->first();
         if (!$b) return null;
         if ($b->latitude !== null && $b->longitude !== null) return [(float) $b->latitude, (float) $b->longitude];
-        $loc = $b->postcode ? app(RaPostcodeLookup::class)->lookup($b->postcode) : null;
+        $loc = $b->postcode ? app(RaPostcodeLookup::class)->lookup($b->postcode, $shopId) : null;
         return is_array($loc) ? [$loc['latitude'], $loc['longitude']] : null;
     }
 
@@ -344,16 +344,26 @@ class RaServiceQuote
         if ($cfg->charge_enabled && $named) $parts[] = ['type' => 'named_charge', 'key' => $key, 'label' => $named['label'], 'price_pence' => $named['price_pence'], 'source' => $named['source']];
 
         $type = self::bookingType($method);
+        $strictLocal = $workflow === 'repair' && RaLocalPostcodeLookup::enabledFor($shopId);
         $distance = null;
         if ($type) {
             $postcode = isset($ctx['postcode']) && $ctx['postcode'] !== '' ? RaPostcode::format($ctx['postcode']) : null;
             if (isset($ctx['postcode']) && $ctx['postcode'] !== '' && !$postcode) return $no('Enter a valid UK postcode.');
             $has = fn ($table) => DB::table($table)->where(['ra_shop_id' => $shopId, 'booking_type' => $type])->exists();
             $hasTariffs = $has('ra_postcode_tariffs'); $hasTowns = $has('ra_town_tariffs'); $hasBands = $has('ra_distance_bands');
-            $loc = null; $providerDown = false;
-            $locate = function () use (&$loc, &$providerDown, $postcode) {
+            // A switched pilot cannot promise unconfigured collection/call-out or trust a submitted town/mileage.
+            if ($strictLocal && (!$postcode || (!$hasTariffs && !$hasTowns && !$hasBands))) {
+                return $no('Please contact the shop to confirm coverage and the service fee.');
+            }
+            if ($strictLocal) {
+                $address = app(RaLocalPostcodeLookup::class)->address($postcode, $shopId);
+                if (!$address['postcode_verified']) return $no('We could not verify your postcode. Please contact the shop to confirm coverage.');
+                $loc = $address['geo'] ?: [];
+                $providerDown = false;
+            } else { $loc = null; $providerDown = false; }
+            $locate = function () use (&$loc, &$providerDown, $postcode, $shopId) {
                 if ($loc === null && $postcode && !$providerDown) {
-                    $r = app(RaPostcodeLookup::class)->lookup($postcode);
+                    $r = app(RaPostcodeLookup::class)->lookup($postcode, $shopId);
                     if ($r === false) $providerDown = true; else $loc = $r ?: [];
                 }
                 return $loc ?: null;
@@ -363,7 +373,7 @@ class RaServiceQuote
                 $distance = ['type' => 'postcode_tariff', 'prefix' => $t['prefix'], 'label' => 'Area charge ('.$t['prefix'].')', 'price_pence' => $t['price_pence']];
             }
             // 2. Town names the shop entered manually: the customer's own town first, then the postcode's area names.
-            if (!$distance && $hasTowns) {
+            if (!$distance && $hasTowns && !$strictLocal) { // Local mapped towns are suggestions, not authoritative town tariffs.
                 $l = $locate();
                 $cands = [$ctx['town'] ?? null];
                 if ($l) array_push($cands, $l['town'], $l['parish'], $l['district'], $l['ward']);
@@ -371,19 +381,20 @@ class RaServiceQuote
             }
             // 3. Distance from the branch pin.
             if (!$distance && $hasBands) {
-                $miles = isset($ctx['miles']) && is_numeric($ctx['miles']) ? (float) $ctx['miles'] : null;
+                $miles = !$strictLocal && isset($ctx['miles']) && is_numeric($ctx['miles']) ? (float) $ctx['miles'] : null;
                 if ($miles === null) {
-                    $to = isset($ctx['latitude'], $ctx['longitude']) ? [(float) $ctx['latitude'], (float) $ctx['longitude']] : (($l = $locate()) ? [$l['latitude'], $l['longitude']] : null);
+                    $to = !$strictLocal && isset($ctx['latitude'], $ctx['longitude']) ? [(float) $ctx['latitude'], (float) $ctx['longitude']] : (($l = $locate()) ? [$l['latitude'], $l['longitude']] : null);
                     $pin = $to ? $this->branchPin($shopId, isset($ctx['branch_id']) ? (int) $ctx['branch_id'] : null) : null;
                     if ($to && $pin) $miles = self::haversineMiles($pin[0], $pin[1], $to[0], $to[1]);
                 }
                 if ($miles !== null && ($band = $this->bandFor($shopId, $type, $miles))) {
-                    $distance = ['type' => 'distance_band', 'miles' => $miles, 'band' => [$band['min'], $band['max']], 'label' => "Distance charge ({$miles} miles)", 'price_pence' => $band['price_pence']];
+                    $distance = ['type' => 'distance_band', 'miles' => $miles, 'band' => [$band['min'], $band['max']], 'label' => $strictLocal ? "Distance charge ({$miles} approximate straight-line miles)" : "Distance charge ({$miles} miles)", 'price_pence' => $band['price_pence']];
                 } elseif ($miles !== null) {
                     return $no('Sorry, this address is outside our service area.');
                 }
             }
             if (!$distance && ($hasTariffs || $hasTowns || $hasBands)) {
+                if ($strictLocal && (!$loc || ($hasTowns && !$hasTariffs && !$hasBands))) return $no('Please contact the shop to confirm coverage and the service fee.');
                 if ($providerDown) return $no('We could not check your postcode just now. Please try again in a moment or call the shop.');
                 if (!$postcode && empty($ctx['town']) && !isset($ctx['miles']) && !isset($ctx['latitude'])) return $no('Enter your postcode to check coverage.');
                 return $no('Sorry, this address is outside our service area.');
@@ -401,6 +412,9 @@ class RaServiceQuote
             $returnPayer = $this->returnPayer($shopId);
             $parts[] = ['type' => 'postal_return', 'key' => 'postal_return', 'label' => $ret['label'], 'source' => $ret['source'],
                 'payer' => $returnPayer, 'price_pence' => $returnPayer === 'customer' ? $ret['price_pence'] : 0, 'list_price_pence' => $ret['price_pence']];
+        }
+        if ($strictLocal && in_array($method, ['postal', 'collection', 'on_site'], true) && $cfg->charge_enabled && !$parts) {
+            return $no('Please contact the shop to confirm the service fee.');
         }
         $fee = array_sum(array_column($parts, 'price_pence'));
         return ['available' => true, 'fee_pence' => $fee, 'reason' => null, 'snapshot' => [
