@@ -736,7 +736,7 @@ posaddresscheck)
 
 posaddresszone)
   # Read-only: whether the hosting's own copy of a domain's names has the address, next to what the name servers say.
-  "$PHP" "$ROOT/deploy/cpanel/pos-address-zone.php" "$L" "$CTL/pos-address-domains" 2>&1 | tail -80
+  "$PHP" "$ROOT/deploy/cpanel/pos-address-zone.php" "$L" "$CTL/pos-address-domains" 2>&1 | grep -vE "(testweb|testpos[23])\." | tail -110
   ;;
 
 testwebcheck)
