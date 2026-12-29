@@ -371,7 +371,7 @@ switches)
   # Require the PhoneLabs pin alone, byte-for-byte, so tr cannot silently rewrite an account ID.
   if [[ "$REQ" == *RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT* ]]; then
     if [[ "$REQ" != RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT=* || "$REQ" == *$'\n'* ]] ||
-       ! { cmp -s "$CTL/switches" <(printf '%s\n' "$REQ") || cmp -s "$CTL/switches" <(printf '%s' "$REQ"); }; then
+       ! { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; }; then
       rm -f "$CTL/switches"
       echo "FAIL: expected a single PhoneLabs account switch; nothing changed"; exit 1
     fi
