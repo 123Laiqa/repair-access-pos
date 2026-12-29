@@ -1,7 +1,7 @@
 // PhoneLabs signed testweb only. Loaded after the shared local-booking extension.
 // The postcode/fee/slot/payment decisions remain on the server. No live request is sent by the postcode popup.
 const raCollectOld = {action, wizard, chooseMethod, nextStep, prevStep, repairWayKey, repairWayFee, repairMethodList,
- quoteRepairWay, lookupPostcode, pickAddress, repairWayPanel, repairCheckout, flowSummary, initializeBooking, resetVisit, loadVisitTimes, appointment, appointmentLabel, validAddress, validateContact};
+ quoteRepairWay, lookupPostcode, pickAddress, repairWayPanel, repairCheckout, flowSummary, initializeBooking, resetVisit, loadVisitTimes, appointment, appointmentLabel, validAddress};
 let raCollectDialog=null,raCollectQuoteEpoch=0,raCollectAddressEpoch=0,raCollectVisitEpoch=0,raCollectVisitPending=null;
 const raCollectFetchedDays=new Set(),raCollectWindows=new Map();
 let raCollectWindowVersionSeen=null;
@@ -19,7 +19,6 @@ function raCollectionAddressKey(){return ['postcode','house','street','address2'
 function raCollectionListedAddress(){const f=S.addressLookup;return f?.postcode===compactPostcode(S.form.postcode)&&!f.manual&&f.selected!==null?f.rows[f.selected]||null:null}
 function raCollectionAddressChosen(){return !!(raCollectionListedAddress()||(S.addressLookup?.postcode===compactPostcode(S.form.postcode)&&S.addressLookup.manual===true))}
 validAddress=function(){if(!raCollectionActive())return raCollectOld.validAddress();const a=raCollectionListedAddress();return a?String(S.form.street||'').trim()===a.line1.trim()&&String(S.form.town||'').trim()===a.town.trim():raCollectOld.validAddress()}
-validateContact=function(){if(!raCollectionActive())return raCollectOld.validateContact();return !!(S.form.first?.trim()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(S.form.email||'')&&S.form.phone?.trim())};
 function raCollectionAddressReady(){return raCollectionQuoteReady()&&raCollectionAddressChosen()&&validAddress()&&S.collectionAddressKey===raCollectionAddressKey()}
 function raLegacyWindow(t){const h=Number(t.slice(0,2));return h<12?'morning':h<17?'afternoon':'evening'}
 function raLegacyWindowLabel(w){return ({morning:'Morning',afternoon:'Afternoon',evening:'Evening'})[w]||''}
@@ -184,8 +183,7 @@ function raCollectionAddressPage(){
  return '<div class="card stack" style="gap:12px"><div class="row between"><span><label for="ra-address-postcode"><small>Postcode</small></label><br><input id="ra-address-postcode" readonly aria-readonly="true" style="border:0;background:transparent;font:inherit;font-weight:750;width:9ch;padding:0" value="'+esc(S.form.postcode||'')+'"></span>'+link('Change postcode','ra-collection-change-postcode')+'</div><div class="listline"><span>Collection fee</span><b>'+esc(q?.pence===0?'Free':money(q.pence/100))+'</b></div>'+raCollectionAddressOptions()+btn('Continue to collection time','ra-collection-address-next','full')+'</div>';
 }
 function raCollectionContactPage(){
- if(S.form.last?.trim()){S.form.first=[S.form.first,S.form.last].filter(Boolean).join(' ');S.form.last=''}
- return '<div class="card stack" style="gap:10px">'+field('Full name *','first','Full name')+field('Email *','email','you@example.co.uk','email')+field('Mobile number *','phone','07XXX XXXXXX','tel')+'<div class="field"><label for="ra-collection-notes">Notes (optional)</label><textarea id="ra-collection-notes" data-field="notes" placeholder="Notes for the shop">'+esc(S.form.notes||'')+'</textarea></div></div>'+btn('Continue to payment','details-next','full');
+ return '<div class="card stack" style="gap:10px">'+field('Full name *','fullName','Full name')+field('Email *','email','you@example.co.uk','email')+field('Mobile number *','phone','07XXX XXXXXX','tel')+'<div class="field"><label for="ra-collection-notes">Notes (optional)</label><textarea id="ra-collection-notes" data-field="notes" placeholder="Notes for the shop">'+esc(S.form.notes||'')+'</textarea></div></div>'+btn('Continue to payment','details-next','full');
 }
 wizard=function(){
  if(!raCollectionActive()||![4,5,6,7].includes(S.step))return raCollectOld.wizard();
@@ -309,6 +307,6 @@ document.addEventListener('input',e=>{
  if(!raCollectionActive())return;
  const key=e.target.dataset?.field;if(!key||String(S.form[key]||'')===e.target.value)return;
  if(['house','street','address2','town','county'].includes(key)&&S.step===4){S.collectionAddressKey='';raCollectionResetVisit()}
- if(['first','last','email','phone','notes'].includes(key)&&S.step===6)S.terms=false;
+ if(['fullName','email','phone','notes'].includes(key)&&S.step===6)S.terms=false;
 },true);
 document.addEventListener('change',e=>{if(raCollectionActive()&&e.target.dataset?.offer)raCollectionClearPayment()},true);
