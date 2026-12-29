@@ -23,6 +23,7 @@ class RaCollectionOnlinePayTest extends TestCase
 
     private array $shops = [];
     private array $created=[];
+    private bool $rejectExplicit=false;
     private ?\Stripe\Checkout\Session $retrieved=null;
     private const HOST='testweb.collection-pilot.example';
 
@@ -67,7 +68,9 @@ class RaCollectionOnlinePayTest extends TestCase
         }
         $sessions=\Mockery::mock();
         $sessions->shouldReceive('create')->andReturnUsing(function(array $params,array $opts){
-            $this->created[]=[$params,$opts];return \Stripe\Checkout\Session::constructFrom(['id'=>'cs_test_pickup'.count($this->created),'object'=>'checkout.session','status'=>'open','payment_status'=>'unpaid','url'=>'https://checkout.stripe.com/c/pay/cs_test_pickup'.count($this->created)]);
+            $this->created[]=[$params,$opts];
+            if($this->rejectExplicit && isset($params['payment_method_types'])) throw \Stripe\Exception\InvalidRequestException::factory('Unsupported payment methods',400,null,null,null,null,'payment_method_types');
+            return \Stripe\Checkout\Session::constructFrom(['id'=>'cs_test_pickup'.count($this->created),'object'=>'checkout.session','status'=>'open','payment_status'=>'unpaid','url'=>'https://checkout.stripe.com/c/pay/cs_test_pickup'.count($this->created)]);
         });
         $sessions->shouldReceive('retrieve')->andReturnUsing(fn()=>$this->retrieved);
         $client=\Mockery::mock(\Stripe\StripeClient::class);$client->checkout=(object)['sessions'=>$sessions];
@@ -136,7 +139,8 @@ class RaCollectionOnlinePayTest extends TestCase
         $url=$this->service()->start($row->ra_shop_id,$ref);
         $this->assertSame('https://checkout.stripe.com/c/pay/cs_test_pickup1',$url);
         $this->assertSame(900,$this->created[0][0]['line_items'][0]['price_data']['unit_amount']);
-        $this->assertSame(['card','klarna'],$this->created[0][0]['payment_method_types']);
+        $this->assertArrayNotHasKey('payment_method_types',$this->created[0][0]);
+        $this->assertStringEndsWith('-dynamic',$this->created[0][1]['idempotency_key']);
         $this->assertStringContainsString('https://'.self::HOST,$this->created[0][0]['success_url']);
         $this->retrieved=$this->providerSession($row,'deposit',900,'open','unpaid');
         $this->assertSame($url,$this->service()->start($row->ra_shop_id,$ref));
@@ -153,6 +157,36 @@ class RaCollectionOnlinePayTest extends TestCase
         $this->assertSame('part_paid',$this->publicRequest($ref)->payment_state);
         $this->assertSame(1,DB::table('ra_audit_logs')->where('ra_shop_id',$row->ra_shop_id)->where('action','collection.payment_verified')->count());
         $this->assertSame(900,json_decode($this->saved($ref)->details,true)['collection_payment']['paid_pence']);
+    }
+
+    public function test_checkout_uses_saved_merchant_method_configuration_without_explicit_types(): void
+    {
+        $this->mock(\App\Services\RaWebsiteWallets::class,fn($m)=>$m->shouldReceive('configFor')->andReturn('pmc_synthetic'));
+        $day=now('Europe/London')->addDay()->format('Y-m-d');
+        $r=$this->book('collect','pilot',['visit'=>$day,'collection_window'=>'morning','collection_payment'=>'full']);
+        $row=$this->saved($r['ref']);
+        $this->assertNotNull($this->service()->start($row->ra_shop_id,$row->reference));
+        $this->assertSame('pmc_synthetic',$this->created[0][0]['payment_method_configuration']);
+        $this->assertArrayNotHasKey('payment_method_types',$this->created[0][0]);
+    }
+
+    public function test_definitive_legacy_rejection_retries_with_pinned_dynamic_configuration(): void
+    {
+        $this->mock(\App\Services\RaWebsiteWallets::class,fn($m)=>$m->shouldReceive('configFor')->andReturn('pmc_synthetic'));
+        $day=now('Europe/London')->addDay()->format('Y-m-d');
+        $r=$this->book('collect','pilot',['visit'=>$day,'collection_window'=>'morning','collection_payment'=>'full']);
+        $row=$this->saved($r['ref']); $d=json_decode($row->details,true);
+        $d['collection_payment']['expires_at']=now()->addMinutes(45)->timestamp;
+        $d['collection_payment']['payment_types']=['card','klarna'];
+        DB::table('ra_storefront_requests')->where('id',$row->id)->update(['details'=>json_encode($d)]);
+        $this->rejectExplicit=true;
+        $this->assertNotNull($this->service()->start($row->ra_shop_id,$row->reference));
+        $this->assertCount(2,$this->created);
+        $this->assertSame(['card','klarna'],$this->created[0][0]['payment_method_types']);
+        $this->assertArrayNotHasKey('payment_method_types',$this->created[1][0]);
+        $this->assertSame('pmc_synthetic',$this->created[1][0]['payment_method_configuration']);
+        $this->assertStringEndsWith('-dynamic',$this->created[1][1]['idempotency_key']);
+        $this->assertSame('awaiting_payment',$this->publicRequest($row->reference)->status);
     }
 
     public function test_full_payment_and_provider_verified_expiry_releases_capacity(): void
