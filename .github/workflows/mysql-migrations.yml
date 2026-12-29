@@ -48,6 +48,17 @@ jobs:
           composer install --no-interaction --no-progress --prefer-dist
           cp .env.example .env
           php artisan key:generate
+      - name: Disposable customer handover concurrent security smoke
+        env:
+          DB_CONNECTION: ${{ matrix.db }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_DATABASE: ra_handover_ci
+          DB_USERNAME: root
+          DB_PASSWORD: ci
+        run: |
+          docker exec db sh -c 'mysql -uroot -pci -e "CREATE DATABASE ra_handover_ci" 2>/dev/null || mariadb -uroot -pci -e "CREATE DATABASE ra_handover_ci"'
+          bash pos/tools/ci/customer-handover-concurrency.sh
       - name: Fresh install and upgrade
         env:
           DB_CONNECTION: ${{ matrix.db }}

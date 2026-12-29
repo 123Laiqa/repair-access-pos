@@ -70,7 +70,7 @@ class RaDesktopDevices
 
     public function approve(User $approver, string $code, int $branchId): object
     {
-        abort_unless(in_array($approver->ra_role, ['owner', 'manager'], true), 403);
+        abort_unless(\App\Services\RaCustomerHandover::nativeAllowed($approver) && in_array($approver->ra_role, ['owner', 'manager'], true), 403);
         $shopId = (int) $approver->ra_shop_id;
         $this->assertBranch($approver, $branchId);
         $approved = DB::transaction(function () use ($approver, $code, $branchId, $shopId) {
@@ -227,7 +227,7 @@ class RaDesktopDevices
             ->whereIn('ra_role', ['owner', 'manager', 'cashier'])->first();
         $assigned = $user && ($user->ra_role === 'owner' || DB::table('ra_branch_user')->where('ra_shop_id', $device->ra_shop_id)
             ->where('ra_branch_id', $device->ra_branch_id)->where('user_id', $user->id)->exists());
-        if (!$assigned) throw ValidationException::withMessages(['staff_user_id' => 'The member of staff is not active at this branch.']);
+        if (!$assigned || !\App\Services\RaCustomerHandover::nativeAllowed($user)) throw ValidationException::withMessages(['staff_user_id' => 'The member of staff is not active at this branch.']);
         return $user;
     }
 
@@ -396,7 +396,7 @@ class RaDesktopDevices
     /** A member of staff sets or changes their own PIN while signed in online. Needs the current password. */
     public function setPin(User $user, string $pin, string $password, ?array $roles = null): void
     {
-        abort_unless($user->ra_shop_id && $user->ra_status === 'active' && in_array($user->ra_role, $roles ?? config('ra_desktop_devices.pin_roles'), true), 403);
+        abort_unless(\App\Services\RaCustomerHandover::nativeAllowed($user) && $user->ra_shop_id && $user->ra_status === 'active' && in_array($user->ra_role, $roles ?? config('ra_desktop_devices.pin_roles'), true), 403);
         if (!\Illuminate\Support\Facades\Hash::check($password, (string) $user->password)) {
             throw ValidationException::withMessages(['password' => 'Your password is not correct.']);
         }
@@ -405,11 +405,18 @@ class RaDesktopDevices
         $iterations = (int) config('ra_desktop_devices.pin_iterations', 210000);
         $salt = bin2hex(random_bytes(16));
         $verifier = hash_pbkdf2('sha256', $pin, hex2bin($salt), $iterations, 64);
-        $prior = DB::table('ra_till_pins')->where('user_id', $user->id)->first();
-        DB::table('ra_till_pins')->updateOrInsert(['user_id' => $user->id], ['ra_shop_id' => $user->ra_shop_id, 'salt' => $salt,
-            'iterations' => $iterations, 'verifier' => $verifier, 'version' => $prior ? $prior->version + 1 : 1, 'set_at' => now(),
-            'updated_at' => now(), 'created_at' => $prior->created_at ?? now()]);
-        $this->audit((int) $user->ra_shop_id, $user->id, $prior ? 'till_pin.changed' : 'till_pin.set', ['user_id' => $user->id]);
+        DB::transaction(function () use ($user,$password,$roles,$salt,$iterations,$verifier) {
+            // Serialize with owner handover arming and recheck credentials after the slow hash calculation.
+            $fresh=User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            abort_unless(\App\Services\RaCustomerHandover::nativeAllowed($fresh) && $fresh->ra_shop_id && $fresh->ra_status === 'active'
+                && in_array($fresh->ra_role,$roles ?? config('ra_desktop_devices.pin_roles'),true),403);
+            if (!\Illuminate\Support\Facades\Hash::check($password,(string)$fresh->password)) throw ValidationException::withMessages(['password'=>'Your password is not correct.']);
+            $prior=DB::table('ra_till_pins')->where('user_id',$fresh->id)->first();
+            DB::table('ra_till_pins')->updateOrInsert(['user_id'=>$fresh->id],['ra_shop_id'=>$fresh->ra_shop_id,'salt'=>$salt,
+                'iterations'=>$iterations,'verifier'=>$verifier,'version'=>$prior ? $prior->version+1 : 1,'set_at'=>now(),
+                'updated_at'=>now(),'created_at'=>$prior->created_at ?? now()]);
+            $this->audit((int)$fresh->ra_shop_id,$fresh->id,$prior ? 'till_pin.changed' : 'till_pin.set',['user_id'=>$fresh->id]);
+        },3);
     }
 
     /** An owner, or a manager of a shared branch, clears someone's PIN (forgotten, or the person has left). */
@@ -449,13 +456,15 @@ class RaDesktopDevices
     public function pinRoster(object $device): array
     {
         if (!\Illuminate\Support\Facades\Schema::hasTable('ra_till_pins')) return [];
-        return DB::table('ra_till_pins as p')->join('users as u', 'u.id', '=', 'p.user_id')
+        $q=DB::table('ra_till_pins as p')->join('users as u', 'u.id', '=', 'p.user_id')
             ->where('p.ra_shop_id', $device->ra_shop_id)->where('u.ra_shop_id', $device->ra_shop_id)->where('u.ra_status', 'active')
             ->whereIn('u.ra_role', config('ra_desktop_devices.pin_roles'))
             ->where(fn ($w) => $w->where('u.ra_role', 'owner')->orWhereExists(fn ($s) => $s->selectRaw('1')->from('ra_branch_user as bu')
                 ->whereColumn('bu.user_id', 'u.id')->where('bu.ra_shop_id', $device->ra_shop_id)->where('bu.ra_branch_id', $device->ra_branch_id)))
-            ->orderBy('u.name')->limit(200)
-            ->get(['u.id', 'u.name', 'u.ra_role', 'u.ra_shop_id', 'p.salt', 'p.iterations', 'p.verifier', 'p.version'])
+            ->orderBy('u.name')->limit(200);
+        if (RaCustomerHandover::installed()) $q->whereNotExists(fn ($h) => $h->selectRaw('1')->from(RaCustomerHandover::TABLE.' as h')
+            ->whereColumn('h.user_id','u.id')->where(fn($w)=>$w->where('h.state','!=','enrolled')->orWhereNull('u.mfa_enabled_at')->orWhereNull('u.mfa_secret')));
+        return $q->get(['u.id', 'u.name', 'u.ra_role', 'u.ra_shop_id', 'p.salt', 'p.iterations', 'p.verifier', 'p.version'])
             ->reject(fn ($r) => \App\Services\Staff\RaStaffRoles::blocks((new User)->forceFill(['id' => $r->id, 'ra_role' => $r->ra_role, 'ra_shop_id' => $r->ra_shop_id]), '/pos/checkout'))->values()
             ->map(fn ($r) => ['user_id' => (int) $r->id, 'name' => $r->name, 'role' => $r->ra_role, 'salt' => $r->salt,
                 'iterations' => (int) $r->iterations, 'verifier' => $r->verifier, 'version' => (int) $r->version])->all();

@@ -4,6 +4,13 @@
 <h1>{{ $changing ? 'Change your authenticator' : 'Set up two-step sign-in' }}</h1>
 <p class="sub">Admins sign in with their password and a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and similar). You only do this once.</p>
 @if($errors->any())<div class="err" role="alert">{{ $errors->first() }}</div>@endif
+@if(($handoverSkips ?? 0) > 0)
+<div class="window" role="note"><b>You have {{ $handoverSkips }} login {{ $handoverSkips === 1 ? 'skip' : 'skips' }} left.</b> Set up your authenticator before your fourth login (or {{ \Illuminate\Support\Carbon::parse($handoverDeadline, 'UTC')->setTimezone('Europe/London')->format('j F, H:i') }} UK time, whichever comes first). Only ordinary POS activity is available until then.
+<form method="POST" action="{{ route('ra.customer_handover.later') }}">@csrf<button class="btn light" type="submit">Set up later</button></form>
+</div>
+@elseif(isset($handoverSkips) && !$changing)
+<p role="note">Authenticator setup is required before continuing.</p>
+@endif
 @if($window ?? null)
 <div class="window" role="note"><b>You can set this up later.</b> Soft Access has given this new account until
 <b>{{ \Illuminate\Support\Carbon::parse($window->expires_at, 'UTC')->setTimezone('Europe/London')->format('l j F, H:i') }}</b> (UK time).

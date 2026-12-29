@@ -83,6 +83,7 @@ final class RaSignInMemory
     public function forgetEverywhere(User $u, string $reason): void
     {
         $u->forceFill(['remember_token' => Str::random(60)])->save();
+        RaCustomerHandover::invalidateVerifiedSessions($u);
         try { DB::table('sessions')->where('user_id', $u->id)->delete(); } catch (\Throwable) {}
         if (Schema::hasTable('ra_mfa_trusted_devices')) {
             DB::table('ra_mfa_trusted_devices')->where('user_id', $u->id)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);

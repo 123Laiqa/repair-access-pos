@@ -62,3 +62,14 @@ Route::prefix('/api/v1/eva-training')->middleware('throttle:120,1')->controller(
     Route::post('/lessons/{lesson}', 'change')->whereNumber('lesson');
     Route::post('/lessons/{lesson}/delete', 'delete')->whereNumber('lesson');
 });
+
+// Customer security handover; independent of billing/trial delivery.
+Route::middleware(['auth','throttle:10,1'])->controller(\App\Http\Controllers\RaCustomerHandoverController::class)->group(function () {
+    Route::get('/admin/customer-handover','index')->name('ra.customer_handover.index');
+    Route::post('/admin/customer-handover/{shop}/{owner}/arm','arm')->whereNumber(['shop','owner'])->name('ra.customer_handover.arm');
+    Route::post('/admin/customer-handover/{shop}/{owner}/cancel','cancel')->whereNumber(['shop','owner'])->name('ra.customer_handover.cancel');
+    Route::get('/account/customer-handover/password','passwordForm')->name('ra.customer_handover.password');
+    Route::post('/account/customer-handover/password','savePassword')->name('ra.customer_handover.password.save');
+});
+
+Route::post('/account/customer-handover/later', [\App\Http\Controllers\RaCustomerHandoverController::class,'later'])->middleware(['auth','throttle:20,1'])->name('ra.customer_handover.later');

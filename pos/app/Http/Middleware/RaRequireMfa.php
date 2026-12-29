@@ -19,6 +19,10 @@ class RaRequireMfa
     public function handle(Request $request, Closure $next)
     {
         $u = $request->user();
+        // Existing handovers survive disabling the arming switch and the global MFA flag.
+        if ($u && ($handover = \App\Services\RaCustomerHandover::row($u))) {
+            return $this->handover($request, $next, $u, $handover);
+        }
         if (!$u || !method_exists($u, 'mfaRequired') || !$u->mfaRequired()) return $next($request);
         $route = $request->route()?->getName();
         $session = $request->session();
@@ -58,5 +62,39 @@ class RaRequireMfa
         }
         if ($request->expectsJson()) return response()->json(['message' => 'Two-step verification required.'], 403);
         return redirect()->route($u->hasMfa() ? 'ra.mfa.challenge' : 'ra.mfa.setup');
+    }
+
+    private function handover(Request $r, Closure $next, $u, object $row)
+    {
+        $h = \App\Services\RaCustomerHandover::class;
+        $name = $r->route()?->getName();
+        if ($name === 'ra.logout') return $next($r);
+        $json = $r->expectsJson() || $r->is('api/*');
+        if (!$h::validOwner($u,$row) || $row->state === 'cancelled') abort(403);
+        if ($row->state === 'enrolled' && $u->hasMfa()) {
+            // The actual MFA code (or normal MFA-authenticated native session) is required; no grandfathered window.
+            if ($r->session()->get('ra_mfa_passed') === $u->id
+                && $r->session()->get(\App\Services\RaSignInMemory::SESSION_TRUSTED) !== $u->id && $h::verified($r,$u)) return $next($r);
+            // Phone apps already authenticated with a real TOTP. Their session must still validate against the server.
+            if ($r->session()->get('ra_mfa_passed') === $u->id && \App\Services\RaAppWeb::inside()
+                && !\App\Services\RaMfaDeferral::protectedRoute($name)) {
+                [$phoneUser] = \App\Services\RaAppWeb::phone((int)$r->session()->get(\App\Services\RaAppWeb::SESSION));
+                if ($phoneUser && $phoneUser->id === $u->id) return $next($r);
+            }
+            $r->session()->forget(['ra_mfa_passed',$h::VERIFIED,\App\Services\RaSignInMemory::SESSION_TRUSTED]);
+            if (in_array($name,['ra.mfa.challenge','ra.mfa.verify'],true)) return $next($r);
+            return $json ? response()->json(['message'=>'Authenticator verification required.'],403) : redirect()->route('ra.mfa.challenge');
+        }
+        if (!$h::interactive($r,$u,$row) || ($row->state==='armed' && now()->gte(\Illuminate\Support\Carbon::parse($row->expires_at)))) {
+            return $json ? response()->json(['message'=>'Fresh password sign-in required.'],403) :
+                response()->view('ra.customer_handover.signin',[],403)->header('Cache-Control','private, no-store');
+        }
+        if ($row->state === 'armed') {
+            if (in_array($name,['ra.customer_handover.password','ra.customer_handover.password.save'],true)) return $next($r);
+            return $json ? response()->json(['message'=>'Set your own password first.'],403) : redirect()->route('ra.customer_handover.password');
+        }
+        if (in_array($name,['ra.mfa.setup','ra.mfa.setup.save','ra.mfa.later','ra.customer_handover.later'],true)) return $next($r);
+        if (!$u->hasMfa() && $h::admitted($r,$u,$row) && !$r->is('api/*') && $h::ordinaryRoute($name)) return $next($r);
+        return $json ? response()->json(['message'=>'Set up your authenticator first.'],403) : redirect()->route('ra.mfa.setup');
     }
 }

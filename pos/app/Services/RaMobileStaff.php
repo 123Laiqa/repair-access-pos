@@ -41,7 +41,9 @@ class RaMobileStaff
 
     public static function stamp(User $u): string
     {
-        return hash('sha256', implode('|', [$u->id, $u->ra_shop_id, $u->ra_role, $u->ra_status, $u->password, (string) $u->mfa_secret, (string) $u->mfa_enabled_at]));
+        $fields=[$u->id,$u->ra_shop_id,$u->ra_role,$u->ra_status,$u->password,(string)$u->mfa_secret,(string)$u->mfa_enabled_at];
+        if ($handover=RaCustomerHandover::row($u)) $fields[]='handover:'.$handover->auth_epoch;
+        return hash('sha256',implode('|',$fields));
     }
 
     /** Step 1. Returns [status, body]. Never says which part was wrong. */
@@ -75,7 +77,7 @@ class RaMobileStaff
             if (RaReviewerLogin::waits($u)) return [429, ['error' => 'too_many', 'message' => 'Too many wrong codes. Try again in an hour.']];
             $code = strtoupper(trim($code));
             $ok = false; $recovery = false;
-            if (RaReviewerLogin::used($u, $code)) {
+            if (!\App\Services\RaCustomerHandover::row($u) && RaReviewerLogin::used($u, $code)) {
                 $ok = $recovery = true; // stays good, for this sample login only
             } elseif (preg_match('/^\d{6}$/', $code)) {
                 $step = RaTotp::verify((string) $u->mfa_secret, $code);
@@ -138,7 +140,7 @@ class RaMobileStaff
 
     public function eligible(User $u): bool
     {
-        return $u->ra_shop_id && $u->ra_status === 'active' && !$u->trashed() && in_array($u->ra_role, self::ROLES, true)
+        return \App\Services\RaCustomerHandover::nativeAllowed($u) && $u->ra_shop_id && $u->ra_status === 'active' && !$u->trashed() && in_array($u->ra_role, self::ROLES, true)
             && !$u->ra_support_grant_id && RaShop::whereKey($u->ra_shop_id)->where('status', 'approved')->exists();
     }
 
