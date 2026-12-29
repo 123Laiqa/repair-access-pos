@@ -34,7 +34,7 @@ final class RaCustomerHandover
     /** Revocation survives file/Redis sessions too, without affecting ordinary accounts. */
     public static function invalidateVerifiedSessions(User $u): void
     {
-        if (self::installed()) DB::table(self::TABLE)->where('user_id',$u->id)->increment('auth_epoch');
+        if (self::installed()) DB::table(self::TABLE)->where('user_id',$u->id)->increment('auth_epoch',1,['login_hash'=>null,'admitted_hash'=>null,'updated_at'=>now()]);
     }
     public static function verified(Request $r, User $u): bool
     {
@@ -147,9 +147,12 @@ final class RaCustomerHandover
             app(RaSignInMemory::class)->forgetEverywhere($fresh,'customer_handover_claimed');
             if (Schema::hasTable('ra_password_resets')) DB::table('ra_password_resets')->where('user_id',$fresh->id)->delete();
             self::audit($fresh,$fresh->id,'password_changed');
-            $login=$r->session()->get(self::KEY); $login['password_hash']=hash('sha256',$fresh->password);
+            // forgetEverywhere revoked the old temporary-password nonce. Only the successful claimant
+            // receives a new nonce bound to the new password; this remains one logical login.
+            $nonce=Str::random(64);
+            self::update($row,['login_hash'=>hash('sha256',$nonce),'admitted_hash'=>null]);
             $r->session()->regenerate(true);
-            $r->session()->put(self::KEY,$login);
+            $r->session()->put(self::KEY,['nonce'=>$nonce,'password_hash'=>hash('sha256',$fresh->password)]);
             \Illuminate\Support\Facades\Auth::setUser($fresh);
             $r->session()->forget(['ra_mfa_passed','ra_mfa_later','ra_mfa_setup_secret',self::VERIFIED,RaSignInMemory::SESSION_TRUSTED]);
         },3);

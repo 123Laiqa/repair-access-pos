@@ -283,6 +283,7 @@ final class RaCustomerHandoverTest extends TestCase
         $this->post(route('ra.mfa.setup.save'),['password'=>$this->replacement,'code'=>RaTotp::code($secret,intdiv(now()->getTimestamp(),30))])->assertRedirect(route('ra.mfa.codes'));
         $this->assertSame(0,$tokens()->count());
         $verified=session(H::VERIFIED);
+        $oldLogin=session(H::KEY);
         $this->assertIsString($verified);
         $this->get('/pos')->assertOk();
         // Mimic a stale file-cache session after sign-out everywhere: the persisted epoch must invalidate it.
@@ -293,6 +294,9 @@ final class RaCustomerHandoverTest extends TestCase
         // Simulate real operator MFA reset while an old verified browser session exists.
         $this->actingAs($this->admin)->withSession(['ra_mfa_passed'=>$this->admin->id])->post(route('ra.mfa.reset',[$this->owner->id]))->assertRedirect();
         $this->out();
+        $this->actingAs($this->owner->fresh())->withSession([H::KEY=>$oldLogin,'ra_mfa_passed'=>$this->owner->id,H::VERIFIED=>$verified])
+            ->get(route('ra.mfa.setup'))->assertForbidden();
+        $this->out();
         $this->login($this->replacement);
         $this->get(route('ra.mfa.setup'))->assertOk()->assertDontSee('Set up later');
         $newSecret=session('ra_mfa_setup_secret');
@@ -301,5 +305,21 @@ final class RaCustomerHandoverTest extends TestCase
         $this->withSession(['ra_mfa_passed'=>$this->owner->id,H::VERIFIED=>$verified])->get('/pos')->assertRedirect(route('ra.mfa.challenge'));
         $this->assertSame('enrolled',H::row($this->owner)->state);
         $this->assertSame(0,(int)H::row($this->owner)->skips_used);
+    }
+
+    public function test_revocation_also_invalidates_an_admitted_grace_session(): void
+    {
+        $this->claim();
+        $this->post(route('ra.customer_handover.later'))->assertRedirect();
+        $old=session(H::KEY);
+        $this->get('/pos')->assertOk();
+        app(\App\Services\RaSignInMemory::class)->forgetEverywhere($this->owner->fresh(),'test_revocation');
+        $this->actingAs($this->owner->fresh())->withSession([H::KEY=>$old]);
+        $this->get('/pos')->assertForbidden();
+        $this->get(route('ra.mfa.setup'))->assertForbidden();
+        $this->postJson(route('ra.customer_handover.later'))->assertForbidden();
+        $this->assertSame(1,(int)H::row($this->owner)->skips_used);
+        $this->out();$this->login($this->replacement);
+        $this->get(route('ra.mfa.setup'))->assertOk()->assertSee('2 login skips left');
     }
 }

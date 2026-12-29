@@ -51,7 +51,12 @@ def parallel(a,b):
 def new_login_pair(pwd):
     clients=[Client(),Client()]
     result=parallel(lambda:clients[0].login(pwd),lambda:clients[1].login(pwd))
-    assert all(x[0]==302 for x in result),result
+    expected='/account/customer-handover/password' if pwd==TMP else '/account/two-step/setup'
+    if any(x!=(302,expected) for x in result):
+        diagnostics=[]
+        for c,response in zip(clients,result):
+            diagnostics.append((response,[(k.name,k.domain,k.secure,k.path) for k in c.jar]))
+        raise AssertionError(('Unexpected login redirect (no cookie values logged)',diagnostics,fixture('state')))
     return clients
 a,b=new_login_pair(TMP)
 res=parallel(lambda:a.call('/account/customer-handover/password')[:2],lambda:b.call('/account/customer-handover/password')[:2])
