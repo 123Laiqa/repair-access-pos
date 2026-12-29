@@ -74,6 +74,21 @@ class RaAgentBookingTest extends TestCase
         $this->assertStringContainsString('has no charging repair in your price list yet', RaAgentBooking::ask($this->owner, 'book iphone 17 charging port')[0]);
     }
 
+    public function test_a_phone_listed_twice_and_a_shop_with_no_models(): void
+    {
+        $dev = fn (string $brand) => DB::table('ra_catalog_devices')->insertGetId(['ra_shop_id' => $this->shop->id, 'brand' => $brand, 'model' => 'iPhone 11', 'active' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        [$a, $b] = [$dev('Apple'), $dev('Apple iPhone')];
+        $this->add($this->shop->id, 'Apple', 'iPhone 11', ['Screen' => 6000]);
+        DB::table('ra_repair_services')->where('id', $one = $this->id['iPhone 11']['Screen'])->update(['device_id' => $b]);
+        $this->assertSame(['add' => (string) $one], $this->go('book iphone 11 screen'));
+        $this->add($this->shop->id, 'Apple', 'iPhone 11', ['Screen OEM' => 9000]);
+        DB::table('ra_repair_services')->where('id', $this->id['iPhone 11']['Screen OEM'])->update(['device_id' => $a]);
+        $this->assertSame(['q' => 'iPhone 11 screen'], $this->go('book iphone 11 screen'));
+        DB::table('ra_repair_services')->where('ra_shop_id', $this->shop->id)->delete(); DB::table('ra_catalog_devices')->where('ra_shop_id', $this->shop->id)->delete();
+        $this->assertSame(['walk_in' => '1'], $this->go('can you book iPhone 17 screen repair for n walk in customer'));
+        $this->assertStringContainsString('has no phone models or repair prices yet', RaAgentBooking::ask($this->owner, 'book iphone 17 screen')[0]);
+    }
+
     public function test_other_messages_are_left_alone(): void
     {
         foreach (['how do I book a repair?', 'cancel the booking for iphone 17 screen', 'take me to the repair booking offers page', 'open repair booking', 'show me iphone 17 screen bookings', 'how many repairs were booked today',

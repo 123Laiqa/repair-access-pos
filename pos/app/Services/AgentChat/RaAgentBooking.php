@@ -44,13 +44,18 @@ final class RaAgentBooking
         $end = ' Check it and save it yourself. Nothing is booked yet.';
         if (!$names && !$kinds) return ["Opening Book Repair$who.$end", null, $url([])];
 
+        if (!$models) return ["Opening Book Repair$who. Your shop has no phone models or repair prices yet, so I can't fill in the repair. ".(in_array($u->ra_role, ['owner', 'manager'], true) ? 'Add your devices and prices first.' : 'Ask the owner or a manager to add them.').' Nothing is booked yet.', null, $url([])];
         [$hits, $family] = Words::models($t, $models, []);
-        $hits = array_values($hits); $repair = implode(' and ', $kinds);
+        $hits = array_values($hits);
+        // The same phone listed twice: the one with repair prices is meant.
+        $same = count(array_unique(array_map(fn ($m) => Words::norm($m['name']), $hits))) === 1;
+        if ($same && count($hits) > 1) $hits = array_values(array_filter($hits, fn ($m) => self::services($shop, $m))) ?: [$hits[0]];
+        $repair = implode(' and ', $kinds);
         if (count($hits) !== 1) {
             // Several models fit ("iphone 17" when the shop has only 17 Pro and 17 Air), or none does: the search shows what there is.
             $some = $hits ?: $family;
-            $q = $some ? self::start(array_column($some, 'name')) : trim(self::left($t).' '.($kinds[0] ?? ''));
-            return [$some ? "Opening Book Repair$who. I found more than one model like that, so pick the right one.$end"
+            $q = $some ? trim(self::start(array_column($some, 'name')).($same && $kinds ? ' '.self::search($kinds[0]) : '')) : trim(self::left($t).' '.($kinds[0] ?? ''));
+            return [$some ? "Opening Book Repair$who. ".($same ? "{$some[0]['name']} is in your list more than once" : 'I found more than one model like that').", so pick the right one.$end"
                 : ($names ? "Opening Book Repair$who. I can't find that model in your price list, so check the name there." : "Opening Book Repair$who. Pick the model for the $repair repair.").$end, null, $url(['q' => mb_substr($q, 0, 120)])];
         }
         $m = $hits[0];
