@@ -2,7 +2,7 @@
   "expo": {
     "name": "RA Super Admin",
     "slug": "repair-access-super-admin",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,6 +15,6 @@
     },
     "web": { "favicon": "./assets/favicon.png" },
     "plugins": ["expo-secure-store"],
-    "extra": { "serverUrl": "" }
+    "extra": { "serverUrl": "https://pos.phonelabsburnley.co.uk" }
   }
 }

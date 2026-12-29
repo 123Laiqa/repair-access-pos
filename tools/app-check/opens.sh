@@ -34,6 +34,11 @@ for n in 1 2; do
   fi
 done
 adb exec-out screencap -p > "$W/s.png"; convert "$W/s.png" -resize 360x -quality 70 "$W/s.jpg" 2>/dev/null && { echo "PICTURE-START"; base64 -w 0 "$W/s.jpg"; echo; echo "PICTURE-END"; }
-# With SIGN_IN_POS set, the same phone and file carry on to a real sign-in on a practice copy of the POS.
-[ $BAD = 0 ] && [ -n "${SIGN_IN_POS:-}" ] && { python3 "$(dirname "$0")/signs-in.py" "$SIGN_IN_POS" "$PKG" "${SIGN_IN_CA:?}" || BAD=1; }
+# With SIGN_IN_POS set, the same phone and file carry on: a real sign-in on a practice copy of the POS, or, for the trade app, a look round SPT's public shop.
+D=$(dirname "$0")
+[ $BAD = 0 ] && [ -n "${SIGN_IN_POS:-}" ] && case "$PKG" in
+  com.spt.app*) python3 "$D/trade.py" "$PKG" || BAD=1;;
+  *.superadmin) python3 "$D/admin.py" "$SIGN_IN_POS" "$PKG" "${SIGN_IN_CA:?}" || BAD=1;;
+  *) python3 "$D/signs-in.py" "$SIGN_IN_POS" "$PKG" "${SIGN_IN_CA:?}" || BAD=1;;
+esac
 exit $BAD

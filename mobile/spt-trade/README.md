@@ -13,6 +13,8 @@ for one model at a time, shows its kept copy while it checks for news, and asks 
 
 **Tests:** `npm test`. **Builds:** Actions > App builds > `spt-trade`. Only a store build on its own (`android_store` without `android`, or
 `ios_export` = app-store) gets SPT's public Stripe key; test copies cannot take payments.
+A test copy is called **SPT Test** and has its own id, so it sits beside the SPT app already on a phone. A build with `android_store` is opened on
+emulated phones and walked through as a signed-out customer (`tools/app-check/trade.py`: it only reads).
 
 **Before it can replace the current app**
 1. Price alerts: written (`src/alerts.js`) but off until `extra.expoProjectId` is set in app.json, and not yet tried on a phone. SPT's server already has everything (checked in its code, 22 December): `POST /push/register` with

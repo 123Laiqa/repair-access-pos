@@ -47,7 +47,7 @@ function Brand() {
 function SignIn({ server, onDone }) {
   const [step, setStep] = useState('password');
   const [f, setF] = useState({ server: server || '', email: '', password: '', code: '' });
-  const [challenge, setChallenge] = useState(null);
+  const [challenge, setChallenge] = useState(null); const [recovery, setRecovery] = useState(false); // its letters need the full keyboard
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const [other, setOther] = useState(!server || server !== api.defaultServer);
   const set = k => v => setF(s => ({ ...s, [k]: v }));
@@ -75,14 +75,15 @@ function SignIn({ server, onDone }) {
         <View style={card}>
           <Eyebrow>{step === 'password' ? 'Sign in' : 'Two-step sign-in'}</Eyebrow>
           <H1>{step === 'password' ? 'Welcome back' : 'Enter your code'}</H1>
-          <Muted style={{ marginBottom: 16 }}>{step === 'password' ? 'Use the same email and password as the POS website.' : 'Open your authenticator app and enter the 6-digit code, or a recovery code.'}</Muted>
+          <Muted style={{ marginBottom: 16 }}>{step === 'password' ? 'Use the same email and password as the POS website.' : recovery ? 'Enter one of the recovery codes you saved. Each works once.' : 'Open your authenticator app and enter the 6-digit code.'}</Muted>
           <Notice text={err} />
           {step === 'password' ? <>
             {other ? <Field label="POS address" value={f.server} onChangeText={set('server')} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://pos.example.co.uk" /> : null}
             <Field label="Email" value={f.email} onChangeText={set('email')} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" />
             <Field label="Password" value={f.password} onChangeText={set('password')} secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={go} />
-          </> : <Field label="Code" value={f.code} onChangeText={set('code')} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={11} autoFocus onSubmitEditing={go} />}
+          </> : <Field key={recovery ? 'recovery' : 'code'} label={recovery ? 'Recovery code' : 'Code'} value={f.code} onChangeText={set('code')} {...(recovery ? { autoCapitalize: 'characters', autoCorrect: false, placeholder: 'ABCDE-12345' } : { keyboardType: 'number-pad', autoComplete: 'one-time-code', textContentType: 'oneTimeCode' })} maxLength={11} autoFocus onSubmitEditing={go} />}
           <Button title={step === 'password' ? 'Continue' : 'Sign in'} onPress={go} busy={busy} />
+          {step === 'code' ? <Button title={recovery ? 'Use my authenticator app' : 'Use a recovery code'} kind="light" style={{ marginTop: 10 }} onPress={() => { setRecovery(!recovery); set('code')(''); setErr(null); }} /> : null}
           {step === 'code' ? <Button title="Back" kind="light" style={{ marginTop: 10 }} onPress={() => { setStep('password'); setErr(null); }} /> : null}
         </View>
         {step === 'password' && !other ? <Button title="Use a different POS address" kind="light" onPress={() => setOther(true)} /> : null}

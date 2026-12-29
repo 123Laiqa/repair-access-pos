@@ -2119,3 +2119,10 @@ Switch `RA_COMPUTER_SHOPS` (default 0). Test shop only. Both parts, Eva working 
 - The phone in the banner holds the shop's own section links (`side: phone` in `_own-look.js`, available to later designs). Their customer video, customer quote, customer count and enquiry form are left out, as on the other designs.
 - Tests: `RaOwnLookThemesTest`, `RaThemeDesignsTest`, `RaWebsiteLiveTest` (23). Browser at 1440 and 390 with a full and an empty catalogue: links, search, basket, menu, tracking, no sideways scrolling.
 - Not covered: their product photos are not copied. No migration. Rollback: revert the PR; the shop goes back to the standard design.
+
+## Phone apps: checked copies to install (29 Dec 2026)
+
+- Recovery codes have letters, but the code box on the phone showed numbers only, in the staff app and the Super Admin app. "Use a recovery code" now opens the full keyboard.
+- Trade app: the test copy is called SPT Test, with its own id, and sits beside the app already on the phone. It covers every address the trader's website uses. It is now opened on emulated phones and walked through signed out, reading only.
+- Super Admin app: the POS address is filled in. Opened on emulated phones and signed in to a practice POS; a shop owner is refused.
+- No server change and no migration. Rollback: revert the merge; earlier copies keep working.

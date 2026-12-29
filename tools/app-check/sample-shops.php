@@ -8,6 +8,7 @@ $mk=function($slug,$name,$people){ $id=(int)RaShop::create(['name'=>$name,'slug'
   DB::table('ra_branch_user')->insert(['ra_shop_id'=>$id,'user_id'=>$u->id,'ra_branch_id'=>$b]); } return [$id,$b]; };
 [$a]=$mk('parts-x','Sample Parts',[['owner@parts.example.test','owner'],['cashier@parts.example.test','cashier']]);
 [$f,$b]=$mk('fix-x','Sample Fix',[['owner@fix.example.test','owner']]);
+User::forceCreate(['name'=>'Sample Super','email'=>'super@example.test','password'=>bcrypt('test-password-123456'),'ra_role'=>'super_admin','ra_status'=>'active','mfa_secret'=>'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP','mfa_enabled_at'=>now()]);
 $p=DB::table('ra_products')->insertGetId(['ra_shop_id'=>$f,'name'=>'Sample Phone X','sku'=>'SPX','price_pence'=>1000,'serialized'=>1,'is_active'=>1,'created_at'=>now(),'updated_at'=>now()]);
 DB::table('ra_stocks')->insert(['ra_shop_id'=>$f,'ra_branch_id'=>$b,'ra_product_id'=>$p,'quantity'=>1,'created_at'=>now(),'updated_at'=>now()]);
 DB::table('ra_serial_units')->insert(['ra_shop_id'=>$f,'ra_branch_id'=>$b,'ra_product_id'=>$p,'serial'=>'350000000000001','status'=>'in_stock','created_at'=>now(),'updated_at'=>now()]);
