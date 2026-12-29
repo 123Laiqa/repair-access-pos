@@ -67,7 +67,7 @@ final class Orders
         $shop = (int) $site->stock_shop_id;
         return self::alone($site, function () use ($site, $shop, $buyer, $d) {
             $buyer = DB::table('ra_trade_site_buyers')->where('id', $buyer->id)->lockForUpdate()->first();
-            abort_unless($buyer && $buyer->status === 'approved' && $buyer->ra_customer_id, 403, 'Ordering opens when your trade account is approved.');
+            abort_unless($buyer && $buyer->status === 'approved' && $buyer->ra_customer_id, 403, 'Ordering opens when your B2B account is approved.');
             if ($was = DB::table('ra_trade_site_orders')->where('request_key', $d['key'])->first()) { abort_unless((int) $was->ra_trade_site_buyer_id === (int) $buyer->id, 404); return $was; } // pressed twice
             [$ship, $pay] = [$d['ship'], $d['pay']];
             if (empty($site->set['ship'][$ship])) PhoneTrade::no('Choose how you want your order.', 'ship');
@@ -80,7 +80,7 @@ final class Orders
             if ($goods < (int) $buyer->min_order_pence) PhoneTrade::no('Your minimum order is '.PhoneTrade::money((int) $buyer->min_order_pence).'.', 'basket');
             if ($pay === 'account' && $goods + $cost > self::creditLeft($site, $buyer)) PhoneTrade::no('This is over your credit limit. Choose another way to pay, or take something out.', 'pay');
             $po = PhoneTrade::clean($d['po'] ?? '', 60);
-            $note = implode("\n", array_filter(['Trade website order. '.TradeSite::SHIPS[$ship].($cost ? ', '.PhoneTrade::money($cost) : '').'. '.TradeSite::PAYS[$pay].'.', $po !== '' ? 'Their order number: '.$po : '', $ship === 'collect' ? '' : 'Send to: '.$buyer->address]));
+            $note = implode("\n", array_filter(['B2B website order. '.TradeSite::SHIPS[$ship].($cost ? ', '.PhoneTrade::money($cost) : '').'. '.TradeSite::PAYS[$pay].'.', $po !== '' ? 'Their order number: '.$po : '', $ship === 'collect' ? '' : 'Send to: '.$buyer->address]));
             $order = PhoneOrders::save($shop, [(int) $site->ra_branch_id], (int) $site->ra_branch_id, self::user($site), null, ['customer_id' => $buyer->ra_customer_id, 'ordered_on' => now('Europe/London')->toDateString(), 'sale_type' => 'Wholesale', 'note' => $note, 'request_key' => $d['key'],
                 'lines' => array_map(fn ($x) => ['i' => $x[0]['i'], 'q' => $x[1], 'p' => number_format($x[0]['p'] / 100, 2, '.', ''), 't' => $x[0]['tax']], $b)]);
             $id = DB::table('ra_trade_site_orders')->insertGetId(['ra_trade_site_id' => $site->id, 'ra_shop_id' => $shop, 'ra_trade_site_buyer_id' => $buyer->id, 'ra_phone_order_id' => $order, 'request_key' => $d['key'], 'ship' => $ship, 'ship_pence' => $cost, 'goods_pence' => $goods, 'pay' => $pay, 'po' => $po ?: null, 'stage' => 'placed',

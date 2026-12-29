@@ -4,15 +4,15 @@
 <script nonce="{{ $nonce }}">(()=>{
 const own={!! json_encode($own, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
-const put=()=>{if(document.querySelector('.ra-tw'))return;const first=document.querySelector('header .storehead')||document.querySelector('header .statushead')||document.querySelector('header [aria-label="Account"]'),at=document.querySelector('header .lx-tools')||(first&&first.parentElement)||document.querySelector('header');if(!at)return;const a=el('a','ra-tw');a.href='/trade';a.setAttribute('aria-label','Trade website');a.append('Trade');a.append(el('i','','\u00a0website'));at.tagName==='HEADER'?at.append(a):at.prepend(a)};
+const put=()=>{if(document.querySelector('.ra-tw'))return;const first=document.querySelector('header .storehead')||document.querySelector('header .statushead')||document.querySelector('header [aria-label="Account"]'),at=document.querySelector('header .lx-tools')||(first&&first.parentElement)||document.querySelector('header');if(!at)return;const a=el('a','ra-tw');a.href='/trade';a.setAttribute('aria-label','B2B website');a.append('B2B');at.tagName==='HEADER'?at.append(a):at.prepend(a)};
 put();new MutationObserver(put).observe(document.body,{childList:true,subtree:true});
 if(!own)return;
 const bar=el('div');bar.id='ra-own';bar.append(el('span','',`Signed in as ${own.name}. Only you see this bar.`));
-const t=el('a','','Trade website');t.href='/trade';const s=el('a','','Website settings');s.href='/trade#setup';bar.append(t,s);
+const t=el('a','','B2B website');t.href='/trade';const s=el('a','','Website settings');s.href='/trade#setup';bar.append(t,s);
 const g=el('button','go','Go live with this design');g.type='button';if(own.live)bar.append(el('span','',`This design is live on ${own.domain}`));else if(own.domain)bar.append(g);
 document.body.prepend(bar);
 const d=el('dialog');d.id='ra-pop';document.body.append(d);
-g.onclick=()=>{const no=el('button','','Not yet'),yes=el('button','go',`Yes, go live on ${own.domain}`),h=el('h2','',`Put this website live on ${own.domain}?`),p=el('p','',`Everyone who opens ${own.domain} will see this design instead of what is there now. Your trade website is separate and does not change.`),w=el('div');
+g.onclick=()=>{const no=el('button','','Not yet'),yes=el('button','go',`Yes, go live on ${own.domain}`),h=el('h2','',`Put this website live on ${own.domain}?`),p=el('p','',`Everyone who opens ${own.domain} will see this design instead of what is there now. Your B2B website is separate and does not change.`),w=el('div');
  no.type=yes.type='button';no.onclick=()=>d.close();
  yes.onclick=async()=>{yes.disabled=no.disabled=true;yes.textContent='Please wait\u2026';let ok=false,say='That did not work. Please try again.';try{const r=await fetch('/trade/live',{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':own.csrf},body:JSON.stringify({what:'retail',domain:own.domain,yes:true})}),j=await r.json().catch(()=>({}));ok=r.ok;say=ok?j.say:j.errors?Object.values(j.errors)[0][0]:r.status<500&&j.message||say}catch(e){say='No answer. Check your internet, then look at your website before you try again.'}
   h.textContent=ok?'Your website is live':'Not live';p.textContent=say;p.setAttribute('role','status');yes.remove();no.disabled=false;no.textContent='Close';if(ok)g.replaceWith(el('span','',`This design is live on ${own.domain}`))};

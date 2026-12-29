@@ -38,7 +38,7 @@ final class GoLive
             if (!$site->live_design) { @set_time_limit(300); self::connect($site, $user, $design); }
             else DB::table('ra_trade_sites')->where('id', $site->id)->update(['live_design' => $design, 'live_at' => now(), 'live_by' => $user, 'updated_at' => now()]);
             PhoneTrade::audit((int) $site->stock_shop_id, $user, 'trade_site.live', ['design' => $design]);
-            return 'Trade design '.$design.' is live on '.DB::table('ra_trade_sites')->where('id', $site->id)->value('live_host').'/trade.';
+            return 'B2B design '.$design.' is live on '.DB::table('ra_trade_sites')->where('id', $site->id)->value('live_host').'/trade.';
         } finally {
             $lock->release();
         }
@@ -58,7 +58,7 @@ final class GoLive
         $table = RaFrontendSites::TABLE;
         $row = DB::table($table)->where('host', $c['host'])->first();
         $id = $row->id ?? DB::table($table)->insertGetId(['host' => $c['host'], 'slug' => RaFrontendSites::slug($c['host']), 'ra_shop_id' => $shop, 'default_branch_id' => DB::table($table)->where('host', RaWebsiteLive::previewHost($shop))->value('default_branch_id'),
-            'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => false, 'notes' => 'Trade website only', 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
+            'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => false, 'notes' => 'B2B website only', 'created_by' => $user, 'created_at' => now(), 'updated_at' => now()]);
         RaFrontendSites::forgetInstalled();
         $before = $row->status ?? 'disabled';
         try {
@@ -72,7 +72,7 @@ final class GoLive
                 $page = self::probe()->https('https://'.$c['host'].'/trade/');
                 if ($ok = $page['ok'] && $page['status'] === 200 && str_contains($page['body'], self::mark($design))) break;
             }
-            if (!$ok) throw new RuntimeException('The trade website did not answer as expected ('.$page['status'].').');
+            if (!$ok) throw new RuntimeException('The B2B website did not answer as expected ('.$page['status'].').');
         } catch (Throwable $e) {
             report($e);
             $left = self::remove($cp, $c['user'], $dir);
@@ -87,7 +87,7 @@ final class GoLive
     public static function off(object $site, int $user): string
     {
         $f = json_decode((string) $site->live_files, true);
-        if (!$site->live_design || !is_array($f)) self::fail('The trade website is not live.');
+        if (!$site->live_design || !is_array($f)) self::fail('The B2B website is not live.');
         $cp = RaWebsiteLive::hosting();
         if (!$cp) self::fail('The hosting connection is not set up. Ask Repair Access support.');
         if (self::remove($cp, $f['user'], $f['dir'])) self::fail('Your hosting did not let us take every file away. Please try again.');
@@ -95,7 +95,7 @@ final class GoLive
         DB::table(RaFrontendSites::TABLE)->where('id', $f['site'])->where('storefront_enabled', false)->update(['status' => 'disabled', 'updated_at' => now()]);
         DB::table('ra_trade_sites')->where('id', $site->id)->update(['live_design' => null, 'live_host' => null, 'live_files' => null, 'live_at' => null, 'live_by' => null, 'updated_at' => now()]);
         PhoneTrade::audit((int) $site->stock_shop_id, $user, 'trade_site.off', []);
-        return 'The trade website is off '.$site->live_host.'. It is still on your test address.';
+        return 'The B2B website is off '.$site->live_host.'. It is still on your test address.';
     }
 
     /** @return list<string> files that are still there */

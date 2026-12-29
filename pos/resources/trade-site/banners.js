@@ -3,10 +3,10 @@ window.BN=(()=>{const R=T,S=R.S,EVERY=5500;let at=0,timer=0,paused=false;
 const still=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 function list(){const all=R.shown(),n=R.tot(all),e=R.esc,shop=R.st.shop,tabs=R.linesIn('tablets').filter(l=>l.g==='New'),ways=R.st.ship,on=k=>ways[k]&&ways[k].on,out=[];
  const more=[...(on('std')||on('exp')?['by Royal Mail']:[]),...(on('now')?['by urgent courier']:[])].join(' or '),pics=R.shots(8),im=(i,k)=>{const x=pics.slice(i,i+k);return x.length?x:pics.slice(0,k)};
- if(n)out.push({c:'a',k:'For phone shops and resellers',h:'Trade stock,',e:'ready to go.',p:`${n} ${n===1?'device':'devices'} in stock now, sorted by model, colour and grade.`,b:'Shop all stock',l:'all',im:im(0,3)});
- out.push({c:'b',im:im(3,2),...(R.buyer()?{k:'Your trade account',h:'Your prices',e:'are on.',p:'Follow your orders and see your account in one place.',b:'Open my dashboard',l:R.home()}
-  :R.st.who==='waiting'?{k:'Your trade account',h:'We are checking',e:'your shop.',p:'Your prices show here as soon as we approve you.',b:'See my application',l:R.home()}
-  :{k:'New here?',h:'Open a',e:'trade account.',p:'One short form. Your prices show once we approve your shop.',b:'Open a trade account',l:'apply'})});
+ if(n)out.push({c:'a',k:'For phone shops and resellers',h:'B2B stock,',e:'ready to go.',p:`${n} ${n===1?'device':'devices'} in stock now, sorted by model, colour and grade.`,b:'Shop all stock',l:'all',im:im(0,3)});
+ out.push({c:'b',im:im(3,2),...(R.buyer()?{k:'Your B2B account',h:'Your prices',e:'are on.',p:'Follow your orders and see your account in one place.',b:'Open my dashboard',l:R.home()}
+  :R.st.who==='waiting'?{k:'Your B2B account',h:'We are checking',e:'your shop.',p:'Your prices show here as soon as we approve you.',b:'See my application',l:R.home()}
+  :{k:'New here?',h:'Open a',e:'B2B account.',p:'One short form. Your prices show once we approve your shop.',b:'Open a B2B account',l:'apply'})});
  if(on('collect')||more)out.push({c:'c',k:e(shop.address||shop.name),h:on('collect')?'Collect it,':'Have it',e:on('collect')&&more?'or have it sent.':on('collect')?'from our store.':'sent to you.',p:more?`We send it ${more}. You choose at checkout.`:'Pick your order up when it is ready.',b:'See your choices',l:'shipping',im:im(5,2)});
  if(tabs.length){const m=tabs[0].m,own=tabs.filter(l=>l.m===m),st=[...new Set(own.map(l=>l.st))].filter(Boolean).map(e).join(' and ');out.push({c:'e',k:e(m.name),h:'New tablets,',e:'never used.',p:`${R.tot(own)} in stock${st?', '+st:''}.`,b:'Shop tablets',l:'tablets',im:[R.pic(m,own[0].col)]})}
  return out}

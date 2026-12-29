@@ -1,6 +1,6 @@
 @extends('ra.layout')
-@section('title', 'Trade website')
-@section('topbar', 'Trade website')
+@section('title', 'B2B website')
+@section('topbar', 'B2B website')
 @php
 $m = fn ($p) => '£'.number_format($p / 100, 2); $wait = $buyers->where('status', 'waiting'); $ok = $buyers->where('status', 'approved'); $rest = $buyers->whereNotIn('status', ['waiting', 'approved']);
 $ships = \App\Services\TradeSite\TradeSite::SHIPS; $pays = \App\Services\TradeSite\TradeSite::PAYS; $link = session('trade_link'); $mayOwn = \App\Services\TradeSite\TradeSite::owns($site, auth()->user());
@@ -9,7 +9,7 @@ $open = $orders->filter(fn ($o) => !in_array(\App\Services\TradeSite\Orders::sta
 @endphp
 @section('content')
 <style>.tw-s{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:6px 22px;margin:10px 0 14px}.tw-s div{overflow-wrap:anywhere}.tw-s span{color:var(--muted,#5b6b7c);display:block;font-size:13px}.tw-x{border-top:1px solid var(--stroke);padding:16px 0}.tw-x:first-of-type{border-top:0;padding-top:4px}.tw-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}.tw-h h3{margin:0}.tw-x form{margin:0}.tw-link{padding:12px;border:1px solid #b9d9f3;border-radius:10px;background:#eef7ff;overflow-wrap:anywhere;margin-top:10px}.tw-x details summary{cursor:pointer;font-weight:700;min-height:44px;display:inline-flex;align-items:center}</style>
-<div class="pagehead"><div><h1>Trade website</h1><p class="sub">{{ $site->live_design ? 'Live on '.$site->live_host.'/trade, with Trade design '.$site->live_design.'.' : 'On your test website only. It goes live when the owner presses Go live there.' }}</p></div>
+<div class="pagehead"><div><h1>B2B website</h1><p class="sub">{{ $site->live_design ? 'Live on '.$site->live_host.'/trade, with B2B design '.$site->live_design.'.' : 'On your test website only. It goes live when the owner presses Go live there.' }}</p></div>
 <div class="actions">@if($mayOwn && $url)<a class="btn soft" href="{{ route('ra.phones.trade-website.open', ['to' => 'settings']) }}">Website settings</a><a class="btn" href="{{ route('ra.phones.trade-website.open') }}">Open the website</a>@elseif($url)<a class="btn" href="{{ $url }}" target="_blank" rel="noopener">Open the website</a>@endif</div></div>
 @include('ra.phones._nav')
 @if($errors->any())<div class="error" role="alert">{{ $errors->first() }}</div>@endif
