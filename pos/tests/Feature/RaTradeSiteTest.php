@@ -353,7 +353,7 @@ class RaTradeSiteTest extends TestCase
         // Both designs travel inside the page, so a lost request can not leave one half dressed.
         $page = $this->go('GET', '/trade')->assertOk()->getContent();
         $this->assertStringNotContainsString('<script nonce="" src', $page); $this->assertDoesNotMatchRegularExpression('~<script[^>]+src=|rel="stylesheet"~', $page); $this->assertSame(2, substr_count($page, ' data-css="'));
-        foreach (['trade.js' => 'application/javascript', 'design-2.css' => 'text/css', 'manrope.woff2' => 'font/woff2'] as $n => $t) {
+        foreach (['trade.js' => 'application/javascript', 'banners.js' => 'application/javascript', 'banners.css' => 'text/css', 'design-2.css' => 'text/css', 'manrope.woff2' => 'font/woff2'] as $n => $t) {
             $r = $this->go('GET', "/trade/assets/$n")->assertOk();
             $this->assertStringStartsWith($t, $r->headers->get('Content-Type'));
             $this->assertStringContainsString('max-age=604800', $r->headers->get('Cache-Control'));

@@ -9,7 +9,7 @@
 {!! \App\Services\TradeSite\GoLive::mark($design) !!}
 @if($state['shop']['logo'])<link rel="icon" href="{{ $state['shop']['logo'] }}">@endif
 {{-- Styles and scripts are in the page: it is one request, so no design can arrive half dressed. --}}
-@foreach(['trade' => null, 'design-1' => 1, 'design-2' => 2] as $f => $n)
+@foreach(['trade' => null, 'banners' => null, 'design-1' => 1, 'design-2' => 2] as $f => $n)
 <style nonce="{{ $nonce }}"@if($n) data-css="{{ $n }}"@if($design !== $n) media="not all"@endif @endif>{!! \App\Services\TradeSite\Pictures::own($f.'.css') !!}</style>
 @endforeach
 </head>
@@ -17,7 +17,7 @@
 <div id="site"></div>
 <noscript><p style="padding:40px;text-align:center">Please switch JavaScript on to use this website.</p></noscript>
 <script type="application/json" id="boot" nonce="{{ $nonce }}">{!! json_encode(['state' => $state, 'design' => $design, 'csrf' => $csrf], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
-@foreach(['footer', 'trade', 'design-1', 'design-2'] as $f)
+@foreach(['footer', 'trade', 'banners', 'design-1', 'design-2'] as $f)
 <script nonce="{{ $nonce }}">{!! \App\Services\TradeSite\Pictures::own($f.'.js') !!}</script>
 @endforeach
 <script nonce="{{ $nonce }}">T.init()</script>

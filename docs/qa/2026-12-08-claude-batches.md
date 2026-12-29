@@ -2210,3 +2210,9 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 - **No shop's switch was changed**: every shop's Eva choice starts at "no".
 - Migration `2026_12_30_170000_add_eva_to_ra_live_chat` (four added columns). Tests: `RaLiveChatTest`. Browser: customer on desktop and phone, owner's setting, AI view, corner chat.
 - Rollback: revert the pull request; the columns can stay.
+
+## 29 Dec 2026: trade website, brighter footer and sliding banners (test website only)
+
+- Both designs: the footer uses the shop's main colour; four sliding banners replace design 1's single banner and design 2's slides (`resources/trade-site/banners.js`, `banners.css`). The words follow the stock, the delivery choices that are on and whether the visitor is new, waiting or approved. No prices in them.
+- Browser, both designs, desktop and phone: dots, arrows, loop, swipe, moving by itself, pause, buttons. Fixed on the way: the tablet banner shared a class name with the dots and was squashed on phones.
+- Tests: `RaTradeSiteTest`. Rollback: revert the pull request.
