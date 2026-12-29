@@ -368,6 +368,41 @@ switches)
   # Owner-approved on/off switches only. Every line is checked against SWITCH_ALLOW before anything changes; a dated copy of
   # the .env is kept and restored if the smoke test fails. Prints only the switch names and their new values.
   REQ=$(tr -dc 'A-Za-z0-9_=|,\n' < "$CTL/switches" 2>/dev/null)
+  # Keep this independent from payment, exchange and legacy switches. The old
+  # filtered string only selects the guard. Never use it to write a host list.
+  QUICK=0
+  if [[ "$REQ" == *RA_QUICK_MODELS* || "$REQ" == *RA_PHONELABS_QUICK_MODELS* ]]; then
+    QUICK=1
+    quick_reject() {
+      rm -f "$CTL/switches"
+      echo "FAIL: invalid quick-model switches; nothing changed"; exit 1
+    }
+    REQ=$(LC_ALL=C tr -dc 'A-Za-z0-9_=,.:\n-' < "$CTL/switches") || quick_reject
+    # Bash drops trailing LFs and cannot hold NULs. Compare with the untouched bytes.
+    { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; } || quick_reject
+    declare -A QUICK_SEEN=()
+    while IFS= read -r LINE; do
+      [[ "$LINE" == *=* ]] || quick_reject
+      N=${LINE%%=*}
+      V=${LINE#*=}
+      case "$N" in
+        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME)
+          [[ "$V" == true || "$V" == false || "$V" == off ]] || quick_reject ;;
+        RA_QUICK_MODELS_TARGETS)
+          if [[ -n "$V" && "$V" != off ]]; then
+            # Use the deployed renderer's exact signed host/shop/branch inventory.
+            "$PHP" -r '
+              require $argv[1]."/app/Services/RaCollectionRollout.php";
+              require $argv[1]."/app/Services/RaQuickModels.php";
+              exit(\App\Services\RaQuickModels::targets($argv[2]) ? 0 : 1);
+            ' -- "$L" "$V" || quick_reject
+          fi ;;
+        *) quick_reject ;;
+      esac
+      [[ -z "${QUICK_SEEN[$N]:-}" ]] || quick_reject
+      QUICK_SEEN[$N]=1
+    done <<< "$REQ"
+  fi
   # Require the PhoneLabs pin alone, byte-for-byte, so tr cannot silently rewrite an account ID.
   if [[ "$REQ" == *RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT* ]]; then
     if [[ "$REQ" != RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT=* || "$REQ" == *$'\n'* ]] ||
@@ -380,6 +415,7 @@ switches)
   [ -n "$REQ" ] || { echo "FAIL: no switches requested; nothing changed"; exit 1; }
   while IFS='=' read -r N V; do
     [ -z "$N" ] && continue
+    if [ "$QUICK" = 1 ]; then continue; fi
     A=${SWITCH_ALLOW[$N]:-}
     if [ "$N" = RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT ]; then
       printf '%s\n' "$REQ" | LC_ALL=C grep -qxE "$N=($A)" || { echo "FAIL: invalid PhoneLabs account; nothing changed"; exit 1; }
@@ -388,7 +424,14 @@ switches)
   done <<< "$REQ"
   cp -p "$L/.env" "$H/backups/env-$TS" && chmod 600 "$H/backups/env-$TS" || { echo "FAIL: could not copy .env; nothing changed"; exit 1; }
   BEFORE=$(caches "$L")
-  while IFS='=' read -r N V; do [ -n "$N" ] && setenv "$N" "$V" "$L/.env" && echo "$N=$(envget "$N" "$L/.env")"; done <<< "$REQ"
+  while IFS='=' read -r N V; do
+    [ -n "$N" ] || continue
+    if ! setenv "$N" "$V" "$L/.env" || { [ "$QUICK" = 1 ] && ! grep -Fxq "$N=$V" "$L/.env"; }; then
+      cp -p "$H/backups/env-$TS" "$L/.env"
+      echo "ROLLED_BACK: switch write failed"; exit 1
+    fi
+    echo "$N=$(envget "$N" "$L/.env")"
+  done <<< "$REQ"
   recache "$L" "$BEFORE"
   echo "(copy of the previous .env: ~/backups/env-$TS)"
   smoke "$L" "${SMOKE_PAGES[@]}" || { cp -p "$H/backups/env-$TS" "$L/.env"; recache "$L" "$BEFORE"; echo "ROLLED_BACK: smoke failed, previous .env restored"; exit 1; }

@@ -1,0 +1,45 @@
+:is(.header,.raq-rail) .raq-tabs{display:none}
+:is(.header,.raq-rail) .navrow[data-raq] .navinner{overflow-x:auto;justify-content:safe center;scrollbar-width:thin}
+.raq-panel{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:min(1120px,96vw);background:var(--surface,#fff);color:var(--ink);padding:0 22px 16px;box-shadow:0 22px 44px #0b172c30;border-radius:0 0 16px 16px;border:1px solid var(--line);z-index:5}
+.raq-bar{display:flex;align-items:center;gap:16px;padding:15px 0;border-bottom:1px solid var(--line)}
+.raq-bar input{flex:1;min-width:0;max-width:420px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;border-radius:10px;padding:12px 14px}
+.raq-bar a{margin-left:auto;font-weight:650;white-space:nowrap;color:inherit}
+.raq-bar button{width:44px;height:44px;background:transparent;color:inherit;font-size:26px}
+.raq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px 22px;max-height:min(55dvh,calc(100dvh - 300px));overflow:auto;overscroll-behavior:contain}
+.raq-brand h3{position:sticky;top:0;margin:0 0 4px;padding:16px 10px 12px;font-size:17px;background:var(--surface,#fff);border-bottom:2px solid var(--green)}
+.raq-item a,.raq-item summary{display:block;color:inherit;cursor:pointer;padding:10px;border-radius:7px;line-height:1.35;font-size:14px;overflow-wrap:anywhere}
+.raq-item summary{display:list-item;list-style-position:inside}
+details.raq-item a{padding-left:24px;font-size:13px}
+.raq-item a:hover,.raq-item summary:hover,.raq-item a:focus-visible{background:var(--soft);text-decoration:underline}
+.raq-marks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:20px 0}
+.raq-marks span{display:grid;place-items:center;background:white;width:52px;height:33px;border-radius:5px}
+.raq-marks svg{width:42px;height:26px}
+.raq-marks .raq-klarna{background:#ffb3c7}
+.raq-marks small{font-size:12px;color:inherit}
+@media(max-width:960px){
+ .header .headrow .maintabs{display:none}
+ :is(.header,.raq-rail) .raq-tabs{display:flex;margin:0 auto 6px;width:fit-content;max-width:96vw;overflow-x:auto}
+ :is(.header,.raq-rail) .raq-tabs button{font-size:13px;padding:9px clamp(7px,2.5vw,16px);min-height:40px;white-space:nowrap}
+ :is(.header,.raq-rail) .navrow[data-raq] .navinner{justify-content:flex-start}
+}
+@media(max-width:700px){
+ .raq-panel{width:100vw;padding:0 12px 12px}
+ .raq-bar{gap:8px;padding:8px 0}
+ .raq-bar input{font-size:16px;padding:10px}
+ .raq-grid{grid-template-columns:1fr;max-height:max(100px,calc(100dvh - 320px))}
+ .raq-item a,.raq-item summary{min-height:44px;padding:12px}
+}
+.raq-bar select{font:inherit;color:inherit;max-width:180px;border:1px solid var(--line);border-radius:9px;padding:10px;background:var(--surface,#fff)}
+.raq-bar button{border:none;border-radius:50%;background:var(--soft)}
+:is(.header,.raq-rail) .navrow[data-raq][hidden]{display:none}
+@media(max-width:700px){
+ .raq-bar{display:grid;grid-template-columns:1fr auto}
+ .raq-bar select{max-width:100%;width:100%}
+ .raq-bar a{font-size:13px}
+ .raq-bar button{grid-area:1/2;justify-self:end}
+ .raq-grid{max-height:max(90px,calc(100dvh - 370px))}
+}
+
+.raq-rail{position:relative;z-index:19;background:var(--surface,#fff);color:var(--ink)}
+.raq-quote{padding-top:8px;font-size:14px}
+.raq-panel:has(.raq-quote) .raq-grid{max-height:min(52dvh,max(80px,calc(100dvh - 405px)))}
