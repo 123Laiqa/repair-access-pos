@@ -2,7 +2,8 @@
 // Owner asked (29 Dec 2026): one shop moves to another web address. File: "shop-id old-domain new-domain". Deletes nothing.
 // add: gives the shop testweb.<new> like its old one and points its website and privacy links to the new domain (old values printed).
 // off: switches the old pos and testweb addresses off, and only when both new ones open for the public.
-// Usage: php shop-move.php /path/to/app /path/to/file add|off
+// offnow: the same without waiting, when the owner says so.
+// Usage: php shop-move.php /path/to/app /path/to/file add|off|offnow
 require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
@@ -44,8 +45,8 @@ foreach (['pos' => '/login', 'testweb' => '/'] as $l => $path) {
         echo "$l.$new$how: ".($b === false ? curl_error($c) : "$code, \"".trim($t[1] ?? '').'"')."\n"; if (!$ip && $code !== 200) $ready = false;
     }
 }
-if ($argv[3] === 'off') {
-    if (!$ready) exit("WAITING: the new addresses do not both open yet, so the old ones stay on\n");
+if (in_array($argv[3], ['off', 'offnow'], true)) {
+    if (!$ready && $argv[3] === 'off') exit("WAITING: the new addresses do not both open yet, so the old ones stay on\n");
     foreach (["pos.$old", "testweb.$old"] as $h) if (($x = $row($h)) && $x->status === 'active') { DB::table(F::TABLE)->where('id', $x->id)->update(['status' => 'disabled', 'updated_at' => now()]); $log('frontend_site.disable', ['host' => $h]); echo "$h: switched off\n"; }
     F::forgetInstalled();
 }
