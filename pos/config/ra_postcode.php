@@ -11,4 +11,7 @@ return [
     'collection_payment_enabled' => (bool) env('RA_COLLECTION_PAYMENT_ENABLED', false),
     'collection_payment_shop' => (int) env('RA_COLLECTION_PAYMENT_SHOP', 3),
     'collection_payment_host' => (string) env('RA_COLLECTION_PAYMENT_HOST', 'testweb.phonelabs.co.uk'),
+    // Stripe Checkout Elements: staging/test mode only, separate exact host=shop opt-in.
+    'inline_elements_enabled' => (bool) env('RA_COLLECTION_ELEMENTS_ENABLED', false),
+    'inline_elements_pairs' => (string) env('RA_COLLECTION_ELEMENTS_PAIRS', ''),
 ];
