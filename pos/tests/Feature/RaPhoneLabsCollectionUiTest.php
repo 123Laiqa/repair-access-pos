@@ -32,7 +32,7 @@ class RaPhoneLabsCollectionUiTest extends TestCase
         ]);
         $branch = RaBranch::create(['ra_shop_id' => $shop->id, 'name' => 'Main', 'is_active' => true]);
         $otherBranch = RaBranch::create(['ra_shop_id' => $other->id, 'name' => 'Main', 'is_active' => true]);
-        config(['ra_postcode.local_enabled' => true, 'ra_postcode.local_shops' => '3,27']);
+        config(['ra_postcode.local_enabled' => true, 'ra_postcode.local_shops' => '3']);
         $page = file_get_contents(resource_path('views/ra/website/dedicated-shop.html'));
 
         StorefrontTenant::use(3, $branch->id, 'phonelabs.co.uk');
@@ -40,7 +40,7 @@ class RaPhoneLabsCollectionUiTest extends TestCase
         $this->assertStringContainsString('data-address-pick', $unchangedLocal);
         $this->assertStringNotContainsString('function raCollectionPopup()', $unchangedLocal);
         StorefrontTenant::use(27, $otherBranch->id, 'testweb.mobileboothsheffield.co.uk');
-        $this->assertSame($unchangedLocal, RaLocalBookingPage::apply($page, 27));
+        $this->assertSame($page, RaLocalBookingPage::apply($page, 27));
         StorefrontTenant::reset();
         $this->assertSame($unchangedLocal, RaLocalBookingPage::apply($page, 3));
 

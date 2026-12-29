@@ -265,7 +265,25 @@ final class RaDedicatedStorefrontController extends Controller
             try {
                 return response()->json(StorefrontRequests::repairQuote($data));
             } catch (ValidationException $e) {
-                return response()->json(['available'=>false,'error'=>collect($e->errors())->flatten()->first()],422);
+                $reason=collect($e->errors())->flatten()->first();
+                // A coverage refusal is a successful read-only quote check, not a failed booking write.
+                // Only the corrected signed local testweb collection UI consumes this typed result.
+                // Avoid intermediaries replacing a 422 body; other callers keep their original contract.
+                if (($data['method']??null)==='collect'
+                    && \App\Services\RaLocalPostcodeLookup::enabledFor(StorefrontTenant::shop())
+                    && \App\Services\RaCollectionRollout::eligible(StorefrontTenant::shop())) {
+                    $code=match($reason) {
+                        'Sorry, this address is outside our service area.'=>'outside_service_area',
+                        'We could not verify your postcode. Please contact the shop to confirm coverage.'=>'postcode_unverified',
+                        'Please contact the shop to confirm coverage and the service fee.',
+                        'Please contact the shop to confirm the service fee.',
+                        'We could not check your postcode just now. Please try again in a moment or call the shop.'=>'coverage_unavailable',
+                        default=>null,
+                    };
+                    if ($code!==null) return response()->json(['available'=>false,'reason_code'=>$code,'reason'=>$reason,'error'=>$reason])
+                        ->header('Cache-Control','private, no-store');
+                }
+                return response()->json(['available'=>false,'error'=>$reason],422);
             }
         }
         // Owner, 18 Dec 2026: quote requests, "Can't find my device" and contact messages go to the shop's pos@ mailbox.
