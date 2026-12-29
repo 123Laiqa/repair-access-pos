@@ -41,7 +41,9 @@ class RaMobileStaff
 
     public static function stamp(User $u): string
     {
-        return hash('sha256', implode('|', [$u->id, $u->ra_shop_id, $u->ra_role, $u->ra_status, $u->password, (string) $u->mfa_secret, (string) $u->mfa_enabled_at]));
+        $fields=[$u->id,$u->ra_shop_id,$u->ra_role,$u->ra_status,$u->password,(string)$u->mfa_secret,(string)$u->mfa_enabled_at];
+        if ($handover=RaCustomerHandover::row($u)) $fields[]='handover:'.$handover->auth_epoch;
+        return hash('sha256',implode('|',$fields));
     }
 
     /** Step 1. Returns [status, body]. Never says which part was wrong. */

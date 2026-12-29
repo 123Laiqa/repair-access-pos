@@ -121,7 +121,7 @@ class RaController extends Controller
         RateLimiter::clear($key);
         $request->session()->regenerate();
         $request->session()->forget('ra_mfa_passed');
-        $request->session()->forget(\App\Services\RaCustomerHandover::KEY);
+        $request->session()->forget([\App\Services\RaCustomerHandover::KEY,\App\Services\RaCustomerHandover::VERIFIED]);
         $handover = \App\Services\RaCustomerHandover::row($request->user());
         if ($handover) {
             if (!app(\App\Services\RaCustomerHandover::class)->login($request,$request->user(),$data['password'])) {

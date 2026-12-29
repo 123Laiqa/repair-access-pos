@@ -58,3 +58,14 @@ jobs:
           DB_PASSWORD: ci
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
         run: pos/tools/ci/mysql-migrations.sh
+      - name: Disposable customer handover concurrent security smoke
+        env:
+          DB_CONNECTION: ${{ matrix.db }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_DATABASE: ra_handover_ci
+          DB_USERNAME: root
+          DB_PASSWORD: ci
+        run: |
+          docker exec db sh -c 'mysql -uroot -pci -e "CREATE DATABASE ra_handover_ci" 2>/dev/null || mariadb -uroot -pci -e "CREATE DATABASE ra_handover_ci"'
+          bash pos/tools/ci/customer-handover-concurrency.sh

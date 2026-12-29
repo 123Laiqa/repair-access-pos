@@ -103,11 +103,16 @@ class RaAccountController extends Controller
         if (!RateLimiter::tooManyAttempts($key, 5)) {
             RateLimiter::hit($key, 600);
             $u = self::userFor($d['email']);
-            if ($u && $u->ra_status === 'active' && !$u->ra_support_grant_id && !$u->trashed() && \App\Services\RaCustomerHandover::recoveryAllowed($u)) {
-                $token = Str::random(48);
-                DB::table('ra_password_resets')->where('user_id', $u->id)->whereNull('used_at')->delete();
-                DB::table('ra_password_resets')->insert(['user_id' => $u->id, 'token_hash' => hash('sha256', $token), 'sent_to' => strtolower($d['email']),
-                    'expires_at' => now()->addMinutes(60), 'created_at' => now(), 'updated_at' => now()]);
+            $token=$u ? DB::transaction(function() use($u,$d) {
+                $fresh=User::whereKey($u->id)->lockForUpdate()->first();
+                if (!$fresh || $fresh->ra_status!=='active' || $fresh->ra_support_grant_id || $fresh->trashed() || !\App\Services\RaCustomerHandover::recoveryAllowed($fresh)) return null;
+                $token=Str::random(48);
+                DB::table('ra_password_resets')->where('user_id',$fresh->id)->whereNull('used_at')->delete();
+                DB::table('ra_password_resets')->insert(['user_id'=>$fresh->id,'token_hash'=>hash('sha256',$token),'sent_to'=>strtolower($d['email']),
+                    'expires_at'=>now()->addMinutes(60),'created_at'=>now(),'updated_at'=>now()]);
+                return $token;
+            },3) : null;
+            if ($token) {
                 try {
                     Mail::raw("Reset your Repair Access password:\n\n" . route('ra.password.reset', ['token' => $token]) . "\n\nThe link works once and expires in 60 minutes. You will still need your authenticator code to sign in.",
                         fn ($m) => $m->to(strtolower($d['email']))->subject('Reset your Repair Access password'));
@@ -130,10 +135,12 @@ class RaAccountController extends Controller
     {
         $d = $r->validate(['token' => 'required|string', 'password' => ['required', 'confirmed', Password::min(10)->letters()->numbers()]]);
         $row = DB::transaction(function () use ($d) {
-            $row = DB::table('ra_password_resets')->where('token_hash', hash('sha256', $d['token']))->whereNull('used_at')->where('expires_at', '>', now())->lockForUpdate()->first();
-            abort_unless($row, 404);
-            $u = User::whereKey($row->user_id)->lockForUpdate()->firstOrFail();
+            $candidate=DB::table('ra_password_resets')->where('token_hash',hash('sha256',$d['token']))->whereNull('used_at')->where('expires_at','>',now())->first();
+            abort_unless($candidate,404);
+            $u=User::whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
             abort_unless(\App\Services\RaCustomerHandover::recoveryAllowed($u),403);
+            $row=DB::table('ra_password_resets')->where('id',$candidate->id)->where('token_hash',hash('sha256',$d['token']))->whereNull('used_at')->where('expires_at','>',now())->lockForUpdate()->first();
+            abort_unless($row,404);
             DB::table('ra_password_resets')->where('id', $row->id)->update(['used_at' => now(), 'updated_at' => now()]);
             $u->forceFill(['password' => Hash::make($d['password'])])->save(); // MFA settings are untouched
             return [$row,$u];

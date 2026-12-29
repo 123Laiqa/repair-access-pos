@@ -16,6 +16,7 @@ final class RaCustomerHandover
 {
     public const LIMIT = 3;
     public const KEY = 'ra_customer_handover_login';
+    public const VERIFIED = 'ra_customer_handover_verified';
     public const TABLE = 'ra_customer_handovers';
     public static function installed(): bool { return Schema::hasTable(self::TABLE); }
     public static function enabled(): bool { return config('ra_customer_handover.enabled', false) && self::installed(); }
@@ -29,6 +30,16 @@ final class RaCustomerHandover
     {
         return $u->ra_role === 'owner' && $u->ra_status === 'active' && !$u->ra_support_grant_id && !$u->trashed()
             && (int) $u->ra_shop_id === (int) $row->ra_shop_id;
+    }
+    /** Revocation survives file/Redis sessions too, without affecting ordinary accounts. */
+    public static function invalidateVerifiedSessions(User $u): void
+    {
+        if (self::installed()) DB::table(self::TABLE)->where('user_id',$u->id)->increment('auth_epoch');
+    }
+    public static function verified(Request $r, User $u): bool
+    {
+        $stamp=$r->session()->get(self::VERIFIED);
+        return is_string($stamp) && hash_equals(RaMobileStaff::stamp($u),$stamp);
     }
     public static function nativeAllowed(User $u): bool
     {
@@ -55,6 +66,8 @@ final class RaCustomerHandover
         if (Schema::hasTable('ra_login_emails') && DB::table('ra_login_emails')->where('user_id',$u->id)->exists()) return false;
         // Previously provisioned offline PINs cannot be remotely taken from an offline till. Refuse these accounts.
         if (Schema::hasTable('ra_till_pins') && DB::table('ra_till_pins')->where('user_id',$u->id)->exists()) return false;
+        if (DB::table('ra_audit_logs')->where('actor_id',$u->id)->whereIn('action',['till_pin.set','till_pin.changed'])->exists()) return false;
+        if (Schema::hasTable('ra_devices') && DB::table('ra_devices')->where('ra_shop_id',$u->ra_shop_id)->where('offline_until','>',now())->exists()) return false;
         return !self::row($u);
     }
     private static function audit(User $u, int $actor, string $event, array $details = []): void
@@ -70,6 +83,8 @@ final class RaCustomerHandover
     {
         abort_unless(!(class_exists(RaReviewerLogin::class) && RaReviewerLogin::is($operator)) && $operator->ra_role === 'super_admin' && $operator->hasMfa() && $operator->ra_status === 'active',403);
         return DB::transaction(function() use($operator,$ownerId,$shop,$email){
+            $actor=User::whereKey($operator->id)->lockForUpdate()->firstOrFail();
+            abort_unless($actor->ra_role==='super_admin' && $actor->ra_status==='active' && !$actor->ra_support_grant_id && $actor->hasMfa(),403);
             $u = User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
             abort_unless((int)$u->ra_shop_id === $shop && strcasecmp($u->email,$email) === 0 && self::eligible($u),422,'This is not an eligible prepared account.');
             $temporary = Str::random(36);
@@ -86,6 +101,8 @@ final class RaCustomerHandover
     {
         abort_unless(!(class_exists(RaReviewerLogin::class) && RaReviewerLogin::is($operator)) && $operator->ra_role === 'super_admin' && $operator->hasMfa() && $operator->ra_status === 'active',403);
         DB::transaction(function() use($operator,$ownerId,$shop){
+            $actor=User::whereKey($operator->id)->lockForUpdate()->firstOrFail();
+            abort_unless($actor->ra_role==='super_admin' && $actor->ra_status==='active' && !$actor->ra_support_grant_id && $actor->hasMfa(),403);
             $u = User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
             $row = self::row($u,true);
             abort_unless($row && self::validOwner($u,$row) && $row->state === 'armed' && !$row->claimed_at && (int)$row->ra_shop_id === $shop,422);
@@ -128,12 +145,13 @@ final class RaCustomerHandover
             $fresh->forceFill(['password'=>Hash::make($password)])->save();
             self::update($row,['state'=>'claimed','claimed_at'=>now()]);
             app(RaSignInMemory::class)->forgetEverywhere($fresh,'customer_handover_claimed');
+            if (Schema::hasTable('ra_password_resets')) DB::table('ra_password_resets')->where('user_id',$fresh->id)->delete();
             self::audit($fresh,$fresh->id,'password_changed');
             $login=$r->session()->get(self::KEY); $login['password_hash']=hash('sha256',$fresh->password);
             $r->session()->regenerate(true);
             $r->session()->put(self::KEY,$login);
             \Illuminate\Support\Facades\Auth::setUser($fresh);
-            $r->session()->forget(['ra_mfa_passed','ra_mfa_later','ra_mfa_setup_secret',RaSignInMemory::SESSION_TRUSTED]);
+            $r->session()->forget(['ra_mfa_passed','ra_mfa_later','ra_mfa_setup_secret',self::VERIFIED,RaSignInMemory::SESSION_TRUSTED]);
         },3);
     }
     private static function grace(object $row): bool
@@ -168,6 +186,7 @@ final class RaCustomerHandover
     {
         if ($row->state === 'claimed') {
             self::update($row,['state'=>'enrolled','completed_at'=>now(),'admitted_hash'=>null]);
+            if (Schema::hasTable('ra_password_resets')) DB::table('ra_password_resets')->where('user_id',$u->id)->delete();
             self::audit($u,$u->id,'mfa_enrolled');
         }
     }

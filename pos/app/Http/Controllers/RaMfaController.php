@@ -78,10 +78,11 @@ class RaMfaController extends Controller
                 abort_unless($row && \App\Services\RaCustomerHandover::validOwner($fresh,$row) && in_array($row->state,['claimed','enrolled'],true)
                     && Hash::check($d['password'],$fresh->password),403);
                 if (!$fresh->hasMfa()) abort_unless(\App\Services\RaCustomerHandover::interactive($r,$fresh,$row),403);
-                else abort_unless($row->state==='enrolled' && $r->session()->get('ra_mfa_passed')===$fresh->id && $r->session()->get('ra_mfa_changing')===$fresh->id,403);
+                else abort_unless($row->state==='enrolled' && $r->session()->get('ra_mfa_passed')===$fresh->id && $r->session()->get('ra_mfa_changing')===$fresh->id && \App\Services\RaCustomerHandover::verified($r,$fresh),403);
                 $fresh->forceFill($fields)->save();
                 app(\App\Services\RaCustomerHandover::class)->complete($fresh,$row);
                 \Illuminate\Support\Facades\Auth::setUser($fresh);
+                $r->session()->put(\App\Services\RaCustomerHandover::VERIFIED,\App\Services\RaMobileStaff::stamp($fresh));
             },3);
         } else $u->forceFill($fields)->save();
         $r->session()->forget(['ra_mfa_setup_secret', 'ra_mfa_changing']);
@@ -133,20 +134,20 @@ class RaMfaController extends Controller
         $code = strtoupper(trim($d['code']));
         $ok = false; $usedRecovery = false;
         if (\App\Services\RaCustomerHandover::row($u)) {
-            [$ok,$usedRecovery] = DB::transaction(function() use($u,$code) {
+            [$ok,$usedRecovery,$verifiedStamp] = DB::transaction(function() use($u,$code) {
                 $fresh=User::whereKey($u->id)->lockForUpdate()->firstOrFail();
                 $row=\App\Services\RaCustomerHandover::row($fresh,true);
-                if (!$row || $row->state !== 'enrolled' || !\App\Services\RaCustomerHandover::validOwner($fresh,$row) || !$fresh->hasMfa()) return [false,false];
+                if (!$row || $row->state !== 'enrolled' || !\App\Services\RaCustomerHandover::validOwner($fresh,$row) || !$fresh->hasMfa()) return [false,false,null];
                 if (preg_match('/^\d{6}$/',preg_replace('/\s+/','',$code))) {
                     $step=RaTotp::verify((string)$fresh->mfa_secret,$code);
-                    if ($step===null || $step <= (int)$fresh->mfa_last_step) return [false,false];
+                    if ($step===null || $step <= (int)$fresh->mfa_last_step) return [false,false,null];
                     $fresh->forceFill(['mfa_last_step'=>$step])->save();
-                    return [true,false];
+                    return [true,false,\App\Services\RaMobileStaff::stamp($fresh)];
                 }
                 $h=hash('sha256',$code); $hashes=(array)$fresh->mfa_recovery_codes;
-                if (!in_array($h,$hashes,true)) return [false,false];
+                if (!in_array($h,$hashes,true)) return [false,false,null];
                 $fresh->forceFill(['mfa_recovery_codes'=>array_values(array_diff($hashes,[$h]))])->save();
-                return [true,true];
+                return [true,true,\App\Services\RaMobileStaff::stamp($fresh)];
             },3);
         } elseif (\App\Services\RaReviewerLogin::used($u, $code)) {
             $ok = $usedRecovery = true;
@@ -167,6 +168,7 @@ class RaMfaController extends Controller
         if (!$ok) { RateLimiter::hit($key, 60); \App\Services\RaReviewerLogin::wrong($u); $this->audit($u->id, $u->ra_shop_id, 'auth.mfa_failed'); return back()->withErrors(['code' => 'That code did not work.']); }
         RateLimiter::clear($key);
         $r->session()->regenerate();
+        if (isset($verifiedStamp)) $r->session()->put(\App\Services\RaCustomerHandover::VERIFIED,$verifiedStamp);
         $r->session()->put('ra_mfa_passed', $u->id);
         $r->session()->forget(\App\Services\RaSignInMemory::SESSION_TRUSTED); // a fresh code clears the "sensitive actions need a code" mark
         if ($r->boolean('trust_device') && !$usedRecovery && !\App\Services\RaCustomerHandover::row($u)) app(\App\Services\RaSignInMemory::class)->trust($r, $u);

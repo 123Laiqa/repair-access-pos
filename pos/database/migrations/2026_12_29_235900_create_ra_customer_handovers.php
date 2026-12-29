@@ -12,6 +12,7 @@ return new class extends Migration {
             $t->unsignedBigInteger('armed_by');
             $t->string('state', 24);
             $t->unsignedTinyInteger('skips_used')->default(0);
+            $t->unsignedBigInteger('auth_epoch')->default(0);
             $t->string('login_hash', 64)->nullable();
             $t->string('admitted_hash', 64)->nullable();
             $t->timestamp('expires_at');

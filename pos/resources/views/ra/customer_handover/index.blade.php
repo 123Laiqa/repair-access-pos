@@ -15,11 +15,13 @@
 <form method="POST" action="{{ route('ra.customer_handover.arm',[$owner->ra_shop_id,$owner->id]) }}" autocomplete="off">@csrf
 <label>Confirm the exact owner email<input type="email" name="email" required></label>
 <label>Your Super Admin password<input type="password" name="password" autocomplete="current-password" required></label>
+<label>Fresh authenticator code<input type="text" name="code" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required></label>
 <label><input type="checkbox" name="confirmed" value="1" required> I confirm this specific prepared owner is ready for delivery. Existing sign-ins will be revoked.</label>
 <button type="submit" class="btn">Deliver to customer</button></form>
 @elseif($state==='armed')
 <form method="POST" action="{{ route('ra.customer_handover.cancel',[$owner->ra_shop_id,$owner->id]) }}" autocomplete="off">@csrf
 <label>Super Admin password<input type="password" name="password" autocomplete="current-password" required></label>
+<label>Fresh authenticator code<input type="text" name="code" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required></label>
 <label><input type="checkbox" name="confirmed" value="1" required> Revoke the unclaimed temporary credential.</label><button class="btn">Cancel pending handover</button></form>
 @endif
 </div>

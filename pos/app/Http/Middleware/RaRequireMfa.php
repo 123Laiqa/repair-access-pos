@@ -74,14 +74,14 @@ class RaRequireMfa
         if ($row->state === 'enrolled' && $u->hasMfa()) {
             // The actual MFA code (or normal MFA-authenticated native session) is required; no grandfathered window.
             if ($r->session()->get('ra_mfa_passed') === $u->id
-                && $r->session()->get(\App\Services\RaSignInMemory::SESSION_TRUSTED) !== $u->id) return $next($r);
+                && $r->session()->get(\App\Services\RaSignInMemory::SESSION_TRUSTED) !== $u->id && $h::verified($r,$u)) return $next($r);
             // Phone apps already authenticated with a real TOTP. Their session must still validate against the server.
             if ($r->session()->get('ra_mfa_passed') === $u->id && \App\Services\RaAppWeb::inside()
                 && !\App\Services\RaMfaDeferral::protectedRoute($name)) {
                 [$phoneUser] = \App\Services\RaAppWeb::phone((int)$r->session()->get(\App\Services\RaAppWeb::SESSION));
                 if ($phoneUser && $phoneUser->id === $u->id) return $next($r);
             }
-            $r->session()->forget(['ra_mfa_passed',\App\Services\RaSignInMemory::SESSION_TRUSTED]);
+            $r->session()->forget(['ra_mfa_passed',$h::VERIFIED,\App\Services\RaSignInMemory::SESSION_TRUSTED]);
             if (in_array($name,['ra.mfa.challenge','ra.mfa.verify'],true)) return $next($r);
             return $json ? response()->json(['message'=>'Authenticator verification required.'],403) : redirect()->route('ra.mfa.challenge');
         }

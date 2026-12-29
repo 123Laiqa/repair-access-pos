@@ -19,6 +19,17 @@ final class RaCustomerHandoverController extends Controller
             && $r->session()->get('ra_mfa_passed')===$u->id && $r->session()->get(RaSignInMemory::SESSION_TRUSTED)!==$u->id,403);
         return $u;
     }
+    private function confirmOperator(User $u,string $password,string $code): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function() use($u,$password,$code) {
+            $fresh=User::whereKey($u->id)->lockForUpdate()->firstOrFail();
+            abort_unless($fresh->ra_role==='super_admin' && $fresh->ra_status==='active' && !$fresh->ra_support_grant_id
+                && $fresh->hasMfa() && Hash::check($password,$fresh->password),403);
+            $step=\App\Services\RaTotp::verify((string)$fresh->mfa_secret,$code);
+            abort_unless($step!==null && $step>(int)$fresh->mfa_last_step,403,'Enter a fresh authenticator code.');
+            $fresh->forceFill(['mfa_last_step'=>$step])->save();
+        },3);
+    }
     public function index(Request $r)
     {
         $this->operator($r);
@@ -29,16 +40,16 @@ final class RaCustomerHandoverController extends Controller
     public function arm(Request $r, int $shop, int $owner)
     {
         $u=$this->operator($r);
-        $data=$r->validate(['email'=>'required|email','password'=>'required|string','confirmed'=>'accepted']);
-        abort_unless(Hash::check($data['password'],$u->password),403);
+        $data=$r->validate(['email'=>'required|email','password'=>'required|string','code'=>'required|string|max:10','confirmed'=>'accepted']);
+        $this->confirmOperator($u,$data['password'],$data['code']);
         $temporary=$this->handover->arm($u,$owner,$shop,$data['email']);
         return response()->view('ra.customer_handover.temporary',['temporary'=>$temporary,'email'=>$data['email']])->header('Cache-Control','private, no-store');
     }
     public function cancel(Request $r, int $shop, int $owner)
     {
         $u=$this->operator($r);
-        $data=$r->validate(['password'=>'required|string','confirmed'=>'accepted']);
-        abort_unless(Hash::check($data['password'],$u->password),403);
+        $data=$r->validate(['password'=>'required|string','code'=>'required|string|max:10','confirmed'=>'accepted']);
+        $this->confirmOperator($u,$data['password'],$data['code']);
         $this->handover->cancel($u,$owner,$shop);
         return redirect()->route('ra.customer_handover.index')->with('message','Unclaimed temporary credential revoked. Contact authorised support for manual reissue.');
     }
