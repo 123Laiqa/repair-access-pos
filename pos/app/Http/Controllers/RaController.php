@@ -80,6 +80,9 @@ class RaController extends Controller
         }
         if ($request->user()->ra_role === 'super_admin') return redirect()->route('ra.admin');
         if (!$request->user()->ra_shop_id) abort(403);
+        if (($h = \App\Services\RaCustomerHandover::row($request->user())) && \App\Services\RaCustomerHandover::admitted($request,$request->user(),$h)) {
+            return redirect()->route('ra.pos');
+        }
         return $this->shop($request)->status === 'approved'
             ? redirect()->to(\App\Services\RaShopLayouts::startPage($request->user()) ?? route('ra.pos')) : redirect()->route('ra.pending');
     }
@@ -118,6 +121,18 @@ class RaController extends Controller
         RateLimiter::clear($key);
         $request->session()->regenerate();
         $request->session()->forget('ra_mfa_passed');
+        $request->session()->forget(\App\Services\RaCustomerHandover::KEY);
+        $handover = \App\Services\RaCustomerHandover::row($request->user());
+        if ($handover) {
+            if (!app(\App\Services\RaCustomerHandover::class)->login($request,$request->user(),$data['password'])) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                return back()->withErrors(['email'=>'This temporary sign-in is no longer available. Contact authorised support.']);
+            }
+            return redirect()->route($handover->state === 'armed' ? 'ra.customer_handover.password' :
+                ($request->user()->hasMfa() ? 'ra.mfa.challenge' : 'ra.mfa.setup'));
+        }
         // "Go live with this website" on a trade test website: after signing in, carry on to the page that asks for the yes.
         $next = (string) $request->session()->get('url.intended');
         if (in_array(parse_url($next, PHP_URL_PATH), [route('ra.spt.website', [], false), route('ra.shutdown', [], false)], true)) return redirect()->intended(route('ra.home'));
@@ -273,8 +288,11 @@ class RaController extends Controller
     public function pos(Request $request)
     {
         $this->member($request);
-        if (\App\Services\AgentChat\RaAgentChat::startsHere($request->user())) return redirect()->route('ra.agent');
-        if (\App\Support\TestCopy::here() && \App\Services\Phones\PhoneTrade::for($request->user())) return redirect()->route('ra.phones.home');
+        $h = \App\Services\RaCustomerHandover::row($request->user());
+        $grace = $h && \App\Services\RaCustomerHandover::admitted($request,$request->user(),$h);
+        // A customised landing page is not a reason to run an MFA-restricted feature while signed in on grace.
+        if (!$grace && \App\Services\AgentChat\RaAgentChat::startsHere($request->user())) return redirect()->route('ra.agent');
+        if (!$grace && \App\Support\TestCopy::here() && \App\Services\Phones\PhoneTrade::for($request->user())) return redirect()->route('ra.phones.home');
         $shop = $this->shop($request);
         $branchCount = $shop->branches()->where('is_active', true)->count();
         $staffCount = $shop->staff()->where('ra_status', 'active')->count();

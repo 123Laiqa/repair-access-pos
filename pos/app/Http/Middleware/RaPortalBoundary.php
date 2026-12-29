@@ -91,6 +91,7 @@ final class RaPortalBoundary
         $common = $request->is('/', 'login', 'auth/login', 'logout', 'support', 'support/*', 'terms', 'privacy')
             || ($request->isMethod('GET') && $request->is('account/find-pages')) // the menu search, on both addresses
             || $this->identityPath($request)
+            || ($portal === RaPortalHosts::STAFF && $request->is('account/customer-handover/password','account/customer-handover/later') && in_array($request->method(), ['GET','HEAD','POST'], true))
             || ($account && RaPortalHosts::accountSessionPath($request));
         $allowed = $portal === RaPortalHosts::OPERATOR
             ? $request->is('admin', 'admin/*')

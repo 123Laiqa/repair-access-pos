@@ -103,7 +103,7 @@ class RaAccountController extends Controller
         if (!RateLimiter::tooManyAttempts($key, 5)) {
             RateLimiter::hit($key, 600);
             $u = self::userFor($d['email']);
-            if ($u && $u->ra_status === 'active' && !$u->ra_support_grant_id && !$u->trashed()) {
+            if ($u && $u->ra_status === 'active' && !$u->ra_support_grant_id && !$u->trashed() && \App\Services\RaCustomerHandover::recoveryAllowed($u)) {
                 $token = Str::random(48);
                 DB::table('ra_password_resets')->where('user_id', $u->id)->whereNull('used_at')->delete();
                 DB::table('ra_password_resets')->insert(['user_id' => $u->id, 'token_hash' => hash('sha256', $token), 'sent_to' => strtolower($d['email']),
@@ -132,11 +132,13 @@ class RaAccountController extends Controller
         $row = DB::transaction(function () use ($d) {
             $row = DB::table('ra_password_resets')->where('token_hash', hash('sha256', $d['token']))->whereNull('used_at')->where('expires_at', '>', now())->lockForUpdate()->first();
             abort_unless($row, 404);
+            $u = User::whereKey($row->user_id)->lockForUpdate()->firstOrFail();
+            abort_unless(\App\Services\RaCustomerHandover::recoveryAllowed($u),403);
             DB::table('ra_password_resets')->where('id', $row->id)->update(['used_at' => now(), 'updated_at' => now()]);
-            return $row;
-        });
-        $u = User::findOrFail($row->user_id);
-        $u->forceFill(['password' => Hash::make($d['password'])])->save(); // MFA settings are untouched
+            $u->forceFill(['password' => Hash::make($d['password'])])->save(); // MFA settings are untouched
+            return [$row,$u];
+        },3);
+        [$row,$u] = $row;
         // Ends every session, "Keep me signed in" cookie and trusted device.
         app(\App\Services\RaSignInMemory::class)->forgetEverywhere($u, 'password_reset');
         $this->audit($u->id, $u->ra_shop_id, 'account.password_reset', ['via' => $row->sent_to]);

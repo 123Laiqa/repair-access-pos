@@ -28,15 +28,21 @@ class RaMfaController extends Controller
         if ($u->hasMfa() && $r->session()->get('ra_mfa_changing') !== $u->id) return response()->view('ra.mfa.already')->header('Cache-Control', 'no-store');
         $secret = $r->session()->get('ra_mfa_setup_secret') ?: RaTotp::newSecret();
         $r->session()->put('ra_mfa_setup_secret', $secret);
-        $window = $u->hasMfa() ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
+        $handover = \App\Services\RaCustomerHandover::row($u);
+        $window = ($handover || $u->hasMfa()) ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
+        $handoverSkips = $handover ? \App\Services\RaCustomerHandover::remaining($r,$u,$handover) : null;
         return response()->view('ra.mfa.setup', ['uri' => RaTotp::uri($secret, $u->email, 'Repair Access'), 'secret' => trim(chunk_split($secret, 4, ' ')),
-            'changing' => $u->hasMfa(), 'codes' => $r->session()->pull('ra_mfa_new_codes'), 'window' => $window])->header('Cache-Control', 'no-store');
+            'changing' => $u->hasMfa(), 'codes' => $r->session()->pull('ra_mfa_new_codes'), 'window' => $window, 'handoverSkips' => $handoverSkips, 'handoverDeadline' => $handover->expires_at ?? null])->header('Cache-Control', 'no-store');
     }
 
     /** "Set up later" during an approved setup window. The deadline never moves. */
     public function later(Request $r)
     {
         $u = $r->user();
+        if (\App\Services\RaCustomerHandover::row($u)) {
+            if (!app(\App\Services\RaCustomerHandover::class)->skip($r,$u)) return redirect()->route('ra.mfa.setup')->withErrors(['code'=>'Set up your authenticator before continuing.']);
+            return redirect()->route('ra.home');
+        }
         $window = $u->hasMfa() ? null : app(\App\Services\RaMfaDeferral::class)->active($u);
         if (!$window) return redirect()->route('ra.mfa.setup');
         $r->session()->put('ra_mfa_later', $u->id);
@@ -63,8 +69,21 @@ class RaMfaController extends Controller
             return back()->withErrors(['code' => $say]);
         }
         $codes = collect(range(1, (int) config('ra_identity.recovery_codes', 8)))->map(fn () => strtoupper(Str::random(5) . '-' . Str::random(5)))->all();
-        $u->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now(), 'mfa_last_step' => $step,
-            'mfa_recovery_codes' => array_map(fn ($c) => hash('sha256', $c), $codes)])->save();
+        $fields=['mfa_secret' => $secret, 'mfa_enabled_at' => now(), 'mfa_last_step' => $step,
+            'mfa_recovery_codes' => array_map(fn ($c) => hash('sha256', $c), $codes)];
+        if (\App\Services\RaCustomerHandover::row($u)) {
+            DB::transaction(function() use($u,$r,$d,$fields) {
+                $fresh=User::whereKey($u->id)->lockForUpdate()->firstOrFail();
+                $row=\App\Services\RaCustomerHandover::row($fresh,true);
+                abort_unless($row && \App\Services\RaCustomerHandover::validOwner($fresh,$row) && in_array($row->state,['claimed','enrolled'],true)
+                    && Hash::check($d['password'],$fresh->password),403);
+                if (!$fresh->hasMfa()) abort_unless(\App\Services\RaCustomerHandover::interactive($r,$fresh,$row),403);
+                else abort_unless($row->state==='enrolled' && $r->session()->get('ra_mfa_passed')===$fresh->id && $r->session()->get('ra_mfa_changing')===$fresh->id,403);
+                $fresh->forceFill($fields)->save();
+                app(\App\Services\RaCustomerHandover::class)->complete($fresh,$row);
+                \Illuminate\Support\Facades\Auth::setUser($fresh);
+            },3);
+        } else $u->forceFill($fields)->save();
         $r->session()->forget(['ra_mfa_setup_secret', 'ra_mfa_changing']);
         // A new authenticator ends trust given under the old one.
         if (\Illuminate\Support\Facades\Schema::hasTable('ra_mfa_trusted_devices')) {
@@ -113,7 +132,23 @@ class RaMfaController extends Controller
         if (RateLimiter::tooManyAttempts($key, 5) || \App\Services\RaReviewerLogin::waits($u)) return back()->withErrors(['code' => 'Too many attempts. Wait a minute and try again.']);
         $code = strtoupper(trim($d['code']));
         $ok = false; $usedRecovery = false;
-        if (\App\Services\RaReviewerLogin::used($u, $code)) {
+        if (\App\Services\RaCustomerHandover::row($u)) {
+            [$ok,$usedRecovery] = DB::transaction(function() use($u,$code) {
+                $fresh=User::whereKey($u->id)->lockForUpdate()->firstOrFail();
+                $row=\App\Services\RaCustomerHandover::row($fresh,true);
+                if (!$row || $row->state !== 'enrolled' || !\App\Services\RaCustomerHandover::validOwner($fresh,$row) || !$fresh->hasMfa()) return [false,false];
+                if (preg_match('/^\d{6}$/',preg_replace('/\s+/','',$code))) {
+                    $step=RaTotp::verify((string)$fresh->mfa_secret,$code);
+                    if ($step===null || $step <= (int)$fresh->mfa_last_step) return [false,false];
+                    $fresh->forceFill(['mfa_last_step'=>$step])->save();
+                    return [true,false];
+                }
+                $h=hash('sha256',$code); $hashes=(array)$fresh->mfa_recovery_codes;
+                if (!in_array($h,$hashes,true)) return [false,false];
+                $fresh->forceFill(['mfa_recovery_codes'=>array_values(array_diff($hashes,[$h]))])->save();
+                return [true,true];
+            },3);
+        } elseif (\App\Services\RaReviewerLogin::used($u, $code)) {
             $ok = $usedRecovery = true;
         } elseif (preg_match('/^\d{6}$/', preg_replace('/\s+/', '', $code))) {
             $step = RaTotp::verify((string) $u->mfa_secret, $code);
@@ -134,7 +169,7 @@ class RaMfaController extends Controller
         $r->session()->regenerate();
         $r->session()->put('ra_mfa_passed', $u->id);
         $r->session()->forget(\App\Services\RaSignInMemory::SESSION_TRUSTED); // a fresh code clears the "sensitive actions need a code" mark
-        if ($r->boolean('trust_device') && !$usedRecovery) app(\App\Services\RaSignInMemory::class)->trust($r, $u);
+        if ($r->boolean('trust_device') && !$usedRecovery && !\App\Services\RaCustomerHandover::row($u)) app(\App\Services\RaSignInMemory::class)->trust($r, $u);
         $this->audit($u->id, $u->ra_shop_id, $usedRecovery ? 'auth.mfa_recovery_code_used' : 'auth.mfa_passed', $usedRecovery ? ['remaining' => count((array) $u->mfa_recovery_codes)] : []);
         return redirect()->intended(route('ra.home'));
     }

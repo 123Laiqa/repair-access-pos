@@ -44,6 +44,7 @@ class RaMfaDeferral
     /** Why an account cannot be given the window, or null when it can. */
     public function ineligible(User $u): ?string
     {
+        if (\App\Services\RaCustomerHandover::row($u)) return 'This account has its own customer handover security policy.';
         if ($u->ra_role === 'super_admin' || !$u->ra_shop_id) return 'Super Admin and platform accounts always need an authenticator.';
         if ($u->ra_support_grant_id) return 'Support identities use their own verification.';
         if (!$u->mfaRequired()) return 'This account does not need an authenticator.';

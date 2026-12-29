@@ -70,7 +70,7 @@ class RaDesktopDevices
 
     public function approve(User $approver, string $code, int $branchId): object
     {
-        abort_unless(in_array($approver->ra_role, ['owner', 'manager'], true), 403);
+        abort_unless(\App\Services\RaCustomerHandover::nativeAllowed($approver) && in_array($approver->ra_role, ['owner', 'manager'], true), 403);
         $shopId = (int) $approver->ra_shop_id;
         $this->assertBranch($approver, $branchId);
         $approved = DB::transaction(function () use ($approver, $code, $branchId, $shopId) {
@@ -227,7 +227,7 @@ class RaDesktopDevices
             ->whereIn('ra_role', ['owner', 'manager', 'cashier'])->first();
         $assigned = $user && ($user->ra_role === 'owner' || DB::table('ra_branch_user')->where('ra_shop_id', $device->ra_shop_id)
             ->where('ra_branch_id', $device->ra_branch_id)->where('user_id', $user->id)->exists());
-        if (!$assigned) throw ValidationException::withMessages(['staff_user_id' => 'The member of staff is not active at this branch.']);
+        if (!$assigned || !\App\Services\RaCustomerHandover::nativeAllowed($user)) throw ValidationException::withMessages(['staff_user_id' => 'The member of staff is not active at this branch.']);
         return $user;
     }
 
@@ -396,7 +396,7 @@ class RaDesktopDevices
     /** A member of staff sets or changes their own PIN while signed in online. Needs the current password. */
     public function setPin(User $user, string $pin, string $password, ?array $roles = null): void
     {
-        abort_unless($user->ra_shop_id && $user->ra_status === 'active' && in_array($user->ra_role, $roles ?? config('ra_desktop_devices.pin_roles'), true), 403);
+        abort_unless(\App\Services\RaCustomerHandover::nativeAllowed($user) && $user->ra_shop_id && $user->ra_status === 'active' && in_array($user->ra_role, $roles ?? config('ra_desktop_devices.pin_roles'), true), 403);
         if (!\Illuminate\Support\Facades\Hash::check($password, (string) $user->password)) {
             throw ValidationException::withMessages(['password' => 'Your password is not correct.']);
         }
