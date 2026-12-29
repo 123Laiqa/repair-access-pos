@@ -26,5 +26,6 @@ Route::get('/pos/spt-site/settings.json', function () {
 // SPT's own website says which part was opened: the body is its SKU and nothing else. No session, no cookie, and the answer never says whether it counted.
 Route::post('/pos/spt-site/part-view', function (\Illuminate\Http\Request $r) {
     app(\App\Services\Spt\RaSptPartViews::class)->record(mb_substr(mb_scrub($r->getContent()), 0, 80), $r->headers->get('Origin'));
-    return response()->noContent()->header('Cache-Control', 'no-store');
+    $o = \App\Services\Spt\RaSptPartViews::ORIGINS; // the website may read "received", so it can send a lost view again
+    return response()->noContent()->withHeaders(['Cache-Control' => 'no-store', 'Vary' => 'Origin', 'Access-Control-Allow-Origin' => in_array($r->headers->get('Origin'), $o, true) ? $r->headers->get('Origin') : $o[0]]);
 })->withoutMiddleware('web')->middleware('throttle:300,1')->name('ra.spt.part-view');

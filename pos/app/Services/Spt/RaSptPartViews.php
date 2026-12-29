@@ -17,7 +17,7 @@ class RaSptPartViews
 {
     public const SORTS = ['most' => 'Most viewed first', 'least' => 'Least viewed first', 'name' => 'Name'];
     private const LIST = 'spt/website-parts.json';
-    private const ORIGINS = ['https://sptmanchester.co.uk', 'https://www.sptmanchester.co.uk'];
+    public const ORIGINS = ['https://sptmanchester.co.uk', 'https://www.sptmanchester.co.uk'];
 
     public static function available(): bool
     {
