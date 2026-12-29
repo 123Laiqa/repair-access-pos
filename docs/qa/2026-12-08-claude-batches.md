@@ -2228,3 +2228,9 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 ## 29 Dec 2026: typed chat booking built, released and taken off again
 
 - The typed chat could start a repair booking for about an hour on 29 December. The product owner had cancelled it before the release (jobs are for Eva's voice calls only; the typed chat stays for the Ollama model), and the message was read too late. All of it was reverted; do not build it again without a new yes. No booking, switch or price was changed by it.
+
+## 29 Dec 2026: the shop's trade website says B2B; headings and policy links fixed
+
+- Every "trade" a person reads on the trade website, its button on the retail website, its emails, settings and POS page is now "B2B" (the address stays /trade; "Trade-in" and "Trade price list" in the POS are other things and stay).
+- The delivery and grades headings no longer hide under the top menu. Terms and Privacy show in the footer and beside the sign-up form: from the retail website's own links, or the addresses the owner types in Website settings, Footer.
+- Tests: `RaTradeSiteTest` (13), both designs in a browser on computer and phone, signed out and as the owner. No migration or switch. Rollback: revert the pull request.

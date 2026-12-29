@@ -75,7 +75,7 @@ final class Visitor
 
     public function needApproved(): object
     {
-        abort_unless($this->who() === 'approved', 403, 'Ordering opens when your trade account is approved.');
+        abort_unless($this->who() === 'approved', 403, 'Ordering opens when your B2B account is approved.');
         return $this->buyer;
     }
 }

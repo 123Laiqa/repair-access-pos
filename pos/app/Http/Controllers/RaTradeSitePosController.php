@@ -51,7 +51,7 @@ final class RaTradeSitePosController extends RaPhoneTradeController
     {
         $u = $r->user();
         $site = TradeSite::forStock((int) $u->ra_shop_id) ?? TradeSite::forWeb((int) $u->ra_shop_id) ?? abort(404);
-        abort_unless(TradeSite::owns($site, $u), 403, 'Only the owner can change the trade website.');
+        abort_unless(TradeSite::owns($site, $u), 403, 'Only the owner can change the B2B website.');
         $url = TradeSite::webUrl($site) ?? abort(404);
         DB::table('ra_trade_site_tickets')->where('until', '<', now()->subDay())->delete();
         $t = Str::random(48);

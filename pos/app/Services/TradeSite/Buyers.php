@@ -72,7 +72,7 @@ final class Buyers
             $new = $b->status !== 'approved';
             DB::table('ra_trade_site_buyers')->where('id', $id)->update(['status' => 'approved', 'ra_customer_id' => $customer, 'min_order_pence' => $min, 'on_account' => $account, 'credit_limit_pence' => $limit, 'updated_at' => now()] + ($new ? ['decided_at' => now(), 'decided_by' => $user] : []));
             PhoneTrade::audit($shop, $user, 'trade_site.'.($new ? 'approved' : 'terms'), ['buyer' => $id, 'min_pence' => $min, 'on_account' => $account, 'limit_pence' => $limit]);
-            if ($new) self::tell($site, $b, 'Your trade account is approved', "Your prices are on, and you can order now.");
+            if ($new) self::tell($site, $b, 'Your B2B account is approved', "Your prices are on, and you can order now.");
             return DB::table('ra_trade_site_buyers')->find($id);
         });
     }
@@ -80,7 +80,7 @@ final class Buyers
     private static function customer(int $shop, int $user, object $b): int
     {
         if (Accounts::on($shop)) {
-            $a = Accounts::save($user, $shop, null, ['kind' => 'customer', 'name' => $b->business, 'contact' => $b->contact, 'phone' => $b->phone, 'email' => $b->email, 'address' => $b->address, 'company_number' => $b->company_number, 'vat_number' => $b->vat_number, 'note' => 'Signed up on the trade website']);
+            $a = Accounts::save($user, $shop, null, ['kind' => 'customer', 'name' => $b->business, 'contact' => $b->contact, 'phone' => $b->phone, 'email' => $b->email, 'address' => $b->address, 'company_number' => $b->company_number, 'vat_number' => $b->vat_number, 'note' => 'Signed up on the B2B website']);
             return (int) DB::table('ra_trade_accounts')->where('id', $a)->value('ra_customer_id');
         }
         return (int) DB::table('ra_customers')->insertGetId(['ra_shop_id' => $shop, 'name' => $b->business, 'phone' => $b->phone, 'email' => $b->email, 'address' => $b->address, 'created_at' => now(), 'updated_at' => now()]);

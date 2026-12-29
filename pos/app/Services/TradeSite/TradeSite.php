@@ -3,7 +3,7 @@
 namespace App\Services\TradeSite;
 
 use App\Services\Phones\{Invoices, PhoneSale, PhoneTrade};
-use App\Services\RaWebsiteLive;
+use App\Services\{RaWebsiteLive, RaWebsiteSettings};
 use App\Support\{RaDedicatedStorefront, RaFrontendSites, RaStaffPortalOrigin};
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\{DB, Schema};
@@ -21,7 +21,7 @@ final class TradeSite
     public const NOT_YET = ['now', 'card'];
     public const COLOURS = ['teal' => ['Teal', '#0b7b7f', '#062a2e', '#e0f4f3', '#3fd0cd'], 'navy' => ['Navy', '#1f5596', '#0f2140', '#e4edf8', '#8fc0f5'], 'black' => ['Black', '#46565a', '#111617', '#e9eded', '#c9d6d8']];
     public const VAT = ['margin' => 'VAT margin', 'included' => 'VAT included', 'none' => ''];
-    private const DEFAULTS = ['name' => '', 'logo' => 'both', 'logo_file' => null, 'colour' => 'teal', 'strap' => 'Phones and tablets for shops that sell them.', 'phone' => '', 'email' => '', 'hours' => '', 'address' => '', 'company' => '',
+    private const DEFAULTS = ['name' => '', 'logo' => 'both', 'logo_file' => null, 'colour' => 'teal', 'strap' => 'Phones and tablets for shops that sell them.', 'phone' => '', 'email' => '', 'hours' => '', 'address' => '', 'company' => '', 'terms' => '', 'privacy' => '',
         'vat' => 'none', 'ship' => ['collect' => 1, 'std' => 1, 'exp' => 1, 'now' => 0], 'cost' => ['std' => 600, 'exp' => 1080], 'pays' => ['account' => 1, 'bank' => 1, 'card' => 0]];
 
     public static function on(): bool
@@ -91,7 +91,11 @@ final class TradeSite
         elseif ($what === 'vat') $set['vat'] = isset(self::VAT[$value]) ? $value : $bad('Choose what to say about VAT.');
         elseif (in_array($what, ['strap', 'phone', 'hours', 'address', 'company'], true)) $set[$what] = PhoneTrade::clean($value, $what === 'phone' ? 40 : 200);
         elseif ($what === 'email') { $value = trim($value); if ($value !== '' && !filter_var($value, FILTER_VALIDATE_EMAIL)) $bad('Type a full email address.'); $set['email'] = mb_substr($value, 0, 190); }
-        elseif (in_array($a, ['ship', 'pays'], true) && isset($set[$a][$b])) {
+        elseif (in_array($what, ['terms', 'privacy'], true)) {
+            $value = trim($value);
+            if ($value !== '' && (!filter_var($value, FILTER_VALIDATE_URL) || !str_starts_with($value, 'https://'))) $bad('Paste the full web address, starting with https://');
+            $set[$what] = mb_substr($value, 0, 300);
+        } elseif (in_array($a, ['ship', 'pays'], true) && isset($set[$a][$b])) {
             if ($value === '1' && in_array($b, self::NOT_YET, true)) $bad($b === 'card' ? 'Card payments are not switched on for this website yet.' : 'No courier account is connected yet.');
             $set[$a][$b] = $value === '1' ? 1 : 0;
             if (!array_filter($set[$a])) $bad('Keep at least one switched on.');
@@ -212,11 +216,13 @@ final class TradeSite
         foreach ($models as $m) $cats[$m['cat'][0]] = $m['cat'][1];
         $branch = DB::table('ra_branches')->where('id', $site->ra_branch_id)->first();
         $set = $site->set;
+        // The shop's own pages: the addresses typed here, or the ones its retail website already uses.
+        $pages = RaWebsiteSettings::policies((int) $site->web_shop_id);
         $words = Invoices::settings((int) $site->stock_shop_id);
         return [
             'who' => $v->who(), 'test' => self::test(), 'design' => self::test() ? null : (int) $site->live_design, 'live' => ['design' => (int) $site->live_design, 'host' => $site->live_host],
             'shop' => ['name' => self::name($site), 'logo' => $set['logo_file'] ? '/trade/assets/'.$set['logo_file'] : null, 'mark' => $set['logo'], 'colour' => self::COLOURS[$set['colour']], 'strap' => $set['strap'], 'phone' => $set['phone'] ?: (string) $branch->phone,
-                'email' => $set['email'], 'hours' => $set['hours'], 'address' => $set['address'] ?: implode(', ', array_filter([$branch->address, $branch->city, $branch->postcode])), 'town' => (string) $branch->city, 'company' => $set['company'], 'vat' => self::VAT[$set['vat']]],
+                'email' => $set['email'], 'hours' => $set['hours'], 'address' => $set['address'] ?: implode(', ', array_filter([$branch->address, $branch->city, $branch->postcode])), 'town' => (string) $branch->city, 'company' => $set['company'], 'vat' => self::VAT[$set['vat']], 'terms' => $set['terms'] ?: $pages['terms'], 'privacy' => $set['privacy'] ?: $pages['privacy']],
             'models' => array_map(fn ($m) => ['cat' => $m['cat'][0], 'cols' => array_values($m['cols'])] + $m, array_values($models)), 'cats' => $cats,
             'lines' => array_map(fn ($l) => ['k' => $l['k'], 'm' => Str::slug($l['model']) ?: 'm'.$l['i'], 'st' => $l['st'], 'col' => Str::slug($l['col']) ?: 'any', 'g' => $l['g'], 'n' => $l['n'], 'vat' => self::vat($site, $l['tax'])]
                 + ($may ? ['p' => $l['p']] : []) + ($v->owner ? ['pos' => $l['pos'], 'hidden' => $l['hidden']] : []), $lines),
@@ -225,7 +231,7 @@ final class TradeSite
             'me' => $v->buyer ? ['biz' => $v->buyer->business, 'name' => $v->buyer->contact, 'tel' => $v->buyer->phone, 'email' => $v->buyer->email, 'addr' => $v->buyer->address, 'co' => $v->buyer->company_number, 'vat' => $v->buyer->vat_number]
                 + ($v->who() === 'approved' ? ['min' => (int) $v->buyer->min_order_pence, 'account' => (bool) $v->buyer->on_account, 'limit' => (int) $v->buyer->credit_limit_pence, 'left' => $v->buyer->on_account ? Orders::creditLeft($site, $v->buyer) : 0] : []) : null,
             'orders' => $v->who() === 'approved' ? Orders::mine($site, $v->buyer) : [], 'bank' => $v->who() === 'approved' && $set['pays']['bank'] ? (string) $words->bank_details : '',
-            'set' => $v->owner ? ['logo' => $set['logo'], 'colour' => $set['colour'], 'vat' => $set['vat'], 'strap' => $set['strap'], 'phone' => $set['phone'], 'email' => $set['email'], 'hours' => $set['hours'], 'address' => $set['address'], 'company' => $set['company'], 'ship' => $set['ship'], 'pays' => $set['pays'], 'cost' => $set['cost'],
+            'set' => $v->owner ? ['logo' => $set['logo'], 'colour' => $set['colour'], 'vat' => $set['vat'], 'strap' => $set['strap'], 'phone' => $set['phone'], 'email' => $set['email'], 'hours' => $set['hours'], 'address' => $set['address'], 'company' => $set['company'], 'terms' => $set['terms'] ?: (string) $pages['terms'], 'privacy' => $set['privacy'] ?: (string) $pages['privacy'], 'ship' => $set['ship'], 'pays' => $set['pays'], 'cost' => $set['cost'],
                 'colours' => array_map(fn ($c) => [$c[0], $c[1], $c[2]], self::COLOURS), 'vats' => ['margin' => 'VAT margin', 'included' => 'VAT included', 'none' => 'Say nothing'], 'domain' => RaWebsiteLive::domain((int) $site->web_shop_id)] : null,
         ];
     }

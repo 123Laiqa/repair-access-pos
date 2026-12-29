@@ -147,7 +147,7 @@ final class RaSearchIndex
         'ra.phones.reorder' => ['Reorder phones', 'Stock', 'purchase order sold low stock buy again', self::OM],
         'ra.phones.activity' => ['Phone activity report', 'Reports', 'imeis sold bought by model day by day month profit sale type', self::OM],
         'ra.phones.tradein' => ['Trade-in', 'Stock', 'part exchange buy devices from customer swap take in', self::OM],
-        'ra.phones.trade-website' => ['Trade website', 'Stock', 'trade website sign ups approve shops orders b2b wholesale online', self::OM],
+        'ra.phones.trade-website' => ['B2B website', 'Stock', 'b2b trade website sign ups approve shops orders b2b wholesale online', self::OM],
         'ra.phones.orders' => ['Customer orders', 'Stock', 'sale order to send unprocessed processed pick phones', self::OM],
         'ra.phones.repairs.new' => ['Book in many repairs', 'Repairs', 'several devices one booking bag of phones', self::OM],
         'ra.phones.repairs.handover' => ['Hand over repairs', 'Repairs', 'scan collect many one payment refund charge', self::OM],

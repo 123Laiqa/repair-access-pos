@@ -2,9 +2,9 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<title>{{ $name }} Trade | Phones and tablets for shops</title>
+<title>{{ $name }} B2B | Phones and tablets for shops</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Phones and tablets for phone shops and resellers. Open a trade account with {{ $name }} to see prices and order.">
+<meta name="description" content="Phones and tablets for phone shops and resellers. Open a B2B account with {{ $name }} to see prices and order.">
 @if($state['test'])<meta name="robots" content="noindex, nofollow">@endif
 {!! \App\Services\TradeSite\GoLive::mark($design) !!}
 @if($state['shop']['logo'])<link rel="icon" href="{{ $state['shop']['logo'] }}">@endif

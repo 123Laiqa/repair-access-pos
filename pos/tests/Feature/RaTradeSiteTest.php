@@ -248,6 +248,17 @@ class RaTradeSiteTest extends TestCase
         $this->assertSame('visitor', $this->state()['who']);
     }
 
+    public function test_terms_and_privacy_start_from_the_retail_website_and_the_owner_may_change_them(): void
+    {
+        $this->assertNull($this->state()['shop']['terms']);
+        DB::table('ra_shops')->where('id', $this->web)->update(['terms_url' => 'https://shop.test/terms', 'privacy_url' => 'https://shop.test/privacy']);
+        $this->assertSame(['https://shop.test/terms', 'https://shop.test/privacy'], [$this->state()['shop']['terms'], $this->state()['shop']['privacy']]);
+        $this->asOwner();
+        foreach (['http://shop.test/b2b', 'javascript:alert(1)', 'our terms'] as $bad) $this->go('POST', '/trade/setting', ['what' => 'terms', 'value' => $bad])->assertStatus(422);
+        $this->go('POST', '/trade/setting', ['what' => 'terms', 'value' => 'https://shop.test/b2b'])->assertOk()->assertJsonPath('state.shop.terms', 'https://shop.test/b2b')->assertJsonPath('state.shop.privacy', 'https://shop.test/privacy');
+        $this->go('POST', '/trade/setting', ['what' => 'terms', 'value' => ''])->assertOk()->assertJsonPath('state.shop.terms', 'https://shop.test/terms');
+    }
+
     public function test_the_owners_way_in_works_once_and_for_two_minutes(): void
     {
         $uri = fn () => substr($this->staff($this->owner)->get('/pos/phones/trade-website/open')->headers->get('Location'), strlen('https://'.self::WEB));
