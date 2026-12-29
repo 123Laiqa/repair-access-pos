@@ -128,15 +128,15 @@ final class RaQuickModels
                 }
                 if ($online) $methods = $pay->eligible($shop, 'repair');
             }
+            // Match the online repair checkout before folding in retail permissions.
+            // publicPayments() gates instalment copy, not Stripe's payment method.
+            $klarna = in_array('klarna', $methods, true);
             if (array_intersect(['buy','accessories'], $sections)
                 && ($repair['retailPayment']['online'] ?? app(RaStorefrontOnlinePay::class)->available($shop))) {
                 $methods = array_merge($methods, $pay->eligible($shop, 'buy'));
             }
             $wallets = app(RaWebsiteWallets::class);
             $row = $wallets->configFor($shop) ? $wallets->row($shop) : null;
-            $klarna = $online && RaWebsiteHome::homeEnabled()
-                && (app(RaWebsiteHome::class)->publicPayments($shop)['repair']['klarna']['enabled'] ?? false)
-                && in_array('klarna', $methods, true) && in_array('repair', $sections, true);
             return self::marks($methods, $row, $klarna);
         } catch (\Throwable $e) {
             report($e);

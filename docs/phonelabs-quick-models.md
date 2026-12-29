@@ -56,7 +56,7 @@ These values are reference data only. No host is activated by this table.
 
 Only the supplied website sections and published service or in-stock catalogue rows feed product navigation. Empty sections have no product categories. Absent repair-mode records retain the legacy baseline. Explicit off stays off. Quotes use the existing same-origin route only when canQuote is true. Footer placeholder actions use the merchant's configured HTTPS policy URLs on their own domain or www equivalent. No cookie policy URL is invented. A rendered link does not establish that the destination works.
 
-Card marks require eligible card payments on a website workflow. Wallet marks additionally require explicit, synchronized website wallet options in the account's current mode. Klarna requires the repair terms and online repair gates. Device and order eligibility is decided at checkout. Customer and admin receipt settings remain unchanged.
+Card marks require eligible card payments on a website workflow. Wallet marks additionally require explicit, synchronized website wallet options in the account's current mode. The Klarna mark requires online repair availability, merchant and repair workflow permission, and Stripe readiness. Instalment copy keeps its separate publication gates. Device and order eligibility is decided at checkout. Customer and admin receipt settings remain unchanged.
 
 ## Integration and reproduction
 
