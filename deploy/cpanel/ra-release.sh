@@ -764,6 +764,21 @@ oldposbackup|oldposstate|oldposmove|oldposback)
   "$PHP" "$ROOT/deploy/cpanel/old-pos-swap.php" "$L" "$CTL/old-pos" "${ACTION#oldpos}" 2>&1 | tail -40
   ;;
 
+siteseolook)
+  # Read-only: how one shop website's pages are put together. The answer stays in a private file next to the control files.
+  "$PHP" "$ROOT/deploy/cpanel/site-seo-look.php" "$L" "$CTL/site-seo" > "$CTL/site-seo-answer.txt" 2>&1; chmod 600 "$CTL/site-seo-answer.txt"; wc "$CTL/site-seo-answer.txt"
+  ;;
+
+siteopencheck)
+  # Read-only: what a stranger gets at some pages of one site (status and head tags only).
+  "$PHP" "$ROOT/deploy/cpanel/site-open-check.php" "$CTL/site-open" --images 2>&1 | tail -90
+  ;;
+
+sitechangelook|sitechangeapply|sitechangeundo)
+  # Named files of one shop's own website, from a private plan; backs up first and puts everything back if a page stops opening.
+  "$PHP" "$ROOT/deploy/cpanel/site-file-change.php" "$L" "${ACTION#sitechange}" "$CTL/site-change-plan.json" "$CTL/site-change-undo.json" 2>&1 | tail -90
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
