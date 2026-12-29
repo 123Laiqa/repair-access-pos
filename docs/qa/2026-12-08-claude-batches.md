@@ -2221,6 +2221,6 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 
 - Dashboard page "Part views" (`/pos/app-management/spt/part-views`): how often each part was opened on the trader's website, with search, category, brand, dates, order and paging. Switch `RA_SPT_PART_VIEWS_ENABLED`, off by default. Table `ra_spt_part_views`: one number for each part and UK day.
 - Counter for the website: `website/spt/part-views/ra-part-views.js`, one script line in the site's `index.html`. It sends the SKU of a part whose details were opened. No cookie, no visitor details; robots and test browsers are left out; the same part again within 10 minutes on the same page is one view. A new build of the website must keep that line, or counting stops.
-- The POS counts only calls from the trader's own website, for parts it sells.
+- The POS counts only calls from the trader's own website, for parts it sells. The part list is fetched every half hour (`ra:part-views-list`), because it can take longer than 8 seconds to arrive.
 - The existing phone app is left out: it loads parts as a list for each phone model, and its real traffic could not be read, so no number could be shown to be right.
 - Tests: `RaSptPartViewsTest` on SQLite and MariaDB; the counter tried on a saved copy of the website, desktop and phone. Rollback: switch off, take the script line out (the original `index.html` is backed up).
