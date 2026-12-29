@@ -33,7 +33,7 @@ class RaTestCopiesTest extends TestCase
     private function made(): array
     {
         Artisan::call('ra:test-copies', ['step' => 'make', '--from' => $this->real->id, '--file' => $this->file]);
-        return User::where('email', 'like', 'owner@testpos%')->orderBy('id')->get()->all();
+        return User::where('email', 'like', 'owner@%pos%')->orderBy('id')->get()->all();
     }
 
     private function sent(): int { return count(app('mailer')->getSymfonyTransport()->messages()); }
@@ -41,8 +41,9 @@ class RaTestCopiesTest extends TestCase
     public function test_it_makes_two_marked_shops_with_private_logins_and_leaves_the_real_shop_alone(): void
     {
         $was = DB::table('ra_shops')->find($this->real->id);
-        [$two, $three] = $this->made(); $said = Artisan::output();
-        $this->assertSame(['owner@testpos2.demo-traders.test', 'owner@testpos3.demo-traders.test'], [$two->email, $three->email]);
+        [$two, $three, $pos] = $this->made(); $said = Artisan::output();
+        $this->assertSame(['owner@testpos2.demo-traders.test', 'owner@testpos3.demo-traders.test', 'owner@pos.demo-traders.test'], [$two->email, $three->email, $pos->email]);
+        $this->assertTrue(TestCopy::is($pos->ra_shop_id));
         $this->assertSame('0600', substr(sprintf('%o', fileperms($this->file)), -4));
         preg_match_all('/Password: (\S+)/', file_get_contents($this->file), $m);
         $this->assertTrue(Hash::check($m[1][0], $two->password) && Hash::check($m[1][1], $three->password) && $m[1][0] !== $m[1][1]);
@@ -53,7 +54,11 @@ class RaTestCopiesTest extends TestCase
         $this->assertSame('1 Test Road', DB::table('ra_branches')->where('ra_shop_id', $two->ra_shop_id)->value('address'));
         // A second run makes nothing more. New passwords replace the old ones.
         $this->artisan('ra:test-copies', ['step' => 'make', '--from' => $this->real->id, '--file' => $this->file.'2'])->assertFailed();
-        $this->assertSame(3, RaShop::count());
+        $this->assertSame(4, RaShop::count());
+        // A copy added later leaves the ones already made alone.
+        $pos->forceFill(["email" => "gone@example.test"])->save(); RaShop::find($pos->ra_shop_id)->forceFill(['slug' => 'gone'])->save();
+        $this->artisan('ra:test-copies', ['step' => 'make', '--from' => $this->real->id, '--file' => $this->file.'3'])->assertSuccessful();
+        $this->assertStringNotContainsString('testpos', file_get_contents($this->file.'3')); unlink($this->file.'3');
         unlink($this->file);
         $this->artisan('ra:test-copies', ['step' => 'renew', '--from' => $this->real->id, '--file' => $this->file])->assertSuccessful();
         $this->assertFalse(Hash::check($m[1][0], $two->fresh()->password));
@@ -119,20 +124,20 @@ class RaTestCopiesTest extends TestCase
         $this->assertStringContainsString('make the copy first', $run());
         $this->made();
         $site = $cp->files['/home/traders/public_html'];
-        foreach (['testpos2', 'testpos3'] as $l) $net->https["https://$l.demo-traders.test/login"] = ['ok' => false, 'status' => 0, 'error' => 'x', 'body' => ''];
+        foreach (['testpos2', 'testpos3', 'pos'] as $l) $net->https["https://$l.demo-traders.test/login"] = ['ok' => false, 'status' => 0, 'error' => 'x', 'body' => ''];
         $this->assertStringContainsString('ADDRESSES=waiting', $run()); // no certificate yet
         $this->assertSame(1, $cp->certRequests);
-        $this->assertSame(['testpos2.demo-traders.test', 'testpos3.demo-traders.test'], $cp->added);
+        $this->assertSame(['testpos2.demo-traders.test', 'testpos3.demo-traders.test', 'pos.demo-traders.test'], $cp->added);
         $this->assertSame($site, $cp->files['/home/traders/public_html']);
-        foreach ($cp->writes as $w) $this->assertMatchesRegularExpression('~^/home/traders/testpos[23]\.demo-traders\.test/~', $w);
-        $this->assertSame(['disabled', 'disabled'], DB::table('ra_frontend_sites')->where('host', 'like', 'testpos%')->pluck('status')->all());
-        foreach (['testpos2', 'testpos3'] as $l) $net->https["https://$l.demo-traders.test/login"] = ['ok' => true, 'status' => 200, 'error' => null, 'body' => 'Email Password'];
+        foreach ($cp->writes as $w) $this->assertMatchesRegularExpression('~^/home/traders/(testpos[23]|pos)\.demo-traders\.test/~', $w);
+        $this->assertSame(['disabled', 'disabled', 'disabled'], DB::table('ra_frontend_sites')->where('notes', 'Test copy')->pluck('status')->all());
+        foreach (['testpos2', 'testpos3', 'pos'] as $l) $net->https["https://$l.demo-traders.test/login"] = ['ok' => true, 'status' => 200, 'error' => null, 'body' => 'Email Password'];
         $this->assertStringContainsString('ADDRESSES=ok', $run());
-        $this->assertSame(['active', 'active'], DB::table('ra_frontend_sites')->where('host', 'like', 'testpos%')->pluck('status')->all());
+        $this->assertSame(['active', 'active', 'active'], DB::table('ra_frontend_sites')->where('notes', 'Test copy')->pluck('status')->all());
         $this->assertSame('active', DB::table('ra_frontend_sites')->where('host', 'pos1.demo-traders.test')->value('status'));
-        $this->assertCount(2, $cp->added);
+        $this->assertCount(3, $cp->added);
         $this->artisan('ra:test-copies', ['step' => 'off', '--from' => $this->real->id])->assertSuccessful();
-        $this->assertSame(['active' => 1, 'disabled' => 2], DB::table('ra_frontend_sites')->selectRaw('status, count(*) n')->groupBy('status')->orderBy('status')->pluck('n', 'status')->all());
+        $this->assertSame(['active' => 1, 'disabled' => 3], DB::table('ra_frontend_sites')->selectRaw('status, count(*) n')->groupBy('status')->orderBy('status')->pluck('n', 'status')->all());
     }
 
     public function test_a_trade_message_waiting_from_a_copy_is_never_emailed(): void
@@ -164,7 +169,11 @@ class RaTestCopiesTest extends TestCase
         $cp->files['/home/traders/testpos2.demo-traders.test'] = ['old.html' => 'keep'];
         $this->app->instance(RaHostingDriver::class, $cp); $this->app->instance(RaNetProbe::class, new FakeNetProbe());
         $this->made();
-        $this->artisan('ra:test-copies', ['step' => 'addresses', '--from' => $this->real->id])->expectsOutputToContain('already has other files')->assertFailed();
-        $this->assertSame([], $cp->writes);
+        $this->artisan('ra:test-copies', ['step' => 'addresses', '--from' => $this->real->id])->expectsOutputToContain('already has other files')->expectsOutputToContain('ADDRESSES=waiting');
+        $this->assertSame(['old.html' => 'keep'], $cp->files['/home/traders/testpos2.demo-traders.test']);
+        $this->assertNotContains('/home/traders/testpos2.demo-traders.test/index.php', $cp->writes);
+        $writes = $cp->writes; $added = $cp->added;
+        $this->artisan('ra:test-copies', ['step' => 'look', '--from' => $this->real->id])->expectsOutputToContain('1 files: old.html')->assertSuccessful();
+        $this->assertSame([$writes, $added], [$cp->writes, $cp->added]);
     }
 }

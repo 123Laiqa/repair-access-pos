@@ -11,17 +11,17 @@ use Illuminate\Support\Facades\{Crypt, DB, Hash};
 use Illuminate\Support\Str;
 
 /**
- * Two test copies of one shop's POS, testpos2 and testpos3 on the shop's own domain (owner, 29 Dec 2026): one to try everything on and one
- * for the customer. Both are marked as test copies (App\Support\TestCopy), so they never message anyone or take a card payment.
+ * Test copies of one shop's POS on the shop's own domain (owner, 29 Dec 2026): testpos2 to try everything on, testpos3 for the customer, and
+ * pos with the same records, so a pass on one shows the others work. All are marked as test copies (App\Support\TestCopy), so they never message anyone or take a card payment.
  * The logins go once to a private file on the hosting and are never printed. The shop's real POS and website are not touched.
  */
 class RaTestCopies extends Command
 {
-    protected $signature = 'ra:test-copies {step : show, make, addresses, renew or off} {--from= : The real shop\'s number} {--file= : Where to write the logins (must not exist)}';
+    protected $signature = 'ra:test-copies {step : show, look, make, addresses, renew or off} {--from= : The real shop\'s number} {--file= : Where to write the logins (must not exist)}';
 
-    protected $description = 'Two test copies of a shop\'s POS on testpos2 and testpos3 of its own domain';
+    protected $description = 'Test copies of a shop\'s POS on its own domain';
 
-    public const LABELS = ['testpos2', 'testpos3'];
+    public const LABELS = ['testpos2', 'testpos3', 'pos'];
 
     public function handle(): int
     {
@@ -33,12 +33,18 @@ class RaTestCopies extends Command
 
         return match ($this->argument('step')) {
             'show' => $this->show($real, $root),
+            'look' => $this->look($root),
             'make' => $this->make($real, $root),
             'renew' => $this->renew($real, $root),
             'addresses' => $this->addresses($real, $root),
             'off' => $this->off($real, $root),
             default => self::FAILURE,
         };
+    }
+
+    private static function called(string $label): string
+    {
+        return $label === 'pos' ? 'POS copy' : 'test POS '.substr($label, -1);
     }
 
     private static function slug(RaShop $real, string $label): string
@@ -57,6 +63,29 @@ class RaTestCopies extends Command
         return self::SUCCESS;
     }
 
+    /** Read only: what each of these addresses, and the shop's own POS address, holds in the hosting account today. */
+    private function look(string $root): int
+    {
+        $cp = app(RaHostingAutoSetup::class)->driver();
+        $found = $cp instanceof RaCpanelProvisioner ? $cp->findDomain($root) : [];
+        if (count($found) !== 1) { $this->error('One hosting account of ours must hold this domain; found '.count($found).'.'); return self::FAILURE; }
+        $user = $found[0]['user']; $home = rtrim((string) config('ra_hosting_setup.whm.home_base', '/home'), '/')."/$user/"; $subs = $cp->subdomains($user);
+        $this->line('Account '.$found[0]['type'].' domain, suspended '.($found[0]['suspended'] ? 'yes' : 'no').', addresses: '.implode(', ', array_map(fn ($h) => Str::before($h, ".$root"), array_filter(array_keys($subs), fn ($h) => str_ends_with($h, ".$root")))));
+        foreach ([...self::LABELS, 'pos1'] as $label) {
+            $dir = (string) ($subs["$label.$root"] ?? '');
+            $files = $dir !== '' && str_starts_with($dir, $home) ? $cp->listFiles($user, substr($dir, strlen($home))) : null;
+            $site = DB::table(RaFrontendSites::TABLE)->where('host', "$label.$root")->first();
+            $this->line("$label: ".($dir === '' ? 'no such address' : "folder $dir, ".($files === null ? 'not readable' : count($files).' files: '.implode(' ', array_slice($files, 0, 25))))
+                .'; in our POS: '.($site ? "shop {$site->ra_shop_id}, {$site->status}, last used ".($site->last_seen_at ?? 'never') : 'no').'; points at '.(implode(', ', $this->probe()->a("$label.$root")) ?: 'nothing'));
+        }
+        return self::SUCCESS;
+    }
+
+    private function probe(): RaNetProbe
+    {
+        return app()->bound(RaNetProbe::class) ? app(RaNetProbe::class) : new PublicNetProbe();
+    }
+
     /** Writes the logins first, privately, so a made shop always has a way in. */
     private function file(array $logins): bool
     {
@@ -73,14 +102,15 @@ class RaTestCopies extends Command
 
     private function make(RaShop $real, string $root): int
     {
-        if (RaShop::whereIn('slug', array_map(fn ($l) => self::slug($real, $l), self::LABELS))->exists()) { $this->error('They are already made.'); return self::FAILURE; }
-        $logins = array_map(fn ($l) => ["$l.$root", "owner@$l.$root", Str::password(18, symbols: false)], self::LABELS);
+        $labels = array_values(array_filter(self::LABELS, fn ($l) => !RaShop::where('slug', self::slug($real, $l))->exists()));
+        if (!$labels) { $this->error('They are already made.'); return self::FAILURE; }
+        $logins = array_map(fn ($l) => ["$l.$root", "owner@$l.$root", Str::password(18, symbols: false)], $labels);
         if (!$this->file($logins)) return self::FAILURE;
         try {
-            DB::transaction(function () use ($real, $logins) {
-                foreach (self::LABELS as $i => $label) {
+            DB::transaction(function () use ($real, $logins, $labels) {
+                foreach ($labels as $i => $label) {
                     [, $email, $password] = $logins[$i];
-                    $s = RaShop::create(['name' => $real->name.' test POS '.substr($label, -1), 'slug' => self::slug($real, $label), 'contact_email' => $email, 'status' => 'approved', 'business_mode' => $real->business_mode]);
+                    $s = RaShop::create(['name' => $real->name.' '.self::called($label), 'slug' => self::slug($real, $label), 'contact_email' => $email, 'status' => 'approved', 'business_mode' => $real->business_mode]);
                     $s->forceFill(['test_copy' => true])->save();
                     TestCopy::flush();
                     $b = RaBranch::where('ra_shop_id', $real->id)->where('is_active', true)->orderBy('id')->first();
@@ -91,7 +121,7 @@ class RaTestCopies extends Command
                     if ($tax = DB::table('ra_tax_settings')->where('ra_shop_id', $real->id)->first()) {
                         DB::table('ra_tax_settings')->updateOrInsert(['ra_shop_id' => $s->id], array_intersect_key((array) $tax, array_flip(['vat_registration_status', 'vat_number', 'default_vat_rate', 'margin_scheme_enabled'])) + ['created_at' => now(), 'updated_at' => now()]);
                     }
-                    User::create(['name' => 'Test POS '.substr($label, -1), 'email' => $email, 'password' => Hash::make($password), 'ra_shop_id' => $s->id, 'ra_role' => 'owner', 'ra_status' => 'active']);
+                    User::create(['name' => ucfirst(self::called($label)), 'email' => $email, 'password' => Hash::make($password), 'ra_shop_id' => $s->id, 'ra_role' => 'owner', 'ra_status' => 'active']);
                     DB::table('ra_audit_logs')->insert(['ra_shop_id' => $s->id, 'actor_id' => null, 'action' => 'test_copy.made', 'details' => json_encode(['from' => $real->id]), 'created_at' => now(), 'updated_at' => now()]);
                 }
             });
@@ -113,9 +143,11 @@ class RaTestCopies extends Command
         $users = [];
         foreach (self::LABELS as $l) {
             $s = RaShop::where('slug', self::slug($real, $l))->where('test_copy', true)->first();
-            if (!$s || !($u = User::where('ra_shop_id', $s->id)->where('email', "owner@$l.$root")->first())) { $this->error('The copies are not made.'); return self::FAILURE; }
+            if (!$s) continue;
+            if (!($u = User::where('ra_shop_id', $s->id)->where('email', "owner@$l.$root")->first())) { $this->error("$l: its login was changed by hand. Nothing was renewed."); return self::FAILURE; }
             $users[] = [$u, ["$l.$root", $u->email, Str::password(18, symbols: false)]];
         }
+        if (!$users) { $this->error('The copies are not made.'); return self::FAILURE; }
         if (!$this->file(array_column($users, 1))) return self::FAILURE;
         foreach ($users as [$u, $login]) $u->forceFill(['password' => Hash::make($login[2])])->save();
         $this->line('RENEWED. The new logins are in the private file.');
@@ -130,12 +162,12 @@ class RaTestCopies extends Command
         $found = $cp->findDomain($root);
         if (count($found) !== 1 || $found[0]['suspended']) { $this->error('One active hosting account of ours must hold this domain; found '.count($found).'. Nothing was changed.'); return self::FAILURE; }
         $user = $found[0]['user']; $home = rtrim((string) config('ra_hosting_setup.whm.home_base', '/home'), '/')."/$user/";
-        $probe = app()->bound(RaNetProbe::class) ? app(RaNetProbe::class) : new PublicNetProbe(); $ask = false; $ok = true;
+        $probe = $this->probe(); $ask = false; $ok = true;
         foreach (self::LABELS as $label) {
             $host = "$label.$root"; $s = RaShop::where('slug', self::slug($real, $label))->where('test_copy', true)->first();
-            if (!$s) { $this->error("$label: make the copy first."); return self::FAILURE; }
+            if (!$s) { $this->error("$label: make the copy first."); $ok = false; continue; }
             $site = DB::table(RaFrontendSites::TABLE)->where('host', $host)->first();
-            if ($site && (int) $site->ra_shop_id !== $s->id) { $this->error("$label: this address belongs to another shop. Nothing was changed."); return self::FAILURE; }
+            if ($site && (int) $site->ra_shop_id !== $s->id) { $this->error("$label: this address belongs to shop {$site->ra_shop_id}. Nothing was changed there."); $ok = false; continue; }
             if (!$site) {
                 DB::table(RaFrontendSites::TABLE)->insert(['host' => $host, 'slug' => RaFrontendSites::slug($host), 'ra_shop_id' => $s->id, 'default_branch_id' => $s->main_branch_id,
                     'secret' => Crypt::encryptString(RaFrontendSites::newSecret()), 'status' => 'disabled', 'storefront_enabled' => false, 'notes' => 'Test copy', 'created_at' => now(), 'updated_at' => now()]);
@@ -147,7 +179,7 @@ class RaTestCopies extends Command
             if (!str_starts_with($dir, $home) || str_contains($dir, '..') || $dir === rtrim((string) $found[0]['docroot'], '/')) { $this->error("$label: its folder is not a separate one. Nothing was written."); return self::FAILURE; }
             $dir = substr($dir, strlen($home));
             $have = $cp->listFiles($user, $dir) ?? [];
-            if (!in_array('ra-config.php', $have, true) && array_diff($have, ['.well-known', 'cgi-bin', '.htaccess'])) { $this->error("$label: its folder already has other files. Nothing was written."); return self::FAILURE; }
+            if (!in_array('ra-config.php', $have, true) && array_diff($have, ['.well-known', 'cgi-bin', '.htaccess'])) { $this->error("$label: its folder already has other files. Nothing was written there."); $ok = false; continue; }
             $n = 0;
             foreach (RaFrontendSites::packageFiles($site) as $name => $body) {
                 $sub = str_contains($name, '/') ? $dir.'/'.dirname($name) : $dir;
