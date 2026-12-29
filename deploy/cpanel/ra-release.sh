@@ -744,6 +744,11 @@ posaddressfix)
   "$PHP" "$ROOT/deploy/cpanel/pos-address-fix.php" "$L" "$CTL/pos-address-fix" 2>&1 | tail -40
   ;;
 
+shopdomainlook)
+  # Read-only: where one shop's records mention a web address.
+  "$PHP" "$ROOT/deploy/cpanel/shop-domain-look.php" "$L" "$CTL/shop-domain" 2>&1 | tail -90
+  ;;
+
 testwebcheck)
   # Read-only: which testweb addresses are answered by the POS, and which theme each shop chose.
   "$PHP" "$ROOT/deploy/cpanel/testweb-check.php" "$L" 2>&1 | tail -150
