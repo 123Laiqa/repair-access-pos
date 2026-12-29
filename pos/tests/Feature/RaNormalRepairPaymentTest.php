@@ -164,6 +164,40 @@ class RaNormalRepairPaymentTest extends TestCase
         $r=$this->normal('store',[],'other');$this->assertSame('pending',$r['status']);
         $this->assertSame([],$this->created);
     }
+    public function test_signed_footer_uses_collection_eligibility_without_instalment_copy(): void
+    {
+        $shop=$this->shops['pilot'][0];
+        config(['ra_quick_models.phonelabs'=>true,'ra_postcode.repair_website_payment_enabled'=>false,
+            'ra_website_home.repair_online_payment'=>false]);
+        RaBranch::query()->forceCreate(['id'=>4,'ra_shop_id'=>$shop,'name'=>'Pilot branch','is_active'=>true]);
+        DB::table('ra_frontend_sites')->where('host',self::HOST)->update(['default_branch_id'=>4]);
+        $this->assertFalse(app(\App\Services\RaWebsiteHome::class)->publicPayments($shop)['repair']['klarna']['enabled']);
+        $footer=function () {
+            StorefrontTenant::reset();
+            \App\Support\RaFrontendSites::forgetInstalled();
+            $this->flushHeaders();
+            $html=$this->withHeaders($this->signed('GET','/'))->get('https://pos-origin.phonelabsburnley.co.uk/')
+                ->assertOk()->assertSee('raq-picker',false)->getContent();
+            $this->assertSame(1,preg_match('/const marks = (.*);/',$html,$match));
+            return array_keys(json_decode($match[1],true,512,JSON_THROW_ON_ERROR));
+        };
+        $this->assertContains('klarna',$footer());
+        $method=DB::table('ra_payment_method_settings')->where('ra_shop_id',$shop)->where('method','klarna');
+        $method->update(['enabled'=>false]);
+        $this->assertNotContains('klarna',$footer());
+        $method->update(['enabled'=>true]);
+        $permission=DB::table('ra_workflow_payment_methods')->where('ra_shop_id',$shop)->where('method','klarna')->where('workflow','repair');
+        $permission->update(['allowed'=>false]);
+        $this->assertNotContains('klarna',$footer());
+        $permission->update(['allowed'=>true]);
+        config(['ra_postcode.collection_payment_enabled'=>false]);
+        $this->assertNotContains('klarna',$footer());
+        config(['ra_postcode.collection_payment_enabled'=>true]);
+        DB::table('ra_stripe_settings')->where('ra_shop_id',$shop)->update(['enabled'=>false]);
+        $this->assertNotContains('klarna',$footer());
+        $this->assertSame([],$this->created);
+    }
+
     public function test_merchant_options_and_full_store_payment_verified_idempotently(): void
     {
         $this->enableNormal();$shop=$this->shops['pilot'][0];

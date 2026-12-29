@@ -7,6 +7,12 @@
   const order = new Intl.Collator('en-GB', {numeric:true, sensitivity:'base'});
   const rank = brand => /^(apple|iphone)$/i.test(brand) ? 0 : /^samsung$/i.test(brand) ? 1 : 2;
   const generation = name => Number(name.match(/(?:iPhone |Galaxy S|Pixel )(\d+)/i)?.[1] || 0);
+  const iphoneTier = name => {
+    const model = name.match(/\biPhone (\d+)(.*)$/i);
+    if (!model) return 0;
+    const suffix = model[2].trim();
+    return /^pro max\b/i.test(suffix) ? 3 : /^pro\b/i.test(suffix) ? 2 : /^e\b/i.test(suffix) ? -1 : 0;
+  };
   const make = (tag, text, cls) => {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
@@ -98,7 +104,7 @@
     for (const [brand, models] of data) {
       const column = make('div','','raq-brand');
       column.append(make('h3',brand));
-      for (const [name, variants] of [...models].sort(([a],[b]) => generation(b)-generation(a) || order.compare(b,a))) {
+      for (const [name, variants] of [...models].sort(([a],[b]) => generation(b)-generation(a) || iphoneTier(b)-iphoneTier(a) || order.compare(b,a))) {
         const row = make(variants.length > 1 ? 'details' : 'div','','raq-item');
         if (variants.length > 1) row.append(make('summary',name+' ('+variants.length+')'));
         for (const p of variants) {
