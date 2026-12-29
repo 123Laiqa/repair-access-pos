@@ -12,6 +12,8 @@ function ensure($b,$s){if(!$b)throw new \RuntimeException($s);}
 $p=\App\Services\RaLocalBookingPage::apply($base,3);
 ensure(str_contains($p,'function raCollectionPopup()'),'overlay missing');
 ensure(str_contains($p,'d.collection_payment=S.collectionPaymentChoice'),'payment missing');
+ensure(str_contains($p,'d.collection_window_version=raCollectionWindowVersion()'),'window version missing');
+ensure(str_contains($p,'d.repair_payment_method=S.repairPaymentMethod'),'method preference missing');
 ensure(str_contains($p,'location.assign(pay.href);return;'),'redirect missing');
 ensure(!str_contains($p,'__RA_LOCAL_BOOKING__'),'marker unfilled');
 \App\Support\StorefrontTenant::$host='phonelabs.co.uk';$main=\App\Services\RaLocalBookingPage::apply($base,3);
