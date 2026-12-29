@@ -2241,3 +2241,11 @@ Owner's words, 29 Dec: two copies on the shop's own domain, one to try user jour
 ## 29 Dec 2026: typed chat booking put back
 
 - It was taken off for a short time on an earlier cancel message. The product owner's later answer was to let it finish, so it is back unchanged. The typed chat gets no other jobs: it stays for the Ollama model.
+
+## 29 Dec 2026: postcode address list and collection time (one pilot shop, off by default)
+
+- Shops named in `RA_POSTCODE_LOCAL_SHOPS` (with `RA_POSTCODE_LOCAL_ENABLED=true`) look postcodes up in our own service. Their website offers a list of addresses, and distance charges use the checked postcode's straight-line miles: a town or miles sent by the browser are ignored, and an unchecked postcode or an area with no price is refused.
+- Collection on those shops' websites asks for a day and time from the branch's own free times, saved as asked for and not confirmed. `RaLocalBookingPage` adds this to the page; every other shop is served the same page file as before, byte for byte.
+- Request limit: 8 an hour for each email across all shops stays. On a pilot shop's own website it is 8 for that shop and 16 overall.
+- Server tool: `localbookinglook` (read-only), `localbookingset`, `localbookingundo` for one shop's booking ways and charges.
+- Tests: `RaLocalPostcodeLookupTest`, `RaLocalBookingPageTest`, `RaLocalBookingTariffsTest` (each band edge), `RaLocalBookingReceiptLimitTest`; a browser on computer and phone, all three repair ways, with made-up addresses. No migration. Rollback: `RA_POSTCODE_LOCAL_ENABLED=false`, `localbookingundo`, or revert the pull request.

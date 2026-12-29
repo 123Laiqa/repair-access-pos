@@ -16,8 +16,11 @@ class RaPostcodeLookup
     public const BASE = 'https://api.postcodes.io';
 
     /** @return array{postcode:string,latitude:float,longitude:float,town:?string,district:?string,parish:?string,ward:?string,county:?string,region:?string,country:?string}|null|false  null = not a real postcode, false = provider unavailable */
-    public function lookup(?string $raw): array|null|false
+    public function lookup(?string $raw, ?int $shopId = null): array|null|false
     {
+        if (RaLocalPostcodeLookup::enabledFor($shopId)) {
+            return app(RaLocalPostcodeLookup::class)->address($raw, $shopId)['geo'];
+        }
         $pc = RaPostcode::format($raw);
         if (!$pc) return null;
         $key = 'ra_pc:'.str_replace(' ', '', $pc);
@@ -46,8 +49,11 @@ class RaPostcodeLookup
     }
 
     /** Postcode suggestions while typing (outward code or partial). */
-    public function autocomplete(string $partial): array
+    public function autocomplete(string $partial, ?int $shopId = null): array
     {
+        if (RaLocalPostcodeLookup::enabledFor($shopId)) {
+            return app(RaLocalPostcodeLookup::class)->suggestions($partial, $shopId);
+        }
         $p = strtoupper(preg_replace('/[^A-Za-z0-9 ]/', '', $partial));
         if (strlen(str_replace(' ', '', $p)) < 2) return [];
         return Cache::remember('ra_pc_ac:'.str_replace(' ', '', $p), now()->addDay(), function () use ($p) {

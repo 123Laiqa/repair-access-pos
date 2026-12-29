@@ -255,10 +255,10 @@ class RaWebsiteSettings
     }
 
     /** Shop pin: when no coordinates were typed, take them from the branch postcode (best effort, never blocks a save). */
-    private function fillPin(array $data): array
+    private function fillPin(array $data, int $shopId): array
     {
         if ($data['latitude'] === null && $data['postcode']) {
-            $loc = app(RaPostcodeLookup::class)->lookup($data['postcode']);
+            $loc = app(RaPostcodeLookup::class)->lookup($data['postcode'], $shopId);
             if (is_array($loc)) { $data['latitude'] = round($loc['latitude'], 6); $data['longitude'] = round($loc['longitude'], 6); }
         }
         return $data;
@@ -266,7 +266,7 @@ class RaWebsiteSettings
 
     public function createBranch(int $shopId, array $in, ?int $actor = null): int
     {
-        $data = $this->fillPin($this->validateBranchProfile($in));
+        $data = $this->fillPin($this->validateBranchProfile($in), $shopId);
         $hours = isset($in['hours']) ? $this->validateHours($in['hours']) : null;
         return DB::transaction(function () use ($shopId, $data, $hours, $in, $actor) {
             $id = DB::table('ra_branches')->insertGetId($data + ['ra_shop_id' => $shopId, 'is_active' => true, 'hours_structured' => $hours !== null, 'created_at' => now(), 'updated_at' => now()]);
@@ -283,7 +283,7 @@ class RaWebsiteSettings
         $b = $this->branch($shopId, $branchId);
         $data = $this->validateBranchProfile($in);
         // Re-pin only when the postcode changed or no pin exists yet, so a hand-placed pin is kept.
-        if ($data['latitude'] === null && ($b->latitude === null || $b->postcode !== $data['postcode'])) $data = $this->fillPin($data);
+        if ($data['latitude'] === null && ($b->latitude === null || $b->postcode !== $data['postcode'])) $data = $this->fillPin($data, $shopId);
         elseif ($data['latitude'] === null) { $data['latitude'] = $b->latitude; $data['longitude'] = $b->longitude; }
         $hours = isset($in['hours']) ? $this->validateHours($in['hours']) : null;
         DB::transaction(function () use ($shopId, $b, $data, $hours, $in, $actor) {

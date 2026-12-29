@@ -118,10 +118,11 @@ final class RaStorefrontThemesController extends Controller
 
     public function previewPostcode(Request $r)
     {
-        $this->owner($r);
-        $pc = (string) $r->query('postcode', '');
+        $shop = (int) $this->owner($r)->ra_shop_id;
+        $prefix = \App\Services\RaLocalPostcodeLookup::enabledFor($shop) && $r->has('prefix');
+        $pc = (string) $r->query($prefix ? 'prefix' : 'postcode', '');
         if (!preg_match('/^[A-Za-z0-9 ]{2,10}$/', $pc)) return response()->json(['error' => 'Enter a valid UK postcode.'], 422);
-        return RaWebsitePublicApiController::postcodeResponse(app(\App\Services\RaPostcodeLookup::class), $pc);
+        return RaWebsitePublicApiController::postcodeResponse(app(\App\Services\RaPostcodeLookup::class), $pc, $shop, $prefix);
     }
 
     /** Previews never create orders, bookings, holds or emails. */

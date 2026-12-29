@@ -65,12 +65,29 @@ class RaWebsitePublicApiController extends Controller
     public function postcode(Request $request, \App\Services\RaPostcodeLookup $lookup, string $postcode)
     {
         $c = $this->guard($request); if ($c instanceof \Illuminate\Http\JsonResponse) return $c;
-        return self::postcodeResponse($lookup, $postcode);
+        return self::postcodeResponse($lookup, $postcode, (int) $c->ra_shop_id, $request->boolean('autocomplete'));
     }
 
-    public static function postcodeResponse(\App\Services\RaPostcodeLookup $lookup, string $postcode)
+    public static function postcodeResponse(\App\Services\RaPostcodeLookup $lookup, string $postcode, ?int $shopId = null, bool $autocomplete = false)
     {
-        $r = $lookup->lookup($postcode);
+        if (\App\Services\RaLocalPostcodeLookup::enabledFor($shopId)) {
+            $local = app(\App\Services\RaLocalPostcodeLookup::class);
+            if ($autocomplete) {
+                $suggestions = $local->suggestions($postcode, $shopId);
+                return response()->json(['data' => ['postcodes' => $suggestions, 'manual_entry' => true], 'postcodes' => $suggestions, 'manual_entry' => true])
+                    ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+            }
+            $a = $local->address($postcode, $shopId); $g = is_array($a['geo']) ? $a['geo'] : [];
+            $data = ['postcode' => $a['postcode'], 'town' => $g['town'] ?? null, 'district' => $g['district'] ?? null,
+                'county' => $g['county'] ?? null, 'latitude' => $g['latitude'] ?? null, 'longitude' => $g['longitude'] ?? null,
+                'addresses' => $a['addresses'], 'manual_entry' => true, 'postcode_verified' => $a['postcode_verified'],
+                'approximate' => !empty($g), 'dataset_version' => $a['dataset_version'], 'status' => $a['kind']];
+            $body = ['data' => $data, 'addresses' => $a['addresses'], 'manual_entry' => true];
+            $status = match ($a['kind']) { 'invalid' => 400, 'unavailable' => 503, default => 200 };
+            if ($status !== 200) $body['error'] = $status === 400 ? 'Enter a valid UK postcode.' : 'Postcode check unavailable. Enter the address manually.';
+            return response()->json($body, $status)->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+        }
+        $r = $lookup->lookup($postcode, $shopId);
         if ($r === false) return response()->json(['error' => 'Postcode check unavailable. Enter the address manually.'], 503)->header('Cache-Control', 'no-store');
         if ($r === null) return response()->json(['error' => 'Postcode not found. Check it and try again.'], 404)->header('Cache-Control', 'no-store');
         return response()->json(['data' => ['postcode' => $r['postcode'], 'town' => $r['town'], 'district' => $r['district'], 'county' => $r['county'], 'latitude' => $r['latitude'], 'longitude' => $r['longitude']]])
