@@ -57,6 +57,18 @@ final class RaLocalBookingPage
             $overlay = file_get_contents(resource_path('views/ra/website/phonelabs-collection.js'));
             if ($overlay === false || $overlay === '') return $html;
             $script .= "\n".$overlay;
+            if (app(RaInlineRepairCheckout::class)->canOffer($shop)) {
+                $inline = file_get_contents(resource_path('views/ra/website/collection-inline-elements.js'));
+                $submit = 'const r=await submitShopRequest({...d,key});';
+                $redirect = 'if(requiresCollectionPayment){if(r.paid===true';
+                if (is_string($inline) && $inline!=='' && substr_count($pilot,$submit)===1 && substr_count($pilot,$redirect)===1) {
+                    // The browser's SDK preference is not part of the request-key fingerprint;
+                    // the provider checkout style is pinned at the existing server hold.
+                    $pilot = str_replace($submit,'const r=await submitShopRequest({...d,key,...(requiresCollectionPayment&&raInlineElementsRequested()?{inline_elements:true}:{})});',$pilot);
+                    $pilot = str_replace($redirect,'if(requiresCollectionPayment){if(r.payElements){await raInlineElementsMount(r.payElements);return;}if(r.paid===true',$pilot);
+                    $script .= "\n".$inline;
+                }
+            }
             $new = $pilot;
         }
         return str_replace('__RA_LOCAL_BOOKING__', $script, $new);
