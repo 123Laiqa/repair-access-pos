@@ -2840,3 +2840,20 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: the live server, and the test addresses whose pages were not saved.
 - Undo: `RA_TEST_SAMPLE_STOCK_SHOPS=0`, or roll back the migration and revert the merge.
 - Full suite in four parts, main 431a37d merged, browser tests on, sales site built first: 3,817 tests, no failures, none skipped. Switch scripts `qa/phonelabs-exchange-switches.sh` and `qa/quick-model-switches.sh` passed. Looked at on computer and phone width. Not tried: a live shop's stock and prices, a real payment.
+
+## Sample stock and one Buy and Sell checkout released, both off (30 Dec, PR 516, live 443d4d1)
+
+- **Off:** `RA_TEST_SAMPLE_STOCK_SHOPS`, `RA_BUY_SELL_SHOPS`. Test websites only. Shop 3 keeps its own exchange switches.
+- Merged together: a basket of samples now shows no part of the trade-in offer.
+- Tests: full suite clean (2 skipped); the skipped browser journeys were run on their own and passed (22 tests); sample journeys at 1280 and 390 px. Both new tables created on MariaDB; only the sample orders one was also rolled back and put back there.
+- Undo: both switches to `0`, or revert the merge. Finish or cancel open exchanges first.
+
+## A booking the website did not answer: built, NOT released
+
+- Owner, 31 Dec: "Build and test it". **Nothing goes live until a separate yes.** Do not include this in another release.
+- Found: shop 3's failed booking on 30 Dec never reached its website. The page showed a short message that went away, and a refresh lost everything.
+- Now, on the shop's own signed test website only: a message that stays, the details kept through a refresh (this browser tab only, 30 minutes at most, removed once booked), and Try again.
+- The same details tried again use the same key, so the POS gives back the same booking or payment. If something was changed, the page first asks whether the first one arrived (`request_state`, by the tab's secret key) and does not send a second.
+- Switch `RA_BOOKING_RETRY_SHOPS` (`0`, `3` or `all`), off. No migration.
+- Tests: `RaBookingRetryTest` (2) against the real booking code; `tests/browser/booking-retry.cjs`, 146 checks on a private copy of the shop's page at 1280 and 390 px, with a pretend shop. Not tried: the real visitor check, a real payment, the live server, collect and return.
+- Undo: the switch to `0`, or revert the commit.
