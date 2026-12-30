@@ -13,6 +13,7 @@ const fake={...good,id:'fixture-fake',name:'TEST fake compatible accessory'};
 const offer={id:'fixture-trade',channel:'sell',name:'Synthetic old phone',cat:'Mobile Phones',brand:'Fixture',modelId:9,conditionId:7,condition:'Working',offerVersion:'fixture-version',storage:'128GB'};
 const tests=[];
 for(const start of ['buy','sell'])for(const price of [50,100,150])tests.push({start,price,net:100-price});
+tests.push({start:'buy',price:138,purchase:1390,net:1252,example:true},{start:'sell',price:138,purchase:1390,net:1252,example:true});
 tests.push({start:'buy',price:50,invalid:'stock'},{start:'buy',price:50,invalid:'offer'},{start:'buy',price:50,invalid:'branch'},
  {start:'buy',price:50,invalid:'incompatible'},{start:'buy',price:50,invalid:'price'},{start:'buy',price:50,invalid:'qty'},
  {start:'buy',price:50,invalid:'expired'},{start:'buy',price:50,invalid:'serialized'});
@@ -24,12 +25,15 @@ const html=base.replaceAll('__RA_NONCE__','fixture').replace('__RA_COPY_JSON__',
  let count=0;
  try{
   for(const width of [390,1440])for(const t of tests){
-   const page=await browser.newPage({viewport:{width,height:844},isMobile:width===390,hasTouch:width===390,serviceWorkers:'block'});
+   const context=await browser.newContext({viewport:{width,height:844},isMobile:width===390,hasTouch:width===390,serviceWorkers:'block'});
+   const page=await context.newPage();
    const nonGet=[],errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    let gets=0;
-   const catalogue=()=>({items:[{...device,branchStock:{23:gets>1&&t.invalid==='stock'?0:2},price:gets>1&&t.invalid==='price'?101:100,serialized:t.invalid==='serialized'},good,bad,fake,
-        {...offer,price:t.price,offerVersion:gets>1&&t.invalid==='offer'?'changed-version':offer.offerVersion}],
+   const purchase=t.purchase||100;
+   const format=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n);
+   const catalogue=()=>({items:[{...device,name:t.example?'Synthetic iPhone 17 Pro Max':device.name,branchStock:{23:gets>1&&t.invalid==='stock'?0:2},price:gets>1&&t.invalid==='price'?101:purchase,serialized:t.invalid==='serialized'},good,bad,fake,
+        {...offer,name:t.example?'Synthetic iPhone 12 Pro Max':offer.name,price:t.price,offerVersion:gets>1&&t.invalid==='offer'?'changed-version':offer.offerVersion}],
       shop:{name:'Synthetic shop',mainBranchId:gets>1&&t.invalid==='branch'?24:23,branches:[branch],publicContact:{address:branch.address,phone:branch.phone},tradeDisabled:[],
       channels:{buy:{collection:true,standard:false},accessories:{collection:true,standard:false}}}});
    await page.route('**/*',r=>{
@@ -68,28 +72,61 @@ const html=base.replaceAll('__RA_NONCE__','fixture').replace('__RA_COPY_JSON__',
       assert.equal(await values.count(),0);
     }else{
       await values.waitFor();
-      assert.match(await values.innerText(),new RegExp((t.net>0?'Estimated amount you would pay':t.net<0?'Estimated amount the shop would owe':'Even exchange')+' · £'+Math.abs(t.net).toFixed(2).replace('.','\\.')));
+      assert.match(await values.innerText(),new RegExp((t.net>0?'Estimated amount you would pay':t.net<0?'Estimated amount the shop would owe':'Even exchange')+' · '+format(Math.abs(t.net)).replace(/[£.]/g,'\\$&')));
       assert.equal(await preview.getByText(good.name,{exact:false}).count(),1);assert.equal(await preview.getByText(bad.name,{exact:false}).count(),0);assert.equal(await preview.getByText(fake.name,{exact:false}).count(),0);
       await click('estimate-extra',good.id);
-      await values.getByText('£103.00',{exact:true}).waitFor();
+      await values.getByText(format(purchase+3),{exact:true}).waitFor();
       await click('estimate-plus');
-      await values.getByText('£203.00',{exact:true}).waitFor();
+      await values.getByText(format(purchase*2+3),{exact:true}).waitFor();
       await click('estimate-minus');
-      await values.getByText('£103.00',{exact:true}).waitFor();
+      await values.getByText(format(purchase+3),{exact:true}).waitFor();
       await page.evaluate(()=>go('#/checkout/5'));
       await preview.waitFor();
       assert.equal(await page.locator('main input').count(),0);
       assert.equal(await page.locator('main [type=submit],main [data-action=submitbuy],main [data-action=submitsell]').count(),0);
       await page.evaluate(()=>createRecord('buy'));
       await page.waitForURL('**/#/basket');
-      await click('estimate-clear');
-      assert.equal(await preview.count(),0);
-      assert.match(await page.locator('main').innerText(),/Synthetic smartphone/);
+      if(t.example){
+       assert.ok((await values.innerText()).includes('£1,255.00'));
+       // Switching sections, and switching to an independent browser tab, keep the open page's memory.
+       await page.evaluate(()=>go('#/buy'));
+       await page.evaluate(()=>go('#/basket'));await values.waitFor();
+       assert.ok((await values.innerText()).includes('£1,255.00'));
+       const other=await page.context().newPage();
+       try{await other.goto('about:blank');await other.bringToFront();await page.bringToFront();assert.ok((await values.innerText()).includes('£1,255.00'))}
+       finally{await other.close()}
+       // Navigation away and back may use the original document or a full restore; both must be safe.
+       await page.goto('about:blank');await page.goBack();await preview.waitFor();
+       const restored=await preview.innerText();
+       if(restored.includes('Your previous estimate was cleared')){
+        assert.equal(await values.count(),0);
+       }else{
+        await values.waitFor();assert.ok((await values.innerText()).includes('£1,255.00'));
+       }
+       // Force a full reload. The marker alone survives; no items/prices or checkout advance.
+       await page.reload();await preview.getByRole('heading',{name:'Your previous estimate was cleared'}).waitFor();
+       assert.equal(await values.count(),0);
+       await page.evaluate(()=>go('#/checkout/5'));
+       await preview.getByRole('heading',{name:'Your previous estimate was cleared'}).waitFor();
+       assert.equal(await page.locator('main input,main [type=submit]').count(),0);
+       assert.equal(await page.evaluate(()=>S.cart.length),0);
+       await page.evaluate(()=>createRecord('sell'));
+       await preview.getByRole('heading',{name:'Your previous estimate was cleared'}).waitFor();
+       assert.equal(await page.evaluate(()=>sessionStorage.getItem('ra-5g-estimate-in-progress')),'1');
+       await click('estimate-clear');
+       assert.equal(await preview.count(),0);
+       assert.equal(await page.evaluate(()=>sessionStorage.getItem('ra-5g-estimate-in-progress')),null);
+       assert.match(await page.locator('main').innerText(),/Your basket is empty/);
+      }else{
+       await click('estimate-clear');
+       assert.equal(await preview.count(),0);
+       assert.match(await page.locator('main').innerText(),/Synthetic smartphone/);
+      }
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true);
     assert.deepEqual(nonGet,[]);assert.deepEqual(errors,[]);
     assert.ok(gets>=2);count++;console.log('PASS',width,t.start,t.price,t.invalid||t.net);
-   }catch(e){console.error(width,t,page.url(),(await page.locator('body').innerText()).slice(0,1500));throw e}finally{await page.close()}
+   }catch(e){console.error(width,t,page.url(),(await page.locator('body').innerText()).slice(0,1500));throw e}finally{await context.close()}
   }
  }finally{await browser.close()}
  console.log(count+' isolated estimate scenarios passed; no non-GET requests');

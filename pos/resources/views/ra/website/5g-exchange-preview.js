@@ -5,6 +5,12 @@
  if(location.host!==host) return;
  const plain={basket,sellOptions,wizard,buyCheckout,createRecord,action};
  let trade=null, checked=null, requested=null, generation=0, expiry=null, inflight=null;
+ // Store only the fact that a preview was active, never prices, cart, trade or personal data.
+ const resetKey='ra-5g-estimate-in-progress';
+ let resetOpen=false;
+ try{resetOpen=sessionStorage.getItem(resetKey)==='1'}catch{}
+ function activeMarker(){resetOpen=false;try{sessionStorage.setItem(resetKey,'1')}catch{}}
+ function clearMarker(){resetOpen=false;try{sessionStorage.removeItem(resetKey)}catch{}}
  const age=60000;
  const pence=value=>{
    if(typeof value!=='number'||!Number.isFinite(value)||value<=0)return null;
@@ -92,7 +98,12 @@
    if(validBasketDevice()&&requested!==key){requested=key;setTimeout(()=>{if(trade&&currentKey()===key)void refresh()},0)}
  }
  const chooseLabel=()=>validBasketDevice()?'Change trade-in':'Choose a trade-in';
+ function resetNotice(){
+   return frame('<h1>Your previous estimate was cleared</h1><p>A full page reload clears the combined estimate and its selected items. No order, reservation, payment or payout was made. Start a new estimate or explicitly choose separate shopping.</p>'+
+      (inScope()?command('Start a new estimate','pick'):'')+' '+command('Continue with separate shopping','clear'));
+ }
  basket=function(){
+   if(resetOpen&&!trade)return resetNotice();
    if(!inScope())return trade?frame('<h1>Combined estimate unavailable</h1><p>This branch or service is unavailable.</p>'+command('Remove trade-in and shop separately','clear')):plain.basket();
    if(!trade){
      const html=plain.basket();
@@ -109,7 +120,7 @@
      '<h2>'+(result.net>0?'Estimated amount you would pay':result.net<0?'Estimated amount the shop would owe':'Even exchange')+' · '+esc(moneyP(Math.abs(result.net)))+'</h2></section>':'';
    const extras=result&&!result.message&&result.extras.length?'<section class="card stack"><h2>Fits your selected device</h2>'+
      result.extras.map(p=>'<div class="listline"><span>'+esc(p.name)+' · '+esc(moneyP(pence(p.price)))+'</span>'+command('Add compatible accessory','extra',p.id)+'</div>').join('')+'</section>':'';
-   return frame('<h1>Combined basket estimate</h1><p>Review only. Prices and trade-in value are subject to availability and in-store inspection. No order, reservation, payment or payout is made.</p>'+
+   return frame('<h1>Combined basket estimate</h1><p>Review only. Prices and trade-in value are subject to availability and in-store inspection. No order, reservation, payment or payout is made. Your selections stay in this open page while browsing. A full page reload clears the estimate.</p>'+
      '<section class="card stack"><h2>What you are buying</h2>'+S.cart.map((x,i)=>'<div class="stack">'+line((x.qty||0)+' × '+(find(x.id)?.raw?.name||'Unavailable item'),result&&!result.message&&result.lines[i]?moneyP(result.lines[i].total):'Price not checked')+
        '<div>'+command('Remove','remove',i)+' '+command('Decrease quantity','minus',i)+' '+command('Increase quantity','plus',i)+'</div></div>').join('')+
      command('Choose another device','shop')+'</section><section class="card stack"><h2>What you are trading in</h2><p>'+esc(trade.label)+'</p>'+
@@ -120,24 +131,32 @@
    let html=plain.sellOptions();
    if(!inScope())return html;
    const offer=selectedSellOffer();
-   if(trade)html=html.replace('>Continue</button>','>Return to estimate</button>');
+   if(trade||resetOpen)html=html.replace('>Continue</button>','>Return to estimate</button>');
    else if(validTrade(offer))html=html.replace('>Continue</button>','>Sell separately</button>');
    if(!validTrade(offer))return html;
    return html+'<div class="card stack"><h3>Estimate a combined trade-in</h3><p>Review the difference without placing an order.</p>'+command(validBasketDevice()?'Apply trade-in estimate to basket':'Trade in and browse devices','apply')+'</div>';
  };
- wizard=function(){return trade&&S.flow==='sell'&&S.step>2?basket():plain.wizard()};
- buyCheckout=function(){return trade?basket():plain.buyCheckout()};
- createRecord=function(type){if(trade&&['buy','sell','exchange'].includes(type))return go('#/basket');return plain.createRecord(type)};
+ wizard=function(){return (trade||resetOpen)&&S.flow==='sell'&&S.step>2?basket():plain.wizard()};
+ buyCheckout=function(){return trade||resetOpen?basket():plain.buyCheckout()};
+ createRecord=function(type){if((trade||resetOpen)&&['buy','sell','exchange'].includes(type))return go('#/basket');return plain.createRecord(type)};
+ // Browser back/forward cache can restore the original document rather than reload it.
+ // Retain its in-memory selection, but force a new catalogue check before displaying an estimate.
+ window.addEventListener('pageshow',event=>{
+   if(event.persisted&&trade){invalidate();if(S.view==='basket'||S.view==='checkout')rerender()}
+ });
+ document.addEventListener('visibilitychange',()=>{
+   if(document.visibilityState==='visible'&&trade&&(S.view==='basket'||S.view==='checkout'))rerender()
+ });
  action=function(a,v,el){
-   if(trade&&((S.flow==='sell'&&S.step>=2&&a==='next')||['checkout-start','submitbuy','submitsell'].includes(a)))return go('#/basket');
+   if((trade||resetOpen)&&((S.flow==='sell'&&S.step>=2&&a==='next')||['checkout-start','submitbuy','submitsell'].includes(a)))return go('#/basket');
    if(!a.startsWith('estimate-'))return plain.action(a,v,el);
-   if(a==='estimate-clear'){invalidate();trade=null;return go('#/basket')}
+   if(a==='estimate-clear'){invalidate();trade=null;clearMarker();return go('#/basket')}
    if(!inScope())return;
    switch(a.slice(9)){
      case 'pick':return go('#/sell/booking/1');
      case 'apply':{
        const p=selectedSellOffer();if(!validTrade(p))return;
-       invalidate();trade={identity:identity(p),label:[p.raw.name,p.raw.storage,p.memory,p.raw.colour,p.condition].filter(Boolean).join(' · ')};
+       invalidate();trade={identity:identity(p),label:[p.raw.name,p.raw.storage,p.memory,p.raw.colour,p.condition].filter(Boolean).join(' · ')};activeMarker();
        return go(validBasketDevice()?'#/basket':'#/buy/catalogue');
      }
      case 'shop':return go('#/buy/catalogue');
