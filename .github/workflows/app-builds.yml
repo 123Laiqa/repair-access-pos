@@ -224,7 +224,7 @@ jobs:
   # on emulated phones first, and nothing is sent unless it reaches the sign-in screen and stays there.
   opens:
     needs: android
-    if: ${{ !cancelled() && contains(fromJSON('["staff","admin","spt-trade"]'), inputs.app) && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
+    if: ${{ !cancelled() && contains(fromJSON('["staff","admin","spt-trade","crm-staff"]'), inputs.app) && (inputs.check_run || (inputs.android_store && needs.android.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -247,6 +247,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Open the Google Play file and wait for the sign-in screen
+        # The CRM app's first screen says "Staff sign in"; there is no practice CRM, so it gets this check only, not the sign-in run.
         run: bash tools/app-check/opens.sh play/*.aab ${{ matrix.api }} "${{ inputs.app == 'spt-trade' && 'Search your phone model' || 'Sign in' }}"
 
   # The same file again, this time signing in for real: a practice copy of the POS with two made-up shops runs next to the emulated phone.
@@ -283,7 +284,7 @@ jobs:
 
   send:
     needs: [android, opens, signs-in]
-    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && ((needs.opens.result == 'success' && needs.signs-in.result == 'success') || (needs.opens.result == 'skipped' && !contains(fromJSON('["staff","admin","spt-trade"]'), inputs.app))) }}
+    if: ${{ !cancelled() && !inputs.check_run && inputs.android_store && inputs.send_to_testing && needs.android.result == 'success' && ((needs.opens.result == 'success' && (needs.signs-in.result == 'success' || (needs.signs-in.result == 'skipped' && inputs.app == 'crm-staff'))) || (needs.opens.result == 'skipped' && !contains(fromJSON('["staff","admin","spt-trade","crm-staff"]'), inputs.app))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
