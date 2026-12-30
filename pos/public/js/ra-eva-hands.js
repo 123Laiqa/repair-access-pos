@@ -283,6 +283,7 @@ window.RaEvaHands = o => {
       if (!hit.length && !a.number && brandList()) { const c = rank(brands(), a.button, x => x.text); if (c.length === 1) return tools.fill({fields: [{field: 'Brand', value: c[0].text}]}); }
       unmark(); hit = hit.filter((b, i) => !hit.some((c, j) => j !== i && c.contains(b)));
       if (!hit.length) return look({error: 'Nothing on this page matches that. Here is what is on it.'});
+      const found_ = hit.length > 1 ? hit.filter(b => b.closest('#ra-cart-search-results')) : []; if (found_.length === 1) hit = found_; // the till shows one product twice: as a result and as a tile
       if (hit.length > 1) { mark(hit); return {choose: `${Math.min(9, hit.length)} things match. They are numbered on the screen now. Ask which number they want, then press with that number.`}; }
       const b = hit[0]; eva = true; ask = said = ''; agreed = String(a.agreed || '').trim(); refused = null; if (!flying && pass && performance.now() - pass.at > 1500) pass = null; // a new press is a new question
       const on = turned(b); pressed = on === null ? text(b) : `Switch ${on ? 'off' : 'on'} ${text(b)}`; b.scrollIntoView({block: 'center'});

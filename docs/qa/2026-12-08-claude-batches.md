@@ -2651,3 +2651,13 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Owner's yes: the test shop and the three test copies only, not shop 19. Reviewed: every new page, button and guide hangs on `RA_PHONE_TRADE_SHOPS` or a test copy; the return reason is optional in the staff app only there; deleting a delivery exists only there.
 - Migration `2026_12_31_170000` tried up, down and up on MariaDB. `RA_HELP_GUIDES` was not touched. Live check: `phonepages`.
 - Undo: revert the merge. The columns and table can stay.
+## 30 Dec 2026: typed Repair Agent chat, second part (branch `claude/friendly-lovelace-9delul`)
+
+- Fixes on top of PR 504. The 50 requests: `docs/qa/2026-12-30-typed-agent-50.md`.
+- Fixed: two repairs in one message go on one booking; a cashier may add a missing price for a booking; the customer already picked is no longer lost when the booking page is opened again, or typed in twice; one yes books it without asking about the IMEI again; the till is searched with the shop's exact product name (`check_products`); the search result and the tile of one product no longer count as two; it can't say saved, booked or sold while a card still waits; a new product gets a stock code.
+- Shared file: `public/js/ra-eva-hands.js`, one line in `press` (the till shows a product twice). Eva on a call gains the same.
+- Switch: `RA_AGENT_TYPED_SHOPS`, as before. No new switch. No database change.
+- Needs Google on paid use for real shops: a free key stops at 15 requests a minute and 500 a day, and a booking takes about 8 to 16.
+- Not tried: the POS's own Google address with a real key from this branch, and all 50 in one run on the final code.
+- Full suite on this code: 3,751 passed, 1 skipped, 0 failed.
+- Undo: revert the merge, or `RA_AGENT_TYPED_SHOPS=0`.
