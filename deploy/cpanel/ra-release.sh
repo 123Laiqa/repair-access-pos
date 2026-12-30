@@ -979,6 +979,12 @@ testwebordercheck|testweborders)
   "$PHP" "$ROOT/deploy/cpanel/testweb-orders.php" "$L" "$CTL/testweb-orders" $OPT 2>&1 | tail -40
   ;;
 
+livechatcheck|livechaton|livechatoff)
+  # Website chat for the shop ids in the control file live-chat-shops. Check changes nothing; on/off changes only the chat button tick.
+  case "$ACTION" in livechaton) OPT=on;; livechatoff) OPT=off;; *) OPT=;; esac
+  "$PHP" "$ROOT/deploy/cpanel/live-chat-shops.php" "$L" "$CTL/live-chat-shops" $OPT 2>&1 | tail -80
+  ;;
+
 themecheck)
   # Read-only: chosen, installed and published theme per shop, and what its web addresses show.
   "$PHP" "$ROOT/deploy/cpanel/theme-check.php" "$L" 2>&1 | cut -c1-400 | tail -120
