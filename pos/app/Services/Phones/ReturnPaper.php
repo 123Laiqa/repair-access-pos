@@ -33,7 +33,10 @@ final class ReturnPaper
     public static function money(object $t): string
     {
         $m = fn ($p) => PhoneTrade::money((int) $p);
-        if ($t->kind === 'supplier') return 'Credit '.$m($t->pence).'.';
+        if ($t->kind === 'supplier') {
+            $said = ['cash' => 'Refunded in cash: ', 'card' => 'Refunded by card: ', 'bank' => 'Refunded by bank transfer: '][$t->money ?? ''] ?? 'Credit ';
+            return $said.$m($t->pence).'.'.(($t->less_pence ?? 0) ? ' Taken off: '.$m($t->less_pence).'.' : '').(($t->plus_pence ?? 0) ? ' Extra: '.$m($t->plus_pence).'.' : '');
+        }
         $kept = (int) ($t->kept_pence ?? 0);
         $say = $t->money === 'split' ? 'Given back: '.implode(', ', array_filter(array_map(fn ($k, $n) => ($t->$k ?? 0) ? $n.' '.$m($t->$k) : '', ['cash_pence', 'card_pence', 'bank_pence'], ['cash', 'card', 'bank']))).'.'
             : ['account' => 'The money was kept on the customer\'s account.', 'cash' => 'Money due back was given in cash.', 'card' => 'Money due back was given by card.', 'bank' => 'Money due back was sent by bank transfer.'][$t->money];
@@ -56,6 +59,7 @@ final class ReturnPaper
         if ($t->reason) $p->para('Why: '.$t->reason);
         $p->y -= 8;
         $p->table([['Item', 250], ['IMEI', 125], ['Sale', 60], ['Amount', 80, 'r']], $units->map(fn ($u) => [$u->name, $u->serial, $u->ra_sale_id ? '#'.$u->ra_sale_id : '', $m($u->pence)])->all());
+        foreach (['less_pence' => ['Taken off', '-'], 'plus_pence' => ['Extra', '']] as $c => [$n, $sign]) if ($t->$c ?? 0) { $p->room(20); $p->text(551, $p->y, $n.' '.$sign.$m($t->$c), 10, false, 'r'); $p->y -= 15; }
         $p->room(40);
         $p->text(551, $p->y, $units->count().($units->count() === 1 ? ' phone, ' : ' phones, ').$m($t->pence), 12, true, 'r');
         $p->y -= 20;

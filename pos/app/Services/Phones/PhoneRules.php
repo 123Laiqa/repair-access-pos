@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\{DB, Schema};
 final class PhoneRules
 {
     public const DEFAULTS = ['note' => 'no', 'place' => 'in_stock', 'return_place' => 'in_stock', 'pay' => 'cash', 'sale_type' => 'Wholesale', 'below_cost' => 'yes', 'visit_days' => 30, 'menu' => 'trade', 'labels' => 'yes', 'label_size' => 'roll_50x25',
-        'trade_place' => '', 'customer' => 0, 'country' => '', 'hide_cost' => 'no', 'exact' => 'no', 'parts' => 'no', 'receipt_customer' => 'yes', 'logo' => ''] + self::WORDS_NONE;
+        'trade_place' => '', 'customer' => 0, 'country' => '', 'hide_cost' => 'no', 'exact' => 'no', 'parts' => 'no', 'receipt_customer' => 'yes', 'logo' => '',
+        'sale_price' => 'own', 'after' => 'show', 'detail' => 'same', 'tree' => 'first', 'low_alert' => 'yes', 'no_price' => 'quote', 'chart' => 'line', 'share_chart' => 'doughnut', 'roles' => [], 'role_of' => []] + self::WORDS_NONE;
     /** The shop's own words, kept with the rules and changed on the Invoice wording page. */
     public const WORDS = ['invoice_title' => 60, 'bank_usd' => 600, 'bank_eur' => 600, 'order_to' => 400, 'order_terms' => 3000, 'repair_terms' => 3000, 'seller_words' => 1500];
     private const WORDS_NONE = ['invoice_title' => '', 'bank_usd' => '', 'bank_eur' => '', 'order_to' => '', 'order_terms' => '', 'repair_terms' => '', 'seller_words' => ''];
@@ -26,13 +27,32 @@ final class PhoneRules
         'exact' => ['Searching accessories on a bulk sale', ['no' => 'Part of the name is enough', 'yes' => 'Only the exact name, SKU or barcode']],
         'parts' => ['Handing over a repaired device', ['no' => 'Parts are up to you', 'yes' => 'Only when its parts are recorded']],
         'receipt_customer' => ['Customer name on receipts', ['yes' => 'Shown', 'no' => 'Left out']],
+        'sale_price' => ['Price shown on a bulk sale', ['own' => 'The phone\'s sale price', 'trade' => 'The trade price, when it has one']],
+        'after' => ['After saving a bulk sale or account', ['show' => 'Show what was saved', 'clear' => 'Empty page for the next one']],
+        'detail' => ['Opening an IMEI from a list', ['same' => 'On the same page', 'new' => 'On a new page']],
+        'tree' => ['Groups on the stock list', ['first' => 'First ones open', 'closed' => 'All closed', 'all' => 'All open']],
+        'low_alert' => ['Low models on the dashboard', ['yes' => 'Shown', 'no' => 'Left out']],
+        'no_price' => ['A repair without a price prints', ['quote' => 'To quote', 'tbc' => 'TBC']],
+        'chart' => ['Chart over time', ['line' => 'Line', 'bar' => 'Bars', 'none' => 'No chart']],
+        'share_chart' => ['Chart of shares', ['doughnut' => 'Doughnut', 'pie' => 'Pie', 'none' => 'No chart']],
     ];
     public const TICKS = [
+        'sell' => 'Make bulk sales', 'orders' => 'Take customer orders', 'stock_in' => 'Add deliveries and trade-ins', 'move' => 'Move phones', 'repairs' => 'Book in and hand over repairs',
         'prices' => 'Change costs and sale prices', 'correct' => 'Correct a finished sale, or date it earlier', 'returns' => 'Take returns and send phones back', 'delete' => 'Take off costs, payments, account lines and deliveries',
-        'accounts' => 'See accounts and record payments', 'reports' => 'See the Activity and Ask reports', 'checks' => 'Run stock checks',
+        'accounts' => 'See accounts and record payments', 'reports' => 'See the Activity and Ask reports', 'checks' => 'Run stock checks', 'people' => 'See user activity',
+    ];
+    /** Roles to start from. The owner renames them and ticks what each may do. */
+    public const ROLES = [
+        ['name' => 'Quality control', 'off' => ['sell', 'orders', 'prices', 'correct', 'returns', 'delete', 'accounts', 'reports', 'people']],
+        ['name' => 'Upstairs', 'off' => ['prices', 'correct', 'delete', 'accounts', 'reports', 'people']],
+        ['name' => 'Sales person', 'off' => ['stock_in', 'move', 'prices', 'correct', 'delete', 'accounts', 'reports', 'checks', 'people']],
     ];
     /** route name => tick. A name ending with a dot covers everything under it. */
     private const ROUTES = [
+        'ra.phones.sale' => 'sell', 'ra.phones.sale.save' => 'sell', 'ra.phones.drafts' => 'sell', 'ra.phones.draft' => 'sell', 'ra.phones.draft.save' => 'sell', 'ra.phones.draft.delete' => 'sell',
+        'ra.phones.orders' => 'orders', 'ra.phones.order.new' => 'orders', 'ra.phones.order.store' => 'orders', 'ra.phones.order.show' => 'orders', 'ra.phones.order.update' => 'orders', 'ra.phones.order.state' => 'orders', 'ra.phones.order.print' => 'orders', 'ra.phones.order.item' => 'orders', 'ra.phones.order.file' => 'orders',
+        'ra.phones.add' => 'stock_in', 'ra.phones.check' => 'stock_in', 'ra.phones.save' => 'stock_in', 'ra.phones.sale.add' => 'stock_in', 'ra.phones.tradein' => 'stock_in', 'ra.phones.tradein.save' => 'stock_in', 'ra.phones.move' => 'move', 'ra.phones.move.save' => 'move',
+        'ra.phones.repairs' => 'repairs', 'ra.phones.repairs.' => 'repairs', 'ra.phones.people' => 'people', 'ra.phones.levels.save' => 'prices', 'ra.phones.trade-price' => 'prices', 'ra.accounts.remove' => 'delete',
         'ra.phones.costs.delete' => 'delete', 'ra.phones.delivery.delete' => 'delete', 'ra.accounts.money.delete' => 'delete', 'ra.accounts.entry.delete' => 'delete',
         'ra.phones.rates' => 'prices', 'ra.phones.rates.save' => 'prices', 'ra.phones.edit' => 'prices', 'ra.phones.costs.save' => 'prices', 'ra.phones.delivery.cost' => 'prices', 'ra.phones.delivery.save' => 'prices',
         'ra.phones.correct' => 'correct', 'ra.phones.correct.save' => 'correct',
@@ -61,12 +81,24 @@ final class PhoneRules
         return !in_array($tick, $off, true);
     }
 
+    /** The tick a page needs, if any. */
+    public static function tick(string $route): ?string
+    {
+        if (array_key_exists($route, self::ROUTES)) return self::ROUTES[$route];
+        foreach (self::ROUTES as $r => $t) if (str_ends_with($r, '.') && str_starts_with($route, $r)) $tick = $t;
+        return $tick ?? null;
+    }
+
+    /** @return list<array{name: string, off: list<string>}> */
+    public static function roles(int $shop): array
+    {
+        return array_values((array) self::shop($shop)['roles']) ?: self::ROLES;
+    }
+
     public static function gate(object $u, ?string $route): void
     {
         if ($u->ra_role === 'owner' || !$route) return;
-        $tick = null;
-        if (array_key_exists($route, self::ROUTES)) $tick = self::ROUTES[$route];
-        else foreach (self::ROUTES as $r => $t) if (str_ends_with($r, '.') && str_starts_with($route, $r)) $tick = $t;
+        $tick = self::tick($route);
         abort_if($tick && !self::may($u, $tick), 403, 'The shop owner has not given you this. It is under Phone settings.');
     }
 

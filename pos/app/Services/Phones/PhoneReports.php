@@ -29,12 +29,14 @@ final class PhoneReports
         $web = DB::table('ra_stripe_stock_reservations')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->where('status', 'reserved')->whereNotNull('serial')->pluck('serial')->flip();
         $list = ctype_digit($price) ? RaPriceLists::find($shop, (int) $price) : null;
         $prices = $list ? RaPriceLists::prices($shop, $list, $units->unique('ra_product_id')->map(fn ($u) => (object) ['id' => (int) $u->ra_product_id, 'price_pence' => $u->price_pence, 'trade_price_pence' => $u->trade_price_pence, 'category' => $u->category])->values()) : [];
+        $trade = $price === 'trade' ? PhoneLevels::trade($shop) : [];
+        foreach ($units as $u) $u->kind = $trade ? PhoneLevels::kind($u) : ''; // before the names below change
         foreach ($units as $u) $u->tax = self::TAX[$u->tax] ?? 'Not set';
         $by = array_keys(self::LEVELS + array_intersect_key(self::MORE_LEVELS, array_flip($order)));
-        return $units->groupBy(fn ($u) => mb_strtolower(implode('|', array_map(fn ($k) => $u->$k, $by))))->map(function ($g) use ($web, $price, $prices, $by) {
+        return $units->groupBy(fn ($u) => mb_strtolower(implode('|', array_map(fn ($k) => $u->$k, $by))))->map(function ($g) use ($web, $price, $prices, $by, $trade) {
             $u = $g->first();
             $ready = $g->filter(fn ($x) => $x->status === 'in_stock' && !isset($web[$x->serial]));
-            $p = $price === '' ? collect() : $g->map(fn ($x) => $price === 'own' ? $x->price : ($prices[$x->ra_product_id] ?? null))->filter(fn ($v) => $v !== null);
+            $p = $price === '' ? collect() : $g->map(fn ($x) => $price === 'own' ? $x->price : ($price === 'trade' ? $trade[$x->kind] ?? $x->price : ($prices[$x->ra_product_id] ?? null)))->filter(fn ($v) => $v !== null);
             return ['have' => $g->count(), 'ready' => $ready->count(), 'low' => $p->min(), 'high' => $p->max()] + array_map(fn ($k) => (string) $u->$k, array_combine($by, $by));
         })->values();
     }

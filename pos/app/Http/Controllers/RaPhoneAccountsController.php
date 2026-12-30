@@ -27,25 +27,26 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     public function accounts(Request $r)
     {
         [$shop] = $this->who($r);
-        $d = $r->validate(['show' => 'nullable|in:owe_us,we_owe,'.implode(',', array_keys(Accounts::KINDS)), 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
+        $d = $r->validate(['show' => 'nullable|in:owe_us,we_owe,off,'.implode(',', array_keys(Accounts::KINDS)), 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
         $show = $d['show'] ?? '';
         // With dates, the balance is the one at the end of the last day, and three more columns say how it got there.
         $dated = !empty($d['from']) || !empty($d['to']);
+        Accounts::wake($shop, $now = Accounts::balances($shop));
         $moves = $dated ? Accounts::between($shop, $d['from'] ?? null, $d['to'] ?? null) : [];
-        $bal = $dated ? array_map(fn ($x) => $x[0] + $x[1] - $x[2], $moves) : Accounts::balances($shop);
-        $all = Accounts::query($shop)->where('a.active', 1)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
+        $bal = $dated ? array_map(fn ($x) => $x[0] + $x[1] - $x[2], $moves) : $now;
+        $all = Accounts::query($shop)->where('a.active', $show === 'off' ? 0 : 1)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
         $owed = (int) $all->whereNotIn('kind', Accounts::OWN)->where('balance', '>', 0)->sum('balance');
         $owe = -(int) $all->whereNotIn('kind', Accounts::OWN)->where('balance', '<', 0)->sum('balance');
         $sold = DB::table('ra_sales')->where('ra_shop_id', $shop)->whereNotNull('ra_customer_id')->groupBy('ra_customer_id')->selectRaw('ra_customer_id as c, MAX(created_at) as d')->pluck('d', 'c');
         $paid = DB::table('ra_account_money')->where('ra_shop_id', $shop)->whereNull('removed_at')->groupBy('account_id')->selectRaw('account_id as c, MAX(paid_on) as d')->pluck('d', 'c');
-        $rows = $all->filter(fn ($a) => match ($show) { '' => true, 'owe_us' => $a->balance > 0 && !in_array($a->kind, Accounts::OWN, true), 'we_owe' => $a->balance < 0 && !in_array($a->kind, Accounts::OWN, true), 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show })
+        $rows = $all->filter(fn ($a) => match ($show) { '', 'off' => true, 'owe_us' => $a->balance > 0 && !in_array($a->kind, Accounts::OWN, true), 'we_owe' => $a->balance < 0 && !in_array($a->kind, Accounts::OWN, true), 'supplier' => (bool) $a->ra_po_supplier_id, 'customer' => (bool) $a->ra_customer_id, default => $a->kind === $show })
             ->sortBy($show === 'owe_us' ? fn ($a) => -$a->balance : ($show === 'we_owe' ? 'balance' : fn ($a) => mb_strtolower($a->name)))->values();
         $cols = ['name' => ['Name'], 'created' => ['Added', 'day'], 'contact' => ['Contact'], 'number' => ['Company number'], 'visit' => ['Buys within', 'num'], 'last' => ['Last used', 'day'], 'vat' => ['VAT number'], 'phone' => ['Phone'], 'email' => ['Email'], 'type' => ['Type'], 'currency' => ['Currency']] + (Accounts::more() ? ['mobile' => ['Mobile']] : []) + ($dated ? ['before' => ['Balance before', 'money'], 'plus' => ['Added', 'money'], 'minus' => ['Paid or credited', 'money']] : []) + ['balance' => [empty($d['to']) ? 'Balance' : 'Balance on '.\Carbon\Carbon::parse($d['to'])->format('d M Y'), 'money']];
         if ($dated) $cols = array_intersect_key($cols, array_flip(['name', 'contact', 'phone', 'type', 'before', 'plus', 'minus', 'balance']));
         $list = PhoneList::show($r, 'accounts', $cols, $rows->map(fn ($a) => ['name' => $a->name, 'created' => $a->created_at, 'contact' => $a->contact, 'number' => $a->company_number, 'visit' => ($a->visit_days ?? null) ? $a->visit_days.' days' : '', 'last' => max(substr((string) ($sold[$a->ra_customer_id] ?? ''), 0, 10), substr((string) ($paid[$a->id] ?? ''), 0, 10)), 'vat' => $a->vat_number, 'phone' => $a->phone, 'email' => $a->email, 'type' => Accounts::kind($a), 'mobile' => $a->mobile ?? '', 'before' => $moves[(int) $a->id][0] ?? 0, 'plus' => $moves[(int) $a->id][1] ?? 0, 'minus' => $moves[(int) $a->id][2] ?? 0, 'currency' => ($a->currency ?? null) ?: 'GBP', 'balance' => $a->balance,
             '_small' => ['balance' => !$a->balance ? '' : ($a->kind === 'bank' ? ($a->balance < 0 ? 'overdrawn' : '') : (in_array($a->kind, Accounts::OWN, true) ? '' : ($a->balance > 0 ? 'owes you' : 'you owe')))], '_to' => ['name' => $u = route('ra.accounts.show', $a->id)],
             '_do' => array_values(array_filter([['Statement', $u, 'sheet', []], $a->kind === 'bank' ? null : ['Receive or make a payment', route('ra.accounts.pay', ['way' => $a->ra_po_supplier_id && !$a->ra_customer_id ? 'out' : 'in', 'account' => $a->id]), 'cost', []], ['Edit', $u.'#details', 'pen', []], $a->ra_customer_id ? ['Invoices sent to them', route('ra.accounts.sent', ['f' => ['customer' => $a->name]]), 'chat', []] : null]))]),
-            ['choices' => ['show' => ['Show', ['' => 'Everyone', 'owe_us' => 'They owe you', 'we_owe' => 'You owe them'] + collect(Accounts::KINDS)->map(fn ($n, $k) => Accounts::many($k))->all(), $show], 'from' => ['From', 'date', $d['from'] ?? ''], 'to' => ['To', 'date', $d['to'] ?? '']], 'sum' => $dated || in_array($show, ['owe_us', 'we_owe'], true) ? array_merge($dated ? ['before', 'plus', 'minus'] : [], ['balance']) : [], 'empty' => 'No accounts yet.']);
+            ['choices' => ['show' => ['Show', ['' => 'Everyone', 'owe_us' => 'They owe you', 'we_owe' => 'You owe them'] + collect(Accounts::KINDS)->map(fn ($n, $k) => Accounts::many($k))->all() + ['off' => 'Deleted'], $show], 'from' => ['From', 'date', $d['from'] ?? ''], 'to' => ['To', 'date', $d['to'] ?? '']], 'sum' => $dated || in_array($show, ['owe_us', 'we_owe'], true) ? array_merge($dated ? ['before', 'plus', 'minus'] : [], ['balance']) : [], 'empty' => 'No accounts yet.']);
         return is_array($list) ? view('ra.accounts.list', $list + ['show' => $show, 'owed' => $owed, 'owe' => $owe, 'banks' => $all->where('kind', 'bank')]) : $list;
     }
 
@@ -64,10 +65,10 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         $month = fn (string $m) => \Carbon\CarbonImmutable::parse($m.'-01')->format('M Y');
         if (!empty($d['format'])) return PhoneSheet::download('accounts-dashboard', ['What', 'Money in', 'Money out', 'Difference'], array_merge(array_map(fn ($k, $x) => [$name($k), $x[0], $x[1], $x[0] - $x[1]], array_keys($flow['kinds']), $flow['kinds']),
             array_map(fn ($m, $x) => [$month($m), $x[0], $x[1], $x[0] - $x[1]], array_keys($flow['months']), $flow['months'])), $d['format']);
-        $bal = Accounts::balances($shop);
+        Accounts::wake($shop, $bal = Accounts::balances($shop));
         $all = Accounts::query($shop)->where('a.active', 1)->get()->each(function ($a) use ($bal) { $a->balance = $bal[(int) $a->id] ?? 0; });
         $not = $all->whereNotIn('kind', Accounts::OWN);
-        return view('ra.accounts.dashboard', ['from' => $from, 'to' => $to, 'kinds' => collect($flow['kinds'])->mapWithKeys(fn ($x, $k) => [$k => [$name($k), ...$x]])->all(), 'months' => collect($flow['months'])->map(fn ($x, $m) => [$month($m), ...$x])->values()->all(),
+        return view('ra.accounts.dashboard', ['charts' => PhoneRules::shop($shop), 'from' => $from, 'to' => $to, 'kinds' => collect($flow['kinds'])->mapWithKeys(fn ($x, $k) => [$k => [$name($k), ...$x]])->all(), 'months' => collect($flow['months'])->map(fn ($x, $m) => [$month($m), ...$x])->values()->all(),
             'owed' => (int) $not->where('balance', '>', 0)->sum('balance'), 'owe' => -(int) $not->where('balance', '<', 0)->sum('balance'), 'banks' => $all->where('kind', 'bank')->values()]);
     }
 
@@ -99,6 +100,7 @@ class RaPhoneAccountsController extends RaPhoneTradeController
         [$shop] = $this->who($r);
         $id = Accounts::save((int) $r->user()->id, $shop, null, $this->fields($r, true));
         if ($r->expectsJson()) { $a = Accounts::find($shop, $id); return response()->json(['id' => $id, 'customer' => (int) $a->ra_customer_id, 'name' => $a->name, 'phone' => (string) $a->phone]); }
+        if (PhoneRules::shop($shop)['after'] === 'clear') return redirect()->route('ra.accounts.new', ['kind' => $r->input('kind')])->with('message', T::clean($r->input('name'), 160).' is added. You can add the next one.');
         return redirect()->route('ra.accounts.show', $id)->with('message', 'Account added.');
     }
 

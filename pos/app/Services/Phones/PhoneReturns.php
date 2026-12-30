@@ -110,7 +110,7 @@ final class PhoneReturns
                 DB::table('ra_sale_return_lines')->where('id', $l->id)->update(['restock' => false, 'condition' => 'faulty', 'updated_at' => now()]);
             }
             PhoneStock::detail($shop, (int) $u->id);
-            DB::table('ra_unit_details')->where('ra_serial_unit_id', $u->id)->update(['placed_at' => now(), 'technician_id' => null, 'hold_note' => null, 'updated_at' => now()]);
+            DB::table('ra_unit_details')->where('ra_serial_unit_id', $u->id)->update(['placed_at' => now(), 'technician_id' => null, 'hold_note' => null, 'updated_at' => now()] + (PhoneNames::on() ? ['spot' => null] : []));
             PhoneTrade::event($shop, (int) $u->id, (int) $user->id, 'move', 'Customer', $to, "Return $id, sale #$sale");
             DB::table('ra_phone_return_units')->insert(['ra_phone_return_id' => $id, 'ra_serial_unit_id' => $u->id, 'ra_sale_id' => $sale, 'ra_sale_return_id' => $return, 'pence' => (int) $l->amount_pence, 'place' => $d['place']]);
         }
@@ -207,20 +207,25 @@ final class PhoneReturns
         return ['rows' => $rows, 'bad' => $bad, 'pence' => array_sum(array_map(fn ($u) => (int) $u->credit, $rows))];
     }
 
-    /** $d: supplier_id, each, reference, reason, returned_on, expect, request_key */
+    /** $d: supplier_id, each, reference, reason, returned_on, expect, request_key; way: account, cash, card or bank, with less and plus in pence */
     public static function sendBack(object $user, int $shop, array $branches, array $serials, array $d): object
     {
         $supplier = (int) $d['supplier_id'];
-        $hash = hash('sha256', json_encode(['supplier', $supplier, $serials, $d['each'], $d['reference'], $d['reason'], $d['returned_on']]));
-        return DB::transaction(function () use ($user, $shop, $branches, $serials, $d, $supplier, $hash) {
+        $way = $d['way'] ?? 'account'; $less = (int) ($d['less'] ?? 0); $plus = (int) ($d['plus'] ?? 0);
+        $extra = $way !== 'account' || $less || $plus;
+        if ($extra && !PhoneNames::on()) PhoneTrade::no('This needs the newest update of the POS first.', 'way');
+        $hash = hash('sha256', json_encode(['supplier', $supplier, $serials, $d['each'], $d['reference'], $d['reason'], $d['returned_on'], ...($extra ? [$way, $less, $plus, $d['bank_account_id'] ?? null] : [])]));
+        return DB::transaction(function () use ($user, $shop, $branches, $serials, $d, $supplier, $hash, $way, $less, $plus, $extra) {
             if ($was = self::before($shop, $d['request_key'], $hash)) return $was;
             if (!DB::table('ra_po_suppliers')->where('ra_shop_id', $shop)->where('id', $supplier)->exists()) PhoneTrade::no('Choose a supplier from your list.', 'supplier_id');
             $lock = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', $serials)->lockForUpdate()->get()->keyBy('id');
             $list = self::forSupplier($shop, $branches, $supplier, $serials, $d['each']);
             if ($list['bad']) PhoneTrade::no(array_key_first($list['bad']).': '.reset($list['bad']).' Take it off the list. Nothing was returned.', 'imeis');
             if ((int) $d['expect'] !== $list['pence']) PhoneTrade::no('The credit is now '.PhoneTrade::money($list['pence']).'. Check it and press the button again.', 'imeis');
+            $total = $list['pence'] + $plus - $less;
+            if ($total < 0) PhoneTrade::no('What they take off is more than the phones are worth.', 'less');
             $id = DB::table('ra_phone_returns')->insertGetId(['ra_shop_id' => $shop, 'ra_branch_id' => $list['rows'][0]->ra_branch_id, 'kind' => 'supplier', 'ra_po_supplier_id' => $supplier, 'returned_on' => $d['returned_on'], 'reference' => PhoneTrade::clean($d['reference'], 100) ?: null,
-                'reason' => PhoneTrade::clean($d['reason'], 300) ?: null, 'unit_count' => count($list['rows']), 'pence' => $list['pence'], 'request_key' => $d['request_key'], 'request_hash' => $hash, 'created_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
+                'reason' => PhoneTrade::clean($d['reason'], 300) ?: null, 'unit_count' => count($list['rows']), 'pence' => $total, 'request_key' => $d['request_key'], 'request_hash' => $hash, 'created_by' => $user->id, 'created_at' => now(), 'updated_at' => now()] + ($extra ? ['less_pence' => $less ?: null, 'plus_pence' => $plus ?: null, 'money' => $way] : []));
             foreach ($list['rows'] as $r) {
                 $u = $lock[$r->id];
                 if ($u->status === 'in_stock') PhoneMoves::count($u, (int) $u->ra_product_id, -1, (int) $user->id, 'supplier_return');
@@ -231,7 +236,15 @@ final class PhoneReturns
                 foreach (DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->where('serial', $u->serial)->whereNull('ra_sale_line_id')->where('eligibility_status', '!=', 'rejected')->get(['id', 'notes']) as $e)
                     DB::table('ra_margin_evidence')->where('id', $e->id)->update(['eligibility_status' => 'rejected', 'notes' => trim("$e->notes Returned to supplier, return $id."), 'updated_at' => now()]);
             }
-            PhoneTrade::audit($shop, (int) $user->id, 'phones.supplier_return', ['return' => $id, 'supplier_id' => $supplier, 'phones' => count($list['rows']), 'pence' => $list['pence']]);
+            // Money they gave back is written on their account, so the return and the money cancel out there.
+            if ($way !== 'account' && $total) {
+                Accounts::sync($shop);
+                $account = (int) DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->whereNull('merged_into')->where('ra_po_supplier_id', $supplier)->value('id');
+                $h = hash('sha256', $d['request_key'].'|refund');
+                Accounts::money($user, $shop, (int) $list['rows'][0]->ra_branch_id, $account, 'in', ['amount' => sprintf('%d.%02d', intdiv($total, 100), $total % 100), 'method' => $way, 'bank_account_id' => $d['bank_account_id'] ?? null, 'paid_on' => $d['returned_on'], 'note' => "Refund for supplier return $id",
+                    'request_key' => substr($h, 0, 8).'-'.substr($h, 8, 4).'-4'.substr($h, 13, 3).'-a'.substr($h, 17, 3).'-'.substr($h, 20, 12)]);
+            }
+            PhoneTrade::audit($shop, (int) $user->id, 'phones.supplier_return', ['return' => $id, 'supplier_id' => $supplier, 'phones' => count($list['rows']), 'pence' => $total, 'money' => $way]);
             return DB::table('ra_phone_returns')->where('id', $id)->first();
         }, 3);
     }

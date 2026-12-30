@@ -24,6 +24,14 @@ final class PhoneChecks
         $add('minus', 'Counts below zero', 'Count these and correct them on the stock page.', $minus->map(fn ($p) => [$p->name, $p->branch, (string) $p->quantity]));
         $sums = DB::table('ra_sales as s')->join('ra_sale_lines as l', 'l.ra_sale_id', '=', 's.id')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('s.status', 'completed')->where('s.created_at', '>=', now()->subYear())->groupBy('s.id', 's.total_pence')->havingRaw('SUM(l.line_pence) <> s.total_pence')->orderByDesc('s.id')->limit(100)->get(['s.id', 's.total_pence', DB::raw('SUM(l.line_pence) as n')]);
         $add('totals', 'Sales whose lines don\'t add up', 'Tell us if one shows here. Invoices are never changed by this page.', $sums->map(fn ($s) => ['Sale #'.$s->id, 'Total '.PhoneTrade::money((int) $s->total_pence), 'Lines come to '.PhoneTrade::money((int) $s->n)]));
+        $twice = DB::table('ra_serial_units as u')->join('ra_products as p', 'p.id', '=', 'u.ra_product_id')->where('u.ra_shop_id', $shop)->whereIn('u.status', PhoneMoves::owned())->groupBy(DB::raw('UPPER(TRIM(u.serial))'))->havingRaw('COUNT(*) > 1')->limit(200)->get([DB::raw('UPPER(TRIM(u.serial)) as s'), DB::raw('COUNT(*) as n'), DB::raw('MIN(p.name) as name')]);
+        $add('twice', 'The same IMEI in stock twice', 'Look at the shelf and take the wrong one off.', $twice->map(fn ($u) => [$u->name, $u->s, "$u->n in stock"]));
+        $paid = [];
+        if (Accounts::on($shop)) foreach (DB::table('ra_account_money as m')->join('ra_trade_accounts as a', 'a.id', '=', 'm.account_id')->where('m.ra_shop_id', $shop)->whereIn('m.ra_branch_id', $branches)->where('m.direction', 'in')->whereNull('m.removed_at')->orderByDesc('m.id')->limit(5000)->get(['m.id', 'm.pence', 'm.left_pence', 'm.allocations', 'a.name']) as $m) {
+            $used = array_sum(array_column(json_decode($m->allocations, true) ?: [], 'pence'));
+            if ($used + (int) $m->left_pence !== (int) $m->pence) $paid[] = [$m->name, 'Payment '.$m->id.' of '.PhoneTrade::money((int) $m->pence), 'Used '.PhoneTrade::money($used).', left '.PhoneTrade::money((int) $m->left_pence)];
+        }
+        $add('paid', 'Account payments that don\'t add up', 'What was used on sales and what is left should equal the payment. Tell us if one shows here.', array_slice($paid, 0, 200));
         return $out;
     }
 

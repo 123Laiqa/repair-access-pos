@@ -55,6 +55,7 @@ final class PhoneSale
         $margin = DB::table('ra_margin_evidence')->where('ra_shop_id', $shop)->whereNull('ra_sale_line_id')->whereIn('serial', $serials)->where('eligibility_status', 'tax_approved')->pluck('serial')->flip();
         $taxes = self::taxes($shop, $branch);
         $rows = $bad = $unknown = [];
+        $trade = PhoneRules::shop($shop)['sale_price'] === 'trade' ? PhoneLevels::trade($shop) : [];
         $known = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('serial', $serials)->pluck('serial')->map('strtoupper')->flip();
         foreach ($serials as $s) {
             $u = $units->get($s);
@@ -63,7 +64,7 @@ final class PhoneSale
             if ($u->status !== 'in_stock') { $bad[] = "$s is ".($u->status === 'sold' ? 'already sold' : 'not for sale: '.PhoneMoves::name($u->status).($u->hold_note ? ' ('.$u->hold_note.')' : '')).'.'; continue; }
             if (!$u->is_active) { $bad[] = "$s: $u->name is switched off in your products."; continue; }
             if (isset($web[$u->serial])) { $bad[] = "$s is reserved for an online order."; continue; }
-            $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => $u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence),
+            $rows[] = ['s' => $u->serial, 'i' => (int) $u->ra_product_id, 'name' => $u->group, 'detail' => (string) $u->colour, 'p' => isset($trade[$kind = $trade ? PhoneLevels::kind($u) : '']) ? $trade[$kind] : ($u->sale_pence !== null ? (int) $u->sale_pence : (int) ($price[$u->ra_product_id] ?? $u->price_pence)),
                 'cost' => $u->cost, 'info' => (string) $u->extra_info, 'at' => self::spot((string) $u->branch, $u->box_number, $u->row_number), 'tax' => isset($taxes['margin'], $margin[$u->serial]) ? 'margin' : 'standard', 'wait' => isset($taxes['margin']) && $u->tax === 'margin' && !isset($margin[$u->serial])];
         }
         return ['rows' => $rows, 'bad' => $bad, 'pick' => false, 'unknown' => $unknown];
