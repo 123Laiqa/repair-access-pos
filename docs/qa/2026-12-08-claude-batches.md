@@ -2550,7 +2550,7 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - Tests: `RaPhoneReviewTest` (17). Browser at 1440 and 390 px with made-up records: add, quick add, sale, return, swap, favourites, labels and renaming. Full suite in four parts: 3,679 tests, 1 skipped, 3 failures.
   Two were `RaSellerIdsTest`, from parts sharing one picture folder: alone it passes. One was `RaMobileTradeTest`, which still expected a return without a reason to be refused. The reason is now optional for the staff app too, so the test was changed; it passes.
   After merging `main` the full suite ran again: 3,695 tests, 1 skipped, no failures.
-  Those runs lacked 21 older tests in `RaPhoneRestTest`, which this batch had written over by mistake. They are back, and pass in a separate run with every other phone trader and staff app test. One needed a new label's words. No program code changed after the full run.
+  Those runs lacked 21 older tests in `RaPhoneRestTest`, which this batch had written over by mistake. They are back (one needed a new label's words), and the full suite ran once more: 3,716 tests, 1 skipped, no failures.
   Email, WhatsApp, printers, a phone camera and MariaDB were not tried.
 - Left out: merging two kinds of phone by renaming (refused with a message). Till prices and the price grid belong to another piece of work.
 - Rollback: revert the merge. The columns and table can stay; `down()` takes them away.
