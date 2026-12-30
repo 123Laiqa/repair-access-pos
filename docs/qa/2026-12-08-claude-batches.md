@@ -2810,3 +2810,11 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Shown only where bank transfer is open to that shop (`RA_BANK_TRANSFER_SHOPS`, bank details saved, Keep it free off, not a test copy, not the phone app). Everywhere else the old words stay. Staff are not shown it. Old cards go once the shop has a plan.
 - No database change and no new switch. Undo: revert the commit, or `RA_BANK_TRANSFER_SHOPS=0`.
 - Tests: full suite 3,788, no failures, 1 skipped. After it was started, only the card's styling and which form the message box uses were changed; the browser check was run again on that: call with no minutes left, type after the end, Choose, payment page with £19 and its own reference, on phone and computer width.
+
+## Repair extras, plans in Eva's chat, Eva on cost released (30 Dec, PR 515, live 96aaafa)
+
+- **Off:** `RA_REPAIR_EXTRAS_SHOPS`, `RA_EVA_EXPRESSIONS_SHOPS` (its branch had it on by default; now `0`), `RA_BANK_TRANSFER_CRM`, `RA_BANK_TRANSFER_WHILE_FREE`. `RA_AGENT_FILES_SHOPS` and `RA_BANK_TRANSFER_SHOPS` stay at 24.
+- **On:** Eva's answer to "you're expensive". Plans in the chat show only where bank transfer is open.
+- **Test list put right:** the full-suite list had missed 13 newer test files (they had been run by name in their own batches). It now picks up any new file by itself.
+- Tests: full suite clean (1 skipped), the 13 files 172 tests clean, browser 334 checks, migration up/down/up on MariaDB.
+- Undo: the switches to `0`, or revert the merge. Keep the table.
