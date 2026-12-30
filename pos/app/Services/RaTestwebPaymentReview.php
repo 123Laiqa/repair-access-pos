@@ -17,14 +17,14 @@ final class RaTestwebPaymentReview
 
     public static function candidate(int $shop): bool
     {
-        return $shop !== 3 && in_array($shop, array_column(RaQuickModels::VERIFIED, 0), true);
+        return $shop !== 3 && in_array($shop, array_column(RaQuickModels::sites(), 0), true);
     }
 
     public static function signed(int $shop): bool
     {
         $host = (string)StorefrontTenant::domain();
         return self::candidate($shop) && config('ra_stripe.mode') === 'live'
-            && StorefrontTenant::bound() && (RaQuickModels::VERIFIED[$host] ?? null) === [$shop, StorefrontTenant::branch()]
+            && StorefrontTenant::bound() && (RaQuickModels::sites()[$host] ?? null) === [$shop, StorefrontTenant::branch()]
             && RaQuickModels::eligible($shop);
     }
 
@@ -40,10 +40,10 @@ final class RaTestwebPaymentReview
     {
         $shop = (int)$row->ra_shop_id;
         if ($shop === 3) return ($p['host'] ?? '') === 'testweb.phonelabs.co.uk';
-        return self::candidate($shop) && ($p['payment_types'] ?? []) === (!empty($p['hosted_klarna']) ? ['klarna'] : ['card'])
+        return ($p['payment_types'] ?? []) === (!empty($p['hosted_klarna']) ? ['klarna'] : ['card'])
             && ($p['checkout_style'] ?? '') === (!empty($p['hosted_klarna']) ? 'hosted-klarna' : RaInlineRepairCheckout::STYLE)
             && ($p['signed_branch'] ?? null) === (int)$row->ra_branch_id
-            && (RaQuickModels::VERIFIED[$p['host'] ?? ''] ?? null) === [$shop,(int)$row->ra_branch_id];
+            && RaQuickModels::recordedSite((string)($p['host'] ?? ''),$shop,(int)$row->ra_branch_id);
     }
 
     /** The previously mismatched merchant cannot be reused, even with rotated keys. */

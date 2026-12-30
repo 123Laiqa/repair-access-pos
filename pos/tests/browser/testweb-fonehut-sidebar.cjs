@@ -20,7 +20,8 @@ function rendered(nav,inject=true){
   {host:'testweb.fonehutoldham.com',width:390,nav:['repair','buy'],drawer:true},
   {host:'testweb.fonehutoldham.com',width:1440,nav:all,desktop:true},
   {host:'fonehutoldham.com',width:390,nav:all,drawer:false},
-  {host:'testweb.alias.example',width:390,nav:all,drawer:false},
+  // The server decides which signed testwebs get the file; any testweb that has it shows its services.
+  {host:'testweb.alias.example',width:390,nav:all,drawer:true},
   {host:'testweb.fonehutoldham.com',width:390,nav:all,drawer:false,inject:false},
  ]){
   const p=await browser.newPage({viewport:{width:test.width,height:844},isMobile:test.width===390,hasTouch:test.width===390,serviceWorkers:'block'});

@@ -415,7 +415,7 @@ switches)
       N=${LINE%%=*}
       V=${LINE#*=}
       case "$N" in
-        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME)
+        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME|RA_QUICK_MODELS_ALL)
           [[ "$V" == true || "$V" == false || "$V" == off ]] || quick_reject ;;
         RA_QUICK_MODELS_TARGETS)
           if [[ -n "$V" && "$V" != off ]]; then
@@ -431,6 +431,22 @@ switches)
       [[ -z "${QUICK_SEEN[$N]:-}" ]] || quick_reject
       QUICK_SEEN[$N]=1
     done <<< "$REQ"
+  fi
+  if [[ "$REQ" == *RA_TESTWEB_EXTRA_SITES* ]]; then
+    # Test websites added without a release. One exact line; the deployed code decides which sites are valid.
+    QUICK=1
+    extra_reject() { rm -f "$CTL/switches"; echo "FAIL: invalid extra test website list; nothing changed"; exit 1; }
+    REQ=$(LC_ALL=C tr -dc 'A-Za-z0-9_=,.:\n-' < "$CTL/switches") || extra_reject
+    { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; } || extra_reject
+    [[ "$REQ" == RA_TESTWEB_EXTRA_SITES=* && "$REQ" != *$'\n'* ]] || extra_reject
+    V=${REQ#*=}
+    if [[ -n "$V" && "$V" != off ]]; then
+      "$PHP" -r '
+        require $argv[1]."/app/Services/RaCollectionRollout.php";
+        require $argv[1]."/app/Services/RaQuickModels.php";
+        exit(\App\Services\RaQuickModels::extraSites($argv[2]) ? 0 : 1);
+      ' -- "$L" "$V" || extra_reject
+    fi
   fi
   EXCHANGE_KEY=
   if [[ "$REQ" == *RA_PHONELABS_EXCHANGE* ]]; then
@@ -1031,6 +1047,46 @@ planprices)
   "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
   ;;
 
+onlinepaylook)
+  # Read-only: which shops have online payment on. On/off only.
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
+  ;;
+
+newshopslook)
+  # Read-only: what is already there before shops or branches are added. The list is a private control file.
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-look.php" "$L" "$CTL/new-shops.json" 2>&1 | tail -90
+  ;;
+
+newshopsplan|newshopsset)
+  # Owner, 30 Dec 2026: adds the shops and branches in a private list. plan changes nothing; set applies it. Emails nobody.
+  M=plan; [ "$ACTION" = newshopsset ] && M=apply
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-set.php" "$L" "$CTL/new-shops-set.json" "$H/backups/new-shops-before-$TS.json" "$M" 2>&1 | tail -30
+  ;;
+
+testsiteslook)
+  # Read-only: which shops' test websites exist and open.
+  "$PHP" "$ROOT/deploy/cpanel/test-sites-look.php" "$L" 2>&1 | tail -90
+  ;;
+
+onlinepaypausecheck|onlinepaypause)
+  # Owner, 30 Dec 2026: no online payment for the two shops without their own Stripe keys. Pay at Store stays on.
+  M=look; [ "$ACTION" = onlinepaypause ] && M=pause
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
+  ;;
+
+publicsitelook)
+  # Read-only: is our own domain ready for the public website, and what is there now.
+  "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
+  ;;
+
+publicsite)
+  # Owner, 30 Dec 2026: our public website on our own domain. Copies it there; the website it copies, POS, CRM, Super Admin, DNS and mailboxes are untouched.
+  OUT="$H/backups/public-site-$TS"; mkdir -p "$OUT"
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" build "$PUB/site" "$OUT" repairagent.uk pos.phonelabsburnley.co.uk superadmin.phonelabsburnley.co.uk 2>&1 | tail -8
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL: not built; nothing changed"; exit 1; }
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" put "$L" "$OUT" repairagent.uk 2>&1 | tail -40
+  ;;
+
 wrongnamecheck)
   # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
   "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
@@ -1134,6 +1190,20 @@ crmnameslook|crmnames)
   "$PHP" "$ROOT/crm/contacts/names.php" "$C" "$F" $W
   ;;
 
+crmcompanycheck|crmcompany)
+  # Company details into empty places on client records, from a private file. crmcompanycheck saves nothing; crmcompany backs up first.
+  C=$H/soft-access-crm; F=$CTL/crm-company.json; chmod 600 "$F"; W=
+  if [ "$ACTION" = crmcompany ]; then
+    B=$H/backups/crm-company-$TS.sql.gz; mycnf "$C/.env" "$H/.crmrel.cnf"
+    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" clients client_branches contacts | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+    [ "$rc" = 0 ] && gzip -t "$B" && chmod 600 "$B" || { echo "FAIL: no backup; nothing changed"; exit 1; }; echo "backup: $B"; W=apply
+  fi
+  "$PHP" "$ROOT/crm/contacts/company-fill.php" "$C" "$F" $W
+  ;;
+crmcompanylook)
+  # Read-only: what each client already holds.
+  "$PHP" "$ROOT/crm/contacts/company-look.php" "$H/soft-access-crm" 2>&1 | tail -80
+  ;;
 crmcontactslook|crmcontactsload)
   # The shops' own phone, email and website, and each person's role, from two private files.
   C=$H/soft-access-crm; chmod 600 "$CTL/crm-clients.json" "$CTL/crm-people.json"

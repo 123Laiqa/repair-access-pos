@@ -2359,9 +2359,77 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - First check on live: the POS answered 419 (missing exemption for signed server calls). Fixed in PR 495, live. `crmstaffmailcheck` then asks the real mail server
 - Undo: `RA_STAFF_MAILBOXES=false`; `code.tgz` in `backups/crm-staff-page-*`.
 
+## 30 Dec 2026: customer test websites, checkout, payment page and receipts (on the branch, NOT released)
+
+Branch `claude/practical-hamilton-xh61bn`. Sandbox proof only: made-up data, a pretend Stripe, no email sent. No migration, no new switch, no shop's keys read.
+
+- **In-store repair without Stripe:** a shop with no payment settings saved got error 503 on an in-store repair (`repair_payment` was read when none was sent). Fixed in `StorefrontRequests`.
+- **Changing the amount or the way to pay:** card and Klarna shared one request key, so the change was refused, and an unpaid payment that ran out left the tab in an endless "retry".
+  `RaCheckoutRestart` closes the customer's own unpaid payment at Stripe first, reads Stripe's answer, and only then starts again. A paid or unclear payment is never released.
+- **Klarna:** the Stripe page is now asked for in UK English with a billing address. Failures log Stripe's code and request id, never keys or customer details.
+  The cause of the 404 at Klarna and of the 30 Dec error is NOT proven: no live Klarna payment was tried.
+- **Page after paying:** `payment-status.blade.php` shows status, reference, branch, item, total, paid, balance, Check status and Return to homepage. It says the email was sent only when the mail server accepted it.
+  `collection-paid.blade.php` is no longer used and was left in place. The main websites keep their own page.
+- **Emails:** one customer email and one shop copy (first recipient of the branch, else of the shop) on every verified test website. A shop with no recipient saved in Website settings gets no copy.
+  A receipt missed by a crash is recovered for all verified shops; the ones added now (all but 3 and 27) only for payments of the last 24 hours, so no old email goes out.
+- **Pay at Store for postal and at-home repairs** (owner's yes, 30 Dec 2026): offered where the shop allows Pay at Store for repairs, or has saved no payment settings yet. No Stripe keys needed.
+  Collect My Device is still paid online only. The booking is saved as payment due, "to be arranged with shop"; the confirmation shows the branch. A shop that switched Pay at Store off for repairs does not get it.
+- #496 (own Stripe account must be confirmed before online payment) was merged into `main` with the owner's yes and is in this branch.
+- Shared files, small: `phonelabs-collection.js` (title of that choice), `RaLocalBookingPage.php` (which function sends the request).
+- Tests: see `RaNormalRepairPaymentTest`, `RaPaidReceiptRecoveryTest`; browser check `node tests/browser/testweb-checkout.cjs` (12 journeys, 390px and 1440px).
+- Already failing on `main` before this change: `qa/collection-v2/collection-node-test.js`, `collection-browser-test.js` (at the requested time box) and `testweb-repair-activation.cjs`.
+- Rollback: revert the commit and clear compiled views. Nothing in the database to undo. A Klarna payment being opened at that moment may have to be started again.
+
 ## 30 Dec 2026: the Plugins page as cards (switch `RA_PLUGIN_CARDS_SHOPS`, test shop only first)
 
 - Every feature, app, marketing plan, AI plan, website product and pay-as-you-go service is a card: a few points, what it works with, and Free or its price. Prices come only from Super Admin; one that isn't saved says "Price to be confirmed" and can't be chosen.
 - The owner switches on and buys. Managers may too if the owner allows it (off by default). Everyone else can press Ask; the owner answers at the top of the page and gets a bell notice. A yes is refused if the price changed since the owner saw it. Only the owner switches things off or connects outside accounts.
 - Not in the phone app: there the page stays as it was. Other shops are unchanged.
 - Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.
+- 30 Dec: PR 497 live (a3d9a44), full run passed, on for the test shop only; checked on the server: 121 cards, 3 without a price.
+
+## 30 Dec 2026 - Public website on our own domain
+
+- Owner's request: the public sales website also lives on repairagent.uk. The domain's web folder was empty (403) and already had a valid certificate, so nothing was replaced and no DNS was changed.
+- Tool: `deploy/cpanel/public-site-copy.php` (actions `publicsitelook`, read-only, and `publicsite`). It copies the live site, swaps the draft privacy and terms pages and the empty contact boxes for the live POS versions, points canonical and sitemap at the new domain, and stops if anything else is on the domain.
+- Server check: 22 files read back the same; 17 addresses plus http and www answered as expected; log in, sign up and admin links redirect to the POS and Super Admin; mail record and 3 mailboxes unchanged.
+- Not included: the site has no enquiry or demo form, so nothing goes from it to the CRM yet. A price or free mode change updates only the original site; run `publicsite` again to refresh the copy.
+- Undo: empty the domain's web folder (keep `.well-known` and `cgi-bin`). Built copies are in `backups/public-site-*`.
+
+## 30 Dec 2026 - Shops and branches added on the owner's request
+
+- Tools: `new-shops-look.php` (read-only), `new-shops-set.php` (plan and apply), actions `newshopslook`, `newshopsplan`, `newshopsset`. The list is a private control file, never in the repository.
+- Live: branch 58 added to shop 18, with the two web addresses of the unused shop 50 moved to it; branch 59 added to shop 41; shop 52 made with branch 60. Shop 51 already existed. Shop 50 stays, empty and without an address.
+- Every address is off until its DNS record points at the server; the setup then finishes by itself. No DNS change, email or owner login hand-over was made.
+- Undo: `backups/new-shops-before-20261230-071524.json` holds the earlier owner of the moved addresses; switch the new branches off in Website settings.
+
+## 30 Dec 2026: test websites, repair methods and collection (on the branch, NOT released)
+
+Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
+
+- Checked and already in place from #489 to #493, so not rebuilt: four repair methods switched in the POS, contact option when charges, coverage or
+  payment are missing, collection popup with exact charge and distance, address list, manual address only after "My address is not listed",
+  named buildings, editable time windows, exact cut-offs at 3, 5, 7 and 10 miles.
+- **Adding a test website without a release**: `RA_TESTWEB_EXTRA_SITES=testweb.<domain>=<shop>:<branch>,...`, sent alone through the `switches` action. Gives
+  the site the same repair methods, collection journey, postcode lookup, time windows and owner payment confirmation. The saved site must be
+  active and approved with the same shop and default branch. One typo closes the whole list. It switches on no service, charge or payment. Needs
+  `RA_POSTCODE_LOCAL_SHOPS` at the full batch. Don't take a site off the list while it has a payment waiting.
+- **One shop, one website per branch**: a shop may be listed once per branch. An added website measures distance, takes postal, collection and at-home
+  repairs, and shows collection times for its own branch, not the shop's main one. Charges and time windows are still shared by the
+  whole shop. Existing websites keep using the main branch.
+- **Payment hold, shops 26 and 27** (`RaPaymentAccountHold`): their saved Stripe account was reported as another business's, so no new live payment on
+  the main site, test site, till or a payment link until the saved keys are confirmed as that shop's own. Refunds, payment checks, Pay at Store
+  and saving new keys still work. This touches one line each in `RaStripePaymentService` and `RaPaymentMethods`.
+- `qa/quick-model-switches.sh` was already failing on `main` (it expected 11 sites, there are 14); corrected.
+- For the checkout chat: commit `1c19824` also held a Klarna retry that ends the used page at Stripe and opens a new one, with tests. Taken out here
+  because that chat owns those files.
+- Rollback: revert the merge and set `RA_TESTWEB_EXTRA_SITES=off`. Reverting also lifts the payment hold.
+
+## 30 Dec 2026: test website look, checkout and repair branches released together
+
+- Branches e7e4136 (look), ad1390a7 (checkout and payments) and d71d8f2 (repair ways, collection, payment hold) with `main` 8ae6a33 (#496). No migration, no switch
+  changed; `RA_QUICK_MODELS_ALL` and `RA_TESTWEB_EXTRA_SITES` stay off. The iPhone test app part is left out.
+- Tests: Feature 1,517 in four parts, Unit 1,315, own list 935 (1 skipped), 276 look checks on 9 saved sites, 12 checkout journeys. No real payment tried.
+- Online payment paused for the two shops without their own Stripe keys (`onlinepaypause`); Pay at Store stays. Undo: `backups/online-pay-before-*.json`.
+- CRM: empty company details filled on 26 clients (`crmcompany`), backup `backups/crm-company-*.sql.gz`.
+- Rollback: revert the merge and clear compiled views. Reverting also lifts the payment hold.

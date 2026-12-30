@@ -15,6 +15,15 @@ final class RaPaidReceiptRecovery
     public const MAX_ATTEMPTS = 3;
     public const STALE_MINUTES = 20;
     public const BATCH_SIZE = 50;
+    /** Shops that had recovery from its first release. The others only recover a payment made in the last day, never a backlog. */
+    private const FIRST_SHOPS = [3,27];
+    private const LATER_HOURS = 24;
+
+    /** Every shop with a verified test website. */
+    private static function shops(): array
+    {
+        return array_values(array_unique(array_column(RaQuickModels::VERIFIED,0)));
+    }
 
     public static function eligible(object $row): bool
     {
@@ -22,7 +31,7 @@ final class RaPaidReceiptRecovery
             $p = RaCollectionOnlinePay::snapshot($row);
             $shop = (int)$row->ra_shop_id;
             $branch = (int)$row->ra_branch_id;
-            if (!in_array($shop,[3,27],true) || !$p || !RaTestwebPaymentReview::recorded($row,$p)
+            if (!in_array($shop,self::shops(),true) || !$p || !RaTestwebPaymentReview::recorded($row,$p)
                 || (RaQuickModels::VERIFIED[$p['host']??'']??null)!==[$shop,$branch]
                 || !RaInlineRepairCheckout::pinned($p)
                 || !in_array($row->kind,['repair','buy'],true)
@@ -37,6 +46,8 @@ final class RaPaidReceiptRecovery
                 || $p['paid_pence']<30 || $p['amount_pence']!==$p['paid_pence']
                 || $p['paid_pence']!==RaCollectionOnlinePay::amount((int)$row->total_pence,$p['choice'])
                 || !is_string($p['paid_at']??null) || !preg_match('/^\d{4}-\d{2}-\d{2}T/',$p['paid_at'])
+                || (!in_array($shop,self::FIRST_SHOPS,true)
+                    && \Illuminate\Support\Carbon::parse($p['paid_at'])->lt(now()->subHours(self::LATER_HOURS)))
                 || !DB::table('ra_branches')->where('id',$branch)->where('ra_shop_id',$shop)->exists()
                 || \App\Support\TestCopy::is($shop)) return false;
             $key=RaCollectionOnlinePay::paymentKey($row);
@@ -126,7 +137,7 @@ final class RaPaidReceiptRecovery
     public static function sweep(): array
     {
         $stats=['checked'=>0,'finished'=>0,'skipped'=>0,'errors'=>0];
-        $rows=StorefrontRequests::table()->whereIn('ra_shop_id',[3,27])->whereIn('kind',['repair','buy'])
+        $rows=StorefrontRequests::table()->whereIn('ra_shop_id',self::shops())->whereIn('kind',['repair','buy'])
             ->whereNotIn('status',['awaiting_payment','cancelled'])->whereNull('receipt_recovery_done_at')
             ->where(function($q) {
                 $q->whereNull('receipt_recovery_checked_at')->orWhere('receipt_recovery_checked_at','<=',now()->subMinutes(5));
