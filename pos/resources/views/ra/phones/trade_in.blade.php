@@ -7,7 +7,7 @@
 <style>
 .ti-step{display:flex;gap:10px;align-items:center;margin:0 0 14px}.ti-step i{font-style:normal;font-weight:700;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;flex:none}.ti-step h2{margin:0}
 .ti-top{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.ti-tabs{display:inline-flex;border:1px solid #cfdfed;border-radius:10px;overflow:hidden}.ti-tabs button{border:0;background:#fff;color:var(--ink);padding:11px 18px;font-weight:700;cursor:pointer}.ti-tabs button[aria-selected=true]{background:var(--brand);color:#fff}
-.ti-bar{position:sticky;bottom:0;z-index:5;background:#fff;border:1px solid var(--stroke);border-radius:14px;padding:14px 20px;display:flex;gap:28px;align-items:center;flex-wrap:wrap;box-shadow:0 -4px 18px rgba(18,44,73,.08)}.ti-bar span{color:var(--muted)}.ti-bar b{display:block;font-size:20px;color:var(--ink)}.ti-bar .btn{margin-left:auto;min-width:150px}
+.ti-bar{position:sticky;bottom:0;z-index:5;background:#fff;border:1px solid var(--stroke);border-radius:14px;padding:14px 20px;display:flex;gap:28px;align-items:center;flex-wrap:wrap;box-shadow:0 -4px 18px rgba(18,44,73,.08)}.ti-bar span{color:var(--muted)}.ti-bar b{display:block;font-size:20px;color:var(--ink)}.ti-bar .btn{min-width:150px}
 .ti-acc{border-top:1px solid var(--stroke);padding-top:16px;margin-top:18px!important}.ti-id{margin:14px 0 0}.ti-id .sid{max-width:none}.ti-id .sid-card{margin:12px 0}.ti-id .sid-told-in{display:grid}
 .ti-bad{background:#fdecec;color:#8d2323;border-radius:10px;padding:10px 12px;margin:12px 0 0;white-space:pre-line}.pt-help{bottom:104px!important}[hidden]{display:none!important}
 @media(max-width:900px){.ti-bar{gap:14px;padding:12px}.ti-bar b{font-size:16px}.ti-bar .btn{width:100%;margin:0}}
@@ -55,7 +55,7 @@
 <div class="field" style="--w:7" data-pay><label for="t-bk">Bank account</label><select id="t-bk" name="bank_account_id"><option value="">Not chosen</option>@foreach($banks as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div></div>
 <p class="tiny" data-pay>This writes the payment down. It doesn't move any money.</p></div>
 
-<div class="ti-bar"><span>You buy <b id="b-in">£0.00</b></span><span>You sell <b id="b-out">£0.00</b></span><span id="b-word">To settle <b id="b-net">£0.00</b></span><button class="btn" id="t-go">Confirm</button></div>
+<div class="ti-bar"><button class="btn" id="t-go">Confirm</button><span>You buy <b id="b-in">£0.00</b></span><span>You sell <b id="b-out">£0.00</b></span><span id="b-word">To settle <b id="b-net">£0.00</b></span></div>
 </form>
 <script id="t-set" type="application/json">@json($set)</script>
 <script src="{{ asset('js/ra-phone-trade-in.js') }}?v={{ filemtime(public_path('js/ra-phone-trade-in.js')) }}"></script>

@@ -52,12 +52,19 @@ final class PhoneReports
 
     // ---------------------------------------------------------------- reorder
 
-    public static function reorder(int $shop, array $branches, string $from, string $to, string $q): Collection
+    /** How many of each product were sold and came back. @return array{0: Collection, 1: Collection} product => how many */
+    public static function turnover(int $shop, array $branches, string $from, string $to): array
     {
         [$a, $b] = [PhoneMoves::day($from), PhoneMoves::day($to, 1)];
         $sold = DB::table('ra_sale_lines as l')->join('ra_sales as s', 's.id', '=', 'l.ra_sale_id')->where('s.ra_shop_id', $shop)->whereIn('s.ra_branch_id', $branches)->where('s.status', 'completed')->where('s.created_at', '>=', $a)->where('s.created_at', '<', $b)->groupBy('l.ra_product_id')->selectRaw('l.ra_product_id as id, SUM(l.quantity) as n')->pluck('n', 'id');
         $back = DB::table('ra_sale_return_lines as r')->join('ra_sale_returns as t', 't.id', '=', 'r.ra_sale_return_id')->join('ra_sale_lines as l', 'l.id', '=', 'r.ra_sale_line_id')->where('t.ra_shop_id', $shop)->whereIn('t.ra_branch_id', $branches)->whereIn('t.status', ['approved', 'completed'])->where('t.created_at', '>=', $a)->where('t.created_at', '<', $b)
             ->groupBy('l.ra_product_id')->selectRaw('l.ra_product_id as id, SUM(r.quantity) as n')->pluck('n', 'id');
+        return [$sold, $back];
+    }
+
+    public static function reorder(int $shop, array $branches, string $from, string $to, string $q): Collection
+    {
+        [$sold, $back] = self::turnover($shop, $branches, $from, $to);
         $phones = DB::table('ra_serial_units')->where('ra_shop_id', $shop)->whereIn('ra_branch_id', $branches)->whereIn('status', PhoneMoves::owned())->groupBy('ra_product_id')->selectRaw('ra_product_id as id, COUNT(*) as n')->pluck('n', 'id');
         $rows = DB::table('ra_products as p')->where('p.ra_shop_id', $shop)->where('p.is_active', 1)->where('p.sku', 'not like', 'RA-%')
             ->where(fn ($w) => $w->whereIn('p.id', $sold->keys()->all())->orWhereIn('p.id', $phones->keys()->all())->orWhereIn('p.id', DB::table('ra_phone_products')->where('ra_shop_id', $shop)->select('ra_product_id')));

@@ -57,6 +57,54 @@ final class PhoneNames
         PhoneTrade::audit($shop, $user, 'phones.name_added', ['of' => $of, 'name' => $name]);
     }
 
+    /**
+     * A new name everywhere it is used now: the phones, their product, what is offered on forms, and the lowest number and trade price set for them.
+     * Sales, invoices and histories keep the words they were made with. Refused when phones with the new name are already there. Returns how many kinds changed.
+     */
+    public static function rename(int $shop, int $user, string $of, string $from, string $make, string $to): int
+    {
+        $from = PhoneTrade::clean($from, 80); $make = $of === 'model' ? PhoneTrade::clean($make, 80) : ''; $to = PhoneTrade::clean($to, $of === 'place' ? 60 : 80);
+        if ($to === '') PhoneTrade::no('Type the new name.', 'to');
+        if ($to === $from) PhoneTrade::no('That is the same name.', 'to');
+        $low = fn ($s) => mb_strtolower(trim((string) $s));
+        return DB::transaction(function () use ($shop, $user, $of, $from, $make, $to, $low) {
+            DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
+            $own = self::list($shop, $of);
+            $is = fn (string $name) => $own->first(fn ($x) => $low($x->name) === $low($name) && $low($x->make) === $low($make));
+            $mine = $is($from); $there = $is($to); $n = 0;
+            if ($of === 'place') {
+                if (!$mine) PhoneTrade::no('Only a place you added can be renamed.', 'to');
+                if (in_array($low($to), array_map($low, array_merge(PhoneMoves::PLACES, ['Sold', 'Supplier', 'Customer'])), true) || ($there && $there->id !== $mine->id)) PhoneTrade::no("$to is already a place. Choose another name.", 'to');
+                DB::table('ra_unit_details')->where('ra_shop_id', $shop)->where('spot', $mine->name)->update(['spot' => $to, 'updated_at' => now()]);
+            } else {
+                $rows = DB::table('ra_phone_products as k')->join('ra_products as p', 'p.id', '=', 'k.ra_product_id')->where('k.ra_shop_id', $shop)->lockForUpdate()->get(['k.*', 'p.name'])->filter(fn ($k) => $low($k->$of) === $low($from) && ($of !== 'model' || $low($k->make) === $low($make)));
+                if ($rows->isEmpty() && !$mine) PhoneTrade::no("$from was not found. Reload the page.", 'to');
+                foreach ($rows as $k) {
+                    $old = array_map('strval', array_intersect_key((array) $k, array_flip(['type', 'make', 'model', 'capacity', 'specs', 'grade', 'colour'])));
+                    $new = [$of => $to] + $old;
+                    $key = PhoneStock::key($new);
+                    if (DB::table('ra_phone_products')->where('ra_shop_id', $shop)->where('name_key', $key)->where('ra_product_id', '<>', $k->ra_product_id)->exists()) PhoneTrade::no('You already have '.PhoneStock::name($new).". Two kinds of phone can't become one, because each has its own sales. Nothing was changed.", 'to');
+                    DB::table('ra_phone_products')->where('ra_product_id', $k->ra_product_id)->update([$of => $to, 'name_key' => $key, 'updated_at' => now()]);
+                    // A product the shop named itself, or one from the Prices page, keeps its own name and details.
+                    if ($k->name === PhoneStock::name($old)) {
+                        DB::table('ra_products')->where('id', $k->ra_product_id)->update(['name' => PhoneStock::name($new), 'updated_at' => now()]);
+                        if ($c = ['make' => 'brand', 'grade' => 'condition'][$of] ?? null) DB::table('ra_catalog_product_details')->where('product_id', $k->ra_product_id)->update([$c => $to, 'updated_at' => now()]);
+                    }
+                    PhoneLevels::rename($shop, $old, $new);
+                    $n++;
+                }
+                if ($of === 'make') foreach (self::list($shop, 'model') as $x) if ($low($x->make) === $low($from)) {
+                    if (DB::table('ra_phone_names')->where('ra_shop_id', $shop)->where('of', 'model')->where('make', $to)->where('name', $x->name)->where('id', '<>', $x->id)->exists()) DB::table('ra_phone_names')->where('id', $x->id)->delete();
+                    else DB::table('ra_phone_names')->where('id', $x->id)->update(['make' => $to, 'updated_at' => now()]);
+                }
+            }
+            if ($mine && $there && $there->id !== $mine->id) DB::table('ra_phone_names')->where('id', $mine->id)->delete();
+            elseif ($mine) DB::table('ra_phone_names')->where('id', $mine->id)->update(['name' => $to, 'updated_at' => now()]);
+            PhoneTrade::audit($shop, $user, 'phones.name_changed', ['of' => $of, 'from' => $from, 'to' => $to, 'make' => $make, 'kinds' => $n]);
+            return $n;
+        }, 3);
+    }
+
     /** Offered on forms or not. A place with phones in it stays until they are moved. */
     public static function switch(int $shop, int $user, string $of, string $name, string $make, bool $off): void
     {
