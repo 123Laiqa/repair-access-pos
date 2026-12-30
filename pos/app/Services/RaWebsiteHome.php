@@ -262,7 +262,7 @@ final class RaWebsiteHome
         $text = $this->methodText($shop);
         $quote = app(RaServiceQuote::class);
         $signed = RaQuickModels::eligible($shop);
-        $branch = app(RaWebsiteSettings::class)->mainBranchId($shop);
+        $branch = RaQuickModels::repairBranch($shop);
         if ($signed && !$branch) $branch = \App\Support\StorefrontTenant::branch();
         $base = function (string $m) use ($rows, $text) {
             $t = $text[$m];

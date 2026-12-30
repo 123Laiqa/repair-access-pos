@@ -90,6 +90,21 @@ final class RaQuickModelsTest extends TestCase
                 'X-RA-Client-IP'=>'203.0.113.9'])->get('https://pos-origin.phonelabsburnley.co.uk/');
         };
         $get($host)->assertOk()->assertDontSee('raq-picker',false);
+        // One switch gives every signed testweb the look, a shop outside the list included. Never a main website,
+        // an unsigned request or another shop's address, and never payment logos or checkout for a shop outside the list.
+        config(['ra_quick_models.all_testwebs'=>true]);
+        foreach ([$host,$other,$alias,'testweb.westendrepairs.uk'] as $name)
+            $get($name)->assertOk()->assertSee('raq-picker',false)->assertDontSee('__RA_MARKS__',false);
+        $get($alias)->assertSee('const marks = [];',false);
+        $this->collectionScope($alias);
+        $this->assertFalse(RaQuickModels::eligible(3));
+        foreach ([$main,'houseofrepairs.co.uk','westendrepairs.co.uk'] as $name) $get($name)->assertOk()->assertDontSee('raq-picker',false);
+        $get($alias,false)->assertDontSee('raq-picker',false);
+        DB::table('ra_storefront_domains')->insert(['domain'=>$alias,'ra_shop_id'=>45,'default_branch_id'=>50,'created_at'=>now(),'updated_at'=>now()]);
+        $get($alias)->assertDontSee('raq-picker',false);
+        DB::table('ra_storefront_domains')->where('domain',$alias)->delete();
+        config(['ra_quick_models.all_testwebs'=>false]);
+        $get($alias)->assertOk()->assertDontSee('raq-picker',false);
         config(['ra_quick_models.phonelabs'=>true]);
         $get($host)->assertOk()->assertSee('raq-picker',false)->assertDontSee('__RA_MARKS__',false);
         foreach ([$other,$main,$alias,'testweb.houseofrepairs.co.uk','testweb.houseofrepairs.uk','testweb.westendrepairs.co.uk'] as $name)
