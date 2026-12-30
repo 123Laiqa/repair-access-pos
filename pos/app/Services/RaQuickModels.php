@@ -107,7 +107,7 @@ final class RaQuickModels
             $marks = array_intersect_key($icons, array_flip(self::methods($shop)));
             $js = str_replace('__RA_MARKS__', json_encode($marks, JSON_HEX_TAG | JSON_THROW_ON_ERROR), $js);
             $tag = '<style nonce="'.$nonce.'">'.$css.'</style><script nonce="'.$nonce.'">'.$js.'</script>';
-            return substr_replace($candidate, $tag, $at, 0);
+            return RaTestwebExchangePreview::page(substr_replace($candidate, $tag, $at, 0),$shop,$nonce);
         } catch (\Throwable $e) {
             report($e);
             return $html;
