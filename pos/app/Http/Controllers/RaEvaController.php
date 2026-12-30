@@ -36,7 +36,7 @@ class RaEvaController extends Controller
     /** Which of these page texts are our own wording. Only those may be told to Google; a customer's or product's name is not. */
     public function labels(Request $r)
     {
-        abort_unless(EvaHands::on($this->person($r, 'end')), 404);
+        abort_unless(\App\Services\AgentChat\RaAgentTyped::on($r->user()) || EvaHands::on($this->person($r, 'end')), 404); // a typed job needs them too
         $d = $r->validate(['texts' => 'required|array|max:200', 'texts.*' => 'string|max:80']);
         return response()->json(['known' => EvaHands::known($d['texts'])])->header('Cache-Control', 'no-store, private');
     }

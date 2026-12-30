@@ -93,3 +93,5 @@ body.ap.rc-fold .rc-work{flex:none;margin-bottom:6px}body.ap.rc-fold .rc-work if
 
 .rc-web .rc-chip{background:#fff;text-decoration:underline}.rc-web>*+*{margin-top:10px}
 .rc-chats.rc-web{min-height:0;max-height:200px;flex:none}.rc-visitors{display:block;margin:10px 14px 0;padding:12px 14px;border-radius:10px;background:#fff3d6;color:#4a3200;font-weight:600;text-decoration:none}
+
+.rc-trial{margin:0 0 8px!important}.rc .rc-up{background:none;border:0;padding:8px 4px;font:inherit;font-weight:600;color:inherit;text-decoration:underline!important;cursor:pointer}

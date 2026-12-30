@@ -4,6 +4,10 @@
 // Blank means nobody, and the chat then matches words as before. It also needs Eva's hands (RA_EVA_HANDS_SHOPS) and the Google key.
 return [
     'shops' => (string) env('RA_AGENT_TYPED_SHOPS', ''),
+    // The limited trial, for shops without a Repair Agent plan: "24", or "all". Blank means nobody. Shops named above keep full use.
+    'trial_shops' => (string) env('RA_AGENT_TYPED_TRIAL_SHOPS', ''),
+    'trial_messages' => (int) env('RA_AGENT_TYPED_TRIAL_MESSAGES', 10), // a day, for the whole shop
+    'trial_days' => (int) env('RA_AGENT_TYPED_TRIAL_DAYS', 14),         // from the shop's first typed message
     'model' => (string) env('RA_AGENT_TYPED_MODEL', 'gemini-3.5-flash-lite'),
     'thinking' => 'low',
     // Pence for a million words-pieces (tokens), so the shop's monthly cap counts typing too. Google's prices on 30 Dec 2026: $0.30 in, $0.03 repeated, $2.50 out.

@@ -414,4 +414,39 @@ class RaAgentTypedTest extends TestCase
         $this->say($this->owner, 'thanks, the printer is stuck', $r->json('chat'))->assertOk();
         $this->assertSame([], $this->sent);
     }
+
+    public function test_the_trial_is_limited_by_day_and_by_days_and_a_plan_ends_it(): void
+    {
+        $end = fn ($r) => collect($r->json('messages'))->last()['text']; $id = $this->shop->id;
+        config(['ra_agent_typed.shops' => '', 'ra_agent_typed.trial_shops' => '', 'ra_eva_hands.shops' => '0']);
+        $this->say($this->owner, 'how much is an s23 screen', null, [], 'Hello.')->assertOk()->assertJsonPath('trial', null); $this->assertSame([], $this->sent); // off
+        // On: Google answers, and the shop's calls do not get her hands with it. Full use wins over the trial.
+        config(['ra_agent_typed.trial_shops' => (string) $id, 'ra_agent_typed.trial_messages' => 3]);
+        $this->assertFalse(\App\Services\AgentPro\EvaHands::on($this->owner));
+        $this->actingAs($this->owner)->get('/pos/agent')->assertOk()->assertSee('rc-trial', false)->assertSee('ra-eva-hands.js', false);
+        $this->say($this->owner, 'hi', null, [], 503, 503, 503)->assertJsonPath('trial.left', 3); // no answer, no charge
+        $r = $this->say($this->owner, 'open stock', null, [], [['open_page', ['page' => 'Stock']]])->assertJsonPath('trial.left', 2); $this->assertNotNull($r->json('do.turn'));
+        $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Stock']]], 'Here it is.')->assertOk()->assertJsonPath('trial.left', 2);
+        $this->assertFalse(\App\Services\AgentPro\EvaHands::on($this->owner));
+        $this->actingAs($this->owner)->postJson('/pos/eva/labels', ['texts' => ['Save']])->assertOk();
+        // One count for the whole shop. The neighbour is not in it.
+        $this->say($this->till, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 1);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 0);
+        $r = $this->say($this->owner, 'i want to add iphone 15 lcd repair prices', null, [], 'No.')->assertOk(); $this->assertSame([], $this->sent);
+        $this->assertStringContainsString("Today's 3 trial messages are used up. More come tomorrow, or you can upgrade at any time", $end($r)); $this->assertStringStartsWith('/pos/prices', $r->json('go'));
+        $this->assertStringNotContainsString('few minutes', $end($r));
+        $this->say($this->other, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertSame([], $this->sent);
+        // Upgrade works when nothing is left, asks the team and changes nothing.
+        $this->assertStringContainsString('answer here with the plans', $end($this->say($this->owner, 'Upgrade'))); $this->assertStringContainsString('Only the shop owner', $end($this->say($this->till, 'can i upgrade please')));
+        $this->assertSame(0, DB::table('ra_agent_pro_shops')->where('ra_shop_id', $id)->count()); $this->assertSame([], $this->sent);
+        // Fresh the next day, over after the fourteenth.
+        $this->travel(1)->days(); $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 2);
+        $this->travel(12)->days(); $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 2)->assertJsonPath('trial.over', false);
+        $this->travel(1)->days(); $r = $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.over', true); $this->assertSame([], $this->sent); $this->assertStringContainsString('trial of the full Repair Agent chat has ended', $end($r));
+        // A plan, or full use, has no trial limit.
+        DB::table('ra_agent_pro_shops')->insert(['ra_shop_id' => $id, 'tier' => 'standard', 'created_at' => now(), 'updated_at' => now()]);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertCount(1, $this->sent);
+        DB::table('ra_agent_pro_shops')->delete(); config(['ra_agent_typed.shops' => (string) $id, 'ra_eva_hands.shops' => (string) $id]);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertCount(1, $this->sent);
+    }
 }

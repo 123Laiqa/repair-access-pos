@@ -145,7 +145,7 @@ function took(j) {
   if (j.chat && j.chat !== chat) open(j.chat);
   const at = photo; let fresh = 0;
   j.messages.forEach(m => { if (m.data && m.data.type === 'banner' && at && !seen.has(m.id)) { photos.set(m.id, at); photo = null; } fresh += put(m); });
-  if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); web(j.web); state(); if (fresh) bottom();
+  if ('trial' in j) trial(j.trial); if (j.use) use = j.use; if (j.left) { left = j.left; buttons(); } j.chats && chats(j.chats); web(j.web); state(); if (fresh) bottom();
 }
 const state = () => { const none = !log.children.length; root.classList.toggle('rc-empty', none); document.body.classList.toggle('rc-quiet', none); };
 let titles = B.chats; const name = () => { const h = document.querySelector('.ap-top h1'), c = titles.find(x => x.id === chat); if (h) h.textContent = c ? c.title : (work && work.name()) || 'New chat'; };
@@ -163,6 +163,12 @@ function web(list) {
   const nav = document.querySelector('.rc-web'); if (!nav || !list) return; document.getElementById('ap-web').hidden = !list.length;
   nav.replaceChildren(...list.map(c => el('button', [el('time', c.at ? day(c.at) : ''), el('span', c.title), c.eva || c.new ? el('i', c.eva ? 'Eva' : 'New') : null], {onclick() { beside(c.url); }})));
 }
+/* The limited trial: what is left today, when it ends, and the way to upgrade. */
+function trial(t) {
+  const p = $('.rc-trial'); if (!p) return; p.hidden = !t; if (!t) return;
+  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' : `Trial: ${t.left} of ${t.of} messages left today.` + (t.ends ? ` Ends ${t.ends}.` : '');
+}
+trial(B.trial); if ($('.rc-up')) $('.rc-up').onclick = () => send('Upgrade');
 async function send(text, file, branch) {
   text = (text || '').trim(); if (busy || (!text && !file && !photo)) return;
   if (photo && !text) text = 'Make a banner';
