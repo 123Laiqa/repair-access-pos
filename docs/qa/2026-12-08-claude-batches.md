@@ -2735,3 +2735,19 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Tests: `RaBankTransferTest` (10). Full suite: 3,783 tests, no failures, 1 skipped (the sales site built first with `website/posweb/build.py`). After that run only the colour of the Top up link in the chat changed; `RaBankTransferTest` and the `RaAgent` tests were run again (56 passed). `RaAgentTypedTest`'s ten-minute trial test sometimes fails by one second (359, not 360), also without this change. Looked at on phone and computer width with made-up details.
 - Clearing a shop's test data leaves these payments and minutes alone (`config/ra_clear_test_data.php`). Not tried: a real bank payment, a real call on topped-up minutes, the live server.
 - Undo: `RA_BANK_TRANSFER_SHOPS=0` hides it (payments already made can still be seen and answered, and topped-up minutes still work), or revert the merge. Leave the tables: they hold payment records.
+
+## 31 Dec 2026: screen protector and phone cover in every repair booking (branch `claude/clever-newton-s44e7w`, from cb23fa4)
+
+- Owner: screen protector £9.99, cover £9.99, both £17.99, one click each, on every phone, tablet and iPad, on the test websites, with the prices kept in the POS.
+- **Off for every shop.** `RA_REPAIR_EXTRAS_SHOPS` (`0` or blank: nobody; `24`; `all`). Even when on, only test addresses show it (`RaDedicatedStorefront::testAddress()`: `testweb.`, preview-only and theme preview addresses). Main websites, the customer app and connected apps are unchanged.
+- **POS > Repair booking offers:** three prices for every phone and tablet, owner only. An empty price stops offering that item. "Both" can't be more than the two added together.
+- **One model:** follow the shop's prices, its own price, or not offered. A model's own price keeps the old rule (customers pay half the regular price) and then the price for both is not used.
+- A model where an item has no saved price follows the shop's prices. A saved price that was switched off stays off.
+- **Booking, both looks:** three boxes, nothing ticked; ticking the two one by one gives the price for both. The words say phone, tablet or iPad. Laptops, watches, consoles and the like are left out.
+- The server works out the price again; a different total is refused. Both together are saved as one line, for example "Screen protector and iPad cover £17.99", in the booking, Website requests and the customer's email.
+- Migration `2026_12_31_200500_create_ra_repair_booking_prices`: one new table, nothing existing changed. At release: run it **before** the switch, add it to `expected-pending-migrations.txt` and add the switch to `SWITCH_ALLOW`.
+- Tests: `RaRepairExtrasTest` (7), `node tests/browser/repair-extras.cjs` (334 checks, both looks and the enrolled test-site layers, phone and computer width, made-up shop).
+- Full suite in four parts: 3,790 tests, 1 skipped. Two failed while the parts ran side by side: `RaGrowTest` shared clip (its whole part passed when run again) and the `RaAgentTypedTest` ten-minute test (the known one-second fault; passed alone three times).
+- `testweb-checkout.cjs` passes. `testweb-catalogue-ux.cjs` and `testweb-basket-ux.cjs` stop with the same errors on main and here, at a different place each run.
+- Not tried: a live test website, a real email, MariaDB (migration up, down and up on SQLite only), online payment with an extra added. The old `testweb.phonelabsburnley.co.uk` page does not get the three choices: it is not a signed site.
+- Undo: `RA_REPAIR_EXTRAS_SHOPS=0`, or revert the merge. The table can stay.
