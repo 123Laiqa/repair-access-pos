@@ -23,6 +23,7 @@ details.raq-item a{padding-left:24px;font-size:13px}
  :is(.header,.raq-rail) .navrow[data-raq] .navinner{justify-content:flex-start}
 }
 @media(max-width:700px){
+ :is(.header,.raq-rail) .raq-tabs[data-bottom-services]{display:none}
  .raq-panel{width:100vw;padding:0 12px 12px}
  .raq-bar{gap:8px;padding:8px 0}
  .raq-bar input{font-size:16px;padding:10px}
