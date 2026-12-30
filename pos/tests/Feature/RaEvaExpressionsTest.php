@@ -26,9 +26,10 @@ class RaEvaExpressionsTest extends TestCase
         return (string) data_get(Http::recorded()->last()[0]->data(), 'bidiGenerateContentSetup.systemInstruction.parts.0.text');
     }
 
-    public function test_on_by_default_and_can_be_switched_off_or_narrowed_to_one_shop(): void
+    public function test_off_by_default_and_can_be_switched_off_or_narrowed_to_one_shop(): void
     {
         $this->assertSame('0', (require base_path('config/ra_eva_expressions.php'))['shops']);
+        config(['ra_eva_expressions.shops' => 'all']);
         Http::preventStrayRequests();
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['name' => 'auth_tokens/sample'])]);
         [$one, $two] = [$this->owner('one'), $this->owner('two')];

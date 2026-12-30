@@ -452,7 +452,7 @@ class RaAgentTypedTest extends TestCase
 
     public function test_the_trial_has_ten_minutes_of_eva_in_total_for_the_whole_shop(): void
     {
-        $id = $this->shop->id; Http::fake(['*auth_tokens*' => Http::response(['name' => 'auth_tokens/sample'])]);
+        $this->freezeTime(); $id = $this->shop->id; Http::fake(['*auth_tokens*' => Http::response(['name' => 'auth_tokens/sample'])]);
         config(['ra_agent_typed.shops' => '', 'ra_agent_pro.voice_shops' => 'all', 'ra_agent_pro.voice_long_shops' => '0', 'ra_agent_pro.voice_shop_minutes' => '']);
         $left = fn (string $m = 'live') => \App\Services\AgentPro\EvaVoice::personLeft($this->owner, $m);
         $this->assertSame([600, 600], [$left(), $left('ptt')]); // off: ten a day each, as before
