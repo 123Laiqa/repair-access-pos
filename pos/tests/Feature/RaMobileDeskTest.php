@@ -84,7 +84,7 @@ class RaMobileDeskTest extends TestCase
         foreach (app('router')->getRoutes() as $route) {
             if (!str_starts_with($route->uri(), 'api/v1/staff/') || in_array('GET', $route->methods(), true) || in_array($route->uri(), $may, true)) continue;
             foreach (str_contains($route->uri(), '{action}') ? ['order-status', 'device-approve', 'verify-approve', 'price-set', 'broadcast', 'customer-status', 'ticket-reply'] : [''] as $do) {
-                $url = '/'.strtr($route->uri(), ['{action}' => $do, '{id?}' => $order['_id'], '{id}' => '1']);
+                $url = '/'.strtr($route->uri(), ['{action}' => $do, '{job}' => 'sale-save', '{id?}' => $order['_id'], '{id}' => '1']);
                 $this->phone($this->real)->json($route->methods()[0], $url, ['status' => 'processing', 'confirm' => '1'])->assertForbidden()->assertJsonPath('error', 'look_only');
                 $tried++;
             }

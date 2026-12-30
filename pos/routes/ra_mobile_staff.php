@@ -43,6 +43,9 @@ Route::prefix('api/v1/staff')->name('ra.staff-api.')->group(function () {
     Route::get('/pages', [\App\Http\Controllers\RaAppWebController::class, 'pages'])->middleware('throttle:60,1,staff-pages')->name('pages');
     Route::post('/web-pass', [\App\Http\Controllers\RaAppWebController::class, 'pass'])->middleware('throttle:120,1,staff-web-pass')->name('web_pass');
     Route::get('/desk', [Desk::class, 'desk'])->middleware('throttle:240,1,staff-desk')->name('desk');
+    // The phone trader's view (RA_MOBILE_TRADE_SHOPS). One job is one page or button of the shop's phone pages; see App\Services\Phones\TradeApp.
+    Route::get('/trade/{job}/{id?}', [\App\Http\Controllers\RaMobileTradeController::class, 'run'])->where(['job' => '[a-z-]+', 'id' => '[a-z0-9]+'])->middleware('throttle:300,1,staff-trade')->name('trade');
+    Route::post('/trade/{job}/{id?}', [\App\Http\Controllers\RaMobileTradeController::class, 'run'])->where(['job' => '[a-z-]+', 'id' => '[a-z0-9]+'])->middleware('throttle:300,1,staff-trade-do')->name('trade.do');
     Route::get('/desk/people', [Desk::class, 'people'])->middleware('throttle:240,1,staff-desk')->name('desk.people');
     Route::get('/desk/prices', [Desk::class, 'prices'])->middleware('throttle:240,1,staff-desk')->name('desk.prices');
     Route::get('/desk/tickets/{id}', [Desk::class, 'ticket'])->where('id', '[a-f0-9]{24}')->middleware('throttle:240,1,staff-desk')->name('desk.ticket');

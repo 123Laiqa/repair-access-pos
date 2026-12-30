@@ -71,7 +71,7 @@ class RaPhoneAccountsController extends RaPhoneTradeController
     {
         [$shop] = $this->who($r);
         $id = Accounts::save((int) $r->user()->id, $shop, null, $this->fields($r, true));
-        if ($r->expectsJson()) { $a = Accounts::find($shop, $id); return response()->json(['customer' => (int) $a->ra_customer_id, 'name' => $a->name, 'phone' => (string) $a->phone]); }
+        if ($r->expectsJson()) { $a = Accounts::find($shop, $id); return response()->json(['id' => $id, 'customer' => (int) $a->ra_customer_id, 'name' => $a->name, 'phone' => (string) $a->phone]); }
         return redirect()->route('ra.accounts.show', $id)->with('message', 'Account added.');
     }
 
