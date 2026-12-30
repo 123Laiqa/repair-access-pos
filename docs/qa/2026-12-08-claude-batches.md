@@ -2693,4 +2693,5 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - "Upgrade" under the chat asks our team in that same chat. Nothing is bought or changed by it.
 - Migration `2026_12_31_180000_add_typed_chat_trial`: three columns on `ra_agent_shops`. Up, down and up tried on SQLite only. Add it to `expected-pending-migrations.txt` and the switches to `SWITCH_ALLOW` at release.
 - Full suite in four parts, with main as of 30 Dec 21:30 UTC merged: 3,772 passed, 1 skipped, 0 failed. Looked at on phone and computer width.
+- Owner's answers, 30 Dec: the days start with the shop's first typed message or call; shops on a plan skip the trial; Google paid use is on (not checked from this branch). The trial is approved for ZZ Test Shop Claude only.
 - Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=` blank, or revert. The columns can stay.
