@@ -72,3 +72,22 @@ main .raq-receipt-actions > button {width:100%;min-height:48px;white-space:norma
  main .raq-repair-receipt > .bubble {width:58px;height:58px}
  main .raq-receipt-actions {grid-template-columns:1fr}
 }
+
+/* Booking screens: the shop's own colours in place of the template greens, and shorter step headings. */
+main .sliderpanel{background:var(--soft)}
+main .wizard .datebtn:not(.active),main .wizard .pagehead p,main .wizard .card>p,main .wizard .summary .details{color:var(--muted)}
+main .wizard .progress span:not(.done){background:var(--line)}
+main .wizard .darkcard .eyebrow{color:inherit!important;opacity:.8}
+main .wizard .darkcard .muted{color:inherit;opacity:.8}
+main .wizard .darkcard .divider{border-color:currentColor;opacity:.25}
+main .wizard .pagehead{padding:20px 24px;gap:6px}
+main .wizard .pagehead .bubble{width:46px;height:46px}
+main .wizard .pagehead h1{font-size:34px}
+@media(max-width:700px){
+ main .wizard .pagehead{padding:14px 16px;gap:4px;border-radius:18px}
+ main .wizard .pagehead .bubble{width:36px;height:36px}
+ main .wizard .pagehead .bubble svg{width:22px;height:22px}
+ main .wizard .pagehead h1{font-size:23px}
+ main .wizard .pagehead p{font-size:13px}
+ main .wizard .sliderpanel{padding:20px 13px;gap:16px}
+}

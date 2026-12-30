@@ -41,6 +41,7 @@ class RaStripePaymentService
         $mode = (string) config('ra_stripe.mode', 'test');
         try { $this->assertMode($mode); }
         catch (ValidationException $e) { return false; }
+        if (RaPaymentAccountHold::held($shopId, $mode)) return false;
         return $this->localReadiness($shopId, $mode)['available'];
     }
 

@@ -12,8 +12,9 @@ final class RaOwnerMerchant
 
     public static function available(int $shop): bool
     {
-        // The unresolved merchant discrepancy requires independent review.
-        return $shop !== 26 && RaQuickModels::checkoutShop($shop) && RaTestwebPaymentReview::candidate($shop)
+        // Top Mobile self-service remains held until support has recorded an
+        // independently verified exclusion of its previously wrong merchant.
+        return ($shop !== 26 || RaTestwebPaymentReview::topReplacementReviewReady()) && RaQuickModels::checkoutShop($shop) && RaTestwebPaymentReview::candidate($shop)
             && !isset(config('ra_postcode.reviewed_merchants', [])[$shop])
             && config('ra_stripe.mode') === 'live' && config('ra_stripe.live_enabled')
             && !TestCopy::is($shop) && Schema::hasTable(self::TABLE);
@@ -39,7 +40,8 @@ final class RaOwnerMerchant
             $proof = json_decode(Crypt::decryptString($review->proof),true,16,JSON_THROW_ON_ERROR);
             if (!hash_equals($proof['binding'],self::binding($shop,self::settings($shop)->sole()))
                 || !hash_equals($review->account_hash,hash('sha256',$proof['account']))
-                || !hash_equals($review->pk_hash,$proof['pk_sha256'])) return null;
+                || !hash_equals($review->pk_hash,$proof['pk_sha256'])
+                || !RaTestwebPaymentReview::uniquePin($shop,$proof)) return null;
             return $proof;
         } catch (\Throwable) {
             return null;
@@ -91,6 +93,9 @@ final class RaOwnerMerchant
         if (!preg_match('/^acct_[a-zA-Z0-9]+$/D',$reserved)) {
             $notes[] = 'The installation merchant safeguard is unavailable. Contact support.';
             $allowed = false;
+        } elseif (RaTestwebPaymentReview::blockedTopMerchant($shop,$pin)) {
+            $notes[] = 'This is the previously incorrect merchant. Save the correct exclusive Top Mobile Stripe account before confirming.';
+            $allowed = false;
         } elseif (!RaTestwebPaymentReview::uniquePin($shop,$pin)
             || DB::table('ra_stripe_settings')->where('mode','live')->where('ra_shop_id','<>',$shop)->where('publishable_key',$pk)->exists()) {
             $notes[] = 'This merchant account or publishable key is already reserved. Use the exclusive account for this shop or contact support.';
@@ -115,7 +120,7 @@ final class RaOwnerMerchant
             $notes = [];
             $wallets = app(RaWebsiteWallets::class);
             if (!$wallets->configFor($shop)) $notes[] = 'Website wallet configuration is missing or out of date. Check your wallet settings.';
-            $hosts = array_keys(array_filter(RaQuickModels::VERIFIED,fn($pair)=>$pair[0]===$shop));
+            $hosts = array_keys(array_filter(RaQuickModels::sites(),fn($pair)=>$pair[0]===$shop));
             foreach (DB::table('ra_frontend_sites')->where('ra_shop_id',$shop)->whereIn('host',$hosts)
                 ->where('status','active')->where('storefront_enabled',true)->where('preview_only',false)->pluck('host') as $host) {
                 $domains=$client->paymentMethodDomains->all(['domain_name'=>$host,'enabled'=>true,'limit'=>10],
@@ -137,7 +142,8 @@ final class RaOwnerMerchant
     {
         DB::transaction(function () use ($shop,$owner,$pin) {
             $row = self::settings($shop)->lockForUpdate()->sole();
-            if (!hash_equals($pin['binding'],self::binding($shop,$row))) throw new \RuntimeException;
+            if (!self::available($shop)||!RaTestwebPaymentReview::uniquePin($shop,$pin)
+                || !hash_equals($pin['binding'],self::binding($shop,$row))) throw new \RuntimeException;
             // Unique indexes arbitrate competing owners. Never upsert against a secondary unique index.
             $query = DB::table(self::TABLE)->where('ra_shop_id',$shop);
             $values = ['confirmed_by'=>$owner,'account_hash'=>hash('sha256',$pin['account']),

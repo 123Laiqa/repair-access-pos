@@ -134,7 +134,9 @@ class RaWebsiteSettingsController extends Controller
             'mode' => $mode, 'switches' => $this->pay->shopSwitches($shopId, $mode), 'matrix' => $this->pay->workflowMatrix($shopId),
             'klarna' => $this->pay->klarnaSource($shopId, $mode), 'stripeReady' => $this->pay->stripeReady($shopId, $mode),
             'wallets' => \App\Services\RaWebsiteWallets::enabled() ? ['row' => app(\App\Services\RaWebsiteWallets::class)->row($shopId),
-                'current' => app(\App\Services\RaWebsiteWallets::class)->configFor($shopId) !== null, 'ready' => app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)] : null,
+                'current' => app(\App\Services\RaWebsiteWallets::class)->configFor($shopId) !== null,
+                'review' => \App\Services\RaTestwebPaymentReview::ownerConfigScope($shopId,$mode),
+                'ready' => app(\App\Services\RaWebsiteWallets::class)->canSync($shopId)] : null,
             'eligible' => collect(['buy', 'repair'])->mapWithKeys(fn ($w) => [$w => $this->pay->eligible($shopId, $w)])->all(),
         ]);
     }
@@ -145,9 +147,12 @@ class RaWebsiteSettingsController extends Controller
         $this->pay->save($shopId, $request->only(['methods', 'workflow', 'klarna_secret_key', 'klarna_inherit']) + ['mode' => $this->pay->mode($shopId)], $request->user()->id);
         // The Apple Pay and Google Pay ticks in this form reach the website payment page too.
         $wallets = app(\App\Services\RaWebsiteWallets::class);
-        if ($wallets->row($shopId) && app(\App\Services\RaStorefrontOnlinePay::class)->available($shopId)) {
-            $buy = $this->pay->eligible($shopId, 'buy');
-            try { $wallets->save($shopId, in_array('apple_pay', $buy, true), in_array('google_pay', $buy, true), $request->user()->id); }
+        $review=\App\Services\RaTestwebPaymentReview::ownerConfigScope($shopId,$this->pay->mode($shopId));
+        $want=$review?$wallets->configuredWallets($shopId):[];
+        $needsSync=$review?($wallets->configFor($shopId)!==null||in_array(true,$want,true)):(bool)$wallets->row($shopId);
+        if ($needsSync && $wallets->canSync($shopId)) {
+            $buy = $review?[]:$this->pay->eligible($shopId, 'buy');
+            try { $wallets->save($shopId, $review?$want['apple_pay']:in_array('apple_pay', $buy, true), $review?$want['google_pay']:in_array('google_pay', $buy, true), $request->user()->id); }
             catch (\Illuminate\Validation\ValidationException $e) { return redirect()->route('ra.website.settings.payments')->withErrors($e->errors())->with('message', 'Payment settings saved, except Apple Pay and Google Pay.'); }
         }
         // Never flash a submitted secret back into the session.
@@ -167,7 +172,7 @@ class RaWebsiteSettingsController extends Controller
             return redirect()->route('ra.website.settings.payments')->withErrors($e->errors());
         }
         return redirect()->route('ra.website.settings.payments')->with('message', $on
-            ? 'Card payments are on. Customers can now pay by card on your website.' : 'Card payments are off. Website orders are now paid in store.');
+            ? 'Card payments are on. Customers can now pay by card on your website.' : 'Online payment methods for Buy are off. Repair payment settings and existing orders are unchanged.');
     }
 
     public function saveWallets(Request $request)
