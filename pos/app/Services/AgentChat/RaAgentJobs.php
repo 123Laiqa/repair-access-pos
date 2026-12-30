@@ -122,8 +122,8 @@ final class RaAgentJobs
             $m = self::find($models, (string) $a['model'], (string) ($a['brand'] ?? ''), (string) ($a['kind'] ?? ''));
             if (!$m['new']) {
                 $rows = self::repairs($shop, $m);
-                $kind = $repair !== '' ? Words::kinds(Words::norm($repair)) : []; // "screen and battery" is two
-                $some = $kind ? array_values(array_filter($rows, fn ($r) => array_intersect(Words::kinds(Words::norm($r['repair']), true), $kind))) : $rows;
+                $kind = $repair !== '' ? Words::kinds(Words::norm($repair), true) : [];
+                $some = $kind ? array_values(array_filter($rows, fn ($r) => Words::kinds(Words::norm($r['repair']), true) === $kind)) : $rows;
                 $out[] = ['model' => $m['model'], 'in_the_shop' => true, 'repairs' => array_map(fn ($r) => ['repair' => $r['repair'], 'price' => $r['pence'] ? RaPricePage::pounds($r['pence']) : 'No price yet'], array_slice($some, 0, 15))]
                     + ($some ? [] : ['note' => $repair !== '' ? "It has no $repair price yet. Ask what to charge." : 'It has no repair prices yet.']);
                 continue;
@@ -199,36 +199,6 @@ final class RaAgentJobs
             + ($odd ? ['check' => 'Say these look unusual and ask if they are right: '.implode('; ', $odd)] : []), $id];
     }
 
-    private static function words(string $x): array
-    {
-        return array_values(array_filter(array_map(fn ($w) => strlen($w) > 3 ? preg_replace('/(?<=[^s])s$/', '', $w) : $w, explode(' ', Words::norm($x))), 'strlen'));
-    }
-
-    private static function products(int $shop): \Illuminate\Support\Collection
-    {
-        return DB::table('ra_products')->where('ra_shop_id', $shop)->where('is_active', 1)->where('sku', 'not like', 'RA-TILL-%')->orderBy('name')->get(['id', 'name', 'sku', 'serialized', 'price_pence']);
-    }
-
-    /** The one with exactly this name or code, else all that have every word of it. */
-    private static function fits(\Illuminate\Support\Collection $all, string $said): \Illuminate\Support\Collection
-    {
-        $low = mb_strtolower(trim($said)); $w = self::words($said);
-        $same = $all->filter(fn ($p) => mb_strtolower((string) $p->sku) === $low || mb_strtolower($p->name) === $low)->values();
-        return $same->isNotEmpty() || !$w ? $same : $all->filter(fn ($p) => !array_diff($w, self::words($p->name)))->values();
-    }
-
-    /** The shop's own names and prices for products someone typed. Never stock or cost. */
-    public static function checkProducts(User $u, array $names): array
-    {
-        if (!RaAgentChat::opens($u, 'ra.checkout') && !RaAgentChat::opens($u, 'ra.inventory')) return ['error' => 'Products are not open to this person.'];
-        $all = self::products((int) $u->ra_shop_id); $out = [];
-        foreach (array_slice($names, 0, 10) as $n) if (is_scalar($n) && trim((string) $n) !== '') {
-            $fit = self::fits($all, (string) $n);
-            $out[] = ['asked' => (string) $n] + ($fit->isEmpty() ? ['note' => 'Not in the shop\'s products. Offer to add it.'] : ['products' => $fit->take(10)->map(fn ($p) => ['name' => $p->name, 'price' => $p->price_pence ? RaPricePage::pounds((int) $p->price_pence) : 'No price yet'])->all()]);
-        }
-        return ['products' => $out];
-    }
-
     /**
      * Stock of things the shop sells: a new count, or more on top. Always a card with a tap, and the number there now is only on the card.
      * @return array{0: array, 1: ?int}
@@ -239,16 +209,19 @@ final class RaAgentJobs
         $shop = (int) $u->ra_shop_id; $branches = RaActiveBranch::allowed($u);
         $into = $branch !== '' ? $branches->first(fn ($b) => str_contains(mb_strtolower($b->name), mb_strtolower(trim($branch)))) : $branches->firstWhere('id', RaActiveBranch::id($u));
         if (!$into) return [['nothing_saved' => 'Ask this first.', 'ask' => ['Which branch: '.$branches->pluck('name')->implode(', ').'?']], null];
-        $all = self::products($shop);
+        $words = fn (string $x) => array_values(array_filter(array_map(fn ($w) => strlen($w) > 3 ? preg_replace('/(?<=[^s])s$/', '', $w) : $w, explode(' ', Words::norm($x))), 'strlen'));
+        $all = DB::table('ra_products')->where('ra_shop_id', $shop)->where('is_active', 1)->orderBy('name')->get(['id', 'name', 'sku', 'serialized'])->map(fn ($p) => [$p, $words($p->name), mb_strtolower((string) $p->sku)]);
         $items = $ask = [];
         foreach (array_slice(array_values(array_filter($rows, 'is_array')), 0, 30) as $r) {
             $said = mb_substr(trim((string) ($r['product'] ?? '')), 0, 180); $n = $r['count'] ?? null;
             if ($said === '') { $ask[] = 'Which product?'; continue; }
             if (!is_numeric($n) || $n < 0 || $n > 9999) { $ask[] = "How many $said?"; continue; }
-            $fit = self::fits($all, $said);
+            $w = $words($said);
+            $fit = $all->filter(fn ($p) => $p[2] === mb_strtolower($said) || mb_strtolower($p[0]->name) === mb_strtolower($said));
+            if ($fit->isEmpty()) $fit = $all->filter(fn ($p) => $w && !array_diff($w, $p[1]));
             if ($fit->isEmpty()) return [['not_in_the_shop' => $said, 'do_next' => 'Say it is not in their products yet and offer to add it now: ask what it sells for, then add it on the products page. If it is a part for a repair, use price_job.'], null];
-            if ($fit->count() > 1) { $ask[] = "Which $said: ".$fit->take(8)->pluck('name')->implode(', ').'?'; continue; }
-            $p = $fit->first();
+            if ($fit->count() > 1) { $ask[] = "Which $said: ".$fit->take(8)->map(fn ($p) => $p[0]->name)->implode(', ').'?'; continue; }
+            $p = $fit->first()[0];
             if ($p->serialized) return [['error' => "{$p->name} is tracked by IMEI, so each one is added with its own number. Open Add stock for it."], null];
             $have = (int) DB::table('ra_stocks')->where('ra_shop_id', $shop)->where('ra_branch_id', $into->id)->where('ra_product_id', $p->id)->value('quantity');
             $items[$p->id] = self::ITEM + ['model' => $p->name, 'stock' => !empty($r['more']) ? $have + (int) $n : (int) $n, 'had' => $have, 'part' => (int) $p->id, 'part_name' => $p->name];
@@ -432,16 +405,11 @@ final class RaAgentJobs
         $rows = self::repairs($shop, $m);
         $open = fn (array $with) => route('ra.fast_repair', array_filter($with + ['walk_in' => $walk ? 1 : null]), false);
         if (trim($repair) === '') return [['note' => 'The model is in the search box. Ask which repair.', 'repairs_it_has' => array_column(array_slice($rows, 0, 15), 'repair')], $open(['q' => $m['model']])];
-        $same = fn (string $x) => array_values(array_filter($rows, fn ($r) => Identity::key($r['repair']) === Identity::key($x)));
-        // "screen and battery" is two repairs on one booking, unless the shop has one with just that name.
-        $ids = []; $blank = false;
-        foreach ($same($repair) ? [$repair] : array_filter(array_map('trim', preg_split('/\s*(?:,|\+|&|\band\b)\s*/i', $repair)), 'strlen') as $one) {
-            $kind = Words::kinds(Words::norm($one), true);
-            $fit = $same($one) ?: array_values(array_filter($rows, fn ($r) => $kind ? Words::kinds(Words::norm($r['repair']), true) === $kind : str_contains(Words::norm($r['repair']), Words::norm($one))));
-            if (count($fit) > 1) return [['choose' => "It has more than one $one. Ask which one, then call book_repair again with that exact name.", 'repairs' => array_map(fn ($r) => ['repair' => $r['repair'], 'price' => $r['pence'] ? RaPricePage::pounds($r['pence']) : 'No price yet'], $fit)], null];
-            if (!$fit) return [['no_price_yet' => "{$m['model']} has no $one in the list yet.", 'do_next' => $may ? 'Ask what to charge, then call price_job with for_booking, and after their yes call book_repair again.' : 'Say the owner or a manager can add it.', 'repairs_it_has' => array_column(array_slice($rows, 0, 15), 'repair')], null];
-            $ids[] = $fit[0]['id']; $blank = $blank || !$fit[0]['pence'];
-        }
-        return [['note' => $blank ? 'It is on the booking, but a repair has no price yet. Ask what to charge.' : ($walk ? 'It is on the booking and walk-in is chosen already: do not press "Walk-in customer". Read it back and ask if you should book it in.' : 'It is on the booking. Ask for the customer\'s name and phone, or walk-in, unless they said so already. Then read it back and book it.')], $open(['add' => implode(',', array_unique($ids))])];
+        $kind = Words::kinds(Words::norm($repair), true);
+        $exact = array_values(array_filter($rows, fn ($r) => Identity::key($r['repair']) === Identity::key($repair)));
+        $fit = $exact ?: array_values(array_filter($rows, fn ($r) => $kind ? Words::kinds(Words::norm($r['repair']), true) === $kind : str_contains(Words::norm($r['repair']), Words::norm($repair))));
+        if (count($fit) === 1) return [['note' => $fit[0]['pence'] ? 'The repair is on the booking. Ask for the customer\'s name and phone, or walk-in, then read it back and book it.' : 'The repair is on the booking but has no price yet. Ask what to charge.'], $open(['add' => $fit[0]['id']])];
+        if ($fit) return [['choose' => 'It has more than one like that. Ask which one, then call book_repair again with that exact name.', 'repairs' => array_map(fn ($r) => ['repair' => $r['repair'], 'price' => $r['pence'] ? RaPricePage::pounds($r['pence']) : 'No price yet'], $fit)], null];
+        return [['no_price_yet' => "{$m['model']} has no $repair in the list yet.", 'do_next' => $may ? 'Ask what to charge, then call price_job with for_booking, and after their yes call book_repair again.' : 'Say the owner or a manager can add it.', 'repairs_it_has' => array_column(array_slice($rows, 0, 15), 'repair')], null];
     }
 }

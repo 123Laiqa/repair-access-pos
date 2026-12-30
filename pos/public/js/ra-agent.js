@@ -184,26 +184,12 @@ async function send(text, file, branch) {
 if (B.typed) document.body.classList.add('rc-typed');
 /* A typed job: the page beside the chat does each step, and the POS is told what it showed. */
 async function carry(j) {
-  // Loading Book Repair again would drop the customer already picked. And a customer typed straight into the boxes would be
-  // refused when the shop has them already, so a name goes through the customer search first.
-  const run_ = async (h, c) => {
-    const p = c.a && c.a.fields, who_ = f => /^(full |customer )?name\b/i.test(f.field) ? 'name' : /^(customer )?(tele)?phone\b/i.test(f.field) ? 'phone' : '';
-    if ((c.n === 'open_page' && c.a.page === 'Book Repair') || c.n === 'show_address' || (c.n === 'fill' && Array.isArray(p) && p.some(f => who_(f) === 'name'))) {
-      const l = await h.run('look'), at = u => new URL(u, location.origin), here = at(h.address() || '/'), on = here.pathname === '/pos/repairs/fast/new' && l.on_the_booking;
-      if (on && (c.n === 'open_page' || (c.n === 'show_address' && at(c.a.url).pathname === here.pathname && at(c.a.url).searchParams.get('add') === here.searchParams.get('add')))) return {note: 'It is open already with all this on it. Carry on from here.', ...l};
-      if (on && c.n === 'fill') {
-        const w = {}; p.forEach(f => { if (who_(f)) w[who_(f)] = f.value; }); const r = await h.run('booking_customer', w), rest = p.filter(f => !who_(f));
-        return r.error || r.choose || !rest.length ? r : {customer: r.customer, ...await h.run('fill', {...c.a, fields: rest})};
-      }
-    }
-    return h.run(c.n, c.a);
-  };
   if (!j.do) { turn = null; return; } halt = false; turn = j.do.turn; if (!j.do.calls.length) return;
   who = 'Repair Agent'; const wait = line('agent', el('p', '…')); wait.classList.add('rc-wait');
   try {
     while (j.do && j.do.calls.length) {
       if (!work) work = panel(); work.hands = work.hands || work.attach(j.do.set, j.do.pages); const h = work.hands, results = []; h.start(tapped); log.append(wait); bottom();
-      for (const c of j.do.calls) results.push(halt ? {error: 'Stopped.'} : await run_(h, c));
+      for (const c of j.do.calls) results.push(halt ? {error: 'Stopped.'} : await h.run(c.n, c.a));
       j = await api('/messages/step', {turn, results, after: last, stop: halt}); if (!j.do || !j.do.calls.length) rest(); wait.remove(); took(j); turn = j.do ? j.do.turn : null;
     }
   } finally { wait.remove(); rest(); who = 'Eva'; }
