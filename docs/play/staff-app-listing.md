@@ -80,3 +80,6 @@ NFC or phone state (`mobile/staff/plugins/not-asked-for.js`), and the emulated p
 
 Bringing her back needs a new build with the microphone, the Data safety form saying that voice is sent to Google while someone talks to her,
 the privacy page's phone-app part, and a listing that says the app has an AI assistant. Switch `RA_MOBILE_APP_EVA` on only after that build is out.
+
+**Privacy policy link (Play's User Data policy):** on the sign-in screen and under "My account and phones" (Account for till staff and technicians). It opens
+`/privacy` in the phone's browser. The barcode camera uses Google's ML Kit library, which sends Google its own diagnostics: count it in the Data safety form.

@@ -11,6 +11,8 @@ echo 'card reader payments ever: '.$n('ra_terminal_payments')."\n";
 foreach (['ra_repair_payment_methods', 'ra_payment_methods', 'ra_website_payment_methods', 'ra_shop_payment_methods'] as $t) if (Schema::hasTable($t)) echo "$t columns: ".implode(',', Schema::getColumnListing($t))."\n";
 echo 'server log channel: '.config('logging.default').' | Slack log address set: '.$yes(config('logging.channels.slack.url'))."\n";
 echo 'video maker shops: '.config('ra_videos.shops').' | designs: '.$yes(config('ra_marketing.design.enabled')).' | paid AI: '.$yes(config('ra_agent_pro.paid_ai'))."\n";
+echo 'marketing designs open: '.$yes(App\Services\RaMarketing::designOn()).' | social posts open: '.$yes(App\Services\RaMarketing::socialOn()).' | marketing studio chat open: '.$yes(App\Services\RaMarketingPlans::chatOn())
+    .' | week plan and post ideas shops: '.config('ra_social_screens.shops').' | Ask about sales shops: '.config('ra_phone_trade.shops')."\n";
 foreach (App\Models\User::whereIn('ra_shop_id', [25, 24, 23, 3])->whereIn('ra_role', ['owner', 'manager'])->where('ra_status', 'active')->orderByRaw("ra_role='owner' desc")->get()->unique('ra_shop_id') as $u) {
     $p = array_column(App\Services\RaAppWeb::pages($u), 'path');
     echo "shop $u->ra_shop_id app list has: ".implode(' ', array_values(array_filter($p, fn ($x) => preg_match('~video|design|/marketing|/ask|/marketing|ai-|wallet|payment|terminal|stripe|paypal|klarna|clearpay|social|jobs~', $x))))."\n";
