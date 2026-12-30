@@ -78,7 +78,7 @@ async function raInlineElementsMount(p,type,total){
  submit.parentNode.insertBefore(panel,submit);submit.hidden=true;
  let paymentElement=null,confirming=false,observer=null;
  // Once the server has reserved stock or a time, keep the amount and tender fixed.
- const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
+ const choices=submit.parentNode.querySelectorAll?.('[data-action^="ra-collection-payment"],[data-action="ra-online"],[data-action="ra-klarna"],[data-action="ra-retail-store"],[data-action="ra-repair-deferred-payment"],[data-check="terms"]')||[];
  choices.forEach(el=>el.disabled=true);
  const back='/shop-paid.php?ref='+encodeURIComponent(p.ref)+'&session_id='+encodeURIComponent(p.sessionId);
  function retrySame(){

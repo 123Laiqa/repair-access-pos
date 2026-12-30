@@ -418,16 +418,29 @@ final class StorefrontRequests
         return ['ref'=>$record->reference,'type'=>$record->kind,'total'=>$record->total_pence,'status'=>$record->status,'email'=>$record->email_state,'method'=>json_decode($record->details,true)['method']??'store','branch'=>DB::table('ra_branches')->where('id',$record->ra_branch_id)->where('ra_shop_id',$record->ra_shop_id)->value('name')];
     }
 
+    private static function phoneLabsPaidRepair(object $record, ?array $payment): bool
+    {
+        // The scheduled worker has no request host. Use the verified payment snapshot.
+        return (int)$record->ra_shop_id===3 && $record->kind==='repair'
+            && ($payment['host']??null)==='testweb.phonelabs.co.uk'
+            && ($payment['mode']??null)==='live' && ($payment['status']??null)==='paid'
+            && !empty($payment['stripe_account']) && isset($payment['paid_pence']);
+    }
+
     public static function notifyAccepted(object $record): void
     {
         $p=RaCollectionOnlinePay::snapshot($record);
         if ($p && ($p['status']??null)!=='paid') return;
         self::email($record);
+        $settlement=self::phoneLabsPaidRepair($record,$p) ? [
+            'Paid online'=>'£'.number_format($p['paid_pence']/100,2),
+            'Remaining balance'=>'£'.number_format(($record->total_pence-$p['paid_pence'])/100,2),
+        ] : [];
         try {
             app(\App\Services\RaBookingCopies::class)->send((int)$record->ra_shop_id,(int)$record->ra_branch_id,'storefront',(int)$record->id,
                 (string)$record->reference,(string)$record->kind,$record->customer_email,
                 ['Customer'=>(string)$record->customer_name,'Phone'=>(string)$record->customer_phone,'Email'=>(string)$record->customer_email,
-                 'Total'=>'£'.number_format(((int)$record->total_pence)/100,2)],
+                 'Total'=>'£'.number_format(((int)$record->total_pence)/100,2)]+$settlement,
                 !empty(json_decode($record->details,true)['single_booking_copy']));
         } catch (\Throwable $e) { report($e); }
     }
@@ -539,6 +552,7 @@ final class StorefrontRequests
             if ((int) $r->ra_shop_id === StorefrontTenant::shop()) {
                 try { $shopName = StorefrontTenant::publicProfile()['name'] ?: $shopName; } catch (\Throwable) {}
             }
+            $paidRepairRequest=self::phoneLabsPaidRepair($r,$cp);
             $headlineKind = $kind;
             $kind = $r->kind;
             $delivery=($details['method']??'store')==='delivery';
@@ -594,7 +608,7 @@ final class StorefrontRequests
             Mail::send(
                 ['html' => 'emails.storefront-confirmation', 'raw' => implode("\n", $text)],
                 compact('shopName', 'headline', 'reference', 'items', 'summary', 'next', 'address', 'phone', 'statusPage', 'shopMessage',
-                    'kind', 'delivery', 'firstName', 'branchName', 'title', 'visitText'),
+                    'kind', 'delivery', 'firstName', 'branchName', 'title', 'visitText', 'paidRepairRequest'),
                 fn($message) => $message->to($r->customer_email)->subject($subject)
             );
         } catch(\Throwable $e) {
