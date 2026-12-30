@@ -202,6 +202,7 @@ final class RaAgentChat
         $how = (bool) preg_match('/ (how|where|why|what|can i|price|cost) /', $low);
         // The report button below the chat. App stores ask for one wherever people talk to an AI.
         if (str_starts_with(trim($body), self::REPORT)) return ['Thank you. Our support team can see your report in this chat and will answer here.', null];
+        if ($say = \App\Services\AgentPro\EvaCost::reply($u, $low)) return [$say, null];
         if (preg_match('/ (classic|normal|old) view /', $low) && !$how) { self::setView($u, 'classic'); return ['Opening Classic view. You can come back with the switch at the top of any page.', null, route('ra.pos', [], false)]; }
         if (preg_match('/ ai view /', $low) && !$how) { self::setView($u, 'ai'); return ['You are in AI view. I will open here next time you sign in.', null, route('ra.agent', [], false)]; }
         if (preg_match('/ (all|every|show me|list|find any) (the |my |your |of the )*(pages?|buttons|menu) /', $low)) return ['Tap a page to open it.', self::pages($u)];

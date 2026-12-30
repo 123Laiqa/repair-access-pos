@@ -4,6 +4,7 @@ namespace App\Services\AgentChat;
 
 use App\Models\User;
 use App\Services\AgentPro\{AgentProSettings, EvaHands, EvaVoice};
+use App\Services\AgentPro\EvaCost;
 use App\Services\{RaPlatformAccounts, RaPosGuide, RaSupportAnswers};
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\{Cache, Crypt, DB, Http};
@@ -182,7 +183,7 @@ final class RaAgentTyped
     /** @return array{0: ?string, 1: ?array} */
     private static function run(User $u, object $t, array $s): array
     {
-        $body = self::setup($u);
+        $body = EvaCost::add(self::setup($u), $u, true);
         while ($s['steps']++ < (int) config('ra_agent_typed.steps')) {
             [$status, $j] = self::google($u, $body + ['contents' => self::clean($s['contents'])]);
             if ($j === null && $s['steps'] === 1 && empty($s['ran']) && !isset(end($s['contents'])['parts'][0]['functionResponse'])) RaAgentTrial::back((int) $u->ra_shop_id);
