@@ -2550,3 +2550,4 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - App: microphone back for Android, version 1.2.0. Still no Bluetooth, location, NFC or phone state. The privacy page's phone-app part follows the switch.
 - Tests: `RaAppWebTest` (same sign-in from both versions, a shop not named, iPhone, look only, cashier; the privacy page). The emulated phone check calls her, answers the microphone question and looks for the report button.
 - Undo: `RA_MOBILE_ANDROID_EVA_SHOPS=0` takes her out of every Android phone at once. No migration.
+- Released in PR 502 (live ccb80e9), 3,701 tests, no failures, 1 skipped. `RA_MOBILE_ANDROID_EVA_SHOPS=all` on. Live, read only (`phoneevanew`): she is there for the new version in eight shops, SPT's look only, billing pages refused.
