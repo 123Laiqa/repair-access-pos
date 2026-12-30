@@ -88,9 +88,26 @@ final class RaQuickModels
                 ->where('is_active',true)->whereNull('deleted_at')->exists();
     }
 
+    /** The look only, on any shop's own signed testweb. Payment and checkout rules keep using eligible(). */
+    private static function lookEligible(int $shop): bool
+    {
+        if (self::catalogueEligible($shop)) return true;
+        $host = (string) StorefrontTenant::domain();
+        $site = RaStaffPortalOrigin::site();
+        return config('ra_quick_models.all_testwebs') && RaCollectionRollout::isTestweb($host)
+            && $site && StorefrontTenant::bound() && StorefrontTenant::shop() === $shop
+            && $site->host === $host && (int)$site->ra_shop_id === $shop
+            && $site->status === 'active' && $site->storefront_enabled
+            && request()->isSecure() && request()->getHost() === $host
+            && request()->attributes->get(RaDedicatedStorefront::ORIGIN) === true
+            && request()->attributes->get(RaDedicatedStorefront::CUSTOMER) === true
+            && !DB::table('ra_storefront_domains')->where('domain',$host)->where('ra_shop_id','<>',$shop)->exists();
+    }
+
     public static function page(string $html, int $shop, string $nonce): string
     {
-        if ((!config('ra_quick_models.phonelabs') && !config('ra_quick_models.targets'))
+        if ((!config('ra_quick_models.phonelabs') && !config('ra_quick_models.targets')
+            && !config('ra_quick_models.all_testwebs'))
             || !str_contains($html, 'function sourceProducts()')
             || !str_contains($html, 'class="maintabs"')) return $html;
 
@@ -98,13 +115,13 @@ final class RaQuickModels
         if ($at === false) return $html;
         $dir = resource_path('views/ra/website/quick-models/');
         try {
-            if (!self::catalogueEligible($shop)) return $html;
+            if (!self::lookEligible($shop)) return $html;
             $candidate = RaTestwebCatalogueUx::render(RaTestwebBasketUx::render(self::contact($html)));
             $at = strripos($candidate, '</body>');
             $css = file_get_contents($dir.'picker.css');
             $js = file_get_contents($dir.'picker.js');
             $icons = json_decode(file_get_contents($dir.'marks.json'), true, 16, JSON_THROW_ON_ERROR);
-            $marks = array_intersect_key($icons, array_flip(self::methods($shop)));
+            $marks = array_intersect_key($icons, array_flip(self::catalogueEligible($shop) ? self::methods($shop) : []));
             $js = str_replace('__RA_MARKS__', json_encode($marks, JSON_HEX_TAG | JSON_THROW_ON_ERROR), $js);
             $tag = '<style nonce="'.$nonce.'">'.$css.'</style><script nonce="'.$nonce.'">'.$js.'</script>';
             return substr_replace($candidate, $tag, $at, 0);

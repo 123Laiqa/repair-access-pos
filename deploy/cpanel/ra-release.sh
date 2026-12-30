@@ -415,7 +415,7 @@ switches)
       N=${LINE%%=*}
       V=${LINE#*=}
       case "$N" in
-        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME)
+        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME|RA_QUICK_MODELS_ALL)
           [[ "$V" == true || "$V" == false || "$V" == off ]] || quick_reject ;;
         RA_QUICK_MODELS_TARGETS)
           if [[ -n "$V" && "$V" != off ]]; then
