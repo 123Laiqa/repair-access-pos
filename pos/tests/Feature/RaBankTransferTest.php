@@ -300,4 +300,96 @@ class RaBankTransferTest extends TestCase
         $this->answer($this->buy('plan', $this->plan('agent-lite')));
         $this->assertNull(\App\Services\AgentChat\RaAgentTrial::of($this->shop));
     }
+
+    // ---- the screenshot in the chat with Eva, and the CRM (owner, on the same call) ----
+
+    private function chatOn(): void
+    {
+        config(['ra_agent_chat.shops' => 'all', 'ra_support_chat.enabled' => true, 'services.crm.installation' => 'sample-pos', 'services.crm.secret' => 'sample-crm-secret', 'ra_bank_transfer.crm' => true]);
+        \Illuminate\Support\Facades\Storage::fake('local');
+    }
+
+    private function proof(object $p, ?User $u = null, ?string $token = null, $file = null)
+    {
+        return $this->actingAs($u ?? $this->owner)->post('/pos/agent/payment', ['file' => $file ?? \Illuminate\Http\UploadedFile::fake()->image('shot.png', 900, 2400), 'payment' => $p->id, 'token' => $token ?? (string) Str::uuid()], ['Accept' => 'application/json']);
+    }
+
+    private function crm(string $method, string $path = '', array $body = [], string $secret = 'sample-crm-secret')
+    {
+        $path = '/api/v1/bank-payments'.$path; $json = $method === 'GET' ? '' : json_encode($body); $ts = (string) time();
+        return $this->call($method, $path, [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_RA_INSTALLATION' => 'sample-pos', 'HTTP_X_RA_TIMESTAMP' => $ts,
+            'HTTP_X_RA_SIGNATURE' => hash_hmac('sha256', "$ts\n$method\n$path\n".hash('sha256', $json), $secret)], $json);
+    }
+
+    public function test_the_owner_sends_eva_a_screenshot_and_it_starts_nothing(): void
+    {
+        $this->ready(); $this->chatOn(); $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $p = $this->buy('topup', $this->pack()); $token = (string) Str::uuid();
+        $this->get("/pos/billing/bank/{$p->id}")->assertOk()->assertSee('Send Eva a screenshot');
+        $this->get('/pos/agent')->assertOk()->assertSee('"pays":[{"id":'.$p->id.',"reference":"'.$p->reference.'"', false);
+        $j = $this->proof($p, null, $token)->assertOk();
+        $said = collect($j->json('messages'));
+        $this->assertSame('Screenshot of my payment '.$p->reference, $said->firstWhere('from', 'me')['text']);
+        $this->assertStringContainsString($p->reference, $said->last()['text']); $this->assertStringContainsString('£12.34', $said->last()['text']);
+        $this->proof($p, null, $token)->assertOk(); // the same one sent twice is kept once
+        $this->assertSame(1, DB::table('ra_bank_transfer_pictures')->count());
+        $this->assertSame('waiting', $this->stateOf($p)); $this->assertSame(0, EvaTopups::left($this->shop));
+        $files = $disk->allFiles('ra_bank_pictures'); $this->assertCount(1, $files);
+        $this->assertFalse(@getimagesizefromstring($disk->get($files[0]))); // encrypted
+        $this->get("/pos/billing/bank/{$p->id}")->assertSee('You sent a screenshot on');
+        // Super Admin sees it too, nobody from a shop does.
+        $pic = DB::table('ra_bank_transfer_pictures')->value('id'); $url = "/admin/billing/bank/{$p->id}/picture/$pic";
+        $this->actingAs($this->admin)->get('/admin/billing/bank')->assertOk()->assertSee('Open screenshot')->assertSee('Screenshot sent: Person owner');
+        $r = $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/jpeg'); $this->assertSame(IMAGETYPE_JPEG, getimagesizefromstring($r->getContent())[2]);
+        $this->get('/admin/billing/bank/'.($p->id + 1)."/picture/$pic")->assertNotFound();
+        foreach ([$this->owner, $this->other, $this->manager] as $u) $this->actingAs($u)->get($url)->assertForbidden();
+    }
+
+    public function test_only_the_owner_of_a_waiting_payment_can_send_one(): void
+    {
+        $this->ready(); $this->chatOn();
+        $p = $this->buy('topup', $this->pack());
+        $this->proof($p, $this->other)->assertNotFound();
+        $this->proof($p, $this->manager)->assertForbidden();
+        $this->proof($p, null, null, \Illuminate\Http\UploadedFile::fake()->create('a.pdf', 20, 'application/pdf'))->assertStatus(422)->assertJsonValidationErrors('file');
+        $this->assertSame(0, DB::table('ra_support_chat_messages')->count());
+        config(['ra_bank_transfer.shops' => '0']); $this->proof($p)->assertNotFound(); config(['ra_bank_transfer.shops' => 'all']);
+        $this->answer($p, 'not_received'); $this->proof($p)->assertOk();
+        $this->assertSame('waiting', $this->stateOf($p)); // looked at again
+        foreach (range(1, 5) as $i) { $this->travel(2)->minutes(); $r = $this->proof($p)->assertOk(); }
+        $this->assertSame(5, DB::table('ra_bank_transfer_pictures')->count()); $this->assertStringContainsString('already have 5', collect($r->json('messages'))->last()['text']);
+        $this->answer($p); $this->proof($p)->assertNotFound();
+        $this->actingAs($this->owner)->get('/pos/agent')->assertSee('"pays":[]', false);
+    }
+
+    public function test_the_crm_sees_the_payment_and_its_answer_starts_the_top_up(): void
+    {
+        $this->assertFalse((require base_path('config/ra_bank_transfer.php'))['crm']);
+        $this->ready(); $this->chatOn();
+        $p = $this->buy('topup', $this->pack()); $this->proof($p)->assertOk(); $pic = DB::table('ra_bank_transfer_pictures')->value('id');
+        $this->getJson('/api/v1/bank-payments')->assertUnauthorized();
+        $this->actingAs($this->admin)->postJson("/api/v1/bank-payments/{$p->id}", ['answer' => 'received', 'by' => 'Me'])->assertUnauthorized();
+        $this->crm('GET', '', [], 'wrong')->assertUnauthorized();
+        config(['ra_bank_transfer.crm' => false]); $this->crm('GET')->assertNotFound(); $this->crm('POST', "/{$p->id}", ['answer' => 'received', 'by' => 'Amy'])->assertNotFound();
+        config(['ra_bank_transfer.crm' => true]);
+        $r = $this->crm('GET')->assertOk()->assertJsonPath('waiting.0.reference', $p->reference)->assertJsonPath('waiting.0.amount', '£12.34')->assertJsonPath('waiting.0.shop', 'Sample one')->assertJsonPath('waiting.0.pictures', [$pic]);
+        foreach (['01234567', '00-11-22', 'Sample Company'] as $secret) $this->assertStringNotContainsString($secret, $r->getContent());
+        $this->crm('GET', "/{$p->id}/picture/$pic")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->crm('POST', "/{$p->id}", ['answer' => 'received'])->assertStatus(422);
+        $this->assertSame('waiting', $this->stateOf($p));
+        foreach ([1, 2] as $i) $this->crm('POST', "/{$p->id}", ['answer' => 'received', 'by' => 'Amy'])->assertOk()->assertJsonPath('waiting', [])->assertJsonPath('answered.0.status', 'received');
+        $this->assertSame(3600, EvaTopups::left($this->shop)); // once
+        $this->actingAs($this->admin)->get('/admin/billing/bank?show=done')->assertSee('Received: Amy (CRM)');
+        $this->assertStringContainsString('Amy', DB::table('ra_audit_logs')->where('action', 'bank_transfer.received')->value('details'));
+    }
+
+    public function test_a_plan_can_be_started_from_the_crm(): void
+    {
+        $this->ready(); $this->chatOn();
+        $p = $this->buy('plan', $this->plan('agent-lite'));
+        $this->crm('POST', "/{$p->id}", ['answer' => 'not_received', 'by' => 'Amy'])->assertOk();
+        $this->assertNull(DB::table('ra_agent_pro_shops')->where('ra_shop_id', $this->shop)->value('tier'));
+        $this->crm('POST', "/{$p->id}", ['answer' => 'received', 'by' => 'Amy'])->assertOk();
+        $this->assertSame('lite', DB::table('ra_agent_pro_shops')->where('ra_shop_id', $this->shop)->value('tier'));
+    }
 }

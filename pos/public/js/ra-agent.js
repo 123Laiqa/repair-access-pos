@@ -10,7 +10,7 @@ const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/s
 // el('button.rc-main', 'Text' or [children], {onclick, href…}): text is always text, never HTML
 const el = (tag, inside, set) => { const [t, ...c] = tag.split('.'), e = document.createElement(t); if (c.length) e.className = c.join(' '); if (t === 'button') e.type = 'button'; inside != null && e.append(...(Array.isArray(inside) ? inside.filter(x => x != null) : [inside])); return Object.assign(e, set || {}); };
 const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
-let chat = null, last = 0, left = B.left, use = B.use, pick = null, photo = null, busy = false, resend = null, spoken = null, seen = new Map();
+let chat = null, last = 0, left = B.left, use = B.use, pick = null, photo = null, pays = B.pays || [], busy = false, resend = null, spoken = null, seen = new Map();
 let work = null, turn = null, halt = false, who = 'Eva', card_ = false; // a typed job: its number, whether Stop was pressed, who is at work, and whether a card waits for a tap
 const photos = new Map(); // message id => the picture chosen for its banner; it stays in this browser
 
@@ -171,6 +171,7 @@ function trial(t) {
 trial(B.trial); if ($('.rc-up')) $('.rc-up').onclick = () => send('Upgrade');
 async function send(text, file, branch) {
   text = (text || '').trim(); if (busy || (!text && !file && !photo)) return;
+  if (photo && pays.length && !/banner/i.test(text)) return fail('Press the payment this screenshot is for, or type: Make a banner.');
   if (photo && !text) text = 'Make a banner';
   if (photo && !/banner/i.test(text)) return fail('Pictures can only go on a banner for now. For example: Make a banner. 20% off screen repairs.');
   busy = true; fail(''); sendBtn.disabled = true; const token = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 12));
@@ -233,6 +234,18 @@ async function tapped(text) {
   for (let i = 0; busy && i < 200; i++) await new Promise(r => setTimeout(r, 150)); if (!turn || busy) return;
   busy = true; size(); try { const j = await api('/messages/step', {turn, told: text, after: last}); took(j); turn = null; await carry(j); } catch (e) { if (e.status !== 409) fail(e.say); } busy = false; size();
 }
+/* A screenshot of a bank payment to us: made small enough here, then passed on by Eva. */
+async function proof(pay) {
+  if (busy || !photo) return; busy = true; fail(''); size();
+  const token = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 12)), wait = line('agent', el('p', 'Sending your screenshot…')); wait.classList.add('rc-wait'); log.append(wait); state(); bottom();
+  try {
+    const c = el('canvas'), k = Math.min(1, 1800 / Math.max(photo.width, photo.height)); c.width = Math.max(1, Math.round(photo.width * k)); c.height = Math.max(1, Math.round(photo.height * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(photo, 0, 0, c.width, c.height);
+    const f = new FormData(); f.append('file', await new Promise(r => c.toBlob(r, 'image/jpeg', .85)), 'payment.jpg'); f.append('payment', pay.id); f.append('token', token); chat && f.append('chat', chat); f.append('after', last);
+    const j = await api('/payment', f); wait.remove(); photo = null; attach(null); took(j);
+  } catch (e) { wait.remove(); state(); fail(e.say || 'Your screenshot could not be sent. Try again.'); }
+  busy = false; size();
+}
 /* A file waiting in the message box */
 async function attach(f) {
   const chip = $('.rc-chosen'); chip.replaceChildren(); pick = null; fileIn.value = '';
@@ -242,7 +255,7 @@ async function attach(f) {
   else if (f.size > 2097152) return fail('That file is over 2 MB. Split it into smaller files.');
   else pick = f;
   fail(''); const off = el('button', '×', {onclick() { photo = null; attach(null); }}); off.setAttribute('aria-label', 'Take off ' + f.name);
-  chip.append(el('span.rc-xl' + (pick ? '' : '.pic'), [icon(pick ? 'sheet' : 'image')]), el('span', [el('b', f.name), el('small', pick ? kind(f.name) : 'Picture for a banner')]), off); chip.hidden = false; size(); box.focus();
+  chip.append(el('span.rc-xl' + (pick ? '' : '.pic'), [icon(pick ? 'sheet' : 'image')]), el('span', [el('b', f.name), el('small', pick ? kind(f.name) : pays.length ? 'What is this picture?' : 'Picture for a banner')]), off, ...(pick ? [] : pays.map(p => el('button.rc-soft.rc-pay', `Payment ${p.reference}, ${p.amount}`, {onclick: () => proof(p)})))); chip.hidden = false; size(); box.focus();
 }
 function size() { box.style.height = 'auto'; box.style.height = Math.min(160, box.scrollHeight) + 'px'; sendBtn.disabled = busy || !(box.value.trim() || pick || photo); }
 

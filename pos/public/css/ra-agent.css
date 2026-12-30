@@ -95,3 +95,4 @@ body.ap.rc-fold .rc-work{flex:none;margin-bottom:6px}body.ap.rc-fold .rc-work if
 .rc-chats.rc-web{min-height:0;max-height:200px;flex:none}.rc-visitors{display:block;margin:10px 14px 0;padding:12px 14px;border-radius:10px;background:#fff3d6;color:#4a3200;font-weight:600;text-decoration:none}
 
 .rc .rc-trial{margin:0 0 6px!important;color:#dbe5ef!important}.rc .rc-up{background:none!important;border:0;padding:8px 4px 8px 0;font:inherit;font-weight:600;color:var(--y)!important;text-decoration:underline!important;cursor:pointer}
+.rc-chosen{flex-wrap:wrap}.rc .rc-chosen .rc-pay{width:auto;height:auto;min-height:40px;padding:8px 14px;font-weight:600}.rc-chosen[hidden]{display:none}

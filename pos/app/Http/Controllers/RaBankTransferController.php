@@ -54,7 +54,7 @@ final class RaBankTransferController extends Controller
         $u = $this->owner($r);
         $p = Bank::ready() ? DB::table('ra_bank_transfer_payments')->where('ra_shop_id', $u->ra_shop_id)->where('id', $id)->first() : null;
         abort_unless($p, 404);
-        return response()->view('ra.bank_transfer.pay', ['p' => $p, 'bank' => in_array($p->status, ['waiting', 'not_received'], true) ? Bank::details() : null], 200, self::PRIVATE);
+        return response()->view('ra.bank_transfer.pay', ['p' => $p, 'proof' => DB::table('ra_bank_transfer_events')->where('payment_id', $p->id)->where('action', 'picture')->max('created_at'), 'bank' => in_array($p->status, ['waiting', 'not_received'], true) ? Bank::details() : null], 200, self::PRIVATE);
     }
 
     public function cancel(Request $r, int $id)
@@ -78,6 +78,54 @@ final class RaBankTransferController extends Controller
         $u = $this->staff($r);
         $d = $r->validate(['answer' => 'required|in:received,not_received']);
         return back()->with('message', Bank::decide($id, (int) $u->id, $d['answer'] === 'received'));
+    }
+
+    public function picture(Request $r, int $id, int $picture)
+    {
+        $u = $this->staff($r);
+        $jpeg = Bank::picture($id, $picture);
+        DB::table('ra_audit_logs')->insert(['actor_id' => $u->id, 'ra_shop_id' => DB::table('ra_bank_transfer_payments')->where('id', $id)->value('ra_shop_id'), 'action' => 'bank_transfer.picture_opened', 'details' => json_encode(['payment' => $id]), 'created_at' => now(), 'updated_at' => now()]);
+        return $this->jpeg($jpeg);
+    }
+
+    private function jpeg(string $bytes)
+    {
+        return response($bytes, 200, self::PRIVATE + ['Content-Type' => 'image/jpeg', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    // ---- the CRM's Bank payments page: signed calls from its server, which checks who is signed in there ----
+
+    private function crm(Request $r): void
+    {
+        RaSupportAccessController::verifySignature($r);
+        abort_unless(config('ra_bank_transfer.crm') && Bank::ready(), 404);
+    }
+
+    private function crmList(string $said = '')
+    {
+        $row = fn ($p) => ['id' => (int) $p->id, 'shop' => $p->shop ?? 'Shop removed', 'shop_id' => (int) $p->ra_shop_id, 'name' => $p->name, 'amount' => Bank::money((int) $p->amount_pence), 'reference' => $p->reference,
+            'status' => $p->status, 'late' => Bank::late($p), 'made' => \Carbon\Carbon::parse($p->created_at)->toIso8601ZuluString(), 'pictures' => $p->pictures->pluck('id')->map(fn ($i) => (int) $i)->all(),
+            'log' => $p->log->where('action', '!=', 'made')->map(fn ($e) => ['what' => Bank::STAFF_SAYS[$e->action] ?? $e->action, 'who' => $e->who ?? 'the system', 'at' => \Carbon\Carbon::parse($e->created_at)->toIso8601ZuluString()])->values()->all()];
+        return response()->json(['waiting' => Bank::forStaff(true)->map($row)->all(), 'answered' => Bank::forStaff(false)->take(50)->map($row)->values()->all(), 'said' => $said], 200, self::PRIVATE);
+    }
+
+    public function crmIndex(Request $r)
+    {
+        $this->crm($r);
+        return $this->crmList();
+    }
+
+    public function crmPicture(Request $r, int $id, int $picture)
+    {
+        $this->crm($r);
+        return $this->jpeg(Bank::picture($id, $picture));
+    }
+
+    public function crmDecide(Request $r, int $id)
+    {
+        $this->crm($r);
+        $d = $r->validate(['answer' => 'required|in:received,not_received', 'by' => 'required|string|max:120']);
+        return $this->crmList(Bank::decide($id, null, $d['answer'] === 'received', $d['by']));
     }
 
     public function setup(Request $r)
