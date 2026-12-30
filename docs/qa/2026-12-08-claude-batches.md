@@ -2366,26 +2366,21 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Not in the phone app: there the page stays as it was. Other shops are unchanged.
 - Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.
 
-## 30 Dec 2026: test websites, shared fixes (on the branch, NOT released)
+## 30 Dec 2026: test websites, repair methods and collection (on the branch, NOT released)
 
-Branch `claude/hopeful-bohr-8vqpfo`. No migration. Built on top of what #489, #491 and #493 already released; #496 and #494 are not included.
+Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 
-1. **Payment hold, shops 26 and 27** (`RaPaymentAccountHold`). Their saved Stripe account was reported as another business's, so no new live
-   payment can be created on the main site, test site, till or a payment link until the saved keys are confirmed as that shop's own, different from
-   Phone Labs' account and not saved under another shop. Refunds, payment checks, Pay at Store and saving new keys still work.
-2. **Klarna 404** (`RaInlineRepairCheckout::renewKlarna`). A retry used to reopen the same Klarna page, which may already be used up. It now ends the
-   unpaid page at Stripe, reads it back as ended, then opens a new one: at most three times, same booking and amount, 45 minutes each. If the page
-   was paid in the meantime the payment is kept and no second page is made. The cause is inferred from the code; not reproduced at Klarna.
-3. **Adding a test website without a release** (`RA_TESTWEB_EXTRA_SITES=testweb.<domain>=<shop>:<branch>,...`). Turns on the menus, Full name, collection
-   journey, postcode lookup, time windows, receipt page and the owner's payment confirmation for that site. The saved site row must be active, approved
-   and have the same shop and default branch. One typo closes the whole list. Sent alone through the `switches` action. Enables no service, charge
-   or payment. Needs `RA_POSTCODE_LOCAL_SHOPS` at the full batch. Don't take a site off the list while it has a payment waiting.
-4. **Receipt retry for every enrolled shop**, not only 3 and 27. For the others only payments made from 31 Dec 2026, so no old test email is sent again.
-
-- Tests: `RaPaymentAccountHoldTest`, `RaTestwebExtraSitesTest`, new cases in `RaNormalRepairPaymentTest` and `RaPaidReceiptRecoveryTest`,
-  `tests/browser/testweb-extra-site.cjs`, `qa/quick-model-switches.sh`. Each fix was switched off once to see its test fail. All synthetic: no live
-  payment, booking or email.
+- Checked and already in place from #489 to #493, so not rebuilt: four repair methods switched in the POS, contact option when charges, coverage or
+  payment are missing, collection popup with exact charge and distance, address list, manual address only after "My address is not listed",
+  named buildings, editable time windows, exact cut-offs at 3, 5, 7 and 10 miles.
+- **Adding a test website without a release**: `RA_TESTWEB_EXTRA_SITES=testweb.<domain>=<shop>:<branch>,...`, sent alone through the `switches` action. Gives
+  the site the same repair methods, collection journey, postcode lookup, time windows and owner payment confirmation. The saved site must be
+  active and approved with the same shop and default branch. One typo closes the whole list. It switches on no service, charge or payment. Needs
+  `RA_POSTCODE_LOCAL_SHOPS` at the full batch. Don't take a site off the list while it has a payment waiting.
+- **Payment hold, shops 26 and 27** (`RaPaymentAccountHold`): their saved Stripe account was reported as another business's, so no new live payment on
+  the main site, test site, till or a payment link until the saved keys are confirmed as that shop's own. Refunds, payment checks, Pay at Store
+  and saving new keys still work. This touches one line each in `RaStripePaymentService` and `RaPaymentMethods`.
 - `qa/quick-model-switches.sh` was already failing on `main` (it expected 11 sites, there are 14); corrected.
-- Several older scripts in `tests/browser` read the page before it has redrawn with the current Chromium and fail on `main` too; they pass with a
-  250 ms wait after each address change.
-- Rollback: revert the commit, and set `RA_TESTWEB_EXTRA_SITES=off`. Reverting also lifts the payment hold.
+- For the checkout chat: commit `1c19824` also held a Klarna retry that ends the used page at Stripe and opens a new one, with tests. Taken out here
+  because that chat owns those files.
+- Rollback: revert the merge and set `RA_TESTWEB_EXTRA_SITES=off`. Reverting also lifts the payment hold.

@@ -135,7 +135,7 @@ final class RaQuickModels
 
     public static function page(string $html, int $shop, string $nonce): string
     {
-        if ((!config('ra_quick_models.phonelabs') && !config('ra_quick_models.targets') && !self::extraSites())
+        if ((!config('ra_quick_models.phonelabs') && !config('ra_quick_models.targets'))
             || !str_contains($html, 'function sourceProducts()')
             || !str_contains($html, 'class="maintabs"')) return $html;
 
@@ -151,8 +151,6 @@ final class RaQuickModels
             $icons = json_decode(file_get_contents($dir.'marks.json'), true, 16, JSON_THROW_ON_ERROR);
             $marks = array_intersect_key($icons, array_flip(self::methods($shop)));
             $js = str_replace('__RA_MARKS__', json_encode($marks, JSON_HEX_TAG | JSON_THROW_ON_ERROR), $js);
-            // The picker names the audited hosts itself. A host added by setting has just passed the same signed checks.
-            if (isset(self::extraSites()[(string) StorefrontTenant::domain()])) $js = 'window.raEnrolledTestweb=true;'.$js;
             $tag = '<style nonce="'.$nonce.'">'.$css.'</style><script nonce="'.$nonce.'">'.$js.'</script>';
             return substr_replace($candidate, $tag, $at, 0);
         } catch (\Throwable $e) {

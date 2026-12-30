@@ -71,7 +71,7 @@ final class RaTestwebExtraSitesTest extends TestCase
         $this->visit(self::HOST)->assertOk()->assertDontSee('raq-picker',false)->assertDontSee('function raCollectionPopup()',false);
         $this->assertFalse(RaCollectionWindows::settingsEnabled(190));
         config(['ra_quick_models.extra_sites'=>self::LINE]);
-        $this->visit(self::HOST)->assertOk()->assertSee('raq-picker',false)->assertSee('window.raEnrolledTestweb=true;',false)
+        $this->visit(self::HOST)->assertOk()->assertSee('raq-picker',false)
             ->assertSee('Full name',false)->assertDontSee('First name *',false)->assertSee('function raCollectionPopup()',false);
         $this->assertTrue(RaCollectionWindows::settingsEnabled(190));
         $this->assertTrue(RaQuickModels::checkoutShop(190));
@@ -80,7 +80,7 @@ final class RaTestwebExtraSitesTest extends TestCase
         foreach (['sample-shop.example','testweb.second.example'] as $host)
             $this->visit($host)->assertOk()->assertDontSee('raq-picker',false)->assertDontSee('function raCollectionPopup()',false);
         $strip=fn(string $h)=>preg_replace(['/nonce="[^"]+"/','/[a-f0-9]{32,}|[A-Za-z0-9+\/=_-]{40,}/'],'',$h);
-        $after=$this->visit('testweb.5gconnect.co.uk')->assertDontSee('raEnrolledTestweb=true',false)->getContent();
+        $after=$this->visit('testweb.5gconnect.co.uk')->getContent();
         $this->assertSame($strip($before),$strip($after));
     }
 

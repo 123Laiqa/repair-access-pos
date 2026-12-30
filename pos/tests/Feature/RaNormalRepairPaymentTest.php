@@ -28,8 +28,6 @@ class RaNormalRepairPaymentTest extends TestCase
     private array $walletDomains=[];
     private string $klarnaCapability='inactive';
     private string $failure='';
-    private array $ended=[];
-    private string $endResult='expired';
     private ?\Stripe\Checkout\Session $retrieved=null;
     private const HOST='testweb.phonelabs.co.uk';
 
@@ -91,12 +89,11 @@ class RaNormalRepairPaymentTest extends TestCase
                 if ($inline && $this->failure==='timeout') throw new \RuntimeException('Synthetic provider timeout');
                 if (($inline || ($params['allowed_payment_method_types']??[])===['klarna']) && $this->failure==='rejected') throw \Stripe\Exception\InvalidRequestException::factory(
                     'Synthetic unsupported parameter',400,null,null,['Request-Id'=>'req_fixture'],'parameter_unknown','allowed_payment_method_types');
-                $id='cs_live_fixture'.(preg_match('/-r(\d+)$/D',$opts['idempotency_key'],$again)?'R'.$again[1]:'');
                 return $this->retrieved=\Stripe\Checkout\Session::constructFrom([
-                    'id'=>$id,'object'=>'checkout.session','ui_mode'=>$inline?'elements':'hosted_page','status'=>'open',
+                    'id'=>'cs_live_fixture','object'=>'checkout.session','ui_mode'=>$inline?'elements':'hosted_page','status'=>'open',
                     'payment_method_types'=>$params['allowed_payment_method_types']??[],
                     'client_secret'=>$inline?'cs_live_fixture_secret_fixture':null,'payment_status'=>'unpaid','currency'=>'gbp','livemode'=>true,
-                    'url'=>$inline?null:'https://checkout.stripe.com/c/pay/'.$id,
+                    'url'=>$inline?null:'https://checkout.stripe.com/c/pay/cs_live_fixture',
                     'mode'=>'payment','amount_total'=>$params['line_items'][0]['price_data']['unit_amount'],
                     'client_reference_id'=>$params['client_reference_id'],'metadata'=>$params['metadata'],
                 ]);
@@ -113,15 +110,6 @@ class RaNormalRepairPaymentTest extends TestCase
             return \Stripe\Checkout\Session::constructFrom(['id'=>'cs_test_pickup'.count($this->created),'object'=>'checkout.session','status'=>'open','payment_status'=>'unpaid','url'=>'https://checkout.stripe.com/c/pay/cs_test_pickup'.count($this->created)]);
         });
         $sessions->shouldReceive('retrieve')->andReturnUsing(fn()=>$this->retrieved);
-        $sessions->shouldReceive('expire')->andReturnUsing(function(string $id){
-            $this->ended[]=$id;
-            if ($this->endResult==='paid') {
-                $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
-            }
-            if ($this->endResult!=='expired') throw \Stripe\Exception\InvalidRequestException::factory('Synthetic: cannot be ended',400);
-            $this->retrieved->status='expired';
-            return $this->retrieved;
-        });
         $client=\Mockery::mock(\Stripe\StripeClient::class);$client->checkout=(object)['sessions'=>$sessions];
         $accounts=\Mockery::mock();
         $accounts->shouldReceive('retrieve')->andReturnUsing(fn()=>(object)['id'=>$this->account,'business_profile'=>(object)['name'=>'Synthetic merchant'],'country'=>'GB','charges_enabled'=>true,'capabilities'=>(object)['card_payments'=>'active','klarna_payments'=>$this->klarnaCapability]]);
@@ -538,100 +526,6 @@ class RaNormalRepairPaymentTest extends TestCase
         $return('&session_id=cs_live_fixture')->assertOk()->assertSee('Payment received');
         $this->assertSame(900,$this->service()::snapshot($this->saved($ref))['paid_pence']);
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
-    }
-
-    /** Opens a Klarna page, then keeps the guest's session for the retries. */
-    private function klarnaOpened(): array
-    {
-        $input=$this->liveFixture()+['hosted_klarna'=>true];
-        $r=$this->signedPost($input)->assertOk()->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixture');
-        $this->withCredentials()->withCookie('__Host-repair_access_storefront',session()->getId());
-        return [$input,$r->json('ref')];
-    }
-
-    public function test_used_klarna_page_is_ended_and_replaced_on_retry(): void
-    {
-        [$input,$ref]=$this->klarnaOpened();
-        // A double press gets the same page.
-        $this->signedPost($input)->assertOk()->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixture');
-        $this->assertSame([],$this->ended);
-        $this->travel(20)->minutes();
-        $this->signedPost($input)->assertOk()->assertJsonPath('ref',$ref)
-            ->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixtureR1')->assertJsonMissingPath('payElements');
-        $this->assertSame(['cs_live_fixture'],$this->ended);
-        $this->assertCount(2,$this->created);
-        [[$first],[$second,$opts]]=$this->created;
-        $this->assertStringEndsWith('-hosted-klarna-r1',$opts['idempotency_key']);
-        $this->assertSame(now()->addMinutes(45)->timestamp,$second['expires_at']);
-        unset($first['expires_at'],$second['expires_at']);
-        $this->assertSame($first,$second); // same amount, shop, booking and account
-        $p=$this->service()::snapshot($this->saved($ref));
-        $this->assertSame(['cs_live_fixtureR1',1,now()->addMinutes(45)->timestamp],[$p['session_id'],$p['klarna_renewals'],$p['expires_at']]);
-        $this->assertArrayNotHasKey('klarna_renew',$p);
-        // A late message about the page we ended changes nothing.
-        $this->assertSame('unknown',$this->service()->confirm(3,'cs_live_fixture',$ref));
-        $this->assertSame(1,DB::table('ra_storefront_requests')->count());
-        $this->assertSame('awaiting_payment',$this->publicRequest($ref)->status);
-        Mail::assertNothingSent();
-        $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
-        $this->assertSame(1,$this->service()->reconcileExpired()['paid']);
-        $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
-        $this->assertSame(900,$this->service()::snapshot($this->saved($ref))['paid_pence']);
-    }
-
-    public function test_klarna_paid_while_the_page_is_being_replaced_is_kept_and_no_second_page_is_made(): void
-    {
-        [$input,$ref]=$this->klarnaOpened();
-        $this->travel(1)->minutes();
-        $this->endResult='paid';
-        $this->signedPost($input)->assertJsonMissingPath('payUrl');
-        $this->assertCount(1,$this->created);
-        $this->assertSame('paid',$this->service()::snapshot($this->saved($ref))['status']);
-        $this->assertSame('pending',$this->publicRequest($ref)->status);
-    }
-
-    public function test_klarna_page_stripe_will_not_end_stays_the_only_page(): void
-    {
-        [$input]=$this->klarnaOpened();
-        $this->travel(1)->minutes();
-        $this->endResult='open';
-        $this->signedPost($input)->assertOk()->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixture');
-        $this->assertCount(1,$this->created);
-    }
-
-    public function test_klarna_lost_answer_repeats_the_same_request_and_unused_hold_is_released(): void
-    {
-        [$input,$ref]=$this->klarnaOpened();
-        $this->travel(1)->minutes();
-        $this->failure='rejected';
-        $this->signedPost($input)->assertStatus(503)->assertJsonMissingPath('payUrl');
-        // The old page is ended, but the customer is mid-retry: the schedule must not cancel the booking.
-        $this->assertSame(0,$this->service()->reconcileExpired()['expired']);
-        $this->assertSame('awaiting_payment',$this->publicRequest($ref)->status);
-        $this->failure='';
-        $this->travel(2)->minutes();
-        $this->signedPost($input)->assertOk()->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixtureR1');
-        $this->assertSame($this->created[1],$this->created[2]);
-        $this->assertSame(['cs_live_fixture'],$this->ended);
-        // Again, but the customer never comes back: the place is given up after five minutes.
-        $this->travel(1)->minutes();
-        $this->failure='rejected';
-        $this->signedPost($input)->assertStatus(503);
-        $this->travel(6)->minutes();
-        $this->assertSame(1,$this->service()->reconcileExpired()['expired']);
-        $this->assertSame('cancelled',$this->publicRequest($ref)->status);
-        Mail::assertNothingSent();
-    }
-
-    public function test_klarna_pages_are_replaced_three_times_at_most(): void
-    {
-        [$input]=$this->klarnaOpened();
-        foreach ([1,2,3,3,3] as $n) {
-            $this->travel(1)->minutes();
-            $this->signedPost($input)->assertOk()->assertJsonPath('payUrl','https://checkout.stripe.com/c/pay/cs_live_fixtureR'.$n);
-        }
-        $this->assertCount(4,$this->created);
-        $this->assertCount(3,$this->ended);
     }
 
     public function test_hosted_klarna_full_is_reconciled_only_on_saved_account(): void

@@ -15,11 +15,6 @@ final class RaInlineRepairCheckout
     private const KLARNA = 'hosted-klarna';
     private const FALLBACK = 'elements-rejected-hosted';
 
-    // A Klarna page can only be used once: opening it again after leaving can end in a 404 at Klarna.
-    private const KLARNA_RENEWALS = 3;
-    private const KLARNA_RENEW_SECONDS = 300;
-    private const KLARNA_SAME_PAGE_SECONDS = 10; // a double press gets the page just made, not another one
-
     public static function pinned(array $p): bool
     {
         return in_array($p['checkout_style']??null,[self::STYLE,self::FALLBACK,self::KLARNA],true);
@@ -171,57 +166,6 @@ final class RaInlineRepairCheckout
         },3);
     }
 
-    /** While an unpaid Klarna page is being replaced, its expiry is ours and must not cancel the customer's booking. */
-    public static function renewing(array $p,string $sessionId): bool
-    {
-        $r=$p['klarna_renew']??null;
-        return is_array($r) && ($r['from']??null)===$sessionId && (int)($r['until']??0)>now()->timestamp;
-    }
-
-    /**
-     * Swap a used, unpaid Klarna page for a fresh one. The old page is ended at Stripe and read back as ended and
-     * unpaid BEFORE a new one is made, so two payable pages never exist. The number and expiry are saved first, so
-     * a retry after a lost answer repeats the same request with the same idempotency key.
-     * @return array{0:object,1:array}|null the session to use and its payment record, or null when nothing may be opened
-     */
-    private function renewKlarna(object $client,object $row,array $p,string $key,object $s): ?array
-    {
-        if ($s->status==='open') {
-            if (!self::verifiedOpen($s,$row,$p)) return null;
-            if ((int)($p['klarna_renewals']??0)>=self::KLARNA_RENEWALS
-                || now()->timestamp-(int)($p['session_at']??0)<self::KLARNA_SAME_PAGE_SECONDS) return [$s,$p];
-        }
-        $p=DB::transaction(function()use($row,$key,$s){
-            $r=$this->row((int)$row->ra_shop_id,$row->reference,true);
-            if (!$r || $r->status!=='awaiting_payment') return null;
-            $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR); $p=$d[$key];
-            if (($p['status']??null)!=='awaiting_payment' || ($p['session_id']??null)!==$s->id) return null;
-            if (!self::renewing($p,$s->id)) {
-                if ($s->status!=='open') return null;
-                $p['klarna_renew']=['from'=>$s->id,'number'=>(int)($p['klarna_renewals']??0)+1,
-                    'expires_at'=>now()->addMinutes(45)->timestamp,'until'=>now()->timestamp+self::KLARNA_RENEW_SECONDS];
-                $d[$key]=$p;
-                StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR)]);
-            }
-            return $p;
-        },3);
-        if (!$p) return null;
-        if ($s->status==='open') {
-            try { $client->checkout->sessions->expire($s->id,[],['stripe_version'=>self::API]); }
-            catch (\Stripe\Exception\InvalidRequestException) { /* Just paid or already ended: the read below decides. */ }
-            $s=$client->checkout->sessions->retrieve($s->id,[],['stripe_version'=>self::API]);
-        }
-        if ($s->payment_status==='paid') {
-            app(RaCollectionOnlinePay::class)->confirm((int)$row->ra_shop_id,$s->id,$row->reference,$p['mode']);
-            return null;
-        }
-        if ($s->status==='open') return [$s,$p]; // Stripe kept it open, so it is still the only page.
-        if ($s->status!=='expired' || $s->payment_status!=='unpaid') return null;
-        $next=$p; unset($next['session_id']);
-        $next['expires_at']=(int)$p['klarna_renew']['expires_at'];
-        return [$this->create($client,$row,$next,$key),$next];
-    }
-
     private function create(object $client,object $row,array $p,string $key): object
     {
         $params=self::parameters($row,$p,$row->reference);
@@ -232,8 +176,7 @@ final class RaInlineRepairCheckout
             unset($params['ui_mode'],$params['return_url']);
             if ($p['checkout_style']===self::KLARNA) {
                 // Endive requires allowed_payment_method_types on create. Keep adaptive pricing off for GBP.
-                return $client->checkout->sessions->create($params,['stripe_version'=>self::API,'idempotency_key'=>$id.'-hosted-klarna'
-                    .(isset($p['klarna_renew'])?'-r'.$p['klarna_renew']['number']:'')]);
+                return $client->checkout->sessions->create($params,['stripe_version'=>self::API,'idempotency_key'=>$id.'-hosted-klarna']);
             }
             if (!empty($p['card_only'])) {
                 return $client->checkout->sessions->create($params,['stripe_version'=>self::API,'idempotency_key'=>$id.'-hosted-after-rejection']);
@@ -340,14 +283,9 @@ final class RaInlineRepairCheckout
             if (($this->merchant($shop)['fingerprint']??null)!==$merchant['fingerprint']) return $blocked;
             if (!empty($p['session_id'])) {
                 $s=$client->checkout->sessions->retrieve($p['session_id'],[],['stripe_version'=>self::API]);
-                if ($s->payment_status==='paid' || ($s->status==='expired' && !($klarna && self::renewing($p,$s->id)))) {
+                if ($s->payment_status==='paid' || $s->status==='expired') {
                     app(RaCollectionOnlinePay::class)->confirm($shop,$s->id,$ref,$mode);
                     return $blocked;
-                }
-                if ($klarna) {
-                    $renewed=$this->renewKlarna($client,$row,$p,$key,$s);
-                    if (!$renewed) return $blocked;
-                    [$s,$p]=$renewed;
                 }
             } else {
                 if ((int)$p['expires_at']<=now()->addMinutes(30)->timestamp) return $blocked;
@@ -378,16 +316,9 @@ final class RaInlineRepairCheckout
                 $r=$this->row($shop,$ref,true);
                 if (!$r || $r->status!=='awaiting_payment') return false;
                 $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR);$p=$d[$key];
-                if (($p['checkout_style']??null)!==$style || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)) return false;
-                if (isset($p['session_id']) && $p['session_id']!==$s->id) {
-                    if ($style!==self::KLARNA || ($p['klarna_renew']['from']??null)!==$p['session_id']) return false;
-                    $p['klarna_renewals']=(int)$p['klarna_renew']['number'];
-                    $p['expires_at']=(int)$p['klarna_renew']['expires_at'];
-                    unset($p['klarna_renew'],$p['session_at']);
-                }
-                $p['session_id']=$s->id;
-                if ($style===self::KLARNA) $p['session_at']??=now()->timestamp;
-                $d[$key]=$p;
+                if (($p['checkout_style']??null)!==$style || !hash_equals((string)($p['guest_fingerprint']??''),$sessionHash)
+                    || (isset($p['session_id']) && $p['session_id']!==$s->id)) return false;
+                $p['session_id']=$s->id; $d[$key]=$p;
                 StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
                 return true;
             },3);
