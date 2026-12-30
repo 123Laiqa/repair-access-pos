@@ -11,7 +11,7 @@ foreach ($q['log'] ?? [] as $p) try {
     if (!$safe($p)) continue; $t = $read($p); echo "== $p ".strlen($t)." bytes\n"; $n = [];
     foreach (explode("\n", $t) as $l) if (preg_match('/^\[?(\d{4}-\d\d-\d\d|\d\d-\w{3}-\d{4})[ T][\d:]+/', $l, $m) && preg_match('/error|fatal|exception/i', $l)) { $k = preg_replace(['/^\[[^\]]*\]\s*/', '/[\w.+-]+@[\w.-]+/', '/\+?\d{7,}/'], ['', '(email)', '(number)'], mb_substr($l, 0, 420)); $n[$k] = [($n[$k][0] ?? 0) + 1, substr($l, 0, 28)]; }
     foreach (array_slice($n, -($q['last'] ?? 14), null, true) as $k => [$c, $w]) echo " x$c last $w: ".$k."\n";
-} catch (Throwable $e) { echo "== $p not read: ".mb_substr(preg_replace('/token[^ ]*/i', '', $e->getMessage()), 0, 120)."\n"; }
+} catch (Throwable $e) { echo "== $p not read: ".mb_substr(preg_replace('/token[^ ]*/i', '', $e->getMessage()), 0, 420)."\n"; }
 foreach ($q['grep'] ?? [] as $g) { if (time() > $end) exit("(out of time)\n"); foreach ((array) $g['file'] as $p) try {
     if (!$safe($p)) { echo "== $p refused\n"; continue; } $t = $read($p); $ls = explode("\n", $t); $done = -1; $c = 0; echo "== $p ".strlen($t).' bytes, '.count($ls)." lines\n";
     foreach ($ls as $i => $l) if (preg_match($g['find'], $l) && $c++ < ($g['max'] ?? 12)) for ($j = max($done + 1, $i - ($g['around'] ?? 0)); $j <= min(count($ls) - 1, $i + ($g['around'] ?? 0)); $j++) { echo ' '.($j + 1).': '.mb_substr($ls[$j], 0, 260)."\n"; $done = $j; }
