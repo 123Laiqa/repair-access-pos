@@ -829,6 +829,11 @@ typedlook)
   "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" 2>&1 | tail -20
   ;;
 
+typedaddress)
+  # Read-only: the Repair Agent page at the shop's own address, as its owner gets it.
+  "$PHP" "$ROOT/deploy/cpanel/typed-address-check.php" "$L" 2>&1 | tail -20
+  ;;
+
 typedcheck)
   # The same, and four typed messages answered by Google as the test shop's owner, all taken back.
   timeout 200 "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" ask 2>&1 | tail -40
