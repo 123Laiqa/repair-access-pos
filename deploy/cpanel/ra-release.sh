@@ -1175,6 +1175,11 @@ ownerloginlook)
   "$PHP" "$ROOT/deploy/cpanel/owner-login-look.php" "$L" "$H/ra-release-control/owner-logins.json" 2>&1 | tail -80
   ;;
 
+crmoneemaillook)
+  # Read-only: one CRM client and its contacts, by the domain in the private control file.
+  "$PHP" "$ROOT/crm/contacts/one-email-look.php" "$H/soft-access-crm" "$(tr -d ' \r\n' < "$H/ra-release-control/crm-one-domain")" 2>&1 | tail -30
+  ;;
+
 backupcompare)
   # Read-only: what differs between the newest two database backups, sizes only.
   "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
