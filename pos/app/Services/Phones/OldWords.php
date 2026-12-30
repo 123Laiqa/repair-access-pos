@@ -8,31 +8,63 @@ use App\Services\AgentPro\EvaVoice;
  * The words and the order of a phone trader's old POS (owner, 31 Dec 2026: "screen by screen matching, word by word matching, and the sequence
  * should also match"). Only words and order: the look, the checks and what each page does stay ours.
  *
- * Every word here was read from the old screens, as the shop's owner captured them on 24 Nov 2026 (menu groups, list names and column headings),
- * spelling and capitals as they are there. Nothing is made up: a heading the capture doesn't hold keeps our word, and a column the old POS
+ * Every word here was read from the old screens: the owner's list of exact words and order (31 Dec 2026) and the owner's capture of the lists
+ * (24 Nov 2026), spelling and capitals as they are there. Nothing is made up: where neither holds a word, ours stays, and a column the old POS
  * doesn't have stays, after the old ones. docs/qa/2026-12-31-old-pos-match.md has the table, page by page.
  *
  * Switch: RA_PHONE_MATCH_SHOPS (config ra_phone_layout.match), off by default, and only ever for a shop with the phone trader screens.
  */
 final class OldWords
 {
-    /** Menu group => the old group's name. */
-    private const GROUPS = ['costs' => 'Rate & Costs', 'trade' => 'Rate List B2B', 'alert' => 'Stock Alert', 'places' => 'Locations', 'buying' => 'Purchases', 'repairs' => 'Shop Repairs', 'moves' => 'Item Movement', 'people' => 'Users'];
-
-    /** Menu group => [page (route, with ?choice) => the old name]. A page the capture doesn't name keeps our words. */
-    private const MENU = [
-        'stock' => ['ra.phones.other' => 'Non-IMEI Stock (list)', 'ra.damaged-stock.index' => 'Non-IMEI Broken Stock'],
-        'costs' => ['ra.phones.rates' => 'IMEI', 'ra.price-grid' => 'Non-IMEI Items', 'ra.phones.costs?list=1' => 'Items with Extra Costs'],
-        'trade' => ['ra.phones.tree?price=own' => 'B2B IMEI', 'ra.price-lists.trade' => 'B2B Non-IMEI Items'],
-        'alert' => ['ra.phones.levels?show=low' => 'IMEI', 'ra.buying.low' => 'Non-IMEI Items'],
-        'accounts' => ['ra.accounts' => 'View', 'ra.accounts.visits' => 'Customers to chase'],
-        'items' => ['ra.phones.items' => 'IMEI Items', 'ra.products' => 'Non-IMEI Items', 'ra.phones.names?of=make' => 'Manufacturers', 'ra.phones.names?of=model' => 'Item Models', 'ra.phones.names?of=grade' => 'Item Gradings'],
-        'buying' => ['ra.phones.purchases' => 'List', 'ra.phones.deliveries?state=open' => 'View Inprocess', 'ra.phones.deliveries?state=finished' => 'View Processed', 'ra.phones.returns?kind=supplier' => 'View Returns'],
-        'sales' => ['ra.phones.orders?state=open' => 'View Unprocessed', 'ra.phones.orders?state=done' => 'View Processed', 'ra.phones.returns?kind=customer' => 'View Returns', 'ra.phones.tradeins' => 'View Trade-ins'],
-        'repairs' => ['ra.phones.repairs?show=pending' => 'View Repairs Pending', 'ra.phones.repairs?show=all' => 'All Shop Repairs', 'ra.phones.repairs.customers' => 'Customer View'],
-        'moves' => ['ra.phones.moves' => 'Item Move Logs'],
-        'people' => ['ra.staff' => 'View', 'ra.phones.people' => 'View Activity'],
+    /**
+     * The old left menu, top to bottom: group => [the old name, [a small grey heading, or [the old line, our page, its choice]]].
+     * A line of ours in brackets-with-null is a page of ours standing where the old POS has one page for two of ours, and keeps our words.
+     * An old line with no page of ours is not here (the table in docs/qa says which); a line of ours the old menu doesn't have comes
+     * after the old ones, under "More".
+     */
+    private const OLD_MENU = [
+        'home' => ['Dashboard', [['Dashboard', 'ra.phones.home']]],
+        'stock' => ['Stock', [['IMEI Stock', 'ra.phones', ['place' => 'in_stock']], ['IMEI QC Stock', 'ra.phones', ['place' => 'qc']], ['IMEI Repair Stock', 'ra.phones', ['place' => 'technician']], ['IMEI Unprocessed Stock', 'ra.phones', ['place' => 'unprocessed']],
+            'Non IMEI', ['Non-IMEI Stock', 'ra.inventory'], ['Non-IMEI Stock (list)', 'ra.phones.other'], ['Non-IMEI Broken Stock', 'ra.damaged-stock.index']]],
+        'costs' => ['Rate & Costs', [['IMEI', 'ra.phones.rates'], ['Non-IMEI Items', 'ra.price-grid'], ['Add Bulk Extra Cost/Info', 'ra.phones.costs'], ['Items with Extra Costs', 'ra.phones.costs', ['list' => 1]]]],
+        'trade' => ['Rate List B2B', [['B2B IMEI', 'ra.phones.tree', ['price' => 'own']], ['B2B Non-IMEI Items', 'ra.price-lists.trade']]],
+        'alert' => ['Stock Alert', ['Set Min Quantity', ['IMEI', 'ra.phones.levels', ['show' => 'low']], ['Non-IMEI Items', 'ra.buying.low'], ['Sold vs Stock', 'ra.phones.reorder']]],
+        'accounts' => ['Accounts', [['Create', 'ra.accounts.new'], ['View', 'ra.accounts'], ['Import', 'ra.accounts.import'],
+            'Accounting', ['Receive Payment', 'ra.accounts.pay', ['way' => 'in']], ['Make Payment', 'ra.accounts.pay', ['way' => 'out']], ['Create JV', 'ra.accounts.pay', ['way' => 'journal']],
+            'REPORTING', ['Dashboard', 'ra.accounts.dashboard'], ['Activity Report', 'ra.phones.activity'], ['Monthly Expenses', 'ra.accounts.monthly'], ['Customers to chase', 'ra.accounts.visits'], ['End of day', 'ra.phones.day'], ['Ledger', 'ra.accounts.ledger'],
+            // "Debtors & Creditors" is one page there and two lists here, which keep our names.
+            'Financial reporting', [null, 'ra.accounts', ['show' => 'owe_us']], [null, 'ra.accounts', ['show' => 'we_owe']], ['Profitable Customers', 'ra.phones.activity', ['form' => 'customers']], ['Profit & Loss', 'ra.accounts.profit'], ['Trial Balance', 'ra.accounts.trial']]],
+        // The old "Locations" are the places a phone can be in, not branches.
+        'places' => ['Locations', [['View', 'ra.phones.names', ['of' => 'place']]]],
+        'items' => ['Items', [['IMEI Items', 'ra.phones.items'], ['Non-IMEI Items', 'ra.products'], 'Manage', ['Manufacturers', 'ra.phones.names', ['of' => 'make']], ['Item Models', 'ra.phones.names', ['of' => 'model']], ['Item Gradings', 'ra.phones.names', ['of' => 'grade']]]],
+        'buying' => ['Purchases', ['Purchase Order', ['Add New', 'ra.po.index'], ['List', 'ra.phones.purchases'], ['Reorder', 'ra.phones.reorder'], 'Parcel', ['Add New Parcel', 'ra.phones.add'],
+            'Existing', ['View Inprocess', 'ra.phones.deliveries', ['state' => 'open']], ['View Processed', 'ra.phones.deliveries', ['state' => 'finished']],
+            'Returns', ['Create Bulk Return', 'ra.phones.return', ['kind' => 'supplier']], ['View Returns', 'ra.phones.returns', ['kind' => 'supplier']]]],
+        // "Create Sale" in this group is the one-by-one sale there, and our till here.
+        'sales' => ['Sales', ['Sales', ['Create Sale', 'ra.checkout'], ['Create Bulk Sale', 'ra.phones.sale'], ['View Sales', 'ra.accounts.sales'],
+            'Sale Orders', ['Create', 'ra.phones.order.new'], ['View Unprocessed', 'ra.phones.orders', ['state' => 'open']], ['View Processed', 'ra.phones.orders', ['state' => 'done']],
+            'Returns', ['Create Return', 'ra.returns.index'], ['Create Bulk Return', 'ra.phones.return', ['kind' => 'customer']], ['View Returns', 'ra.phones.returns', ['kind' => 'customer']],
+            'Trade-ins', ['Create Trade-in', 'ra.phones.tradein'], ['View Trade-ins', 'ra.phones.tradeins']]],
+        'repairs' => ['Shop Repairs', [['New Shop Repair', 'ra.phones.repairs.new'], 'Items View', ['View Repairs Pending', 'ra.phones.repairs', ['show' => 'pending']], ['All Shop Repairs', 'ra.phones.repairs', ['show' => 'all']],
+            'Customer View', ['Customer View', 'ra.phones.repairs.customers'],
+            // Which of our reports is the old "Repairs Summary Report", and whether our scan page is "Scan to Add Repair", is not known yet: those keep our names.
+            'Reports', ['Handover Report', 'ra.phones.repairs.report', ['kind' => 'handed']], [null, 'ra.phones.repairs.report', ['kind' => 'days']], ['Repairs by Client', 'ra.phones.repairs.report', ['kind' => 'customers']], [null, 'ra.phones.repairs.report', ['kind' => 'people']],
+            'Scan', [null, 'ra.phones.repairs.scan'], ['Scan to Hand Over', 'ra.phones.repairs.handover']]],
+        'moves' => ['Item Movement', ['REPAIRS', ['Repair Summary', 'ra.phones.moves', ['view' => 'tech']], 'MOVEMENT', ['Move Items / Extra Cost & Info', 'ra.phones.move'], ['Item Move Logs', 'ra.phones.moves'], ['Movement Summary Table', 'ra.phones.moves', ['view' => 'model']]]],
+        'people' => ['Users', [['View', 'ra.staff'], ['View Activity', 'ra.phones.people'], ['View Whatsapp Activity', 'ra.accounts.sent']]],
+        'ask' => ['AI Reporting', [['AI Reporting', 'ra.phones.ask']]],
+        'settings' => ['Settings', [['Settings', 'ra.phones.settings']]],
+        'guide' => ['User Guide', [['User Guide', 'ra.help']]],
     ];
+
+    /** Our own drawings for the three lines the old menu has by themselves at the foot. */
+    private const ICONS = ['ask' => 'M4 5h16v11H9l-5 4z', 'settings' => 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', 'guide' => 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3'];
+
+    /** Page => the title the old POS has over it. */
+    private const TITLES = ['imei-items' => 'All IMEI Items', 'phone-prices' => 'Items Set Rate (IMEI)', 'phone-levels-low' => 'IMEI Set Minimum Stock Quantity Stock'];
+
+    /** The five quick links above the menu: ours => the old words. The heading over them is "Quick Links". */
+    private const QUICK = ['New sale' => 'Create Sale', 'Take returns' => 'Create Sales Return', 'Trade-in' => 'Trade-in', 'New repair' => 'New Shop Repair', 'Receive a payment' => 'Receive Payment'];
 
     /**
      * List => [our column => the old heading], in the old order. A list with ":" is one choice of that list.
@@ -115,28 +147,51 @@ final class OldWords
     }
 
     /**
-     * PhoneMenu's list with the old group names and page names. Three places move to where the old menu has them: Locations opens the places
-     * (the old "Locations" are places a phone is in, not branches), so Places leaves Items, and the summary of moves gets its line.
+     * PhoneMenu's list as the old menu has it: the old groups, headings and lines in the old order, each with our page behind it and the same
+     * ticks as before. Lines of ours that the old menu doesn't have stay in their group, after the old ones, under "More".
+     * @param array<string, array{0: string, 1: string, 2: list<mixed>}> $menu
      */
     public static function menu(?object $u, array $menu): array
     {
         if (!self::for($u)) return $menu;
-        foreach ($menu as $key => $g) {
-            $menu[$key][0] = self::GROUPS[$key] ?? $g[0];
-            foreach ($g[2] as $n => $i) {
-                if (!is_array($i)) continue;
-                $menu[$key][2][$n][0] = self::MENU[$key][$i[1].(empty($i[2]) ? '' : '?'.http_build_query($i[2]))] ?? $i[0];
+        $sig = fn (array $i) => $i[1].(empty($i[2]) ? '' : '?'.http_build_query($i[2]));
+        $ours = [];
+        foreach ($menu as $key => $g) foreach ($g[2] as $i) if (is_array($i)) $ours[$sig($i)] ??= [$key, $i];
+        $used = [];
+        foreach (self::OLD_MENU as $g) foreach ($g[1] as $i) if (is_array($i)) $used[$sig($i)] = true;
+        $out = [];
+        foreach (self::OLD_MENU as $key => [$title, $lines]) {
+            $items = [];
+            foreach ($lines as $i) {
+                if (!is_array($i)) { $items[] = $i; continue; }
+                $was = $ours[$sig($i)][1] ?? [null, $i[1], $i[2] ?? []];
+                if ($i[0] === null && $was[0] === null) continue;
+                $items[] = [$i[0] ?? $was[0], $i[1], $i[2] ?? [], $was[3] ?? null, $was[4] ?? 0];
             }
+            $more = array_values(array_filter($menu[$key][2] ?? [], fn ($i) => is_array($i) && !isset($used[$sig($i)])));
+            if ($more) $items = [...$items, 'More', ...$more];
+            $out[$key] = [$title, $menu[$key][1] ?? self::ICONS[$key], $items];
         }
-        $menu['places'][2] = [['View', 'ra.phones.names', ['of' => 'place']]];
-        $menu['items'][2] = array_values(array_filter($menu['items'][2], fn ($i) => $i !== 'Names' && !(is_array($i) && ($i[2]['of'] ?? '') === 'place')));
-        $menu['moves'][2][] = ['Movement Summary Table', 'ra.phones.moves', ['view' => 'model']];
-        return $menu;
+        // What is left of our last group.
+        $rest = array_values(array_filter($menu['more'][2] ?? [], fn ($i) => is_array($i) && !isset($used[$sig($i)])));
+        if ($rest) $out['more'] = ['More', $menu['more'][1], $rest];
+        return $out;
+    }
+
+    /** The title over a page, where the owner's list gives it. */
+    public static function title(?object $u, string $page, string $ours): string
+    {
+        return self::for($u) ? self::TITLES[$page] ?? $ours : $ours;
+    }
+
+    public static function quick(?object $u, string $ours): string
+    {
+        return self::for($u) ? self::QUICK[$ours] ?? $ours : $ours;
     }
 
     /** For the QA table and the tests: every old word in use. */
     public static function all(): array
     {
-        return ['groups' => self::GROUPS, 'menu' => self::MENU, 'lists' => self::LISTS, 'words_only' => self::WORDS_ONLY];
+        return ['menu' => self::OLD_MENU, 'quick' => self::QUICK, 'titles' => self::TITLES, 'lists' => self::LISTS, 'words_only' => self::WORDS_ONLY];
     }
 }

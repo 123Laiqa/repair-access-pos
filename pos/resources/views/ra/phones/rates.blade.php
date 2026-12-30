@@ -1,8 +1,9 @@
 @extends('ra.layout')
-@section('title', 'Phone prices')
-@section('topbar', 'Phone prices')
+@php $raTitle = \App\Services\Phones\OldWords::title(auth()->user(), 'phone-prices', 'Phone prices'); @endphp
+@section('title', $raTitle)
+@section('topbar', $raTitle)
 @section('content')
-<div class="pagehead"><div><h1>Phone prices</h1><p class="sub">Set one price for every phone of the same kind in stock. Phones you add later keep the price you give them then.</p></div>@if(\App\Services\Phones\GridPhones::for(auth()->user()))<div class="actions"><a class="btn soft" href="{{ route('ra.phones.grid') }}">Compare with the price grid</a></div>@endif</div>
+<div class="pagehead"><div><h1>{{ $raTitle }}</h1><p class="sub">Set one price for every phone of the same kind in stock. Phones you add later keep the price you give them then.</p></div>@if(\App\Services\Phones\GridPhones::for(auth()->user()))<div class="actions"><a class="btn soft" href="{{ route('ra.phones.grid') }}">Compare with the price grid</a></div>@endif</div>
 @include('ra.phones._nav')
 <p id="rt-said" role="status" class="tiny" style="min-height:20px"></p>
 @include('ra.phones._bar')
