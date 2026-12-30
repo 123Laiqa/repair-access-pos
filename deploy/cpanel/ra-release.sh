@@ -1445,6 +1445,31 @@ crmmobile)
 crmevacheck)
   C=$H/soft-access-crm; "$PHP" "$ROOT/crm/eva-training/install.php" "$C" --check; "$PHP" "$ROOT/crm/eva-training/check.php" "$C"
   ;;
+crmbankcheck)
+  # Read-only: is the real CRM ready for the Bank payments page? Counts only.
+  C=$H/soft-access-crm; "$PHP" "$ROOT/crm/bank-payments/install.php" "$C" --check
+  cat > /tmp/crmbank.$$.php <<'P'
+<?php require $argv[1].'/vendor/autoload.php'; $a=require $argv[1].'/bootstrap/app.php'; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use App\Models\{User,PosInstallation};
+$p=PosInstallation::where('active',true)->where('base_url','!=','')->orderBy('id')->first(); echo 'POS link: '.($p?'yes':'NO').'; can.crm middleware: '.(isset(app('router')->getMiddleware()['can.crm'])?'yes':'NO')."\n";
+foreach (User::where('status','active')->orderBy('id')->get() as $u) if ($u->can_('finance.manage')||$u->can_('finance.authorise')) echo 'may answer: person '.$u->id."\n";
+P
+  "$PHP" /tmp/crmbank.$$.php "$C"; rm -f /tmp/crmbank.$$.php
+  ;;
+crmbank)
+  # No database change: the payments live in the POS.
+  C=$H/soft-access-crm; A=$ROOT/crm/bank-payments; B=$H/backups/crm-bank-$TS
+  "$PHP" "$A/install.php" "$C" --check | tee /dev/stderr | grep -q "CHECK=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  mkdir -p "$B" && chmod 700 "$B" && (cd "$C" && tar czf "$B/code.tgz" app routes resources database config bootstrap/app.php bootstrap/providers.php) && chmod 600 "$B/code.tgz" || { echo "FAIL: no code backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  BEFORE=$(caches "$C")
+  undo() { (cd "$C" && tar xzf "$B/code.tgz" routes resources/views/layout.blade.php); recache "$C" "$BEFORE"; echo "ROLLED_BACK: $1; the CRM's own files are back as they were"; exit 1; }
+  "$PHP" "$A/install.php" "$C" | tee /dev/stderr | grep -q "INSTALLED=ok" || undo "install failed"
+  recache "$C" "$BEFORE"
+  "$PHP" "$A/check.php" "$C" | tee /dev/stderr | grep -q "BANKPAYMENTS=works" || undo "page check failed"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/" "crm.phonelabsburnley.co.uk|/bank-payments" "crm.phonelabsburnley.co.uk|/chat" || undo "smoke failed"
+  echo "CRMBANK=ok"
+  ;;
 crmeva)
   # No database change: the lessons live in the POS.
   C=$H/soft-access-crm; A=$ROOT/crm/eva-training; B=$H/backups/crm-eva-$TS
