@@ -2736,6 +2736,14 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Clearing a shop's test data leaves these payments and minutes alone (`config/ra_clear_test_data.php`). Not tried: a real bank payment, a real call on topped-up minutes, the live server.
 - Undo: `RA_BANK_TRANSFER_SHOPS=0` hides it (payments already made can still be seen and answered, and topped-up minutes still work), or revert the merge. Leave the tables: they hold payment records.
 
+## Bank transfer released, on for shop 24 only (30 Dec 22:23 UTC, PR 510, live cb23fa4)
+
+- Full suite clean (1 skipped), 94 extra tests OK; migration ran live. `RA_BANK_TRANSFER_SHOPS=24`.
+- Live check (`banktransfercheck`, taken back): Super Admin pages open; practice top-up at shop 24 got a reference, added its minutes on Received, once only when pressed twice.
+- Hidden from shop 24 too until the owner saves bank details and while Keep it free is on.
+- Before other shops: `RA_EVA_TEST_LIMITS` still gives a paying plan 10 minutes a day instead of the plan's own (seen in the check).
+- Undo: `RA_BANK_TRANSFER_SHOPS=0`, or revert the merge; keep the tables.
+
 ## 30 Dec 2026: Eva reads any Excel file in the typed chat, and one upload template (branch `claude/amazing-volta-nzeu66`)
 
 - Owner: "Yes, any Excel file", and "make one stock upload, repair upload, and everything upload option template".
