@@ -20,6 +20,12 @@ php artisan migrate:fresh --force --no-interaction
 pending=$(php artisan migrate:status --no-interaction | grep -c Pending || true)
 [ "$pending" = "0" ] || { echo "Fresh install left $pending migrations pending"; exit 1; }
 
+# Only exercise synthetic offers in the isolated Actions database.
+review_fixture() {
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then php tools/ci/sell-review.php "$1"; fi
+}
+review_fixture seed
+review_fixture verify
 BASE_REF=${BASE_REF:-}
 if [ -z "$BASE_REF" ]; then echo "BASE_REF not set: upgrade check skipped"; exit 0; fi
 if ! git rev-parse --verify --quiet "$BASE_REF^{commit}" >/dev/null; then echo "BASE_REF $BASE_REF not found: upgrade check skipped"; exit 0; fi
@@ -35,7 +41,9 @@ count=$(ls "$old" | wc -l)
 echo "$count migrations existed at $BASE_REF"
 php artisan db:wipe --force --no-interaction
 if [ "$count" -gt 0 ]; then php artisan migrate --force --no-interaction --realpath --path="$old"; fi
+review_fixture seed
 php artisan migrate --force --no-interaction
 pending=$(php artisan migrate:status --no-interaction | grep -c Pending || true)
 [ "$pending" = "0" ] || { echo "Upgrade left $pending migrations pending"; exit 1; }
+review_fixture verify
 echo "== MySQL migration checks passed on $DB_CONNECTION"

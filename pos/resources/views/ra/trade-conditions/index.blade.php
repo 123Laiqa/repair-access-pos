@@ -4,6 +4,9 @@
 @section('content')
 <div class="pagehead"><div><h1>Trade-in conditions</h1><p class="sub">Set the condition choices customers see when they value a device.</p></div>
 <div class="actions"><a class="btn soft" href="{{ route('ra.sell.index') }}">Trade-in prices</a><a class="btn" href="{{ route('ra.sell.conditions.create') }}">Add condition</a></div></div>
+@if((int)auth()->user()->ra_shop_id===3 && \App\Services\RaSellKeyReview::enabled())
+<a class="btn light" href="{{ route('ra.sell.conditions.keys') }}">Review trade-in identities</a>
+@endif
 @if($conflicts)
 <section class="card"><h2>Prices to review</h2><p>These existing offers describe the same device, variant and condition. Choose a replacement price before offering it to customers.</p>
 @foreach($conflicts as $group)

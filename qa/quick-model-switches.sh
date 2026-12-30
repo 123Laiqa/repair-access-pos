@@ -89,6 +89,15 @@ for bad in "$pilot" "$full=1" "$full=" "$pilot=t rue" "$pilot=true=" "$pilot=tru
   "$full=true\nRA_PHONELABS_EXCHANGE_ENABLED=true" "$pin=acct_bad-id" "$pin=acct_fixture\n\n"; do
   reject "$bad"
 done
+review=RA_PHONELABS_SELL_KEY_REVIEW
+accept "$review=true\n"
+grep -Fxq "$review=true" "$L/.env"
+accept "$review=false"
+grep -Fxq "$review=false" "$L/.env"
+for bad in "RA_PHONELABS_SELL_KEY_APPLY=true" "$review=true\nRA_TRADE_SITE=true" "$review=true\n$review=false" \
+  "$review=true\n$pilot=true" "$review=t rue" "$review=true\n\n" "$review=true\0" "$review=1"; do
+  reject "$bad"
+done
 accept 'RA_TRADE_SITE=true'
 accept "$pin=acct_fixture"
 accept "$pin=off\n"

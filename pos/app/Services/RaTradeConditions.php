@@ -56,6 +56,11 @@ final class RaTradeConditions
             'details'=>json_encode($details,JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
     }
 
+    public function reviewModels(int $shop): \Illuminate\Support\Collection
+    {
+        return $this->modelQuery($shop)->get()->keyBy('id');
+    }
+
     private function modelQuery(int $shop): Builder
     {
         return DB::table('ra_catalog_devices as m')->leftJoin('ra_device_types as t',function ($j) {
@@ -235,7 +240,7 @@ final class RaTradeConditions
         return hash('sha256',json_encode([$model,$conditionId,$this->spec($variant)],JSON_THROW_ON_ERROR));
     }
 
-    private function legacyKey(int $model,string $name,array $variant): string
+    public function legacyKey(int $model,string $name,array $variant): string
     {
         return hash('sha256',json_encode([$model,$this->nameKey($name),$this->spec($variant)],JSON_THROW_ON_ERROR));
     }
