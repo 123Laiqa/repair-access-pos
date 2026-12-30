@@ -113,7 +113,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
-declare -A SWITCH_ALLOW=([RA_AGENT_TYPED_TRIAL_SHOPS]='0|24' [RA_EVA_SHOP_MINUTES]='none|44:200' [RA_PHONE_GRID_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_PHONE_SIGNS_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_LAYOUT_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_CHANGES_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_AGENT_TYPED_SHOPS]='0|24|44|24,44' [RA_MFA_SKIPS_ENABLED]='true|false' [RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_MOBILE_ANDROID_EVA_SHOPS]='0|24|all' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0|all' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_TYPES_SHOPS]='0|24|all' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
+declare -A SWITCH_ALLOW=([RA_BANK_TRANSFER_SHOPS]='0|24' [RA_AGENT_PRO_VOICE_LONG_SHOPS]='23,24|23' [RA_AGENT_TYPED_TRIAL_SHOPS]='0|24' [RA_EVA_SHOP_MINUTES]='none|44:200' [RA_PHONE_GRID_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_PHONE_SIGNS_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_LAYOUT_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_EVA_PHONE_CHANGES_SHOPS]='0|24|46,47,48|24,46,47,48' [RA_AGENT_TYPED_SHOPS]='0|24|44|24,44' [RA_MFA_SKIPS_ENABLED]='true|false' [RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_MOBILE_ANDROID_EVA_SHOPS]='0|24|all' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0|all' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_TYPES_SHOPS]='0|24|all' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
   [RA_MOBILE_BOOTH_TESTWEB]='true|false' [RA_WORKING_TESTWEB_CHECKOUT]='true|false'
   [RA_PHONELABS_SELL_KEY_REVIEW]='true|false'
   [RA_PHONELABS_EXCHANGE_ENABLED]='true|false' [RA_PHONELABS_EXCHANGE_RECONCILE]='true|false'
@@ -1096,6 +1096,11 @@ supportmaillook)
   "$PHP" "$ROOT/deploy/cpanel/mail-domain-look.php" "$L" repairagent.uk support 2>&1 | tail -40
   ;;
 
+supportmailsend)
+  # One approved email from our support mailbox, once, from the private control file.
+  "$PHP" "$ROOT/deploy/cpanel/support-mail-send.php" "$L" repairagent.uk support "$HOME/ra-support-mail" "$CTL/support-mail.json" 2>&1 | tail -20
+  ;;
+
 supportmailonce)
   # One time, on the owner's yes: our own support mailbox and ONE test email from it. The password stays in a private folder.
   "$PHP" "$ROOT/deploy/cpanel/support-mail-once.php" "$L" repairagent.uk support "$HOME/ra-support-mail" "$CTL/support-mail-to" 2>&1 | tail -12
@@ -1138,6 +1143,14 @@ planprices)
   "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
   ;;
 
+labspaylook|labspaypause|labspayback)
+  # Shop 3 only, on the owner's yes 30 Dec 2026: online payment paused until its owner approves. "back" needs the owner's own yes.
+  K="$H/backups/online-pay-shop3-before.json"; M=look
+  if [ "$ACTION" = labspaypause ]; then M=pause; [ -e "$K" ] && { echo "STOPPED: already paused once, copy kept"; exit 0; }; fi
+  [ "$ACTION" = labspayback ] && M=back
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 3 "$K" "$M" "owner asked: paused until the shop approves its test website" 2>&1 | tail -20
+  ;;
+
 onlinepaylook)
   # Read-only: which shops have online payment on. On/off only.
   "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
@@ -1163,6 +1176,36 @@ onlinepaypausecheck|onlinepaypause)
   # Owner, 30 Dec 2026: no online payment for the two shops without their own Stripe keys. Pay at Store stays on.
   M=look; [ "$ACTION" = onlinepaypause ] && M=pause
   "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
+  ;;
+
+typedtrialcheck)
+  # The typed chat trial rehearsed on the test shop: settings changed in the script only, everything taken back.
+  timeout 150 "$PHP" "$ROOT/deploy/cpanel/typed-trial-check.php" "$L" 2>&1 | tail -90
+  ;;
+
+ownerloginlook)
+  # Read-only: owner logins of the shops in the private control file.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-look.php" "$L" "$H/ra-release-control/owner-logins.json" 2>&1 | tail -80
+  ;;
+
+crmoneemaillook)
+  # Read-only: one CRM client and its contacts, by the domain in the private control file.
+  "$PHP" "$ROOT/crm/contacts/one-email-look.php" "$H/soft-access-crm" "$(tr -d ' \r\n' < "$H/ra-release-control/crm-one-domain")" 2>&1 | tail -30
+  ;;
+
+crmoneemailadd)
+  # Adds one contact email to one CRM client from the private control file; overwrites nothing.
+  "$PHP" "$ROOT/crm/contacts/one-email-add.php" "$H/soft-access-crm" "$H/ra-release-control/crm-one-email.json" 2>&1 | tail -20
+  ;;
+
+ownerloginadd)
+  # Adds a second owner login to one shop from the private control file; sends nothing.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-add.php" "$L" "$H/ra-release-control/owner-login-add.json" 2>&1 | tail -20
+  ;;
+
+backupcompare)
+  # Read-only: what differs between the newest two database backups, sizes only.
+  "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
   ;;
 
 siteweblog)
