@@ -256,7 +256,9 @@ final class RaWebsiteHome
         if ($rows->isEmpty()) return null; // never configured: unchanged storefront
         $text = $this->methodText($shop);
         $quote = app(RaServiceQuote::class);
+        $signed = RaQuickModels::eligible($shop);
         $branch = app(RaWebsiteSettings::class)->mainBranchId($shop);
+        if ($signed && !$branch) $branch = \App\Support\StorefrontTenant::branch();
         $base = function (string $m) use ($rows, $text) {
             $t = $text[$m];
             return array_filter(['enabled' => (bool) ($rows[$m]->enabled ?? false), 'publicTitle' => $t['title'] ?: null,
@@ -286,6 +288,11 @@ final class RaWebsiteHome
             }
         }
         $postal = $base('postal');
+        // Never advertise a missing charge as free; the server uses the same native quote as submission.
+        if ($signed && $postal['enabled'] && !$quote->quote($shop,'repair','postal',['branch_id'=>$branch])['available']) {
+            $postal['enabled'] = false;
+            $postal['unavailableReason'] = 'Postal repair: contact the shop to confirm the postage charge.';
+        }
         $postal['standard'] = ['enabled' => $postal['enabled']] + $fee('postal') + ($postal['publicEta'] ?? null ? ['eta' => $postal['publicEta']] : []);
         $postal['instant'] = ['enabled' => false]; // no courier provider approved
         $out['postal'] = $postal;
@@ -293,8 +300,21 @@ final class RaWebsiteHome
             $o = $base($m) + $fee($m);
             // Area charges depend on the address: the customer amount comes from the repair_quote action.
             if ($o['feePayer'] === 'customer' && $areaPriced($type)) $o['feeVaries'] = true;
+            if ($signed && $o['enabled']) {
+                // Local town lookup is advisory only. Accept actual postcode tariffs or distance
+                // bands from a real branch pin/postcode, never the customer's typed town/mileage.
+                $postcodeCoverage = DB::table('ra_postcode_tariffs')->where('ra_shop_id',$shop)->where('booking_type',$type)->exists();
+                $distanceCoverage = DB::table('ra_distance_bands')->where('ra_shop_id',$shop)->where('booking_type',$type)->exists()
+                    && DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch)
+                        ->where('is_active',true)->whereNull('deleted_at')
+                        ->where(fn($q)=>$q->where(fn($q)=>$q->whereNotNull('latitude')->whereNotNull('longitude'))->orWhere(fn($q)=>$q->whereNotNull('postcode')->where('postcode','<>','')))->exists();
+                if (!RaLocalPostcodeLookup::enabledFor($shop) || (!$postcodeCoverage && !$distanceCoverage)) {
+                    $o['enabled'] = false;
+                    $o['unavailableReason'] = ($key==='collectReturn'?'Collect My Device':'Fix at My Address').': contact the shop to confirm coverage and charges.';
+                }
+            }
             $o['coverage'] = ['areas' => $this->publicCoverage($shop, $type)];
-            if ($key === 'collectReturn' && RaCollectionOnlinePay::required($shop)) {
+            if ($key === 'collectReturn' && ($signed || RaCollectionOnlinePay::required($shop))) {
                 $o['paymentRequired'] = true;
                 $o['onlinePaymentAvailable'] = app(RaCollectionOnlinePay::class)->available($shop);
                 if ($paymentOptions!==null) $o['paymentMethods']=$o['onlinePaymentAvailable']?app(RaCollectionOnlinePay::class)->preferredMethods($shop):[];

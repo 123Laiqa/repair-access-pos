@@ -41,7 +41,7 @@ final class RaQuickModels
         return $out;
     }
 
-    private static function eligible(int $shop): bool
+    public static function eligible(int $shop): bool
     {
         $host = (string) StorefrontTenant::domain();
         $pilot = config('ra_quick_models.phonelabs') && $shop === 3 && $host === 'testweb.phonelabs.co.uk';
