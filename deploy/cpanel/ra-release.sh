@@ -1031,6 +1031,11 @@ planprices)
   "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
   ;;
 
+publicsitelook)
+  # Read-only: is our own domain ready for the public website, and what is there now.
+  "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
+  ;;
+
 wrongnamecheck)
   # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
   "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
