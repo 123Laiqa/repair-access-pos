@@ -1004,6 +1004,19 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+crmclientscheck|crmclientsfew|crmclientsrest)
+  # Existing customers into the CRM from a private file (owner's request, 30 Dec 2026): look, three first, then the rest.
+  C=$H/soft-access-crm; J=$CTL/crm-clients.json; A=$ROOT/crm/logins/clients-load.php; B=$H/backups/crm-clients-$TS; chmod 600 "$J"
+  "$PHP" "$A" "$C" "$J" check | tee /dev/stderr | grep -q "CLIENTS=ok" || { echo "FAIL: nothing changed"; exit 1; }
+  [ "$ACTION" = crmclientscheck ] && exit 0
+  mkdir -p "$B" && chmod 700 "$B"; mycnf "$C/.env" "$H/.crmrel.cnf"
+  mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$C/.env")" | gzip > "$B/db.sql.gz"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+  chmod 600 "$B"/*; [ "$rc" = 0 ] && gzip -t "$B/db.sql.gz" || { echo "FAIL: no database backup; nothing changed"; exit 1; }
+  echo "backup: $B ($(du -sh "$B" | cut -f1))"
+  "$PHP" "$A" "$C" "$J" "$([ "$ACTION" = crmclientsfew ] && echo 3 || echo 99)"
+  smoke "$C" "crm.phonelabsburnley.co.uk|/login" "crm.phonelabsburnley.co.uk|/clients"
+  ;;
+
 crmshopslook)
   # Read-only: shop ids and names, to link CRM clients to the right POS.
   "$PHP" "$ROOT/crm/logins/shops-look.php" "$L" 2>&1 | tail -70
