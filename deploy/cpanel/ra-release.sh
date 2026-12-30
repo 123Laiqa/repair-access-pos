@@ -1096,6 +1096,11 @@ supportmaillook)
   "$PHP" "$ROOT/deploy/cpanel/mail-domain-look.php" "$L" repairagent.uk support 2>&1 | tail -40
   ;;
 
+supportmailsend)
+  # One approved email from our support mailbox, once, from the private control file.
+  "$PHP" "$ROOT/deploy/cpanel/support-mail-send.php" "$L" repairagent.uk support "$HOME/ra-support-mail" "$CTL/support-mail.json" 2>&1 | tail -20
+  ;;
+
 supportmailonce)
   # One time, on the owner's yes: our own support mailbox and ONE test email from it. The password stays in a private folder.
   "$PHP" "$ROOT/deploy/cpanel/support-mail-once.php" "$L" repairagent.uk support "$HOME/ra-support-mail" "$CTL/support-mail-to" 2>&1 | tail -12
