@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTrial, RaAgentTyped};
+use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentFiles, RaAgentJobs, RaAgentShares as Shares, RaAgentStock, RaAgentTrial, RaAgentTyped};
 use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands};
 use App\Services\{RaBankTransfer, RaSupportChat};
 use Illuminate\Http\{JsonResponse, Request};
@@ -77,16 +77,35 @@ class RaAgentChatController extends Controller
         return $this->json($this->now($u, $t, (int) ($d['after'] ?? 0))->getData(true) + ['card' => RaAgentJobs::card($u, $id), 'carry' => $done['booking']]);
     }
 
-    /** A stock file. It is read, checked and let go: only its name and the numbers found stay in the chat. */
+    /** A file. A stock template is read, checked and let go. Any other goes to RaAgentFiles, where that is on for the shop. */
     public function file(Request $r): JsonResponse
     {
         $u = $this->person($r);
         $d = $r->validate(['file' => 'required|file|max:2048', 'body' => 'nullable|string|max:1500', 'token' => ['required', 'regex:/^[A-Za-z0-9-]{8,64}$/'], 'chat' => 'nullable|integer', 'after' => 'nullable|integer|min:0', 'branch_id' => 'nullable|integer'],
             ['file.max' => 'That file is over 2 MB. Split it into smaller files.', 'file.uploaded' => 'That file is over 2 MB. Split it into smaller files.']);
+        $go = $do = null;
         $name = mb_strimwidth(preg_replace('/[^\P{C}]/u', '', basename((string) $r->file('file')->getClientOriginalName())), 0, 80, '…') ?: 'File';
         [$t, $new] = Chat::say($u, $d['chat'] ?? null, trim((string) ($d['body'] ?? '')) ?: 'Check this file', $d['token'], ['type' => 'file', 'name' => $name], 'Load my stock');
-        if ($new && Chat::spend($u, $t)) RaAgentStock::check($r, $u, $t, $name);
-        return $this->now($u, $t, (int) ($d['after'] ?? 0));
+        if ($new && Chat::spend($u, $t)) RaAgentFiles::on((int) $u->ra_shop_id) ? [$go, $do] = RaAgentFiles::take($r, $u, $t, $name, trim((string) ($d['body'] ?? ''))) : RaAgentStock::check($r, $u, $t, $name);
+        return $this->now($u, $t, (int) ($d['after'] ?? 0), $go, $do);
+    }
+
+    /** A tap on a file's card: convert it, answer a question, leave rows out, start the answers again, or load what is ready. */
+    public function files(Request $r, int $id): JsonResponse
+    {
+        $u = $this->person($r);
+        $d = $r->validate(['do' => 'required|in:convert,answer,skip,again,load,more', 'ask' => 'nullable|required_if:do,answer,skip|string|max:400', 'value' => 'nullable|required_if:do,answer|string|max:400', 'hash' => 'nullable|required_if:do,load|string|size:64', 'after' => 'nullable|integer|min:0']);
+        [$t, $left] = in_array($d['do'], ['load', 'more'], true) ? RaAgentFiles::load($u, $id, $d['do'] === 'load' ? $d['hash'] : null) : [RaAgentFiles::act($u, $id, $d), 0];
+        if ($left) return $this->json(['more' => $left]);
+        $m = DB::table('ra_support_chat_messages')->where('id', $id)->first();
+        return $this->json($this->now($u, $t, (int) ($d['after'] ?? 0))->getData(true) + ['card' => RaAgentFiles::card($u, $m, json_decode($m->data, true))]);
+    }
+
+    /** The one template, empty, or a person's own file turned into it. */
+    public function template(Request $r, ?int $id = null)
+    {
+        [$path, $name] = RaAgentFiles::file($this->person($r), $id);
+        return response()->download($path, $name, ['Cache-Control' => 'no-store, private'])->deleteFileAfterSend();
     }
 
     /** A screenshot of a bank payment to us. Eva passes it on with the shop, the amount and the reference; our team checks the bank. */
