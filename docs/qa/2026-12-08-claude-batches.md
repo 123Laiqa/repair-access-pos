@@ -2752,6 +2752,15 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: a live test website, a real email, MariaDB (migration up, down and up on SQLite only), online payment with an extra added. The old `testweb.phonelabsburnley.co.uk` page does not get the three choices: it is not a signed site.
 - Undo: `RA_REPAIR_EXTRAS_SHOPS=0`, or revert the merge. The table can stay.
 
+## 31 Dec 2026: one Buy and Sell checkout on every shop's test website (branch `claude/epic-faraday-3ziwis`)
+
+- Owner, on 5G Connect's test website: the sell page "let me check out with the sell option only. So it forgot that I was trying to buy a device also."
+- Cause: the exchange was locked to Phone Labs. Other test websites said "a purchase and a sale are separate requests".
+- Dot's exchange opened to other shops, not rebuilt. **Off for every shop:** `RA_BUY_SELL_SHOPS=0`. Phone Labs keeps its own two switches and payments. How it works, bank details, privacy words, release and undo: `docs/phonelabs-exchange.md`.
+- Phone Labs' exchange, when it is switched on, gets the new page and the agreed price at the check too.
+- Migration `2026_12_31_210000_create_ra_exchange_payouts`: one new table. Up, down and up on SQLite and MariaDB 10.11, where `RaBuySellCheckoutTest` also passes.
+- Shares with sample stock work: only reads products, stock and sell prices. A shop needs at least one priced sell device and one in-stock device to buy, or the offer does not show.
+- Tests: `RaBuySellCheckoutTest` (10, one of them 12 journeys in real Chromium: from buy and from sell, customer owes, shop owes, even swap, back and forth, refresh, computer and phone width, no online payment). `RaPilotExchangeTest` (12) with its six browser journeys. Stripe was simulated: no real payment, payout or customer.
 ## Bank transfer released, on for shop 24 only (30 Dec 22:23 UTC, PR 510, live cb23fa4)
 
 - Full suite clean (1 skipped), 94 extra tests OK; migration ran live. `RA_BANK_TRANSFER_SHOPS=24`.
@@ -2810,6 +2819,27 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Shown only where bank transfer is open to that shop (`RA_BANK_TRANSFER_SHOPS`, bank details saved, Keep it free off, not a test copy, not the phone app). Everywhere else the old words stay. Staff are not shown it. Old cards go once the shop has a plan.
 - No database change and no new switch. Undo: revert the commit, or `RA_BANK_TRANSFER_SHOPS=0`.
 - Tests: full suite 3,788, no failures, 1 skipped. After it was started, only the card's styling and which form the message box uses were changed; the browser check was run again on that: call with no minutes left, type after the end, Choose, payment page with £19 and its own reference, on phone and computer width.
+
+## Repair extras, plans in Eva's chat, Eva on cost released (30 Dec, PR 515, live 96aaafa)
+
+- **Off:** `RA_REPAIR_EXTRAS_SHOPS`, `RA_EVA_EXPRESSIONS_SHOPS` (its branch had it on by default; now `0`), `RA_BANK_TRANSFER_CRM`, `RA_BANK_TRANSFER_WHILE_FREE`. `RA_AGENT_FILES_SHOPS` and `RA_BANK_TRANSFER_SHOPS` stay at 24.
+- **On:** Eva's answer to "you're expensive". Plans in the chat show only where bank transfer is open.
+- **Test list put right:** the full-suite list had missed 13 newer test files (they had been run by name in their own batches). It now picks up any new file by itself.
+- Tests: full suite clean (1 skipped), the 13 files 172 tests clean, browser 334 checks, migration up/down/up on MariaDB.
+- Undo: the switches to `0`, or revert the merge. Keep the table.
+## 31 Dec 2026: sample stock on the test websites (branch `claude/zealous-wright-k11p86`)
+
+- Owner: "just for the test websites … these test stocks are not going live."
+- **Off for every shop.** `RA_TEST_SAMPLE_STOCK_SHOPS` (blank or `0`: nobody; `43`; the eight shops with no stock; `all`). What it does, release steps, undo and limits: `docs/test-website-samples-20261231.md`.
+- Later the same night: "add 10 products to buy, sell and accessories to all test websites … And show those products onto the landing page also." Done: 10 in each section, also on the Buy, Sell and Accessories landing pages. A section with the shop's own stock still shows that only.
+- Made-up devices and accessories on a signed `testweb.` address only, labelled, in a section where the shop has nothing of its own. They exist only in the code, never in stock, price or order tables.
+- Pay at Store only, also with online payment live. Orders are marked TEST in POS > Website requests, move no stock, send no email and are deleted after 30 days.
+- Migration `2026_12_31_210000_create_ra_sample_orders`: one new table, nothing existing changed. Up and down on SQLite only; not tried on MariaDB.
+- Tests: `RaTestSamplesTest` (14): main domain, going live, a shop with real stock, payments, every other table unchanged by a sample order, branch access, retry, 30 days. Taking out any one of five safeguards makes it fail. Full suite with main at beb892c1 merged: 3,822 tests, 1 skipped, 1 failure: the `RaAgentTypedTest` ten-minute test, out by one second (359, not 360), the timing slip noted above. Run nine more times it slipped 3 times, and 1 time in 6 on cb23fa43 without this change. No other failures (run in three parts; the sales site built first with `website/posweb/build.py`).
+- Browser: buy, accessories and sell to the receipt at 1280 and 390 px, on the standard page against a local server and on saved copies of eight shops' test pages (Phone Labs included), replayed offline. 5G Connect has its own stock everywhere and stays as it is.
+- Not tried: the live server, and the test addresses whose pages were not saved.
+- Undo: `RA_TEST_SAMPLE_STOCK_SHOPS=0`, or roll back the migration and revert the merge.
+- Full suite in four parts, main 431a37d merged, browser tests on, sales site built first: 3,817 tests, no failures, none skipped. Switch scripts `qa/phonelabs-exchange-switches.sh` and `qa/quick-model-switches.sh` passed. Looked at on computer and phone width. Not tried: a live shop's stock and prices, a real payment.
 
 ## 31 Dec 2026: phone trader screens matched to the old POS, words and order, first part (branch `claude/dreamy-thompson-xxlnp2`, NOT released)
 

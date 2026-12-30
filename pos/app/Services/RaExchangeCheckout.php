@@ -18,14 +18,16 @@ final class RaExchangeCheckout
         return $row;
     }
 
-    public static function accountPin(): ?string
+    /** The live account this shop's money goes to: Phone Labs' pin, or the shop's own reviewed account. Never another shop's. */
+    public static function accountPin(int $shop = 3): ?string
     {
-        return RaPilotExchange::mode() === 'live' ? config('ra_postcode.phonelabs_live_elements_account') : null;
+        if (RaPilotExchange::mode($shop) !== 'live') return null;
+        return $shop === 3 ? config('ra_postcode.phonelabs_live_elements_account') : (RaTestwebPaymentReview::savedPin($shop)['account'] ?? null);
     }
 
     private function client(int $shop,string $mode,?string $account): \Stripe\StripeClient
     {
-        RaExchangePosting::require($shop === 3 && $mode === RaPilotExchange::mode() && $account === self::accountPin(),
+        RaExchangePosting::require($mode === RaPilotExchange::mode($shop) && $account === self::accountPin($shop) && ($mode !== 'live' || $account !== null),
             'Exchange merchant configuration changed.');
         $client = $this->stripe->clientForShop($shop,$mode);
         if ($mode === 'live') {
@@ -40,16 +42,23 @@ final class RaExchangeCheckout
         $d = json_decode($r->details,true,512,JSON_THROW_ON_ERROR);
         return (object)[
             'id'=>$r->reference, 'ra_shop_id'=>$r->ra_shop_id, 'ra_branch_id'=>$r->ra_branch_id,
-            'mode'=>RaPilotExchange::mode(), 'amount_pence'=>(int)$r->total_pence,
+            'mode'=>RaPilotExchange::mode((int)$r->ra_shop_id), 'amount_pence'=>(int)$r->total_pence,
             'checkout_token'=>'exchange-'.$r->reference, 'snapshot_sha256'=>$r->fingerprint,
             'stripe_checkout_session_id'=>$d['provider']['session'] ?? null,
             'stripe_payment_intent_id'=>$d['provider']['intent'] ?? null,
         ];
     }
 
+    /** The website the customer used, saved with the request and checked by assertOrigin. */
+    private static function host(object $r): string
+    {
+        return (int)$r->ra_shop_id === 3 ? RaPilotExchange::HOST : (string)json_decode($r->details,true,512,JSON_THROW_ON_ERROR)['exchange_origin']['host'];
+    }
+
     private function metadata(object $r): array
     {
-        return $this->stripe->metadata($this->verificationContext($r)) + ['host'=>RaPilotExchange::HOST,'account'=>self::accountPin() ?? 'test','mode'=>RaPilotExchange::mode(),
+        $shop = (int)$r->ra_shop_id;
+        return $this->stripe->metadata($this->verificationContext($r)) + ['host'=>self::host($r),'account'=>self::accountPin($shop) ?? 'test','mode'=>RaPilotExchange::mode($shop),
             'exchange'=>$r->reference,'shop'=>(string)$r->ra_shop_id,'branch'=>(string)$r->ra_branch_id,
             'request'=>(string)$r->id,'fingerprint'=>$r->fingerprint];
     }
@@ -86,13 +95,14 @@ final class RaExchangeCheckout
         }
         $canPay = $this->canPay($shop,$row,$d,$net);
         return ['canPay'=>$canPay,'ref'=>$ref,'status'=>$row->status,'net_pence'=>$net,'choice'=>$d['choice'],
+            'trade_pence'=>$d['trade_pence'],'quoted_pence'=>$d['quoted_pence'] ?? $d['trade_pence'],
             'payUrl'=>$canPay && $data['action']==='exchange_pay' && $row->status==='checkout_open' ? $url : null];
     }
 
     private function start(int $shop, string $ref): void
     {
-        $mode = RaPilotExchange::mode();
-        $account = self::accountPin();
+        $mode = RaPilotExchange::mode($shop);
+        $account = self::accountPin($shop);
         $this->stripe->assertCreation($shop,$mode);
         $client = $this->client($shop,$mode,$account);
         // Fence cancellation before contacting Stripe. On a lost response reuse exactly the same key and parameters.
@@ -111,7 +121,7 @@ final class RaExchangeCheckout
             return [$row,$d];
         });
         $meta = $this->metadata($row);
-        $back = 'https://testweb.phonelabs.co.uk/#/status?exchange='.$ref;
+        $back = 'https://'.self::host($row).'/#/status?exchange='.$ref;
         $session = $client->checkout->sessions->create([
             'mode'=>'payment','client_reference_id'=>$ref,'customer_email'=>$row->customer_email,
             'metadata'=>$meta,'payment_intent_data'=>['metadata'=>$meta],
@@ -145,7 +155,7 @@ final class RaExchangeCheckout
         $d = json_decode($row->details,true,512,JSON_THROW_ON_ERROR);
         RaPilotExchange::assertOrigin($row,$d);
         $net = RaExchangePosting::balance($row,$d);
-        $mode = RaPilotExchange::mode();
+        $mode = RaPilotExchange::mode($shop);
         $id = $d['provider']['session'] ?? '';
         RaExchangePosting::require(($d['provider']['mode'] ?? null) === $mode
             && preg_match('/^cs_'.$mode.'_[a-zA-Z0-9]+$/D',$id) && $net >= 30 && !empty($d['inspection']['serial'])
@@ -185,25 +195,34 @@ final class RaExchangeCheckout
         return null;
     }
 
-    /** Bounded round-robin. Never create sessions, post sales, transfer funds or release stock here. */
+    /**
+     * Bounded round-robin. Never create sessions, post sales, transfer funds or release stock here.
+     * Phone Labs only with its own switch. The other shops' open payments are always followed up, also after their switch goes off.
+     */
     public function sweep(): array
     {
         $stats = ['checked'=>0,'verified'=>0,'expired'=>0,'errors'=>0];
-        if (config('ra_exchange.reconcile') !== true) return $stats;
-        $key = 'phonelabs-exchange:3:'.config('ra_stripe.mode').':cursor';
+        if (config('ra_exchange.reconcile') === true) $this->lane($stats,'phonelabs-exchange:3:',fn($q)=>$q->where('ra_shop_id',3));
+        $this->lane($stats,'shop-exchange:',fn($q)=>$q->where('ra_shop_id','<>',3));
+        return $stats;
+    }
+
+    private function lane(array &$stats, string $name, \Closure $scope): void
+    {
+        $key = $name.config('ra_stripe.mode').':cursor';
         $cursor = (int)cache()->get($key,0);
-        $query = StorefrontRequests::table()->where('ra_shop_id',3)->where('kind','exchange')
+        $query = StorefrontRequests::table()->where($scope)->where('kind','exchange')
             ->where('status','checkout_open')->where('total_pence','>',0)->orderBy('id');
-        $rows = (clone $query)->where('id','>',$cursor)->limit(20)->get(['id','reference']);
+        $rows = (clone $query)->where('id','>',$cursor)->limit(20)->get(['id','reference','ra_shop_id']);
         if ($rows->count() < 20 && $cursor) {
-            $rows = $rows->concat((clone $query)->where('id','<=',$cursor)->limit(20-$rows->count())->get(['id','reference']));
+            $rows = $rows->concat((clone $query)->where('id','<=',$cursor)->limit(20-$rows->count())->get(['id','reference','ra_shop_id']));
         }
         foreach ($rows as $row) {
             $stats['checked']++;
             cache()->put($key,$row->id,now()->addDay());
             try {
-                $this->reconcile(3,$row->reference);
-                $state = $this->row(3,$row->reference)->status;
+                $this->reconcile((int)$row->ra_shop_id,$row->reference);
+                $state = $this->row((int)$row->ra_shop_id,$row->reference)->status;
                 if ($state==='payment_verified') $stats['verified']++;
                 if ($state==='checkout_expired') $stats['expired']++;
             } catch (\Throwable $e) {
@@ -211,7 +230,6 @@ final class RaExchangeCheckout
                 logger()->warning('Exchange reconciliation deferred',['request_id'=>$row->id,'error'=>get_class($e)]);
             }
         }
-        return $stats;
     }
 
     private function save(object $row,array $d,string $status): void
