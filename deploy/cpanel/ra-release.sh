@@ -1174,6 +1174,16 @@ crmnameslook|crmnames)
   "$PHP" "$ROOT/crm/contacts/names.php" "$C" "$F" $W
   ;;
 
+crmcompanycheck|crmcompany)
+  # Company details into empty places on client records, from a private file. crmcompanycheck saves nothing; crmcompany backs up first.
+  C=$H/soft-access-crm; F=$CTL/crm-company.json; chmod 600 "$F"; W=
+  if [ "$ACTION" = crmcompany ]; then
+    B=$H/backups/crm-company-$TS.sql.gz; mycnf "$C/.env" "$H/.crmrel.cnf"
+    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" clients client_branches contacts | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+    [ "$rc" = 0 ] && gzip -t "$B" && chmod 600 "$B" || { echo "FAIL: no backup; nothing changed"; exit 1; }; echo "backup: $B"; W=apply
+  fi
+  "$PHP" "$ROOT/crm/contacts/company-fill.php" "$C" "$F" $W
+  ;;
 crmcompanylook)
   # Read-only: what each client already holds.
   "$PHP" "$ROOT/crm/contacts/company-look.php" "$H/soft-access-crm" 2>&1 | tail -80
