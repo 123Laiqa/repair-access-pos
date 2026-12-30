@@ -27,7 +27,7 @@
         .auth-screen{min-height:100vh;display:flex;justify-content:center;align-items:center;background:radial-gradient(circle at 70% 10%,#dfedff,transparent 40%),#f5f9ff;padding:35px 15px}.auth-card{background:white;width:100%;max-width:470px;border:1px solid var(--stroke);border-radius:20px;padding:33px;box-shadow:0 30px 70px rgba(25,72,135,.11)}.auth-card h1{font-size:27px}.auth-card .brand{padding:0 0 27px}.auth-card .btn{width:100%}.footnote{font-size:12px;color:var(--muted);text-align:center;margin-top:17px}
         @media(max-width:1150px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sidebar{width:218px}.two-col{grid-template-columns:1fr}}
         @media(max-width:800px){.sidebar{display:none;position:fixed;z-index:100;box-shadow:0 0 0 100vmax rgba(16,38,65,.33);height:100%;overflow:auto}.nav-open .sidebar{display:block}.menu-btn{display:block}.topbar{height:66px}.topbar-title{font-size:13px}.account small{display:none}}
-        @media(max-width:610px){.grid,.grid.two,.form-grid{grid-template-columns:1fr}.page{padding:23px 15px 40px}.topbar{padding:0 15px}.card,.panel{padding:17px}.stat{padding:17px}.account span.name{display:none}.pagehead .actions{width:100%}}
+        @media(max-width:610px){.grid,.grid.two,.form-grid{grid-template-columns:minmax(0,1fr)}.card:has(>table),.panel:has(>table){overflow-x:auto}.page{padding:23px 15px 40px}.topbar{padding:0 15px}.card,.panel{padding:17px}.stat{padding:17px}.account span.name{display:none}.pagehead .actions{width:100%}}
 
         .ra-lookup, .ra-bell, .ra-order-alert, .ra-account summary, .ra-nav-close {
             display: inline-flex; align-items: center; justify-content: center; gap: 6px;

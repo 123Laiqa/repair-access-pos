@@ -681,11 +681,27 @@
         }
         updateControls();
     }
+    let imeiAsked = false;
+    $('imei-nudge')?.querySelector('[data-imei-add]').addEventListener('click', () => {
+        const more = $('imei').closest('details');
+        if (more) more.open = true;
+        $('imei').focus();
+        $('imei').scrollIntoView({block:'center'});
+    });
     async function submitBooking(event) {
         event.preventDefault();
         if (state.submitting || state.completed) return;
         if (state.step !== 3) { goToStep(Math.min(3, state.step + 1)); return; }
         for (let step = 1; step <= 3; step++) if (!validateStep(step)) return;
+        const nudge = $('imei-nudge');
+        if (nudge && !imeiAsked && !$('imei').value.trim()) {
+            imeiAsked = true;
+            nudge.hidden = false;
+            nudge.style.display = 'flex';
+            nudge.scrollIntoView({block:'nearest'});
+            return;
+        }
+        if (nudge) { nudge.hidden = true; nudge.style.display = 'none'; }
         const payload = bookingPayload();
         clearErrors();
         setBusy(true);
