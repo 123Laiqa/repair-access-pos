@@ -280,6 +280,31 @@ class RaBankTransferTest extends TestCase
         foreach (['ra.billing.bank', 'ra.billing.bank.pay', 'ra.billing.bank.show', 'ra.billing.bank.cancel'] as $n) $this->assertTrue(\App\Services\RaAppWeb::leftOut('/'.str_replace('{id}', '1', app('router')->getRoutes()->getByName($n)->uri())), $n); // never in the phone app
     }
 
+    public function test_it_can_be_offered_while_everything_else_is_kept_free(): void
+    {
+        $this->assertFalse((require base_path('config/ra_bank_transfer.php'))['while_free']);
+        $this->ready(); RaKeepFree::set(true, $this->admin->id);
+        $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk()->assertSee('Free for now')->assertDontSee('by bank transfer');
+        config(['ra_bank_transfer.while_free' => true]);
+        $this->assertTrue(Bank::topupsOpen($this->shop)); $this->assertTrue(RaKeepFree::on());
+        $this->get('/pos/marketing/plans')->assertOk()->assertDontSee('Free for now')->assertSee('by bank transfer');
+        $this->actingAs($this->admin)->get('/admin/billing/bank')->assertOk()->assertDontSee('Keep it free is on');
+        $this->assertSame([], app(\App\Services\RaSubscriptions::class)->due(\Carbon\CarbonImmutable::now())); // POS subscriptions stay uncollected
+        Bank::saveDetails($this->admin->id, '', '', '', ''); $this->assertFalse(Bank::open($this->shop)); // still hidden without our bank details
+    }
+
+    public function test_a_shop_that_paid_for_a_plan_gets_the_plans_minutes_while_eva_is_tested(): void
+    {
+        $this->ready(); $left = fn (User $u) => \App\Services\AgentPro\EvaVoice::secondsLeft((int) $u->ra_shop_id);
+        $this->assertSame(600, $left($this->owner));
+        $this->answer($this->buy('plan', $this->plan('agent-lite'))); $this->assertSame(600, $left($this->owner)); // never less than the shops that pay nothing
+        $p = $this->buy('plan', $this->plan('agent-pro')); $this->assertSame(600, $left($this->owner));
+        $this->answer($p); $this->assertGreaterThan(600, $left($this->owner)); $this->assertSame(600, $left($this->other));
+        DB::table('ra_agent_pro_shops')->updateOrInsert(['ra_shop_id' => $this->other->ra_shop_id], ['tier' => 'pro', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(600, $left($this->other)); // a plan we gave by hand keeps the test limit
+        $this->actingAs($this->owner)->get('/pos/agent')->assertOk();
+    }
+
     public function test_vat_is_added_as_on_our_statements(): void
     {
         $this->ready();
