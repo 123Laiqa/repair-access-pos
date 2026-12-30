@@ -2440,3 +2440,21 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - Suggestions only: shops' prices, drafts, picks and categories compared before and after, unchanged. No Go live; own price search stays off.
 - 628 lines have a place on the page's usual categories, 334 do not (packs, sets, film, chargers by watt, cables by length and others), 58 are for models no shop has.
 - They show once a shop starts the usual categories; today most shops have not.
+
+## 30 Dec 2026: three skips of the authenticator setup for shop admins (built, not released)
+
+- **Switch:** `RA_MFA_SKIPS_ENABLED`, off. Off means today's rule. Switched off again later, setup is required at the next page.
+- **Database:** one new table, `ra_mfa_skips` (`2026_12_31_150000`). It must be there before the switch does anything. Rollback drops it, which also forgets the counts.
+- **What it does:** an owner or manager with no authenticator sees "Skip for now" and how many skips are left. One skip for each sign-in, three in all, never given back.
+  At the fourth sign-in there is no button, and posting to its address does nothing. A new browser session (after two idle hours, for example) counts as a sign-in, as it does for the code.
+- **Web and phone together:** the count is on the login. `POST /api/v1/staff/auth/skip` signs the phone in with the `skip_token` that `/auth/login` now sends with `mfa_setup_required`.
+  A phone sign-in lasts up to 60 days, as it does with a code, and uses one skip.
+- **Sensitive actions** (`RaMfaDeferral::PROTECTED_ROUTES`) need setup first, as in the seven-day window. The window, while open, is used before any skip.
+- **No skips:** Super Admins, support identities, a login that has an authenticator or had one before (reset after a lost phone), one whose window a Super Admin ended early,
+  and cashiers or technicians the shop's own rule asks.
+- **History:** `auth.mfa_setup_later` with `skip`, `left` and `via` (web or app).
+- **Setting it up on a POS page inside the app** keeps that phone signed in, so the recovery codes are seen. Other phones sign in again, with a code.
+- **Phone app, separate:** the live Android app has no skip button and keeps showing "Set up two-step sign-in on the POS website first". The app change is in
+  `Staff-App-Authenticator-Skip-2026-12-30.patch` and is **not applied** to `mobile/staff`. Apply it (`git apply`) for the next app version; it works with the switch on or off.
+- **Tests:** `RaMfaSkipsTest`. Full suite: still running at this commit, result to follow. A practice POS and a web build of the patched app: web, app, web, then refused on both.
+- **Rollback:** `RA_MFA_SKIPS_ENABLED=false`, or revert the merge.

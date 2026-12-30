@@ -44,6 +44,15 @@ class RaMobileStaffApiController extends Controller
         return $this->json($body, $status);
     }
 
+    /** Skip the authenticator setup at this sign-in, while the admin has skips left. */
+    public function skip(Request $r)
+    {
+        abort_unless($this->mobile->enabled() && \App\Services\RaMfaSkips::enabled(), 404);
+        $d = $r->validate(['challenge_token' => ['required', 'string', 'regex:/^ramfa_[A-Za-z0-9]{48}$/D']]);
+        [$status, $body] = $this->mobile->skip($d['challenge_token']);
+        return $this->json($body, $status);
+    }
+
     public function context(Request $r)
     {
         [$u, $s, $error] = $this->auth($r);

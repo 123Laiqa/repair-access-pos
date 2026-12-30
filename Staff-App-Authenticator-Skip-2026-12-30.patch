@@ -1,0 +1,86 @@
+diff --git a/mobile/staff/App.js b/mobile/staff/App.js
+index c24aaa3..ba6cdfd 100644
+--- a/mobile/staff/App.js
++++ b/mobile/staff/App.js
+@@ -44,11 +44,12 @@ function Brand() {
+   );
+ }
+ 
+-// ---- sign in: password, then the authenticator code -------------------------------------
++// ---- sign in: password, then the authenticator code (or, for an admin without one, a skip) -------------------------------------
+ function SignIn({ server, onDone }) {
+   const [step, setStep] = useState('password');
+   const [f, setF] = useState({ server: server || '', email: '', password: '', code: '' });
+   const [challenge, setChallenge] = useState(null); const [recovery, setRecovery] = useState(false); // its letters need the full keyboard
++  const [skips, setSkips] = useState(0); // how many the server says are left, on the web and here together
+   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+   const [other, setOther] = useState(!server || server !== api.defaultServer);
+   const set = k => v => setF(s => ({ ...s, [k]: v }));
+@@ -60,15 +61,32 @@ function SignIn({ server, onDone }) {
+         const r = await api.login(f.email.trim(), f.password, Device.deviceName || Device.modelName || 'Phone');
+         setChallenge(r.challenge_token); setStep('code');
+       } else {
+-        await api.verify(challenge, f.code.trim());
++        await (step === 'skip' ? api.skipSetup(challenge) : api.verify(challenge, f.code.trim()));
+         onDone(await api.context());
+       }
+     } catch (e) {
+-      if (e.body && e.body.error === 'mfa_setup_required') setErr('Set up two-step sign-in on the POS website first (Account › Two-step sign-in), then sign in here.');
++      const b = e.body || {};
++      if (b.error === 'mfa_setup_required' && b.skip_token) { setChallenge(b.skip_token); setSkips(b.skips_left); setStep('skip'); }
++      else if (b.error === 'mfa_setup_required') { setStep('password'); setErr((b.skips_left === 0 ? 'You have used all three skips. ' : '') + 'Set up two-step sign-in on the POS website first (Account › Two-step sign-in), then sign in here.'); }
++      else if (step === 'skip' && e.status === 401) { setErr('That sign-in timed out. Enter your password again.'); setStep('password'); }
+       else if (step === 'code' && e.status === 410) { setErr('That sign-in timed out. Enter your password again.'); setStep('password'); }
+       else setErr(e.message);
+     } finally { setBusy(false); }
+   };
++  if (step === 'skip') return (
++    <ScrollView contentContainerStyle={{ padding: 22, paddingTop: 40 }}>
++      <Brand />
++      <View style={card}>
++        <Eyebrow>Two-step sign-in</Eyebrow>
++        <H1>Set up your authenticator</H1>
++        <Muted style={{ marginBottom: 12 }}>Set it up on the POS website (Account › Set up two-step sign-in), then sign in here.</Muted>
++        <Muted style={{ marginBottom: 16 }}>{'You can skip this for now. You have ' + skips + (skips === 1 ? ' skip' : ' skips') + ' left, on the website and in this app together. ' + (skips === 1 ? 'Next time you sign in you will need to set it up.' : 'After that you will need to set it up to sign in.')}</Muted>
++        <Notice text={err} />
++        <Button title="Skip for now" onPress={go} busy={busy} />
++        <Button title="Back" kind="light" style={{ marginTop: 10 }} onPress={() => { setStep('password'); setErr(null); }} />
++      </View>
++    </ScrollView>
++  );
+   return (
+     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+       <ScrollView contentContainerStyle={{ padding: 22, paddingTop: 40 }} keyboardShouldPersistTaps="handled">
+diff --git a/mobile/staff/README.md b/mobile/staff/README.md
+index 371448a..d89043a 100644
+--- a/mobile/staff/README.md
++++ b/mobile/staff/README.md
+@@ -6,7 +6,7 @@ The shop's mode comes from the server, and each staff account belongs to one sho
+ **Internal pilot only.** There is no store listing and no public submission. Push notifications and offline cash sales are built but stay off until their server switches are turned on.
+ 
+ ## Screens
+-- **Sign in:** POS address, email and password, then the authenticator code. Two-step sign-in is required for every role on the phone; staff without it are told to set it up on the web first.
++- **Sign in:** POS address, email and password, then the authenticator code. Two-step sign-in is required for every role on the phone; staff without it are told to set it up on the web first. While `RA_MFA_SKIPS_ENABLED` is on, a shop owner or manager may skip that at three sign-ins, counted with the web; the screen says how many are left.
+ - **Branch:** only branches the person is assigned to.
+ - **Home:** today's figures for the branch. Money is shown only to owners and managers, and stays hidden until tapped.
+ - **Repairs:** search and filter at the branch. Technicians see only jobs assigned to them.
+diff --git a/mobile/staff/src/api.js b/mobile/staff/src/api.js
+index e5b9506..6967c74 100644
+--- a/mobile/staff/src/api.js
++++ b/mobile/staff/src/api.js
+@@ -47,11 +47,10 @@ async function call(method, path, body) {
+ export async function login(email, password, deviceName) {
+   return call('POST', '/auth/login', { email, password, device_name: deviceName, platform: Platform.OS === 'ios' ? 'ios' : 'android' });
+ }
+-export async function verify(challenge, code) {
+-  const r = await call('POST', '/auth/mfa', { challenge_token: challenge, code });
+-  token = r.token; await store.set('token', token); await store.del('view');
+-  return r;
+-}
++const signedIn = async r => { token = r.token; await store.set('token', token); await store.del('view'); return r; };
++export const verify = async (challenge, code) => signedIn(await call('POST', '/auth/mfa', { challenge_token: challenge, code }));
++// A shop admin with no authenticator yet: uses one of their three skips (RA_MFA_SKIPS_ENABLED on the server).
++export const skipSetup = async challenge => signedIn(await call('POST', '/auth/skip', { challenge_token: challenge }));
+ export async function logout() { try { await call('POST', '/auth/logout'); } finally { token = null; await store.del('token'); } }
+ export const context = () => call('GET', '/context');
+ export const chooseBranch = id => call('POST', '/context/branch', { branch_id: id });
