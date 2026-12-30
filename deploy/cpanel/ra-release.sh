@@ -1031,6 +1031,11 @@ planprices)
   "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
   ;;
 
+onlinepaylook)
+  # Read-only: which shops have online payment on. On/off only.
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
+  ;;
+
 publicsitelook)
   # Read-only: is our own domain ready for the public website, and what is there now.
   "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
