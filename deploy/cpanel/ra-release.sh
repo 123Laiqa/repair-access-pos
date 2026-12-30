@@ -836,6 +836,11 @@ typedlook)
   "$PHP" "$ROOT/deploy/cpanel/typed-check.php" "$L" 2>&1 | tail -20
   ;;
 
+agentfilescheck)
+  # Any Excel file in the typed chat: made-up files at the test shop, real answers, all taken back.
+  "$PHP" "$ROOT/deploy/cpanel/agent-files-check.php" "$L" 2>&1 | tail -70
+  ;;
+
 banktransfercheck)
   # Bank transfer on live: pages and one practice payment at the test shop, all taken back.
   "$PHP" "$ROOT/deploy/cpanel/bank-transfer-check.php" "$L" 2>&1 | tail -30
