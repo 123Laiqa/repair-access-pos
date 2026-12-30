@@ -1339,6 +1339,18 @@ playreviewer|playreviewerrenew|playreviewerclose)
   (cd "$L" && "$PHP" artisan ra:play-reviewer --file="$D/reviewer-login.txt" --apply --no-ansi 2>&1 | tail -4)
   ls -l "$D" | awk 'NR>1{print $1,$5,$9}'
   ;;
+testcopiesaddcheck|testcopiesadd)
+  # Later old-POS changes (one return, one open delivery) into shop 19's test copies, once only. add: the whole database is backed up first.
+  D=$H/ra-test-copies/changes-20261230.json; [ -s "$D" ] || { echo "FAIL: no data file"; exit 1; }; chmod 600 "$D"
+  if [ "$ACTION" = testcopiesadd ]; then
+    umask 077; B="$H/backups/pos-before-test-copies-$(date +%Y%m%d-%H%M%S).sql.gz"
+    printf '[client]\nhost=%s\nuser=%s\npassword="%s"\n' "$(envget DB_HOST "$L/.env")" "$(envget DB_USERNAME "$L/.env")" "$(envget DB_PASSWORD "$L/.env")" > "$H/.rarel.cnf"
+    mysqldump --defaults-extra-file="$H/.rarel.cnf" --single-transaction --quick --no-tablespaces "$(envget DB_DATABASE "$L/.env")" | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.rarel.cnf"
+    [ "$rc" = 0 ] && gzip -t "$B" && [ "$(stat -c %s "$B")" -gt 500000 ] || { echo "FAIL: backup"; exit 1; }; echo "backup $B $(du -h "$B" | cut -f1)"
+    "$PHP" "$ROOT/deploy/cpanel/test-copies-add.php" "$L" 19 load "$D" 2>&1 | tail -70
+  else "$PHP" "$ROOT/deploy/cpanel/test-copies-add.php" "$L" 19 check "$D" 2>&1 | tail -70; fi
+  ;;
+
 testcopiesshow|testcopieslook|testcopiesmake|testcopiesaddresses|testcopiesloadcheck|testcopiesload|testcopiesrenew|testcopiesoff)
   # Test copies of shop 19's POS on its own domain (owner, 29 Dec 2026). They can't message anyone or take a card. The logins go to a private file, never printed.
   D=$H/ra-test-copies; STEP=${ACTION#testcopies}; umask 077; mkdir -p "$D"; [ -e "$D/old-records.json" ] && chmod 600 "$D/old-records.json"
