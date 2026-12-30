@@ -375,7 +375,7 @@ starteron|starteroff)
 switches)
   # Owner-approved on/off switches only. Every line is checked against SWITCH_ALLOW before anything changes; a dated copy of
   # the .env is kept and restored if the smoke test fails. Prints only the switch names and their new values.
-  REQ=$(tr -dc 'A-Za-z0-9_=|,\n' < "$CTL/switches" 2>/dev/null)
+  REQ=$(tr -dc 'A-Za-z0-9_=|,:\n' < "$CTL/switches" 2>/dev/null)
   # Keep this independent from payment, exchange and legacy switches. The old
   # filtered string only selects the guard. Never use it to write a host list.
   # Each isolated pilot switch must be the only entry in its request.
