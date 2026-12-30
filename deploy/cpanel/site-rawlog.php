@@ -28,6 +28,7 @@ try {
         }
         $days = []; $odd = 0; foreach ($ls as $x) { if (preg_match('~\[(\d\d/\w{3})/\d{4}:~', $x, $m)) $days[$m[1]] = ($days[$m[1]] ?? 0) + 1; elseif (trim($x) !== '') $odd++; } $k = array_slice($days, -4, null, true);
         echo '  file '.strlen($b).' bytes, '.count($ls)." lines, $odd without a date; last days ".json_encode($k).'; ends with a whole line: '.(str_ends_with($b, "\n") ? 'yes' : 'NO').'; last-modified '.($r->header('Last-Modified') ?: 'not given')."\n";
+        foreach ($ls as $x) if (str_contains($x, ltrim($path, '/')) && preg_match('~\[30/Dec/2026:(\d\d):(\d\d):~', $x, $q) && preg_match('~\] "([^"]*)" (\d{3}|-)~', $x, $m) && preg_match('~:(\d\d:\d\d:\d\d ([+-]\d{4}))\]~', $x, $z) && ($w = strtotime('30 Dec 2026 '.$z[1])) >= strtotime('2026-12-30 06:05 UTC') && $w <= strtotime('2026-12-30 06:30 UTC')) echo '  any form '.gmdate('H:i:s', $w).' '.(preg_match('~shop-request~', $m[1]) ? 'the page itself' : 'only named as the page before')." status $m[2]\n";
         echo (str_contains($l, 'ssl') ? 'SSL' : 'plain').' log: '.$r->status().", $n visits".($first ? ', '.gmdate('d M H:i', $first).' to '.gmdate('d M H:i', $last).' UTC' : '')."; lines for $path in the window: ".count($out)."\n"; foreach (array_slice($out, 0, 60) as $o) echo "  $o\n";
     }
     foreach (['errors' => 'Errors page', 'visitors' => 'Visitors page'] as $pg => $name) { $r = $web()->get("$base$sess/frontend/jupiter/stats/$pg.html"); echo "$name: ".$r->status()."\n"; }
