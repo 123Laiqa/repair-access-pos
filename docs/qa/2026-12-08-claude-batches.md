@@ -2365,3 +2365,4 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - The owner switches on and buys. Managers may too if the owner allows it (off by default). Everyone else can press Ask; the owner answers at the top of the page and gets a bell notice. A yes is refused if the price changed since the owner saw it. Only the owner switches things off or connects outside accounts.
 - Not in the phone app: there the page stays as it was. Other shops are unchanged.
 - Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.
+- 30 Dec: PR 497 live (a3d9a44), full run passed, on for the test shop only; checked on the server: 121 cards, 3 without a price.
