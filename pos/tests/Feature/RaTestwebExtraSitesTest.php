@@ -45,13 +45,14 @@ final class RaTestwebExtraSitesTest extends TestCase
 
     protected function tearDown(): void { StorefrontTenant::reset(); parent::tearDown(); }
 
-    private function visit(string $host): \Illuminate\Testing\TestResponse
+    private function visit(string $host, string $uri='/', array $body=[]): \Illuminate\Testing\TestResponse
     {
         StorefrontTenant::reset(); $this->flushHeaders();
         $ts=(string)time();
-        $sig=hash_hmac('sha256',RaFrontendSites::signatureBase($ts,$host,'GET','/','203.0.113.9'),self::SECRET);
-        return $this->withHeaders(['X-RA-Site'=>$host,'X-RA-Ts'=>$ts,'X-RA-Sig'=>$sig,'X-RA-Client-IP'=>'203.0.113.9'])
-            ->get('https://pos-origin.phonelabsburnley.co.uk/');
+        $sig=hash_hmac('sha256',RaFrontendSites::signatureBase($ts,$host,$body?'POST':'GET',$uri,'203.0.113.9'),self::SECRET);
+        $this->withHeaders(['X-RA-Site'=>$host,'X-RA-Ts'=>$ts,'X-RA-Sig'=>$sig,'X-RA-Client-IP'=>'203.0.113.9','Origin'=>'https://'.$host]);
+        $url='https://pos-origin.phonelabsburnley.co.uk'.$uri;
+        return $body ? $this->postJson($url,$body) : $this->get($url);
     }
 
     public function test_one_mistake_closes_the_whole_list_and_audited_sites_cannot_be_redefined(): void
@@ -60,7 +61,7 @@ final class RaTestwebExtraSitesTest extends TestCase
         $this->assertSame(RaQuickModels::VERIFIED,RaQuickModels::sites());
         $this->assertSame([self::HOST=>[190,290],'testweb.second.example'=>[191,291]],RaQuickModels::extraSites(self::LINE.',testweb.second.example=191:291'));
         foreach (['off','sample-shop.example=190:290','testweb.sample-shop.example=0190:290',self::HOST.'=190',self::HOST.'=190:0',self::LINE.',',self::LINE.' ',
-            self::LINE.','.self::LINE,self::LINE.',testweb.second.example=190:291','testweb.phonelabs.co.uk=190:290','testweb.other.example=3:4',
+            self::LINE.','.self::LINE,self::LINE.',testweb.second.example=190:290','testweb.phonelabs.co.uk=190:290','testweb.other.example=3:4',
             'testweb.other.example=26:30',self::LINE.',testweb.UPPER.example=191:291',self::HOST.':443=190:290','all','*'] as $bad)
             $this->assertSame([],RaQuickModels::extraSites($bad),$bad);
     }
@@ -82,6 +83,40 @@ final class RaTestwebExtraSitesTest extends TestCase
         $strip=fn(string $h)=>preg_replace(['/nonce="[^"]+"/','/[a-f0-9]{32,}|[A-Za-z0-9+\/=_-]{40,}/'],'',$h);
         $after=$this->visit('testweb.5gconnect.co.uk')->getContent();
         $this->assertSame($strip($before),$strip($after));
+    }
+
+    public function test_one_shop_with_two_branch_websites_measures_and_books_from_each_websites_own_branch(): void
+    {
+        // Branch 290 is the shop's main branch; 292 is about 20 miles away with its own website.
+        DB::table('ra_branches')->where('id',290)->update(['latitude'=>53.789,'longitude'=>-2.24]);
+        RaBranch::query()->forceCreate(['id'=>292,'ra_shop_id'=>190,'name'=>'Second','is_active'=>true,'latitude'=>54.079,'longitude'=>-2.24]);
+        DB::table('ra_shops')->where('id',190)->update(['main_branch_id'=>290]);
+        DB::table('ra_frontend_sites')->where('host','testweb.second.example')->update(['ra_shop_id'=>190,'default_branch_id'=>292]);
+        RaFrontendSites::forgetInstalled();
+        Http::fake(['https://lookup.xyzmart.shop/*'=>function ($r) {
+            parse_str(parse_url($r->url(),PHP_URL_QUERY)??'',$q);
+            $pc=RaLocalPostcodeLookup::format($q['postcode']??'');
+            return Http::response(['status'=>'ok','source'=>'local_index','postcode'=>$pc,'postcode_unverified'=>false,'manual_entry'=>true,'addresses'=>[],
+                'postcode_location'=>['latitude'=>$pc==='HG4 1AA'?54.079:53.789,'longitude'=>-2.24,'source'=>'ONSPD_NOV_2026_GB','approximate'=>true]],200);
+        }]);
+        $svc=app(\App\Services\RaServiceQuote::class);
+        $svc->saveMethods(190,['repair'=>['in_store'=>['enabled'=>true,'charge_enabled'=>false],'collection'=>['enabled'=>true,'charge_enabled'=>true]]]);
+        $svc->saveBands(190,'collect_my_device',[['min'=>0,'max'=>3,'price'=>'4.25']]);
+        config(['ra_quick_models.extra_sites'=>self::LINE.',testweb.second.example=190:292','ra_postcode.dataset_epoch'=>'fixture-two-branches']);
+        foreach ([self::HOST=>[290,'BB11 1AA','HG4 1AA'],'testweb.second.example'=>[292,'HG4 1AA','BB11 1AA']] as $host=>[$branch,$near,$far]) {
+            $this->visit($host)->assertOk()->assertSee('function raCollectionPopup()',false);
+            $ask=fn($pc)=>$this->visit($host,'/shop-request.php',['action'=>'repair_quote','method'=>'collect','address'=>['postcode'=>$pc,'town'=>'']]);
+            $ask($near)->assertOk()->assertJsonPath('available',true)->assertJsonPath('feePence',425);
+            $ask($far)->assertOk()->assertJsonPath('available',false)->assertJsonPath('reason_code','outside_service_area');
+            $from=now('Europe/London')->addDay()->format('Y-m-d');
+            foreach ([290,292] as $asked) {
+                $times=$this->visit($host,'/shop-catalogue.php?times=1&branch='.$asked.'&from='.$from)->assertOk();
+                $asked===$branch ? $times->assertJsonStructure(['collection_windows'=>['version','days']]) : $times->assertJsonMissingPath('collection_windows');
+            }
+        }
+        StorefrontTenant::reset();
+        $this->assertSame(290,RaQuickModels::repairBranch(190)); // outside those websites nothing changes
+        $this->assertSame(0,DB::table('ra_storefront_requests')->count());
     }
 
     public function test_the_saved_site_shop_and_branch_must_agree(): void

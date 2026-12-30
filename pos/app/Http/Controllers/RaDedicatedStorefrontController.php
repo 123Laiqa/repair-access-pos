@@ -182,7 +182,7 @@ final class RaDedicatedStorefrontController extends Controller
         if (!$known) return response()->json(['error' => 'Choose a branch and date.'], 422);
         $times=app(\App\Services\RaWebsiteSettings::class)->visitTimes($shop,$branch,$from);
         if (\App\Services\RaCollectionWindows::enabled($shop)) {
-            $main=app(\App\Services\RaWebsiteSettings::class)->mainBranchId($shop) ?? StorefrontTenant::branch();
+            $main=\App\Services\RaQuickModels::repairBranch($shop) ?? StorefrontTenant::branch();
             if ((int)$main === $branch) $times['collection_windows']=app(\App\Services\RaCollectionWindows::class)->publicDays($shop,$branch,$from);
         }
         return response()->json($times)->header('Cache-Control','private, no-store');

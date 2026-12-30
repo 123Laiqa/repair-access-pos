@@ -43,7 +43,7 @@ final class RaQuickModels
 
     /**
      * Test websites added by setting instead of by release: RA_TESTWEB_EXTRA_SITES=host=shop:branch,...
-     * Same rules as targets(): one typo closes the whole list. An audited host or shop can't be redefined here,
+     * Same rules as targets(): one typo closes the whole list. A shop may have one site per branch. An audited host or shop can't be redefined here,
      * and every request is still checked against the saved, active, signed site row in catalogueEligible().
      */
     public static function extraSites(?string $list = null): array
@@ -55,10 +55,20 @@ final class RaQuickModels
             if (!preg_match('/^([^=]+)=([1-9][0-9]{0,8}):([1-9][0-9]{0,8})$/D', $entry, $m)
                 || !RaCollectionRollout::isTestweb($m[1]) || isset($out[$m[1]]) || isset(self::VERIFIED[$m[1]])
                 || in_array((int)$m[2], array_column(self::VERIFIED, 0), true)
-                || in_array((int)$m[2], array_column($out, 0), true)) return [];
+                || in_array([(int)$m[2], (int)$m[3]], $out, true)) return [];
             $out[$m[1]] = [(int)$m[2], (int)$m[3]];
         }
         return $out;
+    }
+
+    /**
+     * The branch that handles postal, collection and at-home repairs for this request. One shop can have a website per
+     * branch, so a site added by setting uses its own branch. Every other site keeps the shop's main branch.
+     */
+    public static function repairBranch(int $shop): ?int
+    {
+        if (isset(self::extraSites()[(string) StorefrontTenant::domain()]) && self::eligible($shop)) return StorefrontTenant::branch();
+        return app(RaWebsiteSettings::class)->mainBranchId($shop);
     }
 
     /** Every known test website: the audited list plus the ones added by setting. */

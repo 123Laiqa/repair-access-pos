@@ -53,7 +53,7 @@ final class StorefrontRequests
     /** The shop's main branch handles postal / collect / at-home repairs; the storefront's own branch when none is set. */
     private static function repairBranch(int $shop): ?int
     {
-        return app(\App\Services\RaWebsiteSettings::class)->mainBranchId($shop) ?? \App\Support\StorefrontTenant::branch();
+        return \App\Services\RaQuickModels::repairBranch($shop) ?? \App\Support\StorefrontTenant::branch();
     }
 
     /** @return array{customer_fee:int,payer:string,snapshot:?array,postcode:string} */

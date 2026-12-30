@@ -99,6 +99,7 @@ for bad in "RA_PHONELABS_SELL_KEY_APPLY=true" "$review=true\nRA_TRADE_SITE=true"
   reject "$bad"
 done
 extra=RA_TESTWEB_EXTRA_SITES
+accept "$extra=testweb.a.example=190:290,testweb.b.example=190:291"
 for end in '' '\n'; do
   accept "$extra=testweb.sample-shop.example=190:290,testweb.second.example=191:291$end"
   grep -Fxq "$extra=testweb.sample-shop.example=190:290,testweb.second.example=191:291" "$L/.env"
@@ -109,7 +110,7 @@ for end in '' '\n'; do
 done
 for bad in "$one" "testweb.sample.example=3:4" "testweb.sample.example=190" "sample.example=190:290" "testweb.sample.example=190:290," \
   "testweb.sample.example=190:290 " "testweb.sample.example=190:290\0" "testweb.sample.example=190:290\n$full=true" \
-  "testweb.a.example=190:290,testweb.b.example=190:291" "all"; do
+  "testweb.a.example=190:290,testweb.b.example=190:290" "all"; do
   reject "$extra=$bad"
 done
 reject "RA_TRADE_SITE=true\n$extra=off"
