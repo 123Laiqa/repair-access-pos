@@ -2400,7 +2400,8 @@ Branch `claude/practical-hamilton-xh61bn`. Sandbox proof only: made-up data, a p
   Release script: `evapriceslook` (reads only) and `evapricesadd`, both with the control file `eva-prices`.
 - Migration `2026_12_31_150000_create_ra_eva_price_notes` only adds one table.
 - Tests: `RaEvaPriceCheckTest` (12), on SQLite and MariaDB; screens tried in a browser at 1366 and 390 wide with a made-up shop.
-  Not checked: a real voice call, real shop prices, the two release-script actions on a server.
+  Full suite with `main` merged in: 3,654 tests, none failed, 1 skipped.
+  Not checked: a real voice call, real shop prices, the two release-script actions on a server (tried here with a stand-in only).
 - Undo: `RA_EVA_PRICE_CHECK_SHOPS=0`; the table can stay. No price needs putting back.
 
 - 30 Dec: PR 497 live (a3d9a44), full run passed, on for the test shop only; checked on the server: 121 cards, 3 without a price.
