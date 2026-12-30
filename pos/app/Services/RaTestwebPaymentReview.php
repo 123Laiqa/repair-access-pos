@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Additional live merchants. No shared enrollment or PhoneLabs credential fallback.
- * Only trusted, independently reviewed server configuration can supply pins.
+ * Accept a protected merchant review or an authenticated owner confirmation bound to the saved live credentials.
  * No request input, session creation, settings writes or credential fallback.
  */
 final class RaTestwebPaymentReview
@@ -25,12 +25,13 @@ final class RaTestwebPaymentReview
         $host = (string)StorefrontTenant::domain();
         return self::candidate($shop) && config('ra_stripe.mode') === 'live'
             && StorefrontTenant::bound() && (RaQuickModels::VERIFIED[$host] ?? null) === [$shop, StorefrontTenant::branch()]
-            && RaCollectionOnlinePay::required($shop);
+            && RaQuickModels::eligible($shop);
     }
 
     public static function scoped(int $shop): bool
     {
-        return isset(config('ra_postcode.reviewed_merchants', [])[$shop]) && self::signed($shop) && RaLocalPostcodeLookup::enabledFor($shop);
+        return self::signed($shop) && RaLocalPostcodeLookup::enabledFor($shop)
+            && (isset(config('ra_postcode.reviewed_merchants', [])[$shop]) || RaOwnerMerchant::pin($shop) !== null);
     }
 
     // Settlement uses the recorded tuple even after enrollment has been revoked.
@@ -48,6 +49,7 @@ final class RaTestwebPaymentReview
     {
         try {
             $pins = config('ra_postcode.reviewed_merchants', []);
+            if (!isset($pins[$shop])) $pins[$shop] = RaOwnerMerchant::pin($shop);
             if (!is_array($pins) || !isset($pins[$shop]) || !in_array($workflow, ['repair', 'buy'], true)) return [];
             $reserved = config('ra_postcode.phonelabs_live_elements_account');
             if (!is_string($reserved) || !preg_match('/^acct_[A-Za-z0-9]+$/D', $reserved)) return [];
@@ -72,7 +74,7 @@ final class RaTestwebPaymentReview
             $switches = $this->methods->shopSwitches($shop, 'live');
             $allowed = $this->methods->workflowMatrix($shop)[$workflow];
             $eligible = array_keys(array_filter(array_intersect_key($switches, array_filter($allowed))));
-            if (!in_array('card', $eligible, true)) return [];
+            if (!array_intersect(['card','klarna'],$eligible)) return [];
             $pk = DB::table('ra_stripe_settings')->where('ra_shop_id', $shop)->where('mode', 'live')
                 ->where('enabled', true)->sole(['publishable_key'])->publishable_key;
             if (!hash_equals($pin['pk_sha256'], hash('sha256', $pk))
@@ -88,12 +90,11 @@ final class RaTestwebPaymentReview
             }
             $name = trim((string)($account->business_profile->name ?? ''));
             if ($name === '' || !hash_equals($pin['business_sha256'], hash('sha256', $name))) return [];
-            if ($account->id !== $pin['account'] || $account->country !== 'GB' || $account->charges_enabled !== true
-                || ($account->capabilities->card_payments ?? null) !== 'active') return [];
-            $out = ['card'];
+            if ($account->id !== $pin['account'] || $account->country !== 'GB' || $account->charges_enabled !== true) return [];
+            $out = in_array('card',$eligible,true) && ($account->capabilities->card_payments ?? null) === 'active' ? ['card'] : [];
             if (in_array('klarna', $eligible, true) && ($account->capabilities->klarna_payments ?? null) === 'active'
                 && $this->methods->klarnaSource($shop,'live') === 'inherited') $out[] = 'klarna';
-            if (!array_intersect($eligible, ['apple_pay', 'google_pay'])) return $out;
+            if (!in_array('card',$out,true) || !array_intersect($eligible, ['apple_pay', 'google_pay'])) return $out;
             try {
                 $wallets = app(RaWebsiteWallets::class);
                 $row = $wallets->row($shop);

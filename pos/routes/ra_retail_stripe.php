@@ -4,6 +4,7 @@ use App\Http\Controllers\{RaRetailStripeController, RaRetailStripeWebhookControl
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
+    Route::post('/pos/stripe-settings/testweb', [\App\Http\Controllers\RaStripeSettingsController::class, 'testweb'])->middleware('throttle:8,1')->name('ra.stripe.settings.testweb');
     Route::post('/pos/stripe-settings/enabled', [\App\Http\Controllers\RaStripeSettingsController::class, 'enabled'])->name('ra.stripe.settings.enabled');
     Route::post('/pos/stripe-settings/link-expiry', [\App\Http\Controllers\RaStripeSettingsController::class, 'linkExpiry'])->name('ra.stripe.settings.link-expiry');
     Route::get('/pos/online-payments', [RaRetailStripeController::class, 'index'])->name('ra.stripe.payments.index');

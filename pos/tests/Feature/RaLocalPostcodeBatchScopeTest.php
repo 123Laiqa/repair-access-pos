@@ -205,7 +205,7 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
         config(['app.url'=>'https://pos.example.test','ra_stripe.mode'=>'live','ra_stripe.live_enabled'=>true,
             'ra_stripe.checkout_enabled'=>true,'ra_financial.actions_enabled'=>true,'ra_stripe.website_checkout'=>true,
             'ra_postcode.collection_payment_enabled'=>true,'ra_postcode.phonelabs_live_elements_account'=>'acct_Synthetic3',
-            'ra_postcode.collection_rollout_pairs'=>$host.'=20']);
+            'ra_quick_models.targets'=>$host.'=20:24','ra_postcode.collection_rollout_pairs'=>$host.'=20']);
         DB::table('ra_stripe_settings')->insert(['ra_shop_id'=>20,'mode'=>'live','publishable_key'=>$pk,
             'secret_key_encrypted'=>Crypt::encryptString($secret),'enabled'=>1,'created_at'=>now(),'updated_at'=>now()]);
         foreach(['card','apple_pay','google_pay','klarna','pay_at_store'] as $method){
@@ -227,6 +227,21 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
         DB::table('ra_website_wallets')->insert(['ra_shop_id'=>20,'mode'=>'live','config_id'=>'pmc_synthetic',
             'key_print'=>hash_hmac('sha256',$secret,config('app.key')),'apple_pay'=>true,'google_pay'=>false,'synced_at'=>now()]);
         $this->assertSame(['card','apple_pay'],$check());
+        $account->capabilities->klarna_payments='active';
+        DB::table('ra_website_wallets')->where('ra_shop_id',20)->update(['google_pay'=>true]);
+        foreach (range(0,15) as $mask) {
+            foreach (['card','klarna','apple_pay','google_pay'] as $i=>$method) {
+                DB::table('ra_payment_method_settings')->where('ra_shop_id',20)->where('method',$method)
+                    ->update(['enabled'=>(bool)($mask & (1 << $i))]);
+            }
+            $expected=[];
+            if ($mask&1) $expected[]='card';
+            if ($mask&2) $expected[]='klarna';
+            if (($mask&5)===5) $expected[]='apple_pay';
+            if (($mask&9)===9) $expected[]='google_pay';
+            $this->assertSame($expected,$check(),'Switch combination '.$mask);
+        }
+        $account->capabilities->klarna_payments='inactive';
         $domain->domain_name=self::PAIRS[3][0];
         $this->assertSame(['card'],$check());
         $account->business_profile->name='Unapproved merchant';

@@ -120,6 +120,7 @@ class RaNormalRepairPaymentTest extends TestCase
                 'ra_postcode.local_shops'=>\App\Services\RaLocalPostcodeLookup::TESTWEB_BATCH,
                 'ra_postcode.collection_payment_host'=>self::HOST,'ra_postcode.collection_payment_shop'=>3,
                 'ra_postcode.collection_rollout_pairs'=>$this->host.'='.$target,
+                'ra_quick_models.targets'=>$this->host.'='.$target.':'.$targetBranch,
                 'ra_postcode.reviewed_merchants'=>[$target=>['account'=>$this->account,'pk_sha256'=>hash('sha256','pk_live_fixture'),'business_sha256'=>hash('sha256','Synthetic merchant')]]]);
             DB::table('ra_stripe_settings')->where('ra_shop_id',$target)->update(['mode'=>'live','publishable_key'=>'pk_live_fixture',
                 'secret_key_encrypted'=>\Illuminate\Support\Facades\Crypt::encryptString('sk_live_fixture')]);
@@ -450,6 +451,7 @@ class RaNormalRepairPaymentTest extends TestCase
             $this->retrieved->payment_method_types=['card','klarna'];
             $this->assertSame('unknown',$this->service()->confirm($shop,$session,$row->reference));
             $this->retrieved->payment_method_types=['card'];
+            DB::table('ra_frontend_sites')->where('host',$this->host)->delete();
             $this->account='acct_wrong';
             $this->assertSame(1,$this->service()->reconcileExpired()['unknown']);
             $this->account='acct_merchant'.$merchant;
@@ -458,7 +460,8 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertSame(1,$this->service()->reconcileExpired()['paid']);
         $this->assertSame('paid',$this->service()->confirm($shop,$session,$row->reference));
         $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
-        $this->assertSame(['customer@example.test','admin@example.test'],(array)$sent);
+        $this->assertSame($merchant===3 ? ['customer@example.test','admin@example.test']
+            : ['customer@example.test','admin@example.test','second@example.test'],(array)$sent);
         $this->assertSame(18,(int)StorefrontRequests::stock($product,$shop,$branch)->value('quantity'));
     }
     private function liveFixture(): array
@@ -872,6 +875,10 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->signedPost($input)->assertStatus(422);
         $this->assertCount(0,$this->created);
         $this->klarnaCapability='active';
+        DB::table('ra_payment_method_settings')->where('ra_shop_id',$merchant)->where('method','card')->update(['enabled'=>false]);
+        $noKlarna=$input; unset($noKlarna['hosted_klarna']);
+        $this->signedPost($noKlarna)->assertStatus(422);
+        $this->assertCount(0,$this->created);
         $this->signedPost($input)->assertOk()->assertJsonPath('paymentRequired',true)->assertJsonMissingPath('payElements');
         $params=$this->created[0][0];
         $this->assertSame(['klarna'],$params['allowed_payment_method_types']);
@@ -879,6 +886,74 @@ class RaNormalRepairPaymentTest extends TestCase
         $this->assertSame('gbp',$params['line_items'][0]['price_data']['currency']);
         $this->assertSame($this->host,parse_url($params['success_url'],PHP_URL_HOST));
         $this->assertSame('klarna',$params['metadata']['ra_tender']);
+        Mail::assertNothingSent();
+        $this->retrieved->status='complete';
+        $this->retrieved->payment_status='paid';
+        $this->retrieved->payment_intent='pi_synthetic';
+        $this->assertSame(1,$this->service()->reconcileExpired()['paid']);
+        $this->assertSame(0,$this->service()->reconcileExpired()['paid']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('additionalSites')]
+    public function test_counter_only_requires_explicit_permission_and_collection_pair_is_insufficient(int $merchant): void
+    {
+        $targets=config('ra_quick_models.targets');
+        config(['ra_quick_models.targets'=>'']);
+        $this->assertFalse(\App\Services\RaTestwebPaymentReview::signed($merchant));
+        $this->assertFalse($this->service()->available($merchant));
+        config(['ra_quick_models.targets'=>$targets,'ra_postcode.reviewed_merchants'=>[]]);
+        DB::table('ra_payment_method_settings')->where('ra_shop_id',$merchant)->where('method','pay_at_store')->update(['enabled'=>0]);
+        $this->assertFalse($this->service()->normalOptions($merchant)['store']['payAtStore']);
+        $input=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Fixture Buyer','email'=>'buyer@example.test',
+            'phone'=>'07700900012','terms'=>true,'method'=>'store','model'=>'repair-'.$this->shops['pilot'][2],
+            'service'=>'Screen','total'=>8000,'visit'=>now('Europe/London')->addDay()->format('Y-m-d').' 09:00'];
+        $this->signedPost($input)->assertStatus(422);
+        $this->signedPost($input+['repair_payment'=>'pay_at_store'])->assertStatus(422);
+        $this->assertSame([],$this->created);
+        DB::table('ra_payment_method_settings')->where('ra_shop_id',$merchant)->where('method','pay_at_store')->update(['enabled'=>1]);
+        $this->signedPost($input+['repair_payment'=>'pay_at_store'])->assertOk()->assertJsonPath('status','pending');
+        $this->assertSame([],$this->created);
+    }
+
+    public function test_pending_phonelabs_storefront_session_prevents_live_rotation(): void
+    {
+        $this->signedPost($this->liveFixture())->assertOk()->assertJsonPath('status','awaiting_payment');
+        $this->collectionScope(null);
+        StorefrontTenant::reset();
+        $this->flushHeaders();
+        $user=\App\Models\User::create(['name'=>'Fixture Owner','email'=>'fixture-owner@example.test',
+            'password'=>'test-only-password','ra_shop_id'=>3,'ra_role'=>'owner','ra_status'=>'active']);
+        $this->actingAs($user)->post('https://pos.example.test/pos/settings/stripe',['publishable_key'=>'pk_live_changed',
+            'secret_key'=>'sk_live_changed'])->assertStatus(409);
+        $this->assertSame('pk_live_fixture',DB::table('ra_stripe_settings')->where('ra_shop_id',3)->value('publishable_key'));
+    }
+
+    public static function selfServiceShops(): array { return [['merchant'=>20],['merchant'=>39]]; }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('selfServiceShops')]
+    public function test_owner_review_reaches_signed_checkout_without_manual_account_pin(int $merchant): void
+    {
+        $this->collectionScope(null);
+        StorefrontTenant::reset();
+        config(['ra_postcode.reviewed_merchants'=>[],'ra_postcode.collection_rollout_pairs'=>'',
+            'ra_quick_models.targets'=>$this->host.'='.$merchant.':'.self::CANDIDATES[$merchant][1]]);
+        $user=\App\Models\User::create(['name'=>'Fixture Owner','email'=>'fixture-owner@example.test',
+            'password'=>'test-only-password','ra_shop_id'=>$merchant,'ra_role'=>'owner','ra_status'=>'active']);
+        $this->actingAs($user)->post('/pos/stripe-settings/testweb',['step'=>'review'])->assertSessionHasNoErrors();
+        $review=session('stripe.review.'.$merchant.'.'.$user->id);
+        $this->assertTrue($review['allowed']);
+        $this->post('/pos/stripe-settings/testweb',['step'=>'confirm','ownership'=>1,'nonce'=>$review['nonce'],
+            'account_id'=>$this->account,'dashboard_pk'=>'pk_live_fixture','current_password'=>'test-only-password'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([],$this->created);
+        auth()->logout();
+        $input=['key'=>(string)Str::uuid(),'type'=>'repair','name'=>'Fixture Buyer','email'=>'buyer@example.test',
+            'phone'=>'07700900012','terms'=>true,'method'=>'store','model'=>'repair-'.$this->shops['pilot'][2],
+            'service'=>'Screen','total'=>8000,'inline_elements'=>true,'repair_payment'=>'online',
+            'visit'=>now('Europe/London')->addDay()->format('Y-m-d').' 09:00'];
+        $this->signedPost($input)->assertOk()->assertJsonPath('payElements.duePence',8000)
+            ->assertJsonPath('payElements.host',$this->host)->assertJsonPath('status','awaiting_payment');
+        $this->assertSame($this->account,$this->created[0][0]['metadata']['ra_account']);
         Mail::assertNothingSent();
         $this->retrieved->status='complete';
         $this->retrieved->payment_status='paid';

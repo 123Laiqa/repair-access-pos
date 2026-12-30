@@ -34,7 +34,7 @@ final class RaCollectionOnlinePay
     {
         if (!config('ra_postcode.collection_payment_enabled') || !self::required($shop) || !RaLocalPostcodeLookup::enabledFor($shop) || !config('ra_stripe.website_checkout')) return false;
         try {
-            if (RaTestwebPaymentReview::signed($shop)) return $this->preferredMethods($shop)!==[];
+            if (config('ra_stripe.mode')==='live' && $shop!==3) return RaTestwebPaymentReview::signed($shop) && $this->preferredMethods($shop)!==[];
             if (!$this->stripe->creationAvailable($shop)) return false;
             // The signed return and five-minute scheduled provider reconciliation verify payment independently of webhooks.
             return in_array('card',$this->types($shop),true);
@@ -44,7 +44,7 @@ final class RaCollectionOnlinePay
     public static function normalEnabled(int $shop): bool
     {
         $live=config('ra_stripe.mode')==='live';
-        if ($live && $shop!==3) return RaTestwebPaymentReview::scoped($shop);
+        if ($live && $shop!==3) return RaTestwebPaymentReview::signed($shop);
         if ($live) {
             if ($shop!==3 || !config('ra_stripe.live_enabled') || !config('ra_stripe.website_checkout')
                 || !config('ra_postcode.collection_payment_enabled')
@@ -77,6 +77,7 @@ final class RaCollectionOnlinePay
         return [
             'payAtStore'=>in_array('pay_at_store',$this->methods->eligible($shop,'buy'),true),
             'online'=>app(RaInlineRepairCheckout::class)->canOffer($shop,'buy'),
+            'methods'=>array_values(array_intersect(['card','klarna'],$this->methods->eligible($shop,'buy'))),
         ];
     }
 
@@ -85,17 +86,27 @@ final class RaCollectionOnlinePay
         if (!self::normalEnabled($shop)) return null;
         $online=$this->normalAvailable($shop);
         $methods=$online?$this->preferredMethods($shop):[];
-        return [
+        $options=[
             'store'=>['payAtStore'=>in_array('pay_at_store',$this->methods->eligible($shop,'repair'),true),'online'=>$online,'methods'=>$methods],
             'home'=>['payLater'=>false,'online'=>$online,'methods'=>$methods],
             'postal'=>['payLater'=>false,'online'=>$online,'methods'=>$methods],
         ];
+        if (RaTestwebPaymentReview::signed($shop)) {
+            if (!DB::table('ra_payment_method_settings')->where('ra_shop_id',$shop)->where('mode','live')->exists()
+                && !DB::table('ra_workflow_payment_methods')->where('ra_shop_id',$shop)->where('workflow','repair')->exists()) {
+                unset($options['store']); // Legacy store request only, no counter payment claim.
+            }
+            $options['signedPolicy']=true;
+        }
+        return $options;
     }
 
     /** Check NEW requests only; an identical committed replay retains its original settlement choice. */
     public function assertNormalChoice(int $shop,string $method,?string $choice,?string $preference): void
     {
         $methodOptions=$this->normalOptions($shop)[$method]??null;
+        if ($method==='store' && !$methodOptions && $choice===null && $preference===null
+            && RaTestwebPaymentReview::signed($shop)) return;
         $allowed=$methodOptions && match($choice) {
             'online'=>$methodOptions['online'] && (in_array($preference,$methodOptions['methods'],true)
                 || ($preference===null && app(RaInlineRepairCheckout::class)->canOffer($shop))),
@@ -352,7 +363,12 @@ final class RaCollectionOnlinePay
             $paymentKey=self::paymentKey($row);
             $p=self::details($row)[$paymentKey];
             $shop=(int) $row->ra_shop_id;
-            if ($shop < 1 || !RaCollectionRollout::recordedHost($shop, (string) ($p['host']??''))) continue;
+            // A previously signed, merchant-bound payment must survive deletion of the site row.
+            // Unpinned legacy records still require their original registry entry.
+            $recorded=($p['mode']??null)==='live' && !empty($p['stripe_account'])
+                && !empty($p['session_id']) && RaInlineRepairCheckout::pinned($p)
+                && RaTestwebPaymentReview::recorded($row,$p);
+            if ($shop < 1 || (!$recorded && !RaCollectionRollout::recordedHost($shop, (string) ($p['host']??'')))) continue;
             if (!empty($p['session_id'])) {
                 $state=$this->confirm($shop,$p['session_id'],$row->reference);
                 if (isset($counts[$state])) $counts[$state]++;

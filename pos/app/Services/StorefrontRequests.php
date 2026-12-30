@@ -146,8 +146,9 @@ final class StorefrontRequests
         $normalOnline=$normalPaymentEnabled && ($d['repair_payment']??null)==='online';
         $paymentHold=$collectionPayment || $normalOnline || ($retailPilot && ($d['retail_payment']??'')==='online');
         // Reject a missing Elements request before reserving capacity. Resolve provider identity outside row locks.
-        if ($paymentHold && RaTestwebPaymentReview::scoped($shop)
-            && (($input['inline_elements']??false)!==true || $branch!==StorefrontTenant::branch()
+        if ($paymentHold && RaTestwebPaymentReview::signed($shop)
+            && (!in_array(!empty($d['hosted_klarna'])?'klarna':'card',app(RaTestwebPaymentReview::class)->methods($shop,$d['type']),true)
+                || ($input['inline_elements']??false)!==true || $branch!==StorefrontTenant::branch()
                 || !app(RaInlineRepairCheckout::class)->canOffer($shop,$d['type']))) {
             self::reject('Secure checkout is unavailable for this selection.');
         }
@@ -394,7 +395,7 @@ final class StorefrontRequests
                 $total=\App\Services\RaAccessoriesTheme::applyPromoToOrder($shop,(string)$d['promo_code'],$details,$postageId,$total);
             }
             if ($d['type']==='buy' && $total===0) self::reject('This basket has no payable total. Please contact the shop about collecting these items.');
-            if ($retailPilot || $normalPaymentEnabled || ($collectionPayment && RaCollectionOnlinePay::normalEnabled($shop))) {
+            if ($shop===3 && ($retailPilot || $normalPaymentEnabled || ($collectionPayment && RaCollectionOnlinePay::normalEnabled($shop)))) {
                 $details['single_booking_copy']=true;
             }
             if ($retailPilot) {

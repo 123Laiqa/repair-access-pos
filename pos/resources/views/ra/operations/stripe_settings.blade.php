@@ -48,6 +48,37 @@
     </form>
 </div>
 
+@if($ownerReview ?? false)
+<section class="card" style="margin-top:18px">
+    <h2>Live merchant for your test website</h2>
+    <p>{{ $confirmed ? 'Owner confirmation recorded for the saved keys.' : 'Owner confirmation required for online checkout.' }}</p>
+    <p>Review the live account with Stripe. This does not create a payment or change any switches. Confirming can make checkout available if your methods are already on.</p>
+    @if($merchant && $merchant['expires'] > now()->timestamp)
+        <p><strong>{{ $merchant['name'] }}</strong> · Account ending {{ $merchant['suffix'] }} · Publishable key ending {{ $merchant['pkSuffix'] }}</p>
+        <p>{{ $merchant['gb'] ? 'GB account' : 'Outside GB' }} · {{ $merchant['charges'] ? 'Charges enabled' : 'Charges disabled' }} · {{ $merchant['card'] ? 'Card active' : 'Card inactive' }} · {{ $merchant['klarna'] ? 'Klarna active' : 'Klarna inactive' }}</p>
+        @if($merchant['allowed'])
+        <form method="POST" action="{{ route('ra.stripe.settings.testweb') }}" autocomplete="off">
+            @csrf
+            <input type="hidden" name="step" value="confirm">
+            <input type="hidden" name="nonce" value="{{ $merchant['nonce'] }}">
+            <p>Open this business’s live Stripe Dashboard. Check the business and payout destination. Copy both values below from that same account. Never enter a Stripe secret here.</p>
+            <label class="field">Stripe account ID <input name="account_id" required maxlength="255" autocomplete="off" spellcheck="false"></label>
+            <label class="field">Live publishable key <input name="dashboard_pk" required maxlength="255" autocomplete="off" spellcheck="false"></label>
+            <label class="field">Your POS password <input type="password" name="current_password" required autocomplete="current-password"></label>
+            <label><input type="checkbox" name="ownership" value="1" required> I own or control this merchant account and confirm it receives payments for this shop.</label>
+            <button class="btn" type="submit">Confirm this merchant for my test website</button>
+        </form>
+        @else
+        <p role="alert">This account cannot be approved. Check its country, payment capabilities and exclusive use by this shop.</p>
+        @endif
+    @endif
+    <form method="POST" action="{{ route('ra.stripe.settings.testweb') }}">
+        @csrf
+        <button class="btn" type="submit" name="step" value="review">Review saved live account with Stripe</button>
+    </form>
+</section>
+@endif
+
 <div class="card" style="margin-top:18px">
     <h2>2. Review local readiness</h2>
     <div class="retail-warning">These are local checks only. No request is sent to Stripe, and this page does not verify the account, key permissions, the optional webhook registration or a payment. Provider acceptance must be completed separately before enabling payments.</div>

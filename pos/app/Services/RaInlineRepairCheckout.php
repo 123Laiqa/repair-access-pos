@@ -220,8 +220,9 @@ final class RaInlineRepairCheckout
             $account=null;
             if ($extra) {
                 $eligible=app(RaTestwebPaymentReview::class)->methods($shop,$workflow,$client);
-                if (!in_array('card',$eligible,true)) return $blocked;
-                $pin=config('ra_postcode.reviewed_merchants')[$shop];
+                if (!in_array(!empty($p['hosted_klarna'])?'klarna':'card',$eligible,true)) return $blocked;
+                $pin=config('ra_postcode.reviewed_merchants')[$shop] ?? RaOwnerMerchant::pin($shop);
+                if (!$pin) return $blocked;
                 if (!hash_equals($pin['pk_sha256'],hash('sha256',$merchant['pk']))) return $blocked;
                 $account=$pin['account'];
             } elseif ($mode==='live') {
@@ -231,7 +232,7 @@ final class RaInlineRepairCheckout
             }
             if (!$extra) $eligible=$this->methods->eligible($shop,$workflow);
             $types=array_values(array_intersect(['card','klarna'],$eligible));
-            if (!in_array('card',$types,true)) return $blocked;
+            if (!$extra && !in_array('card',$types,true)) return $blocked;
             $klarna=!empty($p['hosted_klarna']);
             if ($klarna && ($mode!=='live' || !in_array('klarna',$eligible,true)
                 || $p['amount_pence']<100 || $p['amount_pence']>800000)) return $blocked;

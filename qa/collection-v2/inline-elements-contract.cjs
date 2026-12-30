@@ -1,6 +1,8 @@
 // No provider network or actual card input: run `node qa/collection-v2/inline-elements-contract.cjs`.
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-global.action=()=>{};global.payForOrder=()=>{};global.SHOP={repairWays:{inlineRepair:true,paymentMode:'test'}};global.raCollectionTotalPence=()=>11000;
+global.repairMethodList=()=>[['postal','Postal repair'],['home','Fix at my address'],['collect','Collect My Device'],['store','Visit']];
+global.methodPage=()=>repairMethodList().map(([id])=>id).join(',');
+global.esc=s=>s;global.raPaymentChoice=(label)=>label;global.raPaymentBadge=()=>'';global.action=()=>{};global.payForOrder=()=>{};global.SHOP={repairWays:{inlineRepair:true,paymentMode:'test'}};global.raCollectionTotalPence=()=>11000;
 vm.runInThisContext(fs.readFileSync(path.resolve(__dirname,'../../pos/resources/views/ra/website/collection-inline-elements.js'),'utf8'));
 
 const assert=require('node:assert/strict');
@@ -51,5 +53,19 @@ global.raCollectionActive=()=>true;global.repairFulfilmentFor=()=>({inlineElemen
  await raInlineElementsMount(live,'repair',11000);
  assert.equal(mounted,2);assert.deepEqual(lastOptions.paymentMethodOrder,['card','apple_pay','google_pay']);
  assert.equal(lastOptions.wallets.applePay,'never');assert.equal(lastOptions.wallets.googlePay,'auto');
+ S.flow='repair';
+ SHOP.repairWays.paymentOptions={signedPolicy:true,store:{payAtStore:true},postal:{online:false},home:{online:false}};
+ SHOP.repairWays.collectReturn={onlinePaymentAvailable:false,paymentMethods:[]};
+ assert.deepEqual(repairMethodList().map(x=>x[0]),['store']);
+ assert.match(methodPage(),/Postal repair is available for enquiry only/);
+ assert.match(methodPage(),/Fix at my address is available for enquiry only/);
+ SHOP.repairWays.collectReturn={onlinePaymentAvailable:true,paymentMethods:['klarna']};
+ SHOP.repairWays.hostedKlarna={repair:true,buy:true};
+ assert.equal(raOnlineChoice('online'),'Klarna');assert.equal(raTenderReady('repair'),false);
+ S.hostedKlarna='repair';assert.equal(raTenderReady('repair'),true);
+ SHOP.repairWays.retailPayment={methods:['klarna'],online:true};global.cartTotal=()=>10;
+ assert.equal(raOnlineChoice('online','buy'),'Klarna');
+ SHOP.repairWays.retailPayment.methods=['card'];SHOP.repairWays.hostedKlarna.buy=false;
+ assert.equal(raOnlineChoice('online','buy'),'Pay online');
  console.log('Mock Stripe UI: contract checks passed, no actual provider network or card input.');
 })().catch(e=>{console.error(e);process.exit(1)});
