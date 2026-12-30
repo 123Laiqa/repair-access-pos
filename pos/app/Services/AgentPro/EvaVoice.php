@@ -114,7 +114,7 @@ final class EvaVoice
         $call = (string) Str::uuid();
         Cache::put("eva:$call", ['user' => (int) $u->id, 'shop' => $shop, 'day' => now()->toDateString(), 'mode' => $mode, 'seconds' => $seconds, 'at' => now()->timestamp, 'person' => RaAgentChat::on($shop)], $open + 120);
         $model = (string) config('ra_agent_pro.voice_model');
-        [$status, $pass] = self::pass(self::setup($u, $model, $mode), $open);
+        [$status, $pass] = self::pass(EvaExpressions::add(self::setup($u, $model, $mode), $shop), $open);
         if ($pass === '') {
             self::finish($u, $call, null, false);
             self::noPass($status);
@@ -173,7 +173,7 @@ final class EvaVoice
         $call = (string) Str::uuid();
         Cache::put("eva-train:$call", ['key' => self::trainingKey(), 'seconds' => $seconds, 'at' => now()->timestamp], $seconds + 120);
         $model = (string) config('ra_agent_pro.voice_model');
-        [$status, $pass] = self::pass(self::trainingSetup($model, $mode), $seconds);
+        [$status, $pass] = self::pass(EvaExpressions::add(self::trainingSetup($model, $mode)), $seconds);
         if ($pass === '') {
             self::finishTraining($call);
             self::noPass($status);
