@@ -43,7 +43,7 @@ function answers(string $host, string $server, int $type): ?array
     sort($out); return $out;
 }
 
-$say = fn (?array $a) => $a === null ? 'no answer' : (implode(' | ', array_map(fn ($x) => mb_substr($x, 0, 200), $a)) ?: 'nothing');
+$say = fn (?array $a) => $a === null ? 'no answer' : (implode(' | ', array_map(fn ($x) => mb_substr($x, 0, 600), $a)) ?: 'nothing');
 $ns = answers($d, '8.8.8.8', 2) ?? [];
 echo "$d name servers: ".$say($ns)."\n";
 foreach ([...array_map(fn ($n) => [$n, gethostbyname($n)], $ns), ['public 8.8.8.8', '8.8.8.8'], ['public 1.1.1.1', '1.1.1.1'], ['this hosting', '68.66.200.207']] as [$n, $ip]) {
