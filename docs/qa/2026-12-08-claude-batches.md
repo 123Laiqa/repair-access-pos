@@ -2470,3 +2470,10 @@ Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the 
   Real label printers, a real phone's camera and WhatsApp itself were not tried. MariaDB was not available here; only SQLite was used.
 - Left out: accessories below zero (the stock count is one shared column that can't hold a minus), signing in with a username (sign-in is shared by every shop), charts.
 - Rollback: revert the merge. The columns and tables can stay. `down()` refuses while pictures of an unfinished trade-in exist.
+
+## 30 Dec 2026: accessory suggestions loaded for every shop
+
+- 962 approved lines loaded into `ra_market_accessory_prices` (`accpricepreview`, `accpriceload`, undo `accpriceundo`). The list, its website names and links stay on the server.
+- Suggestions only: shops' prices, drafts, picks and categories compared before and after, unchanged. No Go live; own price search stays off.
+- 628 lines have a place on the page's usual categories, 334 do not (packs, sets, film, chargers by watt, cables by length and others), 58 are for models no shop has.
+- They show once a shop starts the usual categories; today most shops have not.

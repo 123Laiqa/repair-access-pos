@@ -330,6 +330,112 @@ class RaLiveChatTest extends TestCase
         $r->assertOk()->assertJson(['enabled' => true]);
     }
 
+    /** A request as the shop website's forwarder sends it: signed for that address. */
+    private function onWebsite(string $host, string $method, string $uri, array $body = [], array $headers = [])
+    {
+        $secret = 'test-secret-0123456789abcdef0123456789abcdef';
+        if (!DB::table('ra_frontend_sites')->where('host', $host)->exists()) {
+            $shop = str_contains($host, 'other') ? $this->otherShop() : $this->shop;
+            DB::table('ra_frontend_sites')->insert(['host' => $host, 'slug' => \Illuminate\Support\Str::slug($host), 'ra_shop_id' => $shop->id,
+                'default_branch_id' => DB::table('ra_branches')->where('ra_shop_id', $shop->id)->orderBy('id')->value('id'),
+                'secret' => \Illuminate\Support\Facades\Crypt::encryptString($secret), 'status' => 'active', 'storefront_enabled' => true, 'assets_version' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        auth()->logout();
+        $ts = (string) time();
+        $signed = ['X-RA-Site' => $host, 'X-RA-Ts' => $ts, 'X-RA-Client-IP' => '203.0.113.9', 'Accept' => 'application/json',
+            'X-RA-Sig' => hash_hmac('sha256', \App\Support\RaFrontendSites::signatureBase($ts, $host, $method, $uri, '203.0.113.9'), $secret)];
+        $this->flushHeaders();
+        return $this->json($method, 'https://pos-origin.phonelabsburnley.co.uk'.$uri, $body, $headers + $signed);
+    }
+
+    private ?RaShop $other = null;
+
+    private function otherShop(): RaShop
+    {
+        if ($this->other) return $this->other;
+        $this->other = RaShop::create(['name' => 'Other Repairs', 'slug' => 'other-repairs', 'contact_email' => 'other@example.test', 'status' => 'approved']);
+        RaBranch::create(['ra_shop_id' => $this->other->id, 'name' => 'Other Branch', 'is_active' => true]);
+        DB::table('ra_live_chat_settings')->insert(['ra_shop_id' => $this->other->id, 'enabled' => 1, 'ai_channels' => json_encode(['retail']), 'created_at' => now(), 'updated_at' => now()]);
+        return $this->other;
+    }
+
+    public function test_a_test_website_chat_reaches_only_its_own_shop_and_the_reply_reaches_the_visitor(): void
+    {
+        $mine = 'testweb.chatshop.example';
+        $theirs = 'testweb.othershop.example';
+        $start = $this->onWebsite($mine, 'POST', '/storefront/account/chat/threads', ['name' => 'Sam Sample', 'message' => 'Do you fix screens?', 'client_token' => 'tok-testweb-0000001'])->assertCreated();
+        [$public, $key] = [$start->json('thread'), $start->json('key')];
+        $t = $this->thread($public);
+        $this->assertSame($this->shop->id, (int) $t->ra_shop_id);
+
+        $otherOwner = $this->user('owner', $this->otherShop()->id);
+        $this->actingAs($otherOwner)->get('http://localhost/pos/live-chat')->assertOk()->assertDontSee('Sam Sample');
+        $this->actingAs($otherOwner)->get('http://localhost/pos/live-chat/'.$t->id)->assertNotFound();
+        $this->actingAs($otherOwner)->post('http://localhost/pos/live-chat/'.$t->id.'/reply', ['body' => 'Not mine', 'client_token' => 'tok-other-00000001'])->assertNotFound();
+        $this->assertSame([], \App\Services\AgentChat\RaAgentChat::web($otherOwner));
+        $this->onWebsite($theirs, 'GET', '/storefront/account/chat/threads/'.$public, [], ['X-Chat-Key' => $key])->assertNotFound();
+
+        $this->actingAs($this->owner)->get('http://localhost/pos/live-chat')->assertOk()->assertSee('Sam Sample');
+        $this->assertSame('Sam Sample', \App\Services\AgentChat\RaAgentChat::web($this->owner)[0]['title']);
+        $this->actingAs($this->owner)->postJson('http://localhost/pos/live-chat/'.$t->id.'/reply', ['body' => 'Yes we do.', 'client_token' => 'tok-reply-00000001'])->assertSuccessful();
+        $seen = $this->onWebsite($mine, 'GET', '/storefront/account/chat/threads/'.$public, [], ['X-Chat-Key' => $key])->assertOk();
+        $this->assertContains('Yes we do.', array_column($seen->json('messages'), 'body'));
+    }
+
+    public function test_admins_answer_first_and_the_owner_hands_work_to_eva_later_in_the_shops_own_settings(): void
+    {
+        DB::table('ra_branches')->where('id', $this->main->id)->update(['address' => '1 Sample Street', 'postcode' => 'M1 1AA', 'hours_structured' => 1]);
+        for ($d = 1; $d <= 7; $d++) DB::table('ra_branch_hours')->insert(['ra_branch_id' => $this->main->id, 'weekday' => $d, 'closed' => false, 'opens' => '09:00', 'closes' => '17:00']);
+        $ask = 'What are your opening hours?';
+        [$public] = $this->start($ask);
+        $t = $this->thread($public);
+        $this->assertSame(0, DB::table('ra_live_chat_messages')->where('thread_id', $t->id)->where('sender', 'ai')->count());
+        $this->actingAs($this->manager)->post('http://localhost/pos/live-chat/'.$t->id.'/reply', ['body' => 'Nine to five.', 'client_token' => 'tok-manager-000001'])->assertRedirect();
+        $this->assertSame(1, DB::table('ra_live_chat_messages')->where('thread_id', $t->id)->where('sender', 'staff')->count());
+
+        // The same form as Website management, Site settings, "Website chat".
+        $form = ['short' => 1, 'enabled' => 1, 'eva_mode' => 'auto', 'eva_topics' => ['hours']];
+        $this->actingAs($this->manager)->post('http://localhost/pos/live-chat/settings', $form)->assertForbidden();
+        $this->actingAs($this->owner)->post('http://localhost/pos/live-chat/settings', $form)->assertRedirect();
+        auth()->logout();
+        [$second] = $this->start($ask);
+        $this->assertSame(1, DB::table('ra_live_chat_messages')->where('thread_id', $this->thread($second)->id)->where('sender', 'ai')->count());
+
+        $this->actingAs($this->owner)->post('http://localhost/pos/live-chat/settings', ['eva_mode' => 'off', 'eva_topics' => []] + $form)->assertRedirect();
+        auth()->logout();
+        [$third] = $this->start($ask);
+        $this->assertSame(0, DB::table('ra_live_chat_messages')->where('thread_id', $this->thread($third)->id)->where('sender', 'ai')->count());
+    }
+
+    public function test_chat_can_be_kept_to_test_addresses_so_main_websites_stay_as_they_are(): void
+    {
+        config(['ra_live_chat.test_addresses_only' => true]);
+        $this->onWebsite('testweb.chatshop.example', 'GET', '/storefront/account/chat/status')->assertOk()->assertJson(['enabled' => true]);
+        $this->onWebsite('www.chatshop.example', 'GET', '/storefront/account/chat/status')->assertNotFound();
+        $this->onWebsite('www.chatshop.example', 'POST', '/storefront/account/chat/threads', ['name' => 'A', 'message' => 'B', 'client_token' => 'tok-0123456789abcdef'])->assertNotFound();
+        $this->getJson($this->host.'/storefront/account/chat/status')->assertNotFound(); // a registered main domain
+        config(['ra_live_chat.test_addresses_only' => false]);
+        $this->onWebsite('www.chatshop.example', 'GET', '/storefront/account/chat/status')->assertOk();
+        // A preview-only address refuses every message, so it shows no chat button that could only fail.
+        DB::table('ra_frontend_sites')->where('host', 'testweb.chatshop.example')->update(['preview_only' => 1]);
+        $this->onWebsite('testweb.chatshop.example', 'GET', '/storefront/account/chat/status')->assertNotFound();
+    }
+
+    public function test_pages_built_outside_the_home_template_carry_the_chat_only_when_it_is_on(): void
+    {
+        foreach (['ra/website/online-paid', 'ra/website/collection-paid', 'ra/website/payment-status', 'ra/trade-site/page', 'ra/seo/page'] as $view) {
+            $this->assertStringContainsString("@include('ra.live_chat._tag')", file_get_contents(resource_path('views/'.$view.'.blade.php')), $view);
+        }
+        $page = fn () => view('ra.website.online-paid', ['state' => 'paid', 'ref' => 'ORD-000000000000', 'mode' => 'test'])->render();
+        \App\Support\StorefrontTenant::reset();
+        $this->assertStringNotContainsString('chat/widget.js', $page());
+        \App\Support\StorefrontTenant::use($this->shop->id, $this->main->id, 'chat-a.example.test');
+        $this->assertStringContainsString('src="/storefront/account/chat/widget.js"', $page());
+        $this->settings(['enabled' => 0]);
+        $this->assertStringNotContainsString('chat/widget.js', $page());
+        \App\Support\StorefrontTenant::reset();
+    }
+
     public function test_widget_status_names_repair_agent_with_short_messages(): void
     {
         $s = $this->getJson($this->host.'/storefront/account/chat/status')->assertOk();
