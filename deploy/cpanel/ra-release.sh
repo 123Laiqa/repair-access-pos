@@ -1170,6 +1170,11 @@ typedtrialcheck)
   timeout 150 "$PHP" "$ROOT/deploy/cpanel/typed-trial-check.php" "$L" 2>&1 | tail -90
   ;;
 
+ownerloginlook)
+  # Read-only: owner logins of the shops in the private control file.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-look.php" "$L" "$H/ra-release-control/owner-logins.json" 2>&1 | tail -80
+  ;;
+
 backupcompare)
   # Read-only: what differs between the newest two database backups, sizes only.
   "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
