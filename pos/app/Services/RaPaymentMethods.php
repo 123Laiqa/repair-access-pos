@@ -119,7 +119,7 @@ class RaPaymentMethods
         }
         // Top Mobile's testweb merchant identity is unverified. Keep counter
         // choices intact even if inventory or service methods are published.
-        $ready = !self::topMobileOnlineHold($shopId) && $this->stripeReady($shopId, $mode);
+        $ready = !self::topMobileOnlineHold($shopId) && !RaPaymentAccountHold::held($shopId, $mode) && $this->stripeReady($shopId, $mode);
         $out = [];
         foreach (self::METHODS as $m => $l) {
             if (!$switch[$m] || !$matrix[$m]) continue;

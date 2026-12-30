@@ -53,7 +53,7 @@ final class StorefrontRequests
     /** The shop's main branch handles postal / collect / at-home repairs; the storefront's own branch when none is set. */
     private static function repairBranch(int $shop): ?int
     {
-        return app(\App\Services\RaWebsiteSettings::class)->mainBranchId($shop) ?? \App\Support\StorefrontTenant::branch();
+        return \App\Services\RaQuickModels::repairBranch($shop) ?? \App\Support\StorefrontTenant::branch();
     }
 
     /** @return array{customer_fee:int,payer:string,snapshot:?array,postcode:string} */
@@ -364,7 +364,8 @@ final class StorefrontRequests
                             $where.=' | Collection time asked for, not confirmed: '.$requested;
                         }
                     }
-                    if ($normalPaymentEnabled) {
+                    // A shop that has not chosen its payment methods yet takes a plain store request: no payment choice is sent.
+                    if ($normalPaymentEnabled && isset($d['repair_payment'])) {
                         $details['repair_payment_choice']=$d['repair_payment'];
                         if ($normalOnline) {
                             if ($total<30) self::reject('This amount is below the online payment minimum. Choose a different payment option or contact the shop.');
@@ -374,7 +375,7 @@ final class StorefrontRequests
                             $extra['payment_state']='awaiting';
                         } else {
                             $extra['payment_state']='due';
-                            if ($d['method']==='postal') $where.=' | Payment to be arranged with shop.';
+                            if ($d['method']!=='store') $where.=' | Payment to be arranged with shop.';
                         }
                     }
                     DB::table('ra_public_repair_requests')->insert(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
@@ -397,7 +398,8 @@ final class StorefrontRequests
                 $total=\App\Services\RaAccessoriesTheme::applyPromoToOrder($shop,(string)$d['promo_code'],$details,$postageId,$total);
             }
             if ($d['type']==='buy' && $total===0) self::reject('This basket has no payable total. Please contact the shop about collecting these items.');
-            if ($shop===3 && ($retailPilot || $normalPaymentEnabled || ($collectionPayment && RaCollectionOnlinePay::normalEnabled($shop)))) {
+            // One copy, to the first recipient of the branch (or of the shop when the branch has none).
+            if (($shop===3 || RaTestwebPaymentReview::signed($shop)) && ($retailPilot || $normalPaymentEnabled || ($collectionPayment && RaCollectionOnlinePay::normalEnabled($shop)))) {
                 $details['single_booking_copy']=true;
             }
             if ($retailPilot) {
@@ -543,7 +545,9 @@ final class StorefrontRequests
                             : 'Payment received. The shop will confirm your visit. This email acknowledges your request.';
                     } elseif (($details['repair_payment_choice']??null)==='pay_later') {
                         $summary['Total to arrange with the shop'] = $amount;
-                        $next = 'The shop will provide posting and payment instructions. Do not send your device until the shop confirms the arrangements.';
+                        $next = ($details['method']??null)==='home'
+                            ? 'The shop will contact you to agree the visit and how to pay.'
+                            : 'The shop will provide posting and payment instructions. Do not send your device until the shop confirms the arrangements.';
                     } else {
                         $summary['Payable in store'] = $amount;
                         $next = 'The shop will confirm your visit. This email acknowledges your request.';

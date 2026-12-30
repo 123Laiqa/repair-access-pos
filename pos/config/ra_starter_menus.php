@@ -9,5 +9,7 @@ return [
     // Shops still on the old full sidebar (no style yet) get the new menu on their next page load. Owner's own 'full' choice is kept.
     // Owner, 22 Dec call: one searchable "Plugins" button instead of Settings and Manage features. false brings both back.
     'plugins_page' => (bool) env('RA_PLUGINS_PAGE', true),
+    // Owner, 30 Dec 2026: the Plugins page as cards with prices, plans and staff requests, for the shops named (24, 3,24 or all).
+    'plugin_cards_shops' => (string) env('RA_PLUGIN_CARDS_SHOPS', '0'),
     'auto_assign' => (bool) env('RA_STARTER_MENUS_AUTO', true),
 ];

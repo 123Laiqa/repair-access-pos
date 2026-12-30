@@ -95,12 +95,15 @@ final class RaInlineRepairCheckout
         if (isset($p['signed_branch'])) $meta['ra_branch_id']=(string)$p['signed_branch'];
         if (isset($p['stripe_account'])) $meta['ra_account']=$p['stripe_account'];
         if (!empty($p['hosted_klarna'])) $meta['ra_tender']='klarna';
+        // Without a locale Stripe follows the browser language, and Klarna its region: a US-English browser can be sent to
+        // Klarna's North American pages, which do not know a UK payment. Older holds keep their original parameters.
+        $uk=isset($p['locale'])?['locale'=>$p['locale'],'billing_address_collection'=>'required']:[];
         $back='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($ref).'&session_id={CHECKOUT_SESSION_ID}';
         return ['mode'=>'payment','ui_mode'=>'elements','allowed_payment_method_types'=>$p['payment_types'],
             'adaptive_pricing'=>['enabled'=>false],'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>'gbp','unit_amount'=>(int)$p['amount_pence'],
                 'product_data'=>['name'=>($key==='online_payment'?'Order ':($p['choice']==='deposit'?'Repair deposit ':'Repair ')).$ref]]]],
             'client_reference_id'=>self::prefix($row,$p).$row->id,'customer_email'=>$row->customer_email,
-            'metadata'=>$meta,'payment_intent_data'=>['metadata'=>$meta],'return_url'=>$back,'expires_at'=>(int)$p['expires_at']];
+            'metadata'=>$meta,'payment_intent_data'=>['metadata'=>$meta],'return_url'=>$back,'expires_at'=>(int)$p['expires_at']]+$uk;
     }
 
     private static function key(object $row,array $p): string
@@ -113,6 +116,12 @@ final class RaInlineRepairCheckout
         return match(self::key($row,$p)) {
             'online_payment'=>'storefront-', 'repair_payment'=>'repair-', default=>'collection-',
         };
+    }
+
+    /** The website session that opened the payment; only a fingerprint is stored. */
+    public static function guestFingerprint(): string
+    {
+        return hash_hmac('sha256',request()->hasSession()?request()->session()->getId():'',(string)config('app.key'));
     }
 
     private static function verifiedOpen(object $s,object $row,array $p): bool
@@ -215,7 +224,7 @@ final class RaInlineRepairCheckout
                 || (int)$p['amount_pence']!==RaCollectionOnlinePay::amount((int)$row->total_pence,$p['choice']) || $p['amount_pence']<30) return $blocked;
             $merchant=$this->merchant($shop);
             if (!$merchant) return $blocked;
-            $sessionHash=hash_hmac('sha256',request()->session()->getId(),(string)config('app.key'));
+            $sessionHash=self::guestFingerprint();
             $client=$this->stripe->clientForShop($shop,$mode);
             $account=null;
             if ($extra) {
@@ -261,6 +270,7 @@ final class RaInlineRepairCheckout
                     $p['create_count']=0;
                     $p['expires_at']=now()->addMinutes(45)->timestamp;
                     $p['payment_types']=$types;
+                    if (!empty($p['hosted_klarna'])) $p['locale']='en-GB';
                     $p['wallets']=$wallets;
                     $p['merchant_fingerprint']=$merchant['fingerprint'];
                     $p['guest_fingerprint']=$sessionHash;
@@ -325,7 +335,10 @@ final class RaInlineRepairCheckout
             // The client secret is returned only to the original guest, after durable session ID persistence. Never in the DB.
             return $saved?$result:$blocked;
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Inline repair checkout could not open',['shop'=>$shop,'error_type'=>get_class($e)]);
+            // Stripe's own error code and field name say why; never its message, a key or customer details.
+            $api=$e instanceof \Stripe\Exception\ApiErrorException;
+            \Illuminate\Support\Facades\Log::warning('Inline repair checkout could not open',['shop'=>$shop,'error_type'=>get_class($e)]
+                +($api?['http'=>$e->getHttpStatus(),'code'=>$e->getStripeCode(),'param'=>$e->getError()?->param,'request'=>$e->getRequestId()]:[]));
             return $blocked; // never downgrade on unknown provider outcome
         }
     }

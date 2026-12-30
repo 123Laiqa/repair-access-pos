@@ -398,7 +398,7 @@ class RaLiveChatTest extends TestCase
 
     public function test_pages_built_outside_the_home_template_carry_the_chat_only_when_it_is_on(): void
     {
-        foreach (['ra/website/online-paid', 'ra/website/collection-paid', 'ra/trade-site/page', 'ra/seo/page'] as $view) {
+        foreach (['ra/website/online-paid', 'ra/website/collection-paid', 'ra/website/payment-status', 'ra/trade-site/page', 'ra/seo/page'] as $view) {
             $this->assertStringContainsString("@include('ra.live_chat._tag')", file_get_contents(resource_path('views/'.$view.'.blade.php')), $view);
         }
         $page = fn () => view('ra.website.online-paid', ['state' => 'paid', 'ref' => 'ORD-000000000000', 'mode' => 'test'])->render();

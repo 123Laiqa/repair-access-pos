@@ -17,7 +17,7 @@ answered 404). The message path to the shop's own POS already worked, but switch
 
 - `ra/live_chat/widget.js`: the button moves above any bar fixed to the bottom of the screen, hides while a menu,
   basket drawer or pop-up covers its place, and keeps its own letter case.
-- `ra/live_chat/_tag.blade.php`, included by one line in the two payment confirmation pages, the SEO page and the
+- `ra/live_chat/_tag.blade.php`, included by one line in the three payment confirmation pages, the SEO page and the
   trade website page.
 - `RA_LIVE_CHAT_TEST_ADDRESSES_ONLY` (new, off by default): chat only on testweb and preview addresses.
 - A preview-only address shows no chat button (it refuses every message).
@@ -29,8 +29,8 @@ No migration. Eva's and AI reply settings are never written.
 
 - `RaLiveChatTest`: 24 passed, 3 new (own shop only, reply reaches visitor, another shop and its website get 404;
   test addresses only; extra pages carry the chat only when on).
-- Full suite: 3610 passed, 1 skipped, 3 failed in `RaSalesSiteTest` because `website/posweb/dist` was not built in
-  the fresh checkout; after `python3 website/posweb/build.py` those 3 pass.
+- Full suite after merging main (30 Dec test website release): 3644 passed, 1 skipped, none failed (needs
+  `python3 website/posweb/build.py` first in a fresh checkout).
 - Browser, made-up shops and catalogue, signed website route: all 42 designs and the standard page at 390, 320 and
   1366 wide, on home, repair, buy, sell and accessories: button shown, not hidden or displaced, no fixed bar covered.
   Phone product pages: "Add to basket" clear on 42 designs (phonelabs-v3 has no such bar). Open menu: button hidden

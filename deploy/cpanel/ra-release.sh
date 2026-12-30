@@ -113,7 +113,7 @@ NEW_PAGES=("superadmin.phonelabsburnley.co.uk|/admin/billing/paid-offline" "pos.
 
 # Switches the "switches" action may set, with the values allowed. Never payments, DNS, mailbox creation on hosting, cron,
 # AI replies or stock. (Business Email only lets a shop connect and use mailboxes it already has.)
-declare -A SWITCH_ALLOW=([RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
+declare -A SWITCH_ALLOW=([RA_PLUGIN_CARDS_SHOPS]='0|24|all' [RA_STAFF_MAILBOXES]='true|false' [RA_MOBILE_TRADE_SHOPS]='0|24' [RA_MOBILE_APP_EVA]='true|false' [RA_COLLECTION_WINDOWS_ENABLED]='true|false' [RA_COLLECTION_PAYMENT_ENABLED]='true|false' [RA_POSTCODE_LOCAL_ENABLED]='true|false' [RA_POSTCODE_LOCAL_SHOPS]='3|0|3,19|3,19,20|3,19,20,21|3,19,20,21,22|3,19,20,21,22,26|3,19,20,21,22,26,27|3,19,20,21,22,26,27,31|3,19,20,21,22,26,27,31,39|3,19,20,21,22,26,27,31,39,42|3,19,20,21,22,26,27,31,39,42,43' [RA_TRADE_SITE]='true|false' [RA_WEBSITE_REPAIR_MODES_ENABLED]='true|false' [RA_LIVE_CHAT_QUOTE_API_ENABLED]='true|false' [RA_PHONE_TRADE_SHOPS]='24|0' [RA_COMPUTER_SHOPS]='24|0' [RA_TIPS_SHOPS]='24|all|0' [RA_ACADEMY_SHOPS]='24|all|0' [RA_DOMAIN_ASK_SHOPS]='24|all|0' [RA_TRADE_JOIN_SHOPS]='24|all|0' [RA_VIDEO_STORE_SHOPS]='24|all|0' [RA_SEO_WORK_SHOPS]='24|all|0' [RA_SHOP_JOBS_SHOPS]='24|0' [RA_FACEBOOK_SELL_SHOPS]='24|0' [RA_MOBILE_READ_ONLY_SHOPS]='23|0' [RA_MOBILE_APP_PAGES_SHOPS]='24|23,24|all|0' [RA_MY_EMAIL_SHOPS]='24|0' [RA_WEBSITE_CHECKS_SHOPS]='24|all|0' [RA_EVA_WEB_SHOPS]='24|23,24|all|0' [RA_EVA_SHOP_NOTES_SHOPS]='24|23,24|all|0' [RA_EVA_KEEP_CHATS_SHOPS]='23|24|23,24|0' [RA_EVA_REMINDERS_SHOPS]='24|23,24|all|0' [RA_SOCIAL_SCREENS_SHOPS]='24|all|0' [RA_SHOPS_TO_WATCH]='true|false' [RA_SHUTDOWN_SHOPS]='24|all|0' [RA_LOGINS_SHOPS]='24|all|0' [RA_REPAIR_LAYOUTS_SHOPS]='24|all|0' [RA_PRICE_PAGE_SHOPS]='24|3,24|all|0' [RA_THEME_OWN_LOOK]='true|false' [RA_AGENT_PRO]='true|false' [RA_AGENT_PRO_VOICE_SHOPS]='24|3,24|all|0' [RA_VIDEO_MAKER_SHOPS]='24|3,24|all|0' [RA_AGENT_CHAT_SHOPS]='24|3,24|all|0' [RA_EVA_HANDS_SHOPS]='24|3,24|3,23,24|all|0' [RA_EVA_TRAINING]='true|false' [RA_MARKETING_SCREENS_SHOPS]='24|3,24|all|0' [RA_SITE_COPY_SHOPS]='24|3,24|all|0' [RA_SELLER_ID_SHOPS]='24|3,24|all|0' [RA_REPAIR_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_ACCESSORY_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_DEVICE_PRICE_SHEET_SHOPS]='24|3,24|all|0' [RA_THEME_LAYOUT_DESIGNS]='true|false' [RA_THEME_SELF_GOLIVE]='true|false' [RA_WEBSITE_THEME_FIRST]='true|false' [RA_PAGE_HELP]='true|false' [RA_SHOP_MOVE_AGENT]='true|false' [RA_PRIVACY_PHONE_APP]='true|false' [RA_SHOP_MOVE]='true|false' [RA_SWITCH_IMPORT]='true|false' [RA_BROWSER_ASSIST]='true|false' [RA_LAYOUT_THEMES]='true|false' [RA_SIMPLE_CHECKOUT]='true|false' [RA_PLUGINS_PAGE]='true|false' [RA_KEEP_FREE]='true|false' [RA_TRADE_CREDIT]='true|false' [RA_PLATFORM_ACCOUNTS]='true|false' [RA_RESELL]='true|false' [RA_DIRECT_DEBIT]='true|false' [RA_DD_COLLECTIONS]='true|false' [RA_DD_PERKS]='true|false' [RA_TRADE_COMMISSION]='true|false' [RA_WHATSAPP_SHOP_NUMBERS]='true|false' [RA_MOBILE_PUSH]='true|false' [RA_MOBILE_OFFLINE_SALES]='true|false' [RA_CUSTOMER_NUMBERS]='true|false' [RA_MARKETING_OPTIN]='true|false' [RA_WHATSAPP_PROMOS]='true|false' [RA_WHATSAPP_COEXISTENCE]='true|false' [RA_MOBILE_PRINTING]='true|false' [RA_DESKTOP_PRINTING]='true|false' [RA_GOOGLE_DRIVE]='true|false' [RA_IMAGE_STORAGE]='true|false' [RA_TRADE_INVITES_ENABLED]='true|false' [RA_THEMES_ENABLED]='true|false' [RA_THEME_GATEWAY]='off' [RA_LIVE_CHAT_ENABLED]='true|false' [RA_LIVE_CHAT_TEST_ADDRESSES_ONLY]='true|false'
   [RA_MOBILE_BOOTH_TESTWEB]='true|false' [RA_WORKING_TESTWEB_CHECKOUT]='true|false'
   [RA_PHONELABS_SELL_KEY_REVIEW]='true|false'
   [RA_PHONELABS_EXCHANGE_ENABLED]='true|false' [RA_PHONELABS_EXCHANGE_RECONCILE]='true|false'
@@ -416,7 +416,7 @@ switches)
       N=${LINE%%=*}
       V=${LINE#*=}
       case "$N" in
-        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME)
+        RA_PHONELABS_QUICK_MODELS|RA_QUICK_MODELS_FULL_NAME|RA_QUICK_MODELS_ALL)
           [[ "$V" == true || "$V" == false || "$V" == off ]] || quick_reject ;;
         RA_QUICK_MODELS_TARGETS)
           if [[ -n "$V" && "$V" != off ]]; then
@@ -432,6 +432,22 @@ switches)
       [[ -z "${QUICK_SEEN[$N]:-}" ]] || quick_reject
       QUICK_SEEN[$N]=1
     done <<< "$REQ"
+  fi
+  if [[ "$REQ" == *RA_TESTWEB_EXTRA_SITES* ]]; then
+    # Test websites added without a release. One exact line; the deployed code decides which sites are valid.
+    QUICK=1
+    extra_reject() { rm -f "$CTL/switches"; echo "FAIL: invalid extra test website list; nothing changed"; exit 1; }
+    REQ=$(LC_ALL=C tr -dc 'A-Za-z0-9_=,.:\n-' < "$CTL/switches") || extra_reject
+    { printf '%s\n' "$REQ" | cmp -s "$CTL/switches" - || printf '%s' "$REQ" | cmp -s "$CTL/switches" -; } || extra_reject
+    [[ "$REQ" == RA_TESTWEB_EXTRA_SITES=* && "$REQ" != *$'\n'* ]] || extra_reject
+    V=${REQ#*=}
+    if [[ -n "$V" && "$V" != off ]]; then
+      "$PHP" -r '
+        require $argv[1]."/app/Services/RaCollectionRollout.php";
+        require $argv[1]."/app/Services/RaQuickModels.php";
+        exit(\App\Services\RaQuickModels::extraSites($argv[2]) ? 0 : 1);
+      ' -- "$L" "$V" || extra_reject
+    fi
   fi
   EXCHANGE_KEY=
   if [[ "$REQ" == *RA_PHONELABS_EXCHANGE* ]]; then
@@ -1028,6 +1044,56 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+loginoff)
+  # Switches one POS login off or back on, from a private file. Only with the owner's yes for that login. Deletes nothing.
+  chmod 600 "$CTL/login-off.json"; "$PHP" "$ROOT/deploy/cpanel/login-off.php" "$H/repair-access" "$CTL/login-off.json"
+  ;;
+
+planprices)
+  # Read-only: what the Plugins page can sell and which prices are missing.
+  "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
+  ;;
+
+onlinepaylook)
+  # Read-only: which shops have online payment on. On/off only.
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
+  ;;
+
+newshopslook)
+  # Read-only: what is already there before shops or branches are added. The list is a private control file.
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-look.php" "$L" "$CTL/new-shops.json" 2>&1 | tail -90
+  ;;
+
+newshopsplan|newshopsset)
+  # Owner, 30 Dec 2026: adds the shops and branches in a private list. plan changes nothing; set applies it. Emails nobody.
+  M=plan; [ "$ACTION" = newshopsset ] && M=apply
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-set.php" "$L" "$CTL/new-shops-set.json" "$H/backups/new-shops-before-$TS.json" "$M" 2>&1 | tail -30
+  ;;
+
+testsiteslook)
+  # Read-only: which shops' test websites exist and open.
+  "$PHP" "$ROOT/deploy/cpanel/test-sites-look.php" "$L" 2>&1 | tail -90
+  ;;
+
+onlinepaypausecheck|onlinepaypause)
+  # Owner, 30 Dec 2026: no online payment for the two shops without their own Stripe keys. Pay at Store stays on.
+  M=look; [ "$ACTION" = onlinepaypause ] && M=pause
+  "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
+  ;;
+
+publicsitelook)
+  # Read-only: is our own domain ready for the public website, and what is there now.
+  "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
+  ;;
+
+publicsite)
+  # Owner, 30 Dec 2026: our public website on our own domain. Copies it there; the website it copies, POS, CRM, Super Admin, DNS and mailboxes are untouched.
+  OUT="$H/backups/public-site-$TS"; mkdir -p "$OUT"
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" build "$PUB/site" "$OUT" repairagent.uk pos.phonelabsburnley.co.uk superadmin.phonelabsburnley.co.uk 2>&1 | tail -8
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL: not built; nothing changed"; exit 1; }
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" put "$L" "$OUT" repairagent.uk 2>&1 | tail -40
+  ;;
+
 wrongnamecheck)
   # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
   "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
@@ -1131,6 +1197,20 @@ crmnameslook|crmnames)
   "$PHP" "$ROOT/crm/contacts/names.php" "$C" "$F" $W
   ;;
 
+crmcompanycheck|crmcompany)
+  # Company details into empty places on client records, from a private file. crmcompanycheck saves nothing; crmcompany backs up first.
+  C=$H/soft-access-crm; F=$CTL/crm-company.json; chmod 600 "$F"; W=
+  if [ "$ACTION" = crmcompany ]; then
+    B=$H/backups/crm-company-$TS.sql.gz; mycnf "$C/.env" "$H/.crmrel.cnf"
+    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" clients client_branches contacts | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"
+    [ "$rc" = 0 ] && gzip -t "$B" && chmod 600 "$B" || { echo "FAIL: no backup; nothing changed"; exit 1; }; echo "backup: $B"; W=apply
+  fi
+  "$PHP" "$ROOT/crm/contacts/company-fill.php" "$C" "$F" $W
+  ;;
+crmcompanylook)
+  # Read-only: what each client already holds.
+  "$PHP" "$ROOT/crm/contacts/company-look.php" "$H/soft-access-crm" 2>&1 | tail -80
+  ;;
 crmcontactslook|crmcontactsload)
   # The shops' own phone, email and website, and each person's role, from two private files.
   C=$H/soft-access-crm; chmod 600 "$CTL/crm-clients.json" "$CTL/crm-people.json"

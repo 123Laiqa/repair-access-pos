@@ -9,8 +9,14 @@ foreach (array_unique(array_column(\App\Services\RaQuickModels::VERIFIED, 0)) as
     $parts = is_string($value) ? explode(':', $value) : [];
     $reviewed[$shop] = count($parts) === 3 ? ['account'=>$parts[0], 'pk_sha256'=>$parts[1], 'business_sha256'=>$parts[2]] : [];
 }
+$rejectedTop = env('RA_TOP_MOBILE_REJECTED_MERCHANT','');
+$rejectedParts = is_string($rejectedTop) ? explode(':',$rejectedTop) : [];
 return [
     'reviewed_merchants' => $reviewed,
+    // Protected SHA256 triplet: old provider account, public key, business name.
+    // Empty/malformed keeps ALL Top Mobile website merchant approval unavailable.
+    'top_mobile_rejected_merchant' => count($rejectedParts)===3
+        ? ['account_sha256'=>$rejectedParts[0],'pk_sha256'=>$rejectedParts[1],'business_sha256'=>$rejectedParts[2]] : [],
     // Explicit shop-id allowlist. Never enable every shop implicitly.
     'local_enabled' => (bool) env('RA_POSTCODE_LOCAL_ENABLED', false),
     'local_shops' => (string) env('RA_POSTCODE_LOCAL_SHOPS', ''),
