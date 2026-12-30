@@ -125,6 +125,7 @@ final class RaAgentChat
             'facebook' => self::facebook($u),
             'job' => RaAgentJobs::card($u, (int) $d['id']),
             'upload' => RaAgentFiles::card($u, $m, $d),
+            'plans' => RaAgentTrial::shown($u)['offer'] ?? null, // today's plans and prices; gone once the shop has a plan
             'stock' => $d + ['ready' => empty($d['loaded']) && Cache::has("agent-stock:{$m->id}")],
             default => $d,
         };
@@ -203,6 +204,7 @@ final class RaAgentChat
         $how = (bool) preg_match('/ (how|where|why|what|can i|price|cost) /', $low);
         // The report button below the chat. App stores ask for one wherever people talk to an AI.
         if (str_starts_with(trim($body), self::REPORT)) return ['Thank you. Our support team can see your report in this chat and will answer here.', null];
+        if ($say = \App\Services\AgentPro\EvaCost::reply($u, $low)) return [$say, null];
         if (preg_match('/ (classic|normal|old) view /', $low) && !$how) { self::setView($u, 'classic'); return ['Opening Classic view. You can come back with the switch at the top of any page.', null, route('ra.pos', [], false)]; }
         if (preg_match('/ ai view /', $low) && !$how) { self::setView($u, 'ai'); return ['You are in AI view. I will open here next time you sign in.', null, route('ra.agent', [], false)]; }
         if (preg_match('/ (all|every|show me|list|find any) (the |my |your |of the )*(pages?|buttons|menu) /', $low)) return ['Tap a page to open it.', self::pages($u)];
@@ -337,6 +339,6 @@ final class RaAgentChat
     {
         return ['csrf' => csrf_token(), 'url' => route('ra.agent', [], false), 'home' => route('ra.pos', [], false), 'find' => route('ra.find_pages', [], false),
             'eva' => ['start' => route('ra.eva.start', [], false), 'end' => route('ra.eva.end', [], false), 'press' => (int) config('ra_agent_pro.ptt_press_seconds')],
-            'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'typed' => RaAgentTyped::on($u), 'trial' => RaAgentTrial::of((int) $u->ra_shop_id), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName(), 'web' => self::web($u)];
+            'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'typed' => RaAgentTyped::on($u), 'trial' => RaAgentTrial::shown($u), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName(), 'web' => self::web($u)];
     }
 }

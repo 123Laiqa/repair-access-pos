@@ -318,7 +318,7 @@ final class StorefrontRequests
                     if (!$service) self::reject('This service is no longer available for this model.');
                     $total=(int)round($service[1]*100);
                     $details['service']=$service[0];
-                    $addons=RepairBookingOffers::selected($shop,(int)substr($p['id'],7),$d['addons']??[]);
+                    $addons=RepairBookingOffers::selected($shop,(int)substr($p['id'],7),$d['addons']??[],$p['cat'],$p['name']);
                     $details['repair_addons']=$addons;
                     $total+=array_sum(array_column($addons,'price_pence'));
                     $addonText=implode(', ',array_map(fn($a)=>$a['name'].' £'.number_format($a['price_pence']/100,2),$addons));

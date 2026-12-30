@@ -2736,6 +2736,22 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Clearing a shop's test data leaves these payments and minutes alone (`config/ra_clear_test_data.php`). Not tried: a real bank payment, a real call on topped-up minutes, the live server.
 - Undo: `RA_BANK_TRANSFER_SHOPS=0` hides it (payments already made can still be seen and answered, and topped-up minutes still work), or revert the merge. Leave the tables: they hold payment records.
 
+## 31 Dec 2026: screen protector and phone cover in every repair booking (branch `claude/clever-newton-s44e7w`, from cb23fa4)
+
+- Owner: screen protector £9.99, cover £9.99, both £17.99, one click each, on every phone, tablet and iPad, on the test websites, with the prices kept in the POS.
+- **Off for every shop.** `RA_REPAIR_EXTRAS_SHOPS` (`0` or blank: nobody; `24`; `all`). Even when on, only test addresses show it (`RaDedicatedStorefront::testAddress()`: `testweb.`, preview-only and theme preview addresses). Main websites, the customer app and connected apps are unchanged.
+- **POS > Repair booking offers:** three prices for every phone and tablet, owner only. An empty price stops offering that item. "Both" can't be more than the two added together.
+- **One model:** follow the shop's prices, its own price, or not offered. A model's own price keeps the old rule (customers pay half the regular price) and then the price for both is not used.
+- A model where an item has no saved price follows the shop's prices. A saved price that was switched off stays off.
+- **Booking, both looks:** three boxes, nothing ticked; ticking the two one by one gives the price for both. The words say phone, tablet or iPad. Laptops, watches, consoles and the like are left out.
+- The server works out the price again; a different total is refused. Both together are saved as one line, for example "Screen protector and iPad cover £17.99", in the booking, Website requests and the customer's email.
+- Migration `2026_12_31_200500_create_ra_repair_booking_prices`: one new table, nothing existing changed. At release: run it **before** the switch, add it to `expected-pending-migrations.txt` and add the switch to `SWITCH_ALLOW`.
+- Tests: `RaRepairExtrasTest` (7), `node tests/browser/repair-extras.cjs` (334 checks, both looks and the enrolled test-site layers, phone and computer width, made-up shop).
+- Full suite in four parts: 3,790 tests, 1 skipped. Two failed while the parts ran side by side: `RaGrowTest` shared clip (its whole part passed when run again) and the `RaAgentTypedTest` ten-minute test (the known one-second fault; passed alone three times).
+- `testweb-checkout.cjs` passes. `testweb-catalogue-ux.cjs` and `testweb-basket-ux.cjs` stop with the same errors on main and here, at a different place each run.
+- Not tried: a live test website, a real email, MariaDB (migration up, down and up on SQLite only), online payment with an extra added. The old `testweb.phonelabsburnley.co.uk` page does not get the three choices: it is not a signed site.
+- Undo: `RA_REPAIR_EXTRAS_SHOPS=0`, or revert the merge. The table can stay.
+
 ## Bank transfer released, on for shop 24 only (30 Dec 22:23 UTC, PR 510, live cb23fa4)
 
 - Full suite clean (1 skipped), 94 extra tests OK; migration ran live. `RA_BANK_TRANSFER_SHOPS=24`.
@@ -2774,3 +2790,23 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: real answers from Google or Claude (the key in the build environment was refused, so tests use made-up answers), the live server, files on a call (not part of this).
 - Tests: `RaAgentFilesTest` (18), also on MariaDB 10.11. Full suite in four parts with main at cb23fa4 merged: 3,801 tests, 0 failed, 1 skipped (the sales site built first). Looked at on computer width, phone width and in the corner chat with made-up files.
 - Undo: `RA_AGENT_FILES_SHOPS=0`, or revert the merge. Prices and stock already loaded stay; the old prices are in the audit log and the counts on the stock receipt.
+
+## Payment screenshots and Excel files released (30 Dec, PR 513 and 514, live beb892c)
+
+- **Mistake, put right:** PR 512 (22:42 UTC) carried the iPhone test app's Eva part instead, because a merge had failed and the release went on. Its switch was off, so nobody was affected. PR 513 took it out two minutes later. The release script now stops unless the code is the tested commit.
+- **On for shop 24 only:** `RA_AGENT_FILES_SHOPS=24`. **Off:** `RA_BANK_TRANSFER_CRM`, `RA_BANK_TRANSFER_WHILE_FREE`. The CRM page is not installed.
+- `RA_BANK_TRANSFER_WHILE_FREE` lets bank transfer show while everything else is kept free. A shop that paid for a plan gets the plan's minutes when they are more than the test minutes.
+- **Fault found on live, fixed in PR 514:** Google refused every typed question while files were on, because `upload_template` had an empty list of settings.
+- Live check (`agentfilescheck`, made-up files, taken back): plain headings need no AI, odd ones are worked out by Google, totals right, a typed "yes" loads nothing, a tap on Load does.
+- CRM check (`crmbankcheck`, read-only): files as expected, POS link there, two people may answer. The page's 4 tests pass in a copy of the live CRM code. Not installed.
+- Full suite clean (1 skipped) before each of the two.
+
+### When the trial ends, Eva offers the plans in the chat (same branch, main at cb23fa43 merged in)
+
+- Owner, when asked for top-up prices: "when the EVA is EVA's trial is expired, we offer them to buy EVA Lite, EVA Premium, or whatever the plans we have ... let them choose and pick one plan, and once they choose it, we give them option to pay that plan through bank transfer. With the reference number, and that's it." So **no top-ups are sold for now**: with none added in Super Admin, nothing about them shows.
+- Already there: Upgrade opened the plans page, and picking a plan gave the bank details and a reference. Missing: after the trial Eva only said "You can upgrade at any time".
+- Now the shop owner gets a card with the four plans, their prices and Choose, which goes straight to that payment's page. It comes when they type after the trial has ended (once a day in each chat), when they try to call or talk with the trial minutes used up, and when they press Upgrade (which no longer opens the plans page by itself; the card links to it).
+- Names and prices are read from Super Admin > Marketing plans each time. They were not changed: Lite £9, Standard £19, Plus £39, Pro £99.
+- Shown only where bank transfer is open to that shop (`RA_BANK_TRANSFER_SHOPS`, bank details saved, Keep it free off, not a test copy, not the phone app). Everywhere else the old words stay. Staff are not shown it. Old cards go once the shop has a plan.
+- No database change and no new switch. Undo: revert the commit, or `RA_BANK_TRANSFER_SHOPS=0`.
+- Tests: full suite 3,788, no failures, 1 skipped. After it was started, only the card's styling and which form the message box uses were changed; the browser check was run again on that: call with no minutes left, type after the end, Choose, payment page with £19 and its own reference, on phone and computer width.

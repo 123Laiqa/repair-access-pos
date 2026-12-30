@@ -76,6 +76,18 @@ final class RaBankTransfer
             && ($u->ra_role === 'super_admin' || (!$u->ra_shop_id && in_array((int) $u->id, (array) config('ra_bank_transfer.staff_user_ids'), true)));
     }
 
+    /** The Repair Agent plans this owner can pick and pay for, for the chat to show. Names and prices are Super Admin's. Null where they can't be paid for here. */
+    public static function offer(User $u): ?array
+    {
+        $shop = (int) $u->ra_shop_id;
+        if ($u->ra_role !== 'owner' || !empty($u->ra_support_grant_id) || !self::plansOpen($shop)) return null;
+        $plans = RaMarketingPlans::plans()->filter(fn ($p) => isset(self::TIERS[$p->key]) && $p->price_pence > 0);
+        if ($plans->isEmpty()) return null;
+        $open = RaMarketingPlans::openRequests($shop)->keyBy('plan_id'); $vat = RaCompanyVat::vatOn(10000, RaCompanyVat::rateOn(now('Europe/London'))) > 0;
+        return ['type' => 'plans', 'pay' => route('ra.billing.bank.pay', [], false), 'more' => route('ra.marketing.plans', [], false), 'plans' => $plans->map(fn ($p) => ['id' => (int) $p->id, 'name' => $p->name,
+            'price' => RaSalesSite::price((int) $p->price_pence).' a month'.($vat ? ' plus VAT' : ''), 'due' => ($q = $open->get($p->id)) && ($w = self::waitingFor((int) $q->id)) ? route('ra.billing.bank.show', $w->id, false) : null])->values()->all()];
+    }
+
     // ---- our bank details and the top-ups on sale ----
 
     /** @return array{name: string, sort: string, account: string, bank: string}|null */
