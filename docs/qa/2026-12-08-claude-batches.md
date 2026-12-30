@@ -2704,6 +2704,17 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Owner's answers, 30 Dec: the days start with the shop's first typed message or call; shops on a plan skip the trial; Google paid use is on (not checked from this branch). The trial is approved for ZZ Test Shop Claude only.
 - Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=` blank, or revert. The columns can stay.
 
+### 30 Dec 2026: typed chat trial for other shops, released OFF (PR 509, live 1301d7f)
+
+- Tests: full suite clean (1 skipped), 136 extra OK. Migration 2026_12_31_180000 up, down and up on MariaDB, then run live.
+- `RA_AGENT_TYPED_TRIAL_SHOPS` is not set, so no shop has the trial; the switch tool accepts only `0` and `24`. Turning it on needs the owner's yes.
+- Checked live: typed jobs still at shops 24 and 44 only; every shop's minutes with Eva unchanged.
+- Note: `RA_EVA_TEST_LIMITS` is on by default. While it is on, a shop with a paid plan gets the daily test minutes, not its plan's minutes.
+
+- Trial switched on for the test shop only (24), 30 Dec 21:48 UTC, on the owner's yes: `RA_AGENT_TYPED_TRIAL_SHOPS=24`, `RA_AGENT_TYPED_SHOPS=44`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=23`. Undo: `0`, `24,44`, `23,24`.
+- Rehearsed on the live system, all taken back (`typedtrialcheck`): 10 a day shared by two people, the used-up answers, one pot of 10 minutes for calls and push to talk, day 14 and day 15, no change at three other shops. Not tried: a real voice call, and running out inside a real sale.
+- Other shops wait: the POS still uses the Google key saved on 24 Dec, so paid use can't be confirmed.
+- Server tools added 30 Dec, each used once on the owner's yes: second owner login for a shop (`ownerloginadd`), one approved email from the support mailbox (`supportmailsend`), one shop's online payment paused and put back from a saved copy (`labspaypause`, `labspayback`; paused 22:14 to 22:16 UTC, now as before).
 ## 31 Dec 2026: bank transfer for Eva top-ups and Repair Agent plans (branch `claude/beautiful-newton-md4bbb`, after 1301d7f with `claude/friendly-lovelace-9delul` merged)
 
 - Owner: "give them option to send the top up amount or the payment subscription amount into the bank transfer. And can you generate the reference number for me, please?"
