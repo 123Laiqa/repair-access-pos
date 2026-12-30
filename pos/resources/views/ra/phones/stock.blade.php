@@ -11,7 +11,7 @@
 <div class="card pl-card"><div class="table-wrap pl-w"><table class="ph-list pl-t"><thead><tr><th class="ph-hide"><input type="checkbox" id="ph-all" aria-label="Choose every row" style="width:20px;min-width:20px"></th>@foreach($columns as $k => $c)<th @class(['ph-num' => in_array($k, $money)])>{{ $c[0] }}</th>@endforeach</tr></thead><tbody>
 @forelse($list as $u)<tr data-u="{{ $u->id }}"><td class="ph-hide"><input type="checkbox" class="ph-one" value="{{ $u->id }}" data-s="{{ $u->serial }}" aria-label="Choose {{ $u->serial }}" style="width:20px"></td>
 @foreach($columns as $k => $c)
-@if($k === 'serial')<td><a href="{{ route('ra.phones.find', ['q' => $u->serial]) }}">{{ $u->serial }}</a></td>
+@if($k === 'serial')<td><a href="{{ route('ra.phones.find', ['q' => $u->serial]) }}" @if($new) target="_blank" rel="noopener" @endif>{{ $u->serial }}</a></td>
 @elseif(in_array($u->status, \App\Services\Phones\PhoneMoves::owned(), true) && in_array($k, ['purchase', 'price', 'extra_info']))
 @php $v = $k === 'extra_info' ? $u->extra_info : ($u->$k === null ? '' : number_format($u->$k / 100, 2, '.', '')); $w = ['purchase' => 'purchase', 'price' => 'sale', 'extra_info' => 'info'][$k]; @endphp
 <td><input class="ph-edit {{ $k === 'extra_info' ? '' : 'ph-num' }}" data-w="{{ $w }}" value="{{ $v }}" maxlength="300" @if($k !== 'extra_info') inputmode="decimal" @endif aria-label="{{ $c[0] }} of {{ $u->serial }}"></td>
