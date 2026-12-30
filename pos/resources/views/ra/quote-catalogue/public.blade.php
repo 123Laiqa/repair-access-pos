@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f8f5;color:#193024;font:1rem/1.5 system-ui,sans-serif}header,main{max-width:60rem;margin:auto;padding:1.25rem}header{display:flex;justify-content:space-between;border-bottom:1px solid #ced7ce;gap:1rem}a{color:#195532}h1{line-height:1.15}section{padding:1.25rem;background:white;border-radius:.75rem;margin:1rem 0}label{display:block;margin:1rem 0}input,select,textarea,button{display:block;border:1px solid #8d9d90;border-radius:.35rem;padding:.55rem;font:inherit;width:min(100%,32rem)}button{background:#185533;color:white;width:auto;cursor:pointer}ul{padding:0;list-style:none}li:not(:last-child){border-bottom:1px solid #e4e8e4}li a{display:block;padding:.6rem .25rem}h2{margin-bottom:.25rem}nav{display:flex;gap:1.5rem}.notice{padding:.75rem 1rem;border-left:3px solid #20673f;background:#ebf4ed}
 </style></head><body>
-<header><strong>{{ $shopName }}</strong><a href="/shop/">Return to shop</a></header>
+<header><strong>{{ $shopName }}</strong><a href="{{ ($signedTestweb ?? false) ? '/' : '/shop/' }}">Return to shop</a></header>
 <main><h1>Ask for a repair quotation</h1>
 @if(session('message'))<p class="notice" role="status">{{ session('message') }}</p>@endif
 @if($errors->any())<section aria-label="Form errors"><strong>Check your details</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></section>@endif
@@ -14,7 +14,7 @@
 <label>Repair service<select name="offer" required><option value="">Choose a service</option>
 @foreach($services as $service)<option value="{{ $service->id }}" @selected((string)old('offer',$filter['offer'] ?? '') === (string)$service->id)>{{ $service->service }}</option>@endforeach
 </select></label><label>Branch<select name="branch" required>@foreach($branches as $branch)<option value="{{ $branch->id }}" @selected((string)old('branch') === (string)$branch->id)>{{ $branch->name }}</option>@endforeach</select></label>
-<label>Your name<input name="name" required minlength="2" maxlength="120" autocomplete="name" value="{{ old('name') }}"></label>
+<label>{{ ($signedTestweb ?? false) ? 'Full name' : 'Your name' }}<input name="name" required minlength="2" maxlength="120" autocomplete="name" value="{{ old('name') }}"></label>
 <label>Email address<input name="email" required maxlength="254" type="email" autocomplete="email" value="{{ old('email') }}"></label>
 <label>More details (optional)<textarea name="message" maxlength="2000" rows="3">{{ old('message') }}</textarea></label>
 <button type="submit">Request quotation</button></form></section>

@@ -223,11 +223,16 @@ final class ShopRepairQuotations
         return $ids;
     }
 
-    public static function receive(int $shop, array $data): void
+    public static function receive(int $shop, array $data, ?int $signedBranch = null): void
     {
-        DB::transaction(function () use ($shop, $data) {
-            $branch = DB::table('ra_branches')->where('id', $data['branch'])->where('ra_shop_id', $shop)
-                ->where('is_active', true)->whereNull('deleted_at')->lockForUpdate()->first();
+        DB::transaction(function () use ($shop, $data, $signedBranch) {
+            abort_if($signedBranch !== null && (int) $data['branch'] !== $signedBranch, 404);
+            $branches = DB::table('ra_branches')->where('id', $data['branch'])->where('ra_shop_id', $shop)
+                ->where('is_active', true)->whereNull('deleted_at');
+            if ($signedBranch !== null) {
+                \App\Support\RaPublicBranches::only($branches);
+            }
+            $branch = $branches->lockForUpdate()->first();
             abort_unless($branch, 404);
             $offer = self::publicOffers($shop)->where('q.id', $data['offer'])
                 ->when(isset($data['model']), fn($query) => $query->where('q.device_id',$data['model']))
