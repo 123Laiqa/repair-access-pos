@@ -1167,7 +1167,7 @@ onlinepaypausecheck|onlinepaypause)
 
 paytrace)
   # Read-only: shop 3 online bookings of 30 Dec and the log around a failed payment.
-  timeout 70 "$PHP" "$ROOT/deploy/cpanel/pay-trace.php" "$L" 3 "2026-12-30 04:30:00" "2026-12-30 07:30:00" 2>&1 | tail -120
+  timeout 70 "$PHP" "$ROOT/deploy/cpanel/pay-trace.php" "$L" 3 "2026-12-29 20:00:00" "2026-12-30 20:50:00" 2>&1 | tail -120
   ;;
 
 aftertestweb)

@@ -21,7 +21,7 @@ foreach (array_merge(glob('/home/phonelabs/access-logs/*') ?: [], glob('/home/ph
     if (!is_file($f) || filemtime($f) < $t($from)) continue;
     $h = @gzopen($f, 'r'); if (!$h) continue; $k = 0; $x = [];
     while (($l = gzgets($h)) !== false) if (preg_match('/\[(\d\d)\/Dec\/2026:(\d\d:\d\d:\d\d) ([+-]\d{4})\] "(\w+) ([^ ?"]*)[^"]*" (\d{3}) (\S+)/', $l, $m) && ($w = strtotime("2026-12-$m[1] $m[2] $m[3]")) >= $t($from) && $w <= $t($to)) {
-        $k++; if (preg_match('/shop-request|shop-paid/', $m[5]) || $m[6] >= 500) $x[] = gmdate('H:i:s', $w)." $m[4] ".mb_substr($hide($m[5]), 0, 60)." $m[6] $m[7]";
+        $k++; if (preg_match('/shop-request/', $m[5]) && ($m[6] !== '200' || (int) $m[7] > 300)) $x[] = gmdate('H:i:s', $w)." $m[4] ".mb_substr($hide($m[5]), 0, 60)." $m[6] $m[7]";
     }
     gzclose($h); if ($k) echo 'web log '.basename($f).": $k requests\n  ".implode("\n  ", array_slice($x, -60))."\n";
 }
