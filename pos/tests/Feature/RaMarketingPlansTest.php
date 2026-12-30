@@ -94,7 +94,7 @@ class RaMarketingPlansTest extends TestCase
     {
         config(['ra_marketing.plans' => true]);
         $get = fn () => $this->actingAs($this->owner)->get('/pos/marketing/plans')->assertOk();
-        $get()->assertSeeInOrder(['Lite', '£9', 'Standard', '£19', 'Plus', '£39', 'Pro', '£99', 'Single services', 'Google Ads management'])
+        $get()->assertSeeInOrder(['Eva plans', 'Eva Lite', '£9.99', 'Eva: 20 messages a day', 'Eva Standard', '£19.99', 'Eva Plus', '£39.99', 'Eva Pro', '£99.99', 'Single services', 'Google Ads management'])
             ->assertSee('1,200 voice minutes')->assertSee('Extra videos: £1 if')->assertSee('or £3 if')->assertDontSee('Free for now');
         \App\Services\RaKeepFree::set(true, $this->admin->id);
         $get()->assertSee('Free for now: nothing is charged');
@@ -102,10 +102,32 @@ class RaMarketingPlansTest extends TestCase
         $this->post('/pos/marketing/plans', ['plan_id' => $id('agent-lite')])->assertRedirect();
         $this->post('/pos/marketing/plans', ['plan_id' => $id('agent-pro')])->assertRedirect();
         $this->assertSame([$id('agent-pro')], DB::table('ra_marketing_plan_requests')->where('status', 'requested')->pluck('plan_id')->all());   // one Repair Agent plan at a time
-        $this->actingAs($this->admin)->post('/admin/marketing/plans', ['id' => $id('agent-plus'), 'name' => 'Plus', 'service' => 'Repair Agent plans', 'price' => '45', 'active' => 1])->assertRedirect();
+        $this->actingAs($this->admin)->post('/admin/marketing/plans', ['id' => $id('agent-plus'), 'name' => 'Eva Plus', 'service' => 'Eva plans', 'price' => '45', 'active' => 1])->assertRedirect();
         DB::table('ra_commercial_settings')->updateOrInsert(['key' => 'agent_extra_video_unique_pence'], ['value' => '350']);
         $get()->assertSee('£45')->assertSee('or £3.50 if')->assertSee('Chosen');
-        $this->actingAs($this->manager)->get('/pos/marketing/plans')->assertOk()->assertSee('Repair Agent plans')->assertDontSee('Choose Lite');
+        $this->actingAs($this->manager)->get('/pos/marketing/plans')->assertOk()->assertSee('Eva plans')->assertDontSee('Choose Eva Lite');
+    }
+
+    public function test_the_eva_names_and_prices_leave_hand_changes_and_older_choices_alone(): void
+    {
+        config(['ra_marketing.plans' => true]);
+        $m = require database_path('migrations/2026_12_31_210000_name_the_plans_eva_and_set_their_prices.php'); $rows = fn () => DB::table('ra_marketing_plans')->where('key', 'like', 'agent-%')->orderBy('sort')->get()->map(fn ($p) => [$p->name, (int) $p->price_pence, $p->service])->all();
+        $new = [['Eva Lite', 999, 'Eva plans'], ['Eva Standard', 1999, 'Eva plans'], ['Eva Plus', 3999, 'Eva plans'], ['Eva Pro', 9999, 'Eva plans']]; $this->assertSame($new, $rows());
+        $words = DB::table('ra_marketing_plans')->where('key', 'agent-pro')->first(['features', 'summary']); $this->assertStringStartsWith("Eva: 150 messages a day and 1,200 voice minutes a month\nVideos a month: 30", $words->features); $this->assertStringNotContainsString('Repair Agent', $words->features.$words->summary);
+        // As on a system that is in use: the plans as they were first set, changed, then put back.
+        foreach (['lite' => 900, 'standard' => 1900, 'plus' => 3900, 'pro' => 9900] as $k => $was) DB::table('ra_marketing_plans')->where('key', 'agent-'.$k)->update(['name' => ucfirst($k), 'price_pence' => $was, 'service' => 'Repair Agent plans']);
+        $m->up(); $this->assertSame($new, $rows()); $m->down(); $this->assertSame([['Lite', 900, 'Repair Agent plans'], ['Standard', 1900, 'Repair Agent plans'], ['Plus', 3900, 'Repair Agent plans'], ['Pro', 9900, 'Repair Agent plans']], $rows());
+        $m->down(); $this->assertSame('Lite', $rows()[0][0]); // nothing left to put back
+        // The shop asked at £9, and Super Admin had changed one price, one name and one text by hand.
+        $id = fn ($k) => DB::table('ra_marketing_plans')->where('key', $k)->value('id');
+        $this->actingAs($this->owner)->post('/pos/marketing/plans', ['plan_id' => $id('agent-lite')]);
+        DB::table('ra_marketing_plans')->where('key', 'agent-plus')->update(['price_pence' => 4500]); DB::table('ra_marketing_plans')->where('key', 'agent-pro')->update(['name' => 'Everything plan', 'features' => 'Repair Agent does it all']);
+        $m->up(); $this->assertSame([$new[0], $new[1], ['Eva Plus', 4500, 'Eva plans'], ['Everything plan', 9999, 'Eva plans']], $rows());
+        $this->assertSame('Repair Agent does it all', DB::table('ra_marketing_plans')->where('key', 'agent-pro')->value('features'));
+        $this->assertSame(['agent-plus' => ['price_pence'], 'agent-pro' => ['name', 'features']], json_decode(DB::table('ra_audit_logs')->where('action', 'marketing.eva_plans')->orderByDesc('id')->value('details'), true)['left']);
+        $this->assertSame(900, (int) DB::table('ra_marketing_plan_requests')->value('price_pence'));
+        $this->get('/pos/marketing/plans')->assertSeeInOrder(['Eva Lite', '£9 <small>', 'Eva Standard', '£19.99 <small>'], false);
+        $m->up(); $this->assertSame([$new[0], $new[1]], array_slice($rows(), 0, 2)); // again changes nothing
     }
 
     public function test_seo_and_ai_search_plans_are_listed_and_editable_in_super_admin(): void
