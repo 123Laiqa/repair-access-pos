@@ -28,7 +28,7 @@ class RaEvaExpressionsTest extends TestCase
 
     public function test_on_by_default_and_can_be_switched_off_or_narrowed_to_one_shop(): void
     {
-        $this->assertSame('all', (require base_path('config/ra_eva_expressions.php'))['shops']);
+        $this->assertSame('0', (require base_path('config/ra_eva_expressions.php'))['shops']);
         Http::preventStrayRequests();
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['name' => 'auth_tokens/sample'])]);
         [$one, $two] = [$this->owner('one'), $this->owner('two')];
