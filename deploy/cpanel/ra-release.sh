@@ -1185,6 +1185,11 @@ crmoneemailadd)
   "$PHP" "$ROOT/crm/contacts/one-email-add.php" "$H/soft-access-crm" "$H/ra-release-control/crm-one-email.json" 2>&1 | tail -20
   ;;
 
+ownerloginadd)
+  # Adds a second owner login to one shop from the private control file; sends nothing.
+  "$PHP" "$ROOT/deploy/cpanel/owner-login-add.php" "$L" "$H/ra-release-control/owner-login-add.json" 2>&1 | tail -20
+  ;;
+
 backupcompare)
   # Read-only: what differs between the newest two database backups, sizes only.
   "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
