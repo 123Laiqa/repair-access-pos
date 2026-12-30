@@ -53,7 +53,7 @@ NEW,
 OLD
             =>
             <<<'NEW'
-}).join('')}</div>`:''}${pricedTrade?`<div class="card soft stack"><h2>Trade in. Pay less.</h2><p>Value your old device and use approved credit towards your new purchase.</p>${btn('Value my device','sell-home','outline')}</div>`:tradeEnabled?`<div class="card soft stack"><h2>Get your valuation in store</h2><p>Online trade-in prices are not listed yet. Contact your local store to ask about a valuation.</p>${btn('Find our store','stores','outline')}</div>`:''}<div class="card stack"><h2>How would you like to receive your order?</h2>
+}).join('')}</div>`:''}${pricedTrade?`<div class="card soft stack"><h2>Sell your device separately.</h2><p>Check available estimated Sell prices. A purchase and a sale are separate requests.</p>${btn('Explore Sell prices','sell-home','outline')}</div>`:tradeEnabled?`<div class="card soft stack"><h2>Get your valuation in store</h2><p>Online trade-in prices are not listed yet. Contact your local store to ask about a valuation.</p>${btn('Find our store','stores','outline')}</div>`:''}<div class="card stack"><h2>How would you like to receive your order?</h2>
 NEW,
         ];
         foreach ($edits as $from => $to) {

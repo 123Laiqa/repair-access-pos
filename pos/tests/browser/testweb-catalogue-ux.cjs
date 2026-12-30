@@ -3,6 +3,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const path=require('node:path');
+const fs=require('node:fs');
 const pos=path.resolve(__dirname,'../..');
 const rendered=execFileSync(process.env.PHP_BIN||'php',['-r',"require 'app/Services/RaTestwebCatalogueUx.php'; echo App\\Services\\RaTestwebCatalogueUx::render(file_get_contents('resources/views/ra/website/dedicated-shop.html'));"],{cwd:pos,encoding:'utf8',maxBuffer:5*1024*1024});
 assert.match(rendered,/ra signed testweb compatibility/);
@@ -39,9 +40,31 @@ const cases=[
  {name:'Populated Sell stays intact',start:'sell',items:[{id:'priced-trade',channel:'sell',name:'Synthetic trade-in phone',cat:'Mobile Phones',brand:'Fixture',price:50,modelId:9,conditionId:7,condition:'Working',offerVersion:'fixture-version',storage:'128GB'}],populatedSell:true},
  {name:'Quote-only offer remains',start:'sell',items:[],quotes:[{channel:'sell',modelId:123,name:'Quote-only phone',cat:'Mobile Phones',brand:'Apple'}],quote:true},
 ];
+const trade={id:'priced-trade',channel:'sell',name:'Synthetic trade-in phone',cat:'Mobile Phones',brand:'Fixture',price:50,modelId:9,conditionId:7,condition:'Working',offerVersion:'fixture-version',storage:'128GB'};
+for(const theme of ['own','layout'])for(const section of ['buy','sell','accessories']){
+ cases.push({name:theme+' empty '+section,start:section,items:[],theme,empty:section==='sell'?'Online trade-in prices are not listed yet':'No products are listed online yet',contact:section==='sell'?'Find our store':'Contact our store'});
+ cases.push({name:theme+' populated '+section,start:section,items:[section==='buy'?phone:section==='sell'?trade:keep],theme,populated:true});
+}
+for(const theme of [null,'own','layout']){
+ cases.push({name:(theme||'native')+' populated Buy / empty Sell',start:'buy',items:[phone],theme,populated:true,checkTrade:true});
+ cases.push({name:(theme||'native')+' populated Buy / quote-only Sell',start:'buy',items:[phone],quotes:[{channel:'sell',modelId:123,name:'Quote-only phone',cat:'Mobile Phones',brand:'Apple'}],theme,populated:true,checkTrade:true});
+ cases.push({name:(theme||'native')+' populated Buy / priced standalone Sell',start:'buy',items:[phone,trade],theme,populated:true,checkTrade:true,standalone:true});
+}
+cases.push({name:'native populated Buy / zero Sell',start:'buy',items:[phone,{...trade,price:0}],populated:true,checkTrade:true});
+cases.push({name:'native populated Buy / Sell closed at all branches',start:'buy',items:[phone,trade],closeBranch:true,populated:true,checkTrade:true});
+// These nine LOOK variants match the currently reached public signed previews.
+// The test uses their repository theme source and synthetic product/branch data only.
+for(const look of ['own-navy-angle','own-ocean-bar','own-teal-wave','own-copper-lab','own-mint-night','own-garnet-night','own-cyan-glow','own-coral-beam','own-ruby-screen']){
+ cases.push({name:look+' actual variant / empty Sell',start:'sell',items:[],theme:'own',look,empty:'Online trade-in prices are not listed yet',contact:'Find our store'});
+ cases.push({name:look+' actual variant / populated Buy',start:'buy',items:[phone],theme:'own',look,populated:true,checkTrade:true});
+}
+for(const look of ['own-navy-angle','own-cyan-glow','own-garnet-night'])for(const section of ['buy','accessories']){
+ cases.push({name:look+' actual variant / empty '+section,start:section,items:[],theme:'own',look,empty:'No products are listed online yet',contact:'Contact our store'});
+}
 function html(t) {
  const copy={profile:{name:'Synthetic shop',branches:[branch,branch2],mainBranchId:4,websiteSections:t.disabled?['repair','buy','sell']:['repair','buy','sell','accessories']},headline:'Synthetic repairs',intro:'Test fixture',canQuote:false};
- return rendered.replaceAll('__RA_NONCE__','synthetic').replace('__RA_COPY_JSON__',JSON.stringify(copy)).replaceAll('__RA_TITLE_HTML__','Synthetic shop').replaceAll('__RA_HEADING_HTML__','Synthetic repairs').replaceAll('__RA_INTRO_HTML__','Test fixture').replaceAll('__RA_TOKEN_HTML__','synthetic-token');
+ const themed=t.theme?rendered.replace('</body>',()=>'<script>'+fs.readFileSync(pos+'/resources/storefront-themes/_layout-kit.js','utf8')+'\n'+(t.theme==='own'?fs.readFileSync(pos+'/resources/storefront-themes/'+(t.look||'own-sky-angle')+'/1.0.0/look.js','utf8')+'\n'+fs.readFileSync(pos+'/resources/storefront-themes/_own-look.js','utf8'):fs.readFileSync(pos+'/resources/storefront-themes/front-page/1.0.0/layout.js','utf8'))+'\nif(document.querySelector("#main"))rerender();</script></body>'):rendered;
+ return themed.replaceAll('__RA_NONCE__','synthetic').replace('__RA_COPY_JSON__',JSON.stringify(copy)).replaceAll('__RA_TITLE_HTML__','Synthetic shop').replaceAll('__RA_HEADING_HTML__','Synthetic repairs').replaceAll('__RA_INTRO_HTML__','Test fixture').replaceAll('__RA_TOKEN_HTML__','synthetic-token');
 }
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--host-resolver-rules=MAP * ~NOTFOUND']});
@@ -73,6 +96,9 @@ function html(t) {
       assert.deepEqual(await recommendations.locator('[data-action="product"][data-value]').evaluateAll(es=>[...new Set(es.map(e=>e.dataset.value))]),t.related);
      }else assert.equal(await recommendations.count(),0);
      assert.ok(await page.locator('main [data-action="addbasket"]').count(),'native product action preserved');
+    }else if(t.populated){
+     assert.ok(await page.locator('main #catalogresults [data-action="product"]').count());
+     assert.equal(await page.locator('[data-ra-testweb-empty]').count(),0);
     }else if(t.populatedSell){
      assert.equal(await page.locator('.cataloghero .eyebrow').innerText(),'GET AN ONLINE VALUATION');
      assert.match(await page.locator('main #catalogresults').innerText(),/Synthetic trade-in phone/);
@@ -97,6 +123,22 @@ function html(t) {
      const heading=t.start==='sell'?'Online trade-in prices are not listed yet':'No products are listed online yet';
      assert.equal(await emptyHome.locator('h1').innerText(),heading);
      assert.doesNotMatch(await page.locator('main').innerText(),/Reserve online|Get an online valuation|Get my price|Get my valuation|Online valuation|Get your valuation in store/);
+     if(t.start==='sell'){
+      await page.getByRole('button',{name:'Check sell order status',exact:true}).click();
+      await page.waitForURL('**/#/status');
+      assert.equal(await page.locator('#request-status').count(),1);
+      assert.equal(await page.locator('#request-status [data-field="reference"]').inputValue(),'');
+      await page.goto('https://fixture.invalid/#/sell');
+      await emptyHome.waitFor();
+      if(width===390){
+       await page.getByRole('button',{name:'Open menu',exact:true}).click();
+       await page.locator('#mobilemenu [data-action="menu-item"][data-value="Check Status"]').click();
+      }else await page.getByRole('button',{name:'Check status',exact:true}).click();
+      await page.waitForURL('**/#/status');
+      assert.equal(await page.locator('#request-status [data-field="reference"]').inputValue(),'');
+      await page.goto('https://fixture.invalid/#/sell');
+      await emptyHome.waitFor();
+     }
      if(t.quote){
       await emptyHome.getByRole('link',{name:'Browse items for enquiry'}).click();
       await page.waitForURL('**/#/sell/catalogue');
@@ -108,9 +150,33 @@ function html(t) {
       await page.waitForURL('**/#/stores');
      }
     }else{
-     await page.locator('.hero h1').waitFor();
+     await page.locator('main h1').first().waitFor();
      assert.equal(await emptyHome.count(),0);
+     if(t.theme)assert.equal(await page.locator(t.theme==='own'?'.o-hero':'.fp-lead').count(),1);
      if(t.populatedSell) assert.match(await page.locator('main').innerText(),/Get an online valuation today/);
+     if(t.checkTrade){
+      const unsupported=/Value my old device|approved credit|accepted value towards|Upgrade for less with trade-in|Trade in[.] Upgrade for less/i;
+      assert.doesNotMatch(await page.locator('main').innerText(),unsupported);
+      // Custom home layouts can omit the standalone callout; the product detail is core.
+      if(!t.theme)assert.equal(await page.locator('main [data-action="sell-home"]').count(),Number(t.standalone||false));
+      if(t.standalone&&!t.theme){
+       await page.getByRole('button',{name:'Explore Sell prices',exact:true}).click();
+       await page.waitForURL('**/#/sell');
+       assert.equal(await page.locator('[data-ra-testweb-empty-home]').count(),0);
+      }
+      await page.goto('https://fixture.invalid/#/buy/catalogue');
+      await page.locator('main [data-action="product"][data-value="'+phone.id+'"]:visible').first().click();
+      await page.waitForURL('**/product/'+phone.id);
+      assert.doesNotMatch(await page.locator('main').innerText(),unsupported);
+      // The native detail's old phone-only block is currently disabled. Do not activate it.
+      assert.equal(await page.locator('main [data-action="sell-home"]').count(),0);
+      if(t.standalone){
+       await page.goto('https://fixture.invalid/#/sell/catalogue');
+       await page.locator('main #catalogresults [data-action="product"]').first().waitFor();
+       assert.equal(await page.locator('.cataloghero .eyebrow').innerText(),'GET AN ONLINE VALUATION');
+       assert.match(await page.locator('main #catalogresults').innerText(),/Synthetic trade-in phone/);
+      }
+     }
     }
     assert.deepEqual(posts,[]);
     assert.deepEqual(errors,[]);
