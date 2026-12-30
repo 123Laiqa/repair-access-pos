@@ -144,6 +144,7 @@ final class PhoneRepairs
             $outcome = $i['outcome'] ?? '';
             if (!isset(self::OUTCOMES[$outcome])) PhoneTrade::no("$code: choose Repaired or Not repaired.", 'items');
             if ($outcome === 'repaired' && Schema::hasTable('ra_repair_qc_checks') && DB::table('ra_repair_qc_checks')->where('ra_repair_id', $t->id)->orderByDesc('id')->value('result') === 'fail') PhoneTrade::no("$code failed its last quality check. Record a pass first, or choose Not repaired.", 'items');
+            if ($outcome === 'repaired' && ($parts ??= PhoneRules::shop($shop)['parts']) === 'yes' && !DB::table('ra_repair_parts')->where('ra_shop_id', $shop)->where('ra_repair_id', $t->id)->exists()) PhoneTrade::no("$code has no parts recorded. Add them on the repair first, or choose Not repaired.", 'items');
             $charge = PhoneTrade::pence((string) ($i['charge'] ?? ''), 'the charge', 'items') ?? 0;
             $note = [];
             if ($charge !== (int) $t->quote_pence) {

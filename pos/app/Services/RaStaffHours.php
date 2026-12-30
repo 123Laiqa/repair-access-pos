@@ -69,6 +69,12 @@ final class RaStaffHours
         return DB::table('ra_staff_shifts')->where('open_user_id', $user)->first();
     }
 
+    /** Phone traders see when each break was, not only how long. Everybody else keeps the total alone. */
+    public function timesBreaks(int $shop): bool
+    {
+        return \App\Services\Phones\PhoneTrade::shop($shop) && Schema::hasTable('ra_staff_shift_breaks');
+    }
+
     public function clock(User $who, string $action, ?int $branch, int $actor, string $source = 'self'): object
     {
         $shop = (int) $who->ra_shop_id;
@@ -96,6 +102,7 @@ final class RaStaffHours
                 default => abort(422),
             };
             DB::table('ra_staff_shifts')->where('id', $open->id)->update($set + ['updated_at' => $now]);
+            if ($onBreak && $action !== 'break' && $this->timesBreaks($shop)) DB::table('ra_staff_shift_breaks')->insert(['ra_shop_id' => $shop, 'ra_staff_shift_id' => $open->id, 'started_at' => $open->break_started_at, 'ended_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
             return DB::table('ra_staff_shifts')->find($open->id);
         }, 3);
     }
@@ -205,11 +212,19 @@ final class RaStaffHours
         $end = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $d['end'], self::TZ)->utc()->startOfMinute();
         $break = (int) ($d['break_minutes'] ?? 0) * 60;
         $bad = fn (string $k, string $m) => throw ValidationException::withMessages([$k => $m]);
+        $times = $this->timesBreaks((int) $actor->ra_shop_id); $from = $to = null;
+        if ($times && (!empty($d['break_from']) || !empty($d['break_to']))) {
+            if (empty($d['break_from']) || empty($d['break_to'])) $bad('break_to', 'Type when the break started and when it ended.');
+            $at = function (string $t) use ($start) { $x = $start->setTimezone(self::TZ)->setTimeFromTimeString($t); return ($x->lt($start) ? $x->addDay() : $x)->utc(); }; // after midnight on a late shift
+            [$from, $to] = [$at($d['break_from']), $at($d['break_to'])];
+            if ($to->lte($from) || $to->gt($end)) $bad('break_to', 'The break must be inside the shift.');
+            $break = (int) $from->diffInSeconds($to);
+        }
         if ($end->lte($start)) $bad('end', 'The finish time must be after the start time.');
         if ($start->diffInHours($end) > 24) $bad('end', 'A shift can be up to 24 hours long.');
         if ($end->gt(now()->addMinute())) $bad('end', 'The finish time is in the future.');
         if ($break >= $start->diffInSeconds($end)) $bad('break_minutes', 'The break is longer than the shift.');
-        return DB::transaction(function () use ($actor, $shift, $user, $branch, $start, $end, $break, $d, $bad) {
+        return DB::transaction(function () use ($actor, $shift, $user, $branch, $start, $end, $break, $d, $bad, $from, $to) {
             $shop = (int) $actor->ra_shop_id;
             DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first();
             User::withTrashed()->whereKey($user)->lockForUpdate()->first();
@@ -225,6 +240,7 @@ final class RaStaffHours
             $id = $old ? (int) $old->id : (int) DB::table('ra_staff_shifts')->insertGetId($row + ['ra_shop_id' => $shop, 'user_id' => $user, 'source' => 'manual',
                 'created_by' => $actor->id, 'created_at' => now()]);
             if ($old) DB::table('ra_staff_shifts')->where('id', $id)->update($row);
+            if ($from) { DB::table('ra_staff_shift_breaks')->where('ra_staff_shift_id', $id)->delete(); DB::table('ra_staff_shift_breaks')->insert(['ra_shop_id' => $shop, 'ra_staff_shift_id' => $id, 'started_at' => $from, 'ended_at' => $to, 'created_at' => now(), 'updated_at' => now()]); }
             $this->recordEdit($actor, $id, $old ? 'changed' : 'added', $old, DB::table('ra_staff_shifts')->find($id), $d['reason']);
             return $id;
         }, 3);

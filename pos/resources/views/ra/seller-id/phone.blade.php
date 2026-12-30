@@ -6,7 +6,7 @@
 <h1>Seller ID and photo</h1><p class="sid-sub">Every picture is optional.</p>
 @include('ra.seller-id._told')
 <section id="sid-pics" @if(!$row->notice_at) hidden @endif>
-@foreach(($row->ra_phone_batch_id ? ['id' => ['Front of the ID', 'Driving licence or passport', 'environment'], 'back' => ['Back of the ID', 'If it has one', 'environment']] : ['id' => ['ID', 'Driving licence or passport', 'environment']]) + ['person' => ['Photo of the seller', 'Face, looking at the camera', 'environment']] as $k => [$n, $help, $side])
+@foreach(($row->ra_phone_batch_id || ($row->pending_key ?? null) ? ['id' => ['Front of the ID', 'Driving licence or passport', 'environment'], 'back' => ['Back of the ID', 'If it has one', 'environment']] : ['id' => ['ID', 'Driving licence or passport', 'environment']]) + ['person' => ['Photo of the seller', 'Face, looking at the camera', 'environment']] as $k => [$n, $help, $side])
 <div class="sid-tile {{ $row->{$k.'_at'} ? 'has' : '' }}" data-kind="{{ $k }}" style="margin:14px 0"><b>{{ $n }}</b><p class="sid-state">{{ $row->{$k.'_at'} ? 'Added' : $help }}</p><label class="sid-b sid-main"><span class="sid-take">{{ $row->{$k.'_at'} ? 'Take again' : 'Take photo' }}</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="{{ $side }}"></label></div>
 @endforeach
 </section>

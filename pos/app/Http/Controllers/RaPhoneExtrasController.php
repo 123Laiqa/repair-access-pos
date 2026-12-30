@@ -6,6 +6,7 @@ use App\Services\Phones\{Accounts, Currency, Invoices, MonthlyCosts, PhoneAsk, P
 use App\Services\Switching\RaSwitchImport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** Saved sales, trade-ins, corrections, orders from a file, monthly costs, visits, questions, checks and the owner's settings. */
 class RaPhoneExtrasController extends RaPhoneTradeController
@@ -39,19 +40,30 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         [$shop] = $this->who($r);
         abort_unless($r->user()->ra_role === 'owner', 403, 'Only the owner can open this.');
         $off = DB::table('ra_phone_people')->where('ra_shop_id', $shop)->pluck('off', 'user_id')->map(fn ($v) => (array) json_decode($v, true));
-        return view('ra.phones.settings', ['rules' => PhoneRules::shop($shop), 'people' => DB::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'manager')->where('ra_status', 'active')->orderBy('name')->get(['id', 'name']), 'off' => $off]);
+        $rules = PhoneRules::shop($shop);
+        return view('ra.phones.settings', ['first' => $rules['customer'] ? DB::table('ra_customers')->where('ra_shop_id', $shop)->where('id', $rules['customer'])->first(['id', 'name', 'phone']) : null, 'customers' => DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->orderBy('name')->limit(5000)->get(['id', 'name', 'phone']), 'sizes' => \App\Services\RaLabels::layouts($shop), 'rules' => $rules, 'people' => DB::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'manager')->where('ra_status', 'active')->orderBy('name')->get(['id', 'name']), 'off' => $off]);
     }
 
     public function settingsSave(Request $r)
     {
         [$shop] = $this->who($r);
         abort_unless($r->user()->ra_role === 'owner', 403, 'Only the owner can change this.');
-        $check = ['sale_type' => 'required|in:'.implode(',', T::SALE_TYPES), 'visit_days' => 'required|integer|min:1|max:365', 'may' => 'nullable|array', 'may.*' => 'array'];
+        $check = ['sale_type' => 'required|in:'.implode(',', T::SALE_TYPES), 'visit_days' => 'required|integer|min:1|max:365', 'may' => 'nullable|array', 'may.*' => 'array', 'labels' => 'nullable|in:yes,no', 'label_size' => 'nullable|in:'.implode(',', array_keys(\App\Services\RaLabels::layouts($shop)))];
         foreach (PhoneRules::CHOICES as $k => $c) $check[$k] = 'required|in:'.implode(',', array_keys($c[1]));
+        foreach (PhoneRules::MORE as $k => $c) $check[$k] = 'nullable|in:'.implode(',', array_filter(array_keys($c[1])));
+        $check += ['customer' => 'nullable|string|max:300', 'country' => 'nullable|string|max:60'];
         $d = $r->validate($check);
         $off = [];
         foreach (DB::table('users')->where('ra_shop_id', $shop)->where('ra_role', 'manager')->pluck('id') as $id) $off[$id] = array_values(array_diff(array_keys(PhoneRules::TICKS), array_keys($d['may'][$id] ?? [])));
-        PhoneRules::save($shop, (int) $r->user()->id, ['visit_days' => (int) $d['visit_days']] + $d, $off);
+        $own = [];
+        if ($r->has('trade_place')) $own['trade_place'] = (string) ($d['trade_place'] ?? '');
+        if ($r->has('country')) $own['country'] = T::clean($d['country'] ?? '', 60);
+        if ($r->has('customer')) {
+            $c = trim((string) ($d['customer'] ?? ''));
+            if ($c !== '' && (!preg_match('/#(\d+)$/', $c, $m) || !DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->where('id', (int) $m[1])->exists())) T::no('Pick the customer from the list, or leave it empty.', 'customer');
+            $own['customer'] = $c === '' ? 0 : (int) $m[1];
+        }
+        PhoneRules::save($shop, (int) $r->user()->id, $own + ['visit_days' => (int) $d['visit_days']] + array_filter($d, fn ($v) => $v !== null) + PhoneRules::shop($shop), $off);
         return back()->with('message', 'Saved.');
     }
 
@@ -111,7 +123,8 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         $check = PhoneStock::check($shop, [$row]);
         if ($check['problems'] && !DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $d['key'])->exists()) T::no($check['rows'][0]['why'], 'imei');
         PhoneStock::save($shop, $branch, (int) $r->user()->id, [$row], ['supplier_id' => $d['supplier_id'] ?? null, 'received_on' => now('Europe/London')->format('Y-m-d'), 'note' => 'Added from a sale', 'request_key' => $d['key']]);
-        return response()->json(['serial' => $check['rows'][0]['imei']]);
+        $serial = $check['rows'][0]['imei'];
+        return response()->json(['serial' => $serial, 'unit' => (int) DB::table('ra_serial_units')->where('ra_shop_id', $shop)->where('serial', $serial)->value('id')]);
     }
 
     // ---------------------------------------------------------------- correct a finished sale
@@ -150,29 +163,77 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         $text = fn ($x) => array_map(fn ($v) => is_scalar($v) ? (string) $v : '', (array) $x);
         $rows = array_values(array_filter(array_map(fn ($x) => $text($x) + ['imei' => '', 'type' => 'Phone', 'purchase' => ''], (array) old('rows', [])), fn ($x) => $x['imei'] !== ''));
         $sell = array_map(fn ($x) => ['s' => $x['s'] ?? '', 'i' => (int) ($x['i'] ?? 0), 'name' => $x['n'] ?? '', 'q' => max(1, (int) ($x['q'] ?? 1)), 'max' => max(1, (int) ($x['max'] ?? 1)), 'p' => $x['p'] ?? '0'], array_map($text, array_values((array) old('sell', []))));
-        return view('ra.phones.trade_in', ['branches' => $branches, 'people' => $people, 'vat' => T::vat($shop), 'banks' => Accounts::banks($shop), 'known' => $known,
-            'set' => ['rows' => $rows, 'sell' => $sell, 'find' => route('ra.phones.sale.find'), 'csrf' => csrf_token()]]);
+        $more = Accounts::more();
+        $items = $more ? array_values(array_filter(array_map(fn ($x) => array_intersect_key($text($x) + ['n' => '', 'q' => '1', 'p' => '', 's' => ''], array_flip(['n', 'q', 'p', 's'])), (array) old('items', [])), fn ($x) => $x['n'] !== '')) : [];
+        $key = Str::isUuid($was = old('request_key')) ? $was : (string) Str::uuid();
+        $S = \App\Services\RaSellerIds::class;
+        // The seller's ID and signature are taken on this page, before Confirm. They wait under this form's own key.
+        $id = $more && in_array($r->user()->ra_role, ['owner', 'manager'], true) && $S::on($shop) ? ['b' => (object) ['id' => $key, 'to' => 'ra.seller-new'], 'row' => $S::pending($shop, $key, (int) $r->user()->id), 'months' => $m = $S::months($shop), 'notice' => $S::words($shop, $m)] : null;
+        return view('ra.phones.trade_in', ['branches' => $branches, 'people' => $people, 'vat' => T::vat($shop), 'banks' => Accounts::banks($shop), 'known' => $known, 'key' => $key, 'seller' => $id, 'more' => $more,
+            'staff' => $more ? $this->staff($shop)->pluck('name', 'id') : collect(), 'things' => $more ? DB::table('ra_products')->where('ra_shop_id', $shop)->where('serialized', 0)->where('is_active', 1)->orderBy('name')->limit(3000)->get(['id', 'name']) : collect(),
+            'set' => ['rows' => $rows, 'items' => $items, 'sell' => $sell, 'find' => route('ra.phones.sale.find'), 'csrf' => csrf_token()]]);
+    }
+
+    private function staff(int $shop)
+    {
+        return DB::table('users')->where('ra_shop_id', $shop)->where('ra_status', 'active')->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
+    }
+
+    /** Trade-ins already done. */
+    public function tradeIns(Request $r)
+    {
+        [$shop, $branches] = $this->who($r);
+        abort_unless(Accounts::more(), 404);
+        $d = $r->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
+        $ids = in_array($r->user()->ra_role, ['owner', 'manager'], true) && \App\Services\RaSellerIds::on($shop);
+        $rows = DB::table('ra_phone_batches as b')->leftJoin('ra_trade_accounts as a', fn ($j) => $j->on('a.ra_po_supplier_id', '=', 'b.ra_po_supplier_id')->on('a.ra_shop_id', '=', 'b.ra_shop_id'))->leftJoin('ra_customers as c', 'c.id', '=', 'a.ra_customer_id')->leftJoin('users as u', 'u.id', '=', 'b.created_by')->leftJoin('ra_branches as r', 'r.id', '=', 'b.ra_branch_id')
+            ->when($ids, fn ($q) => $q->leftJoin('ra_seller_ids as s', 's.ra_phone_batch_id', '=', 'b.id')->addSelect(['s.notice_at', 's.notice_how']))->where('b.ra_shop_id', $shop)->whereIn('b.ra_branch_id', $this->ids($branches))->where('b.trade_in', 1)->when($d['from'] ?? null, fn ($q, $x) => $q->where('b.received_on', '>=', $x))->when($d['to'] ?? null, fn ($q, $x) => $q->where('b.received_on', '<=', $x))
+            ->orderByDesc('b.id')->limit(PhoneList::MAX)->addSelect(['b.id', 'b.received_on', 'b.unit_count', 'b.other_count', 'b.cost_pence', 'b.reference', 'a.id as account', 'c.name as seller', 'c.phone', 'u.name as person', 'r.name as branch'])->get();
+        $cols = ['id' => ['Number'], 'on' => ['Date', 'day'], 'seller' => ['Seller'], 'phone' => ['Mobile']] + ($branches->count() > 1 ? ['branch' => ['Branch']] : []) + ['devices' => ['Devices', 'num'], 'other' => ['Accessories', 'num'], 'cost' => ['You gave', 'money'], 'note' => ['Note'], 'person' => ['User']] + ($ids ? ['kept' => ['Seller ID']] : []);
+        $list = PhoneList::show($r, 'trade-ins', $cols, $rows->map(fn ($b) => ['id' => $b->id, 'on' => $b->received_on, 'seller' => $b->seller, 'phone' => $b->phone, 'branch' => $b->branch, 'devices' => (int) $b->unit_count, 'other' => (int) $b->other_count, 'cost' => (int) $b->cost_pence, 'note' => $b->reference, 'person' => $b->person, 'kept' => ($b->notice_at ?? null) ? ($b->notice_how === 'signed' ? 'Kept, signed' : 'Kept') : 'None',
+            '_to' => array_filter(['id' => $u = route('ra.phones.delivery', $b->id), 'seller' => $b->account ? route('ra.accounts.show', $b->account) : null]), '_do' => array_values(array_filter([['View', $u, 'eye', []], ['Print on A4', $u.'?print=1', 'page', ['new' => 1]], ['Print labels', $u.'#labels', 'label', []], $ids && $b->account ? ['Seller ID', route('ra.seller-phones', $b->id), 'pen', []] : null]))]),
+            ['choices' => ['from' => ['From', 'date', $d['from'] ?? ''], 'to' => ['To', 'date', $d['to'] ?? '']], 'sum' => ['devices', 'other', 'cost'], 'empty' => 'No trade-ins yet.']);
+        return is_array($list) ? view('ra.phones.trade_ins', $list) : $list;
+    }
+
+    /** The accessories typed on a trade-in, checked. */
+    private function things(int $shop, array $in): array
+    {
+        $out = [];
+        foreach (array_values($in) as $n => $x) {
+            $name = T::clean($x['n'] ?? '', 200);
+            if ($name === '') continue;
+            $at = 'Accessory '.($n + 1).': ';
+            $id = preg_match('/^(.*) · #(\d+)$/u', $name, $m) ? (int) $m[2] : 0;
+            $each = T::pence($x['p'] ?? '', 'what you give', 'items');
+            if ($each === null) T::no($at.'Type what you give for it. Nothing was saved.', 'items');
+            $out[] = ['product_id' => $id, 'name' => mb_substr($id ? trim($m[1]) : $name, 0, 180), 'quantity' => max(1, (int) ($x['q'] ?? 1)), 'each' => $each, 'sale' => T::pence($x['s'] ?? '', 'the sale price', 'items') ?? 0];
+        }
+        return $out;
     }
 
     public function tradeInSave(Request $r)
     {
         [$shop, $branches] = $this->who($r);
         $branch = $this->at($r, $branches);
-        $d = $r->validate(['request_key' => 'required|uuid', 'customer' => 'required|string|max:300', 'rows' => 'required|array|min:1|max:50', 'rows.*.*' => 'nullable|string|max:120', 'tax' => 'nullable|in:margin,standard', 'reference' => 'nullable|string|max:100', 'then' => 'required|in:sale,pay,account', 'declared' => 'accepted', 'id_next' => 'nullable|boolean',
+        $d = $r->validate(['request_key' => 'required|uuid', 'customer' => 'required|string|max:300', 'rows' => (Accounts::more() ? 'nullable|required_without:items|array|max:50' : 'required|array|min:1|max:50'), 'rows.*.*' => 'nullable|string|max:120', 'tax' => 'nullable|in:margin,standard', 'reference' => 'nullable|string|max:100', 'then' => 'required|in:sale,pay,account', 'declared' => 'accepted', 'id_next' => 'nullable|boolean',
             'phone' => 'nullable|string|max:60', 'email' => 'nullable|email|max:190', 'address' => 'nullable|string|max:500', 'received_on' => 'nullable|date_format:Y-m-d|after:2010-01-01|before_or_equal:'.now('Europe/London')->format('Y-m-d'),
             'sell' => 'nullable|array|max:'.(int) config('ra_phone_trade.max_sell'), 'sell.*.s' => 'nullable|string|max:120', 'sell.*.i' => 'nullable|integer', 'sell.*.n' => 'nullable|string|max:250', 'sell.*.q' => 'nullable|integer|min:1|max:10000', 'sell.*.p' => 'nullable|string|max:20',
-            'method' => 'nullable|in:'.implode(',', array_keys(Accounts::METHODS)), 'bank_account_id' => 'nullable|integer'], ['customer.required' => 'Type the seller\'s name.', 'declared.accepted' => 'Tick that you checked the seller\'s ID.']);
+            'items' => 'nullable|array|max:50', 'items.*.n' => 'nullable|string|max:200', 'items.*.q' => 'nullable|integer|min:1|max:10000', 'items.*.p' => 'nullable|string|max:20', 'items.*.s' => 'nullable|string|max:20',
+            'method' => 'nullable|in:'.implode(',', array_keys(Accounts::METHODS)), 'bank_account_id' => 'nullable|integer'], ['customer.required' => 'Type the seller\'s name.', 'rows.required_without' => 'Add at least one device or accessory.', 'declared.accepted' => 'Tick that you checked the seller\'s ID.']);
         // A name picked from the list ends in its number. Anything else is somebody new.
         $customer = preg_match('/#(\d+)$/', trim($d['customer']), $m) ? (int) $m[1] : 0;
         if ($customer && !DB::table('ra_customers')->where('ra_shop_id', $shop)->whereNull('merged_into_id')->where('id', $customer)->exists()) T::no('Pick the customer from the list.', 'customer');
-        $rows = $qc = [];
-        foreach ($d['rows'] as $x) {
-            $place = $x['place'] ?? '';
+        $rows = $put = $tech = [];
+        $items = Accounts::more() ? $this->things($shop, $d['items'] ?? []) : [];
+        $staff = Accounts::more() ? $this->staff($shop)->pluck('name', 'id') : collect();
+        foreach ($d['rows'] ?? [] as $x) {
+            $place = $x['place'] ?? ''; $who = (int) ($x['tech'] ?? 0);
             $x = array_map(fn ($v) => trim((string) $v), array_intersect_key($x, PhoneStock::FIELDS));
-            if (implode('', array_diff_key($x, ['type' => 1])) !== '') { $rows[] = $x + ['tax' => $d['tax'] ?? 'standard']; if (($place ?? '') === 'qc') $qc[] = strtoupper($x['imei'] ?? ''); }
+            if (implode('', array_diff_key($x, ['type' => 1])) !== '') { $rows[] = $x + ['tax' => $d['tax'] ?? 'standard']; if (in_array($place, ['qc', 'unprocessed'], true)) $put[$place][] = strtoupper($x['imei'] ?? ''); if ($place === 'technician') { if (!isset($staff[$who])) T::no('Choose which technician gets '.($x['imei'] ?? 'it').'. Nothing was saved.', 'rows'); $tech[$who][] = strtoupper($x['imei'] ?? ''); } }
         }
-        if (!$rows) T::no('Add at least one device.', 'rows');
-        [$batch, $total, $pay, $customer, $draft] = DB::transaction(function () use ($r, $shop, $branch, $d, $customer, $rows, $qc) {
+        if (!$rows && !$items) T::no('Add at least one device.', 'rows');
+        [$batch, $total, $pay, $customer, $draft] = DB::transaction(function () use ($r, $shop, $branch, $d, $customer, $rows, $put, $tech, $staff, $items) {
             DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
             $was = DB::table('ra_phone_batches')->where('ra_shop_id', $shop)->where('request_key', $d['request_key'])->first();
             if (!$customer && $was) $customer = (int) DB::table('ra_trade_accounts')->where('ra_shop_id', $shop)->where('ra_po_supplier_id', $was->ra_po_supplier_id)->value('ra_customer_id');
@@ -184,14 +245,14 @@ class RaPhoneExtrasController extends RaPhoneTradeController
                 $supplier = DB::table('ra_po_suppliers')->insertGetId(['ra_shop_id' => $shop, 'name' => "$name (customer $customer)", 'created_at' => now(), 'updated_at' => now()]);
                 DB::table('ra_trade_accounts')->where('id', $a->id)->update(['ra_po_supplier_id' => $supplier, 'updated_at' => now()]);
             }
-            if (!$was) {
+            if (!$was && $rows) {
                 $check = PhoneStock::check($shop, $rows);
                 foreach ($check['rows'] as $n => $x) {
                     if ($x['why'] !== '') T::no('Device '.($n + 1).': '.$x['why'].' Nothing was saved.', 'rows');
                     if ($x['purchase'] === null) T::no('Device '.($n + 1).': Type what you give for it. Nothing was saved.', 'rows');
                 }
             }
-            $batch = PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, ['supplier_id' => $supplier, 'reference' => T::clean($d['reference'] ?? '', 100) ?: 'Trade-in '.now('Europe/London')->format('d M Y'), 'supplier_type' => 'private_individual', 'received_on' => $d['received_on'] ?? $was->received_on ?? now('Europe/London')->format('Y-m-d'), 'note' => 'Trade-in', 'request_key' => $d['request_key']]);
+            $batch = PhoneStock::save($shop, $branch, (int) $r->user()->id, $rows, ['supplier_id' => $supplier, 'reference' => T::clean($d['reference'] ?? '', 100) ?: 'Trade-in '.now('Europe/London')->format('d M Y'), 'supplier_type' => 'private_individual', 'received_on' => $d['received_on'] ?? $was->received_on ?? now('Europe/London')->format('Y-m-d'), 'note' => 'Trade-in', 'request_key' => $d['request_key']] + ($items ? ['items' => $items] : []) + (Accounts::more() ? ['trade_in' => true] : []));
             $total = (int) $batch->cost_pence;
             if ($d['then'] === 'pay' && $total) {
                 $h = hash('sha256', $d['request_key'].'|pay');
@@ -200,15 +261,20 @@ class RaPhoneExtrasController extends RaPhoneTradeController
             }
             $draft = null;
             if (!$was) {
-                if ($qc) foreach (PhoneStock::units($shop, [$branch], PhoneStock::serials(implode(' ', $qc))) as $u) \App\Services\Phones\PhoneMoves::put($u, 'qc', (int) $r->user()->id, null, "Delivery $batch->id");
+                foreach ($put as $to => $list) foreach (PhoneStock::units($shop, [$branch], PhoneStock::serials(implode(' ', $list))) as $u) \App\Services\Phones\PhoneMoves::put($u, $to, (int) $r->user()->id, null, "Delivery $batch->id");
+                foreach ($tech as $id => $list) foreach (PhoneStock::units($shop, [$branch], PhoneStock::serials(implode(' ', $list))) as $u) \App\Services\Phones\PhoneMoves::put($u, 'technician', (int) $r->user()->id, (int) $id, "Delivery $batch->id", 'With '.$staff[$id]);
+                if (Accounts::more() && $r->boolean('id_next')) \App\Services\RaSellerIds::attach($shop, $d['request_key'], (int) $r->user()->id, (int) $batch->id);
                 T::audit($shop, (int) $r->user()->id, 'phones.trade_in', ['batch' => $batch->id, 'id_checked_and_theirs_to_sell' => true]);
                 if ($d['then'] === 'sale' && !empty($d['sell'])) $draft = \App\Services\Phones\PhoneDrafts::save($shop, $branch, (int) $r->user()->id, null, $customer, ['lines' => $d['sell']]);
             }
             return [$batch, $total, $a->id, $customer, $draft];
         }, 3);
-        $n = $batch->unit_count.($batch->unit_count === 1 ? ' device is' : ' devices are').' in stock.';
+        if (Accounts::more()) \App\Services\RaSellerIds::drop($shop, $d['request_key'], (int) $r->user()->id); // taken, then not wanted after all
+        if ($rows && ($ids = PhoneStock::ids($shop, $rows))) $r->session()->flash('print_units', $ids);
+        $other = array_sum(array_column($items, 'quantity'));
+        $n = $items ? ($rows ? $batch->unit_count.($batch->unit_count === 1 ? ' device and ' : ' devices and ') : '').$other.($other === 1 ? ' accessory' : ' accessories').($rows || $other > 1 ? ' are' : ' is').' in stock.' : $batch->unit_count.($batch->unit_count === 1 ? ' device is' : ' devices are').' in stock.';
         // The ID page first, then on to where this would have gone.
-        $go = fn ($to) => $r->boolean('id_next') && in_array($r->user()->ra_role, ['owner', 'manager'], true) && \App\Services\RaSellerIds::on($shop) ? tap(redirect()->route('ra.seller-phones', $batch->id), fn () => $r->session()->put("seller_next.$batch->id", $to->getTargetUrl())) : $to;
+        $go = fn ($to) => $r->boolean('id_next') && in_array($r->user()->ra_role, ['owner', 'manager'], true) && \App\Services\RaSellerIds::on($shop) && !(\App\Services\RaSellerIds::row($shop, (int) $batch->id, \App\Services\RaSellerIds::PHONES)->notice_at ?? null) ? tap(redirect()->route('ra.seller-phones', $batch->id), fn () => $r->session()->put("seller_next.$batch->id", $to->getTargetUrl())) : $to;
         if ($d['then'] === 'sale') return $go(redirect()->route('ra.phones.sale', $draft ? ['draft' => $draft] : ['branch' => $branch, 'customer' => $customer])->with('message', $n.' You owe them '.T::money($total).', and it comes off this sale when you take payment.'));
         return $go($d['then'] === 'account' ? redirect()->route('ra.accounts.show', $pay)->with('message', $n.' '.T::money($total).' is on their account.') : redirect()->route('ra.phones.delivery', $batch->id)->with('message', $n.' '.T::money($total).' written down as paid to them.'));
     }
@@ -270,13 +336,14 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         [$shop, $branches] = $this->who($r);
         $o = DB::table('ra_purchase_orders as o')->join('ra_po_suppliers as s', 's.id', '=', 'o.ra_po_supplier_id')->join('ra_branches as b', 'b.id', '=', 'o.ra_branch_id')->where('o.ra_shop_id', $shop)->whereIn('o.ra_branch_id', $this->ids($branches))->where('o.id', $id)->first(['o.*', 's.name as supplier', 'b.name as branch', 'b.address', 'b.phone']) ?? abort(404);
         $p = new PhonePdf($o->reference);
-        $p->text(40, 790, 'Purchase order', 20, true);
-        $p->text(555, 794, (string) DB::table('ra_shops')->where('id', $shop)->value('name'), 12, true, 'r');
-        $p->text(555, 778, $o->reference.($o->status === 'draft' ? ' (draft)' : ''), 10, false, 'r');
-        $p->text(555, 764, \Carbon\Carbon::parse($o->created_at)->setTimezone('Europe/London')->format('d M Y'), 9, false, 'r');
-        $p->y = 752;
+        $top = \App\Services\Phones\Papers::top($p, $shop); $rule = PhoneRules::shop($shop);
+        $p->text(40, 790 - $top, 'Purchase order', 20, true);
+        $p->text(555, 794 - $top, (string) DB::table('ra_shops')->where('id', $shop)->value('name'), 12, true, 'r');
+        $p->text(555, 778 - $top, $o->reference.($o->status === 'draft' ? ' (draft)' : ''), 10, false, 'r');
+        $p->text(555, 764 - $top, \Carbon\Carbon::parse($o->created_at)->setTimezone('Europe/London')->format('d M Y'), 9, false, 'r');
+        $p->y = 752 - $top;
         $p->para('To '.$o->supplier, 11, true);
-        $p->para(trim('Deliver to '.$o->branch."\n".$o->address."\n".$o->phone), 9, false, 40, 300);
+        $p->para($rule['order_to'] !== '' ? "Deliver to\n".$rule['order_to'] : trim('Deliver to '.$o->branch."\n".$o->address."\n".$o->phone), 9, false, 40, 300);
         if (!empty($o->expected_delivery_on)) $p->para('Expected '.\Carbon\Carbon::parse($o->expected_delivery_on)->format('d M Y'), 9);
         $p->y -= 10;
         $lines = DB::table('ra_purchase_order_lines')->where('ra_purchase_order_id', $id)->orderBy('id')->get();
@@ -286,6 +353,7 @@ class RaPhoneExtrasController extends RaPhoneTradeController
         $p->text(555, $p->y, $lines->sum('quantity').' items    Total '.T::money((int) $lines->sum(fn ($l) => $l->unit_cost_pence * $l->quantity)), 11, true, 'r');
         $p->y -= 24;
         if ($o->notes) $p->para((string) $o->notes, 9);
+        \App\Services\Phones\Papers::end($p, $shop, 'order_terms');
         return response($p->out(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$o->reference.'.pdf"', 'Cache-Control' => 'private, no-store']);
     }
 

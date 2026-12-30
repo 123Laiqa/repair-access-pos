@@ -2434,9 +2434,56 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - CRM: empty company details filled on 26 clients (`crmcompany`), backup `backups/crm-company-*.sql.gz`.
 - Rollback: revert the merge and clear compiled views. Reverting also lifts the payment hold.
 
+## 30 Dec 2026: the rest of the phone trader's old screens (on the branch, NOT released)
+
+Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the shops named there; nobody else sees a change.
+
+- **Bulk sale**: Take payment on the left, Pakistani rupees, a Location column, and a label for a product added there. "Sale type shown first" was
+  already in Phone settings; it stays Wholesale until the owner picks another.
+- **Trade-in**: Finished trade-ins list, accessories (picked or new) that go into stock and onto what the seller is owed, a technician as a place to
+  send a device, and ID pictures with the signature before Confirm. Pictures taken for a trade-in nobody confirms are deleted after a day.
+- **Deliveries**: how many accessories came with it (a note only, it changes no stock). Labels print by themselves after stock in, trade-in and booking in;
+  Phone settings has the switch and the first label size. Not on screens under 701 px. The browser still shows its own print window.
+- **Accounts**: mobile, address in lines, income, capital and liability accounts, dates on the account list (balance before, added, paid, balance),
+  and Money in and out by type and month. Income and capital are never counted as "you owe".
+- **End of day**: a count without a till (written down on its own, moves nothing), break times, and Send by WhatsApp, which only opens WhatsApp
+  with the words ready.
+- **Book in**: customer, then mobile, as two boxes. Picking either fills the other.
+- **Migration (additive)**: `2026_12_31_150000_add_rest_of_phone_trader_screens`: six columns on `ra_trade_accounts`, two on `ra_phone_batches`, two on
+  `ra_seller_ids`, four on `ra_phone_returns`, and tables `ra_phone_batch_items`, `ra_staff_shift_breaks`, `ra_day_counts`. Until it runs, every page works as before without the new parts (tested).
+- Break times are kept from now on; earlier shifts show the total only. An expense entered with method "other" is left out of Money in and out,
+  because monthly costs use it and are paid on their own account.
+- Not in the staff phone app: the new boxes are on the web pages only.
+- **Returns**: back to Unprocessed; money split between cash, card and bank; an amount kept back (refunded in full, then recorded as money in the same way with a
+  credit line, so till, bank and balance agree; one named customer only); A4 paper, 80 mm print, email and a WhatsApp link that lasts 60 days.
+- **Delete a delivery**: owner, or a manager with the delete tick. Only while every phone on it is still in stock and it isn't a trade-in. Its IMEIs become `removed` and
+  can come in again. Also: Send to a technician from a delivery, and a label file (CSV).
+- **Papers** (Invoice wording): logo (made into one small JPEG, kept in private storage `paper-logos`), invoice title, payment type on the A4 invoice, bank details for dollars and
+  euros, order delivery address and terms, repair terms, and the shop's own words for a trade-in seller, which are kept with the signature.
+- **Phone settings**: where trade-ins go, hide purchase prices while adding, exact accessory search, parts before a repaired device is handed over, customer name on
+  receipts, customer shown first, country on a new account. All start as the POS worked before. They are keys in `ra_trade_settings.rules`, so no migration.
+- **Reports**: Profit and loss by week, month or year (owner), dates on the trial balance, VAT on IMEIs sold, stock list by VAT type or supplier (never in the buyers' Excel), and
+  every phone list sorts by its headings.
+- **Fixed**: the shared profit report counted a phone on a bulk return as lost cost while it waited in QC. It now keeps the cost with the shop. Only for phone trader shops.
+- Full suite with `main` f7567a63 merged in: 3,667 tests in four parts, 1 skipped. Three `RaSellerIdsTest` failures came from parts sharing one picture folder; alone it passes (8).
+- Tests: `RaPhoneRestTest` (21). Browser at 1440 and 390 px with made-up records: trade-in with signature, camera and phone square, booking in, a drawer count,
+  logo and wording, a split return with money kept back, its A4 and 80 mm papers.
+  Real label printers, a real phone's camera and WhatsApp itself were not tried. MariaDB was not available here; only SQLite was used.
+- Left out: accessories below zero (the stock count is one shared column that can't hold a minus), signing in with a username (sign-in is shared by every shop), charts.
+- Rollback: revert the merge. The columns and tables can stay. `down()` refuses while pictures of an unfinished trade-in exist.
+
 ## 30 Dec 2026: accessory suggestions loaded for every shop
 
 - 962 approved lines loaded into `ra_market_accessory_prices` (`accpricepreview`, `accpriceload`, undo `accpriceundo`). The list, its website names and links stay on the server.
 - Suggestions only: shops' prices, drafts, picks and categories compared before and after, unchanged. No Go live; own price search stays off.
 - 628 lines have a place on the page's usual categories, 334 do not (packs, sets, film, chargers by watt, cables by length and others), 58 are for models no shop has.
 - They show once a shop starts the usual categories; today most shops have not.
+
+## 30 Dec 2026 (afternoon): live chat on test websites, test copy changes, set jobs open to every shop
+
+- **Live chat, PR 499, live f7567a6.** Full suite passed before release (7 feature parts + unit, 1 skipped). `RA_LIVE_CHAT_TEST_ADDRESSES_ONLY=true`, then `livechaton` for shops 3, 19, 20, 21, 22, 26, 27, 31, 39, 42, 43. Checked from the server: the button is on all 11 test websites and on none of the main ones. Eva and AI replies off. No message was sent. Undo: `livechatoff` with those ids.
+- **Shop 19's test copies.** `testcopiesadd` (database backed up first) added one return and one open delivery to all three copies; a second run adds nothing. Totals match the old POS. Stock is compared at purchase price, as the old POS does. One older short delivery has been open in the copies since the first load and was left so.
+- **Two shops' own websites** (`siteread`, `sitechangeapply`, each backed up in the account's `ra-backups`). One had empty files in its public folder named like five of its pages, which visitors got instead of the pages. Rest: wrong wording, links and a number. Undo: put the shop's own `site-change-undo-<site>-<time>.json` in place of `site-change-undo.json`, then `sitechangeundo`.
+- **Five set jobs.** `RA_SHOP_JOBS_SHOPS=all`: the page is there for owners and managers of all 36 approved shops. No job is on except at shop 24, whose messages still go only to its own address. Undo: `RA_SHOP_JOBS_SHOPS=24`.
+- **CRM customer list, second pass (30 Dec).** `crmcompanycheck` then `crmcompany` with the owner's private list (not in the repo), CRM database tables backed up first. 41 rows, 8 records changed, 1 POS link added, none overwritten; a second check finds nothing more to fill. Company number and registered director are lines in the notes: the CRM has no field for them. Undo: the affected rows from `backups/crm-company-*.sql.gz`.
+- **Authenticator skips (branch claude/keen-mayer-59upyn, 1613449).** Read through and full suite re-run: 3,661 tests, no failures, 1 skipped. Not released; waits for the owner's yes. The migration name still has to go in `expected-pending-migrations.txt` at release.
