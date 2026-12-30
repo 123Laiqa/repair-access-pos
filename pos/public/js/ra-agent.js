@@ -184,12 +184,40 @@ async function send(text, file, branch) {
 if (B.typed) document.body.classList.add('rc-typed');
 /* A typed job: the page beside the chat does each step, and the POS is told what it showed. */
 async function carry(j) {
+  // Loading Book Repair again would drop the customer already picked. And a customer typed straight into the boxes would be
+  // refused when the shop has them already, so a name goes through the customer search first.
+  const run_ = async (h, c) => {
+    // A card waits and something new was typed, such as "they gave a tenner". The old card is put away unsaved, the box is
+    // filled, and the same button brings a new card that shows it. The tap is still theirs.
+    const was = h.waits && h.waits();
+    if (was && /^(fill|press|open_page|show_address|booking_customer)$/.test(c.n)) {
+      if (c.n === 'open_page') { const l = await h.run('look'); if (l.page && l.page === c.a.page) return {waiting: 'Nothing is saved yet. The job is still open on the page, just as it was, and its card waits. Ask them to tap Yes.', ...l}; }
+      await h.run('go_ahead', {yes: false}); const r = await step_(h, c);
+      if (c.n !== 'fill' || r.error || r.choose || (r.not_found || []).length) return r;
+      const again = await h.run('press', {button: was}); return again.waiting ? {set: r.set, ...again} : {...r, note: `The card was put away and nothing is saved. Press "${was}" again when the page is right.`};
+    }
+    return step_(h, c);
+  };
+  const step_ = async (h, c) => {
+    const p = c.a && c.a.fields, who_ = f => /^(full |customer )?name\b/i.test(f.field) ? 'name' : /^(customer )?(tele)?phone\b/i.test(f.field) ? 'phone' : '';
+    if ((c.n === 'open_page' && c.a.page === 'Book Repair') || c.n === 'show_address' || (c.n === 'fill' && Array.isArray(p) && p.some(f => who_(f) === 'name'))) {
+      const l = await h.run('look'), at = u => new URL(u, location.origin), here = at(h.address() || '/'), on = here.pathname === '/pos/repairs/fast/new' && l.on_the_booking;
+      if (on && (c.n === 'open_page' || (c.n === 'show_address' && at(c.a.url).pathname === here.pathname && at(c.a.url).searchParams.get('add') === here.searchParams.get('add')))) return {note: 'It is open already with all this on it. Carry on from here.', ...l};
+      if (on && c.n === 'fill') {
+        const w = {}; p.forEach(f => { if (who_(f)) w[who_(f)] = f.value; }); const r = await h.run('booking_customer', w), rest = p.filter(f => !who_(f));
+        return r.error || r.choose || !rest.length ? r : {customer: r.customer, ...await h.run('fill', {...c.a, fields: rest})};
+      }
+    }
+    // The till opened again would lose the basket.
+    if (c.n === 'open_page' && c.a.page === 'Checkout') { const l = await h.run('look'); if (l && l.in_the_basket) return {note: 'The till is open already with this in the basket. Carry on from here and do not add it again.', ...l}; }
+    return h.run(c.n, c.a);
+  };
   if (!j.do) { turn = null; return; } halt = false; turn = j.do.turn; if (!j.do.calls.length) return;
   who = 'Repair Agent'; const wait = line('agent', el('p', '…')); wait.classList.add('rc-wait');
   try {
     while (j.do && j.do.calls.length) {
       if (!work) work = panel(); work.hands = work.hands || work.attach(j.do.set, j.do.pages); const h = work.hands, results = []; h.start(tapped); log.append(wait); bottom();
-      for (const c of j.do.calls) results.push(halt ? {error: 'Stopped.'} : await h.run(c.n, c.a));
+      for (const c of j.do.calls) results.push(halt ? {error: 'Stopped.'} : await run_(h, c));
       j = await api('/messages/step', {turn, results, after: last, stop: halt}); if (!j.do || !j.do.calls.length) rest(); wait.remove(); took(j); turn = j.do ? j.do.turn : null;
     }
   } finally { wait.remove(); rest(); who = 'Eva'; }

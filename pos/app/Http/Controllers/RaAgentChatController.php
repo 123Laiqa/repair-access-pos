@@ -73,6 +73,7 @@ class RaAgentChatController extends Controller
         $t = Chat::chat($u, (int) $d['chat']);
         $done = RaAgentJobs::answer($u, $id, $d['answer'] === 'yes', true);
         Chat::answer($t, $done['answer']);
+        if ($d['answer'] === 'yes') RaAgentTyped::noted((int) $t->id, true);
         return $this->json($this->now($u, $t, (int) ($d['after'] ?? 0))->getData(true) + ['card' => RaAgentJobs::card($u, $id), 'carry' => $done['booking']]);
     }
 
