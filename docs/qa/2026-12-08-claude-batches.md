@@ -2489,7 +2489,7 @@ Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the 
 - **Authenticator skips (branch claude/keen-mayer-59upyn, 1613449).** Read through and full suite re-run: 3,661 tests, no failures, 1 skipped. Not released; waits for the owner's yes. The migration name still has to go in `expected-pending-migrations.txt` at release.
 - **Phone trader screens released (PR 500, live dc228ca).** 3,667 tests, no failures, 1 skipped; migration tried up, down and up on MariaDB; rehearsal passed and database backed up. Seen only by the test shop and the POS test copies. Not tried: a real printer, phone camera, email or WhatsApp. Undo: revert the merge.
 
-## 30 Dec 2026: accessories by kind, model, length and power (switch `RA_ACCESSORY_TYPES_SHOPS`, on the branch, NOT released)
+## 30 Dec 2026: accessories by kind, model, length and power (switch `RA_ACCESSORY_TYPES_SHOPS`, released in PR 501, off for every shop)
 
 Owner's pictures 34 to 38. Branch `claude/bold-keller-ix2maz`. Off for every shop until the switch is set (`0`, `24`, or `all`); with it off the Accessories tab is as before.
 
@@ -2519,7 +2519,7 @@ Count on a test copy with four made-up shops and the approved list (of 962):
 Migration `2026_12_31_150000_add_accessory_types_and_sorting`: two new tables and two empty columns on `ra_catalog_product_details`; added to the expected list.
 Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo, before the switch goes off. The migration's `down()` drops only the new tables and columns.
 
-## 30 Dec 2026: phone trader screens, third batch after a live comparison (on the branch, NOT released)
+## 30 Dec 2026: phone trader screens, third batch after a live comparison (released in PR 501)
 
 - Built: own places, makes, models and grades; stock against orders with a lowest number per model and a dashboard warning; a trade price per kind of phone; other items by supplier;
   a count of moves by day and model; deleting an account (only at zero; it comes back by itself if money lands on it); supplier refunds in cash, card or bank with something taken off or added;
@@ -2535,3 +2535,18 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
   Email, WhatsApp, printers and MariaDB were not tried.
 - Left out: accessories below zero (one stock count is shared with the till and the website), signing in with a username (sign-in is shared by every shop), videos on What is new (none supplied), the internet address in user activity (personal data, not kept).
 - Rollback: revert the merge. The columns and tables can stay; `down()` takes them away. Phones in an own place keep the ordinary place Stock or On hold.
+
+## 30 Dec 2026 (evening): PR 501 released, live ab58067
+
+- Accessories by type (switch off for every shop) and the third batch of phone trader screens (test shop and test copies only). 3,699 tests, no failures, 1 skipped. All three new migrations tried up, down and up on MariaDB. Rehearsal passed, database backed up, no errors logged since.
+- Accessory count on a copy of the real data, of 962 suggestions: today 2 for shops 3, 19, 20, 21, 22; with the switch on 11; after "Sort them" 649, 649, 649, 586, 546, with 44 to 59 items to ask about. Names, prices and stock stayed the same. Shops without categories show 36 to 549 once they start the usual ones.
+- `googlekeyproject` (read-only): Google does not name the project for the newer kind of key, so it can't be told from the server.
+- Undo: revert either merge; columns and tables can stay.
+
+## Eva in the Android app, version 1.2.0 (30 Dec 2026)
+
+- Owner's words, 30 Dec: go live with Eva on Android phones. `RA_MOBILE_ANDROID_EVA_SHOPS` (`0`, `24` or `all`, off by default) shows her only in a version that says it has her
+  (header `X-RA-App: eva`). Asked on every request, so updating the app needs no new sign-in, and the public 1.1.0 (build 60) gets the same answers as before, word for word.
+- App: microphone back for Android, version 1.2.0. Still no Bluetooth, location, NFC or phone state. The privacy page's phone-app part follows the switch.
+- Tests: `RaAppWebTest` (same sign-in from both versions, a shop not named, iPhone, look only, cashier; the privacy page). The emulated phone check calls her, answers the microphone question and looks for the report button.
+- Undo: `RA_MOBILE_ANDROID_EVA_SHOPS=0` takes her out of every Android phone at once. No migration.

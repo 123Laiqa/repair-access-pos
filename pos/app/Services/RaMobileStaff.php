@@ -29,6 +29,23 @@ class RaMobileStaff
     /** What a look-only phone may still send: its own sign-in, its branch, opening a page (look only too, see RaAppWebSession), and signing a phone out. Anything else, new pages included, is refused. */
     private const LOOK_ONLY_MAY = '#^api/v1/staff/(auth/logout|context/branch|web-pass|sessions/[0-9]+/revoke)$#';
 
+    /** The header an Android version with Eva in it sends on every request, and how its sign-in is kept while it does. */
+    public const APP_HEADER = 'X-RA-App';
+    public const WITH_EVA = 'android-eva';
+
+    /** Android only: does this request come from a version with Eva? Asked every time, so an update needs no new sign-in and an older version never gets her. */
+    private static function version(object $s): string
+    {
+        if (!in_array($s->platform, ['android', self::WITH_EVA], true)) return (string) $s->platform;
+        return request()->header(self::APP_HEADER) === 'eva' ? self::WITH_EVA : 'android';
+    }
+
+    /** What the app and other parts call this phone: they know only ios and android. */
+    public static function kind(object $s): string
+    {
+        return ($s->platform ?? '') === self::WITH_EVA ? 'android' : (string) ($s->platform ?? 'android');
+    }
+
     public static function lookOnly(int $shop): bool
     {
         return \App\Services\AgentPro\EvaVoice::named((string) config('ra_mobile_staff.read_only_shops'), $shop);
@@ -133,6 +150,11 @@ class RaMobileStaff
         if (!$s->last_used_at || now()->diffInMinutes($s->last_used_at, true) >= 5) {
             DB::table('ra_mobile_sessions')->where('id', $s->id)->update(['last_used_at' => now()]);
         }
+        if (($now = self::version($s)) !== $s->platform) {
+            DB::table('ra_mobile_sessions')->where('id', $s->id)->update(['platform' => $now]);
+            $s->platform = $now;
+        }
+        RaAppWeb::from($s);
         return [$u, $s];
     }
 
