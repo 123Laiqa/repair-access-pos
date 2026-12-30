@@ -8,6 +8,10 @@
 return [
     'enabled' => (bool) env('RA_LIVE_CHAT_ENABLED', false),
 
+    // While on, chat shows only on a shop's testweb or preview address, never on its main website, even for a shop
+    // that has switched chat on. Off keeps chat wherever the shop's website is served by the POS.
+    'test_addresses_only' => (bool) env('RA_LIVE_CHAT_TEST_ADDRESSES_ONLY', false),
+
     // Read-only repair price lookup used by the chat (storefront and the AI worker). Off by default.
     'quote_api_enabled' => (bool) env('RA_LIVE_CHAT_QUOTE_API_ENABLED', false),
 
