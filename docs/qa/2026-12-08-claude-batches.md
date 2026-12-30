@@ -2536,7 +2536,7 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
 - Left out: accessories below zero (one stock count is shared with the till and the website), signing in with a username (sign-in is shared by every shop), videos on What is new (none supplied), the internet address in user activity (personal data, not kept).
 - Rollback: revert the merge. The columns and tables can stay; `down()` takes them away. Phones in an own place keep the ordinary place Stock or On hold.
 
-## 30 Dec 2026: phone trader screens, fourth batch after a page by page review (on the branch, NOT released)
+## 30 Dec 2026: phone trader screens, fourth batch after a page by page review (released 30 Dec: shop 24 and the test copies)
 
 - Built: favourites on the till; a known IMEI or barcode fills in the details on Add stock; "Existing models only"; accessories typed or from a file in a delivery; an "Each model" card with average cost;
   print, PDF, email, WhatsApp and Excel right after a sale; a receipt for a payment on an account; a Ledger page; activity on 80mm paper; labels for many ticked accessories; type and currency first on a new account; 18 help guides.
@@ -2645,3 +2645,9 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Owner, 18:41Z: 200 minutes for shop 44, browser and app together. `RA_EVA_SHOP_MINUTES=44:200`. Live calls and push to talk are counted apart, as in every shop, so each has 200. Every other shop keeps 10 (shops 23 and 24: 30).
 - The browser and the Android app use the same start address and the same count. No database change. One call still ends after 5 minutes; a new one can start at once.
 - Check: `evaminutes`. Undo: `RA_EVA_SHOP_MINUTES=none`.
+
+## 30 Dec 2026: fourth batch of phone trader screens released
+
+- Owner's yes: the test shop and the three test copies only, not shop 19. Reviewed: every new page, button and guide hangs on `RA_PHONE_TRADE_SHOPS` or a test copy; the return reason is optional in the staff app only there; deleting a delivery exists only there.
+- Migration `2026_12_31_170000` tried up, down and up on MariaDB. `RA_HELP_GUIDES` was not touched. Live check: `phonepages`.
+- Undo: revert the merge. The columns and table can stay.

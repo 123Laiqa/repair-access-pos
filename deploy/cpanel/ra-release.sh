@@ -851,6 +851,11 @@ evaminutes)
   "$PHP" "$ROOT/deploy/cpanel/eva-minutes-check.php" "$L" 44 2>&1 | tail -40
   ;;
 
+phonepages)
+  # Read-only: the phone trader pages for the test shop and the test copies, and that shops 19, 3 and 44 do not have them.
+  timeout 300 "$PHP" "$ROOT/deploy/cpanel/phone-pages-check.php" "$L" 24 46 47 48 19 3 44 2>&1 | tail -20
+  ;;
+
 skipscheck)
   # The three authenticator skips: counts only, and a made-up owner on shop 24 that is taken back in the same step.
   "$PHP" "$ROOT/deploy/cpanel/skips-check.php" "$L" 2>&1 | tail -20
