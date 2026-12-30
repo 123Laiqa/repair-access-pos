@@ -1047,6 +1047,11 @@ newshopsplan|newshopsset)
   "$PHP" "$ROOT/deploy/cpanel/new-shops-set.php" "$L" "$CTL/new-shops-set.json" "$H/backups/new-shops-before-$TS.json" "$M" 2>&1 | tail -30
   ;;
 
+testsiteslook)
+  # Read-only: which shops' test websites exist and open.
+  "$PHP" "$ROOT/deploy/cpanel/test-sites-look.php" "$L" 2>&1 | tail -90
+  ;;
+
 publicsitelook)
   # Read-only: is our own domain ready for the public website, and what is there now.
   "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
