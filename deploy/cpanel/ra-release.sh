@@ -817,6 +817,11 @@ phoneswitches)
   "$PHP" "$ROOT/deploy/cpanel/phone-hardware-look.php" "$H/soft-access-crm" crm 2>&1 | tail -10
   ;;
 
+locktimes)
+  # Read-only: when a database step last waited too long, and on which table. Values are left out.
+  tail -c 4000000 "$L/storage/logs/laravel.log" | grep -a "Lock wait timeout" | grep -aoE "^\[[^]]*\]|SQL: (update|insert into|delete from) .[a-z_]+." | paste - - | tail -8
+  ;;
+
 skipscheck)
   # The three authenticator skips: counts only, and a made-up owner on shop 24 that is taken back in the same step.
   "$PHP" "$ROOT/deploy/cpanel/skips-check.php" "$L" 2>&1 | tail -20
