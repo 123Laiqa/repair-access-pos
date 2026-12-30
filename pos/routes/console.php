@@ -547,3 +547,6 @@ Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
     }
 })->purpose('Check PhoneLabs exchange release prerequisites without creating a payment');
 
+// Bank transfer plans (RA_BANK_TRANSFER_SHOPS, off by default): the next month's payment and its new reference. Nothing is charged by it.
+\Illuminate\Support\Facades\Artisan::command('ra:bank-renewals', fn () => $this->info(\App\Services\RaBankTransfer::renew().' payment(s) made.'))->purpose("Makes each plan's next bank transfer payment, with a new reference");
+if (!in_array(trim((string) config('ra_bank_transfer.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:bank-renewals')->dailyAt('06:13')->withoutOverlapping(30);

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\AgentChat\{RaAgentChat, RaAgentShares};
-use App\Services\AgentPro\{EvaChats, EvaHands, EvaVoice};
+use App\Services\AgentPro\{EvaChats, EvaHands, EvaTopups, EvaVoice};
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +61,7 @@ class RaEvaController extends Controller
     /** @return array{live: int, ptt: int} seconds left for each way of talking */
     private function left(object $u): array
     {
-        return ['live' => EvaVoice::personLeft($u), 'ptt' => EvaVoice::personLeft($u, 'ptt')];
+        $extra = EvaTopups::forPerson($u);
+        return ['live' => EvaVoice::personLeft($u) + $extra, 'ptt' => EvaVoice::personLeft($u, 'ptt') + $extra];
     }
 }

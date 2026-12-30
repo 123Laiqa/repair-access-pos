@@ -47,7 +47,7 @@ final class RaAgentTyped
 
     private static function begin(User $u, object $t, string $body, array $screen): array
     {
-        if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say); return [null, null]; }
+        if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say); return [$u->ra_role === 'owner' && \App\Services\RaBankTransfer::plansOpen((int) $u->ra_shop_id) ? route('ra.marketing.plans', [], false) : null, null]; }
         if ($r = self::card($u, $body)) { RaAgentChat::answer($t, (string) $r[0], $r[1]); return [$r[2] ?? null, null]; }
         if ($why = self::stopped($u)) return [self::without($u, $t, $body, $why), null];
         if ($why = RaAgentTrial::take((int) $u->ra_shop_id)) return [self::without($u, $t, $body, $why), null];
