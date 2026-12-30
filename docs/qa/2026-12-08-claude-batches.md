@@ -2440,3 +2440,31 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - Suggestions only: shops' prices, drafts, picks and categories compared before and after, unchanged. No Go live; own price search stays off.
 - 628 lines have a place on the page's usual categories, 334 do not (packs, sets, film, chargers by watt, cables by length and others), 58 are for models no shop has.
 - They show once a shop starts the usual categories; today most shops have not.
+
+## 30 Dec 2026: accessories by kind, model, length and power (switch `RA_ACCESSORY_TYPES_SHOPS`, on the branch, NOT released)
+
+Owner's pictures 34 to 38. Branch `claude/bold-keller-ix2maz`. Off for every shop until the switch is set (`0`, `24`, or `all`); with it off the Accessories tab is as before.
+
+- **Sort them.** When one category holds two or more kinds, the tab offers to sort it. The check page (`/pos/prices/accessories/sort`) shows what was found by name and asks only about the rest; the button counts what will move. Cases and screen protectors are linked to the model in their name. The shop presses it, nothing is sorted for a shop. A list that changed meanwhile is refused. Computer categories and items already in a usual category are left alone.
+- **Undo** (30 days) puts items back in their old category with their old links. One the shop moved by hand since then stays. No category is deleted; an emptied one only leaves the page.
+- **Types you sell.** The + opens a tick list with the new types, off until ticked, and "Name my own". Unticking only takes the column away.
+- **Chargers and cables.** Cables by length, plug chargers by power, wireless and car chargers as short lists. An older price for a plug keeps its item and is never put in a length or power; the shop is asked. A shop that has "Chargers" keeps that name.
+- **Tablets** have their own types. **Adapters, memory cards, stands, watch straps, straps and grips, trackers** stand under "You can add" and are made with their first price.
+- The loaded suggestions are used as they are. No new load is needed: `ra_price_page.accessory_types.suggested_as` maps our items to the list's words.
+- Also fixed, for every shop and without the switch: on a computer, typing a price in the Suggested prices view of Accessories saved it but showed a red error.
+
+Limits checked in `RaAccessoryTypesTest`: names, prices and stock are the same before and after sorting, undoing and ticking; other shops' items and models refused; cashiers get 404; no trade price on the pages or the website list.
+
+Count on a test copy with four made-up shops and the approved list (of 962):
+
+| Made-up shop | Before | After | After its own press | More when everything is ticked |
+|---|---|---|---|---|
+| Usual categories, 229 models | 598 | 654 | - | 260 |
+| One mixed list, 134 items, 229 models | 4 | 11 | 709 ("Sort them") | 205 |
+| Computer accessories only, 38 models | 0 | 1 | - | 22 |
+| No categories yet, 229 models | 0 | 0 | 654 ("Use these categories") | 260 |
+
+48 lines show nowhere: 36 are for phones the made-up shops do not have (iPhone 18 Pro, 18 Pro Max and Duo, Galaxy S27 and S27 Ultra), 5 are for iPads with no clear model or year, 2 for Amazon Kindle, 2 for film cut to size, 2 for creator items, and 1 is a plug charger with no power given. The count for the real shops is printed by `rehearse` (on its throwaway copy, before step 3); it was not run from this branch.
+
+Migration `2026_12_31_150000_add_accessory_types_and_sorting`: two new tables and two empty columns on `ra_catalog_product_details`; added to the expected list.
+Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo, before the switch goes off. The migration's `down()` drops only the new tables and columns.

@@ -3,6 +3,7 @@
 namespace App\Services\Prices;
 
 use App\Services\AccessoryPrices\RaAccessoryPriceSheet as Names;
+use App\Services\Prices\RaAccessoryKinds as Kinds;
 use App\Services\RepairPrices\{RaPartSellers, RaRepairPriceSheet as Models};
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\{DB, Schema};
@@ -24,12 +25,12 @@ final class RaPriceAccessories
         return RaPriceGrades::on($shop) && Schema::hasColumn('ra_catalog_categories', 'goes_with');
     }
 
-    private static function no(string $why, string $field = 'name'): never
+    public static function no(string $why, string $field = 'name'): never
     {
         throw ValidationException::withMessages([$field => $why]);
     }
 
-    private static function clean(?string $s, int $max, string $what = 'a name'): string
+    public static function clean(?string $s, int $max, string $what = 'a name'): string
     {
         $s = trim(preg_replace('/\s+/u', ' ', (string) $s) ?? '');
         if (mb_strlen($s) < 2 || mb_strlen($s) > $max || preg_match('/[\p{Cc}\p{Cf}]/u', $s)) self::no("Write $what of 2 to $max letters.");
@@ -38,7 +39,7 @@ final class RaPriceAccessories
 
     // ---------------------------------------------------------------- categories
 
-    private static function live(int $shop)
+    public static function live(int $shop)
     {
         return DB::table('ra_catalog_categories')->where('ra_shop_id', $shop)->where('active', 1)
             ->when(Schema::hasTable('ra_category_junk'), fn ($q) => $q->whereNotIn('id', DB::table('ra_category_junk')->where('ra_shop_id', $shop)->select('category_id')));
@@ -55,7 +56,7 @@ final class RaPriceAccessories
         $all = self::live($shop)->orderByRaw('page_sort IS NULL')->orderBy('page_sort')->orderBy('name')->orderBy('id')->get(['id', 'parent_id', 'name', 'goes_with']);
         $use = DB::table('ra_catalog_product_details')->where('ra_shop_id', $shop)->whereNotNull('category_id')->groupBy('category_id')
             ->selectRaw("category_id, SUM(CASE WHEN channel = 'accessories' THEN 1 ELSE 0 END) as a, SUM(CASE WHEN channel = 'accessories' THEN 0 ELSE 1 END) as b")->get()->keyBy('category_id');
-        $out = [];
+        $out = []; $types = Kinds::on($shop); $own = $types ? RaAccessoryTypes::own($shop) : [];
         foreach ($all->whereNull('parent_id') as $c) {
             $subs = $all->where('parent_id', $c->id);
             $ids = [$c->id, ...$subs->pluck('id')];
@@ -63,12 +64,19 @@ final class RaPriceAccessories
             if (!$c->goes_with && !$sum('a')) continue;
             $out[(int) $c->id] = ['id' => (int) $c->id, 'n' => $c->name, 'goes' => isset(self::GOES[$c->goes_with]) ? $c->goes_with : self::guess($c->name), 'set' => (bool) $c->goes_with, 'common' => RaAccessorySuggest::common($c->name, ...$subs->pluck('name')), 'shared' => $sum('b') > 0,
                 'subs' => $subs->mapWithKeys(fn ($s) => [(int) $s->id => $s->name])->all()];
+            if ($types) $out[(int) $c->id] += RaAccessoryTypes::about($out[(int) $c->id], $subs, $own);
         }
         return $out;
     }
 
+    /** What the items of one column or subcategory go with. In "Chargers and cables" each type has its own layout. */
+    public static function goes(array $root, int $c): string
+    {
+        return $root['forms'][$c] ?? $root['goes'];
+    }
+
     /** [category id => its root id] */
-    private static function roots(array $cats): array
+    public static function roots(array $cats): array
     {
         $out = [];
         foreach ($cats as $id => $c) { $out[$id] = $id; foreach ($c['subs'] as $s => $n) $out[$s] = $id; }
@@ -81,7 +89,9 @@ final class RaPriceAccessories
         return DB::transaction(function () use ($shop, $user) {
             DB::table('ra_shops')->where('id', $shop)->lockForUpdate()->first(['id']);
             if (self::categories($shop)) return 0;
-            foreach (config('ra_price_page.accessories') as $i => [$name, $goes, $subs]) {
+            $list = config('ra_price_page.accessories');
+            if (Kinds::on($shop)) { $tab = Models::models($shop)->contains('type', 'tablet'); $list = array_values(array_filter(array_map(fn ($n, $c) => $c['when'] === 'start' ? [$n, $c['goes'], [...$c['start'], ...($tab ? $c['tablet'] : [])]] : null, array_keys(Kinds::usual()), Kinds::usual()))); }
+            foreach ($list as $i => [$name, $goes, $subs]) {
                 $id = self::ensure($shop, null, $name);
                 DB::table('ra_catalog_categories')->where('id', $id)->update(['goes_with' => $goes, 'page_sort' => $i + 1]);
                 foreach ($subs as $j => $s) DB::table('ra_catalog_categories')->where('id', self::ensure($shop, $id, $s))->update(['page_sort' => $j + 1]);
@@ -92,10 +102,17 @@ final class RaPriceAccessories
         }, 3);
     }
 
-    private static function ensure(int $shop, ?int $parent, string $name): int
+    public static function ensure(int $shop, ?int $parent, string $name): int
     {
         $id = self::live($shop)->where('parent_id', $parent)->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->value('id');
         return (int) ($id ?? DB::table('ra_catalog_categories')->insertGetId(['ra_shop_id' => $shop, 'parent_id' => $parent, 'name' => $name, 'channel' => 'accessories', 'active' => 1, 'created_at' => now(), 'updated_at' => now()]));
+    }
+
+    /** A new type stands after the ones there are, when the shop has them in an order. */
+    public static function last(int $shop, int $parent, int $id): void
+    {
+        $q = self::live($shop)->where('parent_id', $parent)->where('id', '!=', $id); $max = (int) (clone $q)->max('page_sort');
+        if ($max || !$q->exists()) DB::table('ra_catalog_categories')->where('ra_shop_id', $shop)->where('id', $id)->whereNull('page_sort')->update(['page_sort' => $max + 1]);
     }
 
     /** The column for this kind of accessory, made when the shop has none: [column id, what its category goes with]. */
@@ -103,17 +120,24 @@ final class RaPriceAccessories
     {
         $cats = self::categories($shop); $root = null;
         foreach ($cats as $c) if (RaPriceGrades::fold($c['n']) === RaPriceGrades::fold($name)) $root = $c;
+        if (!$root && Kinds::on($shop)) foreach ($cats as $c) if (Kinds::which($c['n']) === $name) { $root = $c; break; }
         if (!$root) {
             $id = self::ensure($shop, null, $name);
             DB::table('ra_catalog_categories')->where('id', $id)->update(['goes_with' => $goes, 'page_sort' => 1 + (int) self::live($shop)->whereNull('parent_id')->max('page_sort')]);
             $root = ['id' => $id, 'goes' => $goes];
         }
-        return [$sub === '' ? $root['id'] : self::ensure($shop, $root['id'], $sub), $root['goes']];
+        if ($sub === '') return [$root['id'], $root['goes']];
+        // The shop may have this type under its own spelling.
+        if (Kinds::on($shop)) foreach ($root['subs'] ?? [] as $id => $n) if (Kinds::base($n) === Kinds::base($sub)) return [$id, self::goes($root, $id)];
+        $id = self::ensure($shop, $root['id'], $sub);
+        if (Kinds::on($shop)) self::last($shop, $root['id'], $id);
+        return [$id, Kinds::on($shop) && $root['goes'] === 'plug' ? Kinds::form($sub) : $root['goes']];
     }
 
     /** Puts accessories without a category where their name says, and links cases to the models they name. Only fills in what is empty. */
     public static function sort(int $shop): int
     {
+        if (Kinds::on($shop)) return RaAccessorySort::loose($shop);
         $at = [];
         foreach (self::categories($shop) as $c) { $at[RaPriceGrades::fold($c['n'])] = [$c['id'], $c['goes']]; foreach ($c['subs'] as $id => $n) $at[RaPriceGrades::fold($n)] ??= [$id, $c['goes']]; }
         $same = config('ra_price_page.accessory_words');
@@ -132,12 +156,12 @@ final class RaPriceAccessories
         return $n;
     }
 
-    private static function modelNames(int $shop): array
+    public static function modelNames(int $shop): array
     {
         return Models::models($shop)->mapWithKeys(fn ($m) => [$m->id => trim(preg_replace('/[^a-z0-9.+]+/', ' ', mb_strtolower(Models::modelKey($m->brand, $m->model))))])->filter()->all();
     }
 
-    private static function link(int $shop, int $product, array $models): void
+    public static function link(int $shop, int $product, array $models): void
     {
         DB::table('ra_accessory_model_links')->insertOrIgnore(array_map(fn ($d) => ['ra_shop_id' => $shop, 'product_id' => $product, 'device_id' => (int) $d, 'created_at' => now(), 'updated_at' => now()], array_values(array_unique($models))));
     }
@@ -172,7 +196,11 @@ final class RaPriceAccessories
             foreach ($subs as $i => $s) {
                 if ($s['id'] && !isset($was['subs'][$s['id']])) self::no('A subcategory is not on the page any more. Refresh the page.');
                 $sid = $s['id'] ?: self::ensure($shop, $id, $s['n']);
-                if ($s['id'] && $was['subs'][$sid] !== $s['n']) self::rename($shop, $sid, $s['n']);
+                if ($s['id'] && $was['subs'][$sid] !== $s['n']) {
+                    self::rename($shop, $sid, $s['n']);
+                    // A new name does not change how its prices are laid out.
+                    if (isset($was['forms'][$sid])) DB::table('ra_catalog_categories')->where('ra_shop_id', $shop)->where('id', $sid)->update(['goes_with' => $was['forms'][$sid]]);
+                }
                 DB::table('ra_catalog_categories')->where('ra_shop_id', $shop)->where('id', $sid)->update(['page_sort' => $i + 1]);
             }
             // A waiting price for a box that is no longer there would come back somewhere else.
@@ -182,7 +210,7 @@ final class RaPriceAccessories
         }, 3);
     }
 
-    private static function rename(int $shop, int $id, string $name): void
+    public static function rename(int $shop, int $id, string $name): void
     {
         DB::table('ra_catalog_categories')->where('ra_shop_id', $shop)->where('id', $id)->update(['name' => $name, 'updated_at' => now()]);
         DB::table('ra_products')->where('ra_shop_id', $shop)->whereIn('id', DB::table('ra_catalog_product_details')->where('ra_shop_id', $shop)->where('category_id', $id)->select('product_id'))->update(['category' => $name, 'updated_at' => now()]);
@@ -209,7 +237,7 @@ final class RaPriceAccessories
     // ---------------------------------------------------------------- items
 
     /** @return array<int, object> what is not live yet */
-    private static function changes(int $shop): array
+    public static function changes(int $shop): array
     {
         return DB::table('ra_price_changes')->where('ra_shop_id', $shop)->where('tab', self::TAB)->orderBy('id')->get()->map(function ($x) {
             $x->cell = json_decode($x->cell, true);
@@ -254,7 +282,7 @@ final class RaPriceAccessories
     {
         $fresh ??= self::fresh($shop);
         $rows = self::products($shop)->when($only !== null, fn ($q) => $q->whereIn('p.id', $only))->orderBy('p.name')->orderBy('p.id')
-            ->get(['p.id', 'p.name', 'p.price_pence', 'p.publish_website', 'p.ask_quote', 'd.category_id', 'd.connector']);
+            ->get(['p.id', 'p.name', 'p.price_pence', 'p.publish_website', 'p.ask_quote', 'd.category_id', 'd.connector', ...(($types = Kinds::on($shop)) ? ['d.box_row', 'd.box_col'] : [])]);
         $wait = [];
         foreach (self::changes($shop) as $x) if (isset($x->cell['i'])) $wait[$x->cell['i']] = $x;
         $links = []; $stock = [];
@@ -268,7 +296,7 @@ final class RaPriceAccessories
             $has = $p->price_pence > 0;
             $out[(int) $p->id] = ['id' => (int) $p->id, 'n' => $p->name, 'c' => $p->category_id ? (int) $p->category_id : null, 'models' => $links[$p->id] ?? [], 'plug' => self::plug($p->connector, $p->name),
                 'p' => $w ? $w->price_pence : ((int) $p->price_pence ?: null), 'lp' => (int) $p->price_pence ?: null, 'q' => $w ? (bool) $w->ask_quote : (bool) $p->ask_quote, 'h' => $w ? (bool) $w->hidden : $has && !$p->publish_website && !$fresh,
-                'ch' => (bool) $w, 'ok' => $w && $w->checked, 'new' => !$w && $has && !$p->publish_website && $fresh, 'st' => isset($stock[$p->id])];
+                'ch' => (bool) $w, 'ok' => $w && $w->checked, 'new' => !$w && $has && !$p->publish_website && $fresh, 'st' => isset($stock[$p->id])] + ($types ? ['bx' => [$p->box_row, $p->box_col]] : []);
         }
         return $out;
     }
@@ -276,8 +304,8 @@ final class RaPriceAccessories
     /** Prices typed in empty boxes: ["c{category}|{row}" => state], where row is a model id, a plug, or a name. */
     public static function drafts(int $shop): array
     {
-        $out = [];
-        foreach (self::changes($shop) as $x) if (isset($x->cell['c'])) $out[self::draftKey($x->cell)] = ['draft' => true, 'c' => (int) $x->cell['c'], 'r' => $x->cell['r'], 'p' => $x->price_pence, 'lp' => null, 'q' => (bool) $x->ask_quote, 'h' => (bool) $x->hidden, 'ch' => true, 'ok' => (bool) $x->checked, 'new' => false, 'st' => false];
+        $out = []; $types = Kinds::on($shop);
+        foreach (self::changes($shop) as $x) if (isset($x->cell['c'])) $out[self::draftKey($x->cell)] = ['draft' => true, 'c' => (int) $x->cell['c'], 'r' => $x->cell['r'], 'p' => $x->price_pence, 'lp' => null, 'q' => (bool) $x->ask_quote, 'h' => (bool) $x->hidden, 'ch' => true, 'ok' => (bool) $x->checked, 'new' => false, 'st' => false] + ($types ? ['g' => $x->cell['g'] ?? null] : []);
         return $out;
     }
 
@@ -308,17 +336,22 @@ final class RaPriceAccessories
     // ---------------------------------------------------------------- suggested and trade prices
 
     /** What each box is matched by: "c{column}|{row}" for a table, the item's own key for a list. */
-    public static function lines(string $mode, array $cats, array $columns, array $rows, array $list): array
+    public static function lines(string $mode, array $cats, array $columns, array $rows, array $list, bool $types = false): array
     {
         $out = [];
-        foreach ($rows as $r) foreach ($columns as $c) if ($r['k'] !== '' && !in_array($c['id'], $r['off'] ?? [], true)) $out["c{$c['id']}|{$r['k']}"] = RaAccessorySuggest::line($mode, $c['n'], (string) $r['k']);
+        foreach ($rows as $r) foreach ($columns as $c) if ($r['k'] !== '' && !in_array($c['id'], $r['off'] ?? [], true)) {
+            if (isset($c['f'])) $out[RaAccessoryTypes::mark($r, $c)] = [Kinds::boxKey($c['f'], (string) $r['k'], $c['id']), null, null];
+            else $out["c{$c['id']}|{$r['k']}"] = RaAccessorySuggest::line($mode, $c['n'], (string) $r['k'], $types);
+        }
         $roots = self::roots($cats);
         foreach ($list as $k => $x) {
             $root = $cats[$roots[$x['c'] ?? 0] ?? 0] ?? null; $sub = $root ? $root['subs'][$x['c']] ?? $root['n'] : '';
+            $goes = $root ? self::goes($root, (int) $x['c']) : (isset($x['v']) ? 'any' : null);
             // An item for several models has no one price to compare with.
-            if ($root && $root['goes'] === 'model') { if (count($x['models'] ?? []) === 1) $out[$k] = RaAccessorySuggest::line('model', $sub, (string) $x['models'][0]); }
-            elseif ($root && $root['goes'] === 'plug') { if (($x['plug'] ?? $x['r'] ?? '') !== '') $out[$k] = RaAccessorySuggest::line('plug', $sub, $x['plug'] ?? $x['r']); }
-            elseif ($root) $out[$k] = RaAccessorySuggest::line('any', $x['n'] ?? $x['r']);
+            if ($goes === 'model') { if (count($x['models'] ?? []) === 1) $out[$k] = RaAccessorySuggest::line('model', $sub, (string) $x['models'][0], $types); }
+            elseif ($goes === 'plug') { if (($x['plug'] ?? $x['r'] ?? '') !== '') $out[$k] = RaAccessorySuggest::line('plug', $sub, $x['plug'] ?? $x['r'], $types); }
+            elseif ($goes === 'cable' || $goes === 'power') { [$row, $col] = RaAccessoryTypes::place($goes, $x); if ($row !== null && $col !== null) $out[$k] = [Kinds::boxKey($goes, $row, $col), null, null]; }
+            elseif ($goes) $out[$k] = RaAccessorySuggest::line('any', $x['n'] ?? $x['r'], '', $types);
         }
         return $out;
     }
@@ -327,7 +360,7 @@ final class RaPriceAccessories
     public static function suggested(int $shop, array $lines, Collection $models): array
     {
         $own = RaPriceSearch::prices($shop, self::TAB);
-        if ($own === null) return RaAccessorySuggest::market($lines, $models);
+        if ($own === null) return RaAccessorySuggest::market($lines, $models, Kinds::on($shop));
         return array_filter(array_map(fn ($l) => $own[RaPriceSearch::lineKey($l)] ?? null, $lines));
     }
 
@@ -336,23 +369,33 @@ final class RaPriceAccessories
     {
         $at = ['low' => 0, 'medium' => 1, 'high' => 2][$level]; $new = [];
         $items = self::items($shop); $drafts = self::drafts($shop); $picks = RaFindAccessories::picks($shop); $all = self::categories($shop);
-        foreach ($cats as $cat) {
-            if ($cat['goes'] === 'any') {
-                $in = $sub && isset($cat['subs'][$sub]) ? [$sub] : [$cat['id'], ...array_keys($cat['subs'])];
+        $types = Kinds::on($shop);
+        foreach ($cats as $cat) foreach ($types && $cat['goes'] === 'plug' ? RaAccessoryTypes::parts($cat, $sub) : [[$cat['goes'], $sub]] as [$goes, $part]) {
+            if ($goes === 'any') {
+                $in = $part && (isset($cat['subs'][$part]) || isset($cat['forms'][$part])) ? [$part] : [$cat['id'], ...array_keys($cat['subs'])];
                 $list = RaFindAccessories::list($shop, $picks, $in, array_filter($items + $drafts, fn ($x) => in_array($x['c'], $in, true)));
-                foreach (self::suggested($shop, self::lines('any', $all, [], [], $list), $models) as $k => $m) if (!$list[$k]['p'] && $m[$at]) $new[$k] = [isset($list[$k]['draft']) ? ['c' => $list[$k]['c'], 'r' => $list[$k]['r'], 'g' => 'any'] : ['i' => (int) $k], $m[$at]];
+                if ($types) $list = RaAccessoryTypes::withUsual($cat, $part, $picks, $list);
+                foreach (self::suggested($shop, self::lines('any', $all, [], [], $list, $types), $models) as $k => $m) if (!$list[$k]['p'] && $m[$at]) $new[$k] = [isset($list[$k]['draft']) ? ['c' => $list[$k]['c'], 'r' => $list[$k]['r'], 'g' => 'any'] : ['i' => (int) $k], $m[$at]];
                 continue;
             }
-            [$columns, $rows] = self::table($cat, $items, $drafts, $cat['goes'] === 'model' ? $models : null, $sub);
-            [$columns, $rows] = RaFindAccessories::trim($picks, $columns, $rows, $items + $drafts);
-            $m = self::suggested($shop, self::lines($cat['goes'], $all, $columns, $rows, []), $models);
-            foreach ($rows as $r) foreach ($columns as $c) {
-                $price = $m["c{$c['id']}|{$r['k']}"][$at] ?? null; $has = $r['cells'][$c['id']] ?? [];
-                if (!$price || array_filter($has, fn ($k) => ($items[$k] ?? $drafts[$k])['p'])) continue;
-                if ($has) foreach ($has as $k) $new[$k] ??= [['i' => (int) $k], $price];
-                else $new["c{$c['id']}|{$r['k']}"] = [['c' => (int) $c['id'], 'r' => (string) $r['k'], 'g' => $cat['goes']], $price];
+            // Phones and tablets have their own types.
+            foreach ($goes === 'model' && $types ? $models->partition(fn ($m) => $m->type !== 'tablet') : [$models] as $n => $some) {
+                if ($types && $goes === 'model' && $some->isEmpty()) continue;
+                if ($goes === 'cable' || $goes === 'power') [$columns, $rows] = RaAccessoryTypes::boxes($cat, $part, $items, $drafts);
+                else [$columns, $rows] = self::table($cat, $items, $drafts, $goes === 'model' ? $some->values() : null, $part);
+                if ($types && $goes === 'model') $columns = RaAccessoryTypes::columns($cat, $columns, $models, $items, $drafts, $n === 1, $part);
+                [$columns, $rows] = RaFindAccessories::trim($picks, $columns, $rows, $items + $drafts);
+                $m = self::suggested($shop, self::lines($goes, $all, $columns, $rows, [], $types), $models);
+                foreach ($rows as $r) foreach ($columns as $c) {
+                    $mark = RaAccessoryTypes::mark($r, $c); $price = $m[$mark][$at] ?? null; $has = $r['cells'][$c['id']] ?? [];
+                    if (!$price || array_filter($has, fn ($k) => ($items[$k] ?? $drafts[$k])['p'])) continue;
+                    if ($has) foreach ($has as $k) $new[$k] ??= [['i' => (int) $k], $price];
+                    else $new[$mark] = [['c' => $c['c'] ?? $c['id'], 'r' => isset($c['f']) ? $r['k'].'|'.$c['id'] : (string) $r['k'], 'g' => $goes], $price];
+                }
             }
         }
+        // A type the shop had no column for yet gets one with its first price.
+        if ($go) foreach ($new as $k => [$cell]) if (is_string($cell['c'] ?? 0)) $new[$k][0]['c'] = RaAccessoryTypes::make($shop, substr($cell['c'], 1));
         if ($go && $new) {
             foreach (array_chunk($new, 300) as $part) DB::table('ra_price_changes')->insertOrIgnore(array_map(fn ($x) => ['ra_shop_id' => $shop, 'tab' => self::TAB, 'cell_key' => self::key($x[0]), 'cell' => json_encode($x[0]), 'price_pence' => $x[1],
                 'ask_quote' => 0, 'hidden' => 0, 'checked' => 0, 'user_id' => $user, 'created_at' => now(), 'updated_at' => now()], $part));
@@ -403,20 +446,25 @@ final class RaPriceAccessories
 
     private static function changeDraft(int $shop, int $user, array $at, array $do, int|null|false $price): array
     {
+        if (!empty($at['place']) && Kinds::on($shop)) {
+            if ($price === null) return [];
+            $at['c'] = RaAccessoryTypes::make($shop, (string) $at['place']);
+        }
         $cats = self::categories($shop);
         $c = (int) ($at['c'] ?? 0);
         $root = $cats[self::roots($cats)[$c] ?? 0] ?? self::no('That category is not on the page any more. Refresh the page.', 'value');
-        $r = trim((string) ($at['r'] ?? ''));
-        if ($root['goes'] === 'model') {
+        $r = trim((string) ($at['r'] ?? '')); $goes = self::goes($root, $c);
+        if ($goes === 'cable' || $goes === 'power') $r = RaAccessoryTypes::boxRow($root, $c, $r, self::drafts($shop));
+        elseif ($goes === 'model') {
             if (!ctype_digit($r) || !Models::models($shop)->contains('id', (int) $r)) self::no('That model is not in your catalogue any more. Refresh the page.', 'value');
             $r = (string) (int) $r;
-        } else $r = self::clean($r, $root['goes'] === 'plug' ? 40 : 120);
-        $cell = ['c' => $c, 'r' => $r, 'g' => $root['goes']];
+        } else $r = self::clean($r, $goes === 'plug' ? 40 : 120);
+        $cell = ['c' => $c, 'r' => $r, 'g' => $goes];
         $key = self::draftKey($cell);
         if ($price === null) { self::drop($shop, $cell); return [$key => null]; }
-        if ($root['goes'] === 'any' && !empty($at['new'])) foreach (self::items($shop) as $x) if ($x['c'] === $c && RaPriceGrades::fold($x['n']) === RaPriceGrades::fold($r)) self::no("You already have $r.");
+        if ($goes === 'any' && !empty($at['new'])) foreach (self::items($shop) as $x) if ($x['c'] === $c && RaPriceGrades::fold($x['n']) === RaPriceGrades::fold($r)) self::no("You already have $r.");
         $old = null;
-        foreach (self::drafts($shop) as $k => $d) if (self::key($d) === self::key($cell)) { $old = $d; $cell['r'] = $d['r']; $key = $k; }
+        foreach (self::drafts($shop) as $k => $d) if (self::key($d) === self::key($cell)) { $old = $d; $cell['r'] = $d['r']; $cell['g'] = $d['g'] ?? $cell['g']; $key = $k; }
         $s = $price !== false ? ['p' => $price, 'q' => false, 'h' => $old['h'] ?? false, 'ok' => false] : ['p' => $old['p'] ?? null, 'q' => $old['q'] ?? false, 'h' => $old['h'] ?? false, 'ok' => $old['ok'] ?? false];
         self::put($shop, $user, $cell, self::flags($s, $do));
         return [$key => self::drafts($shop)[$key]];
@@ -449,7 +497,9 @@ final class RaPriceAccessories
             $name = self::clean($d['name'], 180);
             $cat = $root['subs'][(int) $d['c']] ?? $root['n'];
             DB::table('ra_products')->where('ra_shop_id', $shop)->where('id', $id)->update(['name' => $name, 'category' => $cat, 'updated_at' => now()]);
-            $more = $root['goes'] === 'plug' && isset($d['plug']) ? ['connector' => trim($d['plug']) === '' ? null : self::clean($d['plug'], 40, 'a plug')] : [];
+            $goes = self::goes($root, (int) $d['c']);
+            $more = $goes === 'plug' && isset($d['plug']) ? ['connector' => trim($d['plug']) === '' ? null : self::clean($d['plug'], 40, 'a plug')] : [];
+            if (Kinds::on($shop)) $more += $goes !== 'cable' && $goes !== 'power' ? ['box_row' => null, 'box_col' => null] : (isset($d['row']) || isset($d['col']) ? RaAccessoryTypes::boxOf($root, (int) $d['c'], (string) ($d['row'] ?? ''), (string) ($d['col'] ?? '')) : []);
             DB::table('ra_catalog_product_details')->where('ra_shop_id', $shop)->where('product_id', $id)->update(['category_id' => (int) $d['c'], 'updated_at' => now()] + $more);
             if ($root['goes'] === 'model' && isset($d['models'])) {
                 $mine = Models::models($shop)->pluck('id')->map(fn ($i) => (int) $i)->all();
@@ -465,11 +515,11 @@ final class RaPriceAccessories
 
     // ---------------------------------------------------------------- the check, and going live
 
-    private static function draftName(array $cell, array $cats, Collection $models): string
+    public static function draftName(array $cell, array $cats, Collection $models): string
     {
         $root = $cats[self::roots($cats)[$cell['c']] ?? 0] ?? null;
         $sub = $root['subs'][$cell['c']] ?? $root['n'] ?? 'Accessory';
-        return match ($cell['g'] ?? $root['goes'] ?? 'any') { 'model' => $sub.', '.($models[(int) $cell['r']]->model ?? 'model'), 'plug' => $sub.', '.$cell['r'], default => (string) $cell['r'] };
+        return match ($cell['g'] ?? $root['goes'] ?? 'any') { 'cable', 'power' => RaAccessoryTypes::boxName($root, (int) $cell['c'], $cell['g'], (string) $cell['r']), 'model' => $sub.', '.($models[(int) $cell['r']]->model ?? 'model'), 'plug' => $sub.', '.$cell['r'], default => (string) $cell['r'] };
     }
 
     /** The same shape as the check of the other tabs. */
@@ -478,7 +528,7 @@ final class RaPriceAccessories
         $fresh = self::fresh($shop); $cats = self::categories($shop); $roots = self::roots($cats); $models = Models::models($shop)->keyBy('id');
         $all = []; $group = [];
         foreach (self::items($shop, null, $fresh) as $x) $all[] = $x + ['at' => ['ids' => [$x['id']]]];
-        foreach (self::drafts($shop) as $d) if (isset($roots[$d['c']])) $all[] = ['n' => self::draftName($d + ['g' => $cats[$roots[$d['c']]]['goes']], $cats, $models), 'at' => ['c' => $d['c'], 'r' => $d['r']]] + $d;
+        foreach (self::drafts($shop) as $d) if (isset($roots[$d['c']])) $all[] = ['n' => self::draftName($d + ['g' => self::goes($cats[$roots[$d['c']]], $d['c'])], $cats, $models), 'at' => ['c' => $d['c'], 'r' => $d['r']]] + $d;
         foreach ($all as $x) if ($x['p'] && $x['c']) $group[$x['c']][] = $x['p'];
         $mid = [];
         foreach ($group as $c => $p) if (count($p) >= 4) { sort($p); $mid[$c] = $p[intdiv(count($p), 2)]; }
@@ -544,11 +594,14 @@ final class RaPriceAccessories
             $cats = self::categories($shop);
             $root = $cats[self::roots($cats)[$cell['c']] ?? 0] ?? self::no('Its category is gone.', 'value');
             $models = Models::models($shop)->keyBy('id');
-            if ($root['goes'] === 'model' && !isset($models[(int) $cell['r']])) self::no('Its model is not in your catalogue any more.', 'value');
+            $goes = self::goes($root, (int) $cell['c']); $name = self::draftName(['g' => $goes] + $cell, $cats, $models);
+            // A price typed for a plug before cables had lengths becomes an item of its own, with no length guessed.
+            if (($cell['g'] ?? '') === 'plug' && $goes !== 'plug') { $goes = 'old'; $name = self::draftName($cell, $cats, $models); }
+            if ($goes === 'model' && !isset($models[(int) $cell['r']])) self::no('Its model is not in your catalogue any more.', 'value');
             // Added on another screen meanwhile: price that one, never make a second.
             $ids = [];
-            foreach (self::items($shop) as $x) if ($x['c'] === $cell['c'] && match ($root['goes']) { 'model' => in_array((int) $cell['r'], $x['models'], true), 'plug' => $x['plug'] === $cell['r'], default => RaPriceGrades::fold($x['n']) === RaPriceGrades::fold($cell['r']) }) $ids[] = $x['id'];
-            $ids = $ids ?: [self::create($shop, $root, $cell, self::draftName(['g' => $root['goes']] + $cell, $cats, $models), $price)];
+            foreach (self::items($shop) as $x) if ($x['c'] === $cell['c'] && match ($goes) { 'model' => in_array((int) $cell['r'], $x['models'], true), 'plug' => $x['plug'] === $cell['r'], 'cable', 'power' => implode('|', RaAccessoryTypes::place($goes, $x)) === $cell['r'], default => RaPriceGrades::fold($x['n']) === RaPriceGrades::fold($goes === 'old' ? $name : $cell['r']) }) $ids[] = $x['id'];
+            $ids = $ids ?: [self::create($shop, $root, $goes, $cell, $name, $price)];
         }
         $q = DB::table('ra_products')->where('ra_shop_id', $shop)->whereIn('id', $ids);
         (clone $q)->update(['price_pence' => $price, 'ask_quote' => $quote, 'publish_website' => !$hidden, 'updated_at' => now()]);
@@ -556,7 +609,7 @@ final class RaPriceAccessories
         (clone $q)->whereNotNull('website_price_pence')->update(['website_price_pence' => DB::raw('price_pence')]);
     }
 
-    private static function create(int $shop, array $root, array $cell, string $name, int $price): int
+    private static function create(int $shop, array $root, string $goes, array $cell, string $name, int $price): int
     {
         $base = mb_substr('ACC-'.(strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', '-', $name), '-')) ?: 'ITEM'), 0, 90);
         for ($sku = $base, $n = 2; DB::table('ra_products')->where('ra_shop_id', $shop)->where('sku', $sku)->exists();) $sku = $base.'-'.$n++;
@@ -564,8 +617,9 @@ final class RaPriceAccessories
         $now = ['created_at' => now(), 'updated_at' => now()];
         $sub = $root['subs'][$cell['c']] ?? $root['n'];
         $id = (int) DB::table('ra_products')->insertGetId(['ra_shop_id' => $shop, 'name' => mb_substr($name, 0, 180), 'sku' => $sku, 'category' => $sub, 'barcode' => null, 'price_pence' => $price, 'cost_pence' => 0, 'vat_bps' => $vat, 'serialized' => 0, 'is_active' => 1, 'publish_website' => 0] + $now);
-        DB::table('ra_catalog_product_details')->insert(['ra_shop_id' => $shop, 'product_id' => $id, 'channel' => 'accessories', 'category_id' => $cell['c'], 'accessory_type' => mb_substr($sub, 0, 80), 'connector' => $root['goes'] === 'plug' ? $cell['r'] : null] + $now);
-        if ($root['goes'] === 'model') self::link($shop, $id, [(int) $cell['r']]);
+        DB::table('ra_catalog_product_details')->insert(['ra_shop_id' => $shop, 'product_id' => $id, 'channel' => 'accessories', 'category_id' => $cell['c'], 'accessory_type' => mb_substr($sub, 0, 80), 'connector' => match ($goes) { 'plug', 'old' => $cell['r'], 'cable' => Kinds::end(explode('|', $cell['r'])[0]), default => null }]
+            + ($goes === 'cable' || $goes === 'power' ? array_combine(['box_row', 'box_col'], explode('|', $cell['r'], 2)) : []) + $now);
+        if ($goes === 'model') self::link($shop, $id, [(int) $cell['r']]);
         return $id;
     }
 
