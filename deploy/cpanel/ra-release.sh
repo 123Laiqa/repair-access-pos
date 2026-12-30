@@ -1041,6 +1041,12 @@ newshopslook)
   "$PHP" "$ROOT/deploy/cpanel/new-shops-look.php" "$L" "$CTL/new-shops.json" 2>&1 | tail -90
   ;;
 
+newshopsplan|newshopsset)
+  # Owner, 30 Dec 2026: adds the shops and branches in a private list. plan changes nothing; set applies it. Emails nobody.
+  M=plan; [ "$ACTION" = newshopsset ] && M=apply
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-set.php" "$L" "$CTL/new-shops-set.json" "$H/backups/new-shops-before-$TS.json" "$M" 2>&1 | tail -30
+  ;;
+
 publicsitelook)
   # Read-only: is our own domain ready for the public website, and what is there now.
   "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
