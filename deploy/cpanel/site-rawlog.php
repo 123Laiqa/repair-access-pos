@@ -13,7 +13,8 @@ $p = parse_url($url); $base = $p['scheme'].'://'.$p['host'].(isset($p['port']) ?
 try {
     $r = $web()->get($url); echo 'signed in: '.$r->status()."\n"; if ($r->status() !== 200) throw new RuntimeException('cPanel did not let the session in');
     $r = $web()->get("$base$sess/frontend/jupiter/raw/index.html"); echo 'Raw Access page: '.$r->status()."\n"; if ($r->status() !== 200) throw new RuntimeException('Raw Access page refused');
-    preg_match_all('~href="([^"]*getaccesslog[^"]*)"~i', $r->body(), $m); $links = array_values(array_unique(array_filter(array_map('html_entity_decode', $m[1]), fn ($l) => str_contains($l, $site)))); echo 'log links for the site: '.count($links)."\n";
+    $links = []; foreach (preg_split('~</tr>~i', $r->body()) as $row) if (str_contains($row, $site) && preg_match_all('~href\s*=\s*["\']([^"\']+)["\']~i', $row, $m)) foreach ($m[1] as $h) $links[] = html_entity_decode($h);
+    $links = array_values(array_unique($links)); foreach ($links as $l) echo '  link: '.preg_replace('~cpsess\w+~', '(session)', $l)."\n"; echo 'log links for the site: '.count($links)."\n";
     $t = preg_replace('~<(script|style).*?</\\1>~is', '', $r->body()); foreach (preg_split('~</tr>~i', $t) as $row) if (str_contains($row, $site)) echo '  page row: '.$clean(trim(preg_replace('~\s+~', ' ', strip_tags($row))))."\n";
     echo '  archived logs on the page: '.preg_match_all('~href="[^"]*\.gz~i', $t).'; words: '.$clean(implode(' | ', array_slice(preg_grep('~archiv|hours|process|current~i', array_map(fn ($x) => trim(preg_replace('~\s+~', ' ', $x)), preg_split('~\n~', strip_tags($t)))), 0, 8)))."\n";
     foreach ($links as $l) {
