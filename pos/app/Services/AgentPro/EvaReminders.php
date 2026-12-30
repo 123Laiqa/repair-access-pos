@@ -44,7 +44,7 @@ final class EvaReminders
     /** What this person can be told about. */
     public static function topics(object $u): array
     {
-        return ['reminder' => 'My own reminders'] + (self::dashboard($u) ? array_map(fn ($d) => $d[0], self::DASHBOARD) : [])
+        return ['reminder' => 'My own reminders'] + (EvaPriceCheck::on($u) ? ['price' => "Prices that don't look right"] : []) + (self::dashboard($u) ? array_map(fn ($d) => $d[0], self::DASHBOARD) : [])
             + (\App\Services\RaMobilePush::enabled() && in_array($u->ra_role, \App\Services\RaMobilePush::ROLES, true) ? self::PHONE : []);
     }
 

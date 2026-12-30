@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\AgentChat\{RaAgentChat as Chat, RaAgentShares as Shares, RaAgentStock};
-use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands};
+use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaHands, EvaPriceCheck};
 use App\Services\RaSupportChat;
 use Illuminate\Http\{JsonResponse, Request};
 use Illuminate\Support\Facades\DB;
@@ -88,6 +88,18 @@ class RaAgentChatController extends Controller
         abort_unless(EvaHands::on($u), 404);
         Shares::count((int) $u->ra_shop_id, (int) $u->id, 'tasks', 1);
         return $this->json(['use' => Shares::use($u)]);
+    }
+
+    /** Prices that look far out: the list, and "It's right". No price is changed here. */
+    public function prices(Request $r)
+    {
+        $u = $this->person($r);
+        abort_unless(EvaPriceCheck::on($u), 404);
+        $d = $r->validate(['do' => 'required|in:list,right', 'id' => 'required_if:do,right|nullable|integer|min:1']);
+        $ok = $d['do'] === 'list' || EvaPriceCheck::right($u, (int) $d['id']);
+        $said = $d['do'] === 'list' ? 'Here they are.' : ($ok ? "OK. I won't bring that price up again unless it changes." : 'That price is not on the list any more.');
+        if (!$r->expectsJson()) return back()->with($ok ? 'message' : 'error', $said);
+        return $this->json(['ok' => $ok, 'message' => $said] + EvaPriceCheck::show($u));
     }
 
     public function pages(Request $r): JsonResponse

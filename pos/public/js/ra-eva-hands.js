@@ -282,6 +282,11 @@ window.RaEvaHands = o => {
       try { const r = await fetch(o.notes, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, text: a.note || null, id: a.id || null})}), j = await r.json();
         if (r.ok && a.action === 'add') { o.on.step('Remembered: ' + a.note); o.on.did(); } return r.ok ? {result: j.message, notes: j.notes} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }
     },
+    // Prices that look far out: the list, and "it's right". Changing one is done on its price page like any other.
+    async odd_prices(a) {
+      try { const r = await fetch(o.prices, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, id: a.id || null})}), j = await r.json();
+        if (r.ok && j.ok && a.action === 'right') { o.on.step('Price is right'); o.on.did(); } return r.ok ? {result: j.message, in_all: j.count, prices: j.prices.map(x => ({id: x.id, what: x.kind + ' of ' + x.name, price: x.price, looks: x.looks, why: x.why}))} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }
+    },
     async reminders(a) {
       try { const r = await fetch(o.reminders, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': o.csrf}, body: JSON.stringify({do: a.action, what: a.what || null, minutes: a.minutes || null, date: a.date || null, time: a.time || null, every: a.every || '', id: a.id || null})}), j = await r.json();
         if (r.ok && a.action === 'add') { o.on.step('Reminder: ' + a.what); o.on.did(); } return r.ok ? {result: j.message, reminders: (j.reminders || []).slice(0, 15).map(x => ({id: x.id, what: x.what, when: x.due ? 'Due now' : x.when, every: x.every || 'once'}))} : {error: Object.values(j.errors || {}).flat()[0] || j.message || 'That did not save.'}; } catch (e) { return {error: 'That did not save. Ask them to try again in a minute.'}; }

@@ -4,7 +4,7 @@ namespace App\Services\AgentChat;
 
 use App\Models\User;
 use App\Services\{RaMarketing, RaMenuPrefs, RaPosGuide, RaSearchIndex, RaSimplerOverview, RaStarterMenus, RaSupportAnswers, RaSupportChat};
-use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaVoice};
+use App\Services\AgentPro\{AgentPro, AgentProSettings, EvaPriceCheck, EvaVoice};
 use App\Services\Marketing\Screens\{Screens, StaffReminders};
 use App\Services\Staff\RaStaffRoles;
 use App\Services\Videos\RaVideos;
@@ -123,6 +123,7 @@ final class RaAgentChat
         if ($d) $d = match ($d['type']) {
             'action' => ($card = app(AgentPro::class)->ownCard($u, $d['id'])) ? ['type' => 'action', 'card' => $card, 'plugins' => route('ra.features.shop', [], false), 'page' => self::pageOf($u, (string) ($card['name'] ?? ''))] : null,
             'facebook' => self::facebook($u),
+            'prices' => EvaPriceCheck::on($u) ? ['type' => 'prices'] + EvaPriceCheck::show($u) : null, // as they are now, also on an old card
             'stock' => $d + ['ready' => empty($d['loaded']) && Cache::has("agent-stock:{$m->id}")],
             default => $d,
         };
@@ -187,7 +188,16 @@ final class RaAgentChat
             $q = DB::table('ra_support_chat_messages')->where('thread_id', $t->id);
             if (!(clone $q)->where('sender', 'support')->exists()) self::answer($t, RaSupportAnswers::reply($u, $body, (clone $q)->where('sender', 'system')->where('body', 'like', '%support team%')->exists()));
         } else self::answer($t, $text, $data);
+        if (!$go && !str_starts_with(trim($body), self::REPORT)) self::oddPrices($u, $t);
         return [$t, $go];
+    }
+
+    /** Prices that don't look right: said once, after the first answer. Not while a person from support is in the chat. */
+    private static function oddPrices(User $u, object $t): void
+    {
+        if (!EvaPriceCheck::due($u) || DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->where('sender', 'support')->exists()) return;
+        self::answer($t, EvaPriceCheck::words(EvaPriceCheck::show($u, 0)['count']), ['type' => 'prices']);
+        EvaPriceCheck::told($u);
     }
 
     // ---- What it can do ----
@@ -202,6 +212,10 @@ final class RaAgentChat
         if (preg_match('/ (classic|normal|old) view /', $low) && !$how) { self::setView($u, 'classic'); return ['Opening Classic view. You can come back with the switch at the top of any page.', null, route('ra.pos', [], false)]; }
         if (preg_match('/ ai view /', $low) && !$how) { self::setView($u, 'ai'); return ['You are in AI view. I will open here next time you sign in.', null, route('ra.agent', [], false)]; }
         if (preg_match('/ (all|every|show me|list|find any) (the |my |your |of the )*(pages?|buttons|menu) /', $low)) return ['Tap a page to open it.', self::pages($u)];
+        if (EvaPriceCheck::on($u) && preg_match('/ (prices to check|check (my |our |the )?prices|(wrong|odd|strange) prices?|prices? .*(wrong|odd|not right|t (look|seem) right)) /', $low)) {
+            EvaPriceCheck::told($u);
+            return ($n = EvaPriceCheck::show($u, 0)['count']) ? [EvaPriceCheck::words($n), ['type' => 'prices']] : ['No price looks far too low or too high. I check them once a week.', null];
+        }
         // "Book iPhone 17 screen for a walk-in": opens Book Repair filled in. The person saves it.
         if ($book = RaAgentBooking::ask($u, $body)) return $book;
         // "Take me to ...": by the page's own name, before anything that only looks for a word in the message.
@@ -289,6 +303,7 @@ final class RaAgentChat
         $boss = in_array($u->ra_role, ['owner', 'manager'], true);
         $sells = $boss || $u->ra_role === 'cashier';
         return array_values(array_filter([
+            EvaPriceCheck::count($u) ? ['Prices to check', 'tag', 'say'] : null,
             $sells && self::opens($u, 'ra.fast_repair') ? ['Book a repair', 'phone', 'ra.fast_repair'] : null,
             !$sells && self::opens($u, 'ra.repairs') ? ['Find a repair', 'phone', 'ra.repairs'] : null,
             $sells && self::opens($u, 'ra.checkout') ? ['Take a payment', 'till', 'ra.checkout'] : null,

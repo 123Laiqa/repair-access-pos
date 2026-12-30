@@ -466,6 +466,19 @@ if (!in_array(trim((string) config('ra_website_checks.shops')), ['', '0'], true)
     \Illuminate\Support\Facades\Schedule::command('ra:website-speed')->everyMinute()->withoutOverlapping(15);
     \Illuminate\Support\Facades\Schedule::command('ra:website-news')->everyFifteenMinutes()->withoutOverlapping(30);
 }
+// Eva's weekly price check (RA_EVA_PRICE_CHECK_SHOPS, off by default). It reads prices and keeps notes; it never changes a price.
+\Illuminate\Support\Facades\Artisan::command('ra:eva-prices {--shop=} {--show} {--model=} {--repair=battery} {--high} {--why=Marked to be checked.}', function () {
+    $c = \App\Services\AgentPro\EvaPriceCheck::class; $shop = (int) $this->option('shop');
+    if (!$c::live()) { $this->info('The price check is off.'); return 0; }
+    if (!$shop) { $this->info($c::run().' shop(s) checked.'); return 0; }
+    $list = $this->option('model') ? $c::hand($shop, (string) $this->option('model'), (string) $this->option('repair'), $this->option('high') ? 'high' : 'low', (string) $this->option('why'), !$this->option('show')) : ($this->option('show') ? $c::preview($shop) : null);
+    if ($list === null) { $this->info($c::look($shop).' price(s) to tell the shop about.'); return 0; }
+    foreach ($list as $x) $this->line("{$x['tab']} | {$x['n']} | ".\App\Services\Prices\RaPricePage::pounds($x['p'])." | {$x['way']} | {$x['why']}");
+    $this->info(count($list).' price(s) '.($this->option('show') ? 'found. Nothing was kept.' : 'on the list.'));
+    return 0;
+})->purpose('Note prices that look far too low or too high, for Eva to mention');
+if (!in_array(trim((string) config('ra_eva_price_check.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-prices')->hourlyAt(37)->withoutOverlapping(30);
+
 if (!in_array(trim((string) config('ra_eva_reminders.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:eva-reminders')->everyMinute()->withoutOverlapping(10);
 
 // The five set jobs in the Repair Agent plans (RA_SHOP_JOBS_SHOPS, off by default).

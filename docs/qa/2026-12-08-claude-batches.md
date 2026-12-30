@@ -2365,3 +2365,19 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - The owner switches on and buys. Managers may too if the owner allows it (off by default). Everyone else can press Ask; the owner answers at the top of the page and gets a bell notice. A yes is refused if the price changed since the owner saw it. Only the owner switches things off or connects outside accounts.
 - Not in the phone app: there the page stays as it was. Other shops are unchanged.
 - Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.
+
+## 30 Dec 2026: Eva's price check (switch `RA_EVA_PRICE_CHECK_SHOPS`, off; built, NOT live)
+
+- Once a week Eva looks at each switched-on shop's own prices and notes the ones far too low or too high. She changes no price. When the owner or a
+  manager signs in and talks to her, by voice or in the chat, she says which ones, once per sign-in. "It's right" stops the reminder until that price changes.
+- No AI call and no outside call. Rules (`config/ra_eva_price_check.php`): under 0.67 x the lowest suggested price, over 1.5 x the highest; with no
+  suggested price, 2.5 times away from the shop's four most similar models; and paying a customer as much as the shop sells for.
+- Uses what was there: suggested prices as the Prices page shows them, Eva's reminders (page, on/off choice per person, call greeting), and
+  `ra_eva_waiting` for the date of the last look. Not her shop notes: their own rules keep prices out.
+- The chat reminder needs the shop to have the Repair Agent chat; the spoken one also needs Eva's voice and hands switches.
+- Command `ra:eva-prices` (hourly at :37, each shop once in 7 days). `--shop=ID --show` only lists. `--shop=ID --model= --repair= --why=` notes a price by hand.
+  Release script: `evapriceslook` (reads only) and `evapricesadd`, both with the control file `eva-prices`.
+- Migration `2026_12_31_150000_create_ra_eva_price_notes` only adds one table.
+- Tests: `RaEvaPriceCheckTest` (12), on SQLite and MariaDB; screens tried in a browser at 1366 and 390 wide with a made-up shop.
+  Not checked: a real voice call, real shop prices, the two release-script actions on a server.
+- Undo: `RA_EVA_PRICE_CHECK_SHOPS=0`; the table can stay. No price needs putting back.

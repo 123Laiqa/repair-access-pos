@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\AgentPro\EvaReminders;
+use App\Services\AgentPro\{EvaPriceCheck, EvaReminders};
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -18,7 +18,7 @@ class RaEvaRemindersController extends Controller
     public function index(Request $r)
     {
         $u = $this->person($r);
-        return response()->view('ra.eva.alerts', ['mine' => EvaReminders::mine($u), 'waiting' => EvaReminders::waiting($u), 'topics' => EvaReminders::topics($u), 'choices' => EvaReminders::choices((int) $u->id)])->header('Cache-Control', 'no-store, private');
+        return response()->view('ra.eva.alerts', ['mine' => EvaReminders::mine($u), 'waiting' => EvaReminders::waiting($u), 'topics' => EvaReminders::topics($u), 'choices' => EvaReminders::choices((int) $u->id), 'odd' => EvaPriceCheck::on($u) ? EvaPriceCheck::show($u, 50) : ['count' => 0, 'prices' => []]])->header('Cache-Control', 'no-store, private');
     }
 
     public function fresh(Request $r)

@@ -3,7 +3,7 @@
 const root = document.getElementById('ra-chat'); if (!root) return;
 const B = JSON.parse(document.getElementById('ra-chat-boot').textContent), full = root.dataset.size === 'full';
 const $ = s => root.querySelector(s), log = $('.rc-log'), box = $('textarea'), sendBtn = $('.rc-send'), fileIn = $('.rc-file'), KEY = 'ra-agent-chat-' + B.user;
-const ICONS = {box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01', video: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+const ICONS = {tag: 'M4 4h8l8 8-8 8-8-8zM8.500 8.500h.01', box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01', video: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   phone: 'M8 3h8v18H8zM11 18h2', plus: 'M12 5v14M5 12h14', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5', sheet: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14', chat: 'M21 12a8 8 0 0 1-11.600 7.100L4 20l1-4.600A8 8 0 1 1 21 12z', tick: 'M5 12.500l4.500 4.500L19 7.500', till: 'M4 5h16v11H4zM9 20h6M12 16v4', person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 20a7 7 0 0 1 14 0', x: 'M6 6l12 12M18 6L6 18',
   gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200'};
 const icon = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[n]); s.append(p); return s; };
@@ -76,6 +76,13 @@ const CARDS = {
   video: d => el('div', [el('div.rc-vids', d.templates.map(t => link('rc-vid', [el('img', null, {src: t.image, alt: '', loading: 'lazy'}), el('span', t.name)], d.url + '?template=' + encodeURIComponent(t.key)))), el('p.rc-tiny', 'Film it now or use a clip you have. You choose on the next page.')]),
   facebook: d => el('div.rc-card', [el('div.rc-get', [el('span.rc-fb', 'f'), el('span', [el('b', d.connected || 'Facebook'), el('small', d.connected ? 'Connected' : d.connect ? 'Not connected' : 'Not open yet')]), d.connect && !d.connected ? link('rc-main', 'Connect', d.connect + '?chat=' + chat, {target: '_self'}) : null]),
     d.connected ? null : d.connect ? el('ol', ['Sign in to Facebook', "Choose your shop's page", 'Come back here, and I will check it'].map(x => el('li', x))) : el('p.rc-tiny', 'Connecting Facebook is not open on this POS yet. You can still download your banners and videos and post them yourself.'), d.page ? link('rc-link', 'Open the Marketing page', d.page) : null]),
+  // Prices that look far out. Nothing changes here: Open goes to the price, "It's right" takes it off the list.
+  prices(d, m) {
+    if (!d.count) return slip('done', [el('div.rc-ok', [el('span.rc-tick', [icon('tick')]), el('span', [el('b', 'No prices left to check')])])], 'All done');
+    const right = x => { const b = el('button.rc-soft', "It's right", {onclick: () => tap(b, async () => { Object.assign(d, await api('/prices', {do: 'right', id: x.id})); put(m); })}); b.setAttribute('aria-label', "It's right: " + x.name); return b; };
+    return slip('yes', [...d.prices.map(x => el('div.rc-odd', [el('div', [el('b', x.name + ': ' + x.price), el('small', x.kind + '. ' + x.looks + '. ' + x.why)]), el('div.rc-chips', [link('rc-soft', 'Open', x.url), right(x)])])), d.count > d.prices.length ? el('p.rc-tiny', 'And ' + (d.count - d.prices.length) + ' more. They show here as you finish these.') : null],
+      many(d.count, 'price') + ' to check', 'They stay as they are until you change them.');
+  },
   action(d, m) {
     const c = d.card, act = (text, cls, what) => { const b = el('button.' + cls, text, {onclick: () => tap(b, async () => { Object.assign(d, await api('/cards/' + c.id, {answer: what})); put(m); })}); return b; };
     const done = c.status === 'done', wait = c.status === 'waiting';
