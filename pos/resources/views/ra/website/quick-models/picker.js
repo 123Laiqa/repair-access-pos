@@ -157,12 +157,12 @@
   const barChanges = new MutationObserver(syncServices);
   window.addEventListener('resize',syncServices);
   // RaQuickModels::eligible checks signed enrollment and shop/branch before injection.
-  // Limit the drawer to the ten verified hosts even if enrollment expands later.
+  // Limit the drawer to the individually verified hosts even if enrollment expands later.
   const drawerHosts = [
     'testweb.phonelabs.co.uk', 'testweb.5gconnect.co.uk', 'testweb.hexhalifax.co.uk',
     'testweb.ifixrepairs.co.uk', 'testweb.mobilewhiz.co.uk', 'testweb.mobileboothsheffield.co.uk',
     'testweb.icanfix.co.uk', 'testweb.ifixscreens.uk', 'testweb.werepairanyphone.co.uk',
-    'testweb.topmobilerepair.co.uk'
+    'testweb.topmobilerepair.co.uk', 'testweb.fonehutoldham.com'
   ];
   const drawer = drawerHosts.includes(location.hostname) && document.getElementById('mobilemenu');
   if (drawer) {
