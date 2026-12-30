@@ -156,11 +156,60 @@
   }
   const barChanges = new MutationObserver(syncServices);
   window.addEventListener('resize',syncServices);
+  // Further narrow the signed picker pilot to the PhoneLabs drawer.
+  const drawer = location.hostname === 'testweb.phonelabs.co.uk' && document.getElementById('mobilemenu');
+  if (drawer) {
+    const mobile = matchMedia('(max-width:700px)');
+    let restoreRoot = false;
+    drawer.setAttribute('role','dialog');
+    drawer.setAttribute('aria-label','Shop menu');
+    drawer.setAttribute('aria-modal','true');
+    function syncDrawer() {
+      const open = drawer.classList.contains('open');
+      const hamburger = root.querySelector('.hamb');
+      hamburger?.setAttribute('aria-expanded',String(open));
+      drawer.inert = !open;
+      if (!open) {
+        if (restoreRoot) {
+          restoreRoot = false;
+          root.inert = false;
+          syncServices();
+          (panel ? trigger : hamburger)?.focus({preventScroll:true});
+        }
+        return;
+      }
+      if (!mobile.matches) return closeMenu();
+      if (!root.inert) {
+        restoreRoot = true;
+        root.inert = true;
+      }
+      const back = drawer.querySelector('.mpanel[key="0"] .mback');
+      if (back && navTabs.length) {
+        const services = make('nav','','raq-services');
+        services.setAttribute('aria-label','Main services');
+        services.innerHTML = navTabs.map(t=>sectionBtn(t)).join('');
+        services.querySelector('.active')?.setAttribute('aria-current','page');
+        back.replaceWith(services);
+      }
+      if (!drawer.contains(document.activeElement)) {
+        drawer.scrollTop = 0;
+        (drawer.querySelector('.raq-services .active') || drawer.querySelector('.mback, .raq-services button'))?.focus({preventScroll:true});
+      }
+    }
+    new MutationObserver(syncDrawer).observe(drawer,{childList:true,attributes:true,attributeFilter:['class']});
+    mobile.addEventListener('change',()=>{if (!mobile.matches && drawer.classList.contains('open')) closeMenu()});
+    syncDrawer();
+  }
   function refresh() {
     close();
     const header = root.querySelector('header');
     if (!header || header.dataset.raq) return syncServices();
     header.dataset.raq = '1';
+    if (drawer) {
+      const trigger = header.querySelector('.hamb');
+      trigger?.setAttribute('aria-controls',drawer.id);
+      trigger?.setAttribute('aria-expanded',String(drawer.classList.contains('open')));
+    }
     const allowed = categoryNav(S.section);
     let nav = header.querySelector('.navrow');
     const tabs = header.querySelector('.maintabs');

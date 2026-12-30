@@ -39,7 +39,7 @@ const candidate = original.slice(0,css)+read(dir+'picker.css')+original.slice(cs
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
         const mobile = width<=700;
         assert.equal(await bar.isVisible(),mobile);
-        assert.equal(await top.isVisible(),width<=960 && (!mobile || name==='before'));
+        assert.equal(await top.isVisible(),width<=960 && (!mobile || (name==='before' && !original.includes('data-bottom-services'))));
         const state = await page.evaluate(()=>({
           width:document.documentElement.scrollWidth,
           footer:[...document.querySelectorAll('footer a')].map(a=>a.href),
@@ -59,6 +59,59 @@ const candidate = original.slice(0,css)+read(dir+'picker.css')+original.slice(cs
           await bar.locator('.active[data-value="'+section+'"]').waitFor();
           assert(!await top.isVisible());
         }
+        const hamburger = page.locator('.hamb');
+        const drawer = page.locator('#mobilemenu.open');
+        const services = drawer.locator('.raq-services button');
+        const openDrawer = async () => {
+          await hamburger.tap();
+          await services.first().waitFor();
+          assert(await page.locator('#app').evaluate(el=>el.inert));
+          assert.equal(await drawer.getAttribute('role'),'dialog');
+          assert.equal(await hamburger.getAttribute('aria-expanded'),'true');
+          assert.deepEqual(await services.evaluateAll(bs=>bs.map(b=>b.dataset.value)),
+            await bar.locator('button').evaluateAll(bs=>bs.map(b=>b.dataset.value)));
+          assert.deepEqual(await drawer.locator('[aria-current=page]').evaluateAll(bs=>bs.map(b=>b.dataset.value)),
+            await bar.locator('.active').evaluateAll(bs=>bs.map(b=>b.dataset.value)));
+        };
+        for (const width of [320,360,414,700,390]) {
+          await page.setViewportSize({width,height:844});
+          await openDrawer();
+          await drawer.evaluate(el=>Promise.allSettled(el.getAnimations({subtree:true}).map(a=>a.finished)));
+          assert(await services.evaluateAll(bs=>bs.every(b=>{
+            const rect=b.getBoundingClientRect();
+            return rect.left>=0 && rect.right<=innerWidth && rect.height>=44;
+          })));
+          await drawer.locator('[data-action="close-menu"]').tap();
+          await drawer.waitFor({state:'detached'});
+        }
+        await hamburger.press('Enter');
+        await drawer.locator('[aria-current=page]:focus').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('.hamb:focus').waitFor();
+        await page.getByText('Book a Repair',{exact:true}).filter({visible:true}).first().tap();
+        await page.waitForURL('**/#/repair/devices');
+        for (const section of ['buy','sell','accessories','repair','repair']) {
+          await openDrawer();
+          if (section==='buy') await page.screenshot({path:'sidebar.png',animations:'disabled'});
+          const button = drawer.locator('.raq-services [data-value="'+section+'"]');
+          if (section==='sell') await button.press('Space');
+          else await button.tap();
+          await page.waitForURL('**/#/'+(section==='repair'?'':section));
+          await drawer.waitFor({state:'detached'});
+          await bar.locator('.active[data-value="'+section+'"]').waitFor();
+          assert.equal(await hamburger.getAttribute('aria-expanded'),'false');
+          assert(!await top.isVisible());
+        }
+        await openDrawer();
+        await drawer.locator('[data-value="Mobile Phones"]').tap();
+        await page.locator('.raq-panel').waitFor();
+        await page.keyboard.press('Escape');
+        await openDrawer();
+        await page.setViewportSize({width:1440,height:844});
+        await drawer.waitFor({state:'detached'});
+        await page.locator('.headrow .maintabs').waitFor();
+        assert(!await page.locator('#app').evaluate(el=>el.inert));
+        await page.setViewportSize({width:390,height:844});
         // Exercise the renderer with every nonempty subset, including Parts.
         for (let mask=1;mask<32;mask++) {
           const expected = await page.evaluate(mask=>{
@@ -71,6 +124,10 @@ const candidate = original.slice(0,css)+read(dir+'picker.css')+original.slice(cs
           },mask);
           assert.deepEqual(await bar.locator('button').evaluateAll(bs=>bs.map(b=>b.dataset.value)),expected);
           assert(!await top.isVisible(),String(mask));
+          await openDrawer();
+          assert.deepEqual(await services.evaluateAll(bs=>bs.map(b=>b.dataset.value)),expected);
+          await page.keyboard.press('Escape');
+          await drawer.waitFor({state:'detached'});
         }
         for (const fault of ['hidden','transparent','wrong-active','disabled','incomplete','missing']) {
           await page.evaluate(fault=>{
@@ -90,4 +147,4 @@ const candidate = original.slice(0,css)+read(dir+'picker.css')+original.slice(cs
       await page.close();
     }
   } finally { await browser.close() }
-})().catch(e=>{console.error(e.message.slice(0,350));process.exitCode=1});
+})().catch(e=>{console.error(e.stack.slice(0,550));process.exitCode=1});
