@@ -61,7 +61,7 @@ function raNormalPaymentReady(){
  const f=raNormalPaymentContract();if(!f)return true;
  return f.deferred&&S.repairPaymentChoice===f.deferredChoice||f.online&&S.repairPaymentChoice==='online'&&raCollectionTotalPence()>=30&&(SHOP.repairWays?.inlineRepair===true||f.methods.includes(S.repairPaymentMethod));
 }
-function raNormalClearPayment(){S.repairPaymentChoice='';S.repairPaymentMethod='';S.terms=false}
+function raNormalClearPayment(){S.hostedKlarna='';S.repairPaymentChoice='';S.repairPaymentMethod='';S.terms=false}
 
 function raCollectionClearPayment(){S.collectionPaymentChoice='';raNormalClearPayment()}
 function raCollectionResetVisit(){S.collectionAppointmentKey='';resetVisit();raCollectionClearPayment()}

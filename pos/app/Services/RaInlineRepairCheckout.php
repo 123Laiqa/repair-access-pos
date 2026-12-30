@@ -12,11 +12,12 @@ use Illuminate\Support\Facades\DB;
 final class RaInlineRepairCheckout
 {
     public const STYLE = 'elements-endive';
+    private const KLARNA = 'hosted-klarna';
     private const FALLBACK = 'elements-rejected-hosted';
 
     public static function pinned(array $p): bool
     {
-        return in_array($p['checkout_style']??null,[self::STYLE,self::FALLBACK],true);
+        return in_array($p['checkout_style']??null,[self::STYLE,self::FALLBACK,self::KLARNA],true);
     }
 
     public const API = '2026-12-16.endive';
@@ -34,6 +35,21 @@ final class RaInlineRepairCheckout
             return $this->merchant($shop)!==null && $this->stripe->creationAvailable($shop)
                 && in_array('card',$this->methods->eligible($shop,$workflow),true);
         } catch (\Throwable) { return false; }
+    }
+
+    public function canOfferKlarna(int $shop,string $workflow): bool
+    {
+        return config('ra_stripe.mode')==='live' && $shop===3 && in_array($workflow,['repair','buy'],true)
+            && $this->canOffer($shop,$workflow) && in_array('klarna',$this->methods->eligible($shop,$workflow),true);
+    }
+
+    public static function matchesTender(object $session,array $p): bool
+    {
+        if (empty($p['hosted_klarna'])) return ($p['checkout_style']??null)!==self::KLARNA;
+        return ($p['checkout_style']??null)===self::KLARNA && !empty($p['stripe_account'])
+            && in_array($session->ui_mode??null,['hosted','hosted_page'],true)
+            && ($session->payment_method_types??null)===['klarna']
+            && ($session->metadata->ra_tender??null)==='klarna';
     }
 
     /** Publishable key must be from this merchant's own enabled row for this mode. Persist only account fingerprint. */
@@ -73,6 +89,7 @@ final class RaInlineRepairCheckout
         $meta=['ra_shop_id'=>(string)$row->ra_shop_id,'ra_storefront_request_id'=>(string)$row->id,'ra_reference'=>$ref,
             'ra_'.$key=>'1','choice'=>$p['choice']];
         if (isset($p['stripe_account'])) $meta['ra_account']=$p['stripe_account'];
+        if (!empty($p['hosted_klarna'])) $meta['ra_tender']='klarna';
         $back='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($ref).'&session_id={CHECKOUT_SESSION_ID}';
         return ['mode'=>'payment','ui_mode'=>'elements','allowed_payment_method_types'=>$p['payment_types'],
             'adaptive_pricing'=>['enabled'=>false],'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>'gbp','unit_amount'=>(int)$p['amount_pence'],
@@ -97,7 +114,7 @@ final class RaInlineRepairCheckout
     {
         $mode=$p['mode']??'test';
         $meta=$s->metadata??null;
-        return in_array($mode,['test','live'],true)
+        return self::matchesTender($s,$p) && in_array($mode,['test','live'],true)
             && is_string($s->id??null) && preg_match('/^cs_'.$mode.'_[A-Za-z0-9]+$/D',$s->id)
             && (!isset($p['session_id']) || $s->id===$p['session_id'])
             && ($s->status??null)==='open' && ($s->payment_status??null)==='unpaid'
@@ -137,7 +154,7 @@ final class RaInlineRepairCheckout
                 || ($op['create_count']??0)!==1 || $op['guest_fingerprint']!==$p['guest_fingerprint']
                 || $op['merchant_fingerprint']!==$p['merchant_fingerprint']) return null;
             $op['checkout_style']=self::FALLBACK;
-            $op['payment_config']=app(RaWebsiteWallets::class)->configFor((int)$row->ra_shop_id);
+            if (empty($op['card_only'])) $op['payment_config']=app(RaWebsiteWallets::class)->configFor((int)$row->ra_shop_id);
             $d[$key]=$op;
             StorefrontRequests::table()->where('id',$r->id)->update(['details'=>json_encode($d,JSON_THROW_ON_ERROR)]);
             return $op;
@@ -148,10 +165,18 @@ final class RaInlineRepairCheckout
     {
         $params=self::parameters($row,$p,$row->reference);
         $id='ra-'.$key.'-'.$p['mode'].'-'.$row->ra_shop_id.'-'.$row->id;
-        if ($p['checkout_style']===self::FALLBACK) {
+        if (in_array($p['checkout_style'],[self::FALLBACK,self::KLARNA],true)) {
             $params['success_url']=$params['return_url'];
             $params['cancel_url']='https://'.$p['host'].'/shop-paid.php?ref='.rawurlencode($row->reference).'&cancelled=1';
-            unset($params['ui_mode'],$params['return_url'],$params['allowed_payment_method_types'],$params['adaptive_pricing']);
+            unset($params['ui_mode'],$params['return_url']);
+            if ($p['checkout_style']===self::KLARNA) {
+                // Endive requires allowed_payment_method_types on create. Keep adaptive pricing off for GBP.
+                return $client->checkout->sessions->create($params,['stripe_version'=>self::API,'idempotency_key'=>$id.'-hosted-klarna']);
+            }
+            if (!empty($p['card_only'])) {
+                return $client->checkout->sessions->create($params,['stripe_version'=>self::API,'idempotency_key'=>$id.'-hosted-after-rejection']);
+            }
+            unset($params['allowed_payment_method_types'],$params['adaptive_pricing']);
             if (!empty($p['payment_config'])) $params['payment_method_configuration']=$p['payment_config'];
             return $client->checkout->sessions->create($params,['idempotency_key'=>$id.'-hosted-after-rejection']);
         }
@@ -192,6 +217,11 @@ final class RaInlineRepairCheckout
             $eligible=$this->methods->eligible($shop,$workflow);
             $types=array_values(array_intersect(['card','klarna'],$eligible));
             if (!in_array('card',$types,true)) return $blocked;
+            $klarna=!empty($p['hosted_klarna']);
+            if ($klarna && ($mode!=='live' || !in_array('klarna',$eligible,true)
+                || $p['amount_pence']<100 || $p['amount_pence']>800000)) return $blocked;
+            if ($mode==='live') $types=$klarna?['klarna']:['card'];
+            if ($klarna) $eligible=['klarna']; // Dedicated hosted session, no wallet domain lookup.
             $wallets=['applePay'=>false,'googlePay'=>false];
             // A failed domain lookup never prevents a verified card payment or advertises an unregistered wallet.
             if (!$pinned && array_intersect(['apple_pay','google_pay'],$eligible)) {
@@ -205,7 +235,8 @@ final class RaInlineRepairCheckout
                 if (!$r || $r->status!=='awaiting_payment') return null;
                 $d=json_decode($r->details,true,512,JSON_THROW_ON_ERROR); $p=$d[$key];
                 if (!isset($p['expires_at'])) {
-                    $p['checkout_style']=self::STYLE;
+                    $p['checkout_style']=!empty($p['hosted_klarna'])?self::KLARNA:self::STYLE;
+                    if ($account && $types===['card']) $p['card_only']=true;
                     if ($account) $p['stripe_account']=$account;
                     $p['create_count']=0;
                     $p['expires_at']=now()->addMinutes(45)->timestamp;
@@ -214,7 +245,7 @@ final class RaInlineRepairCheckout
                     $p['merchant_fingerprint']=$merchant['fingerprint'];
                     $p['guest_fingerprint']=$sessionHash;
                 }
-                if (($p['checkout_style']??null)===self::STYLE && empty($p['session_id']) && isset($p['create_count'])
+                if (in_array($p['checkout_style']??null,[self::STYLE,self::KLARNA],true) && empty($p['session_id']) && isset($p['create_count'])
                     && $p['guest_fingerprint']===$sessionHash && $p['merchant_fingerprint']===$merchant['fingerprint']) {
                     $p['create_count']++;
                     $d[$key]=$p;
@@ -240,16 +271,17 @@ final class RaInlineRepairCheckout
                 try {
                     $s=$this->create($client,$row,$p,$key);
                 } catch (\Stripe\Exception\InvalidRequestException $e) {
+                    if ($klarna) throw $e;
                     $p=$this->fallback($row,$key,$p,$e);
                     if (!$p) throw $e;
                     $s=$this->create($client,$row,$p,$key);
                 }
             }
             $style=$p['checkout_style'];
-            if ($style===self::FALLBACK) {
+            if (in_array($style,[self::FALLBACK,self::KLARNA],true)) {
                 if (!self::verifiedOpen($s,$row,$p) || !is_string($s->url??null)
                     || !str_starts_with($s->url,'https://checkout.stripe.com/')) return $blocked;
-                $result=['kind'=>'fallback','url'=>$s->url];
+                $result=['kind'=>($klarna?'klarna':'fallback'),'url'=>$s->url];
             } else {
                 $envelope=self::browserEnvelope($s,$row,$p,$merchant['pk']);
                 if (!$envelope) return $blocked;

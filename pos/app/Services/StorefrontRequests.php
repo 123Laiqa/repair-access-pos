@@ -99,6 +99,7 @@ final class StorefrontRequests
             'model'=>'required_unless:type,buy|string|max:32','service'=>'required_if:type,repair|string|max:160',
             'addons'=>'sometimes|prohibited_unless:type,repair|array|max:2',
             'addons.*'=>['required','string','distinct',Rule::in(array_keys(RepairBookingOffers::NAMES))],
+            'hosted_klarna'=>'sometimes|required|boolean',
             'retail_payment'=>$retailPilot?['sometimes','required',Rule::in(['online','pay_at_store'])]:'prohibited',
             'repair_payment' => $normalRepair ? ['sometimes','required',Rule::in(['online','pay_at_store','pay_later'])] : 'prohibited',
             'repair_payment_method' => ($normalRepair || $collectionPayment) ? ['sometimes','required',Rule::in(['card','klarna','apple_pay','google_pay'])] : 'prohibited',
@@ -144,6 +145,9 @@ final class StorefrontRequests
         $fingerprint=hash('sha256',json_encode($d,JSON_THROW_ON_ERROR));
         $normalOnline=$normalPaymentEnabled && ($d['repair_payment']??null)==='online';
         $paymentHold=$collectionPayment || $normalOnline || ($retailPilot && ($d['retail_payment']??'')==='online');
+        if (isset($d['hosted_klarna']) && ($d['hosted_klarna']!==true || !$paymentHold
+            || ($input['inline_elements']??false)!==true || isset($d['repair_payment_method'])
+            || !app(RaInlineRepairCheckout::class)->canOfferKlarna($shop,$d['type']))) self::reject('Klarna is unavailable for this selection.');
         $record=DB::transaction(function () use($d,$fingerprint,$shop,$branch,$delivery,$post,$settings,$repairMode,$collectTime,$collectionPayment,$versionedWindows,$normalPaymentEnabled,$normalOnline,$paymentHold,$retailPilot) {
             $reference=['buy'=>'ORD','repair'=>'REP','sell'=>'TRD'][$d['type']].'-'.strtoupper(bin2hex(random_bytes(6)));
             $new=self::table()->insertOrIgnore(['ra_shop_id'=>$shop,'ra_branch_id'=>$branch,
@@ -394,6 +398,13 @@ final class StorefrontRequests
                     $details['online_payment']=['pilot'=>true,'choice'=>'full','method'=>$d['method'],'amount_pence'=>$total,
                         'status'=>'awaiting_payment','mode'=>(string)config('ra_stripe.mode'),'host'=>StorefrontTenant::domain()];
                 }
+            }
+            if (!empty($d['hosted_klarna'])) {
+                $paymentKey=$collectionPayment?'collection_payment':($normalOnline?'repair_payment':'online_payment');
+                $due=$details[$paymentKey]['amount_pence'];
+                // Conservative UK Pay Later / Pay in 3 range. Stripe and Klarna determine final eligibility.
+                if ($due<100 || $due>800000) self::reject('Choose another payment method for this amount.');
+                $details[$paymentKey]['hosted_klarna']=true;
             }
             if ($total!=$d['total']) self::reject('The total has changed. Please review the current price.');
             self::table()->where('id',$r->id)->update(['details'=>json_encode($details,JSON_THROW_ON_ERROR),'total_pence'=>$total]+($paymentHold?['status'=>'awaiting_payment']:[]));

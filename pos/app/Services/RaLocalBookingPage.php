@@ -86,7 +86,7 @@ final class RaLocalBookingPage
                     "S.fulfilment==='Home delivery'?'Request delivery':'Confirm collection'",
                 ],[
                     "if(type==='buy'){if(!raRetailReady())return toast('Choose an available payment method.');d.retail_payment=S.retailPayment;}\n  const requiresHostedRepairPayment=d.retail_payment==='online'||",
-                    "if(requiresHostedRepairPayment&&raUsesElements(type)&&typeof window.Stripe!=='function')throw Error('Stripe could not load. Please refresh and try again.');\n  const r=await submitShopRequest({...d,key,...(requiresHostedRepairPayment&&raUsesElements(type)?{inline_elements:true}:{})});",
+                    "const klarna=requiresHostedRepairPayment&&S.hostedKlarna===type&&raKlarnaAvailable(type);\n  if(requiresHostedRepairPayment&&raUsesElements(type)&&!klarna&&typeof window.Stripe!=='function')throw Error('Stripe could not load. Please refresh and try again.');\n  const r=await submitShopRequest({...d,key,...(requiresHostedRepairPayment&&raUsesElements(type)?{inline_elements:true}:{}),...(klarna?{hosted_klarna:true}:{})});",
                     'if(requiresHostedRepairPayment){if(r.payElements){await raInlineElementsMount(r.payElements,type,r.total);return;}if(r.paid===true&&/^(?:REP|ORD)-',
                     "if(!raRetailReady()&&!raNormalPaymentContract()&&S.pay!=='store' && !(a==='submitrepair'",
                     "S.retailPayment==='pay_at_store'?'Confirm collection':'Continue to secure payment'",

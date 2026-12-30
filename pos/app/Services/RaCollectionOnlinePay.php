@@ -274,7 +274,7 @@ final class RaCollectionOnlinePay
         }
         catch (\Throwable) { return 'unknown'; }
         $meta=$s->metadata;
-        $matches=$s->id===$sessionId && $s->mode==='payment' && $s->livemode===($mode==='live') &&
+        $matches=RaInlineRepairCheckout::matchesTender($s,$op) && $s->id===$sessionId && $s->mode==='payment' && $s->livemode===($mode==='live') &&
             $s->currency==='gbp' && $s->amount_total===(int)$op['amount_pence'] &&
             $s->client_reference_id===($retail?'storefront-':($collection?'collection-':'repair-')).$row->id && ($meta->ra_shop_id??null)===(string)$shop &&
             ($meta->ra_storefront_request_id??null)===(string)$row->id && ($meta->ra_reference??null)===$ref &&

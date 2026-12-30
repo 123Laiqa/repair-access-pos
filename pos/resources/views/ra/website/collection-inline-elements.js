@@ -8,9 +8,20 @@ function raAmountTabs(total){
  const tab=(id,title,pence)=>'<button type="button" class="btn '+(S.collectionPaymentChoice===id?'':'outline')+'" aria-pressed="'+(S.collectionPaymentChoice===id)+'" data-action="ra-collection-payment" data-value="'+id+'" '+(pence<30?'disabled':'')+'>'+title+' · '+money(pence/100)+'</button>';
  const due=raCollectionDue(S.collectionPaymentChoice,total);
  return '<div class="card stack"><h2>Payment amount</h2><div role="group" aria-label="Payment amount" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+tab('deposit','10% deposit',deposit)+tab('full','Pay in full',total)+'</div>'+
- (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+'</div>';
+ (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+'</div>'+
+ (due&&raKlarnaAvailable('repair')?raOnlineChoice('online'):'');
 }
-function raOnlineChoice(selected){
+function raKlarnaAvailable(type){
+ if(SHOP.repairWays?.hostedKlarna?.[type]!==true||SHOP.repairWays.paymentMode!=='live')return false;
+ const due=type==='buy'?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
+ return Number.isSafeInteger(due)&&due>=100&&due<=800000;
+}
+function raOnlineChoice(selected,type='repair'){
+ if(raKlarnaAvailable(type)){
+  const klarna=S.hostedKlarna===type;
+  return raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',selected==='online'&&!klarna,'ra-online','online')+
+   raPaymentChoice('Klarna','Continue to Stripe Checkout. Subject to eligibility.','card',selected==='online'&&klarna,'ra-klarna',type,'',raPaymentBadge('klarna'));
+ }
  return raPaymentChoice('Pay online','Card or other available methods through Stripe','card',selected==='online','ra-online','online');
 }
 function raRetailReady(){
@@ -22,10 +33,21 @@ payForOrder=function(){
  const store=f?.payAtStore&&S.fulfilment==='Click & collect', online=f?.online&&Math.round(cartTotal()*100)>=30;
  return '<div class="card stack"><h2>Payment method</h2>'+
  (store?raPaymentChoice('Pay at Store','Pay when you collect your order.','store',S.retailPayment==='pay_at_store','ra-retail-store','pay_at_store'):'')+
- (online?raOnlineChoice(S.retailPayment):'')+(!store&&!online?'<p role="alert">No payment method available. Please contact the shop.</p>':'')+'</div>';
+ (online?raOnlineChoice(S.retailPayment,'buy'):'')+(!store&&!online?'<p role="alert">No payment method available. Please contact the shop.</p>':'')+'</div>';
 };
 const raPaymentAction=action;
 action=function(a,v,el){
+ if(a==='ra-klarna'){
+  if(!raKlarnaAvailable(v))return;
+  S.hostedKlarna=v;S.terms=false;
+  if(v==='buy')S.retailPayment='online';
+  else if(!raCollectionActive()){S.repairPaymentChoice='online';S.repairPaymentMethod=''}
+  return rerender();
+ }
+ if(['ra-online','ra-collection-payment','ra-retail-store','ra-repair-deferred-payment'].includes(a)){
+  S.hostedKlarna='';S.terms=false;
+  if(a==='ra-online'&&raCollectionActive())return rerender();
+ }
  if((a==='ra-retail-store'||a==='ra-online')&&S.view==='checkout'){
   S.retailPayment=a==='ra-online'?'online':'pay_at_store';S.terms=false;return rerender();
  }
