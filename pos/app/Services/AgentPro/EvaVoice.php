@@ -2,6 +2,7 @@
 
 namespace App\Services\AgentPro;
 
+use App\Services\RaBankTransfer;
 use App\Services\AgentChat\{RaAgentChat, RaAgentShares, RaAgentTrial};
 use App\Services\RaPlatformAccounts;
 use App\Services\RaSearchIndex;
@@ -32,10 +33,13 @@ final class EvaVoice
         return trim($shops) === 'all' || in_array($shop, array_map('intval', array_filter(explode(',', $shops))), true);
     }
 
-    /** Are we still testing? Then the daily limit below replaces the plan's minutes in every shop. */
-    public static function testing(): bool
+    /** Are we still testing? Then the daily limit below replaces the plan's minutes, except in a shop that paid for its plan. */
+    public static function testing(int $shop): bool
     {
-        return (bool) config('ra_agent_pro.voice_testing');
+        if (!config('ra_agent_pro.voice_testing')) return false;
+        if (!RaBankTransfer::paidPlan($shop) || !AgentProSettings::ready() || !$tier = AgentProSettings::tier($shop)) return true;
+        // A small plan's minutes for a day can be fewer than the test minutes: nobody gets less by paying.
+        return floor($tier['voice'] * (int) AgentProSettings::all()['voice_day_percent'] / 100) <= self::dayMinutes($shop, 'live');
     }
 
     /** Minutes a day, for each way of talking: every shop while we test, and later a shop whose plan does not say. */
@@ -76,7 +80,7 @@ final class EvaVoice
     public static function secondsLeft(int $shop, string $mode = 'live'): int
     {
         if (($trial = RaAgentTrial::seconds($shop)) !== null) return $trial;
-        $tier = self::testing() ? null : AgentProSettings::tier($shop);
+        $tier = self::testing($shop) ? null : AgentProSettings::tier($shop);
         if ($tier && ($mode === 'live' || $tier['ptt'] > 0)) return app(AgentPro::class)->allowance($shop, $tier)[$mode === 'live' ? 'voice_seconds_left' : 'ptt_seconds_left'];
         return max(0, self::dayMinutes($shop, $mode) * 60
             - (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->value(self::MODES[$mode]));
@@ -85,7 +89,7 @@ final class EvaVoice
     /** Used and allowed minutes for each way of talking, for the shop's page and Super Admin. */
     public static function limits(int $shop): array
     {
-        $tier = self::testing() ? null : AgentProSettings::tier($shop);
+        $tier = self::testing($shop) ? null : AgentProSettings::tier($shop);
         $day = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', now()->toDateString())->first();
         $out = [];
         if (($trial = RaAgentTrial::seconds($shop)) !== null) {
