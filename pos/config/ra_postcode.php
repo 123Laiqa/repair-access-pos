@@ -1,6 +1,16 @@
 <?php
 
+// One independently approved live account and public-key fingerprint per candidate.
+$reviewed = [];
+foreach (array_unique(array_column(\App\Services\RaQuickModels::VERIFIED, 0)) as $shop) {
+    if ($shop === 3) continue;
+    $value = env('RA_TESTWEB_ELEMENTS_'.$shop, '');
+    if ($value === '' || $value === 'off') continue;
+    $parts = is_string($value) ? explode(':', $value) : [];
+    $reviewed[$shop] = count($parts) === 3 ? ['account'=>$parts[0], 'pk_sha256'=>$parts[1], 'business_sha256'=>$parts[2]] : [];
+}
 return [
+    'reviewed_merchants' => $reviewed,
     // Explicit shop-id allowlist. Never enable every shop implicitly.
     'local_enabled' => (bool) env('RA_POSTCODE_LOCAL_ENABLED', false),
     'local_shops' => (string) env('RA_POSTCODE_LOCAL_SHOPS', ''),

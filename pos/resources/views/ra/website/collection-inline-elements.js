@@ -3,13 +3,38 @@
 function raUsesElements(type){
  return type==='buy'?SHOP.repairWays?.retailPayment?.online===true:SHOP.repairWays?.inlineRepair===true;
 }
+function raCardAvailable(type){
+ const ways=SHOP.repairWays;
+ if(!ways?.paymentOptions?.signedPolicy)return true;
+ const methods=type==='buy'?ways.retailPayment?.methods:raCollectionActive()?ways.collectReturn?.paymentMethods:ways.paymentOptions[S.method]?.methods;
+ return methods?.includes('card')===true;
+}
+function raTenderReady(type){
+ return S.hostedKlarna===type?raKlarnaAvailable(type):raCardAvailable(type);
+}
+// Show services with no usable online payment as enquiries before collecting contact details.
+if(typeof repairMethodList==='function'&&typeof methodPage==='function'){
+ const choices=repairMethodList,page=methodPage;
+ const blocked=id=>{
+  const ways=SHOP.repairWays,options=ways?.paymentOptions;
+  if(!options?.signedPolicy)return false;
+  if(id==='collect')return !ways.collectReturn?.onlinePaymentAvailable;
+  const p=options[id];return !!p&&!p.online&&!p.payAtStore&&!p.payLater;
+ };
+ repairMethodList=()=>choices().filter(m=>!blocked(m[0]));
+ methodPage=function(){
+  if(S.flow!=='repair')return page();
+  const unavailable=choices().filter(m=>blocked(m[0]));
+  return unavailable.map(m=>'<p role="status" class="notice">'+esc(m[1])+' is available for enquiry only. Contact the shop to arrange payment or choose another available service.</p>').join('')+page();
+ };
+}
 function raAmountTabs(total){
  const deposit=raCollectionDue('deposit',total);
  const tab=(id,title,pence)=>'<button type="button" class="btn '+(S.collectionPaymentChoice===id?'':'outline')+'" aria-pressed="'+(S.collectionPaymentChoice===id)+'" data-action="ra-collection-payment" data-value="'+id+'" '+(pence<30?'disabled':'')+'>'+title+' · '+money(pence/100)+'</button>';
  const due=raCollectionDue(S.collectionPaymentChoice,total);
  return '<div class="card stack"><h2>Payment amount</h2><div role="group" aria-label="Payment amount" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+tab('deposit','10% deposit',deposit)+tab('full','Pay in full',total)+'</div>'+
  (due?'<div class="listline"><b>Pay today</b><b>'+money(due/100)+'</b></div><div class="listline"><span>Remaining balance</span><b>'+money((total-due)/100)+'</b></div>':'<small>Choose how much to pay today.</small>')+'</div>'+
- (due&&raKlarnaAvailable('repair')?raOnlineChoice('online'):'');
+ (due&&(raKlarnaAvailable('repair')||!raCardAvailable('repair'))?raOnlineChoice('online'):'');
 }
 function raKlarnaAvailable(type){
  if(SHOP.repairWays?.hostedKlarna?.[type]!==true||SHOP.repairWays.paymentMode!=='live')return false;
@@ -19,14 +44,15 @@ function raKlarnaAvailable(type){
 function raOnlineChoice(selected,type='repair'){
  if(raKlarnaAvailable(type)){
   const klarna=S.hostedKlarna===type;
-  return raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',selected==='online'&&!klarna,'ra-online','online')+
+  return (raCardAvailable(type)?raPaymentChoice('Card or wallet','Pay securely here with Stripe. Wallets depend on your device.','card',selected==='online'&&!klarna,'ra-online','online'):'')+
    raPaymentChoice('Klarna','Continue to Stripe Checkout. Subject to eligibility.','card',selected==='online'&&klarna,'ra-klarna',type,'',raPaymentBadge('klarna'));
  }
+ if(!raCardAvailable(type))return '<p role="alert">Klarna is unavailable for this amount. Choose another amount or contact the shop.</p>';
  return raPaymentChoice('Pay online','Card or other available methods through Stripe','card',selected==='online','ra-online','online');
 }
 function raRetailReady(){
  const f=SHOP.repairWays?.retailPayment;
- return !!f&&(S.retailPayment==='online'&&f.online&&Math.round(cartTotal()*100)>=30||S.retailPayment==='pay_at_store'&&f.payAtStore&&S.fulfilment==='Click & collect');
+ return !!f&&(S.retailPayment==='online'&&f.online&&raTenderReady('buy')&&Math.round(cartTotal()*100)>=30||S.retailPayment==='pay_at_store'&&f.payAtStore&&S.fulfilment==='Click & collect');
 }
 payForOrder=function(){
  const f=SHOP.repairWays?.retailPayment;
@@ -37,6 +63,7 @@ payForOrder=function(){
 };
 const raPaymentAction=action;
 action=function(a,v,el){
+ if(a==='ra-online'&&!raCardAvailable(S.view==='checkout'?'buy':'repair'))return;
  if(a==='ra-klarna'){
   if(!raKlarnaAvailable(v))return;
   S.hostedKlarna=v;S.terms=false;
@@ -57,7 +84,7 @@ async function raInlineElementsMount(p,type,total){
  const retail=type==='buy',expected=retail?Math.round(cartTotal()*100):raCollectionActive()?raCollectionDue(S.collectionPaymentChoice):raCollectionTotalPence();
  const mode=SHOP.repairWays?.paymentMode;
  if(!p||!['test','live'].includes(mode)||p.mode!==mode||
-   (mode==='live'&&location.origin!=='https://testweb.phonelabs.co.uk')||
+   (mode==='live'&&(!/^testweb\.[a-z0-9.-]+$/.test(p.host)||location.origin!=='https://'+p.host))||
    !new RegExp('^pk_'+mode+'_[A-Za-z0-9_]+$').test(p.publishableKey)||!new RegExp('^cs_'+mode+'_[A-Za-z0-9]+$').test(p.sessionId)||
    typeof p.clientSecret!=='string'||!p.clientSecret.startsWith(p.sessionId+'_secret_')||!(retail?/^ORD-[A-F0-9]{12}$/:/^REP-[A-F0-9]{12}$/).test(p.ref)||
    !Number.isSafeInteger(p.duePence)||p.duePence!==expected||!raUsesElements(type)||Number(total)!==(retail?expected:raCollectionTotalPence()))
@@ -106,7 +133,7 @@ async function raInlineElementsMount(p,type,total){
   checkout.on('change',valid);
   paymentElement=checkout.createPaymentElement({
    layout:{type:'accordion',defaultCollapsed:true,radios:'always',spacedAccordionItems:true,visibleAccordionItemsCount:0},
-   paymentMethodOrder:['card','apple_pay','google_pay','klarna'],
+   paymentMethodOrder:mode==='live'&&p.host!=='testweb.phonelabs.co.uk'?['card','apple_pay','google_pay']:['card','apple_pay','google_pay','klarna'],
    wallets:{applePay:p.wallets?.applePay===true?'auto':'never',googlePay:p.wallets?.googlePay===true?'auto':'never',link:'never'}
   });
   paymentElement.on('loaderror',()=>{button.disabled=true;retry.hidden=false;status.textContent='Payment form unavailable. Retry the same payment.'});

@@ -78,6 +78,9 @@ final class RaLocalPostcodeLookup
         // must pass the signed scope; malformed, reordered or unapproved lists are off.
         if ($raw==='3') return $shopId===3;
         $profile=self::testwebProfile($raw);
+        // Additional explicitly enrolled signed previews may use the same validated dataset
+        // once the complete original batch is enabled. This never enrolls their main sites.
+        if ($raw===self::TESTWEB_BATCH && in_array($shopId,[44,45],true)) return RaQuickModels::eligible($shopId);
         return $profile!==null && in_array($shopId,$profile,true) && self::approvedTestweb($shopId);
     }
 

@@ -493,9 +493,10 @@ if (config('ra_spt.part_views')) \Illuminate\Support\Facades\Schedule::command('
 // Reconcile only already-created collection payment holds for the configured pilot.
 Artisan::command('ra:collection-payment-reconcile', function () {
     $summary=app(\App\Services\RaCollectionOnlinePay::class)->reconcileExpired();
+    $summary['receipts']=\App\Services\RaPaidReceiptRecovery::sweep();
     $this->line(json_encode($summary));
 })->purpose('Reconcile expired collection checkout holds without initiating payment');
-if (config('ra_postcode.collection_payment_shop')) \Illuminate\Support\Facades\Schedule::command('ra:collection-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(10);
+\Illuminate\Support\Facades\Schedule::command('ra:collection-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(10);
 
 // Read existing session IDs only. The recovery switch is independent of new exchange intake.
 Artisan::command('ra:exchange-payment-reconcile', function () {
