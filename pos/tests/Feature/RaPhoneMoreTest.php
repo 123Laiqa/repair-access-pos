@@ -289,6 +289,11 @@ class RaPhoneMoreTest extends TestCase
         $this->get('/pos/phones')->assertOk()->assertSee('target="_blank" rel="noopener"', false);
         $this->get('/pos/phones/list')->assertOk()->assertDontSee('<details >', false);
         $this->post('/pos/accounts/new', ['name' => 'Quay Phones', 'kind' => 'customer'])->assertRedirect('/pos/accounts/new?kind=customer');
+        $pay = ['direction' => 'in', 'amount' => '5', 'method' => 'bank', 'paid_on' => now()->toDateString(), 'branch_id' => $this->branch->id];
+        $this->post("/pos/accounts/$c->id/money", $pay + ['again' => 1, 'request_key' => (string) Str::uuid()])->assertRedirect('/pos/accounts/pay?way=in');
+        $this->post("/pos/accounts/$c->id/money", $pay + ['request_key' => (string) Str::uuid()])->assertRedirect("/pos/accounts/$c->id");
+        $this->post('/pos/phones/move', ['imeis' => $this->imei(3), 'to' => 'qc'])->assertSessionHasNoErrors();
+        $this->get('/pos/phones/moves')->assertOk()->assertSee('rel="noopener"', false);
         $url = $this->postJson('/pos/phones/sale', ['token' => (string) Str::uuid(), 'branch_id' => $this->branch->id, 'sale_type' => 'Wholesale', 'customer_id' => $c->ra_customer_id, 'pay' => 'account', 'expect' => $this->price(2), 'lines' => [['s' => $this->imei(2), 'p' => number_format($this->price(2) / 100, 2, '.', '')]]])->assertOk()->json('url');
         $this->assertStringEndsWith('/pos/phones/sale', $url);
         $this->get('/pos/phones/sale')->assertOk()->assertSee('is saved. It is on the Sales list.');

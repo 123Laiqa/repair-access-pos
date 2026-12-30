@@ -2487,3 +2487,20 @@ Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the 
 - **Five set jobs.** `RA_SHOP_JOBS_SHOPS=all`: the page is there for owners and managers of all 36 approved shops. No job is on except at shop 24, whose messages still go only to its own address. Undo: `RA_SHOP_JOBS_SHOPS=24`.
 - **CRM customer list, second pass (30 Dec).** `crmcompanycheck` then `crmcompany` with the owner's private list (not in the repo), CRM database tables backed up first. 41 rows, 8 records changed, 1 POS link added, none overwritten; a second check finds nothing more to fill. Company number and registered director are lines in the notes: the CRM has no field for them. Undo: the affected rows from `backups/crm-company-*.sql.gz`.
 - **Authenticator skips (branch claude/keen-mayer-59upyn, 1613449).** Read through and full suite re-run: 3,661 tests, no failures, 1 skipped. Not released; waits for the owner's yes. The migration name still has to go in `expected-pending-migrations.txt` at release.
+
+## 30 Dec 2026: phone trader screens, third batch after a live comparison (on the branch, NOT released)
+
+- Built: own places, makes, models and grades; stock against orders with a lowest number per model and a dashboard warning; a trade price per kind of phone; other items by supplier;
+  a count of moves by day and model; deleting an account (only at zero; it comes back by itself if money lands on it); supplier refunds in cash, card or bank with something taken off or added;
+  type, date, currency, discount, VAT and delivery note on the paper for a supplier; a seller discount and split payment on trade-in; user activity; What is new; charts; a report as a WhatsApp message;
+  three roles the owner can rename and tick, and six finer ticks; two more stock checks.
+- Settings, all per shop in Phone settings and all starting as before: price on a bulk sale, after saving, opening an IMEI, stock list groups, low models on the dashboard, repair without a price, chart over time, chart of shares.
+  Charts and the dashboard warning start switched on. New ticks start allowed, so nobody loses a page.
+- Reach: only shops in `RA_PHONE_TRADE_SHOPS` and test copies. No new `.env` switch.
+- Migration `2026_12_31_160000` is additive: `ra_unit_details.spot`, two columns on `ra_phone_returns`, tables `ra_phone_kinds`, `ra_phone_order_papers`, `ra_phone_names`. Every older page works before it has run (tested); the new pages say not found until then.
+- A payment on account settles repairs oldest first: already so, now with a test.
+- Tests: `RaPhoneMoreTest` (15) and one in `RaPhoneRepairsTest`. Browser at 1440 and 390 px with made-up records. Full suite in four parts: 3,683 tests, 1 skipped.
+  `RaSellerIdsTest` failed once from parts sharing one picture folder; alone it passes. The run also found that Clear test data did not list the new tables: added, and that part run again.
+  Email, WhatsApp, printers and MariaDB were not tried.
+- Left out: accessories below zero (one stock count is shared with the till and the website), signing in with a username (sign-in is shared by every shop), videos on What is new (none supplied), the internet address in user activity (personal data, not kept).
+- Rollback: revert the merge. The columns and tables can stay; `down()` takes them away. Phones in an own place keep the ordinary place Stock or On hold.

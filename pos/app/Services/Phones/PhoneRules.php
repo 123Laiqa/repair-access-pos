@@ -28,7 +28,7 @@ final class PhoneRules
         'parts' => ['Handing over a repaired device', ['no' => 'Parts are up to you', 'yes' => 'Only when its parts are recorded']],
         'receipt_customer' => ['Customer name on receipts', ['yes' => 'Shown', 'no' => 'Left out']],
         'sale_price' => ['Price shown on a bulk sale', ['own' => 'The phone\'s sale price', 'trade' => 'The trade price, when it has one']],
-        'after' => ['After saving a bulk sale or account', ['show' => 'Show what was saved', 'clear' => 'Empty page for the next one']],
+        'after' => ['After saving a sale, account or payment', ['show' => 'Show what was saved', 'clear' => 'Empty page for the next one']],
         'detail' => ['Opening an IMEI from a list', ['same' => 'On the same page', 'new' => 'On a new page']],
         'tree' => ['Groups on the stock list', ['first' => 'First ones open', 'closed' => 'All closed', 'all' => 'All open']],
         'low_alert' => ['Low models on the dashboard', ['yes' => 'Shown', 'no' => 'Left out']],
