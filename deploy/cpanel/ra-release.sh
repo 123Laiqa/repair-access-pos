@@ -1004,6 +1004,11 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+crmshopslook)
+  # Read-only: shop ids and names, to link CRM clients to the right POS.
+  "$PHP" "$ROOT/crm/logins/shops-look.php" "$L" 2>&1 | tail -70
+  ;;
+
 crmpeoplelook)
   # Read-only: CRM people, roles, clients and POS links. Emails are masked.
   "$PHP" "$ROOT/crm/logins/look.php" "$H/soft-access-crm" "$CTL/crm-logins.json" 2>&1 | tail -90
