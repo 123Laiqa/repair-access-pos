@@ -752,6 +752,11 @@ phoneaicheck)
   WORD=AI timeout 500 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 3 2>&1 | tail -90
   ;;
 
+playformlook)
+  # Read-only: counts behind the Google Play form questions. No names, amounts or keys.
+  "$PHP" "$ROOT/deploy/cpanel/play-form-look.php" "$L" 2>&1 | tail -40
+  ;;
+
 phoneswitches)
   # Read-only: the phone app's switches, which pages have an AI company set up, and how many CRM logins have two-step. No keys or names.
   "$PHP" "$ROOT/deploy/cpanel/phone-hardware-look.php" "$L" 2>&1 | tail -40

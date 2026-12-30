@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Device from 'expo-device';
@@ -87,9 +87,17 @@ function SignIn({ server, onDone }) {
           {step === 'code' ? <Button title="Back" kind="light" style={{ marginTop: 10 }} onPress={() => { setStep('password'); setErr(null); }} /> : null}
         </View>
         {step === 'password' && !other ? <Button title="Use a different POS address" kind="light" onPress={() => setOther(true)} /> : null}
+        <PrivacyLink />
       </ScrollView>
     </KeyboardAvoidingView>
   );
+}
+
+// Google Play wants the privacy policy inside the app too. It opens in the phone's browser: the site around it also sells the POS, which the app must not.
+function PrivacyLink() {
+  return <Pressable accessibilityRole="link" onPress={() => Linking.openURL((api.defaultServer || api.getServer()) + '/privacy').catch(() => {})} style={{ minHeight: 48, marginTop: 8, alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ color: c.dark, fontWeight: '700', textDecorationLine: 'underline' }}>Privacy policy</Text>
+  </Pressable>;
 }
 
 function ChooseBranch({ ctx, onDone, onSignOut }) {
@@ -304,6 +312,7 @@ function Account({ ctx, setCtx, onSignOut }) {
         </View>)}
       </View>
       <Button title="Sign out of this phone" kind="danger" onPress={async () => { await api.logout().catch(() => {}); onSignOut(); }} />
+      <PrivacyLink />
       <Muted style={{ textAlign: 'center', marginTop: 14 }}>Version {require('./package.json').version}</Muted>
     </ScrollView>
   );
