@@ -31,8 +31,8 @@ class RaMobileStaffApiController extends Controller
     {
         abort_unless($this->mobile->enabled(), 404);
         $d = $r->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:200',
-            'device_name' => 'required|string|max:80', 'platform' => 'required|in:ios,android', 'build' => 'nullable|string|max:40']);
-        [$status, $body] = $this->mobile->start($d['email'], $d['password'], $d['device_name'], RaMobileStaff::platform($d['platform'], $d['build'] ?? null));
+            'device_name' => 'required|string|max:80', 'platform' => 'required|in:ios,android']);
+        [$status, $body] = $this->mobile->start($d['email'], $d['password'], $d['device_name'], $d['platform']);
         return $this->json($body, $status);
     }
 

@@ -39,10 +39,6 @@ on:
         description: iPhone build (simulator only until Apple signing secrets exist)
         type: boolean
         default: false
-      iphone_test:
-        description: Mark the staff iPhone build as the private test app (Eva can be switched on for it alone)
-        type: boolean
-        default: false
       mac:
         description: Mac desktop till (unsigned test zip)
         type: boolean
@@ -379,9 +375,6 @@ jobs:
         run: |
           N=$GITHUB_RUN_NUMBER; [ "${{ inputs.app }}" = spt-trade ] && N=$((N + 1000))
           jq --arg n "$N" '.expo.ios.buildNumber = $n' app.json > app.tmp && mv app.tmp app.json
-      - name: Mark this as the private iPhone test app (staff app only; the Android jobs never do this)
-        if: ${{ inputs.app == 'staff' && inputs.iphone_test }}
-        run: jq '.expo.extra.build = "iphone-test"' app.json > app.tmp && mv app.tmp app.json
       - name: Generate the iPhone project
         run: CI=1 npx expo prebuild --platform ios --no-install && cd ios && pod install
       - name: Find the workspace
