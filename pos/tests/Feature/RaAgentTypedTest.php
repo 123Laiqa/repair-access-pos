@@ -184,6 +184,8 @@ class RaAgentTypedTest extends TestCase
     public function test_stock_of_a_product_is_set_or_added_with_a_tap(): void
     {
         foreach ([['USB-C cable 1m', $this->shop->id, 40], ['USB-C cable 2m', $this->shop->id, 4], ['Tempered glass iPhone 14', $this->shop->id, 30], ['Lightning cable', $this->other->ra_shop_id, 8]] as [$n, $s, $q]) { $id = DB::table('ra_products')->insertGetId(['ra_shop_id' => $s, 'sku' => md5($n), 'name' => $n, 'category' => 'Accessories', 'price_pence' => 799, 'cost_pence' => 0, 'vat_bps' => 2000, 'serialized' => 0, 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()]); if ($s === $this->shop->id) DB::table('ra_stocks')->insert(['ra_shop_id' => $s, 'ra_branch_id' => $this->a->id, 'ra_product_id' => $id, 'quantity' => $q, 'created_at' => now(), 'updated_at' => now()]); }
+        $this->say($this->till, 'sell a usb c cabel', null, [], [['check_products', ['names' => ['USB C cable', 'lightning cable']]]], 'Which one?');
+        $this->assertStringContainsString('USB-C cable 1m', $this->told()); $this->assertStringContainsString('£7.99', $this->told()); $this->assertStringContainsString('Not in the shop', $this->told()); $this->assertStringNotContainsString('40', $this->told()); // no count
         $job = fn ($p, $n, $more) => [['stock_job', ['items' => [['product' => $p, 'count' => $n, 'more' => $more]]]]];
         $r = $this->say($this->manager, 'add 20 usb c cables', null, [], $job('USB-C cables', 20, true), 'Which one?');
         $this->assertStringContainsString('USB-C cable 1m, USB-C cable 2m', $this->told());
@@ -193,6 +195,8 @@ class RaAgentTypedTest extends TestCase
         $card = collect($r->json('messages'))->last()['data'];
         $this->assertSame([[60, 40], [25, 30]], array_map(fn ($x) => [$x['stock'], $x['had']], $card['rows']));
         $r = $this->say($this->manager, 'yes', $r->json('chat'), [], [['price_job', ['agreed' => 'yes']]], 'All added.');
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
+        $r = $this->say($this->manager, 'ok', $r->json('chat'), [], "That's saved. Anything else?"); // without even trying
         $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
         $this->assertContains("USB-C cable 1m 40 @{$this->a->id}", $this->stock());
         $this->postJson("/pos/agent/jobs/{$card['id']}", ['answer' => 'yes', 'chat' => $r->json('chat')])->assertOk();
@@ -220,6 +224,15 @@ class RaAgentTypedTest extends TestCase
         $this->assertStringContainsString('price_job SAVED: iPhone 14 Screen £110', $this->told());
         $this->assertStringContainsString('Open beside the chat: Book Repair', $this->told());
         $this->get("/pos/repairs/fast/new?add=$id")->assertOk();
+    }
+
+    public function test_two_repairs_in_one_message_go_on_one_booking(): void
+    {
+        $this->model('Apple', 'iPhone 13', ['Screen replacement' => '90.00', 'Battery replacement' => '45.00', 'Back glass' => '65.00']);
+        $r = $this->say($this->owner, 'book ip13 screen and battery', null, [], [['check_models', ['models' => [['model' => 'iPhone 13', 'brand' => 'Apple']], 'repair' => 'screen, battery']]], [['book_repair', ['model' => 'iPhone 13', 'repair' => 'screen and battery']]]);
+        $this->assertStringContainsString('£90', $this->told()); $this->assertStringContainsString('£45', $this->told()); $this->assertStringNotContainsString('£65', $this->told());
+        $ids = DB::table('ra_repair_services')->where('ra_shop_id', $this->shop->id)->pluck('id', 'repair_name');
+        $this->assertSame('/pos/repairs/fast/new?add='.$ids['Screen replacement'].','.$ids['Battery replacement'], urldecode($r->json('do.calls.0.a.url')));
     }
 
     public function test_it_never_says_a_price_nobody_gave_it(): void
@@ -300,6 +313,17 @@ class RaAgentTypedTest extends TestCase
         $r = $this->say($this->owner, 'yes', $r->json('chat'), [], [['press', ['button' => 'Add to stock', 'agreed' => 'yes']]]);
         $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['waiting' => 'Nothing is saved yet.']]], 'That has been added to stock.');
         $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
+        // A yes to the booking also answers "Book without it?", and nothing else.
+        $r = $this->say($this->owner, 'shall we', $r->json('chat'), [], 'Shall I book it in?');
+        $r = $this->say($this->owner, 'yes', $r->json('chat'), [], [['press', ['button' => 'Confirm booking', 'agreed' => 'yes']]]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['pressed' => true, 'buttons' => ['Add IMEI', 'Book without it']]]], [['press', ['button' => 'Book without it']], ['press', ['button' => 'Send text']]]);
+        $this->assertStringContainsString('gave no IMEI', $this->told());
+        $this->assertSame(['yes', null], [$r->json('do.calls.0.a.agreed'), $r->json('do.calls.1.a.agreed')]);
+        $r = $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['waiting' => 'Nothing is saved yet.'], ['error' => 'No.']]], 'I have booked it in. Anything else?');
+        $this->assertSame('Nothing is saved yet. Tap Yes on the card to go ahead.', collect($r->json('messages'))->last()['text']);
+        $r = $this->say($this->owner, 'sell a cable', $r->json('chat'), [], [['open_page', ['page' => 'Checkout', 'search' => 'cable']]]);
+        $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['page' => 'Checkout']]], 'One moment.');
+        $this->assertStringContainsString('search_not_done', $this->told());
         // A press that only moved the page on is never reported as done.
         $r = $this->say($this->owner, 'book it in', $r->json('chat'), [], [['press', ['button' => 'Next']]]);
         $this->step($this->owner, ['turn' => $r->json('do.turn'), 'results' => [['pressed' => true]]], 'One more step.');

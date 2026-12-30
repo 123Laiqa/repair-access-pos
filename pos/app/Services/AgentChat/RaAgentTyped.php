@@ -60,7 +60,7 @@ final class RaAgentTyped
             else $contents[] = ['role' => $role, 'parts' => [['text' => $text]]];
         }
         return self::run($u, $t, ['id' => (string) Str::uuid(), 'user' => (int) $u->id, 'shop' => (int) $u->ra_shop_id, 'thread' => (int) $t->id, 'said' => $body, 'asked' => $asked || !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null,
-            'contents' => $contents, 'map' => $mask->map, 'steps' => 0, 'again' => 0, 'card' => null, 'extra' => null, 'taps' => 0, 'pending' => null]);
+            'contents' => $contents, 'map' => $mask->map, 'steps' => 0, 'again' => 0, 'wait' => !empty($screen['waiting']) || RaAgentJobs::waiting($u, (int) $t->id) !== null, 'card' => null, 'extra' => null, 'taps' => 0, 'pending' => null]);
     }
 
     /** What is beside the chat now. Only the page's own name, never what is on it. */
@@ -69,6 +69,7 @@ final class RaAgentTyped
         $path = (string) parse_url((string) ($screen['page'] ?? ''), PHP_URL_PATH);
         $name = $path === '' ? null : (collect(EvaVoice::pages($u))->search(fn ($p) => parse_url($p['url'], PHP_URL_PATH) === $path) ?: 'a POS page');
         $say = array_filter([$name ? "Open beside the chat: $name. Use look before you work on it." : null, !empty($screen['waiting']) ? 'A card with Yes and No from the open page is waiting on the screen: if they agree, call go_ahead.' : null,
+            $path === route('ra.fast_repair', [], false) && preg_grep('/^book_repair /', self::did(['thread' => (int) $t->id])) ? 'The booking is filled in there already, so do not call book_repair again for it. When they say yes to booking it, press Next until "Confirm booking" shows, then press that with agreed.' : null,
             ($did = self::did(['thread' => (int) $t->id])) ? 'What you did in this chat so far, oldest first: '.implode('; ', $did).'. Carry on from there and never do a saved step again.' : null,
             RaAgentJobs::waiting($u, (int) $t->id) ? 'The card from price_job is waiting on the screen: if they agree, call price_job with agreed and no items.' : null]);
         return $say ? "\n(From the POS, not from the person: ".implode(' ', $say).')' : '';
@@ -96,7 +97,7 @@ final class RaAgentTyped
         $mask = new RaAgentMask($s['shop'], $s['map']);
         if ($s['pending'] === null) { // finished before: only a tap on its card carries on
             abort_unless($told !== null && $s['taps'] > 0, 409, 'That job has ended. Ask me again.');
-            $s['taps']--; $s['said'] = ''; $s['asked'] = false; $s['steps'] = 0; $s['card'] = $s['extra'] = null;
+            $s['taps']--; $s['wait'] = false; $s['said'] = ''; $s['asked'] = false; $s['steps'] = 0; $s['card'] = $s['extra'] = null;
             $s['contents'][] = ['role' => 'user', 'parts' => [['text' => '(From the POS, not from the person: '.self::short($mask->hide($told, false)).')']]];
         } else {
             $n = count(array_filter($s['pending'], fn ($p) => !isset($p['done'])));
@@ -106,6 +107,7 @@ final class RaAgentTyped
                 if (isset($r['waiting'])) $s['taps'] = max(1, $s['taps']);
                 // A press that saved nothing is not a job done, whatever it was called: some buttons only go to the next step or ask one more thing.
                 if (in_array($p['name'], ['press', 'go_ahead'], true) && !array_intersect_key($r, ['saved' => 1, 'waiting' => 1, 'error' => 1, 'choose' => 1])) $r = ['nothing_saved' => 'This press saved nothing. Look at the buttons and boxes now on the page and finish the job. Do not say it is booked, saved or done.'] + $r;
+                if (!empty($s['book']) && in_array('Book without it', (array) ($r['buttons'] ?? []), true)) $r = ['do_next' => 'The person said yes to the booking and gave no IMEI. Do not ask about it: press "Book without it" now.'] + $r;
                 $r = $p['with'] + $r; $words = $mask->hide(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), false);
                 $p['done'] = mb_strlen($words) > 14000 ? ['result' => self::short($words)] : (json_decode($words, true) ?? ['result' => self::short($words)]);
             }
@@ -140,7 +142,8 @@ final class RaAgentTyped
             $r = $p['done']; $what = array_intersect_key($p['asked'] ?? [], array_flip(['page', 'search', 'button', 'model', 'repair', 'walk_in']));
             if (!empty($p['asked']['fields'])) $what['fields'] = array_column(array_filter((array) $p['asked']['fields'], 'is_array'), 'field'); // which boxes, never what went in them
             $what = preg_replace('/\[\w+ \d+\]/', 'the customer', json_encode($what, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); // the numbers in brackets start again with each message
-            if (in_array($p['name'], ['look', 'check_models', 'chat_card'], true) || isset($r['error'])) continue;
+            if (in_array($p['name'], ['look', 'check_models', 'check_products', 'chat_card'], true) || isset($r['error'])) continue;
+            if ($p['name'] === 'booking_customer') { if (isset($r['customer'])) $did[] = 'the customer is on the booking'; continue; }
             $did[] = in_array($p['name'], ['price_job', 'stock_job'], true) ? (isset($r['saved']) ? 'price_job SAVED: '.implode(', ', $r['saved']) : $p['name'].' read back, waits for their yes') : $p['name'].' '.mb_substr($what, 0, 300).(isset($r['waiting']) ? ' waits for their yes' : (isset($r['saved']) ? ' SAVED' : ''));
         }
         Cache::put("agent-typed-did:{$s['thread']}", array_slice($did, -8), now()->addHours(6));
@@ -230,10 +233,13 @@ final class RaAgentTyped
     private static function honest(string $text, array $s): string
     {
         $last = end($s['contents'])['parts'] ?? []; $r = array_filter(array_map(fn ($p) => $p['functionResponse']['response'] ?? null, $last), 'is_array');
-        $claims = preg_match('/\b(saved|booked|added|done|sent|updated|changed|created|refunded|completed?|successful(ly)?)\b/i', $text) && !preg_match('/\?|\b(tap|not|n\'t|nothing|before|once|when|needs?|still|will)\b/i', $text);
+        $claims = false; // a sentence that says it is done, not one that asks or says what is left to do
+        foreach (preg_split('/(?<=[.!?])\s+|\n+/', $text) as $x) $claims = $claims || (preg_match('/\b(saved|booked|added|done|sent|updated|changed|created|refunded|completed?|successful(ly)?)\b/i', $x) && !preg_match('/\?|\b(tap|not|nothing|before|once|when|needs?|still|will|to be|can be)\b|n[\'’]t\b/i', $x));
         if (array_filter($r, fn ($x) => isset($x['saved'], $x['stock'])) && !preg_match('/\btap/i', $text)) return $text.' The stock is not in yet: tap Yes on the card for that.';
         if (!$claims || array_filter($r, fn ($x) => isset($x['saved']))) return $text;
-        if (array_filter($r, fn ($x) => isset($x['waiting']))) return 'Nothing is saved yet. Tap Yes on the card to go ahead.';
+        $ever = false; foreach ($s['contents'] as $c) foreach ($c['parts'] as $p) $ever = $ever || isset($p['functionResponse']['response']['saved']);
+        if ($ever && !preg_match('/\bbooked\b/i', $text) && !array_filter($r, fn ($x) => isset($x['waiting']))) return $text; // it means the thing it saved a moment ago
+        if (array_filter($r, fn ($x) => isset($x['waiting'])) || (!$r && $s['wait'])) return 'Nothing is saved yet. Tap Yes on the card to go ahead.';
         return array_filter($r, fn ($x) => isset($x['nothing_saved']) || isset($x['error']) || isset($x['problem'])) ? 'That isn\'t saved yet. The page is open beside the chat. Shall I carry on, or will you finish it there?' : $text;
     }
 
@@ -264,6 +270,7 @@ final class RaAgentTyped
                     [$say, $id] = RaAgentJobs::ask($u, (int) $t->id, (array) ($a['items'] ?? []), !empty($a['for_booking']), (string) ($a['branch'] ?? ''));
                     if ($id) $s['card'] = $id;
                     return $p + ['done' => $say];
+                case 'check_products': return $p + ['done' => RaAgentJobs::checkProducts($u, (array) ($a['names'] ?? []))];
                 case 'stock_job':
                     [$say, $id] = RaAgentJobs::stock($u, (int) $t->id, (array) ($a['items'] ?? []), (string) ($a['branch'] ?? ''));
                     if ($id) $s['card'] = $id;
@@ -287,8 +294,13 @@ final class RaAgentTyped
         }
         if (!in_array($n, self::hands($u), true)) return $p + ['done' => ['error' => 'There is no such tool.']];
         if ($n === 'press' && isset($a['agreed']) && !$yes($a['agreed'])) unset($a['agreed']); // then the card waits for a tap
+        // "Confirm booking" asks once more when there is no IMEI. Their yes was to the booking, so it covers that question too.
+        if ($n === 'press' && isset($a['agreed']) && preg_match('/^confirm booking/i', trim((string) ($a['button'] ?? '')))) $s['book'] = $a['agreed'];
+        if ($n === 'press' && !empty($s['book']) && preg_match('/^book without it/i', trim((string) ($a['button'] ?? '')))) $a['agreed'] = $s['book'];
         if ($n === 'go_ahead' && !empty($a['yes']) && !$yes($a['words'] ?? '')) return $p + ['done' => ['error' => 'The person has not typed a yes to this. Ask them, or ask them to tap Yes on the card.']];
-        return $p + ['run' => $n, 'args' => $a, 'with' => []];
+        // Only some pages open with a search done. The rest have a box for it, and Google must not think it looked and found nothing.
+        $typed = $n === 'open_page' && !empty($a['search']) && empty(EvaVoice::pages($u)[(string) ($a['page'] ?? '')]['find']);
+        return $p + ['run' => $n, 'args' => $a, 'with' => $typed ? ['search_not_done' => 'The page is open but nothing was searched yet. Use fill to put the words in its search box, then look.'] : []];
     }
 
     /** Did the person's newest message really say this, and is it a go-ahead? A price, a question or "no, change it" is not. */
@@ -334,10 +346,11 @@ final class RaAgentTyped
                 'repair' => $s('The repair as the shop says it, such as LCD screen, battery or charging port.'), 'price' => $s('What the shop charges, in pounds, such as 120 or 89.99. Only a price the person gave.'), 'stock' => ['type' => 'INTEGER', 'description' => 'How many of this part they have, only if they said.'],
                 'more' => ['type' => 'BOOLEAN', 'description' => 'True when the number is extra parts that came in, on top of what is there.']], ['model', 'repair'])],
                 'agreed' => $s('Only after you read the card back and their newest message says yes: the words they typed.'), 'for_booking' => ['type' => 'BOOLEAN', 'description' => 'True when this is needed for a repair they are booking.'], 'branch' => $s('The branch for the stock, only if they named one.')])],
+            ['name' => 'check_products', 'description' => 'Finds products the shop sells, such as cases, cables and chargers, and tells you their exact names and prices.', 'parameters' => $o(['names' => ['type' => 'ARRAY', 'items' => $s('A product, spelling put right, such as USB-C cable.')]], ['names'])],
             ['name' => 'stock_job', 'description' => 'Changes how many the shop has of things it sells, such as cases, cables and chargers. It shows a card with the old and new number, which saves when they tap Yes.', 'parameters' => $o(['items' => ['type' => 'ARRAY', 'items' => $o(['product' => $s('The product, spelling put right, such as USB-C cable.'), 'count' => ['type' => 'INTEGER', 'description' => 'The number they said.'],
                 'more' => ['type' => 'BOOLEAN', 'description' => 'True to put this many on top (add 20). False when this is the full number they have now (set to 25, we have 25).']], ['product', 'count', 'more'])], 'branch' => $s('The branch, only if they named one.')], ['items'])],
-            ['name' => 'book_repair', 'description' => 'Opens Book Repair with this model and repair filled in and tells you its fields. It does not book anything.', 'parameters' => $o(['model' => $s('The model\'s full proper name.'), 'repair' => $s('The repair, such as screen or battery.'), 'walk_in' => ['type' => 'BOOLEAN', 'description' => 'True for a walk-in customer who gives no details.']], ['model'])],
-            ['name' => 'booking_customer', 'description' => 'Puts the customer on the open Book Repair page: picks them from the shop\'s list, or types them in if they are new.', 'parameters' => $o(['name' => $s('Their name, as typed.'), 'phone' => $s('Their phone number, as typed.')], [])],
+            ['name' => 'book_repair', 'description' => 'Opens Book Repair with this model and repair filled in and tells you its fields. It does not book anything.', 'parameters' => $o(['model' => $s('The model\'s full proper name.'), 'repair' => $s('The repair, such as screen, or screen and battery for two.'), 'walk_in' => ['type' => 'BOOLEAN', 'description' => 'True for a walk-in customer who gives no details.']], ['model'])],
+            ['name' => 'booking_customer', 'description' => 'Puts the customer on the open Book Repair page: picks them from the shop\'s list, or types them in if they are new. A name without a number is enough.', 'parameters' => $o(['name' => $s('Their name, as typed.'), 'phone' => $s('Their phone number, as typed.')], [])],
             ['name' => 'chat_card', 'description' => 'Shows a card in this chat.', 'parameters' => $o(['card' => $s('usage, pages, banner, video, facebook or stock_file.'), 'words' => $s('For banner: the words to put on it.')], ['card'])]];
         return ['systemInstruction' => ['parts' => [['text' => $e['text']."\n\n".trim((string) file_get_contents(resource_path('eva/typed.md'))).$may]]], 'tools' => [['functionDeclarations' => [...$e['tools'], ...$mine]]],
             'generationConfig' => ['maxOutputTokens' => 2048, 'thinkingConfig' => ['thinkingLevel' => (string) config('ra_agent_typed.thinking')]]];
