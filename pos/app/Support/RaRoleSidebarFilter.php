@@ -14,12 +14,13 @@ final class RaRoleSidebarFilter
         '/pos/customers', '/pos/products', '/pos/repairs/notifications',
         '/pos/repair-notifications', '/pos/repair-quotes', '/pos/repair-board', '/pos/repair-calendar',
         '/pos/hardware', '/pos/customer-services', '/pos/stock-requests', '/pos/damaged-stock', '/pos/estimates', '/pos/leads',
+        '/pos/manage-features', // the Plugins cards; the link is only made for shops that have them
     ];
     private const STAFF = [
         '/pos', '/pos/hours', '/pos/repairs', '/pos/repairs/fast', '/pos/repair-requests',
         '/pos/online-repair-requests', '/pos/repair-board', '/pos/repair-calendar',
         '/pos/repair-notifications', '/pos/customers', '/pos/customer-services',
-        '/pos/stock-requests', '/pos/damaged-stock',
+        '/pos/stock-requests', '/pos/damaged-stock', '/pos/manage-features',
     ];
     private const MANAGER_DENY = [
         '/admin', '/pos/staff', '/pos/wholesale', '/pos/trade',
