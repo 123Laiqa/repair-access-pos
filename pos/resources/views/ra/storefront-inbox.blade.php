@@ -13,6 +13,19 @@
 <p><a class="btn light" href="{{ route('ra.storefront.inbox', $onlyUnread ? [] : ['unread'=>1]) }}">{{ $onlyUnread ? 'Show all website requests' : 'Show my unread orders' }}</a></p>
 @endif
 @if(session('status'))<div class="notice">{{ session('status') }}</div>@endif
+@if($samples->isNotEmpty())
+<div class="card"><h2>Test orders</h2><p class="sub">Orders for samples on your test website. They are not real: no stock was moved and there is no payment to take. They delete themselves after {{ config('ra_test_samples.keep_days') }} days.</p>
+<div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Request</th><th>Status</th></tr></thead><tbody>
+@foreach($samples as $s)
+@php($d=json_decode($s->details,true))
+<tr><td><strong>{{ $s->reference }}</strong><div>{{ $s->created_at }}</div></td>
+<td>{{ $s->customer_name }}<div>{{ $s->customer_email }}</div><div>{{ $s->customer_phone }}</div></td>
+<td><b>{{ $s->kind==='sell'?'Trade-in':'Pay at store' }}</b>@foreach($d['items'] as $line)<div>{{ $line['qty'] }} × {{ $line['name'] }}</div>@endforeach
+@if($d['visit'])<div>Preferred visit · {{ $d['visit'] }}</div>@endif<b>£{{ number_format($s->total_pence/100,2) }}</b><div>{{ $d['notes'] }}</div></td>
+<td><strong>TEST</strong><div>Nothing to do</div></td></tr>
+@endforeach
+</tbody></table></div></div>
+@endif
 <div class="card"><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Request</th><th>Status and actions</th></tr></thead><tbody>
 @forelse($rows as $r)
 @php($d=json_decode($r->details,true))
@@ -29,8 +42,10 @@
 @if($r->kind==='exchange')
 <div>Trade-in · {{ $d['trade']['name'] }} {{ $d['trade']['storage'] }} {{ $d['trade']['condition'] }}</div>
 <div>£{{ number_format($d['purchase_pence']/100,2) }} + £{{ number_format($d['accessories_pence']/100,2) }} − £{{ number_format($d['trade_pence']/100,2) }}</div>
-<b>{{ ['pay'=>'Customer owes','receive'=>'Shop owes','even'=>'Even exchange'][$d['direction']] }} £{{ number_format(abs($d['net_pence'])/100,2) }} {{ $d['choice'] }}</b>
-@if($r->status==='pending_inspection')<div>Check the device, ID and condition. Cancel and requote if different.</div>@endif
+@if(isset($d['quoted_pence']))<div>Old device was £{{ number_format($d['quoted_pence']/100,2) }} online, £{{ number_format($d['trade_pence']/100,2) }} agreed after the check</div>@endif
+@php($how=(['bank'=>'bank transfer','credit'=>'store credit','cash'=>'cash at store']+array_map('strtolower',\App\Services\RaPaymentMethods::METHODS))[$d['choice']]??'')
+<b>{{ ['pay'=>'Customer owes','receive'=>'Shop owes customer','even'=>'Even swap, nothing owed'][$d['direction']] }}@if($d['net_pence']!==0) £{{ number_format(abs($d['net_pence'])/100,2) }} · {{ $how }}@endif</b>
+@if($r->status==='pending_inspection')<div>Check the device, ID and condition before any money moves. If it is worth less or more, enter the price you agree with the customer.</div>@endif
 @if($r->status==='payment_verified')<div>Online payment verified. Do not take payment again.</div>@endif
 @if($r->status==='settled')<a href="{{ route('ra.sales.show',$d['collection_sale_id']) }}">Exchange receipt</a>@endif
 @else
@@ -70,7 +85,12 @@
 @if($r->status==='pending_inspection')
 <label>Incoming IMEI or serial<input name="serial" maxlength="120"></label>
 <label><input type="checkbox" name="id_checked" value="1"> I checked the seller’s ID and ownership</label>
-<button class="btn" name="decision" value="confirm_inspection">Confirm device matches quote</button>
+<label>Agreed price for the old device (£), if it changed<input name="agreed_price" inputmode="decimal" maxlength="9" placeholder="{{ number_format($d['trade_pence']/100,2,'.','') }}"></label>
+<label><input type="checkbox" name="price_agreed" value="1"> The customer agreed the new price</label>
+@if($d['direction']!=='receive')
+<label>If the shop now owes the customer, pay by<select name="receive_by"><option value="">Select method</option><option value="cash">Cash at store</option><option value="bank">Bank transfer</option>@if(\App\Services\Customers\RaStoreCredit::enabled((int)$r->ra_shop_id))<option value="credit">Store credit</option>@endif</select></label>
+@endif
+<button class="btn" name="decision" value="confirm_inspection">Device checked, confirm price</button>
 @elseif($r->status==='checkout_open')
 <button class="btn" name="decision" value="verify_exchange">Check Stripe payment</button>
 @elseif($r->status==='checkout_starting')
@@ -86,6 +106,12 @@
 @if($r->status==='payment_due')
 <label>Balance received by<select name="counter_method"><option value="">Select method</option><option value="cash">Cash</option><option value="card_recorded">Card</option><option value="bank_transfer_recorded">Bank transfer</option></select></label>
 @elseif($r->status==='payout_due' && $d['choice']==='bank')
+@if($bankIds->has($r->id))
+<button class="btn light" name="decision" value="show_bank_details" formtarget="_blank">Show bank details to pay</button>
+<small>For the person paying. They are deleted when you post this exchange.</small>
+@else
+<small>No bank details are saved. Ask the customer for them when you pay.</small>
+@endif
 <label>Completed bank transfer reference<input name="payout_reference" maxlength="100"></label>
 @endif
 <label><input type="checkbox" name="confirmed" value="1">

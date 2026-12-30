@@ -74,18 +74,29 @@ class StorefrontInboxController extends Controller
         )->unique();
         $serialized=DB::table('ra_products')->where('ra_shop_id',$request->user()->ra_shop_id)
             ->whereIn('id',$ids)->where('serialized',true)->pluck('id')->flip();
-        return view('ra.storefront-inbox',compact('rows','serialized','alertsReady','onlyUnread','unreadIds'));
+        $samples=$onlyUnread ? collect() : \App\Services\RaTestSamples::forStaff($request->user());
+        $bankIds=\App\Services\RaExchangePayouts::ready() ? DB::table(\App\Services\RaExchangePayouts::TABLE)
+            ->where('ra_shop_id',$request->user()->ra_shop_id)->whereIn('request_id',$rows->pluck('id'))->pluck('request_id')->flip() : collect();
+        return view('ra.storefront-inbox',compact('samples','rows','serialized','alertsReady','onlyUnread','unreadIds','bankIds'));
     }
     public function update(Request $request,int $id) {
-        $action=$request->validate(['decision'=>['required',Rule::in(['cancelled','at_counter','retry_email','complete_collection','confirm_inspection','settle_exchange','verify_exchange'])]])['decision'];
+        $action=$request->validate(['decision'=>['required',Rule::in(['cancelled','at_counter','retry_email','complete_collection','confirm_inspection','settle_exchange','verify_exchange','show_bank_details'])]])['decision'];
         $r=$this->scope($request)->where('id',$id)->first();abort_unless($r,404);
         if ($action==='complete_collection') return $this->collect($request,$id);
         abort_if($request->user()->ra_role==='cashier',403);
-        $exchangeActions = ['confirm_inspection','settle_exchange','verify_exchange'];
+        $exchangeActions = ['confirm_inspection','settle_exchange','verify_exchange','show_bank_details'];
         abort_if(in_array($action,$exchangeActions,true) && $r->kind !== 'exchange',422);
         if ($r->kind === 'exchange') {
-            abort_unless(in_array($request->user()->ra_role,['owner','manager'],true) && (int)$r->ra_shop_id === 3,403);
+            abort_unless(in_array($request->user()->ra_role,['owner','manager'],true),403);
             abort_unless(in_array($action,[...$exchangeActions,'cancelled'],true),422);
+            if ($action === 'show_bank_details') {
+                // A page of its own: not in the POS frame Eva can open, never stored by the browser, never flashed to the session.
+                $bank = \App\Services\RaExchangePayouts::open($r,(int)$request->user()->id);
+                if (!$bank) throw ValidationException::withMessages(['exchange'=>'There are no bank details to show for this exchange. Ask the customer how to pay them.']);
+                return response()->view('ra.storefront-payout',['row'=>$r,'bank'=>$bank,'pence'=>-(int)json_decode($r->details,true)['net_pence']])
+                    ->header('Cache-Control','private, no-store')->header('X-Frame-Options','DENY')->header('Referrer-Policy','same-origin')
+                    ->header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+            }
             if ($action === 'verify_exchange') {
                 app(\App\Services\RaExchangeCheckout::class)->reconcile((int)$r->ra_shop_id,$r->reference);
                 return back()->with('status','Exchange payment status checked. Review the current state before handover.');
@@ -101,8 +112,14 @@ class StorefrontInboxController extends Controller
                 }
                 if ($action === 'settle_exchange') return \App\Services\RaExchangePosting::post($request,$locked);
                 if ($action === 'confirm_inspection') {
-                    $input = $request->validate(['serial'=>'required|string|max:120','id_checked'=>'accepted']);
-                    \App\Services\RaPilotExchange::inspect($locked,$request->user()->id,$input['serial']);
+                    $input = $request->validate(['serial'=>'required|string|max:120','id_checked'=>'accepted',
+                        'agreed_price'=>['nullable','regex:/^\d{1,6}(\.\d{1,2})?$/D'],'receive_by'=>'nullable|in:cash,bank,credit'],
+                        ['agreed_price.regex'=>'Enter the agreed price in pounds, for example 75 or 75.50.']);
+                    $agreed = ($input['agreed_price'] ?? '') === '' ? null : (int)round((float)$input['agreed_price'] * 100);
+                    if ($agreed !== null && $agreed !== (int)json_decode($locked->details,true)['trade_pence']) {
+                        $request->validate(['price_agreed'=>'accepted'],['price_agreed.accepted'=>'Tick that the customer agreed the new price.']);
+                    }
+                    \App\Services\RaPilotExchange::inspect($locked,$request->user()->id,$input['serial'],$agreed,$input['receive_by'] ?? null);
                 } else {
                     \App\Services\RaPilotExchange::cancel($locked,$request->user()->id);
                 }

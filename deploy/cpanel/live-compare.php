@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Schema;
 $b = fn ($v) => $v ? 'on' : 'off';
 $pc = config('ra_postcode');
 echo 'postcode shops '.$pc['local_shops'].' | collection windows '.$b($pc['collection_windows_enabled']).' payment '.$b($pc['collection_payment_enabled']).' rollout pairs ['.$pc['collection_rollout_pairs'].'] repair website payment '.$b($pc['repair_website_payment_enabled'])
-    .' live card form pinned '.($pc['phonelabs_live_elements_account'] !== '' ? 'yes' : 'no').' | exchange '.$b(config('ra_exchange.enabled')).' reconcile '.$b(config('ra_exchange.reconcile')).' | quick models '.$b(config('ra_quick_models.phonelabs'))
+    .' live card form pinned '.($pc['phonelabs_live_elements_account'] !== '' ? 'yes' : 'no').' | exchange '.$b(config('ra_exchange.enabled')).' reconcile '.$b(config('ra_exchange.reconcile')).' other shops ['.config('ra_exchange.shops').']'.' | quick models '.$b(config('ra_quick_models.phonelabs'))
     .' full name '.$b(config('ra_quick_models.full_name')).' targets '.config('ra_quick_models.targets')."\n";
 echo 'stripe mode '.config('ra_stripe.mode').' website checkout '.$b(config('ra_stripe.website_checkout')).' | price page shops '.config('ra_price_page.shops').' | handover table '.$b(Schema::hasTable('ra_customer_handovers'))."\n";
 

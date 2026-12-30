@@ -432,6 +432,12 @@ Artisan::command('ra:videos-tidy', function () {
 })->purpose('Remove video clips that were never finished');
 \Illuminate\Support\Facades\Schedule::command('ra:videos-tidy')->hourlyAt(47)->withoutOverlapping(30);
 
+// Sample orders from the test websites (31 Dec 2026) go after 30 days, also for a shop whose samples were switched off.
+Artisan::command('ra:sample-orders-tidy', function () {
+    $this->line('Sample orders deleted: '.\App\Services\RaTestSamples::tidy());
+})->purpose('Delete old test orders for sample stock');
+\Illuminate\Support\Facades\Schedule::command('ra:sample-orders-tidy')->dailyAt('04:41')->withoutOverlapping(30);
+
 // Seller ID and photo (25 Dec 2026): pictures whose time is up are deleted, for every shop, also one that switched the feature off.
 Artisan::command('ra:seller-ids-tidy', function () {
     $this->line('Seller records deleted: '.\App\Services\RaSellerIds::tidy());
@@ -501,12 +507,13 @@ Artisan::command('ra:collection-payment-reconcile', function () {
 // Read existing session IDs only. The recovery switch is independent of new exchange intake.
 Artisan::command('ra:exchange-payment-reconcile', function () {
     $stats = app(\App\Services\RaExchangeCheckout::class)->sweep();
+    $stats['bank_details_deleted'] = \App\Services\RaExchangePayouts::tidy();
     $this->line(json_encode($stats, JSON_THROW_ON_ERROR));
     return $stats['errors'] ? 1 : 0;
-})->purpose('Verify PhoneLabs exchange balances without initiating payment or payout');
-if (config('ra_exchange.reconcile') === true) {
-    \Illuminate\Support\Facades\Schedule::command('ra:exchange-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(15);
-}
+})->purpose('Verify exchange balances and delete old bank details, without initiating payment or payout');
+// Also runs while an exchange from before a switch went off still has an open payment or saved bank details.
+\Illuminate\Support\Facades\Schedule::command('ra:exchange-payment-reconcile')->everyFiveMinutes()->withoutOverlapping(15)
+    ->when(fn () => config('ra_exchange.reconcile') === true || \App\Services\RaPilotExchange::shops() !== [] || \App\Services\RaExchangePayouts::left());
 
 Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
     $flag = match ($this->argument('key')) {

@@ -21,7 +21,7 @@ return [
         'ra_stripe_stock_reservations' => null, 'ra_gift_cards' => null, 'ra_gift_card_entries' => null, 'ra_loyalty_entries' => null, 'ra_loyalty_balances' => null, 'ra_staff_commission_lines' => null,
         'ra_cash_sessions' => null, 'ra_cash_entries' => null, 'ra_cash_counts' => null, 'ra_estimates' => null, 'ra_estimate_lines' => ['ra_estimate_id', 'ra_estimates'],
         // Website and trade website orders, bookings and enquiries
-        'ra_storefront_requests' => null, 'ra_storefront_order_reads' => null, 'ra_storefront_dispatch_notices' => null, 'ra_storefront_invoice_notices' => null, 'ra_storefront_refund_notices' => null, 'ra_website_enquiries' => null,
+        'ra_storefront_requests' => null, 'ra_sample_orders' => null, 'ra_storefront_order_reads' => null, 'ra_storefront_dispatch_notices' => null, 'ra_storefront_invoice_notices' => null, 'ra_storefront_refund_notices' => null, 'ra_exchange_payouts' => null, 'ra_website_enquiries' => null,
         'ra_trade_web_orders' => null, 'ra_trade_web_order_lines' => null, 'ra_public_repair_requests' => null, 'ra_w123_booking_idempotency' => null, 'ra_appointment_reminders' => null,
         'ra_google_calendar_events' => ['ra_public_repair_request_id', 'ra_public_repair_requests'], 'ra_booking_copy_deliveries' => null,
         // Devices bought from people
