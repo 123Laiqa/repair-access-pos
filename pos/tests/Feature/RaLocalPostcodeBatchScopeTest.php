@@ -39,6 +39,7 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['ra_quick_models.checkout_sites'=>\App\Services\RaQuickModels::VERIFIED]);
         foreach(self::PAIRS as $shop=>[$host,$branch]) {
             RaShop::query()->forceCreate(['id'=>$shop,'name'=>'Synthetic '.$shop,'slug'=>'synthetic-'.$shop,'contact_email'=>'shop-'.$shop.'@example.test','status'=>'approved']);
             RaBranch::query()->forceCreate(['id'=>$branch,'ra_shop_id'=>$shop,'name'=>'Main','is_active'=>true]);
@@ -185,5 +186,93 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
         config(['ra_postcode.local_shops'=>'3']);
         $this->assertTrue(RaLocalPostcodeLookup::enabledFor(3));
         $this->assertFalse(RaLocalPostcodeLookup::enabledFor(19));
+    }
+
+    public function test_payment_review_requires_independent_merchant_and_switches(): void
+    {
+        $host=self::PAIRS[27][0];
+        config(['ra_quick_models.checkout_sites'=>[$host=>[27,31]]]);
+        $this->bind(27,$host);
+        $pk='pk_live_synthetic27';
+        $secret='sk_live_synthetic27';
+        $pin=['account'=>'acct_Synthetic27','pk_sha256'=>hash('sha256',$pk),'business_sha256'=>hash('sha256','Synthetic merchant')];
+        $account=(object)['id'=>$pin['account'],'business_profile'=>(object)['name'=>'Synthetic merchant'],'country'=>'GB','charges_enabled'=>true,'capabilities'=>(object)['card_payments'=>'active']];
+        $domain=(object)['domain_name'=>$host,'enabled'=>true,'livemode'=>true,'apple_pay'=>(object)['status'=>'active'],'google_pay'=>(object)['status'=>'active']];
+        $client=\Mockery::mock(\Stripe\StripeClient::class);
+        $client->accounts=\Mockery::mock();
+        $client->accounts->shouldReceive('retrieve')->andReturn($account);
+        $client->paymentMethodDomains=\Mockery::mock();
+        $client->paymentMethodDomains->shouldReceive('all')->andReturn((object)['data'=>[$domain]]);
+        $this->partialMock(\App\Services\RaStripePaymentService::class,fn($m)=>$m->shouldReceive('clientForShop')->with(27,'live')->andReturn($client));
+        config(['app.url'=>'https://pos.example.test','ra_stripe.mode'=>'live','ra_stripe.live_enabled'=>true,
+            'ra_stripe.checkout_enabled'=>true,'ra_financial.actions_enabled'=>true,'ra_stripe.website_checkout'=>true,
+            'ra_postcode.collection_payment_enabled'=>true,'ra_postcode.phonelabs_live_elements_account'=>'acct_Synthetic3',
+            'ra_quick_models.targets'=>$host.'=27:31','ra_postcode.collection_rollout_pairs'=>$host.'=27']);
+        $pay=app(\App\Services\RaCollectionOnlinePay::class);
+        $this->assertArrayNotHasKey('store',$pay->normalOptions(27));
+        $pay->assertNormalChoice(27,'store',null,null);
+        $this->assertFalse($pay->available(27));
+        DB::table('ra_stripe_settings')->insert(['ra_shop_id'=>27,'mode'=>'live','publishable_key'=>$pk,
+            'secret_key_encrypted'=>Crypt::encryptString($secret),'enabled'=>1,'created_at'=>now(),'updated_at'=>now()]);
+        foreach(['card','apple_pay','google_pay','klarna','pay_at_store'] as $method){
+            DB::table('ra_payment_method_settings')->insert(['ra_shop_id'=>27,'mode'=>'live','method'=>$method,'enabled'=>1]);
+            DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>27,'workflow'=>'repair','method'=>$method,'allowed'=>1]);
+        }
+        $check=fn()=>app(\App\Services\RaTestwebPaymentReview::class)->methods(27,'repair');
+        $this->assertSame([],$check());
+        foreach([[27=>$pin,26=>$pin],[27=>$pin,19=>$pin],[27=>['account'=>'acct_Synthetic3']+$pin],
+                 [27=>['pk_sha256'=>str_repeat('0',64)]+$pin]] as $bad){
+            config(['ra_postcode.reviewed_merchants'=>$bad]);
+            $this->assertSame([],$check());
+        }
+        $unrelated=['account'=>'acct_Unrelated','pk_sha256'=>hash('sha256','unrelated')]+$pin;
+        config(['ra_postcode.reviewed_merchants'=>[27=>$pin,19=>[],21=>'bad',22=>$unrelated,39=>$unrelated]]);
+        $this->assertSame(['card'],$check());
+        config(['ra_postcode.reviewed_merchants'=>[27=>$pin]]);
+        $this->assertSame(['card'],$check());
+        $this->assertSame([],app(\App\Services\RaTestwebPaymentReview::class)->methods(27,'buy'));
+        $this->assertTrue(\App\Services\RaCollectionOnlinePay::normalEnabled(27));
+        config(['ra_stripe.website_wallets'=>true]);
+        DB::table('ra_website_wallets')->insert(['ra_shop_id'=>27,'mode'=>'live','config_id'=>'pmc_synthetic',
+            'key_print'=>hash_hmac('sha256',$secret,config('app.key')),'apple_pay'=>true,'google_pay'=>false,'synced_at'=>now()]);
+        $this->assertSame(['card','apple_pay'],$check());
+        $account->capabilities->klarna_payments='active';
+        DB::table('ra_website_wallets')->where('ra_shop_id',27)->update(['google_pay'=>true]);
+        foreach (range(0,15) as $mask) {
+            foreach (['card','klarna','apple_pay','google_pay'] as $i=>$method) {
+                DB::table('ra_payment_method_settings')->where('ra_shop_id',27)->where('method',$method)
+                    ->update(['enabled'=>(bool)($mask & (1 << $i))]);
+            }
+            $expected=[];
+            if ($mask&1) $expected[]='card';
+            if ($mask&2) $expected[]='klarna';
+            if (($mask&5)===5) $expected[]='apple_pay';
+            if (($mask&9)===9) $expected[]='google_pay';
+            $this->assertSame($expected,$check(),'Switch combination '.$mask);
+        }
+        DB::table('ra_payment_method_settings')->where('ra_shop_id',27)->update(['enabled'=>false]);
+        $this->assertSame([],$check());
+        $this->assertFalse($pay->normalOptions(27)['store']['payAtStore']);
+        DB::table('ra_payment_method_settings')->where('ra_shop_id',27)->update(['enabled'=>true]);
+        $account->capabilities->klarna_payments='inactive';
+        $domain->domain_name=self::PAIRS[3][0];
+        $this->assertSame(['card'],$check());
+        $account->business_profile->name='Unapproved merchant';
+        $this->assertSame([],$check());
+        $account->business_profile->name='Synthetic merchant';
+        $account->charges_enabled=false;
+        $this->assertSame([],$check());
+        $account->charges_enabled=true;
+        $account->id='acct_Synthetic3';
+        $this->assertSame([],$check());
+        $account->id=$pin['account'];
+        foreach(['ra_stripe.live_enabled','ra_stripe.website_checkout','ra_financial.actions_enabled','ra_postcode.local_enabled'] as $key){
+            config([$key=>false]);$this->assertSame([],$check());config([$key=>true]);
+        }
+        $this->bind(27,$host,30);$this->assertSame([],$check());
+        $this->bind(27,substr($host,8));$this->assertSame([],$check());
+        $this->bind(27,$host);
+        DB::table('ra_payment_method_settings')->where('ra_shop_id',27)->where('method','card')->update(['enabled'=>false]);
+        $this->assertSame([],$check());
     }
 }

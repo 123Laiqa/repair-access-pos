@@ -41,7 +41,23 @@ final class RaQuickModels
         return $out;
     }
 
-    private static function eligible(int $shop): bool
+    public static function checkoutShop(int $shop): bool
+    {
+        if ($shop === 3) return true;
+        foreach (config('ra_quick_models.checkout_sites', []) as $host=>$tuple) {
+            if ((self::VERIFIED[$host] ?? null) === $tuple && ($tuple[0] ?? null) === $shop) return true;
+        }
+        return false;
+    }
+
+    public static function eligible(int $shop): bool
+    {
+        $host = (string)StorefrontTenant::domain();
+        if ($shop !== 3 && (config('ra_quick_models.checkout_sites', [])[$host] ?? null) !== (self::VERIFIED[$host] ?? false)) return false;
+        return self::catalogueEligible($shop);
+    }
+
+    private static function catalogueEligible(int $shop): bool
     {
         $host = (string) StorefrontTenant::domain();
         $pilot = config('ra_quick_models.phonelabs') && $shop === 3 && $host === 'testweb.phonelabs.co.uk';
@@ -82,7 +98,7 @@ final class RaQuickModels
         if ($at === false) return $html;
         $dir = resource_path('views/ra/website/quick-models/');
         try {
-            if (!self::eligible($shop)) return $html;
+            if (!self::catalogueEligible($shop)) return $html;
             $candidate = RaTestwebCatalogueUx::render(RaTestwebBasketUx::render(self::contact($html)));
             $at = strripos($candidate, '</body>');
             $css = file_get_contents($dir.'picker.css');
@@ -117,8 +133,8 @@ final class RaQuickModels
 
     private static function methods(int $shop): array
     {
-        // Called after signed site verification. Hold online marks pending Top Mobile merchant approval.
-        if (RaPaymentMethods::topMobileOnlineHold($shop)) return [];
+        $additional = $shop !== 3 && self::eligible($shop) && config('ra_stripe.mode') === 'live';
+        if ($additional ? !RaTestwebPaymentReview::scoped($shop) : RaPaymentMethods::topMobileOnlineHold($shop)) return [];
 
         try {
             $sections = RaWebsiteSections::publicSections($shop) ?? ['repair','buy','accessories'];
@@ -142,6 +158,7 @@ final class RaQuickModels
                 && ($repair['retailPayment']['online'] ?? app(RaStorefrontOnlinePay::class)->available($shop))) {
                 $methods = array_merge($methods, $pay->eligible($shop, 'buy'));
             }
+            if ($additional) $klarna = in_array('klarna', $methods, true);
             $wallets = app(RaWebsiteWallets::class);
             $row = $wallets->configFor($shop) ? $wallets->row($shop) : null;
             return self::marks($methods, $row, $klarna);

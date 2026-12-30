@@ -297,21 +297,27 @@ class RaServiceQuote
 
     // ---------- resolution ----------
 
-    public static function haversineMiles(float $lat1, float $lng1, float $lat2, float $lng2): float
+    public static function haversineMiles(float $lat1, float $lng1, float $lat2, float $lng2, bool $legacyRound = true): float
     {
         $r = 3958.8;
         $dLat = deg2rad($lat2 - $lat1); $dLng = deg2rad($lng2 - $lng1);
         $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
-        return round(2 * $r * asin(min(1, sqrt($a))), 2);
+        $miles = 2 * $r * asin(min(1, sqrt($a)));
+        return $legacyRound ? round($miles, 2) : $miles;
     }
 
-    /** Band containing $miles: min inclusive, max exclusive, except the last band whose max is inclusive. */
-    public function bandFor(int $shopId, string $type, float $miles): ?array
+    /** Band containing $miles: min inclusive, max exclusive. Legacy callers keep inclusive final max. */
+    public function bandFor(int $shopId, string $type, float $miles, bool $maxExclusive = false): ?array
     {
         $bands = $this->bands($shopId, $type);
         $last = count($bands) - 1;
         foreach ($bands as $i => $b) {
-            if ($miles >= $b['min'] && ($miles < $b['max'] || ($i === $last && $miles <= $b['max']))) return $b;
+            // Normalize only floating-point noise at a boundary (less than one
+            // nanomile), not the distance itself. Real near-boundary values remain
+            // unrounded for signed service eligibility and price selection.
+            $lower = $maxExclusive && abs($miles-$b['min']) < 1e-9 ? $b['min'] : $miles;
+            $upper = $maxExclusive && abs($miles-$b['max']) < 1e-9 ? $b['max'] : $miles;
+            if ($lower >= $b['min'] && ($upper < $b['max'] || (!$maxExclusive && $i === $last && $upper <= $b['max']))) return $b;
         }
         return null;
     }
@@ -344,7 +350,9 @@ class RaServiceQuote
         if ($cfg->charge_enabled && $named) $parts[] = ['type' => 'named_charge', 'key' => $key, 'label' => $named['label'], 'price_pence' => $named['price_pence'], 'source' => $named['source']];
 
         $type = self::bookingType($method);
+        $signedRepair = $workflow === 'repair' && RaQuickModels::eligible($shopId);
         $strictLocal = $workflow === 'repair' && RaLocalPostcodeLookup::enabledFor($shopId);
+        if ($signedRepair && $type && !$strictLocal) return $no('Please contact the shop to confirm coverage and the service fee.');
         $distance = null;
         if ($type) {
             $postcode = isset($ctx['postcode']) && $ctx['postcode'] !== '' ? RaPostcode::format($ctx['postcode']) : null;
@@ -386,10 +394,21 @@ class RaServiceQuote
                 if ($miles === null) {
                     $to = !$strictLocal && isset($ctx['latitude'], $ctx['longitude']) ? [(float) $ctx['latitude'], (float) $ctx['longitude']] : (($l = $locate()) ? [$l['latitude'], $l['longitude']] : null);
                     $pin = $to ? $this->branchPin($shopId, isset($ctx['branch_id']) ? (int) $ctx['branch_id'] : null) : null;
-                    if ($to && $pin) $miles = self::haversineMiles($pin[0], $pin[1], $to[0], $to[1]);
+                    if ($to && $pin) $miles = self::haversineMiles($pin[0], $pin[1], $to[0], $to[1], !($signedRepair && $strictLocal));
                 }
-                if ($miles !== null && ($band = $this->bandFor($shopId, $type, $miles))) {
-                    $distance = ['type' => 'distance_band', 'miles' => $miles, 'band' => [$band['min'], $band['max']], 'label' => $strictLocal ? "Distance charge ({$miles} approximate straight-line miles)" : "Distance charge ({$miles} miles)", 'price_pence' => $band['price_pence']];
+                if ($miles !== null && ($band = $this->bandFor($shopId, $type, $miles, $signedRepair && $strictLocal))) {
+                    $shown = $miles;
+                    if ($signedRepair && $strictLocal) {
+                        // This approximation is for display only; it must never imply
+                        // the customer crossed a price/coverage boundary they did not.
+                        $shown = round($miles, 2);
+                        if ($shown >= $band['max']) $shown = round($miles, 3);
+                        if ($shown >= $band['max']) $shown = floor($miles*1000)/1000;
+                        $shown = max($band['min'], $shown);
+                    }
+                    $distance = ['type' => 'distance_band', 'miles' => $shown, 'band' => [$band['min'], $band['max']],
+                        'label' => $strictLocal ? "Distance charge ({$shown} approximate straight-line miles)" : "Distance charge ({$shown} miles)", 'price_pence' => $band['price_pence']];
+                    if ($signedRepair && $strictLocal) $distance['computed_miles'] = $miles;
                 } elseif ($miles !== null) {
                     return $no('Sorry, this address is outside our service area.');
                 }
@@ -406,6 +425,11 @@ class RaServiceQuote
             if ($feeMode === 'replace') $parts = array_values(array_filter($parts, fn ($p) => $p['type'] !== 'named_charge'));
             $parts[] = $distance;
         }
+        // The active standard postal charge must be configured independently of
+        // optional return postage. A deliberately configured £0 is valid.
+        if ($signedRepair && $method === 'postal' && $cfg->charge_enabled && !$named) {
+            return $no('Please contact the shop to confirm the service fee.');
+        }
         // Q19: postal repairs list return postage as its own line. The customer pays by default; when the shop
         // pays, the line is shown at £0 so the customer can see return postage is included.
         $returnPayer = null;
@@ -414,7 +438,7 @@ class RaServiceQuote
             $parts[] = ['type' => 'postal_return', 'key' => 'postal_return', 'label' => $ret['label'], 'source' => $ret['source'],
                 'payer' => $returnPayer, 'price_pence' => $returnPayer === 'customer' ? $ret['price_pence'] : 0, 'list_price_pence' => $ret['price_pence']];
         }
-        if ($strictLocal && in_array($method, ['postal', 'collection', 'on_site'], true) && $cfg->charge_enabled && !$parts) {
+        if (($signedRepair || $strictLocal) && in_array($method, ['postal', 'collection', 'on_site'], true) && $cfg->charge_enabled && !$parts) {
             return $no('Please contact the shop to confirm the service fee.');
         }
         $fee = array_sum(array_column($parts, 'price_pence'));
