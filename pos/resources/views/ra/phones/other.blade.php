@@ -5,6 +5,7 @@
 <div class="pagehead"><div><h1>Other items by supplier</h1><p class="sub">Accessories, parts and anything else without an IMEI.</p></div><div class="actions"><a class="btn soft" href="{{ route('ra.inventory') }}">Change a count</a></div></div>
 @include('ra.phones._nav')
 @php $PR = \App\Services\Phones\PhoneRules::shop((int) auth()->user()->ra_shop_id); @endphp
+<style>.pl-t input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0}</style>
 <form class="card ph-hide" id="pl-labels" method="post" action="{{ route('ra.phones.other.labels') }}" target="_blank">@csrf<div class="ph-row"><b id="pl-n" role="status">Tick items to print their labels</b>
 <div class="field"><label for="ol-s">Label size</label><select id="ol-s" name="layout">@foreach($layouts as $k => $l)<option value="{{ $k }}" @selected((string) $k === $PR['label_size'])>{{ $l['name'] }}</option>@endforeach</select></div>
 <div class="field"><label for="ol-c">How many</label><select id="ol-c" name="copies"><option value="one">One for each item</option><option value="stock">One for each in stock</option><option value="own">Another number</option></select></div>

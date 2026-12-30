@@ -5,4 +5,4 @@
 <div class="field" style="--w:4"><label>Quantity<input name="items[{{ $n }}][q]" type="number" min="1" max="10000" value="{{ $x['q'] ?? 1 }}"></label></div><div class="field" style="--w:5"><label>{{ $price }}<input name="items[{{ $n }}][p]" inputmode="decimal" maxlength="20" value="{{ $x['p'] ?? '' }}"></label></div>
 @if(!empty($sale))<div class="field" style="--w:5"><label>Sale price, if new<input name="items[{{ $n }}][s]" inputmode="decimal" maxlength="20" value="{{ $x['s'] ?? '' }}"></label></div>@endif</div>@endforeach</div>
 <button class="btn soft" type="button" style="margin-top:12px" onclick="(function(b){var a=b.lastElementChild,c=a.cloneNode(true),n=b.children.length;if(n>=50)return;c.querySelectorAll('input').forEach(function(i){i.name=i.name.replace(/items\[\d+\]/,'items['+n+']');i.value=/\[q\]$/.test(i.name)?1:''});b.append(c);c.querySelector('input').focus()})(document.getElementById('{{ $k }}'))">Add another accessory</button>
-<style>.it-row{margin-top:10px}.it-row label input{margin-top:6px}</style>
+<style>.it-row{margin-top:10px}.it-row label input{margin-top:6px;font-weight:400;font-size:14px}</style>

@@ -2504,3 +2504,20 @@ Same switch as parts 1 to 8, `RA_PHONE_TRADE_SHOPS`. Owners and managers of the 
   Email, WhatsApp, printers and MariaDB were not tried.
 - Left out: accessories below zero (one stock count is shared with the till and the website), signing in with a username (sign-in is shared by every shop), videos on What is new (none supplied), the internet address in user activity (personal data, not kept).
 - Rollback: revert the merge. The columns and tables can stay; `down()` takes them away. Phones in an own place keep the ordinary place Stock or On hold.
+
+## 30 Dec 2026: phone trader screens, fourth batch after a page by page review (on the branch, NOT released)
+
+- Built: favourites on the till; a known IMEI or barcode fills in the details on Add stock; "Existing models only"; accessories typed or from a file in a delivery; an "Each model" card with average cost;
+  print, PDF, email, WhatsApp and Excel right after a sale; a receipt for a payment on an account; a Ledger page; activity on 80mm paper; labels for many ticked accessories; type and currency first on a new account; 18 help guides.
+- Customer return: optional reason, a price for each phone, accessories, currency and an earlier date on the paper, and a swap that opens the next sale with the credit. Supplier return: a credit for each phone, and accessories.
+- Quick add in a sale takes many IMEIs or an accessory. Bank details and terms can be changed for one sale. Renaming a make, model, grade or place. A list of orders to suppliers with every field.
+- An earlier return date is on the paper only. The money, till and VAT stay on the day it was done, so a closed day or a sent VAT return never changes.
+- **Fixed**: a sale and its payment saved in the same second could show the payment first on a statement, which gave the wrong balance on a receipt.
+- **Changed**: deleting a delivery now takes its accessories out of stock too.
+- Reach: only shops in `RA_PHONE_TRADE_SHOPS` and test copies. No new `.env` switch. Help guides need the existing `RA_HELP_GUIDES`.
+- Migration `2026_12_31_170000` is additive: columns for a sale's own bank details and terms and for the new return fields, and table `ra_phone_return_items`. Older pages work before it has run (tested).
+- Tests: `RaPhoneRestTest`. Browser at 1440 and 390 px with made-up records: add, quick add, sale, return, swap, favourites, labels and renaming. Full suite in four parts: 3,679 tests, 1 skipped, 3 failures.
+  Two were `RaSellerIdsTest`, from parts sharing one picture folder: alone it passes. One was `RaMobileTradeTest`, which still expected a return without a reason to be refused. The reason is now optional for the staff app too, so the test was changed; it passes.
+  Email, WhatsApp, printers, a phone camera and MariaDB were not tried.
+- Left out: merging two kinds of phone by renaming (refused with a message). Till prices and the price grid belong to another piece of work.
+- Rollback: revert the merge. The columns and table can stay; `down()` takes them away.
