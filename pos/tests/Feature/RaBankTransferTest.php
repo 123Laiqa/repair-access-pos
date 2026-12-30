@@ -302,7 +302,7 @@ class RaBankTransferTest extends TestCase
         $this->answer($p); $this->assertGreaterThan(600, $left($this->owner)); $this->assertSame(600, $left($this->other));
         DB::table('ra_agent_pro_shops')->updateOrInsert(['ra_shop_id' => $this->other->ra_shop_id], ['tier' => 'pro', 'created_at' => now(), 'updated_at' => now()]);
         $this->assertSame(600, $left($this->other)); // a plan we gave by hand keeps the test limit
-        $this->actingAs($this->owner)->get('/pos/agent')->assertOk();
+        config(['ra_support_chat.enabled' => true, 'ra_agent_chat.shops' => 'all']); $this->actingAs($this->owner)->get('/pos/agent')->assertOk();
     }
 
     public function test_vat_is_added_as_on_our_statements(): void
