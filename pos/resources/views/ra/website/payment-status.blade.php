@@ -8,4 +8,4 @@
 <dl>@foreach($lines as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>@endforeach</dl>
 @if($email)<p>{{ $email }}</p>@endif
 <div class="buttons"><a href="{{ $status }}">Check status</a><a href="/">Return to homepage</a></div>
-</main></body></html>
+</main>@include('ra.live_chat._tag')</body></html>

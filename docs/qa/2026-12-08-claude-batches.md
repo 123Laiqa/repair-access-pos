@@ -2433,3 +2433,10 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - Online payment paused for the two shops without their own Stripe keys (`onlinepaypause`); Pay at Store stays. Undo: `backups/online-pay-before-*.json`.
 - CRM: empty company details filled on 26 clients (`crmcompany`), backup `backups/crm-company-*.sql.gz`.
 - Rollback: revert the merge and clear compiled views. Reverting also lifts the payment hold.
+
+## 30 Dec 2026: accessory suggestions loaded for every shop
+
+- 962 approved lines loaded into `ra_market_accessory_prices` (`accpricepreview`, `accpriceload`, undo `accpriceundo`). The list, its website names and links stay on the server.
+- Suggestions only: shops' prices, drafts, picks and categories compared before and after, unchanged. No Go live; own price search stays off.
+- 628 lines have a place on the page's usual categories, 334 do not (packs, sets, film, chargers by watt, cables by length and others), 58 are for models no shop has.
+- They show once a shop starts the usual categories; today most shops have not.

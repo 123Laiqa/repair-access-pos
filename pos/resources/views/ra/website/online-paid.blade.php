@@ -6,4 +6,4 @@
 @elseif($state === 'cancelled')<h1>Payment not completed</h1><p>Your order <strong>{{ $ref }}</strong> is saved, and you can pay at the store instead. No payment was taken.</p>
 @else<h1>Payment being confirmed</h1><p>We are checking your payment for order <strong>{{ $ref }}</strong> with the payment provider. Please do not pay a second time. Refreshing this page checks again.</p><p><a href="{{ url()->full() }}">Refresh payment status</a></p>@endif
 <p><a href="/">Return to the shop</a></p>
-</main></body></html>
+</main>@include('ra.live_chat._tag')</body></html>

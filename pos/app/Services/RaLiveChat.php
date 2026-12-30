@@ -45,6 +45,8 @@ final class RaLiveChat
     public static function liveFor(int $shop): bool
     {
         return self::enabled() && self::settings($shop)->enabled
+            && (!config('ra_live_chat.test_addresses_only') || \App\Support\RaDedicatedStorefront::testAddress())
+            && !\App\Support\RaDedicatedStorefront::previewOnly() // such an address refuses every message
             && DB::table('ra_shops')->where('id', $shop)->where('status', 'approved')->exists();
     }
 
