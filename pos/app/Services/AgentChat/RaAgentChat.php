@@ -123,6 +123,7 @@ final class RaAgentChat
         if ($d) $d = match ($d['type']) {
             'action' => ($card = app(AgentPro::class)->ownCard($u, $d['id'])) ? ['type' => 'action', 'card' => $card, 'plugins' => route('ra.features.shop', [], false), 'page' => self::pageOf($u, (string) ($card['name'] ?? ''))] : null,
             'facebook' => self::facebook($u),
+            'job' => RaAgentJobs::card($u, (int) $d['id']),
             'stock' => $d + ['ready' => empty($d['loaded']) && Cache::has("agent-stock:{$m->id}")],
             default => $d,
         };
@@ -176,11 +177,13 @@ final class RaAgentChat
 
     public const REPORT = 'Report about Eva:';
 
-    /** Sends a message and its answer. @return array{0: object, 1: ?string} the chat, and an address to go to */
-    public static function send(User $u, ?int $chat, string $body, string $token): array
+    /** Sends a message and its answer. @return array{0: object, 1: ?string, 2?: ?array} the chat, an address to go to, and what the browser does next in a typed job */
+    public static function send(User $u, ?int $chat, string $body, string $token, array $screen = []): array
     {
         [$t, $new] = self::say($u, $chat, $body, $token);
         if (!$new || !self::spend($u, $t)) return [$t, null];
+        // Where it is on, Google's AI reads the message. Not during a call, and not once a person from support has joined.
+        if (empty($screen['call']) && RaAgentTyped::on($u) && !DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->where('sender', 'support')->exists()) return [$t, ...RaAgentTyped::send($u, $t, $body, $screen)];
         [$text, $data, $go] = self::reply($u, $body) + [2 => null];
         if ($text === null) {
             // Once a person from support has joined, they carry on without interruptions.
@@ -193,7 +196,7 @@ final class RaAgentChat
     // ---- What it can do ----
 
     /** @return array{0: ?string, 1: ?array, 2?: ?string} text (null: look for a page or guide instead), card, address to go to */
-    private static function reply(User $u, string $body): array
+    public static function reply(User $u, string $body): array
     {
         $low = ' '.trim(preg_replace('/[^\p{L}\p{N}%£]+/u', ' ', mb_strtolower($body))).' ';
         $how = (bool) preg_match('/ (how|where|why|what|can i|price|cost) /', $low);
@@ -330,6 +333,6 @@ final class RaAgentChat
     {
         return ['csrf' => csrf_token(), 'url' => route('ra.agent', [], false), 'home' => route('ra.pos', [], false), 'find' => route('ra.find_pages', [], false),
             'eva' => ['start' => route('ra.eva.start', [], false), 'end' => route('ra.eva.end', [], false), 'press' => (int) config('ra_agent_pro.ptt_press_seconds')],
-            'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName(), 'web' => self::web($u)];
+            'left' => RaAgentShares::buttons($u), 'use' => RaAgentShares::use($u), 'typed' => RaAgentTyped::on($u), 'pages' => route('ra.agent.pages', [], false), 'menu' => self::menu($u)[1], 'figures' => $full ? self::figures($u) : [], 'starters' => array_map(fn ($s) => [$s[0], $s[1], $s[2] === 'say' ? null : route($s[2], [], false)], self::starters($u)), 'name' => RaSupportChat::agentName(), 'web' => self::web($u)];
     }
 }

@@ -9,6 +9,8 @@ Route::middleware('auth')->prefix('pos/agent')->controller(C::class)->name('ra.a
     Route::get('/state', 'state')->middleware('throttle:90,1,ra-agent-state')->name('.state');
     Route::get('/pages', 'pages')->middleware('throttle:60,1,ra-agent-pages')->name('.pages');
     Route::post('/messages', 'send')->middleware('throttle:30,1,ra-agent-send')->name('.send');
+    Route::post('/messages/step', 'step')->middleware('throttle:120,1,ra-agent-step')->name('.step');
+    Route::post('/jobs/{id}', 'job')->whereNumber('id')->middleware('throttle:30,1,ra-agent-jobs')->name('.job');
     Route::post('/file', 'file')->middleware('throttle:15,1,ra-agent-file')->name('.file');
     Route::post('/stock/{id}', 'load')->whereNumber('id')->middleware('throttle:15,1,ra-agent-load')->name('.load');
     Route::post('/cards/{id}', 'decide')->whereNumber('id')->middleware('throttle:30,1,ra-agent-cards')->name('.decide');
