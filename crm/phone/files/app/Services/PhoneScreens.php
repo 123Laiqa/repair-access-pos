@@ -149,7 +149,7 @@ class PhoneScreens
             [true, 'Customers', 'clients.index', 'shop'], [$can('leads.create', 'leads.work', 'leads.view_all'), 'Leads and call backs', 'leads.index', 'person'],
             [true, 'Onboarding', 'onboarding.index', 'list'], [true, 'Renewals', 'renewals.index', 'day'],
         ], 'Work' => [
-            [true, 'Tasks', 'work.index', 'list'], [true, 'Support tickets', 'tickets.index', 'chat', $waiting ? "$waiting waiting" : null], [true, 'New ticket', 'tickets.create', 'plus'],
+            [true, 'Tasks', 'work.index', 'list'], [true, 'Support tickets', 'tickets.index', 'chat', $waiting ? "$waiting waiting" : null], [true, 'New ticket', 'tickets.create', 'plus'], [(bool) config('crm_people.who'), 'Who is contacting us?', 'who', 'person'],
             [true, 'My day', 'planner.index', 'day'], [$can('tips.manage'), 'Daily tips', 'tips.index', 'note'], [true, 'Deliverables', 'delivery.index', 'note'],
             [true, 'Ads, SEO and social', 'growth.index', 'bars'], [$can('releases.work', 'releases.qa', 'releases.approve', 'product.backlog'), 'Releases', 'releases.index', 'list'],
             [AskAi::enabled(), 'Ask AI', 'ask-ai', 'chat'], [FreeChat::enabled(), 'CRM assistant', 'chat', 'chat'],

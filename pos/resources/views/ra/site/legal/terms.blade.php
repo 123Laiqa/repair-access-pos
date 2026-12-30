@@ -9,6 +9,7 @@
 </div></section>
 <section class="block" style="padding-top:0"><div class="wrap"><div class="card legal">
 <p class="small">Last updated {{ $updated }}.</p>
+@if($draft)<p class="co" role="note"><b>Draft, not live.</b> The words about logins and access levels are marked. A solicitor should check them before they go live.</p>@endif
 <ol class="toc">
     <li><a href="#who">Who we are</a></li><li><a href="#agreement">This agreement</a></li><li><a href="#account">Your account</a></li>
     <li><a href="#trial">Free trial</a></li><li><a href="#payment">Subscription and payment</a></li><li><a href="#cancel">Cancelling</a></li>
@@ -31,6 +32,9 @@
     <li>Give us accurate details when you sign up and keep them up to date. We check new businesses before a shop opens and may ask for more information.</li>
     <li>Keep sign-in details safe. Give each member of staff their own login with the right role, and remove access when someone leaves.</li>
     <li>Owners and managers must use two-step sign-in.</li>
+@if($supportWords)
+    <li>@if($draft)<mark>@endif We record who has a login at your shop: their name, email address, branches and access level (owner, manager or staff). We use this to know who we are supporting, as section 13 explains. Please tell your staff that we hold it.@if($draft)</mark>@endif</li>
+@endif
     <li>You are responsible for what is done under your account. Tell us straight away if you think someone has got into it.</li>
 </ul>
 
@@ -107,6 +111,9 @@
 
 <h2 id="availability">13. Availability and support</h2>
 <p>We work to keep Repair Access available and your data backed up, but we cannot promise it will never be interrupted, for example during maintenance or a problem with a provider. We may improve or change features. If we remove something you rely on, we will tell you first. Support is available at the contact details in section 1.</p>
+@if($supportWords)
+<p>@if($draft)<mark>@endif When someone contacts us about your shop, we check our record of logins and access levels to see who they are. We discuss everything about a shop with its owner. We give other staff, including managers, limited help: with errors and with using the POS. We do not discuss payments, your plan or other people’s logins with them, unless they are your shop’s contact for payments, when we may discuss what is due. We do not discuss your account with anyone we do not recognise. Keep your staff’s logins and access levels up to date, because we rely on them.@if($draft)</mark>@endif</p>
+@endif
 
 <h2 id="suspension">14. Suspension and ending</h2>
 <p>We may limit or suspend your account if a payment stays unpaid, if you seriously or repeatedly break these terms, or if we need to protect the service or other shops. We will tell you why and, where we reasonably can, give you a chance to put it right first. Either of us may end this agreement as described in section 6. We may end it with {{ $noticeDays }} days’ notice, or straight away if you seriously break these terms. When it ends you can export your records as described in section 6.</p>

@@ -145,4 +145,16 @@ class RaLegalPagesTest extends TestCase
 
         return $served;
     }
+
+    /** Draft words about recording who has a login at each shop (owner, 31 Dec 2026): off until he has read them. */
+    public function test_the_words_about_logins_and_access_levels_stay_off_until_switched_on(): void
+    {
+        $words = ['/terms' => 'We record who has a login at your shop', '/privacy' => 'Who has a login at each shop'];
+        foreach ($words as $page => $w) { $this->get($page)->assertOk()->assertDontSee($w); $this->get("$page?draft=1")->assertOk()->assertDontSee($w)->assertDontSee('solicitor'); }
+        $this->actingAs($this->user('owner'))->get('/terms?draft=1')->assertDontSee($words['/terms']);
+        $this->actingAs($this->user('super_admin'));
+        foreach ($words as $page => $w) { $this->get("$page?draft=1")->assertOk()->assertSee($w)->assertSee('A solicitor should check them')->assertSee('<mark>', false); $this->get($page)->assertDontSee($w); }
+        config(['ra_legal.support_access' => true, 'ra_legal.support_access_updated' => '2027-01-15']);
+        foreach ($words as $page => $w) $this->get("$page?draft=1")->assertOk()->assertSee($w)->assertSee('Last updated 15 January 2027')->assertDontSee('solicitor')->assertDontSee('<mark>', false);
+    }
 }

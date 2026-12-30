@@ -547,3 +547,10 @@ Artisan::command('ra:exchange-release-check {key} {value} {pin}', function () {
     }
 })->purpose('Check PhoneLabs exchange release prerequisites without creating a payment');
 
+
+// Who has a login at each shop, to our own office CRM (RA_CRM_LOGINS_SHOPS, off by default). Only shops where something changed are sent.
+\Illuminate\Support\Facades\Artisan::command('ra:crm-logins', function () {
+    $n = \App\Services\RaCrmLogins::run();
+    $this->info($n['sent'].' shop(s) sent, '.$n['failed'].' failed.');
+})->purpose('Tell the office CRM who has a login at each shop and their access level');
+if (!in_array(trim((string) config('ra_crm_logins.shops')), ['', '0'], true)) \Illuminate\Support\Facades\Schedule::command('ra:crm-logins')->everyFiveMinutes()->withoutOverlapping(10);

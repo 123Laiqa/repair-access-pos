@@ -2702,3 +2702,17 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Migration `2026_12_31_180000_add_typed_chat_trial`: three columns on `ra_agent_shops`. Up, down and up tried on SQLite only. Add it to `expected-pending-migrations.txt` and the switches to `SWITCH_ALLOW` at release.
 - Full suite in four parts, with main as of 30 Dec 21:30 UTC merged: 3,772 passed, 1 skipped, 0 failed. Looked at on phone and computer width.
 - Undo: `RA_AGENT_TYPED_TRIAL_SHOPS=` blank, or revert. The columns can stay.
+
+## 31 Dec 2026: people, emails and POS logins in the CRM; "Who is contacting us?" (branch `claude/kind-dirac-dcyuf8`)
+
+- Owner's call of 31 Dec. Extends `crm/contacts`. Everything is off. Not released.
+- **Several emails** for each person and each business, one marked main. The main one stays where it was.
+- **POS logins in the CRM**: name, email, shop, branches, access level. The POS sends a shop's whole list when something changes (looked at every five minutes) and once a day, so removed logins follow. Matched by email. What a person typed in the CRM is never overwritten. No passwords, codes or authenticator details. A shop the CRM does not know yet waits on the POS logins page until a person links it.
+- **Who is contacting us?**: on the ticket, on its own page and in the phone menu. Owners and directors: everything about their own shops. Managers and staff: limited help. Payment contact: what is due as well. Removed login or stranger: nothing. A login's email counts only for its own shop, because the shop types it.
+- **Legal words**: `docs/specs/support-access-words-draft.md`. A solicitor should check them.
+- Switches, CRM: `CRM_SEVERAL_EMAILS`, `CRM_POS_LOGINS`, `CRM_SUPPORT_WHO` (all false), `CRM_SUPPORT_MANAGERS=limited`. POS: `RA_CRM_LOGINS_SHOPS=0`, `RA_LEGAL_SUPPORT_ACCESS=false`, `RA_LEGAL_SUPPORT_ACCESS_DATE` (as 2027-01-15).
+- Database: POS `2026_12_31_190000_create_ra_crm_login_sends` (one table). CRM `2026_12_31_100000_add_other_emails_and_pos_logins` (three tables). Nothing existing is altered. POS one tried up, down and up on SQLite; neither tried on MariaDB.
+- Release: `crmaccesscheck` (read-only), `crmaccess` (backs up, installs, checks, goes back by itself if a check fails), then `crmaccessset`. Order: code with switches off, legal words, `CRM_POS_LOGINS`, then `RA_CRM_LOGINS_SHOPS=24` before `all`.
+- Tests: full suite in four parts, 3,778 passed, 1 skipped, 0 failed (3 of them first failed because the sales pages were not built on that machine; passed once built). CRM: 17 passed on a stand-in CRM (`crm/contacts/standin`), and `check.php` says CONTACTS=works. The real POS command was run against the stand-in over HTTP: sent, matched, removed login followed.
+- Not proven: the CRM's own code is not in this repo, so its ticket page, models and `routes/api.php` were stood in for. `crmaccesscheck` shows whether the installer fits before anything changes. `check.php` skips the ticket page when there is no ticket. The new release actions have not been run.
+- Undo: POS `RA_CRM_LOGINS_SHOPS=0` and `RA_LEGAL_SUPPORT_ACCESS=false`; CRM switches to false with `crmaccessset`, or `code.tgz` from `backups/crm-access-*`. The tables can stay.
