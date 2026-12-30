@@ -49,11 +49,12 @@
 @if($narrow)
 @if($prefs['show_technician'])<div class="bk-wide"><label for="technician">Technician</label><select id="technician" name="assigned_to"></select></div>@endif
 @endif
-@if($prefs['show_imei'])<div class="bk-wide"><label for="imei">IMEI or serial number</label><input id="imei" name="imei_serial" maxlength="120" autocomplete="off" value="{{ old('imei_serial') }}"></div>@endif
+@if($prefs['show_imei'])<div class="bk-wide"><label for="imei">IMEI or serial number</label><input data-camera-scan id="imei" name="imei_serial" maxlength="120" autocomplete="off" value="{{ old('imei_serial') }}" aria-describedby="imei-why"><p id="imei-why" class="muted" style="margin:4px 0 0">Dial *#06# to see it. It keeps this repair in the phone's history.</p></div>@endif
 <div class="bk-wide"><label for="repair-mode">How it comes in</label><select id="repair-mode" name="fulfilment_mode" required></select><p id="method-error" class="bk-bad" hidden>No repair method is on for this branch. Pick another branch or ask a manager.</p></div>
 </div></details>
 @if(\App\Services\RaCustomerRecords::counterOptInEnabled())<label class="bk-tick" id="rb-marketing-optin"><input type="checkbox" name="marketing_opt_in" value="1"> {{ config('ra_marketing_consent.wording') }}</label>@endif
 @if($asks)<div class="bk-asks">@include('ra.marketing.screens._question')</div>@endif
+@if($prefs['show_imei'])@include('ra.operations._imei_nudge')@endif
 <div class="bk-total"><span>Total</span><strong id="summary-total">£0.00</strong><button type="submit" id="book-btn">Book it in</button></div>
 </section>
 <div id="booking-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>

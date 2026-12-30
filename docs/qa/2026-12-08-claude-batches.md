@@ -2301,3 +2301,16 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - `crm/logins`: staff mailboxes, the owner's sign-in address, a "Clients" role that opens every client record and nothing else, and a loader for existing customers. Addresses and customers come from private files on the hosting, never from here.
 - Loaded three first, checked, then the rest: 35 added, 12 linked to their POS, 2 already there and left alone. No messages, leads, services or tasks were made. A read-only check compared every row and opened every page as the employee.
 - Backups: `~/backups/crm-people-*`, `~/backups/crm-clients-*` (database), kept on the hosting.
+- `crm/contacts` (live): each contact has a role; owner, director or manager can be payment contact 1, 2 or 3; one person can be shared by several clients with a role at each; small details and marketing tips are chosen per contact. `check.php` tries it all in an undone transaction. Backup `~/backups/crm-contacts-*`; rollback is that folder's code, the new columns can stay.
+
+## 30 Dec 2026: CRM staff member page and work mailboxes (built, NOT live)
+
+- `crm/staff-page`: open a person from the staff list, choose what they can open, email a reset link, set a password, add a second sign-in address, make a work mailbox, or make mailbox and login together.
+- POS: `POST /api/v1/staff-mailboxes` and `/password`, signed calls from the CRM server only, one domain, shared addresses refused, passwords never kept or logged. Off until `RA_STAFF_MAILBOXES` is on.
+- Tests: `RaStaffMailboxTest` (3), `crm/staff-page/check.php` (24 checks, all undone, mail server faked). Rollback: switch off and put back the action's own backup; the new table can stay.
+
+## 30 Dec 2026: IMEI on Book a repair, and pages that slid sideways on a phone
+
+- Book a repair (Confirm step, every layout): optional IMEI or serial box with the camera scan button and one line on why. Booking without one shows a single reminder that staff can pass. It follows Counter settings > IMEI / serial number. The Quick notes setting still has no box on this page.
+- Repair page on a phone was 341px too wide: grids used `1fr`, so the history table stretched the page. Now `minmax(0,1fr)` in the shared layout, and a card that holds a bare table slides by itself. Also fixed: newsletter, SEO, its Google and report pages, website delivery options, trade cart. 184 pages measured at 390px, before and after.
+- Tests: `RaBookingImeiTest`, plus a phone-sized browser booking with and without an IMEI. No migration. Rollback: revert the merge.
