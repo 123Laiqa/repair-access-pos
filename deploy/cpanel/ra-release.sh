@@ -930,6 +930,11 @@ localbookinglook|localbookingset|localbookingundo|localbookingtry)
   "$PHP" "$ROOT/deploy/cpanel/local-booking.php" "$L" "${ACTION#localbooking}" "$CTL/local-booking.json" 2>&1 | tail -70
   ;;
 
+livecompare)
+  # Read-only: live files against this release copy, and price page / website payment settings per shop. No keys or people.
+  "$PHP" "$ROOT/deploy/cpanel/live-compare.php" "$L" "$ROOT" 2>&1 | tail -170
+  ;;
+
 repairwayscheck)
   # Read-only: repair booking ways and website chat each shop has on.
   "$PHP" "$ROOT/deploy/cpanel/repair-ways-check.php" "$L" 2>&1 | tail -70
