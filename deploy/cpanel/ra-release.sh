@@ -1036,6 +1036,14 @@ publicsitelook)
   "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
   ;;
 
+publicsite)
+  # Owner, 30 Dec 2026: our public website on our own domain. Copies it there; the website it copies, POS, CRM, Super Admin, DNS and mailboxes are untouched.
+  OUT="$H/backups/public-site-$TS"; mkdir -p "$OUT"
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" build "$PUB/site" "$OUT" repairagent.uk pos.phonelabsburnley.co.uk superadmin.phonelabsburnley.co.uk 2>&1 | tail -8
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL: not built; nothing changed"; exit 1; }
+  "$PHP" "$ROOT/deploy/cpanel/public-site-copy.php" put "$L" "$OUT" repairagent.uk 2>&1 | tail -40
+  ;;
+
 wrongnamecheck)
   # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
   "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
