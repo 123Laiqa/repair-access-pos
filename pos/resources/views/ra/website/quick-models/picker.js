@@ -211,7 +211,28 @@
     mobile.addEventListener('change',()=>{if (!mobile.matches && drawer.classList.contains('open')) closeMenu()});
     syncDrawer();
   }
+  // PhoneLabs-only visual enhancement. The signed native receipt remains the
+  // source of truth; never infer success, payment or email from presentation.
+  function decorateRepairReceipt() {
+    if (location.hostname !== 'testweb.phonelabs.co.uk' || S.view !== 'confirmation') return;
+    const card = root.querySelector('main .card.stack.center:has(> [data-receipt-link])');
+    if (!card || card.classList.contains('raq-repair-receipt')) return;
+    const heading = card.querySelector(':scope > h1');
+    const marker = card.querySelector(':scope > div.bubble');
+    const summary = card.querySelector(':scope > .notice');
+    const reference = summary?.querySelector(':scope > b');
+    const actions = [...card.querySelectorAll(':scope > button')];
+    if (heading?.textContent !== 'Repair booking request received' || !marker || !reference
+        || actions.length !== 2 || actions[0].dataset.action !== 'status' || actions[1].dataset.action !== 'section') return;
+    card.classList.add('raq-repair-receipt');
+    marker.setAttribute('aria-hidden','true');
+    reference.before(make('span','Booking reference','raq-receipt-label'));
+    const group = make('div','','raq-receipt-actions');
+    card.append(group);
+    group.append(...actions);
+  }
   function refresh() {
+    decorateRepairReceipt();
     close();
     const header = root.querySelector('header');
     if (!header || header.dataset.raq) return syncServices();
