@@ -41,8 +41,21 @@ final class RaBankTransfer
     /** Everything a shop needs before it is offered this. A payment is never offered where nothing may be charged. */
     public static function open(int $shop): bool
     {
-        return self::live() && EvaVoice::named((string) config('ra_bank_transfer.shops'), $shop) && !RaKeepFree::on() && !TestCopy::is($shop)
+        return self::live() && EvaVoice::named((string) config('ra_bank_transfer.shops'), $shop) && !self::keptFree() && !TestCopy::is($shop)
             && !RaAppWeb::inside() && self::details() !== null;
+    }
+
+    /** Keep it free hides this too, unless it was left on for bank transfer only. */
+    public static function keptFree(): bool
+    {
+        return RaKeepFree::on() && !config('ra_bank_transfer.while_free');
+    }
+
+    /** Is this shop on a plan it paid for by bank transfer? Then it gets the plan's own minutes, not the test limit. */
+    public static function paidPlan(int $shop): bool
+    {
+        return self::ready() && DB::table('ra_bank_transfer_payments as b')->join('ra_marketing_plan_requests as q', 'q.id', '=', 'b.plan_request_id')
+            ->where('b.ra_shop_id', $shop)->where('b.status', 'received')->where('q.status', 'subscribed')->exists();
     }
 
     public static function plansOpen(int $shop): bool
@@ -324,7 +337,7 @@ final class RaBankTransfer
     /** The next month's payment, with a reference of its own, a few days before the month ends. One at a time: the last one must be paid first. */
     public static function renew(): int
     {
-        if (!self::live() || RaKeepFree::on()) return 0;
+        if (!self::live() || self::keptFree()) return 0;
         $made = 0; $today = CarbonImmutable::today('Europe/London');
         $rows = DB::table('ra_bank_transfer_payments as b')->join('ra_marketing_plan_requests as q', 'q.id', '=', 'b.plan_request_id')->join('ra_shops as s', 's.id', '=', 'b.ra_shop_id')
             ->where('q.status', 'subscribed')->where('s.status', 'approved')->where('b.period_no', 1)->where('b.status', 'received')->whereNotNull('b.covers_from')->get(['b.*', 'q.price_pence']);

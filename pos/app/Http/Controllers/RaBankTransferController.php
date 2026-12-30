@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\AgentPro\EvaTopups;
-use App\Services\{RaBankTransfer as Bank, RaKeepFree, RaMarketingPlans};
+use App\Services\{RaBankTransfer as Bank, RaMarketingPlans};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -160,7 +160,7 @@ final class RaBankTransferController extends Controller
         return array_values(array_filter([
             Bank::live() ? null : 'It is switched off for every shop.',
             Bank::details() ? null : 'Our bank details are not filled in.',
-            RaKeepFree::on() ? 'Keep it free is on, so shops are not asked to pay for anything.' : null,
+            Bank::keptFree() ? 'Keep it free is on, so shops are not asked to pay for anything.' : null,
             Bank::packs()->isEmpty() ? 'No Eva top-up has been added, so only plans can be paid for.' : null,
             RaMarketingPlans::plansOn() ? null : 'The Plans page is switched off, so only top-ups can be paid for.',
         ]));

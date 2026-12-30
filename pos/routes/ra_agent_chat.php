@@ -13,6 +13,9 @@ Route::middleware('auth')->prefix('pos/agent')->controller(C::class)->name('ra.a
     Route::post('/jobs/{id}', 'job')->whereNumber('id')->middleware('throttle:30,1,ra-agent-jobs')->name('.job');
     Route::post('/file', 'file')->middleware('throttle:15,1,ra-agent-file')->name('.file');
     Route::post('/payment', 'payment')->middleware('throttle:10,1,ra-agent-payment')->name('.payment');
+    Route::get('/template', 'template')->middleware('throttle:30,1,ra-agent-template')->name('.template');
+    Route::post('/files/{id}', 'files')->whereNumber('id')->middleware('throttle:120,1,ra-agent-files')->name('.files');
+    Route::get('/files/{id}/download', 'template')->whereNumber('id')->middleware('throttle:30,1,ra-agent-template')->name('.files.download');
     Route::post('/stock/{id}', 'load')->whereNumber('id')->middleware('throttle:15,1,ra-agent-load')->name('.load');
     Route::post('/cards/{id}', 'decide')->whereNumber('id')->middleware('throttle:30,1,ra-agent-cards')->name('.decide');
     Route::post('/task', 'task')->middleware('throttle:60,1,ra-agent-task')->name('.task');

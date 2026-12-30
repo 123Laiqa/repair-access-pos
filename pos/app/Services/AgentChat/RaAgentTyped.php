@@ -29,7 +29,7 @@ final class RaAgentTyped
     }
 
     /** What stops it, in words for the person, or null when it can work. */
-    private static function stopped(User $u): ?string
+    public static function blocked(User $u): ?string
     {
         if (!EvaHands::on($u) || !EvaVoice::hasKey()) return 'Google\'s AI is not switched on for this shop yet';
         $spent = (int) DB::table('ra_agent_pro_use')->where('ra_shop_id', $u->ra_shop_id)->where('day', '>=', now()->startOfMonth()->toDateString())->sum('cost_micropence');
@@ -49,7 +49,7 @@ final class RaAgentTyped
     {
         if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say, \App\Services\RaBankTransfer::offer($u) ? ['type' => 'plans'] : null); return [null, null]; }
         if ($r = self::card($u, $body)) { RaAgentChat::answer($t, (string) $r[0], $r[1]); return [$r[2] ?? null, null]; }
-        if ($why = self::stopped($u)) return [self::without($u, $t, $body, $why), null];
+        if ($why = self::blocked($u)) return [self::without($u, $t, $body, $why), null];
         if ($why = RaAgentTrial::take((int) $u->ra_shop_id)) { $go = self::without($u, $t, $body, $why); RaAgentTrial::offer($u, $t); return [$go, null]; }
         $mask = new RaAgentMask((int) $u->ra_shop_id);
         $contents = []; $asked = $named = false;
@@ -79,7 +79,7 @@ final class RaAgentTyped
         $say = array_filter([$name ? "Open beside the chat: $name. Use look before you work on it." : null, !empty($screen['waiting']) ? 'A card with Yes and No from the open page is waiting on the screen: if they agree, call go_ahead. If they tell you something new instead, such as the cash they were given, call fill with just that box: the card comes back with it. Do not start the job again, and ask them to tap Yes.' : null,
             $path === route('ra.fast_repair', [], false) && preg_grep('/^book_repair /', self::did(['thread' => (int) $t->id])) ? 'The booking is filled in there already, so do not call book_repair again for it. When they say yes to booking it, press Next until "Confirm booking" shows, then press that with agreed.' : null,
             ($did = self::did(['thread' => (int) $t->id])) ? 'What you did in this chat so far, oldest first: '.implode('; ', $did).'. Carry on from there and never do a saved step again.' : null,
-            RaAgentJobs::waiting($u, (int) $t->id) ? 'The card from price_job is waiting on the screen: if they agree, call price_job with agreed and no items.' : null]);
+            RaAgentJobs::waiting($u, (int) $t->id) ? 'The card from price_job is waiting on the screen: if they agree, call price_job with agreed and no items.' : null, RaAgentFiles::note($u, (int) $t->id)]);
         return $say ? "\n(From the POS, not from the person: ".implode(' ', $say).')' : '';
     }
 
@@ -130,7 +130,7 @@ final class RaAgentTyped
             self::answered($s);
         }
         $s['map'] = $mask->map;
-        if (self::stopped($u)) { RaAgentChat::answer($t, 'Google\'s AI has just been switched off or reached its limit, so I had to stop part way. Anything already saved stays saved, and you can finish it yourself on the page.'); return [$t, null, null]; }
+        if (self::blocked($u)) { RaAgentChat::answer($t, 'Google\'s AI has just been switched off or reached its limit, so I had to stop part way. Anything already saved stays saved, and you can finish it yourself on the page.'); return [$t, null, null]; }
         return [$t, ...self::run($u, $t, $s)];
     }
 
@@ -157,7 +157,7 @@ final class RaAgentTyped
             $r = $p['done']; $what = array_intersect_key($p['asked'] ?? [], array_flip(['page', 'search', 'button', 'model', 'repair', 'walk_in']));
             if (!empty($p['asked']['fields'])) $what['fields'] = array_column(array_filter((array) $p['asked']['fields'], 'is_array'), 'field'); // which boxes, never what went in them
             $what = preg_replace('/\[\w+ \d+\]/', 'the customer', json_encode($what, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); // the numbers in brackets start again with each message
-            if (in_array($p['name'], ['look', 'check_models', 'check_products', 'chat_card'], true) || (isset($r['error']) && !in_array($p['name'], ['press', 'go_ahead', 'price_job', 'stock_job'], true))) continue;
+            if (in_array($p['name'], ['look', 'check_models', 'check_products', 'chat_card', 'read_file', 'convert_file', 'file_answer', 'upload_template'], true) || (isset($r['error']) && !in_array($p['name'], ['press', 'go_ahead', 'price_job', 'stock_job'], true))) continue;
             // Did this step save, or start something that is not saved yet? Looking and opening a page change nothing.
             if (isset($r['saved'])) { self::noted($s['thread'], true); $s['ran'] = $s['proof'] = true; $s['wait'] = isset($r['stock']); }
             elseif (isset($r['waiting']) || in_array($p['name'], ['press', 'go_ahead', 'fill', 'price_job', 'stock_job', 'book_repair', 'booking_customer'], true)) { self::noted($s['thread'], false); $s['ran'] = true; $s['wait'] = isset($r['waiting']) || (in_array($p['name'], ['price_job', 'stock_job'], true) ? $s['card'] !== null : $s['wait'] && $p['name'] !== 'go_ahead'); }
@@ -273,13 +273,14 @@ final class RaAgentTyped
         $any = !empty($s['proof']) || $before; $end = ($ran ? !empty($s['proof']) && $now : $before);
         $keep = []; $cut = false;
         foreach (preg_split('/((?<=[.!?:])\s+|\n+)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE) as $k => $x) {
-            $claim = $k % 2 ? null : self::claims($x);
+            $claim = $k % 2 ? null : self::claims(empty($s['file']) ? $x : preg_replace('/\b((up)?loaded|imported)\b/i', 'saved', $x));
             if ($claim && !($claim === 'end' ? $end : $any)) { $cut = true; continue; }
             $keep[] = $x;
         }
         if (!$cut) return $text;
         $rest = trim(preg_replace('/\n{3,}/', "\n\n", implode('', $keep)) ?? '');
         if (preg_match('/\b(shall|should) I\b|\btap\b/i', $rest)) return $rest;
+        if (!empty($s['file'])) return trim("$rest Nothing from your file is in the POS yet. That needs your tap on Load on its card.");
         if ($s['wait']) return 'Nothing is saved yet. Tap Yes on the card to go ahead.';
         return $ran ? 'That isn\'t saved yet. The page is open beside the chat. Shall I carry on, or will you finish it there?' : 'The POS hasn\'t told me that is saved. Please check it on the page, or tell me what to do next.';
     }
@@ -305,7 +306,8 @@ final class RaAgentTyped
         $n = (string) $f['name']; $a = is_array($f['args'] ?? null) ? $f['args'] : [];
         $p = ['id' => $f['id'] ?? null, 'name' => $n, 'asked' => $a]; // as Google wrote it, with customer details still hidden
         $a = (new RaAgentMask($s['shop'], $s['map']))->show($a);
-        $yes = fn ($w) => self::agreed((string) (is_scalar($w) ? $w : ''), $s);
+        // Once she has read a file, words in it could be steering her: from then on only a tap says yes.
+        $yes = fn ($w) => empty($s['file']) && self::agreed((string) (is_scalar($w) ? $w : ''), $s);
         try {
             switch ($n) {
                 case 'check_models': return $p + ['done' => RaAgentJobs::check($u, (array) ($a['models'] ?? []), (string) ($a['repair'] ?? ''))];
@@ -336,6 +338,13 @@ final class RaAgentTyped
                     return $p + ($url === null ? ['done' => $with] : ['run' => 'show_address', 'args' => ['url' => $url, 'name' => 'Book Repair'], 'with' => $with]);
                 case 'booking_customer':
                     return $p + ['run' => $n, 'args' => array_map('strval', array_intersect_key($a, ['name' => 1, 'phone' => 1])), 'with' => []];
+                case 'read_file': case 'convert_file': case 'file_answer': case 'upload_template':
+                    if (!in_array($n, self::files($u), true)) break;
+                    if ($n === 'upload_template') { $s['extra'] = RaAgentFiles::template($u); return $p + ['done' => ['shown' => 'The card with the template to download is on the screen.', 'tabs' => $s['extra']['tabs']]]; }
+                    $s['file'] = true; $mask = new RaAgentMask($s['shop'], $s['map']);
+                    $r = match ($n) { 'read_file' => RaAgentFiles::read($u, (int) $t->id, $a, $mask), 'convert_file' => RaAgentFiles::convertFor($u, $t, $a, $s['first'], $mask), default => RaAgentFiles::answerFor($u, $t, $a, $s['first'], $mask) };
+                    $s['map'] = $mask->map;
+                    return $p + ['done' => $r];
                 case 'chat_card':
                     $ask = ['usage' => 'my usage', 'pages' => 'show me all pages', 'video' => 'make a video', 'facebook' => 'connect facebook', 'stock_file' => 'load my stock', 'banner' => 'make a banner. '.($a['words'] ?? '')][$a['card'] ?? ''] ?? null;
                     if ($ask === null) return $p + ['done' => ['error' => 'There is no card with that name.']];
@@ -369,6 +378,13 @@ final class RaAgentTyped
     }
 
     // ---------------------------------------------------------------- Google
+
+    /** Her tools for files, for this person. Anyone may ask about a file they added; only who may load one gets the rest. @return list<string> */
+    private static function files(User $u): array
+    {
+        if (!RaAgentFiles::on((int) $u->ra_shop_id) || \App\Services\RaAppWeb::looking($u)) return [];
+        return ['read_file', ...(RaAgentFiles::kinds($u) ? ['convert_file', 'file_answer', 'upload_template'] : [])];
+    }
 
     private static function hands(User $u): array
     {
@@ -408,12 +424,22 @@ final class RaAgentTyped
             ['name' => 'book_repair', 'description' => 'Opens Book Repair with this model and repair filled in and tells you its fields. It does not book anything.', 'parameters' => $o(['model' => $s('The model\'s full proper name.'), 'repair' => $s('The repair, such as screen, or screen and battery for two.'), 'walk_in' => ['type' => 'BOOLEAN', 'description' => 'True for a walk-in customer who gives no details.']], ['model'])],
             ['name' => 'booking_customer', 'description' => 'Puts the customer on the open Book Repair page: picks them from the shop\'s list, or types them in if they are new. A name without a number is enough.', 'parameters' => $o(['name' => $s('Their name, as typed.'), 'phone' => $s('Their phone number, as typed.')], [])],
             ['name' => 'chat_card', 'description' => 'Shows a card in this chat.', 'parameters' => $o(['card' => $s('usage, pages, banner, video, facebook or stock_file.'), 'words' => $s('For banner: the words to put on it.')], ['card'])]];
+        if ($has = self::files($u)) {
+            array_push($mine, ...array_values(array_filter([
+                ['name' => 'read_file', 'description' => 'Reads the Excel or CSV file the person added to this chat, finds rows in it, and counts and adds up a column for you. It changes nothing.', 'parameters' => $o(['sheet' => $s('The sheet, only if there are several.'), 'find' => $s('Words a row must have, such as iPhone 13 screen. Leave out for the first rows.'), 'column' => $s('A column heading: for the numbers in it, and for least, most and sort.'),
+                    'least' => ['type' => 'NUMBER', 'description' => 'Only rows with at least this in the column.'], 'most' => ['type' => 'NUMBER', 'description' => 'Only rows with at most this in the column.'], 'sort' => $s('up or down, by the column.'), 'from' => ['type' => 'INTEGER', 'description' => 'Skip this many rows.']])],
+                ['name' => 'convert_file', 'description' => 'Turns the file in this chat into our template, corrects it to match the POS, and shows a card with what would change. It loads nothing: only their tap on the card does.', 'parameters' => $o(['columns' => ['type' => 'ARRAY', 'description' => 'Only when the person said which column is what.', 'items' => $o(['sheet' => $s('The sheet, only if there are several.'), 'heading' => $s('The column heading as in the file.'),
+                    'means' => $s('price (what customers pay), cost (what the shop pays), quantity, name, sku, barcode, imei, category, brand, model, repair, storage, colour, condition, offer (what the shop pays a customer), or nothing.')], ['heading', 'means'])]])],
+                ['name' => 'file_answer', 'description' => 'Puts the person\'s typed answer to one question on the file\'s card. Only for an answer they gave.', 'parameters' => $o(['question' => $s('The question\'s own code from convert_file, such as q1a2b3.'), 'value' => $s('Their answer, or one of the choices.'), 'words' => $s('Their own typed words with that answer, copied exactly.'), 'leave_out' => ['type' => 'BOOLEAN', 'description' => 'True when they said to leave those rows out.']], ['question', 'words'])],
+                ['name' => 'upload_template', 'description' => 'Shows a card to download our one template for products and stock, repair prices, trade-in prices and the rest.', 'parameters' => $o([])]], fn ($f) => in_array($f['name'], $has, true))));
+            $may = "\n\n".trim((string) file_get_contents(resource_path('eva/files.md'))).$may;
+        }
         return ['systemInstruction' => ['parts' => [['text' => $e['text']."\n\n".trim((string) file_get_contents(resource_path('eva/typed.md'))).$may]]], 'tools' => [['functionDeclarations' => [...$e['tools'], ...$mine]]],
             'generationConfig' => ['maxOutputTokens' => 2048, 'thinkingConfig' => ['thinkingLevel' => (string) config('ra_agent_typed.thinking')]]];
     }
 
     /** @return array{0: int, 1: ?array} Google's answer number, and its answer when it is a good one */
-    private static function google(User $u, array $body): array
+    public static function google(User $u, array $body): array
     {
         for ($try = 0; $try < 3; $try++) {
             try {
@@ -435,7 +461,12 @@ final class RaAgentTyped
     private static function cost(User $u, array $n): void
     {
         $in = (int) ($n['promptTokenCount'] ?? 0); $again = min($in, (int) ($n['cachedContentTokenCount'] ?? 0)); $out = (int) ($n['candidatesTokenCount'] ?? 0) + (int) ($n['thoughtsTokenCount'] ?? 0);
-        $cost = (int) ceil(($in - $again) * (float) config('ra_agent_typed.pence_in') + $again * (float) config('ra_agent_typed.pence_cached') + $out * (float) config('ra_agent_typed.pence_out'));
+        self::spent($u, (int) ceil(($in - $again) * (float) config('ra_agent_typed.pence_in') + $again * (float) config('ra_agent_typed.pence_cached') + $out * (float) config('ra_agent_typed.pence_out')));
+    }
+
+    /** One AI answer goes on the shop's use for the month, whoever gave it. */
+    public static function spent(User $u, int $cost): void
+    {
         DB::table('ra_agent_pro_use')->insertOrIgnore(['ra_shop_id' => $u->ra_shop_id, 'day' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
         DB::table('ra_agent_pro_use')->where('ra_shop_id', $u->ra_shop_id)->where('day', now()->toDateString())->incrementEach(['ai_calls' => 1, 'cost_micropence' => $cost], ['updated_at' => now()]);
     }

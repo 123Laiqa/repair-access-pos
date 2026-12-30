@@ -125,6 +125,7 @@ final class RaAgentChat
             'facebook' => self::facebook($u),
             'job' => RaAgentJobs::card($u, (int) $d['id']),
             'plans' => RaAgentTrial::shown($u)['offer'] ?? null, // today's plans and prices; gone once the shop has a plan
+            'upload' => RaAgentFiles::card($u, $m, $d),
             'stock' => $d + ['ready' => empty($d['loaded']) && Cache::has("agent-stock:{$m->id}")],
             default => $d,
         };
@@ -221,6 +222,9 @@ final class RaAgentChat
         if (preg_match('/ (connect|link|join|add) .*(facebook|fb) | facebook page $/', $low)) return $u->ra_role === 'owner'
             ? [($f = self::facebook($u))['connected'] ? 'Your Facebook page is connected.' : ($f['connect'] ? 'Press Connect. Facebook opens, and you sign in there yourself.' : 'I can\'t connect Facebook yet.'), ['type' => 'facebook']]
             : ['Only the shop owner can connect Facebook.', null];
+        if (RaAgentFiles::on((int) $u->ra_shop_id) && !$how && preg_match('/ (load|upload|import|update) .*(stock|inventory|file|spreadsheet|excel|price list|everything)| (stock|upload|excel|repair) (file|template|sheet) | template /', $low)) return RaAgentFiles::kinds($u)
+            ? ['Add any Excel or CSV file with Add file. I turn it into our template and show you what would change first. Or fill in the template yourself: it takes everything in one file.', RaAgentFiles::template($u)]
+            : [RaAgentFiles::NOT_YOU, null];
         if (preg_match('/ (load|upload|import|update) .*(stock|inventory)| stock (file|template|sheet) /', $low)) return RaAgentStock::allowed($u)
             ? ['Add your stock file with Add file and I will check it before anything changes. Fill in this one if you need the template.', RaAgentStock::template()]
             : [RaAgentStock::NOT_YOU, null];

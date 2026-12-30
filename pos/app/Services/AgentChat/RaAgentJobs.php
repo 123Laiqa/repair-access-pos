@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 final class RaAgentJobs
 {
     private const TYPES = ['phone' => 'Mobile Phones', 'tablet' => 'Tablets', 'laptop' => 'Laptops', 'watch' => 'Smart Watches', 'console' => 'Game Consoles'];
-    private const MOST = 1000000; // £10,000, as on the Prices page
+    public const MOST = 1000000; // £10,000, as on the Prices page
 
     /** Prices, new models and stock: the owner or a manager, as everywhere else in the POS. */
     public static function manages(User $u): bool
@@ -45,17 +45,19 @@ final class RaAgentJobs
         return trim(preg_replace(['/\bgalaxy\b/', '/\b5g\b/', '/\bgeneration\b/', '/\s+/'], ['', '', 'gen', ' '], $m) ?? $m);
     }
 
-    private static function shopModels(int $shop): array
+    public static function shopModels(int $shop): array
     {
         $out = Sheet::models($shop)->map(fn ($m) => ['id' => $m->id, 'brand' => (string) $m->maker, 'model' => $m->model, 'n' => self::norm($m->maker, $m->model)])->all();
         // Typed in at the counter by name, before the shop had a device list.
         foreach (DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('is_active', true)->whereNull('device_id')->distinct()->get(['device_brand', 'device_model']) as $s)
             $out[] = ['id' => 0, 'brand' => (string) $s->device_brand, 'model' => trim((string) $s->device_model), 'n' => self::norm((string) $s->device_brand, (string) $s->device_model)];
+        // "Nokia 3310" is the same as 3310 under Nokia.
+        foreach ($out as &$m) $m['same'] = [$m['n'], self::norm('', $m['brand']).' '.$m['n'], self::norm('', $m['brand'].' '.$m['model'])];
         return $out;
     }
 
     /** Our own list of devices: normal name => [type, brand, model, year]. */
-    private static function ours(): array
+    public static function ours(): array
     {
         static $all = null;
         if ($all !== null) return $all;
@@ -68,11 +70,10 @@ final class RaAgentJobs
      * @return array{id: int, brand: string, model: string, kind: string, new: bool, known: bool, year: ?int, like: list<string>}
      * the shop's own model with exactly this name, else the one to add. "iPhone 15" is never taken for "iPhone 15 Pro".
      */
-    private static function find(array $models, string $model, string $brand = '', string $kind = ''): array
+    public static function find(array $models, string $model, string $brand = '', string $kind = ''): array
     {
         $n = self::norm($brand, $model);
-        // "Nokia 3310" is the same as 3310 under Nokia.
-        $same = array_values(array_filter($models, fn ($m) => $m['n'] === $n || self::norm('', $m['brand']).' '.$m['n'] === $n || self::norm('', $m['brand'].' '.$m['model']) === $n));
+        $same = array_values(array_filter($models, fn ($m) => in_array($n, $m['same'], true)));
         usort($same, fn ($a, $b) => [$a['id'] === 0, $a['id']] <=> [$b['id'] === 0, $b['id']]);
         if ($same) return ['new' => false, 'known' => true, 'kind' => '', 'year' => null, 'like' => []] + $same[0];
         $ask = array_filter(explode(' ', $n));
@@ -83,15 +84,15 @@ final class RaAgentJobs
     }
 
     /** The repairs a model has: [['id', 'repair', 'pence'], ...] */
-    private static function repairs(int $shop, array $m): array
+    public static function repairs(int $shop, array $m): array
     {
         return DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('is_active', true)
             ->when($m['id'], fn ($q) => $q->where('device_id', $m['id']), fn ($q) => $q->whereNull('device_id')->where('device_brand', $m['brand'])->where('device_model', $m['model']))
             ->orderBy('repair_name')->get(['id', 'repair_name', 'price_pence'])->map(fn ($r) => ['id' => (int) $r->id, 'repair' => trim($r->repair_name), 'pence' => (int) $r->price_pence])->all();
     }
 
-    /** "lcd", "screen" and "display repair" as this shop names them, else a tidy name. */
-    private static function repairName(int $shop, string $said, array $m): string
+    /** "lcd", "screen" and "display repair" as this shop names them, else a tidy name. $kept: for a long list, so the shop's names are read once. */
+    public static function repairName(int $shop, string $said, array $m, ?array &$kept = null): string
     {
         $said = mb_substr(trim(preg_replace('/[\p{C}\s]+/u', ' ', $said) ?? ''), 0, 80);
         if ($said === '') return '';
@@ -99,13 +100,13 @@ final class RaAgentJobs
         $kind = Words::kinds(Words::norm($said), true);
         $plain = trim(preg_replace('/\b(repairs?|replacements?|replace|fix|price|new|the|a|broken|cracked)\b/', ' ', Words::norm($said)) ?? '');
         $loose = in_array(preg_replace('/\s+/', ' ', $plain), ['screen', 'lcd', 'lcd screen', 'display', 'battery', 'charging port', 'charging', 'back glass', 'camera', 'rear camera', 'back camera'], true);
-        $names = array_column($m['new'] ? [] : self::repairs($shop, $m), 'repair');
-        foreach ([$names, DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('is_active', true)->distinct()->pluck('repair_name')->all()] as $list) {
+        $names = $m['new'] ? [] : ($kept['of'][$m['id'].'|'.$m['brand'].'|'.$m['model']] ??= array_column(self::repairs($shop, $m), 'repair'));
+        foreach ([$names, $kept['all'] ??= DB::table('ra_repair_services')->where('ra_shop_id', $shop)->where('is_active', true)->distinct()->pluck('repair_name')->all()] as $list) {
             foreach ($list as $x) if (Identity::key($x) === Identity::key($said)) return trim($x);
             $of = array_values(array_filter($list, fn ($x) => $kind && Words::kinds(Words::norm($x), true) === $kind));
             if ($loose && count($of) === 1) return trim($of[0]);
         }
-        $known = RaPricePage::knownRepair($shop, $said);
+        $known = $kept['known'][$said] ??= RaPricePage::knownRepair($shop, $said);
         if ($known !== $said) return trim($known);
         if (preg_match('/^lcds?( screen| display)?( repair| replacement)?s?$/i', $said)) return 'LCD screen';
         return mb_strtoupper(mb_substr($said, 0, 1)).mb_substr($said, 1);
@@ -351,7 +352,7 @@ final class RaAgentJobs
         }, 3);
     }
 
-    private static function addModel(int $shop, int $user, array $i): int
+    public static function addModel(int $shop, int $user, array $i): int
     {
         $kinds = fn () => DB::table('ra_device_types')->where('ra_shop_id', $shop)->orderBy('id')->get(['id', 'name'])->filter(fn ($t) => Sheet::type($t->name, '') === $i['kind'] && ($i['kind'] !== 'phone' || preg_match('/phone|mobile/i', $t->name)));
         $same = fn ($n) => self::maker($n) === self::maker($i['brand']);
@@ -371,7 +372,7 @@ final class RaAgentJobs
         return $b === 'iphone' ? 'apple' : $b;
     }
 
-    private static function savePrice(int $shop, int $user, array $i): void
+    public static function savePrice(int $shop, int $user, array $i): void
     {
         $page = RaPriceGrades::on($shop);
         if (!$page) { RaDevicePriceGridController::saveRepair(app(RaRetailRateSheet::class), $shop, $user, $i['id'], $i['repair'], $i['pence']); return; }
