@@ -26,6 +26,7 @@ final class RaManageFeaturesController extends Controller
 
     public function index(Request $request)
     {
+        if (\App\Services\RaPluginCards::on($u = $request->user())) return $this->cards($u, (int) $u->ra_shop_id);
         $shop = $this->shop($request);
         if (\App\Support\RaPlugins::on($request->user())) {
             $u = $request->user();
@@ -51,6 +52,19 @@ final class RaManageFeaturesController extends Controller
             'catalogue' => (bool) config('ra_platform_tools.features_catalogue'),
             'integrations' => config('ra_platform_tools.features_catalogue') ? \App\Support\RaIntegrationsDirectory::groups($shop) : [],
         ]);
+    }
+
+    /** The Plugins page as cards, for everyone in the shop. Only the owner gets the settings pages and the menu tools. */
+    private function cards(\App\Models\User $u, int $shop)
+    {
+        $owner = $u->ra_role === 'owner' && \App\Support\RaPlugins::on($u);
+        return view('ra.features.cards', ['cards' => \App\Services\RaPluginCards::cards($shop, $this->connections($shop)), 'isOwner' => $u->ra_role === 'owner', 'mayBuy' => \App\Services\RaPluginCards::mayBuy($u),
+            'managersBuy' => \App\Services\RaPluginCards::managersBuy($shop), 'waiting' => $w = \App\Services\RaPluginCards::waiting($shop), 'asked' => $w->keyBy(fn ($r) => $r->kind.'|'.$r->item),
+            'prices' => $u->ra_role === 'owner' ? $w->mapWithKeys(fn ($r) => [$r->id => \App\Services\RaPluginCards::find($shop, $r->kind, $r->item)['price'] ?? null])->all() : [],
+            'free' => \App\Services\RaKeepFree::on(), 'pages' => $owner ? \App\Support\RaPlugins::pages($u) : [], 'style' => $owner && \App\Services\RaStarterMenus::available() ? \App\Services\RaStarterMenus::style($shop) : null,
+            'hiddenMenu' => $owner && \App\Services\RaMenuPrefs::canEdit($u) ? \App\Services\RaMenuPrefs::hiddenFor($u) : [],
+            'presetsOn' => $owner && \Illuminate\Support\Facades\Schema::hasTable('ra_shop_trade_settings'), 'tradePreset' => \App\Services\RaTradeLines::preset($shop),
+            'aiFeatureChat' => $owner && RaAiFeatureChatController::isEnrolled($shop)]);
     }
 
     /**

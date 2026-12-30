@@ -2356,7 +2356,7 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 ## 30 Dec 2026: CRM staff page LIVE
 
 - Owner's yes typed in this chat. `RA_STAFF_MAILBOXES=true`; `crmstaffpage` 10:56 UTC, all page checks pass on live; owner's second sign-in address added.
-- `crmstaffmailcheck` asks the real mail server about a mailbox that doesn't exist: proves the connection, changes nothing. No mailbox or login was made.
+- First check on live: the POS answered 419 (missing exemption for signed server calls). Fixed in PR 495, live. `crmstaffmailcheck` then asks the real mail server
 - Undo: `RA_STAFF_MAILBOXES=false`; `code.tgz` in `backups/crm-staff-page-*`.
 
 ## 30 Dec 2026: customer test websites, checkout, payment page and receipts (on the branch, NOT released)
@@ -2376,3 +2376,10 @@ Branch `claude/practical-hamilton-xh61bn`. Sandbox proof only: made-up data, a p
 - Tests: see `RaNormalRepairPaymentTest`, `RaPaidReceiptRecoveryTest`; browser check `node tests/browser/testweb-checkout.cjs` (10 journeys, 390px and 1440px). Also tested together with #496, which is not in this branch.
 - Already failing on `main` before this change: `qa/collection-v2/collection-node-test.js`, `collection-browser-test.js` (at the requested time box) and `testweb-repair-activation.cjs`.
 - Rollback: revert the commit and clear compiled views. Nothing in the database to undo. A Klarna payment being opened at that moment may have to be started again.
+
+## 30 Dec 2026: the Plugins page as cards (switch `RA_PLUGIN_CARDS_SHOPS`, test shop only first)
+
+- Every feature, app, marketing plan, AI plan, website product and pay-as-you-go service is a card: a few points, what it works with, and Free or its price. Prices come only from Super Admin; one that isn't saved says "Price to be confirmed" and can't be chosen.
+- The owner switches on and buys. Managers may too if the owner allows it (off by default). Everyone else can press Ask; the owner answers at the top of the page and gets a bell notice. A yes is refused if the price changed since the owner saw it. Only the owner switches things off or connects outside accounts.
+- Not in the phone app: there the page stays as it was. Other shops are unchanged.
+- Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.

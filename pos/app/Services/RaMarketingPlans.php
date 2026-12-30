@@ -81,6 +81,19 @@ final class RaMarketingPlans
         return (string) (($plan->service ?? null) ?: $plan->name);
     }
 
+    /** Saves the shop's choice of a plan. Nothing is charged here. */
+    public static function choose(int $shop, object $plan, int $actor): void
+    {
+        DB::transaction(function () use ($shop, $plan, $actor) {
+            // Shops can combine services: a new choice only replaces a pending choice for the same service.
+            $sameService = DB::table('ra_marketing_plans')->get()->filter(fn ($p) => self::serviceOf($p) === self::serviceOf($plan))->pluck('id');
+            DB::table('ra_marketing_plan_requests')->where('ra_shop_id', $shop)->where('status', 'requested')->whereIn('plan_id', $sameService)
+                ->update(['status' => 'cancelled', 'updated_at' => now()]);
+            DB::table('ra_marketing_plan_requests')->insert(['ra_shop_id' => $shop, 'plan_id' => $plan->id, 'requested_by' => $actor, 'status' => 'requested',
+                'price_pence' => $plan->price_pence, 'created_at' => now(), 'updated_at' => now()]);
+        });
+    }
+
     public static function subscribed(int $shop): bool
     {
         if (RaKeepFree::on()) return true;   // Keep it free: the Studio works for every shop

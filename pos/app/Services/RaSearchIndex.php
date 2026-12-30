@@ -562,6 +562,11 @@ final class RaSearchIndex
         }
         if (\App\Support\RaSimpler::on($user) && in_array($user->ra_role, self::OM, true) && ($features['retail-stock']['enabled'] ?? false))
             $out['transfer'] = self::item('Transfer stock', route('ra.stock.index').'#branch-transfer', 'Stock', 'branch transfer stock transfer move stock between branches');
+        if (RaPluginCards::on($user)) {
+            if (!RaPlugins::on($user)) $out[] = self::item('Plugins', route('ra.features.shop'), 'Workspace', 'plugins apps features ask request buy');
+            if (RaMarketingPlans::plansOn()) foreach (['Marketing plans' => 'marketing plan prices seo ads', 'AI plans' => 'ai plan prices repair agent eva'] as $n => $words)
+                $out[] = self::item($n, route('ra.features.shop', ['tab' => 'plans', 'find' => $n]), 'Plugins', $words);
+        }
         if (RaPlugins::on($user)) {
             $find = fn (string $n) => route('ra.features.shop', ['find' => $n]);
             foreach (RaPlugins::features($features, []) as $group => $cards) foreach ($cards as $c)
