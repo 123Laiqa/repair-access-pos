@@ -432,6 +432,12 @@ Artisan::command('ra:videos-tidy', function () {
 })->purpose('Remove video clips that were never finished');
 \Illuminate\Support\Facades\Schedule::command('ra:videos-tidy')->hourlyAt(47)->withoutOverlapping(30);
 
+// Sample orders from the test websites (31 Dec 2026) go after 30 days, also for a shop whose samples were switched off.
+Artisan::command('ra:sample-orders-tidy', function () {
+    $this->line('Sample orders deleted: '.\App\Services\RaTestSamples::tidy());
+})->purpose('Delete old test orders for sample stock');
+\Illuminate\Support\Facades\Schedule::command('ra:sample-orders-tidy')->dailyAt('04:41')->withoutOverlapping(30);
+
 // Seller ID and photo (25 Dec 2026): pictures whose time is up are deleted, for every shop, also one that switched the feature off.
 Artisan::command('ra:seller-ids-tidy', function () {
     $this->line('Seller records deleted: '.\App\Services\RaSellerIds::tidy());
