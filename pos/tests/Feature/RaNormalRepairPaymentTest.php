@@ -580,6 +580,134 @@ class RaNormalRepairPaymentTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    /** Use real rendered mail and a process-local transport. No SMTP connection is opened. */
+    private function receiptSink(): \Illuminate\Mail\Transport\ArrayTransport
+    {
+        config(['ra_website.booking_copies_enabled'=>true,'mail.from.address'=>'shop@example.test']);
+        DB::table('ra_feature_entitlements')->insertOrIgnore(['plan_id'=>\App\Support\RaShopFeatures::DEFAULT_PLAN,'feature'=>'website-customer-receipts']);
+        foreach ([null,$this->shops['pilot'][1]] as $branch) {
+            DB::table('ra_booking_recipients')->insert(['ra_shop_id'=>3,'ra_branch_id'=>$branch,
+                'email'=>$branch?'branch@example.test':'shop@example.test','active'=>true,'created_at'=>now(),'updated_at'=>now()]);
+        }
+        $sink=new \Illuminate\Mail\Transport\ArrayTransport();
+        $manager=new \Illuminate\Mail\MailManager($this->app);
+        $manager->extend('smtp',fn()=>$sink);
+        Mail::swap($manager);
+        $this->assertSame($sink,Mail::mailer()->getSymfonyTransport());
+        return $sink;
+    }
+
+    public static function cardRailCases(): array
+    {
+        return [['card','deposit',false],['apple_pay','full',true],['google_pay','deposit',true]];
+    }
+
+    // Stripe reports all three as card. Only the offered wallet and return path vary in this fixture.
+    #[\PHPUnit\Framework\Attributes\DataProvider('cardRailCases')]
+    public function test_signed_card_rail_settlement_and_private_receipts(string $method,string $choice,bool $poll): void
+    {
+        $input=$this->liveFixture();$input['collection_payment']=$choice;
+        $sink=$this->receiptSink();
+        if ($method!=='card') {
+            DB::table('ra_payment_method_settings')->updateOrInsert(['ra_shop_id'=>3,'mode'=>'live','method'=>$method],['enabled'=>true]);
+            DB::table('ra_workflow_payment_methods')->updateOrInsert(['ra_shop_id'=>3,'workflow'=>'repair','method'=>$method],['allowed'=>true]);
+            $this->walletDomains=[(object)['domain_name'=>self::HOST,'enabled'=>true,'livemode'=>true,
+                $method=>(object)['status'=>'active']]];
+        }
+        $due=$choice==='full'?9000:900;
+        $ref=$this->signedPost($input)->assertOk()->assertJsonPath('payElements.duePence',$due)
+            ->assertJsonPath('payElements.wallets.applePay',$method==='apple_pay')
+            ->assertJsonPath('payElements.wallets.googlePay',$method==='google_pay')->json('ref');
+        $this->assertSame(['card'],$this->created[0][0]['allowed_payment_method_types']);
+        $this->withCredentials()->withCookie('__Host-repair_access_storefront',session()->getId());
+        $this->signedPost($input)->assertOk()->assertJsonPath('ref',$ref);
+        $this->assertCount(1,$this->created);
+        $return=function(string $suffix='session_id=cs_live_fixture') use ($ref) {
+            StorefrontTenant::reset();$this->flushHeaders();$uri='/shop-paid.php?ref='.$ref.'&'.$suffix;
+            return $this->withHeaders($this->signed('GET',$uri))->get('https://pos-origin.phonelabsburnley.co.uk'.$uri);
+        };
+        $reconcile=function() {
+            StorefrontTenant::reset();
+            $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
+        };
+        $return('cancelled=1')->assertOk()->assertDontSee('Payment received');
+        $return()->assertOk()->assertDontSee('Payment received');
+        $this->retrieved->status='complete';
+        $reconcile();
+        $this->assertSame('awaiting_payment',$this->publicRequest($ref)->status);
+        $this->retrieved->payment_status='paid';
+        $reconcile(); // Missing intent is insufficient proof.
+        $this->assertSame('awaiting_payment',$this->saved($ref)->status);
+        $this->assertCount(0,$sink->messages());
+        $this->retrieved->payment_intent='pi_fixture';
+        if ($poll) $reconcile();
+        else $return()->assertOk()->assertSee('Payment received');
+        $this->assertSame('pending',$this->publicRequest($ref)->status);
+        $this->assertSame($due===900?'part_paid':'paid',$this->publicRequest($ref)->payment_state);
+        $this->assertSame('accepted',$this->saved($ref)->email_state);
+        $return()->assertOk()->assertSee('Payment received');
+        $reconcile();
+        StorefrontRequests::notifyAccepted($this->saved($ref));
+        $this->assertCount(2,$sink->messages());
+        [$customer,$admin]=$sink->messages()->map(fn($sent)=>$sent->getOriginalMessage())->all();
+        $this->assertSame(['fixture@example.test','branch@example.test'],[$customer->getTo()[0]->getAddress(),$admin->getTo()[0]->getAddress()]);
+        foreach ([$customer,$admin] as $email) {
+            $this->assertCount(1,$email->getTo());$this->assertEmpty($email->getCc());$this->assertEmpty($email->getBcc());
+            $this->assertStringContainsString($ref,$email->getTextBody());
+            $this->assertStringNotContainsString('cs_live_',$email->toString());
+        }
+        $this->assertStringContainsString('Paid online: £'.number_format($due/100,2),$admin->getTextBody());
+        $this->assertStringContainsString('Remaining balance: £'.number_format((9000-$due)/100,2),$admin->getTextBody());
+        $this->assertStringContainsString('Paid online: £'.number_format($due/100,2),$customer->getTextBody());
+        $this->assertStringContainsString('Remaining balance: £'.number_format((9000-$due)/100,2),$customer->getTextBody());
+        $this->assertStringContainsString('Payment received',$customer->getHtmlBody());
+        $this->assertStringNotContainsString('Booking confirmation',$customer->getHtmlBody());
+        $this->assertStringNotContainsString('Please try to arrive',$customer->getHtmlBody());
+    }
+
+    public function test_postal_receipt_delivery_failure_and_explicit_retry_do_not_duplicate_admin_copy(): void
+    {
+        $input=$this->liveFixture()+['repair_payment'=>'online'];
+        unset($input['visit'],$input['collection_payment'],$input['collection_window']);
+        $input['method']='postal';$input['fulfilment']=['mode'=>'postal','serviceKey'=>'standard'];
+        $sink=$this->receiptSink();
+        $fail=true;
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class,function($event)use(&$fail) {
+            if ($fail && $event->message->getTo()[0]->getAddress()==='fixture@example.test') {
+                $fail=false;
+                throw new \RuntimeException('Synthetic mail failure');
+            }
+        });
+        $ref=$this->signedPost($input)->assertOk()->json('ref');
+        $this->retrieved->status='complete';$this->retrieved->payment_status='paid';$this->retrieved->payment_intent='pi_fixture';
+        $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
+        $this->assertSame('failed',$this->saved($ref)->email_state);
+        $this->assertSame('paid',$this->publicRequest($ref)->payment_state);
+        $this->assertCount(1,$sink->messages());
+        $this->assertSame('branch@example.test',$sink->messages()[0]->getOriginalMessage()->getTo()[0]->getAddress());
+        StorefrontRequests::email($this->saved($ref),true);
+        StorefrontRequests::email($this->saved($ref),true);
+        StorefrontRequests::notifyAccepted($this->saved($ref));
+        $this->assertCount(2,$sink->messages());
+        $this->assertSame('accepted',$this->saved($ref)->email_state);
+        $message=$sink->messages()[1]->getOriginalMessage();
+        $this->assertSame('fixture@example.test',$message->getTo()[0]->getAddress());
+        $this->assertStringContainsString('posting instructions',$message->getHtmlBody());
+        $this->assertStringNotContainsString('Please try to arrive',$message->getHtmlBody());
+    }
+
+    public function test_unpaid_expiry_never_notifies_or_confirms(): void
+    {
+        $input=$this->liveFixture();$sink=$this->receiptSink();
+        $ref=$this->signedPost($input)->assertOk()->json('ref');
+        $this->retrieved->status='expired';
+        $this->artisan('ra:collection-payment-reconcile')->assertSuccessful();
+        $this->assertSame('cancelled',$this->publicRequest($ref)->status);
+        $this->assertSame('expired',$this->publicRequest($ref)->payment_state);
+        StorefrontRequests::notifyAccepted($this->saved($ref));
+        $this->assertCount(0,$sink->messages());
+    }
+
     public function test_live_wallet_retry_rechecks_domain_and_workflow_before_verified_return(): void
     {
         $input=$this->liveFixture();

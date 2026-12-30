@@ -9,7 +9,7 @@ const css = read(dir+'picker.css'), js = read(dir+'picker.js');
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME});
   try {
-    for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
+    for (const [width,height] of [[1440,900],[414,896],[390,844],[360,800],[320,640]]) {
       const page = await browser.newPage({viewport:{width,height},isMobile:width<700,hasTouch:width<700,serviceWorkers:'block'});
       const errors = [];
       page.on('pageerror',e => errors.push(e.message));
@@ -29,7 +29,7 @@ const css = read(dir+'picker.css'), js = read(dir+'picker.js');
         return r.abort();
       });
       await page.goto('https://fixture.invalid/');
-      const tabs = page.locator('header .maintabs:visible button');
+      const tabs = page.locator(width<=700 ? '.bottomnav:visible button' : 'header .maintabs:visible button');
       const phones = page.locator('header .navinner [data-value="Mobile Phones"]');
       await phones.waitFor();
       const categories=page.locator('header .navinner button');

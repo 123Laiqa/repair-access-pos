@@ -32,6 +32,10 @@ const css=read(dir+'picker.css');
     try{
      await page.goto('https://'+host+'/');
      await page.locator('.navrow[data-raq]').waitFor({state:'attached'});
+     if (width===390) {
+       assert.equal(await page.locator('.bottomnav:visible').count(),1,'mobile service bar');
+       assert.equal(await page.locator('.raq-tabs:visible').count(),0,'duplicate service tabs');
+     }
      const footer=await page.locator('footer a').evaluateAll(links=>links.map(a=>a.href));
      for(const key of ['terms','privacy']){
        const url=data.shop.policies?.[key];

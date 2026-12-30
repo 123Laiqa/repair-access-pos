@@ -8,6 +8,7 @@
 @php
     $kindLabel = ['repair' => 'Booking confirmation of your', 'sell' => 'Trade-in request for your', 'buy' => 'Collection order for your'][$kind ?? 'buy'] ?? 'Confirmation of your';
     if ($delivery ?? false) $kindLabel='Delivery order for your';
+    if ($paidRepairRequest ?? false) $kindLabel='Payment received for your repair request';
     $greeting = trim((string) ($firstName ?? '')) !== '' ? 'Hi '.$firstName.',' : 'Hello,';
 @endphp
 <body style="margin:0;padding:0;background:#ececec;color:#1d1630;font:15px/1.55 Arial,Helvetica,sans-serif;">
@@ -20,13 +21,15 @@
         <div style="font-size:26px;line-height:1.3;font-weight:bold;color:#d81b7a;margin:4px 0 18px;">{{ $title ?? $headline }}</div>
         <div style="font-size:17px;font-weight:bold;margin:0 0 22px;">Your reference: {{ $reference }}</div>
         <p style="margin:0 0 12px;">{{ $greeting }}</p>
-        <p style="margin:0 0 16px;">Thanks for choosing {{ $shopName }}! {{ ($kind ?? '') === 'buy' ? 'Your order details are below.' : 'Your appointment details are as follows:' }}</p>
+        <p style="margin:0 0 16px;">Thanks for choosing {{ $shopName }}! {{ ($paidRepairRequest ?? false) ? 'The shop will confirm the arrangements separately.' : (($kind ?? '') === 'buy' ? 'Your order details are below.' : 'Your appointment details are as follows:') }}</p>
         <p style="margin:0 0 16px;font-weight:bold;line-height:1.6;">
             @if(!empty($visitText)){{ $visitText }}<br>@endif
             @if($phone){{ $phone }}<br>@endif
             {{ $address }}
         </p>
-        @if(($kind ?? '') === 'repair')
+        @if($paidRepairRequest ?? false)
+            <p style="margin:0 0 16px;">Please back up your device before the repair.</p>
+        @elseif(($kind ?? '') === 'repair')
             <p style="margin:0 0 16px;color:#d81b7a;">Please try to arrive 5–10 minutes before your appointment. Before bringing in your device, we advise backing it up to avoid losing any data.</p>
         @elseif(($kind ?? '') === 'sell')
             <p style="margin:0 0 16px;color:#d81b7a;">Please bring photo ID and remove any passcode, Apple ID or Google account lock. The final offer is confirmed after we inspect your device.</p>
@@ -36,7 +39,9 @@
             <p style="margin:0 0 16px;color:#d81b7a;">{{ $next ?? 'Please wait for the shop to confirm your order is ready before collecting it.' }}</p>
         @endif
         @if(($shopMessage ?? '') !== '')<p style="margin:0 0 16px;white-space:pre-line;">{{ $shopMessage }}</p>@endif
-        <p style="margin:0;">We look forward to seeing you soon!</p>
+        @if(!($paidRepairRequest ?? false))
+            <p style="margin:0;">We look forward to seeing you soon!</p>
+        @endif
     </td></tr>
 
     <tr><td style="background:#fde8f3;padding:36px;">
