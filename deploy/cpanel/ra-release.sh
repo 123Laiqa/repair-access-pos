@@ -796,6 +796,11 @@ phoneevacheck)
   timeout 400 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 23 2>&1 | tail -60
   ;;
 
+phoneevanew)
+  # Read-only, the same way, as an Android version built with Eva: is she there for these shops, and do the billing pages stay out?
+  APP=eva timeout 300 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 23 44 19 46 47 48 2>&1 | tail -40
+  ;;
+
 phoneaicheck)
   # Read-only, the same way: which pages of the phone app speak of any AI, for the sample shop, the test shop and Phone Labs.
   WORD='(?:AI|[Mm]ake a video|[Vv]ideo maker|Growth Centre)' timeout 500 "$PHP" "$ROOT/deploy/cpanel/phone-eva-check.php" "$L" 25 24 3 2>&1 | tail -90

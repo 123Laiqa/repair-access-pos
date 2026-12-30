@@ -24,11 +24,17 @@ foreach (array_slice($argv, 2) as $shop) {
             return $r;
         };
         $api = ['HTTP_AUTHORIZATION' => "Bearer $t", 'HTTP_ACCEPT' => 'application/json'];
+        if (getenv('APP') === 'eva') $api['HTTP_X_RA_APP'] = 'eva'; // as an Android version built with her
         $a = json_decode($ask('GET', '/api/v1/staff/setup', $api)->getContent(), true)['app'] ?? [];
         $said = $ask('GET', '/api/v1/staff/pages', $api)->getContent(); $list = array_column(json_decode($said, true)['pages'] ?? [], 'path');
         $pass = json_decode($ask('POST', '/api/v1/staff/web-pass?to=/pos', $api)->getContent(), true)['pass'] ?? '';
         $jar = []; $in = $ask('GET', '/pos/app-open', ['HTTP_X_RA_APP_PASS' => $pass])->getStatusCode();
         echo "shop $shop ($u->ra_role): Eva in the app ".(($a['eva'] ?? false) ? 'YES' : 'no').', look only '.(($a['look'] ?? false) ? 'yes' : 'no').", app page opened $in, ".count($list).' pages listed, list names her: '.(preg_match('/\beva\b/i', $said) ? 'YES' : 'no')."\n";
+        if (getenv('APP') === 'eva') { // she should be there: her pages open, and where a shop pays us stays out
+            $her = $ask('GET', '/pos/agent')->getStatusCode(); $pay = $ask('GET', '/pos/billing')->getStatusCode(); echo "  her page $her, billing $pay\n";
+            if ($her !== 200 || $pay !== 403 || !($a['eva'] ?? false)) $bad++;
+            continue;
+        }
         $open = 0; $other = []; $named = [];
         foreach (['/pos', ...$list] as $p) {
             $r = $ask('GET', $p); $c = $r->getStatusCode(); if ($c !== 200) { $other[$c] = ($other[$c] ?? 0) + 1; if ($c >= 500) echo "  $p answered $c\n"; continue; }
