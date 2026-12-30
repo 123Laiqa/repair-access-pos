@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
-/** Eva's small human sounds (owner, 30 Dec 2026): off by default, only for named shops, never dropping the AI rule. Google is faked. */
+/** Eva's small human sounds (owner, 30 Dec 2026): on for every shop unless switched off or narrowed, never dropping the AI rule. Google is faked. */
 class RaEvaExpressionsTest extends TestCase
 {
     use RefreshDatabase;
@@ -26,15 +26,17 @@ class RaEvaExpressionsTest extends TestCase
         return (string) data_get(Http::recorded()->last()[0]->data(), 'bidiGenerateContentSetup.systemInstruction.parts.0.text');
     }
 
-    public function test_off_by_default_and_only_for_the_named_shop(): void
+    public function test_on_by_default_and_can_be_switched_off_or_narrowed_to_one_shop(): void
     {
-        $this->assertSame('', (require base_path('config/ra_eva_expressions.php'))['shops']);
+        $this->assertSame('all', (require base_path('config/ra_eva_expressions.php'))['shops']);
         Http::preventStrayRequests();
         Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['name' => 'auth_tokens/sample'])]);
         [$one, $two] = [$this->owner('one'), $this->owner('two')];
         config(['ra_agent_pro.enabled' => true, 'ra_platform_accounts.enabled' => true, 'ra_agent_pro.voice_shops' => 'all']);
         RaPlatformAccounts::save('gemini', ['api_key' => 'sample-'.str_repeat('k', 12)], $one->id);
 
+        $this->assertStringContainsString('# Small human sounds', $this->heard($two));
+        config(['ra_eva_expressions.shops' => '']);
         $this->assertStringNotContainsString('# Small human sounds', $this->heard($one));
         config(['ra_eva_expressions.shops' => (string) $one->ra_shop_id]);
         foreach (['live', 'ptt'] as $mode) {
