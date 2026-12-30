@@ -222,6 +222,20 @@ class RaAgentTypedTest extends TestCase
         $this->get("/pos/repairs/fast/new?add=$id")->assertOk();
     }
 
+    public function test_it_never_says_a_price_nobody_gave_it(): void
+    {
+        $page = ['page' => 'Book Repair', 'on_the_booking' => ['device' => 'Apple iPhone 14', 'repairs' => [['repair' => 'Screen', 'price' => '£81.00']], 'total' => '£81.00']];
+        $turn = $this->say($this->owner, 'book iphone 14 screen', null, [], [['look']])->json('do.turn');
+        $r = $this->step($this->owner, ['turn' => $turn, 'results' => [$page]], 'iPhone 14 screen, £120. Shall I book it in?', 'iPhone 14 screen, £81. Shall I book it in?');
+        $this->assertSame('iPhone 14 screen, £81. Shall I book it in?', collect($r->json('messages'))->last()['text']);
+        $this->assertStringContainsString('£120 is not a price', $this->told());
+        $turn = $this->say($this->owner, 'book iphone 14 screen', $r->json('chat'), [], [['look']])->json('do.turn');
+        $r = $this->step($this->owner, ['turn' => $turn, 'results' => [$page]], 'It is £125. Shall I book it in?', 'It is £125. Shall I book it in?');
+        $this->assertSame('Apple iPhone 14, Screen £81.00. Shall I book it in?', collect($r->json('messages'))->last()['text']);
+        $r = $this->say($this->owner, 'how much is an s23 screen', $r->json('chat'), [], 'It is £77.50. Anything else?', 'It is £77.50. Anything else?');
+        $this->assertStringNotContainsString('£', collect($r->json('messages'))->last()['text']);
+    }
+
     public function test_roles_are_kept(): void
     {
         $this->model('Apple', 'iPhone 13', ['Screen replacement' => '90.00']);
@@ -301,6 +315,8 @@ class RaAgentTypedTest extends TestCase
             $this->assertStringStartsWith('/pos/prices', $r->json('go'));
         }
         $this->assertSame('/pos/repairs/fast/new', parse_url($this->say($this->owner, 'book iphone 14 repair', null, [], 503, 503, 503)->json('go'), PHP_URL_PATH));
+        foreach (['s22 chargin port 60 now not 55' => '/pos/prices', 'tecno spark 20 scren 55 pounds add plz' => '/pos/prices', 'add custmer ali' => '/pos/customers', 'custmer wants money back for case' => '/pos/returns', 'add 20 usb c cables to stock' => '/pos/stock/add'] as $x => $to)
+            if ($to !== '/pos/stock/add' || config('ra_pos_tools.stock_wizard')) $this->assertSame($to, parse_url((string) $this->say($this->owner, $x, null, [], 429)->json('go'), PHP_URL_PATH), $x);
         $this->assertSame('Here.', collect($this->say($this->owner, 'open stock', null, [], 503, 503, 'Here.')->json('messages'))->last()['text']); // busy for a moment only
         config(['ra_eva_hands.shops' => '0']);
         $r = $this->say($this->owner, 'refund recipt 1001')->assertOk();

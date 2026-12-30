@@ -171,7 +171,15 @@ final class RaAgentTyped
                 if ($s['again']++ < 2) continue;
                 $text = 'Sorry, I lost my way there. What should I do: add prices, book a repair, or open a page?';
             }
-            if (!$calls) return self::said($u, $t, $s, $text);
+            if (!$calls && ($odd = self::madeUp($text, array_diff_key($s['contents'], array_flip($s['price'] ?? []))))) { // a price from nowhere: once more, then the POS's own words
+                if (empty($s['price'])) {
+                    $s['price'] = [count($s['contents']), count($s['contents']) + 1]; // the wrong answer and this note don't make it a real price
+                    array_push($s['contents'], ['role' => 'model', 'parts' => $parts], ['role' => 'user', 'parts' => [['text' => '(From the POS, not from the person: '.implode(' and ', $odd).' is not a price from the POS or the person. Look at the prices you were given, or call check_models or look, then write your answer again with the right price.)']]]);
+                    continue;
+                }
+                $text = self::booking($s['contents']) ?? trim(preg_replace('/[^.!?\n]*£[^.!?\n]*(\.\d\d[^.!?\n]*)?[.!?]?/u', '', $text)).' Please check the price on the page.';
+            }
+            if (!$calls) return self::said($u, $t, $s, trim($text));
             $s['contents'][] = ['role' => 'model', 'parts' => $parts]; // sent back as it came, with Google's own marks on it
             $s['pending'] = [];
             foreach (array_slice($calls, 0, 8) as $p) { $x = self::call($u, $t, $s, $p['functionCall']); $s['pending'][] = $x; }
@@ -184,6 +192,25 @@ final class RaAgentTyped
             self::answered($s);
         }
         return self::said($u, $t, $s, 'This is taking me too many steps, so I stopped. The page is open beside the chat. Tell me the next thing to do, or finish it there.');
+    }
+
+    /** Prices in its answer that nobody gave it: not the POS, not the person and not the chat so far. @return list<string> */
+    private static function madeUp(string $text, array $contents): array
+    {
+        $pence = fn (string $x) => (int) round((float) str_replace(',', '', $x) * 100);
+        preg_match_all('/£\s?(\d[\d,]*(?:\.\d{1,2})?)/u', $text, $said);
+        if (!$said[1]) return [];
+        preg_match_all('/\d[\d,]*(?:\.\d{1,2})?/', json_encode($contents, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $given);
+        $known = array_flip(array_map($pence, $given[0]));
+        return array_values(array_unique(array_filter($said[0], fn ($x) => !isset($known[$pence(preg_replace('/[^\d.,]/u', '', $x))]))));
+    }
+
+    /** What the open booking says, read from the page itself. */
+    private static function booking(array $contents): ?string
+    {
+        foreach (array_reverse($contents) as $c) foreach (array_reverse($c['parts']) as $p) if ($b = $p['functionResponse']['response']['on_the_booking'] ?? null)
+            return empty($b['repairs']) ? null : trim(($b['device'] ?? '').', '.implode(' and ', array_map(fn ($r) => trim(($r['repair'] ?? '').' '.($r['price'] ?? '')), $b['repairs'])), ', ').'. Shall I book it in?';
+        return null;
     }
 
     private static function said(User $u, object $t, array $s, string $text): array
@@ -300,6 +327,7 @@ final class RaAgentTyped
         $o = fn (array $p, array $need = []) => ['type' => 'OBJECT', 'properties' => $p] + ($need ? ['required' => $need] : []);
         $model = ['model' => $s('The model\'s full proper name with spelling put right, such as iPhone 15 Pro or Galaxy S23 Ultra.'), 'brand' => $s('The maker, such as Apple, Samsung or Tecno.'), 'kind' => $s('phone, tablet, laptop, watch or console.')];
         $look = \App\Services\RaAppWeb::looking($u);
+        $may = in_array($u->ra_role, ['owner', 'manager'], true) ? '' : "\n\n# This person\nThey are a {$u->ra_role}. They can't change prices or stock: say at once that the owner or a manager does that, and don't ask for prices or numbers first.".($u->ra_role === 'cashier' ? ' For a booking they can add a price that is missing, with price_job.' : '');
         $mine = $look ? [] : [
             ['name' => 'check_models', 'description' => 'Tells you which models are in this shop and the shop\'s own repair prices for them.', 'parameters' => $o(['models' => ['type' => 'ARRAY', 'items' => $o($model, ['model'])], 'repair' => $s('Only when they asked about one repair, such as screen or battery.')], ['models'])],
             ['name' => 'price_job', 'description' => 'Adds missing models, sets repair prices and puts repair parts in stock. The first call only shows a card to read back; it saves when you call it again with agreed after their yes.', 'parameters' => $o(['items' => ['type' => 'ARRAY', 'description' => 'Every line of the job. Leave out when you send agreed.', 'items' => $o($model + [
@@ -311,7 +339,7 @@ final class RaAgentTyped
             ['name' => 'book_repair', 'description' => 'Opens Book Repair with this model and repair filled in and tells you its fields. It does not book anything.', 'parameters' => $o(['model' => $s('The model\'s full proper name.'), 'repair' => $s('The repair, such as screen or battery.'), 'walk_in' => ['type' => 'BOOLEAN', 'description' => 'True for a walk-in customer who gives no details.']], ['model'])],
             ['name' => 'booking_customer', 'description' => 'Puts the customer on the open Book Repair page: picks them from the shop\'s list, or types them in if they are new.', 'parameters' => $o(['name' => $s('Their name, as typed.'), 'phone' => $s('Their phone number, as typed.')], [])],
             ['name' => 'chat_card', 'description' => 'Shows a card in this chat.', 'parameters' => $o(['card' => $s('usage, pages, banner, video, facebook or stock_file.'), 'words' => $s('For banner: the words to put on it.')], ['card'])]];
-        return ['systemInstruction' => ['parts' => [['text' => $e['text']."\n\n".trim((string) file_get_contents(resource_path('eva/typed.md')))]]], 'tools' => [['functionDeclarations' => [...$e['tools'], ...$mine]]],
+        return ['systemInstruction' => ['parts' => [['text' => $e['text']."\n\n".trim((string) file_get_contents(resource_path('eva/typed.md'))).$may]]], 'tools' => [['functionDeclarations' => [...$e['tools'], ...$mine]]],
             'generationConfig' => ['maxOutputTokens' => 2048, 'thinkingConfig' => ['thinkingLevel' => (string) config('ra_agent_typed.thinking')]]];
     }
 
@@ -347,9 +375,9 @@ final class RaAgentTyped
 
     /** Jobs by the words in them => pages that do them, best first. */
     private const CLOSEST = [
-        '/\b(refund\w*|return\w*|money back)\b/' => ['ra.returns.index', 'ra.checkout'], '/\b(book\w*|walk ?in)\b/' => ['ra.fast_repair', 'ra.repairs'],
+        '/\b(re?fu?nd\w*|return\w*|money back)\b/' => ['ra.returns.index', 'ra.checkout'], '/\b(book\w*|walk ?in)\b/' => ['ra.fast_repair', 'ra.repairs'],
         '/\b(repair|screen|lcd|battery|charging)\b.*\b(price\w*|cost|charge)\b|\b(price\w*|cost|charge)\b.*\b(repair|screen|lcd|battery)\b/' => ['ra.prices', 'ra.grid.repairs', 'ra.repair-grid'], '/\b(price\w*|cost)\b/' => ['ra.prices', 'ra.grid.repairs', 'ra.inventory'],
-        '/\b(stock|qty|quantity)\b/' => ['ra.stock-wizard', 'ra.inventory'], '/\b(products?|items?|accessor\w+|cases?|cables?)\b/' => ['ra.inventory'], '/\b(customers?|client)\b/' => ['ra.customers'],
+        '/\b(stock|qty|quantity|got \d+)\b/' => ['ra.stock-wizard', 'ra.inventory'], '/\b(scr\w*n|lcds?|oled|batt\w*|charg\w*|port|(back )?glas+|camera)\b.*\d|\d.*\b(scr\w*n|lcds?|oled|batt\w*|charg\w* port|(back )?glas+|camera)\b/' => ['ra.prices', 'ra.grid.repairs', 'ra.repair-grid'], '/\b(products?|items?|accessor\w+|cases?|cables?)\b/' => ['ra.inventory'], '/\b(cu?sto?mers?|client)\b/' => ['ra.customers'],
         '/\b(sell|sale|till|payment|checkout|receipt)\b/' => ['ra.checkout'], '/\b(repairs?|ticket|job|phone|ready|collect\w*)\b/' => ['ra.repairs'], '/\b(report\w*|takings|profit|sales)\b/' => ['ra.reports'],
     ];
 
