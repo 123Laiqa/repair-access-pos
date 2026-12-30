@@ -1165,6 +1165,11 @@ onlinepaypausecheck|onlinepaypause)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 26,27 "$H/backups/online-pay-before-$TS.json" "$M" 2>&1 | tail -20
   ;;
 
+paytrace)
+  # Read-only: shop 3 online bookings of 30 Dec and the log around a failed payment.
+  timeout 70 "$PHP" "$ROOT/deploy/cpanel/pay-trace.php" "$L" 3 "2026-12-30 04:30:00" "2026-12-30 07:30:00" 2>&1 | tail -120
+  ;;
+
 aftertestweb)
   # Read-only check of the shops' test websites after a release.
   "$PHP" "$ROOT/deploy/cpanel/after-testweb-release.php" "$L" "2026-12-30 15:02:00" 2>&1 | tail -40
