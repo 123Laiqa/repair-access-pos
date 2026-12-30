@@ -1089,7 +1089,7 @@ onlinepaypausecheck|onlinepaypause)
 
 aftertestweb)
   # Read-only check of the shops' test websites after a release.
-  "$PHP" "$ROOT/deploy/cpanel/after-testweb-release.php" "$L" "2026-12-30 12:38:00" 2>&1 | tail -40
+  "$PHP" "$ROOT/deploy/cpanel/after-testweb-release.php" "$L" "2026-12-30 15:02:00" 2>&1 | tail -40
   ;;
 
 publicsitelook)
