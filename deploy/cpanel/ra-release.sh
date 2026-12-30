@@ -1167,6 +1167,11 @@ onlinepaylook)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
   ;;
 
+setuponelook|setuponerun)
+  # Owner asked 31 Dec 2026: one domain's pos. and testweb. addresses. look changes nothing; run is one turn of the normal setup.
+  "$PHP" "$ROOT/deploy/cpanel/setup-one.php" "$L" "$CTL/setup-one" "${ACTION#setupone}" 2>&1 | tail -40
+  ;;
+
 newshopslook)
   # Read-only: what is already there before shops or branches are added. The list is a private control file.
   "$PHP" "$ROOT/deploy/cpanel/new-shops-look.php" "$L" "$CTL/new-shops.json" 2>&1 | tail -90
