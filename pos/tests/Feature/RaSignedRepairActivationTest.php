@@ -33,7 +33,9 @@ final class RaSignedRepairActivationTest extends TestCase
             $unknown=$pc==='BT99 9ZZ';
             // Synthetic points at exact straight-line distance boundaries. No real geodata.
             $miles=['BB11 1AB'=>2.99,'BB11 1AD'=>3.00,'BB11 1AE'=>4.99,'BB11 1AF'=>5.00,
-                'BB11 1AG'=>6.99,'BB11 1AH'=>7.00,'BB11 1AJ'=>9.99,'BB11 1AL'=>10.00,'BB11 1AN'=>10.01][$pc]??null;
+                'BB11 1AG'=>6.99,'BB11 1AH'=>7.00,'BB11 1AJ'=>9.99,'BB11 1AL'=>10.00,'BB11 1AN'=>10.01,
+                'BB11 1AP'=>2.996,'BB11 1AQ'=>3.004,'BB11 1AR'=>4.996,'BB11 1AS'=>5.004,
+                'BB11 1AT'=>6.996,'BB11 1AU'=>7.004,'BB11 1AW'=>9.996,'BB11 1AX'=>10.004,'BB11 1AY'=>9.999999][$pc]??null;
             $latitude=$miles!==null?53.789+rad2deg($miles/3958.8):($pc==='M1 1AE'?53.483487:53.789);
             return Http::response(['status'=>$unknown?'no_matches':'ok','source'=>'local_index','postcode'=>$pc,
                 'postcode_location'=>$unknown?null:['latitude'=>$latitude,'longitude'=>-2.24,'source'=>'ONSPD_NOV_2026_GB','approximate'=>true],
@@ -139,7 +141,7 @@ final class RaSignedRepairActivationTest extends TestCase
         $this->saveModes($shop,['postal','on_site']);
         $service=app(RaServiceQuote::class);
         $service->saveCharges($shop,['postal_repair'=>['price'=>'10.00','active'=>true]]);
-        $service->saveBands($shop,'fix_at_my_address',[['min'=>0,'max'=>2,'price'=>'12.50']]);
+        $service->saveBands($shop,'fix_at_my_address',[['min'=>0,'max'=>3,'price'=>'12.50'],['min'=>3,'max'=>5,'price'=>'20']]);
         foreach(['postal'=>'postal','home'=>'at_home'] as $method=>$mode){
             $body=['key'=>(string)\Illuminate\Support\Str::uuid(),'type'=>'repair','method'=>$method,
                 'model'=>'repair-'.$device,'service'=>'Screen','name'=>'Fixture Customer','email'=>'fixture@example.test','phone'=>'07700900012',
@@ -147,6 +149,17 @@ final class RaSignedRepairActivationTest extends TestCase
                 'address'=>['listed'=>true,'house'=>'','street'=>'Fixture Building','town'=>'Sampleton','postcode'=>'BB11 1AA']];
             $this->signed($host,'/shop-request.php',$body)->assertStatus(422)->assertJsonPath('error',
                 'The charge for this repair option at your address is £'.($method==='postal'?'10.00':'12.50').'. Please review the total and confirm again.');
+            if($method==='home'){
+                // The same server-side checkout quote must reprice using unrounded
+                // distance, not the browser's supplied total.
+                $body['address']['postcode']='BB11 1AP';
+                $this->signed($host,'/shop-request.php',$body)->assertStatus(422)->assertJsonPath('error','The charge for this repair option at your address is £12.50. Please review the total and confirm again.');
+                $body['address']['postcode']='BB11 1AD';
+                $this->signed($host,'/shop-request.php',$body)->assertStatus(422)->assertJsonPath('error','The charge for this repair option at your address is £20.00. Please review the total and confirm again.');
+                $body['address']['postcode']='BB11 1AF';
+                $this->signed($host,'/shop-request.php',$body)->assertStatus(422)->assertJsonPath('error','Sorry, this address is outside our service area.');
+                $body['address']['postcode']='BB11 1AA';
+            }
             $body['address']['street']='Forged Building';
             $this->signed($host,'/shop-request.php',$body)->assertStatus(422)->assertJsonPath('error','Choose a listed repair address again, or enter your address manually.');
             $this->signed('houseofrepairs.uk','/shop-request.php',$body)->assertStatus(422);
@@ -165,12 +178,14 @@ final class RaSignedRepairActivationTest extends TestCase
         $this->assertNull($svc->bandFor($shop,'collect_my_device',10.00,true));
         foreach(['BB11 1AA'=>[0,0.0],'BB11 1AB'=>[0,2.99],'BB11 1AD'=>[1000,3.0],
             'BB11 1AE'=>[1000,4.99],'BB11 1AF'=>[1500,5.0],'BB11 1AG'=>[1500,6.99],
-            'BB11 1AH'=>[2000,7.0],'BB11 1AJ'=>[2000,9.99]] as $pc=>[$fee,$miles]) {
+            'BB11 1AH'=>[2000,7.0],'BB11 1AJ'=>[2000,9.99],
+            'BB11 1AP'=>[0,2.996],'BB11 1AQ'=>[1000,3.0],'BB11 1AR'=>[1000,4.996],'BB11 1AS'=>[1500,5.0],
+            'BB11 1AT'=>[1500,6.996],'BB11 1AU'=>[2000,7.0],'BB11 1AW'=>[2000,9.996],'BB11 1AY'=>[2000,9.999]] as $pc=>[$fee,$miles]) {
             $r=$this->signed($host,'/shop-request.php',['action'=>'repair_quote','method'=>'collect','address'=>['postcode'=>$pc]]);
             $r->assertOk()->assertJsonPath('available',true)->assertJsonPath('feePence',$fee);
             $this->assertEquals($miles,$r->json('miles'));
         }
-        foreach(['BB11 1AL','BB11 1AN'] as $pc)
+        foreach(['BB11 1AL','BB11 1AN','BB11 1AX'] as $pc)
             $this->signed($host,'/shop-request.php',['action'=>'repair_quote','method'=>'collect','address'=>['postcode'=>$pc]])
                 ->assertOk()->assertJsonPath('available',false)->assertJsonPath('reason_code','outside_service_area');
         $this->assertSame(0,DB::table('ra_storefront_requests')->count());
