@@ -39,7 +39,7 @@ class RaStripeCartSnapshot
             $list = RaPriceLists::resolve($shopId, $customerId, null)['list'];
             if ($list) foreach (RaPriceLists::prices($shopId, $list, $products) as $id => $unit) $products[$id]->price_pence = $unit;
         }
-        $priced =app(RaOperationsController::class)->priceStripeCart($shopId, $branchId, $items, $products);
+        $priced =app(RaOperationsController::class)->priceStripeCart($shopId, $branchId, $items, $products, [], Phones\PhoneTill::own($shopId, $items));
         $lines = [];
         foreach ($priced['lines'] as $line) {
             $product = $line['product'];

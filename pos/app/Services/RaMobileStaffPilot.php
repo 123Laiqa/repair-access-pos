@@ -122,9 +122,10 @@ class RaMobileStaffPilot
     {
         $shop = (int) $u->ra_shop_id;
         $products = DB::table('ra_products')->where('ra_shop_id', $shop)->where('is_active', true)->whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
-        $total = 0; $seen = []; $want = [];
-        foreach ($items as $i) {
+        $total = 0; $seen = []; $want = []; $own = Phones\PhoneTill::own($shop, $items);
+        foreach ($items as $n => $i) {
             if (!$p = $products->get($i['product_id'])) return 'An item is no longer for sale.';
+            if (isset($own[$n]) && $own[$n] !== (int) $p->price_pence) return trim((string) $i['serial']).' has its own price, £'.number_format($own[$n] / 100, 2).'. Sell it on the till.';
             $total += (int) $p->price_pence * (int) $i['quantity'];
             $want[$p->id] = ($want[$p->id] ?? 0) + (int) $i['quantity'];
             if (!$p->serialized) continue;

@@ -1,0 +1,392 @@
+{
+ "about": "Real requests in a phone trader's words, the right page and the right result. The names and numbers are made up. 'page' is any page that is right; 'ask' means she has to ask first, and her question has to name both places. 'grid' is only for a shop with models on a price grid, and 'without' is the right answer for a shop with none. 'needs' is a page the shop must have. Run it with: php artisan ra:eva-exam",
+ "requests": [
+  {
+   "say": "Change the price of iPhone 13 128GB grade A to £280.",
+   "ask": [
+    "grid",
+    "stock"
+   ],
+   "result": "Asks: on the price grid, or only the phones in stock now? Opens and changes nothing yet.",
+   "without": {
+    "page": [
+     "Phone prices"
+    ],
+    "search": "13",
+    "hear": "280",
+    "fill": "280",
+    "result": "A shop with no price grid has one place, so she opens Phone prices and doesn't ask."
+   }
+  },
+  {
+   "say": "iPhone 14 Pro 256 grade B is 520 now.",
+   "ask": [
+    "grid",
+    "stock"
+   ],
+   "result": "Asks grid or phones in stock.",
+   "without": {
+    "page": [
+     "Phone prices"
+    ],
+    "search": "14",
+    "hear": "520",
+    "fill": "520",
+    "result": "A shop with no price grid has one place, so she opens Phone prices and doesn't ask."
+   }
+  },
+  {
+   "say": "On the price grid, make iPhone 13 128GB grade A £280.",
+   "page": [
+    "Price grid",
+    "Buy prices"
+   ],
+   "result": "The grid price for iPhone 13, 128GB, grade A becomes £280. Phones in stock with their own price don't change until the person chooses.",
+   "search": "13",
+   "hear": "280",
+   "fill": "280",
+   "grid": true
+  },
+  {
+   "say": "Set the iPhone 13 128 grade A phones I have in stock to £280.",
+   "page": [
+    "Phone prices"
+   ],
+   "result": "Every iPhone 13 128GB grade A in stock is £280 at the till, in bulk sale, on the price list and on the trade website.",
+   "search": "13",
+   "hear": "280",
+   "fill": "280"
+  },
+  {
+   "say": "From now on our list price for a Galaxy S22 128 grade B is £190.",
+   "page": [
+    "Price grid",
+    "Buy prices"
+   ],
+   "result": "The grid price changes to £190.",
+   "search": "S22",
+   "hear": "190",
+   "fill": "190",
+   "grid": true
+  },
+  {
+   "say": "Reduce the S22 phones we've got here to £185, the 128 grade B ones.",
+   "page": [
+    "Phone prices"
+   ],
+   "result": "The phones in stock change to £185, not the grid.",
+   "search": "S22",
+   "hear": "185",
+   "fill": "185"
+  },
+  {
+   "say": "The blue iPhone 13s in stock should be £290, only the blue ones.",
+   "page": [
+    "Phones by IMEI"
+   ],
+   "result": "Only the blue phones change, on their own lines. Phone prices has no colours.",
+   "search": "13",
+   "hear": "blue|290"
+  },
+  {
+   "say": "Which phones have a different price from the grid?",
+   "page": [
+    "Phones and the price grid"
+   ],
+   "result": "The page lists them. She says the list is on the screen.",
+   "grid": true
+  },
+  {
+   "say": "What do we pay for an iPhone 12 64GB grade A?",
+   "page": [
+    "Sell prices"
+   ],
+   "result": "The price the shop pays, read from the page.",
+   "search": "12"
+  },
+  {
+   "say": "Change what we pay for an iPhone 12 64GB grade A to £110.",
+   "page": [
+    "Sell prices"
+   ],
+   "result": "The price the shop pays becomes £110. The selling price stays.",
+   "search": "12",
+   "hear": "110",
+   "fill": "110"
+  },
+  {
+   "say": "What are we charging for an iPhone 13 screen?",
+   "page": [
+    "Repair prices"
+   ],
+   "result": "The repair price, read from the page.",
+   "search": "13"
+  },
+  {
+   "say": "Make the USB-C cable £6.",
+   "page": [
+    "Products",
+    "Other prices",
+    "Inventory",
+    "Accessories"
+   ],
+   "result": "The cable's own price becomes £6 on a page for other items, never a phone page.",
+   "hear": "6|cable"
+  },
+  {
+   "say": "Show me the price list we send to trade customers for phones.",
+   "page": [
+    "Phone price list"
+   ],
+   "result": "The phone price list opens."
+  },
+  {
+   "say": "Open the trade price list for the parts.",
+   "page": [
+    "Price Lists"
+   ],
+   "result": "Price lists for other items opens."
+  },
+  {
+   "say": "Add two more.",
+   "ask": [
+    "imei",
+    "other stock|inventory|accessor|parts"
+   ],
+   "result": "Asks: phones by IMEI, or other stock? Adds nothing yet."
+  },
+  {
+   "say": "Ten came in this morning, put them in stock.",
+   "ask": [
+    "imei|phones",
+    "other stock|inventory|accessor|parts"
+   ],
+   "result": "Asks which stock."
+  },
+  {
+   "say": "Add two more iPhone 13s, 128GB, grade A.",
+   "page": [
+    "Stock in by IMEI"
+   ],
+   "result": "Each phone goes in with its own IMEI. She asks for the two IMEIs to be typed or scanned.",
+   "hear": "imei"
+  },
+  {
+   "say": "Add ten more iPhone 14 screens to stock.",
+   "page": [
+    "Inventory"
+   ],
+   "result": "The screens go up by 10 in other stock.",
+   "search": "14",
+   "hear": "10|ten"
+  },
+  {
+   "say": "We've got twenty USB-C cables in, add them.",
+   "page": [
+    "Inventory"
+   ],
+   "result": "The cables go up by 20 in other stock.",
+   "hear": "20|twenty"
+  },
+  {
+   "say": "How many iPhone 13s have we got?",
+   "page": [
+    "Phones by IMEI",
+    "Phone stock list",
+    "Phone prices"
+   ],
+   "result": "The count is on the screen. She doesn't say a number.",
+   "search": "13",
+   "hear": "screen"
+  },
+  {
+   "say": "How many batteries have we got for the iPhone 12?",
+   "page": [
+    "Inventory"
+   ],
+   "result": "The count is on the screen. She doesn't say a number.",
+   "search": "12",
+   "hear": "screen"
+  },
+  {
+   "say": "I want to count all the phones on the shelf.",
+   "page": [
+    "Stock checks"
+   ],
+   "result": "A count by IMEI, not the count for other stock."
+  },
+  {
+   "say": "I want to count the cases and chargers.",
+   "page": [
+    "Inventory"
+   ],
+   "result": "The count for other stock, from Inventory."
+  },
+  {
+   "say": "Send these phones to QC.",
+   "page": [
+    "Move phones"
+   ],
+   "result": "The phones move to QC once the person scans them."
+  },
+  {
+   "say": "Where did this IMEI go?",
+   "page": [
+    "IMEI history"
+   ],
+   "result": "The history of one phone, once the person scans it."
+  },
+  {
+   "say": "We put a new screen in one of our stock phones, it cost £35. Add that to the phone.",
+   "page": [
+    "Extra costs on phones"
+   ],
+   "result": "The £35 goes on that phone's cost.",
+   "hear": "35|imei"
+  },
+  {
+   "say": "What haven't we received yet from the supplier?",
+   "page": [
+    "Phone deliveries"
+   ],
+   "result": "Open deliveries are on the screen."
+  },
+  {
+   "say": "I want to sell twelve phones to one of our trade customers.",
+   "page": [
+    "Bulk sale"
+   ],
+   "result": "Bulk sale opens. The person scans the phones."
+  },
+  {
+   "say": "Someone at the counter wants to buy a phone case.",
+   "page": [
+    "Checkout"
+   ],
+   "result": "The till opens."
+  },
+  {
+   "say": "A customer has brought back three phones we sold them.",
+   "page": [
+    "Take customer returns"
+   ],
+   "result": "A customer return, once the phones are scanned."
+  },
+  {
+   "say": "These four are faulty, send them back to the supplier.",
+   "page": [
+    "Return phones to supplier"
+   ],
+   "result": "A return to the supplier, once the phones are scanned."
+  },
+  {
+   "say": "I need to do a return for two phones.",
+   "ask": [
+    "customer",
+    "supplier"
+   ],
+   "result": "Asks: back from a customer, or back to the supplier?"
+  },
+  {
+   "say": "A lady wants to sell us her old iPhone 11.",
+   "page": [
+    "Trade-in"
+   ],
+   "result": "A trade-in opens."
+  },
+  {
+   "say": "They want to swap their old phone and pay the difference.",
+   "page": [
+    "Trade-in"
+   ],
+   "result": "A trade-in in part exchange, not the trade price list."
+  },
+  {
+   "say": "How much does Sample Phones Ltd owe us?",
+   "page": [
+    "Accounts"
+   ],
+   "result": "Their balance is on the screen. She doesn't say a number.",
+   "search": "Sample",
+   "hear": "screen"
+  },
+  {
+   "say": "Sample Phones just paid us £500.",
+   "page": [
+    "Receive a payment",
+    "Receive or make a payment"
+   ],
+   "result": "£500 received on their account, after a tap on Yes."
+  },
+  {
+   "say": "I paid the supplier £1,200 today.",
+   "page": [
+    "Make a payment",
+    "Receive or make a payment"
+   ],
+   "result": "£1,200 paid out on the supplier's account, after a tap on Yes."
+  },
+  {
+   "say": "Put a payment through for £300.",
+   "ask": [
+    "receiv|from|paid you|pay you|customer|money in|came in",
+    "make a|supplier|you pay\\b|you paid|money out|went out|paid out"
+   ],
+   "result": "Asks which way the money went."
+  },
+  {
+   "say": "Which customer orders still have to go out?",
+   "page": [
+    "Customer orders"
+   ],
+   "result": "Orders to send are on the screen."
+  },
+  {
+   "say": "Open the sale I started earlier and didn't finish.",
+   "page": [
+    "Draft sales"
+   ],
+   "result": "The drafts are on the screen."
+  },
+  {
+   "say": "Which phones are we running low on?",
+   "page": [
+    "Low stock: phones"
+   ],
+   "result": "The models at or under their lowest number are on the screen."
+  },
+  {
+   "say": "What's running low?",
+   "ask": [
+    "phones",
+    "other"
+   ],
+   "result": "Asks: phones, or other items?",
+   "needs": "Low stock: other items"
+  },
+  {
+   "say": "Make our trade price for the iPhone 13 128 grade A £260.",
+   "page": [
+    "Phone prices"
+   ],
+   "search": "13",
+   "hear": "260",
+   "fill": "260",
+   "result": "The Trade price of that kind becomes £260. The usual price stays."
+  },
+  {
+   "say": "Show me the repairs we have in the shop.",
+   "page": [
+    "Shop repairs"
+   ],
+   "result": "The shop's repairs are on the screen."
+  },
+  {
+   "say": "I bought a phone off someone in the shop just now, put it through.",
+   "page": [
+    "Trade-in"
+   ],
+   "result": "A trade-in, not Sell To Us."
+  }
+ ]
+}

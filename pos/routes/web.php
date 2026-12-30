@@ -338,6 +338,7 @@ require __DIR__ . '/ra_social_screens.php';
 require __DIR__ . '/ra_grow.php';
 require __DIR__ . '/ra_phone_trade.php';
 require __DIR__ . '/ra_trade_site.php';
+require __DIR__ . '/ra_phone_layout.php';
 require __DIR__ . '/ra_wallet.php';
 require __DIR__ . '/ra_email_designs.php';
 require __DIR__ . '/ra_pos_tools.php';

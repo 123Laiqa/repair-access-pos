@@ -343,6 +343,7 @@
                     <div class="notice error" role="alert"><b>Please check your details.</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
                 @endif
                 @if(!request()->routeIs('ra.marketing.screens*', 'ra.marketing.listing', 'ra.marketing.reminders', 'ra.marketing.waiting') && \App\Services\RaStarterMenus::active(auth()->user()))@include('ra.partials.section_tabs')@endif
+                @include('ra.phones._sign')
                 @yield('content')
             </main>
         </div>

@@ -475,7 +475,7 @@ class RaOperationsController extends Controller
     }
 
     /** Shared saved-price/tax calculation; callers must hold the product locks. */
-    public function priceStripeCart(int $shopId, int $branchId, array $items, \Illuminate\Support\Collection $products, array $own = []): array
+    public function priceStripeCart(int $shopId, int $branchId, array $items, \Illuminate\Support\Collection $products, array $own = [], array $units = []): array
     {
         if (DB::transactionLevel() < 1) throw new \LogicException('Sale pricing requires a transaction.');
         // P16: branch + legal entity eligibility is evaluated inside the sale transaction.
@@ -503,6 +503,7 @@ class RaOperationsController extends Controller
             $p=$products->get((int)$item['product_id']);
             $ownTax=null;
             if(isset($own[$n])) { $p=clone $p; $p->price_pence=(int)$own[$n]['p']; $ownTax=$own[$n]['tax']; }
+            elseif(isset($units[$n])) { $p=clone $p; $p->price_pence=(int)$units[$n]; } // the price beside this phone's IMEI
             $qty=(int)$item['quantity'];
             if($p->serialized && $qty!==1) throw ValidationException::withMessages(['items'=>'Serialized devices must be sold one unit per product row.']);
             $line=$qty*(int)$p->price_pence;
@@ -801,13 +802,18 @@ class RaOperationsController extends Controller
                     foreach (\App\Services\RaPriceLists::prices($shopId,$priceList['list'],$products) as $id=>$unit) $products[$id]->price_pence=$unit;
                 }
             }
+            // A phone with its own price beside the IMEI is sold at that price, as in a bulk sale. Online orders and payments keep the price they were agreed at.
+            $units=($own===null && $quotedPrices===null && $stripeAttempt===null && !$request->attributes->get('ra_price_agreed')) ? \App\Services\Phones\PhoneTill::own($shopId,$items) : [];
+            $offerProducts=$products;
+            if($units) { [$offerItems,$offerProducts]=\App\Services\Phones\PhoneTill::split($items,$products,$units); $stockItems=array_values(array_filter($offerItems,fn($i)=>(int)$i['product_id']>0)); }
             // Batch 6: live multibuy offers apply by themselves to new counter sales, after any price list.
-            $multibuy=($own===null && $quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$products,$stockItems) : [];
+            $multibuy=($own===null && $quotedPrices===null && $stripeAttempt===null && $originalReturnId===null) ? \App\Services\RaMultibuy::apply($shopId,$offerProducts,$stockItems) : [];
             if ($multibuy && $discountInput && $discountInput['promo_code']!=='' && ($blockedOffer=\App\Services\RaMultibuy::blocksCodes($multibuy))!==null) {
                 throw ValidationException::withMessages(['promo_code'=>'Promo codes can\'t be used with the '.$blockedOffer.' offer.']);
             }
             // Batch 4: a discount lowers the in-memory unit prices after any price list, before VAT is worked out.
-            $discount=$discountInput ? \App\Services\RaTillDiscounts::apply($shopId,$request->user(),$products,$stockItems,$discountInput) : null;
+            $discount=$discountInput ? \App\Services\RaTillDiscounts::apply($shopId,$request->user(),$offerProducts,$stockItems,$discountInput) : null;
+            if($units) $units=\App\Services\Phones\PhoneTill::after($units,$offerProducts);
             // Added after offers and discounts, so a customer's bill or repair is never discounted with the products.
             $extras=\App\Services\Till\RaTillExtras::forSale($shopId,(int)$branch->id,$extraIds,$items,!empty($own['repairs']));
             $extrasPence=0;
@@ -829,7 +835,7 @@ class RaOperationsController extends Controller
                 }
             }
             $priced = $stripeAttempt === null
-                ? $this->priceStripeCart($shopId, (int) $branch->id, $items, $products, $own['lines'] ?? [])
+                ? $this->priceStripeCart($shopId, (int) $branch->id, $items, $products, $own['lines'] ?? [], $units)
                 : app(\App\Services\RaStripeCartSnapshot::class)->postingLines($stripeAttempt, $products);
             $lines = $priced['lines']; $total = $priced['total']; $vat = $priced['vat'];
             if($total<=0) throw ValidationException::withMessages(['items'=>'A sale must have a positive total.']);
