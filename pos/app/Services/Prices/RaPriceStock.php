@@ -159,7 +159,7 @@ final class RaPriceStock
             $name = [];
             foreach (RaPriceAccessories::categories($shop) as $c) $name += [$c['id'] => $c['n']] + $c['subs'];
             foreach ($items as $x) { foreach ($words as $w) if (!str_contains(mb_strtolower($x['n']), $w)) continue 2; $lines[] = [$name[$x['c'] ?? 0] ?? '', $x['n'], $x]; }
-        } elseif ($cat['goes'] === 'any') {
+        } elseif ($cat['goes'] === 'any' || isset($cat['forms'][$cat['id']])) {
             foreach ($cat['subs'] + [$cat['id'] => $cat['subs'] ? 'Other' : $cat['n']] as $id => $n) if (!$sub || $sub === $id) foreach ($items as $x) if ($x['c'] === $id) $lines[] = [$n, $x['n'], $x];
         } else {
             [$columns, $rows] = RaPriceAccessories::table($cat, $items, [], $models, $sub);
