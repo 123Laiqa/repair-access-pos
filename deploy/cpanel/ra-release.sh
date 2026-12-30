@@ -1026,6 +1026,11 @@ loginoff)
   chmod 600 "$CTL/login-off.json"; "$PHP" "$ROOT/deploy/cpanel/login-off.php" "$H/repair-access" "$CTL/login-off.json"
   ;;
 
+planprices)
+  # Read-only: what the Plugins page can sell and which prices are missing.
+  "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
+  ;;
+
 wrongnamecheck)
   # Read-only: whose name shows on shop 3's repairs, and is anything mixed with shop 19.
   "$PHP" "$ROOT/deploy/cpanel/wrong-name-check.php" "$H/repair-access" 3 19
