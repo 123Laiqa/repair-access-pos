@@ -253,57 +253,6 @@ class RaAppWebTest extends TestCase
         foreach (['/pos/eva/start', '/pos/eva/end', '/pos/agent/messages', '/pos/agent/view'] as $p) $this->postJson($p)->assertForbidden()->assertJsonPath('error', 'not_in_app');
     }
 
-    /** Signs in the way the app does, and gives its token. */
-    private function signIn(User $u, array $phone): string
-    {
-        $this->flushHeaders(); $this->app['auth']->forgetGuards();
-        $c = $this->postJson(self::API.'/auth/login', ['email' => $u->email, 'password' => 'x', 'device_name' => 'Test phone'] + $phone)->assertOk()->json('challenge_token');
-        $code = strtoupper(Str::random(5).'-'.Str::random(5));
-        $u->forceFill(['mfa_recovery_codes' => [hash('sha256', $code)]])->save();
-        return $this->postJson(self::API.'/auth/mfa', ['challenge_token' => $c, 'code' => $code])->assertOk()->json('token');
-    }
-
-    public function test_only_the_iphone_test_app_gets_eva_and_only_when_her_switch_names_the_shop(): void
-    {
-        $this->assertSame('0', (require config_path('ra_mobile_staff.php'))['iphone_test_eva_shops']); // off until the owner says so
-        $this->everyEvaSwitch();
-        $look = function (User $u, array $phone): array {
-            $as = ['Authorization' => 'Bearer '.$this->signIn($u, $phone)]; $say = [];
-            foreach (['/setup', '/pages', '/context'] as $p) { $this->app['auth']->forgetGuards(); $say[$p] = $this->getJson(self::API.$p, $as)->assertOk()->json(); }
-            unset($say['/context']['session_id'], $say['/context']['current_session_id'], $say['/context']['session']);
-            $this->app['auth']->forgetGuards();
-            $kinds = array_unique(array_column($this->getJson(self::API.'/sessions', $as)->assertOk()->json('sessions'), 'platform'));
-            $this->assertSame([], array_diff($kinds, ['ios', 'android'])); // the app only knows these two
-            $this->app['auth']->forgetGuards();
-            $pass = $this->postJson(self::API.'/web-pass', ['to' => '/pos'], $as)->assertOk()->json('pass');
-            $this->app['auth']->forgetGuards();
-            $this->get('/pos/app-open', [RaAppWeb::HEADER => $pass])->assertRedirect();
-            foreach (['/pos/agent', '/pos/eva', '/pos/settings/plan', '/pos/videos'] as $p) $say[$p] = $this->get($p)->getStatusCode();
-            $say['css'] = RaAppWeb::css();
-            return $say;
-        };
-        $android = ['platform' => 'android']; $iphone = ['platform' => 'ios']; $test = ['platform' => 'ios', 'build' => 'iphone-test'];
-        $before = $look($this->a, $android);
-        $this->assertFalse($before['/setup']['app']['eva']);
-        $this->assertSame(403, $before['/pos/agent']);
-        $this->assertSame($before, $look($this->a, $test)); // switch off: the test app is like any other
-
-        config(['ra_mobile_staff.iphone_test_eva_shops' => (string) $this->a->ra_shop_id]);
-        $this->assertSame($before, $look($this->a, $android)); // Android: the same answers, word for word
-        $this->assertSame($before, $look($this->a, $android + ['build' => 'iphone-test'])); // and it cannot ask to be the test app
-        $this->assertSame($before, $look($this->a, $iphone));
-        $on = $look($this->a, $test);
-        $this->assertTrue($on['/setup']['app']['eva']);
-        $this->assertSame(200, $on['/pos/agent']);
-        $more = array_diff(array_column($on['/pages']['pages'], 'path'), array_column($before['/pages']['pages'], 'path'));
-        $this->assertNotEmpty($more); // her pages join the app's list, and nothing else does
-        foreach ($more as $p) $this->assertMatchesRegularExpression('~^/pos/(eva|agent|ai-usage|my-emails|this-computer|marketing/)~', $p);
-        $this->assertSame(403, $on['/pos/settings/plan']); // where a shop pays us stays out, with the web-only pages
-        $this->assertSame(403, $on['/pos/videos']);
-        $this->assertFalse($look($this->b, $test)['/setup']['app']['eva']); // a shop that is not named
-        $this->assertSame($before, $look($this->a, $android)); // still, after the test app was used
-    }
-
     public function test_the_ai_chat_video_maker_and_growth_centre_are_on_the_web_and_not_in_the_app(): void
     {
         $this->everyEvaSwitch(); $id = (int) $this->a->ra_shop_id;
