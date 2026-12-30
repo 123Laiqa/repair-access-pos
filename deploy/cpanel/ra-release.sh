@@ -1004,6 +1004,11 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+crmclientsverify)
+  # Read-only: the loaded customers against the private file, and their pages as the employee sees them.
+  "$PHP" "$ROOT/crm/logins/clients-check.php" "$H/soft-access-crm" "$CTL/crm-clients.json" 21 2>&1 | tail -40
+  ;;
+
 crmclientscheck|crmclientsfew|crmclientsrest)
   # Existing customers into the CRM from a private file (owner's request, 30 Dec 2026): look, three first, then the rest.
   C=$H/soft-access-crm; J=$CTL/crm-clients.json; A=$ROOT/crm/logins/clients-load.php; B=$H/backups/crm-clients-$TS; chmod 600 "$J"
