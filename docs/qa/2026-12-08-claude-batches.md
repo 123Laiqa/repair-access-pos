@@ -2269,6 +2269,7 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Shops named in `RA_MOBILE_TRADE_SHOPS` (and in `RA_PHONE_TRADE_SHOPS`) get their own view in the phone app after sign-in: the web phone pages' fourteen
   menu sections in the same order, the five quick links, and screens for stock, phone history, moving, deliveries, bulk sale, drafts, bulk return, trade-in,
   repairs and handover, accounts, payments and end of day. Everybody else keeps the view they had. Owners and managers only, like the rest of the full app.
+  A shop's own real dashboard comes first; a shop with only the practice dashboard can show this view.
 - `App\Services\Phones\TradeApp` runs the web page's own route for each job, so prices, rights, branches and retry protection are the web's; the app gets named
   fields only. A look-only phone changes nothing. Eva sits bottom right only while `RA_MOBILE_APP_EVA` is on (off).
 - Opened as POS pages inside the app, not rebuilt: receipt, A4 invoice, email, Excel files, price list, rates, statements, settings, a seller's ID photo.

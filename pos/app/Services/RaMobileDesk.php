@@ -50,7 +50,8 @@ final class RaMobileDesk
                 'to' => ['trade' => 'trade', 'both' => 'both'][DB::table('ra_shops')->where('id', $shop)->value('business_mode')] ?? 'public', 'dash' => $dash],
             'app' => RaAppWeb::setup($u) + ['look' => RaMobileStaff::lookOnly($shop)],
             'layout' => RaShopLayouts::enabled() ? RaShopLayouts::saved($shop) : 'standard',
-            'trade' => $dash ? null : \App\Services\Phones\TradeApp::setup($u),
+            // A shop with its own real dashboard keeps it; one that only has the practice dashboard can show the phone trader's view.
+            'trade' => $dash && !$practice ? null : \App\Services\Phones\TradeApp::setup($u),
             'desk' => $dash ? ['practice' => $practice, 'connected' => RaSptDashboard::configured(), 'changes' => $look || RaSptDashboard::writesEnabled()] : null,
         ];
     }
