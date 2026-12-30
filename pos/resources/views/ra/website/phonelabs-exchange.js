@@ -118,7 +118,7 @@
      return html.replace('<h2>Your shopping basket</h2>', '<h2>Your shopping basket</h2>'+command('Add a trade-in','pick'));
    }
    const d=totals();
-   const branches=storeList.map((b,i)=>({b,i})).filter(({i})=>acceptsTrade(i)&&pickupAllowed(i));
+   const branches=storeList.map((b,i)=>({b,i})).filter(({b,i})=>Number(b.id)===__EXCHANGE_BRANCH__&&acceptsTrade(i)&&pickupAllowed(i));
    if (!branches.some(({i})=>i===selectedBranch)) selectedBranch=branches[0]?.i;
    const extra=accessoryProducts.filter(p=>fits(p)&&p.price>0&&collectOk([p])&&hasBasketStock(p.id)
      &&productBranchStock(p,selectedBranch)>S.cart.filter(x=>x.id===p.id).reduce((n,x)=>n+x.qty,0));

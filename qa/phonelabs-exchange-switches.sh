@@ -40,6 +40,7 @@ reject() {
   cmp "$L/.env" "$H/before"
 }
 pin=RA_PHONELABS_LIVE_ELEMENTS_ACCOUNT
+posting=RA_PHONELABS_EXCHANGE_POSTING
 poll=RA_PHONELABS_EXCHANGE_RECONCILE
 intake=RA_PHONELABS_EXCHANGE_ENABLED
 echo RA_PHONE_TRADE_SHOPS=24 > "$L/.env"
@@ -62,6 +63,9 @@ reject "$postcode=3,19"$'\n\n'
 apply "$postcode=3,19"
 apply "RA_PHONELABS_QUICK_MODELS=true"
 reject "RA_PHONE_TRADE_SHOPS=3"
+reject "$posting=true"$'\n'"$poll=true"
+reject "$posting=1"
+apply "$posting=true"
 apply "$poll=true"
 FAIL_SMOKE=yes reject "$intake=true"
 STALE=yes reject "$intake=true"
@@ -73,6 +77,8 @@ grep -qx "$poll=true" "$L/.env"
 apply "$intake=true"
 apply "$intake=false"
 apply "$poll=false"
+apply "$posting=false"
+grep -qx "$posting=false" "$L/.env"
 grep -qx "$intake=false" "$L/.env"
 grep -qx "$poll=false" "$L/.env"
 grep -qx 'RA_PHONELABS_QUICK_MODELS=true' "$L/.env"
