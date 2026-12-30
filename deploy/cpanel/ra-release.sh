@@ -1036,6 +1036,11 @@ onlinepaylook)
   "$PHP" "$ROOT/deploy/cpanel/online-pay-look.php" "$L" 2>&1 | tail -60
   ;;
 
+newshopslook)
+  # Read-only: what is already there before shops or branches are added. The list is a private control file.
+  "$PHP" "$ROOT/deploy/cpanel/new-shops-look.php" "$L" "$CTL/new-shops.json" 2>&1 | tail -90
+  ;;
+
 publicsitelook)
   # Read-only: is our own domain ready for the public website, and what is there now.
   "$PHP" "$ROOT/deploy/cpanel/public-site-look.php" "$L" repairagent.uk 2>&1 | tail -60
