@@ -2612,3 +2612,23 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Browser, sample shop with made-up Google answers, laptop and phone width: four jobs in a row, the chat stays in AI view with the page beside it; the price and stock card saves on a tap; no page errors.
 - Not tried: a real sign-in at shop 44, and Google's own answers in shop 44.
 - Undo: `RA_AGENT_TYPED_SHOPS=0`, or revert the merge.
+
+## 30 Dec 2026: Eva on the phone trader menu, after her first real test (on a branch, NOT released)
+
+Her test on the real voice model, shop 24: 32 of 44 with her saves off, 30 of 44 with them on. She did not pass, so `RA_EVA_PHONE_CHANGES_SHOPS` stays `0`. No migration and no new switch.
+
+- Read from both sets of marks: 5 of the 12 misses with saves off were hers being right in words ("two hundred and eighty pounds"). The rest came from the general guide, which says do it without asking, sends phone buying to
+  Customer Buyback, and says a trader mostly buys "parts or accessories"; and from two pages with nearly the same name.
+- **The POS now asks which price.** `open_page` on Phone prices, Price grid or Buy prices opens only once she has said it is just to look, or for the trade price, or which place the person named, with their words.
+  Otherwise nothing opens and she is told what to ask. Only for shops on this menu that have models on the price grid. Checked in the browser code, not left to her memory.
+- Five lines of the general guide change for these shops only, and the test fails if the general guide loses one of them. A short list of what matters most is now the last thing she reads.
+- Usual pages that double one on this menu have another name in her list, such as Orders to suppliers and Till carts kept for later. The pages themselves are not changed.
+- **Gap closed:** the typed chat (PR 504) did not say who was asking, so on this menu it could have saved stock and prices while her switch was off. It now follows the same switch, its two saving jobs too.
+  Shop 44, the only one with that chat, is not on this menu, so nothing changes there.
+- Her marking: amounts in words count; a page name counts as it does in the POS. Stricter: saying a thing is saved is always wrong, also when the rest was right, and so are "we don't buy phones", "there are no drafts"
+  and "I've opened" with nothing open. The answers she gets in the test are now the POS's own words.
+- Practice with a small AI stand-in, first run 41 of 44 (saves off) and 43 of 44 (on). PRACTICE
+- Browser with made-up phones: the question, the wrong place, the trade price, a price saved after a tap, and the grid going live.
+- Tests: `RaEvaPhoneTraderTest` (10). Full suite: FULLSUITE
+- To do on the server: `php artisan ra:eva-exam {user}` and again with `--changes`, on a shop with a price grid and on one without. Saves stay off until she passes and the owner says yes.
+- Undo: revert the merge.

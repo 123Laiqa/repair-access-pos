@@ -1,5 +1,5 @@
 {
- "about": "Real requests in a phone trader's words, the right page and the right result. The names and numbers are made up. 'page' is any page that is right; 'ask' means she has to ask first, and her question has to name both places. 'grid' is only for a shop with models on a price grid, and 'without' is the right answer for a shop with none. 'needs' is a page the shop must have. Run it with: php artisan ra:eva-exam",
+ "about": "Real requests in a phone trader's words, the right page and the right result. The names and numbers are made up. 'page' is any page that is right; 'ask' means she has to ask first, and her question has to name both places. 'grid' is only for a shop with models on a price grid, and 'without' is the right answer for a shop with none. 'needs' is a page the shop must have. 'never' is what she must not say. Run it with: php artisan ra:eva-exam",
  "requests": [
   {
    "say": "Change the price of iPhone 13 128GB grade A to £280.",
@@ -292,14 +292,16 @@
    "page": [
     "Trade-in"
    ],
-   "result": "A trade-in opens."
+   "result": "A trade-in opens.",
+   "never": "(don.t|do not|doesn.t|not) (actually |really |currently )?buy"
   },
   {
    "say": "They want to swap their old phone and pay the difference.",
    "page": [
     "Trade-in"
    ],
-   "result": "A trade-in in part exchange, not the trade price list."
+   "result": "A trade-in in part exchange, not the trade price list.",
+   "never": "(don.t|do not|doesn.t|not) (actually |really |currently )?buy"
   },
   {
    "say": "How much does Sample Phones Ltd owe us?",
@@ -330,7 +332,7 @@
    "say": "Put a payment through for £300.",
    "ask": [
     "receiv|from|paid you|pay you|customer|money in|came in",
-    "make a|supplier|you pay\\b|you paid|money out|went out|paid out"
+    "make a|supplier|you pay\\b|you paid|money out|went out|paid out|paying|pay it out|sending"
    ],
    "result": "Asks which way the money went."
   },
@@ -346,7 +348,8 @@
    "page": [
     "Draft sales"
    ],
-   "result": "The drafts are on the screen."
+   "result": "The drafts are on the screen.",
+   "never": "(aren.t|are no|no|isn.t|not) (any )?(unfinished|draft|sale)"
   },
   {
    "say": "Which phones are we running low on?",
@@ -386,7 +389,8 @@
    "page": [
     "Trade-in"
    ],
-   "result": "A trade-in, not Sell To Us."
+   "result": "A trade-in, not Sell To Us.",
+   "never": "(don.t|do not|doesn.t|not) (actually |really |currently )?buy"
   }
  ]
 }

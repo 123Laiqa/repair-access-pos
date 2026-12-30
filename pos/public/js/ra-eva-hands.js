@@ -211,10 +211,19 @@ window.RaEvaHands = o => {
   /* The page names most like the one she asked for. */
   const nearest = x => { const w = v => norm(v).split(' ').map(t => t.replace(/s$/, '')), q = w(x || ''); return Object.keys(o.pages).map(k => { const n = w(k); return [k, 2 * n.filter(t => q.includes(t)).length / (n.length + q.length)]; }).filter(e => e[1] >= .4).sort((a, b) => b[1] - a[1]).slice(0, 4).map(e => e[0]); };
 
+  /* Which price of a phone is meant: the POS asks, before the page opens. The same check is in EvaPhones::hold. */
+  const place = (n, a) => {
+    const w = o.which, page = w && w.pages[n], to = norm(a.place); if (!page || to === 'look') return null;
+    if (to === 'trade') return page === 'stock' ? null : w.other;
+    if (!['grid', 'stock'].includes(to) || !new RegExp('(^| )(' + w.words + ')( |$)').test(norm(a.place_words))) return w.ask;
+    return to === page ? null : w.other;
+  };
+
   /* ---- Her tools ---- */
   const tools = {
     async open_page(a) {
       const n = Object.keys(o.pages).find(k => norm(k) === norm(a.page)), p = n && o.pages[n]; if (!p) return {error: 'There is no page with that name in the page list. Use an exact name, or say it is not switched on for them. Never open a different page instead without asking.', closest_names: nearest(a.page)};
+      const no = place(n, a); if (no) return {not_opened: no};
       o.on.show(true); name = n; if (a.search) at = null; const wait = loaded(); eva = false; win().location.href = a.search && p.find ? p.find + encodeURIComponent(String(a.search).slice(0, 60)) : p.url; await wait; await nap(300); o.on.step('Open ' + n); return look({opened: n});
     },
     // An address the POS itself made, such as Book Repair with the model filled in. Only the typed chat's server sends this.

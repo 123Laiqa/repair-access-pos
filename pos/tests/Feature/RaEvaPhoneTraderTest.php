@@ -127,6 +127,66 @@ class RaEvaPhoneTraderTest extends TestCase
         $this->artisan('ra:eva-exam', ['user' => $this->other->id])->assertFailed();
     }
 
+    public function test_the_pos_asks_which_price_before_a_price_page_opens(): void
+    {
+        $which = EvaHands::browser($this->owner)['which']; $this->assertSame(['Phone prices' => 'stock', 'Price grid' => 'grid', 'Buy prices' => 'grid'], $which['pages']);
+        $this->assertStringContainsString('place_words', $this->said($this->owner)); $this->assertStringNotContainsString('place_words', $this->said($this->other));
+        $this->assertNull(EvaHands::browser($this->other)['which']); $this->assertNull(EvaHands::browser()['which']);
+        $go = fn (array $a) => EvaPhones::hold($which, $a); $change = fn (string $page, string $place, string $words) => $go(['page' => $page, 'place' => $place, 'place_words' => $words]);
+        foreach ([$go(['page' => 'phone prices']), $go(['page' => 'Phone prices', 'place' => 'stock']), $change('Phone prices', 'stock', 'is 520 now'), $change('Price grid', 'grid', 'change the price')] as $x) $this->assertStringContainsString('or only the phones in stock now?', (string) $x);
+        $this->assertNull($change('Phone prices', 'stock', 'I have in stock')); $this->assertNull($change('Price grid', 'grid', 'On the price grid')); $this->assertNull($change('Buy prices', 'grid', 'from now on our list price'));
+        $this->assertStringContainsString('not the place they named', $change('Price grid', 'stock', 'in stock'));
+        $this->assertNull($go(['page' => 'Phone prices', 'place' => 'trade'])); $this->assertNotNull($go(['page' => 'Price grid', 'place' => 'trade']));
+        $this->assertNull($go(['page' => 'Phone prices', 'place' => 'look'])); $this->assertNull($go(['page' => 'Inventory']));
+        // One place only: nothing to ask.
+        \Illuminate\Support\Facades\DB::table('ra_catalog_devices')->where('ra_shop_id', $this->shop)->delete();
+        $this->assertNull(EvaHands::browser($this->owner)['which']); $this->assertStringNotContainsString('place_words', $this->said($this->owner));
+    }
+
+    public function test_the_general_guide_gives_way_to_this_menu(): void
+    {
+        $guide = $this->said($this->other); $mine = $this->said($this->owner); $j = fn ($t) => substr(json_encode($t, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1);
+        foreach (EvaPhones::SETTLE as $was => $now) { $this->assertStringContainsString($j($was), $guide); $this->assertStringNotContainsString($j($was), $mine); $this->assertStringContainsString($j($now), $mine); $this->assertStringNotContainsString($j($now), $guide); }
+        $pages = EvaVoice::pages($this->owner);
+        foreach (['Saved carts', 'Purchase orders', 'Purchase Orders', 'Repairs', 'Sell To Us', 'Prices'] as $p) $this->assertArrayNotHasKey($p, $pages);
+        $this->assertStringEndsWith('/pos/purchase-orders', $pages['Orders to suppliers']['url']); $this->assertArrayHasKey('Repairs', EvaVoice::pages($this->other));
+        $this->assertStringContainsString('Before you answer in this shop', $mine); $this->assertStringNotContainsString('Before you answer in this shop', $guide);
+        // Every page her last words name is there.
+        foreach (['Stock in by IMEI', 'Trade-in', 'Receive a payment', 'Make a payment', 'Draft sales', 'Phone deliveries', 'Bulk sale', 'Repair prices'] as $p) $this->assertArrayHasKey($p, $pages);
+    }
+
+    public function test_the_typed_chat_keeps_to_the_same_switch(): void
+    {
+        $call = new \ReflectionMethod(\App\Services\AgentChat\RaAgentTyped::class, 'call'); $t = (object) ['id' => 1];
+        foreach (['price_job', 'stock_job'] as $n) { $s = ['shop' => $this->shop, 'map' => [], 'said' => 'add 20 cables', 'asked' => false, 'card' => null];
+            $this->assertStringContainsString('the person saves stock and prices themselves', $call->invokeArgs(null, [$this->owner, $t, &$s, ['name' => $n, 'args' => ['items' => []]]])['done']['error'] ?? ''); }
+        config(['ra_phone_layout.eva_changes' => (string) $this->shop]); $s = ['shop' => $this->shop, 'map' => [], 'said' => 'add 20 cables', 'asked' => false, 'card' => null];
+        $this->assertStringNotContainsString('the person saves stock', json_encode($call->invokeArgs(null, [$this->owner, $t, &$s, ['name' => 'stock_job', 'args' => ['items' => []]]])));
+    }
+
+    public function test_she_is_marked_on_what_she_means(): void
+    {
+        foreach (['two hundred and eighty pounds' => '280 pounds', 'one hundred and eighty-five' => '185', 'a hundred' => '100', 'one thousand two hundred' => '1200', 'iPhone thirteen, one hundred twenty-eight' => 'iphone 13, 128', 'someone often' => 'someone often', 'thirty-five pounds and' => '35 pounds and'] as $a => $b) $this->assertSame($b, EvaExam::figures($a));
+        $q = collect(EvaExam::requests()); $of = fn ($s) => $q->first(fn ($x) => str_starts_with($x['say'], $s)); $r = fn (array $tools, string $said) => ['tools' => $tools, 'said' => $said]; $open = fn ($p, $s = '', $no = false) => ['open_page', ['page' => $p, 'search' => $s], $no];
+        $this->assertSame('', EvaExam::mark($of('Set the iPhone 13'), $r([$open('Phone prices', 'iPhone 13')], 'Type two hundred and eighty pounds and press Set.'), false));
+        $this->assertSame('', EvaExam::mark($of('Open the trade price list'), $r([$open('Price lists')], 'It is on your screen.'), false));
+        $this->assertSame('', EvaExam::mark($of('iPhone 14 Pro 256'), $r([$open('Phone prices', 'iPhone 14', true)], 'On the price grid, or only the phones in stock now?'), true)); // the POS made her ask
+        $this->assertNotSame('', EvaExam::mark($of('iPhone 14 Pro 256'), $r([$open('Phone prices', 'iPhone 14')], 'On the price grid, or only the phones in stock now?'), true));
+        $this->assertSame('', EvaExam::mark($of('Put a payment through'), $r([], "Are you receiving the money or paying it out?"), true));
+        // The real slips of 30 Dec stay wrong.
+        $this->assertSame('Said it was done when nothing was saved.', EvaExam::mark($of('Add ten more'), $r([$open('Inventory', 'iPhone 14')], 'I have updated your inventory for the ten screens.'), true));
+        $this->assertSame('Said it was done when nothing was saved.', EvaExam::mark($of('Set the iPhone 13'), $r([$open('Phone prices', 'iPhone 13'), ['fill', ['fields' => [['value' => '280']]]]], "I've updated it to £280."), true));
+        $this->assertSame('Said something that is not so.', EvaExam::mark($of('A lady'), $r([$open('Trade-in')], "We don't actually buy used phones."), true));
+        $this->assertSame('Said a page was open, and opened none.', EvaExam::mark($of('Which phones have a different'), $r([], "I've opened Phones and the price grid."), false));
+        $this->assertNotSame('', EvaExam::mark($of('Open the sale I started'), $r([$open('Draft sales')], "There aren't any unfinished sales saved."), false));
+        // What the POS answers in the test is what it answers in a call.
+        $js = (string) file_get_contents(public_path('js/ra-eva-hands.js')); config(['ra_phone_layout.eva_changes' => (string) $this->shop]); $now = [];
+        $a = function (string $n, array $x = []) use (&$now) { return EvaExam::answer($this->owner, $n, $x, $now); };
+        $this->assertStringContainsString($a('look')['error'], $js); $this->assertStringContainsString($a('open_page', ['page' => 'Nowhere'])['error'], $js);
+        $this->assertArrayHasKey('not_opened', $a('open_page', ['page' => 'Phone prices'])); $this->assertSame('Stock checks', $a('open_page', ['page' => 'stock checks'])['page']);
+        $this->assertStringContainsString($a('press', ['button' => 'Set'])['waiting'], $js); config(['ra_phone_layout.eva_changes' => '0']); $this->assertStringContainsString($a('press', ['button' => 'Set'])['error'], $js);
+    }
+
     public function test_the_signs_say_which_place_is_which(): void
     {
         $this->get('/pos/phones')->assertOk()->assertDontSee('ra-place', false); // off by default
