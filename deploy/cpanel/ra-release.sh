@@ -1143,11 +1143,11 @@ planprices)
   "$PHP" "$ROOT/deploy/cpanel/plan-price-check.php" "$H/repair-access"
   ;;
 
-shop3paylook|shop3paypause|shop3payback)
+labspaylook|labspaypause|labspayback)
   # Shop 3 only, on the owner's yes 30 Dec 2026: online payment paused until its owner approves. "back" needs the owner's own yes.
   K="$H/backups/online-pay-shop3-before.json"; M=look
-  if [ "$ACTION" = shop3paypause ]; then M=pause; [ -e "$K" ] && { echo "STOPPED: already paused once, copy kept"; exit 0; }; fi
-  [ "$ACTION" = shop3payback ] && M=back
+  if [ "$ACTION" = labspaypause ]; then M=pause; [ -e "$K" ] && { echo "STOPPED: already paused once, copy kept"; exit 0; }; fi
+  [ "$ACTION" = labspayback ] && M=back
   "$PHP" "$ROOT/deploy/cpanel/online-pay-pause.php" "$L" 3 "$K" "$M" "owner asked: paused until the shop approves its test website" 2>&1 | tail -20
   ;;
 
