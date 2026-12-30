@@ -79,7 +79,7 @@ final class RaQuickModels
         $dir = resource_path('views/ra/website/quick-models/');
         try {
             if (!self::eligible($shop)) return $html;
-            $candidate = self::contact($html);
+            $candidate = RaTestwebCatalogueUx::render(RaTestwebBasketUx::render(self::contact($html)));
             $at = strripos($candidate, '</body>');
             $css = file_get_contents($dir.'picker.css');
             $js = file_get_contents($dir.'picker.js');
