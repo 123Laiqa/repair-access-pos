@@ -1180,6 +1180,11 @@ crmoneemaillook)
   "$PHP" "$ROOT/crm/contacts/one-email-look.php" "$H/soft-access-crm" "$(tr -d ' \r\n' < "$H/ra-release-control/crm-one-domain")" 2>&1 | tail -30
   ;;
 
+crmoneemailadd)
+  # Adds one contact email to one CRM client from the private control file; overwrites nothing.
+  "$PHP" "$ROOT/crm/contacts/one-email-add.php" "$H/soft-access-crm" "$H/ra-release-control/crm-one-email.json" 2>&1 | tail -20
+  ;;
+
 backupcompare)
   # Read-only: what differs between the newest two database backups, sizes only.
   "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60

@@ -2709,3 +2709,7 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - `RA_AGENT_TYPED_TRIAL_SHOPS` is not set, so no shop has the trial; the switch tool accepts only `0` and `24`. Turning it on needs the owner's yes.
 - Checked live: typed jobs still at shops 24 and 44 only; every shop's minutes with Eva unchanged.
 - Note: `RA_EVA_TEST_LIMITS` is on by default. While it is on, a shop with a paid plan gets the daily test minutes, not its plan's minutes.
+
+- Trial switched on for the test shop only (24), 30 Dec 21:48 UTC, on the owner's yes: `RA_AGENT_TYPED_TRIAL_SHOPS=24`, `RA_AGENT_TYPED_SHOPS=44`, `RA_AGENT_PRO_VOICE_LONG_SHOPS=23`. Undo: `0`, `24,44`, `23,24`.
+- Rehearsed on the live system, all taken back (`typedtrialcheck`): 10 a day shared by two people, the used-up answers, one pot of 10 minutes for calls and push to talk, day 14 and day 15, no change at three other shops. Not tried: a real voice call, and running out inside a real sale.
+- Other shops wait: the POS still uses the Google key saved on 24 Dec, so paid use can't be confirmed.
