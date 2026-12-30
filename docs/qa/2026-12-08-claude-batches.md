@@ -2332,3 +2332,17 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 ## 30 Dec 2026: CRM contact names corrected
 
 - `crm/contacts/names.php` (actions `crmnameslook`, `crmnames`) corrects a person's name and role from a private file; anything else on the contact changing undoes it. Backs up the contacts table first (`backups/crm-names-*.sql.gz`). The names stay out of the repo.
+
+## 30 Dec 2026: Eva in the private iPhone test app (prepared on the branch, NOT released, NOT built)
+
+- **Do not release without the owner's yes.** If another POS update has to ship first, leave this commit out (`git revert`) or ask.
+- How the server knows the test app: an iPhone build made with `iphone_test` ticked in `app-builds.yml` carries `extra.build = iphone-test` and
+  says so once, at sign-in. That sign-in is kept as `ios-test`; the app and the POS still show it as an iPhone. From Android the word is ignored, and
+  the Android bundle does not contain it.
+- Switch: `RA_MOBILE_IPHONE_TEST_EVA_SHOPS` (`0` = off, the default; or shop ids). On only after the owner says Google's paid plan is topped up.
+  `RA_MOBILE_APP_EVA` stays off, so Android and any other iPhone build have no Eva.
+- A phone that signed in before the server part was live signs out and in once.
+- Checked: `RaAppWebTest` compares setup, page list, context, hidden pages and hidden links for Android before and after, with the switch on, word for
+  word; Android asking to be the test app; an ordinary iPhone build; a shop not named. iPhone project has the microphone words; the Android project
+  still removes the microphone. Not checked: a real iPhone, a call with Eva on it (needs the Apple key and the paid plan).
+- Undo: the switch to `0`; or revert the commit. No migration.

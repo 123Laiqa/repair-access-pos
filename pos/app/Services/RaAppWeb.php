@@ -49,10 +49,24 @@ final class RaAppWeb
     /** True while the app's own list of pages is being made, which happens outside a page of the app. */
     private static bool $listing = false;
 
+    /** Remembers, for this request only, which phone it came from. */
+    public static function from(object $phone): void
+    {
+        request()->attributes->set(self::SESSION, $phone);
+    }
+
+    /** Is Eva on in this phone's app? Everywhere, or only in the private iPhone test app of the shops named. */
+    private static function eva(): bool
+    {
+        if (config('ra_mobile_staff.app_eva')) return true;
+        $phone = request()->attributes->get(self::SESSION);
+        return $phone && $phone->platform === RaMobileStaff::IPHONE_TEST && EvaVoice::named((string) config('ra_mobile_staff.iphone_test_eva_shops'), (int) $phone->ra_shop_id);
+    }
+
     /** This page or list is for the phone app, and Eva is off there: say nothing about her. Always false on the web. */
     public static function noEva(): bool
     {
-        return !config('ra_mobile_staff.app_eva') && (self::$listing || self::inside());
+        return !self::eva() && (self::$listing || self::inside());
     }
 
     /** This text is for the phone app and speaks of something that is only on the web. Always false on the web. */
@@ -63,7 +77,7 @@ final class RaAppWeb
 
     private static function paths(): array
     {
-        return [...self::NOT_IN_APP_PATHS, ...self::WEB_ONLY_PATHS, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA_PATHS)];
+        return [...self::NOT_IN_APP_PATHS, ...self::WEB_ONLY_PATHS, ...(self::eva() ? [] : self::EVA_PATHS)];
     }
 
     /** Is this address one the phone app leaves out? */
@@ -75,7 +89,7 @@ final class RaAppWeb
 
     public static function kept(Request $r): bool
     {
-        return Str::is([...self::NOT_IN_APP, ...self::WEB_ONLY, ...(config('ra_mobile_staff.app_eva') ? [] : self::EVA)], (string) $r->route()?->getName()) || self::leftOut('/'.trim($r->decodedPath(), '/'));
+        return Str::is([...self::NOT_IN_APP, ...self::WEB_ONLY, ...(self::eva() ? [] : self::EVA)], (string) $r->route()?->getName()) || self::leftOut('/'.trim($r->decodedPath(), '/'));
     }
 
     /** Takes links and buttons to those pages off every other page. */
@@ -98,7 +112,7 @@ final class RaAppWeb
     /** @return array{pages: bool, eva: bool, ai: bool} what the app adds for this person */
     public static function setup(User $u): array
     {
-        $eva = config('ra_mobile_staff.app_eva') && self::for($u) && RaAgentChat::for($u);
+        $eva = self::eva() && self::for($u) && RaAgentChat::for($u);
         return ['pages' => self::for($u), 'eva' => $eva, 'ai' => $eva && RaAgentChat::view($u) === 'ai'];
     }
 
