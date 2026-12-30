@@ -1004,6 +1004,11 @@ crmaskaicheck)
   [ -f "$H/soft-access-crm/app/Services/AskAi.php" ] && "$PHP" "$ROOT/crm/ask-ai/check.php" "$H/soft-access-crm"
   ;;
 
+crmpeoplelook)
+  # Read-only: CRM people, roles, clients and POS links. Emails are masked.
+  "$PHP" "$ROOT/crm/logins/look.php" "$H/soft-access-crm" "$CTL/crm-logins.json" 2>&1 | tail -90
+  ;;
+
 crmadsinvitecheck|crmadsinvite)
   # One CRM person with the Google Ads setup role only. Name and email come from a private file the owner's request fills in.
   C=$H/soft-access-crm; I=$H/ra-release-control/crm-invite; [ -s "$I" ] || { echo "FAIL: no invite file"; exit 1; }
