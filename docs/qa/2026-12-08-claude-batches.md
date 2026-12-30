@@ -2424,3 +2424,12 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
 - For the checkout chat: commit `1c19824` also held a Klarna retry that ends the used page at Stripe and opens a new one, with tests. Taken out here
   because that chat owns those files.
 - Rollback: revert the merge and set `RA_TESTWEB_EXTRA_SITES=off`. Reverting also lifts the payment hold.
+
+## 30 Dec 2026: test website look, checkout and repair branches released together
+
+- Branches e7e4136 (look), ad1390a7 (checkout and payments) and d71d8f2 (repair ways, collection, payment hold) with `main` 8ae6a33 (#496). No migration, no switch
+  changed; `RA_QUICK_MODELS_ALL` and `RA_TESTWEB_EXTRA_SITES` stay off. The iPhone test app part is left out.
+- Tests: Feature 1,517 in four parts, Unit 1,315, own list 935 (1 skipped), 276 look checks on 9 saved sites, 12 checkout journeys. No real payment tried.
+- Online payment paused for the two shops without their own Stripe keys (`onlinepaypause`); Pay at Store stays. Undo: `backups/online-pay-before-*.json`.
+- CRM: empty company details filled on 26 clients (`crmcompany`), backup `backups/crm-company-*.sql.gz`.
+- Rollback: revert the merge and clear compiled views. Reverting also lifts the payment hold.
