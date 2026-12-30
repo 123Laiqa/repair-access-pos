@@ -23,6 +23,8 @@ return [
     'checkout_sites' => $checkout,
     'phonelabs' => true === env('RA_PHONELABS_QUICK_MODELS', false),
     'full_name' => true === env('RA_QUICK_MODELS_FULL_NAME', false),
+    // Test websites added without a release: host=shop:branch,... See RaQuickModels::extraSites().
+    'extra_sites' => (string) env('RA_TESTWEB_EXTRA_SITES', ''),
     'targets' => (string) env('RA_QUICK_MODELS_TARGETS', ''),
     // Menus, footer and booking look on every signed testweb, new shops included. Never payments or checkout.
     'all_testwebs' => true === env('RA_QUICK_MODELS_ALL', false),

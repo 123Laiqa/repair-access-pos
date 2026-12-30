@@ -19,7 +19,7 @@ final class RaCollectionWindows
     {
         return (bool)config('ra_postcode.collection_windows_enabled')
             && (in_array($shop, RaCollectionRollout::pairs(), true)
-                || (RaQuickModels::checkoutShop($shop) && in_array($shop,array_column(RaQuickModels::targets((string)config('ra_quick_models.targets','')),0),true)))
+                || (RaQuickModels::checkoutShop($shop) && in_array($shop,array_column(RaQuickModels::enrolled(),0),true)))
             && Schema::hasColumn('ra_shops','collection_windows');
     }
     public static function enabled(int $shop): bool
