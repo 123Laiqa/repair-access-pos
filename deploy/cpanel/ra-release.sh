@@ -1167,7 +1167,7 @@ onlinepaypausecheck|onlinepaypause)
 
 backupcompare)
   # Read-only: what differs between the newest two database backups, sizes only.
-  "$PHP" "$ROOT/deploy/cpanel/backup-compare.php" "$H/backups" 2>&1 | tail -60
+  "$PHP" "$ROOT/deploy/cpanel/db-copy-compare.php" "$H/backups" 2>&1 | tail -60
   ;;
 
 siteweblog)
