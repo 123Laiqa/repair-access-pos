@@ -14,6 +14,8 @@ try {
     $r = $web()->get($url); echo 'signed in: '.$r->status()."\n"; if ($r->status() !== 200) throw new RuntimeException('cPanel did not let the session in');
     $r = $web()->get("$base$sess/frontend/jupiter/raw/index.html"); echo 'Raw Access page: '.$r->status()."\n"; if ($r->status() !== 200) throw new RuntimeException('Raw Access page refused');
     preg_match_all('~href="([^"]*getaccesslog[^"]*)"~i', $r->body(), $m); $links = array_values(array_unique(array_filter(array_map('html_entity_decode', $m[1]), fn ($l) => str_contains($l, $site)))); echo 'log links for the site: '.count($links)."\n";
+    $t = preg_replace('~<(script|style).*?</\\1>~is', '', $r->body()); foreach (preg_split('~</tr>~i', $t) as $row) if (str_contains($row, $site)) echo '  page row: '.$clean(trim(preg_replace('~\s+~', ' ', strip_tags($row))))."\n";
+    echo '  archived logs on the page: '.preg_match_all('~href="[^"]*\.gz~i', $t).'; words: '.$clean(implode(' | ', array_slice(preg_grep('~archiv|hours|process|current~i', array_map(fn ($x) => trim(preg_replace('~\s+~', ' ', $x)), preg_split('~\n~', strip_tags($t)))), 0, 8)))."\n";
     foreach ($links as $l) {
         $full = str_starts_with($l, 'http') ? $l : (str_starts_with($l, '/') ? $base.(str_contains($l, '/cpsess') ? '' : $sess).$l : "$base$sess/frontend/jupiter/raw/$l");
         $r = $web()->get($full); $b = $r->body(); if (str_starts_with($b, "\x1f\x8b")) $b = (string) gzdecode($b);
@@ -23,8 +25,11 @@ try {
             if ($w < strtotime("$from UTC") || $w > strtotime("$to UTC") || $m[7] !== $path) continue;
             $out[] = gmdate('H:i:s', $w)." $m[6] $m[7] status $m[8] size $m[9] ".(preg_match('/iPhone|Android|Windows|Macintosh|Linux/i', $m[10] ?? '', $k) ? $k[0] : '');
         }
+        $days = []; $odd = 0; foreach ($ls as $x) { if (preg_match('~\[(\d\d/\w{3})/\d{4}:~', $x, $m)) $days[$m[1]] = ($days[$m[1]] ?? 0) + 1; elseif (trim($x) !== '') $odd++; } $k = array_slice($days, -4, null, true);
+        echo '  file '.strlen($b).' bytes, '.count($ls)." lines, $odd without a date; last days ".json_encode($k).'; ends with a whole line: '.(str_ends_with($b, "\n") ? 'yes' : 'NO').'; last-modified '.($r->header('Last-Modified') ?: 'not given')."\n";
         echo (str_contains($l, 'ssl') ? 'SSL' : 'plain').' log: '.$r->status().", $n visits".($first ? ', '.gmdate('d M H:i', $first).' to '.gmdate('d M H:i', $last).' UTC' : '')."; lines for $path in the window: ".count($out)."\n"; foreach (array_slice($out, 0, 60) as $o) echo "  $o\n";
     }
+    foreach (['errors' => 'Errors page', 'visitors' => 'Visitors page'] as $pg => $name) { $r = $web()->get("$base$sess/frontend/jupiter/stats/$pg.html"); echo "$name: ".$r->status()."\n"; }
 } catch (Throwable $e) { echo 'STOP: '.$clean($e->getMessage())."\n"; }
 finally { try { echo 'signed out: '.$web()->get("$base$sess/logout/")->status()."\n"; } catch (Throwable) { echo "sign-out not answered\n"; } }
 echo "RAWLOG=done\n";
