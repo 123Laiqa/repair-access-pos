@@ -5,6 +5,7 @@
 // Usage: php phone-eva-check.php /path/to/pos 25 24 23
 require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php'; $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class); $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+config(["cache.default" => "array"]); // its own memory: 30 Dec 2026, this check held the shared cache table and a live page waited too long
 use Illuminate\Support\Facades\{DB, Http};
 config(['session.driver' => 'array', 'cache.default' => 'array', 'mail.default' => 'array', 'queue.default' => 'null']); Http::fake(fn () => Http::response('', 503));
 $host = preg_replace('/[^a-z0-9.-]/', '', (string) config('ra_portals.staff_host')) ?: (string) parse_url((string) config('app.url'), PHP_URL_HOST);

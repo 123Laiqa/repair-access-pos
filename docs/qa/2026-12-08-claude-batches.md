@@ -2571,3 +2571,4 @@ Undo: set the switch to `0` (at once, prices stay). A shop's sort: its own Undo,
   The migration passed the MySQL migrations check on GitHub. A practice POS and a web build of the patched app: web, app, web, then refused on both.
 - **Rollback:** `RA_MFA_SKIPS_ENABLED=false`, or revert the merge.
 - **Released** on the owner's yes, 30 Dec 2026, together with the app part in version 1.2.0. The emulated phone check skips three times and is refused at the fourth. The app build now fetches Android's native tools again when a download is cut short.
+- **Live, PR 503, 612651d.** 3,716 tests, no failures, 1 skipped. Rehearsal passed, database backed up, `RA_MFA_SKIPS_ENABLED=true` set 17:12 UTC. `skipscheck` on the live POS: a made-up owner and manager get 2, 1, 0, then refused (pressing twice in one sign-in uses one); a cashier gets none; nothing left behind. Undo: `RA_MFA_SKIPS_ENABLED=false`.
