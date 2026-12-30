@@ -2774,3 +2774,13 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 - Not tried: real answers from Google or Claude (the key in the build environment was refused, so tests use made-up answers), the live server, files on a call (not part of this).
 - Tests: `RaAgentFilesTest` (18), also on MariaDB 10.11. Full suite in four parts with main at cb23fa4 merged: 3,801 tests, 0 failed, 1 skipped (the sales site built first). Looked at on computer width, phone width and in the corner chat with made-up files.
 - Undo: `RA_AGENT_FILES_SHOPS=0`, or revert the merge. Prices and stock already loaded stay; the old prices are in the audit log and the counts on the stock receipt.
+
+## Payment screenshots and Excel files released (30 Dec, PR 513 and 514, live beb892c)
+
+- **Mistake, put right:** PR 512 (22:42 UTC) carried the iPhone test app's Eva part instead, because a merge had failed and the release went on. Its switch was off, so nobody was affected. PR 513 took it out two minutes later. The release script now stops unless the code is the tested commit.
+- **On for shop 24 only:** `RA_AGENT_FILES_SHOPS=24`. **Off:** `RA_BANK_TRANSFER_CRM`, `RA_BANK_TRANSFER_WHILE_FREE`. The CRM page is not installed.
+- `RA_BANK_TRANSFER_WHILE_FREE` lets bank transfer show while everything else is kept free. A shop that paid for a plan gets the plan's minutes when they are more than the test minutes.
+- **Fault found on live, fixed in PR 514:** Google refused every typed question while files were on, because `upload_template` had an empty list of settings.
+- Live check (`agentfilescheck`, made-up files, taken back): plain headings need no AI, odd ones are worked out by Google, totals right, a typed "yes" loads nothing, a tap on Load does.
+- CRM check (`crmbankcheck`, read-only): files as expected, POS link there, two people may answer. The page's 4 tests pass in a copy of the live CRM code. Not installed.
+- Full suite clean (1 skipped) before each of the two.
