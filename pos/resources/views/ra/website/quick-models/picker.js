@@ -5,7 +5,7 @@
   if (!root || typeof sourceProducts !== 'function' || typeof modelCards !== 'function') return;
   const marks = __RA_MARKS__;
   const order = new Intl.Collator('en-GB', {numeric:true, sensitivity:'base'});
-  const rank = brand => /^(apple|iphone)$/i.test(brand) ? 0 : /^samsung$/i.test(brand) ? 1 : 2;
+  const rank = brand => /^(apple|iphone)\b/i.test(brand) ? 0 : /^samsung\b/i.test(brand) ? 1 : 2;
   const generation = name => Number(name.match(/(?:iPhone |Galaxy S|Pixel )(\d+)/i)?.[1] || 0);
   const iphoneTier = name => {
     const model = name.match(/\biPhone (\d+)(.*)$/i);
@@ -156,8 +156,15 @@
   }
   const barChanges = new MutationObserver(syncServices);
   window.addEventListener('resize',syncServices);
-  // Further narrow the signed picker pilot to the PhoneLabs drawer.
-  const drawer = location.hostname === 'testweb.phonelabs.co.uk' && document.getElementById('mobilemenu');
+  // RaQuickModels::eligible checks signed enrollment and shop/branch before injection.
+  // Limit the drawer to the ten verified hosts even if enrollment expands later.
+  const drawerHosts = [
+    'testweb.phonelabs.co.uk', 'testweb.5gconnect.co.uk', 'testweb.hexhalifax.co.uk',
+    'testweb.ifixrepairs.co.uk', 'testweb.mobilewhiz.co.uk', 'testweb.mobileboothsheffield.co.uk',
+    'testweb.icanfix.co.uk', 'testweb.ifixscreens.uk', 'testweb.werepairanyphone.co.uk',
+    'testweb.topmobilerepair.co.uk'
+  ];
+  const drawer = drawerHosts.includes(location.hostname) && document.getElementById('mobilemenu');
   if (drawer) {
     const mobile = matchMedia('(max-width:700px)');
     let restoreRoot = false;
@@ -292,7 +299,11 @@
         link.target='_blank';
         link.rel='noopener noreferrer';
       }
-      if (label==='Cookie Policy' && link.getAttribute('href')==='#') link.remove();
+      // These template actions only toast or fall through to an unrelated catalogue.
+      // Keep real links and the merchant's account warranty action intact.
+      if (link.getAttribute('href')==='#' && [
+        'About Us','Returns & Refunds','Delivery Information','FAQs','Tech Blog','Why Choose Us','Cookie Policy'
+      ].includes(label)) link.remove();
       const category = {'Mobile Phones':'Mobile Phones','Tablets & iPads':'Tablets',
         'Laptops & MacBooks':'Laptops','Gaming Consoles':'Gaming','Smartwatches':'Smartwatches'}[label];
       if (category && (!navTabs.includes('buy') ||
