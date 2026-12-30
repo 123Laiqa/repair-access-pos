@@ -2398,6 +2398,9 @@ Branch `claude/hopeful-bohr-8vqpfo`. No migration. Includes `main` with #496.
   the site the same repair methods, collection journey, postcode lookup, time windows and owner payment confirmation. The saved site must be
   active and approved with the same shop and default branch. One typo closes the whole list. It switches on no service, charge or payment. Needs
   `RA_POSTCODE_LOCAL_SHOPS` at the full batch. Don't take a site off the list while it has a payment waiting.
+- **One shop, one website per branch**: a shop may be listed once per branch. An added website measures distance, takes postal, collection and at-home
+  repairs, and shows collection times for its own branch, not the shop's main one. Charges and time windows are still shared by the
+  whole shop. Existing websites keep using the main branch.
 - **Payment hold, shops 26 and 27** (`RaPaymentAccountHold`): their saved Stripe account was reported as another business's, so no new live payment on
   the main site, test site, till or a payment link until the saved keys are confirmed as that shop's own. Refunds, payment checks, Pay at Store
   and saving new keys still work. This touches one line each in `RaStripePaymentService` and `RaPaymentMethods`.

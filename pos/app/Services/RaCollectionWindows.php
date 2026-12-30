@@ -112,7 +112,7 @@ final class RaCollectionWindows
         DB::table('ra_shops')->where('id',$shop)->lockForUpdate()->first(['id']);
         $b=DB::table('ra_branches')->where('ra_shop_id',$shop)->where('id',$branch)->whereNull('deleted_at')->lockForUpdate()->first();
         if(!$b||!$b->is_active||!$b->hours_structured) self::reject('Collection time is unavailable.','visit');
-        $main=$this->site->mainBranchId($shop)??\App\Support\StorefrontTenant::branch();
+        $main=RaQuickModels::repairBranch($shop)??\App\Support\StorefrontTenant::branch();
         if((int)$main!==$branch) self::reject('The collection branch has changed. Choose a collection time again.','visit');
         $plan=$this->plan($shop,$branch);
         if(!$version||!hash_equals($plan['version'],$version)) self::reject('Collection time windows have changed. Please choose your collection time again.','visit');
