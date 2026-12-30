@@ -54,7 +54,7 @@ final class RaOwnerMerchant
     }
 
     /** Snapshot the exact saved pair around the provider GET. Never return credentials to the view. */
-    public static function inspect(int $shop): array
+    public static function inspect(int $shop, bool $checkWallets=false): array
     {
         if (!self::available($shop)) throw new \RuntimeException;
         $stripe = app(RaStripePaymentService::class);
@@ -62,7 +62,8 @@ final class RaOwnerMerchant
         $pk = (string)$row->publishable_key;
         if ($stripe->apiKeyMode($pk,'pk') !== 'live') throw new \RuntimeException;
         $binding = self::binding($shop,$row);
-        $account = $stripe->clientForShop($shop,'live')->accounts->retrieve();
+        $client = $stripe->clientForShop($shop,'live');
+        $account = $client->accounts->retrieve();
         $id = $account->id ?? '';
         $name = trim((string)($account->business_profile->name ?? ''));
         if (!preg_match('/^acct_[a-zA-Z0-9]{6,}$/D',$id) || $name === ''
@@ -73,16 +74,63 @@ final class RaOwnerMerchant
         $card = ($account->capabilities->card_payments ?? '') === 'active';
         $reserved = (string)config('ra_postcode.phonelabs_live_elements_account');
         $klarna = ($account->capabilities->klarna_payments ?? '') === 'active';
-        $allowed = $gb && $charges && ($card || $klarna) && preg_match('/^acct_[a-zA-Z0-9]+$/D',$reserved)
-            && $id !== $reserved && !DB::table('ra_stripe_settings')->where('mode','live')
-                ->where('ra_shop_id','<>',$shop)->where('publishable_key',$pk)->exists();
-        foreach (config('ra_postcode.reviewed_merchants',[]) as $other) {
-            if (($other['account']??null)===$id || ($other['pk_sha256']??null)===$pin['pk_sha256']) $allowed=false;
+        $notes = [];
+        $allowed = $gb && $charges && ($card || $klarna);
+        $saved = DB::table(self::TABLE)->where('ra_shop_id',$shop)->first();
+        if ($saved) {
+            if (!hash_equals($saved->account_hash,hash('sha256',$id))) {
+                $notes[] = 'The saved keys now point to a different merchant. Check the business and payout destination before confirming a change.';
+                if ($saved->confirmed_at) $allowed = false;
+            }
+            $previous = self::pin($shop);
+            if (!$previous) $notes[] = 'The saved keys changed or the previous approval is invalid. Review the current keys and confirm again.';
+            elseif (!hash_equals($previous['business_sha256'],$pin['business_sha256'])) {
+                $notes[] = 'The Stripe business name changed. Online checkout is paused until you verify the renamed business and confirm again.';
+            }
         }
-        if (DB::table(self::TABLE)->where('ra_shop_id','<>',$shop)
-            ->where(fn($q)=>$q->where('account_hash',hash('sha256',$id))->orWhere('pk_hash',$pin['pk_sha256']))->exists()) $allowed=false;
-        $display = compact('name','gb','charges','card','klarna','allowed') + ['suffix'=>substr($id,-4),'pkSuffix'=>substr($pk,-4)];
+        if (!preg_match('/^acct_[a-zA-Z0-9]+$/D',$reserved)) {
+            $notes[] = 'The installation merchant safeguard is unavailable. Contact support.';
+            $allowed = false;
+        } elseif (!RaTestwebPaymentReview::uniquePin($shop,$pin)
+            || DB::table('ra_stripe_settings')->where('mode','live')->where('ra_shop_id','<>',$shop)->where('publishable_key',$pk)->exists()) {
+            $notes[] = 'This merchant account or publishable key is already reserved. Use the exclusive account for this shop or contact support.';
+            $allowed = false;
+        }
+        if ($checkWallets && $allowed && $card) $notes = array_merge($notes,self::walletNotes($shop,$client));
+        $display = compact('name','gb','charges','card','klarna','allowed','notes') + ['suffix'=>substr($id,-4),'pkSuffix'=>substr($pk,-4)];
         return [$display,$pin];
+    }
+
+    private static function walletNotes(int $shop, \Stripe\StripeClient $client): array
+    {
+        try {
+            $methods = app(RaPaymentMethods::class);
+            $flags = $methods->shopSwitches($shop,'live');
+            $matrix = $methods->workflowMatrix($shop);
+            $requested = [];
+            foreach (['apple_pay'=>'Apple Pay','google_pay'=>'Google Pay'] as $method=>$name) {
+                if ($flags[$method] && ($matrix['repair'][$method] || $matrix['buy'][$method])) $requested[$method]=$name;
+            }
+            if (!$requested) return [];
+            $notes = [];
+            $wallets = app(RaWebsiteWallets::class);
+            if (!$wallets->configFor($shop)) $notes[] = 'Website wallet configuration is missing or out of date. Check your wallet settings.';
+            $hosts = array_keys(array_filter(RaQuickModels::VERIFIED,fn($pair)=>$pair[0]===$shop));
+            foreach (DB::table('ra_frontend_sites')->where('ra_shop_id',$shop)->whereIn('host',$hosts)
+                ->where('status','active')->where('storefront_enabled',true)->where('preview_only',false)->pluck('host') as $host) {
+                $domains=$client->paymentMethodDomains->all(['domain_name'=>$host,'enabled'=>true,'limit'=>10],
+                    ['stripe_version'=>RaInlineRepairCheckout::API]);
+                $active=RaInlineRepairCheckout::activeWallets($domains->data,$host,array_keys($requested),true);
+                foreach ($requested as $method=>$name) {
+                    if (!$active[$method==='apple_pay'?'applePay':'googlePay']) {
+                        $notes[] = "$name is unavailable on $host. Register or activate this payment domain in Stripe. Card availability is checked separately.";
+                    }
+                }
+            }
+            return $notes;
+        } catch (\Throwable) {
+            return ['Wallet domain verification is unavailable. Retry later. Card availability is checked separately.'];
+        }
     }
 
     public static function confirm(int $shop,int $owner,array $pin): void

@@ -56,6 +56,9 @@
     @if($merchant && $merchant['expires'] > now()->timestamp)
         <p><strong>{{ $merchant['name'] }}</strong> · Account ending {{ $merchant['suffix'] }} · Publishable key ending {{ $merchant['pkSuffix'] }}</p>
         <p>{{ $merchant['gb'] ? 'GB account' : 'Outside GB' }} · {{ $merchant['charges'] ? 'Charges enabled' : 'Charges disabled' }} · {{ $merchant['card'] ? 'Card active' : 'Card inactive' }} · {{ $merchant['klarna'] ? 'Klarna active' : 'Klarna inactive' }}</p>
+        @foreach($merchant['notes'] ?? [] as $note)
+            <p role="status">{{ $note }}</p>
+        @endforeach
         @if($merchant['allowed'])
         <form method="POST" action="{{ route('ra.stripe.settings.testweb') }}" autocomplete="off">
             @csrf

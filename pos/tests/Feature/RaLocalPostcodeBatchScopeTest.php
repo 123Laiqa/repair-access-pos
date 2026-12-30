@@ -219,6 +219,9 @@ final class RaLocalPostcodeBatchScopeTest extends TestCase
             config(['ra_postcode.reviewed_merchants'=>$bad]);
             $this->assertSame([],$check());
         }
+        $unrelated=['account'=>'acct_Unrelated','pk_sha256'=>hash('sha256','unrelated')]+$pin;
+        config(['ra_postcode.reviewed_merchants'=>[20=>$pin,19=>[],21=>'bad',22=>$unrelated,39=>$unrelated]]);
+        $this->assertSame(['card'],$check());
         config(['ra_postcode.reviewed_merchants'=>[20=>$pin]]);
         $this->assertSame(['card'],$check());
         $this->assertSame([],app(\App\Services\RaTestwebPaymentReview::class)->methods(20,'buy'));

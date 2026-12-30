@@ -57,7 +57,7 @@ class RaStripeSettingsController extends Controller
         $prior = $request->session()->pull($key);
         $back = redirect()->route('ra.stripe.settings');
         try {
-            [$display,$pin] = RaOwnerMerchant::inspect($shop);
+            [$display,$pin] = RaOwnerMerchant::inspect($shop,$request->input('step')==='review');
             $digest = hash_hmac('sha256',json_encode($pin,JSON_THROW_ON_ERROR),config('app.key'));
             if ($request->input('step') === 'review') {
                 $request->session()->put($key,$display + ['digest'=>$digest,'nonce'=>bin2hex(random_bytes(24)),

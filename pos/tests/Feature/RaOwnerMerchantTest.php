@@ -31,6 +31,8 @@ class RaOwnerMerchantTest extends TestCase
         $this->account=(object)['id'=>'acct_Synthetic20','country'=>'GB','charges_enabled'=>true,
             'business_profile'=>(object)['name'=>'Synthetic Business'],'capabilities'=>(object)['card_payments'=>'active']];
         $client=\Mockery::mock(\Stripe\StripeClient::class);
+        $client->paymentMethodDomains=\Mockery::mock();
+        $client->paymentMethodDomains->shouldReceive('all')->andReturn((object)['data'=>[]]);
         $client->accounts=\Mockery::mock();
         $client->accounts->shouldReceive('retrieve')->andReturnUsing(fn()=>$this->account);
         $this->partialMock(RaStripePaymentService::class,fn($m)=>$m->shouldReceive('clientForShop')->with(20,'live')->andReturn($client));
@@ -60,6 +62,32 @@ class RaOwnerMerchantTest extends TestCase
         $this->post(self::SETTINGS,['publishable_key'=>'pk_live_synthetic20','secret_key'=>'sk_live_rotation'])->assertRedirect();
         $this->assertNull(RaOwnerMerchant::pin(20));
         $this->assertNull(DB::table(RaOwnerMerchant::TABLE)->value('confirmed_at'));
+    }
+
+    public function test_owner_only_diagnostics_and_independent_card_approval(): void
+    {
+        config(['ra_postcode.reviewed_merchants'=>[39=>[],19=>'invalid']]);
+        DB::table('ra_frontend_sites')->insert(['host'=>'testweb.hexhalifax.co.uk','slug'=>'merchant-review',
+            'ra_shop_id'=>20,'secret'=>Crypt::encryptString('synthetic-only'),'status'=>'active',
+            'storefront_enabled'=>true,'preview_only'=>false,'created_at'=>now(),'updated_at'=>now()]);
+        DB::table('ra_payment_method_settings')->insert(['ra_shop_id'=>20,'mode'=>'live','method'=>'apple_pay','enabled'=>1]);
+        DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>20,'workflow'=>'repair','method'=>'apple_pay','allowed'=>1]);
+        $confirm=$this->review();
+        $this->get(self::SETTINGS)->assertSee('Register or activate this payment domain')
+            ->assertDontSee(hash('sha256','pk_live_synthetic20'))->assertDontSee('acct_Synthetic20');
+        $this->post(self::URL,$confirm)->assertSessionHasNoErrors();
+        $this->assertSame('acct_Synthetic20',RaOwnerMerchant::pin(20)['account']);
+        $this->account->business_profile->name='Renamed Business';
+        $this->post(self::URL,['step'=>'review']);
+        $this->get(self::SETTINGS)->assertSee('The Stripe business name changed');
+        $this->account->id='acct_Different';
+        $this->post(self::URL,['step'=>'review']);
+        $this->get(self::SETTINGS)->assertSee('different merchant')->assertDontSee('acct_Different')
+            ->assertDontSee('Confirm this merchant for my test website');
+        $this->account->id='acct_Synthetic20';
+        $this->post(self::SETTINGS,['publishable_key'=>'pk_live_synthetic20','secret_key'=>'sk_live_rotation'])->assertRedirect();
+        $this->post(self::URL,['step'=>'review']);
+        $this->get(self::SETTINGS)->assertSee('The saved keys changed');
     }
 
     public function test_stale_review_wrong_password_and_different_provider_fail_closed(): void

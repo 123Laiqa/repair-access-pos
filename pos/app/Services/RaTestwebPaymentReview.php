@@ -45,30 +45,34 @@ final class RaTestwebPaymentReview
             && (RaQuickModels::VERIFIED[$p['host'] ?? ''] ?? null) === [$shop,(int)$row->ra_branch_id];
     }
 
+    /** Validate this shop alone. Only collisions with this specific identity can block it. */
+    public static function uniquePin(int $shop, array $pin): bool
+    {
+        $reserved = config('ra_postcode.phonelabs_live_elements_account');
+        if (!self::candidate($shop) || !is_string($reserved) || !preg_match('/^acct_[A-Za-z0-9]+$/D',$reserved)
+            || !is_string($pin['account'] ?? null) || !preg_match('/^acct_[A-Za-z0-9]+$/D',$pin['account'])
+            || $pin['account'] === $reserved
+            || !is_string($pin['pk_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D',$pin['pk_sha256'])
+            || !is_string($pin['business_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D',$pin['business_sha256'])) return false;
+        foreach (config('ra_postcode.reviewed_merchants',[]) as $id=>$other) {
+            if ($id === $shop || !is_array($other)) continue;
+            if (($other['account']??null) === $pin['account'] || ($other['pk_sha256']??null) === $pin['pk_sha256']) return false;
+        }
+        return !\Illuminate\Support\Facades\Schema::hasTable(RaOwnerMerchant::TABLE)
+            || !DB::table(RaOwnerMerchant::TABLE)->where('ra_shop_id','<>',$shop)
+                ->where(fn($q)=>$q->where('account_hash',hash('sha256',$pin['account']))
+                    ->orWhere('pk_hash',$pin['pk_sha256']))->exists();
+    }
+
     public function methods(int $shop, string $workflow, ?\Stripe\StripeClient $verifiedClient = null): array
     {
         try {
-            $pins = config('ra_postcode.reviewed_merchants', []);
-            if (!isset($pins[$shop])) $pins[$shop] = RaOwnerMerchant::pin($shop);
-            if (!is_array($pins) || !isset($pins[$shop]) || !in_array($workflow, ['repair', 'buy'], true)) return [];
-            $reserved = config('ra_postcode.phonelabs_live_elements_account');
-            if (!is_string($reserved) || !preg_match('/^acct_[A-Za-z0-9]+$/D', $reserved)) return [];
-            $accounts = [$reserved];
-            $hashes = [];
-            foreach ($pins as $id => $pin) {
-                if (!is_int($id) || !self::candidate($id) || !is_array($pin)
-                    || !is_string($pin['account'] ?? null) || !preg_match('/^acct_[A-Za-z0-9]+$/D', $pin['account'])
-                    || !is_string($pin['pk_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $pin['pk_sha256'])
-                    || !is_string($pin['business_sha256'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $pin['business_sha256'])
-                    || in_array($pin['account'], $accounts, true) || in_array($pin['pk_sha256'], $hashes, true)) return [];
-                $accounts[] = $pin['account'];
-                $hashes[] = $pin['pk_sha256'];
-            }
-            $pin = $pins[$shop];
+            if (!in_array($workflow,['repair','buy'],true) || !self::scoped($shop)) return [];
+            $pin = config('ra_postcode.reviewed_merchants',[])[$shop] ?? RaOwnerMerchant::pin($shop);
+            if (!$pin || !self::uniquePin($shop,$pin)) return [];
             $host = StorefrontTenant::domain();
             if (config('ra_stripe.mode') !== 'live' || !config('ra_stripe.website_checkout')
                 || !config('ra_postcode.collection_payment_enabled') || TestCopy::is($shop)
-                || !self::scoped($shop)
                 || !$this->stripe->creationAvailable($shop)) return [];
             // Use switches directly. eligible() delegates signed traffic here.
             $switches = $this->methods->shopSwitches($shop, 'live');
