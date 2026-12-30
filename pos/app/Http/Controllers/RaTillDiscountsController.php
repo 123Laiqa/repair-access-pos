@@ -89,10 +89,10 @@ class RaTillDiscountsController extends Controller
         abort_unless($u && $u->ra_status === 'active' && $u->ra_shop_id && in_array($u->ra_role, ['owner', 'manager', 'cashier'], true), 403);
         $shop = (int) $u->ra_shop_id;
         abort_unless(DB::table('ra_shops')->where('id', $shop)->where('status', 'approved')->exists(), 403);
-        $d = $r->validate(['items' => 'required|array|min:1|max:500', 'items.*.product_id' => 'required|integer|not_in:0', 'items.*.quantity' => 'required|integer|min:1|max:10000',
+        $d = $r->validate(['items' => 'required|array|min:1|max:500', 'items.*.product_id' => 'required|integer|not_in:0', 'items.*.quantity' => 'required|integer|min:1|max:10000', 'items.*.serial' => 'nullable|string|max:120',
             'customer_id' => 'nullable|integer|min:1', 'price_list_id' => 'nullable|integer|min:1',
             'promo_code' => 'nullable|string|max:30', 'discount_percent' => 'nullable|integer|min:0|max:100', 'discount_reason' => 'nullable|string|max:200']);
-        $items = array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (int) $i['quantity']], array_values($d['items']));
+        $items = array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (int) $i['quantity'], 'serial' => (string) ($i['serial'] ?? '')], array_values($d['items']));
         // Till extras are added on top: offers and discounts never touch them.
         $extraItems = array_values(array_filter($items, fn ($i) => $i['product_id'] < 0));
         $extraRows = \App\Services\Till\RaTillExtras::products($shop, DB::table('ra_branches')->where('ra_shop_id', $shop)->pluck('id')->all(), array_column($extraItems, 'product_id'));
@@ -106,7 +106,7 @@ class RaTillDiscountsController extends Controller
         if ($override && !in_array($u->ra_role, \App\Services\RaPriceLists::MANAGERS, true)) abort(403, 'Only an owner or manager can choose a price list for a sale.');
         $products = DB::table('ra_products')->where('ra_shop_id', $shop)->whereIn('id', $ids)->where('is_active', true)->orderBy('id')->get()->keyBy('id');
         if ($products->count() !== count($ids)) return response()->json(['message' => 'One or more products are not available.'], 422);
-        $sum = function () use ($items, $products) { $t = 0; foreach ($items as $i) $t += (int) $products[$i['product_id']]->price_pence * $i['quantity']; return $t; };
+        $sum = function () use (&$items, &$products) { $t = 0; foreach ($items as $i) $t += (int) $products[$i['product_id']]->price_pence * $i['quantity']; return $t; };
         $input = ['promo_code' => D::normaliseCode($d['promo_code'] ?? ''), 'discount_percent' => isset($d['discount_percent']) && (int) $d['discount_percent'] > 0 ? (int) $d['discount_percent'] : null,
             'discount_reason' => trim((string) ($d['discount_reason'] ?? ''))];
         $wantsDiscount = $input['promo_code'] !== '' || $input['discount_percent'] !== null;
@@ -116,6 +116,8 @@ class RaTillDiscountsController extends Controller
                 $list = \App\Services\RaPriceLists::resolve($shop, $customer, $override)['list'];
                 if ($list) foreach (\App\Services\RaPriceLists::prices($shop, $list, $products) as $id => $unit) $products[$id]->price_pence = $unit;
             }
+            // A phone with its own price beside the IMEI costs that, as in a bulk sale.
+            if ($units = \App\Services\Phones\PhoneTill::own($shop, $items)) [$items, $products] = \App\Services\Phones\PhoneTill::split($items, $products, $units);
             $base = $sum();
             $applied = \App\Services\RaMultibuy::apply($shop, $products, $items);
             $afterOffers = $sum();

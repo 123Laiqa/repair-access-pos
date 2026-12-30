@@ -89,6 +89,13 @@ final class RaDevicePriceSheet
         return $out;
     }
 
+    /** @return array<string, string> written grade => the condition it means, for phones the shop sells. Only the ones switched on. */
+    public static function buyKeys(int $shop): array
+    {
+        $c = self::conditions($shop);
+        return array_filter(self::keysByName($c), fn ($key) => $c[$key]['on']);
+    }
+
     /** Which of the shop's switched-on conditions a written name means, or null. */
     public static function key(int $shop, string $name): ?string
     {

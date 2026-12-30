@@ -502,17 +502,22 @@ final class RaPricePage
     public static function step(int $shop, int $user, string $tab, int $after, int $many = 20): array
     {
         $some = DB::table('ra_price_changes')->where('ra_shop_id', $shop)->where('tab', $tab)->where('id', '>', $after)->orderBy('id')->limit($many)->get();
-        $models = null; $done = 0; $failed = [];
+        $models = null; $done = 0; $failed = []; $cells = [];
+        // For shops where phones in stock have a price of their own: the Buy prices that really changed, not the ones only going online.
+        $watch = $tab === 'buy' && \App\Services\Phones\GridPhones::on($shop);
+        $now = fn (array $c) => DB::table('ra_products')->where('ra_shop_id', $shop)->whereIn('id', Devices::cellProducts($shop, (int) $c['d'], (int) $c['g'], (string) $c['key']))->orderBy('id')->pluck('price_pence', 'id')->all();
         foreach ($some as $x) {
             $after = (int) $x->id;
             $cell = json_decode($x->cell, true);
             try {
+                $was = $watch ? $now($cell) : null;
                 DB::transaction(function () use ($shop, $user, $tab, $x, $cell) {
                     self::apply($shop, $user, $tab, $cell, $x->price_pence === null ? null : (int) $x->price_pence, (bool) $x->ask_quote, (bool) $x->hidden);
                     // Typed again while this ran: that newer one stays, waiting.
                     DB::table('ra_price_changes')->where('id', $x->id)->where('price_pence', $x->price_pence)->where('ask_quote', $x->ask_quote)->where('hidden', $x->hidden)->delete();
                 }, 3);
                 $done++;
+                if ($watch && $now($cell) !== $was) $cells[] = array_intersect_key($cell, ['d' => 1, 'g' => 1, 'key' => 1, 'c' => 1]);
             } catch (ValidationException $e) {
                 $models ??= Repairs::models($shop)->keyBy('id');
                 $label = $cell['r'] ?? (RaPriceGrades::columns($shop)[$cell['key']]['label'] ?? '');
@@ -523,7 +528,7 @@ final class RaPricePage
         if (!$left && $tab === 'sell' && $done) // the old five names have no place on the page any more
             DB::table('ra_trade_conditions')->where('ra_shop_id', $shop)->whereNotNull('standard')->whereNull('page_sort')->where('active', 1)->update(['active' => 0, 'revision' => DB::raw('revision + 1'), 'updated_at' => now()]);
         if ($done) RaPriceGrades::audit($shop, $user, 'price_page.live', ['tab' => $tab, 'count' => $done]);
-        return ['done' => $done, 'failed' => $failed, 'after' => $after, 'left' => $left];
+        return ['done' => $done, 'failed' => $failed, 'after' => $after, 'left' => $left, 'cells' => $cells];
     }
 
     private static function apply(int $shop, int $user, string $tab, array $cell, ?int $price, bool $quote, bool $hidden): void

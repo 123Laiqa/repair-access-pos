@@ -107,6 +107,7 @@ final class RaBulkLines
         $all = $products->values()->merge(DB::table('ra_products')->where('ra_shop_id', $shop)->whereIn('id', $unitProducts)->get())->unique('id')->keyBy('id');
         $blocked = self::lineBlocked($shop, $all->values());
         $prices = RaPriceLists::prices($shop, $priceList, $all->values());
+        $own = $units->isNotEmpty() && Phones\GridPhones::on($shop) ? Phones\PhoneTill::prices($shop, $units->keys()->all()) : [];
         $ids = $all->keys()->all();
         $physical = DB::table('ra_stocks')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->whereIn('ra_product_id', $ids)->pluck('quantity', 'ra_product_id');
         $held = DB::table('ra_stripe_stock_reservations')->where('ra_shop_id', $shop)->where('ra_branch_id', $branch)->whereIn('ra_product_id', $ids)
@@ -128,6 +129,9 @@ final class RaBulkLines
             $row = ['line' => $r['line'], 'input' => trim($r['a'].' '.$r['b']), 'product_id' => $p ? (int) $p->id : null, 'name' => $p->name ?? null, 'sku' => $p->sku ?? null,
                 'serial' => $serial, 'quantity' => 0, 'unit_pence' => $p ? (int) $prices[$p->id] : 0, 'line_pence' => 0, 'serialized' => (bool) ($p->serialized ?? false),
                 'status' => 'ok', 'message' => 'Ready to add.'];
+            // The price beside the IMEI comes first. The product's own price goes with it, for the till's list.
+            $mine = $own[mb_strtoupper($serial)] ?? null;
+            if ($p && $mine && $mine['i'] === (int) $p->id) { $row['product_pence'] = $row['unit_pence']; $row['unit_pence'] = $mine['p']; }
             $fail = function (string $status, string $msg) use (&$row) { $row['status'] = $status; $row['message'] = $msg; };
             if (!$p) $fail('not_found', $serial !== '' && $r['b'] === '' ? 'No product with this SKU, and no device with this IMEI in your shop.' : 'No product with this SKU in your shop.');
             elseif ($r['extra']) $fail('invalid', 'Use SKU and quantity, SKU and IMEI, or just the IMEI.');
