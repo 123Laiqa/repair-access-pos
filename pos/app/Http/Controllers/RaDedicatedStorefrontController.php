@@ -190,7 +190,7 @@ final class RaDedicatedStorefrontController extends Controller
         if (!$known) return response()->json(['error' => 'Choose a branch and date.'], 422);
         $times=app(\App\Services\RaWebsiteSettings::class)->visitTimes($shop,$branch,$from);
         if (\App\Services\RaCollectionWindows::enabled($shop)) {
-            $main=app(\App\Services\RaWebsiteSettings::class)->mainBranchId($shop) ?? StorefrontTenant::branch();
+            $main=\App\Services\RaQuickModels::repairBranch($shop) ?? StorefrontTenant::branch();
             if ((int)$main === $branch) $times['collection_windows']=app(\App\Services\RaCollectionWindows::class)->publicDays($shop,$branch,$from);
         }
         return response()->json($times)->header('Cache-Control','private, no-store');
@@ -229,13 +229,12 @@ final class RaDedicatedStorefrontController extends Controller
             abort_unless(\App\Services\RaCollectionOnlinePay::owns($row), 404);
             $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
             abort_unless(($d['host']??'')===\App\Support\StorefrontTenant::domain(),404);
+            // Ask Stripe about the saved payment when the address has no session, for example after Klarna's own back link.
+            if ($session==='') $session=(string)($d['session_id']??'');
             $state=$session!=='' ? app(\App\Services\RaCollectionOnlinePay::class)->confirm($shop,$session,$ref) : 'pending';
             $row=StorefrontRequests::table()->where('id',$row->id)->first();
-            $d=\App\Services\RaCollectionOnlinePay::snapshot($row);
-            if (in_array($d['status'],['paid','expired'],true)) $state=$d['status'];
-            if ($row->kind==='buy') return response()->view('ra.website.online-paid',['state'=>$state,'ref'=>$ref,'mode'=>$d['mode']])
+            return response()->view('ra.website.payment-status',\App\Services\RaPaymentStatusPage::data($row,$state,$request->boolean('cancelled')))
                 ->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
-            return response()->view('ra.website.collection-paid',['state'=>$state,'ref'=>$ref,'mode'=>$d['mode'],'paid'=>(int)($d['paid_pence']??0),'total'=>(int)$row->total_pence,'collection'=>($d['method']??'collect')==='collect','method'=>$d['method']??'collect'])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
         }
         $state = 'cancelled';
         if ($session !== '') $state = app(\App\Services\RaStorefrontOnlinePay::class)->confirm($shop, $session);
@@ -330,6 +329,11 @@ final class RaDedicatedStorefrontController extends Controller
             }
             // Accessories theme trade-only mode: the website shows no retail prices, so it takes no retail orders either.
             if (($data['type'] ?? null) === 'buy') \App\Services\RaAccessoriesTheme::assertRetailOrdersOpen(StorefrontTenant::shop(), $request->getHost());
+            // A customer who changed the amount or the way to pay replaces their own unpaid hold.
+            $restart = app(\App\Services\RaCheckoutRestart::class);
+            if ($answer = $restart->before(StorefrontTenant::shop(), $data)) {
+                return response()->json($answer, isset($answer['error']) ? 422 : 200)->header('Cache-Control','private, no-store');
+            }
             $result = StorefrontRequests::submit($data);
             // Retail website checkout: send the customer to Stripe when the shop takes card payments online.
             // Any failure leaves the usual pay-at-store order.
@@ -347,6 +351,9 @@ final class RaDedicatedStorefrontController extends Controller
                         ->header('Cache-Control','private, no-store');
                     if ($inline['kind']==='elements') return response()->json($result+['payElements'=>$inline['payment'],'paymentRequired'=>true])
                         ->header('Cache-Control','private, no-store');
+                    if ($inline['kind']==='blocked' && ($answer = $restart->after(StorefrontTenant::shop(), (string)$result['ref']))) {
+                        return response()->json($answer)->header('Cache-Control','private, no-store');
+                    }
                     if ($inline['kind']!=='hosted' || $row->kind==='buy') return response()->json(['error'=>'Secure payment is not confirmed. Retry with the same details or contact the shop.'],503);
                     $url=app(\App\Services\RaCollectionOnlinePay::class)->start(StorefrontTenant::shop(),(string)$result['ref']);
                     if (!$url) return response()->json(['error'=>($result['method']??null)==='collect'?'Online payment could not be opened. No collection is confirmed. Retry with the same details or contact the shop.':'Online payment could not be opened. No repair is confirmed. Retry with the same details or contact the shop.'],503);
