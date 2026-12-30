@@ -202,6 +202,7 @@ class RaStarterMenus
         $plugins = \App\Support\RaPlugins::on($u);
         if ($plugins) $items[] = ['features', 'Plugins', '⚙', $route('ra.features.shop'), 'ra.features.*'];
         elseif ($u->ra_role === 'owner' && empty($u->ra_support_grant_id)) $items[] = ['features', 'Manage features', '☰', $route('ra.features.shop'), 'ra.features.*'];
+        elseif (RaPluginCards::on($u)) $items[] = ['features', 'Plugins', '⊞', $route('ra.features.shop'), 'ra.features.*'];
         if (!$plugins) $items[] = ['settings', 'Settings', '⚙', $route('ra.starter.section', ['section' => 'settings']), 'ra.starter.section'];
 
         $out = [];

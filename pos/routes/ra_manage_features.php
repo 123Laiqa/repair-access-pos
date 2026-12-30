@@ -12,6 +12,13 @@ Route::middleware('auth')->controller(RaManageFeaturesController::class)->group(
     Route::post('/admin/manage-features/shops/{shop}', 'assign')->whereNumber('shop')->name('ra.features.assign');
 });
 
+Route::middleware(['auth', 'throttle:40,1'])->prefix('pos/plugins')->name('ra.plugins.')->controller(\App\Http\Controllers\RaPluginCardsController::class)->group(function () {
+    Route::post('/get', 'get')->name('get');
+    Route::post('/ask', 'ask')->name('ask');
+    Route::post('/requests/{id}', 'answer')->whereNumber('id')->name('answer');
+    Route::post('/managers', 'managers')->name('managers');
+});
+
 Route::middleware('auth')->prefix('pos/ai-feature-chat')->name('ra.ai-feature-chat.')
     ->controller(\App\Http\Controllers\RaAiFeatureChatController::class)->group(function () {
         Route::get('/', 'index')->name('index');

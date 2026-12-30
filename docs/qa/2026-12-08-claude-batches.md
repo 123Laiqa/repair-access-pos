@@ -2358,3 +2358,10 @@ Owner's decision: the first public version of the staff app has no Eva; the web 
 - Owner's yes typed in this chat. `RA_STAFF_MAILBOXES=true`; `crmstaffpage` 10:56 UTC, all page checks pass on live; owner's second sign-in address added.
 - First check on live: the POS answered 419 (missing exemption for signed server calls). Fixed in PR 495, live. `crmstaffmailcheck` then asks the real mail server
 - Undo: `RA_STAFF_MAILBOXES=false`; `code.tgz` in `backups/crm-staff-page-*`.
+
+## 30 Dec 2026: the Plugins page as cards (switch `RA_PLUGIN_CARDS_SHOPS`, test shop only first)
+
+- Every feature, app, marketing plan, AI plan, website product and pay-as-you-go service is a card: a few points, what it works with, and Free or its price. Prices come only from Super Admin; one that isn't saved says "Price to be confirmed" and can't be chosen.
+- The owner switches on and buys. Managers may too if the owner allows it (off by default). Everyone else can press Ask; the owner answers at the top of the page and gets a bell notice. A yes is refused if the price changed since the owner saw it. Only the owner switches things off or connects outside accounts.
+- Not in the phone app: there the page stays as it was. Other shops are unchanged.
+- Tests: `RaPluginCardsTest` (7). Undo: `RA_PLUGIN_CARDS_SHOPS=0`; tables stay. Migration `2026_12_30_200000_create_ra_plugin_requests` only adds.
