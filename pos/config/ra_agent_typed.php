@@ -1,0 +1,17 @@
+<?php
+
+// Typing to the Repair Agent works the POS the way a call with Eva does (owner, 30 Dec 2026). Shops are named here: "3,24", or "all".
+// Blank means nobody, and the chat then matches words as before. It also needs Eva's hands (RA_EVA_HANDS_SHOPS) and the Google key.
+return [
+    'shops' => (string) env('RA_AGENT_TYPED_SHOPS', ''),
+    'model' => (string) env('RA_AGENT_TYPED_MODEL', 'gemini-3.5-flash-lite'),
+    'thinking' => 'low',
+    // Pence for a million words-pieces (tokens), so the shop's monthly cap counts typing too. Google's prices on 30 Dec 2026: $0.30 in, $0.03 repeated, $2.50 out.
+    'pence_in' => (float) env('RA_AGENT_TYPED_PENCE_IN', 24),
+    'pence_cached' => (float) env('RA_AGENT_TYPED_PENCE_CACHED', 2.4),
+    'pence_out' => (float) env('RA_AGENT_TYPED_PENCE_OUT', 198),
+    'steps' => 14,       // questions to Google for one typed message, at most
+    'history' => 14,     // earlier messages of the chat it is told about
+    'seconds' => 25,     // how long to wait for Google
+    'job_minutes' => 30, // how long a card can still be tapped
+];
