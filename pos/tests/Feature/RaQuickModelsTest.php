@@ -54,7 +54,7 @@ final class RaQuickModelsTest extends TestCase
             $branch[$id] = RaBranch::query()->forceCreate(['id'=>$branchId,'ra_shop_id'=>$id,'name'=>'Main','is_active'=>true])->id;
         }
         $targets = [];
-        $sites = [$alias=>3,$main=>3];
+        $sites = [$alias=>3,$main=>3,'topmobilerepair.co.uk'=>26];
         foreach (RaQuickModels::VERIFIED as $name=>[$id,$bid]) {
             $sites[$name]=$id;
             $targets[]=$name.'='.$id.':'.$bid;
@@ -93,6 +93,67 @@ final class RaQuickModelsTest extends TestCase
         foreach (RaQuickModels::VERIFIED as $name=>[$id,$bid]) {
             $get($name)->assertOk()->assertSee('raq-picker',false)->assertSee('Full name',false);
         }
+        // Same generic retail permissions, but only Top Mobile's online marks are on hold.
+        $top='testweb.topmobilerepair.co.uk';
+        config(['app.url'=>'https://pos.example.test','ra_stripe.mode'=>'test','ra_stripe.checkout_enabled'=>true,
+            'ra_financial.actions_enabled'=>true,'ra_stripe.website_checkout'=>true,'ra_stripe.website_wallets'=>true]);
+        foreach ([26=>$top,27=>$other] as $id=>$name) {
+            $key='sk_test_fixture'.$id;
+            DB::table('ra_stripe_settings')->insert(['ra_shop_id'=>$id,'mode'=>'test','enabled'=>true,
+                'publishable_key'=>'pk_test_fixture'.$id,'secret_key_encrypted'=>Crypt::encryptString($key)]);
+            DB::table('ra_website_wallets')->insert(['ra_shop_id'=>$id,'mode'=>'test','apple_pay'=>true,'google_pay'=>true,
+                'config_id'=>'pmc_fixture'.$id,'key_print'=>hash_hmac('sha256',$key,config('app.key')),'synced_at'=>now()]);
+            foreach (['card','apple_pay','google_pay','pay_at_store'] as $method) {
+                DB::table('ra_payment_method_settings')->insert(['ra_shop_id'=>$id,'mode'=>'test','method'=>$method,'enabled'=>true]);
+                DB::table('ra_workflow_payment_methods')->insert(['ra_shop_id'=>$id,'workflow'=>'buy','method'=>$method,'allowed'=>true]);
+            }
+            // A signed merchant with no current inventory could publish stock later.
+            StorefrontTenant::use($id,$branch[$id],$name);
+            $checkout=app(\App\Services\RaStorefrontOnlinePay::class);
+            $permissions=app(\App\Services\RaPaymentMethods::class);
+            $this->assertTrue($checkout->available($id)); // Tenant alone, no signed website.
+            $this->collectionScope($name);
+            $this->assertSame($id!==26,$checkout->available($id));
+            $this->assertContains('pay_at_store',$permissions->eligible($id,'buy'));
+            if ($id===26) {
+                $this->assertSame(['pay_at_store'],$permissions->eligible(26,'buy'));
+                $existing=json_encode(['online_payment'=>['session_id'=>'cs_test_existing','mode'=>'test','status'=>'paid']],JSON_THROW_ON_ERROR);
+                $rowId=\App\Services\StorefrontRequests::table()->insertGetId([
+                    'ra_shop_id'=>26,'ra_branch_id'=>30,'kind'=>'buy','reference'=>'ORD-ABCDEF123456',
+                    'request_key'=>(string)\Illuminate\Support\Str::uuid(),'fingerprint'=>hash('sha256','fixture'),
+                    'customer_name'=>'Synthetic','customer_email'=>'buyer@example.test','customer_phone'=>'07700900012',
+                    'details'=>$existing,'total_pence'=>1200,'created_at'=>now(),'updated_at'=>now()]);
+                $this->assertNull($checkout->start(26,'ORD-ABCDEF123456'));
+                $this->assertSame('paid',$checkout->confirm(26,'cs_test_existing'));
+                $this->assertSame($existing,\App\Services\StorefrontRequests::table()->find($rowId)->details);
+                $this->assertSame('pay_at_store',$permissions->assertAllowed(26,'buy','pay_at_store'));
+                $this->assertSame([],$permissions->eligible(26,'sell'));
+                StorefrontTenant::use(26,31,$name);
+                $this->assertTrue($checkout->available(26));
+                StorefrontTenant::use(26,30,$name);
+                request()->attributes->set(\App\Support\RaDedicatedStorefront::CUSTOMER,false);
+                $this->assertTrue($checkout->available(26));
+                $this->collectionScope('topmobilerepair.co.uk');
+                StorefrontTenant::use(26,30,'topmobilerepair.co.uk');
+                $this->assertTrue($checkout->available(26));
+                StorefrontTenant::reset();
+                $this->assertTrue($checkout->available(26));
+            }
+            $this->collectionScope(null);
+            StorefrontTenant::reset();
+            $page=$get($name)->assertOk()->assertSee('raq-picker',false)->assertSee('Card at the counter',false)->getContent();
+            $this->assertSame(1,preg_match('/const marks = (.*);/',$page,$match));
+            $this->assertEqualsCanonicalizing($id===26?[]:['visa','mastercard','apple_pay','google_pay'],
+                array_keys(json_decode($match[1],true,512,JSON_THROW_ON_ERROR)));
+            if ($dir=getenv('RA_QUICK_MODELS_FIXTURES')) file_put_contents($dir.'/signed-'.$id.'.html',$page);
+        }
+        $get($top,false)->assertDontSee('raq-picker',false);
+        $get('topmobilerepair.co.uk')->assertOk()->assertDontSee('raq-picker',false);
+        foreach (['26:31','27:30'] as $wrong) {
+            config(['ra_quick_models.targets'=>$top.'='.$wrong]);
+            $get($top)->assertOk()->assertDontSee('raq-picker',false);
+        }
+        config(['ra_quick_models.targets'=>implode(',',$targets)]);
         DB::table('ra_frontend_sites')->where('host',$other)->update(['default_branch_id'=>null]);
         $get($other)->assertOk()->assertDontSee('raq-picker',false);
         DB::table('ra_frontend_sites')->where('host',$other)->update(['default_branch_id'=>$branch[27]]);

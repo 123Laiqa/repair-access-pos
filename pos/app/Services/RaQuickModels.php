@@ -113,6 +113,9 @@ final class RaQuickModels
 
     private static function methods(int $shop): array
     {
+        // Called after signed site verification. Hold online marks pending Top Mobile merchant approval.
+        if (RaPaymentMethods::topMobileOnlineHold($shop)) return [];
+
         try {
             $sections = RaWebsiteSections::publicSections($shop) ?? ['repair','buy','accessories'];
             $pay = app(RaPaymentMethods::class);
