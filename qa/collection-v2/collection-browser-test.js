@@ -14,12 +14,13 @@ function j(route,data,status=200){return route.fulfill({status,contentType:'appl
 function plusDate(iso,days){const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
 async function setup(browser,opts={}){
  const context=await browser.newContext({viewport:opts.mobile?{width:390,height:844}:{width:1280,height:850},deviceScaleFactor:1});
+ const origin=opts.rail?'https://testweb.phonelabs.co.uk':'https://synthetic.invalid';
  const page=await context.newPage(),state={quotes:[],slots:[],lookups:[],submits:[],errors:[],paymentAttempts:0};
  page.setDefaultTimeout(4000);page.on('pageerror',e=>{console.error(e.message);state.errors.push(e.message)});
  await page.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    if(u.hostname==='checkout.stripe.com'){state.redirect=u.href;return route.fulfill({contentType:'text/html',body:'<h1>Synthetic payment destination (no live payment)</h1>'})}
-   if(u.hostname!=='synthetic.invalid')return route.abort();
+   if(u.origin!==origin)return route.abort();
    if(u.pathname==='/shop-catalogue.php'){
      if(u.searchParams.get('times')==='1'){
        state.slots.push({branch:u.searchParams.get('branch'),from:u.searchParams.get('from')});
@@ -49,15 +50,19 @@ async function setup(browser,opts={}){
        return j(route,{available:true,method:'collect',feePence:q[0],miles:q[1],feePayer:'customer'});
      }
      state.submits.push(payload);state.paymentAttempts++;
+     if(opts.rail)return j(route,{ref:'REP-ABCDEF123456',type:'repair',method:'collect',total:payload.total,payElements:{
+       mode:'live',sessionId:'cs_live_fixture',publishableKey:'pk_live_fixture',clientSecret:'cs_live_fixture_secret_fixture',
+       ref:'REP-ABCDEF123456',duePence:900,wallets:{applePay:opts.rail==='applePay',googlePay:opts.rail==='googlePay'}}});
      if(opts.submitRetry&&state.paymentAttempts===1)return j(route,{error:'Secure payment link unavailable. Retry with the same details.'},503);
      if(opts.badRedirect)return j(route,{ref:'REP-SYNTHETIC',type:'repair',method:'collect',total:payload.total,payUrl:'https://evil.invalid/pay'});
      return j(route,{ref:payload.type==='buy'?'ORD-SYNTHETIC':'REP-SYNTHETIC',type:payload.type,method:payload.method,total:payload.total,payUrl:'https://checkout.stripe.com/c/pay/synthetic-fixture'});
    }
+   if(opts.rail&&u.pathname==='/shop-paid.php')return route.fulfill({contentType:'text/html',body:'<p>Intercepted return</p>'});
    if(u.pathname==='/retail-account.js')return route.fulfill({contentType:'application/javascript',body:''});
    if(u.pathname==='/'||u.pathname==='/storefront-pos.html')return route.fulfill({contentType:'text/html',body:html});
    return route.fulfill({status:404,body:''});
  });
- await page.goto('https://synthetic.invalid/#/repair/product/repair-1');
+ await page.goto(origin+'/#/repair/product/repair-1');
  await page.waitForURL('**/booking/2');await page.locator('[data-action="next"]').click();
  await page.waitForURL('**/booking/3');return {context,page,state};
 }
@@ -126,6 +131,35 @@ async function addressTimeContact(page,state,pc,manual=false){
   await inline.page.getByText(/Stripe could not load/).waitFor();
   assert.equal(inline.state.submits.length,0);
   assert.deepEqual(inline.state.errors,[]);await inline.context.close();console.log('PASS mobile amount tabs and missing Stripe SDK fail closed');
+  // All requests intercepted, including the signed host. No wallet UI or card data is simulated.
+  for(const rail of ['card','applePay','googlePay']){
+   const {page,state,context}=await setup(browser,{rail,inline:true,klarna:true,mobile:rail!=='card'});
+   await checkPopup(page,'BB11 2AA',1000);
+   await addressTimeContact(page,state,'BB11 2AA');
+   await page.locator('[data-action="ra-collection-payment"][data-value="deposit"]').click();
+   await page.evaluate(()=>{
+    window.fixtureAttempts=0;
+    window.Stripe=()=>({initCheckoutElementsSdk:()=>({
+     loadActions:async()=>({type:'success',actions:{
+      getSession:()=>({id:'cs_live_fixture',livemode:true,status:{type:'open'},currency:'gbp',total:{total:{minorUnitsAmount:900,amount:'£9.00'}},canConfirm:true}),
+      confirm:async()=>({type:++window.fixtureAttempts===1?'error':'success'})
+     }}),
+     on(){},createPaymentElement(options){window.fixtureWallets=options.wallets;return {on(){},mount(){},destroy(){}}}
+    })});
+   });
+   await page.locator('[data-check="terms"]').check();
+   await page.locator('[data-action="submitrepair"]').click();
+   const confirm=page.getByRole('button',{name:'Pay securely',exact:true});await confirm.waitFor();
+   assert.deepEqual(await page.evaluate(()=>window.fixtureWallets),{link:'never',applePay:rail==='applePay'?'auto':'never',googlePay:rail==='googlePay'?'auto':'never'});
+   for(const choice of ['ra-online','ra-klarna','ra-collection-payment']){
+    assert.equal(await page.locator('[data-action="'+choice+'"]:enabled').count(),0,choice+' must be locked during payment');
+   }
+   await confirm.click();await page.getByText(/Payment has not been confirmed/).waitFor();
+   assert.equal(state.submits.length,1);
+   await confirm.click();await page.waitForURL('**/shop-paid.php?ref=REP-ABCDEF123456&session_id=cs_live_fixture');
+   assert.equal(state.submits.length,1);assert.deepEqual(state.errors,[]);
+   await context.close();console.log('PASS '+rail+' availability, declined confirmation, same-session retry and intercepted return');
+  }
   const hosted=await setup(browser,{inline:true,klarna:true,mobile:true});
   await checkPopup(hosted.page,'BB11 2AA',1000);
   await addressTimeContact(hosted.page,hosted.state,'BB11 2AA');
