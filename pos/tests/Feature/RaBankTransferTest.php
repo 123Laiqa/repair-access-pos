@@ -314,16 +314,36 @@ class RaBankTransferTest extends TestCase
         $this->get("/pos/billing/bank/{$p->id}")->assertSee('£10.80')->assertSee('£1.80 VAT');
     }
 
-    public function test_upgrade_in_the_trial_chat_opens_the_plans_and_a_paid_plan_ends_the_trial(): void
+    public function test_when_the_trial_is_over_eva_offers_the_plans_and_the_one_picked_is_paid_by_bank_transfer(): void
     {
         config(['ra_support_chat.enabled' => true, 'ra_agent_chat.shops' => 'all', 'ra_agent_typed.shops' => '', 'ra_agent_typed.trial_shops' => 'all']);
-        $say = fn () => $this->actingAs($this->owner)->postJson('/pos/agent/messages', ['body' => 'Upgrade', 'token' => (string) Str::uuid()])->assertOk();
-        $r = $say(); $this->assertNull($r->json('go')); $this->assertStringContainsString('answer here with the plans', json_encode($r->json('messages'))); // no bank details yet
-        $this->ready(); $this->travel(6)->seconds();
-        $r = $say(); $this->assertSame('/pos/marketing/plans', $r->json('go')); $this->assertStringContainsString('pay by bank transfer', json_encode($r->json('messages'))); $this->assertNotNull($r->json('trial'));
-        $this->get('/pos/agent')->assertOk()->assertSee('/pos/billing/bank#top-up', false);
-        $this->answer($this->buy('plan', $this->plan('agent-lite')));
-        $this->assertNull(\App\Services\AgentChat\RaAgentTrial::of($this->shop));
+        $say = function (string $words, ?User $u = null, ?int $chat = null) { $this->travel(6)->seconds(); return $this->actingAs($u ?? $this->owner)->postJson('/pos/agent/messages', ['body' => $words, 'chat' => $chat, 'token' => (string) Str::uuid()])->assertOk(); };
+        $cards = fn ($r) => collect($r->json('messages'))->where('data.type', 'plans')->values();
+        $r = $say('Upgrade'); $this->assertNull($r->json('trial.offer')); $this->assertCount(0, $cards($r)); $this->assertStringContainsString('answer here with the plans', json_encode($r->json('messages'))); // no bank details yet
+        $this->ready();
+        $card = $cards($r = $say('Upgrade'))->last()['data']; $this->assertNull($r->json('go'));
+        $this->assertSame(['Lite', 'Standard', 'Plus', 'Pro'], array_column($card['plans'], 'name')); $this->assertSame(['£9 a month', '£19 a month', '£39 a month', '£99 a month'], array_column($card['plans'], 'price'));
+        DB::table('ra_agent_shops')->updateOrInsert(['ra_shop_id' => $this->shop], ['share' => true, 'typed_from' => now()->subDays(30)->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
+        // Whatever is typed after the end, the plans are offered: once a day, and only to the owner.
+        $r = $say('Is the shop doing well?')->assertJsonPath('trial.over', true); $this->assertCount(1, $cards($r)); $this->assertStringContainsString('pay by bank transfer', $cards($r)[0]['text']); $this->assertSame($card['plans'], $r->json('trial.offer.plans'));
+        $this->assertCount(1, $cards($say('And today?', null, $r->json('chat'))));
+        $this->travel(1)->days(); $this->assertCount(2, $cards($say('And now?', null, $r->json('chat'))));
+        $m = $say('Is the shop doing well?', $this->manager)->assertJsonPath('trial.offer', null); $this->assertCount(0, $cards($m));
+        $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => 'live'])->assertStatus(429);
+        // Picked in the card: its own reference and our bank details, then the card leads back to that payment.
+        $this->actingAs($this->owner)->post($card['pay'], ['kind' => 'plan', 'item' => $card['plans'][1]['id']])->assertRedirect(); $p = DB::table('ra_bank_transfer_payments')->first();
+        $this->get("/pos/billing/bank/{$p->id}")->assertOk()->assertSee('£19.00')->assertSee($p->reference)->assertSee('01234567');
+        $this->assertSame([null, "/pos/billing/bank/{$p->id}", null, null], array_column($say('Upgrade')->json('trial.offer.plans'), 'due'));
+        $this->answer($p); $this->assertNull(\App\Services\AgentChat\RaAgentTrial::of($this->shop));
+        $r = $this->actingAs($this->owner)->getJson('/pos/agent/state?chat='.$r->json('chat'))->assertOk()->assertJsonPath('trial', null); $this->assertCount(0, $cards($r)); // old cards offer nothing any more
+    }
+
+    public function test_the_chat_offers_no_plans_where_nothing_may_be_charged(): void
+    {
+        config(['ra_support_chat.enabled' => true, 'ra_agent_chat.shops' => 'all', 'ra_agent_typed.shops' => '', 'ra_agent_typed.trial_shops' => 'all']); $this->ready();
+        $this->assertNotNull(Bank::offer($this->owner)); $this->assertNull(Bank::offer($this->manager));
+        config(['ra_bank_transfer.shops' => '0']); $this->assertNull(Bank::offer($this->owner)); config(['ra_bank_transfer.shops' => 'all', 'ra_marketing.plans' => false]); $this->assertNull(Bank::offer($this->owner));
+        config(['ra_marketing.plans' => true]); RaKeepFree::set(true, $this->admin->id); $this->assertNull(Bank::offer($this->owner));
     }
 
     // ---- the screenshot in the chat with Eva, and the CRM (owner, on the same call) ----

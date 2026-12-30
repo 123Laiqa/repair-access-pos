@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\{DB, Schema};
  */
 final class RaAgentTrial
 {
+    public const OFFER = 'Here are the plans. Pick one and pay by bank transfer. It starts once we have your payment.';
+
     public static function named(int $shop): bool
     {
         return $shop > 0 && !EvaVoice::named((string) config('ra_agent_typed.shops'), $shop) && EvaVoice::named((string) config('ra_agent_typed.trial_shops'), $shop)
@@ -29,6 +31,13 @@ final class RaAgentTrial
         $over = $last !== null && self::today() > $last;
         return ['of' => $of, 'left' => $over ? 0 : max(0, $of - ($row && substr((string) $row->typed_day, 0, 10) === self::today() ? (int) $row->typed_used : 0)),
             'ends' => $last ? \Illuminate\Support\Carbon::parse($last)->format('j F') : null, 'over' => $over, 'eva' => self::talks($shop) ? self::pot($shop, $row?->typed_from, $over) : null];
+    }
+
+    /** For the person's screen: the trial, and for the owner the plans that can be paid for. */
+    public static function shown(User $u): ?array
+    {
+        $t = self::of((int) $u->ra_shop_id);
+        return $t ? $t + ['offer' => RaBankTransfer::offer($u)] : null;
     }
 
     /** Seconds of Eva left in the trial, calls and push to talk together. Null when this shop's minutes are not the trial's. */
@@ -85,11 +94,19 @@ final class RaAgentTrial
         if (self::of($shop)) DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->where('typed_day', self::today())->where('typed_used', '>', 0)->decrement('typed_used');
     }
 
+    /** The trial has ended: the owner is offered the plans, once a day in each chat. */
+    public static function offer(User $u, object $t): void
+    {
+        if (!(self::of((int) $u->ra_shop_id)['over'] ?? false) || !RaBankTransfer::offer($u)) return;
+        if (DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->where('sender', 'system')->where('data', json_encode(['type' => 'plans']))->where('created_at', '>=', now()->startOfDay())->exists()) return;
+        RaAgentChat::answer($t, self::OFFER, ['type' => 'plans']);
+    }
+
     /** "Upgrade": the support team gets it in this chat and answers there. Nothing is bought or changed here. */
     public static function upgrade(User $u, string $body): ?string
     {
         if (!self::of((int) $u->ra_shop_id) || !preg_match('/^(please |can (i|we) |(i|we)( would|d)? (want|like) to |how (do|can) (i|we) )*upgrade( please| now| (my|our) (plan|shop)| repair agent)*$/', trim(preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower(str_replace(["'", '’'], '', $body))) ?? ''))) return null;
-        if ($u->ra_role === 'owner' && RaBankTransfer::plansOpen((int) $u->ra_shop_id)) return 'Here are the plans and prices. Pick one and pay by bank transfer. It starts once we have your payment. If you need help, ask here and our team will answer.';
+        if (RaBankTransfer::offer($u)) return self::OFFER.' If you need help, ask here and our team will answer.';
         return $u->ra_role === 'owner' ? 'Thank you. Our team can see this and will answer here with the plans and prices. Nothing changes until you choose one.' : 'Only the shop owner can upgrade. Please ask them to press Upgrade in their own chat.';
     }
 

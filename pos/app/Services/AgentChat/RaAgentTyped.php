@@ -4,6 +4,7 @@ namespace App\Services\AgentChat;
 
 use App\Models\User;
 use App\Services\AgentPro\{AgentProSettings, EvaHands, EvaVoice};
+use App\Services\AgentPro\EvaCost;
 use App\Services\{RaPlatformAccounts, RaPosGuide, RaSupportAnswers};
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\{Cache, Crypt, DB, Http};
@@ -47,10 +48,10 @@ final class RaAgentTyped
 
     private static function begin(User $u, object $t, string $body, array $screen): array
     {
-        if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say); return [$u->ra_role === 'owner' && \App\Services\RaBankTransfer::plansOpen((int) $u->ra_shop_id) ? route('ra.marketing.plans', [], false) : null, null]; }
+        if ($say = RaAgentTrial::upgrade($u, $body)) { RaAgentChat::answer($t, $say, \App\Services\RaBankTransfer::offer($u) ? ['type' => 'plans'] : null); return [null, null]; }
         if ($r = self::card($u, $body)) { RaAgentChat::answer($t, (string) $r[0], $r[1]); return [$r[2] ?? null, null]; }
         if ($why = self::blocked($u)) return [self::without($u, $t, $body, $why), null];
-        if ($why = RaAgentTrial::take((int) $u->ra_shop_id)) return [self::without($u, $t, $body, $why), null];
+        if ($why = RaAgentTrial::take((int) $u->ra_shop_id)) { $go = self::without($u, $t, $body, $why); RaAgentTrial::offer($u, $t); return [$go, null]; }
         $mask = new RaAgentMask((int) $u->ra_shop_id);
         $contents = []; $asked = $named = false;
         $rows = DB::table('ra_support_chat_messages')->where('thread_id', $t->id)->orderByDesc('id')->limit((int) config('ra_agent_typed.history') + 1)->get(['sender', 'body'])->reverse()->values();
@@ -182,7 +183,7 @@ final class RaAgentTyped
     /** @return array{0: ?string, 1: ?array} */
     private static function run(User $u, object $t, array $s): array
     {
-        $body = self::setup($u);
+        $body = EvaCost::add(self::setup($u), $u, true);
         while ($s['steps']++ < (int) config('ra_agent_typed.steps')) {
             [$status, $j] = self::google($u, $body + ['contents' => self::clean($s['contents'])]);
             if ($j === null && $s['steps'] === 1 && empty($s['ran']) && !isset(end($s['contents'])['parts'][0]['functionResponse'])) RaAgentTrial::back((int) $u->ra_shop_id);
@@ -431,7 +432,8 @@ final class RaAgentTyped
                 ['name' => 'convert_file', 'description' => 'Turns the file in this chat into our template, corrects it to match the POS, and shows a card with what would change. It loads nothing: only their tap on the card does.', 'parameters' => $o(['columns' => ['type' => 'ARRAY', 'description' => 'Only when the person said which column is what.', 'items' => $o(['sheet' => $s('The sheet, only if there are several.'), 'heading' => $s('The column heading as in the file.'),
                     'means' => $s('price (what customers pay), cost (what the shop pays), quantity, name, sku, barcode, imei, category, brand, model, repair, storage, colour, condition, offer (what the shop pays a customer), or nothing.')], ['heading', 'means'])]])],
                 ['name' => 'file_answer', 'description' => 'Puts the person\'s typed answer to one question on the file\'s card. Only for an answer they gave.', 'parameters' => $o(['question' => $s('The question\'s own code from convert_file, such as q1a2b3.'), 'value' => $s('Their answer, or one of the choices.'), 'words' => $s('Their own typed words with that answer, copied exactly.'), 'leave_out' => ['type' => 'BOOLEAN', 'description' => 'True when they said to leave those rows out.']], ['question', 'words'])],
-                ['name' => 'upload_template', 'description' => 'Shows a card to download our one template for products and stock, repair prices, trade-in prices and the rest.', 'parameters' => $o([])]], fn ($f) => in_array($f['name'], $has, true))));
+                // No parameters at all: Google refuses every message when they are an empty list.
+                ['name' => 'upload_template', 'description' => 'Shows a card to download our one template for products and stock, repair prices, trade-in prices and the rest.']], fn ($f) => in_array($f['name'], $has, true))));
             $may = "\n\n".trim((string) file_get_contents(resource_path('eva/files.md'))).$may;
         }
         return ['systemInstruction' => ['parts' => [['text' => $e['text']."\n\n".trim((string) file_get_contents(resource_path('eva/typed.md'))).$may]]], 'tools' => [['functionDeclarations' => [...$e['tools'], ...$mine]]],

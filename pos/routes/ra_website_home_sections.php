@@ -15,5 +15,6 @@ Route::middleware('auth')->controller(RaWebsiteHomeSectionsController::class)->g
 
 Route::middleware('auth')->controller(\App\Http\Controllers\RepairBookingOffersController::class)->group(function () {
     Route::get('/pos/website/repair-offers','index')->name('ra.website.repair-offers');
+    Route::post('/pos/website/repair-offers/prices','prices')->name('ra.website.repair-offers.prices');
     Route::post('/pos/website/repair-offers/{model}','update')->whereNumber('model')->name('ra.website.repair-offers.update');
 });
