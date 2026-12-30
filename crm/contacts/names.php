@@ -1,0 +1,23 @@
+<?php
+// Corrects people's names on client records from a private file: [{"client": "...", "from": "...", "to": "..."}]. Only the name changes.
+// Usage: names.php <crm folder> <json> [apply]. Without apply it only shows the people on the clients in the file. Names stay in the private release log.
+[$_, $crm, $json] = $argv; $apply = ($argv[3] ?? '') === 'apply';
+require $crm.'/vendor/autoload.php'; $app = require $crm.'/bootstrap/app.php'; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+use App\Models\{AuditLog, Client, Contact};
+use Illuminate\Support\Facades\DB;
+$rows = json_decode(file_get_contents($json), true) ?: exit("FAIL: no file\n"); $n = 0;
+$find = fn (string $c) => Client::withoutGlobalScopes()->where(fn ($q) => $q->where('legal_name', 'like', "%$c%")->orWhere('trading_name', 'like', "%$c%"))->get();
+DB::beginTransaction();
+foreach ($rows as $r) {
+    $cs = $find($r['client']); echo "== {$r['client']}: {$cs->count()} record(s)\n";
+    foreach ($cs as $c) {
+        foreach (Contact::where('client_id', $c->id)->orderBy('id')->get() as $p) {
+            $hit = isset($r['to']) && $cs->count() === 1 && $p->name === ($r['from'] ?? null);
+            echo '   #'.$c->id.' '.($c->trading_name ?: $c->legal_name)." | person {$p->id} | {$p->name} | ".($p->role ?: '-').' | key '.substr((string) $p->person_key, 0, 6).($hit ? " -> {$r['to']}" : '')."\n";
+            if ($hit && $apply) { $rest = $p->only(['email', 'phone', 'role', 'payment_order', 'person_key', 'client_id']); $p->forceFill(['name' => $r['to']])->save(); if ($p->fresh()->only(array_keys($rest)) != $rest) { DB::rollBack(); exit("FAIL: something else changed; undone\n"); } AuditLog::record('contact.name_corrected', $c, ['contact_id' => $p->id, 'from' => $r['from'], 'to' => $r['to']], null, $c->legal_name); }
+            $n += $hit;
+        }
+    }
+}
+$apply ? DB::commit() : DB::rollBack();
+echo ($apply ? 'CHANGED=' : 'WOULD_CHANGE=')."$n\n";

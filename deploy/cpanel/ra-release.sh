@@ -1100,6 +1100,17 @@ crmcontactscheck|crmcontacts)
   echo "CRMCONTACTS=ok"
   ;;
 
+crmnameslook|crmnames)
+  # Corrects people's names on client records from a private file. crmnameslook changes nothing; crmnames backs up the two tables first.
+  C=$H/soft-access-crm; F=$CTL/crm-names.json; chmod 600 "$F"; W=
+  if [ "$ACTION" = crmnames ]; then
+    B=$H/backups/crm-names-$TS.sql.gz; mycnf "$C/.env" "$H/.crmrel.cnf"
+    mysqldump --defaults-extra-file="$H/.crmrel.cnf" --single-transaction --no-tablespaces "$(envget DB_DATABASE "$C/.env")" contacts clients | gzip > "$B"; rc=${PIPESTATUS[0]}; rm -f "$H/.crmrel.cnf"; chmod 600 "$B"
+    [ "$rc" = 0 ] && gzip -t "$B" || { echo "FAIL: no backup; nothing changed"; exit 1; }; echo "backup: $B"; W=apply
+  fi
+  "$PHP" "$ROOT/crm/contacts/names.php" "$C" "$F" $W
+  ;;
+
 crmcontactslook|crmcontactsload)
   # The shops' own phone, email and website, and each person's role, from two private files.
   C=$H/soft-access-crm; chmod 600 "$CTL/crm-clients.json" "$CTL/crm-people.json"
