@@ -8,6 +8,7 @@ Route::middleware('auth')->prefix('pos/catalog-manager/sell')->group(function ()
     Route::get('/{id}/edit', [RaSellValuationController::class, 'edit'])->whereNumber('id')->name('ra.sell.edit');
     Route::prefix('conditions')->name('ra.sell.conditions.')->controller(RaTradeConditionController::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::match(['get','post'],'/review-keys','reviewKeys')->name('keys');
         Route::get('/create', 'create')->name('create');
         Route::get('/options', 'options')->name('options');
         Route::post('/', 'store')->name('store');
