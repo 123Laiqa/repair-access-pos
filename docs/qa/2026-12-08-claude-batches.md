@@ -2676,9 +2676,11 @@ reaches a shop with the phone trader menu. A test copy is not switched on by its
 ## 30 Dec 2026: limited trial of the typed chat for the other shops (branch `claude/friendly-lovelace-9delul`, after 97f3812f)
 
 - Owner: "For all other chats, make the type chat limited for trial", "and they can switch to upgrade anytime". The 10 a day and 14 days were passed on by another chat and are settings until the owner confirms them.
-- Off. `RA_AGENT_TYPED_TRIAL_SHOPS` (blank: nobody; "24" or "all"), `RA_AGENT_TYPED_TRIAL_MESSAGES` (10 a day for the whole shop), `RA_AGENT_TYPED_TRIAL_DAYS` (14, from the shop's first typed message, UK days).
+- Off. `RA_AGENT_TYPED_TRIAL_SHOPS` (blank: nobody; "24" or "all"), `RA_AGENT_TYPED_TRIAL_MESSAGES` (10 a day for the whole shop), `RA_AGENT_TYPED_TRIAL_DAYS` (14, from the shop's first typed message or call, counted by the same day as the other limits).
 - Not on the trial: shops in `RA_AGENT_TYPED_SHOPS` (full use, as shop 44 has) and shops with a Repair Agent plan (their plan's own messages).
-- It needs the chat itself (`RA_AGENT_CHAT_SHOPS`), `RA_AGENT_PRO` and the Google key. It does not need `RA_EVA_HANDS_SHOPS`, so calls in those shops stay as they are.
+- It needs the chat itself (`RA_AGENT_CHAT_SHOPS`), `RA_AGENT_PRO` and the Google key. It does not need `RA_EVA_HANDS_SHOPS`, so Eva still can't work the POS on a call there.
+- `RA_AGENT_TYPED_TRIAL_EVA_MINUTES` (10): calls and push to talk together, for the whole shop, over the whole trial. In trial shops it replaces the 10 minutes a day each. Shops with their own minutes (`RA_EVA_SHOP_MINUTES`) or the longer ones (`RA_AGENT_PRO_VOICE_LONG_SHOPS`) keep those. The owner's words: "we are giving them 10 minutes free".
+- Open: while `RA_EVA_TEST_LIMITS` is on, a shop that takes a plan gets the 10 test minutes a day, not its plan's minutes.
 - Used up or ended: it says so, opens the closest page beside the chat and does the simple jobs. Support still reads every message. A message Google did not answer is not charged.
 - "Upgrade" under the chat asks our team in that same chat. Nothing is bought or changed by it.
 - Migration `2026_12_31_180000_add_typed_chat_trial`: three columns on `ra_agent_shops`. Up, down and up tried on SQLite only. Add it to `expected-pending-migrations.txt` and the switches to `SWITCH_ALLOW` at release.

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{DB, Schema};
 
 /**
  * A limited trial of the typed chat that does jobs (owner, 30 Dec 2026): a few messages a day for some days, then the shop picks a plan.
- * The days start with the shop's first typed message, not when the switch is turned on. Shops named in RA_AGENT_TYPED_SHOPS and
+ * With it come a few minutes of Eva calls in total. The days start with the shop's first typed message or call, not when the switch is turned on. Shops named in RA_AGENT_TYPED_SHOPS and
  * shops with a Repair Agent plan are not on it. When it is used up the simple chat goes on, and support still reads every message.
  */
 final class RaAgentTrial
@@ -19,7 +19,7 @@ final class RaAgentTrial
             && Schema::hasColumn('ra_agent_shops', 'typed_from');
     }
 
-    /** How the shop's trial stands, or null when it has none: a plan, or full use. @return array{of: int, left: int, ends: ?string, over: bool}|null */
+    /** How the shop's trial stands, or null when it has none: a plan, or full use. @return array{of: int, left: int, ends: ?string, over: bool, eva: ?int}|null */
     public static function of(int $shop): ?array
     {
         if (!self::named($shop) || (AgentProSettings::ready() && AgentProSettings::tier($shop))) return null;
@@ -27,7 +27,40 @@ final class RaAgentTrial
         $of = max(0, (int) config('ra_agent_typed.trial_messages')); $last = $row?->typed_from ? self::last((string) $row->typed_from) : null;
         $over = $last !== null && self::today() > $last;
         return ['of' => $of, 'left' => $over ? 0 : max(0, $of - ($row && substr((string) $row->typed_day, 0, 10) === self::today() ? (int) $row->typed_used : 0)),
-            'ends' => $last ? \Illuminate\Support\Carbon::parse($last)->format('j F') : null, 'over' => $over];
+            'ends' => $last ? \Illuminate\Support\Carbon::parse($last)->format('j F') : null, 'over' => $over, 'eva' => self::talks($shop) ? self::pot($shop, $row?->typed_from, $over) : null];
+    }
+
+    /** Seconds of Eva left in the trial, calls and push to talk together. Null when this shop's minutes are not the trial's. */
+    public static function seconds(int $shop): ?int
+    {
+        return self::of($shop)['eva'] ?? null;
+    }
+
+    /** The first day of the trial, or today while it has not started. */
+    public static function since(int $shop): string
+    {
+        return substr((string) (DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->value('typed_from') ?: self::today()), 0, 10);
+    }
+
+    /** A call starts the trial's days too. */
+    public static function called(int $shop): void
+    {
+        if (self::seconds($shop) === null) return;
+        DB::table('ra_agent_shops')->insertOrIgnore(['ra_shop_id' => $shop, 'share' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('ra_agent_shops')->where('ra_shop_id', $shop)->whereNull('typed_from')->update(['typed_from' => self::today(), 'updated_at' => now()]);
+    }
+
+    /** A shop that was given its own or longer minutes keeps them. */
+    private static function talks(int $shop): bool
+    {
+        return EvaVoice::on($shop) && !EvaVoice::ownMinutes($shop);
+    }
+
+    private static function pot(int $shop, ?string $from, bool $over): int
+    {
+        if ($over) return 0;
+        $used = DB::table('ra_agent_pro_use')->where('ra_shop_id', $shop)->where('day', '>=', substr($from ?: self::today(), 0, 10))->selectRaw('coalesce(sum(voice_seconds + ptt_seconds), 0) as s')->value('s');
+        return max(0, (int) config('ra_agent_typed.trial_eva_minutes') * 60 - (int) $used);
     }
 
     /** Takes one message from the trial. Null when it may go on, else why not, in words for the person. */
@@ -60,7 +93,7 @@ final class RaAgentTrial
 
     private static function today(): string
     {
-        return now('Europe/London')->toDateString();
+        return now()->toDateString(); // the same day the shop's other limits are counted by
     }
 
     private static function last(string $from): string

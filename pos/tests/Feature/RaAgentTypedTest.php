@@ -449,4 +449,32 @@ class RaAgentTypedTest extends TestCase
         DB::table('ra_agent_pro_shops')->delete(); config(['ra_agent_typed.shops' => (string) $id, 'ra_eva_hands.shops' => (string) $id]);
         $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial', null); $this->assertCount(1, $this->sent);
     }
+
+    public function test_the_trial_has_ten_minutes_of_eva_in_total_for_the_whole_shop(): void
+    {
+        $id = $this->shop->id; Http::fake(['*auth_tokens*' => Http::response(['name' => 'auth_tokens/sample'])]);
+        config(['ra_agent_typed.shops' => '', 'ra_agent_pro.voice_shops' => 'all', 'ra_agent_pro.voice_long_shops' => '0', 'ra_agent_pro.voice_shop_minutes' => '']);
+        $left = fn (string $m = 'live') => \App\Services\AgentPro\EvaVoice::personLeft($this->owner, $m);
+        $this->assertSame([600, 600], [$left(), $left('ptt')]); // off: ten a day each, as before
+        config(['ra_agent_typed.trial_shops' => 'all']);
+        $talk = function (int $s, string $mode = 'live') {
+            $c = $this->actingAs($this->owner)->postJson('/pos/eva/start', ['mode' => $mode])->assertOk()->json('call'); $this->travel($s)->seconds();
+            $this->postJson('/pos/eva/end', ['call' => $c, 'talked' => $s])->assertOk();
+        };
+        $talk(240); $this->assertSame([360, 360], [$left(), $left('ptt')]); // one pot
+        $this->travel(1)->days(); $this->assertSame(360, $left()); // no more the next day
+        $talk(60, 'ptt'); $talk(290); $this->assertSame([10, 10], [$left(), $left('ptt')]);
+        $this->postJson('/pos/eva/start')->assertStatus(429)->assertJsonPath('message', 'Your trial minutes with Eva are used up. You can upgrade at any time.');
+        $b = \App\Services\AgentChat\RaAgentShares::buttons($this->owner); $this->assertTrue($b['live']['on']); $this->assertSame('when you upgrade', $b['live']['back']);
+        $this->actingAs($this->owner)->get('/pos/agent/usage')->assertOk()->assertSee('10 minutes in the trial', false);
+        $this->say($this->owner, 'hello', null, [], 'Hi.')->assertJsonPath('trial.left', 9)->assertJsonPath('trial.eva', 10); // typing is counted apart; the call began the days
+        $this->assertSame(now()->subDay()->toDateString(), substr((string) DB::table('ra_agent_shops')->where('ra_shop_id', $id)->value('typed_from'), 0, 10));
+        // The neighbour has a pot of its own. Shops with their own or longer minutes, and full use, keep what they have.
+        $this->assertSame(600, \App\Services\AgentPro\EvaVoice::secondsLeft((int) $this->other->ra_shop_id));
+        config(['ra_agent_pro.voice_shop_minutes' => "$id:20"]); $this->assertGreaterThan(600, $left());
+        config(['ra_agent_pro.voice_shop_minutes' => '', 'ra_agent_typed.shops' => (string) $id]); $this->travel(1)->days(); $this->assertSame([600, 600], [$left(), $left('ptt')]);
+        config(['ra_agent_typed.shops' => '']);
+        DB::table('ra_agent_pro_use')->where('ra_shop_id', $this->other->ra_shop_id)->delete(); DB::table('ra_agent_shops')->updateOrInsert(['ra_shop_id' => $this->other->ra_shop_id], ['typed_from' => now()->subDays(14)->toDateString()]);
+        $this->assertSame(0, \App\Services\AgentPro\EvaVoice::secondsLeft((int) $this->other->ra_shop_id)); // over after fourteen days
+    }
 }

@@ -43,7 +43,7 @@ class RaAgentChatController extends Controller
         $u = $this->person($r);
         $t = $r->integer('chat') ? Chat::chat($u, $r->integer('chat')) : null;
         if ($t && $r->boolean('read')) app(RaSupportChat::class)->shopRead($t);
-        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u)]);
+        return $this->json(['messages' => $t ? Chat::messages($u, $t, max(0, $r->integer('after'))) : [], 'chats' => Chat::chats($u), 'web' => Chat::web($u), 'left' => Shares::buttons($u), 'use' => Shares::use($u), 'trial' => RaAgentTrial::of((int) $u->ra_shop_id)]);
     }
 
     public function send(Request $r): JsonResponse

@@ -1,11 +1,11 @@
 {{-- The owner decides how much of the shop's Repair Agent allowance each employee gets. --}}
 @php
     $names = ['messages' => 'Messages', 'ptt' => 'Push to talk', 'live' => 'Calls'];
-    $unit = fn ($k) => ($k === 'messages' ? '' : 'minutes ').'a '.$table['plan'][$k][1];
+    $unit = fn ($k) => ($k === 'messages' ? '' : 'minutes ').($table['plan'][$k][1] === 'trial' ? 'in the trial' : 'a '.$table['plan'][$k][1]);
 @endphp
 <div class="au" id="au"><h2>Who can use what</h2>
 <div class="au-how" role="group" aria-label="Share or keep"><button type="button" data-share="0" aria-pressed="{{ $table['share'] ? 'false' : 'true' }}">Keep it all for me<small>Only you use Repair Agent answers and voice.</small></button><button type="button" data-share="1" aria-pressed="{{ $table['share'] ? 'true' : 'false' }}">Share with staff<small>You choose how much each person gets.</small></button></div>
-<table><thead><tr><th scope="col">Person</th>@foreach($names as $k => $n)<th scope="col">{{ $n }}<small>{{ $table['plan'][$k][0] }} {{ $unit($k) }} in your plan</small></th>@endforeach</tr></thead>
+<table><thead><tr><th scope="col">Person</th>@foreach($names as $k => $n)<th scope="col">{{ $n }}<small>{{ $table['plan'][$k][0] }} {{ $unit($k) }}{{ $table['plan'][$k][1] === 'trial' ? '' : ' in your plan' }}</small></th>@endforeach</tr></thead>
 <tbody><tr><th scope="row">You<small>Whatever you don't give out</small></th>@foreach($names as $k => $n)<td><label><span>{{ $n }}</span><b data-mine="{{ $k }}">{{ $table['mine'][$k] }}</b></label></td>@endforeach</tr>
 @foreach($table['staff'] as $p)<tr data-person="{{ $p->id }}" @if(!$table['share']) hidden @endif><th scope="row">{{ $p->name }}<small>{{ ucfirst($p->role) }}</small></th>@foreach($names as $k => $n)<td><label><span>{{ ['messages' => 'Messages', 'ptt' => 'Push to talk minutes', 'live' => 'Call minutes'][$k] }} a {{ $table['plan'][$k][1] }}</span><input type="number" inputmode="numeric" min="0" max="{{ $table['plan'][$k][0] }}" step="1" name="{{ $k }}" value="{{ $p->$k }}" data-was="{{ $p->$k }}" aria-label="{{ $n }} for {{ $p->name }}" @disabled(!$table['plan'][$k][0])></label></td>@endforeach</tr>@endforeach</tbody></table>
 <p class="au-msg" id="au-msg" role="status"></p>

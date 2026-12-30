@@ -166,7 +166,7 @@ function web(list) {
 /* The limited trial: what is left today, when it ends, and the way to upgrade. */
 function trial(t) {
   const p = $('.rc-trial'); if (!p) return; p.hidden = !t; if (!t) return;
-  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' : `Trial: ${t.left} of ${t.of} messages left today.` + (t.ends ? ` Ends ${t.ends}.` : '');
+  p.firstElementChild.textContent = t.over ? 'Your trial of the full chat has ended.' : `Trial: ${t.left} of ${t.of} messages left today` + (t.eva == null ? '' : `, ${Math.floor(t.eva / 60)} minutes with Eva in all`) + '.' + (t.ends ? ` Ends ${t.ends}.` : '');
 }
 trial(B.trial); if ($('.rc-up')) $('.rc-up').onclick = () => send('Upgrade');
 async function send(text, file, branch) {
@@ -340,7 +340,7 @@ const eva = window.RaEva && RaEva({...B.eva, csrf: B.csrf, on: {
   ended({kind, why, mode}) {
     root.classList.remove('rc-oncall', 'rc-onptt'); mic.classList.remove('held'); spoken = null; rest();
     fail(kind === 'used' ? used(mode) : kind === 'away' ? "Eva isn't available right now. Your minutes are not the problem. Try again in a few minutes, or type your question." : kind === 'off' ? 'Calls are not switched on for you. Ask the shop owner.' : kind === 'time' ? (mode === 'ptt' ? 'Hold the button again to carry on.' : 'That was the longest one call can be. Press Call to carry on.') : why);
-    api('/state').then(j => { left = j.left; use = j.use; buttons(); }).catch(() => {});
+    api('/state').then(j => { left = j.left; use = j.use; buttons(); trial(j.trial); }).catch(() => {});
   },
 }});
 function talk(mode) {
